@@ -13,7 +13,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
-// Get started's Check again: the core runs every adapter's detect again and sends what it found, with the adapter's
+// Check again (the setup screen, Settings → Engines): the core runs every adapter's detect again and sends what it found, with the adapter's
 // install command for an engine that isn't installed.
 it('detects engines again on engines.detect, with each adapter’s install command', async () => {
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-engines-detect-')))

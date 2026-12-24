@@ -50,7 +50,7 @@ After those:
    ask at once.
 7. **Move work into `select` and the store** (`main.tsx:185 186 200 207 251 325 366 390`, `sidebar.tsx:331 1048`,
    `chat.tsx:170 193`, `extension-popups.tsx:77 131`, `marketplace.tsx:215 236`, `inbox-popup.tsx:85`,
-   `import-projects.tsx:310`, `chat/use-attachments.ts:130`, `get-started.tsx:66`). These react, after a render, to a
+   `import-projects.tsx:310`, `chat/use-attachments.ts:130`, `get-started.tsx:66` (gone)). These react, after a render, to a
    chat being picked or a core message arriving. Doing the work where the pick or message is handled saves a render
    and makes the order obvious.
 8. **Handlers for timers, debounces and focus** (`chat/reply-actions.tsx:100 105`, `chat/worker-review.tsx:44`,
@@ -279,7 +279,7 @@ every render (no deps). Give it deps and read the rest from a ref.
 |---|---|---|---|
 | 72 | Ask for a copy's changes when opened | Remove | send in the open handler |
 
-### get-started.tsx (1: 1 remove)
+### get-started.tsx (1: 1 remove; done: the file went with the Get started dialog in 0.5.1)
 
 | Line | What it does | Verdict | Instead |
 |---|---|---|---|

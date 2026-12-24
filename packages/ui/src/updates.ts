@@ -2,7 +2,8 @@
 // Updates. The updater itself runs in the desktop shell (packages/desktop/src/updates.ts), which decides when the notice
 // shows (at most once per version, never for one the user turned down) and reaches the window through the preload's
 // window.kothar.updates, which only the packaged app has: in a browser tab or an unpackaged desktop run there is no
-// notice and no Updates section. Nothing downloads or installs until the user clicks Update.
+// notice and no Updates section. It checks by itself only with Check for updates automatically on (off by default);
+// otherwise only Check now or the menu's Check for Updates… do. Nothing downloads or installs until the user clicks Update.
 import { useSyncExternalStore } from 'react'
 
 // Mirrors UpdateState and UpdateInfo in packages/desktop/src/updates.ts.
@@ -12,12 +13,14 @@ export type UpdateState =
   | { status: 'available'; version: string }
   | { status: 'downloading'; version: string; percent: number }
   | { status: 'ready'; version: string }
-export type UpdateInfo = { current: string; state: UpdateState; prompt: boolean; declined?: string }
+export type UpdateInfo = { current: string; state: UpdateState; prompt: boolean; declined?: string; auto?: true }
 
 export type UpdatesBridge = {
   info(): Promise<UpdateInfo>
   onState(listener: (info: UpdateInfo) => void): () => void
   check(): void
+  /** Check for updates automatically (off by default): when off, Kothar never contacts GitHub by itself. */
+  setAuto(on: boolean): void
   /** Update: download, then offer to restart. */
   download(): void
   /** Not now: hide the notice; this version isn't offered by itself again. */

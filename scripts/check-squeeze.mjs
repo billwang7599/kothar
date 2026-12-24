@@ -129,6 +129,10 @@ function findSqueezed() {
     // A word split across lines: its own rects sit on more than one line. Paths, URLs and ids are one token by design.
     for (const m of text.matchAll(/[\p{L}][\p{L}'’-]{3,}/gu)) {
       const word = m[0]
+      // Part of a path or URL: that whole token may break where it must (DESIGN.md, overflow-wrap: break-word).
+      const before = text.slice(0, m.index).match(/\S*$/)[0]
+      const after = text.slice(m.index).match(/^\S*/)[0]
+      if ((before + after).includes('/')) continue
       range.setStart(node, m.index)
       range.setEnd(node, m.index + word.length)
       if (lineTops(range.getClientRects()) > 1) {
@@ -225,13 +229,25 @@ const WIDTHS = [1280, 900, 650, 375]
 const VIEWS = [
   { name: 'transcript', open: async (page) => foldReports(page) },
   { name: 'transcript-sidebar', open: async (page) => (await foldReports(page), await rightSidebar(page)) },
-  { name: 'context', open: async (page) => panelTab(page, /^Context/) },
-  { name: 'changes', open: async (page) => panelTab(page, /^Changes/) },
   { name: 'memory', open: async (page) => panelTab(page, /^Memory/) },
-  { name: 'settings', open: async (page) => (await leftSidebar(page), await page.getByRole('button', { name: 'Settings' }).last().click({ timeout: 3000 })) },
-  { name: 'research-popup', open: async (page) => (await leftSidebar(page), await page.getByRole('button', { name: /^Research/ }).first().click({ timeout: 3000 })) },
+  { name: 'settings', open: async (page) => openSettings(page) },
+  { name: 'settings-browser', open: async (page) => settingsPage(page, 'Browser') },
+  { name: 'marketplace', open: async (page) => (await page.keyboard.press('Alt+Shift+X'), await page.getByRole('dialog').first().waitFor({ timeout: 3000 })) },
   { name: 'new-space', open: async (page) => newSpace(page) },
 ]
+async function openSettings(page) {
+  await leftSidebar(page)
+  await page.getByRole('button', { name: 'Settings' }).last().click({ timeout: 3000 })
+}
+// A page by its name: from the side list, or from the select that takes its place in a narrow window.
+async function settingsPage(page, name) {
+  await openSettings(page)
+  const dialog = page.getByRole('dialog')
+  const tab = dialog.getByRole('tab', { name, exact: true })
+  if (await tab.isVisible()) return tab.click({ timeout: 3000 })
+  await dialog.getByRole('combobox').first().click({ timeout: 3000 })
+  await page.getByRole('option', { name, exact: true }).click({ timeout: 3000 })
+}
 async function leftSidebar(page) {
   if ((await page.getByRole('button', { name: 'New space', exact: true }).count()) === 0)
     await page.getByRole('button', { name: 'Left sidebar' }).first().click({ timeout: 3000 })

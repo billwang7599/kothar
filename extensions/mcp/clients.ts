@@ -10,6 +10,7 @@ import type { ActivityInput, McpToolResult } from '@kothar/extension-api'
 import { Client, SSEClientTransport, StreamableHTTPClientTransport, UnauthorizedError } from '@modelcontextprotocol/client'
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { masked, type CachedTool, type ServerConfig, type Store } from './store.ts'
+import { counted } from './names.ts'
 
 export const MAX_CRASHES = 5
 export const CONNECT_TIMEOUT_MS = 60_000
@@ -202,7 +203,7 @@ export function openClients(deps: ClientsDeps) {
         error: httpMessage(error),
         ...(chatId && { chatId }),
       })
-      throw signIn ? new Error(`${server.name} needs you to sign in: Settings → Extensions → MCP servers`, { cause: error }) : error
+      throw signIn ? new Error(`${server.name} needs you to sign in: Settings → MCP servers`, { cause: error }) : error
     }
     const entry: Live = { client: connected.client, config: server, closing: false, calls: 0 }
     connected.client.onclose = () => {
@@ -229,7 +230,7 @@ export function openClients(deps: ClientsDeps) {
     record({
       kind: 'other',
       title: `Started MCP server ${server.name}`,
-      detail: `${describe(server)}\n${connected.tools.length} tools, ${deps.now() - started} ms`,
+      detail: `${describe(server)}\n${counted(connected.tools.length, 'tool')}, ${deps.now() - started} ms`,
       ...(chatId && { chatId }),
     })
     stopIdle(entry)
@@ -322,7 +323,7 @@ export function openClients(deps: ClientsDeps) {
         await client.close().catch(() => {})
         saveTools(server.id, tools)
         if (!live.has(server.id)) setStatus(server.id, { state: 'stopped', error: undefined, crashes: 0, since: deps.now() })
-        record({ kind: 'other', title: `Tested MCP server ${server.name}`, detail: `${describe(server)}\n${tools.length} tools, ${deps.now() - started} ms` })
+        record({ kind: 'other', title: `Tested MCP server ${server.name}`, detail: `${describe(server)}\n${counted(tools.length, 'tool')}, ${deps.now() - started} ms` })
         return { tools }
       } catch (error) {
         const signIn = signInNeeded(error)

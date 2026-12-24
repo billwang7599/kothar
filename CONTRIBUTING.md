@@ -127,14 +127,15 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   folders, and name shared APIs for what they do (`search`), so a community extension can provide them.
 - **Extensions name capabilities, never engine tools** (`replaces: ['background-shell']`). Each adapter maps its own
   tool names (`Adapter.tools`), so engine names stay in adapters.
-- **Kothar ships no community extensions.** Git, Notes, Bookmarks, Artifacts, Browser, Research, Inspector,
+- **Kothar ships no community extensions.** Git, Notes, Bookmarks, Artifacts, Research, Inspector,
   Podcast, Second opinion and Account switching live in their own MIT repos and install from the Marketplace like any
   other; Kothar never downloads one on its own. An older install that had them on keeps their settings
   (`settings.extensions.<id>`) and files (`<garage>/extensions/<id>/`, `chats/<space>/…`), which the installed one reads
   by the same id, and is offered them once (`moved-out.ts`). A chat one owns waits, hidden, until it's back.
-- **Home left and came back.** It's built in again (`MOVED_BACK` in `moved-out.ts`): never offered from the
-  Marketplace, and a copy installed from there is uninstalled at startup before it can load, so the built-in one takes
-  over Home's chat (`chats/main`) and settings by the same id.
+- **Home and Browser left and came back.** They're built in again (`MOVED_BACK` in `moved-out.ts`): never offered
+  from the Marketplace, and a copy installed from there is uninstalled at startup before it can load, so the built-in
+  one takes over its chat, settings and files by the same id. Browser starts off on a new install (it reaches into the
+  user's own Chrome); an install that had it on keeps it on.
 - **A few UI defaults know extensions by id** (a gap in the extension API): Home's chat gets the house icon in the
   sidebar and Home's starter questions when it's empty (`chat.extension === 'home'`), and Inspector's Activity icon
   starts hidden (`icon-visibility.ts`). No extension field can say them yet.
@@ -152,7 +153,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   folder's last commit, merged back into whatever branch the folder has checked out, because subagents sharing the
   user's folder clashed with each other and with the user. The merge never touches the user's own uncommitted edits:
   it refuses while any are staged or in a file the subagent changed.
-- **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-worker/<space>/<id>-<task>`, in folders on a
+- **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-subagent/<space>/<id>-<task>` (`kothar-worker/…` before 0.5.1), in folders on a
   separate branch, because shared checkouts clashed. Not `kothar/<space>/…`: git can't hold that and `kothar/<space>` at once. Nothing deletes work
   silently: Merge, Squash and Discard are the user's call, and a failed merge is aborted.
 - **A restart picks up where Kothar stopped.** A cut-off subagent stays idle and its lead is told; queues (`queue.json`)
@@ -198,13 +199,14 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   sign-in iframe 38%), the less prose the bigger the saving; and Playwright's actions linked the snapshot as a file the
   agent then read again. The benchmark went with Playwright; these numbers are what's left of it.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
-- **Fresh installs start with Browser, Research and Git on;** Usage limits starts off. The Marketplace has its own switch, on by default.
+- **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
   is a reviewed commit.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.
 - **Updates are offered, never installed without asking:** electron-updater with GitHub Releases
   (`packages/desktop/src/updates.ts`), packaged app only, `autoDownload` and `autoInstallOnAppQuit` off until the user
-  clicks Update. The notice shows at most once per version, and never again after Not now. Every release must be signed
+  clicks Update. Nothing checks by itself unless the user turns on Check for updates automatically (off by default).
+  The notice shows at most once per version, and never again after Not now. Every release must be signed
   with the same Developer ID and carry the zip and `latest-mac.yml`; Squirrel.Mac refuses anything else.
 
 ## Pull requests

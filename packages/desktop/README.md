@@ -122,8 +122,11 @@ built files and creates the release with all of them.
 
 ## Updates
 
-The packaged app checks GitHub Releases 10 seconds after it starts and then every 4 hours (`src/updates.ts`, with
-`electron-updater`), reading `latest-mac.yml` from the newest release that isn't a pre-release. Checks are silent.
+The packaged app checks GitHub Releases (`src/updates.ts`, with `electron-updater`), reading `latest-mac.yml` from the
+newest release that isn't a pre-release, only when the user asks: Check now in Settings → General → Updates, or Kothar →
+Check for Updates…. With **Check for updates automatically** on (off by default, saved as `auto` in `updates.json` in
+the app's userData folder; installs from before it have no key, so it's off for them too, since Kothar sends nothing
+implicitly), it also checks 10 seconds after it starts and then every 4 hours. Those checks are silent.
 Nothing downloads or installs until the user says so: `autoDownload` and `autoInstallOnAppQuit` stay off.
 
 - **The notice:** a newer version shows "Kothar X.Y.Z is available" at the top of the chat pane, with Update, Not now

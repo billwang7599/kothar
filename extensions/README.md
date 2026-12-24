@@ -3,11 +3,14 @@
 Each folder here is one extension that ships with Kothar. `<id>/index.ts` default-exports an `Extension` whose `id`
 is the folder name, written only against the public [`@kothar/extension-api`](../packages/extension-api/README.md), the
 same API community extensions use. The core loads them all at startup. The parts of Kothar (`alwaysOn`: Home, Skills, Plan, MCP
-servers, Processes, Reconnect) are always on, with no switch; turn each of the others on or off, and
-change any one's settings, on its page in Settings. Switches and settings apply from the next message.
+servers, Processes, Reconnect) are always on, with no switch; Memory and Browser have one; turn each of the others on or off, and
+change any one's settings, where Settings shows it: Memory, Skills, MCP servers and Browser on pages of their own, the
+rest as sections of Agents (`placeOf` and `OWN_PAGES` in `packages/ui/src/settings/search.ts`). None is listed in
+Settings → Extensions, which lists only what's installed from the Marketplace. Switches and settings apply from the next message.
 
 | Folder | Extension | What it does | On by default |
 |---|---|---|---|
+| `browser` | Browser | Agents browse in your own Chrome, with your logins, in one Kothar tab group, through the Kothar Chrome extension (`browser/chrome-extension/`, written to `<garage>/extensions/browser/chrome-extension/` for Chrome's Load unpacked). Off until you turn it on and connect Chrome once; then it works in every space | No |
 | `home` | Home | The main chat beside your spaces: the user's assistant, who sees every space and makes new ones, and Kothar's help, reading `guide.md` (shipped beside it) when asked how Kothar works | Always on |
 | `mcp` | MCP servers | Connects MCP servers (GitHub, Linear, Notion, a filesystem…) to every engine through Kothar, which keeps the keys and asks for each call | Always on |
 | `memory` | Memory | Every chat remembers its whole conversation, as summaries an agent can zoom back into, and keeps what it learned (Learned) in every session | Yes |
@@ -20,14 +23,13 @@ change any one's settings, on its page in Settings. Switches and settings apply 
 
 These used to be here. They're community extensions now, each in its own MIT repo, installed from the Marketplace;
 Kothar doesn't ship them. An older install that had one on is offered it once and keeps everything it saved
-(`packages/core/src/moved-out.ts`). Home left too and came back: it's built in again, above.
+(`packages/core/src/moved-out.ts`). Home and Browser left too and came back: they're built in again, above.
 
 | Extension | Repo |
 |---|---|
 | Account switching (was Usage limits' switching) | [kothar-account-rotation](https://github.com/billwang7599/kothar-account-rotation) |
 | Artifacts | [kothar-artifacts](https://github.com/billwang7599/kothar-artifacts) |
 | Bookmarks | [kothar-bookmarks](https://github.com/billwang7599/kothar-bookmarks) |
-| Browser | [kothar-browser](https://github.com/billwang7599/kothar-browser) |
 | Git | [kothar-git](https://github.com/billwang7599/kothar-git) |
 | Inspector | [kothar-inspector](https://github.com/billwang7599/kothar-inspector) |
 | Notes | [kothar-notes](https://github.com/billwang7599/kothar-notes) |

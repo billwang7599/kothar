@@ -6,9 +6,9 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineAccounts, EngineInfo, ExtensionInfo, MarketEntry, PromptInfo, WorkFolder } from '@kothar/core/shared'
 import { ENGINE_STATUS, readiness } from './engine-state.tsx'
-import { GetStartedDialog } from './get-started.tsx'
 import { MarketplaceDialog } from './marketplace.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
+import { SetupScreen } from './setup-screen.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -64,6 +64,8 @@ const notes: ExtensionInfo = {
   enabled: true,
   settings: [],
   values: {},
+  // From the Marketplace, as Notes is: Extensions lists only what's installed from it.
+  community: { version: '1.0.0', author: 'Kothar', uses: [], source: 'marketplace' },
 }
 
 const wrap = (node: React.ReactNode) => (
@@ -91,7 +93,8 @@ function settings(page: SettingsPage, sent: ClientMessage[] = []) {
           corePrompts={[combine]}
           workFolder={workFolder}
           chooseWorkFolder={() => {}}
-          openGetStarted={() => {}}
+          openSetup={() => {}}
+          communityExtensions
           connected
         />,
       ),
@@ -100,21 +103,12 @@ function settings(page: SettingsPage, sent: ClientMessage[] = []) {
   return sent
 }
 
-function getStarted(sent: ClientMessage[] = []) {
+/** The setup screen on Pick your AI, as Settings → Engines' Setup opens it. */
+function setupScreen(sent: ClientMessage[] = []) {
   act(() =>
     root.render(
       wrap(
-        <GetStartedDialog
-          open
-          close={() => {}}
-          engines={ENGINES}
-          accounts={ACCOUNTS}
-          chats={[]}
-          connected
-          send={(m) => sent.push(m)}
-          openSettings={() => {}}
-          newSpace={() => {}}
-        />,
+        <SetupScreen open start="ai" close={() => {}} engines={ENGINES} accounts={ACCOUNTS} chats={[]} connected send={(m) => sent.push(m)} openSettings={() => {}} />,
       ),
     ),
   )
@@ -125,9 +119,7 @@ const dialog = () => document.querySelector('[role="dialog"]')!
 const buttonIn = (within: Element, label: string) =>
   [...within.querySelectorAll('button')].find((b) => b.textContent === label || b.getAttribute('aria-label') === label)
 const engineRow = (id: string) => document.getElementById(`setting-engine-${id}`)!
-const getStartedLine = (name: string) => document.querySelector(`li[aria-label="${name}"]`)!
-const unfoldEngines = () =>
-  act(() => document.querySelector<HTMLElement>('li[aria-label^="Pick your AI"] button[aria-expanded="false"]')!.click())
+const engineCard = (name: string) => document.querySelector(`li[aria-label="${name}"]`)!
 
 test('an engine is ready, installed but off, not installed or not signed in, by its active account', () => {
   const states = ENGINES.map((e) => readiness(e, ACCOUNTS.find((a) => a.engine === e.id)))
@@ -136,14 +128,13 @@ test('an engine is ready, installed but off, not installed or not signed in, by 
   expect(ENGINE_STATUS.ready.tone).toBe('text-green')
 })
 
-test('Settings → Engines and Get started show each engine in the same words', () => {
+test('Settings → Engines and the setup screen show each engine in the same words', () => {
   const words = { 'claude-code': 'Ready', pi: 'Installed · off', codex: 'Not installed', opencode: 'Not signed in' } as const
   settings('engines')
   for (const [id, text] of Object.entries(words)) expect(engineRow(id).textContent).toContain(text)
   act(() => root.render(<></>))
-  getStarted()
-  unfoldEngines()
-  for (const e of ENGINES) expect(getStartedLine(e.name!).textContent).toContain(words[e.id as keyof typeof words])
+  setupScreen()
+  for (const e of ENGINES) expect(engineCard(e.name!).textContent).toContain(words[e.id as keyof typeof words])
 })
 
 test('Settings names each engine, with its id muted, and green Ready only for an engine that is on', () => {
@@ -169,32 +160,20 @@ test('a missing engine shows its install command and Check again, which detects 
   expect(buttonIn(engineRow('pi'), 'Check again')).toBeUndefined()
 })
 
-test('Get started says what each step is for inline, where skills and MCP servers are, and no ACP jargon', () => {
-  getStarted()
-  unfoldEngines()
-  const text = dialog().textContent!
-  expect(text).toContain('Sign in to one. You can add more later.')
-  expect(text).toContain('A folder you work in, with its own agent, context and history.')
-  expect(text).toContain('Add skills and MCP servers any time with')
-  expect(text).not.toContain('Built-in extensions')
-  expect(buttonIn(dialog(), 'Add another agent…')).toBeTruthy()
-  expect(text).not.toContain('ACP')
-  expect(text).not.toContain('Core extensions')
-})
-
-test('the old Community extensions page lands on Extensions’ Community tab, and search finds it by either name', async () => {
+test('the old Community extensions page lands on Extensions, which has no tabs, and search finds it by either name', async () => {
   settings('community-extensions')
   await act(async () => await new Promise((done) => setTimeout(done, 60)))
   expect([...dialog().querySelectorAll('h2')].map((h) => h.textContent)).toContain('Extensions')
   const selected = [...dialog().querySelectorAll('[role="tab"][aria-selected="true"]')].map((t) => t.textContent)
-  expect(selected).toEqual(['Extensions', 'Community'])
-  expect(document.getElementById('section-community-hub')!.closest('[role="tabpanel"]')!.hasAttribute('hidden')).toBe(false)
+  expect(selected).toEqual(['Extensions'])
+  expect(document.getElementById('section-community-hub')).not.toBeNull()
   const index = settingsIndex({ engines: [], extensions: [] })
   const title = (id: string) => id
   for (const query of ['community extensions', 'community hub']) {
     expect(searchSettings(index, query, title).map((r) => r.label)).toContain('Community extensions')
   }
-  expect(searchSettings(index, 'core extensions', title).map((r) => r.label)).toContain('Built-in extensions')
+  // The parts of Kothar have pages of their own: there's no Built-in extensions list to find.
+  expect(searchSettings(index, 'core extensions', title).map((r) => r.label)).not.toContain('Built-in extensions')
 })
 
 test("a core prompt's description shows once, under its own prompt", () => {
@@ -205,7 +184,7 @@ test("a core prompt's description shows once, under its own prompt", () => {
   expect(document.getElementById('prompt-kothar-combine')!.textContent).toContain(combine.description)
 })
 
-test("a built-in extension's row shows one short line, with no tooltip, and its page the whole description", () => {
+test("an installed extension's row shows one short line, with no tooltip, and its page the whole description", () => {
   settings('extensions')
   const row = document.getElementById('setting-extension-notes')!
   expect(row.querySelector('[data-row-summary]')!.textContent).toBe('Your notes, in a popup')

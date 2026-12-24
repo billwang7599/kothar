@@ -3,8 +3,8 @@
 // picked), MCP servers, skills folders and global instruction files, in one dialog of checkbox groups with one Import
 // selected button (the core's setup.import applies it all at once). Add folder… adds other projects: the desktop app's
 // picker (several at once), or a typed path in a browser. Folders in places macOS guards are only listed, never looked
-// in, until imported. The core's answers are kept here, outside the app's state, as only this dialog and Get started
-// read them.
+// in, until imported. The core's answers are kept here, outside the app's state, as only this dialog and the setup
+// screen read them.
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
@@ -61,7 +61,7 @@ export function useSuggestions(ask: boolean, connected: boolean, send: (m: Clien
 /** The MCP servers, skills and instructions found, from the same answer as the suggestions. */
 export const useDetectedSetup = () => useSyncExternalStore(subscribe, () => detected)
 
-/** How much the setup offers beyond projects, for Get started's count. */
+/** How much the setup offers beyond projects, for the setup screen's count. */
 export const setupCount = (setup: DetectedSetup | undefined) =>
   setup ? setup.servers.length + setup.skills.length + setup.instructions.length + setup.commands.length : 0
 
@@ -298,13 +298,11 @@ type Props = {
   pickFolders?: (title?: string) => Promise<string[]>
   /** Opens a space Import made. */
   openChat?: (chatId: string) => void
-  /** Opened from Get started's "Bring what your old agent knows": that section is scrolled into view. */
-  start?: 'carryover'
   /** Settings → Permissions, from the old agent's permissions. */
   openPermissions?: () => void
 }
 
-export function ImportSetupDialog({ open, close, chats, engines, connected, send, pickFolders, openChat, start, openPermissions }: Props) {
+export function ImportSetupDialog({ open, close, chats, engines, connected, send, pickFolders, openChat, openPermissions }: Props) {
   const focus = useReturnFocus()
   const folders = useSuggestions(open, connected, send)
   const setup = useDetectedSetup()
@@ -321,7 +319,6 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
     if (read.projects.length) projects.add(read.projects, read.from ?? 'Your old agent')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carry.result])
-  const carryRef = useRef<HTMLDivElement>(null)
   const [typed, setTyped] = useState('')
   const [shown, setShown] = useState(false)
   // The import sent and not yet answered; then its answer shows in place of the groups.
@@ -347,15 +344,6 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
   }
   const engineLabel = (ids: string[]) => ids.map((id) => engineName(engines.find((e) => e.id === id) ?? { id })).join(', ')
   const total = projects.count + picks.servers.length + picks.skills.length + picks.instructions.length + picks.commands.length + carry.count
-  // From Get started's "Bring what your old agent knows": that section in view, at its Copy prompt.
-  useEffect(() => {
-    if (!open || start !== 'carryover') return
-    const frame = requestAnimationFrame(() => {
-      carryRef.current?.scrollIntoView?.({ block: 'start' })
-      carryRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [open, start])
   const importPicked = () => {
     imported = undefined
     setWaiting('sent')
@@ -552,19 +540,17 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                         </ul>
                       </Group>
                     )}
-                    <div ref={carryRef}>
-                      <CarryOverSection
-                        carry={carry}
-                        connected={connected}
-                        send={send}
-                        openPermissions={openPermissions}
-                        group={(children) => (
-                          <Group label="Bring what your old agent knows" about={CARRYOVER_HINT} count={carry.result ? carry.count : undefined}>
-                            {children}
-                          </Group>
-                        )}
-                      />
-                    </div>
+                    <CarryOverSection
+                      carry={carry}
+                      connected={connected}
+                      send={send}
+                      openPermissions={openPermissions}
+                      group={(children) => (
+                        <Group label="Bring what your old agent knows" about={CARRYOVER_HINT} count={carry.result ? carry.count : undefined}>
+                          {children}
+                        </Group>
+                      )}
+                    />
                     {/* The pasted permissions carry their own "Not applied" line, so this one would only repeat it. */}
                     {claudeCode && !carry.result?.permissions.length && (
                       <p className="text-xs text-muted">

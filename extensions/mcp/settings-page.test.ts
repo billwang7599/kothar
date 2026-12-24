@@ -80,7 +80,9 @@ it('has no Add of its own: adding servers is the Tools tab’s, and Your servers
   const shown = JSON.stringify(p.view())
   expect(shown).toContain('"text":"Your servers"')
   for (const gone of ['Add a server', 'Search the catalog', '"label":"Catalog"', '"label":"Check"', 'Import from other apps']) expect(shown).not.toContain(gone)
-  expect(shown).toContain('Add one in the MCP servers tab (Open MCP servers, above)')
+  // Empty, it just says so: the Add servers… button above is the way in, and naming other places went in a circle.
+  expect(shown).toContain('"empty":"None yet."')
+  expect(shown).not.toContain('MCP servers tab')
 })
 
 it('in the Tools tab, shows an Add error under its form, and says beside Add that a new server stays off', async () => {
@@ -123,4 +125,15 @@ it('says "Needs keys" under a server whose keys aren’t saved yet, and stops on
   expect(row()).toMatchObject({ description: 'Needs keys', dot: 'warning' })
   await p.act('secrets:keyed', { KEYED_TOKEN: 'tok-1234567' })
   expect(row()).toMatchObject({ description: 'Off', dot: 'faint' })
+})
+
+it('counts one tool as "1 tool", in the row under its name and on its tools card', async () => {
+  const p = page()
+  p.store.put(server({ id: 'one', name: 'One' }))
+  p.store.setTools('one', [{ name: 'echo', inputSchema: { type: 'object' } }], new Date().toISOString())
+  expect(JSON.stringify(p.view())).toContain('1 tool"')
+  await p.act('open', 'one')
+  const shown = JSON.stringify(p.view())
+  expect(shown).toContain('"title":"1 tool"')
+  expect(shown).not.toMatch(/\b1 tools\b/)
 })

@@ -8,7 +8,7 @@ import type { ChatEntry, ChatState, CoreMessage } from '@kothar/core/shared'
 import { Chat } from '../chat.tsx'
 import { stubResizeObserver } from '../test-layout.ts'
 import { initialState, reduce, type ChatView } from '../state.ts'
-import { forgetHeights, KEPT_ROWS, keepHeight, rowHeight, rowStyle } from './row-heights.ts'
+import { forgetHeights, KEPT_ROWS, keepHeight, rowFrames, rowHeight, rowStyle } from './row-heights.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -29,6 +29,14 @@ let root: Root
 let container: HTMLElement
 let layout: () => Promise<void>
 const ROW_PX = 80
+// The frames rows wait for to be marked: run by nextFrame().
+let frames: (() => void)[] = []
+const realFrames = { ...rowFrames }
+const nextFrame = () => {
+  const due = frames
+  frames = []
+  act(() => due.forEach((run) => run()))
+}
 
 beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
@@ -40,6 +48,9 @@ beforeEach(() => {
   HTMLElement.prototype.scrollTo = vi.fn()
   layout = stubResizeObserver()
   forgetHeights()
+  frames = []
+  rowFrames.request = (run) => frames.push(run)
+  rowFrames.cancel = () => {}
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -48,6 +59,7 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   vi.unstubAllGlobals()
+  Object.assign(rowFrames, realFrames)
   delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight
   delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollTo
 })
@@ -88,15 +100,36 @@ describe('transcript rows off screen', () => {
     expect(rows().some((r) => r.hasAttribute('data-measured'))).toBe(false)
     expect(rows()[0]!.className).toContain('data-measured:[content-visibility:auto]')
     await layout()
+    nextFrame()
     for (const row of rows()) {
       expect(row.hasAttribute('data-measured')).toBe(true)
       expect(row.style.getPropertyValue('--row-px')).toBe(`${ROW_PX}px`)
     }
   })
 
+  test("are marked on the next frame, never while the browser is still reporting sizes", async () => {
+    // Marking a row changes its layout: inside the observer's report, that resized the transcript mid-report, a
+    // "ResizeObserver loop" error in the console, and the transcript's follower a frame behind.
+    render(chat())
+    await layout()
+    expect(rows().some((r) => r.hasAttribute('data-measured'))).toBe(false)
+    expect(frames.length).toBe(1)
+    nextFrame()
+    expect(rows().every((r) => r.hasAttribute('data-measured'))).toBe(true)
+  })
+
+  test('keep their height exactly as drawn, not rounded', () => {
+    const node = document.createElement('div')
+    keepHeight(node, 'c3', 'text:0', 80.4)
+    nextFrame()
+    expect(node.style.getPropertyValue('--row-px')).toBe('80.4px')
+    expect(rowStyle('c3', 'text:0')?.style).toEqual({ '--row-px': '80.4px' })
+  })
+
   test('start at their known height when they come back', async () => {
     render(chat())
     await layout()
+    nextFrame()
     act(() => root.unmount())
     root = createRoot(container)
     render(chat())

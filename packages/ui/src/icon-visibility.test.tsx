@@ -161,7 +161,7 @@ test('a hidden panel still opens from ⌘P, and its icon stays in the row until 
   const context: AppCommandsContext = {
     chatId: 'space', panels: PANELS, commands: [], extensions: EXTENSIONS, connected: true, send: noop, scheme: 'dark',
     setScheme: noop, settingsPages: [], openSettings: noop, toggleSidebar: noop, toggleContext: noop, search: noop,
-    inbox: noop, openMarketplace: noop, getStarted: noop, reportBug: noop, requestFeature: noop,
+    inbox: noop, openMarketplace: noop, setup: noop, reportBug: noop, requestFeature: noop,
   }
   const opened: string[] = []
   setSideOpener((side) => opened.push(side))

@@ -1,5 +1,5 @@
-// The setup screen: what a brand-new install opens to, in place of Get started (which stays for reopening from
-// Settings). One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while
+// The setup screen: Kothar's one first-run surface, what a brand-new install opens to; Settings → Engines and the
+// command palette's Setup reopen it on Pick your AI. One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while
 // Kothar looks for engines and the user's setup, then Pick your AI (the engine cards: install, sign in), the one thing
 // setup is for, then Where do you want to start? (Import from your setup, or Start new), only when the import scan found
 // something to bring over. Leaving the last step shown lands in the app; setup never makes a space or opens New space
@@ -22,7 +22,7 @@ import { Dialog } from 'radix-ui'
 import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo } from '@kothar/core/shared'
 import { Button, EASE_OUT } from './controls.tsx'
 import { CheckAgainButton, readiness, useCheckAgain } from './engine-state.tsx'
-import { EngineCard, engineReady, foundText, getStartedDismissed, setUpDone } from './get-started.tsx'
+import { EngineCard, foundText, setUpDone } from './setup-parts.tsx'
 import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
 
@@ -60,7 +60,7 @@ type Props = {
   chats: ChatInfo[]
   connected: boolean
   send: (m: ClientMessage) => void
-  /** done: the user went through to the end (Get started needn't open again); false: skipped. */
+  /** done: the user went through to the end (remembered, so the next launch goes straight to the app); false: skipped. */
   close: (done: boolean) => void
   openSettings: (page: string, anchor?: string) => void
   /** Opens Import from your setup, over the app. */
@@ -83,10 +83,9 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
   // setup isn't done yet, or else straight into the workspace: the intro leaves as it would for setup (its dots let
   // go) while the screen fades out over the app. Once it has gone on to setup, setup it stays.
   // Set up: an engine is ready, and setup was gone through to the end before (it makes no space), or there's a space
-  // or Home from before setup ended without one.
+  // from before setup ended without one (setup-parts.tsx).
   const decided = step === 'intro' && introDone && props.engines.length > 0
-  const intoWorkspace =
-    decided && (setUpDone(props.engines, props.accounts, props.chats) || (getStartedDismissed() && engineReady(props.engines, props.accounts)))
+  const intoWorkspace = decided && setUpDone(props.engines, props.accounts, props.chats)
   // Decided, the intro plays its exit (Intro starts it); the next screen comes once the exit says so.
   const going = decided ? (intoWorkspace ? 'app' : 'ai') : undefined
   if (going === 'ai' && exit !== 'none') setStep('ai')
@@ -188,6 +187,8 @@ function Steps(props: StepsProps) {
   const held = exit === 'gathering'
   // Leaving for the app, the step can't be clicked or focused: a click or key then only jumps the hand-off to its end.
   const leaving = handingOff(handoff)
+  // With an AI ready, Continue is the way on; Skip setup would only sit beside it.
+  const aiReady = engines.some((e) => readiness(e, accounts.find((a) => a.engine === e.id)) === 'ready')
   const gather = useCallback(
     (node: HTMLElement | null) => {
       if (node?.parentElement) field.target(hairlines(node.parentElement))
@@ -269,8 +270,8 @@ function Steps(props: StepsProps) {
       {/* The bar keeps its height on the intro, where it's empty, so the steps don't shift when it fills. */}
       <div className="flex min-h-36 items-center justify-end gap-8 px-16 pt-12">
         {/* Skip setup belongs to the steps: the intro shows only the mark, the welcome and its prompt. Where to start has
-            none: its Start new already goes on into the app. */}
-        {shown === 'ai' && (
+            none: its Start new already goes on into the app. Pick your AI has it only until an AI is ready. */}
+        {shown === 'ai' && !aiReady && (
           // Comes in with the step after the intro's dots, not before it.
           <m.div
             initial={false}
@@ -547,7 +548,7 @@ function AiStep({ engines, accounts, connected, send, openSettings, next }: AiSt
   const turnOn = (engine: EngineInfo) => send({ type: 'engine.setEnabled', engine: engine.id, enabled: true })
   return (
     <>
-      <Heading title="Pick your AI" sub="Sign in to one. You can add more later." />
+      <Heading title="Pick your AI" sub="Turn on one. You can add more later." />
       <ul ref={watchFocus} className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-8" aria-label="Engines">
         {engines.map((engine) => (
           <EngineCard

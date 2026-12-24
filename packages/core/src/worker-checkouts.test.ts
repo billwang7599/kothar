@@ -90,7 +90,7 @@ describe('subagent checkouts', () => {
     const first = await checkout('w1')
     expect(first.made).toBe(true)
     expect(first.worktree.path).toBe(join(workDir, 'workers', 'w1', 'repo'))
-    expect(first.worktree.branch).toBe('kothar-worker/my-space/w1-fix-the-bug')
+    expect(first.worktree.branch).toBe('kothar-subagent/my-space/w1-fix-the-bug')
     expect(first.worktree.from).toBe(spaceTree.branch)
     // From the space checkout's commit, not the folder's.
     expect(existsSync(join(first.worktree.path, 'space.txt'))).toBe(true)
@@ -361,6 +361,20 @@ describe('subagent checkouts', () => {
       expect(changesText(summed!)[0]).toMatch(/also holds 2 other branches' work/)
     })
 
+    it("other subagents' branches aren't counted under it, whether named before the rename (kothar-worker/) or after", async () => {
+      const { repo, space, workers, checkout } = await setup()
+      const { worktree } = await checkout('w1')
+      // Local branches only (none pushed), so the local ones are what's counted.
+      git(repo, 'switch', '-q', '-c', 'ux/local', 'main')
+      commitFile(repo, 'one.txt')
+      git(repo, 'switch', '-q', 'main')
+      git(repo, 'branch', 'kothar-worker/my-space/old-fix', 'ux/local')
+      git(repo, 'branch', 'kothar-subagent/my-space/w2-fix', 'ux/local')
+      git(worktree.path, 'reset', '-q', '--hard', 'ux/local')
+      commitFile(worktree.path, 'mine.txt')
+      expect((await workers.summarize(space, 'w1'))!.changes![0]).toMatchObject({ files: 1, commits: 1, under: 1 })
+    })
+
     it('a detached worktree is counted where it is', async () => {
       const { space, workers, checkout } = await setup()
       const { worktree } = await checkout('w1')
@@ -405,7 +419,7 @@ describe('subagent checkouts', () => {
       expect(existsSync(worktree.path)).toBe(false)
       // Its empty own branch goes; the branch it sent stays.
       expect(branchesOf(repo)).toContain('ux/mine')
-      expect(branchesOf(repo).some((b) => b.startsWith('kothar-worker/'))).toBe(false)
+      expect(branchesOf(repo).some((b) => b.startsWith('kothar-subagent/'))).toBe(false)
       expect(space.info.workerBranches).toBeUndefined()
       expect(git(spaceTree.path, 'rev-parse', 'HEAD')).toBe(before)
     })
@@ -427,7 +441,7 @@ describe('subagent checkouts', () => {
       await workers.discard(space, 'w1')
       expect(existsSync(worktree.path)).toBe(false)
       expect(branchesOf(repo)).toContain('ux/mine')
-      expect(branchesOf(repo).some((b) => b.startsWith('kothar-worker/'))).toBe(false)
+      expect(branchesOf(repo).some((b) => b.startsWith('kothar-subagent/'))).toBe(false)
     })
 
     it("a subagent that reset its own branch onto others' work: Merge refuses, and brings nothing in", async () => {

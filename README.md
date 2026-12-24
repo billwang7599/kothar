@@ -33,8 +33,8 @@ memory and extensions.
 - **One app for every agent.** Switch a chat from Claude Code to Codex halfway through, and it keeps its history.
 - **Memory that works on every agent.** Kothar keeps the conversation itself, so chats can run for months and stay
   cheap. See [Memory](#memory).
-- **Community extensions that work on every agent.** Install Git, Notes, Browser, themes and more from the
-  Marketplace, or publish your own. Each one is written once and runs on all of them. See
+- **Community extensions that work on every agent.** Install Git, Notes, Research, themes and more from
+  the Marketplace, or publish your own. Each one is written once and runs on all of them. See
   [Community extensions](#community-extensions).
 
 ## Get started
@@ -53,7 +53,7 @@ one. An extension is written once and works with every agent.
 Open the Marketplace with **⌘⇧X**, from Settings, or by searching for it with **⌘O**. It has four tabs:
 
 - **Extensions:** [Git](https://github.com/billwang7599/kothar-git),
-  [Notes](https://github.com/billwang7599/kothar-notes), [Browser](https://github.com/billwang7599/kothar-browser),
+  [Notes](https://github.com/billwang7599/kothar-notes),
   [Research](https://github.com/billwang7599/kothar-deep-research),
   [Second opinion](https://github.com/billwang7599/kothar-second-opinion),
   [Artifacts](https://github.com/billwang7599/kothar-artifacts),
@@ -74,7 +74,10 @@ data stays where it was.
 [Marketplace](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension).
 
 **Built in:** a few parts come with Kothar and are always on: Home (your assistant and Kothar's help), Memory, Plan,
-Skills, MCP servers, Processes, Reconnect (with Sign in again) and the usage meter.
+Skills, MCP servers, Processes, Reconnect (with Sign in again) and the usage meter. **Browser** comes with Kothar too:
+agents browse in your own Chrome, with your logins. It's off until you turn it on and connect Chrome once, in
+Settings → Browser; then it works in every space. None of the built-in parts is in Settings → Extensions, which lists
+only what you installed from the Marketplace.
 
 ## Memory
 

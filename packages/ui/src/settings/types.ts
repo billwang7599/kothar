@@ -32,8 +32,8 @@ export type PageProps = {
   corePrompts?: PromptInfo[]
   workFolder: WorkFolder
   chooseWorkFolder: () => void
-  // Opens Get started (get-started.tsx) over Settings.
-  openGetStarted?: () => void
+  // Closes Settings and reopens the setup screen (setup-screen.tsx) on Pick your AI.
+  openSetup?: () => void
   connected: boolean
   send: (m: ClientMessage) => void
   // Installed themes and the marketplace's catalog.
@@ -68,4 +68,6 @@ export type Page = {
   body: (props: PageProps) => ReactNode
   /** Reached by clicking its row on the Extensions page, not the nav. */
   sub?: boolean
+  /** A part of Kothar's page of its own (OWN_PAGES), shown only while this Kothar has the part. */
+  part?: boolean
 }

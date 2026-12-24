@@ -1,11 +1,11 @@
-// Settings → Engines: Get started until first run is done, each engine's switch and status with the ACP agents the user added (Edit, Remove,
+// Settings → Engines: Setup (reopens the setup screen on Pick your AI) until first run is done, each engine's switch and status with the ACP agents the user added (Edit, Remove,
 // Add ACP agent), the accounts of the engines that are on, and the model lists. Each engine's
 // built-in tools are on Tools and context (tools-page.tsx).
 import { useState } from 'react'
 import type { EngineAccounts, EngineInfo, ModelRow } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, GROUP, Switch } from '../controls.tsx'
 import { CheckAgainButton, EngineStatus, InstallCommand, readiness, useCheckAgain } from '../engine-state.tsx'
-import { setUpDone } from '../get-started.tsx'
+import { setUpDone } from '../setup-parts.tsx'
 import { engineName, type ChatView } from '../state.ts'
 import { EngineAccountsSection } from './accounts.tsx'
 import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
@@ -24,7 +24,7 @@ const MODELS_MORE =
 // Only engines, connected and send are needed; the rest show once given.
 type Props = Pick<PageProps, 'engines' | 'connected' | 'send'> & Partial<PageProps>
 
-export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, memory, extensions, chats = [], connected, send, openGetStarted }: Props) {
+export function EnginesPage({ engines, accounts = [], engineTools, modelLists = { chat: [], workers: [] }, memory, extensions, chats = [], connected, send, openSetup }: Props) {
   // The added agent whose form is open.
   const [editing, setEditing] = useState<string>()
   const check = useCheckAgain(engines, send)
@@ -32,10 +32,10 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
   const shownAccounts = engines.flatMap((e) => (e.enabled ? accounts.filter((a) => a.engine === e.id) : []))
   return (
     <>
-      {openGetStarted && !setUpDone(engines, accounts, chats) && (
+      {openSetup && !setUpDone(engines, accounts, chats) && (
         <div className={GROUP}>
-          <SettingRow id={ANCHORS.getStarted} name="Get started" description="Pick your AI, then start your first space.">
-            <Button onClick={openGetStarted}>Open…</Button>
+          <SettingRow id={ANCHORS.setup} name="Setup" description="Pick your AI to get started.">
+            <Button onClick={openSetup}>Open…</Button>
           </SettingRow>
         </div>
       )}

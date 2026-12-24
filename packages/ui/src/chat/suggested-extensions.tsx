@@ -2,14 +2,14 @@
 // user learns that the Marketplace exists and what lives there. Showing them reads nothing from the network. The group's
 // first row is the master switch for community extensions; each suggestion has its own switch, which asks once and
 // then installs it from the Marketplace and turns it on (the core's market.installSuggested), or turns it off. A
-// click on a suggestion's name opens the Marketplace. Offline, the ones not installed can't be turned on.
+// click on a suggestion's name opens the Marketplace on its entry. Offline, the ones not installed can't be turned on.
 import { useState } from 'react'
 import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
 import { confirm, ErrorText, GROUP, Switch, type ConfirmRequest } from '../controls.tsx'
-import { extensionStatus, turnOnExtension } from '../marketplace.tsx'
+import { extensionStatus, showInMarketplace, turnOnExtension } from '../marketplace.tsx'
 import { setCommunityExtensions } from '../settings/community.tsx'
 import { More } from '../settings/rows.tsx'
-import { formatBinding, runShortcut, useBindings } from '../shortcuts.ts'
+import { formatBinding, useBindings } from '../shortcuts.ts'
 import { marketKey } from '../state.ts'
 
 type Suggested = (typeof SUGGESTED_EXTENSIONS)[number]
@@ -92,7 +92,7 @@ export function SuggestedExtensions({ extensions, communityExtensions, marketFai
                 <button
                   type="button"
                   className="flex min-w-0 flex-1 flex-col gap-2 rounded-sm text-left"
-                  onClick={() => runShortcut('marketplace')}
+                  onClick={() => showInMarketplace('extension', s.id)}
                 >
                   <span className="wrap-break-word text-text">{s.name}</span>
                   <span className="text-sm text-muted" data-suggested-line>

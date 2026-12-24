@@ -47,12 +47,12 @@ const workers: WorkersSettings = {
   limit: 4,
   instructions: { id: 'instructions', label: 'When to start subagents', where: 'instructions', default: 'Delegate.', text: 'Delegate.' },
 }
-const browser: ExtensionInfo = {
-  id: 'browser',
-  name: 'Browser',
+const viewer: ExtensionInfo = {
+  id: 'viewer',
+  name: 'Viewer',
   description: 'Browse the web.',
   enabled: false,
-  settings: [{ key: 'headless', label: 'Hide the browser window', type: 'boolean', default: true }],
+  settings: [{ key: 'headless', label: 'Hide the viewer window', type: 'boolean', default: true }],
   values: { headless: true },
 }
 const git: ExtensionInfo = {
@@ -64,6 +64,8 @@ const git: ExtensionInfo = {
   values: { checkCommands: '' },
 }
 const plain: ExtensionInfo = { id: 'pins', name: 'Pins', description: 'Pins messages.', enabled: true, settings: [], values: {} }
+// Extensions lists only what's installed from the Marketplace: these three are, and Usage limits is part of Kothar.
+const fromMarket = (extension: ExtensionInfo): ExtensionInfo => ({ ...extension, community: { version: '1.0.0', author: 'Someone', uses: [], source: 'marketplace' } })
 const rotation: ExtensionInfo = {
   id: 'account-rotation',
   name: 'Usage limits',
@@ -77,12 +79,13 @@ const space = { id: 'shop', name: 'shop', folders: [], files: [] } as unknown as
 const props = {
   engines: [engine],
   accounts: [{ engine: 'claude-code', accounts: [], active: 'default', apiKeys: true }],
-  extensions: [browser, git, plain, rotation],
+  extensions: [fromMarket(viewer), fromMarket(git), fromMarket(plain), rotation],
+  communityExtensions: true,
   modelLists: { chat: [{ engine: 'claude-code', model: 'opus' }], workers: [{ engine: 'claude-code', model: 'opus' }] },
   workers,
   workFolder,
   chooseWorkFolder: () => {},
-  openGetStarted: () => {},
+  openSetup: () => {},
   connected: true,
   send: () => {},
 }
@@ -110,25 +113,25 @@ const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"
 const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
 const click = (el: Element | null) => act(() => (el as HTMLElement).click())
 
-test('the nav has the eight pages and one Extensions entry, and no entry per extension', () => {
+test('the nav has the eight pages and one Extensions entry, and no entry per extension; a part’s page shows only while Kothar has it', () => {
   render('general')
   expect(tabs()).toEqual(['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
-  for (const name of ['Browser', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
+  for (const name of ['Viewer', 'Git', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
 })
 
 test('clicking an extension’s row opens its sub-page, off ones and ones with nothing to set too, and ‹ Extensions goes back with focus on that row', async () => {
   render('extensions')
   // A click on its short line opens it, as a click anywhere on the row does.
-  click(document.getElementById('setting-extension-browser')!.querySelector('[data-row-summary]'))
+  click(document.getElementById('setting-extension-viewer')!.querySelector('[data-row-summary]'))
   await frames()
-  expect(heading()).toBe('Browser')
+  expect(heading()).toBe('Viewer')
   expect(activeTab()).toBe('Extensions')
   const back = [...dialog().querySelectorAll('button')].find((b) => b.textContent === '‹ Extensions')!
   expect(document.activeElement).toBe(back)
   click(back)
   await frames()
   expect(heading()).toBe('Extensions')
-  expect(document.activeElement?.id).toBe('extension-options-browser')
+  expect(document.activeElement?.id).toBe('extension-options-viewer')
   // The name is the row's button, and its › opens it too; Pins has nothing to set and still gets a page.
   click(document.getElementById('setting-extension-pins')!.querySelector('[data-row-chevron]'))
   await frames()
@@ -137,7 +140,7 @@ test('clicking an extension’s row opens its sub-page, off ones and ones with n
 
 test('clicking an extension’s switch never opens its page', async () => {
   render('extensions')
-  click(document.getElementById('setting-extension-browser')!.querySelector('[role="switch"]'))
+  click(document.getElementById('setting-extension-viewer')!.querySelector('[role="switch"]'))
   await frames()
   expect(heading()).toBe('Extensions')
 })
@@ -236,12 +239,12 @@ test.each([
   ['work folder', 'setting-work-folder'],
   ['show thinking', 'setting-steps'],
   ['subagent limit', 'setting-workers-limit'],
-  ['browser settings', 'setting-extension-page-browser'],
+  ['viewer settings', 'setting-extension-page-viewer'],
   ['usage limit', 'section-usage'],
   ['keyboard', 'section-shortcuts'],
   ['reset', 'setting-shortcuts-reset'],
 ])('search finds “%s” first', (query, anchor) => {
-  const index = settingsIndex({ engines: [engine], extensions: props.extensions })
+  const index = settingsIndex({ engines: [engine], extensions: props.extensions, communityExtensions: true })
   expect(searchSettings(index, query)[0]?.anchor).toBe(anchor)
 })
 
@@ -259,11 +262,12 @@ test('Engines › Accounts has no row for switching accounts: that’s a Marketp
   expect(document.getElementById('section-accounts')?.textContent).not.toContain('Usage limits')
 })
 
-test('the Get started row shows only until first run is done', () => {
+test('the Setup row shows only until first run is done, and search finds it by Get started too', () => {
   render('engines')
-  expect(document.getElementById('setting-get-started')).not.toBeNull()
+  expect(document.getElementById('setting-setup')).not.toBeNull()
+  expect(searchSettings(settingsIndex({ engines: [engine], extensions: [] }), 'get started').map((e) => e.anchor)).toContain('setting-setup')
   act(() => root.render(<></>))
   render('engines', [space])
-  expect(document.getElementById('setting-get-started')).toBeNull()
-  expect(searchSettings(settingsIndex({ engines: [engine], extensions: [], setUp: true }), 'get started').map((e) => e.anchor)).not.toContain('setting-get-started')
+  expect(document.getElementById('setting-setup')).toBeNull()
+  expect(searchSettings(settingsIndex({ engines: [engine], extensions: [], setUp: true }), 'get started').map((e) => e.anchor)).not.toContain('setting-setup')
 })

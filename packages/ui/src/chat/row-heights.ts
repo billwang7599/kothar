@@ -26,15 +26,37 @@ function heightsOf(chatId: string) {
   return rows
 }
 
-/** Keeps a row's height and lets it skip drawing while off screen. */
+/** Where a row's mark waits for: the next frame (tests swap in their own). */
+export const rowFrames = {
+  request: (run: () => void) => requestAnimationFrame(run),
+  cancel: (handle: number) => cancelAnimationFrame(handle),
+}
+// Rows measured this frame, marked on the next. Marking a row changes its layout (an off-screen row starts skipping at
+// its kept height, and every row gets content-visibility's containment); done inside the observer's report, that
+// resized the transcript while the browser was still reporting sizes, a "ResizeObserver loop" error each time, and
+// the transcript's follower heard of the change a frame late. Marked on the next frame, it's an ordinary layout change.
+const toMark = new Map<HTMLElement, number>()
+let markFrame = 0
+function markRows() {
+  markFrame = 0
+  for (const [node, px] of toMark) {
+    node.setAttribute(MEASURED, '')
+    node.style.setProperty(ROW_PX, `${px}px`)
+  }
+  toMark.clear()
+}
+
+/** Keeps a row's height and lets it skip drawing while off screen, from the next frame on. */
 export function keepHeight(node: HTMLElement, chatId: string, key: string, px: number) {
   if (!(px > 0)) return
   const rows = heightsOf(chatId)
   rows.delete(key)
   rows.set(key, px)
   while (rows.size > KEPT_ROWS) rows.delete(rows.keys().next().value!)
-  node.setAttribute(MEASURED, '')
-  node.style.setProperty(ROW_PX, `${Math.round(px)}px`)
+  // Its height exactly as drawn: rounded, an off-screen row skipped at up to half a pixel off, the transcript with it.
+  if (node.getAttribute(MEASURED) === '' && node.style.getPropertyValue(ROW_PX) === `${px}px`) return void toMark.delete(node)
+  toMark.set(node, px)
+  markFrame ||= rowFrames.request(markRows)
 }
 
 /** A row's last drawn height, if it has been drawn. */
@@ -51,7 +73,7 @@ export const ROW_SKIPS = 'data-measured:[content-visibility:auto] data-measured:
 /** What a row starts with: skipped off screen at its known height, or drawn in full until it's measured. */
 export function rowStyle(chatId: string, key: string) {
   const px = rowHeight(chatId, key)
-  return px === undefined ? undefined : { style: { [ROW_PX]: `${Math.round(px)}px` } as CSSProperties, [MEASURED]: '' }
+  return px === undefined ? undefined : { style: { [ROW_PX]: `${px}px` } as CSSProperties, [MEASURED]: '' }
 }
 
 function observe() {
@@ -83,6 +105,9 @@ export function watchRow(chatId: string, key: string) {
 /** Forgets every height and the observer, for tests (each stubs its own ResizeObserver). */
 export function forgetHeights() {
   heights.clear()
+  if (markFrame) rowFrames.cancel(markFrame)
+  markFrame = 0
+  toMark.clear()
   observer?.disconnect?.()
   observer = undefined
 }

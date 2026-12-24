@@ -1,6 +1,7 @@
 // Share: a server the user added themselves, as a server.json anyone can add (the format Kothar's core checks in
 // server-file.ts, and the Marketplace lists). Nothing secret goes in it: saved keys and tokens, environment values and
-// headers that look secret, arguments that carry a key, and folders on this Mac are left out. One key becomes the
+// headers that look secret, arguments that carry a key, and folders and files on this Mac (under the home folder or a
+// temporary one) are left out, and a command written as a full path becomes its name alone. One key becomes the
 // file's sign-in field, so whoever adds the server types their own. Making the file sends nothing anywhere; the user
 // saves or copies it.
 import { secretName } from './paste.ts'
@@ -62,15 +63,24 @@ function fileName(name: string) {
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
+// Temporary folders: one at the start of a value, or inside one (--script=/tmp/x.mjs).
+const TEMP = /^(?:\/private)?\/(?:tmp|var\/folders)(?:\/|$)/
+const TEMP_INSIDE = /(?:^|[=:,\s])(?:\/private)?\/(?:tmp|var\/folders)\//
+// A path to a file rather than a folder: its last part has an extension (server.mjs, main.py).
+const isFile = (path: string) => /\.[A-Za-z0-9]{1,8}$/.test(path.replace(/\/+$/, '').split('/').pop() ?? '')
+const baseName = (path: string) => path.replace(/\/+$/, '').split('/').pop() || path
+
 export function shareFile(
   server: ServerConfig,
   given: { description: string; author: string; secrets: ServerSecrets; home: string },
 ): Shared {
   const left: string[] = []
-  // A path on this Mac: under the home folder, or written with ~. With no home folder known, only ~ counts.
+  // A path on this Mac: under the home folder, written with ~, or in a temporary folder (/tmp, /var/folders), none of
+  // which anyone else has. With no home folder known, only ~ and the temporary folders count.
   const home = given.home.replace(/\/+$/, '')
-  const onThisMac = (value: string) => value === '~' || value.startsWith('~/') || (!!home && (value === home || value.startsWith(`${home}/`)))
-  const mentionsHome = (value: string) => !!home && value.includes(home)
+  const onThisMac = (value: string) =>
+    value === '~' || value.startsWith('~/') || TEMP.test(value) || (!!home && (value === home || value.startsWith(`${home}/`)))
+  const mentionsHome = (value: string) => (!!home && value.includes(home)) || TEMP_INSIDE.test(value)
   const base = {
     id: fileId(server.id),
     name: fileName(server.name),
@@ -87,8 +97,10 @@ export function shareFile(
       else if (mentionsHome(value)) left.push(name)
       else plain[name] = value
     }
-    // Arguments: a key, or a flag's value that is one, and folders on this Mac (whoever adds it picks their own).
+    // Arguments: a key, or a flag's value that is one, folders on this Mac (whoever adds it picks their own), and files
+    // on this Mac, which nobody else has (named in what's left out, so the user sees the file won't run as it is).
     const args: string[] = []
+    const files: string[] = []
     let folders = 0
     let keyArgs = 0
     const raw = server.args ?? []
@@ -99,19 +111,24 @@ export function shareFile(
         if (inline === undefined) i++
         keyArgs++
       } else if (looksSecret(arg)) keyArgs++
+      else if (onThisMac(arg) && isFile(arg)) files.push(baseName(arg))
       else if (onThisMac(arg)) folders++
       else if (mentionsHome(arg)) left.push('an argument with a path on your Mac')
       else args.push(arg)
     }
     if (keyArgs) left.push(`${plural(keyArgs, 'argument')} holding a key`)
     if (folders) left.push(`${plural(folders, 'folder')} on your Mac`)
+    if (files.length) left.push(`${files.join(', ')}, ${files.length === 1 ? 'a file' : 'files'} on your Mac that others won’t have`)
+    // A command written as a full path (/Users/ada/.nvm/…/bin/node) runs by its name alone, as others have it.
+    const command = server.command!.startsWith('/') || server.command!.startsWith('~') ? baseName(server.command!) : server.command!
+    if (command !== server.command) left.push(`the full path to ${command}`)
     const [key, ...more] = [...new Set(keys)]
     left.push(...more)
     return {
       file: {
         ...base,
         server: {
-          command: server.command!,
+          command,
           ...(args.length && { args }),
           ...(Object.keys(plain).length && { env: plain }),
           ...(folders && { folders: true as const }),

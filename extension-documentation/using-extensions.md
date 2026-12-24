@@ -2,22 +2,25 @@
 
 Kothar has two kinds of extensions:
 
-- **Built-in extensions** ship with Kothar. You turn them on and off in **Settings → Extensions**, under **Built-in**.
+- **Built-in extensions** ship with Kothar as parts of it. They aren't listed in **Settings → Extensions**: Memory,
+  Skills, MCP servers and Browser each have a Settings page of their own, and the rest (Plan, Reconnect) are sections
+  of **Settings → Agents**. Their prompts are under **Settings → Agents → Advanced → Prompts**, or on their own page.
 - **Community extensions** are written by other people. You install them from the Marketplace or from a folder, and
-  manage them in **Settings → Extensions**, under **Community**.
+  manage them in **Settings → Extensions**, which lists only what you installed. Its **Category** menu narrows the list
+  to one of the Marketplace's categories (such as Themes), and **Sort by** orders it by name, when it was installed or
+  when it was last updated, with the arrow beside it flipping the order.
 
 ## Built-in extensions
 
-Open **Settings → Extensions** and flip an extension's switch. A built-in extension switches on or off without
-a restart. Chats pick up the change at their next message. **Options…** on its row opens its own settings, whether it's
-on or off; **‹ Extensions** goes back.
+Memory and Browser have a switch at the top of their page; the others are always on. A built-in extension switches on
+or off without a restart. Chats pick up the change at their next message.
 
-An extension with settings, a setup step or prompts gets a page of its own under **Extensions** in Settings, as in
-Obsidian; one with none of those has no page. Each page starts with what the extension is (built-in, or a community
-extension's version and author), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser. Its page shows whether the extension is ready,
+A community extension with settings, a setup step or prompts gets a page of its own under **Extensions** in Settings,
+as in Obsidian: click its row; **‹ Extensions** goes back. Each page starts with what the extension is ("Part of
+Kothar", or a community extension's version and author), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser. Its page shows whether the extension is ready,
 with an **Install** button when it isn't.
 
-The built-in extensions today (Git, Notes, Bookmarks, Artifacts, Browser, Research, Inspector, Podcast, Second opinion and
+The built-in extensions today (Git, Notes, Bookmarks, Artifacts, Research, Inspector, Podcast, Second opinion and
 Account switching used to be here too; they're community extensions now, installed from the Marketplace, and some are
 still described below):
 
@@ -25,6 +28,7 @@ still described below):
 |---|---|---|
 | Home | Always on | The main chat beside your spaces: your assistant, who sees every space and makes new ones, and Kothar's help. Asked how Kothar works, it reads a guide that ships with each version. An empty Home offers **How do I use Kothar?** and **What are spaces?** as starter questions, sent when clicked. |
 | Memory | Yes | Every chat remembers its whole conversation, with older messages as summaries. Its **Learned** list (Memory tab) holds rules the agent notes, and every session gets it. Off, a fresh session sees only the latest messages that fit. |
+| Browser | No | Agents browse in your own Chrome, with your logins. Turn it on and connect Chrome once, then it works in every space. Its switch and settings are on Settings → Browser. See [Browser: your own Chrome](#browser-your-own-chrome). |
 | Subagents | Yes | Leads can hand a task to a subagent chat, which reports back when it ends. |
 | Processes | Always on | Agents can run dev servers and watchers that keep going between messages. Adds a Processes tab. They stop when Kothar quits; after a restart the tab lists them with **Run again**, and nothing starts on its own. |
 | Plan | Always on | A **Plan first** chip beside the message box, for coding sessions. While it's on, the chat is read only: Kothar's sandbox and permission answers refuse edits and commands that change anything, on every engine, and it plans on your Planning models if you've set some. The agent hands in a plan (goal, files, steps, risks, tests) and the amber bar asks you to approve, edit or cancel it, as Research does with its plan. Edit closes the bar and opens the plan in the Plan tab, where **Approve and start** saves and approves it. Approve turns the chip off and starts the work. The Plan tab keeps it short: one row with the plan's title (the first line of its goal), its status and a count such as **2 of 5 done**, plus **Approve** while it waits. Click the row to open the whole plan in a popup: the full goal, every step ticked off as the agent goes, files, risks, tests, and Edit, Choose steps and the ⋯ menu (Cancel, Clear). **Choose steps** (on the bar or in the Plan tab) approves only some steps: click a step to send it back, add a note, and the agent does the approved ones, marks the rest skipped with your note, and says how it would change them. Its page in Settings hides the chip, and can stop requiring a tests step. |
@@ -36,7 +40,7 @@ still described below):
 
 Memory writes its summaries into each chat's own folder, beside the chat's log, in Kothar's main folder:
 
-| Mode (Settings → Extensions → Memory → Older messages) | File |
+| Mode (Settings → Memory → Older messages) | File |
 |---|---|
 | Summary tree (the default) | `<main folder>/chats/<chat id>/summaries.jsonl` |
 | Rolling summary | `<main folder>/chats/<chat id>/rolling.json` |
@@ -261,18 +265,18 @@ Engines retry short drops on their own. When a drop lasts longer, the turn ends 
 - An overloaded or unavailable service (errors like 529 or 503) waits the same way, without the network check.
 - **Try now** checks at once. **Don't continue**, **Stop** or sending a message ends the wait; your message then runs
   as usual.
-- After the longest wait (Settings → Extensions → Reconnect, 2 hours by default), or 5 continuations of one message,
+- After the longest wait (Settings → Agents → Reconnect, 2 hours by default), or 5 continuations of one message,
   Kothar stops trying and the turn ends with its error, and you get a notification saying so.
 
 A Stop, a usage limit or any other error ends the turn as before.
 
 ### MCP servers
 
-The Marketplace's **MCP servers** tab (**Open MCP servers** in **⌘P** or in **Settings → Extensions → MCP servers**; it opens whether or not the
+The Marketplace's **MCP servers** tab (**Open MCP servers** in **⌘P** or in **Settings → MCP servers**; it opens whether or not the
 Marketplace is on) lists a catalog of popular servers: GitHub, Linear, Notion, Sentry, Atlassian, Figma, Stripe,
 Supabase, Vercel, Cloudflare Docs, Context7, Exa, Playwright, Filesystem, Fetch, Memory and Brave Search. Pick one
 and **Add**. **Add your own server** takes a command to run on your Mac or the address of a remote server (Streamable
-HTTP, or SSE for an address ending in `/sse`). **Settings → Extensions → MCP servers** lists the servers you have,
+HTTP, or SSE for an address ending in `/sse`). **Settings → MCP servers** lists the servers you have,
 with their status, and opens each one's card.
 
 - **Kothar is the only MCP client.** Kothar starts or reaches each server itself, and offers its tools to the chat's
@@ -312,26 +316,28 @@ with their status, and opens each one's card.
 
 ### Browser: your own Chrome
 
-A community extension, in [its own repo](https://github.com/billwang7599/kothar-browser): install it from the Marketplace
-(see [Community extensions](#community-extensions)). It used to come with Kothar; installing it again picks up
-everything it kept.
+Part of Kothar, off until you turn it on in Settings → Browser and connect Chrome once; then it works in
+every space, with nothing to set up per space. If you installed it from the Marketplace while it was a community
+extension, Kothar's own takes over with everything it kept, and Chrome keeps the extension you loaded.
 
 Agents browse in the Chrome you use every day, with your logins, Google included, through the Kothar Chrome
 extension. Kothar runs no browser of its own and copies no profile. Setting it up once:
 
 1. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and pick the folder Browser's page in Settings → Extensions shows
-   (`<main folder>/extensions/browser/chrome-extension/`, which Browser writes out when it starts).
+2. Click **Load unpacked** and pick the folder Settings → Browser shows
+   (`<main folder>/extensions/browser/chrome-extension/`, which Browser writes out when it's on).
 3. Click the Kothar extension's icon and paste the pairing code from the same settings page. It turns **Connected**.
 
 Until it's connected, an agent's browser calls fail at once and say so, and the agent asks you instead.
 
-Each space gets a blue **Kothar · *space*** tab group in the Chrome window you last used (never an incognito one). Its
-tabs open in the background: no window opens, nothing takes focus, and the tab you're on stays in front. With no
-Chrome window open, one opens without taking focus. Each chat in the space gets a tab of its own. Agents open, read,
-click, type and close tabs only in their space's group. The extension refuses any other tab, and Kothar refuses calls
-that read every cookie, change permissions or close Chrome. Drag a tab out of the group to take it back: agents lose
-it at once. Popups from an agent's tab join its group. While agents work, Chrome shows its own "Kothar started
+Agents' tabs are in one blue **Kothar** tab group in the Chrome window you last used (never an incognito one), however
+many spaces browse. Each tab there belongs to the space that opened it. Tabs open in the background: no window opens,
+nothing takes focus, and the tab you're on stays in front. With no Chrome window open, one opens without taking focus.
+Each chat gets a tab of its own. Agents open, read, click, type and close only their own space's tabs in the group. The
+extension refuses any other tab, and Kothar refuses calls that read every cookie, change permissions or close Chrome.
+Drag a tab out of the group to take it back: agents lose it at once. A tab you drag into the group stays yours. Popups
+from an agent's tab are its space's too. If you used Kothar before the one group, reload the Kothar extension in
+`chrome://extensions` (Settings → Browser says so): its old group per space merges into the one group. While agents work, Chrome shows its own "Kothar started
 debugging this browser" bar. Clicking its Cancel detaches them until they next browse.
 
 The extension talks only to Kothar on `127.0.0.1`. It has to present the pairing code, and its connection must come
@@ -366,7 +372,7 @@ Community extensions have a master switch, and it starts **off**. While it's off
 its own switch says.
 
 1. Open **Settings → Extensions**.
-2. Under **Community**, turn on the **Community extensions** switch.
+2. Turn on the **Community extensions** switch at the top.
 3. Kothar shows what that means. Read it, then confirm.
 
 You can still browse and install extensions while the switch is off. They just won't run.
@@ -409,7 +415,7 @@ computer" or "Reads your chats". If you confirm, it downloads the extension from
 
 ### Turn an extension on
 
-1. In the Marketplace, pick the extension and click **Turn on…**. Or, in **Settings → Extensions**, under **Community**,
+1. In the Marketplace, pick the extension and click **Turn on…**. Or, in **Settings → Extensions**,
    flip its own switch.
 2. Kothar shows where the extension comes from and what it says it uses. If **Community extensions** is off, the same
    confirm says so and turns it on too. Confirm.

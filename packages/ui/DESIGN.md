@@ -74,7 +74,7 @@ the code today; **Differs** marks where the code and the decision don't match ye
 | **Hairlines, not glows** | Edges are 1 px hairlines; depth is a short, hard drop like paper on a desk; dark surfaces add a 1 px top highlight | `ELEVATION` |
 | **Near-square** | Radii 2 to 6 px. Switches and scrollbar thumbs are square too; round is kept for Send and Stop, and badges | styles.css |
 | **Focus** | Text fields, including the composer, show focus by turning their 1 px border accent (an earlier decision). Every other control gets a 2 px accent outline 2 px out. Focus never animates | composer.tsx `has-[textarea:focus]:border-accent`; fields `focus:border-accent`; styles.css `:focus-visible`. **Differs:** the "1 px accent border" decision covers fields only; buttons and rows still use the 2 px outline, which reads better on small targets. Keep both unless the maintainer says otherwise |
-| **Glass** | A second built-in theme: see-through surfaces over a soft four-colour backdrop (or the macOS window blur, *vibrancy*), with the same accent. Floating layers and sticky headings stay solid (`--glass-base`, `bg-panel-solid`) so text never sits on moving content | `THEMES.glass`, `data-glass` in styles.css. Its green, amber and red are a touch brighter than Default's, to read on the tint |
+| **Glass** | A second built-in theme: see-through surfaces over a soft four-colour backdrop (or the macOS window blur, *vibrancy*), with the same accent. Floating layers and sticky headings stay solid (`--glass-base`, `bg-panel-solid`) so text never sits on moving content | `THEMES.glass`, `data-glass` in styles.css. Its green, amber and red are a touch brighter than Default's, to read on the tint; its light amber (`#825406`) is darker instead, so amber warning text keeps 4.5:1 on the light tint |
 | **Themes from the Marketplace** | Replace the same 13 tokens, so every rule here holds for them | `THEME_TOKENS` |
 
 ### Type
@@ -113,7 +113,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **Memory** | Every chat remembers its whole conversation: recent messages in full, older ones as short summaries, each covering more the older it is. The Memory view draws this as nested cells | Show summaries in plain words; ids and token counts quiet, on the right |
 | **Actions ⌘K** | One searchable list of a view's secondary actions, behind a visible "Actions ⌘K" button | [PATTERNS.md → Actions](PATTERNS.md#actions) |
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
-| **Always-on rows** | A core piece (Skills, Plan, Usage limits, MCP servers…) is a toggle row with no switch, listed first under "Part of Kothar" | [PATTERNS.md → Always-on rows](PATTERNS.md#always-on-rows-core-pieces) |
+| **Parts of Kothar in Settings** | A core piece (Memory, Skills, MCP servers, Browser) has a Settings page of its own; the rest (Plan, Reconnect…) are sections of Agents. Settings → Extensions lists only what's installed from the Marketplace, with one Category select and one Sort by | [PATTERNS.md → Parts of Kothar in Settings](PATTERNS.md#parts-of-kothar-in-settings-core-pieces), [Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
 | **Changes** | A repo's branches as cards, a stack as one card, newest on top, read from local git | Works offline; GitHub details are extra, never required |
 | **Offline** | One muted line above the message box, with a slashed-cloud icon: "You're offline. Messages send when you're back." A message sent offline waits in the queue, whose last line says the same instead, and goes on its own once the computer is back online. On network errors alone (the computer says online) the line is "Can't reach the internet right now", with the why in a `Hint`, and messages still send | Muted, never amber (nothing needs the user) or red (nothing failed); one line in one place. Kothar never pings anything to find out: the computer's online state and the errors of calls already made. `OfflineNote` in above-composer.tsx, `useOffline` in online.ts |
@@ -167,14 +167,14 @@ Default theme (`THEMES.default` in `themes.tsx`):
 | `--accent` | `#8a9dc4` (site `--field`) | `#2563d9` (site `--blue`) | Primary buttons, focus, links, switches, the open tab and chat |
 | `--on-accent` | `#0e1016` | `#ffffff` | Text on the accent |
 | `--green` | `#73b07f` | `#3c7446` (a shade under the site's `#3f7a4a`, for 4.5:1 on the panel) | Done |
-| `--amber` | `#d9a24a` | `#9a6400` (site `--amber`) | Needs you: approvals, questions, warnings |
+| `--amber` | `#d9a24a` | `#8f5d00` (a shade under the site's `#9a6400`, for 4.5:1 as text on the panel) | Needs you: approvals, questions, warnings |
 | `--red` | `#e2685f` | `#b3362f` | Errors, Deny, Stop |
 
 - In the dark the accent is the website's field blue with ink text on it, as on the site's hero. In the light it is
   the site's `--blue`, as in the Wiki, because the field is too light to read as text on paper.
 - Glass keeps its backdrops and tints and takes the same accent.
-- `themes.test.tsx` checks contrast (text 4.5:1 on every surface, muted and faint 4.5:1 in light, labels 3:1 on the
-  accent) and that the accent stays far from amber. Run it after any change.
+- `themes.test.tsx` checks contrast (text 4.5:1 on every surface, muted, faint and amber 4.5:1 in light, labels 3:1 on
+  the accent) and that the accent stays far from amber. Run it after any change.
 
 ## Typography
 
@@ -346,7 +346,7 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Element | Style | Where |
 |---|---|---|
 | Label (kicker) | `label-k`: 11 px mono capitals, 600, +0.06em | sidebar group labels (`NAV_LABEL`), panel tabs, Settings section headings, Markdown table heads |
-| Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Get started, Marketplace, New space, the work folder, extension setup, Settings pages |
+| Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Marketplace, New space, the work folder, extension setup, Settings pages |
 | Main buttons | `BUTTON_FACE`: body text in sentence case, 500, with the key-like `press` | `Button` with `size="normal"`, any variant but ghost |
 
 - Messages are 13, macOS's Body, like every other reading text; `text-body` and `text-ui` share the size but not the
@@ -434,6 +434,9 @@ the pane's edge. Density is for when the user wants to see many items at once an
   the column's edge over the right sidebar.
 - **Row actions sit on the name's first line**: their box is one line of the row's text plus its padding
   (`min-h-[calc(1lh+8px)]`), centred, so they line up at any text size, however the name wraps.
+- **A sidebar over the chat gets out of the way of a jump.** Too narrow to dock, a sidebar opens over the chat; any jump
+  to a message (a bookmark, a quote, search) closes it, so the message it lands on shows (`PanelBody`'s
+  `closeOnJump`, `right-sidebar.tsx`).
 - Gaps between sections stay 20. What gives way is the layout: toolbars wrap or move into Actions, side-by-side
   columns stack, shortcuts shown inline hide ([PATTERNS.md](PATTERNS.md#narrow-widths)).
 
@@ -662,6 +665,12 @@ names it.
 - **Extension off or gone:** the row still shows what was saved, faint and not clickable, with "Notes is off" (or "isn't
   installed") inline and what fixes it in a `Hint`.
 - What's open (the list, each diff) is kept per chat until reload. Reduce Motion: it opens and closes at once.
+
+**An extension's cards** (an artifact an agent made, `NoteCard` in `chat/transcript-items.tsx`) follow the same rule
+when their extension is off or gone: the card stays, quieter (70% opacity), with no click and none of its buttons, its
+line saying "Artifacts is off" or "Artifacts isn't installed". A gone one gets one labelled button, **Install…**, which
+opens the Marketplace on that extension. Nothing on it can fail with a raw error. Until the core has listed the
+extensions, a card draws as usual, so none flashes as gone while the app loads.
 
 ## Custom pages
 

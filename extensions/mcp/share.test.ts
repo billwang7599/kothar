@@ -56,6 +56,34 @@ it('makes a valid server.json from a local server, with every key and path on th
   for (const secret of ['sk-live', 'files-secret', 'a9f8e7', HOME, 'abc"']) expect(text).not.toContain(secret)
 })
 
+it('leaves out a file on this Mac, temporary folders too, and a command written as a full path', () => {
+  // The QA run's server: node /tmp/qa051-echo-mcp.mjs, which nobody else has.
+  const temp = shareFile(mine({ command: 'node', args: ['/tmp/qa051-echo-mcp.mjs'], env: {}, secretEnv: [] }), given)
+  expect(temp.file.server).toEqual({ command: 'node' })
+  expect(temp.left).toEqual(['qa051-echo-mcp.mjs, a file on your Mac that others won’t have'])
+  // A script under home, a macOS temp folder, a temp path inside a flag, a full path to node, and a temp env value.
+  const shared = shareFile(
+    mine({
+      command: `${HOME}/.nvm/versions/node/v22.0.0/bin/node`,
+      args: [`${HOME}/code/echo/server.mjs`, '/private/var/folders/xy/T/cache', '--log=/tmp/echo.log', '--verbose'],
+      env: { CACHE: '/tmp/echo-cache', UNITS: 'metric' },
+      secretEnv: [],
+    }),
+    given,
+  )
+  expect(checkServerFile(shared.file)).toEqual(shared.file)
+  expect(shared.file.server).toEqual({ command: 'node', args: ['--verbose'], env: { UNITS: 'metric' }, folders: true })
+  expect(shared.left).toEqual([
+    'CACHE',
+    'an argument with a path on your Mac',
+    '1 folder on your Mac',
+    'server.mjs, a file on your Mac that others won’t have',
+    'the full path to node',
+  ])
+  const text = fileText(shared)
+  for (const local of [HOME, '/tmp', '/var/folders', '.nvm']) expect(text).not.toContain(local)
+})
+
 it('makes one from a remote server: its key header becomes the sign-in, and a key in its address is dropped', () => {
   const remote = mine({
     id: 'tracker',

@@ -372,7 +372,7 @@ export interface Adapter {
   // report (an API key); rejects with why it couldn't say (signed out, offline). Only ever run because the user asked.
   // An engine without one still answers /usage, with a card saying it reports no limits.
   usage?(machine: Machine, options: { cwd: string; accountDir?: string; apiKey?: string }): Promise<LimitsReport | undefined>
-  // A terminal command that installs the engine, for Get started to show while detect finds none.
+  // A terminal command that installs the engine, for the setup screen to show while detect finds none.
   install?: string
   // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar
   // (Import from your setup): recent project folders, MCP servers, skill folders and global instruction files. Read
@@ -678,7 +678,6 @@ export const SUBAGENT_NAME_MAX = 48
 export const SUGGESTED_EXTENSIONS: readonly { id: string; name: string; repo: string; line: string }[] = [
   { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git', line: 'Branches, changes and pull requests for your git folders.' },
   { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes', line: 'Markdown notes, shared with the spaces you pick.' },
-  { id: 'browser', name: 'Browser', repo: 'billwang7599/kothar-browser', line: 'Agents browse in your own Chrome, with your logins.' },
   { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', line: 'Long research that ends in a cited report.' },
 ]
 // Subagents named before names were cut at words had their task cut at this many characters, often mid-word.
@@ -1369,7 +1368,7 @@ export type ClientMessage =
   // This window's navigator.onLine, sent as it connects and on each online/offline event (connectivity.ts).
   | { type: 'connectivity.report'; online: boolean }
   | { type: 'engine.setEnabled'; engine: string; enabled: boolean }
-  // Runs every adapter's detect again (Get started → Check again); each engine's new status comes as engine.updated.
+  // Runs every adapter's detect again (Check again, on the setup screen and in Settings → Engines); each engine's new status comes as engine.updated.
   | { type: 'engines.detect' }
   // Adds an ACP agent (no id) or edits one (its id); the core answers with engines.updated.
   | { type: 'acpAgent.save'; agent: Omit<AcpAgent, 'id'> & { id?: string } }
@@ -1837,6 +1836,10 @@ export type InstalledItem = {
   repo?: string
   tag?: string
   path?: string
+  // When it was first installed and when its files were last written (an update or a copy again), as ISO times; absent
+  // for a legacy theme.
+  installedAt?: string
+  updatedAt?: string
 }
 
 // GitHub's compare view from the installed release's tag to the latest one, to read before updating. None for an item

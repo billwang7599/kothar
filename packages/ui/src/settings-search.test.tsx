@@ -7,7 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineInfo, ExtensionInfo, PromptInfo, WorkersSettings, WorkFolder } from '@kothar/core/shared'
 import { MOVED_PAGES, pageOf, SettingsDialog, type SettingsPage } from './settings.tsx'
-import { searchSettings, settingsIndex } from './settings/search.ts'
+import { searchSettings, settingPath, settingsIndex } from './settings/search.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -58,7 +58,7 @@ const props = {
   engineTools: { enabled: true, engines: [] },
   workFolder,
   chooseWorkFolder: () => {},
-  openGetStarted: () => {},
+  openSetup: () => {},
   connected: true,
 }
 
@@ -92,9 +92,9 @@ const typeSearch = (text: string) => {
   return input
 }
 
-test('Settings has eight pages of its own, then one Extensions entry', () => {
+test('Settings has nine pages of its own, Browser among them, then one Extensions entry', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Engines', 'Usage', 'Agents', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
+  expect(tabs()).toEqual(['General', 'Engines', 'Usage', 'Agents', 'Browser', 'Tools and context', 'Permissions', 'Appearance', 'Shortcuts', 'Extensions'])
 })
 
 test('search finds a setting by its name, its explanation or its section, the best match first', () => {
@@ -138,6 +138,31 @@ test('picking a result opens its page and its Advanced, shows it, and Advanced d
   expect(advanced()!.open).toBe(true)
   expect(scrolled.at(-1)).toBe('setting-largest-attachment')
   expect(localStorage.getItem('kothar.settings.advanced.general')).toBeNull()
+})
+
+test('a result\u2019s path names each place once: no "Advanced › Advanced" or "Memory › Memory"', () => {
+  render('general')
+  typeSearch('debug mode')
+  const result = [...dialog().querySelectorAll('ul[aria-label="Matching settings"] button')][0]!
+  expect(result.textContent).toContain('Debug mode')
+  expect(result.textContent).toContain('General › Advanced')
+  expect(result.textContent).not.toContain('Advanced › Advanced')
+  const title = (page: string) => (page === 'memory' ? 'Memory' : page)
+  expect(settingPath({ page: 'memory', anchor: 'a', section: 'Memory', label: 'Messages in full' }, title)).toBe('Memory')
+  expect(settingPath({ page: 'memory', anchor: 'a', section: 'Summaries', label: 'Model', advanced: true }, title)).toBe('Memory › Summaries › Advanced')
+})
+
+test('a part with a page of its own is one result, never two identical "Browser" rows', () => {
+  render('general')
+  for (const query of ['browser', 'open with']) {
+    typeSearch(query)
+    const rows = [...dialog().querySelectorAll('ul[aria-label="Matching settings"] button')].map((b) => b.textContent)
+    expect(new Set(rows).size).toBe(rows.length)
+  }
+  typeSearch('browser')
+  const rows = [...dialog().querySelectorAll('ul[aria-label="Matching settings"] button')].map((b) => b.textContent)
+  expect(rows.filter((r) => r === 'BrowserBrowser')).toHaveLength(1)
+  expect(rows.join(' ')).not.toContain('Browser › Browser')
 })
 
 test('searching "icons" lands on Appearance’s Icons section, the real section on the page', async () => {
@@ -207,7 +232,11 @@ test('a link to a page that moved lands on its section, opening Advanced if it�
   }
   // The pages that stayed are left as they are.
   expect(pageOf('engines')).toEqual({ page: 'engines' })
-  expect(pageOf('extension:browser')).toEqual({ page: 'extension:browser' })
+  expect(pageOf('extension:git')).toEqual({ page: 'extension:git' })
+  // Browser's old extension page, and its old row on Extensions, open its page of its own.
+  expect(pageOf('extension:browser')).toEqual({ page: 'browser' })
+  expect(pageOf('extension:browser#setting-extension-browser-headless')).toEqual({ page: 'browser', anchor: 'setting-extension-browser-headless' })
+  expect(pageOf('extensions#setting-extension-browser')).toEqual({ page: 'browser', anchor: 'section-browser' })
 })
 
 test('a link with an anchor (the Inspector’s Edit) shows that, not the moved page’s section', async () => {

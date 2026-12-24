@@ -5,23 +5,22 @@ import { Tabs } from 'radix-ui'
 import { Button, confirm, MOTION, Select, unsavedChanges, useEscCancels } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
-import { setUpDone } from './get-started.tsx'
+import { setUpDone } from './setup-parts.tsx'
 import { ShortcutsPage } from './shortcuts-page.tsx'
 import { AppearancePage } from './settings/appearance.tsx'
-import { CommunitySection, MarketplaceRow } from './settings/community.tsx'
+import { InstalledSection, MarketplaceRow } from './settings/community.tsx'
 import { EnginesPage } from './settings/engines.tsx'
-import { ExtensionTabs } from './settings/extension-tabs.tsx'
-import { BuiltInSection, extensionPages, optionsId } from './settings/extensions.tsx'
+import { extensionPages, optionsId } from './settings/extensions.tsx'
 import { MovedOutNotice } from './moved-out-notice.tsx'
-import { ANCHORS, promptsOnly, revealSetting, searchSettings, settingsIndex, type SettingEntry } from './settings/search.ts'
+import { ANCHORS, hasRowsOf, OWN_PAGE_ANCHORS, OWN_PAGES, type OwnPage, placeOf, revealSetting, settingAnchor, searchSettings, settingPath, settingsIndex, type SettingEntry } from './settings/search.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
 import { USAGE_PAGE_INTRO, UsagePage } from './settings/usage.tsx'
 import { GeneralPage, PERMISSIONS_INTRO, PermissionsPage } from './settings/work-folder.tsx'
 import { AgentsPage } from './settings/workers.tsx'
+import { partOf, PartPage } from './settings/parts.tsx'
 import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
 import { PAGE_PAD } from './settings/pad.ts'
-import { More } from './settings/rows.tsx'
 
 const PAGES = [
   {
@@ -46,6 +45,31 @@ const PAGES = [
     title: 'Agents',
     intro: 'Subagents and the models they use, and what agents are told.',
     body: (props: PageProps) => <AgentsPage {...props} />,
+  },
+  // Parts of Kothar with a page of their own (OWN_PAGES), not rows on Extensions; each shows while this Kothar has it.
+  {
+    id: 'memory',
+    title: 'Memory',
+    part: true,
+    body: (props: PageProps) => <PartPage page="memory" {...props} />,
+  },
+  {
+    id: 'skills',
+    title: 'Skills',
+    part: true,
+    body: (props: PageProps) => <PartPage page="skills" {...props} />,
+  },
+  {
+    id: 'mcp-servers',
+    title: 'MCP servers',
+    part: true,
+    body: (props: PageProps) => <PartPage page="mcp-servers" {...props} />,
+  },
+  {
+    id: 'browser',
+    title: 'Browser',
+    part: true,
+    body: (props: PageProps) => <PartPage page="browser" {...props} />,
   },
   {
     id: 'tools',
@@ -78,38 +102,24 @@ const PAGES = [
   {
     id: 'extensions',
     title: 'Extensions',
-    intro: 'Turn extensions on or off. Click one to see what it does and change its settings.',
+    intro: 'What you installed from the Marketplace. Click an extension to see what it does and change its settings.',
     body: (props: PageProps) => (
       <>
-      <MovedOutNotice
-        shape="callout"
-        workFolder={props.workFolder}
-        extensions={props.extensions}
-        marketFailures={props.market?.marketFailures ?? {}}
-        communityExtensions={props.communityExtensions ?? false}
-        restart={props.restart ?? { changes: [], canRestart: false }}
-        running={props.running ?? 0}
-        connected={props.connected}
-        send={props.send}
-      />
-      <ExtensionTabs
-        builtIn={<BuiltInSection {...props} />}
-        communityCount={props.extensions.filter((e) => e.community).length}
-        community={
-          <>
-            <section id="section-community-hub" aria-label="Community extensions" className="flex scroll-mt-12 flex-col rounded transition-colors">
-              <p className="pb-12 text-sm text-muted">
-                <span data-section-hint>{COMMUNITY_HINT}</span>
-                <More text={COMMUNITY_MORE} />
-              </p>
-              <CommunitySection {...props} />
-            </section>
-            <div className="mt-24">
-              <MarketplaceRow {...props} />
-            </div>
-          </>
-        }
-      />
+        <MovedOutNotice
+          shape="callout"
+          workFolder={props.workFolder}
+          extensions={props.extensions}
+          marketFailures={props.market?.marketFailures ?? {}}
+          communityExtensions={props.communityExtensions ?? false}
+          restart={props.restart ?? { changes: [], canRestart: false }}
+          running={props.running ?? 0}
+          connected={props.connected}
+          send={props.send}
+        />
+        <InstalledSection {...props} />
+        <div className="mt-24">
+          <MarketplaceRow {...props} />
+        </div>
       </>
     ),
   },
@@ -118,8 +128,6 @@ const PAGES = [
 /** Each page in Settings' list, by id and title, for the command palette (⌘P). */
 export const SETTINGS_PAGES: readonly { id: string; title: string }[] = PAGES.map(({ id, title }) => ({ id, title }))
 
-const COMMUNITY_HINT = 'Extensions installed from the Marketplace or a folder. Each starts off.'
-const COMMUNITY_MORE = 'Turning one on or off applies when Kothar restarts.'
 
 /**
  * Pages that became sections of another, so links to them (the app's own, kothar:settings/<page> links the core and
@@ -147,15 +155,28 @@ export const pageOf = (link: string): { page: string; anchor?: string } => {
   // Engine tools moved from Engines' Advanced to Tools and context.
   if (page === 'engines' && anchor && /^(section-engine-tools|setting-engine-tool-)/.test(anchor)) return { page: 'tools', anchor }
   if (page === 'general' && anchor && /^(section-shortcuts|setting-shortcuts?-)/.test(anchor)) return { page: 'shortcuts', anchor }
+  // A part of Kothar with a page of its own (Memory, Browser…) was an extension's page and a row on Extensions: its old
+  // kothar:settings/extension:<id> links, and links to its row, land there. (The rest, sections of Agents: withoutPage.)
+  const own = (OWN_PAGES as Record<string, OwnPage>)[page.startsWith('extension:') ? page.slice('extension:'.length) : '']
+  if (own) return anchor ? { page: own, anchor } : { page: own }
+  const row = page === 'extensions' && Object.entries(OWN_PAGES).find(([id]) => anchor === settingAnchor('extension', id))
+  if (row) return { page: row[1], anchor: OWN_PAGE_ANCHORS[row[1]] }
   const moved = (MOVED_PAGES as Record<string, { page: string; anchor?: string }>)[page] ?? { page }
   return anchor ? { page: moved.page, anchor } : moved
 }
 
-/** A link to the page of an extension with only prompts (promptsOnly) goes to Agents › Prompts, where they are. */
+/**
+ * A link to the page of any other part of Kothar, or to its old row on Extensions, goes to where it is now (placeOf): its
+ * section of Agents, or Agents › Prompts for one with only prompts there (Home).
+ */
 const withoutPage = (moved: { page: string; anchor?: string }, extensions: ExtensionInfo[]) => {
+  const row = moved.page === 'extensions' ? extensions.find((e) => !e.community && moved.anchor === settingAnchor('extension', e.id)) : undefined
   const id = moved.page.startsWith('extension:') ? moved.page.slice('extension:'.length) : undefined
-  const extension = id === undefined ? undefined : extensions.find((e) => e.id === id)
-  return extension && promptsOnly(extension) ? { page: 'agents', anchor: moved.anchor ?? ANCHORS.prompts } : moved
+  const extension = row ?? (id === undefined ? undefined : extensions.find((e) => e.id === id))
+  const place = extension && placeOf(extension)
+  if (!extension || !place) return moved
+  const anchor = (!row && moved.anchor) || (hasRowsOf(extension) ? place.anchor : ANCHORS.prompts)
+  return { page: place.page, anchor }
 }
 
 const NARROW = '(max-width: 600px)'
@@ -176,7 +197,8 @@ type SettingsProps = Omit<PageProps, 'openPage'> & {
 
 export function SettingsDialog({ open, page, openPage, close, ...props }: SettingsProps) {
   const home = extensionPages(props.extensions, props.communityExtensions ?? false)
-  const fixed: readonly Page[] = PAGES
+  // A part's page of its own shows only while this Kothar has the part (an older core may not).
+  const fixed: readonly Page[] = PAGES.filter((p: Page) => !p.part || partOf(props.extensions, p.id as OwnPage))
   const nav: readonly Page[] = [...fixed.slice(0, -1), ...home.filter((p) => !p.sub), fixed[fixed.length - 1]!]
   const pages: readonly Page[] = [...nav, ...home.filter((p) => p.sub)]
   const moved = withoutPage(pageOf(page), props.extensions)
@@ -347,7 +369,7 @@ function Results({ results, titleOf, go }: { results: SettingEntry[]; titleOf: (
           >
             <span className="w-full truncate">{entry.label}</span>
             <span className="w-full truncate text-xs text-faint">
-              {[titleOf(entry.page), entry.section !== entry.label && entry.section, entry.advanced && 'Advanced'].filter(Boolean).join(' › ')}
+              {settingPath(entry, titleOf)}
             </span>
           </button>
         </li>

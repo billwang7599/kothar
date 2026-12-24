@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The key hints a new user sees in an empty chat and in Get started: read from the live keymap, so remapped keys show
+// The key hints a new user sees in an empty chat: read from the live keymap, so remapped keys show
 // as remapped and unbound ones go; each hint does what its keys do.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'

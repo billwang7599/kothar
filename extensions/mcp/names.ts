@@ -14,3 +14,6 @@ export function relayedName(serverId: string, tool: string) {
   const hash = createHash('sha256').update(`${serverId}\0${tool}`).digest('hex').slice(0, 6)
   return `${whole.slice(0, MAX_TOOL_NAME - hash.length - 1)}_${hash}`
 }
+
+/** A count of tools or servers, in words: "1 tool", "2 tools". */
+export const counted = (count: number, noun: 'tool' | 'server') => `${count} ${noun}${count === 1 ? '' : 's'}`

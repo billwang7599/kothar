@@ -7,7 +7,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo } from '@kothar/core/shared'
-import { dismissGetStarted, pickHome as pickHomeForTest } from './get-started.tsx'
+import { finishSetup } from './setup-parts.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
 import { receiveSuggestions, resetSuggestions } from './import-projects.tsx'
@@ -99,14 +99,14 @@ test('opens on the intro: the heading once the K has settled, the prompt a beat 
 })
 
 test('intro: shows only the mark, the welcome and its prompt, with no Skip setup or step dots', async () => {
-  show()
+  show({ engines: [missingEngine] })
   expect(button('Skip setup')).toBeUndefined()
   expect(screen().querySelector('[aria-label="Setup steps"]')).toBeNull()
   expect(screen().querySelectorAll('button')).toHaveLength(0)
   press(' ')
   expect(phase()).toBe('ready')
   expect(button('Skip setup')).toBeUndefined()
-  // On the steps after it, Skip setup is there.
+  // On the steps after it, Skip setup is there (no AI is ready yet).
   press(' ')
   await settle()
   expect(title()).toBe('Pick your AI')
@@ -168,8 +168,8 @@ test('intro: a key once the engines are known but setup is done goes straight in
   expect(button('Skip setup')).toBeUndefined()
 })
 
-test('intro: Just chat in Home picked before counts as set up too', async () => {
-  pickHomeForTest()
+test('intro: Just chat in Home, picked in the old Get started, counts as set up too', async () => {
+  localStorage.setItem('kothar.getStarted.home', 'true')
   const { close } = show()
   press(' ')
   press(' ')
@@ -383,17 +383,29 @@ test('Pick your AI: Skip for now while none is ready, Continue once one is', asy
 
 
 test('Skip setup closes it as skipped, from any step', () => {
-  const { close } = show({ start: 'ai' })
+  const { close } = show({ start: 'ai', engines: [missingEngine] })
   click(button('Skip setup'))
   expect(close).toHaveBeenCalledWith(false)
 })
 
-test('main opens it on the intro each time the app opens, from the first frame, and keeps Get started from opening over it', () => {
+test('Pick your AI drops Skip setup once an AI is ready: Continue is the way on, not two ways out', () => {
+  const { draw } = show({ start: 'ai', engines: [missingEngine] })
+  expect(button('Skip setup')).toBeTruthy()
+  expect(button('Continue')).toBeUndefined()
+  expect(screen().textContent).toContain('Turn on one.')
+  draw([readyEngine])
+  expect(button('Skip setup')).toBeUndefined()
+  expect(button('Continue')).toBeTruthy()
+})
+
+test('main opens it on the intro each time the app opens, from the first frame; reopened, it starts on Pick your AI', () => {
   expect(mainSource).toContain('const [introDue] = useState(() => !introPlayed())')
   expect(mainSource).toContain('const [setupScreen, setSetupScreen] = useState(introDue)')
   expect(mainSource).toContain('open={setupScreen && !(firstRun && defaultRefused) && !settingsOpen}')
   expect(mainSource).toContain('instant={!state.loaded}')
-  expect(mainSource).toContain('!getStartedDismissed() && !setupScreen && !introDue &&')
+  expect(mainSource).toContain("start={setupAgain ? 'ai' : undefined}")
+  expect(mainSource).toContain('if (done) finishSetup()')
+  expect(mainSource).not.toMatch(/GetStarted|getStarted/)
 })
 
 test('the intro counts as played for this window once it shows, so a reload in the same window skips it', () => {
@@ -403,7 +415,7 @@ test('the intro counts as played for this window once it shows, so a reload in t
   expect(introPlayed()).toBe(true)
   act(() => root.unmount())
   root = createRoot(container)
-  // A screen opened past the intro (Get started's steps, say) doesn't count it.
+  // A screen opened past the intro (reopened from Settings, say) doesn't count it.
   sessionStorage.clear()
   show({ start: 'ai' })
   expect(introPlayed()).toBe(false)
@@ -411,7 +423,6 @@ test('the intro counts as played for this window once it shows, so a reload in t
 
 test('a restart once set up: the intro, then a key straight into the workspace', async () => {
   sessionStorage.clear()
-  pickHomeForTest()
   const { close } = show({ chats: [home, space] })
   expect(title()).toBe(WELCOME.title)
   press(' ')
@@ -422,7 +433,7 @@ test('a restart once set up: the intro, then a key straight into the workspace',
 })
 
 test('a restart after going through setup, with no space made: straight into the workspace while an engine is ready', async () => {
-  dismissGetStarted()
+  finishSetup()
   const { close } = show({ chats: [] })
   press(' ')
   press(' ')
@@ -469,7 +480,7 @@ test('setup offers no extensions: no Install, Turn on… or Marketplace line on 
     if (go) click(button(go))
     await settle()
   }
-  expect(seen.join(' ')).not.toMatch(/Get extensions|Install|Turn on|Marketplace/)
+  expect(seen.join(' ')).not.toMatch(/Get extensions|Install|Turn on…|Marketplace/)
 })
 
 // Where do you want to start?: only when the import scan found something.
@@ -625,8 +636,9 @@ test('hand-off: Continue on Pick your AI with nothing to import plays it into th
   click(button('Continue'))
   expect(canvas()).not.toBeNull()
   expect(close).not.toHaveBeenCalled()
-  // Skip setup goes with the step: nothing on the screen can be clicked mid-hand-off.
-  expect(button('Skip setup')!.closest('[inert]')).not.toBeNull()
+  // Nothing on the screen can be clicked mid-hand-off (with an AI ready there's no Skip setup).
+  expect(button('Skip setup')).toBeUndefined()
+  expect(button('Continue')!.closest('[inert]')).not.toBeNull()
   particles.run(1400)
   await settle()
   expect(close).toHaveBeenCalledWith(true)

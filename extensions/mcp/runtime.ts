@@ -162,7 +162,7 @@ export function openRuntimes(deps: RuntimesDeps) {
         found.state === 'installing'
           ? `${info.label} is still installing for ${server.name}`
           : info.download
-            ? `${server.name} needs ${info.label}, which isn’t installed on this Mac. Install it in Settings → Extensions → MCP servers.`
+            ? `${server.name} needs ${info.label}, which isn’t installed on this Mac. Install it in Settings → MCP servers.`
             : `${server.name} runs ${server.command}, which isn’t on this Mac`,
       )
     },

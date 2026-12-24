@@ -2451,7 +2451,7 @@ describe('settings', () => {
       type: 'engine.updated',
       engine: { id: 'fake', name: 'Fake', enabled: true, installed: false, signedIn: false, completes: true },
     })
-    expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({ engines: { fake: true }, workFolder: work, movedOutVersion: 3 })
+    expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({ engines: { fake: true }, workFolder: work, movedOutVersion: 4 })
     t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })
     await until(() => statusOf(t.core, 'main') === 'idle')
     expect(types(entriesOf(t.core, 'main'))).toContain('text.completed')
@@ -2464,7 +2464,7 @@ describe('settings', () => {
     expect(JSON.parse(readFileSync(settingsFile(t), 'utf8'))).toEqual({
       engines: { fake: false },
       workFolder: work,
-      movedOutVersion: 3,
+      movedOutVersion: 4,
       gitMode: 'folder',
       gitModeVersion: 1,
       gitModeNotice: { kept: 0 },
@@ -2485,9 +2485,11 @@ describe('settings', () => {
       gitModeVersion: 1,
       gitModeNotice: { kept: 0 },
       workFolder: join(garage, 'work'),
-      // and offered the extensions that left for the Marketplace and were on by default, once (moved-out.ts).
-      movedOutVersion: 3,
-      movedOut: ['git', 'notes', 'artifacts', 'browser', 'deep-research', 'inspector', 'bookmarks'],
+      // and offered the extensions that left for the Marketplace and were on by default, once (moved-out.ts); Browser,
+      // back in Kothar and on by default back then, stays on.
+      movedOutVersion: 4,
+      movedOut: ['git', 'notes', 'artifacts', 'deep-research', 'inspector', 'bookmarks'],
+      extensions: { browser: { enabled: true } },
     })
   })
 
@@ -4633,7 +4635,7 @@ describe('extensions', () => {
       { id: 'broken', name: 'broken', description: '', enabled: false, settings: [], values: {}, loadError },
     ])
     expect(() => core.handle({ type: 'extension.setEnabled', extensionId: 'broken', enabled: true }, () => {})).toThrow(loadError)
-    expect(savedExtensions(garage)).toEqual({ broken: { enabled: true } })
+    expect(savedExtensions(garage).broken).toEqual({ enabled: true })
   })
 
   it('refuses two extensions with one id', () => {

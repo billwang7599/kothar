@@ -1,0 +1,362 @@
+// The Kothar Chrome extension's logic, apart from background.js so tests can run it with a fake `chrome`.
+//
+// Kothar's core (extensions/browser/relay.ts) connects agents to this over one WebSocket on 127.0.0.1, with the token
+// the user pasted from Settings → Extensions → Browser. Agents act only in tabs inside the one blue "Kothar" tab group,
+// and each tab there belongs to the space that opened it: every command names its space, and a tab is driven only while
+// it's in the group and that space's. A tab the user drags out of the group is detached and the agents lose it. Tabs are
+// driven with chrome.debugger, so Chrome shows its "Kothar started debugging this browser" bar while any tab is
+// attached; that bar is Chrome's and stays.
+
+// 2: one Kothar group for every space, its tabs each a space's (1: a group per space).
+export const PROTOCOL = 2
+const KEEPALIVE_MS = 20_000
+export const GROUP_TITLE = 'Kothar'
+// While paired and Kothar isn't there, the extension tries again soon, then less often: a second, doubling to five.
+// Each try is local (127.0.0.1) and calls Chrome's storage, which keeps the service worker from being stopped as idle,
+// so Chrome connects within seconds of Kothar starting rather than at the next minute's alarm.
+const RETRY_MIN_MS = 1000
+const RETRY_MAX_MS = 5000
+
+// "KOTHAR:<port>:<token>", as Settings shows it.
+export function parseCode(code) {
+  const match = /^KOTHAR:(\d{1,5}):([A-Za-z0-9_-]{16,})$/.exec(String(code ?? '').trim())
+  if (!match) return undefined
+  const port = Number(match[1])
+  return port > 0 && port < 65536 ? { port, token: match[2] } : undefined
+}
+
+// chrome.debugger rejects with the DevTools error as JSON text; Kothar's client wants its message.
+export function errorText(error) {
+  const text = String(error?.message ?? error)
+  try {
+    const parsed = JSON.parse(text)
+    if (typeof parsed?.message === 'string') return parsed.message
+  } catch {}
+  return text
+}
+
+export function createAgent({ chrome, WebSocket, setTimer = setTimeout }) {
+  // The one Kothar group (its id, kept for the browser session: group ids change on restart) and which space each tab
+  // in it belongs to (tabId → spaceId), saved with it as owners so a restarted service worker still knows; and the tabs
+  // attached to the debugger.
+  let group
+  const members = new Map()
+  const attached = new Set()
+  let socket
+  let status = 'unpaired'
+  let keepalive
+  let retryMs = RETRY_MIN_MS
+  let loaded
+  // A create in progress: Chrome tells of its tab joining the group before the create knows the group's id.
+  let creating = Promise.resolve()
+
+  const save = () => chrome.storage.session.set({ group, owners: Object.fromEntries(members) })
+
+  // Before this version each space had a group of its own ("Kothar · <space>", saved as groups: spaceId → groupId).
+  // Their tabs move into the one group, keeping their spaces; a tab that can't move leaves Kothar's hands as a plain
+  // tab of the user's. Nothing else in the user's Chrome is touched.
+  async function mergeOldGroups(old) {
+    for (const [space, groupId] of Object.entries(old)) {
+      const tabs = await chrome.tabs.query({ groupId }).catch(() => [])
+      if (!tabs.length) continue
+      if (group === undefined) {
+        group = groupId
+        await chrome.tabGroups.update(groupId, { title: GROUP_TITLE, color: 'blue' }).catch(() => {})
+      } else {
+        const ids = tabs.map((t) => t.id)
+        const moved = await chrome.tabs.group({ groupId: group, tabIds: ids }).then(() => true, () => false)
+        if (!moved) {
+          await chrome.tabs.ungroup(ids).catch(() => {})
+          continue
+        }
+      }
+      for (const tab of tabs) members.set(tab.id, space)
+    }
+    await chrome.storage.session.remove('groups').catch(() => {})
+    await save()
+  }
+
+  const load = () =>
+    (loaded ??= chrome.storage.session.get(['group', 'owners', 'groups']).then(async (saved) => {
+      group = saved.group
+      for (const [tabId, space] of Object.entries(saved.owners ?? {})) members.set(Number(tabId), space)
+      if (saved.groups && Object.keys(saved.groups).length) await mergeOldGroups(saved.groups)
+    }))
+
+  const emit = (method, params) => {
+    if (socket?.readyState === 1) socket.send(JSON.stringify({ method, params }))
+  }
+
+  // The Kothar group, if it still exists.
+  async function theGroup() {
+    await load()
+    if (group === undefined) return undefined
+    try {
+      return await chrome.tabGroups.get(group)
+    } catch {
+      group = undefined
+      members.clear()
+      await save()
+      return undefined
+    }
+  }
+
+  // The tab, if it's in the Kothar group and belongs to this space; otherwise an error the agent sees.
+  async function tabIn(space, tabId) {
+    const found = await theGroup()
+    const tab = found && members.get(tabId) === space && (await chrome.tabs.get(tabId).catch(() => undefined))
+    if (!tab || tab.groupId !== found.id) throw new Error(`Tab ${tabId} isn't one of this space's tabs in the Kothar tab group`)
+    return tab
+  }
+
+  function leave(tabId) {
+    const space = members.get(tabId)
+    if (space === undefined) return
+    members.delete(tabId)
+    void save()
+    if (attached.delete(tabId)) chrome.debugger.detach({ tabId }).catch(() => {})
+    emit('tabRemoved', { space, tabId })
+  }
+
+  // The space's tabs in the Kothar group, in the order Chrome shows them.
+  async function tabsOf(space) {
+    const found = await theGroup()
+    if (!found) return []
+    const tabs = await chrome.tabs.query({ groupId: found.id })
+    return tabs.filter((t) => members.get(t.id) === space)
+  }
+
+  // The user's window for the group: the normal one they last used, else any normal one; never an incognito one
+  // (whose tabs aren't the user's logins) nor a popup or app window. Undefined when none is open.
+  async function usersWindow() {
+    const fits = (w) => w && w.type === 'normal' && !w.incognito
+    const last = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => undefined)
+    if (fits(last)) return last.id
+    const all = await chrome.windows.getAll({ windowTypes: ['normal'] }).catch(() => [])
+    return all.find(fits)?.id
+  }
+
+  // A new tab for the space, in the one Kothar group. The group starts in the window the user last used, as a background
+  // tab: no window opens, nothing takes focus and the user's own tab stays in front. With no window open, one opens
+  // unfocused. Later tabs open wherever the group is now, in the background too, unless the window holds only Kothar's.
+  async function createTab({ space, url }) {
+    const target = url || 'about:blank'
+    const found = await theGroup()
+    let tab
+    if (!found) {
+      const windowId = await usersWindow()
+      if (windowId === undefined) {
+        const window = await chrome.windows.create({ url: target, focused: false })
+        tab = window.tabs[0]
+      } else {
+        tab = await chrome.tabs.create({ windowId, url: target, active: false })
+      }
+      members.set(tab.id, space)
+      group = await chrome.tabs.group({ tabIds: [tab.id], createProperties: { windowId: tab.windowId } })
+      await chrome.tabGroups.update(group, { title: GROUP_TITLE, color: 'blue' })
+    } else {
+      const inWindow = await chrome.tabs.query({ windowId: found.windowId })
+      const onlyOurs = inWindow.every((t) => t.groupId === found.id)
+      tab = await chrome.tabs.create({ windowId: found.windowId, url: target, active: onlyOurs })
+      members.set(tab.id, space)
+      await chrome.tabs.group({ groupId: found.id, tabIds: [tab.id] })
+    }
+    await save()
+    return { tabId: tab.id }
+  }
+
+  const commands = {
+    async tabs({ space }) {
+      const tabs = await tabsOf(space)
+      return tabs.map((t) => ({ tabId: t.id, url: t.url ?? t.pendingUrl ?? '', title: t.title ?? '', active: !!t.active }))
+    },
+
+    async attach({ space, tabId }) {
+      await tabIn(space, tabId)
+      if (!attached.has(tabId)) {
+        try {
+          await chrome.debugger.attach({ tabId }, '1.3')
+        } catch (error) {
+          // Left attached by this extension before a restart of its service worker: start over.
+          if (!/already attached/i.test(String(error?.message ?? error))) throw error
+          await chrome.debugger.detach({ tabId }).catch(() => {})
+          await chrome.debugger.attach({ tabId }, '1.3')
+        }
+        attached.add(tabId)
+      }
+      const { targetInfo } = await chrome.debugger.sendCommand({ tabId }, 'Target.getTargetInfo')
+      return { targetInfo }
+    },
+
+    async send({ space, tabId, sessionId, method, params }) {
+      if (members.get(tabId) !== space || !attached.has(tabId)) await tabIn(space, tabId)
+      if (!attached.has(tabId)) throw new Error(`Tab ${tabId} isn't attached`)
+      return await chrome.debugger.sendCommand(sessionId ? { tabId, sessionId } : { tabId }, method, params ?? {})
+    },
+
+    // One at a time, so two spaces' first tabs never make two groups.
+    create(params) {
+      const made = creating.then(() => createTab(params))
+      creating = made.catch(() => {})
+      return made
+    },
+
+    async close({ space, tabId }) {
+      await tabIn(space, tabId)
+      await chrome.tabs.remove(tabId)
+      return {}
+    },
+
+    // Brings the space's tab in front of the user: the group's window focused, the group open, the given tab (or the
+    // space's active one, or its first) showing. Not focused when the space has no tab.
+    async focus({ space, tabId }) {
+      const tabs = await tabsOf(space)
+      const pick = tabs.find((t) => t.id === tabId) ?? tabs.find((t) => t.active) ?? tabs[0]
+      if (!pick) return { focused: false }
+      await chrome.tabGroups.update(pick.groupId, { collapsed: false })
+      await chrome.tabs.update(pick.id, { active: true })
+      await chrome.windows.update(pick.windowId, { focused: true })
+      return { focused: true }
+    },
+
+    // Older Kothars named each space's group; the one group keeps its name.
+    async rename() {
+      return {}
+    },
+  }
+
+  // One command from Kothar, by name; anything else is refused.
+  async function call(method, params) {
+    const run = Object.hasOwn(commands, method) ? commands[method] : undefined
+    if (!run) throw new Error(`Unknown command ${method}`)
+    if (typeof params?.space !== 'string' || !params.space) throw new Error('No space given')
+    return await run(params)
+  }
+
+  async function onMessage(data) {
+    let message
+    try {
+      message = JSON.parse(String(data))
+    } catch {
+      return
+    }
+    if (message.id === undefined) return
+    try {
+      const result = await call(message.method, message.params)
+      socket?.send(JSON.stringify({ id: message.id, result: result ?? {} }))
+    } catch (error) {
+      socket?.send(JSON.stringify({ id: message.id, error: { message: errorText(error) } }))
+    }
+  }
+
+  async function connect() {
+    if (socket && socket.readyState <= 1) return
+    const { pairing } = await chrome.storage.local.get('pairing')
+    if (!pairing) return void (status = 'unpaired')
+    status = 'connecting'
+    const ws = new WebSocket(`ws://127.0.0.1:${pairing.port}/extension?token=${encodeURIComponent(pairing.token)}`)
+    socket = ws
+    ws.onopen = () => {
+      status = 'connected'
+      retryMs = RETRY_MIN_MS
+      ws.send(JSON.stringify({ method: 'hello', params: { protocol: PROTOCOL } }))
+      clearInterval(keepalive)
+      // Traffic keeps the service worker alive while Kothar is connected.
+      keepalive = setInterval(() => emit('ping', {}), KEEPALIVE_MS)
+    }
+    ws.onmessage = (event) => void onMessage(event.data)
+    ws.onclose = () => {
+      if (socket !== ws) return
+      socket = undefined
+      clearInterval(keepalive)
+      // The debugger stays only while Kothar is there to use it.
+      for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
+      attached.clear()
+      status = status === 'connected' || status === 'connecting' ? 'offline' : status
+      setTimer(() => void connect(), retryMs)
+      retryMs = Math.min(retryMs * 2, RETRY_MAX_MS)
+    }
+  }
+
+  function disconnect() {
+    const ws = socket
+    socket = undefined
+    clearInterval(keepalive)
+    for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
+    attached.clear()
+    ws?.close()
+  }
+
+  // Chrome's events, wired by background.js.
+  const events = {
+    // A popup or link opened from a space's tab is that space's too, in the Kothar group.
+    onTabCreated(tab) {
+      void load().then(async () => {
+        const space = tab.openerTabId === undefined ? undefined : members.get(tab.openerTabId)
+        if (space === undefined || group === undefined || members.has(tab.id)) return
+        members.set(tab.id, space)
+        await save()
+        if (tab.groupId !== group) await chrome.tabs.group({ groupId: group, tabIds: [tab.id] }).catch(() => leave(tab.id))
+        if (members.get(tab.id) === space) emit('tabAdded', { space, tabId: tab.id })
+      })
+    },
+    // Dragged out of the Kothar group, a tab is the user's again. One dragged in stays the user's: no space opened it.
+    onTabUpdated(tabId, change) {
+      if (!('groupId' in change)) return
+      // Where the tab is once any create in progress knows its group: the event may be older than that.
+      void load()
+        .then(() => creating)
+        .then(async () => {
+          if (!members.has(tabId)) return
+          const tab = await chrome.tabs.get(tabId).catch(() => undefined)
+          if (!tab || tab.groupId !== group) leave(tabId)
+        })
+    },
+    onTabRemoved(tabId) {
+      attached.delete(tabId)
+      leave(tabId)
+    },
+    onGroupRemoved(removed) {
+      void load().then(() => {
+        if (removed.id !== group) return
+        group = undefined
+        for (const tabId of [...members.keys()]) leave(tabId)
+        void save()
+      })
+    },
+    onDebuggerEvent(source, method, params) {
+      if (source.tabId === undefined || !members.has(source.tabId)) return
+      emit('event', { tabId: source.tabId, sessionId: source.sessionId, method, params })
+    },
+    // The user clicked Cancel on Chrome's debugging bar, or the tab went: agents lose the tab until they attach again.
+    onDebuggerDetach(source, reason) {
+      if (source.tabId === undefined || !attached.delete(source.tabId)) return
+      emit('detached', { tabId: source.tabId, reason })
+    },
+  }
+
+  // From the popup.
+  async function pair(code) {
+    const pairing = parseCode(code)
+    if (!pairing) throw new Error('That isn’t a Kothar pairing code. Copy it from Settings → Extensions → Browser.')
+    await chrome.storage.local.set({ pairing })
+    disconnect()
+    await connect()
+  }
+  async function unpair() {
+    await chrome.storage.local.remove('pairing')
+    disconnect()
+    status = 'unpaired'
+  }
+
+  return {
+    call,
+    connect,
+    pair,
+    unpair,
+    events,
+    get status() {
+      return status
+    },
+  }
+}

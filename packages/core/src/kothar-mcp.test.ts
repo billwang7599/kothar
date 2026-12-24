@@ -179,7 +179,7 @@ describe('Kothar MCP server', () => {
     })
   })
 
-  it('reads a chat as messages, with tool calls as their summary', async () => {
+  it('reads a chat as messages only, with tool calls only when asked for', async () => {
     const { chats, tool, grant } = await start()
     const entries: ChatEntry[] = [
       { at, type: 'user.message', text: 'List the files' },
@@ -193,10 +193,14 @@ describe('Kothar MCP server', () => {
     const token = grant('main')
     expect(await tool(token, 'read_chat', { chatId: 'cccc0001' })).toEqual({
       isError: false,
-      text: 'User: List the files\n\nTool Bash: ls -la\n\nAssistant: Two files.\n\n[Turn ended early: Interrupted]',
+      text: 'User: List the files\n\nAssistant: Two files.\n\n[Turn ended early: Interrupted]',
     })
     expect((await tool(token, 'read_chat', { chatId: 'cccc0001', last: 2 })).text).toBe(
       'Assistant: Two files.\n\n[Turn ended early: Interrupted]',
+    )
+    // Messages only, as memory gives them; tool calls come only when asked for, as zoom's tools does.
+    expect((await tool(token, 'read_chat', { chatId: 'cccc0001', tools: true })).text).toBe(
+      'User: List the files\n\nTool Bash: ls -la\n\nAssistant: Two files.\n\n[Turn ended early: Interrupted]',
     )
   })
 

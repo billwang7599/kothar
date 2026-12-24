@@ -6,14 +6,20 @@ description: The built-in extensions, their settings, and community extensions f
 An **extension** adds panels, commands, tools, prompts or permission rules to Kothar. It's written once and works with
 every engine.
 
-**Settings → Extensions** has two tabs. **Built-in** (the first) turns the extensions Kothar ships with on or off.
-**Community** has the switch for community extensions, the ones you installed, and the Marketplace. An extension with
-settings has an **Options…** button that opens its own page, where its prompts and tool descriptions are also
-editable; **‹ Extensions** goes back to the tab you came from. Each extension's page also lists **Tools it adds**: every
+The extensions Kothar ships with are parts of it, so they aren't in **Settings → Extensions**. **Memory**, **Skills**,
+**MCP servers** and **Browser** each have a Settings page of their own, beside General and Agents; **Plan** and
+**Reconnect** are sections of **Settings → Agents**, and every built-in's prompts are under Agents → Advanced →
+Prompts or on its own page.
+
+**Settings → Extensions** lists only what you installed from the Marketplace or a folder: extensions and themes, with
+the switch for community extensions and the Marketplace's switch. **Category** narrows the list to one of the
+Marketplace's categories, such as Themes, and **Sort by** orders it by name, install date or last update; the arrow
+beside it flips the order. Click an installed extension to open its own page, where its prompts and tool descriptions
+are also editable; **‹ Extensions** goes back. Each extension's page also lists **Tools it adds**: every
 tool it gives agents, with its first line and, with **Show token counts** on (**Settings → Appearance**), roughly how
 many tokens it adds to each message (≈, about 4 characters a token), and the total. An MCP server's tools sit under its name; one that hasn't started yet shows as *not counted
 yet*, since Kothar doesn't start a server just to count. An extension that's off lists its tools as they'd be if it
-were on. Settings search finds an extension on either tab.
+were on. Settings search finds an extension, or a part of Kothar, wherever it is.
 On and off apply from the next message.
 
 ### Tools and context
@@ -36,7 +42,10 @@ from the total.
 
 ## Built-in extensions
 
-Each extension's page in Settings has a **Docs ↗** link to its page here.
+Each one's page or section in Settings has a **Learn more ↗** link to its page here. None of them is listed in
+Settings → Extensions.
+
+[**Browser**](/docs/extensions/browser/) is part of Kothar too, with a page of its own, **Settings → Browser**.
 
 | Extension | Starts | What it does |
 |---|---|---|
@@ -59,7 +68,6 @@ everything it kept (its settings, files and chats) is there again once it's inst
 | [**Account switching**](/docs/extensions/usage-limits/) | [kothar-account-rotation](https://github.com/billwang7599/kothar-account-rotation) | With **Switch automatically** on (off by default), when a turn hits its usage limit, switches to the next saved account, then to the next model in the list on another engine, and carries on. The usage meter and `/usage` are part of Kothar; see [Usage](/docs/usage/). |
 | [**Artifacts**](/docs/extensions/artifacts/) | [kothar-artifacts](https://github.com/billwang7599/kothar-artifacts) | Pages, small apps, React components, SVGs, diagrams, documents and code files agents make for you. Kept per space with every version, shown beside the chat, in a library (⌘⇧A) that opens on this space, and run in a sandbox, offline. A setting picks whether agents make them only when you ask or whenever useful. PDFs the space's agents write (with an edit tool, or a command such as pandoc or LaTeX in the space's work folder) show in the same lists and open in the library's PDF viewer, where they are: nothing is copied, and **Remove from Artifacts** leaves the file alone. |
 | [**Bookmarks**](/docs/extensions/bookmarks/) | [kothar-bookmarks](https://github.com/billwang7599/kothar-bookmarks) | Bookmark any message, yours or an agent's, and jump back to it from the Bookmarks tab in the right sidebar (⌘⇧B), even when it's far back. Bookmarks are only for you: agents never see them. |
-| [**Browser**](/docs/extensions/browser/) | [kothar-browser](https://github.com/billwang7599/kothar-browser) | Agents browse in your own Chrome, with your logins, through the Kothar Chrome extension: a tab group per space. When a page needs you (a sign-in, a CAPTCHA), its tab comes to the front and you do it there. Until the Chrome extension connects, its row says **Needs the Chrome extension**, with a link to how to set it up. |
 | [**Git**](/docs/extensions/git/) | [kothar-git](https://github.com/billwang7599/kothar-git) | A **Git** tab for spaces with git folders, with each checkout's changes and pull request. |
 | [**Inspector**](/docs/extensions/inspector/) | [kothar-inspector](https://github.com/billwang7599/kothar-inspector) | Shows what Kothar actually sent the engine for each message, folded under it, each part labelled by who it's from. Its **Activity** tab lists what Kothar and extensions did on their own: model calls, permission answers, subagents, retries. |
 | [**Notes**](/docs/extensions/notes/) | [kothar-notes](https://github.com/billwang7599/kothar-notes) | Your Markdown notes, shared with every space, some or none, in a popup over the chat. |
@@ -100,7 +108,7 @@ change this text in **Settings → Agents → Advanced → Prompts**.
 Community extensions and themes install from the Marketplace.
 
 1. Open the Marketplace: press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), type "marketplace" in **⌘O**
-   search, or click **Browse…** in **Settings → Extensions → Community**.
+   search, or click **Browse…** in **Settings → Extensions**.
 2. Pick a kind at the top: **Extensions**, **Tools** (MCP servers), **Themes** or **Skills**, or **All** to search
    them together. Pick an extension and click **Install**.
 3. Click **Turn on…**. One confirm shows where it's from and everything it says it uses, and turns on
@@ -113,7 +121,7 @@ under **Available**.
 
 ### Skills
 
-The **Skills** tab is where you see and add skills. **Settings → Extensions → Skills** only counts them, shows
+The **Skills** tab is where you see and add skills. **Settings → Skills** only counts them, shows
 their folder and any linked folders, and has an **Open Skills** button that takes you to the tab.
 
 - **Installed** lists your skills, each with its one-line description and **On** or **Off**. Pick one to read its
@@ -151,10 +159,10 @@ You can also ask an agent to make one ("make a skill for writing release notes")
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.
 
-The Marketplace has a switch of its own, in **Settings → Extensions → Community**. It's on
+The Marketplace has a switch of its own, in **Settings → Extensions**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
 stays. The same window then opens as **Skills and tools**, with the built-in ones and your own: **⌘⇧X**, the app
-menu, **⌘P**, "skills" or "tools" in **⌘O**, and **Open Skills** in **Settings → Extensions → Skills** all open it, and each is named Skills and tools while the switch is off. You can
+menu, **⌘P**, "skills" or "tools" in **⌘O**, and **Open Skills** in **Settings → Skills** all open it, and each is named Skills and tools while the switch is off. You can
 still write, import, edit and delete skills and add MCP servers. Only the Marketplace's listings are hidden.
 
 An extension is code, so it lists what it uses (running programs, reading chats, answering permission requests and so
@@ -168,7 +176,7 @@ Want to build one? See [Writing an extension](/docs/writing-an-extension/).
 ## Your own MCP servers
 
 To add a server that isn't in the catalog, use **Add your own server**, the first row of **Tools**. **Settings →
-Extensions → MCP servers** lists the servers you have, with their status, and **Open Tools** takes you there. Paste
+MCP servers** lists the servers you have, with their status, and **Open Tools** takes you there. Paste
 any of these and click **Check**:
 
 - its address, such as `https://mcp.example.com/mcp` (one ending in `/sse` is added as an SSE server);
@@ -215,7 +223,8 @@ the line reads **From your next message** until you send one. Only the switch tu
 
 Click a server's row to unfold its tools in place, with **Open in Settings** under them. With 7 or more servers, a
 **Search servers** box sits at the top: it filters the rows by name as you type, Down arrow moves into them, and Enter
-unfolds the first match. With no servers at all, the tab says so, with **Add servers in Settings**.
+unfolds the first match. With no servers at all, the tab says so. **Add servers…** at the bottom goes to the
+MCP servers page in Settings, to its **Add servers…** button, which opens the Marketplace's MCP servers list.
 
 You can also ask the space's agent: it has an `mcp_servers` tool that lists the servers and turns
 one on or off for the space. Turning one on shows a permission card first, since it adds tools and may use keys;
@@ -239,7 +248,7 @@ clean. Environment values and headers are copied too, and ones that look like ke
 Kothar looks in `~/Library/Application Support/Claude/claude_desktop_config.json`, `~/.claude.json` (its own servers
 and each project's), `~/.cursor/mcp.json`, and the `.mcp.json` and `.cursor/mcp.json` in your spaces' folders.
 
-**Import from your setup…** (Get started, the New space dialog, ⌘P) also offers servers, alongside projects, skills and
+**Import from your setup…** (the setup screen, the New space dialog, ⌘P) also offers servers, alongside projects, skills and
 instructions, and reads Codex's `~/.codex/config.toml` (`[mcp_servers]`, or `$CODEX_HOME`), Antigravity's
 `~/.gemini/config/mcp_config.json` and Gemini CLI's `~/.gemini/settings.json` too. Cursor's servers
 (`~/.cursor/mcp.json`) are listed there as **Cursor**, and **Also the servers in the projects you import** adds each

@@ -37,7 +37,7 @@ export const ANCHORS = {
   notifications: 'section-notifications',
   updates: 'section-updates',
   fullDiskAccess: 'setting-full-disk-access',
-  getStarted: 'setting-get-started',
+  setup: 'setting-setup',
   engines: 'section-engines',
   accounts: 'section-accounts',
   models: 'section-models',
@@ -61,6 +61,10 @@ export const ANCHORS = {
   paths: 'section-file-paths',
   tokenCounts: 'section-token-counts',
   usage: 'section-usage',
+  browser: 'section-browser',
+  memory: 'section-memory',
+  skills: 'section-skills',
+  mcpServers: 'section-mcp-servers',
 } as const
 
 
@@ -87,7 +91,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'general', anchor: ANCHORS.openOther, section: 'Open files with', label: 'Everything else', aliases: ['Other files'], text: 'open other files with default app' },
   { page: 'general', anchor: ANCHORS.openWithAdd, section: 'Open files with', label: 'Add a file type', aliases: ['File types'], text: 'open with per file type extension md csv obsidian app' },
   { page: 'general', anchor: ANCHORS.terminal, section: 'Work folder', label: 'Terminal', text: 'Open in Terminal iterm ghostty warp' },
-  { page: 'general', anchor: settingAnchor('updates'), section: 'Updates', label: 'Updates', text: 'update new version check for updates now download restart release' },
+  { page: 'general', anchor: settingAnchor('updates'), section: 'Updates', label: 'Updates', text: 'update new version check for updates now automatically download restart release' },
   { page: 'general', anchor: ANCHORS.fullDiskAccess, section: 'macOS', label: 'Full Disk Access', aliases: ['Folder access'], text: 'macos privacy prompt documents desktop downloads icloud drive external folder allow system settings tcc' },
   { page: 'general', anchor: settingAnchor('notifications'), section: 'Notifications', label: 'Show notifications', text: 'notify alerts' },
   { page: 'general', anchor: settingAnchor('notify', 'needsYou'), section: 'Notifications', label: 'Needs you', text: 'notify permission request question waiting' },
@@ -98,7 +102,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'shortcuts', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', aliases: ['Keyboard shortcuts', 'Keys'], text: 'keyboard keys bindings hotkeys' },
   { page: 'shortcuts', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
   // Engines
-  { page: 'engines', anchor: ANCHORS.getStarted, label: 'Get started', text: 'install sign in first space onboarding' },
+  { page: 'engines', anchor: ANCHORS.setup, label: 'Setup', text: 'get started install sign in pick your ai first run onboarding welcome' },
   { page: 'usage', anchor: ANCHORS.usage, label: 'Usage', aliases: ['Usage limits', 'Rate limits', 'Limit resets'], text: 'how much used left remaining reset resets weekly session 5-hour five hour quota plan claude codex' },
   { page: 'engines', anchor: ANCHORS.engines, section: 'Engines', label: 'Engines', text: 'turn on harness claude code codex opencode google gemini antigravity agy' },
   { page: 'engines', anchor: 'add-acp-agent', section: 'Engines', label: 'Add ACP agent', text: 'agent client protocol gemini custom engine' },
@@ -144,7 +148,6 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the folders panel', text: 'file paths folders files' },
   { page: 'appearance', anchor: settingAnchor('tokens', 'shown'), section: 'Token counts', label: 'Show token counts', text: 'tokens estimate context cost size' },
   // Extensions
-  { page: 'extensions', anchor: 'section-built-in-extensions', label: 'Built-in extensions', text: 'turn on off extension mods core extensions' },
   { page: 'extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run' },
   { page: 'extensions', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes install an extension plugins store download from folder' },
 ]
@@ -160,7 +163,7 @@ const promptEntry = (page: string, anchor: string, prompt: PromptInfo, section =
 
 type IndexProps = Pick<PageProps, 'engines' | 'extensions' | 'corePrompts' | 'communityExtensions' | 'engineTools'> & {
   workFolder?: Pick<PageProps['workFolder'], 'terminals'>
-  /** Whether first run is done, which hides Get started. */
+  /** Whether first run is done, which hides Setup. */
   setUp?: boolean
 }
 
@@ -174,7 +177,7 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
       (e.anchor !== settingAnchor('updates') || !!window.kothar?.updates) &&
       // Full Disk Access shows only in the packaged Mac app.
       (e.anchor !== ANCHORS.fullDiskAccess || !!window.kothar?.fullDiskAccess) &&
-      (e.anchor !== ANCHORS.getStarted || !setUp),
+      (e.anchor !== ANCHORS.setup || !setUp),
   )
   for (const engine of engines) {
     entries.push({ page: 'engines', anchor: settingAnchor('engine', engine.id), section: 'Engines', label: engineName(engine) || engine.id, text: engine.id })
@@ -198,11 +201,20 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   }
   for (const extension of extensions) {
     if (extension.community && !communityExtensions) continue
-    const page = `extension:${extension.id}`
-    // Listed on the Extensions page: an always-on one too, with a page (part of Kothar, Home has none).
-    if (!extension.alwaysOn || hasPageOf(extension)) {
-      const section = extension.community ? 'Community extensions' : extension.alwaysOn ? 'Part of Kothar' : 'Built-in extensions'
-      entries.push({ page: 'extensions', anchor: settingAnchor('extension', extension.id), section, label: extension.name, text: extension.description })
+    // A part of Kothar sits where placeOf says: a page of its own, or a section of Agents (only if it has something to
+    // set there; its prompts are in Agents › Prompts). Extensions lists only what's installed from the Marketplace.
+    const place = placeOf(extension)
+    const page = place?.page ?? `extension:${extension.id}`
+    if (place?.own) entries.push({ page, anchor: place.anchor, label: extension.name, aliases: PAGE_ALIASES[place.page], text: extension.description })
+    else if (place) {
+      if (hasRowsOf(extension)) entries.push({ page, anchor: place.anchor, section: extension.name, label: extension.name, text: extension.description })
+    } else entries.push({ page: 'extensions', anchor: settingAnchor('extension', extension.id), section: 'Installed', label: extension.name, text: extension.description })
+    if (place && !place.own) {
+      for (const setting of extension.settings) {
+        entries.push({ page, anchor: settingAnchor('extension', extension.id, setting.key), section: extension.name, label: setting.label, text: `${setting.description ?? ''} ${setting.key}${setting.type === 'text' ? ' reset to default restore' : ''}` })
+      }
+      for (const prompt of extension.prompts ?? []) entries.push(promptEntry(page, promptAnchorOf(extension.id, prompt.id), prompt, extension.name))
+      continue
     }
     if (promptsOnly(extension)) {
       for (const prompt of extension.prompts!) {
@@ -210,7 +222,8 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
       }
     }
     if (!hasPageOf(extension)) continue
-    entries.push({ page, anchor: settingAnchor('extension-page', extension.id), label: extension.name, text: `${extension.description} extension settings` })
+    // A page of its own already has its entry above, under the page's anchor.
+    if (!place?.own) entries.push({ page, anchor: settingAnchor('extension-page', extension.id), label: extension.name, text: `${extension.description} extension settings` })
     for (const setting of extension.settings) {
       entries.push({ page, anchor: settingAnchor('extension', extension.id, setting.key), section: extension.name, label: setting.label, text: `${setting.description ?? ''} ${setting.key}${setting.type === 'text' ? ' reset to default restore' : ''}` })
     }
@@ -220,6 +233,43 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
   }
   return entries
 }
+
+/**
+ * Parts of Kothar built as extensions that get a Settings page of their own, in the nav beside General and Agents: by
+ * extension id, the page's id. Every other part of Kothar is a section of Agents (placeOf). None is on Extensions,
+ * which lists only what's installed from the Marketplace.
+ */
+export const OWN_PAGES = { memory: 'memory', skills: 'skills', mcp: 'mcp-servers', browser: 'browser' } as const
+export type OwnPage = (typeof OWN_PAGES)[keyof typeof OWN_PAGES]
+/** The anchor each page of its own carries on its section, which search and old links go to. */
+export const OWN_PAGE_ANCHORS: Record<OwnPage, string> = {
+  memory: ANCHORS.memory,
+  skills: ANCHORS.skills,
+  'mcp-servers': ANCHORS.mcpServers,
+  browser: ANCHORS.browser,
+}
+const PAGE_ALIASES: Record<string, string[]> = {
+  browser: ['Chrome', 'Connect Chrome', 'Tab group'],
+  memory: ['Summaries', 'Learned'],
+  'mcp-servers': ['MCP', 'Servers'],
+}
+/** The Settings page that holds the parts of Kothar without a page of their own, each as a section. */
+export const PARTS_PAGE = 'agents'
+
+export type Place = { page: string; anchor: string; own: boolean }
+
+/** Where a part of Kothar (a built-in extension) is in Settings; undefined for a community extension, listed on Extensions. */
+export function placeOf(extension: Pick<ExtensionInfo, 'id' | 'community'>): Place | undefined {
+  if (extension.community) return undefined
+  const own = (OWN_PAGES as Record<string, OwnPage>)[extension.id]
+  return own ? { page: own, anchor: OWN_PAGE_ANCHORS[own], own: true } : { page: PARTS_PAGE, anchor: settingAnchor('part', extension.id), own: false }
+}
+
+/** A part shown as a section has something to set there: a setup, settings, its own view, or a warning. */
+export const hasRowsOf = (extension: ExtensionInfo) =>
+  !!(extension.setup || extension.settings.length || extension.settingsView || extension.needs || extension.loadError || extension.market)
+
+const promptAnchorOf = (extension: string, prompt: string) => `prompt-${extension}-${prompt.replace(/[^a-z0-9-]/gi, '-')}`
 
 /**
  * A part of Kothar with a chat of its own (alwaysOn, ownsChat: Home) and only prompts to change: they show in Agents ›
@@ -236,26 +286,40 @@ const hasPageOf = (extension: ExtensionInfo) =>
 const fold = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ’']/g, '')
 
 /**
- * The entries every word typed is found in (label, section, page or explanation). A match in the label comes first, one
- * at the start of the label before that.
+ * The entries every word typed is found in (label, section, page or explanation). A name that is just what's typed comes
+ * first ("Plan" before "Planning models"), then a match at the start of a name, then one anywhere in it.
  */
 export function searchSettings(entries: SettingEntry[], query: string, pageTitle: (page: string) => string = (p) => p): SettingEntry[] {
   const words = fold(query).split(/\s+/).filter(Boolean)
   if (!words.length) return []
+  const typed = words.join(' ')
   const scored: { entry: SettingEntry; score: number; i: number }[] = []
   entries.forEach((entry, i) => {
     const names = [entry.label, ...(entry.aliases ?? [])].map(fold)
     const all = `${names.join(' ')} ${fold(entry.section ?? '')} ${fold(pageTitle(entry.page))} ${fold(entry.text ?? '')}`
     if (!words.every((w) => all.includes(w))) return
-    const nameScore = (name: string) => (name.startsWith(words[0]!) ? 100 : 0) + words.filter((w) => name.includes(w)).length * 10
+    const nameScore = (name: string) =>
+      (name.split(/\s+/).join(' ') === typed ? 50 : 0) + (name.startsWith(words[0]!) ? 100 : 0) + words.filter((w) => name.includes(w)).length * 10
     const score = Math.max(...names.map(nameScore)) - (entry.advanced ? 1 : 0)
     scored.push({ entry, score, i })
   })
+  // One result per place: the same anchor, or the same name at the same path (which would read as two identical rows).
   const seen = new Set<string>()
+  const once = (key: string) => !seen.has(key) && !!seen.add(key)
   return scored
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .map((s) => s.entry)
-    .filter((e) => !seen.has(e.anchor) && !!seen.add(e.anchor))
+    .filter((e) => [once(e.anchor), once(`${e.label}\n${settingPath(e, pageTitle)}`)].every(Boolean))
+}
+
+/**
+ * Where a result sits, for the line under its name: page › section › Advanced. A part equal to the one before it shows
+ * once ("Memory › Memory" on Memory's own page, a section called Advanced inside Advanced), and the section is left out
+ * when it's the setting's own name.
+ */
+export function settingPath(entry: SettingEntry, pageTitle: (page: string) => string): string {
+  const parts = [pageTitle(entry.page), entry.section !== entry.label ? entry.section : undefined, entry.advanced ? 'Advanced' : undefined]
+  return parts.filter((part, i): part is string => !!part && part !== parts[i - 1]).join(' › ')
 }
 
 const FOUND = ['bg-accent/12', 'ring-4', 'ring-accent/12']

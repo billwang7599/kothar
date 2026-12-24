@@ -1,0 +1,420 @@
+// Kothar's own connection to a browser over the Chrome DevTools Protocol, for the browser tools (tools.ts): one
+// WebSocket to the browser target, calls and events, and the browser's tabs as sessions. It drives the user's Chrome
+// through the Kothar extension (relay.cdpUrl, which answers /json/version as a browser's DevTools endpoint does and
+// speaks enough of the protocol for this), and works on any Chrome's own endpoint too (the tests and the browser bench
+// use one). So it only uses what the relay has: Target.setAutoAttach to learn the tabs (no Target.getTargets or
+// attachToTarget), Target.createTarget, closeTarget and activateTarget, and calls on a tab's session.
+
+export type TargetInfo = { targetId: string; type: string; url: string; title: string; [key: string]: unknown }
+type Listener = (params: any, sessionId: string | undefined) => void
+
+export type ClientOptions = {
+  // How long the connection may take, and each call.
+  connectMs?: number
+  callMs?: number
+}
+
+// The browser's WebSocket address, from the DevTools endpoint's /json/version.
+export async function socketUrl(endpoint: string, timeoutMs = 5000): Promise<string> {
+  const response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(timeoutMs) })
+  if (!response.ok) throw new Error((await response.text().catch(() => '')) || `The browser answered ${response.status}`)
+  const { webSocketDebuggerUrl } = (await response.json()) as { webSocketDebuggerUrl?: string }
+  if (!webSocketDebuggerUrl) throw new Error('The browser gave no DevTools address')
+  return webSocketDebuggerUrl
+}
+
+// A CDP error the browser answered with, kept apart from transport failures so tools can pass it on as it is.
+export class CdpError extends Error {
+  readonly method: string
+  readonly code?: number
+  constructor(method: string, message: string, code?: number) {
+    super(message)
+    this.method = method
+    if (code !== undefined) this.code = code
+  }
+}
+
+export class CdpClient {
+  private next = 0
+  private readonly calls = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void; method: string }>()
+  private readonly listeners = new Map<string, Set<Listener>>()
+  private readonly closers = new Set<(why: string) => void>()
+  private gone?: string
+  private readonly socket: WebSocket
+  private readonly callMs: number
+
+  private constructor(socket: WebSocket, callMs: number) {
+    this.socket = socket
+    this.callMs = callMs
+    socket.addEventListener('message', (event) => this.received(String(event.data)))
+    socket.addEventListener('close', () => this.ended('The browser closed the DevTools connection'))
+    // A WebSocket that fails closes too, and close says it the same way either way.
+    socket.addEventListener('error', () => {})
+  }
+
+  // Connects to a DevTools endpoint (http://…) or straight to a browser's WebSocket (ws://…).
+  static async connect(endpoint: string, options: ClientOptions = {}): Promise<CdpClient> {
+    const connectMs = options.connectMs ?? 10_000
+    const url = endpoint.startsWith('ws') ? endpoint : await socketUrl(endpoint, connectMs)
+    const socket = new WebSocket(url)
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => (socket.close(), reject(new Error('The browser did not accept a DevTools connection'))), connectMs)
+      socket.addEventListener('open', () => (clearTimeout(timer), resolve()), { once: true })
+      socket.addEventListener('error', () => (clearTimeout(timer), reject(new Error('DevTools connection failed'))), { once: true })
+    })
+    return new CdpClient(socket, options.callMs ?? 30_000)
+  }
+
+  get closed() {
+    return this.gone !== undefined
+  }
+
+  private received(data: string) {
+    let message: { id?: number; result?: unknown; error?: { message?: string; code?: number }; method?: string; params?: unknown; sessionId?: string }
+    try {
+      message = JSON.parse(data)
+    } catch {
+      return
+    }
+    if (message.id !== undefined) {
+      const call = this.calls.get(message.id)
+      if (!call) return
+      this.calls.delete(message.id)
+      if (message.error) call.reject(new CdpError(call.method, message.error.message ?? 'DevTools call failed', message.error.code))
+      else call.resolve(message.result ?? {})
+      return
+    }
+    if (!message.method) return
+    const call = (listeners: Set<Listener> | undefined, params: unknown) => {
+      for (const listener of [...(listeners ?? [])]) {
+        try {
+          listener(params, message.sessionId)
+        } catch {
+          // A listener's failure is its own.
+        }
+      }
+    }
+    call(this.listeners.get(message.method), message.params ?? {})
+    call(this.listeners.get('*'), { method: message.method, params: message.params ?? {} })
+  }
+
+  private ended(why: string) {
+    if (this.gone) return
+    this.gone = why
+    for (const call of this.calls.values()) call.reject(new Error(why))
+    this.calls.clear()
+    for (const closer of this.closers) closer(why)
+  }
+
+  send<T = Record<string, any>>(method: string, params: object = {}, sessionId?: string, timeoutMs = this.callMs): Promise<T> {
+    if (this.gone) return Promise.reject(new Error(this.gone))
+    const id = ++this.next
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.calls.delete(id)
+        reject(new Error(`${method} timed out after ${Math.round(timeoutMs / 1000)}s`))
+      }, timeoutMs)
+      this.calls.set(id, {
+        method,
+        resolve: (value) => (clearTimeout(timer), resolve(value)),
+        reject: (error) => (clearTimeout(timer), reject(error)),
+      })
+      this.socket.send(JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) }))
+    })
+  }
+
+  // Calls listener on each event of this method ('*': every event, as { method, params }). Returns how to stop.
+  on(method: string, listener: Listener): () => void {
+    let set = this.listeners.get(method)
+    if (!set) this.listeners.set(method, (set = new Set()))
+    set.add(listener)
+    return () => void set.delete(listener)
+  }
+
+  onClose(listener: (why: string) => void): () => void {
+    if (this.gone) listener(this.gone)
+    this.closers.add(listener)
+    return () => void this.closers.delete(listener)
+  }
+
+  // The next event of this method (on this session, if given) that passes the test, or undefined after timeoutMs.
+  waitFor<T = any>(method: string, test: (params: T, sessionId?: string) => boolean = () => true, timeoutMs = this.callMs, sessionId?: string): Promise<T | undefined> {
+    return new Promise((resolve) => {
+      const done = (value: T | undefined) => {
+        clearTimeout(timer)
+        off()
+        offClose()
+        resolve(value)
+      }
+      const timer = setTimeout(() => done(undefined), timeoutMs)
+      const off = this.on(method, (params, from) => {
+        if (sessionId !== undefined && from !== sessionId) return
+        if (test(params, from)) done(params)
+      })
+      const offClose = this.onClose(() => done(undefined))
+    })
+  }
+
+  close() {
+    this.ended('Closed')
+    try {
+      this.socket.close()
+    } catch {}
+  }
+}
+
+// A tab and what Kothar knows of it. children: the sessions of its cross-site iframes (each its own target), by the
+// frame's id, which is the target's.
+export type Page = {
+  targetId: string
+  sessionId: string
+  url: string
+  title: string
+  children: Map<string, string>
+  // Requests the page has going that its content waits on (WAITED_TYPES), by when each started, for waiting until the
+  // network is quiet; and when one last started or ended.
+  inflight: Map<string, number>
+  activeAt: number
+  prepared?: Promise<void>
+}
+
+// The requests a page's content waits on: the document, its styles and scripts, and what its scripts fetch. Pictures,
+// media, fonts, beacons and streams (EventSource, WebSocket) don't hold up reading or acting on a page.
+const WAITED_TYPES = new Set(['Document', 'Stylesheet', 'Script', 'XHR', 'Fetch'])
+// A request going longer than this is a long poll or a stream (a chat widget, live updates), not something the page is
+// about to show: waiting stops counting it.
+export const LONG_REQUEST_MS = 1000
+
+// The browser's tabs, as sessions: auto-attached, so the relay and a plain Chrome endpoint show them the same way.
+export class Pages {
+  private readonly pages = new Map<string, Page>()
+  private readonly offs: (() => void)[] = []
+  private started?: Promise<void>
+
+  readonly client: CdpClient
+  constructor(client: CdpClient) {
+    this.client = client
+  }
+
+  start(): Promise<void> {
+    return (this.started ??= this.begin())
+  }
+
+  private async begin() {
+    const c = this.client
+    this.offs.push(
+      c.on('Target.attachedToTarget', (params, sessionId) => {
+        const info = params.targetInfo as TargetInfo
+        if (sessionId === undefined) {
+          if (info.type !== 'page') return
+          this.pages.set(info.targetId, {
+            targetId: info.targetId,
+            sessionId: params.sessionId,
+            url: info.url ?? '',
+            title: info.title ?? '',
+            children: new Map(),
+            inflight: new Map(),
+            activeAt: Date.now(),
+          })
+          return
+        }
+        const page = this.bySession(sessionId)
+        if (page && info.type === 'iframe') page.children.set(info.targetId, params.sessionId)
+      }),
+      c.on('Target.detachedFromTarget', (params, sessionId) => {
+        if (sessionId === undefined) {
+          for (const [id, page] of this.pages) if (page.sessionId === params.sessionId) this.pages.delete(id)
+          return
+        }
+        const page = this.bySession(sessionId)
+        if (page) for (const [id, child] of page.children) if (child === params.sessionId) page.children.delete(id)
+      }),
+      c.on('Target.targetInfoChanged', (params) => {
+        const info = params.targetInfo as TargetInfo
+        const page = this.pages.get(info.targetId)
+        if (page) Object.assign(page, { url: info.url ?? page.url, title: info.title ?? page.title })
+      }),
+      c.on('Page.frameNavigated', (params, sessionId) => {
+        const page = sessionId && this.bySession(sessionId)
+        if (!page || params.frame?.parentId) return
+        page.url = params.frame?.url ?? page.url
+        // A new document: the old one's requests (a long poll, say) are gone with it, whether or not Chrome says so.
+        page.inflight.clear()
+        page.activeAt = Date.now()
+      }),
+      c.on('Network.requestWillBeSent', (params, sessionId) => {
+        const page = sessionId && this.bySession(sessionId)
+        if (!page || (params.type !== undefined && !WAITED_TYPES.has(params.type))) return
+        page.inflight.set(params.requestId, Date.now())
+        page.activeAt = Date.now()
+      }),
+      c.on('Network.loadingFinished', (params, sessionId) => this.requestEnded(params.requestId, sessionId)),
+      c.on('Network.loadingFailed', (params, sessionId) => this.requestEnded(params.requestId, sessionId)),
+    )
+    // The browser's own Chrome tells of new tabs with targetInfoChanged only with discovery on; the relay ignores it.
+    await c.send('Target.setDiscoverTargets', { discover: true }).catch(() => {})
+    await c.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true })
+  }
+
+  private requestEnded(requestId: string, sessionId: string | undefined) {
+    const page = sessionId && this.bySession(sessionId)
+    if (!page || !page.inflight.delete(requestId)) return
+    page.activeAt = Date.now()
+  }
+
+  bySession(sessionId: string): Page | undefined {
+    for (const page of this.pages.values()) if (page.sessionId === sessionId) return page
+    return undefined
+  }
+
+  list(): Page[] {
+    return [...this.pages.values()]
+  }
+
+  get(targetId: string): Page | undefined {
+    return this.pages.get(targetId)
+  }
+
+  // Turns on what the tools need on a tab, once: page and network events, and attaching to its cross-site iframes.
+  prepare(page: Page): Promise<void> {
+    page.prepared ??= (async () => {
+      const s = page.sessionId
+      await Promise.all([
+        this.client.send('Page.enable', {}, s),
+        this.client.send('Network.enable', {}, s).catch(() => {}),
+        this.client.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, s).catch(() => {}),
+      ])
+    })().catch((error) => {
+      page.prepared = undefined
+      throw error
+    })
+    return page.prepared
+  }
+
+  // Opens a tab and waits for its session: told before createTarget answers (the relay) or after (Chrome).
+  async create(url: string, timeoutMs = 10_000): Promise<Page> {
+    await this.start()
+    let wanted: string | undefined
+    let arrived!: () => void
+    const came = new Promise<void>((resolve) => (arrived = resolve))
+    const off = this.client.on('Target.attachedToTarget', (params, sessionId) => {
+      if (sessionId === undefined && params.targetInfo?.targetId === wanted) arrived()
+    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const { targetId } = await this.client.send<{ targetId: string }>('Target.createTarget', { url })
+      wanted = targetId
+      if (!this.pages.has(targetId)) {
+        await Promise.race([came, new Promise((resolve) => (timer = setTimeout(resolve, timeoutMs)))])
+      }
+      const page = this.pages.get(targetId)
+      if (!page) throw new Error('The new tab never came up')
+      return page
+    } finally {
+      off()
+      clearTimeout(timer)
+    }
+  }
+
+  async close(targetId: string) {
+    await this.client.send('Target.closeTarget', { targetId })
+    this.pages.delete(targetId)
+  }
+
+  async activate(targetId: string) {
+    await this.client.send('Target.activateTarget', { targetId })
+  }
+
+  // The tab's address and title as it says now, read from the page itself (the relay doesn't tell of changes).
+  async describe(page: Page): Promise<{ url: string; title: string }> {
+    try {
+      const { result } = await this.client.send<{ result: { value?: { url?: unknown; title?: unknown } } }>(
+        'Runtime.evaluate',
+        { expression: '({ url: location.href, title: document.title })', returnByValue: true },
+        page.sessionId,
+        5000,
+      )
+      const { url, title } = result.value ?? {}
+      if (typeof url === 'string') page.url = url
+      if (typeof title === 'string') page.title = title
+    } catch {}
+    return { url: page.url, title: page.title }
+  }
+
+  stop() {
+    for (const off of this.offs.splice(0)) off()
+  }
+}
+
+// Waits for a tab's page to be ready (load, a promise such as nextReady's), then for its network to be quiet for quietMs
+// (none of the requests it waits on going, none started or ended, and none since `since`), all within timeoutMs.
+// Requests going longer than LONG_REQUEST_MS don't count. capMs: the most to wait for quiet once ready; a page that
+// keeps fetching (analytics, polling) is read as it is then ('busy'). Says how it ended rather than throwing: a page
+// that never settles is still worth a look. Wakes on the page's network events and on a timer for the moment the
+// answer can next change, never on a fixed beat.
+export async function settle(
+  client: CdpClient,
+  page: Page,
+  {
+    load,
+    timeoutMs = 15_000,
+    quietMs = 200,
+    capMs,
+    since = 0,
+  }: { load?: Promise<unknown>; timeoutMs?: number; quietMs?: number; capMs?: number; since?: number } = {},
+): Promise<'settled' | 'busy' | 'timeout'> {
+  const start = Date.now()
+  if (load) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const loaded = await Promise.race([load.then(() => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), timeoutMs)))])
+    clearTimeout(timer)
+    if (!loaded) return 'timeout'
+  }
+  const end = Math.min(start + timeoutMs, capMs === undefined ? Infinity : Date.now() + capMs)
+  const outOfTime = capMs !== undefined && start + timeoutMs > end ? 'busy' : 'timeout'
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const offs: (() => void)[] = []
+    const done = (how: 'settled' | 'busy' | 'timeout') => {
+      clearTimeout(timer)
+      for (const off of offs) off()
+      resolve(how)
+    }
+    const check = () => {
+      if (client.closed) return done('timeout')
+      const now = Date.now()
+      // The moment each request in flight stops counting, and the moment the network has been quiet long enough.
+      const going = [...page.inflight.values()].map((at) => at + LONG_REQUEST_MS).filter((until) => until > now)
+      const quietAt = Math.max(page.activeAt, since) + quietMs
+      if (!going.length && now >= quietAt) return done('settled')
+      if (now >= end) return done(outOfTime)
+      clearTimeout(timer)
+      timer = setTimeout(check, Math.max(1, Math.min(end, going.length ? Math.min(...going) : quietAt) - now))
+    }
+    const mine = (_params: unknown, sessionId: string | undefined) => {
+      if (sessionId === page.sessionId) queueMicrotask(check)
+    }
+    for (const event of ['Network.requestWillBeSent', 'Network.loadingFinished', 'Network.loadingFailed']) offs.push(client.on(event, mine))
+    offs.push(client.onClose(() => done('timeout')))
+    check()
+  })
+}
+
+// The promise of a tab's next document being ready to read: its DOMContentLoaded, its load event, its main frame
+// stopping loading, or a navigation within the document (an app changing its address), whichever comes first.
+export function nextReady(client: CdpClient, page: Page, timeoutMs = 15_000): Promise<unknown> {
+  return Promise.race([
+    client.waitFor('Page.domContentEventFired', () => true, timeoutMs, page.sessionId),
+    client.waitFor('Page.loadEventFired', () => true, timeoutMs, page.sessionId),
+    client.waitFor('Page.frameStoppedLoading', (p) => p.frameId === page.targetId, timeoutMs, page.sessionId),
+    client.waitFor('Page.navigatedWithinDocument', (p) => p.frameId === page.targetId, timeoutMs, page.sessionId),
+  ])
+}
+
+// The promise of a tab's next load: its load event, or its main frame stopping loading, whichever comes first.
+export function nextLoad(client: CdpClient, page: Page, timeoutMs = 15_000): Promise<unknown> {
+  return Promise.race([
+    client.waitFor('Page.loadEventFired', () => true, timeoutMs, page.sessionId),
+    client.waitFor('Page.frameStoppedLoading', (p) => p.frameId === page.targetId, timeoutMs, page.sessionId),
+  ])
+}

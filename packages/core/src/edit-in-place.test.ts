@@ -121,7 +121,7 @@ describe('Where agents edit: the setting', () => {
     const { settings, save } = openSettings(earlier)
     expect(settings.gitMode).toBe('worktree')
     save()
-    expect(JSON.parse(readFileSync(join(earlier, 'settings.json'), 'utf8'))).toEqual({ engines: { fake: true }, workFolder: '/work', gitMode: 'worktree', movedOutVersion: 3, movedOut: ['git', 'notes', 'artifacts', 'browser', 'deep-research', 'inspector', 'bookmarks'] })
+    expect(JSON.parse(readFileSync(join(earlier, 'settings.json'), 'utf8'))).toEqual({ engines: { fake: true }, workFolder: '/work', gitMode: 'worktree', movedOutVersion: 4, movedOut: ['git', 'notes', 'artifacts', 'deep-research', 'inspector', 'bookmarks'], extensions: { browser: { enabled: true } } })
     // seedNewInstall leaves an existing garage alone.
     seedNewInstall(earlier, 'always-ask')
     expect(openSettings(earlier).settings.gitMode).toBe('worktree')

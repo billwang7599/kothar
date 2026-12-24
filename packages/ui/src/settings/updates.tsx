@@ -1,12 +1,16 @@
 // Settings → General → Updates, in the packaged desktop app only (updates.ts): the running version, what the last check
-// found, Check now, and Update for any version found, including one the user said Not now to in the notice.
-import { Button } from '../controls.tsx'
+// found, Check now, and Update for any version found, including one the user said Not now to in the notice; then the
+// Check for updates automatically switch, off by default, since Kothar never contacts GitHub on its own unless asked.
+import { Button, Switch } from '../controls.tsx'
 import { updateStatus, updatesBridge, useUpdates } from '../updates.ts'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 
-export const UPDATES_HINT = 'Kothar checks at launch and every few hours, and asks before it downloads anything.'
+export const UPDATES_HINT = 'Kothar asks before it downloads anything.'
 const UPDATES_MORE = 'Updates install only when you click Update.'
+export const AUTO_LABEL = 'Check for updates automatically'
+export const AUTO_HINT = 'At launch and every few hours.'
+const AUTO_MORE = 'Off, Kothar never contacts GitHub by itself: it checks only when you click Check now.'
 
 export function UpdatesSection() {
   const info = useUpdates()
@@ -29,6 +33,9 @@ export function UpdatesSection() {
             Check now
           </Button>
         )}
+      </SettingRow>
+      <SettingRow name={AUTO_LABEL} hint={AUTO_HINT} more={AUTO_MORE}>
+        <Switch label={AUTO_LABEL} checked={info.auto === true} onChange={(on) => updates.setAuto(on)} />
       </SettingRow>
     </Section>
   )

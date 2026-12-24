@@ -1,13 +1,14 @@
 // Settings → Agents: how agents work. About you (the global AGENTS.md, as in every chat's Context), Workers (part of Kothar, not an extension: whether agents may start them, how many
 // one chat runs at once, extensions' workers too), and the models they use; then, under Advanced, what a chat takes from the chats
 // above it by default, and Kothar's own prompts with what chats that may start workers are told.
-import { type ClientMessage, type ContextItem, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
+import { type ClientMessage, type ContextItem, type ExtensionInfo, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
 import { ABOUT_YOU, AboutYouEditor } from '../context-panel.tsx'
 import { Button, Hint, Switch } from '../controls.tsx'
 import { ExtensionSettingRow, promptAnchor, PromptRow } from './extensions.tsx'
 import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
-import { ANCHORS, promptsOnly, settingAnchor } from './search.ts'
+import { PartSections } from './parts.tsx'
+import { ANCHORS, PARTS_PAGE, placeOf, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
 export const WORKERS_INTRO = 'A subagent is a chat started below another for one task, which reports back when it ends.'
@@ -164,6 +165,10 @@ function LinkedFiles({ files, disabled, send }: { files: ContextItem[]; disabled
   )
 }
 
+// A part's prompts that aren't drawn under one of its settings.
+const ownPrompts = (extension: ExtensionInfo) =>
+  (extension.prompts ?? []).filter((prompt) => !extension.settings.some((setting) => setting.key === prompt.setting))
+
 export function AgentsPage(props: PageProps) {
   const { workers, extensions, corePrompts = [], connected, send } = props
   return (
@@ -174,6 +179,7 @@ export function AgentsPage(props: PageProps) {
       </Section>
       <WorkersSection workers={workers} connected={connected} send={send} />
       <WorkerModels {...props} />
+      <PartSections {...props} />
       <Advanced page="agents">
         <Section id={ANCHORS.prompts} title="Prompts" hint={CORE_PROMPTS_INTRO} more={CORE_PROMPTS_MORE} plain>
           {workers && (
@@ -185,10 +191,12 @@ export function AgentsPage(props: PageProps) {
             />
           )}
           <CorePrompts prompts={corePrompts} connected={connected} send={send} />
-          {extensions.filter(promptsOnly).map((extension) => (
-            <section key={extension.id} aria-label={extension.name} className="flex flex-col">
+          {/* Each part of Kothar shown on Agents (Home, Plan, Processes…): its prompts, under its name. */}
+          {/* A prompt drawn under its setting (ExtensionPrompt.setting) is in the part's section instead. */}
+          {extensions.map((extension) => ({ extension, prompts: placeOf(extension)?.page === PARTS_PAGE ? ownPrompts(extension) : [] })).filter(({ prompts }) => prompts.length).map(({ extension, prompts }) => (
+            <section key={extension.id} aria-label={`${extension.name} prompts`} className="flex flex-col">
               <h3 className="pt-12 text-ui font-semibold">{extension.name}</h3>
-              {extension.prompts!.map((prompt) => (
+              {prompts.map((prompt) => (
                 <PromptRow
                   key={prompt.id}
                   prompt={prompt}

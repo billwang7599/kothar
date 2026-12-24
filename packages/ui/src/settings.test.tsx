@@ -417,13 +417,13 @@ test('from Settings it starts at the current folder and can be cancelled', () =>
 })
 
 const setupExtension = (enabled: boolean, setup: Omit<SetupState, 'description'>, settings: ExtensionSetting[] = []): ExtensionInfo => ({
-  id: 'browser',
-  name: 'Browser',
+  id: 'viewer',
+  name: 'Viewer',
   description: 'Browse the web.',
   enabled,
   settings,
   values: {},
-  setup: { description: 'Downloads a browser.', ...setup },
+  setup: { description: 'Downloads a viewer.', ...setup },
 })
 
 function renderExtensions(extensions: ExtensionInfo[], page: SettingsPage, sent: ClientMessage[] = []) {
@@ -443,6 +443,7 @@ function renderExtensions(extensions: ExtensionInfo[], page: SettingsPage, sent:
               modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
               workFolder={workFolder}
               chooseWorkFolder={() => {}}
+              communityExtensions
               connected
               send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
             />
@@ -454,52 +455,18 @@ function renderExtensions(extensions: ExtensionInfo[], page: SettingsPage, sent:
   return sent
 }
 
-const setupDialog = () => document.querySelector('[role="alertdialog"]') as HTMLElement | null
-const setupButton = (name: string) =>
-  [...setupDialog()!.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement
-
-test('turning on an extension that is not set up asks to install it, shows the progress and can cancel', () => {
-  const sent = renderExtensions([setupExtension(false, { status: 'checking' })], 'extensions')
-  act(() => (dialog().querySelector('[aria-label="Browser"]') as HTMLButtonElement).click())
-  expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'browser', enabled: true }])
-  renderExtensions([setupExtension(true, { status: 'checking' })], 'extensions', sent)
-  expect(setupDialog()).toBeNull()
-
-  const missing = { status: 'missing', message: 'Browser not installed' } as const
-  renderExtensions([setupExtension(true, missing)], 'extensions', sent)
-  expect(setupDialog()!.textContent).toContain('Browser not installed')
-  act(() => setupButton('Install').click())
-  expect(sent.at(-1)).toEqual({ type: 'extension.install', extensionId: 'browser' })
-
-  const installing = { ...missing, status: 'installing', progressText: 'Downloading Chromium', progress: 0.4 } as const
-  renderExtensions([setupExtension(true, installing)], 'extensions', sent)
-  expect(setupDialog()!.textContent).toContain('Downloading Chromium')
-  expect(setupDialog()!.querySelector('[role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('40')
-  renderExtensions([setupExtension(true, { status: 'checking', message: missing.message })], 'extensions', sent)
-  expect(setupDialog()!.textContent).toContain('Browser not installed')
-  renderExtensions([setupExtension(true, { ...missing, error: 'Download failed' })], 'extensions', sent)
-  expect(setupDialog()!.textContent).toContain('Download failed')
-  act(() => setupButton('Install').click())
-  renderExtensions([setupExtension(true, { status: 'installing' })], 'extensions', sent)
-  act(() => setupButton('Cancel').click())
-  expect(sent.slice(-2)).toEqual([
-    { type: 'extension.install', extensionId: 'browser' },
-    { type: 'extension.cancelInstall', extensionId: 'browser' },
-  ])
-  expect(setupDialog()).toBeNull()
-
-  renderExtensions([setupExtension(false, { status: 'missing', message: 'Browser not installed' })], 'extensions', sent)
-  act(() => (dialog().querySelector('[aria-label="Browser"]') as HTMLButtonElement).click())
-  renderExtensions([setupExtension(true, { status: 'checking', message: 'Browser not installed' })], 'extensions', sent)
-  renderExtensions([setupExtension(true, { status: 'ready', message: 'Browser installed' })], 'extensions', sent)
-  expect(setupDialog()).toBeNull()
+// Extensions lists only what's installed from the Marketplace: a fixture becomes one of those, with community
+// extensions on, to test an extension's row and page.
+const market = (extension: ExtensionInfo): ExtensionInfo => ({
+  ...extension,
+  community: { version: '1.0.0', author: 'Someone', uses: [], source: 'marketplace' },
 })
 
 test("an extension that didn't load is listed off, its switch disabled and the reason under it", () => {
   const loadError = "@playwright/mcp isn't installed. Run npm install in the Kothar folder, then restart Kothar."
-  const broken: ExtensionInfo = { id: 'browser', name: 'browser', description: '', enabled: false, settings: [], values: {}, loadError }
-  const sent = renderExtensions([broken], 'extensions')
-  const toggle = dialog().querySelector('[aria-label="browser"]') as HTMLButtonElement
+  const broken: ExtensionInfo = { id: 'viewer', name: 'viewer', description: '', enabled: false, settings: [], values: {}, loadError }
+  const sent = renderExtensions([market(broken)], 'extensions')
+  const toggle = dialog().querySelector('[aria-label="viewer"]') as HTMLButtonElement
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   expect(toggle.disabled).toBe(true)
   expect(dialog().textContent).toContain(`Couldn't load: ${loadError}`)
@@ -508,13 +475,13 @@ test("an extension that didn't load is listed off, its switch disabled and the r
 })
 
 test("an extension's page shows its setup, with Install while it is missing, even when it has no settings", () => {
-  const sent = renderExtensions([setupExtension(true, { status: 'missing', message: 'Browser not installed' })], 'extension:browser')
-  expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Browser')
-  expect(dialog().textContent).toContain('Browser not installed')
+  const sent = renderExtensions([market(setupExtension(true, { status: 'missing', message: 'Viewer not installed' }))], 'extension:viewer')
+  expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Viewer')
+  expect(dialog().textContent).toContain('Viewer not installed')
   act(() => ([...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Install') as HTMLElement).click())
-  expect(sent).toEqual([{ type: 'extension.install', extensionId: 'browser' }])
-  renderExtensions([setupExtension(true, { status: 'ready', message: 'Browser installed' })], 'extension:browser', sent)
-  expect(dialog().textContent).toContain('Browser installed')
+  expect(sent).toEqual([{ type: 'extension.install', extensionId: 'viewer' }])
+  renderExtensions([market(setupExtension(true, { status: 'ready', message: 'Viewer installed' }))], 'extension:viewer', sent)
+  expect(dialog().textContent).toContain('Viewer installed')
   expect([...dialog().querySelectorAll('button')].some((b) => b.textContent === 'Install')).toBe(false)
 })
 
@@ -522,7 +489,7 @@ test("an extension's web addresses are links, in its setup and its settings", ()
   const url = 'https://chromewebstore.google.com/detail/playwright-extension/abc'
   const token: ExtensionSetting = { key: 'token', label: 'Token', description: `Copy it from ${url}.`, type: 'text', default: '' }
   const extension = setupExtension(true, { status: 'missing' }, [token])
-  renderExtensions([{ ...extension, setup: { ...extension.setup!, description: `Add it (${url}), then wait.` } }], 'extension:browser')
+  renderExtensions([{ ...extension, setup: { ...extension.setup!, description: `Add it (${url}), then wait.` } }], 'extension:viewer')
   const links = [...dialog().querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])
   expect(links).toEqual([
     [url, url],
@@ -739,18 +706,15 @@ test('a number setting with an empty value shows an empty box with its placehold
   expect(box().value).toBe('8')
 })
 
-test('an extension with nothing to set gets no page; one with settings gets the header, its switch and what it does', () => {
-  const plain: ExtensionInfo = { id: 'plain', name: 'Plain', description: 'Does one quiet thing.', enabled: true, settings: [], values: {}, uses: ['events'] }
-  renderExtensions([plain], 'extensions')
-  expect(dialog().querySelector('[aria-label="Plain options"]')).toBeNull()
-
+test('an installed extension with settings gets a page: the header, its switch and what it uses', () => {
+  const plain: ExtensionInfo = { id: 'plain', name: 'Plain', description: 'Does one quiet thing.', enabled: true, settings: [], values: {} }
   const setting = { key: 'n', label: 'Count', type: 'number', default: 1 } satisfies ExtensionSetting
-  const sent = renderExtensions([{ ...plain, settings: [setting], values: { n: 1 }, uses: ['events', 'settings'] }], 'extension:plain')
+  const sent = renderExtensions([market({ ...plain, settings: [setting], values: { n: 1 } })], 'extension:plain')
   expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Plain')
   const text = dialog().textContent
   expect(text).toContain('Does one quiet thing.')
-  expect(text).toContain('Built-in extension')
-  expect(text).toContain('What it does')
+  expect(text).toContain('Community extension · 1.0.0 by Someone')
+  expect(text).toContain('Uses')
   expect(dialog().querySelector('input[aria-label="Count"]')).not.toBeNull()
   const toggle = dialog().querySelector('[aria-label="Plain on"]') as HTMLButtonElement
   expect(toggle.getAttribute('aria-checked')).toBe('true')
@@ -772,30 +736,30 @@ test('an extension with docs links to them beside its kind on its page, never on
   const docs = 'https://kothar.sh/docs/memory/'
   const setting = { key: 'n', label: 'Count', type: 'number', default: 1 } satisfies ExtensionSetting
   const paged: ExtensionInfo = { id: 'paged', name: 'Paged', description: 'Has a page.', docs, enabled: true, settings: [setting], values: { n: 1 } }
-  renderExtensions([paged], 'extension:paged')
+  renderExtensions([market(paged)], 'extension:paged')
   const link = dialog().querySelector('[data-testid="extension-kind"] a') as HTMLAnchorElement
   expect(link.textContent).toBe('Learn more ↗')
   expect(link.href).toBe(docs)
   expect(link.target).toBe('_blank')
   expect(link.rel).toBe('noopener noreferrer')
   expect(link.getAttribute('aria-label')).toBe('Learn more about Paged, opens in your browser')
-  expect(dialog().querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Built-in extension · Learn more ↗')
+  expect(dialog().querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Community extension · 1.0.0 by Someone · Learn more ↗')
 
   // On the list, one with a page shows it only on its page.
-  renderExtensions([paged], 'extensions')
+  renderExtensions([market(paged)], 'extensions')
   expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
 
   // One with nothing to set has a page too, with the link there.
   const plain: ExtensionInfo = { id: 'plain', name: 'Plain', description: 'Nothing to set.', docs, enabled: true, settings: [], values: {} }
-  renderExtensions([plain], 'extensions')
+  renderExtensions([market(plain)], 'extensions')
   expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
-  renderExtensions([plain], 'extension:plain')
+  renderExtensions([market(plain)], 'extension:plain')
   expect((dialog().querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe(docs)
 
   // None set, no link.
-  renderExtensions([{ ...paged, docs: undefined }], 'extension:paged')
+  renderExtensions([market({ ...paged, docs: undefined })], 'extension:paged')
   expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
-  expect(dialog().querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Built-in extension')
+  expect(dialog().querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Community extension · 1.0.0 by Someone')
 })
 
 test('a setting that needs an extension that is off is greyed out and says which; so is an extension that requires one', () => {
@@ -810,13 +774,13 @@ test('a setting that needs an extension that is off is greyed out and says which
     values: { shown: false, depth: 1 },
     blockedSettings: { shown: 'Needs the Subagents extension' },
   }
-  renderExtensions([extension], 'extension:research')
+  renderExtensions([market(extension)], 'extension:research')
   const toggle = dialog().querySelector('[aria-label="Show as subagents"]') as HTMLButtonElement
   expect(toggle.disabled).toBe(true)
   expect([...dialog().querySelectorAll('[data-testid="extension-blocked"]')].map((e) => e.textContent)).toEqual(['Needs the Subagents extension'])
   expect((dialog().querySelector('input[aria-label="Depth"]') as HTMLInputElement).disabled).toBe(false)
 
-  renderExtensions([{ ...extension, enabled: false, blocked: 'Needs the Subagents extension', blockedSettings: undefined }], 'extensions')
+  renderExtensions([market({ ...extension, enabled: false, blocked: 'Needs the Subagents extension', blockedSettings: undefined })], 'extensions')
   const main = dialog().querySelector('[aria-label="Research"]') as HTMLButtonElement
   expect(main.disabled).toBe(true)
   expect(dialog().textContent).toContain('Needs the Subagents extension')
@@ -824,8 +788,8 @@ test('a setting that needs an extension that is off is greyed out and says which
 
 test('an on extension that still needs something says so in the list and on its page; off, it says nothing', () => {
   const browser: ExtensionInfo = {
-    id: 'browser',
-    name: 'Browser',
+    id: 'viewer',
+    name: 'Viewer',
     description: 'Agents browse in your own Chrome.',
     enabled: true,
     settings: [],
@@ -834,13 +798,13 @@ test('an on extension that still needs something says so in the list and on its 
     needs: 'Needs the Chrome extension',
   }
   const needs = () => [...dialog().querySelectorAll('[data-testid="extension-needs"]')].map((e) => e.textContent)
-  renderExtensions([browser], 'extensions')
+  renderExtensions([market(browser)], 'extensions')
   expect(needs()).toEqual(['Needs the Chrome extension'])
-  renderExtensions([browser], 'extension:browser')
+  renderExtensions([market(browser)], 'extension:viewer')
   expect(needs()).toEqual(['Needs the Chrome extension'])
-  renderExtensions([{ ...browser, enabled: false }], 'extensions')
+  renderExtensions([market({ ...browser, enabled: false })], 'extensions')
   expect(needs()).toEqual([])
-  renderExtensions([{ ...browser, needs: undefined }], 'extensions')
+  renderExtensions([market({ ...browser, needs: undefined })], 'extensions')
   expect(needs()).toEqual([])
 })
 
@@ -912,7 +876,7 @@ test('an extension with only prompts gets a page with its Prompts: edit, Reset t
     fixedInstructions: true,
   })
   const area = () => dialog().querySelector('textarea[aria-label="When to act"]') as HTMLTextAreaElement
-  const sent = renderExtensions([withPrompts('Only when asked.')], 'extension:quiet')
+  const sent = renderExtensions([market(withPrompts('Only when asked.'))], 'extension:quiet')
   expect(dialog().querySelector('h2:not(.sr-only)')!.textContent).toBe('Quiet')
   expect(dialog().querySelector('#prompt-quiet-rule')).not.toBeNull()
   expect(dialog().textContent).toContain('In every session’s instructions')
@@ -928,7 +892,7 @@ test('an extension with only prompts gets a page with its Prompts: edit, Reset t
   act(() => area().dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
   expect(sent).toEqual([{ type: 'extension.prompt.set', extensionId: 'quiet', promptId: 'rule', text: 'Whenever useful.' }])
 
-  renderExtensions([withPrompts('Whenever useful.', { edited: true, updatedDefault: true })], 'extension:quiet', sent)
+  renderExtensions([market(withPrompts('Whenever useful.', { edited: true, updatedDefault: true }))], 'extension:quiet', sent)
   expect(dialog().textContent).toContain('Edited')
   expect(dialog().textContent).toContain('Updated default')
   act(() => button('Reset to default')!.click())

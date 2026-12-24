@@ -191,6 +191,32 @@ it('answers bad messages with an error', async () => {
   await until(() => a.messages.filter((m) => m.type === 'error').length === 2)
 })
 
+it("answers a request for a chat that's gone with an error, and keeps running, async handlers too", async () => {
+  // A second window, one reconnecting after a restart, or a card left from a discarded subagent can name a chat that
+  // no longer exists. These handlers are async, so they reject rather than throw; that used to end the core.
+  const { url } = await start()
+  const a = connect(url, { origin })
+  await until(() => a.messages.length > 0)
+  const gone = { chatId: 'gone1234', extension: 'plan' }
+  const stale = [
+    { type: 'extension.message.action', ...gone, action: 'a', entry: 1 },
+    { type: 'extension.detail.get', ...gone, detail: 'x', entry: 1 },
+    { type: 'extension.noteView.get', ...gone, noteView: 'card', key: 'k' },
+    { type: 'extension.noteView.action', ...gone, noteView: 'card', key: 'k', action: { name: 'a' } },
+    { type: 'extension.toggle', ...gone, toggle: 't', on: true },
+    { type: 'chat.rename', chatId: 'gone1234', name: 'x' },
+    { type: 'acpAgent.save', agent: { id: 'fake' } },
+  ]
+  for (const message of stale) a.socket.send(JSON.stringify(message))
+  const errors = () => a.messages.filter((m) => m.type === 'error')
+  await until(() => errors().length === stale.length)
+  expect(errors().filter((m) => /Unknown chat "gone1234"/.test(String(m.message)))).toHaveLength(stale.length - 1)
+  // Still answering.
+  a.socket.send(JSON.stringify({ type: 'search', id: 7, query: 'x' }))
+  await until(() => a.messages.some((m) => m.type === 'search.results'))
+  expect(a.socket.readyState).toBe(WebSocket.OPEN)
+})
+
 it('serves the UI folder when given one', async () => {
   const garage = mkdtempSync(join(tmpdir(), 'kothar-test-'))
   const uiDir = mkdtempSync(join(tmpdir(), 'kothar-test-'))

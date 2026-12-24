@@ -13,6 +13,31 @@ Short records of why things are the way they are. One line each; link to a plan 
   that ships with each version and that Home reads through its `kothar_guide` tool when asked how Kothar works.
   `MOVED_BACK` in `moved-out.ts` stops it being offered from the Marketplace and uninstalls a Marketplace copy at
   startup, before it loads, so the built-in one takes over `chats/main` and its settings by the same id; no notice.
+- **Browser came back into Kothar.** Agents browsing is a basic ability, like Plan and MCP support, and its safety
+  rules (only Kothar's tab group, never the user's other tabs, the user signs in themselves) belong in Kothar, not a
+  community extension. It's built in again (`extensions/browser`), off on a new install until the user turns it on
+  and connects Chrome once, then on in every space. `MOVED_BACK` uninstalls a Marketplace copy at startup; round 4 of
+  `moved-out.ts` keeps it on for an install that had it on. The Chrome extension's folder stays where the Marketplace
+  copy wrote it (`<garage>/extensions/browser/chrome-extension/`), so a Chrome that loaded it keeps it.
+- **Browser has a Settings page of its own, never a row on Extensions.** To the user it's a core feature, not an
+  extension to find and switch on, so Settings → Browser sits in the nav beside General and Agents, and the Extensions
+  tab, its search entries and the Marketplace never list it. Under the hood it's still the `browser` extension: the
+  page is its extension page (switch, Connect Chrome and pairing, the out-of-date notice, options), with its settings,
+  anchors and data unchanged. `OWN_PAGES` in `settings/search.ts` names it; `pageOf` sends old
+  `kothar:settings/extension:browser` links, and links to its old row, to the new page. A community copy with the same
+  id stays an ordinary extension. No side panel: Settings → Browser is its only place.
+- **Every part of Kothar left the Extensions tab.** Memory, Skills, MCP servers and Browser have pages of their own
+  (`OWN_PAGES`); Plan, Reconnect and any later one are sections of Agents, and their prompts (with Processes' and
+  Home's) sit in Agents › Prompts (`placeOf`). The Extensions tab lists only what's installed from the Marketplace or a
+  folder, extensions and themes, with one Category select (the Marketplace's categories, plus All: a list you narrow,
+  not one you browse) and one Sort by (name, installed, last updated). Install dates come from `installed.json`: its
+  `installedAt` is the latest write, and a new `firstInstalledAt` is kept across updates. Its Built-in and Community
+  tabs, and the built-ins' setup dialog, are gone.
+- **Browser reads a page once it's usable, not once it's idle.** `browser_open` waits for the document to be ready
+  (DOMContentLoaded), then at most 1.5s for the requests the content needs (document, scripts, styles, fetches) to go
+  quiet. Pictures, fonts, beacons and streams don't count, a request open over a second (a long poll) stops counting,
+  and a new document drops the old one's requests. Before, a page that polled or held a request open cost 30s per open
+  and 3–10s per action for the rest of the tab's life. Measured with `extensions/browser/bench/speed.ts`.
 - **First-run setup asks only for an engine.** Setup is Pick your AI, then Where do you want to start? only when
   there's something to import. Extensions aren't a setup step: they come from the Marketplace when wanted.
 - **A chat whose extension isn't here waits for it.** A chat.json naming an extension that no loaded extension

@@ -48,7 +48,8 @@ export function HoverGlide({ follow, className = 'bg-raised/50', shape, spring =
       const sync = () => place(list, [...list.querySelectorAll<HTMLElement>(follow)].map(own).find(Boolean) ?? null)
       const watch = new MutationObserver(sync)
       watch.observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: attributesOf(follow) })
-      queueMicrotask(sync)
+      // Placed now, in the commit (as a layout effect would), so it shows on the same frame as the rows.
+      sync()
       return () => {
         watch.disconnect()
         delete list.dataset.glide

@@ -72,7 +72,6 @@ describe('Settings padding', () => {
     const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
     expect(read('../settings.tsx')).toContain('${PAGE_PAD}')
     expect(read('./work-folder.tsx')).toContain('${DIALOG_PAD}')
-    expect(read('./extensions.tsx')).toContain('${DIALOG_PAD}')
     // No hard-coded side padding left beside them.
     for (const f of ['../settings.tsx', './work-folder.tsx', './extensions.tsx'])
       expect(read(f)).not.toMatch(/scroll-inset[^"`]*\b(pr-2|pr-18)\b/)

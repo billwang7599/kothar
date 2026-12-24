@@ -14,7 +14,7 @@ back within the longest wait, you get a **Reconnect gave up** notice.
 
 ## Settings
 
-**Settings → Extensions → Reconnect**:
+**Settings → Agents → Reconnect**:
 
 - **Longest wait (minutes):** 120 by default.
 
