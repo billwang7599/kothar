@@ -59,3 +59,45 @@ runners first asks whether the `kothar-perf` runner is online (20 s cap) and, wh
 server dropped mid-run"); only a measured slowdown, or a step that broke with the server still up, fails. Seeing the
 runner needs the `PERF_RUNNER_TOKEN` secret (a fine-grained token with Administration: read on this repo); without it
 the check runs as before and waits in the queue while kothar-ci is down. Re-run the workflow once it's back.
+
+## What the server costs
+
+The checks above cover the window. `bench/perf/server-check.ts` covers Kothar's core, the background server that runs
+chats and agents. It never limits how much work there is: running more agents or longer chats may use more CPU and
+memory. What it guards is the cost of each unit:
+
+| Numbers | What they measure | Fails when |
+|---|---|---|
+| `words.*`, `tools.*`, `agents.*`, `send.*`, `summary.*` CPU | CPU for 1,000 more streamed words, one more tool call, one more agent running at once, one message in a short and in a very long chat, summing up one chat | over the base commit's by its margin, in a rank test of rounds run alternately in the same job |
+| The same scenarios' counts (`writes`, `reads`, `flushes`, `processes`, `frames`, `sentKB`, `writtenKB`) | Files written and read, waits for the disk (`fsync`, which stops everything else), programs started, messages and bytes sent, per unit | over `server-baseline.json` by its margin |
+| `memory.*`, `agents.heapKBEach`, `finished.keptKBEach` | Heap after a collection: per chat, per 1,000 messages, per running agent, and what a finished agent leaves behind | over `server-baseline.json` by its margin |
+| `*.growth` | A unit's cost at the largest size over its cost at the smallest: 1 is linear | over a fixed limit |
+| `*.blockMs`, `idle.cpuMsPerS` | The longest freeze of the main thread, and CPU with nothing happening | over a fixed limit, or the baseline for idle |
+
+Every cost is the slope between runs of different sizes, so fixed cost cancels out and a bigger total can't fail it. The
+core runs in a process of its own with a scripted engine (`server-core.ts`, `server-load.ts`), so the harness's CPU
+and memory don't count, and no real engine or model is called.
+
+```sh
+cd bench
+node perf/server-check.ts --base ~/kothar-base          # the short version, as every PR runs it (~2 min)
+node perf/server-check.ts --full --base ~/kothar-base   # more sizes, a fresh core per scenario (12 min)
+node perf/server-check.ts [--full] --record             # record that version's baseline again
+```
+
+Run the full version at the top of a stack, or when the short one leaves you unsure.
+
+**What the short version can tell.** With the same code on both sides, its medians differed by up to 1.5% for streamed
+words, 2% for agents and 7% for tool calls and messages in four runs, and nothing failed. It failed on +19% CPU per streamed word, on
+2.5 ms more per message for every 5,000 messages in the chat, and on 8 KB kept per finished agent, each put in on
+purpose; twice the agents passed. It can miss a rise smaller than a margin (`RULES` in `server-check.ts`: 8% for words,
+12% for tools and agents, 15% for messages, 30% for summaries), and a cost that shows only past its sizes: 45,000 words
+in a turn, 900 tool calls, 32 agents, 8,000 messages in a chat. Forced writes to disk (`fsync`) are counted
+as `flushes` but not carried out, since how long one takes is the disk's doing: a real freeze is longer by that wait.
+
+**Always the same resources** (`server-env.ts`). kothar-ci has fast and slow cores, and the same work takes about 25%
+more CPU time on a slow one: over five rounds of the same code, the CPU per agent varied by 5% on fixed cores and by 29%
+without. So the core always gets two fast physical cores, the harness a third, and Node a fixed
+heap. Work by others on those cores, or on their other threads, voids a round, which is then run again. When all that
+can't be had the result is "not measured", never a pass on less, and a baseline from other resources is never compared
+with.

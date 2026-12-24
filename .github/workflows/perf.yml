@@ -47,6 +47,7 @@ jobs:
     # 5 rounds take ~6 min, building the base and its 6 stream rounds ~7 more; the quiet-machine wait can add up to 20.
     # The suite holds kothar-ci's browser lock alone (scripts/ci-lock.mjs) while it runs; can't get it in 20 min: "not
     # measured" (exit 75), like a busy machine.
+    # The server's cost (bench/perf/server-check.ts, the short version) adds ~2 min when the change can move it.
     timeout-minutes: 60
     outputs:
       measured: ${{ steps.changed.outputs.docs == 'true' && 'docs' || steps.timed.outputs.measured }}
@@ -61,6 +62,10 @@ jobs:
         run: |
           if git diff --name-only "$BASE" HEAD | grep -qvE '(\.md$|^website/|^docs/|^extension-documentation/)'; then
             echo "app=true" >> "$GITHUB_OUTPUT"
+            # Only what runs in the core's process, or measures it, can move the server's cost.
+            if git diff --name-only "$BASE" HEAD | grep -qE '^(packages/(core|extension-api)/|extensions/|bench/perf/|package(-lock)?\.json$|\.github/workflows/perf\.yml$)'; then
+              echo "core=true" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "docs=true" >> "$GITHUB_OUTPUT"
             echo "### ✓ Not measured: only docs changed" >> "$GITHUB_STEP_SUMMARY"
@@ -76,23 +81,42 @@ jobs:
           git worktree prune
           git worktree add --detach "$RUNNER_TEMP/perf-base" "$BASE"
           cd "$RUNNER_TEMP/perf-base" && npm ci && npm run build -w @kothar/ui
-      # measured=ok|slower|busy tells perf-timing this run got a verdict; empty means it never got this far.
+      # The window's numbers, then what the server costs per unit of work, under one hold of the machine's lock, so the
+      # second doesn't queue again. measured=ok|slower|busy tells perf-timing this run got a verdict; empty means it never
+      # got this far, or one of the two broke.
       - id: timed
         if: steps.changed.outputs.app == 'true'
         working-directory: bench
+        env:
+          CORE: ${{ steps.changed.outputs.core }}
         run: |
+          rm -f "$RUNNER_TEMP"/{perf,server}.{md,code}
           set +e
-          node perf/check.ts --runs 5 --base "$RUNNER_TEMP/perf-base" --summary "$RUNNER_TEMP/perf.md"
-          code=$?
+          node ../scripts/ci-lock.mjs perf -- bash -c '
+            export KOTHAR_CI_LOCK=off
+            node perf/check.ts --runs 5 --base "$RUNNER_TEMP/perf-base" --summary "$RUNNER_TEMP/perf.md"
+            echo $? > "$RUNNER_TEMP/perf.code"
+            if [ "$CORE" = true ]; then
+              PERF_QUIET_WAIT=5 node perf/server-check.ts --base "$RUNNER_TEMP/perf-base" --summary "$RUNNER_TEMP/server.md"
+              echo $? > "$RUNNER_TEMP/server.code"
+            fi'
           set -e
-          if [ -f "$RUNNER_TEMP/perf.md" ]; then cat "$RUNNER_TEMP/perf.md" >> "$GITHUB_STEP_SUMMARY"; fi
-          case "$code" in 0) echo "measured=ok" ;; 1) echo "measured=slower" ;; 75) echo "measured=busy" ;; esac >> "$GITHUB_OUTPUT"
-          if [ "$code" = 75 ]; then
-            echo "::warning title=Perf not measured::kothar-ci stayed too busy (or its browser lock stayed held) for 20 minutes. Not a slowdown; re-run this job when the machine is quiet."
-            exit 0
+          cat "$RUNNER_TEMP/perf.md" "$RUNNER_TEMP/server.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          window=$(cat "$RUNNER_TEMP/perf.code" 2>/dev/null || echo 75)
+          server=$(cat "$RUNNER_TEMP/server.code" 2>/dev/null || echo 0)
+          if [ "$window" = 1 ]; then echo "::error title=Slower than the baseline::See the job summary for which numbers got worse."; fi
+          if [ "$server" = 1 ]; then echo "::error title=The server costs more per unit of work::See the job summary for which numbers got worse."; fi
+          if [ "$window" = 1 ] || [ "$server" = 1 ]; then echo "measured=slower" >> "$GITHUB_OUTPUT"; exit 1; fi
+          for code in "$window" "$server"; do case "$code" in 0|75) ;; *) exit "$code" ;; esac; done
+          if [ "$server" = 75 ]; then
+            echo "::warning title=Server cost not measured::kothar-ci couldn't give the fixed resources this check needs; the job summary says why. Not a slowdown."
           fi
-          if [ "$code" = 1 ]; then echo "::error title=Slower than the baseline::See the job summary for which numbers got worse."; fi
-          exit "$code"
+          if [ "$window" = 75 ]; then
+            echo "::warning title=Perf not measured::kothar-ci stayed too busy (or its browser lock stayed held) for 20 minutes. Not a slowdown; re-run this job when the machine is quiet."
+            echo "measured=busy" >> "$GITHUB_OUTPUT"
+          else
+            echo "measured=ok" >> "$GITHUB_OUTPUT"
+          fi
       - if: always() && steps.changed.outputs.app == 'true'
         run: git worktree remove --force "$RUNNER_TEMP/perf-base" || true
   perf-timing:
