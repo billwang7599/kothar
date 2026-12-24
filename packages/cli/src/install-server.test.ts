@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
 
@@ -83,7 +83,8 @@ esac`)
   if (bwrap) fake(bin, 'bwrap', bwrap === 'works' ? 'exit 0' : 'exit 1')
   const run = (args: string[], env: Record<string, string> = {}) => {
     const result = spawnSync('sh', [script, ...args], {
-      env: { HOME: home, PATH: `${bin}:${join(home, '.local', 'bin')}:/usr/bin:/bin`, TMPDIR: base, ...env },
+      // The Node.js running these tests, after the fakes (a test's fake node still wins): CI's lives outside /usr/bin.
+      env: { HOME: home, PATH: `${bin}:${join(home, '.local', 'bin')}:${dirname(process.execPath)}:/usr/bin:/bin`, TMPDIR: base, ...env },
       encoding: 'utf8',
     })
     return { code: result.status, out: result.stdout, err: result.stderr, calls: readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) }
