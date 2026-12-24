@@ -171,7 +171,11 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                         {q.report && <span className="shrink-0 text-faint">Subagent {q.report.name} reported:</span>}
                         {/* Its pasted files were gone after a reload: it won't send, and the row says why (outbox.ts). */}
                         {q.lost && <span className="shrink-0 text-amber">{LOST_IN_RELOAD}</span>}
-                        {q.text && <span className="truncate">{q.text}</span>}
+                        {q.text && (
+                          <span className="truncate" dir="auto">
+                            {q.text}
+                          </span>
+                        )}
                         {q.attachments && (
                           <span className="flex min-w-0 shrink-0 items-center gap-4 text-faint last:shrink">
                             <PaperclipIcon />

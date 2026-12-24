@@ -10,6 +10,8 @@ import { editMenu } from './context-menu.ts'
 import { createUpdates, type Updates } from './updates.ts'
 import { FULL_DISK_ACCESS_URL, fullDiskAccess } from './full-disk-access.ts'
 import { quitGate } from './quit-confirm.ts'
+import { tokenForRequest } from './core-token.ts'
+import { keptFromAgents } from './kept-from-agents.ts'
 
 // The packaged app is one bundled main.mjs with the UI, preload, icon and built-in extensions beside it (see
 // scripts/stage.mjs); from the repo, each sits where the source tree has it.
@@ -78,6 +80,9 @@ async function start() {
     reveal: async (path) => shell.showItemInFolder(path),
     // The Mac stays awake while a reply, a subagent or a memory summary runs; the display may still sleep.
     keepAwake: powerSaveHold(powerSaveBlocker),
+    // The app's own folder (kept-from-agents.ts): the window's token no longer goes in its Session Storage
+    // (core-token.ts), but an older build's may still sit there, dead since its core stopped.
+    secrets: keptFromAgents(app.getPath('userData'), app.getPath('home')),
   })
 
   const window = new BrowserWindow({
@@ -417,7 +422,12 @@ async function start() {
   window.webContents.on('will-frame-navigate', (event) => {
     if (!event.isMainFrame && leavesSrcdoc(event.frame?.url, event.url)) event.preventDefault()
   })
-  await window.loadURL(kothar.openUrl)
+  // The page asks for its token (preload.cjs, core-token.ts) rather than finding it in the URL, which the UI would keep in
+  // sessionStorage, on disk.
+  ipcMain.on('core-token', (event) => {
+    event.returnValue = tokenForRequest(event, { window: window.webContents, uiUrl: kothar.uiUrl, token: kothar.token })
+  })
+  await window.loadURL(`${kothar.uiUrl}/`)
 }
 
 // The updater (updates.ts), in the packaged app only: an unpackaged run has no app-update.yml, and Squirrel.Mac would

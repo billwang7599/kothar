@@ -1,12 +1,15 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createLocalMachine,
+  keepFromSandbox,
+  keepListFromSandbox,
   NO_DIALOG_RULES,
   NO_DIALOG_SERVICES,
+  realPath,
   RUN_TIMEOUT_MS,
   sandboxed,
   sandboxedFailure,
@@ -436,6 +439,59 @@ describe('the sandbox profile', () => {
     }
   })
 
+  it("denies reading a file kept from the sandbox (the CLI's token), by its real path, after every allow", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kothar-keep-'))
+    const file = join(dir, 'cli.json')
+    const forget = keepFromSandbox(file)
+    try {
+      const { args } = sandboxed('/bin/echo', ['hi'], { writable: [dir] }, 'darwin')
+      const profile = args[1] ?? ''
+      expect(profile).toMatch(/\(deny file-read\* \(subpath \(param "H0"\)\)\)/)
+      expect(profile.lastIndexOf('(deny file-read*')).toBeGreaterThan(profile.lastIndexOf('(allow file-write*'))
+      expect(args).toEqual(expect.arrayContaining(['-D', `H0=${realPath(file)}`]))
+    } finally {
+      forget()
+      rmSync(dir, { recursive: true, force: true })
+    }
+    expect(sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args[1]).not.toContain('file-read')
+  })
+
+  it("gives a session its own key folder back after every denial, readable and writable, by its real path", () => {
+    const root = mkdtempSync(join(tmpdir(), 'kothar-keys-'))
+    const own = join(root, 'mine')
+    const forget = keepFromSandbox(root)
+    try {
+      const { args } = sandboxed('/bin/echo', ['hi'], { writable: [], own }, 'darwin')
+      const profile = args[1] ?? ''
+      expect(profile.lastIndexOf('(allow file-read* (subpath (param "O")))')).toBeGreaterThan(profile.lastIndexOf('(deny file-read*'))
+      expect(args).toEqual(expect.arrayContaining(['-D', `O=${realPath(own)}`]))
+      expect(args).toEqual(expect.arrayContaining(['-D', `W0=${realPath(own)}`]))
+    } finally {
+      forget()
+      rmSync(root, { recursive: true, force: true })
+    }
+    expect(sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args[1]).not.toContain('(param "O")')
+  })
+
+  it("asks a kept list again at each sandbox's start (what extensions keep), and a path kept twice is denied once", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kothar-keep-'))
+    const [first, second] = [join(dir, 'pairing.msg'), join(dir, 'state.json')]
+    let now = [first]
+    const kept = () => sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args.filter((arg) => /^H\d+=/.test(arg))
+    const forgetList = keepListFromSandbox(() => now)
+    const forgetOne = keepFromSandbox(first)
+    try {
+      expect(kept()).toEqual([`H0=${realPath(first)}`])
+      now = [first, second]
+      expect(kept()).toEqual([`H0=${realPath(first)}`, `H1=${realPath(second)}`])
+    } finally {
+      forgetList()
+      forgetOne()
+      rmSync(dir, { recursive: true, force: true })
+    }
+    expect(kept()).toEqual([])
+  })
+
   it("leaves the keychain's own service alone, so an engine's keychain login keeps working", () => {
     const profile = profileOf({ writable: [] })
     expect(profile).not.toMatch(/com\.apple\.SecurityServer|com\.apple\.securityd/)
@@ -491,6 +547,57 @@ describe.skipIf(process.platform !== 'darwin')('a sandboxed process', () => {
     const link = join(root, `link-${dirs}`)
     symlinkSync(real, link)
     expect(await writes([link], [join(link, 'a'), join(real, 'b'), join(root, 'c')])).toEqual(['ok', 'ok', 'EPERM'])
+  })
+
+  it("can't read a folder kept from the sandbox (the window's Session Storage), or a hard link to a file in it, and reads the rest", async () => {
+    const [kept, work] = [newDir(), newDir()]
+    writeFileSync(join(kept, '000003.log'), 'secret')
+    writeFileSync(join(work, 'mine.txt'), 'mine')
+    const forget = keepFromSandbox(kept)
+    try {
+      const script = `
+        const fs = require('node:fs')
+        const attempt = (run) => { try { run(); return 'ok' } catch (error) { return error.code } }
+        console.log(JSON.stringify([
+          attempt(() => fs.readFileSync(${JSON.stringify(join(kept, '000003.log'))})),
+          attempt(() => fs.readdirSync(${JSON.stringify(kept)})),
+          attempt(() => { fs.linkSync(${JSON.stringify(join(kept, '000003.log'))}, ${JSON.stringify(join(work, 'linked'))}); fs.readFileSync(${JSON.stringify(join(work, 'linked'))}) }),
+          attempt(() => fs.readFileSync(${JSON.stringify(join(work, 'mine.txt'))})),
+        ]))`
+      const { stdout, stderr } = await fast.run(node, ['-e', script], { cwd, sandbox: { writable: [work] } })
+      if (!stdout) throw new Error(stderr)
+      expect(JSON.parse(stdout)).toEqual(['EPERM', 'EPERM', 'EPERM', 'ok'])
+    } finally {
+      forget()
+    }
+  })
+
+  it("reads, writes and resolves its own key folder, and can't read another session's next to it", async () => {
+    const keys = newDir()
+    const [mine, theirs] = [join(keys, 'mine'), join(keys, 'theirs')]
+    for (const dir of [mine, theirs]) {
+      mkdirSync(dir)
+      writeFileSync(join(dir, 'token'), dir)
+    }
+    const forget = keepFromSandbox(keys)
+    try {
+      const script = `
+        const fs = require('node:fs')
+        const attempt = (run) => { try { run(); return 'ok' } catch (error) { return error.code } }
+        console.log(JSON.stringify([
+          attempt(() => fs.readFileSync(${JSON.stringify(join(mine, 'token'))})),
+          attempt(() => fs.writeFileSync(${JSON.stringify(join(mine, 'config'))}, 'x')),
+          attempt(() => fs.readFileSync(${JSON.stringify(join(theirs, 'token'))})),
+          attempt(() => fs.readdirSync(${JSON.stringify(keys)})),
+          attempt(() => fs.realpathSync.native(${JSON.stringify(mine)})),
+          attempt(() => fs.realpathSync.native(${JSON.stringify(theirs)})),
+        ]))`
+      const { stdout, stderr } = await fast.run(node, ['-e', script], { cwd, sandbox: { writable: [], own: mine } })
+      if (!stdout) throw new Error(stderr)
+      expect(JSON.parse(stdout)).toEqual(['ok', 'ok', 'EPERM', 'EPERM', 'ok', 'EPERM'])
+    } finally {
+      forget()
+    }
   })
 
   it('allows a writable folder that does not exist yet', async () => {

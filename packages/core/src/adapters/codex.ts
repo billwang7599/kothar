@@ -97,13 +97,17 @@ const LOGIN_URL = /https:\/\/auth\.openai\.com\/\S+/
 // Codex reads its config, login and state from CODEX_HOME. Each run gets a fresh one, made by the launched process so
 // it's on the machine that runs Codex: Kothar's config.toml, and the account's auth.json linked in (an API key account
 // gets its own auth.json instead). Codex writes a refreshed login through the link, so the account keeps it.
-const LAUNCH = `dir=$(mktemp -d "\${TMPDIR:-/tmp}/kothar-codex.XXXXXX") || exit
+// With the session's own key folder (KOTHAR_KEY_DIR, SessionOptions.kotharMcp.dir), CODEX_HOME is made in it and Kothar's
+// token goes into config.toml there as the kothar server's header, read from the folder's file by the shell itself
+// (cat and printf take it on no command line and in no environment, both of which other processes can read).
+const LAUNCH = `dir=$(mktemp -d "\${KOTHAR_KEY_DIR:-\${TMPDIR:-/tmp}}/kothar-codex.XXXXXX") || exit
 trap 'rm -rf "$dir"' EXIT
 trap 'exit 143' HUP INT TERM
 if [ -n "$KOTHAR_CODEX_AUTH" ]; then (umask 077 && printf %s "$KOTHAR_CODEX_AUTH" > "$dir/auth.json"); else ln -s "$KOTHAR_CODEX_LOGIN/auth.json" "$dir/auth.json"; fi
 printf %s "$KOTHAR_CODEX_CONFIG" > "$dir/config.toml"
+if [ -n "$KOTHAR_KEY_DIR" ]; then key=$(cat "$KOTHAR_KEY_DIR/token") && printf '\\n[mcp_servers."kothar".http_headers]\\nAuthorization = "Bearer %s"\\n' "$key" >> "$dir/config.toml" || exit; unset key; fi
 if [ -n "$KOTHAR_CODEX_SCHEMA" ]; then printf %s "$KOTHAR_CODEX_SCHEMA" > "$dir/schema.json" && set -- "$@" --output-schema "$dir/schema.json"; fi
-unset KOTHAR_CODEX_AUTH KOTHAR_CODEX_CONFIG KOTHAR_CODEX_SCHEMA KOTHAR_CODEX_LOGIN
+unset KOTHAR_CODEX_AUTH KOTHAR_CODEX_CONFIG KOTHAR_CODEX_SCHEMA KOTHAR_CODEX_LOGIN KOTHAR_KEY_DIR
 CODEX_HOME=$dir codex "$@"`
 
 // Where a login lives: the account's own folder, else Codex's default home.
@@ -188,8 +192,12 @@ export function configOf({ kotharMcp, mcpServers = [], writableRoots, developerI
       `default_tools_approval_mode = ${str(approve ? 'approve' : 'prompt')}`,
       '',
     ].join('\n')
-  // Codex reads the bearer token from the variable, so the token stays out of the config file and `ps`.
-  if (kotharMcp) parts.push(server('kothar', [`url = ${str(kotharMcp.url)}`, 'bearer_token_env_var = "KOTHAR_MCP_TOKEN"'], true))
+  // With the session's own key folder, LAUNCH adds the header from the token file there. Without one, Codex reads the
+  // bearer token from the variable, so the token at least stays out of the config file and Codex's arguments.
+  if (kotharMcp) {
+    const auth = kotharMcp.dir ? [] : ['bearer_token_env_var = "KOTHAR_MCP_TOKEN"']
+    parts.push(server('kothar', [`url = ${str(kotharMcp.url)}`, ...auth], true))
+  }
   for (const { name, command, args = [], env = {}, allowTools } of mcpServers) {
     const lines = [`command = ${str(command)}`, `args = ${list(args)}`, `env = ${inline(env)}`]
     parts.push(server(name, lines, allowTools === true))
@@ -585,7 +593,8 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
       const codexSandbox = sandbox ? 'danger-full-access' : options.readOnly ? 'read-only' : 'workspace-write'
       const writableRoots = !sandbox && !options.readOnly ? extraDirs : undefined
       const config = configOf({ kotharMcp, mcpServers, ...(writableRoots && { writableRoots }) })
-      const env = launchEnv(user, config, accountDir, apiKey, kotharMcp ? { KOTHAR_MCP_TOKEN: kotharMcp.token } : {})
+      const key: Record<string, string> = kotharMcp?.dir ? { KOTHAR_KEY_DIR: kotharMcp.dir } : kotharMcp ? { KOTHAR_MCP_TOKEN: kotharMcp.token } : {}
+      const env = launchEnv(user, config, accountDir, apiKey, key)
       const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'codex', 'app-server'], {
         cwd,
         env,

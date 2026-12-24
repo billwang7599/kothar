@@ -313,6 +313,11 @@ it("serves a chat's attachments with the token, images and PDFs inline and anyth
   expect(page.headers.get('content-security-policy')).toBe('sandbox')
   expect(await page.text()).toBe('<script>')
 
+  // A URL carrying the token is never kept in Chromium's disk cache, where any program could read it: not a file, not a
+  // refusal.
+  for (const response of [image, pdf, page, await get(`/chats/${mine}/attachments/shot.png`, 'wrong'), await get('/chats/nope/attachments/x.png')]) {
+    expect(response.headers.get('cache-control'), response.url).toBe('no-store')
+  }
   expect((await get(`/chats/${mine}/attachments/shot.png`, 'wrong')).status).toBe(401)
   expect((await fetch(`${base}/chats/${mine}/attachments/shot.png`)).status).toBe(401)
   for (const path of [
@@ -451,6 +456,7 @@ it("serves pictures from an extension's own folders with the token, and nothing 
   expect(ok.headers.get('x-content-type-options')).toBe('nosniff')
   expect(ok.headers.get('content-security-policy')).toBe('sandbox')
   expect(await ok.text()).toBe('png bytes')
+  expect(ok.headers.get('cache-control')).toBe('no-store')
   expect((await get('pictures', join(own, 'a.png'), 'wrong')).status).toBe(401)
   expect((await fetch(`${base}/extensions/pictures/files?path=${encodeURIComponent(join(own, 'a.png'))}`)).status).toBe(401)
   expect((await fetch(`${base}/extensions/pictures/files?path=${encodeURIComponent(join(own, 'a.png'))}&token=${token}`, { method: 'POST' })).status).toBe(405)
@@ -628,7 +634,7 @@ it("gives a main chat's session the Kothar MCP server, only while the session li
   const { core, mcpUrl, post, json, send } = await startHeld()
   const session = send('main', 'hi')
   const bearer = session.options.kotharMcp?.token ?? ''
-  expect(session.options.kotharMcp).toEqual({ url: mcpUrl, token: expect.any(String) })
+  expect(session.options.kotharMcp).toEqual({ url: mcpUrl, token: expect.any(String), dir: expect.any(String) })
   expect(await json(bearer, 'list_chats')).toEqual([])
   expect((await post('wrong', 'list_chats')).status).toBe(401)
   expect((await post('', 'list_chats')).status).toBe(401)
@@ -637,7 +643,7 @@ it("gives a main chat's session the Kothar MCP server, only while the session li
   expect((await post(bearer, 'list_chats')).status).toBe(401)
   core.handle({ type: 'chat.create', name: 'Side' }, () => {})
   const named = core.chats().find((c) => c.id !== 'main')!
-  expect(send(named.id, 'hi').options.kotharMcp).toEqual({ url: mcpUrl, token: expect.any(String) })
+  expect(send(named.id, 'hi').options.kotharMcp).toEqual({ url: mcpUrl, token: expect.any(String), dir: expect.any(String) })
 })
 
 it("runs an extension's tool, whose host makes a top-level chat and starts it, shown like ones the user made", async () => {

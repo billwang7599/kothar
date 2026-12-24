@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { attachmentUrl, coreUrl, readToken, uploadUrl } from './connection.ts'
 
 const page = { protocol: 'http:', host: '127.0.0.1:5000' }
@@ -34,6 +34,17 @@ test('the token comes from the link, then survives a reload without it', () => {
   expect(readToken('', storage)).toBe('abc')
   expect(readToken('#token=new', storage)).toBe('new')
   expect(readToken('#other=1', storage)).toBe('new')
+})
+
+test("in the desktop app the token comes from the shell and never reaches storage, which Chromium writes to disk", () => {
+  const storage = { ...memoryStorage(), removeItem: vi.fn() }
+  storage.setItem('kothar.token', 'old')
+  const setItem = vi.spyOn(storage, 'setItem')
+  expect(readToken('#token=fromlink', storage, () => 'fromshell')).toBe('fromshell')
+  expect(readToken('', storage, () => 'fromshell')).toBe('fromshell')
+  expect(setItem).not.toHaveBeenCalled()
+  // One an older build stored is dropped.
+  expect(storage.removeItem).toHaveBeenCalledWith('kothar.token')
 })
 
 test("an attachment's URL is the core's HTTP address with the token, one escaped file name per chat", () => {

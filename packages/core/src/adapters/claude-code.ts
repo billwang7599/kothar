@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type AccountStatus, type Adapter, isRecord, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow, type EditDiff } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
@@ -306,6 +307,13 @@ const accountEnv = (accountDir?: string, apiKey?: string): { env?: Record<string
 // Claude Code's tools that write files, taken away in a read-only turn.
 const READ_ONLY_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 
+// Claude Code's --mcp-config takes a file as well as a string ("Load MCP servers from JSON files or strings").
+function configFile(dir: string, config: string) {
+  const file = join(dir, 'claude-mcp.json')
+  writeFileSync(file, config, { mode: 0o600 })
+  return file
+}
+
 function jailed(user: UserEnv, sandbox: Sandbox, accountDir?: string) {
   const configDir = accountDir ?? user.env.CLAUDE_CONFIG_DIR ?? join(user.home, '.claude')
   const locks = [join(configDir, '.oauth_refresh.lock*'), join(configDir, '.storage-write.lock')]
@@ -562,17 +570,20 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       const env: Record<string, string> = { ...CACHE_ENV, ...accountEnv(accountDir, apiKey).env, ...jail?.env }
       const servers: Record<string, object> = {}
       if (kotharMcp) {
-        // Claude Code expands ${VAR} in headers, so the token stays out of `ps`.
-        const headers = { Authorization: 'Bearer ${KOTHAR_MCP_TOKEN}' }
-        servers.kothar = { type: 'http', url: kotharMcp.url, headers, timeout: MCP_CALL_TIMEOUT_MS }
-        env.KOTHAR_MCP_TOKEN = kotharMcp.token
+        // With the session's own folder, the token goes in the config file there (configFile below), which no other
+        // session can read; Claude Code's environment can be. Without one, Claude Code expands ${VAR} in headers, so
+        // the token at least stays out of its arguments.
+        const authorization = `Bearer ${kotharMcp.dir ? kotharMcp.token : '${KOTHAR_MCP_TOKEN}'}`
+        servers.kothar = { type: 'http', url: kotharMcp.url, headers: { Authorization: authorization }, timeout: MCP_CALL_TIMEOUT_MS }
+        if (!kotharMcp.dir) env.KOTHAR_MCP_TOKEN = kotharMcp.token
       }
       for (const server of mcpServers) {
         const { command, args: serverArgs = [], env: serverEnv = {} } = server
         servers[server.name] = { type: 'stdio', command, args: serverArgs, env: serverEnv, timeout: MCP_CALL_TIMEOUT_MS }
       }
       if (Object.keys(servers).length) {
-        args.push('--mcp-config', JSON.stringify({ mcpServers: servers }))
+        const config = JSON.stringify({ mcpServers: servers })
+        args.push('--mcp-config', kotharMcp?.dir ? configFile(kotharMcp.dir, config) : config)
         env.MCP_TOOL_TIMEOUT = String(MCP_CALL_TIMEOUT_MS)
       }
       const allowed = [

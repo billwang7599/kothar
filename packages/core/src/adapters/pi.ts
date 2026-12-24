@@ -99,11 +99,18 @@ const LIMIT_ERROR = /usage limit|rate[_ ]limit|\b429\b|too many requests|quota|r
 
 // pi reads MCP servers only from <agent dir>/mcp.json, so each session gets its own agent dir with only pi's login
 // and model lists linked in. The launched process makes it, so it is on the machine that runs pi.
-const LAUNCH = `dir=$(mktemp -d "\${TMPDIR:-/tmp}/kothar-pi.XXXXXX") || exit
+// With the session's own key folder (KOTHAR_KEY_DIR, SessionOptions.kotharMcp.dir), pi's folder is made in it and
+// Kothar's token goes into mcp.json there in place of TOKEN_SLOT, read from the folder's file by the shell itself (cat
+// and printf take it on no command line and in no environment, both of which other processes can read).
+const TOKEN_SLOT = '@KOTHAR_MCP_TOKEN@'
+const LAUNCH = `dir=$(mktemp -d "\${KOTHAR_KEY_DIR:-\${TMPDIR:-/tmp}}/kothar-pi.XXXXXX") || exit
 trap 'rm -rf "$dir"' EXIT
 trap 'exit 143' HUP INT TERM
 for file in auth.json models.json models-store.json; do ln -s "$KOTHAR_PI_LOGIN/$file" "$dir/$file"; done
-printf %s "$KOTHAR_PI_MCP" > "$dir/mcp.json"
+mcp=$KOTHAR_PI_MCP
+if [ -n "$KOTHAR_KEY_DIR" ]; then key=$(cat "$KOTHAR_KEY_DIR/token") || exit; mcp="\${mcp%%${TOKEN_SLOT}*}$key\${mcp#*${TOKEN_SLOT}}"; unset key; fi
+printf %s "$mcp" > "$dir/mcp.json"
+unset mcp KOTHAR_PI_MCP KOTHAR_KEY_DIR
 PI_CODING_AGENT_DIR=$dir pi "$@"`
 
 // pi's default 60 s would end a tool call that waits on the user.
@@ -207,8 +214,11 @@ export function createPi(user: UserEnv = processUserEnv()): Adapter {
       if (systemPrompt.length) args.push('--append-system-prompt', systemPrompt.join('\n\n'))
       const direct = { exposure: 'direct', timeout: MCP_CALL_TIMEOUT_S }
       const servers: Record<string, object> = {}
+      // Kothar's own server goes first: LAUNCH fills in the first TOKEN_SLOT. Without the session's own key folder, pi
+      // expands ${VAR} in headers, so the token at least stays out of mcp.json and pi's arguments.
       if (kotharMcp) {
-        servers.kothar = { url: kotharMcp.url, headers: { Authorization: 'Bearer ${KOTHAR_MCP_TOKEN}' }, ...direct }
+        const authorization = `Bearer ${kotharMcp.dir ? TOKEN_SLOT : '${KOTHAR_MCP_TOKEN}'}`
+        servers.kothar = { url: kotharMcp.url, headers: { Authorization: authorization }, ...direct }
       }
       for (const server of mcpServers) {
         servers[server.name] = { command: server.command, args: server.args ?? [], env: server.env ?? {}, ...direct }
@@ -216,7 +226,7 @@ export function createPi(user: UserEnv = processUserEnv()): Adapter {
       const env = {
         KOTHAR_PI_LOGIN: stateDir(user),
         KOTHAR_PI_MCP: JSON.stringify({ mcpServers: servers }),
-        ...(kotharMcp && { KOTHAR_MCP_TOKEN: kotharMcp.token }),
+        ...(kotharMcp && (kotharMcp.dir ? { KOTHAR_KEY_DIR: kotharMcp.dir } : { KOTHAR_MCP_TOKEN: kotharMcp.token })),
       }
       const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'pi', ...args], {
         cwd,

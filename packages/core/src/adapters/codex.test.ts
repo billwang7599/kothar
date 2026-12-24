@@ -6,6 +6,7 @@ import { localMachine } from '../machine.ts'
 import { type EngineEvent, type SessionOptions } from '../shared.ts'
 import { codex, commandOf, createCodex, configOf, envKeyNote, KEYCHAIN_NOTE } from './codex.ts'
 import { fakeMachine } from './test-machine.ts'
+import { codexServers } from './setup.ts'
 
 // Fixtures are real codex-cli 0.167 app-server output, recorded against a local stand-in for the model API (no model
 // ran), from the turn on; the test answers the adapter's own requests.
@@ -74,6 +75,44 @@ describe('codex adapter', () => {
     expect(config()).not.toContain('secret-token')
     expect(spawned!.args.join(' ')).not.toContain('secret-token')
     expect(spawned!.env?.KOTHAR_CODEX_AUTH).toBeUndefined()
+  })
+
+  it("takes the token from the session's own key folder into config.toml there, never into Codex's environment", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'kothar-codex-key-'))
+    const saved = process.env.PATH
+    try {
+      const dir = join(root, 'key')
+      const bin = join(root, 'bin')
+      mkdirSync(dir)
+      mkdirSync(bin)
+      const token = 'secret-token-9'
+      writeFileSync(join(dir, 'token'), token)
+      const { fake } = startSession({ kotharMcp: { url: 'http://127.0.0.1:4317/mcp', token, dir } })
+      const [spawned] = fake.spawned
+      expect(JSON.stringify(spawned!.env)).not.toContain(token)
+      expect(spawned!.env).toMatchObject({ KOTHAR_KEY_DIR: dir })
+      expect(spawned!.args.join(' ')).not.toContain(token)
+      // A stand-in codex that keeps what it was started with.
+      const out = join(root, 'out')
+      writeFileSync(join(bin, 'codex'), `#!/bin/sh\necho "$CODEX_HOME" > ${out}.home\ncp "$CODEX_HOME/config.toml" ${out}.toml\nenv > ${out}.env\n`)
+      chmodSync(join(bin, 'codex'), 0o755)
+      process.env.PATH = `${bin}:${saved}`
+      const run = await localMachine.run(spawned!.command, spawned!.args, { cwd: root, env: spawned!.env! })
+      expect(run.code).toBe(0)
+      const home = readFileSync(`${out}.home`, 'utf8').trim()
+      expect(home.startsWith(dir + '/')).toBe(true)
+      expect(readFileSync(`${out}.env`, 'utf8')).not.toContain(token)
+      const config = readFileSync(`${out}.toml`, 'utf8')
+      expect(config).not.toContain('bearer_token_env_var')
+      expect(codexServers(config, 'config.toml').find((server) => server.name === 'kothar')).toMatchObject({
+        url: 'http://127.0.0.1:4317/mcp',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      expect(existsSync(home)).toBe(false)
+    } finally {
+      process.env.PATH = saved
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it("uses the account's folder for its login, and an API key account's key as its own auth.json", () => {

@@ -97,8 +97,12 @@ import { openImportProjects } from './import-projects.ts'
 import { openImportSetup } from './import-setup.ts'
 import { openDebugNotices } from './debug-notice.ts'
 import { STREAMED_FILE } from './streamed-text.ts'
+import { openSessionKeys } from './session-keys.ts'
+import { extensionSecrets } from './extension-secrets.ts'
 
 const STOP_GRACE_MS = 60_000
+// What core.ts unblockSoon listens for: the changes that can let a chat that couldn't start a turn start one.
+const UNBLOCKS = new Set<CoreMessage['type']>(['engine.updated', 'engines.updated', 'accounts.updated', 'models.updated', 'chat.updated', 'workFolder.updated'])
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
 // instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
 const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, HELD_FILE, STREAMED_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
@@ -340,6 +344,19 @@ function assembleCore(options: {
     } else if (message.type === 'chat.removed') sentExtensions.delete(message.chatId)
     else if (message.type === 'chat.added') sentExtensions.delete(message.chat.id)
     listeners.forEach((listener) => listener(message))
+    if (UNBLOCKS.has(message.type)) unblockSoon()
+  }
+  // Messages that wait because their chat couldn't start a turn (turn-queue.ts resumeBlocked) are tried again after any
+  // change that may let it: an engine turned on or detected again (signed in), an account, a model list, a chat's own
+  // model or switches, or the switches every chat takes (Allow all). Once, after what changed has settled.
+  let unblocking = false
+  const unblockSoon = () => {
+    if (unblocking) return
+    unblocking = true
+    queueMicrotask(() => {
+      unblocking = false
+      if (!quitting) resumeBlocked()
+    })
   }
   // Whether Kothar can reach the internet (connectivity.ts): every window hears when it changes, and once it's back what
   // waited while offline goes (queued messages; background work waiting in whenOnline).
@@ -415,6 +432,8 @@ function assembleCore(options: {
     runHelper: (command, args, timeoutMs) => machine.run(command, args, { cwd: home, timeoutMs }),
     now: () => now().getTime(),
   })
+  const sessionKeys = openSessionKeys(garage)
+  const keyDirs = new Map<string, string>()
   const sandboxIn = (dir: string) => (machine.canSandbox ? { writable: [dir], tmpDir: join(dir, '.tmp') } : undefined)
   const chats = new Map<string, Chat>()
   let quitting = false
@@ -943,6 +962,7 @@ function assembleCore(options: {
     },
     chats: () => chats.values(),
     enqueue: (chat, message) => enqueue(chat, message),
+    deliver: (chat, message) => deliver(chat, message),
     setQueue: (chat, queue) => setQueue(chat, queue),
     replied: (chat) => readReplied(chat.dir),
     setReplied: (chat, replied) => saveReplied(chat.dir, replied),
@@ -974,6 +994,8 @@ function assembleCore(options: {
     send,
     sendMessage,
     enqueue,
+    deliver,
+    whyCantStart,
     setQueue,
     canSteer,
     interrupt,
@@ -993,6 +1015,7 @@ function assembleCore(options: {
     startWaitingWorkers,
     settleAwaiting,
     resumeQueues,
+    resumeBlocked,
     previewSections,
   } = openTurns({
     frameOf: (chat, toolId) => toolFrames.take(chat.info.id, toolId),
@@ -1029,8 +1052,25 @@ function assembleCore(options: {
     accounts,
     takesMcp,
     mcpUrl: () => mcpUrl,
-    grantMcp: (chatId) => mcp.grant(chatId),
-    revokeMcp: (token) => mcp.revoke(token),
+    grantMcp: (chatId) => {
+      const token = mcp.grant(chatId)
+      if (token === undefined) return undefined
+      try {
+        const dir = sessionKeys.write(token)
+        keyDirs.set(token, dir)
+        return { token, dir }
+      } catch (error) {
+        // Without its folder the engine gets the key as before (its environment), rather than no tools.
+        console.error('Kothar could not write a session key folder:', error)
+        return { token }
+      }
+    },
+    revokeMcp: (token) => {
+      mcp.revoke(token)
+      const dir = keyDirs.get(token)
+      keyDirs.delete(token)
+      if (dir) sessionKeys.remove(dir)
+    },
     extensionServers,
     workDirOf: (chat) => workDirOf(chat),
     sandboxIn,
@@ -1556,6 +1596,7 @@ function assembleCore(options: {
     },
     enqueue,
     checkActive,
+    whyCantStart,
     askUser: (chat, request, requestId) => requestPermission(chat, request, true, { userOnly: true, requestId }),
     note: (chat, text) => append(chat, { at: now().toISOString(), type: 'extension.note', text }),
   })
@@ -1887,6 +1928,8 @@ function assembleCore(options: {
       return mcp.handle
     },
     handle,
+    // What extensions keep from agents now (Extension.keepFromAgents), for startCore to keep from every sandbox.
+    extensionSecrets: () => extensionSecrets(extensions, garage),
     async close(force = false) {
       quitting = true
       for (const extension of extensions) stopExtension(extension)
@@ -1906,6 +1949,7 @@ function assembleCore(options: {
       for (const chat of chats.values()) saveBehind(chat)
       await extensionProcesses
       await machine.stopAll()
+      sessionKeys.close()
     },
   }
 }

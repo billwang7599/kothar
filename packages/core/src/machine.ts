@@ -89,6 +89,31 @@ const tempEnv = (tmpDir: string): Record<string, string> => ({
   GOMODCACHE: join(tmpDir, 'cache', 'go-extension'),
 })
 
+// Files and folders no sandboxed command may read, whatever its sandbox: the kothar CLI's token (cli.json in the main
+// folder), which drives the core with no Origin and so could change an agent's own permissions (Allow all), and what a
+// host names (the desktop app's Session Storage). The sandbox otherwise lets reads through everywhere, as engines need
+// them. Set by the core when it writes the file, and by startCore's secrets.
+const keptFromSandbox = new Set<string>()
+
+/** Keeps path, a file or a folder with everything in it, out of every sandbox started from now on (denied on macOS). Returns its undo. */
+export function keepFromSandbox(path: string) {
+  keptFromSandbox.add(path)
+  return () => void keptFromSandbox.delete(path)
+}
+
+// Lists of paths kept the same way, read again each time a sandbox starts: what extensions keep (core.extensionSecrets)
+// changes as they're installed and removed.
+const keptLists = new Set<() => string[]>()
+
+/** Keeps every path list() names when a sandbox starts out of it, as keepFromSandbox does. Returns its undo. */
+export function keepListFromSandbox(list: () => string[]) {
+  keptLists.add(list)
+  return () => void keptLists.delete(list)
+}
+
+/** Every path kept from sandboxes started now: keepFromSandbox's and keepListFromSandbox's, once each. */
+export const keptPaths = () => [...new Set([...keptFromSandbox, ...[...keptLists].flatMap((list) => list())])]
+
 export function sandboxed(command: string, args: string[], sandbox: Sandbox, platform: NodeJS.Platform) {
   if (platform !== 'darwin') {
     throw new Error(`Kothar can't sandbox engines on ${platform} yet, so it won't start one that should be sandboxed`)
@@ -96,7 +121,7 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
   const { tmpDir } = sandbox
   if (tmpDir) mkdirSync(tmpDir, { recursive: true })
   const temp = tmpDir ? [tmpDir, ...(USER_TEMP_WRITABLE ? [userTemp()] : [])] : []
-  const writable = [...sandbox.writable, ...temp]
+  const writable = [...sandbox.writable, ...temp, ...(sandbox.own ? [sandbox.own] : [])]
   // Paths go in as parameters, so no path can break out of the profile's quoting.
   const filters = (paths: string[], key: string) => ({
     rules: paths.map((path, i) => `(${path.endsWith('*') ? 'prefix' : 'subpath'} (param "${key}${i}"))`).join(' '),
@@ -104,13 +129,30 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
   })
   const allowed = filters(writable, 'W')
   const kept = filters(sandbox.readOnly ?? [], 'R')
+  const secrets = keptPaths()
+  const hidden = {
+    rules: secrets.map((_, i) => `(deny file-read* (subpath (param "H${i}")))`).join(''),
+    params: secrets.flatMap((path, i) => ['-D', `H${i}=${realPath(path)}`]),
+  }
+  // The session's own key folder, inside one kept from every sandbox: given back to this one alone, after the denials.
+  // Resolving its real path looks at the folder it's in too (Codex does so with CODEX_HOME as it starts), so that one's
+  // metadata is given back as well; its listing and the other sessions' folders stay denied.
+  const ownPath = sandbox.own && realPath(sandbox.own)
+  const own = ownPath
+    ? {
+        rule: `(allow file-read-metadata (literal (param "OP")))(allow file-read* (subpath (param "O")))`,
+        params: ['-D', `OP=${dirname(ownPath)}`, '-D', `O=${ownPath}`],
+      }
+    : { rule: '', params: [] }
   // The last matching rule wins, so read-only paths come after the writable ones.
   const profile =
     `(version 1)(allow default)(deny file-write* (subpath "/"))` +
     `(allow file-write* ${DEVICE_RULES.join(' ')} ${allowed.rules})` +
     (kept.rules ? `(deny file-write* ${kept.rules})` : '') +
+    hidden.rules +
+    own.rule +
     NO_DIALOG_RULES
-  const params = [...allowed.params, ...kept.params]
+  const params = [...allowed.params, ...kept.params, ...hidden.params, ...own.params]
   const env = tmpDir ? tempEnv(tmpDir) : {}
   return { command: '/usr/bin/sandbox-exec', args: ['-p', profile, ...params, command, ...args], env }
 }

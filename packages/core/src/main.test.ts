@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { defaultGarage, envVar, HIDDEN_ENGINES, registeredAdapters, startCore } from './main.ts'
+import { realPath, sandboxed } from './machine.ts'
 import { BAD_TOKEN_CLOSE_CODE, type Adapter, type CoreMessage } from './shared.ts'
 import { until } from './test-wait.ts'
 
@@ -102,6 +103,8 @@ it('starts the core from the environment and stops it', async () => {
 
   await kothar.close()
   const again = await startCore({ env, adapters })
+  // A token from an earlier run, still on disk somewhere (an older build's Session Storage), opens nothing.
+  expect(await firstMessage('http://ui.test', kothar.token)).toBe(BAD_TOKEN_CLOSE_CODE)
   await again.close()
   expect(again.token).not.toBe(kothar.token)
   expect(again.token.length).toBeGreaterThanOrEqual(32)
@@ -131,6 +134,20 @@ it('starts a new install on the Always ask profile, and leaves an existing garag
   const kept = JSON.parse(readFileSync(join(old, 'settings.json'), 'utf8'))
   expect(kept.defaultProfile).toBeUndefined()
   expect(kept.autoRunCommands).toBe(true)
+})
+
+it('finishes a Marketplace update cut off by a quit before it reads what is installed', async () => {
+  const garage = tempDir()
+  const aside = join(garage, 'community', 'hello-ext.0123abcd.old')
+  mkdirSync(aside, { recursive: true })
+  mkdirSync(join(garage, 'community', 'hello-ext.0123abcd.tmp'))
+  writeFileSync(join(aside, 'manifest.json'), JSON.stringify({ id: 'hello-ext', name: 'Hello', version: '1.0.0', author: 'a', description: 'd', api: 1, uses: [] }))
+  writeFileSync(join(aside, 'main.mjs'), "export default { id: 'hello-ext' }")
+  writeFileSync(join(aside, 'installed.json'), JSON.stringify({ source: 'local', path: '/x', version: '1.0.0', installedAt: '2026-12-01T00:00:00.000Z', sha256: {} }))
+  const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters })
+  cleanups.push(() => kothar.close())
+  expect(kothar.core.installed().map((item) => `${item.id}@${item.version}`)).toEqual(['hello-ext@1.0.0'])
+  expect(readdirSync(join(garage, 'community')).filter((name) => name.startsWith('hello-ext'))).toEqual(['hello-ext'])
 })
 
 it('takes its token from KOTHAR_TOKEN and hands the UI a link that carries it', async () => {
@@ -301,3 +318,25 @@ it('exits at once on a third signal and still kills engines that ignore SIGTERM'
 
 // Returns as soon as the check passes; a busy computer can take seconds to deliver a signal or reap a process.
 const waitFor = (check: () => boolean, timeoutMs = 20_000) => until(check, { timeoutMs, everyMs: 20 })
+
+it("keeps the CLI's token, the file it's written through first, sessions' keys, the host's secrets and Browser's folder (its pairing code) from every sandbox while it runs", async () => {
+  const garage = tempDir()
+  const secret = tempDir()
+  const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters, secrets: [secret] })
+  const params = () => sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args.filter((arg) => /^H\d+=/.test(arg))
+  const kept = [join(garage, 'cli.json'), join(garage, `cli.json.${process.pid}.tmp`), join(garage, 'session-keys'), secret, join(garage, 'extensions', 'browser')].map(realPath)
+  expect(params().map((param) => param.replace(/^H\d+=/, '')).sort()).toEqual(kept.sort())
+  await kothar.close()
+  expect(params()).toEqual([])
+})
+
+it("keeps what an extension names in its own folder from every sandbox while it runs, on or off (Extension.keepFromAgents)", async () => {
+  const garage = tempDir()
+  const keeper = { id: 'keeper', name: 'Keeper', description: '', enabledByDefault: false, keepFromAgents: ['pairing.msg', '../other'] }
+  const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters, extensions: [keeper] })
+  const kept = () => sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args.filter((arg) => /^H\d+=/.test(arg)).map((arg) => arg.replace(/^H\d+=/, ''))
+  expect(kept()).toContain(realPath(join(garage, 'extensions', 'keeper', 'pairing.msg')))
+  expect(kept().some((path) => path.endsWith('/other'))).toBe(false)
+  await kothar.close()
+  expect(kept()).toEqual([])
+})

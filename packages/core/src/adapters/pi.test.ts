@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { localMachine } from '../machine.ts'
-import { type EngineEvent, type SessionOptions } from '../shared.ts'
+import { type EngineEvent, type Machine, type SessionOptions } from '../shared.ts'
 import { createPi, pi } from './pi.ts'
 import { fakeMachine } from './test-machine.ts'
 
@@ -600,6 +600,53 @@ describe("pi's own agent folder", () => {
     expect(read('args').trim()).toMatch(/^--mode rpc .*-e builtin:mcp$/)
     expect(existsSync(read('dir').trim())).toBe(false)
     expect(readFileSync(join(login, 'mcp.json'), 'utf8')).toBe('{}')
+  })
+})
+
+describe("pi's key for Kothar's tools", () => {
+  const path = process.env.PATH
+  const agentDir = process.env.PI_CODING_AGENT_DIR
+  let root = ''
+  afterEach(() => {
+    process.env.PATH = path
+    if (agentDir === undefined) delete process.env.PI_CODING_AGENT_DIR
+    else process.env.PI_CODING_AGENT_DIR = agentDir
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it("comes from the session's own key folder into mcp.json there, never into pi's environment", async () => {
+    root = mkdtempSync(join(tmpdir(), 'kothar-pi-key-'))
+    const [bin, login, project, dir] = ['bin', 'login', 'project', 'key'].map((name) => join(root, name)) as [string, string, string, string]
+    for (const folder of [bin, login, project, dir]) mkdirSync(folder)
+    const token = 'secret-token-7'
+    writeFileSync(join(dir, 'token'), token)
+    writeFileSync(
+      join(bin, 'pi'),
+      '#!/bin/sh\nout=$PWD\necho "$PI_CODING_AGENT_DIR" > "$out/dir"\ncp "$PI_CODING_AGENT_DIR/mcp.json" "$out/mcp.json"\nenv > "$out/env"\n',
+    )
+    chmodSync(join(bin, 'pi'), 0o755)
+    process.env.PATH = `${bin}:${path}`
+    process.env.PI_CODING_AGENT_DIR = login
+    const kotharMcp = { url: 'http://127.0.0.1:4317/mcp', token, dir }
+    const mcpServers = [{ name: 'asks', command: 'asks-mcp', env: { A: '@KOTHAR_MCP_TOKEN@' } }]
+    const spawned: { env?: Record<string, string>; args: string[] }[] = []
+    const machine: Machine = {
+      ...localMachine,
+      spawn: (command, args, options) => (spawned.push({ args, ...(options.env && { env: options.env }) }), localMachine.spawn(command, args, options)),
+    }
+    const ended = new Promise<EngineEvent>((resolve) =>
+      pi.start(machine, { cwd: project, instructions: '', kotharMcp, mcpServers }, (e) => e.type === 'session.ended' && resolve(e)),
+    )
+    expect(await ended).toEqual({ type: 'session.ended' })
+    expect(JSON.stringify(spawned[0]!.env)).not.toContain(token)
+    expect(spawned[0]!.args.join(' ')).not.toContain(token)
+    const read = (name: string) => readFileSync(join(project, name), 'utf8')
+    expect(read('dir').trim().startsWith(dir + '/')).toBe(true)
+    expect(read('env')).not.toContain(token)
+    const { mcpServers: written } = JSON.parse(read('mcp.json'))
+    expect(written.kothar.headers).toEqual({ Authorization: `Bearer ${token}` })
+    // Only Kothar's own header is filled in.
+    expect(written.asks.env).toEqual({ A: '@KOTHAR_MCP_TOKEN@' })
   })
 })
 

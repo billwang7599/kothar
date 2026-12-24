@@ -200,8 +200,11 @@ export type MessageEditsDeps = {
   removed: (chat: Chat, removed: Omit<MessagesRemoved, 'chat'>) => void
   // Queues a message as if the user had sent it (turn.ts enqueue): it runs at once on an idle chat, in one turn with
   // the messages before it.
-  enqueue: (chat: Chat, message: Omit<QueuedMessage, 'id'>, before?: Omit<QueuedMessage, 'id'>[]) => void
+  // keep: if the turn can't start after all, the message stays queued and goes once it can (turn-queue.ts sendQueue).
+  enqueue: (chat: Chat, message: Omit<QueuedMessage, 'id'>, before: Omit<QueuedMessage, 'id'>[], keep: true) => string | undefined
   checkActive: (chat: Chat) => void
+  // Why the chat can't start a turn now (turn.ts whyCantStart), or undefined: Edit asks before it removes anything.
+  whyCantStart: (chat: Chat) => string | undefined
   // Asks the user alone, on a card in the chat's running turn (turn.ts, userOnly): no rule or extension answers it, and
   // of the switches only Allow all does.
   askUser: (chat: Chat, request: ForgetRequest, requestId: string) => Promise<{ allow: boolean }>
@@ -216,6 +219,8 @@ type ForgetRequest = {
   input: { ids: number[] }
   buttons: { allow: string; deny: string; danger?: boolean }
 }
+
+export const QUEUED_BEFORE_EDIT = 'Messages are waiting to send. Edit once they have gone, or remove them from the queue first.'
 
 export function openMessageEdits(deps: MessageEditsDeps) {
   // The whole log written again holds every entry, so none waits to be written any more (core.ts append).
@@ -317,7 +322,8 @@ export function openMessageEdits(deps: MessageEditsDeps) {
 
     /**
      * Replaces the user's message at entry with text and runs it again, after removing it and everything after it. A
-     * message sent in one turn with others before it (a queue) runs again with them, as that turn did.
+     * message sent in one turn with others before it (a queue) runs again with them, as that turn did. Refused, with
+     * nothing changed, while messages wait in the queue (they'd go ahead of it) or while the chat can't start a turn.
      */
     editMessage(chat: Chat, raw: unknown, rawText: unknown) {
       const { entry, message } = ownMessage(chat, raw)
@@ -325,6 +331,9 @@ export function openMessageEdits(deps: MessageEditsDeps) {
       const here = deps.attachmentsDirOf(chat)
       const attachments: Attachment[] = attachmentsHere(here, message.attachments) ?? []
       if (!text && !attachments.length) throw new Error('Message is empty')
+      if (chat.queue.length) throw new Error(QUEUED_BEFORE_EDIT)
+      const why = deps.whyCantStart(chat)
+      if (why) throw new Error(why)
       const start = groupStart(chat.entries, entry)
       const before = chat.entries.slice(start, entry).flatMap((e): Omit<QueuedMessage, 'id'>[] => {
         if (e.type === 'worker.report' && e.quiet !== true) {
@@ -337,7 +346,8 @@ export function openMessageEdits(deps: MessageEditsDeps) {
       })
       const kept = [...attachments, ...before.flatMap((m) => m.attachments ?? [])].map((a) => a.path)
       remove(chat, entriesFrom(chat.entries, start), kept)
-      deps.enqueue(chat, { text, ...(attachments.length && { attachments }) }, before)
+      const waits = deps.enqueue(chat, { text, ...(attachments.length && { attachments }) }, before, true)
+      if (waits) deps.broadcast({ type: 'error', message: `Your edit waits in the queue and goes once the chat can run. ${waits}` })
     },
 
     /**

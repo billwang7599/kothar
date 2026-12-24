@@ -123,12 +123,25 @@ export const windowExtensionFileUrl = (extension: string, path: string) =>
 
 // Read once: each `import.meta.env` is built into the code as its own copy of the whole object.
 const ENV = import.meta.env
+// The desktop app's shell hands its window the token (packages/desktop/src/core-token.ts), asked once per page.
+let shellToken: string | undefined
+const fromShell = typeof window !== 'undefined' && window.kothar?.coreToken ? () => (shellToken ??= window.kothar?.coreToken?.() ?? '') : undefined
 /** This window's core address, with its token. */
-export const windowCoreUrl = () => coreUrl(ENV, location, readToken('', sessionStorage))
+export const windowCoreUrl = () => coreUrl(ENV, location, readToken('', sessionStorage, fromShell))
 
-type TokenStorage = { getItem(key: string): string | null; setItem(key: string, value: string): void }
+type TokenStorage = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem?(key: string): void }
 
-export function readToken(hash: string, storage: TokenStorage) {
+/**
+ * The window's token. In the desktop app, from its shell, and never stored: Chromium writes sessionStorage to disk,
+ * where another program could read it. In a plain browser tab (npm run dev, a server), from the link, kept in
+ * sessionStorage so a reload still finds it.
+ */
+export function readToken(hash: string, storage: TokenStorage, shell?: () => string) {
+  if (shell) {
+    // An older build kept it there.
+    storage.removeItem?.(TOKEN_KEY)
+    return shell()
+  }
   const fromLink = new URLSearchParams(hash.slice(1)).get('token')
   if (fromLink) storage.setItem(TOKEN_KEY, fromLink)
   return fromLink ?? storage.getItem(TOKEN_KEY) ?? ''
@@ -199,7 +212,7 @@ export function useCore(dispatch: (action: Action) => void) {
     let retryMs = MIN_RETRY_MS
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
-    const token = readToken(location.hash, sessionStorage)
+    const token = readToken(location.hash, sessionStorage, fromShell)
     // The computer's online state goes to the core as the socket opens and on each change (core connectivity.ts).
     // Online and open, the messages this window held while offline go too, after the report (chat/outbox.ts).
     const reportOnline = () => {

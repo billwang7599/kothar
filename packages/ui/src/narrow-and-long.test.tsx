@@ -267,3 +267,21 @@ test('a code block growing as a reply streams measures its width at most once a 
   expect(pre.hasAttribute('data-fade-end')).toBe(true)
   expect(host.querySelector('button[aria-label="Wrap lines"]')).not.toBeNull()
 })
+
+test('a table or code block that scrolls sideways is a Tab stop, and only while it does', () => {
+  render(<Markdown className="assistant" text={'| a | b |\n|---|---|\n| 1 | 2 |\n\n```\n' + 'x'.repeat(400) + '\n```'} />)
+  const table = host.querySelector('table')!
+  const pre = host.querySelector('pre')!
+  size(table, { scrollWidth: 300, clientWidth: 300 })
+  size(pre, { scrollWidth: 300, clientWidth: 300 })
+  expect(table.hasAttribute('tabindex')).toBe(false)
+  expect(pre.hasAttribute('tabindex')).toBe(false)
+  size(table, { scrollWidth: 900, clientWidth: 300 })
+  size(pre, { scrollWidth: 2000, clientWidth: 300 })
+  expect(table.tabIndex).toBe(0)
+  expect(table.getAttribute('aria-label')).toBe('Scrolls sideways')
+  expect(pre.tabIndex).toBe(0)
+  size(table, { scrollWidth: 300, clientWidth: 300 })
+  expect(table.hasAttribute('tabindex')).toBe(false)
+  expect(table.hasAttribute('aria-label')).toBe(false)
+})

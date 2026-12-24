@@ -82,7 +82,8 @@ function blocksOf(text: string): Block[] {
   return blocks
 }
 
-const LIST_CLASS = 'my-2 pl-20 [&_li+li]:mt-2'
+// Indents from the side the text starts on, so an Arabic or Hebrew list keeps its bullets inside the bubble (U-05).
+const LIST_CLASS = 'my-2 ps-20 [&_li+li]:mt-2'
 
 function ListView({ list, depth }: { list: List; depth: number }): ReactNode {
   const items = list.items.map((item, i) => (
@@ -93,7 +94,7 @@ function ListView({ list, depth }: { list: List; depth: number }): ReactNode {
           checked={item.checked}
           disabled
           readOnly
-          className="mr-6 -ml-18 align-[-1px]"
+          className="me-6 -ms-18 align-[-1px]"
           aria-label={item.checked ? 'Done' : 'Not done'}
         />
       )}

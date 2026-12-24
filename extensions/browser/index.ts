@@ -827,6 +827,10 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     description: 'Agents browse in your own Chrome, with your logins, in a Kothar window of their own.',
     // Part of Kothar, but it reaches into the user's own Chrome, so it waits for them to turn it on.
     enabledByDefault: false,
+    // Its whole folder, from every agent: the pairing code (the relay's chrome-extension.json and the native host's
+    // pairing.msg) lets whoever holds it take Chrome's place, see other spaces' browser calls and answer them. Chrome runs
+    // the host itself, outside any sandbox, and agents' browser tools go through Kothar, so neither needs to read it.
+    keepFromAgents: ['.'],
     prompts: [
       { id: 'browser', label: 'How to use the browser', text: BROWSER_INSTRUCTIONS, where: 'instructions' },
       { id: 'your-chrome', label: 'Your own Chrome', text: YOUR_CHROME_INSTRUCTIONS, where: 'instructions' },

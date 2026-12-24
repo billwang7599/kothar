@@ -109,10 +109,10 @@ or a profile of your own with **Allow edits outside the work folder, asking firs
 in **Settings → Permissions**. The message you tried to send stays in the message box, so send it again once you've
 picked.
 
-### A bar says "Restart Kothar to apply community extension changes"
+### A bar says "Restart Kothar to apply changes to…"
 
-Community extensions load when Kothar starts, so the bar lists what a restart changes, such as **Hello starts**. Click
-**Restart**. Kothar asks first if chats are running, since a restart stops them.
+Community extensions load when Kothar starts, so the bar names the ones you turned on, turned off
+or updated. Click **Restart**. Kothar asks first if chats are running, since a restart stops them.
 
 ### "The Marketplace is off"
 

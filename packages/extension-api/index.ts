@@ -2112,6 +2112,13 @@ export type Extension = {
   // Processes. While it's on for a chat, every engine's tools for those are off in that chat's sessions, unless the
   // user turned one back on in Settings → Engines → Tools.
   replaces?: ToolCapability[]
+  // Files and folders of its own storage (host.storage.dir) that no agent may read, by name relative to it ('.' for all
+  // of it): keys or codes only the extension, and programs Kothar doesn't sandbox (a browser), should see, such as a
+  // pairing code. Kothar keeps them from every sandboxed agent, the engine's own reads and its commands alike, whether
+  // a built-in extension is on or off (a community extension's while it's on). A name that leaves the folder is
+  // ignored. Agents allowed everything (Allow all, or edits anywhere) run unsandboxed and can still read them, as they
+  // can the rest of the computer.
+  keepFromAgents?: string[]
   // Other extensions, by id, this one can't run without. It can't be turned on while one is off (Settings says which
   // to turn on first), and turning one off stops it too (its own switch stays on, and it starts again when they're all
   // back on). Keep to optionalDependencies unless the extension is of no use at all without the other.

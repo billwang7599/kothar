@@ -11,11 +11,12 @@ import { createFakeAdapter } from './adapters/fake.ts'
 import { opencode } from './adapters/opencode.ts'
 import { pi } from './adapters/pi.ts'
 import { seedNewInstall } from './chat-store.ts'
-import { newCliToken, writeCliAccess } from './cli-access.ts'
+import { cliAccessFiles, newCliToken, writeCliAccess } from './cli-access.ts'
 import { openCore } from './core.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
-import { localMachine } from './machine.ts'
+import { keepFromSandbox, keepListFromSandbox, localMachine } from './machine.ts'
+import { finishInterruptedInstalls } from './marketplace.ts'
 import { retireCommunityCopies } from './moved-out.ts'
 import { startServer } from './server.ts'
 import type { Adapter, Machine } from './shared.ts'
@@ -83,6 +84,9 @@ export async function startCore(
     keepAwake?: KeepAwakeHold
     // After a network error, the first wait before a retry (openCore's onlineRetryMs); tests pass a short one.
     onlineRetryMs?: number
+    // Files and folders of the host's that hold keys no agent may read (the desktop app's Session Storage): kept from
+    // every sandbox while the core runs.
+    secrets?: string[]
   } = {},
 ) {
   const { env = process.env, home, uiDir, machine = localMachine } = options
@@ -100,6 +104,8 @@ export async function startCore(
   const defaultEngine = engine ?? adapters[0]?.id ?? ''
   const marketplaceUrl = envVar(env, 'MARKETPLACE_URL')
   const githubToken = envVar(env, 'GITHUB_TOKEN')
+  // A Marketplace install or update cut off by a quit or crash is finished before anything reads what's installed.
+  finishInterruptedInstalls(garage)
   // Home, built in again: a copy installed from the Marketplace while it was out is uninstalled before it can load.
   if (!options.extensions) retireCommunityCopies(garage, extensions.map((extension) => extension.id))
   const community = options.extensions ? [] : await loadCommunityExtensions(
@@ -130,6 +136,11 @@ export async function startCore(
   await core.refreshEngines()
   const cliToken = newCliToken()
   const server = await startServer({ core, port, uiOrigin: uiUrl, token, uiDir, cliToken })
+  // Its token drives the core with no Origin, so no agent may read it: a sandboxed one could otherwise turn its own chat
+  // to Allow all (cli-access.ts). The same for the file it's written through first, and what the host names.
+  const { file: cliFile, temp: cliTemp } = cliAccessFiles(garage)
+  // And what extensions keep (Extension.keepFromAgents), such as Browser's pairing code.
+  const allowReads = [...[cliFile, cliTemp, ...(options.secrets ?? [])].map(keepFromSandbox), keepListFromSandbox(core.extensionSecrets)]
   const removeCliAccess = writeCliAccess(garage, { port: server.port, token: cliToken, pid: process.pid })
   // Sessions need the server's MCP address, so what was queued before the last quit runs only now.
   core.resume()
@@ -142,6 +153,7 @@ export async function startCore(
     openUrl: `${uiUrl}/#token=${encodeURIComponent(token)}`,
     close: async (force = false) => {
       removeCliAccess()
+      for (const allow of allowReads) allow()
       await Promise.all([core.close(force), server.close()])
     },
   }

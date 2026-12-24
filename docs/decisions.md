@@ -656,3 +656,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   for in the chat's places only), a click shows it in Finder, and Open asks first. `file.open` refuses it without
   `outside`, so an agent's link still can't make the user's apps open something anywhere on the Mac. Don't go back to
   answering not found: a file saved to Downloads read as plain text with no way to get to it.
+- **An extension hides only files in its own folder from agents** (`Extension.keepFromAgents`, core
+  `extension-secrets.ts`, machine.ts `keepListFromSandbox`): it names them relative to `host.storage.dir`, and a name
+  that leaves the folder is dropped, so no extension can hide what agents work on. The list is read again each time a
+  sandbox starts, so it covers an extension that's off (a key still valid once it's turned on) and one installed since.
+- **A message with nowhere else to go waits in its chat's queue when a turn can't start** (`keep` in core
+  `turn-queue.ts` `sendQueue` and `enqueue`; `deliver` in `turn.ts`; `unblockSoon` in `core.ts`): a subagent's report,
+  another space's reply and an accepted Edit stay queued, saved, while the engine is off, signed out, has no model that
+  runs or the sandbox refuses, and go once an engine, account, model list, chat or permission change lets the chat
+  start; the user hears why once. The user's own send is refused instead and comes back as `chat.refused`, and Edit
+  and Try again check first and change nothing when refused. Don't keep every failed send: a caller told it failed
+  would send it a second time.
