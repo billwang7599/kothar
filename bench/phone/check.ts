@@ -1,8 +1,9 @@
-// Kothar on a phone, by touch: the window at 390×844, 360×800 and 844×390 (on its side) with touch emulated, in headless Chromium and WebKit.
-// Opens a space from the list and goes back, sends, stops a running reply, approves a command, approves a plan, opens
-// Settings and the Inbox, and checks that the page never scrolls sideways, text is 16 px to read and never under 12, the main controls take a 44 px finger, no
-// control's finger area covers a neighbour (fairFingers), code blocks' buttons never sit on the code, and popups fill
-// the window with only their ✕. Fails (exit 1) on any miss.
+// Kothar on a phone, by touch: the window at 390×844, 360×800 and 844×390 (on its side) with touch emulated, in
+// headless Chromium and WebKit. Opens a space from the list and goes back, sends, stops a running reply, approves a
+// command, approves a plan, opens Settings and the Inbox, and checks that the page never scrolls sideways, reading text
+// is 16 px and no text is under 12, the main controls take a 44 px finger, no control's finger area covers a neighbour
+// (fairFingers), code blocks' buttons never sit on the code, and popups fill the window with only their ✕. Fails
+// (exit 1) on any miss.
 // The core runs in this process with the fake engine and a throwaway main folder; no real engine or model is called.
 // WebKit here is Playwright's build, not Safari on an iPhone: it catches layout and event differences, nothing more.
 //

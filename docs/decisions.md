@@ -816,3 +816,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   already has a shell here. Requests with an Origin aren't refused: Claude Code and OpenCode send none, but Codex,
   Antigravity, pi and ACP agents weren't checked, and a browser can't send the key's `Authorization` header to `/mcp`
   anyway (no CORS answer), while the Host check already stops DNS rebinding.
+- **A touch screen's text size is a device default, not a saved choice** (fonts.ts `TOUCH_SIZE`, layout.ts `TOUCH`):
+  16 px on a phone, 15 on a tablet, read once from the screen's short side so Split View, rotation and the keyboard
+  never change it. Picking the default in Settings saves nothing, so it follows the device; a size saved earlier wins,
+  even a 13 saved by changing the font or weight on a phone before this. A phone on its side counts as a phone
+  (`PHONE_QUERY` is wider *or* shorter than 600 px), and a tablet's panels dock only beside 560 px of chat, so an
+  iPad docks its sidebar on its side and opens it over the chat upright.

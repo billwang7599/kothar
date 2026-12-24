@@ -574,7 +574,8 @@ Kothar opens on a phone or tablet in its browser (or as a Home Screen web app), 
 server: the same app and screens, not a second UI. Everything here applies only where the main pointer is a finger
 (`pointer: coarse`), so a desktop with a mouse looks and runs exactly as before, at any width. The rules live in
 styles.css (the Touch block), `layout.ts` (`usePhone`, `BY_FINGER`, `typesByTouch`) and `viewport.ts`;
-`npm run phone:check` holds them at 390 and 360 px in Chromium and WebKit. Keep the Touch block small: it ships in
+`npm run phone:check` holds them at 390 × 844, 360 × 800 and 844 × 390 (on its side) in Chromium and WebKit, and
+`bench/phone/shots.ts` takes screenshots at phone and tablet sizes to look at. Keep the Touch block small: it ships in
 the stylesheet every desktop reads at launch, so what a class or a style can say from `BY_FINGER` or `viewport.ts`
 goes there instead.
 
