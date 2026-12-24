@@ -13,7 +13,8 @@ import { currentPopup, openPopup } from './panel-tab.ts'
 import { reloadPopupSizes } from './popup-size.ts'
 import { SearchPalette } from './search.tsx'
 import { editsText, reloadShortcuts, useShortcuts } from './shortcuts.ts'
-import { NameDialog, type NameRequest } from './sidebar.tsx'
+import { NameDialog } from './name-dialog.tsx'
+import type { NameRequest } from './sidebar.tsx'
 import { panelKey, type ChatView, type State } from './state.ts'
 
 // Extension panels load late (extension-viewer.tsx); these tests draw them with their code already in.

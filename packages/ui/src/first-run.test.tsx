@@ -11,7 +11,8 @@ import type { ToastItem } from './controls.tsx'
 import mainSource from './main.tsx?raw'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { shortcutActions, useShortcuts } from './shortcuts.ts'
-import { ChatNav, NameDialog, nameTaken, type NameRequest } from './sidebar.tsx'
+import { ChatNav, type NameRequest } from './sidebar.tsx'
+import { NameDialog, nameTaken } from './name-dialog.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

@@ -50,6 +50,7 @@
         "packages/ui/src/main.tsx",
         "packages/ui/src/markdown-editor-view.tsx",
         "packages/ui/src/marketplace.tsx",
+        "packages/ui/src/name-dialog.tsx",
         "packages/ui/src/panel-tabs.tsx",
         "packages/ui/src/recent-chats.test.tsx",
         "packages/ui/src/right-sidebar.tsx",

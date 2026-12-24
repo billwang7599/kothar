@@ -39,6 +39,7 @@ const GRANDFATHERED: Record<string, number> = {
   'main.tsx': 14,
   'markdown-editor-view.tsx': 4,
   'marketplace.tsx': 6,
+  'name-dialog.tsx': 1,
   'panel-tabs.tsx': 2,
   'recent-chats.test.tsx': 1,
   // The panel fetch moved here from the Context tab's file when the tab went.
@@ -51,7 +52,7 @@ const GRANDFATHERED: Record<string, number> = {
   'settings/tool-cost.tsx': 1,
   'sheet.ts': 2,
   'shortcuts.ts': 2,
-  'sidebar.tsx': 4,
+  'sidebar.tsx': 3,
   'unread.ts': 1,
 }
 

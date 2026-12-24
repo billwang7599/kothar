@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { savedStore } from './saved-store.ts'
 
 /**
  * How big each extension popup is (ExtensionPanel placement 'popup'), by its tab id: the size the user dragged it to,
@@ -15,18 +15,9 @@ export const POPUP_MARGIN = 16
 export const POPUP_TOP = 0.06
 export const POPUP_STEP = 32
 
-const listeners = new Set<() => void>()
-
-function read(): Record<string, PopupSize> {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}
-  } catch {
-    return {}
-  }
-}
-
-let current = read()
+const sizes = savedStore(KEY, (saved): Record<string, PopupSize> =>
+  saved && typeof saved === 'object' && !Array.isArray(saved) ? (saved as Record<string, PopupSize>) : {},
+)
 
 /** The largest a popup that isn't maximised may be, in a window this big. */
 function popupBounds(view: { width: number; height: number }) {
@@ -46,35 +37,22 @@ export function clampPopup(size: { width: number; height: number }, view: { widt
 }
 
 export function setPopupSize(id: string, size: PopupSize) {
-  const next = { ...current[id], ...size }
+  const next = { ...sizes.get()[id], ...size }
   if (!next.max) delete next.max
-  current = { ...current, [id]: next }
-  localStorage.setItem(KEY, JSON.stringify(current))
-  for (const listener of listeners) listener()
+  sizes.write({ ...sizes.get(), [id]: next })
 }
 
 /** Forgets the popup's size, so it opens at the default again. Keeps whether it's maximised. */
 export function resetPopupSize(id: string) {
-  const { max } = current[id] ?? {}
-  current = { ...current, [id]: max ? { max } : {} }
-  localStorage.setItem(KEY, JSON.stringify(current))
-  for (const listener of listeners) listener()
+  const { max } = sizes.get()[id] ?? {}
+  sizes.write({ ...sizes.get(), [id]: max ? { max } : {} })
 }
 
 /** Rereads the saved sizes, for tests that clear storage. */
-export function reloadPopupSizes() {
-  current = read()
-  for (const listener of listeners) listener()
-}
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-const snapshot = () => current
+export const reloadPopupSizes = sizes.reload
 
 const NONE: PopupSize = {}
 export const usePopupSize = (id: string | undefined) => {
-  const all = useSyncExternalStore(subscribe, snapshot, snapshot)
+  const all = sizes.useValue()
   return (id && all[id]) || NONE
 }
