@@ -4667,8 +4667,9 @@ describe('models', () => {
     expect(t.calls.at(-1)!.options.thinking).toBe(defaultThinking)
 
     const chatFile = join(t.garage, 'chats', 'main', 'chat.json')
+    // Quit first: a running Kothar's own save of the turn's end may still be on its way.
+    await t.core.close()
     writeFileSync(chatFile, JSON.stringify({ ...JSON.parse(readFileSync(chatFile, 'utf8')), model: 'opus' }))
-    t.core.close()
     const reopened = setup(textScript, t.garage)
     await reopened.core.refreshEngines()
     expect(() => reopened.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })).toThrow(/no longer offers "opus"/)

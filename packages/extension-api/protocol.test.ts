@@ -152,6 +152,7 @@ describe('validateParams', () => {
 
   it('takes grouped host members by their own method', () => {
     expect(check('host.storage.write', { name: 'a.json', text: '{}' })).not.toThrow()
+    expect(check('host.chatStorage.write', { chatId: 'a', name: 'a.json', text: '{}', options: { later: true } })).not.toThrow()
     expect(check('host.chatStorage.read', { chatId: 'a', name: 'a.json' })).not.toThrow()
     expect(check('host.chatStorage.dir', { chatId: 'a' })).not.toThrow()
     expect(check('host.everyChatStorage')).not.toThrow()

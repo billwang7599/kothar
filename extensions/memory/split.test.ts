@@ -58,6 +58,17 @@ describe('split view', () => {
     expect(view.recent).not.toContain('TOOL-OUTPUT')
   })
 
+  it('saves the rebuilt part without waiting for the disk, and builds the same again if that save is lost', () => {
+    const messages = chatOf(60)
+    const writes: { name: string; options?: { later?: boolean } }[] = []
+    // Every save lost, as in a crash before it's in place.
+    const lost = { read: () => undefined, write: (name: string, _text: string, options?: { later?: boolean }) => void writes.push({ name, ...(options && { options }) }) }
+    const view = split(splitView(messages, noSummaries(), lost))
+    expect(view.stable).not.toBe('')
+    expect(writes).toEqual([{ name: FROZEN_FILE, options: { later: true } }])
+    expect(split(splitView(messages, noSummaries(), lost))).toEqual(view)
+  })
+
   it('keeps the stable part byte for byte while messages come in, and rebuilds it rarely', () => {
     const all = chatOf(200)
     const storage = memoryStorage()
