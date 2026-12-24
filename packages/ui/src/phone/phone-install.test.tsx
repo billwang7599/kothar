@@ -91,7 +91,7 @@ describe('Android', () => {
 
   test('an offer caught before the app ran opens the browser’s install on a tap, once; accepted, it says so', async () => {
     const event = offer('accepted')
-    window.kotharInstall = event
+    window.kotharInstall = event as never
     render(<PairScreen platform={android} initialCode="" done={() => {}} />)
     expect($('[data-home-steps]')).toBeNull()
     expect($('[data-home-install]')!.textContent).toBe('Install Kothar')
@@ -124,7 +124,7 @@ describe('Android', () => {
 
 describe('never in an app or on a computer', () => {
   test('a Home Screen app, an installed Android app, and a desktop browser go straight to pairing', () => {
-    window.kotharInstall = offer()
+    window.kotharInstall = offer() as never
     for (const platform of [{ ...iphone, standalone: true }, { ...android, standalone: true }, { userAgent: DESKTOP, maxTouchPoints: 0, standalone: false }]) {
       render(<PairScreen platform={platform} initialCode="" done={() => {}} />)
       expect($('[data-pair-form]')).not.toBeNull()
