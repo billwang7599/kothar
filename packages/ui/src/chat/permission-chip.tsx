@@ -19,7 +19,7 @@ import {
 import { Button, showToast } from '../controls.tsx'
 import { Menu, type MenuEntry } from '../menu.tsx'
 import { bindings, formatBinding, useBindings } from '../shortcuts.ts'
-import { accessSummary, setAllowAll } from '../context-panel.tsx'
+import { accessSummary, setAllowAll } from '../context-parts.tsx'
 import { usePermissionMenuAsks } from '../panel-tab.ts'
 import type { ChatView } from '../state.ts'
 

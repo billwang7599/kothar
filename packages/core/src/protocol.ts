@@ -35,6 +35,7 @@ import {
   SUGGESTED_EXTENSIONS,
   isExample,
   UPGRADE_ACTIONS,
+  PANEL_PLACES,
 } from './shared.ts'
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
 import { checkSwitch } from './settings.ts'
@@ -137,7 +138,7 @@ export type ProtocolDeps = {
   extensionsOf: (chat: Chat) => Extract<CoreMessage, { type: 'chat.extensions' }>
   openPanel: (chat: Chat, extensionId: unknown, panelId: unknown, opened?: boolean) => void | Promise<void>
   /** A window shows a panel, or stopped showing it (panel-holds.ts), keyed by its socket's reply. */
-  panelShown?: (client: Reply, chatId: string, extensionId: string, panelId: string, shown: boolean) => void
+  panelShown?: (client: Reply, chatId: string, extensionId: string, panelId: string, place: string, shown: boolean) => void
   /** A window shows an extension's settings view, or stopped showing it (panel-holds.ts), keyed by its socket's reply. */
   settingsViewShown?: (client: Reply, extensionId: string, place: 'settings' | 'market', shown: boolean) => void
   openFileIn: (chat: Chat, file: ExtensionFileSpot) => Promise<{ extension: string; panel: string } | undefined>
@@ -170,6 +171,8 @@ export type ProtocolDeps = {
   marketplaceOn: () => boolean
   // Settings → General → Advanced → Debug mode: the Marketplace lists its developer examples too.
   debugMode: () => boolean
+  /** Debug mode's scroll recorder: keeps a chat's batch of lines in its folder (scroll-debug.ts). */
+  scrollDebug: (chatId: unknown, lines: unknown) => void
   setMarketplace: (enabled: boolean) => void
 
   // Marketplace
@@ -455,14 +458,18 @@ export function openProtocol(deps: ProtocolDeps) {
 
     // Extensions in a chat
     'extension.panel.get': (message, reply) => {
-      const drawn = deps.openPanel(chatFor(message.chatId), message.extension, message.panel, message.opened === true)
-      // Asked for and there: this window shows it until it says it closed it, or goes away.
-      deps.panelShown?.(reply, String(message.chatId), String(message.extension), String(message.panel), true)
+      const chat = chatFor(message.chatId)
+      const drawn = deps.openPanel(chat, message.extension, message.panel, message.opened === true)
+      // Asked for and there: this window shows it until it says it closed it, or goes away. Held under the same strings
+      // extension.panel.close takes, so a close can always let go of it.
+      if (typeof message.extension === 'string' && typeof message.panel === 'string') {
+        deps.panelShown?.(reply, chat.info.id, message.extension, message.panel, placeOf(message.place), true)
+      }
       return drawn
     },
     'extension.panel.close': (message, reply) => {
       if (typeof message.chatId !== 'string' || typeof message.extension !== 'string' || typeof message.panel !== 'string') return
-      deps.panelShown?.(reply, message.chatId, message.extension, message.panel, false)
+      deps.panelShown?.(reply, message.chatId, message.extension, message.panel, placeOf(message.place), false)
     },
     'extension.panel.action': (message) => {
       const chat = chatFor(message.chatId)
@@ -547,6 +554,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
     'tokens.show': (message) => deps.setShowTokens(message.shown),
     'debugMode.set': (message) => deps.setDebugMode(message.on),
+    'debug.scroll': (message) => deps.scrollDebug(message.chatId, message.lines),
     'spacesSeeEachOther.set': (message) => deps.setSpacesSeeEachOther(message.on),
     'setup.note': (message) => deps.noteSetup(message.what),
     'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),
@@ -758,6 +766,8 @@ function keptUploads(attachments: unknown, staged: (id: string) => boolean): Upl
   })
 }
 
+// Where a window shows a panel (shared.ts PanelPlace); '' for a window from before places, so it holds one as before.
+const placeOf = (value: unknown): string => (PANEL_PLACES as readonly unknown[]).includes(value) ? (value as string) : ''
 const optionalText = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
 const optionalString = (value: unknown) => (typeof value === 'string' ? value : undefined)
 

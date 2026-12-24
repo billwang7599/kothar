@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react'
+import { showNearest } from './view-owner.ts'
 
 export const FEED_ARTICLE = 'data-feed-article'
 
@@ -41,7 +42,7 @@ export function moveInFeed(e: KeyboardEvent<HTMLElement>) {
   if (!to) return
   e.preventDefault()
   to.focus({ preventScroll: true, focusVisible: true })
-  to.scrollIntoView({ block: 'nearest' })
+  showNearest(to)
 }
 
 // What Tab can land on. Whether it's shown and not shut off is checked in tabbable().
@@ -115,7 +116,7 @@ export function tabPastFeed(e: KeyboardEvent<HTMLElement>, feed: HTMLElement | n
     e.preventDefault()
     const inFeed = feed.contains(to)
     to.focus({ preventScroll: inFeed, focusVisible: true })
-    if (inFeed) to.scrollIntoView({ block: 'nearest' })
+    if (inFeed) showNearest(to)
   }
   if (!feed.contains(from)) {
     // Coming in: only when the browser's next stop would be inside the transcript.

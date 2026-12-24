@@ -350,8 +350,9 @@ What step 2 built (`packages/extension-api/rpc.ts`, `runner.ts`; `packages/core/
 
 - **An open panel keeps its extension awake** (`packages/core/src/panel-holds.ts`, `keepAwake` on the connection). A
   window holds a panel when it asks for its view (`extension.panel.get`) and lets go with `extension.panel.close`: the
-  right sidebar's tab, a dock, a popup and a header popover send it as they close or show something else. Held per
-  window, by its socket: one that closes, crashes or loses its connection lets go of everything at once, and a removed
+  right sidebar's tab, a dock, a popup and a header popover send it as they close or show something else, each with its
+  `place`, as one window can show a panel in two places (a dock panel is a sidebar tab too). Held per window and place,
+  by its socket: one that closes, crashes or loses its connection lets go of everything at once, and a removed
   chat's panels are let go too. While any window shows any of its panels the idle stop doesn't run; once none does, a
   whole idle time (60 s) starts from then. Holding starts nothing: drawing the panel does. A swapped-in version hears
   what's shown on its redraw. With `KOTHAR_EXTENSION_RPC` off the window still says when it closes a panel, and nothing

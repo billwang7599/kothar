@@ -184,6 +184,9 @@ export type PermissionRequest = Extract<EngineEvent, { type: 'permission.request
 
 export type ChatStatus = 'idle' | 'running' | 'waiting' | 'stopping'
 
+// parentId: set on a subagent (a child chat), to its parent's id. worker: true for a subagent. Fields, types and saved
+// names keep the old word "worker" (worker, WorkerCheckoutDetail, workerCheckouts, worker.report, the 'workers' model
+// role and ActivityKind 'worker'), so extensions and saved chats keep working; everything the user sees says subagent.
 export type ChatSummary = { id: string; name: string; engine: string; parentId?: string; worker?: boolean }
 
 // What an extension can know about any chat. A space is a top-level chat; extension is set on an extension's own chat
@@ -199,13 +202,13 @@ export type ChatDetail = ChatSummary & {
   // check keepsContext, worker or parentId for that.
   extension?: string
   // Whether the chat keeps context of its own: folders, files and a work folder. True for spaces
-  // and their workers; false for an extension's own chat, such as Home. Check this, not extension, before offering
+  // and their subagents; false for an extension's own chat, such as Home. Check this, not extension, before offering
   // anything that needs a space.
   keepsContext: boolean
   folders: string[]
   files: string[]
   createdAt: string
-  // A worker: how many of its parent's messages there were when it started, so a memory extension can freeze its view
+  // A subagent: how many of its parent's messages there were when it started, so a memory extension can freeze its view
   // of the parent there.
   parentMessages?: number
 }
@@ -214,17 +217,17 @@ export type ChatDetail = ChatSummary & {
 // the branch the folder was on when Kothar checked it out (absent for checkouts made before Kothar recorded it).
 export type Checkout = { folder: string; path: string; branch: string; from?: string }
 
-// A worker's own checkout of a git folder (Settings → Agents › Subagents → Own worktree per subagent): its worktree and
-// branch, and the space's branch it merges into as `from`. worker: the worker's id (gone once it reported), with its
+// A subagent's own checkout of a git folder (Settings → Agents › Subagents → Own worktree per subagent): its worktree and
+// branch, and the space's branch it merges into as `from`. worker: the subagent's id (gone once it reported), with its
 // name and whether it still runs ('working') or its changes wait for review ('review', or 'kept' by the user).
-// countFrom: the commit its own work is counted from, once Kothar has counted it (the worker may have moved its worktree
+// countFrom: the commit its own work is counted from, once Kothar has counted it (the subagent may have moved its worktree
 // onto a branch above others still waiting for review, which aren't its work); count from `from` without it.
 // name: the subagent's short name (the one its task gave it, else its task cut at a word); about: the whole of what it
 // was named after, only when name is a cut of it.
 export type WorkerCheckoutDetail = Checkout & { worker: string; name: string; about?: string; state: 'working' | 'review' | 'kept'; countFrom?: string }
 
 // The space a chat belongs to: its work folder (absent until its first message picks one), its folders (git: has a
-// .git) and its checkouts, then its workers' own checkouts. Kothar makes and removes those; an extension's cleanup
+// .git) and its checkouts, then its subagents' own checkouts. Kothar makes and removes those; an extension's cleanup
 // leaves them alone.
 export type SpaceDetail = {
   id: string
@@ -251,7 +254,7 @@ export type ChatEntry = { at: string } & (
   | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true; from?: string }
   // quiet: a quiet child's report, logged for the user (NewChatSpec.showReport); it didn't start a turn.
   // from: an extension's report (ExtensionHost.report), by that extension's id; chatId is then the extension's id too.
-  // changes: a worker with its own checkouts changed something there, one line per repo; it waits for review.
+  // changes: a subagent with its own checkouts changed something there, one line per repo; it waits for review.
   // summary: the same in plain words, as the user reads it (its own work only, and where it went).
   // task: a subagent's whole task, when its name is that task cut short (its chat, the only other copy, is gone).
   // space: a message between two spaces, not a subagent's report: chatId and name are the other space's. Without reply,
@@ -315,7 +318,7 @@ export type ChatEntry = { at: string } & (
 )
 
 // A chat's log as memory reads it: the entries a conversation is made of, numbered from 0 in log order. user is the
-// user's words, work a report from a worker or a message from another chat, talk the agent's reply, tool a tool call,
+// user's words, work a report from a subagent or a message from another chat, talk the agent's reply, tool a tool call,
 // echo its output, note a turn that ended early. Every memory (an extension's or the core's own window) numbers the
 // same way.
 export type MessageKind = 'user' | 'work' | 'talk' | 'tool' | 'echo' | 'note'
@@ -327,7 +330,7 @@ export type MemoryMessage = { id: number; kind: MessageKind; at: string; text: s
 // was logged; anything kept since then (such as the prompts later turns were sent) may quote them.
 export type MessagesRemoved = { chat: ChatDetail; entries: number[]; firstMessage: number; since: string }
 
-// A message the transcript draws on its own: the user's (user), a worker's report (work) or the agent's reply (talk).
+// A message the transcript draws on its own: the user's (user), a subagent's report (work) or the agent's reply (talk).
 // entry: where it is in the chat's log (host.read's index), which never changes: the log only grows, and an entry the
 // user deletes stays as an entry.removed (onMessagesRemoved). text as logged: a report without the line Kothar adds for the agent.
 export type ExtensionMessage = { entry: number; kind: 'user' | 'work' | 'talk'; at: string; text: string }
@@ -469,7 +472,7 @@ export type ExtensionStorage = {
 
 export type ExtensionStoredFile = { name: string; size: number }
 
-// Which of the user's model lists (Settings → Models) a chat runs on: Kothar's own Chat and Workers, or a role an
+// Which of the user's model lists (Settings → Models) a chat runs on: Kothar's own Chat and Subagents, or a role an
 // extension declares (Extension.modelRoles), such as Plan's 'planning'. A role no extension that's on declares is
 // refused where a role is given (createChat, turnOptions); a chat already on one runs on the Chat list.
 export type CoreModelRole = 'chat' | 'workers'
@@ -485,15 +488,15 @@ export type ExtensionModelRole = {
   id: string
   // Its name in Settings → Models and in spawn_subagent's description: "Planning".
   label: string
-  // What runs on it, shown under its name: "Workers started to plan."
+  // What runs on it, shown under its name: "Subagents started to plan."
   description?: string
 }
 
 export type NewChatSpec = {
-  // The chat's name in the sidebar. A worker started with a task may leave it out: it's named after its task, as
+  // The chat's name in the sidebar. A subagent started with a task may leave it out: it's named after its task, as
   // spawn_subagent names one.
   name?: string
-  // Only with parentId: the worker's first message, sent at once (or, over Settings → Agents › Subagents' limit, as
+  // Only with parentId: the subagent's first message, sent at once (or, over Settings → Agents › Subagents' limit, as
   // soon as a slot frees), just as spawn_subagent sends its task. Without it, send one with host.send.
   task?: string
   folders?: string[]
@@ -506,11 +509,11 @@ export type NewChatSpec = {
   role?: ModelRole
   // Only with parentId: the child's final reply isn't queued for its parent as a report and doesn't wake it. The
   // extension reads it in onTurnCompleted (TurnSummary.text, for the child's chat), for children whose work it gathers
-  // itself, such as research workers. It's still listed under its parent while it runs, and removed once it's done.
+  // itself, such as research subagents. It's still listed under its parent while it runs, and removed once it's done.
   quiet?: boolean
-  // Only with quiet: the child's final reply is also logged in its parent's transcript as a worker's report is (folded
-  // like any worker's, and in the parent's memory), so the user can read it, but it isn't queued for the parent's agent
-  // and doesn't wake it. For quiet workers the user may want to see, such as research workers.
+  // Only with quiet: the child's final reply is also logged in its parent's transcript as a subagent's report is (folded
+  // like any subagent's, and in the parent's memory), so the user can read it, but it isn't queued for the parent's agent
+  // and doesn't wake it. For quiet subagents the user may want to see, such as research subagents.
   showReport?: boolean
   // Only with parentId, in a space with git folders: 'own' gives the child a branch and worktree of its own per git
   // folder, made from the space's checkout, whose changes wait in its report for review (merge or discard); 'shared'
@@ -529,7 +532,7 @@ export type ExtensionReport = { name: string; text: string; error?: string }
 // Each extension gets a host of its own, so storage and notes know which extension they belong to.
 export type ExtensionHost = {
   // A new chat; send it its first message with send. Without parentId it's a space, with its own folders and files.
-  // With parentId it's a child of that chat, made exactly as spawn_subagent makes a worker: listed under its parent and
+  // With parentId it's a child of that chat, made exactly as spawn_subagent makes one: listed under its parent and
   // view only (the user can watch and stop it, not write to it), working in its space's work folder and checkouts,
   // seeing its parent's memory as it was at launch, on the models of `role` (default 'workers'). Its final reply joins
   // the parent's queue as a report and wakes it, and it is removed once it has reported. A child takes its folders from
@@ -540,23 +543,23 @@ export type ExtensionHost = {
   createChat(spec: NewChatSpec): { id: string }
   // Sends a message as if the user typed it, queued behind a running turn. It's logged with from, the extension's id.
   send(chatId: string, text: string): void
-  // Hands the chat's agent the result of background work it started, as a worker's final reply reaches its lead: shown in
+  // Hands the chat's agent the result of background work it started, as a subagent's final reply reaches its lead: shown in
   // the transcript as a report under name, queued for the agent (after a running turn, or at once when the chat is idle)
   // and waking it, so it can tell the user. text is what the agent reads; error, why the work ended early, if it did.
   // For work an agent asked for and didn't wait on, such as a research run; not for chatter. Throws when the chat is
   // gone or archived.
   report(chatId: string, report: ExtensionReport): void
-  // Every chat the user can see, spaces and workers.
+  // Every chat the user can see, spaces and subagents.
   chats(): ChatDetail[]
-  // The extension's spaceSettings for chatId's space (the chat itself, or the space a worker is in), defaults filled
+  // The extension's spaceSettings for chatId's space (the chat itself, or the space a subagent is in), defaults filled
   // in.
   spaceValues(chatId: string): ExtensionValues
   // Saves one of the extension's spaceSettings for chatId's space, checked as Settings checks a global one, and draws
   // the extension's panels again.
   setSpaceValue(chatId: string, key: string, value: string | number | boolean): void
   // Whether the chat callerId may reach chatId, by the rule the core's list_chats, read_chat, send_message and
-  // stop_chat use: a chat reaches its own workers, and a chat that sees every chat (Home) also reaches every other chat
-  // except other chats' workers. No chat reaches itself. An extension tool learns its caller from run's `caller`; check
+  // stop_chat use: a chat reaches its own subagents, and a chat that sees every chat (Home) also reaches every other chat
+  // except other chats' subagents. No chat reaches itself. An extension tool learns its caller from run's `caller`; check
   // before reading or messaging a chat the caller named.
   reaches(callerId: string, chatId: string): boolean
   // Every chat callerId may reach, by the same rule.
@@ -569,7 +572,7 @@ export type ExtensionHost = {
   read(chatId: string, options?: { last?: number }): ChatEntry[]
   // The space the chat is in (the chat itself for a space).
   space(chatId: string): SpaceDetail | undefined
-  // Asks a running turn to stop, as Stop does. For a worker, that ends it: it reports what it has (quiet: to your
+  // Asks a running turn to stop, as Stop does. For a subagent, that ends it: it reports what it has (quiet: to your
   // onTurnCompleted) and is removed, as stop_chat does.
   interrupt(chatId: string): void
   // An engine's saved accounts, in the order Settings lists them, or undefined if it keeps none.
@@ -629,7 +632,7 @@ export type ExtensionHost = {
   // folders, work folder and checkouts. Rejects with a short message for the user otherwise, or when it's not there.
   openInEditor(chatId: string, path: string, line?: number): Promise<void>
   // Adds a file to the chat's space (its folders and files), as the user adding it there does: it's pasted into the
-  // instructions of the chat's next sessions and its workers'. A worker's goes to its space. Throws with a short message
+  // instructions of the chat's next sessions and its subagents'. A subagent's goes to its space. Throws with a short message
   // for the user when it can't: no such file, it's already there, or the chat keeps no files (an extension's own chat,
   // such as Home).
   addContextFile(chatId: string, path: string): void
@@ -652,7 +655,7 @@ export type ExtensionHost = {
   // "≈1.2k". undefined while the user has Show token counts off (the default): show no count then. Each panel draws
   // again when the setting changes.
   estimateTokens(text: string): { tokens: number; label: string } | undefined
-  // The chatStorage of every chat Kothar keeps, by chat id: spaces, workers, archived chats, and an extension's own chat
+  // The chatStorage of every chat Kothar keeps, by chat id: spaces, subagents, archived chats, and an extension's own chat
   // (Home) even while that extension is off and its chat isn't shown. For housekeeping across chats, such as how much
   // disk an extension's files take, or removing them; not for reading chats the user can't see.
   everyChatStorage(): { chatId: string; storage: ExtensionStorage }[]
@@ -694,14 +697,14 @@ export type ExtensionHost = {
   // changed. Without a chat, for every chat.
   refresh(chatId?: string): void
   // Puts the chat in waiting for the user, as an unanswered permission request does: amber in the sidebar, with a bar
-  // above the composer showing text and the buttons (a worker's shows in its space too). Clicking one, or the user
+  // above the composer showing text and the buttons (a subagent's shows in its space too). Clicking one, or the user
   // sending the chat a message, calls the extension's onWaitAction. Only while the chat's turn runs, as from a tool's
   // run; calling it again replaces this extension's wait. It goes with endWait, when the turn ends, or when the
   // extension is turned off.
   // Called from onTurnCompleted or onSessionEnded (synchronously, before any await), it holds the chat after its turn
-  // instead: the chat shows waiting, a worker doesn't report yet and queued messages, the user's included, wait. The
+  // instead: the chat shows waiting, a subagent doesn't report yet and queued messages, the user's included, wait. The
   // hold ends with endWait, Stop or the extension turned off, and the chat then ends its turn as it would have (a
-  // worker reports, queued messages run); or with continue or retry, which carry the turn on.
+  // subagent reports, queued messages run); or with continue or retry, which carry the turn on.
   wait(chatId: string, wait: ExtensionWait): void
   endWait(chatId: string): void
   // The Processes tab's rows from every other extension that's on (Extension.processes) for the space, so an extension
@@ -730,7 +733,7 @@ export type ExtensionHost = {
   // (send, continue, retry), chats it starts, account switches and tool calls (callTool), so don't repeat those.
   activity(event: ActivityInput): void
   // Whether another extension, by id, runs now: installed, on in Settings (a community one only while community
-  // extensions are on) and with everything it requires on. False for an id Kothar doesn't know. Workers are part of
+  // extensions are on) and with everything it requires on. False for an id Kothar doesn't know. Subagents are part of
   // Kothar, not an extension, so need no check. For features that turn on when another extension is there
   // (Extension.optionalDependencies); check it when the feature runs, not once at start.
   extensionEnabled(id: string): boolean
@@ -769,7 +772,7 @@ export type ExtensionQuestion = {
 // Something Kothar or an extension did on its own, outside the agent's own tool calls (Extension.onActivity).
 // kind: 'model' (a model call outside the chat's turn), 'permission' (a request answered, and which rule answered it),
 // 'turn' (how an extension changed a turn: read only, another model list, a toggle that was on, a rewritten message),
-// 'worker' (a chat started or sent a message by an extension, such as a quiet worker), 'tool' (an extension called
+// 'worker' (a chat started or sent a message by an extension, such as a quiet subagent), 'tool' (an extension called
 // another's tool), 'retry' (a turn carried on or run again), 'account' (an account switch), 'other' (anything else,
 // such as an extension launching its browser: give it a label).
 export type ActivityKind = 'model' | 'permission' | 'turn' | 'worker' | 'tool' | 'retry' | 'account' | 'other'
@@ -1038,8 +1041,8 @@ export type UsageTotals = {
   unpriced: number
 }
 
-// A chat's usage: its own reports (chat), its workers' (workers: those running and those since removed, whose reports
-// move up to the chat as they go), and its space's (the space's own chat and every chat below it, removed workers
+// A chat's usage: its own reports (chat), its subagents' (workers: those running and those since removed, whose reports
+// move up to the chat as they go), and its space's (the space's own chat and every chat below it, removed subagents
 // included). A deleted space takes its reports with it.
 export type ChatUsage = { chat: UsageTotals; workers: UsageTotals; space: UsageTotals }
 
@@ -1148,7 +1151,7 @@ export type ExtensionMemoryRequest = { chat: ChatDetail; messages: MemoryMessage
 export type ExtensionSplitView = { stable: string; recent: string }
 export type ExtensionMemory = {
   // The history, oldest first, put before the new message as "This is the conversation so far", or split for the
-  // prompt cache (ExtensionSplitView). Also called for a worker's frozen view of its parent at launch, with the
+  // prompt cache (ExtensionSplitView). Also called for a subagent's frozen view of its parent at launch, with the
   // parent's chat and messages (a split view is joined into one text there).
   view(request: ExtensionMemoryRequest, context: ExtensionContext): string | ExtensionSplitView
   // How to read the view, for the session's instructions, where the memory goes: after extensions' instructions, before
@@ -1710,7 +1713,7 @@ export type ExtensionView =
   // A button that saves text as a file through the browser's download (a save dialog in the desktop app). mimeType
   // defaults to text/plain.
   | { type: 'download'; text: string; filename: string; label: string; mimeType?: string; hint?: string }
-  // Controls for one of the extension's spaceSettings in the panel's space (a worker's panel shows its space's): a
+  // Controls for one of the extension's spaceSettings in the panel's space (a subagent's panel shows its space's): a
   // switch for a boolean setting, a picker for a select. The UI saves a change itself (no onAction) and the panel draws
   // again. label defaults to the setting's. value and options are filled in by the core from the space's saved values
   // and the setting; an extension leaves them out.
@@ -1976,7 +1979,7 @@ export type ExtensionStatusLine = { text: string; tone?: ExtensionTone; hint?: s
 // - label: what it's for, such as "When to make artifacts".
 // - where: 'instructions' for text that goes in the session's instructions (from instructions() or memory.instructions);
 //   'message' for text put with the user's message, such as a memory's view header; 'background' for text the
-//   extension sends a model it calls on its own (host.complete, a quiet worker's prompt), outside the chat's turn.
+//   extension sends a model it calls on its own (host.complete, a quiet subagent's prompt), outside the chat's turn.
 // Each agent tool's description is a prompt too, without declaring it: id tool:<name>. Agents are sent the user's edit.
 // setting: the key of one of the extension's settings this prompt belongs to, such as the switch that turns its
 // background call on. Settings draws the prompt right under that setting (under a boolean, only while it's on) instead of
@@ -2008,7 +2011,7 @@ export type SentSection = {
   // The extension's prompts in it, with whether the user edited each; editable: the user can change it in Settings.
   prompts?: { id: string; label: string; edited: boolean }[]
   editable?: boolean
-  // For Kothar's own text the user can change (the workers' instructions): the Settings page that changes it, with an
+  // For Kothar's own text the user can change (the subagents' instructions): the Settings page that changes it, with an
   // #anchor, as a kothar:settings/<settings> link opens it.
   settings?: string
 }
@@ -2080,7 +2083,7 @@ export type Extension = {
   // Text it sends agents that the user may edit (see ExtensionPrompt).
   prompts?: ExtensionPrompt[]
   // Settings kept per space instead of once for all of Kothar, of the same kinds. Each space starts at the defaults;
-  // a worker uses its space's. Read them with host.spaceValues, change them with host.setSpaceValue or with a switch or
+  // a subagent uses its space's. Read them with host.spaceValues, change them with host.setSpaceValue or with a switch or
   // picker in a panel. They're saved in the space's chat.json, so they go when the space is deleted.
   spaceSettings?: ExtensionSetting[]
   // The version of the extension's saved settings, 1 or more; leave it out until they first need migrating. When the

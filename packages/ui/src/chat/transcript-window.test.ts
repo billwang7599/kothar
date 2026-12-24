@@ -9,11 +9,47 @@ describe('what was let go of', () => {
     expect(unmeasured(gone, 50, 250)).toBe(100)
   })
 
-  test('a range let go of again replaces what was kept for it, and touching ranges join', () => {
+  test('a range let go of again replaces what was kept for it, and touching ranges keep their own heights', () => {
     let gone = withGone([], { from: 100, to: 200, px: 1000 })
     gone = withGone(gone, { from: 150, to: 250, px: 300 })
-    expect(gone).toEqual([{ from: 100, to: 250, px: 800 }])
-    expect(withGone(gone, { from: 300, to: 400, px: 10 })).toHaveLength(2)
+    expect(gone).toEqual([
+      { from: 100, to: 150, px: 500 },
+      { from: 150, to: 250, px: 300 },
+    ])
+    expect(pxIn(gone, 100, 250)).toBe(800)
+    expect(withGone(gone, { from: 300, to: 400, px: 10 })).toHaveLength(3)
+  })
+
+  // The space above the view is pxIn(gone, 0, firstFrom). Letting go of turns above the view must grow it by exactly
+  // what they measured (the view is kept on its row, but the scrollbar shouldn't lie), and letting go of turns below
+  // the view must not change it at all: nothing keeps the view in place for that, so any change moves the text.
+  test('the space above grows by what was let go of above, however tall the turns around it were', () => {
+    // A long scroll back over turns of 10px an entry, then turns of 50px an entry let go of above the view.
+    let gone = withGone([], { from: 0, to: 200, px: 2000 })
+    gone = withGone(gone, { from: 50, to: 100, px: 2500 })
+    expect(pxIn(gone, 0, 100)).toBe(500 + 2500)
+  })
+
+  test('letting go of turns below the view leaves the space above as it was', () => {
+    let gone = withGone([], { from: 0, to: 200, px: 2000 })
+    gone = withGone(gone, { from: 50, to: 100, px: 2500 })
+    const above = pxIn(gone, 0, 100)
+    gone = withGone(gone, { from: 150, to: 160, px: 300 })
+    expect(pxIn(gone, 0, 100)).toBe(above)
+  })
+
+  test('a page swap on a fast flick back (measured on a long chat) keeps the space above to what was let go of', () => {
+    // As recorded in the Mac copy of a 30,000-entry chat: one range left from letting go of the tail's front at the
+    // bottom; a page in front comes back, the front of it is let go of again at once (14,320px measured), then the
+    // middle of the latest part below the view (6,081px), which made the window. The space above shrank 530px on that
+    // last step, with nothing keeping the view in place, and the text jumped 530px against the flick.
+    let gone = [{ from: 30548, to: 30830, px: 37079 }]
+    const before = pxIn(gone, 0, 30597)
+    gone = withGone(gone, { from: 30597, to: 30652, px: 14320 })
+    expect(pxIn(gone, 0, 30652)).toBeCloseTo(before + 14320, 6)
+    const above = pxIn(gone, 0, 30652)
+    gone = withGone(gone, { from: 30782, to: 30830, px: 6081 })
+    expect(pxIn(gone, 0, 30652)).toBeCloseTo(above, 6)
   })
 })
 

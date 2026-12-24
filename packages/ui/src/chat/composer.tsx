@@ -460,7 +460,8 @@ export const Composer = memo(function Composer(props: ComposerProps) {
           its own, whole.
         */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-4 px-6 pb-6" data-composer-toolbar>
-          <Hint text="Attach files">
+          {/* To its left, outside the box: above it, the tooltip covered the placeholder and what's typed. */}
+          <Hint text="Attach files" side="left">
             <Button
               variant="ghost"
               size="none"

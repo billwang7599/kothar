@@ -53,7 +53,7 @@ describe('memory budget', () => {
     let view = ''
     for (let t = 0; t < TURNS; t++) {
       messages = all.slice(0, t * 4)
-      view = memoryView(messages, summaries, { zoom: true })
+      view = memoryView(messages, summaries)
       total += view.length
       largest = Math.max(largest, view.length)
       expect(view).not.toContain('TOOL-OUTPUT')
@@ -70,7 +70,7 @@ describe('memory budget', () => {
     const conversation = messages.filter((m) => m.kind === 'user' || m.kind === 'talk').reduce((sum, m) => sum + m.text.length, 0)
     expect(view.length / conversation).toBeLessThanOrEqual(LAST_VIEW_SHARE)
 
-    const items = viewItems(messages, summaries, { zoom: true })
+    const items = viewItems(messages, summaries)
     for (const fact of FACTS) {
       const id = messages.findIndex((m) => m.kind === 'user' && m.text.includes(fact))
       const inView = view.includes(fact)
@@ -94,7 +94,7 @@ describe('memory budget', () => {
     let view = ''
     for (let t = 1; t < TURNS; t++) {
       messages = all.slice(0, t * 4)
-      const split = splitView(messages, summaries, storage, { zoom: true })
+      const split = splitView(messages, summaries, storage)
       if (typeof split === 'string') throw new Error('expected a split view')
       if (split.stable !== stable) rebuilds++
       stable = split.stable
@@ -111,7 +111,7 @@ describe('memory budget', () => {
     expect(total).toBeLessThanOrEqual(TOTAL_VIEW_CHARS)
     expect(rebuilds).toBeLessThanOrEqual(MAX_REBUILDS)
 
-    const items = viewItems(messages, summaries, { zoom: true })
+    const items = viewItems(messages, summaries)
     for (const fact of FACTS) {
       const id = messages.findIndex((m) => m.kind === 'user' && m.text.includes(fact))
       const covered = items.some((item) => item.id <= id && id < item.id + item.n)

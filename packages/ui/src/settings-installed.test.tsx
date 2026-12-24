@@ -161,11 +161,13 @@ test('clicking a row opens that extension’s page: its switch, its Updates and 
   expect(sent.at(-1)).toEqual({ type: 'market.uninstall', kind: 'extension', id: 'zed' })
 })
 
-test('Marketplace is the first row under Installed, even with nothing installed, and opens its page', () => {
+test('Marketplace is the first row of the last group; the Installed heading shows only once something is installed', () => {
   render([memory])
   expect(rows().map((r) => r.textContent)).toEqual(['Marketplace'])
+  expect(installed().textContent).not.toContain('Installed')
   render([zed, notes, git])
   expect(rows().map((r) => r.textContent)).toEqual(['Marketplace', 'Git', 'notes', zed.name])
+  expect(document.getElementById('settings-group-installed')!.textContent).toBe('Installed')
   expect(rows()[0]!.hasAttribute('data-installed-row')).toBe(false)
 })
 

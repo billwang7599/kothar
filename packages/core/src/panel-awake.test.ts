@@ -200,6 +200,40 @@ describe('through the core', () => {
     expect(connection.idling).toBe(true)
   })
 
+  it('holds a panel shown in two places of one window until both close: a dock also listed as a sidebar tab', async () => {
+    const proxy = behind(real())
+    const connection = connectionOf(proxy)!
+    const t = await start(proxy)
+    // The dock shows it (hidden behind the right sidebar, still open), and the sidebar shows it as its tab too.
+    await t.handle({ type: 'extension.panel.get', ...t.panel('list'), place: 'dock' })
+    await t.handle({ type: 'extension.panel.get', ...t.panel('list'), place: 'right' })
+    // Choosing another sidebar tab closes the tab's copy; the dock's is still open.
+    await t.handle({ type: 'extension.panel.close', ...t.panel('list'), place: 'right' })
+    expect(connection.keptAwake).toBe(true)
+    // Moved to the left sidebar, in either order (the new place's get before or after the old place's close).
+    await t.handle({ type: 'extension.panel.get', ...t.panel('list'), place: 'left' })
+    await t.handle({ type: 'extension.panel.close', ...t.panel('list'), place: 'dock' })
+    expect(connection.keptAwake).toBe(true)
+    await t.handle({ type: 'extension.panel.close', ...t.panel('list'), place: 'left' })
+    expect(connection.keptAwake).toBe(false)
+    // Two panels of one extension: closing one leaves the other's hold.
+    await t.handle({ type: 'extension.panel.get', ...t.panel('list'), place: 'right' })
+    await t.handle({ type: 'extension.panel.get', ...t.panel('pop'), place: 'popup' })
+    await t.handle({ type: 'extension.panel.close', ...t.panel('pop'), place: 'popup' })
+    expect(connection.keptAwake).toBe(true)
+    // A reload or a reconnect: the old socket goes, the new one asks again, and holds it on its own.
+    t.core.windowClosed(t.window1)
+    expect(connection.keptAwake).toBe(false)
+    await t.handle({ type: 'extension.panel.get', ...t.panel('list'), place: 'right' }, t.window2)
+    expect(connection.keptAwake).toBe(true)
+    // A window from before places (no place) still gets and closes as one.
+    await t.handle({ type: 'extension.panel.get', ...t.panel('pop') }, t.window2)
+    await t.handle({ type: 'extension.panel.close', ...t.panel('list'), place: 'right' }, t.window2)
+    expect(connection.keptAwake).toBe(true)
+    await t.handle({ type: 'extension.panel.close', ...t.panel('pop') }, t.window2)
+    expect(connection.keptAwake).toBe(false)
+  })
+
   it('holds nothing for a panel that failed to open', async () => {
     const proxy = behind(real())
     const t = await start(proxy)

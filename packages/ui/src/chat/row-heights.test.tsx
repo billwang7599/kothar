@@ -126,6 +126,47 @@ describe('transcript rows off screen', () => {
     expect(rowStyle('c3', 'text:0')?.style).toEqual({ '--row-px': '80.4px' })
   })
 
+  test("don't shrink by the browser's rounding of their kept height at a page zoom like 110%", () => {
+    // Skipping drawing, a row is as tall as its kept height, which at 110% the browser lays out a 64th of a pixel
+    // smaller. Kept again, it shrank by that much every frame, and the text in view shook a pixel up and down.
+    const node = document.createElement('div')
+    keepHeight(node, 'c4', 'steps:0', 28.046875)
+    nextFrame()
+    for (let frame = 0; frame < 30; frame++) {
+      keepHeight(node, 'c4', 'steps:0', parseFloat(node.style.getPropertyValue('--row-px')) - 1 / 64)
+      nextFrame()
+    }
+    expect(node.style.getPropertyValue('--row-px')).toBe('28.046875px')
+    expect(rowHeight('c4', 'steps:0')).toBe(28.046875)
+  })
+
+  test("aren't marked again for the browser's rounding of their kept height, so nothing is laid out each frame", () => {
+    const node = document.createElement('div')
+    keepHeight(node, 'c5', 'text:0', 351.6875)
+    nextFrame()
+    keepHeight(node, 'c5', 'text:0', 351.671875)
+    expect(frames.length).toBe(0)
+    // A height that really changed is kept.
+    keepHeight(node, 'c5', 'text:0', 372.6875)
+    nextFrame()
+    expect(node.style.getPropertyValue('--row-px')).toBe('372.6875px')
+  })
+
+  test('take a new drawn height at once once marked, before the browser can skip them at the old one', () => {
+    // A row of a page just loaded starts at its kept height, which can be stale (an image's row drawn at another size
+    // since), and is drawn once in full. Left for next frame, the browser skipped it off screen at the old height later
+    // in the same frame, after the observers had run: what's below moved by the difference for one frame, and keeping
+    // the row being read in place for the growth it had just heard of jumped the text in view by as much, then back.
+    const node = document.createElement('div')
+    keepHeight(node, 'c6', 'tool:0', 65.390625)
+    nextFrame()
+    expect(node.hasAttribute('data-measured')).toBe(true)
+    keepHeight(node, 'c6', 'tool:0', 98)
+    expect(node.style.getPropertyValue('--row-px')).toBe('98px')
+    expect(frames.length).toBe(0)
+    expect(rowHeight('c6', 'tool:0')).toBe(98)
+  })
+
   test('start at their known height when they come back', async () => {
     render(chat())
     await layout()

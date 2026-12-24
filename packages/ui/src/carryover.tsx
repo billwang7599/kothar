@@ -2,7 +2,7 @@
 // (CARRYOVER_PROMPT), and a box for its answer, which the core reads by its headings with no model call
 // (carryover.parsed). About me and Rules lines come back ticked and go to the global AGENTS.md on Import; the folders it
 // named that exist join the dialog's Projects; its permissions are only shown, never applied.
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   CARRYOVER_PROMPT,
   carryoverBlock,
@@ -11,37 +11,21 @@ import {
   type CarryOver,
   type CarryOverPick,
   type ClientMessage,
-  type CoreMessage,
 } from '@kothar/core/shared'
 import { Button } from './controls.tsx'
 import { ROW_HOVER } from './row-states.ts'
 import { useTokenCountsShown } from './token-counts.ts'
+import { useCarryoverRead } from './setup-store.ts'
 
-let parsed: CarryOver | undefined
-const listeners = new Set<() => void>()
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-/** Keeps what the core read from the pasted answer. */
-export function receiveCarryover(message: Extract<CoreMessage, { type: 'carryover.parsed' }>) {
-  parsed = message.carryover
-  listeners.forEach((listener) => listener())
-}
-
-/** For tests and each opening of the dialog: forget the last answer read. */
-export function resetCarryover() {
-  parsed = undefined
-  listeners.forEach((listener) => listener())
-}
+// The core's reading lives in setup-store.ts, kept at launch without this section's code.
+export { receiveCarryover, resetCarryover } from './setup-store.ts'
 
 export const CARRYOVER_HINT = 'Read on this Mac with no model call: nothing leaves it.'
 export const CARRYOVER_PERMISSIONS_NOTE = 'Not applied: Kothar starts on Always ask.'
 
 /** What the user ticked from the answer, and the folders it named that exist. */
 export function useCarryOver(open: boolean) {
-  const result = useSyncExternalStore(subscribe, () => parsed)
+  const result = useCarryoverRead()
   const [unpicked, setUnpicked] = useState<Set<string>>(new Set())
   const [whole, setWhole] = useState(false)
   const [answer, setAnswer] = useState('')

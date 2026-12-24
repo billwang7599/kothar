@@ -194,6 +194,23 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   them back to `baseline.json`; their CPU time (`scriptMs`, `layoutMs`, `styleMs`) still has a fixed baseline for creep.
 - **The speed check skips, never blocks, when kothar-ci is down** (`bench/perf/gate.ts`): a down or dropped test
   server says nothing about speed, so the check passes as skipped; only a measured slowdown fails.
+- **Where a space's reply went is kept in its folder** (`space-replies.json`, `space-messages.ts`): a restart hands a
+  reply only to senders it never reached, so one the user removed from the queue or deleted from the log stays gone.
+  Don't go back to guessing from the sender's log and queue; that guess is kept only for spaces from before the file.
+- **A reply to an archived space waits in its queue and runs once it's unarchived**, never dropped and never run while
+  archived (`space-messages.ts` `hold`, core.ts `archiveChat`), the same at once and after a restart.
+- **The chat's view has one owner** (`put` and `holder()` in chat.tsx, `chat/view-owner.ts` for code elsewhere):
+  every move of the transcript's scroll goes through it, and `holder()` alone says who holds the view (a jump, a glide,
+  a revealed row, the sent message, following the bottom, or the reader). Don't call `scrollTop`, `scrollTo` or
+  `scrollIntoView` on the transcript directly: a move the follower didn't know of read as the user's, and following
+  cut a smooth one short. The list doesn't anchor its scroll (`overflow-anchor: none`); `keepEye` keeps the row being
+  read in place when a row above it changes size instead.
+- **A row already marked takes a new height at once** (`keepHeight` in `chat/row-heights.ts`); only a row's first
+  mark waits for the next frame. Left for the next frame, the browser skipped a row off screen at its old height after
+  the observers had run, and the text in view jumped for one frame on a flick into a page that was loading.
+- **Let-go ranges never join** (`withGone` in `chat/transcript-window.ts`): each keeps its own measured height. Joined,
+  their heights were averaged, so letting go of turns below the view changed the space above it and the text jumped
+  hundreds of pixels against a fast flick back as a window formed.
 - **What's core is decided by need, not size** (design rule 1, [docs/decisions.md](docs/decisions.md)): core if about
   99% of AI users want it or other extensions build on it, else a community extension. Browser stays core under it.
 - **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the
@@ -232,6 +249,13 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   `engine`, for a model id more than one engine lists), listing the models of engines that are on, installed and
   signed in (`subagentModels` in `models.ts`); the subagent then owns that pick as if chosen in its composer, over any
   `role`. An unknown model is a tool error naming the choices, never a fallback. Off, neither is in the schema.
+- **A finished subagent waits for its own subagents** (`finishWith`/`settleAwaiting` in `turn.ts`,
+  `Chat.awaitingChildren`). Agents are told not to wait on subagents, so a middle one ends its turn right after
+  starting one; removing it with its family then deleted the deeper one mid-work and nobody got its report. It now
+  stays idle until each child has reported: a report wakes it, as a lead is woken, and that reply goes to its own
+  lead, so the result travels up. Waking it beats handing the children to its lead, because the middle one knows why it
+  started them. Only a chat whose folder is gone (`lostChat`) hands them to its lead, since it can't run again. A Stop
+  (the user, `stop_chat`, an extension) still takes its subagents down with it.
 - **Git folders are edited in place** (`gitMode`, folder-modes.ts), as Claude Code does; worktrees are a setting,
   since a separate branch per space is a workflow some people want and others don't. Older installs moved once
   (`git-mode-migration.ts`, `gitModeVersion`), with a notice, because a space's panel showing a stale copy while the
@@ -313,12 +337,18 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   chats to keep fresh; only the extension's own process waits, never Kothar's.
 - **An open panel keeps its extension's process awake, per window** (`panel-holds.ts`): asking for a panel's view holds
   it, `extension.panel.close` or the window's socket closing lets go, so a window that vanishes can't leak a hold. A
-  dock hidden but still mounted counts as open: it keeps its view and scroll, and shows again at once. An open
+  dock hidden but still mounted counts as open: it keeps its view and scroll, and shows again at once. Held per place
+  in the window (`place`: right or left sidebar, dock, popup, header), since a dock panel is a sidebar tab too and can
+  show in both; closing one place leaves the other's hold. An open
   settings view holds it the same way (`extension.settingsView.close`), per place (its Settings page, a Marketplace tab
   it fills); a page with only plain settings holds nothing, as drawing and saving them calls nothing in its process.
 - **`background` lives in the extension's manifest, never in the Marketplace catalog** (`ExtensionManifest.background`):
   the listing reads it from the release's `manifest.json`, as it does `uses`, so the catalog stays pointers and older
   Kothars, whose catalog check refuses unknown fields, keep reading it. An older Kothar refuses a manifest that sets it.
+- **A space that messages another always hears back** (`space-messages.ts` `UNANSWERED`): if the other space is
+  deleted or archived with the message still queued, the user removes it from the queue, Spaces can see each other goes
+  off, or Kothar quits mid-answer, the sender gets a reply saying why. Turned off mid-answer, the answer itself stays in
+  its space and only the reason goes back, since off means spaces no longer see each other.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google
@@ -345,7 +375,7 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   Chrome can't group a pop-up window's tab, and leaving it lost the agent the sign-in.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
 - **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in setup's Pick your AI and in Settings → Marketplace.
-- **Each installed extension is its own row under Installed in Settings' list,** as Obsidian lists community plugins, sorted by name, with no Extensions list page, Category or Sort by. Off ones stay, muted; an update waiting adds a dot. Marketplace comes first under Installed: a page with the Marketplace's switch and Browse… at the very top, then the Community extensions switch.
+- **Each installed extension is its own row under Installed in Settings' list,** as Obsidian lists community plugins, sorted by name, with no Extensions list page, Category or Sort by. Off ones stay, muted; an update waiting adds a dot. Marketplace comes first under Installed (with nothing installed, the Installed heading doesn't show and Marketplace stands alone below Features): a page with the Marketplace's switch and Browse… at the very top, then the Community extensions switch.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
   is a reviewed commit.
 - **Surfaces come in four heights** (packages/ui/DESIGN.md → Surfaces): desk (`--panel`), page (`--bg`), lifted
@@ -395,6 +425,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A message sent while the computer is offline waits in the window, not the socket** (`chat/outbox.ts`). An open
   socket doesn't mean it delivers: the message could sit unseen in it until the network was back. Held, it shows as a
   queued row with ×, and the socket sends it (connection.ts) once open and online. Don't send it straight to the socket.
+  It's kept across a reload: in sessionStorage, and when a pasted picture makes it too big for that (about 5 MB), its
+  inline files in IndexedDB. If neither can keep it, the user is told at once (`NOT_KEPT`), and a file gone after a
+  reload leaves its message held and marked lost, never sent without it. Nothing held is ever dropped without a word.
 - **An extension waiting on the user shows Send, not Stop** (`composer.tsx` `yourTurn`). Nothing is working while a
   plan waits for approval, so a red Stop and "…after this turn" read wrong. Esc still stops, and the hint says so.
 - **A subagent's report keeps its whole task** (`WorkerReport.task`, only when its name cuts the task short), because
@@ -525,6 +558,13 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A finished turn is said once, never streamed** (chat/turn-announcement.ts): the live region says "Reply finished",
   the error, or the extension's wait ("Paused for usage limit · resumes at …"), only for a turn this window saw
   running. Reading streamed text as it arrives would talk over everything.
+- **Scroll bugs only a real trackpad shows are read from Debug mode's scroll recorder** (chat/scroll-recorder.ts,
+  core's scroll-debug.ts), not guessed at: a Mac's momentum and its fingers at rest can't be made on Linux or through
+  Chrome's synthetic input. In Debug mode the transcript keeps its wheel and scroll events, every move Kothar makes with
+  why (`put`'s reason), the row being read, rows resizing and their kept heights marked, and Chrome's layout shifts (what
+  moved, by how much) in `chats/<id>/scroll-debug.jsonl`. Off, a note is one flag check and nothing is sent. Try a page
+  zoom that isn't 100% (⌘+) too: at 110% the browser rounds lengths a whole-pixel screen doesn't, and a 1px shake
+  seen only there came from Kothar keeping a rounded height and the browser rounding it again.
 
 ## Pull requests
 

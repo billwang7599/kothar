@@ -50,6 +50,7 @@ import { createMemoryPanels, FULL_HINT, FULL_STEPS, FULL_WARNINGS_TYPICAL, TAB_I
 import { learnedUpgrade } from './upgrade.ts'
 import { search, SEARCH_INSTRUCTIONS, SEARCH_MAX_LIMIT } from './search.ts'
 import { deleteSummaries, storageView } from './storage.ts'
+import { plural } from './words.ts'
 import {
   COMPACTOR_INSTRUCTIONS,
   conversationIn,
@@ -154,8 +155,6 @@ export function pausedText(reason: string) {
   return `summaries paused and will retry. ${why ? `${why}.` : ''}`.trim()
 }
 
-const plural = (n: number, one: string) =>`${n} ${one}${n === 1 ? '' : 's'}`
-
 /** The chat's status line in Context's ⋯ More menu: the mode, and how many messages its summaries cover. */
 export function statusLineOf(mode: MemoryMode, summarized: number, total: number) {
   if (mode === 'rolling') {
@@ -165,7 +164,7 @@ export function statusLineOf(mode: MemoryMode, summarized: number, total: number
     }
   }
   return {
-    text: `Summary tree · ${summarized ? `${summarized} of ${plural(total, 'message')} summarized` : 'nothing summarized yet'}`,
+    text: `Summary tree · ${summarized ? `${summarized.toLocaleString('en-US')} of ${plural(total, 'message')} summarized` : 'nothing summarized yet'}`,
     hint: 'Summary lines agents can zoom into',
   }
 }
@@ -588,7 +587,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       setOwnFull(host, chat.id, value)
       redraw(host, chat.id)
     },
-    nextFull: (context, chat, messages, full) => nextFull(messages, remember(context).chatStorage(chat.id), { zoom: true, full }),
+    nextFull: (context, chat, messages, full) => nextFull(messages, remember(context).chatStorage(chat.id), { full }),
     messages: (context, chatId) => messagesOf(remember(context), chatId) ?? [],
     tree: (context, chatId) => treeOf(remember(context), chatId),
     learned: (chat, context) => learnedSection.renderLearned(chat, context),
@@ -852,7 +851,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           checkRolling(host, chat.id, messages)
           return rollingView(messages, readRolling(host.chatStorage(chat.id), messages), tools)
         }
-        return splitView(messages, treeOf(host, chat.id), host.chatStorage(chat.id), { zoom: tools, full: fullOf(host, context.values, chat).value })
+        return splitView(messages, treeOf(host, chat.id), host.chatStorage(chat.id), { full: fullOf(host, context.values, chat).value })
       },
       instructions({ chat, tools }, context) {
         remember(context)

@@ -652,7 +652,9 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
   2 px accent edge on its left; a hovered row gets only a flat wash, half `--raised`, with no accent, and hovering the
   open row leaves it as it is. The two go opposite ways from the panel (paper above it, a shade into it): a full
   `--raised` fill was only 4 shades past the hover wash in the light theme, and nothing darker keeps `--faint` at
-  4.5:1. The sidebar's launcher and tab rows use the same two states. Keyboard focus
+  4.5:1. The sidebar's launcher and tab rows, Settings' nav (its current page) and the Marketplace's list and compact rows (the
+  picked item, `ROW_ARIA_SELECTED`, under one gliding wash) use the same two states; a Marketplace grid card keeps its
+  own: the accent border picked, the lift on hover. Keyboard focus
   keeps the accent outline from styles.css, so open, hovered and focused never look alike.
 - **Long menus** (`Select`'s `search`, used by the model menus): capped at about ten rows (360 px with the box,
   never taller than the room beside the trigger), scrolling under sticky group headings. Past `SEARCH_AFTER` (8)
@@ -702,7 +704,7 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | Rows when a list's order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, a group moved, another window) | Each row slides from where it was to its new place (`SPRING.layout`), at most `REORDER_TRAVEL` (120 px); further, it slides in that far and fades in. Never a snap, never a row flying the length of the list | ✓ the sidebar's spaces and groups (`ReorderSlide`, reorder.ts) |
 | The find bar (⌘F) | Like ⌘O: `MOTION.menu`'s 80 ms fade in, no rise or scale; closing is instant | ✓ `chat/find.tsx` |
 | Selection moving between rows (keyboard ↑↓ in ⌘O, Actions, popup lists) | The highlight glides to the new row with a spring without bounce | ✓ ⌘O, ⌘P, Actions, selects |
-| Hover | One wash per list, glides between items (`SPRING.glide`); appears in place when the pointer enters; fades out over 150 ms when it leaves | ✓ sidebar, launchers, Settings nav, selects, ⌘O, every menu and ⋯ list; extension lists still per row |
+| Hover | One wash per list, glides between items (`SPRING.glide`); appears in place when the pointer enters; fades out over 150 ms when it leaves | ✓ sidebar, launchers, Settings nav, the Marketplace's list and compact rows, selects, ⌘O, every menu and ⋯ list; extension lists still per row |
 | The open item's marker (row accent edge, tab underline) | Slides to the newly opened item (`layoutId`, default spring) | Switches in place |
 | Folds opening and closing | Height with the default spring; content fades in 120 ms | Varies |
 | Loading dots for a short wait (a page of older messages) | Out of sight for 500 ms, then a 150 ms fade in (`.loading-later`); the row keeps its room meanwhile, so nothing moves when they appear. A wait shorter than that, such as a pause at the loaded edge, shows nothing | ✓ the transcript's "Loading earlier messages" |
@@ -826,6 +828,24 @@ as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off s
 - **Success is quiet.** No toast, no tool list, no explanation of where the token is kept.
 - **Moving between states** rises the new notice in by 4 px over `--base`; with Reduce Motion it just changes.
 
+## A part that didn't load
+
+**Decision (2026-12-20, *ours*).** Settings, the Marketplace, the work-folder dialog, Import, the folders panel and the
+Notes editor load their code after launch (`late.ts`). If the window's build was replaced while it was open (switching
+builds does it), those files are gone and the load fails. It used to show nothing at all. Now:
+
+- **One quiet retry first.** A failed load is tried again once after 600 ms (`LATE_RETRY_MS`), with nothing shown.
+- **Then one error notice, with Try again.** "This part of Kothar didn't load." in plain words, never the exception (it
+  goes to the log). **Try again** is the one primary button. It reads "Trying…" while it loads and is never disabled,
+  so focus and its tooltip stay. The tooltip says what Try again can't fix: "New build? ⌘R reloads the window".
+- **In its own place, or as a small sheet.** A view with a place on screen (the panel's body, the editor) shows a
+  `Callout` (error) there. A dialog has no place until it opens, so it shows as a small sheet like a confirm: 420 px,
+  lifted, `MOTION.pop`, its title after the red dot, with ghost **Close** and **Try again** focused. Close and Esc
+  close the dialog it stands in for, and opening that dialog again starts a fresh load.
+- **A fetch ahead of need never shows a failure.** The idle fetch after launch fails silently, and the next open tries
+  again.
+- Component: `LateFailed` (late-failed.tsx).
+
 ## Marketplace cards
 
 Every Marketplace item, whatever its type (extension, MCP server, theme, skill, and any type added later), is one model
@@ -857,8 +877,10 @@ of its own.
 Installing anything (an extension, a theme, an MCP server, a skill) first shows one short confirmation
 (`installConfirm`): **Install {name}?**, then `{Type} · by {publisher}`, then what it asks for as **tags** (below), with
 **Install** and **Cancel**. Install has focus, so Enter installs; Esc and Cancel install nothing. An extension adds one line on how it
-runs (with your permissions, from the next restart, and that community extensions turn on with it when they're off),
-because Install turns it on too. A section's item (an MCP server, a skill) names the action in its pane that installs
+runs (with your permissions, and that community extensions turn on with it when they're off), because Install turns
+it on too. It never says it starts on a restart: installing asks for none, and if this run can't start it, its status
+says so afterwards from what really happened. Release notes in the pane show only the change lines: GitHub's "What's
+Changed" and "New Contributors" boilerplate, @handles and pull-request links are dropped (`releaseNotes`). A section's item (an MCP server, a skill) names the action in its pane that installs
 it (`install.action`), and the Marketplace asks before sending it, so the question is the same wherever the button is.
 
 ### What it asks for: tags
@@ -916,7 +938,7 @@ The group (`SuggestedExtensions`): its first row the **Community extensions** ma
 same confirm as Settings), then each suggestion as a name over one short line, with only its switch turning it on or
 off; a click on the name opens the Marketplace. Turning one on asks once (where it's from, that it runs code, what else
 turns on), then installs and turns it on in one go, the switch held on with **Installing…** as its line, then the
-extension's status (Starts when Kothar restarts). A failure is an error line under it, the switch back off. Under the
+extension's status (nothing once it runs; a restart line only if this run can't start it). The confirm itself never mentions a restart. A failure is an error line under it, the switch back off. Under the
 group, one faint line: "Find more in the Marketplace, in Settings or with ⌘⇧X", the keys from the live keymap. Offline,
 that line says so and only installed ones can be switched.
 
@@ -1135,6 +1157,9 @@ it's a line under the field. A summary card's hint sits on its title alone, for 
 whole name), never over the card. What a hint used to explain at length goes on screen as a short muted line instead:
 Learned's first line, Memory's group headings, the Git pop-out's branch line and what to do with a
 subagent's work, the import screen's group lines.
+
+**A tooltip never covers what's typed.** Attach, at the left end of the composer's row, opens its tooltip to its left,
+outside the box: above it, the tooltip hid the placeholder and the first words of a message.
 
 **Esc goes through a tooltip.** A tooltip shown by keyboard focus never takes the Esc meant for the popup, menu or
 dialog under it: `Hint` closes and the popup gets the key. Never stop an Esc in a tooltip's own handlers.

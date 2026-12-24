@@ -6,7 +6,7 @@ import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, resetChatForTests, roomBelow } from './chat.tsx'
 import { RECONNECTING_PLACEHOLDER, WAITS_ON_YOU_WORDS } from './chat/composer.tsx'
 import { ConfirmDialog, JUMP_LANE_PX, resetControlsForTests, setToastSink, type ToastRequest } from './controls.tsx'
@@ -49,6 +49,7 @@ import {
   type WorkFolder,
 } from '@kothar/core/shared'
 import type { ChatView, Item } from './state.ts'
+import { FoldersPanelBody } from './chat/space-folders.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -83,6 +84,9 @@ const sizes = {
 let layoutChanged: () => Promise<void>
 let root: Root
 let container: HTMLElement
+
+// The folders panel's body loads late (late.ts); in before any test opens the panel.
+beforeAll(async () => void (await FoldersPanelBody.late.start()))
 
 beforeEach(() => {
   page.scrollHeight = 2000
@@ -492,7 +496,9 @@ test('sending scrolls your message to the top once, and it stays there while the
   page.scrollHeight += 100
   render({ items: asked })
   await layoutChanged()
-  expect(list().scrollTo).toHaveBeenCalledWith({ top: 1200 - PIN_TOP_PX, behavior: 'smooth' })
+  // A short glide there (chat/glide.ts SEND_GLIDE), not the browser's smooth scroll.
+  await vi.waitFor(() => expect(list().scrollTop).toBe(1200 - PIN_TOP_PX), { interval: 5 })
+  expect(list().scrollTo).not.toHaveBeenCalled()
   scrollTo(1200 - PIN_TOP_PX)
   page.scrollHeight += 600
   render({ status: 'running', items: [...asked, { kind: 'thinking', text: 'Hmm' }], draft: 'A long reply' })
@@ -1543,6 +1549,16 @@ test("a message from another space is its own block, From and the space's name, 
   expect(openSpaceItem(undefined)).toMatchObject({ label: 'Open space', disabledReason: SPACE_GONE })
 })
 
+test("a space's reply that never came says why on its own line, as No reply, not as a turn that ended early", () => {
+  const gone = 'That space was deleted before it answered.'
+  render({ items: [USER, { kind: 'report', chatId: 'p2', name: 'Payments', text: '', error: gone, space: { reply: true }, entry: 1 }] })
+  const reply = container.querySelector('[aria-label="Reply from space Payments"]')!
+  expect(reply.querySelector('[data-report-error]')!.textContent).toBe(`No reply: ${gone}`)
+  // One that said something before it stopped still reads as ended early.
+  render({ items: [USER, { kind: 'report', chatId: 'p2', name: 'Payments', text: 'Port 43', error: 'Interrupted', space: { reply: true }, entry: 1 }] })
+  expect(container.querySelector('[aria-label="Reply from space Payments"] [data-report-error]')!.textContent).toBe('Ended early: Interrupted')
+})
+
 // jsdom has no layout, so these check the classes that keep the transcript from scrolling sideways at a narrow width.
 test('the transcript never scrolls sideways, and a long report heading is cut on one line instead of widening it', () => {
   const long = 'Claude Code exited with code 143 while running a very long command'
@@ -2071,6 +2087,16 @@ describe('the mode picker', () => {
     expect(trigger()!.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
     expect(trigger()!.hasAttribute('data-hint')).toBe(true)
     expect(trigger()!.className).toContain('text-accent')
+  })
+
+  test("Attach's tooltip opens to its left, outside the box, so it never covers the placeholder or what's typed", () => {
+    show([research])
+    const attach = container.querySelector<HTMLButtonElement>('button[aria-label="Attach files"]')!
+    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })))
+    act(() => attach.focus())
+    const tip = document.querySelector('[role="tooltip"]')!
+    expect(tip.textContent).toBe('Attach files')
+    expect(tip.closest('[data-side]')!.getAttribute('data-side')).toBe('left')
   })
 
   test('in a narrow composer, it and Attach move into one ⋯ menu that lists the modes', () => {

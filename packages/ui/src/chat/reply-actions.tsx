@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type KeyboardE
 import { Button, Hint } from '../controls.tsx'
 import { formatBinding } from '../shortcuts.ts'
 import { reducedMotion } from '../reduced-motion.ts'
+import { showNearest } from './view-owner.ts'
 
 // Fences whose code is a command to run in a shell.
 const SHELL_LANGUAGES = new Set(['sh', 'bash', 'zsh', 'shell', 'console', 'shell-session'])
@@ -67,7 +68,7 @@ export function replyActionTarget(root: ParentNode = document): HTMLElement | un
 export function goToReplyActions() {
   const target = replyActionTarget()
   if (!target) return
-  target.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
+  showNearest(target, !reducedMotion())
   target.focus({ preventScroll: true })
 }
 

@@ -23,6 +23,12 @@ export type Chat = {
   // An extension's wait holds the chat after its turn ended: it shows waiting, a worker hasn't reported and queued
   // messages wait, until the wait ends. error is the turn's, for the report.
   held?: { error?: string }
+  // A worker whose turn ended while subagents it started were still there: it stays, idle, until they've all reported
+  // (each report wakes it for a turn of its own, whose reply goes to its lead) and then goes (turn.ts finishWith).
+  awaitingChildren?: boolean
+  // Stop was asked for this chat's turn (the user, its lead's stop_chat, an extension): a worker then takes its
+  // subagents down with it as it ends, rather than waiting on them. Not set by Kothar's own stops (a usage limit).
+  stopAsked?: boolean
   mcpToken?: string
   queue: QueuedMessage[]
   // Steers the user took back during the running turn, by id: logged after all if the engine says the turn took one in.

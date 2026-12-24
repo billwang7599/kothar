@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ClientMessage, ContextItem } from '@kothar/core/shared'
-import { FoldersBody } from './chat/space-folders.tsx'
+import { FoldersBody } from './chat/folders-body.tsx'
 import { initialState, reduce, terminalKey, type ChatView, type State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

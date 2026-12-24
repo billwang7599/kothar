@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo } from 'react'
 import type { ClientMessage, ContextItem, ExtensionInfo, PanelTab as ExtensionTab, WorkFolder } from '@kothar/core/shared'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { PanelToggle } from './controls.tsx'
-import type { Pickers } from './context-panel.tsx'
+import type { Pickers } from './context-parts.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { sideEntries } from './extension-popups.tsx'
 import { MIN_WINDOW_PX } from './layout.ts'
@@ -111,10 +111,11 @@ export function RightSidebar(props: SidebarProps) {
 
 /**
  * A sidebar tab's body: an extension's panel, headed by the tab's name. The right sidebar shows one (wide), and so does
- * the left when the user moved a tab there (panel-sides.ts).
+ * the left when the user moved a tab there (panel-sides.ts). side: which, so Kothar hears where it shows (a dock panel
+ * is a tab too, so it can show in the dock and a sidebar at once).
  */
-export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean }) {
-  const { chatId, chats, connected, send, hide, tab: shown } = props
+export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean; side?: 'left' | 'right' }) {
+  const { chatId, chats, connected, send, hide, tab: shown, side: place = 'right' } = props
   const chat = chats.find((c) => c.id === chatId)
   const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
   // A popup panel opens over the chat instead (extension-popups.tsx), and a header button sits in the chat's header.
@@ -128,10 +129,10 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean })
   const tabPanel = extensionTab?.id
   useEffect(() => {
     if (!connected || !tabExtension || !tabPanel) return
-    send({ type: 'extension.panel.get', chatId, extension: tabExtension, panel: tabPanel })
+    send({ type: 'extension.panel.get', chatId, extension: tabExtension, panel: tabPanel, place })
     // Closed, or showing another: Kothar may stop its extension for idling again (a lost connection says so itself).
-    return () => send({ type: 'extension.panel.close', chatId, extension: tabExtension, panel: tabPanel })
-  }, [chatId, connected, tabExtension, tabPanel, send])
+    return () => send({ type: 'extension.panel.close', chatId, extension: tabExtension, panel: tabPanel, place })
+  }, [chatId, connected, tabExtension, tabPanel, place, send])
   // Over the chat (a window too narrow to dock it, where hide is given), the sidebar closes on any jump to a message, so
   // the message shows: its own quotes, and a jump the core asks for (a bookmark's row runs host.openChat, which reaches
   // the window as extension.chat.open). Once: the right sidebar's hide toggles it, so a second call would reopen it.
@@ -186,7 +187,7 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean })
           view={tabView}
           error={panelView?.error}
           name={panelTitle}
-          retry={() => send({ type: 'extension.panel.get', chatId, extension: extensionTab.extension, panel: extensionTab.id })}
+          retry={() => send({ type: 'extension.panel.get', chatId, extension: extensionTab.extension, panel: extensionTab.id, place })}
           act={act}
           set={set}
           reveal={(path) => send({ type: 'reveal', path })}

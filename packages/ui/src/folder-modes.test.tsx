@@ -6,7 +6,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ContextItem } from '@kothar/core/shared'
-import { FoldersBody } from './chat/space-folders.tsx'
+import { FoldersBody } from './chat/folders-body.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
 import type { ChatView } from './state.ts'
 

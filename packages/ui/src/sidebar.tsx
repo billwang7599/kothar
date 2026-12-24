@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useIsPresent, useReducedMotionConfig } from 'motion/react'
 import { Dialog, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type EngineInfo, type SpaceGroup } from '@kothar/core/shared'
@@ -157,23 +157,11 @@ function ChatRow(props: RowProps) {
   // its way, the same as every list (reorder.ts, INTERACTIONS.md [19]). Dropped into another group (or Pinned), it's
   // drawn anew there: the old row, leaving with the lift it had when let go, goes at once and unseen, since the rows that
   // slid already closed its room; the new one appears whole, where room was made for it, and settles in.
-  const present = useIsPresent()
-  const left = !present && !!reorder && reorder.mover.dragging === reorder.space
-  const landed = !!reorder && reorder.mover.landed === reorder.space
-  const moved = reorder?.mover.row(reorder.space)
+  // Whether the row is leaving is read in RowShell, not here: a presence change then redraws only the row's outer box,
+  // not its name, ⋯ and tooltips.
   return (
     <RowContext label={chat.name} items={menu}>
-    <m.div
-      className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-[background-color,color,box-shadow] ${highlight}`}
-      {...GLIDE_ROW}
-      {...MOTION.collapse}
-      initial={animate && !landed && MOTION.collapse.initial}
-      exit={left ? GONE : MOTION.collapse.exit}
-      data-reorder-row={reorder?.space}
-      data-peeking={peeking || undefined}
-      {...moved}
-      style={left ? { display: 'none' } : moved?.style}
-    >
+    <RowShell className={highlight} animate={animate} reorder={reorder} peeking={peeking}>
       {rename?.active ? (
         // The name turns into its field where it stood, the dot kept, so nothing else in the row moves.
         <span className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-2 ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`} data-renaming={chat.id}>
@@ -242,8 +230,43 @@ function ChatRow(props: RowProps) {
       {moveTo && (
         <PickerList open={moveTo.open} onClose={moveTo.close} label={`Move ${chat.name} to`} items={moveTo.items} placeholder="Search groups" />
       )}
-    </m.div>
+    </RowShell>
     </RowContext>
+  )
+}
+
+/**
+ * A row's outer box, the one part that knows whether the row is leaving (useIsPresent). Its children are drawn by
+ * ChatRow, so when only the row's presence changes React keeps them as they are. What the right-click's trigger hands
+ * its child (ref, handlers, data-state, style) goes on the box, as it did when the box was the trigger's child itself.
+ */
+type ShellProps = Omit<ComponentProps<typeof m.div>, 'className' | 'children'> & {
+  className: string
+  animate: boolean
+  reorder?: Reorder
+  peeking?: boolean
+  children: ReactNode
+}
+function RowShell({ className, animate, reorder, peeking, children, style, ...trigger }: ShellProps) {
+  const present = useIsPresent()
+  const left = !present && !!reorder && reorder.mover.dragging === reorder.space
+  const landed = !!reorder && reorder.mover.landed === reorder.space
+  const moved = reorder?.mover.row(reorder.space)
+  return (
+    <m.div
+      {...trigger}
+      className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-[background-color,color,box-shadow] ${className}`}
+      {...GLIDE_ROW}
+      {...MOTION.collapse}
+      initial={animate && !landed && MOTION.collapse.initial}
+      exit={left ? GONE : MOTION.collapse.exit}
+      data-reorder-row={reorder?.space}
+      data-peeking={peeking || undefined}
+      {...moved}
+      style={{ ...style, ...(left ? { display: 'none' } : moved?.style) }}
+    >
+      {children}
+    </m.div>
   )
 }
 
@@ -536,7 +559,7 @@ export function ChatNav({
           slide={mover.fixed(group.id)}
           drag={connected ? { press: mover.handlers(group.id), onKeyDown: mover.onKeyDown(group.id) } : undefined}
         />
-        <AnimatePresence>
+        <AnimatePresence presenceAffectsLayout={false}>
           {isCollapsed
             ? rows.filter((r) => revealed.has(r.chat.id)).map((r) => row(r, true))
             : rows.filter(shown).map((r) => row(r))}
@@ -552,19 +575,19 @@ export function ChatNav({
       {launchers}
       {/* Home covers every space, so a hairline sets it apart from the launchers above it. Only between the two: with
           either gone (Home off, or every launcher hidden), the list starts on what's left, with no line dangling. */}
-      <AnimatePresence initial={false}>
+      <AnimatePresence initial={false} presenceAffectsLayout={false}>
         {launchers && split > 0 && (
           <m.div key="home-rule" role="separator" data-home-rule className="mx-8 my-12 h-px shrink-0 bg-border" {...MOTION.fade} />
         )}
       </AnimatePresence>
-      <AnimatePresence>{tree.active.slice(0, split).filter(shown).map((r) => row(r))}</AnimatePresence>
+      <AnimatePresence presenceAffectsLayout={false}>{tree.active.slice(0, split).filter(shown).map((r) => row(r))}</AnimatePresence>
       {pinnedRows.length > 0 && (
         <>
           <h2 id="pinned-label" className={NAV_LABEL} data-reorder-fixed="pinned" style={mover.fixed('pinned')}>
             Pinned
           </h2>
           <div role="group" aria-labelledby="pinned-label" className="flex flex-col gap-1">
-            <AnimatePresence>{pinnedRows.filter(shown).map((r) => row(r))}</AnimatePresence>
+            <AnimatePresence presenceAffectsLayout={false}>{pinnedRows.filter(shown).map((r) => row(r))}</AnimatePresence>
           </div>
         </>
       )}
@@ -590,7 +613,7 @@ export function ChatNav({
         <GroupNameInput label="New group name" initial="" done={nameGroup} cancel={() => setNaming(null)} />
       )}
       <div role="group" aria-labelledby="spaces-label" className="flex flex-col gap-1">
-        <AnimatePresence>{rowsIn('').filter(shown).map((r) => row(r))}</AnimatePresence>
+        <AnimatePresence presenceAffectsLayout={false}>{rowsIn('').filter(shown).map((r) => row(r))}</AnimatePresence>
       </div>
       <Hint text={newSpaceKeys && <Keys binding={newSpaceKeys} />} side="right">
         {/* As wide and tall as a space row, its label under the space names: the + sits where a row's dot does
@@ -615,7 +638,7 @@ export function ChatNav({
             <FoldChevron />
             Archived ({tree.archived.filter((r) => r.depth === 0).length})
           </summary>
-          <AnimatePresence>{tree.archived.filter(shown).map((r) => row(r))}</AnimatePresence>
+          <AnimatePresence presenceAffectsLayout={false}>{tree.archived.filter(shown).map((r) => row(r))}</AnimatePresence>
         </details>
       )}
       <span role="status" aria-live="polite" className="sr-only" data-reorder-said>

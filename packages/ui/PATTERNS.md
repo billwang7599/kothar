@@ -70,7 +70,7 @@ extensions.
   page.
 - **Detail column:** one short value: a count, a time or a status (`detail`). Not two.
 - **Badges:** only for state that changes what the user does (Needs sign-in, Failed, Read-only). Not for kind or
-  provenance shown elsewhere ("MCP server" on every row of the MCP servers tab, "Built in" on four of five profiles, "Official").
+  provenance shown elsewhere ("MCP server" on every row of the MCP servers tab, "Preset" on four of five profiles, "Official").
 - Don't: show "0 runs", "No notes" or another zero value on a row; drop the row or the value.
 
 ## Toggle rows
@@ -157,7 +157,9 @@ From Settings
   on hover and when open), never hidden. An update waiting for the user (offered or failed, and not Not now) adds a
   6 px accent dot at the row's end, with a "Update available" tooltip and the same words as its label. Its page is
   the extension's page: switch, settings, Updates, tools and **Uninstall…**; there's no list page and no ‹ back.
-  **Marketplace** is always the first row under Installed (so the group is never empty): its page puts the
+  **Marketplace** is always the first row of the last group (so the group is never empty). The **Installed** heading
+  shows only once an extension is installed: with nothing installed the Marketplace row, which isn't an installed
+  extension, sits in the same place, 12 below Features, with no heading. Its page puts the
   Marketplace's switch and Browse… at the very top, then Community extensions, then any moved-out or restart notice.
   Wherever the Marketplace's switch and Browse… appear, they lead the page. Themes are picked in Appearance and uninstalled in the Marketplace.
 - **A quiet 16 px icon per page** from the one icon set (`PAGE_ICONS`), in the row's muted text colour, never the

@@ -1,7 +1,12 @@
 import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useState, type ComponentProps, type MouseEvent, type ReactElement, type ReactNode } from 'react'
+import { jsx, jsxs } from 'react/jsx-runtime'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
+import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
+import { urlAttributes } from 'html-url-attributes'
 import type rehypeKatex from 'rehype-katex'
-import type { PluggableList } from 'unified'
+import remarkParse from 'remark-parse'
+import remarkRehype from 'remark-rehype'
+import { unified, type PluggableList } from 'unified'
 import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
 import { late } from './late.ts'
 import { highlights, useColours } from './code-colours.ts'
@@ -271,15 +276,39 @@ function useHighlight(text: string, language: string | undefined) {
 
 // Code blocks on screen. One selectionchange listener serves them all: a block that the selection touches gets
 // data-selecting, and CSS fades its corner buttons out, so they never sit on top of the text being selected.
+// selectionchange fires on every caret move, so every keystroke in the message box: it only looks at the blocks the
+// selection can reach (those around or inside its common ancestor) and those marked now, and only writes an attribute
+// that changes, since each write makes the browser restyle.
 const codeBlocks = new Set<HTMLElement>()
+const marked = new Set<HTMLElement>()
 
 function markSelecting() {
   const selection = document.getSelection()
   const range = selection && !selection.isCollapsed && selection.rangeCount ? selection.getRangeAt(0) : null
-  for (const block of codeBlocks) {
-    const code = block.querySelector('pre')
-    block.toggleAttribute('data-selecting', Boolean(range && code && range.intersectsNode(code)))
+  if (!range && !marked.size) return
+  const common = range?.commonAncestorContainer
+  const touched = new Set<HTMLElement>()
+  if (range && common) {
+    const around = (common instanceof Element ? common : common.parentElement)?.closest<HTMLElement>('.code-block')
+    if (around && codeBlocks.has(around)) touched.add(around)
+    else
+      for (const block of codeBlocks) if (common.contains(block)) touched.add(block)
+    // The selection must reach a block's code, not just its label or buttons.
+    for (const block of touched) {
+      const code = block.querySelector('pre')
+      if (!code || !range.intersectsNode(code)) touched.delete(block)
+    }
   }
+  for (const block of marked)
+    if (!touched.has(block)) {
+      block.removeAttribute('data-selecting')
+      marked.delete(block)
+    }
+  for (const block of touched)
+    if (!marked.has(block)) {
+      block.setAttribute('data-selecting', '')
+      marked.add(block)
+    }
 }
 
 /** A ref for a code block's frame: while the selection touches its code, the frame carries data-selecting. */
@@ -289,6 +318,7 @@ function selectingRef(block: HTMLElement | null) {
   codeBlocks.add(block)
   return () => {
     codeBlocks.delete(block)
+    marked.delete(block)
     if (!codeBlocks.size) document.removeEventListener('selectionchange', markSelecting)
   }
 }
@@ -399,7 +429,7 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
 
 /** How many parsed texts are kept: a few long chats' worth of rows, so a row loaded again isn't parsed again. */
 export const PARSED_KEPT = 600
-const parsed = new Map<string, ReturnType<typeof ReactMarkdown>>()
+const parsed = new Map<string, ReactElement>()
 
 /** The parsed tree of a finished text, kept (least recently used goes first): parsing is the costly part of a row. */
 function parsedText(text: string) {
@@ -419,8 +449,64 @@ function parsedText(text: string) {
 
 /** The text as the parser should see it: math and picture paths rewritten (math.ts, image-paths.ts). */
 const shown = (text: string) => mathText(imagePathText(text))
-const parseShown = (text: string) =>
-  ReactMarkdown({ remarkPlugins, rehypePlugins: rehypePluginsWith(katex.get()), components, urlTransform, children: text })
+
+// What react-markdown's <Markdown> does, with its processor built once per plugin set (with or without KaTeX) rather
+// than for every parse: a fresh one re-attaches every plugin each time, which was about a fifth of the parse cost of a
+// streamed reply. Same parser, plugins and options, and the same tidy-up before React, so the output is identical.
+const processors = new Map<typeof rehypeKatex | undefined, ReturnType<typeof processorWith>>()
+let processorsMade = 0
+const processorWith = (plugin: typeof rehypeKatex | undefined) =>
+  unified()
+    .use(remarkParse)
+    .use(remarkPlugins)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(rehypePluginsWith(plugin))
+    .freeze()
+const processorFor = (plugin: typeof rehypeKatex | undefined) => {
+  let processor = processors.get(plugin)
+  if (!processor) {
+    processors.set(plugin, (processor = processorWith(plugin)))
+    processorsMade++
+  }
+  return processor
+}
+
+type HastLike = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HastLike[] }
+// react-markdown's own pass: raw HTML stays text (agent output is untrusted), and every URL attribute goes through
+// urlTransform.
+const tidy = (node: HastLike) => {
+  const children = node.children ?? []
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i]!
+    if (child.type === 'raw') {
+      children[i] = { type: 'text', value: child.value }
+      continue
+    }
+    if (child.type === 'element' && child.properties) {
+      for (const key in urlAttributes) {
+        if (!Object.hasOwn(urlAttributes, key) || !Object.hasOwn(child.properties, key)) continue
+        const test = urlAttributes[key]
+        if (test === null || test!.includes(child.tagName!))
+          child.properties[key] = urlTransform(String(child.properties[key] || ''), key)
+      }
+    }
+    tidy(child)
+  }
+}
+
+const parseShown = (text: string): ReactElement => {
+  const processor = processorFor(katex.get())
+  const tree = processor.runSync(processor.parse(text), text)
+  tidy(tree as HastLike)
+  return toJsxRuntime(tree as Parameters<typeof toJsxRuntime>[0], { Fragment, components: components as never, ignoreInvalidStyle: true, jsx, jsxs, passKeys: true, passNode: true })
+}
+
+/** How many Markdown processors were ever built: one per plugin set, however much is parsed (tests). */
+export const markdownProcessorsMade = () => processorsMade
+
+/** The same text through react-markdown's own <Markdown>, which builds a processor per call (tests compare the two). */
+export const parseViaReactMarkdown = (text: string) =>
+  ReactMarkdown({ remarkPlugins, rehypePlugins: rehypePluginsWith(katex.get()), components, urlTransform, children: shown(text) })
 const parse = (text: string) => parseShown(shown(text))
 
 /**

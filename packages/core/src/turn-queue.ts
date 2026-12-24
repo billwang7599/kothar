@@ -138,12 +138,15 @@ export function openTurnQueue(deps: TurnQueueDeps) {
 
   // Once the core has started (main.ts startCore, after its server): what was queued when Kothar last quit runs now, as
   // it would have once its turn ended, and workers waiting for a slot start as the limit allows. A lead woken by its
-  // cut-off workers' reports (chat-lifecycle.ts restartedWorker) runs here too. Archived chats keep theirs.
+  // cut-off workers' reports (chat-lifecycle.ts restartedWorker) runs here too, through startWaitingWorkers when that
+  // lead is a worker itself (its turns start at 0 after a restart). Archived chats keep theirs.
   // Also once Kothar is back online (connectivity.ts): what waited while offline sends now.
   const resumeQueues = () => {
     for (const chat of chats.values()) {
       if (isQuitting() || offline()) return
-      if (chat.info.worker || chat.info.archived || chat.status !== 'idle' || chat.finishing || !chat.queue.length) continue
+      // A worker that hasn't started yet goes by its slot (startWaitingWorkers); one that has, such as a finished one
+      // its subagent's report waited for while offline, runs its queue as a space does.
+      if ((chat.info.worker && chat.turns === 0) || chat.info.archived || chat.status !== 'idle' || chat.finishing || !chat.queue.length) continue
       reportErrors(() => sendQueue(chat))
     }
     if (!isQuitting()) startWaitingWorkers()

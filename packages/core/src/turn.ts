@@ -71,6 +71,8 @@ import { messageOf } from './util.ts'
 export const UNSANDBOXED_NEEDS_EDIT_ANYWHERE = true
 // Why a send or a command is refused there (shared.ts, so the app can offer Allow all beside it).
 export { COMMAND_SANDBOX_REFUSAL, SANDBOX_REFUSAL }
+// Why a finished subagent kept for its own subagents reported again: it was stopped before they all reported back.
+export const STOPPED_AWAITING = 'It was stopped while subagents it started were still working, so they were stopped too and their results are lost.'
 
 type Sandbox = { writable: string[]; tmpDir: string; readOnly?: string[] }
 
@@ -496,10 +498,43 @@ export function openTurns(deps: TurnDeps) {
     // Only an idle chat sends its queue: one a message already started (or an extension holds) sends it when that ends.
     if (chat.queue.length && chat.status === 'idle' && !chat.finishing && !offline()) reportErrors(() => sendQueue(chat))
     // Workers are there for one task: once the lead has their reply, they go. The reply lives on in the lead's log.
-    if (chat.info.worker && chat.status === 'idle') {
-      removeChats(familyOf(chat))
+    // One whose subagents haven't all reported stays until they have: their reports wake it, and its next reply goes
+    // to its lead. A Stop takes them down with it, as before.
+    const stopped = chat.stopAsked === true
+    chat.stopAsked = undefined
+    if (!chat.info.worker || chat.status !== 'idle') return
+    if (!stopped && childrenOf(chat).length) {
+      chat.awaitingChildren = true
       startWaitingWorkers(chat.info.parentId)
+      return
     }
+    leave(chat)
+  }
+
+  const stopAwaiting = (chat: Chat) => {
+    if (!chats.has(chat.info.id) || isQuitting()) return
+    const parent = chat.info.quiet ? undefined : parentOf(chat)
+    if (parent) reportErrors(() => enqueue(parent, reportOf(chat, STOPPED_AWAITING)))
+    leave(chat)
+  }
+
+  const childrenOf = (chat: Chat) => [...chats.values()].filter((c) => c.info.parentId === chat.info.id)
+
+  // A finished worker goes, with whatever is still below it. Its lead, if it's a finished worker kept only for this
+  // one, goes too once nothing is left for it to hear.
+  const leave = (chat: Chat) => {
+    const parent = parentOf(chat)
+    removeChats(familyOf(chat))
+    startWaitingWorkers(chat.info.parentId)
+    if (parent) settleAwaiting(parent)
+  }
+
+  // A worker kept for its subagents (Chat.awaitingChildren) goes once the last of them has: a quiet one, which wakes
+  // nobody, or one whose report it already ran. One still running, held, finishing or with a report queued stays.
+  const settleAwaiting = (chat: Chat) => {
+    if (!chat.awaitingChildren || !chats.has(chat.info.id) || isQuitting()) return
+    if (chat.status !== 'idle' || chat.finishing || chat.held || chat.queue.length || childrenOf(chat).length) return
+    leave(chat)
   }
 
   // A write for an engine event failed. If the chat's folder is gone, its session stops and it goes idle; either way
@@ -524,8 +559,11 @@ export function openTurns(deps: TurnDeps) {
     const parent = chat.info.quiet ? undefined : parentOf(chat)
     if (parent) reportErrors(() => enqueue(parent, reportOf(chat, `its folder ${chat.dir} is gone`)))
     showReport(chat, `its folder ${chat.dir} is gone`)
-    removeChats(familyOf(chat))
-    startWaitingWorkers(chat.info.parentId)
+    chat.stopAsked = undefined
+    // It can't be woken without its folder, so subagents it started go on under its lead, who gets their reports.
+    const lead = parentOf(chat)
+    if (lead) for (const child of childrenOf(chat)) reportErrors(() => updateChat(child, { parentId: lead.info.id }))
+    leave(chat)
   }
 
   const reportErrors = (run: () => void) => {
@@ -1120,7 +1158,7 @@ export function openTurns(deps: TurnDeps) {
         const { message, resetsAt } = event
         chat.limit ??= { message, ...(resetsAt && { resetsAt }) }
         // An engine may wait out the limit; an extension that reacts to it gets the chat idle.
-        if (limitWatchers().length) interrupt(chat, false)
+        if (limitWatchers().length) interrupt(chat, false, false)
         return
       }
       if (event.type === 'question.asked') {
@@ -1310,7 +1348,11 @@ export function openTurns(deps: TurnDeps) {
     }
   }
 
-  const interrupt = (chat: Chat, force: boolean) => {
+  // asked: a Stop from the user, a lead or an extension, rather than Kothar's own (a usage limit an extension takes on).
+  const interrupt = (chat: Chat, force: boolean, asked = true) => {
+    // Stop on a finished worker kept for its subagents: they stop and go with it, and its lead hears so.
+    if (asked && chat.awaitingChildren && chat.status === 'idle' && !chat.session && !chat.held) return stopAwaiting(chat)
+    if (asked && (chat.status !== 'idle' || chat.held)) chat.stopAsked = true
     // Stop on a chat an extension holds after its turn: nothing runs, so it ends now.
     if (chat.held && !chat.session) return release(chat, true)
     if (!chat.session && (chat.status === 'running' || chat.status === 'stopping')) return forceStop(chat)
@@ -1419,6 +1461,7 @@ export function openTurns(deps: TurnDeps) {
     requestPermission,
     askQuestions,
     startWaitingWorkers,
+    settleAwaiting,
     send,
     sendMessage,
     enqueue,

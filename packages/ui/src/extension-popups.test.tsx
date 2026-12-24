@@ -69,7 +69,7 @@ test('a popup panel opens over the chat on request, asks for its view, and sends
   expect(dialog()).toBeNull()
   act(() => openPopup('extension:notes/notes'))
   expect(dialog()!.textContent).toContain('Notes')
-  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'notes', panel: 'notes' }])
+  expect(sent).toEqual([{ type: 'extension.panel.get', chatId: 'space', extension: 'notes', panel: 'notes', place: 'popup' }])
   const view: ExtensionView = { type: 'button', label: 'New note', action: { name: 'new' } }
   renderPopup({ [panelKey('space', 'notes', 'notes')]: { view } })
   const button = [...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'New note')!
@@ -86,8 +86,8 @@ test('Esc closes the popup, and Kothar hears it closed', () => {
   })
   expect(currentPopup()).toBeNull()
   expect(sent).toEqual([
-    { type: 'extension.panel.get', chatId: 'space', extension: 'notes', panel: 'notes' },
-    { type: 'extension.panel.close', chatId: 'space', extension: 'notes', panel: 'notes' },
+    { type: 'extension.panel.get', chatId: 'space', extension: 'notes', panel: 'notes', place: 'popup' },
+    { type: 'extension.panel.close', chatId: 'space', extension: 'notes', panel: 'notes', place: 'popup' },
   ])
 })
 

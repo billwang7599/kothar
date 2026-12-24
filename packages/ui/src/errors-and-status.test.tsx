@@ -3,11 +3,12 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ClientMessage, ContextItem } from '@kothar/core/shared'
 import { setToastSink, type ToastRequest } from './controls.tsx'
 import { contextReplied } from './context-saves.ts'
-import { FoldersBody, SpaceFolders } from './chat/space-folders.tsx'
+import { FoldersBody } from './chat/folders-body.tsx'
+import { FoldersPanelBody, SpaceFolders } from './chat/space-folders.tsx'
 import { errorReason, errorWords } from './chat/error-words.ts'
 import { ItemView } from './chat/transcript-items.tsx'
 import { PermissionPrompt } from './chat/permission.tsx'
@@ -19,6 +20,9 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 let root: Root
 let container: HTMLElement
+// The folders panel's body loads late (late.ts); in before any test opens the panel.
+beforeAll(async () => void (await FoldersPanelBody.late.start()))
+
 beforeEach(() => {
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)

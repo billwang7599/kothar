@@ -53,13 +53,14 @@ import type { SentInput } from './turn.ts'
 import { openPanels } from './panels.ts'
 import { openPanelHolds } from './panel-holds.ts'
 import { openAppSettings } from './settings.ts'
+import { openScrollDebug } from './scroll-debug.ts'
 import { openProfiles } from './profiles.ts'
 import { parseCarryover } from './carryover.ts'
 import { openContext } from './context.ts'
 import type { Chat } from './chat.ts'
 import { pageOf } from './history.ts'
 import { reaches } from './reach.ts'
-import { openSpaceMessages } from './space-messages.ts'
+import { openSpaceMessages, readReplied, saveReplied, UNANSWERED } from './space-messages.ts'
 import { lockGarage } from './garage-lock.ts'
 import { recordingMachine, stopLeftovers } from './process-records.ts'
 import { watchedCall } from './machine.ts'
@@ -912,7 +913,11 @@ function assembleCore(options: {
       const chat = chats.get(chatId)
       return chat && shown(chat) ? chat : undefined
     },
+    chats: () => chats.values(),
     enqueue: (chat, message) => enqueue(chat, message),
+    setQueue: (chat, queue) => setQueue(chat, queue),
+    replied: (chat) => readReplied(chat.dir),
+    setReplied: (chat, replied) => saveReplied(chat.dir, replied),
   })
 
   const { instructionPartsOf } = openInstructionParts({
@@ -958,6 +963,7 @@ function assembleCore(options: {
     requestPermission,
     askQuestions,
     startWaitingWorkers,
+    settleAwaiting,
     resumeQueues,
     previewSections,
   } = openTurns({
@@ -1151,11 +1157,16 @@ function assembleCore(options: {
     },
     removeWorkDir: (chat) => removeWorkDir(chat),
     queueMessage: (chat, message) => setQueue(chat, [...chat.queue, { id: randomUUID().slice(0, 8), ...message }]),
+    spaceGoes: (chat, why) => spaceMessages.unanswered(chat, UNANSWERED[why], chat.queue, why === 'archived'),
     hasGroup: spaceGroups.has,
     ownCheckouts: () => workers.ownCheckouts(),
     newSpacePermissions: () => profiles.forNewSpace(),
   })
   loadAll()
+  // A space Kothar quit on before its reply to another space went back: the reply (or why none comes) is queued now.
+  for (const chat of [...chats.values()]) {
+    spaceMessages.restarted(chat, (to, message) => setQueue(to, [...to.queue, { id: randomUUID().slice(0, 8), ...message }]))
+  }
   const groupActions = openGroupActions({
     groups: spaceGroups,
     chats,
@@ -1606,11 +1617,20 @@ function assembleCore(options: {
     shownChats,
     createChat,
     renameChat,
-    archiveChat,
+    // Unarchived, a chat runs what waited in its queue meanwhile, such as another space's reply (space-messages.ts).
+    archiveChat: (chat, archived) => {
+      archiveChat(chat, archived)
+      if (!archived && !quitting) resumeQueues()
+    },
     moveChat,
     groups: spaceGroups,
     groupActions,
-    deleteChat,
+    // A finished subagent kept only for the one deleted goes with nothing left to wait on (turn.ts settleAwaiting).
+    deleteChat: (chat) => {
+      const parent = parentOf(chat)
+      deleteChat(chat)
+      if (parent) settleAwaiting(parent)
+    },
     updateChat,
     checkActive,
     setModel,
@@ -1622,7 +1642,12 @@ function assembleCore(options: {
     deleteMessage,
     editMessage,
     undoMessage,
-    setQueue,
+    // Only Remove on a queued message (protocol.ts chat.unqueue): one from another space tells its sender no answer comes.
+    setQueue: (chat, queue) => {
+      const removed = chat.queue.filter((q) => !queue.includes(q))
+      setQueue(chat, queue)
+      spaceMessages.unanswered(chat, UNANSWERED.removed, removed)
+    },
     interrupt,
     respond,
     answer,
@@ -1657,8 +1682,8 @@ function assembleCore(options: {
     extensionFor,
     extensionsOf,
     openPanel,
-    panelShown: (client, chatId, extensionId, panelId, shown) =>
-      shown ? panelHolds.shown(client, chatId, extensionId, panelId) : panelHolds.closed(client, chatId, extensionId, panelId),
+    panelShown: (client, chatId, extensionId, panelId, place, shown) =>
+      shown ? panelHolds.shown(client, chatId, extensionId, panelId, place) : panelHolds.closed(client, chatId, extensionId, panelId, place),
     settingsViewShown: (client, extensionId, place, shown) =>
       shown ? panelHolds.settingsShown(client, extensionId, place) : panelHolds.settingsClosed(client, extensionId, place),
     openFileIn,
@@ -1693,6 +1718,7 @@ function assembleCore(options: {
     setCommunityExtensions,
     marketplaceOn,
     debugMode: () => settings.debugMode === true,
+    scrollDebug: openScrollDebug({ chatsDir, has: (id) => chats.has(id), debugMode: () => settings.debugMode === true }),
     // Turning the switch on or off changes what Skills and Tools list (the catalog's entries or none), so they list again.
     setMarketplace: (enabled) => {
       setMarketplace(enabled)
@@ -1715,7 +1741,11 @@ function assembleCore(options: {
     setAttachmentLimit,
     setShowTokens,
     setDebugMode,
-    setSpacesSeeEachOther,
+    setSpacesSeeEachOther: (on) => {
+      const was = spacesSeeEachOther()
+      setSpacesSeeEachOther(on)
+      if (was && !spacesSeeEachOther()) spaceMessages.turnedOff()
+    },
     noteSetup,
   })
 

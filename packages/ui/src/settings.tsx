@@ -187,14 +187,18 @@ const withoutPage = (moved: { page: string; anchor?: string }, extensions: Exten
   return { page: place.page, anchor }
 }
 
-/** The nav's pages under their group headings (SETTINGS_GROUPS); a page no group names goes in the last. Empty groups go. */
-export function groupPages<T extends { id: string }>(pages: readonly T[]): { title: string; pages: T[] }[] {
+/**
+ * The nav's pages under their group headings (SETTINGS_GROUPS); a page no group names goes in the last. Empty groups go.
+ * The last group (Installed) shows its heading only once it holds an installed extension: with nothing installed it's just
+ * the Marketplace row, which isn't an installed extension, so it sits there in the same place with no heading.
+ */
+export function groupPages<T extends { id: string }>(pages: readonly T[]): { title: string; heading: boolean; pages: T[] }[] {
   const named = new Set(SETTINGS_GROUPS.flatMap((g) => g.pages))
   const last = SETTINGS_GROUPS.length - 1
-  return SETTINGS_GROUPS.map((group, i) => ({
-    title: group.title,
-    pages: pages.filter((p) => group.pages.includes(p.id) || (i === last && !named.has(p.id))),
-  })).filter((group) => group.pages.length > 0)
+  return SETTINGS_GROUPS.map((group, i) => {
+    const own = pages.filter((p) => group.pages.includes(p.id) || (i === last && !named.has(p.id)))
+    return { title: group.title, heading: i !== last || own.some((p) => !named.has(p.id)), pages: own }
+  }).filter((group) => group.pages.length > 0)
 }
 
 const groupId = (title: string) => `settings-group-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
@@ -291,19 +295,26 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                         aria-label="Settings"
                         className="relative isolate flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pr-0 pb-12 pl-8"
                       >
-                        <HoverGlide className="bg-raised" />
+                        <HoverGlide />
                         {groups.map((group, i) => (
                           // A group is a heading and its pages; the heading is a label, not a tab, so arrows skip it.
                           // The sidebar's group label (SECTION_LABEL), 12 above a group (DESIGN.md → Spacing scale: between
                           // groups), none above the first: the search box's own 12 below already sets it apart.
                           // Not role="group": a tablist may hold only tabs, or screen readers lose the tabs inside it.
                           // Each tab names its group as its description instead.
-                          <div key={group.title} data-settings-group={groupId(group.title)} className="flex flex-col gap-1">
-                            <p id={groupId(group.title)} className={`mx-8 mb-4 ${i ? 'mt-12' : ''} ${SECTION_LABEL}`}>
-                              {group.title}
-                            </p>
+                          // A group with no heading (Installed with nothing installed) keeps the same 12 above it.
+                          <div
+                            key={group.title}
+                            data-settings-group={groupId(group.title)}
+                            className={`flex flex-col gap-1 ${i && !group.heading ? 'mt-12' : ''}`}
+                          >
+                            {group.heading && (
+                              <p id={groupId(group.title)} className={`mx-8 mb-4 ${i ? 'mt-12' : ''} ${SECTION_LABEL}`}>
+                                {group.title}
+                              </p>
+                            )}
                             {group.pages.map((p) => (
-                              <NavTab key={p.id} page={p} communityOn={communityOn} group={groupId(group.title)} />
+                              <NavTab key={p.id} page={p} communityOn={communityOn} group={group.heading ? groupId(group.title) : undefined} />
                             ))}
                           </div>
                         ))}
@@ -336,12 +347,18 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
 
 // Muted while it can't run (off, or community extensions are off), and its icon follows; a waiting update adds a dot, and
 // one that's on but failed to start a red one.
-const ROW = 'flex h-control min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left transition-colors data-[state=active]:bg-raised data-pointer:outline-none'
+// The current page looks like every open row (row-states.ts): lifted, with the accent down its left edge, while the
+// hover wash that glides under the rows stays a flat half --raised. With the same grey for both, the current page was lost
+// while the pointer moved down the list. Spelled out, since Tailwind only builds classes it finds whole in the source;
+// row-states.test.tsx keeps it equal to ROW_SELECTED. Its text colour comes from LIVE_ROW or QUIET_ROW.
+export const ACTIVE_PAGE =
+  'data-[state=active]:bg-elevated data-[state=active]:shadow-[inset_2px_0_0_var(--accent),var(--shadow-raised)]'
+const ROW = `flex h-control min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left transition-[background-color,color,box-shadow] ${ACTIVE_PAGE} data-pointer:outline-none`
 const LIVE_ROW = 'text-muted hover:text-text data-[state=active]:text-text'
 const QUIET_ROW = 'text-faint hover:text-muted data-[state=active]:text-muted'
 
 /** One row of Settings' list: a page's quiet icon and title; an installed extension's mark, name and update dot. */
-function NavTab({ page, communityOn, group }: { page: Page; communityOn: boolean; group: string }) {
+function NavTab({ page, communityOn, group }: { page: Page; communityOn: boolean; group?: string }) {
   const extension = page.extension
   const quiet = !!extension && !(extension.enabled && communityOn)
   return (

@@ -158,7 +158,7 @@ test('no part of Kothar is listed on Extensions, with or without a switch; Homeâ
   expect(sent).toContainEqual({ type: 'extension.prompt.set', extensionId: 'home', promptId: 'role', text: 'Be brief.' })
 })
 
-test('turning an extension on asks first, naming its repo and what it uses, and says it starts on a restart', async () => {
+test('turning an extension on asks first, naming its repo and what it uses; the confirm promises no restart, the status after says if one is needed', async () => {
   const sent = settings([counter()], [], { communityExtensions: true }, PAGE)
   await act(async () => extensionSwitch().click())
   expect(confirmText()).toContain('Turn on Counter 1.0.0?')
@@ -166,6 +166,7 @@ test('turning an extension on asks first, naming its repo and what it uses, and 
   expect(confirmText()).toContain('From github.com/someone/counter.')
   expect(tagsOf(document.querySelector('[data-confirm]')!, 'What Counter asks for')).toEqual(['Programs', 'Panels'])
   expect(buttons('Turn on')).toHaveLength(1)
+  expect(confirmText()).not.toMatch(/restart/i)
   await answer(false)
   expect(sent).toEqual([])
 
@@ -328,6 +329,8 @@ test('the Marketplace lists extensions with what they use and the warning, and a
   expect(tagsOf(document.querySelector('[data-confirm]')!, 'What Counter asks for')).toEqual(['Programs', 'Panels'])
   expect(confirmText()).toContain('Runs with your permissions')
   expect(confirmText()).not.toContain('stays off')
+  // Installing never asks for a restart, so the confirm doesn't say it starts on one.
+  expect(confirmText()).not.toMatch(/restart/i)
   await answer(true)
   expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true })
 })

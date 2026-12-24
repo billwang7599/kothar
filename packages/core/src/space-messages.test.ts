@@ -9,7 +9,7 @@ import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
 import type { Adapter, ChatEntry, EngineEvent, SessionOptions } from './shared.ts'
-import { MAX_SPACE_HOPS, repliesOwed, turnHops } from './space-messages.ts'
+import { MAX_SPACE_HOPS, repliesOwed, turnHops, UNANSWERED } from './space-messages.ts'
 import { until } from './test-wait.ts'
 
 const waitUntil = (check: () => boolean) => until(check, { tries: 600 })
@@ -23,10 +23,13 @@ afterEach(async () => {
 // call Kothar's tools with the session's token, as a real engine would.
 type Held = { chatId: string; options: SessionOptions; prompt?: string; ended?: true; reply: (text: string) => void }
 
-async function start(settings: object = {}, extensions: Extension[] = []) {
-  const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-space-reach-')))
-  cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
-  writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, ...settings }))
+// again: the garage of a Kothar that quit, to start it again.
+async function start(settings: object = {}, extensions: Extension[] = [], again?: string) {
+  const garage = again ?? realpathSync(mkdtempSync(join(tmpdir(), 'kothar-space-reach-')))
+  if (!again) {
+    cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
+    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, ...settings }))
+  }
   const sessions: Held[] = []
   const live = new Map<string, Held>()
   const fake = createFakeAdapter([], 0, { kotharMcp: true })
@@ -70,8 +73,13 @@ async function start(settings: object = {}, extensions: Extension[] = []) {
   const handler = core.serveMcp(url)
   http.on('request', (request, response) => void handler(request, response))
   const handle = (message: Parameters<typeof core.handle>[0]) => core.handle(message, () => {})
-  handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true })
-  handle({ type: 'workFolder.set', path: join(garage, 'work') })
+  if (!again) {
+    handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true })
+    handle({ type: 'workFolder.set', path: join(garage, 'work') })
+  }
+  // The one window says whether the computer is online.
+  const window = () => {}
+  const online = (on: boolean) => core.handle({ type: 'connectivity.report', online: on }, window)
   const space = (name: string) => {
     handle({ type: 'chat.create', name })
     return core.chats().find((c) => c.name === name)!.id
@@ -111,7 +119,7 @@ async function start(settings: object = {}, extensions: Extension[] = []) {
   // A turn after the before-th started for the chat, with its prompt sent.
   const woken = (id: string, before: number) => waitUntil(() => turns(id) > before && sessionOf(id).prompt !== undefined)
   const reports = (id: string) => chat(id).entries.filter((e): e is Extract<ChatEntry, { type: 'worker.report' }> => e.type === 'worker.report')
-  return { core, handle, space, chat, sessionOf, turns, woken, tool, tools, userSends, replies, reports }
+  return { core, garage, handle, online, space, chat, sessionOf, turns, woken, tool, tools, userSends, replies, reports }
 }
 
 describe('spaces that see each other', () => {
@@ -260,6 +268,190 @@ describe('spaces that see each other', () => {
     expect((await t.tools(a)).map((tool) => tool.name).filter((name) => name.endsWith('_chat') || name.endsWith('_chats') || name === 'send_message')).toEqual([])
     t.handle({ type: 'spacesSeeEachOther.set', on: true })
     expect(t.core.workFolder()).not.toHaveProperty('spacesApart')
+  })
+})
+
+describe('a space never waits for a reply that will not come', () => {
+  // What the sender has queued from the space: its reply, or why none comes.
+  const queuedFrom = (t: Awaited<ReturnType<typeof start>>, sender: string, from: string) =>
+    t.chat(sender).queue.filter((q) => q.report?.chatId === from).map(({ text, report }) => ({ text, report }))
+
+  it('a space deleted or archived with the message still in its queue: the sender hears so, at once', async () => {
+    const t = await start()
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    const c = t.space('Shipping')
+    await t.userSends(a, 'Ask Payments and Shipping')
+    // Offline, an idle space's message waits in its queue, as one to a busy space does.
+    t.online(false)
+    await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
+    await t.tool(a, 'send_message', { chatId: c, text: 'Courier?' })
+    expect(t.chat(b).queue).toHaveLength(1)
+    expect(t.chat(c).queue).toHaveLength(1)
+
+    t.handle({ type: 'chat.delete', chatId: b })
+    expect(queuedFrom(t, a, b)).toEqual([{ text: '', report: { chatId: b, name: 'Payments', error: UNANSWERED.deleted, space: { hops: 1, reply: true } } }])
+    t.handle({ type: 'chat.archive', chatId: c, archived: true })
+    expect(queuedFrom(t, a, c)).toEqual([{ text: '', report: { chatId: c, name: 'Shipping', error: UNANSWERED.archived, space: { hops: 1, reply: true } } }])
+    // Archived, it no longer holds the message: unarchived, it doesn't answer a question its sender gave up on.
+    expect(t.chat(c).queue).toEqual([])
+
+    // Back online, Storefront's turn ends and the two notes wake it, saying why no answer comes.
+    t.online(true)
+    const turns = t.turns(a)
+    await t.replies(a, 'Asked both.')
+    await t.woken(a, turns)
+    expect(t.sessionOf(a).prompt).toContain(`No reply from the space "Payments" (${b}) to your message: ${UNANSWERED.deleted}`)
+    expect(t.sessionOf(a).prompt).toContain(`No reply from the space "Shipping" (${c}) to your message: ${UNANSWERED.archived}`)
+  })
+
+  it("the user takes the message out of the space's queue: the sender hears no answer comes", async () => {
+    const t = await start()
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    await t.userSends(b, 'Work on refunds')
+    await t.userSends(a, 'Ask Payments')
+    expect(JSON.parse((await t.tool(a, 'send_message', { chatId: b, text: 'Done yet?' })).text).delivered).toBe('queued')
+    const queued = t.chat(b).queue[0]!
+    t.handle({ type: 'chat.unqueue', chatId: b, id: queued.id })
+    expect(t.chat(b).queue).toEqual([])
+    expect(queuedFrom(t, a, b)).toEqual([{ text: '', report: { chatId: b, name: 'Payments', error: UNANSWERED.removed, space: { hops: 1, reply: true } } }])
+  })
+
+  it('switched off before the space answers: the sender hears so instead of the reply, and what was still queued is taken out', async () => {
+    const t = await start()
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    const c = t.space('Shipping')
+    await t.userSends(c, 'Work on labels')
+    await t.userSends(a, 'Ask Payments and Shipping')
+    const paymentsTurns = t.turns(b)
+    expect(JSON.parse((await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })).text).delivered).toBe('sent')
+    await t.woken(b, paymentsTurns)
+    expect(JSON.parse((await t.tool(a, 'send_message', { chatId: c, text: 'Courier?' })).text).delivered).toBe('queued')
+
+    t.handle({ type: 'spacesSeeEachOther.set', on: false })
+    // Shipping hadn't started on it: it never will.
+    expect(t.chat(c).queue).toEqual([])
+    expect(queuedFrom(t, a, c)).toEqual([{ text: '', report: { chatId: c, name: 'Shipping', error: UNANSWERED.off, space: { hops: 1, reply: true } } }])
+    // Payments was answering: its answer stays with it, and Storefront hears why none comes.
+    await t.replies(b, 'Port 4318, and the signing secret is in STRIPE_SECRET.')
+    expect(queuedFrom(t, a, b)).toEqual([{ text: '', report: { chatId: b, name: 'Payments', error: UNANSWERED.off, space: { hops: 1, reply: true } } }])
+    const turns = t.turns(a)
+    await t.replies(a, 'Asked both.')
+    await t.woken(a, turns)
+    expect(t.sessionOf(a).prompt).not.toContain('STRIPE_SECRET')
+    expect(t.sessionOf(a).prompt).toContain(UNANSWERED.off)
+  })
+
+  it('stopped mid-answer: the sender gets what it said, with why it ended early', async () => {
+    const t = await start()
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    await t.userSends(a, 'Ask Payments')
+    const paymentsTurns = t.turns(b)
+    await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
+    await t.woken(b, paymentsTurns)
+    t.handle({ type: 'chat.interrupt', chatId: b })
+    await waitUntil(() => t.chat(b).status === 'idle')
+    expect(queuedFrom(t, a, b)).toEqual([{ text: '', report: { chatId: b, name: 'Payments', error: 'Interrupted', space: { hops: 1, reply: true } } }])
+  })
+
+  it('Kothar quits while a space answers: at the next start the sender gets its reply with why it ended early, once', async () => {
+    const t = await start()
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    await t.userSends(a, 'Ask Payments')
+    const paymentsTurns = t.turns(b)
+    await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
+    await t.replies(a, 'Asked.')
+    await t.woken(b, paymentsTurns)
+    await t.core.close()
+    expect(t.chat(a).queue).toEqual([])
+
+    const again = await start({}, [], t.garage)
+    const owed = again.chat(a).queue.filter((q) => q.report?.chatId === b)
+    expect(owed).toEqual([expect.objectContaining({ text: '', report: { chatId: b, name: 'Payments', error: expect.any(String), space: { hops: 1, reply: true } } })])
+    await again.core.close()
+    // Started again before it ran: it's still queued, and not owed twice.
+    const third = await start({}, [], t.garage)
+    expect(third.chat(a).queue.filter((q) => q.report?.chatId === b)).toHaveLength(1)
+  })
+
+  it("a reply the user took out of the sender's queue stays out after a restart", async () => {
+    const t = await start()
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    await t.userSends(a, 'Ask Payments')
+    const paymentsTurns = t.turns(b)
+    await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
+    await t.woken(b, paymentsTurns)
+    // Storefront is still busy: the reply waits in its queue, and the user removes it.
+    await t.replies(b, 'Port 4242')
+    const reply = t.chat(a).queue.find((q) => q.report?.chatId === b)!
+    expect(reply.text).toBe('Port 4242')
+    t.handle({ type: 'chat.unqueue', chatId: a, id: reply.id })
+    expect(queuedFrom(t, a, b)).toEqual([])
+    await t.replies(a, 'Asked.')
+    await t.core.close()
+
+    const again = await start({}, [], t.garage)
+    expect(queuedFrom(again, a, b)).toEqual([])
+    await again.core.close()
+    const third = await start({}, [], t.garage)
+    expect(queuedFrom(third, a, b)).toEqual([])
+  })
+
+  it("a reply the user deleted from the sender's log isn't handed over again after a restart", async () => {
+    const t = await start()
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    await t.userSends(a, 'Ask Payments')
+    const paymentsTurns = t.turns(b)
+    await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
+    await t.woken(b, paymentsTurns)
+    await t.replies(b, 'Port 4242')
+    const turns = t.turns(a)
+    await t.replies(a, 'Asked.')
+    await t.woken(a, turns)
+    await t.replies(a, 'Payments says 4242.')
+    const entry = t.chat(a).entries.findIndex((e) => e.type === 'worker.report' && e.chatId === b)
+    expect(entry).toBeGreaterThan(-1)
+    t.handle({ type: 'chat.deleteMessage', chatId: a, entry })
+    expect(t.reports(a).filter((e) => e.chatId === b)).toEqual([])
+    await t.core.close()
+
+    const again = await start({}, [], t.garage)
+    expect(queuedFrom(again, a, b)).toEqual([])
+    expect(again.reports(a).filter((e) => e.chatId === b)).toEqual([])
+  })
+
+  it('a sender archived before the space answers keeps the reply queued, never run while archived, and runs it once unarchived', async () => {
+    const t = await start()
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    await t.userSends(a, 'Ask Payments')
+    const paymentsTurns = t.turns(b)
+    await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
+    await t.woken(b, paymentsTurns)
+    await t.replies(a, 'Asked.')
+    t.handle({ type: 'chat.archive', chatId: a, archived: true })
+    const turns = t.turns(a)
+    await t.replies(b, 'Port 4242')
+    expect(queuedFrom(t, a, b)).toEqual([{ text: 'Port 4242', report: { chatId: b, name: 'Payments', space: { hops: 1, reply: true } } }])
+    expect(t.chat(a).status).toBe('idle')
+    expect(t.turns(a)).toBe(turns)
+    await t.core.close()
+
+    // Still archived after a restart: still queued once, still not run.
+    const again = await start({}, [], t.garage)
+    expect(queuedFrom(again, a, b)).toHaveLength(1)
+    again.core.resume()
+    expect(again.turns(a)).toBe(0)
+    again.handle({ type: 'chat.archive', chatId: a, archived: false })
+    await again.woken(a, 0)
+    expect(again.sessionOf(a).prompt).toContain('Port 4242')
+    expect(queuedFrom(again, a, b)).toEqual([])
   })
 })
 

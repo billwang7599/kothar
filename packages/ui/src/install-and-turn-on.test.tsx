@@ -135,7 +135,8 @@ test('after Install, the detail offers Turn on…, whose confirm names the sourc
   expect(text).not.toContain('•')
   expect(text).toContain('Kothar runs exactly these files. Any update turns it off again until you turn it on.')
   expect(text).toContain('Community extensions are off, so this turns them on too.')
-  expect(text).toContain('It starts when Kothar restarts.')
+  // Turning on never promises or asks for a restart; the status after says so if this run can't start it.
+  expect(text).not.toMatch(/restart/i)
   await answer(true)
   expect(sent).toEqual([
     { type: 'communityExtensions.setEnabled', enabled: true },

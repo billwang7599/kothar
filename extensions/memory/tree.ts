@@ -242,8 +242,7 @@ function blockItems(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block)
   return [{ id, n, text: fallbackLine(messages, lineOf, { id, n }), pending: true }]
 }
 
-const lineText = ({ id, n, text, pending }: ViewLine, zoomable: boolean) =>
-  `${id}+${n}|${text}${pending && zoomable ? ' (not summarized yet: zoom it)' : ''}`
+const lineText = ({ id, n, text, pending }: ViewLine) => `${id}+${n}|${text}${pending ? ' (not summarized yet: zoom it)' : ''}`
 
 export function fallbackLine(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block): string {
   if (n === 1) return clip(oneLine(`${messages[id]!.kind}: ${messages[id]!.text}`), lineMaxChars(1))
@@ -296,20 +295,20 @@ export type ViewItem = (ViewLine & { full?: undefined }) | { id: number; n: 1; t
 // The latest messages in full: the message asked (the last user's or worker's) and the reply after it always, then the
 // newest conversation messages, newest first, until there are `full` of them or the next would pass tailMaxChars.
 // capped: the chars stopped it before `full` while older messages were left, so fewer went than asked for.
-export type TailOptions = { zoom: boolean; full?: number; tailMaxChars?: number }
-export function tailOf(messages: readonly MemoryMessage[], { zoom: zoomable, full: count = Infinity, tailMaxChars = TAIL_MAX_CHARS }: TailOptions) {
+export type TailOptions = { full?: number; tailMaxChars?: number }
+export function tailOf(messages: readonly MemoryMessage[], { full: count = Infinity, tailMaxChars = TAIL_MAX_CHARS }: TailOptions = {}) {
   const full = new Map<number, string>()
   const asked = messages.findLastIndex((m) => m.kind === 'user' || m.kind === 'work')
   const lastTalk = messages.findLastIndex((m) => m.kind === 'talk')
   for (const id of new Set([asked, lastTalk > asked ? lastTalk : -1])) {
-    if (id >= 0) full.set(id, fullMessage(messages[id]!, zoomable))
+    if (id >= 0) full.set(id, fullMessage(messages[id]!, true))
   }
   let budget = tailMaxChars - [...full.values()].reduce((sum, text) => sum + text.length, 0)
   let capped = false
   for (let id = messages.length - 1; id >= 0 && full.size < count; id--) {
     // Tool calls are never sent, not even the latest turn's: zoom(id, 1, tools) has them.
     if (full.has(id) || !isConversation(messages[id]!.kind)) continue
-    const text = fullMessage(messages[id]!, zoomable)
+    const text = fullMessage(messages[id]!, true)
     if (text.length > budget) {
       capped = true
       break
@@ -326,12 +325,12 @@ export function tailOf(messages: readonly MemoryMessage[], { zoom: zoomable, ful
 export function viewItems(
   messages: MemoryMessage[],
   summaries: Summaries,
-  options: TailOptions & { fullIds?: ReadonlySet<number> },
+  options: TailOptions & { fullIds?: ReadonlySet<number> } = {},
 ): ViewItem[] {
   if (!messages.length) return []
-  const { zoom: zoomable, fullIds } = options
+  const { fullIds } = options
   const full = fullIds
-    ? new Map([...fullIds].filter((id) => id < messages.length && isConversation(messages[id]!.kind)).sort((a, b) => b - a).map((id) => [id, fullMessage(messages[id]!, zoomable)]))
+    ? new Map([...fullIds].filter((id) => id < messages.length && isConversation(messages[id]!.kind)).sort((a, b) => b - a).map((id) => [id, fullMessage(messages[id]!, true)]))
     : tailOf(messages, options).full
 
   const ranges: [number, number][] = []
@@ -344,7 +343,7 @@ export function viewItems(
   let lines: ViewLine[] = []
   for (const perLevel of LINES_PER_LEVEL) {
     lines = coverOf(ranges, perLevel, ({ id, n }) => conversationIn(messages, id, id + n) > 0).reverse().flatMap((block) => blockItems(messages, lineOf, block))
-    if (lines.reduce((sum, line) => sum + lineText(line, zoomable).length + 1, 0) <= VIEW_MAX_CHARS) break
+    if (lines.reduce((sum, line) => sum + lineText(line).length + 1, 0) <= VIEW_MAX_CHARS) break
   }
 
   const items: ViewItem[] = [...lines, ...[...full].map(([id, text]) => ({ id, n: 1 as const, text, full: true as const }))]
@@ -352,12 +351,12 @@ export function viewItems(
 }
 
 // The text of one view item as the session gets it.
-export const itemText = (item: ViewItem, zoomable: boolean) => (item.full ? item.text : lineText(item, zoomable))
+export const itemText = (item: ViewItem) => (item.full ? item.text : lineText(item))
 
-export function memoryView(messages: MemoryMessage[], summaries: Summaries, options: TailOptions) {
+export function memoryView(messages: MemoryMessage[], summaries: Summaries, options: TailOptions = {}) {
   const items = viewItems(messages, summaries, options)
   return items
-    .map((item, i) => (i === 0 ? '' : item.full || items[i - 1]!.full ? '\n\n' : '\n') + itemText(item, options.zoom))
+    .map((item, i) => (i === 0 ? '' : item.full || items[i - 1]!.full ? '\n\n' : '\n') + itemText(item))
     .join('')
 }
 
@@ -399,17 +398,19 @@ export const REBUILD_COST = 1.6
 // The instructions a rebuild sends again with the stable part, about (Kothar's own and the engine's, before memory).
 export const INSTRUCTIONS_CHARS = 12_000
 // full: the number of messages in full it was made with (absent in one from before the setting: taken as any).
-export type Frozen = { upTo: number; at: string; zoom: boolean; text: string; full?: number }
+// zoom: left from when a view could be made without zoom (no "zoom it" notes). Every view has them now, so one saved
+// with zoom: false is rebuilt, as it always was; new ones still write zoom: true, so an older Kothar reuses them.
+export type Frozen = { upTo: number; at: string; zoom?: boolean; text: string; full?: number }
 export type SplitView = { stable: string; recent: string }
 type FrozenStorage = Pick<ExtensionStorage, 'read' | 'write'>
 
 // The saved stable part, if it still matches the chat: it names its last message's time, so one made before messages
-// were deleted (their ids moved) is rebuilt, and one made for the other zoom setting or another number in full too.
-export function readFrozen(storage: Pick<ExtensionStorage, 'read'>, messages: readonly MemoryMessage[], zoomable: boolean, full?: number): Frozen | undefined {
+// were deleted (their ids moved) is rebuilt, and one made without zoom or for another number in full too.
+export function readFrozen(storage: Pick<ExtensionStorage, 'read'>, messages: readonly MemoryMessage[], full?: number): Frozen | undefined {
   try {
     const saved = JSON.parse(storage.read(FROZEN_FILE) ?? 'null') as Frozen | null
     if (!saved || !Number.isInteger(saved.upTo) || saved.upTo < 1 || typeof saved.text !== 'string') return undefined
-    if (saved.zoom !== zoomable || saved.upTo > messages.length || messages[saved.upTo - 1]!.at !== saved.at) return undefined
+    if (saved.zoom === false || saved.upTo > messages.length || messages[saved.upTo - 1]!.at !== saved.at) return undefined
     if (full !== undefined && saved.full !== undefined && saved.full !== full) return undefined
     return saved
   } catch {
@@ -419,14 +420,14 @@ export function readFrozen(storage: Pick<ExtensionStorage, 'read'>, messages: re
 
 // The recent part from message `from` on, and what the recent parts have come to since `from`: each turn after it saw
 // the messages before its own (a turn starts with a user's or worker's message), and this one sees them all.
-function recentOf(messages: readonly MemoryMessage[], from: number, zoomable: boolean) {
+function recentOf(messages: readonly MemoryMessage[], from: number) {
   const texts: string[] = []
   let chars = 0
   let sent = 0
   for (const message of messages.slice(from)) {
     if (!isConversation(message.kind)) continue
     if ((message.kind === 'user' || message.kind === 'work') && chars) sent += chars
-    const text = fullMessage(message, zoomable)
+    const text = fullMessage(message, true)
     texts.push(text)
     chars += text.length + (texts.length > 1 ? 2 : 0)
   }
@@ -434,21 +435,21 @@ function recentOf(messages: readonly MemoryMessage[], from: number, zoomable: bo
 }
 
 // Whether the next view rebuilds, and the stable part it would keep otherwise.
-function planOf(messages: readonly MemoryMessage[], storage: Pick<ExtensionStorage, 'read'>, zoomable: boolean, full: number) {
-  const saved = readFrozen(storage, messages, zoomable, full)
+function planOf(messages: readonly MemoryMessage[], storage: Pick<ExtensionStorage, 'read'>, full: number) {
+  const saved = readFrozen(storage, messages, full)
   const stable = saved?.text ?? ''
-  const recent = recentOf(messages, saved?.upTo ?? 0, zoomable)
+  const recent = recentOf(messages, saved?.upTo ?? 0)
   const rebuild = recent.text.length > RECENT_MAX_CHARS || recent.sent >= REBUILD_COST * (stable.length + INSTRUCTIONS_CHARS)
   return { saved, stable, recent: recent.text, rebuild }
 }
 
-export type SplitOptions = { zoom: boolean; full?: number }
-export function splitView(messages: MemoryMessage[], summaries: Summaries, storage: FrozenStorage, { zoom: zoomable, full = FULL_MESSAGES }: SplitOptions): SplitView | string {
+export type SplitOptions = { full?: number }
+export function splitView(messages: MemoryMessage[], summaries: Summaries, storage: FrozenStorage, { full = FULL_MESSAGES }: SplitOptions = {}): SplitView | string {
   if (!messages.length) return ''
-  const plan = planOf(messages, storage, zoomable, full)
+  const plan = planOf(messages, storage, full)
   if (!plan.rebuild) return { stable: plan.stable, recent: plan.recent }
-  const text = memoryView(messages, summaries, { zoom: zoomable, full, tailMaxChars: STABLE_TAIL_CHARS })
-  const frozen: Frozen = { upTo: messages.length, at: messages.at(-1)!.at, zoom: zoomable, text, full }
+  const text = memoryView(messages, summaries, { full, tailMaxChars: STABLE_TAIL_CHARS })
+  const frozen: Frozen = { upTo: messages.length, at: messages.at(-1)!.at, zoom: true, text, full }
   try {
     storage.write(FROZEN_FILE, JSON.stringify(frozen) + '\n')
   } catch {
@@ -460,12 +461,12 @@ export function splitView(messages: MemoryMessage[], summaries: Summaries, stora
 // Which messages the next session gets in full, read-only (the Memory tab's map): the latest `full` as the stable part
 // keeps them (at its last rebuild, or now if the next message rebuilds) and every one since. capped: how many it keeps,
 // when fewer than `full` fit STABLE_TAIL_CHARS.
-export function nextFull(messages: readonly MemoryMessage[], storage: Pick<ExtensionStorage, 'read'>, { zoom: zoomable, full = FULL_MESSAGES }: SplitOptions) {
+export function nextFull(messages: readonly MemoryMessage[], storage: Pick<ExtensionStorage, 'read'>, { full = FULL_MESSAGES }: SplitOptions = {}) {
   const ids = new Set<number>()
   if (!messages.length) return { ids }
-  const plan = planOf(messages, storage, zoomable, full)
+  const plan = planOf(messages, storage, full)
   const upTo = plan.rebuild ? messages.length : (plan.saved?.upTo ?? 0)
-  const tail = upTo ? tailOf(messages.slice(0, upTo), { zoom: zoomable, full, tailMaxChars: STABLE_TAIL_CHARS }) : undefined
+  const tail = upTo ? tailOf(messages.slice(0, upTo), { full, tailMaxChars: STABLE_TAIL_CHARS }) : undefined
   for (const id of tail?.full.keys() ?? []) ids.add(id)
   for (let id = upTo; id < messages.length; id++) if (isConversation(messages[id]!.kind)) ids.add(id)
   return { ids, ...(tail?.capped && { capped: tail.full.size }) }
@@ -514,7 +515,7 @@ export function zoom(
   }
   const items = blocks.flatMap((block) => blockItems(messages, lineOf, block))
   if (!items.length) return `${id}+${n}|(only tool calls: zoom a reply with tools=true for them)`
-  const lines = items.map((line) => lineText(line, true))
+  const lines = items.map((line) => lineText(line))
   // A summary in the result (not the messages' own words): say how to reach them, as agents tend to stop at a summary.
   return items.some((line) => line.text !== wordForWord(messages, line)) ? [...lines, ZOOM_SUMMARY_NOTE].join('\n') : lines.join('\n')
 }

@@ -97,7 +97,7 @@ test('a header panel is one icon-only button in the header, named Bookmarks, bef
 test('clicking it asks for the view, then draws it in a popover; its rows act through the extension', () => {
   const sent = header({ [panelKey('space', 'bookmarks', 'list')]: { view } })
   act(() => button()!.click())
-  expect(sent).toContainEqual({ type: 'extension.panel.get', chatId: 'space', extension: 'bookmarks', panel: 'list' })
+  expect(sent).toContainEqual({ type: 'extension.panel.get', chatId: 'space', extension: 'bookmarks', panel: 'list', place: 'header' })
   expect(popover()!.textContent).toContain('Ship the fix')
   const row = [...popover()!.querySelectorAll<HTMLElement>('button, [role="option"], [role="button"]')].find((b) => b.textContent?.includes('Ship the fix'))!
   act(() => row.click())
@@ -111,8 +111,8 @@ test('a jump to a message while it is open closes it, and Kothar hears it closed
   act(() => revealLater({ chatId: 'space', entry: 3 }))
   expect(popover()).toBeNull()
   expect(sent.filter((m) => m.type.startsWith('extension.panel'))).toEqual([
-    { type: 'extension.panel.get', chatId: 'space', extension: 'bookmarks', panel: 'list' },
-    { type: 'extension.panel.close', chatId: 'space', extension: 'bookmarks', panel: 'list' },
+    { type: 'extension.panel.get', chatId: 'space', extension: 'bookmarks', panel: 'list', place: 'header' },
+    { type: 'extension.panel.close', chatId: 'space', extension: 'bookmarks', panel: 'list', place: 'header' },
   ])
   expect(takeReveal('space')).toEqual({ chatId: 'space', entry: 3 })
   // Closed, a later jump doesn't open or touch it.

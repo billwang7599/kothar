@@ -20,12 +20,12 @@ export const DESCRIPTIONS = {
   'index.md': 'How to use, build and publish extensions and themes for Kothar.',
   'introduction.md': "What a Kothar extension is, what it can and can't do, and the words these pages use.",
   'using-extensions.md':
-    'Turn built-in extensions on and off, install community extensions from the Marketplace, update them, and know the risks.',
+    'Turn core features and extensions on and off, install community extensions from the Marketplace, update them, and know the risks.',
   'quick-start.md': 'Build your first Kothar extension from the Hello example, install it from a folder and try it.',
   'anatomy.md':
     'The parts of a community extension - manifest.json, main.mjs and the extension object - and how Kothar loads them.',
   'examples.md':
-    'Four built-in extensions, from a one-hook extension to a relay - Home, Processes, Usage limits and Browser.',
+    'Four extensions to copy, from a one-hook extension to a relay - Home, Processes, Account switching and Browser.',
   'working-together.md':
     "How the agent combines your extension's tools with Kothar's and other extensions', and how to write tools it can combine.",
   'publishing.md': 'Publish an extension from your own GitHub repo, list it in the Marketplace, and ship updates.',

@@ -1,5 +1,6 @@
-// The ↓ button's glide to the bottom: it starts slow, speeds up, and settles on the bottom without overshooting.
-// Pure, so it can be tested without a browser; chat.tsx runs it once a frame (requestAnimationFrame) from the click.
+// The ↓ button's glide to the bottom, and sending's to the message just sent: it starts slow, speeds up, and settles on
+// its end (the "bottom" below) without overshooting. Pure, so it can be tested without a browser; chat.tsx runs it once
+// a frame (requestAnimationFrame) from the click or the send.
 
 /** Shortest and longest glide, whatever the distance: short hops still read as motion, long ones never drag. */
 export const GLIDE_MIN_MS = 260
@@ -10,12 +11,25 @@ export const GLIDE_VIEWS = 1.5
 /** Ease in and out (cubic): slow for a moment, fastest in the middle, slowing to rest on the end. */
 export const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
-/** How long a glide over `px` takes, in a view `view` tall: longer for farther, within GLIDE_MIN_MS..GLIDE_MAX_MS. */
-export const glideMs = (px: number, view: number) =>
-  Math.round(GLIDE_MIN_MS + (GLIDE_MAX_MS - GLIDE_MIN_MS) * Math.min(1, Math.max(0, px) / Math.max(1, view * GLIDE_VIEWS)))
+/** A glide's shortest and longest time and its reach in screens: farther than that, it jumps to that far off first. */
+export type GlideTiming = { minMs: number; maxMs: number; views: number }
 
-/** Where a glide starts from: where the view is, or GLIDE_VIEWS screens above the bottom when it's farther. */
-export const glideFrom = (top: number, bottom: number, view: number) => Math.max(top, bottom - view * GLIDE_VIEWS)
+/** The ↓ button's glide to the bottom. */
+export const GLIDE: GlideTiming = { minMs: GLIDE_MIN_MS, maxMs: GLIDE_MAX_MS, views: GLIDE_VIEWS }
+
+/**
+ * Sending's glide to the message just sent: it shows within a fifth of a second however far up the view was. The
+ * browser's own smooth scroll took longer the farther it went (1.4 s from 7,000 px up) and started slowly, aimed where
+ * the message was when it began while rows on the way changed size; from half a screen off, this is a short settle.
+ */
+export const SEND_GLIDE: GlideTiming = { minMs: 100, maxMs: 160, views: 0.5 }
+
+/** How long a glide over `px` takes, in a view `view` tall: longer for farther, within its minMs..maxMs. */
+export const glideMs = (px: number, view: number, timing: GlideTiming = GLIDE) =>
+  Math.round(timing.minMs + (timing.maxMs - timing.minMs) * Math.min(1, Math.max(0, px) / Math.max(1, view * timing.views)))
+
+/** Where a glide starts from: where the view is, or `views` screens above the bottom when it's farther. */
+export const glideFrom = (top: number, bottom: number, view: number, views = GLIDE_VIEWS) => Math.max(top, bottom - view * views)
 
 /**
  * One frame of a glide: where the view goes next, given where it is now (`top`), where the bottom is now (`bottom`,
@@ -49,6 +63,8 @@ export type GlideView = {
   height: () => number
   /** False while what the glide is going to isn't drawn yet (it waits, up to GLIDE_WAIT_MS, then jumps). */
   ready?: () => boolean
+  /** How long it takes and how far it reaches: the ↓ button's (GLIDE) unless said. */
+  timing?: GlideTiming
 }
 
 /**
@@ -63,6 +79,7 @@ export const glide = (
   cancelFrame: (id: number) => void = cancelAnimationFrame,
   now: () => number = () => performance.now(),
 ) => {
+  const timing = view.timing ?? GLIDE
   const asked = now()
   let last: number | undefined
   let started = 0
@@ -78,13 +95,13 @@ export const glide = (
         view.setTop(view.bottom())
         return done()
       }
-      ms = glideMs(view.bottom() - glideFrom(view.top(), view.bottom(), view.height()), view.height())
+      ms = glideMs(view.bottom() - glideFrom(view.top(), view.bottom(), view.height(), timing.views), view.height(), timing)
       last = started = t
     }
     spent += Math.min(t - last, GLIDE_FRAME_MS)
     last = t
-    // Far from the bottom, at the start or because rows went in above on the way: GLIDE_VIEWS above it first.
-    const from = glideFrom(view.top(), view.bottom(), view.height())
+    // Far from the bottom, at the start or because rows went in above on the way: its reach above it first.
+    const from = glideFrom(view.top(), view.bottom(), view.height(), timing.views)
     if (from !== view.top()) view.setTop(from)
     // However janky the page, it lands by twice its length.
     const p = Math.min(1, Math.max(spent / ms, (t - started) / (ms * GLIDE_LATE)))

@@ -4,10 +4,10 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage } from '@kothar/core/shared'
 import { droppedPaths, type Pickers } from './context-panel.tsx'
-import { SpaceFolders } from './chat/space-folders.tsx'
+import { FoldersPanelBody, SpaceFolders } from './chat/space-folders.tsx'
 import { contextReplied } from './context-saves.ts'
 import type { ChatView } from './state.ts'
 
@@ -30,6 +30,9 @@ const space: ChatView = {
 let root: Root
 let host: HTMLDivElement
 let sent: ClientMessage[]
+
+// The folders panel's body loads late (late.ts); in before any test opens the panel.
+beforeAll(async () => void (await FoldersPanelBody.late.start()))
 
 beforeEach(() => {
   localStorage.clear()

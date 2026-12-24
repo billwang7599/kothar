@@ -256,6 +256,36 @@ describe('Plan', () => {
     expect(buttonsOf(card)).toEqual(['Open plan'])
   })
 
+  // The user quits (or the Mac restarts) with a plan waiting: next start, the chat still waits on it, so the Inbox lists
+  // it and the space keeps its waiting dot, as the card still says Waiting for you. Approve then works as before.
+  it('a plan waiting for the user still waits after a restart: in the Inbox, with its dot, and Approve works', async () => {
+    const first = await start()
+    const id = first.create('Space')
+    first.flip(id, true)
+    first.send(id, 'Add dark mode', first.submit())
+    await first.waiting(id)
+    await first.close()
+    expect(existsSync(join(first.garage, 'chats', id, 'held.json'))).toBe(true)
+
+    const t = await start({ garage: first.garage })
+    await t.waiting(id)
+    // What the Inbox and the sidebar's dot read: the chat waits on Plan's own wait, which isn't one that goes on by itself.
+    const [wait] = t.chatOf(id).waits!
+    expect(wait).toMatchObject({ extension: 'plan', text: 'Plan ready' })
+    expect(wait!.goesOn).toBeFalsy()
+    expect(wait!.buttons.map((b) => b.id)).toEqual(['show', 'approve'])
+    expect(t.stored(id)?.status).toBe('proposed')
+    expect(textOf(await t.card(id))).toContain('Waiting for you')
+
+    const before = t.sessions.length
+    t.answerBar(id, 'approve')
+    await until(() => t.sessions.length > before)
+    await t.settled(id)
+    expect(t.stored(id)?.status).toBe('approved')
+    expect(t.chatOf(id).waits ?? []).toEqual([])
+    expect(existsSync(join(t.garage, 'chats', id, 'held.json'))).toBe(false)
+  })
+
   it('Cancel drops the plan, and the chat plans no more', async () => {
     const t = await start()
     const id = t.create('Space')

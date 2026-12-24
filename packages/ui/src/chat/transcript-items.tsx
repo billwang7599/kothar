@@ -36,8 +36,9 @@ import { SignInAgain } from '../sign-in-again.tsx'
 import { UsageCard } from './usage-card.tsx'
 import { ChangesLine, type ChangeTargets } from './changes-line.tsx'
 import { DiffCounts, EditDiffs } from './edit-diff.tsx'
-import { showInMarketplace } from '../marketplace.tsx'
+import { showInMarketplace } from '../market-shared.tsx'
 import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, replyText, sameInfo, sameStanding } from './row-facts.ts'
+import { showNearest } from './view-owner.ts'
 
 const INTERRUPTED = 'Interrupted'
 
@@ -526,7 +527,8 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
       {/* Why it ended early on its own line, whole: it's what the user needs to read, so it never shares the heading's cut. */}
       {item.error && (
         <div className="text-sm text-muted" data-report-error>
-          {item.from === undefined ? 'Ended early' : 'Failed'}: {item.error}
+          {/* A space's reply with nothing said: why no answer came, which reads on its own. */}
+          {item.space?.reply && !item.text ? 'No reply' : item.from === undefined ? 'Ended early' : 'Failed'}: {item.error}
         </div>
       )}
       {review}
@@ -639,7 +641,7 @@ function NewestMessageKey() {
       if (!row) return
       if (!row.hasAttribute('tabindex')) row.tabIndex = -1
       row.focus({ preventScroll: true, focusVisible: true })
-      row.scrollIntoView({ block: 'nearest' })
+      showNearest(row)
     },
   })
   return <span ref={mark} hidden data-newest-message />

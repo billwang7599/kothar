@@ -88,6 +88,9 @@ export type ChatLifecycleDeps = {
   removeWorkDir: (chat: Chat) => Promise<void>
   // Adds a message to a chat's queue without sending it (it runs once the core resumes, turn.ts resumeQueues).
   queueMessage: (chat: Chat, message: Omit<QueuedMessage, 'id'>) => void
+  // A space is deleted or archived with messages from other spaces still in its queue: their senders hear that no
+  // answer comes (space-messages.ts). take: they're taken out of its queue too.
+  spaceGoes?: (chat: Chat, why: 'deleted' | 'archived') => void
   // Whether a sidebar group with this id exists (groups.ts).
   hasGroup: (id: string | undefined) => boolean
   // Settings → Agents › Subagents: whether a new worker gets worktrees of its own by default.
@@ -258,7 +261,12 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
         more = true
       }
     }
-    for (const chat of [...chats.values()]) restartedWorker(chat)
+    // Deepest first, so a subagent's own subagents have reported to it, or gone, before it's looked at.
+    const depthOf = (chat: Chat): number => {
+      const parent = deps.parentOf(chat)
+      return parent ? depthOf(parent) + 1 : 0
+    }
+    for (const chat of [...chats.values()].sort((a, b) => depthOf(b) - depthOf(a))) restartedWorker(chat)
   }
 
   // A worker is there for one task and goes once its lead has its report, so one still here at start was stopped by
@@ -271,10 +279,17 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   //   takes the worker away unless it has worked since.
   // A quiet worker (an extension's) goes as before: its extension, which hasn't started yet, owns its work. One that
   // never started (no log, as when it waited for a slot) stays, with its first message in its queue.
+  // A worker with subagents of its own still here, or their reports queued for it, stays rather than going: they
+  // report to it as they would have, and it goes once they all have (turn.ts finishWith, Chat.awaitingChildren).
   const restartedWorker = (chat: Chat) => {
     if (!chat.info.worker || !chat.entries.length) return
     const parent = deps.parentOf(chat)
+    const waitedOn = () => chat.queue.length > 0 || [...chats.values()].some((c) => c.info.parentId === chat.info.id)
     const gone = () => {
+      if (parent && !chat.info.quiet && waitedOn()) {
+        chat.awaitingChildren = true
+        return
+      }
       chats.delete(chat.info.id)
       rmSync(chat.dir, { recursive: true, force: true })
     }
@@ -391,6 +406,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     if (!archived && parent?.info.archived) throw new Error(`Unarchive "${parent.info.name}" first`)
     const family = deps.familyOf(chat)
     family.forEach(checkRemovable(chat))
+    if (archived && !chat.info.parentId) deps.spaceGoes?.(chat, 'archived')
     family.forEach((c) => deps.updateChat(c, { archived }))
     for (const c of family) {
       deps.callExtensions('onChatArchived', (extension, context) => extension.onChatArchived!(deps.detailOf(c), archived, context))
@@ -460,7 +476,10 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     for (const c of family) {
       deps.stopSession(c)
       const detail = deps.detailOf(c)
-      if (!c.info.parentId && !c.info.extension) spaces.push(deps.spaceOf(c))
+      if (!c.info.parentId && !c.info.extension) {
+        spaces.push(deps.spaceOf(c))
+        deps.spaceGoes?.(c, 'deleted')
+      }
       chats.delete(c.info.id)
       deps.forgetChat(c.info.id)
       rmSync(c.dir, { recursive: true, force: true })
