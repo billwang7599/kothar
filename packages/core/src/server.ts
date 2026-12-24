@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createReadStream, existsSync } from 'node:fs'
 import { createServer, type IncomingMessage, type RequestListener, type ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { isIP, type AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { Core } from './core.ts'
@@ -71,6 +71,18 @@ const SIGN_OUT_GRACE_MS = 1000
 // Headers a proxy adds on the way in: X-Forwarded-*, Forwarded, and Tailscale Serve's own Tailscale-*. Node gives
 // names in lower case; `_` counts as `-`, as some servers read them.
 const FORWARDED = /^(x[-_]forwarded[-_]|forwarded$|tailscale[-_])/
+/**
+ * Who a POST /pair is from, for its own attempt limit (remote-access.ts spend): the tailnet address Tailscale Serve put
+ * in X-Forwarded-For, or '' when there's no single address there (an SSH tunnel, or anything else). Serve sets that
+ * header itself from the connection it accepted, replacing whatever the device sent (ipn/ipnlocal/serve.go,
+ * addProxyForwardedHeaders), so a tailnet peer can't pass as another. A program on this machine can write any address,
+ * but every caller also counts toward the core's own limit, so it can block pairing no more than it could before.
+ */
+export function pairingClient(request: Pick<IncomingMessage, 'headers'>): string {
+  const forwarded = request.headers['x-forwarded-for']
+  const address = typeof forwarded === 'string' ? forwarded.trim() : ''
+  return isIP(address) ? address : ''
+}
 // Compression on a socket from elsewhere (see the WebSocketServer below): frames of 1 KB or more, each on its own.
 const SOCKET_DEFLATE = { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true }
 
@@ -369,7 +381,8 @@ export async function startServer(options: {
       const phone = body.cookie === true && access.isPublicOrigin(origin)
       let result
       try {
-        result = phone ? access.redeemPhone(body.code, body.device) : access.redeem(body.code, body.device)
+        const client = pairingClient(request)
+        result = phone ? access.redeemPhone(body.code, body.device, client) : access.redeem(body.code, body.device, client)
       } catch {
         return response.writeHead(500, cors).end()
       }

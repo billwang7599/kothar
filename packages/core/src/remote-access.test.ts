@@ -13,6 +13,7 @@ import {
   DEVICES_FILE,
   SEEN_FILE,
   PAIR_ATTEMPTS_PER_MINUTE,
+  PAIR_ATTEMPTS_PER_MINUTE_ALL,
   PAIRING_CODE_MS,
   normalizeCode,
   openRemoteAccess,
@@ -20,7 +21,7 @@ import {
   tokenSecret,
   type RemoteAccess,
 } from './remote-access.ts'
-import { startServer } from './server.ts'
+import { pairingClient, startServer } from './server.ts'
 import { BAD_TOKEN_CLOSE_CODE } from './shared.ts'
 import { until } from './test-wait.ts'
 
@@ -230,17 +231,38 @@ describe('pairing codes', () => {
     expect(access.devices()).toHaveLength(1)
   })
 
-  it('limits redeem attempts for the whole core, right or wrong', () => {
+  it('limits redeem attempts per caller, right or wrong', () => {
     const time = clock()
     const { access } = open(undefined, time.now)
     const { code } = access.createPairingCode()
-    for (let i = 0; i < PAIR_ATTEMPTS_PER_MINUTE; i++) expect(access.redeem('KOTHAR-00000-00000', 'x')).toEqual({ error: 'bad-code' })
-    // Even the right code waits now.
-    expect(access.redeem(code, 'x')).toEqual({ error: 'slow-down' })
+    for (let i = 0; i < PAIR_ATTEMPTS_PER_MINUTE; i++) expect(access.redeem('KOTHAR-00000-00000', 'x', '100.64.0.9')).toEqual({ error: 'bad-code' })
+    // Even the right code waits now, from that caller.
+    expect(access.redeem(code, 'x', '100.64.0.9')).toEqual({ error: 'slow-down' })
+    expect(access.redeemPhone(code, 'x', '100.64.0.9')).toEqual({ error: 'slow-down' })
     time.advance(59_999)
-    expect(access.redeem(code, 'x')).toEqual({ error: 'slow-down' })
+    expect(access.redeem(code, 'x', '100.64.0.9')).toEqual({ error: 'slow-down' })
     time.advance(1)
-    expect(access.redeem(code, 'x')).toMatchObject({ token: expect.any(String) })
+    expect(access.redeem(code, 'x', '100.64.0.9')).toMatchObject({ token: expect.any(String) })
+  })
+
+  it('lets one caller’s tries never block another’s, up to the core’s own limit', () => {
+    const time = clock()
+    const { access } = open(undefined, time.now)
+    const { code } = access.createPairingCode()
+    // One caller trying again and again, long after it's told to slow down: none of that uses up the others' room.
+    for (let i = 0; i < 100; i++) access.redeem('KOTHAR-00000-00000', 'x', '100.64.0.66')
+    expect(access.redeem(code, 'iPhone', '100.64.0.7')).toMatchObject({ token: expect.any(String) })
+    // Callers together reach the core's limit; then everyone waits, a caller with tries of its own left too.
+    // So far the core counted 6 (5 from .66, 1 from .7); each new caller below stays within its own 5.
+    for (let tried = PAIR_ATTEMPTS_PER_MINUTE + 1; tried < PAIR_ATTEMPTS_PER_MINUTE_ALL; tried++) {
+      const caller = `100.64.1.${Math.floor(tried / PAIR_ATTEMPTS_PER_MINUTE)}`
+      expect(access.redeem('KOTHAR-00000-00000', 'x', caller)).toEqual({ error: 'bad-code' })
+    }
+    const next = access.createPairingCode().code
+    expect(access.redeem(next, 'x', '100.64.2.1')).toEqual({ error: 'slow-down' })
+    expect(access.redeem(next, 'x')).toEqual({ error: 'slow-down' })
+    time.advance(60_000)
+    expect(access.redeem(next, 'x', '100.64.2.1')).toMatchObject({ token: expect.any(String) })
   })
 })
 
@@ -548,6 +570,30 @@ describe('the server with remote access', () => {
     expect(access.devices()).toHaveLength(1)
     const device = socketTo(port, won.token, PUBLIC)
     expect(await firstTypes(device, 2)).toEqual(['hello', 'snapshot'])
+  })
+
+  it('counts pairing tries by the tailnet address Serve forwards, so one device can’t keep another from pairing', async () => {
+    const { access, port, loopback } = await serve()
+    const from = (address: string) => ({ 'x-forwarded-for': address })
+    for (let i = 0; i < PAIR_ATTEMPTS_PER_MINUTE; i++) {
+      expect((await pairCall(port, PUBLIC, { code: 'KOTHAR-00000-00000', device: 'x' }, from('100.64.0.66'))).status).toBe(400)
+    }
+    const { code } = access.createPairingCode()
+    const blocked = await pairCall(port, PUBLIC, { code, device: 'x' }, from('100.64.0.66'))
+    expect(blocked.status).toBe(429)
+    expect(JSON.parse(blocked.body)).toEqual({ error: 'slow-down' })
+    // Another device on the tailnet pairs all the same, and so does an SSH tunnel's caller (no address: its own count).
+    expect((await pairCall(port, PUBLIC, { code, device: 'iPhone' }, from('100.64.0.7'))).status).toBe(200)
+    expect((await pairCall(port, loopback, { code: access.createPairingCode().code, device: 'Mac' })).status).toBe(200)
+  })
+
+  it('reads a caller only from a single address in X-Forwarded-For', () => {
+    const of = (value?: string) => pairingClient({ headers: value === undefined ? {} : { 'x-forwarded-for': value } })
+    expect(of('100.64.0.7')).toBe('100.64.0.7')
+    expect(of('fd7a:115c:a1e0::1')).toBe('fd7a:115c:a1e0::1')
+    expect(of()).toBe('')
+    expect(of('100.64.0.7, 100.64.0.8')).toBe('')
+    expect(of('box.example.ts.net')).toBe('')
   })
 
   it('refuses a pairing from a foreign or missing Origin, a big body, or anything but JSON', async () => {

@@ -692,6 +692,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   or wait for a person (so every call has a time limit). Tailscale's own output is never shown or logged (it can hold
   `tskey-` keys and sign-in links); failures are typed with Kothar's sentence, passing on only a link of the exact
   login.tailscale.com shape. Tailscale's identity headers are never trusted: pairing still guards the front door.
+- **Pairing tries are counted per tailnet address, under a cap for the whole core** (remote-access.ts `spend`, server.ts
+  `pairingClient`): 5 a minute from one address, 20 a minute from all of them. With one shared count of 5, anyone on
+  the same tailnet could keep pairing blocked for everyone. The address is the one Serve writes into X-Forwarded-For
+  itself, replacing what the device sent (ipn/ipnlocal/serve.go `addProxyForwardedHeaders`), so a tailnet peer can't
+  pose as another; a program on this computer can, but the shared cap still holds it, so it can't do more than it could
+  with one count. Anything without a single address there (an SSH tunnel) counts as one caller. A refused try counts
+  toward nothing, so a caller hammering past its limit never uses up the others' room.
 - **A Kothar server is the CLI's `kothar server run`; the desktop app opens no front door unless it's paired** (core
   `main.ts` `openAccess`). The front door (remote-access.ts) opens on a server, or once devices.json exists in the main
   folder; otherwise it isn't opened (one missing-file check), so a desktop with nothing paired starts and behaves as before. The CLI asks the

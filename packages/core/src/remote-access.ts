@@ -15,8 +15,10 @@ import type { AccessReply, AccessRequest, DeviceInfo, HelloMessage, KotharDescri
 //   so a damaged one is ignored.
 // - A device token comes from a one-time pairing code (POST /pair, for Tailscale) or straight from a socket that's
 //   already trusted (the CLI over SSH: SSH proved who the user is). Codes live in memory only: at least 40 random
-//   bits, 10 minutes, single use, and redeem attempts are limited for the whole core, since behind Serve every
-//   request comes from loopback and there's no address to tell callers apart.
+//   bits, 10 minutes, single use. Redeem attempts are limited per caller and for the whole core (spend). Behind Serve
+//   every request comes from loopback, so the caller is the tailnet address Serve puts in X-Forwarded-For (server.ts
+//   pairingClient), which it sets itself and a tailnet peer can't change; a program on this machine could, but the
+//   core's own limit still holds it, as before.
 // - publicOrigins is the exact Origin allowlist for device sockets arriving through Serve.
 // - Tailscale's identity headers are never read: Serve reaches the core over loopback, so the core can't tell its
 //   request from another local program's with a forged header.
@@ -32,8 +34,13 @@ export const PROTOCOL = 1
 /** The oldest protocol major a client may speak to this core. */
 export const MIN_PROTOCOL = 1
 export const PAIRING_CODE_MS = 10 * 60_000
-/** Redeem attempts per minute, for the whole core. */
+/** Redeem attempts per minute from one caller (a tailnet address, or '' for any other). */
 export const PAIR_ATTEMPTS_PER_MINUTE = 5
+/**
+ * Redeem attempts per minute for the whole core, all callers together: one device on the tailnet can't keep pairing
+ * blocked for another, and guessing a 50-bit code stays hopeless.
+ */
+export const PAIR_ATTEMPTS_PER_MINUTE_ALL = 20
 const MINUTE = 60_000
 // lastSeenAt is written at most this often per device, so an image-heavy chat doesn't rewrite the file per picture.
 const LAST_SEEN_WRITE_MS = MINUTE
@@ -223,7 +230,9 @@ export function openRemoteAccess(options: {
   }
   // Pairing codes by hash: when each expires, and when it was used (null: not yet).
   const codes = new Map<string, { expiresAt: number; usedAt: number | null }>()
+  // When each recent redeem attempt was made, for the whole core and by caller (spend).
   const attempts: number[] = []
+  const attemptsBy = new Map<string, number[]>()
   const revokeListeners = new Set<(deviceId: string) => void>()
   // Told after a device is added or signed out, or an address allowed or no longer: the window's lists, and sockets from
   // an address no longer allowed, follow.
@@ -312,12 +321,21 @@ export function openRemoteAccess(options: {
   // A phone by its read half (its cookie), or undefined.
   const phoneOf = (read: string) => (!damaged && read ? byRead.get(sha256(read)) : undefined)
   // Spends a code, or says why not. Synchronous from check to write, so two redeems of one code can't both win. Every
-  // attempt counts toward the core's limit, right or wrong.
-  const spend = (typed: string): PairError | undefined => {
+  // attempt counts toward its caller's limit and the core's, right or wrong. One turned away counts toward neither, so
+  // a caller over its own limit never uses up the others' room. attemptsBy holds no more callers than
+  // PAIR_ATTEMPTS_PER_MINUTE_ALL, since only attempts the core let through are kept, each for a minute.
+  const spend = (typed: string, client: string): PairError | undefined => {
     const at = now()
-    while (attempts.length && at - attempts[0]! >= MINUTE) attempts.shift()
-    if (attempts.length >= PAIR_ATTEMPTS_PER_MINUTE) return 'slow-down'
+    const recent = (list: number[]) => {
+      while (list.length && at - list[0]! >= MINUTE) list.shift()
+      return list
+    }
+    recent(attempts)
+    for (const [caller, list] of attemptsBy) if (recent(list).length === 0) attemptsBy.delete(caller)
+    const mine = attemptsBy.get(client) ?? []
+    if (mine.length >= PAIR_ATTEMPTS_PER_MINUTE || attempts.length >= PAIR_ATTEMPTS_PER_MINUTE_ALL) return 'slow-down'
     attempts.push(at)
+    attemptsBy.set(client, [...mine, at])
     if (damaged) return 'unavailable'
     forgetSpentCodes(at)
     const code = codes.get(sha256(normalizeCode(typed)))
@@ -370,14 +388,14 @@ export function openRemoteAccess(options: {
       codes.set(sha256(normalizeCode(code)), { expiresAt, usedAt: null })
       return { code, expiresAt }
     },
-    /** Trades a code for a device token (spend). */
-    redeem(typed: string, deviceName: string): Redeemed | { error: PairError } {
-      const error = spend(typed)
+    /** Trades a code for a device token (spend). `client`: who's asking, for its own limit ('' when unknown). */
+    redeem(typed: string, deviceName: string, client = ''): Redeemed | { error: PairError } {
+      const error = spend(typed, client)
       return error ? { error } : addToken(deviceName)
     },
     /** Trades a code for a phone's two halves (spend): one for its cookie, one for its page. */
-    redeemPhone(typed: string, deviceName: string): PhoneRedeemed | { error: PairError } {
-      const error = spend(typed)
+    redeemPhone(typed: string, deviceName: string, client = ''): PhoneRedeemed | { error: PairError } {
+      const error = spend(typed, client)
       return error ? { error } : addPhone(deviceName)
     },
     /** A device token straight away, for a socket already trusted to make one (the CLI over SSH). */
