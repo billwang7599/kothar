@@ -675,6 +675,22 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   pinned read-only: new files with other names can appear there, existing ones can't change. A folder holding a symlink
   isn't opened (a symlink can't be pinned). Each such gap is printed once. Not `--die-with-parent`: it SIGKILLs the
   engine as soon as bwrap gets SIGTERM.
+- **Signing out another computer changes memory first, then the file** (`remote-access.ts` `revoke`, server.ts
+  `signedOut`). The token stops working and the device's sockets stop being heard at once, before devices.json is
+  written, so a full disk can't keep a stolen device connected. If the save fails, the reply's `warning` says the
+  device is out until a restart and must be signed out again if one comes first; the save is tried again as devices
+  are seen, and every later write carries it. A signed-out socket is cut 1 s after its close frame rather than ws's
+  30 s, since ws keeps handing on what a client sends until it answers the close. The device is dropped from the file,
+  not kept marked. devices.json is flushed to disk before its rename (an empty one would lock every device out);
+  when each device was last seen goes to devices-seen.json instead, written once a minute without a flush, and read
+  as no hint at all when damaged.
+- **Pairing tries are counted per tailnet address, under a cap for the whole core** (remote-access.ts `redeem`, server.ts
+  `pairingClient`): 5 a minute from one address, 20 a minute from all of them. With one shared count of 5, anyone on
+  the same tailnet could keep pairing blocked for everyone. The address is the one Serve writes into X-Forwarded-For
+  itself, replacing what the device sent (ipn/ipnlocal/serve.go `addProxyForwardedHeaders`), so a tailnet peer can't
+  pose as another; a program on this computer can, but the shared cap still holds it, so it can't do more than it could
+  with one count. Anything without a single address there (an SSH tunnel) counts as one caller. A refused try counts
+  toward nothing, so a caller hammering past its limit never uses up the others' room.
 
   - **Sockets of programs that act for whoever asks are out of sight** (`socketShields`): a read-only mount doesn't
     stop connect(), and a helper outside listening on a socket wrote files for the sandbox (bwrap.test.ts). Hidden:
@@ -723,3 +739,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     debuggers, Jupyter) and `ssh localhost` with a key in ~/.ssh. Closing the abstract ones needs Landlock's scope
     (Linux 6.12+) in a small helper; localhost needs its own network namespace, which cuts the network unless a
     user-mode proxy (pasta) carries it.
+- **Agents' tool endpoint (`/mcp`) answers only requests that came straight to the core** (core `server.ts`
+  `straightToCore`): Host exactly `127.0.0.1:<its port>` and no proxy header (`X-Forwarded-*`, `Forwarded`,
+  `Tailscale-*`), else a bare 403 before the session key is read. Serve proxies the whole core over loopback, so the
+  socket's address tells nothing, and Serve passes the caller's Host on unchanged; but it always sets
+  `X-Forwarded-Host`, after Go's proxy has dropped the headers a caller names in `Connection` (Tailscale v1.106.8,
+  `ipn/ipnlocal/serve.go`). An SSH tunnel kept on the same port, or one that forges Host, still gets in: its user
+  already has a shell here. Requests with an Origin aren't refused: Claude Code and OpenCode send none, but Codex,
+  Antigravity, pi and ACP agents weren't checked, and a browser can't send the key's `Authorization` header to `/mcp`
+  anyway (no CORS answer), while the Host check already stops DNS rebinding.

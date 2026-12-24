@@ -646,6 +646,53 @@ it("gives a main chat's session the Kothar MCP server, only while the session li
   expect(send(named.id, 'hi').options.kotharMcp).toEqual({ url: mcpUrl, token: expect.any(String), dir: expect.any(String) })
 })
 
+// A tools/list to /mcp sent by hand, so Host and proxy headers can be set as Tailscale Serve or a tunnel would.
+function mcpWith(url: string, bearer: string, headers: Record<string, string> = {}) {
+  return new Promise<{ status: number; text: string }>((resolve, reject) => {
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+    const all = { authorization: `Bearer ${bearer}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }
+    const req = httpRequest(url, { method: 'POST', headers: all }, (response) => {
+      let text = ''
+      response.on('data', (chunk) => (text += chunk))
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, text }))
+    })
+    req.on('error', reject)
+    req.end(body)
+  })
+}
+
+it("answers agents' tool calls only when they come straight to the core, never through Tailscale Serve or a proxy", async () => {
+  const { mcpUrl, send } = await startHeld()
+  const bearer = send('main', 'hi').options.kotharMcp!.token
+  const direct = await mcpWith(mcpUrl, bearer)
+  expect(direct.status).toBe(200)
+  expect(direct.text).toContain('list_chats')
+
+  const own = new URL(mcpUrl).host
+  const throughProxy: Record<string, string>[] = [
+    // As Serve sends it: the tailnet name as Host, and its own forwarding headers.
+    { host: 'box.tail1234.ts.net', 'x-forwarded-host': 'box.tail1234.ts.net', 'x-forwarded-proto': 'https', 'x-forwarded-for': '100.64.0.7' },
+    { host: 'box.tail1234.ts.net' },
+    // A forged local Host still carries what the proxy added.
+    { host: own, 'x-forwarded-for': '100.64.0.7' },
+    { host: own, 'x-forwarded-host': own },
+    { host: own, forwarded: 'for=100.64.0.7' },
+    { host: own, 'tailscale-user-login': 'someone@example.com' },
+    { host: own, 'x_forwarded_for': '100.64.0.7' },
+    // An SSH tunnel from another local port.
+    { host: '127.0.0.1:14317' },
+    { host: `localhost:${new URL(mcpUrl).port}` },
+  ]
+  for (const headers of throughProxy) {
+    const valid = await mcpWith(mcpUrl, bearer, headers)
+    const invalid = await mcpWith(mcpUrl, 'wrong', headers)
+    expect(valid, JSON.stringify(headers)).toEqual({ status: 403, text: '' })
+    // The same answer either way: a refused caller can't learn whether a key is valid.
+    expect(invalid).toEqual(valid)
+  }
+  expect((await mcpWith(mcpUrl, bearer)).status).toBe(200)
+})
+
 it("runs an extension's tool, whose host makes a top-level chat and starts it, shown like ones the user made", async () => {
   const { core, garage, messages, sessions, tool, json, send } = await startHeld()
   const bearer = send('main', 'hi').options.kotharMcp!.token
