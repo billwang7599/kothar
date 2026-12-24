@@ -7,7 +7,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Composer } from './chat/composer.tsx'
-import { PanelToggle, SidePanel } from './controls.tsx'
+import { PanelToggle, KeptSheet, SidePanel } from './controls.tsx'
 import { PHONE_QUERY, POPUP_INSET, typesByTouch, usePhone } from './layout.ts'
 import { followKeyboard, keyboardInsets, pageHeight, rootInset, shownArea, showFocusedField } from './viewport.ts'
 import type { ChatView, modelMenu } from './state.ts'
@@ -113,18 +113,24 @@ test('on a phone the sidebar over the chat fills the window; elsewhere it keeps 
     act(() =>
       root.render(
         <LazyMotion features={domAnimation} strict>
-          <SidePanel side="left" overlay fill={fill}>
-            <aside />
-          </SidePanel>
+          {fill ? (
+            <KeptSheet side="left" open>
+              <aside />
+            </KeptSheet>
+          ) : (
+            <SidePanel side="left" overlay>
+              <aside />
+            </SidePanel>
+          )}
         </LazyMotion>,
       ),
     )
   draw(true)
   const sheet = () => container.querySelector('[data-sheet]')!
-  expect(sheet().className).toMatch(/\binset-x-0\b/)
+  expect(sheet().className).toMatch(/\binset-0\b/)
   draw(false)
   expect(sheet().className).toMatch(/\bleft-0\b/)
-  expect(sheet().className).not.toMatch(/\binset-x-0\b/)
+  expect(sheet().className).not.toMatch(/\binset-0\b/)
 })
 
 test('the chat header’s left toggle is a ‹ named for the list it goes back to, on a phone only', () => {

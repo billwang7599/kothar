@@ -886,3 +886,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   SIGSTOP): not a freeze. The stuck stack comes from a one-off debugger pause through
   `inspector.Session.connectToMainThread()`; only function names and file basenames are kept. Never commands, messages
   or file text: only step names, ids, tool names and lengths.
+- **A phone's list stays mounted, a computer's sidebar doesn't** (`KeptSheet`, controls.tsx): on a phone the list is the
+  way to every other chat, and building it inside the tap or a swipe's first move cost a third of a second at 4× CPU.
+  It's drawn once at low priority (React's `Activity`) and kept. The right sidebar isn't: its panels run extension code.
+- **Streamed words are handed on every 64 ms, not every frame** (connection.ts): the reveal types up to 0.4 s behind
+  anyway, so nothing shows later. Any other message goes with the next frame and takes the waiting words along, in order.

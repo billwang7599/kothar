@@ -3,7 +3,7 @@ import { AnimatePresence, m, useIsPresent, useReducedMotionConfig } from 'motion
 import { HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatStatus, type ClientMessage, type EngineInfo, type SpaceGroup } from '@kothar/core/shared'
 import { collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
-import { Button, CHAT_NOUN, Chevron, Hint, MOTION, NAV_LABEL, showToast, useSettled } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, Hint, MOTION, NAV_LABEL, showToast, useCollapse, useSettled } from './controls.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
 import { chatTree, dotStatus, familyOf, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
 import { Keys } from './shortcuts-page.tsx'
@@ -280,14 +280,14 @@ function RowShell({ className, animate, reorder, peeking, children, style, ...tr
   const left = !present && !!reorder && reorder.mover.dragging === reorder.space
   const landed = !!reorder && reorder.mover.landed === reorder.space
   const moved = reorder?.mover.row(reorder.space)
+  const collapse = useCollapse(animate && !landed)
   return (
     <m.div
       {...trigger}
       className={`group/row relative flex min-w-0 shrink-0 items-center rounded transition-[background-color,color,box-shadow] ${className}`}
       {...GLIDE_ROW}
-      {...MOTION.collapse}
-      initial={animate && !landed && MOTION.collapse.initial}
-      exit={left ? GONE : MOTION.collapse.exit}
+      {...collapse}
+      exit={left ? GONE : collapse.exit}
       data-reorder-row={reorder?.space}
       data-peeking={peeking || undefined}
       data-list-row
@@ -837,6 +837,7 @@ function GroupRow(props: GroupRowProps) {
   const [peeking, setPeeking] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const alive = useAlive()
+  const collapse = useCollapse(animate)
   // The whole row (⋯ included) is what's hovered, so the pointer can cross the ⋯ on its way to the popup; the popup
   // opens just past the sidebar's edge rather than over it.
   const [gap, setGap] = useState(6)
@@ -873,8 +874,7 @@ function GroupRow(props: GroupRowProps) {
           data-list-row
           data-reorder-fixed={group.id}
           style={slide}
-          {...MOTION.collapse}
-          initial={animate && MOTION.collapse.initial}
+          {...collapse}
         >
           <Hint text={group.name} whenCut align="start">
             <button

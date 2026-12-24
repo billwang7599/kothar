@@ -131,6 +131,38 @@ export async function probe(page: Page, screen: string, scope: Locator, keyboard
   return seen
 }
 
+/**
+ * The ↓ button and its fade are gone while a question's own answer has the cursor, and back once that field is taken
+ * away with the cursor in it: another option picked. Clicked by script, as a tap focuses no button on an iPhone. Safari
+ * sends no focusout then. Returns what's wrong, if anything.
+ */
+async function jumpBack(page: Page, px: number) {
+  const other = page.locator('[data-question] input').last()
+  if (!(await other.count())) await page.locator('[data-label="Other"]').last().click()
+  await other.focus()
+  await raise(page, px)
+  // Up from the end, so the button is due.
+  const shows = (want: boolean) =>
+    page
+      .waitForFunction(
+        (want) => {
+          const list = document.querySelector<HTMLElement>('[data-transcript-scroller]')!
+          list.scrollTop = 0
+          const lane = list.nextElementSibling?.querySelector(':scope > .bottom-full')
+          return list.hasAttribute('data-jump-lane') && !!lane && (getComputedStyle(list).maskImage !== 'none') === want && (getComputedStyle(lane).display !== 'none') === want
+        },
+        want,
+        { polling: 'raf', timeout: 4000 },
+      )
+      .then(() => true, () => false)
+  const hidden = await shows(false)
+  await page.locator('[data-label="Euro"]').last().evaluate((el: HTMLElement) => el.click())
+  await other.waitFor({ state: 'detached' })
+  const back = await shows(true)
+  await raise(page, 0)
+  return !hidden ? 'the ↓ button covers the field being typed in' : back ? '' : 'the ↓ button stays hidden after its field is taken away'
+}
+
 const quietly = <T>(p: Promise<T>) => p.catch(() => undefined)
 
 /**
@@ -205,6 +237,8 @@ export async function keyboardPass(page: Page, size: { width: number; height: nu
   await box.fill('Ask me')
   await page.locator('[data-send-or-stop="send"]').click()
   await at('Question: other answer', () => page.locator('[data-label="Other"]').last().click(), () => page.locator('[data-transcript-scroller]'), { shot: 'kb-question' })
+  const back = await jumpBack(page, px).catch((e) => String(e).split('\n')[0]!)
+  if (back) missed.push(`Question: ${back}`)
   await quietly(page.getByRole('button', { name: 'Skip', exact: true }).last().click({ timeout: 2000 }))
   await page.waitForTimeout(500)
 

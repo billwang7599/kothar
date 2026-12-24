@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest'
-import { BATCH_FALLBACK_MS, frameBatcher } from './connection.ts'
+import { afterEach, expect, test, vi } from 'vitest'
+import { BATCH_FALLBACK_MS, frameBatcher, WORDS_MS } from './connection.ts'
 
 /** Frames and timers run by hand, so a test says exactly when a frame or a timer comes. */
 function handFrames(hidden = false) {
@@ -76,4 +76,34 @@ test('flush hands on what waits at once, so news after it (the socket closing) k
   expect(order).toEqual(['delta', 'closed'])
   batch.flush()
   expect(order).toEqual(['delta', 'closed'])
+})
+
+afterEach(() => void vi.restoreAllMocks())
+
+test('streamed words wait for more of them, and anything else takes them along, in order, with the next frame', () => {
+  let now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const hand = handFrames()
+  const batches: string[][] = []
+  const batch = frameBatcher<string>((m) => batches.push(m), hand, (m) => m.startsWith('word'))
+  // The first words after a pause go with the next frame.
+  batch.push('word 1')
+  expect(hand.frames.size).toBe(1)
+  hand.runFrame()
+  now += 10
+  batch.push('word 2')
+  batch.push('word 3')
+  expect(hand.frames.size).toBe(0)
+  expect([...hand.timers.values()].map((t) => t.ms)).toEqual([WORDS_MS - 10])
+  now += WORDS_MS - 10
+  hand.runTimers()
+  hand.runFrame()
+  expect(batches).toEqual([['word 1'], ['word 2', 'word 3']])
+  now += 5
+  batch.push('word 4')
+  batch.push('ended')
+  expect(hand.frames.size).toBe(1)
+  hand.runFrame()
+  expect(batches.at(-1)).toEqual(['word 4', 'ended'])
+  expect(hand.timers.size).toBe(0)
 })

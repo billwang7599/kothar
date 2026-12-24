@@ -18,7 +18,7 @@ import { contextReplied, dropWaiting } from './context-saves.ts'
 import { dropLocalChecks, localChecked } from './local-install.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
-import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
+import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, KeptSheet, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
 import type { SettingsPage } from './settings.tsx'
 import type { ServersBridge } from './computers/types.ts'
 import { SettingsDialog } from './settings-dialog.tsx'
@@ -678,6 +678,52 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     }))
   }
 
+  // A phone's list fills the window over the chat; anywhere else the sidebar keeps its width.
+  const listFills = phone && !sidebarDocks
+  const sidebar = (
+    <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: listFills ? '100%' : widths.sidebar }} data-hairline="right">
+      <Sidebar
+        hide={sidebarDocks ? undefined : closeOverlay}
+        panels={panels}
+        nav={{
+          chats: chrome,
+          selectedId: state.selectedId,
+          looking,
+          connected,
+          send,
+          select,
+          askName: setNameRequest,
+          newSpaceKeys: keys.newSpace,
+          groups: state.groups,
+          engines: state.engines,
+        }}
+        settingsKeys={keys.settings}
+        openSettings={openSettings}
+        body={
+          selected && {
+            chatId: selected.id,
+            items: state.context?.chatId === selected.id ? state.context.items : undefined,
+            itemsStale: state.context?.stale,
+            chats: chrome,
+            workFolder: state.workFolder,
+            readOnly: selected.archived,
+            connected,
+            send,
+            hide: sidebarDocks ? undefined : closeOverlay,
+            extensionUi: state.extensionUi,
+            extensions: state.extensions,
+            panelViews: state.panelViews,
+            terminalErrors: state.terminalErrors,
+            pickers: macPickers(),
+          }
+        }
+      />
+      {/* Last, as it sits on the sidebar's right edge: Tab goes through the sidebar's rows, then the handle,
+          then the chat's header. */}
+      <ResizeHandle panel="sidebar" />
+    </aside>
+  )
+
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
       <PermissionViewContext.Provider value={permissionView}>
@@ -699,55 +745,22 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               />
             )}
           </AnimatePresence>
-          {/* presenceAffectsLayout off: on, every draw of App (about 50 a second while a reply streams) handed the
-              sidebar a new presence value, redrawing every row; nothing beside it uses Motion's layout animations. */}
-          <AnimatePresence initial={false} presenceAffectsLayout={false}>
-            {sidebarShown && (
-              <SidePanel key="sidebar" side="left" overlay={!sidebarDocks} fill={phone && !sidebarDocks}>
-                <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: phone && !sidebarDocks ? '100%' : widths.sidebar }} data-hairline="right">
-                  <Sidebar
-                    hide={sidebarDocks ? undefined : closeOverlay}
-                    panels={panels}
-                    nav={{
-                      chats: chrome,
-                      selectedId: state.selectedId,
-                      looking,
-                      connected,
-                      send,
-                      select,
-                      askName: setNameRequest,
-                      newSpaceKeys: keys.newSpace,
-                      groups: state.groups,
-                      engines: state.engines,
-                    }}
-                    settingsKeys={keys.settings}
-                    openSettings={openSettings}
-                    body={
-                      selected && {
-                        chatId: selected.id,
-                        items: state.context?.chatId === selected.id ? state.context.items : undefined,
-                        itemsStale: state.context?.stale,
-                        chats: chrome,
-                        workFolder: state.workFolder,
-                        readOnly: selected.archived,
-                        connected,
-                        send,
-                        hide: sidebarDocks ? undefined : closeOverlay,
-                        extensionUi: state.extensionUi,
-                        extensions: state.extensions,
-                        panelViews: state.panelViews,
-                        terminalErrors: state.terminalErrors,
-                        pickers: macPickers(),
-                      }
-                    }
-                  />
-                  {/* Last, as it sits on the sidebar's right edge: Tab goes through the sidebar's rows, then the handle,
-                      then the chat's header. */}
-                  <ResizeHandle panel="sidebar" />
-                </aside>
-              </SidePanel>
-            )}
-          </AnimatePresence>
+          {/* On a phone the list is kept, drawn, while it's away (KeptSheet). presenceAffectsLayout off: on, every draw of
+              App (about 50 a second while a reply streams) handed the sidebar a new presence value, redrawing every
+              row; nothing beside it uses Motion's layout animations. */}
+          {listFills ? (
+            <KeptSheet side="left" open={sidebarShown}>
+              {sidebar}
+            </KeptSheet>
+          ) : (
+            <AnimatePresence initial={false} presenceAffectsLayout={false}>
+              {sidebarShown && (
+                <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
+                  {sidebar}
+                </SidePanel>
+              )}
+            </AnimatePresence>
+          )}
           <div className="flex min-w-0 flex-1 flex-col">
             {/* One banner at a time, most urgent first (TopBanners): two stacked pushed the chat down 66 px. The next
                 one shows once the one above it is dealt with. */}

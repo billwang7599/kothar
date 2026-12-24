@@ -89,9 +89,9 @@ export function turns(count: number, seed: number) {
 }
 
 /** Writes the main folder at garage (which must be new or empty) and returns it. */
-export function seed(garage: string) {
+export function seed(garage: string, spaces: typeof SPACES = SPACES) {
   mkdirSync(join(garage, 'work'), { recursive: true })
-  SPACES.forEach((space, i) => {
+  spaces.forEach((space, i) => {
     const dir = join(garage, 'chats', space.id)
     mkdirSync(dir, { recursive: true })
     const info = { id: space.id, name: space.name, folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-12-01T00:00:00.000Z', order: i }

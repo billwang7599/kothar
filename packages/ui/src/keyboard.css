@@ -52,8 +52,11 @@
   }
 
   /* Typing in the chat itself (a question's own answer): the ↓ button and the fade above it would cover the field, all
-     of it on a phone's side, so they're gone meanwhile. */
-  [data-transcript-scroller][data-jump-lane]:has(:is(input, textarea):focus) {
+     of it on a phone's side, so they're gone meanwhile. An attribute viewport.ts sets, not :has(): that one made the
+     browser look the whole transcript over, and restyle it, for every word a reply streamed. And :focus-within, as Safari
+     tells nobody when a field with the cursor is taken away (its question answered): the attribute stays, the focus
+     doesn't. */
+  [data-transcript-scroller][data-jump-lane][data-field-focused]:focus-within {
     mask-image: none;
     scroll-padding-bottom: 0;
     + div > .bottom-full {

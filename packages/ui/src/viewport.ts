@@ -46,8 +46,8 @@ export function shownArea(insets: Insets, height: number) {
 type Styled = { style: Pick<CSSStyleDeclaration, 'setProperty'> }
 
 /**
- * Follows the visual viewport onto `root`'s inset, and onto `page`'s --root-inset, which a popup on a phone takes too
- * (PopupFrame): popups sit outside #root, over the whole window; so do dialogs and search, which take shownArea.
+ * Follows the visual viewport onto `root`'s inset, and onto `page`'s --root-inset (layerRule), which a popup on a phone
+ * takes too (PopupFrame): popups sit outside #root, over the whole window; so do dialogs and search, which take shownArea.
  * `shrank` runs after what shows got shorter (the keyboard came up). Returns whether it started.
  */
 export function followKeyboard(win: Win, root: Styled, page?: Styled, shrank?: () => void) {
@@ -107,13 +107,34 @@ export function showFocusedField(doc: Document = document) {
   }
 }
 
+/**
+ * What a layer outside #root, setup or the / tray reads the covered area from: a style rule of their own. Set on the
+ * page's root element, these reach every element there is, and each step of the keyboard styled the whole chat again.
+ */
+const LAYERS = 'body > :not(#root), [data-setup-screen], .slash-tray'
+function layerRule(): Styled {
+  const sheet = new CSSStyleSheet()
+  sheet.insertRule(`:is(${LAYERS}) {}`)
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+  return sheet.cssRules[0] as CSSStyleRule
+}
+
 const app = typeof window !== 'undefined' && typeof document !== 'undefined' ? document.getElementById('root') : null
 // Now, and again two frames on: the chat keeps its own place as its pane shrinks, after this frame's layout.
 const showField = () => {
   showFocusedField()
   requestAnimationFrame(() => requestAnimationFrame(() => showFocusedField()))
 }
-if (app && followKeyboard(window, app, document.documentElement, showField)) {
+/** Marks the transcript when a field in it takes the cursor; keyboard.css asks for :focus-within too, for one taken away. */
+export const markField = (e: FocusEvent) => {
+  if (!(e.target instanceof HTMLElement)) return
+  const field = e.type === 'focusin' && e.target.matches('input, textarea')
+  e.target.closest('[data-transcript-scroller]')?.toggleAttribute('data-field-focused', field)
+}
+const coarse = !!app && matchMedia('(pointer: coarse)').matches
+if (app && followKeyboard(window, app, coarse ? layerRule() : undefined, showField)) {
+  document.addEventListener('focusin', markField)
+  document.addEventListener('focusout', markField)
   // From one field to the next with the keyboard already up.
   document.addEventListener('focusin', () => {
     const { visualViewport: view } = window
