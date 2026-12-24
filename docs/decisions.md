@@ -190,6 +190,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **A few UI defaults know extensions by id** (a gap in the extension API): Home's chat gets the house icon in the
   sidebar and Home's starter questions when it's empty (`chat.extension === 'home'`), and Inspector's Activity icon
   starts hidden (`icon-visibility.ts`). No extension field can say them yet.
+- **What every turn saves doesn't wait for the disk** (core `safe-save.ts` `writeFileLater`): when a space's
+  last turn ended and was read (`doneAt`, `readAt` in chat.json), and Memory's rebuilt view. The text is written beside the file at once; the flush runs on
+  another thread and the rename follows it, so 32 agents ending together don't freeze the core for 32 flushes. Only
+  for what costs nothing to lose in a crash a moment later. Everything else (the queue, settings, keys, worktrees,
+  new chats, names) keeps `writeFileAtomic`, which returns once it's on disk.
 - **A chat that can't be saved keeps going.** A full disk, lost permission or read-only drive never throws out of a
   turn: what couldn't be written waits in memory (`Chat.unwritten`, `infoUnsaved`, core.ts `append`), the user is told
   once in plain words, and the next save that works writes it first. Only a chat whose folder is gone stops

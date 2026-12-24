@@ -106,7 +106,7 @@ export type TurnDeps = {
   familyOf: (chat: Chat) => Chat[]
   switchesOf: (chat: Chat) => Parameters<typeof editsAnywhere>
   checkActive: (chat: Chat) => void
-  updateChat: (chat: Chat, change: Partial<ChatInfo>) => void
+  updateChat: (chat: Chat, change: Partial<ChatInfo>, options?: { later?: boolean }) => void
   removeChats: (family: Chat[]) => void
 
   // Extensions
@@ -436,7 +436,7 @@ export function openTurns(deps: TurnDeps) {
     setStatus(chat, 'idle')
     // Only spaces and Home show unread; a worker is removed once it reports, so it keeps no read state. A turn cut off
     // by quitting didn't finish, so it isn't unread after the restart.
-    if (!chat.info.worker && !isQuitting()) updateChat(chat, { doneAt: end.at })
+    if (!chat.info.worker && !isQuitting()) updateChat(chat, { doneAt: end.at }, { later: true })
     if (allStopped()) allStoppedWaiters.splice(0).forEach((resolve) => resolve())
     if (isQuitting()) return
     const turn = chat.turn ?? { text: '', tools: [] }

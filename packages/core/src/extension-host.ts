@@ -40,6 +40,7 @@ import { messageAt } from './message-actions.ts'
 import type { Answers, ChangeItem, Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, Question, WorkerReport } from './shared.ts'
 import { accountName, estimateTokens, formatTokens } from './shared.ts'
 import { timeWords } from './time-words.ts'
+import { dropSaves, landSaves, savedFile, writeFileLater } from './safe-save.ts'
 import { messageOf, within, writeFileAtomic } from './util.ts'
 
 // host.reviewSubagent's actions, and how its Activity row words each.
@@ -790,24 +791,34 @@ export const storageAt = (dir: string, what: string, reserved: string[] = [], { 
     dir,
     read(name) {
       try {
-        return readFileSync(fileOf(name), 'utf8')
+        return readFileSync(savedFile(fileOf(name)), 'utf8')
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
         throw error
       }
     },
     // Whole files are written safely (writeFileAtomic), so a crash never leaves an extension half a file.
-    write(name, text) {
+    // later: without waiting for the disk (writeFileLater); what's still waiting reads, lists and appends as written.
+    write(name, text, options) {
       const path = writable(name)
-      if (path) writeFileAtomic(path, text)
+      if (!path) return
+      if (!options?.later) return writeFileAtomic(path, text)
+      writeFileLater(path, text, { failed: (error) => console.error(`Kothar couldn't save ${path}: ${messageOf(error)}`) })
     },
     append(name, text) {
       const path = writable(name)
-      if (path) appendFileSync(path, text)
+      if (!path) return
+      landSaves(path)
+      appendFileSync(path, text)
     },
-    remove: (name) => rmSync(fileOf(name), { force: true }),
+    remove(name) {
+      const path = fileOf(name)
+      dropSaves(path)
+      rmSync(path, { force: true })
+    },
     list(folder) {
       const at = folder === undefined || folder === '' ? dir : fileOf(folder)
+      landSaves(at)
       let names: string[]
       try {
         names = readdirSync(at)

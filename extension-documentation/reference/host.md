@@ -515,7 +515,7 @@ sort choice. Don't name files or folders in `storage` after a space.
 |---|---|
 | `dir` | The folder's absolute path. |
 | `read(name)` | The file's text, or `undefined` if it doesn't exist. |
-| `write(name, text)` | Writes the file, making folders as needed. |
+| `write(name, text, options?)` | Writes the file, making folders as needed. A crash leaves the old text or the new, never half. `{ later: true }` returns without waiting for the disk: `read`, `list` and `append` see the new text at once, but a crash within moments can bring the old text back. Use it for what you write often and can make again, such as a cache. |
 | `append(name, text)` | Adds to the end of the file, making it if it's missing. |
 | `remove(name)` | Deletes the file, if it's there. |
 | `list(folder?)` | The plain files directly in that folder (the top without one) as `{ name, size }[]`, `size` in bytes, sorted by name. Folders and links aren't listed; a missing folder lists nothing. |
