@@ -828,3 +828,16 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   even a 13 saved by changing the font or weight on a phone before this. A phone on its side counts as a phone
   (`PHONE_QUERY` is wider *or* shorter than 600 px), and a tablet's panels dock only beside 560 px of chat, so an
   iPad docks its sidebar on its side and opens it over the chat upright.
+- **The built UI is compressed by the core when asked, not at build time, and only for a request from elsewhere**
+  (core `static-files.ts`): brotli 6 or gzip 6 by Accept-Encoding, once per file, off the main thread, kept in memory
+  until the file changes. Build-time `.br`/`.gz` copies would add ~6 MB to every download of the app for what only
+  phones use (in memory, brotli copies of every text file come to ~2.8 MB, and a phone asks for a fraction); brotli 11 saves another ~7% on the main file but takes ~1.2 s, which the first open would wait on. The
+  desktop window reads straight from loopback (`straightToCore`), where compressing only costs time, so it gets the
+  plain files and its startup doesn't change. Hashed `assets/` files are `immutable` for a year; everything else
+  (index.html, sw.js, the manifest, icons, `frame/`) is `no-cache` with an ETag, so an update shows at once. A missing
+  file under `assets/` or `frame/` is a 404, not the app's page, which a browser would otherwise keep under a script's
+  name.
+- **A phone's socket negotiates permessage-deflate; the window's and the CLI's never do** (core `server.ts`
+  `SOCKET_DEFLATE`): the first frame holds every chat's latest page (~3.8× smaller compressed in a measured run).
+  Frames under 1 KB (streamed words) go plain, and no context takeover, so a socket holds no zlib window between
+  frames. A socket straight from this machine has its offer dropped before ws sees it.
