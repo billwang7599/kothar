@@ -10,6 +10,7 @@ import type { ChatDetail, ExtensionHost, ExtensionTool, ExtensionWait } from '@k
 import { until as waitUntil } from '@kothar/core/test-wait'
 import { createAgent } from './chrome-extension/agent.js'
 import browser, {
+  type BrowserExtensionOptions,
   BROWSER_INSTRUCTIONS,
   NOT_CONNECTED_NOTE,
   createBrowserExtension,
@@ -45,8 +46,10 @@ const detail = (id: string, more: Partial<ChatDetail> = {}): ChatDetail =>
 
 // The Browser extension started on a host as the core gives one, its relay on a spare port, and a fake Chrome with the
 // Kothar extension in it, not yet paired.
-async function started(storage = tempDir('kothar-browser-')) {
-  const { extension, cdpUrl } = createBrowserExtension({ route: 'extension', relay: { port: 0, origin: ORIGIN } })
+async function started(storage = tempDir('kothar-browser-'), more: BrowserExtensionOptions = {}) {
+  const opened: string[] = []
+  const revealed: string[] = []
+  const { extension, cdpUrl } = createBrowserExtension({ route: 'extension', relay: { port: 0, origin: ORIGIN }, platform: 'darwin', openChrome: (url) => void opened.push(url), ...more })
   const chats: ChatDetail[] = []
   const waits = new Map<string, ExtensionWait>()
   const notified: { chatId?: string; title: string; body?: string }[] = []
@@ -61,6 +64,7 @@ async function started(storage = tempDir('kothar-browser-')) {
     wait: (chatId: string, wait: ExtensionWait) => void waits.set(chatId, wait),
     endWait: (chatId: string) => void waits.delete(chatId),
     processesChanged: () => {},
+    reveal: async (path: string) => void revealed.push(path),
     storage: { dir: storage },
   } as unknown as ExtensionHost
   const values = { ...defaults }
@@ -92,7 +96,9 @@ async function started(storage = tempDir('kothar-browser-')) {
     ws.close()
     return result.targetId as string
   }
-  return { extension, cdpUrl, host, values, context, waits, notified, fake, agent, view, pair, chat, tool, openTab, storage }
+  // The page's button with this action, pressed.
+  const press = (name: string) => extension.settingsView!.onAction!({ name }, context)
+  return { extension, cdpUrl, host, values, context, waits, notified, fake, agent, view, pair, chat, tool, openTab, storage, opened, revealed, press }
 }
 
 it('runs only in your own Chrome: two settings, and saved profile and idle settings go when it migrates', () => {
@@ -202,10 +208,11 @@ it('Settings walks through installing and pairing the extension, and pairing tur
   // No setup step: it said Ready while nothing was connected, and "Installs software" though nothing is installed.
   expect(extension.setup).toBeUndefined()
   expect(view()).toContain('Waiting for Chrome…')
+  // Two buttons and a drag: Chrome's extensions page, and the folder to drop on it. Picking it with Load unpacked, and
+  // how to paste a path into Chrome's picker (which hides Kothar's folder), is the fallback, folded away.
+  expect(view()).toContain('Open extensions page')
+  expect(view()).toContain('Drag the Kothar extension folder onto that page')
   expect(view()).toContain('Load unpacked')
-  expect(view()).toContain('chrome://extensions')
-  // The folder is in Kothar's own, which Chrome's picker hides: Show in Finder, and how to paste a path there.
-  expect(view()).toContain('"reveal":true')
   expect(view()).toContain('⌘⇧G')
   // Nobody has a code yet, so there's none to replace.
   expect(view()).not.toContain('New code')
@@ -414,15 +421,98 @@ it("says when the Kothar extension in Chrome is an older copy that can't reload 
 })
 
 it('asks an older copy that can reload itself to do so, once, and only then asks the user', async () => {
-  const s = await started()
+  const s = await started(undefined, { reloadWaitMs: 50 })
   const fake = fakeChrome({ version: '1.2.0-old' })
   const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: (run: () => void) => setTimeout(run, 1) })
   cleanups.push(() => agent.unpair())
   await agent.pair(/KOTHAR:\d+:[\w-]+/.exec(s.view())![0])
   await until(() => fake.runtime.reloads === 1)
-  // The fake's reload loads nothing new: it's still the older copy, so the user is told how.
-  await until(() => s.view().includes('older copy'))
+  // The fake's reload loads nothing new and never drops the connection: once the wait is over, it's still the older
+  // copy, so the user is told how.
+  await until(() => s.view().includes('another folder'))
   expect(SHIPPED_VERSION).toBe(JSON.parse(readFileSync(join(EXTENSION_DIR, 'manifest.json'), 'utf8')).version)
+})
+
+it('opens Chrome at its extensions page and shows the extension folder in Finder, selected, with the path to copy if dragging fails', async () => {
+  const { view, press, opened, revealed, storage } = await started()
+  const page = JSON.parse(view())
+  const buttons = (node: any): any[] => [...(node.type === 'button' ? [node] : []), ...(node.children ?? []).flatMap(buttons), ...(node.buttons ?? []).flatMap(buttons)]
+  const open = buttons(page).find((b) => b.action.name === 'openExtensions')
+  // The first step's button is the page's one primary action.
+  expect(open).toMatchObject({ label: 'Open extensions page', primary: true })
+  expect(buttons(page).filter((b) => b.primary)).toHaveLength(1)
+  expect(buttons(page).find((b) => b.action.name === 'showFolder')).toMatchObject({ label: 'Show in Finder' })
+  expect(view()).toContain('turn on Developer mode')
+  await press('openExtensions')
+  expect(opened).toEqual(['chrome://extensions'])
+  await press('showFolder')
+  expect(revealed).toEqual([chromeExtensionDir(storage)])
+  // The path shows once, folded under the fallback, with Copy.
+  const fallback = page.children.find((c: any) => c.type === 'section' && c.title === 'Can’t drag it?')
+  expect(fallback).toMatchObject({ open: false })
+  expect(JSON.stringify(fallback)).toContain('"copy":true')
+  expect(view().split(chromeExtensionDir(storage).replaceAll('\\', '\\\\')).length - 1).toBe(1)
+})
+
+it("on Windows and Linux, where Chrome won't open chrome://extensions from outside, the address is there to copy", async () => {
+  for (const [platform, paste] of [['win32', 'address bar'], ['linux', 'Ctrl+L']] as const) {
+    const { view, opened } = await started(undefined, { platform })
+    expect(view()).not.toContain('openExtensions')
+    expect(view()).toContain('"text":"chrome://extensions","mono":true')
+    expect(view()).toContain('Show folder')
+    expect(view()).not.toContain('Finder')
+    expect(view()).not.toContain('⌘')
+    expect(view()).toContain(paste)
+    expect(opened).toEqual([])
+  }
+})
+
+it('says a copy that reloaded and came back just as old was loaded from another folder, with the steps to add this one, never while it reloads', async () => {
+  const s = await started()
+  const fake = fakeChrome({ version: '1.6.0' })
+  const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: (run: () => void) => setTimeout(run, 1) })
+  cleanups.push(() => agent.unpair())
+  const code = /KOTHAR:\d+:[\w-]+/.exec(s.view())![0]
+  // Chrome reloads it from the folder it was loaded from, which Kothar doesn't update: it comes back as old.
+  let reload!: () => void
+  const reloaded = new Promise<void>((resolve) => (reload = resolve))
+  fake.chrome.runtime.reload = () => {
+    fake.runtime.reloads++
+    reload()
+  }
+  await agent.pair(code)
+  await until(() => fake.runtime.reloads === 1)
+  // Asked, and not back yet: nothing to tell the user.
+  await until(() => s.view().includes('"Connected"'))
+  expect(s.view()).not.toContain('another folder')
+  expect(s.view()).not.toContain('older copy')
+  await reloaded
+  await agent.unpair()
+  await agent.pair(code)
+  await until(() => s.view().includes('another folder'))
+  // Adding this folder replaces the old copy (same id), so there's nothing to remove first; a reload can't help.
+  expect(s.view()).toContain('Open extensions page')
+  expect(s.view()).toContain('Drag the Kothar extension folder onto that page')
+  expect(s.view()).not.toContain('reload button')
+  expect(s.view()).not.toMatch(/[Rr]emove/)
+  // It's asked once per version: no second reload.
+  expect(fake.runtime.reloads).toBe(1)
+})
+
+it("a copy that reloads into this release's says nothing", async () => {
+  const s = await started()
+  const old = fakeChrome({ version: '1.6.0' })
+  const agent = createAgent({ chrome: old.chrome, WebSocket: socketWith(ORIGIN), setTimer: (run: () => void) => setTimeout(run, 1) })
+  cleanups.push(() => agent.unpair())
+  const code = /KOTHAR:\d+:[\w-]+/.exec(s.view())![0]
+  await agent.pair(code)
+  await until(() => old.runtime.reloads === 1)
+  await agent.unpair()
+  // Kothar's own folder, reloaded: this release.
+  await s.agent.pair(code)
+  await until(() => s.view().includes('"Connected"'))
+  expect(s.view()).not.toContain('another folder')
+  expect(s.view()).not.toContain('older copy')
 })
 
 // The Chrome extension's files, as Kothar writes them for Load unpacked, by the manifest version they ship as. Chrome

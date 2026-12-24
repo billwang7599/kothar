@@ -6,7 +6,7 @@ import type { ExtensionHost } from '@kothar/extension-api'
 import { until as waitUntil } from '@kothar/core/test-wait'
 import { CdpClient, Pages } from './client.ts'
 import { chromeInstalls, type ChromeInstall, type Direct, directWhyNot, findChrome, INSPECT_URL, listening, majorVersion, MIN_CHROME, parseActivePort, startDirect } from './direct.ts'
-import { createBrowserExtension } from './index.ts'
+import { createBrowserExtension, NOT_CONNECTED_NOTE } from './index.ts'
 import { fakeDevtools } from './test-devtools.ts'
 
 const dirs: string[] = []
@@ -383,4 +383,78 @@ it('a Chrome that paired the extension before keeps it; the user can move betwee
   await extension.settingsView!.onAction!({ name: 'useDirect' }, { values: {}, host })
   expect(JSON.parse(readFileSync(join(storage, 'route.json'), 'utf8'))).toEqual({ route: 'direct' })
   expect(view()).toContain('Stop Chrome asking: use the Kothar extension')
+})
+
+it("never connected, the waiting is Settings' own Cancel: no second Cancel in the page, and turning Browser off stops looking at Chrome", async () => {
+  const { chrome, opened, home } = await setup()
+  const { extension, view, values, host } = await browserOn(chrome.install.dir, chrome.install, opened)
+  expect(extension.needs!({ values, host })).toBe('Connect Chrome to start')
+  expect(view()).toContain('turn on Allow remote debugging')
+  expect(view()).not.toContain('"Cancel"')
+  // Cancel turns Browser off: nothing is left waiting for the switch, so turning it on later connects nothing.
+  await extension.onStop!({ values, host: { ...host, extensionEnabled: () => false } as unknown as ExtensionHost })
+  await chrome.switchOn()
+  const other = await startDirect({ stateFile: join(home, 'other.json'), installs: [chrome.install], open: () => {}, pollMs: 10, allowMs: 2000 })
+  cleanups.push(() => other.close())
+  other.begin()
+  await until(() => chrome.asking >= 1)
+  chrome.allowEveryone()
+  await until(() => other.state === 'connected')
+  expect(chrome.asking).toBe(0)
+  expect(extension.needs!({ values, host })).toBeUndefined()
+  expect(JSON.stringify(extension.settingsView!.render({ values, host }))).not.toContain('Connected')
+})
+
+it('setting up again after Chrome connected once keeps Browser on: the wait has its own Cancel and a line of its own', async () => {
+  const { chrome, opened } = await setup()
+  const { extension, view, values, host } = await browserOn(chrome.install.dir, chrome.install, opened)
+  await chrome.switchOn()
+  await until(() => chrome.asking === 1)
+  chrome.allow()
+  await until(() => view().includes('"Connected"'))
+  await chrome.quit()
+  await until(() => view().includes('Not open'))
+  expect(extension.needs!({ values, host })).toBeUndefined()
+  await extension.settingsView!.onAction!({ name: 'connect' }, { values, host })
+  await until(() => view().includes('turn on Allow remote debugging'))
+  expect(extension.needs!({ values, host })).toBe('Turn on Chrome’s switch')
+  expect(view()).toContain('"Cancel"')
+  await extension.settingsView!.onAction!({ name: 'cancel' }, { values, host })
+  await until(() => view().includes('Not open'))
+  expect(extension.needs!({ values, host })).toBeUndefined()
+})
+
+it('connected through the extension before, switching to Chrome without it keeps Browser on: a line of its own, and the wait has its own Cancel', async () => {
+  const storage = tempDir()
+  writeFileSync(join(storage, 'chrome-extension.json'), JSON.stringify({ port: 0, token: 'x'.repeat(32), paired: true, everPaired: true }))
+  const { chrome, opened } = await setup()
+  const { extension } = createBrowserExtension({ relay: { port: 0 }, direct: { installs: [chrome.install], open: (i) => void opened.push(i), pollMs: 10, allowMs: 2000 } })
+  const host = { storage: { dir: storage }, refresh: () => {} } as unknown as ExtensionHost
+  const values = {}
+  await extension.onStart!({ values, host })
+  cleanups.push(() => extension.onStop!({ values, host }))
+  const view = () => JSON.stringify(extension.settingsView!.render({ values, host }))
+  await extension.settingsView!.onAction!({ name: 'useDirect' }, { values, host })
+  expect(view()).toContain('"Connect Chrome"')
+  expect(extension.needs!({ values, host })).toBe('Click Connect Chrome')
+  await extension.settingsView!.onAction!({ name: 'connect' }, { values, host })
+  await until(() => view().includes('turn on Allow remote debugging'))
+  expect(extension.needs!({ values, host })).toBe('Turn on Chrome’s switch')
+  expect(view()).toContain('"Cancel"')
+  // Agents still get the browser only once this route has connected.
+  expect(extension.instructions!({ tools: true } as never, { values, host } as never)).toBe(NOT_CONNECTED_NOTE)
+})
+
+it('connected straight before, switching to the Kothar extension keeps Browser on, with a line of its own', async () => {
+  const storage = tempDir()
+  writeFileSync(join(storage, 'chrome-direct.json'), JSON.stringify({ everConnected: true }))
+  const { chrome, opened } = await setup()
+  const { extension } = createBrowserExtension({ relay: { port: 0 }, direct: { installs: [chrome.install], open: (i) => void opened.push(i), pollMs: 10, allowMs: 2000 } })
+  const host = { storage: { dir: storage }, refresh: () => {} } as unknown as ExtensionHost
+  const values = {}
+  await extension.onStart!({ values, host })
+  cleanups.push(() => extension.onStop!({ values, host }))
+  await extension.settingsView!.onAction!({ name: 'useExtension' }, { values, host })
+  await until(() => extension.needs!({ values, host }) !== undefined)
+  expect(extension.needs!({ values, host })).toBe('Set up the Kothar extension in Chrome')
 })

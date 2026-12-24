@@ -81,7 +81,7 @@ describe('a turn error in plain words', () => {
   })
 
   test('a known kind leads with a sentence and keeps the engine text as details', () => {
-    expect(errorWords(OVERLOAD)).toEqual({ sentence: expect.stringContaining('overloaded'), details: OVERLOAD })
+    expect(errorWords(OVERLOAD)).toEqual({ sentence: expect.stringContaining('having trouble'), details: OVERLOAD })
   })
 
   test('a short unknown error shows as it is, and a long or JSON one gets a sentence', () => {
@@ -92,12 +92,25 @@ describe('a turn error in plain words', () => {
 
   test('the transcript shows the sentence, folds the raw text under Details with a Copy button', () => {
     item({ kind: 'error', text: OVERLOAD })
-    expect(container.textContent).toContain('The engine’s service is overloaded right now.')
+    expect(container.textContent).toContain('The engine’s service is having trouble right now.')
     const details = container.querySelector('details')!
     expect(details.open).toBe(false)
     expect(details.querySelector('summary')!.textContent).toBe('Details')
     expect(details.querySelector('pre')!.textContent).toBe(OVERLOAD)
     expect(details.querySelector('button[aria-label="Copy error"]')).not.toBeNull()
+  })
+
+  test('a usage limit reads muted, with no advice to retry; an error the user must act on stays red', () => {
+    item({ kind: 'error', text: "You've hit your limit · resets 5am", errorKind: 'rate_limit' })
+    const line = [...container.querySelectorAll('div')].find((d) => d.textContent === 'This engine’s usage limit was reached.')!
+    expect(line.className).toContain('text-muted')
+    expect(line.className).not.toContain('text-red')
+    expect(container.textContent).not.toMatch(/try again/i)
+    act(() => root.unmount())
+    root = createRoot(container)
+    item({ kind: 'error', text: 'Invalid API key · Please run /login' })
+    const red = [...container.querySelectorAll('span')].find((d) => d.textContent?.startsWith('This engine’s sign-in'))!.parentElement!
+    expect(red.className).toContain('text-red')
   })
 
   test('an error arriving in a live turn is announced; one loaded from history is not', () => {

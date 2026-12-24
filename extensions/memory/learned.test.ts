@@ -164,6 +164,17 @@ describe('learn', () => {
     expect(next.options.instructions).toContain('- Always stack PRs on the open stack (from 0)')
   })
 
+  it('says the line back with one full stop, never two', async () => {
+    const t = await start()
+    const chatId = t.space()
+    const token = t.send(chatId, 'rules').options.kotharMcp!.token
+    expect((await t.tool(token, 'learn', { text: 'Always lint' })).text).toBe('Learned: Always lint. Learned has 1.')
+    expect((await t.tool(token, 'learn', { text: 'Always run the tests first.' })).text).toBe('Learned: Always run the tests first. Learned has 2.')
+    expect((await t.tool(token, 'learn', { text: 'Never force-push!' })).text).toBe('Learned: Never force-push! Learned has 3.')
+    expect((await t.tool(token, 'learn', { text: 'Ask before merging?' })).text).toBe('Learned: Ask before merging? Learned has 4.')
+    expect((await t.tool(token, 'learn', { text: 'Keep replies short…' })).text).toBe('Learned: Keep replies short… Learned has 5.')
+  })
+
   it('replaces an earlier line, and forget_learned removes one', async () => {
     const t = await start()
     const chatId = t.space()
@@ -628,8 +639,9 @@ describe('Learned (Memory tab)', () => {
     const list = children[2] as unknown as { maxHeight?: number; children: typeof children }
     expect(list.maxHeight).toBe(240)
     expect(list.children[0]!.items!.map((i) => i.label)).toEqual(['Use tabs', 'Always stack PRs'])
-    // Its ≈tokens and the message it came from, on one line under it.
-    expect(list.children[0]!.items!.map((i) => i.detail)).toEqual(['≈5 · #2', '≈7 · #1'])
+    // Its ≈tokens under it; the message it came from in its tooltip, never as a bare "#2".
+    expect(list.children[0]!.items!.map((i) => i.detail)).toEqual(['≈5', '≈7'])
+    expect(list.children[0]!.items!.map((i) => i.hint)).toEqual(['From message 2. Edit, forget, or move it', 'From message 1. Edit, forget, or move it'])
     expect(list.children[0]!.items!.every((i) => !i.button)).toBe(true)
     expect(badges!.map((b) => b.text)).toEqual(['2', expect.stringMatching(/^≈\d+$/)])
   })
@@ -640,7 +652,8 @@ describe('Learned (Memory tab)', () => {
     t.writeLearned(chatId, '- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
     const { children, badges } = await t.view(chatId)
     const list = children[2] as unknown as { children: typeof children }
-    expect(list.children[0]!.items!.map((i) => i.detail)).toEqual(['#2', '#1'])
+    expect(list.children[0]!.items!.map((i) => i.detail)).toEqual([undefined, undefined])
+    expect(JSON.stringify(children)).not.toMatch(/#\d/)
     expect(badges!.map((b) => b.text)).toEqual(['2'])
   })
 
@@ -749,8 +762,9 @@ describe('Learned (Memory tab)', () => {
     const picked = view.children[2] as unknown as typeof view
     expect(picked.children.map((c) => c.type)).toEqual(['list', 'row', 'list'])
     expect(picked.children[0]!.items!.map((i) => i.label)).toEqual(['Always stack PRs'])
-    // Its message opens from here, by its number.
-    expect(picked.children[1]!.children!.map((c) => c.label)).toEqual(['Forget', 'Edit', 'Move to About you', '#2'])
+    // Its message opens from here; its number is in the tooltip, not the label.
+    expect(picked.children[1]!.children!.map((c) => c.label)).toEqual(['Forget', 'Edit', 'Move to About you', 'Go to message'])
+    expect(picked.children[1]!.children![3]).toMatchObject({ action: { name: 'learned-go', value: 2 }, hint: 'Message 2, where it came from' })
     expect(picked.children[2]!.items!.map((i) => i.label)).toEqual(['Use tabs'])
   })
 
@@ -760,6 +774,54 @@ describe('Learned (Memory tab)', () => {
     t.writeLearned(chatId, '- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
     await t.panelAction(chatId, { name: 'learned-pick', value: 1 })
     await t.panelAction(chatId, { name: 'learned-delete' })
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Always stack PRs'])
+  })
+
+  it('Forget shows "Forgot: … · Undo"; Undo puts the rule back in its place, topic and sources, and off the dismissed list', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '## Git\n- Always stack PRs (from 1)\n- Never force-push (from 3, 4)\n- Use tabs (from 2)\n')
+    await t.panelAction(chatId, { name: 'learned-pick', value: 1 })
+    await t.panelAction(chatId, { name: 'learned-delete' })
+    const state = () => JSON.parse(readFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), 'utf8'))
+    expect(state().dismissed).toEqual(['Never force-push'])
+    const drawn = JSON.stringify(await t.drawn(chatId, 'memory'))
+    expect(drawn).toContain('Forgot: Never force-push')
+    expect(drawn).toContain('learned-undo-forget')
+    await t.panelAction(chatId, { name: 'learned-undo-forget' })
+    expect(t.lines(chatId)).toEqual([
+      { text: 'Always stack PRs', from: [1], topic: 'Git' },
+      { text: 'Never force-push', from: [3, 4], topic: 'Git' },
+      { text: 'Use tabs', from: [2], topic: 'Git' },
+    ])
+    expect(state().dismissed ?? []).toEqual([])
+    expect(JSON.stringify(await t.drawn(chatId, 'memory'))).not.toContain('Forgot:')
+  })
+
+  it('Undo keeps what changed since (a new rule, a reorder) and leaves a dismissal this Forget didn’t make', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
+    // Dismissed before, by an earlier Forget of the same words.
+    writeFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), JSON.stringify({ dismissed: ['Use tabs'] }))
+    await t.panelAction(chatId, { name: 'learned-pick', value: 1 })
+    await t.panelAction(chatId, { name: 'learned-delete' })
+    // The agent learned something meanwhile, ahead of the rest.
+    t.writeLearned(chatId, '- Run the tests first (from 5)\n- Always stack PRs (from 1)\n')
+    await t.panelAction(chatId, { name: 'learned-undo-forget' })
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Run the tests first', 'Always stack PRs', 'Use tabs'])
+    expect(JSON.parse(readFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), 'utf8')).dismissed).toEqual(['Use tabs'])
+  })
+
+  it('the Forgot line goes at the next thing done in Learned, and Undo then does nothing', async () => {
+    const t = await start()
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Always stack PRs (from 1)\n- Use tabs (from 2)\n')
+    await t.panelAction(chatId, { name: 'learned-pick', value: 1 })
+    await t.panelAction(chatId, { name: 'learned-delete' })
+    await t.panelAction(chatId, { name: 'learned-pick', value: 0 })
+    expect(JSON.stringify(await t.drawn(chatId, 'memory'))).not.toContain('Forgot:')
+    await t.panelAction(chatId, { name: 'learned-undo-forget' })
     expect(t.lines(chatId).map((l) => l.text)).toEqual(['Always stack PRs'])
   })
 
@@ -1067,11 +1129,64 @@ describe('Tidy', () => {
     t.writeLearned(chatId, LONG)
     await t.panelAction(chatId, { name: 'learned-tidy' })
     await until(() => existsSync(join(t.dir(chatId), TIDY_FILE)))
-    expect(all((await t.view(chatId)) as unknown as Node).some((n) => n.text === '1 topic couldn’t be tidied and stay as they are.')).toBe(true)
+    expect(all((await t.view(chatId)) as unknown as Node).some((n) => n.text === '1 topic couldn’t be tidied, so it stays as it is.')).toBe(true)
     await t.panelAction(chatId, { name: 'learned-tidy-keep' })
     expect(t.lines(chatId)).toHaveLength(53)
     expect(t.lines(chatId).filter((l) => l.topic === 'PRs & git').map((l) => l.text)).toEqual(['Always stack PRs', 'Stack every PR on the open stack', 'New PRs go on top of the stack'])
     expect(t.messages.filter((m) => m.type === 'error')).toEqual([])
+  })
+
+  // Sorted rules, two in each topic (a topic of one isn't sent): a model that gives them back as they are changes nothing.
+  const SORTED = '## Design\n- Keep the UI calm (from 1)\n- Use soft hovers (from 3)\n\n## PRs & git\n- Always stack PRs (from 2)\n- Never force-push (from 4)\n'
+  const same = (r: CompleteOptions) => JSON.stringify({ lines: [...r.prompt.matchAll(/^- (.*?) \(from ([\d, ]+)\)$/gm)].map(([, text, from]) => ({ text: text!, from: from!.split(', ').map(Number) })) })
+
+  it('when nothing would change it says Already tidy, with one OK that closes it, and no Keep', async () => {
+    const t = await start({ notice: false, learn: same })
+    const chatId = t.space()
+    t.writeLearned(chatId, SORTED)
+    await t.panelAction(chatId, { name: 'learned-tidy' })
+    await until(() => existsSync(join(t.dir(chatId), TIDY_FILE)))
+    const preview = (await t.view(chatId)) as unknown as Node
+    expect(all(preview).some((n) => n.text === 'Already tidy: nothing to merge or sort.')).toBe(true)
+    expect(buttons(preview)).toContain('OK')
+    expect(buttons(preview)).not.toContain('Keep')
+    expect(buttons(preview)).not.toContain('Discard')
+    await t.panelAction(chatId, { name: 'learned-tidy-discard' })
+    expect(existsSync(join(t.dir(chatId), TIDY_FILE))).toBe(false)
+    expect(readFileSync(join(t.dir(chatId), LEARNED_FILE), 'utf8')).toBe(SORTED)
+  })
+
+  it('when nothing changed because a topic failed, it says so rather than Already tidy', async () => {
+    const t = await start({
+      notice: false,
+      learn: (r) => {
+        if (r.prompt.includes('<topic>PRs & git</topic>')) throw new Error('usage limit reached')
+        return same(r)
+      },
+    })
+    const chatId = t.space()
+    t.writeLearned(chatId, SORTED)
+    await t.panelAction(chatId, { name: 'learned-tidy' })
+    await until(() => existsSync(join(t.dir(chatId), TIDY_FILE)))
+    const preview = (await t.view(chatId)) as unknown as Node
+    expect(all(preview).some((n) => n.text === 'Nothing changed. 1 topic couldn’t be tidied, so it stays as it is.')).toBe(true)
+    expect(all(preview).some((n) => n.text?.startsWith('Already tidy'))).toBe(false)
+    expect(buttons(preview)).toContain('OK')
+    expect(buttons(preview)).not.toContain('Keep')
+  })
+
+  it('a reworded rule with none merged reads "4 rules in 2 topics, none merged"', async () => {
+    const t = await start({
+      notice: false,
+      learn: (r) => (r.prompt.includes('<topic>Design</topic>') ? JSON.stringify({ lines: [{ text: 'Keep the interface calm', from: [1] }, { text: 'Use soft hovers', from: [3] }] }) : same(r)),
+    })
+    const chatId = t.space()
+    t.writeLearned(chatId, SORTED)
+    await t.panelAction(chatId, { name: 'learned-tidy' })
+    await until(() => existsSync(join(t.dir(chatId), TIDY_FILE)))
+    const preview = (await t.view(chatId)) as unknown as Node
+    expect(all(preview).some((n) => n.text === 'Tidy: 4 rules in 2 topics, none merged. Nothing changes until you keep it.')).toBe(true)
+    expect(buttons(preview)).toEqual(expect.arrayContaining(['Keep', 'Discard']))
   })
 
   it('keeps a rule learned while its preview waited', async () => {

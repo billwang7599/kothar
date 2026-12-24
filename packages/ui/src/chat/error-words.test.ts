@@ -21,3 +21,23 @@ test('a usage limit names when it resets while that is still ahead', () => {
   expect(past.sentence).not.toContain('It resets')
   expect(past.details).toBe('Out of usage')
 })
+
+test("a usage limit never tells the user to retry, since Kothar carries on by itself, and reads quiet, not red", () => {
+  const now = new Date(2026, 10, 28, 14, 0)
+  const passed = errorWords("You've hit your limit · resets 5am", 'rate_limit', undefined, now)
+  expect(passed).toEqual({ sentence: 'This engine’s usage limit was reached.', details: "You've hit your limit · resets 5am", quiet: true })
+  const ahead = errorWords('Out of usage', 'rate_limit', new Date(2026, 10, 28, 18).toISOString(), now)
+  expect(ahead.quiet).toBe(true)
+  expect(ahead.sentence).not.toMatch(/try again/i)
+  // An error the user must act on stays red.
+  expect(errorWords('Invalid API key · Please run /login').quiet).toBeUndefined()
+})
+
+test('a plain 500 from the engine reads as a sentence, with the raw text under Details', () => {
+  for (const raw of ['API Error: 500 Internal server error', 'API Error: 500 {"type":"error","error":{"type":"api_error","message":"Internal server error"}}', 'HTTP 500']) {
+    expect(errorReason(raw)).toBe('overloaded')
+    expect(errorWords(raw)).toEqual({ sentence: 'The engine’s service is having trouble right now. Try again in a moment.', details: raw })
+  }
+  // A number that merely contains 500 isn't one.
+  expect(errorReason('Read 1500 lines, then stopped')).toBe('other')
+})

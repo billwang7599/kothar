@@ -7,6 +7,7 @@ import { GrowIcon, PaneView, usePanelAsked } from './extension-popups.tsx'
 import { extensionTabId, openDock, useDock, widenDock } from './panel-tab.ts'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
 import { panelKey, type State } from './state.ts'
+import { PANEL_HEAD, TITLE_TRUNCATE } from './shared-classes.ts'
 
 /**
  * An extension's dock panel (ExtensionPanel placement 'dock'): a column beside the chat, between the transcript and the
@@ -117,8 +118,8 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
       exit={{ width: 0, transition: TRANSITION }}
     >
       {!fills && <ResizeHandle panel="dock" label={`Resize ${title}`} />}
-      <header className="flex h-44 shrink-0 items-center gap-4 border-b pr-8 pl-16 @max-[360px]:pl-12">
-        <h2 className="min-w-0 flex-1 truncate font-semibold">{title}</h2>
+      <header className={PANEL_HEAD}>
+        <h2 className={TITLE_TRUNCATE}>{title}</h2>
         {!cramped && (
           <Hint text={wide ? 'Back beside the chat (Esc)' : 'Fill the chat pane'}>
             <Button

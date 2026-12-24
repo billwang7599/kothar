@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { ChatEntry } from '@kothar/core/shared'
 import { ItemView } from './chat/transcript-items.tsx'
 import { initialState, reduce, type ChatView, type Item } from './state.ts'
-import { kotharToolName, rawArguments, toolLabel } from './tool-labels.ts'
+import { failureLine, kotharToolName, LABELED_TOOLS, PLAIN_VERBS, rawArguments, toolLabel } from './tool-labels.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -75,6 +75,48 @@ describe('toolLabel', () => {
     expect(toolLabel('mcp__kothar__review_worker', { workerId: 'w1', action: 'merge' }, chatName)?.label).toBe(
       'Merged subagent Fix the login bug',
     )
+  })
+
+  test('a call that hasn’t done it yet, or never did, leads with the plain verb', () => {
+    const start = { command: 'sleep 900', name: 'web' }
+    expect(toolLabel('mcp__kothar__start_process', start, undefined, false)).toEqual({ label: 'Start process web', detail: 'sleep 900' })
+    expect(toolLabel('mcp__kothar__submit_plan', { steps: ['a', 'b'] }, undefined, false)?.label).toBe('Submit plan · 2 steps')
+    expect(toolLabel('mcp__kothar__read_note', { name: 'x' }, undefined, false)?.label).toBe('Read note')
+    expect(toolLabel('mcp__kothar__date', {}, undefined, false)?.label).toBe('Look up date')
+    expect(toolLabel('mcp__kothar__browser_act', { steps: [{}] }, undefined, false)?.label).toBe('Do 1 step on the page')
+    // A word that only starts like a past verb is left alone.
+    expect(toolLabel('mcp__kothar__review_subagent', { workerId: 'w1', action: 'keep' }, chatName, false)?.label).toBe(
+      'Keep subagent Fix the login bug',
+    )
+  })
+
+  test('every label leads with a verb that has a plain form', () => {
+    const odd = { steps: [{}], action: 'set', questions: [{ question: 'q' }] }
+    for (const tool of LABELED_TOOLS) {
+      for (const input of [{}, odd]) {
+        const { label } = toolLabel(`mcp__kothar__${tool}`, input)!
+        const verb = Object.keys(PLAIN_VERBS).find((past) => label === past || label.startsWith(`${past} `))
+        expect(verb, `${tool}: ${label}`).toBeDefined()
+        expect(toolLabel(`mcp__kothar__${tool}`, input, undefined, false)!.label).toBe(`${PLAIN_VERBS[verb!]}${label.slice(verb!.length)}`)
+      }
+    }
+  })
+
+  test('Learned and MCP server tools have their own labels', () => {
+    expect(toolLabel('mcp__kothar__learn', { text: 'Bill prefers\n short replies' })).toEqual({ label: 'Learned', detail: 'Bill prefers short replies' })
+    expect(toolLabel('mcp__kothar__learn', { text: 'x' }, undefined, false)?.label).toBe('Learn')
+    expect(toolLabel('mcp__kothar__forget_learned', { line: '12' })).toEqual({ label: 'Forgot learned line', detail: '12' })
+    expect(toolLabel('mcp__kothar__mcp_servers', { action: 'list' })).toEqual({ label: 'Checked MCP servers' })
+    expect(toolLabel('mcp__kothar__mcp_servers', { action: 'set', server: 'github', on: true })).toEqual({ label: 'Turned on MCP server', detail: 'github' })
+    expect(toolLabel('mcp__kothar__mcp_servers', { action: 'set', server: 'github', on: false }, undefined, false)?.label).toBe('Turn off MCP server')
+  })
+
+  test('failureLine gives an error’s first line, without what engines wrap it in', () => {
+    expect(failureLine('Home has no work folder, so processes can’t run here.\nmore')).toBe('Home has no work folder, so processes can’t run here.')
+    expect(failureLine('<tool_use_error>Error: No process "p9"</tool_use_error>')).toBe('No process "p9"')
+    expect(failureLine('MCP error -32603: cwd must be inside the space')).toBe('cwd must be inside the space')
+    expect(failureLine('\n  \n')).toBeUndefined()
+    expect(failureLine('')).toBeUndefined()
   })
 
   test('survives missing or odd arguments', () => {
@@ -158,6 +200,69 @@ describe('the tool row', () => {
       '{\n  "chatId": "w1",\n  "text": "Rebase please"\n}',
     )
     expect(container.textContent).toContain('{"delivered":"steered"}')
+  })
+
+  const startProcess = (state: Extract<Item, { kind: 'tool' }>['state'], output = '', permission?: Extract<Item, { kind: 'tool' }>['permission']): Item => ({
+    kind: 'tool',
+    toolId: 't1',
+    name: 'mcp__kothar__start_process',
+    summary: '{"command":"sleep 900","name":"web"}',
+    input: { command: 'sleep 900', name: 'web' },
+    state,
+    output,
+    ...(permission && { permission }),
+  })
+  const label = () => container.querySelector('button[aria-expanded] > span:nth-of-type(2)')!
+  const detail = () => container.querySelector('button[aria-expanded] > span:nth-of-type(3)')!
+
+  test('a failed call says what it was asked to do, and why it failed, not that it did it', () => {
+    render(startProcess('error', 'Home has no work folder, so processes can’t run here. Open a space with a folder, or make one, and start it there.\nmore'))
+    expect(label().textContent).toBe('Start process web')
+    expect(detail().textContent).toBe('Home has no work folder, so processes can’t run here. Open a space with a folder, or make one, and start it there.')
+    expect(container.querySelector('button[aria-expanded]')!.textContent).toContain('Failed')
+    // Open, it still shows the arguments whole.
+    open()
+    expect(container.querySelector('[data-testid="tool-arguments"]')?.textContent).toContain('sleep 900')
+  })
+
+  test('a call running, waiting, stopped or denied leads with the plain verb; a done one says what it did', () => {
+    for (const state of ['running', 'waiting', 'stopped'] as const) {
+      render(startProcess(state))
+      expect(label().textContent, state).toBe('Start process web')
+      expect(detail().textContent, state).toBe('sleep 900')
+    }
+    // Denied: its pill says why, and the row keeps the arguments.
+    render(startProcess('error', 'The user said no', { outcome: 'denied', name: 'start_process', summary: '', input: {} } as never))
+    expect(label().textContent).toBe('Start process web')
+    expect(detail().textContent).toBe('sleep 900')
+    render(startProcess('done', '{"id":"p1"}'))
+    expect(label().textContent).toBe('Started process web')
+  })
+
+  test('a long label ends in an ellipsis once its detail has given way, and a short one is never cut', () => {
+    render({ ...startProcess('done'), input: { command: 'sleep 900', name: 'web-dev-server-for-the-very-long-named-monorepo-package-frontend' } } as Item)
+    // jsdom lays nothing out: the classes are what the browser cuts by.
+    expect(label().className).toMatch(/\btruncate\b/)
+    expect(label().className).toMatch(/\bmin-w-0\b/)
+    expect(label().className).toMatch(/max-w-\[70%\]/)
+    expect(label().className).not.toMatch(/\bshrink-0\b/)
+    expect(detail().className).toMatch(/\bflex-1\b/)
+    // With no detail beside it, a label takes the whole row.
+    render({ kind: 'tool', toolId: 't2', name: 'mcp__kothar__list_chats', summary: '{}', input: {}, state: 'done', output: '' })
+    expect(label().className).not.toMatch(/max-w/)
+  })
+
+  test('a failed call’s label gives way sooner, so the reason beside Failed has most of the row', () => {
+    const long = 'web-dev-server-for-the-very-long-named-monorepo-package-frontend'
+    render({ ...startProcess('error', 'Home has no work folder, so processes can’t run here.'), input: { command: 'sleep 900', name: long } } as Item)
+    expect(label().className).toMatch(/max-w-\[45%\]/)
+    expect(label().className).not.toMatch(/max-w-\[70%\]/)
+    expect(label().className).toMatch(/\btruncate\b/)
+    // A failed call with nothing to say, and one that didn't fail, keep the 70% cap beside their arguments.
+    render({ ...startProcess('error', ''), input: { command: 'sleep 900', name: long } } as Item)
+    expect(label().className).toMatch(/max-w-\[70%\]/)
+    render({ ...startProcess('done', '{"id":"p1"}'), input: { command: 'sleep 900', name: long } } as Item)
+    expect(label().className).toMatch(/max-w-\[70%\]/)
   })
 
   test('any other tool keeps the plain row', () => {

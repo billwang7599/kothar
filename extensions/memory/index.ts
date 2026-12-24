@@ -146,6 +146,9 @@ const NO_SUMMARY_ENGINE = /no engine that(?: is|'s) on can write summaries/i
 export const NO_SUMMARY_ENGINE_TEXT =
   "summaries can't be written, since no engine that's on can do it. Pick a model for summaries in Settings → Engines → Models."
 
+// A line said back as a sentence: a full stop only when it doesn't already end in one (. ! ? …).
+const endSentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
+
 /**
  * What the user reads when summaries stop, after the core's "Memory: ", with no second colon and nothing that
  * contradicts it: what to do when only they can fix it, else that they'll retry, and why.
@@ -755,7 +758,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           queueMerge(storage, kept.text)
           learnedQueue?.merge(caller.id)
           afterChange(host, caller.id)
-          return `Learned${replaced ? `, replacing "${replaced.text}"` : ''}: ${kept.text}. Learned has ${agentLines(lines).length}.`
+          return `Learned${replaced ? `, replacing "${replaced.text}"` : ''}: ${endSentence(kept.text)} Learned has ${agentLines(lines).length}.`
         },
       },
       {

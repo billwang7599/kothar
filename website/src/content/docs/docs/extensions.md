@@ -121,12 +121,13 @@ rest under **Available**.
 
 ### Skills
 
-The **Skills** tab is where you see and add skills. **Settings → Skills** only counts them, shows
-their folder and any linked folders, and its **Add skills…** button takes you to the tab.
+The **Skills** tab is where you see and add skills. **Settings → Skills** counts them, lists the first eight by name
+with an on/off switch each, shows their folder and any linked folders, and its **Add skills…** button takes you to the
+tab.
 
 - **Installed** lists your skills, each with its one-line description and **On** or **Off**. Pick one to read its
   `SKILL.md`, see where it came from and its folder (**Show in Finder**), and to **Edit**, **Turn off** or
-  **Delete** it. **Edit** changes its description and instructions in place; the rest of its `SKILL.md` stays as it
+  **Uninstall** it. **Edit** changes its description and instructions in place; the rest of its `SKILL.md` stays as it
   was. Skills are the same in every space. A skill agents can't use, such as one whose `SKILL.md` has no description,
   is marked **Invalid** and says why in red; pick it to see its folder, then fix its `SKILL.md` or **Delete** it.
 - Each **linked folder** is listed under **Installed** as **Linked · ~/.claude/skills** (or wherever it is), followed by

@@ -60,15 +60,25 @@ export const linkItem = (dir: string) => `link:${dir}`
 export const shadowedItem = (skill: { linked?: string; id: string }) => `shadowed:${skill.linked}:${skill.id}`
 export const invalidLinkedItem = (dir: string) => `invalid:${dir}`
 
-// A short word for where a skill came from, for its badge: the engine's name, or GitHub, Folder, File, Agent, By hand.
+// A short word for where a skill came from, for its badge: the engine's name, or GitHub, Folder, File, Made by agent,
+// By hand, Yours, Linked.
 export function sourceBadge(source: string) {
   for (const word of ['GitHub', 'Folder', 'File']) if (source.startsWith(`${word} `)) return word
-  if (source.startsWith('Made by an agent')) return 'Agent'
+  if (source.startsWith('Made by an agent')) return 'Made by agent'
   if (source === 'Added by hand') return 'By hand'
   if (source === WRITTEN) return 'Yours'
   if (source.startsWith('Linked folder ')) return 'Linked'
   return source
 }
+
+// Where a skill came from, as its pane says it under the description: "From Claude Code", "From GitHub a/b"; a source
+// that already says how it came ("Made by an agent in Work", "Added by hand", "Written in Kothar") as it is.
+export const sourceLine = (source: string) => (/^(Made by|Added|Written|Linked) /.test(source) ? source : `From ${source}`)
+
+// How many skills Settings → Skills lists by name.
+export const SHOWN_SKILLS = 8
+// The ids a kothar:marketplace/skill/<id> link takes: those skillId makes.
+const SKILL_LINK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 const looksBinary = (data: Buffer) => data.subarray(0, 8000).includes(0)
 
@@ -264,14 +274,15 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         skill.on
           ? { text: 'Agents see it', tone: 'success' as const }
           : { text: 'Off', tone: 'warning' as const, hint: "Agents don't see it" },
-        { text: sourceBadge(skill.source), tone: 'muted' as const, hint: skill.source },
+        // No hint: the line under the description says the whole source.
+        { text: sourceBadge(skill.source), tone: 'muted' as const },
       ],
       children: [
         { type: 'text', text: skill.description },
         ...(skill.title !== skill.id
           ? [{ type: 'text' as const, text: `Type /${skill.id} to use it`, small: true, tone: 'faint' as const }]
           : []),
-        { type: 'text', text: `From ${skill.source}`, tone: 'faint', small: true },
+        { type: 'text', text: sourceLine(skill.source), tone: 'faint', small: true },
         folderRow(skill.dir, home),
         ...(editing === skill.id
           ? [editForm(skill)]
@@ -298,13 +309,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
               action: { name: skill.on ? 'off' : 'on', value: skill.id },
               hint: skill.on ? 'Its files stay' : 'Agents read it when a task fits',
             },
-            {
-              type: 'button',
-              label: 'Delete',
-              variant: 'ghost',
-              action: { name: 'delete', value: skill.id },
-              confirm: { text: `Delete ${skill.title}?`, body: 'Its folder and everything in it go.', ok: 'Delete', danger: true },
-            },
+            // No Delete: the Marketplace's Uninstall above the pane removes the skill the same way (the library's
+            // remove), after the same kind of confirm.
           ],
         },
       ],
@@ -758,8 +764,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     ],
 
     settingsView: {
-      // The Marketplace's Skills list (Add skills…, above this) is where skills are seen, written, imported, and fixed or deleted when
-      // invalid. Here: how many, and where they live.
+      // The Marketplace's Skills list (Add skills…, above this) is where skills are read, written, imported, and fixed or deleted when
+      // invalid. Here: how many, the first few by name with their switches, and where they live.
       render({ host }) {
         const library = libraryOf(host)
         const home = homeOf(host)
@@ -779,11 +785,33 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           ...(folders.length ? [`${linked} from ${folders.length} linked ${folders.length === 1 ? 'folder' : 'folders'}`] : []),
           ...(broken ? [`${broken} invalid`] : []),
         ].join(', ')
+        // The skills themselves, as Settings → MCP servers lists its servers: each by name with its switch, the first
+        // SHOWN_SKILLS of them; the rest are in Add skills…. Clicking a row opens its pane in the Marketplace; only the
+        // switch turns it on or off. (Shadowed and invalid ones, whose ids have a colon, aren't listed here.)
+        const shown = skills.slice(0, SHOWN_SKILLS)
+        const rows: ExtensionView[] = shown.length
+          ? [
+              {
+                type: 'list',
+                label: 'Your skills',
+                items: shown.map((skill) => ({
+                  key: skill.id,
+                  label: skill.title,
+                  ...(SKILL_LINK_ID.test(skill.id) && { url: `kothar:marketplace/skill/${skill.id}` }),
+                  button: { label: skill.title, switch: true, pressed: skill.on, action: { name: skill.on ? 'off' : 'on', value: skill.id } },
+                })),
+              },
+              ...(skills.length > shown.length
+                ? [{ type: 'text' as const, text: `And ${skills.length - shown.length} more in Add skills…`, small: true, tone: 'muted' as const }]
+                : []),
+            ]
+          : []
         return {
           type: 'stack',
           children: [
             ...notice,
             { type: 'text', text: count },
+            ...rows,
             folderRow(library.root, home, 'faint'),
             ...folders.map((folder) =>
               folder.error

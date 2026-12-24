@@ -8,7 +8,7 @@ import { startCore } from '@kothar/core/main'
 import type { Adapter, ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
-import { ADD_ITEM, createSkillsExtension, MAX_INDEXED, skillIndex, sourceBadge } from './index.ts'
+import { ADD_ITEM, createSkillsExtension, MAX_INDEXED, skillIndex, sourceBadge, sourceLine } from './index.ts'
 import { createLibrary, type Skill } from './library.ts'
 import { frontMatter, parseSkill, skillId, skillText } from './skill-md.ts'
 import { engineSources, importAny, importGitHub, parseGitHub, type Fetch } from './sources.ts'
@@ -321,8 +321,18 @@ it('badges a skill by where it came from', () => {
     'GitHub',
     'Folder',
     'File',
-    'Agent',
+    'Made by agent',
     'By hand',
+  ])
+})
+
+it("says where a skill came from once, without 'From' before a source that already says how it came", () => {
+  expect(['Claude Code', 'GitHub a/b (main)', 'Made by an agent in Work', 'Added by hand', 'Written in Kothar'].map(sourceLine)).toEqual([
+    'From Claude Code',
+    'From GitHub a/b (main)',
+    'Made by an agent in Work',
+    'Added by hand',
+    'Written in Kothar',
   ])
 })
 

@@ -2,7 +2,7 @@
 // and copied back into the folder. The core's answers (context.copyChanges) are kept here, outside the app's state,
 // since only this dialog reads them.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { AnimatePresence, m } from 'motion/react'
+import { m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, CopyChange } from '@kothar/core/shared'
 import { Button, Hint, MOTION, useReturnFocus } from './controls.tsx'
@@ -72,11 +72,10 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
   const apply = () => send({ type: 'context.copyBack', chatId, path, files: picked, overwrite })
   return (
     <Dialog.Root open={open} onOpenChange={(o) => o || close()}>
-      <AnimatePresence>
         {open && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 z-30 bg-backdrop" {...MOTION.fade} />
+              <m.div className="fixed inset-0 z-30 bg-backdrop" {...MOTION.popup} />
             </Dialog.Overlay>
             <Dialog.Content
               forceMount
@@ -87,7 +86,7 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
             >
               <m.div
                 className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(520px,calc(100vw-32px))] flex-col gap-12 overflow-hidden rounded-xl border bg-elevated p-16 pt-14 text-text shadow-overlay"
-                {...MOTION.pop}
+                {...MOTION.popup}
               >
                 <Dialog.Title className="display text-title leading-[1.2]">Copy changes back</Dialog.Title>
                 <p className="font-mono text-xs wrap-anywhere text-muted">{path}</p>
@@ -147,7 +146,6 @@ function CopyBackDialog({ open, close, chatId, path, send }: {
             </Dialog.Content>
           </Dialog.Portal>
         )}
-      </AnimatePresence>
     </Dialog.Root>
   )
 }

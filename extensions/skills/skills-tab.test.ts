@@ -44,6 +44,9 @@ function tab() {
     items: () => market.items([], context),
     pane: async (item: string) => market.render(item, context),
     act: (item: string, name: string, value?: unknown) => market.onAction!({ name, ...(value !== undefined && { value: value as never }) }, item, context),
+    uninstall: (item: string) => market.uninstall!(item, context),
+    settings: () => extension.settingsView!.render(context) as ExtensionView,
+    settingsAct: (name: string, value: string) => extension.settingsView!.onAction!({ name, value }, context),
   }
 }
 
@@ -98,7 +101,9 @@ it("an installed skill's pane edits its description and instructions, keeping th
   const dir = join(t.storage.dir, 'skills', 'pdf')
   write(join(dir, 'SKILL.md'), '---\nname: pdf\ndescription: >\n  Reads PDFs\n  and forms\nlicense: MIT\nmetadata:\n  version: 2\n---\n\n# PDF\n\nOld steps.\n')
   let pane = await t.pane('pdf')
-  expect(buttonsOf(pane)).toEqual(expect.arrayContaining(['Edit', 'Turn off', 'Delete']))
+  expect(buttonsOf(pane)).toEqual(expect.arrayContaining(['Edit', 'Turn off']))
+  // Removing it is the Marketplace's Uninstall, above the pane: no second way in the card.
+  expect(buttonsOf(pane)).not.toContain('Delete')
   expect(formsOf(pane)).toEqual([])
 
   await t.act('pdf', 'edit', 'pdf')
@@ -126,4 +131,50 @@ it("an installed skill's pane edits its description and instructions, keeping th
 
 it('editedSkillText adds a description after name when there was none', () => {
   expect(editedSkillText('---\nname: x\n---\nold', 'New one', 'Body')).toBe('---\nname: x\ndescription: "New one"\n---\n\nBody\n')
+})
+
+it("a skill made in Kothar says where it came from once, and the Marketplace's Uninstall is how it goes", async () => {
+  const t = tab()
+  await t.act(ADD_ITEM, 'write', { name: 'tidy', description: 'Tidies', body: 'Do it' })
+  const pane = await t.pane('tidy')
+  const texts = all(pane).flatMap((v) => (v.type === 'text' ? [v.text] : []))
+  expect(texts).toContain(WRITTEN)
+  expect(texts.join('\n')).not.toMatch(/From (Written|Made by|Added)/)
+  const card = all(pane).find((v) => v.type === 'card' && v.title === 'tidy') as Extract<ExtensionView, { type: 'card' }>
+  expect(card.badges?.find((b) => b.text === 'Yours')).toEqual({ text: 'Yours', tone: 'muted' })
+  expect(buttonsOf(pane)).not.toContain('Delete')
+  // Uninstall does what the card's Delete did: the library removes the skill's folder.
+  const dir = join(t.storage.dir, 'skills', 'tidy')
+  expect(existsSync(dir)).toBe(true)
+  await t.uninstall('tidy')
+  expect(existsSync(dir)).toBe(false)
+})
+
+it('Settings → Skills lists the skills by name, each with its switch, the first few and then how many more', async () => {
+  const t = tab()
+  const names = Array.from({ length: 10 }, (_, i) => `skill-${String(i).padStart(2, '0')}`)
+  for (const name of names) await t.act(ADD_ITEM, 'write', { name, description: `Does ${name}`, body: 'Do it' })
+  type Item = { key: string; label: string; button?: { switch?: boolean; pressed?: boolean; action: { name: string; value?: unknown } } }
+  const list = () => all(t.settings()).find((v) => v.type === 'list') as unknown as { label: string; items: Item[] }
+  expect(list().items.map((i) => i.label)).toEqual(names.slice(0, 8))
+  expect(list().items.every((i) => i.button?.switch === true && i.button.pressed === true)).toBe(true)
+  const texts = all(t.settings()).flatMap((v) => (v.type === 'text' ? [v.text] : []))
+  expect(texts).toContain('10 skills, 10 on')
+  expect(texts).toContain('And 2 more in Add skills…')
+  // Only the switch turns one off; the row has no action of its own.
+  expect(list().items[0]).not.toHaveProperty('action')
+  await t.settingsAct('off', 'skill-00')
+  expect(list().items[0]!.button).toMatchObject({ pressed: false, action: { name: 'on', value: 'skill-00' } })
+})
+
+it("Settings → Skills: each skill's row opens its pane in the Marketplace by a link; only the switch sends an action", async () => {
+  const t = tab()
+  await t.act(ADD_ITEM, 'write', { name: 'Tidy imports', description: 'Sorts imports', body: 'Do it' })
+  type Item = { key: string; url?: string; action?: unknown; button?: { switch?: boolean } }
+  const list = () => all(t.settings()).find((v) => v.type === 'list') as unknown as { items: Item[] }
+  const row = list().items[0]!
+  expect(row.url).toBe('kothar:marketplace/skill/tidy-imports')
+  // The link only opens a page: the row sends nothing, and the switch is still the one thing that changes it.
+  expect(row).not.toHaveProperty('action')
+  expect(row.button?.switch).toBe(true)
 })

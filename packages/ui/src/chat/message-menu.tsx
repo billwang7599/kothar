@@ -1,6 +1,6 @@
 // The ⋯ beside a message's Copy: what the user can do to the message itself, such as Delete. Shown on hover or keyboard
 // focus like Copy, and kept in view while its menu is open.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ClientMessage } from '@kothar/core/shared'
 import { Button, confirm, COPY_REVEAL } from '../controls.tsx'
 import { MoreMenu, type MenuItem } from '../menu.tsx'
@@ -83,11 +83,20 @@ export const isLastMessage = (chat: Pick<ChatView, 'items'>, entry: number) =>
 type EditProps = { text: string; save: (text: string) => void; cancel: () => void; canSave: (text: string) => boolean }
 
 /** The user's message, editable in place: Enter sends it again, Shift+Enter makes a new line, Esc cancels. */
-export function EditBox({ text: initial, save, cancel, canSave }: EditProps) {
+export function EditBox({ text: initial, save, cancel: close, canSave }: EditProps) {
   const [text, setText] = useState(initial)
   const ok = canSave(text)
+  const box = useRef<HTMLDivElement>(null)
+  // Cancel (Esc or the button) hands focus back to the message's More, where Edit was picked, not to the page; only
+  // while focus is still in the box or fell to the page.
+  const cancel = () => {
+    const node = box.current
+    const message = node?.closest<HTMLElement>('article')
+    close()
+    if (message) queueMicrotask(() => backToMore(message, node))
+  }
   return (
-    <div className="flex w-full min-w-[min(28rem,100%)] flex-col gap-6" data-edit-box>
+    <div ref={box} className="flex w-full min-w-[min(28rem,100%)] flex-col gap-6" data-edit-box>
       <textarea
         className="block max-h-[calc(12lh+16px)] min-h-[calc(2lh+16px)] w-full resize-none rounded-[12px_12px_4px_12px] border border-accent bg-panel px-12 py-8 text-body leading-[1.5] shadow-floating field-sizing-content"
         aria-label="Edit message"
@@ -118,6 +127,13 @@ export function EditBox({ text: initial, save, cancel, canSave }: EditProps) {
       </div>
     </div>
   )
+}
+
+/** After an edit is cancelled: focus on the message's More (or the message, without one), unless the user moved it. */
+function backToMore(message: HTMLElement, box: HTMLElement | null) {
+  const active = document.activeElement
+  if (active && active !== document.body && !box?.contains(active)) return
+  ;(message.querySelector<HTMLElement>('[data-message-menu]') ?? message).focus({ preventScroll: true })
 }
 
 // items: what the menu offers, or a function giving it as the menu opens (so it's read from the chat as it is then).

@@ -234,6 +234,52 @@ describe('through the core', () => {
     expect(connection.keptAwake).toBe(false)
   })
 
+  it('draws a panel on host.refresh only while a window shows it', async () => {
+    let drawn = 0
+    let seen: ExtensionHost | undefined
+    const counting: Extension = {
+      ...real(),
+      panels: [
+        {
+          id: 'list',
+          title: 'List',
+          placement: 'tab',
+          render: (_chat, { host: given }) => {
+            drawn++
+            seen = given
+            return { type: 'text', text: 'Pages' }
+          },
+        },
+      ],
+    }
+    const t = await start(counting)
+    const chatId = t.panel('list').chatId
+    await t.handle({ type: 'extension.panel.get', ...t.panel('list'), place: 'right' })
+    await settle()
+    expect(drawn).toBe(1)
+    seen!.refresh(chatId)
+    await settle()
+    expect(drawn).toBe(2)
+    // Closed: a refresh draws nothing, since nobody would see it.
+    await t.handle({ type: 'extension.panel.close', ...t.panel('list'), place: 'right' })
+    seen!.refresh(chatId)
+    await settle()
+    expect(drawn).toBe(2)
+    // Open in two windows: one closing leaves it drawn for the other; that window going stops it.
+    await t.handle({ type: 'extension.panel.get', ...t.panel('list'), place: 'right' }, t.window1)
+    await t.handle({ type: 'extension.panel.get', ...t.panel('list'), place: 'right' }, t.window2)
+    await t.handle({ type: 'extension.panel.close', ...t.panel('list'), place: 'right' }, t.window1)
+    await settle()
+    const before = drawn
+    seen!.refresh(chatId)
+    await settle()
+    expect(drawn).toBe(before + 1)
+    t.core.windowClosed(t.window2)
+    seen!.refresh(chatId)
+    await settle()
+    expect(drawn).toBe(before + 1)
+  })
+
   it('holds nothing for a panel that failed to open', async () => {
     const proxy = behind(real())
     const t = await start(proxy)

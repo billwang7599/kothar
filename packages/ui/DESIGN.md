@@ -110,7 +110,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **A chat's Actions** | ⌘K in the open chat: the same list, hanging 8 px under the chat's name in the header, with the space's row entries and the chat's own; Rename in place in the header | [PATTERNS.md → Actions](PATTERNS.md#actions) |
 | **Inbox rows** | One short row per card (who or what, a line cut between words, the wait), opening in place to the card | [PATTERNS.md → Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
-| **Parts of Kothar in Settings** | A core piece (Memory, Skills, MCP servers, Browser) has a Settings page of its own; the rest (Plan, Reconnect…) are sections of Agents. Each installed community extension is a row of its own under Installed in Settings' list (icon or letter tile, name, an update dot), opening its page, under a first Marketplace row (its switch and Browse… at the top of its page) | [PATTERNS.md → Parts of Kothar in Settings](PATTERNS.md#parts-of-kothar-in-settings-core-pieces), [Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
+| **Parts of Kothar in Settings** | A core piece with something to set (Plan, Memory, Skills, MCP servers, Browser) has a Settings page of its own; the rest (Reconnect…) are sections of Agents. Processes has no Settings page: it is always on and has nothing to set. Each installed community extension is a row of its own under Installed in Settings' list (icon or letter tile, name, an update dot), opening its page, under a first Marketplace row (its switch and Browse… at the top of its page) | [PATTERNS.md → Parts of Kothar in Settings](PATTERNS.md#parts-of-kothar-in-settings-core-pieces), [Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
 | **Changes** | A repo's branches as cards, a stack as one card, newest on top, read from local git | Works offline; GitHub details are extra, never required |
 | **Offline** | One muted line above the message box, with a slashed-cloud icon: "You're offline. Messages send when you're back." A message sent offline waits in the queue, whose last line says the same instead, and goes on its own once the computer is back online. While the computer says it's offline the window holds the message itself (`chat/outbox.ts`, kept across a reload) rather than trust its socket, so it shows as a queued row at once, × takes it back, and it goes once the window is back online and connected to Kothar. On network errors alone (the computer says online) the line is "Can't reach the internet right now", with the why in a `Hint`, and messages still send | Muted, never amber (nothing needs the user) or red (nothing failed); one line in one place. Kothar never pings anything to find out: the computer's online state and the errors of calls already made. `OfflineNote` in above-composer.tsx, `useOffline` in online.ts |
@@ -617,7 +617,9 @@ the one line in `text-body` semibold, one quiet line saying what will show up, t
 or the keys worth knowing (`EmptyKey`, a lifted key cap with what it does, from the live keymap). It rises 4 px once as
 it shows (`empty-rise`; none under Reduce Motion). A popup holding only an empty state is a small sheet sized to it
 (`PopupFrame`'s `compact`: 440 px wide, high in the window like Spotlight, no resize corner or maximise), and takes its
-usual size once something arrives. Today: the Inbox and the window with no space open. Layout rules are in
+usual size once something arrives. Today: the Inbox, an extension's popup whose view is only an `empty` (Memory with
+nothing summarized) and the window with no space open. With a few rows, the Inbox is only as tall as they are
+(`PopupFrame`'s `fit`), keeping its usual width and top, so a row opening grows it downward. Layout rules are in
 [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
 
 **Empty chats are calmer still.** A chat with no messages already has its
@@ -698,7 +700,7 @@ the fallback for anything not yet moved to it.
 |---|---|---|
 | Anything Motion animates, by default | Spring, `bounce: 0`, `visualDuration: 0.22` s (the same 220 ms as `--base`) | `TRANSITION`: a 0.22 s ease-out tween |
 | Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale. ⌘O and ⌘P float with no scrim, like Spotlight: their `shadow-overlay` sets them apart, so opening never flashes the window grey | ✓ `MOTION.menu` (80 ms fade, no exit): ⌘O, ⌘P, menus |
-| Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | ✓ `MOTION.popup` (no scale, no exit): `PopupFrame`, its scrim and the confirm dialog. With an exit, an Esc pressed while one animated out was lost |
+| Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | ✓ `MOTION.popup` (no scale, no exit): `PopupFrame`, its scrim, the confirm dialog, New space and the other small dialogs. With an exit, an Esc pressed while one animated out was lost |
 | The composer's `/` tray | Grows up out of the box's top edge (a clip reveal from the bottom over `--base`, `--ease`) with the menus' 80 ms fade; it never rises or drops over the chat. Closing is instant. Reduce Motion: the fade only | ✓ styles.css `.slash-tray` |
 | Rows when a list's order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, a group moved, another window) | Each row slides from where it was to its new place (`SPRING.layout`), at most `REORDER_TRAVEL` (120 px); further, it slides in that far and fades in. Never a snap, never a row flying the length of the list | ✓ the sidebar's spaces and groups (`ReorderSlide`, reorder.ts) |
 | The find bar (⌘F) | Like ⌘O: `MOTION.menu`'s 80 ms fade in, no rise or scale; closing is instant | ✓ `chat/find.tsx` |
@@ -973,7 +975,8 @@ While the reply runs it has no row; the row comes once, when the turn ends, at t
   moves nothing. That room is inside the row's box, not a margin under it: a row skipping drawing off screen
   (`content-visibility`, `ROW_SKIPS`) clips whatever hangs outside it, so a row hung below would be neither seen nor
   clickable.
-- **It shows while any row of the reply is hovered** (styles.css, `.reply-bar`), not only the row it's in, and on
+- **It shows while any row of the reply is hovered** (styles.css, `.reply-bar`; the transcript marks the hovered reply's
+  bar, `turnHover`, since a `:hover ~` rule restyles every later row), not only the row it's in, and on
   keyboard focus like any message's (`COPY_REVEAL`); always on touch screens. A text the reply goes on after keeps only
   its marks, such as a bookmark set on it before.
 - **Copied says so below the button** (`CopyButton`'s `side="bottom"`), never over the reply's words.
@@ -1021,6 +1024,13 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
 - **Starting a subagent is a step.** A lone **Started subagent** row is a quiet step row like those in an opened
   turn (no fill, the hover wash shows its edge), not a card: its report arrives later as the lifted card, and a filled
   bar between the two read as a third kind of thing. Other lone calls keep their card.
+- **A step's label says only what really happened.** Kothar's own tools get a plain label (`toolLabel`,
+  `tool-labels.ts`) in the past tense only once the call is done (**Started process web**). Running, waiting for a
+  yes, failed, denied or stopped, it leads with the plain verb (**Start process web**), so a red **Failed** never sits
+  beside "Started". A failed call's detail is the error's first line in place of its arguments (open, the row still
+  has them). A label or tool name never wraps: too long, it ends in "…" once the detail beside it has given way, and
+  stops at 70% of the row while a detail shares it, or at 45% when that detail is why the call failed (the reason
+  is what the user needs there); a short one is never cut.
 - **No pill for what Allow all let through.** A step's verdict pill (Allowed, Allowed automatically, Denied) is left off
   a call Kothar allowed without asking in a chat set to Allow all, where every call is: the header already says Allow
   all. Denied and hand-approved calls keep theirs, as do auto-allowed ones under any other profile.

@@ -175,6 +175,15 @@ describe('the permission chip', () => {
     expect(chipHint('allow-within-space', [], view(WITHIN_SPACE))).toContain('reads outside the space ask')
   })
 
+  test('on Allow all the amber shield takes the ink wash under the pointer like Model and Mode, not a brightness filter (N-03)', () => {
+    show({ allowAll: true }, [])
+    // A filter left the computed background as it was at rest; the shared amber-chip rule (styles.css) lays the wash.
+    expect(chip().dataset.warningChip).toBe('true')
+    expect(chip().className).not.toMatch(/brightness/)
+    show({}, [])
+    expect(chip().dataset.warningChip).toBeUndefined()
+  })
+
   test('with no profiles of the user’s, there’s no Your profiles group', () => {
     show({}, [])
     open()
@@ -274,6 +283,11 @@ test('the chip reacts to hover on every profile, Allow all included, as the othe
   for (const own of [{}, { allowAll: true }] as Partial<ChatView>[]) {
     show(own, [])
     const cls = chip().getAttribute('class') ?? ''
+    // Allow all's amber chip takes the shared amber-chip wash from styles.css ([data-warning-chip]); the rest their own.
+    if (own.allowAll) {
+      expect(chip().dataset.warningChip).toBe('true')
+      continue
+    }
     expect(cls).toMatch(/(^|\s)enabled:hover:\S+/)
     expect(cls).toMatch(/(^|\s)data-\[state=open\]:\S+/)
   }

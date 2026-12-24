@@ -10,6 +10,7 @@ import { KEY_CAP, LIST_KEYS, ListKeyHints, type ListKey } from './key-hints.tsx'
 import { Keys } from './shortcuts-page.tsx'
 import { formatBinding, marketplaceName, useBindings } from './shortcuts.ts'
 import type { ChatView } from './state.ts'
+import { FAINT_COUNT } from './shared-classes.ts'
 import { revealLater } from './reveal.ts'
 
 // The reveal helpers moved to reveal.ts so launch code needn't load the palettes; tests still read them from here.
@@ -446,7 +447,7 @@ function PaletteRow({ index, result, active, first, hover, choose }: RowProps) {
             {archived}
           </span>
         )}
-        <span className="shrink-0 text-xs text-faint tabular-nums">{ago(hit?.at ?? lastActive(chat))}</span>
+        <span className={FAINT_COUNT}>{ago(hit?.at ?? lastActive(chat))}</span>
       </li>
     </>
   )

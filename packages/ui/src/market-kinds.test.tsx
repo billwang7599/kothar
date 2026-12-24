@@ -94,7 +94,7 @@ test('the categories are Extensions, MCP servers, Themes and Skills, with no All
   expect(kindButtons().map((b) => b.textContent)).toEqual(['Extensions', 'MCP servers', 'Themes', 'Skills'])
   expect(document.querySelector('[role="group"][aria-label="Category"] [aria-pressed="true"]')!.textContent).toBe('Extensions')
   expect(options()).toEqual(['Pomodoro'])
-  const search = document.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement
+  const search = document.querySelector('input[type="search"][aria-label^="Search"]') as HTMLInputElement
   expect(search.placeholder).toBe('Search the Marketplace')
 })
 
@@ -102,7 +102,7 @@ test('a search finds MCP servers and skills from any tab, under their category, 
   show({ extensions: [mcp(), withAdd([{ id: 'git-notes', name: 'git-notes', installed: true }])] })
   pickKind('Skills')
   expect(addButton()).not.toBeNull()
-  const search = document.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement
+  const search = document.querySelector('input[type="search"][aria-label^="Search"]') as HTMLInputElement
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'git')
     search.dispatchEvent(new Event('input', { bubbles: true }))
@@ -259,7 +259,7 @@ test('with nothing installed but some to add, no empty Installed group: the Add 
   expect(document.querySelector('[data-market-group="installed"]')).toBeNull()
   expect(document.querySelector('[data-market-add]')).not.toBeNull()
   expect(document.querySelector('[data-market-group="available"]')!.textContent).toContain('PDF')
-  const search = document.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement
+  const search = document.querySelector('input[type="search"][aria-label^="Search"]') as HTMLInputElement
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'pdf')
     search.dispatchEvent(new Event('input', { bubbles: true }))

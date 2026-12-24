@@ -11,6 +11,7 @@ import type { MarketEntry } from '@kothar/core/shared'
 import { ConfirmDialog, Meter, MOTION, resetControlsForTests } from './controls.tsx'
 import { MarketplaceDialog, type Market } from './marketplace.tsx'
 import { PaletteShell } from './search.tsx'
+import { NameDialog } from './sidebar.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -111,4 +112,18 @@ test('a popup (the Marketplace here) closes at once, with no exit animation hold
   expect(document.querySelector('[data-popup="marketplace"]')).not.toBeNull()
   render(<MarketplaceDialog open={false} close={() => {}} market={market} connected send={() => {}} startKind="theme" />)
   expect(document.querySelector('[data-popup="marketplace"]')).toBeNull()
+})
+
+test('New space fades in like every dialog, never scales, and Esc closes it at once with its scrim', () => {
+  const close = vi.fn()
+  render(<NameDialog request={{ kind: 'new' }} connected send={() => {}} close={close} />)
+  const form = document.querySelector<HTMLElement>('form[role="dialog"], [role="dialog"] form, form')!
+  expect(form).not.toBeNull()
+  expect(form.style.transform).not.toMatch(/scale/)
+  escape()
+  expect(close).toHaveBeenCalledTimes(1)
+  render(<NameDialog request={null} connected send={() => {}} close={close} />)
+  // Gone in the same moment, not after a 220 ms shrink: a second Esc reaches what's under it.
+  expect(document.querySelector('form')).toBeNull()
+  expect(document.querySelector('.bg-backdrop')).toBeNull()
 })

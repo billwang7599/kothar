@@ -7,7 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo, WorkFolder } from '@kothar/core/shared'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
-import { BROWSER_MORE, BROWSER_TURN_ON } from './settings/parts.tsx'
+import { BROWSER_MORE, BROWSER_TURN_ON, BROWSER_WAITING } from './settings/parts.tsx'
 import { searchSettings, settingsIndex } from './settings/search-index.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -149,4 +149,42 @@ test('search finds Browser on its own page, by Chrome too, never as an installed
   // A community extension that happens to share the id is an ordinary extension.
   const copy = settingsIndex({ engines: [], extensions: [browser(true, { community: { version: '1.0.0' } as ExtensionInfo['community'] })], communityExtensions: true })
   expect(copy.find((e) => e.anchor === 'setting-extension-page-browser')?.page).toBe('extension:browser')
+})
+
+test('while Chrome has never connected, Cancel stands where Connect Chrome was, keeps focus, and the page says waiting only once', () => {
+  const sent = render('browser')
+  const top = () => [...document.querySelectorAll('#setting-extension-page-browser button')].find((b) => b.textContent === BROWSER_TURN_ON || b.textContent === 'Cancel') as HTMLButtonElement
+  expect(top().textContent).toBe(BROWSER_TURN_ON)
+  act(() => top().focus())
+  act(() => top().click())
+  expect(sent.at(-1)).toEqual({ type: 'extension.setEnabled', extensionId: 'browser', enabled: true })
+
+  // On and waiting for Chrome: the same button, now a quiet Cancel, still focused; no switch and no amber line.
+  const button = top()
+  act(() => root.render(<Harness start="browser" extensions={[browser(true, { needs: BROWSER_WAITING }), git]} sent={sent} />))
+  expect(top()).toBe(button)
+  expect(top().textContent).toBe('Cancel')
+  expect(document.activeElement).toBe(top())
+  expect(document.querySelector('#section-browser [role="switch"][aria-label="Browser on"]')).toBeNull()
+  expect(document.getElementById('setting-extension-page-browser')!.textContent).not.toContain(BROWSER_WAITING)
+
+  // A double-click on Connect Chrome: its second click lands on Cancel and changes nothing.
+  const before = sent.length
+  act(() => void top().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
+  expect(sent.length).toBe(before)
+
+  // Cancel turns Browser back off, which brings Connect Chrome back, focus and all.
+  act(() => top().click())
+  expect(sent.at(-1)).toEqual({ type: 'extension.setEnabled', extensionId: 'browser', enabled: false })
+  act(() => root.render(<Harness start="browser" extensions={[browser(false), git]} sent={sent} />))
+  expect(top()).toBe(button)
+  expect(top().textContent).toBe(BROWSER_TURN_ON)
+  expect(document.activeElement).toBe(top())
+})
+
+test('Browser on after Chrome connected once keeps its switch and its line, whatever it needs now', () => {
+  render('browser', [browser(true, { needs: 'Turn on Chrome’s switch' }), git])
+  expect(document.querySelector('#section-browser [role="switch"][aria-label="Browser on"]')!.getAttribute('aria-checked')).toBe('true')
+  expect(document.getElementById('setting-extension-page-browser')!.textContent).toContain('Turn on Chrome’s switch')
+  expect([...document.querySelectorAll('#setting-extension-page-browser button')].some((b) => b.textContent === 'Cancel')).toBe(false)
 })

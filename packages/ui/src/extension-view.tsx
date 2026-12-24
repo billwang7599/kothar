@@ -29,6 +29,7 @@ import { Slider, SliderWarning, useSliderValue } from './slider.tsx'
 import { WithMore } from './settings/rows.tsx'
 import { reducedMotion } from './reduced-motion.ts'
 import { revealLater } from './reveal.ts'
+import { focusOpenComposer } from './composer-focus.ts'
 import type { ClientMessage, PanelPlace } from '@kothar/core/shared'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-links.ts'
 
@@ -92,20 +93,32 @@ type Reveal = (path: string) => void
 const RevealContext = createContext<Reveal | undefined>(undefined)
 
 const SETTINGS_LINK = /^kothar:settings\/([^#]+)(?:#(.+))?$/
-const MARKETPLACE_LINK = /^kothar:marketplace\/(tool|skill)$/
+// A skill's id is what skillId makes of its name: lowercase letters, digits and dashes, nothing to decode. Anything
+// else after skill/ isn't a link Kothar opens, so it stays plain text.
+const MARKETPLACE_LINK = /^kothar:marketplace\/(?:tool|skill(?:\/([a-z0-9][a-z0-9-]{0,63}))?)$/
+
+// What a kothar: link does here, when the window can open it: a Settings page, or the Marketplace (only ever opened on
+// a page: a link can't install, switch or change anything). undefined for a web address, or where it can't be opened.
+function useKotharLinks(): (url: string) => (() => void) | undefined {
+  const open = useContext(SettingsLinkContext)
+  const openMarket = useContext(MarketplaceLinkContext)
+  return (url) => {
+    const settings = url.match(SETTINGS_LINK)
+    const market = url.match(MARKETPLACE_LINK)
+    if (settings) return open && (() => open(settings[1]!, settings[2]))
+    if (market) return openMarket && (() => openMarket(url.startsWith('kothar:marketplace/tool') ? 'tool' : 'skill', market[1]))
+  }
+}
+const isKotharLink = (url: string) => url.startsWith('kothar:')
 
 // small: a list row's link, in the row's smaller text.
 function Link({ text, url, small = false }: { text: string; url: string; small?: boolean }) {
-  const open = useContext(SettingsLinkContext)
-  const openMarket = useContext(MarketplaceLinkContext)
-  const settings = url.match(SETTINGS_LINK)
-  const market = url.match(MARKETPLACE_LINK)
+  const go = useKotharLinks()(url)
   const size = small ? ' text-xs' : ''
-  const go = settings ? open && (() => open(settings[1]!, settings[2])) : market ? openMarket && (() => openMarket(market[1] as 'tool' | 'skill')) : undefined
-  if (settings || market) {
+  if (isKotharLink(url)) {
     if (!go) return <span className={`w-fit text-muted${size}`}>{text}</span>
     return (
-      <button type="button" className={`min-h-24 w-fit text-left text-accent hover:underline${size}`} onClick={go}>
+      <button type="button" className={`min-h-24 w-fit text-left text-accent hover:underline${size}`} data-link={url} onClick={go}>
         {text}
       </button>
     )
@@ -645,6 +658,137 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
 // Why a picking button or menu entry is disabled in a browser tab.
 export const NEEDS_DESKTOP = 'Needs the desktop app'
 
+// How long after a press a button the new view drops still hands focus on: the view comes back from the core in well
+// under this (a chat card waits for it up to 8 s, note-view.tsx), and the user has moved on long before it.
+const HAND_ON_MS = 10_000
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/**
+ * A form a press drew in the button's place (Edit → its fields, Choose steps → its switches and note): what the keyboard
+ * goes to, so the next key types into it and Esc reaches its cancel. The first of the run of controls that weren't on
+ * screen at the press and end in the new form's first field (the steps' switches drawn above Choose steps' note); none
+ * when no new form is there, and then the hand-on goes on as before.
+ */
+function firstOfNewForm(scope: HTMLElement, had: WeakSet<Element>) {
+  const all = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[inert]'))
+  let at = all.findIndex((el) => !had.has(el) && !!el.closest('form'))
+  if (at < 0) return undefined
+  while (at > 0 && !had.has(all[at - 1]!)) at--
+  return all[at]
+}
+
+let endWatch: (() => void) | undefined
+// The button being watched: a form it opens hands focus back to it, even where the click left focus on the page (Safari).
+let watched: HTMLElement | undefined
+
+/**
+ * After a press: if the new view drops the button (Approve, as a plan card turns Approved) while it had focus, or while
+ * focus was on the page (Safari doesn't focus a clicked button), the next key would go nowhere and Tab would start over
+ * at the sidebar. A button of the same name drawn again in the same card or panel (the card back with an error under it)
+ * takes it; else the panel itself, or in the chat the message box. Never once the user has put focus somewhere else,
+ * never while the button is still there, not when the popup it was in has closed (it hands focus back itself), and
+ * never to another chat's box (one opened since).
+ *
+ * Nothing runs while nothing changes: it looks again only in the frame after the button's line of holders up to the
+ * page gains or loses a child (the button dropped, a card drawn anew, a closing confirm leaving the page), and stops
+ * when focus goes elsewhere or after HAND_ON_MS. Those holders' own children only, not everything below them: a reply
+ * streaming in the chat wakes it once per new message, not per word. One press is watched at a time.
+ *
+ * A chat card is inert while it waits for the answer, and Chrome drops focus to the page then. If the answer keeps the
+ * button, it takes focus back once the card takes input again (inert going on and off a holder wakes the watch too),
+ * unless a popup or sheet now covers it or another chat is open. An answer slower than HAND_ON_MS: the card takes input
+ * again by itself first (note-view.tsx), and that hands focus back. With a ring only if it had one as it was pressed
+ * (by keyboard), where the browser lets us say.
+ */
+function handFocusOnIfGone(button: HTMLElement) {
+  endWatch?.()
+  watched = button
+  const panel = button.closest<HTMLElement>(PANEL)
+  // Where a button of the same name is looked for: the nearest of its old holders still on screen, within its card or
+  // panel (a view drawn again replaces the holders closest to the button).
+  const outer = button.closest<HTMLElement>('[data-note-view]') ?? panel
+  const holders: HTMLElement[] = []
+  for (let el = button.parentElement; el && outer?.contains(el); el = el.parentElement) holders.push(el)
+  const label = button.textContent
+  // The open chat's message box as the button was pressed: another chat's box (one opened since) never takes it.
+  const box = document.querySelector('[data-composer] textarea')
+  const dialog = button.closest('[role=dialog], [role=alertdialog]')
+  // The row whose own button this is (Processes → Stop): once that row has gone, a button of the same name is another
+  // row's, and a second Enter there would stop that one too, so it doesn't take focus.
+  const ownRow = button.closest('[data-row-actions]')?.closest('li')
+  const lost = () => !document.activeElement || document.activeElement === document.body
+  const ring = button.matches(':focus-visible')
+  // What could take focus as it was pressed: a form drawn in the button's place is told apart from what was there.
+  const had = new WeakSet(outer ? outer.querySelectorAll(FOCUSABLE) : [])
+  // Back on the button once nothing holds it off: not while it or its card is inert or it's disabled, nor under a popup.
+  const takesFocus = () =>
+    !button.closest('[inert]') &&
+    !(button as HTMLButtonElement).disabled &&
+    ![...document.querySelectorAll('[role=dialog], [role=alertdialog]')].some((d) => !d.contains(button) && d.getAttribute('data-state') !== 'closed')
+  // Still where the press left it: on the button, the page, or a confirm that's closing.
+  const waiting = (active: Element | null) => active === button || lost() || !!active?.closest('[data-state="closed"]')
+  let frame = 0
+  const watchHolders = () => {
+    observer.disconnect()
+    observer.observe(button, { attributeFilter: ['disabled'] })
+    for (let el = button.parentElement; el; el = el.parentElement) observer.observe(el, { childList: true, attributeFilter: ['inert'] })
+  }
+  const check = () => {
+    frame = 0
+    if (button.isConnected) {
+      if (!waiting(document.activeElement)) end()
+      else if (held && lost() && takesFocus() && box === document.querySelector('[data-composer] textarea')) {
+        end()
+        button.focus({ preventScroll: true, focusVisible: ring } as FocusOptions)
+      }
+      // Moved to new holders without being dropped: watch those.
+      else watchHolders()
+      return
+    }
+    end()
+    if (!lost() || (dialog && !dialog.isConnected)) return
+    const scope = holders.find((el) => el.isConnected)
+    const again = scope && (!ownRow || ownRow.isConnected) ? [...scope.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].find((b) => b.textContent === label) : undefined
+    const opened = scope && firstOfNewForm(scope, had)
+    // A row's own button, where the pressed one was a row's extra button (Processes → Stop): the row it acted on.
+    const row = scope?.closest('li')?.querySelector<HTMLElement>('button[data-row]:not([disabled])')
+    if (opened) opened.focus({ preventScroll: true, focusVisible: ring } as FocusOptions)
+    else if (again) again.focus({ preventScroll: true })
+    else if (row) row.focus({ preventScroll: true, focusVisible: ring } as FocusOptions)
+    else if (panel?.isConnected) focusPanel(panel)
+    else if (box?.isConnected) focusOpenComposer()
+  }
+  // A frame later, as before: the view and any closing confirm have settled and handed focus where they hand it.
+  const soon = () => {
+    if (!frame) frame = requestAnimationFrame(check)
+  }
+  // Whether the card has waited (been inert) since the press: only then is focus on the page its doing, not the user's.
+  let held = false
+  const observer = new MutationObserver((records) => {
+    if (records.some((r) => r.attributeName === 'inert')) held = true
+    soon()
+  })
+  // The user putting focus somewhere else ends it at once (focus falling to the page fires no focusin).
+  const moved = (e: FocusEvent) => {
+    if (!waiting(e.target as Element)) end()
+  }
+  const timer = setTimeout(() => end(), HAND_ON_MS)
+  function end() {
+    observer.disconnect()
+    if (frame) cancelAnimationFrame(frame)
+    frame = 0
+    clearTimeout(timer)
+    document.removeEventListener('focusin', moved, true)
+    if (endWatch === end) endWatch = undefined
+    if (watched === button) watched = undefined
+  }
+  endWatch = end
+  watchHolders()
+  document.addEventListener('focusin', moved, true)
+  soon()
+}
+
 // A button: asks first or picks a path where it says to, then sends its action, then opens a popup where it says to.
 // variant: overrides the node's own.
 function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { type: 'button' }>; act: Act; variant?: 'ghost' }) {
@@ -679,9 +823,11 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
         aria-pressed={node.pressed}
         disabled={node.disabled}
         data-icon-button={node.icon}
-        onClick={async () => {
+        onClick={async (e) => {
+          const pressed = e.currentTarget
           if (node.confirm && !(await confirm(node.confirm))) return
           act(node.action)
+          handFocusOnIfGone(pressed)
           openOwnPopup(extension, node.popup)
         }}
       >
@@ -697,7 +843,8 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
       size="small"
       disabled={node.disabled}
       {...(glyph && { className: 'min-w-24', ...(node.hint && { 'aria-label': node.hint }) })}
-      onClick={async () => {
+      onClick={async (e) => {
+        const pressed = e.currentTarget
         if (node.confirm && !(await confirm(node.confirm))) return
         if (!pick) act(node.action)
         else {
@@ -705,6 +852,7 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
           if (!path) return
           act({ name: node.action.name, value: path })
         }
+        handFocusOnIfGone(pressed)
         openOwnPopup(extension, node.popup)
       }}
     >
@@ -764,6 +912,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
   const [renaming, setRenaming] = useState<string | undefined>(undefined)
   // The row whose field just closed: its button takes focus back as it's drawn again.
   const refocus = useRef<string | undefined>(undefined)
+  const linkOf = useKotharLinks()
   const endRename = (key: string, text?: string) => {
     refocus.current = key
     setRenaming(undefined)
@@ -852,6 +1001,8 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
           </>
         )
         const row = 'flex w-full min-w-0 items-center gap-8 rounded px-6 py-4 text-left'
+        // A row with url follows it instead of sending its action; one this window can't open is plain, as a link is.
+        const go = item.url === undefined ? undefined : linkOf(item.url)
         const actions = item.button || item.link
         const renameable = canRename(item)
         const li = (
@@ -886,9 +1037,10 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                 <RenameField item={item} end={(text) => endRename(item.key, text)} />
               ) : (
               <RowHint hint={fresh(item.hint, item.label, item.description, item.detail)}>
-                {item.action ? (
+                {(item.url === undefined ? item.action : go) ? (
                   <button
                     data-row
+                    data-link={item.url}
                     className={`${row} ${grouped ? ROW_PRESSED : ROW_PRESSABLE} ${renameable ? ROW_WASH_WITH_PENCIL : ''}`}
                     aria-pressed={item.selected ?? undefined}
                     aria-haspopup={item.popup ? 'dialog' : undefined}
@@ -899,6 +1051,7 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
                       el.focus({ preventScroll: true })
                     }}
                     onClick={() => {
+                      if (go) return go()
                       act(item.action!)
                       openOwnPopup(extension, item.popup)
                     }}
@@ -1033,12 +1186,24 @@ function RowButton({ button, act }: { button: NonNullable<ExtensionListItem['but
       aria-label={button.label}
       aria-pressed={button.pressed}
       data-icon-button={button.icon}
-      onClick={() => act(button.action)}
+      onClick={(e) => {
+        act(button.action)
+        handFocusOnIfGone(e.currentTarget)
+      }}
     >
       <PanelIcon icon={button.icon} title={button.label} />
     </Button>
   ) : (
-    <Button size="small" variant="ghost" className="shrink-0" aria-pressed={button.pressed} onClick={() => act(button.action)}>
+    <Button
+      size="small"
+      variant="ghost"
+      className="shrink-0"
+      aria-pressed={button.pressed}
+      onClick={(e) => {
+        act(button.action)
+        handFocusOnIfGone(e.currentTarget)
+      }}
+    >
       {button.label}
     </Button>
   )
@@ -1083,29 +1248,49 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   const formNode = useRef<HTMLFormElement | null>(null)
   const leave = () => {
     if (!cancel) return
-    cancelled.current = formNode.current?.contains(document.activeElement) ? 'inside' : 'outside'
+    cancelled.current = formNode.current?.parentElement?.contains(document.activeElement) ? 'inside' : 'outside'
     act(cancel.action)
   }
-  const ref = useEscCancels<HTMLFormElement>(leave, { active: !!cancel, dirty, ask: cancel?.confirm ?? 'Discard what you typed?' })
-  const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
+  // Esc anywhere in what the form was drawn with (Choose steps' switches above its note) does what its cancel does.
+  const ref = useEscCancels<HTMLFormElement>(leave, { active: !!cancel, dirty, ask: cancel?.confirm ?? 'Discard what you typed?', around: true })
+  // What opened it: where focus was, or the button just pressed where the click left focus on the page (Safari).
+  const [opener] = useState(() =>
+    typeof document === 'undefined' ? null : document.activeElement && document.activeElement !== document.body ? (document.activeElement as HTMLElement) : (watched ?? null),
+  )
   useEffect(() => {
     formNode.current = ref.current
     const panel = ref.current?.closest<HTMLElement>(PANEL)
+    // Outside a dialog nothing else hears Esc for the form, so it claims the key itself, on its holder (where the
+    // switches drawn beside it are too), before the dock's own Esc or the chat's stop. In a dialog Radix asks first.
+    const holder = ref.current?.parentElement
+    const onEscape = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) escapeClaimed(e)
+    }
+    holder?.addEventListener('keydown', onEscape)
+    // Where the button that opened it is looked for once the view is drawn again without the form: the nearest of the
+    // form's holders still on screen, within its card or panel, as the hand-on looks (Edit drawn anew is a new button).
+    const outer = ref.current?.closest<HTMLElement>('[data-note-view]') ?? panel
+    const holders: HTMLElement[] = []
+    for (let el = ref.current?.parentElement; el && outer?.contains(el); el = el.parentElement) holders.push(el)
+    const label = opener && opener !== document.body ? opener.textContent : null
     return () => {
+      holder?.removeEventListener('keydown', onEscape)
       const how = cancelled.current
-      if (!how || !panel) return
+      if (!how || !outer) return
       const lost = () => !document.activeElement || document.activeElement === document.body
       const restore = (always: boolean) => {
         if (!always && !lost()) return
-        if (opener && opener !== document.body && opener.isConnected && !opener.closest('[inert]')) opener.focus()
-        if ((document.activeElement !== opener || lost()) && panel.isConnected) focusPanel(panel)
+        const again = (opener?.isConnected ? opener : undefined) ??
+          (label ? [...(holders.find((el) => el.isConnected)?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? [])].find((b) => b.textContent === label) : undefined)
+        if (again && !again.closest('[inert]')) again.focus()
+        if ((document.activeElement !== again || lost()) && panel?.isConnected) focusPanel(panel)
       }
       // Again once a confirm that asked first has closed and handed focus back to the field that's gone.
       setTimeout(() => restore(how === 'inside'), 0)
       setTimeout(() => restore(false), 250)
     }
   }, [opener, ref])
-  // Outside a dialog nothing else hears Esc for the form, so it claims the key itself, before the dock's own Esc.
+  // Esc is heard on the form's holder (above).
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
     // In a multi-line box Enter adds a line, so ⌘Enter (Ctrl+Enter off a Mac) submits, as the diff's comment box does.
     // A one-line field already submits on Enter, the browser's own way.
@@ -1113,11 +1298,6 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
       e.preventDefault()
       e.currentTarget.requestSubmit()
       return
-    }
-    if (e.key !== 'Escape' || !cancel || e.defaultPrevented || e.nativeEvent.isComposing) return
-    if (escapeClaimed(e.nativeEvent)) {
-      e.preventDefault()
-      e.stopPropagation()
     }
   }
   const back = async () => {

@@ -252,7 +252,15 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         ...(pending?.has(server.id) && { pending: true }),
       }
     })
+    // Servers added but every one off in Settings: the tab stays, and says where to turn one on. Its switches would
+    // only pick spaces for a server that's off everywhere, so it offers none.
+    if (lead && !servers.length && store!.servers().length) return offInSettings()
     return renderTab(servers, { open: unfolded.get(chat.id) ?? new Set(), query: searched.get(chat.id) ?? '', settings: SETTINGS_LINK, add: ADD_LINK })
+  }
+  const offInSettings = (): ExtensionView => {
+    const all = store!.servers()
+    const text = all.length === 1 ? `${all[0]!.name} is off` : `Your ${all.length} MCP servers are off`
+    return { type: 'stack', children: [{ type: 'empty', text }, { type: 'link', text: 'Turn on in Settings', url: SETTINGS_LINK }] }
   }
   // Switches a server on or off from a chat's tab: a space's lead chat (or Home) for the whole space, a subagent for
   // itself alone; and remembers it as changed until the chat's next message.
@@ -425,8 +433,9 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         id: 'servers',
         title: 'MCP servers',
         icon: 'plug',
-        // Shown when the chat has servers to switch, or when there are none at all, to say where to add them.
-        shown: (chat) => !!store && (tabServers(chat).length > 0 || (!chat.parentId && store.servers().length === 0)),
+        // Shown when the chat has servers to switch; in a space's lead chat (or Home) also when there are none, to say
+        // where to add them, and when every one is off in Settings, to say where to turn one on.
+        shown: (chat) => !!store && (tabServers(chat).length > 0 || !chat.parentId),
         render: (chat) => chatTab(chat),
         onAction(action, chat, context) {
           open(context)

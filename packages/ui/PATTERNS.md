@@ -87,7 +87,9 @@ One short line about it
   behave the same.
 - The full description and the wiki link live at the top of that page.
 - Extensions draw this with `ExtensionListItem.button.switch`; the core draws it with `NavRow` or `SettingRow` +
-  `Switch` (settings/rows.tsx), where a click on the name never flips the switch.
+  `Switch` (settings/rows.tsx), where a click on the name never flips the switch. A row whose options live elsewhere
+  takes `url` instead of `action`: Settings → Skills' rows open the skill's pane in the Marketplace
+  (`kothar:marketplace/skill/<id>`), and Esc comes back to the row.
 - In a narrow list the switch stays at the row's end and the name wraps beside it, never a switch on a line of its
   own. The switch is the state: don't add an "On"/"Approved" word beside every row; a word marks only the exception
   (such as "Sent back" on a plan step turned off).
@@ -517,7 +519,12 @@ Run it on every PR that changes what the user sees, and say in the PR which item
       ([Whitespace](DESIGN.md#whitespace)).
 - [ ] Grouped by space first; no hairline or box where space already groups, no box in a box.
 - [ ] Every action reachable by keyboard; focus visible; Escape closes, even with a tooltip showing; focus goes back
-      to where it was. Icon buttons have a name; a popover or dialog has one too. `npm run a11y:check` passes.
+      to where it was, only if it fell to the page (never taken from where the user or a popup that took over has
+      since put it). A pressed button the new view drops hands focus on (a form drawn in its place, its row, its
+      panel, or the message box), never to the page. A form a press opens (Edit, Choose steps) takes the keyboard at
+      its first new control; Esc anywhere in it does what its cancel does and lands back on the button that opened
+      it; a form drawn without a press never takes focus. A popup that opens another (Settings → Add skills…) gets it back on Esc. Icon buttons have a name; a popover
+      or dialog has one too. `npm run a11y:check` passes.
 - [ ] Light and dark, before and after shots, at 1400 and 450 px.
 - [ ] Motion follows [the decisions](DESIGN.md#motion): spring without bounce, nothing animates on things opened
       many times a day, reduced motion checked. Anything that moves has its entry in

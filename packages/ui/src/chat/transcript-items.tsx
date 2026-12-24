@@ -14,7 +14,7 @@ import { usableKeys } from '../actions-list.tsx'
 import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
 import { ToolFrameView } from './tool-frame.tsx'
-import { kotharToolName, rawArguments, toolLabel } from '../tool-labels.ts'
+import { failureLine, kotharToolName, rawArguments, toolLabel } from '../tool-labels.ts'
 import { latestThought, stepSummary } from '../step-summary.ts'
 import { LiveTime } from '../live-time.tsx'
 import { UserText } from '../lists.tsx'
@@ -39,13 +39,21 @@ import { DiffCounts, EditDiffs } from './edit-diff.tsx'
 import { showInMarketplace } from '../market-shared.tsx'
 import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, replyText, sameInfo, sameStanding, STARTS_SUBAGENT, startedReported } from './row-facts.ts'
 import { showNearest } from './view-owner.ts'
+import { ROW_GAP6, STACK_FILL } from '../shared-classes.ts'
 
 const INTERRUPTED = 'Interrupted'
 
-const TOOL_NAME = 'shrink-0 font-mono text-sm leading-[normal] font-semibold'
+// A name or label never wraps: one too long for the row ends in "…", once what's beside it has given way first (that
+// takes flex-1 from a zero basis, so it only gets the room left over). With a detail beside it, a label stops at 70%
+// of the row (45% when the detail says why it failed), so the detail keeps some room (as a tool's real name always
+// does); a short label is never cut.
+const TOOL_NAME = 'min-w-0 max-w-[70%] truncate font-mono text-sm leading-[normal] font-semibold'
 const TOOL_INPUT = 'min-w-0 flex-1 truncate font-mono text-sm leading-[normal] text-muted'
 // A known Kothar tool: a plain label, what it was about, and its real name kept in view beside them.
-const TOOL_LABEL = 'shrink-0 text-sm leading-[normal] font-semibold'
+const TOOL_LABEL = 'min-w-0 truncate text-sm leading-[normal] font-semibold'
+const SHARES_ROW = 'max-w-[70%]'
+// A failed call's detail is why it failed, which is what the user needs there: its label gives way sooner.
+const SHARES_ROW_WITH_WHY = 'max-w-[45%]'
 const TOOL_DETAIL = 'min-w-0 flex-1 truncate text-sm leading-[normal] text-muted'
 const TOOL_REAL_NAME = `${BODY} border-t pl-26 font-mono text-xs text-faint`
 const TOOL_STATE_WORDS = { waiting: 'Waiting for approval', error: 'Failed', stopped: 'Stopped' }
@@ -182,7 +190,7 @@ function RetryButtons({ stopped, actions, className = '' }: { stopped: boolean; 
 function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error' }>; live: boolean; failed?: FailedTurnActions }) {
   const [announce] = useState(live)
   const reduced = useReducedMotionConfig()
-  const { sentence, details } = errorWords(item.text, item.errorKind, failed?.resetsAt)
+  const { sentence, details, quiet } = errorWords(item.text, item.errorKind, failed?.resetsAt)
   if (failed?.signedIn) {
     // The expired login is back: a quiet line in its place, faded in over the error it replaces.
     return (
@@ -208,7 +216,7 @@ function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error'
   }
   return (
     <div className="flex min-w-0 flex-col gap-4" role={announce ? 'alert' : undefined}>
-      <ErrorText>{sentence}</ErrorText>
+      <ErrorText quiet={quiet}>{sentence}</ErrorText>
       {failed && <RetryButtons stopped={false} actions={failed} className="ml-15" />}
       {details && (
         <details className="group ml-15 min-w-0">
@@ -321,8 +329,8 @@ function NoteCard({
           </svg>
         )}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-2">
-        <span className="flex min-w-0 items-center gap-6">
+      <span className={STACK_FILL}>
+        <span className={ROW_GAP6}>
           <Hint text={card.title} whenCut>
             <span className="min-w-0 truncate font-semibold">
               {card.title}
@@ -606,7 +614,7 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, ma
             <div className="flex items-start gap-6">
               {actions}
               {menu('mt-6', more)}
-              <CopyButton label="Copy message" text={item.text} className="mt-6" />
+              <CopyButton label="Copy message" text={item.text} className={`mt-6 ${ROW_BUTTON_HOVER}`} />
               {marks}
               <div className="min-w-0 rounded-[12px_12px_4px_12px] bg-raised px-12 py-8 text-body shadow-raised leading-[1.5] whitespace-pre-wrap [word-break:break-word]" data-find-text>
                 {quotes.length > 0 && (
@@ -669,6 +677,60 @@ type ReplyEndProps = Pick<ItemProps, 'chat' | 'connected' | 'send' | 'messageAct
   children: ReactNode
 }
 
+/** A message's Copy takes the same `--raised` fill under the pointer as the ⋯ and extensions' buttons beside it, not the
+ * fainter ink wash Copy uses on lifted surfaces (a code block, a card), so the row lights one way. */
+const ROW_BUTTON_HOVER = 'hover:bg-raised!'
+
+/**
+ * A reply's Copy and ⋯ show while any row of that reply is hovered (DESIGN.md → A reply's Copy and ⋯): the row that
+ * holds them by CSS (`[data-item-kind]:hover .reply-bar`), a row before it with no message or report between by this
+ * mark, `data-turn-hover` on the bar. It was two `:hover ~` rules, and each change of :hover (rows sliding under a still
+ * pointer as the view scrolls, the scroll's hover shield) made the browser restyle every later row: ~9× the style work
+ * of a wheel scroll. Now the transcript's one mouseover/mouseout pair (the events that follow :hover, a tap's sticky
+ * hover and the browser's own re-hover after a scroll or a row going) moves the mark, and only when the reply changes.
+ * One pointer, so one mark for the whole window.
+ */
+let hoverFrom: Element | null = null
+let hoverBars: Element[] = []
+const startsTurn = (row: Element) => /^(user|report)$/.test(row.getAttribute('data-item-kind')!)
+/**
+ * The bars in `from` (a transcript row) and the rows after it up to the next message or report: what hovering `from`
+ * shows. Its own too (CSS shows that anyway), so moving between rows of one reply leaves the same bars and writes nothing.
+ */
+function barsAfter(from: Element | null) {
+  const bars: Element[] = []
+  for (let row = from && !startsTurn(from) ? from : null; row && (row === from || !startsTurn(row)); row = row.nextElementSibling) {
+    bars.push(...row.querySelectorAll('[data-reply-bar]'))
+  }
+  return bars
+}
+function markTurn(from: Element | null) {
+  if (from === hoverFrom) return
+  const bars = barsAfter(from)
+  // toggleAttribute leaves an attribute that's already as asked alone: no write, no restyle.
+  for (const bar of hoverBars) bar.toggleAttribute('data-turn-hover', bars.includes(bar))
+  for (const bar of bars) bar.toggleAttribute('data-turn-hover', true)
+  hoverFrom = from
+  hoverBars = bars
+}
+/**
+ * The transcript feed's mouseover and mouseout: the row the pointer is now on (a child of the feed with data-item-kind),
+ * or none when it went into the feed's gaps or left for something else (the hover shield, the message box, a menu's
+ * popup, outside the window).
+ */
+export function turnHover(event: { type: string; currentTarget: Element; target: EventTarget | null; relatedTarget: EventTarget | null }) {
+  let row = (event.type === 'mouseout' ? event.relatedTarget : event.target) as Element | null
+  while (row && row.parentElement !== event.currentTarget) row = row.parentElement
+  markTurn(row?.hasAttribute('data-item-kind') ? row : null)
+}
+/** A bar that comes while its reply is already hovered (the turn just ended under a still pointer) shows at once. */
+function barMounted(bar: HTMLDivElement | null) {
+  const from = hoverFrom
+  hoverFrom = null
+  if (bar) markTurn(from)
+  else hoverFrom = from
+}
+
 /**
  * A finished reply's last row, with the reply's Copy, ⋯ and extensions' buttons at its foot, after whatever ends it (an
  * error, Interrupted, a card, its steps). They float over the space under the reply (DESIGN.md → A reply's Copy and ⋯),
@@ -680,8 +742,8 @@ function ReplyEnd({ text, chat, connected, send, messageActions, children }: Rep
   return (
     <div className="relative flex flex-col pb-(--reply-end-room)" data-reply-end>
       {children}
-      {text && <div className="reply-bar absolute bottom-0 left-0 flex h-24 items-center gap-2" data-reply-bar>
-        <CopyButton label="Copy reply" side="bottom" text={() => replyText(live.current ?? chat, text)} />
+      {text && <div ref={barMounted} className="reply-bar absolute bottom-0 left-0 flex h-24 items-center gap-2" data-reply-bar>
+        <CopyButton label="Copy reply" side="bottom" className={ROW_BUTTON_HOVER} text={() => replyText(live.current ?? chat, text)} />
         {text.entry !== undefined && (
           <MessageMenu label="More for this reply" items={[deleteItem(chat, text.entry, 'talk', send)]} connected={connected} />
         )}
@@ -714,7 +776,7 @@ function StepCount({ className, count, children }: { className: string; count: '
  */
 function StepCounts({ summary, failed, denied }: { summary: string; failed: number; denied: number }) {
   return (
-    <span className="flex min-w-0 items-center gap-6">
+    <span className={ROW_GAP6}>
       <Hint text={summary} whenCut>
         <span className="min-w-0 truncate" data-step-summary>
           {summary}
@@ -1076,7 +1138,12 @@ function ItemBody(props: ItemProps) {
     }
     case 'tool': {
       const mcpTitle = mcpToolTitle(item.name)
-      const named = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
+      // Only a done call says what it did ("Started process web"); one running, waiting, failed, denied or stopped
+      // says what it was asked to do ("Start process web").
+      const said = toolLabel(item.name, item.input, chatName, item.state === 'done')
+      // A failed call's row says why (the error's first line), in place of its arguments, which open the row still shows.
+      const why = said && failedStep(item) ? failureLine(item.output) : undefined
+      const named = (said && why ? { label: said.label, detail: why } : said) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
       // Its subagent reported: the report's heading names the task, so the step doesn't say it again (opened, the call's
       // arguments still show it whole).
       const label = named && startedReported(chat, item) ? { label: named.label } : named
@@ -1094,7 +1161,7 @@ function ItemBody(props: ItemProps) {
             <>
               {label ? (
                 <>
-                  <span className={`${TOOL_LABEL} ${running}`}>{label.label}</span>
+                  <span className={`${TOOL_LABEL} ${label.detail ? (why ? SHARES_ROW_WITH_WHY : SHARES_ROW) : ''} ${running}`}>{label.label}</span>
                   <span className={TOOL_DETAIL}>{label.detail}</span>
                 </>
               ) : (

@@ -203,10 +203,10 @@ To mark a message so you can find it again, without sending it to any agent, use
 [Bookmarks](/docs/extensions/bookmarks/).
 
 **See and change it** under **In every message** in the chat's **Memory** tab. It holds what the agent noted, as
-text, grouped by topic, with the `#number` of the message it came from on one line under it (and its ≈tokens, with **Show token
-counts** on). The header shows how many (and their ≈tokens). **Sort by** orders them Newest, A–Z, or Most tokens
+text, grouped by topic, with its ≈tokens under it while **Show token counts** is on; hover one to see which message it
+came from. The header shows how many (and their ≈tokens). **Sort by** orders them Newest, A–Z, or Most tokens
 (called **Longest** while token counts are off, as it then goes by length). The agent forgets its own items once
-they're out of date. Click one, and its controls open right under it (its `#number` there opens the message):
+they're out of date. Click one, and its controls open right under it (**Go to message** there opens the message it came from):
 
 - **Forget** removes it. The agent won't note a forgotten item again.
 - **Edit** rewrites it, or moves it to another topic (leave the topic empty for General).

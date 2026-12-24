@@ -91,6 +91,9 @@ describe('UsageTotal', () => {
     // Money is Archivo with tabular figures, never the code font (DESIGN.md → Mono).
     expect(chip.className).toContain('tabular-nums')
     expect(chip.className).not.toContain('font-mono')
+    // Focused it wears the usual outline (styles.css :focus-visible), never taken away; hovered it lifts softly.
+    expect(chip.className.split(/\s+/)).not.toContain('outline-none')
+    expect(chip.className).toContain('hover:text-muted')
     // Hints open on keyboard focus (controls.tsx), so a key goes first.
     act(() => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))

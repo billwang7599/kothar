@@ -394,9 +394,18 @@ export function createProcessesExtension(
     }
   }
 
+  // Home's chat id: the one space with no work folder of its own.
+  const HOME = 'main'
+
   const spaceOf = (host: ExtensionHost, caller: ChatSummary): SpaceDetail & { workDir: string } => {
     const space = host.space(caller.id)
-    if (!space?.workDir) throw new Error('Processes run in a space’s work folder, and this chat has none')
+    // The first line is what the chat's row shows for the failed call, and what the agent passes on: say it plainly.
+    if (!space?.workDir)
+      throw new Error(
+        space?.id === HOME
+          ? 'Home has no work folder, so processes can’t run here. Open a space with a folder, or make one, and start it there.'
+          : 'This space has no work folder, so processes can’t run in it.',
+      )
     load(host, space.id)
     return space as SpaceDetail & { workDir: string }
   }
@@ -929,7 +938,8 @@ export function createProcessesExtension(
           'starts; it must be inside the space’s work folder or a checkout). Refuses a duplicate of one already ' +
           'running. Returns its id, status, the first lines it printed, and its address once it opens a port. ' +
           "With notify: 'exit', a message with its exit code and last lines wakes you once it exits on its own, so " +
-          'you can start a command that finishes (a CI watch, a long build or test run), carry on, and not poll.',
+          'you can start a command that finishes (a CI watch, a long build or test run), carry on, and not poll. ' +
+          'Home has no work folder, so it can’t start processes: there, tell the user to open or make a space instead.',
         inputSchema: {
           type: 'object',
           properties: {

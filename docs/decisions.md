@@ -29,6 +29,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   and connects Chrome once, then on in every space. `MOVED_BACK` uninstalls a Marketplace copy at startup; round 4 of
   `moved-out.ts` keeps it on for an install that had it on. The Chrome extension's folder stays where the Marketplace
   copy wrote it (`<garage>/extensions/browser/chrome-extension/`), so a Chrome that loaded it keeps it.
+- **Loading the Kothar Chrome extension is a drag, not a picker.** Settings → Browser opens `chrome://extensions`
+  (Mac only: Chrome on Windows and Linux drops a `chrome://` address from its command line, so there it's text to
+  copy) and shows the folder in Finder; with Developer mode on, Chrome's page loads a dropped folder without a picker
+  (`drop_overlay` is enabled by `inDevMode`). Load unpacked with ⌘⇧G stays folded away as the fallback. A copy that
+  reloads and comes back as old was loaded from another folder; adding Kothar's replaces it (same id), so there's no
+  remove step. Don't go back to the picker first: it hides Kothar's folder.
 - **Browser has a Settings page of its own, never a row on Extensions.** To the user it's a core feature, not an
   extension to find and switch on, so Settings → Browser sits in the nav under Features, and the Installed
   list, its search entries and the Marketplace never list it. Under the hood it's still the `browser` extension: the

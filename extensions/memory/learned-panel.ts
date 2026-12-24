@@ -27,7 +27,8 @@ import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type S
 import { plural } from './words.ts'
 
 // What Learned is, on screen at the top of its section rather than on hover.
-export const LEARNED_ABOUT = 'Rules the agent noted itself. Every session of this chat gets them.'
+// Its last words are the one sign, without hovering, that a line can be changed.
+export const LEARNED_ABOUT = 'Rules the agent noted itself. Every session of this chat gets them. Click one to edit or forget it.'
 
 // How Learned is ordered (one choice for every chat, in the extension's storage): Newest by the message a rule came
 // from (the flip gives Oldest), A–Z, or Most tokens. With Show token counts off there are no tokens to show, and it
@@ -74,7 +75,23 @@ const TIDY_LINE = { long: TIDY_LONG, unsorted: TIDY_UNSORTED, covered: TIDY_COVE
 // The setting (Settings → Memory) for whether Learned starts unfolded in a chat that hasn't folded it itself.
 export const LEARNED_OPEN_KEY = 'learnedOpen'
 
-type State = { picked?: number; editing?: boolean; error?: string }
+// forgot: the rule Forget just took out, for its Undo: where it stood (the rule before it, else its place), and whether
+// this Forget put it on the dismissed list (only then does Undo take it off).
+type Forgot = { line: LearnedLine; at: number; after?: string; dismissed: boolean }
+type State = { picked?: number; editing?: boolean; error?: string; forgot?: Forgot }
+
+/**
+ * Undo of a Forget, against the list as it is now (the agent may have learned something, or Tidy run, since): the rule
+ * goes back after the rule it followed, else at its old place, with its topic and sources; nothing else changes. A
+ * rule that's back already (the agent noted it again) isn't added twice.
+ */
+export function unforget(lines: LearnedLine[], forgot: Forgot): LearnedLine[] {
+  const key = normalized(forgot.line.text)
+  if (lines.some((line) => normalized(line.text) === key)) return lines
+  const before = forgot.after === undefined ? -1 : lines.findIndex((line) => normalized(line.text) === normalized(forgot.after!))
+  const at = before >= 0 ? before + 1 : Math.min(forgot.at, lines.length)
+  return [...lines.slice(0, at), forgot.line, ...lines.slice(at)]
+}
 
 export function createLearnedSection(deps: LearnedPanelDeps) {
   const states = new Map<string, State>()
@@ -120,10 +137,26 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
     })
     const topics = topicsOf(after)
     const merged = before.length - removed.length
-    const summary = [
-      merged === after.length ? `${plural(after.length, 'rule')}, none merged` : `${plural(merged, 'rule')} become ${after.length}`,
-      `in ${plural(topics.length, 'topic')}`,
-    ].join(' ')
+    const inTopics = `in ${plural(topics.length, 'topic')}`
+    const summary =
+      merged === after.length ? `${plural(after.length, 'rule')} ${inTopics}, none merged` : `${plural(merged, 'rule')} become ${after.length} ${inTopics}`
+    // Topics whose call failed: said truthfully, the verb agreeing with the count.
+    const failed = preview.failed
+      ? `${plural(preview.failed, 'topic')} couldn’t be tidied, so ${preview.failed === 1 ? 'it stays as it is' : 'they stay as they are'}.`
+      : undefined
+    // Nothing would change (each topic the same rules in the same words and order; a topic left as it was may come back
+    // in another place, but closing keeps the list as it is): no Keep to weigh, one button to close it.
+    const byTopic = (lines: LearnedLine[]) => JSON.stringify(topicsOf(lines).map((t) => [t ?? '', lines.filter((l) => l.topic === t).map((l) => l.text)]).sort())
+    const same = !removed.length && before.length === after.length && byTopic(before) === byTopic(after)
+    if (same)
+      return {
+        type: 'stack',
+        gap: 'relaxed',
+        children: [
+          small(failed ? `Nothing changed. ${failed}` : 'Already tidy: nothing to merge or sort.', failed ? 'warning' : 'muted'),
+          { type: 'row', justify: 'end', children: [{ type: 'button', label: 'OK', action: { name: 'learned-tidy-discard' } }] },
+        ],
+      }
     const conflicts = removed.filter((r) => r.conflict).length
     // What leaves Learned because the user's instructions say it, or say otherwise (they win), each with its reason.
     const instructionsList: ExtensionView[] = removed.length
@@ -166,7 +199,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
               ...instructionsList,
             ]
           : []),
-        ...(preview.failed ? [small(`${plural(preview.failed, 'topic')} couldn’t be tidied and stay as they are.`, 'warning')] : []),
+        ...(failed ? [small(failed, 'warning')] : []),
         {
           type: 'stack',
           gap: 'relaxed',
@@ -216,19 +249,19 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
         tokens: ({ line }: Rule) => count(lineText(line))?.tokens ?? lineText(line).length,
       },
     )
-    // One meta line under the text: its ≈tokens and the message it came from. That message opens from the picked
-    // row's controls, so the row is one target.
+    // Under the text, its ≈tokens while Show token counts is on. The message it came from is in the row's tooltip, not
+    // as a bare "#12" no one can read; it opens from the picked row's controls, so the row is one target.
     const ruleItem = ({ line, i }: { line: LearnedLine; i: number }): ExtensionListItem => {
       const source = line.from.at(-1)
-      const meta = [count(lineText(line))?.label, source !== undefined ? `#${source}` : undefined].filter(Boolean).join(' · ')
+      const tokens = count(lineText(line))?.label
       return {
         key: `l${i}`,
         label: line.text,
         wrap: true,
-        ...(meta && { detail: meta }),
+        ...(tokens && { detail: tokens }),
         selected: state.picked === i,
         action: { name: 'learned-pick', value: state.picked === i ? null : i },
-        hint: state.picked === i ? 'Fold it away' : 'Forget, edit, or move it',
+        hint: state.picked === i ? 'Fold it away' : `${source !== undefined ? `From message ${source}. ` : ''}Edit, forget, or move it`,
       }
     }
     const picked = state.picked !== undefined ? lines[state.picked] : undefined
@@ -264,7 +297,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
                 // About you, which every chat gets.
                 { type: 'button', label: 'Move to About you', action: { name: 'learned-move', value: 'global' } },
                 ...(pickedSource !== undefined
-                  ? [{ type: 'button' as const, label: `#${pickedSource}`, variant: 'ghost' as const, action: { name: 'learned-go', value: pickedSource }, hint: 'Go to the message it came from' }]
+                  ? [{ type: 'button' as const, label: 'Go to message', variant: 'ghost' as const, action: { name: 'learned-go', value: pickedSource }, hint: `Message ${pickedSource}, where it came from` }]
                   : []),
               ],
             },
@@ -295,6 +328,18 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
           ),
         }))
       : listOf(rules, 'Learned')
+    // After Forget: a quiet "Forgot: … · Undo" line, the chat's Remembered card's look, until the next thing done in
+    // the panel; gone by itself once the rule is back (Undo, or the agent noted it again).
+    const forgot = state.forgot && !lines.some((line) => normalized(line.text) === normalized(state.forgot!.line.text)) ? state.forgot : undefined
+    const forgotLine: ExtensionView[] = forgot
+      ? [
+          {
+            type: 'list',
+            label: 'Forgotten',
+            items: [{ key: 'forgot', label: `Forgot: ${forgot.line.text}`, wrap: true, button: { label: 'Undo', action: { name: 'learned-undo-forget' }, hint: 'Remember it again' } }],
+          },
+        ]
+      : []
     const progress = deps.tidying(chat.id)
     const preview = progress ? undefined : deps.preview(context, chat)
     const offer = progress || preview ? undefined : tidyOffer(lines, readState(deps.storage(context, chat)), deps.global?.(context) ?? '')
@@ -344,6 +389,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
         small(LEARNED_ABOUT),
         ...(rules.length ? [] : [small('Nothing learned yet. Give a rule like “always run the tests”.')]),
         ...(rules.length > 1 && !preview ? [sortView(sortOptions(counts), order, 'learned-sort')] : []),
+        ...forgotLine,
         // The rules (or Tidy's preview of them), with a picked one's controls under it, scroll inside past
         // LIST_MAX_HEIGHT.
         ...list,
@@ -364,6 +410,9 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
       writeLines(storage, next)
       deps.changed(chat.id)
     }
+    // The Forgot line lasts until the next thing done in the panel (no timer): Undo uses it, anything else ends it.
+    const forgot = state.forgot
+    state.forgot = undefined
     switch (action.name) {
       case 'learned-pick': {
         const i = typeof action.value === 'number' ? action.value : undefined
@@ -419,12 +468,27 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
         Object.assign(state, { editing: false, error: undefined })
         break
       }
-      case 'learned-delete':
+      case 'learned-delete': {
         if (!picked || isUserPin(picked)) break
+        const at = state.picked!
+        const wasDismissed = (readState(storage).dismissed ?? []).some((d) => normalized(d) === normalized(picked.text))
         dismiss(storage, picked.text)
-        save(lines.filter((_, i) => i !== state.picked))
+        save(lines.filter((_, i) => i !== at))
         state.picked = undefined
+        state.forgot = { line: picked, at, ...(at > 0 && { after: lines[at - 1]!.text }), dismissed: !wasDismissed }
         break
+      }
+      case 'learned-undo-forget': {
+        if (!forgot) break
+        if (forgot.dismissed) {
+          const current = readState(storage)
+          const key = normalized(forgot.line.text)
+          writeState(storage, { ...current, dismissed: (current.dismissed ?? []).filter((d) => normalized(d) !== key) })
+        }
+        const next = unforget(lines, forgot)
+        if (next !== lines) save(next)
+        break
+      }
       case 'learned-move':
         if (!picked || isUserPin(picked)) break
         host.addInstruction(picked.text)

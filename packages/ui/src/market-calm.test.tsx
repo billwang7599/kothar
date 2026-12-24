@@ -78,7 +78,7 @@ test('one filter row: the categories first, then the search and the sort; no vie
   expect(rows).toHaveLength(1)
   const row = rows[0]!
   const tabs = row.querySelector('[role="group"][aria-label="Category"]')!
-  const search = row.querySelector('input[aria-label="Search the marketplace"]')!
+  const search = row.querySelector('input[type="search"][aria-label^="Search"]')!
   expect(tabs).not.toBeNull()
   expect(search).not.toBeNull()
   expect(row.querySelector('[data-sort]')).not.toBeNull()
@@ -142,4 +142,30 @@ test('the trust warning is one muted line with the rest behind ⓘ; only uses th
   const amber = uses.filter((tag) => tag.className.includes('text-amber')).map((tag) => tag.textContent)
   expect(amber).toEqual(['Sends as you', 'Engine accounts'])
   expect(uses.find((tag) => tag.textContent === 'Programs')!.className).toContain('text-muted')
+})
+
+test('the search box says Marketplace one way, in its placeholder and its label alike (N-12)', () => {
+  show()
+  const search = dialog().querySelector<HTMLInputElement>('input[type="search"]')!
+  expect(search.placeholder).toBe('Search the Marketplace')
+  expect(search.getAttribute('aria-label')).toBe(search.placeholder)
+})
+
+test("an item's tags are one Tab stop, ← → move between them, and each still shows its meaning when focused (N-11)", () => {
+  show()
+  const article = pick('Counter')
+  const tags = [...article.querySelectorAll<HTMLElement>('ul[aria-label="What Counter asks for"] [data-tag]')]
+  expect(tags.length).toBeGreaterThan(2)
+  // One Tab stop: the first tag; the rest are reached by arrows.
+  expect(tags.filter((t) => t.tabIndex === 0)).toEqual([tags[0]])
+  expect(tags.slice(1).every((t) => t.tabIndex === -1)).toBe(true)
+  act(() => tags[0]!.focus())
+  const key = (k: string) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })))
+  key('ArrowRight')
+  expect(document.activeElement).toBe(tags[1])
+  key('ArrowLeft')
+  expect(document.activeElement).toBe(tags[0])
+  // Past either end it stays put.
+  key('ArrowLeft')
+  expect(document.activeElement).toBe(tags[0])
 })

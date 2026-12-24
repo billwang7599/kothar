@@ -163,12 +163,19 @@ type ExtensionPageProps = SetupProps & {
    * is the first step of setting it up (Browser's Connect Chrome). Once on, the switch is there to turn it off.
    */
   turnOn?: string
+  /**
+   * With turnOn: what its `needs` says while that first step is still to finish (Browser: Chrome has never connected).
+   * Then a quiet Cancel stands where the turnOn button was, turning it back off, and the page's own view says the rest.
+   */
+  waiting?: string
   /** The master switch, for a community extension: turning one on while it's off asks first and turns both on. */
   communityExtensions?: boolean
 }
 
-export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn, communityExtensions = false }: ExtensionPageProps) {
+export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn, waiting, communityExtensions = false }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
+  // Turned on but the first step isn't done: Cancel backs out, in the same place (and the same button, so focus stays).
+  const cancels = !!turnOn && enabled && waiting !== undefined && extension.needs === waiting
   const section = as === 'section'
   const own = as === 'own'
   // A section's title names it, so its first row shows only for a switch or something to say.
@@ -250,20 +257,21 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
               </a>
             )}
             {status && <span className="block text-faint" data-extension-status>{status}</span>}
-            {enabled && extension.needs && <NeedsLine text={extension.needs} />}
+            {enabled && extension.needs && !cancels && <NeedsLine text={extension.needs} />}
             {extension.blocked && <BlockedLine text={extension.blocked} />}
           </>
         }
         below={extension.loadError && <ErrorText>Couldn't load: {extension.loadError}</ErrorText>}
       >
-        {!alwaysOn && turnOn && !enabled ? (
+        {!alwaysOn && turnOn && (!enabled || cancels) ? (
           <Button
             size="small"
-            variant="primary"
-            disabled={!connected || extension.loadError !== undefined || extension.blocked !== undefined}
-            onClick={() => send({ type: 'extension.setEnabled', extensionId: extension.id, enabled: true })}
+            variant={cancels ? 'ghost' : 'primary'}
+            disabled={!connected || (!cancels && (extension.loadError !== undefined || extension.blocked !== undefined))}
+            // A double-click's second click lands on what the first one turned it into: it changes nothing.
+            onClick={(event) => event.detail < 2 && send({ type: 'extension.setEnabled', extensionId: extension.id, enabled: !cancels })}
           >
-            {turnOn}
+            {cancels ? 'Cancel' : turnOn}
           </Button>
         ) : !alwaysOn && <Switch
           label={`${extension.name} on`}

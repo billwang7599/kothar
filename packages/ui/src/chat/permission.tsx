@@ -7,6 +7,7 @@ import type { ChatView, Permission } from '../state.ts'
 import { BODY } from './parts.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { askWords, CARD_CLASS, CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
+import { MUTED_ROW, ROW_GAP6 } from '../shared-classes.ts'
 
 export const VERDICTS = { allowed: 'Allowed', denied: 'Denied', cancelled: 'Cancelled' }
 export const PILL = 'shrink-0 rounded-full px-6 text-xs leading-[1.6]'
@@ -126,7 +127,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
         <pre className={`${BODY} mt-6 rounded border bg-bg pl-10`}>{JSON.stringify(permission.input, null, 2)}</pre>
       </details>
       {space && chat.status === 'waiting' ? (
-        <div className="flex items-center gap-8 text-sm text-muted" data-waiting-in={space.id}>
+        <div className={MUTED_ROW} data-waiting-in={space.id}>
           <span className="flex-1">Waiting for approval in {space.name}</span>
           {select && (
             <Button size="small" onClick={() => select(space.id)}>
@@ -197,7 +198,7 @@ function AlwaysAllow({ host, disabled, trust }: AlwaysAllowProps) {
       hint={`Approve, and add ${what} to Allowed SSH hosts, so ssh, scp and rsync to it run without asking. ${REMOVE_HOST}`}
       items={SCOPES.map(({ scope, label }) => ({ label, run: () => trust(scope) }))}
     >
-      <Button disabled={disabled} className="flex min-w-0 items-center gap-6" data-always-allow={host.host}>
+      <Button disabled={disabled} className={ROW_GAP6} data-always-allow={host.host}>
         <span className="truncate">Always allow {host.host}</span>
         {/* Pointing down: it opens a menu. */}
         <span className="inline-flex rotate-90">

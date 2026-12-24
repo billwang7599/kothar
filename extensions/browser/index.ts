@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import type { ChatDetail, Extension, ExtensionHost, ExtensionSetting, ExtensionTool, ExtensionView } from '@kothar/extension-api'
 import { chromeExtensionDir, EXTENSION_DIR, extensionId, notConnected, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
 import { type NativeHost, type NativeHostOptions, registerNativeHost, unregisterNativeHost } from './native.ts'
-import { type Direct, type DirectOptions, directWhyNot, INSPECT_URL, MIN_CHROME, startDirect } from './direct.ts'
+import { chromeInstalls, type Direct, type DirectOptions, directWhyNot, findChrome, INSPECT_URL, MIN_CHROME, openInChrome, startDirect } from './direct.ts'
 import { AUTO_SETTING } from './quiet.ts'
 import { createBrowserTools } from './tools.ts'
 
@@ -120,7 +120,16 @@ export type BrowserExtensionOptions = {
   // Tests point the native messaging host at a fake home. Tests that don't register none, so they never touch the
   // real browsers' folders.
   native?: Pick<NativeHostOptions, 'home' | 'platform'>
+  // The computer Chrome is on, for how the setup steps read (tests: another's).
+  platform?: NodeJS.Platform
+  // Opens a chrome:// page in the user's Chrome (tests: records it).
+  openChrome?: (url: string) => void
+  // How long a copy asked to reload has to come back (RELOAD_WAIT_MS).
+  reloadWaitMs?: number
 }
+
+// Chrome's own page of extensions, where the Kothar extension is loaded from its folder.
+export const EXTENSIONS_URL = 'chrome://extensions'
 
 // Straight to Chrome, a browser call after Chrome started waits this long for the user to click Allow there, then
 // says so and lets the agent get on (the connection keeps waiting for Allow).
@@ -135,6 +144,10 @@ export function passesQuietEvents(version: string | undefined): boolean {
   for (let i = 0; i < QUIET_EXTENSION.length; i++) if ((have[i] ?? 0) !== QUIET_EXTENSION[i]) return (have[i] ?? 0) > QUIET_EXTENSION[i]!
   return true
 }
+
+// A copy asked to reload itself drops its connection and is back within a second or two; one that isn't back by then
+// is taken as it is.
+const RELOAD_WAIT_MS = 10_000
 
 // The Chrome extension tries again within a second or so of Kothar starting, then every few seconds.
 const RECONNECT_WAIT_MS = 6000
@@ -201,16 +214,41 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   }
 
   // An older copy of the Chrome extension, connected: it's asked to reload itself once per version it says, so Chrome
-  // loads the files written to its folder at start. One that can't (before 1.2), or is still old after, is the user's
-  // to reload: Settings says how.
+  // loads the files written to its folder at start. One that can't (before 1.2) is the user's to reload: Settings says
+  // how. One that reloaded and came back just as old runs from a folder Kothar doesn't update (Chrome reloads an
+  // unpacked extension from where it was loaded): Settings says to add Kothar's folder, which replaces it, the id being
+  // the same. Nothing is said while the copy is still reloading.
   const reloadsAsked = new Set<string>()
-  const outOfDate = () => !!relay?.connected && relay.version !== SHIPPED_VERSION
+  // The reload asked for, until the copy comes back (its connection dropped, then it said hello again) or the wait is
+  // over.
+  let reloading: { dropped: boolean; timer: ReturnType<typeof setTimeout> } | undefined
+  const reloaded = () => {
+    clearTimeout(reloading?.timer)
+    reloading = undefined
+  }
+  // Connected, and it said hello: only then is its version known (none from a copy older than 1.2).
+  const saidHello = () => !!relay?.connected && relay.protocol > 0
+  const outOfDate = () => saidHello() && relay!.version !== SHIPPED_VERSION
   const reloadIfOld = () => {
+    if (reloading && !relay?.connected) reloading.dropped = true
+    else if (reloading?.dropped && saidHello()) reloaded()
     if (!relay || !outOfDate() || !relay.canReload || reloadsAsked.has(relay.version ?? '')) return
     reloadsAsked.add(relay.version ?? '')
-    void relay.reload().catch(() => {})
+    const timer = setTimeout(() => {
+      reloaded()
+      host?.refresh?.()
+    }, options.reloadWaitMs ?? RELOAD_WAIT_MS)
+    timer.unref?.()
+    reloading = { dropped: false, timer }
+    void relay.reload().catch(() => {
+      // It couldn't: it's as old as it was, if it's still there.
+      if (reloading?.timer !== timer) return
+      reloaded()
+      host?.refresh?.()
+    })
   }
-  const userMustReload = () => outOfDate() && (!relay!.canReload || reloadsAsked.has(relay!.version ?? ''))
+  const userMustReload = () => outOfDate() && !relay!.canReload
+  const fromAnotherFolder = () => outOfDate() && relay!.canReload && reloadsAsked.has(relay!.version ?? '') && !reloading
 
   // The direct route to Chrome (direct.ts), from start to stop, while it's the route.
   let route: Route = 'direct'
@@ -286,9 +324,24 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     } catch {}
     return 'extension'
   }
+  // Whether Chrome has connected by either route, read from both routes' files on start and on a route change. Only for
+  // what the page and its line say: agents get the browser once the current route has connected (everConnected).
+  let connectedBefore = false
+  const connectedByEitherRoute = (dir: string) => {
+    const read = (file: string) => {
+      try {
+        return JSON.parse(readFileSync(join(dir, file), 'utf8')) as Record<string, unknown>
+      } catch {
+        return {}
+      }
+    }
+    const relayState = read('chrome-extension.json')
+    return relayState.everPaired === true || relayState.paired === true || read('chrome-direct.json').everConnected === true
+  }
   // Moves to the other route: the old one's connection closes, its tools' connections with it.
   const useRoute = async (next: Route) => {
     if (!host || next === route) return
+    connectedBefore = connectedBefore || everConnected() || connectedByEitherRoute(host.storage.dir)
     route = next
     mkdirSync(host.storage.dir, { recursive: true })
     writeFileSync(join(host.storage.dir, ROUTE_FILE), `${JSON.stringify({ route })}\n`)
@@ -310,6 +363,8 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   const isConnected = () => (route === 'direct' ? !!direct?.connected : !!relay?.connected)
   // Whether Chrome has connected at least once on this route: agents get the browser from then on.
   const everConnected = () => (route === 'direct' ? !!direct?.everConnected : !!relay?.everPaired)
+  // Chrome has connected at some time, by either route: then setting up the other one isn't a first start.
+  const everConnectedAnyRoute = () => connectedBefore || everConnected()
   // The space's DevTools endpoint. Straight to Chrome, it connects when needed: Chrome asks the user Allow once per
   // start, and this waits for them. Through the extension it fails at once, saying why, unless it has connected before:
   // then it's likely reconnecting (Kothar or Chrome just started), so it waits a few seconds for it first, once: after
@@ -479,25 +534,63 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     },
   })
 
+  // Only while Chrome has never connected: Settings → Browser then shows Cancel in place of Connect Chrome, and says
+  // nothing more at the top (packages/ui's BROWSER_WAITING is this same text).
   const NEEDS_CHROME = 'Connect Chrome to start'
   // Whether it's on (started), so its page can say what to do while it's off.
   let started = false
 
-  // Connecting Chrome, step by step: the folder Chrome loads the Kothar extension from (in Kothar's folder, which
-  // Chrome's folder picker hides: ⌘⇧G takes a pasted path, and Show in Finder opens it), and the pairing code.
-  // When the extension pairs by itself, there's no step 3: it connects as soon as Chrome loads it, and the code stays
-  // folded away under Pair by hand, for a Chrome that doesn't.
-  const steps = (code: string): ExtensionView[] => [
-    { type: 'text', text: '1. In Chrome, open chrome://extensions and turn on Developer mode.', small: true },
-    { type: 'text', text: '2. Click Load unpacked and pick this folder. Chrome’s picker hides it: press ⌘⇧G there and paste the path.', small: true },
-    { type: 'text', text: chromeExtensionDir(host!.storage.dir), mono: true, small: true, tone: 'muted', copy: true, reveal: true },
-    ...(pairsItself()
-      ? [{ type: 'text', text: 'It pairs with Kothar by itself: there’s no code to paste.', small: true, tone: 'muted' } as ExtensionView]
+  // Loading the Kothar extension in Chrome: Chrome's extensions page, then its folder dropped on it. With Developer
+  // mode on, the page takes a dropped folder as Load unpacked does, without a picker. Chrome on a Mac opens a chrome://
+  // page it's handed (openInChrome); on Windows and Linux it refuses one from outside, so the address is there to copy.
+  // Picking the folder with Load unpacked is folded away: Chrome's picker hides Kothar's folder, so it says how to paste
+  // the path there.
+  const platform = options.platform ?? process.platform
+  const mac = platform === 'darwin'
+  const openExtensionsPage = () => {
+    if (options.openChrome) return options.openChrome(EXTENSIONS_URL)
+    const installs = chromeInstalls(platform)
+    const install = findChrome(installs)?.install ?? installs[0]
+    if (install) openInChrome(install, EXTENSIONS_URL, platform)
+  }
+  const pastePath = mac ? 'press ⌘⇧G and paste the path' : platform === 'win32' ? 'paste the path into its address bar' : 'press Ctrl+L and paste the path'
+  // then: what follows the two steps (pairing), before the fallback.
+  const loadSteps = (then: ExtensionView[] = []): ExtensionView[] => [
+    ...(mac
+      ? [
+          { type: 'text', text: '1. Open Chrome’s extensions page and turn on Developer mode.', small: true } as ExtensionView,
+          { type: 'row', children: [button('Open extensions page', 'openExtensions', true)] } as ExtensionView,
+        ]
       : [
-          { type: 'text', text: '3. Click the Kothar extension’s icon in Chrome and paste this code:', small: true } as ExtensionView,
-          { type: 'text', text: code, mono: true, small: true, tone: 'muted', copy: true } as ExtensionView,
+          { type: 'text', text: '1. In Chrome, open this page and turn on Developer mode:', small: true } as ExtensionView,
+          { type: 'text', text: EXTENSIONS_URL, mono: true, small: true, tone: 'muted', copy: true } as ExtensionView,
         ]),
+    { type: 'text', text: '2. Drag the Kothar extension folder onto that page.', small: true },
+    { type: 'row', children: [button(mac ? 'Show in Finder' : 'Show folder', 'showFolder')] },
+    ...then,
+    {
+      type: 'section',
+      title: 'Can’t drag it?',
+      open: false,
+      children: [
+        { type: 'text', text: `Click Load unpacked and pick this folder. Chrome’s picker hides it: ${pastePath}.`, small: true, tone: 'muted' },
+        { type: 'text', text: chromeExtensionDir(host!.storage.dir), mono: true, small: true, tone: 'muted', copy: true },
+      ],
+    },
   ]
+
+  // Connecting Chrome, step by step: loading the extension, then the pairing code. When the extension pairs by itself,
+  // there's no step 3: it connects as soon as Chrome loads it, and the code stays folded away under Pair by hand, for a
+  // Chrome that doesn't.
+  const steps = (code: string): ExtensionView[] =>
+    loadSteps(
+      pairsItself()
+        ? [{ type: 'text', text: 'It pairs with Kothar by itself: there’s no code to paste.', small: true, tone: 'muted' }]
+        : [
+            { type: 'text', text: '3. Click the Kothar extension’s icon in Chrome and paste this code:', small: true },
+            { type: 'text', text: code, mono: true, small: true, tone: 'muted', copy: true },
+          ],
+    )
   const byHand = (code: string): ExtensionView => ({
     type: 'section',
     title: 'Pair by hand',
@@ -582,7 +675,9 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       case 'switchOff':
         return stack([
           heading,
-          { type: 'notice', tone: 'info', busy: true, text: `In ${name}, turn on Allow remote debugging. Kothar connects as soon as it’s on.`, buttons: [button('Cancel', 'cancel')] },
+          // Never connected: the page's own Cancel, where Connect Chrome was, turns Browser back off. Setting up again
+          // after it connected once, this one stops only the waiting, so Browser stays on.
+          { type: 'notice', tone: 'info', busy: true, text: `In ${name}, turn on Allow remote debugging. Kothar connects as soon as it’s on.`, ...(everConnectedAnyRoute() && { buttons: [button('Cancel', 'cancel')] }) },
           { type: 'section', title: 'Page didn’t open?', open: false, children: switchSteps },
           otherRoute(),
         ])
@@ -639,6 +734,13 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
           // An older copy in Chrome than the one Kothar wrote to its folder, that didn't (or couldn't) reload itself.
           ...(userMustReload()
             ? [{ type: 'notice', tone: 'warning', text: 'The Kothar extension in Chrome is an older copy: open chrome://extensions and click Kothar’s reload button.' } as ExtensionView]
+            : []),
+          // A copy Chrome loaded from another folder: adding Kothar's own replaces it (same id), so no remove step.
+          ...(fromAnotherFolder()
+            ? [
+                { type: 'notice', tone: 'warning', text: 'Chrome runs an old copy of the Kothar extension from another folder. Add this one to replace it.' } as ExtensionView,
+                ...loadSteps(),
+              ]
             : []),
           {
             type: 'section',
@@ -757,7 +859,10 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     needs: () => {
       if (route === 'direct') {
         const state = direct?.state
-        if (state === 'notSetUp' || state === 'switchOff') return NEEDS_CHROME
+        if (state === 'notSetUp' || state === 'switchOff') {
+          if (!everConnectedAnyRoute()) return NEEDS_CHROME
+          return state === 'notSetUp' ? 'Click Connect Chrome' : 'Turn on Chrome’s switch'
+        }
         if (state === 'asking') return 'Click Allow in Chrome'
         if (state === 'refused') return 'Chrome didn’t let Kothar in'
         if (state === 'tooOld') return 'Chrome is too old: update it or use the extension'
@@ -766,7 +871,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
         return undefined
       }
       const state = relay?.state
-      if (state === 'unpaired') return NEEDS_CHROME
+      if (state === 'unpaired') return everConnectedAnyRoute() ? 'Set up the Kothar extension in Chrome' : NEEDS_CHROME
       if (state === 'newCode') return pairsItself() ? undefined : 'Paste the new code in Chrome'
       if (state === 'portBusy') return 'Chrome can’t connect: its port is busy'
       return undefined
@@ -775,6 +880,8 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     settingsView: {
       render: () => settingsView(),
       onAction(action) {
+        if (action.name === 'openExtensions') return openExtensionsPage()
+        if (action.name === 'showFolder') return host?.reveal(chromeExtensionDir(host.storage.dir))
         if (action.name === 'connect') return direct?.begin()
         if (action.name === 'cancel') return direct?.cancel()
         if (action.name === 'useExtension') return useRoute('extension')
@@ -798,6 +905,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       // Kothar's own profiles, logins and all, and copies of the user's profiles, that an older Kothar made.
       for (const folder of OLD_PROFILE_FOLDERS) rmSync(join(host.storage.dir, folder), { recursive: true, force: true })
       route = options.route ?? savedRoute(host.storage.dir)
+      connectedBefore = connectedByEitherRoute(host.storage.dir)
       if (route === 'direct') {
         await startTheDirect()
         // Turning Browser on is Connect Chrome: the first time only, straight on to Chrome's switch. Kothar starting

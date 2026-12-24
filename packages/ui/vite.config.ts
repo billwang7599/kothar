@@ -17,6 +17,9 @@ export default defineConfig({
   build: {
     // Electron's Chromium, and every browser the app opens in, preloads modules itself: Vite's stand-in is dead code.
     modulePreload: { polyfill: false },
+    // Kothar's window is Electron 45 (Chromium 142); browsers from late 2023 on read masks and the rest unprefixed. Without
+    // this the stylesheet carried a -webkit- copy of every mask, ~0.8 KB of what the window reads at launch.
+    cssTarget: ['chrome120', 'safari17', 'firefox121'],
     rolldownOptions: {
       output: {
         // Big libraries in files of their own. KaTeX and CodeMirror load only when math or a note first needs them

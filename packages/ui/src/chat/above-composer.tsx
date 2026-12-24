@@ -13,12 +13,15 @@ import { PermissionPrompt } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import { CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
+// A quiet line above the message box, in the chat column.
+const BAR_LINE = 'mx-auto mb-8 flex max-w-column items-center gap-8 text-sm text-muted'
+
 type Send = (m: ClientMessage) => void
 type Engine = State['engines'][number]
 
 export function ArchivedNote({ connected, unarchive }: { connected: boolean; unarchive: () => void }) {
   return (
-    <div className="mx-auto mb-8 flex max-w-column items-center gap-8 text-sm text-muted">
+    <div className={BAR_LINE}>
       <span className="flex-1">
         This {CHAT_NOUN.one} is archived. Its history stays; unarchive it to continue.
       </span>
@@ -89,7 +92,7 @@ export const OfflineNote = memo(function OfflineNote({ chat, offline, held = fal
     <AnimatePresence initial={false}>
       {shown && (
         <m.div key="offline" {...MOTION.collapse}>
-          <div role="status" className="mx-auto mb-8 flex max-w-column items-center gap-8 text-sm text-muted">
+          <div role="status" className={BAR_LINE}>
             <OfflineIcon />
             {offline.reason === 'errors' ? (
               <Hint text={OFFLINE_WORDS.errorsHint}>

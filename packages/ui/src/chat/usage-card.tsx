@@ -13,6 +13,7 @@ import { useNow } from '../elapsed.ts'
 import type { Item } from '../state.ts'
 import { LEVEL_TEXT, LEVEL_TONE, limitLevel, percentOf } from '../usage-limits.ts'
 import { formatCost, formatTokens, tokensIn } from '../usage.tsx'
+import { MUTED_WRAP } from '../shared-classes.ts'
 
 type UsageItem = Extract<Item, { kind: 'usage' }>
 
@@ -98,7 +99,7 @@ export function UsageCard({ item }: { item: UsageItem }) {
         </p>
       ) : item.noLimits ? (
         <>
-          <p className="text-sm text-muted wrap-break-word" data-usage-none>
+          <p className={MUTED_WRAP} data-usage-none>
             {noLimitsLine(item)}
           </p>
           {item.used && <Used used={item.used} />}

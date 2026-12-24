@@ -9,7 +9,8 @@ const TOO_LONG = /prompt is too long|context (?:length|window)|maximum context|t
 // What every engine's error says, for logs from before the core kept errorKind.
 const LIMIT = /usage limit|hit your (?:[\w-]+ )?limit|rate[_ ]?limit|out of (?:extra )?usage|too many requests|\b429\b/i
 const NETWORK = /\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH)\b|getaddrinfo|fetch failed|failed to fetch|connection (?:error|reset|refused|closed|lost|failed)|socket hang up|network (?:error|is unreachable)|request timed out|you(?:'|’)?re offline/i
-const OVERLOADED = /overloaded|service unavailable|bad gateway|gateway time-?out|temporarily unavailable|servers are currently busy|high demand|at capacity|(?:api error|error|status|http)\W{0,3}5(?:02|03|04|29)\b/i
+// The engine's service failing on its side (a plain 500 too), which isn't the user's to fix.
+const OVERLOADED = /overloaded|internal server error|service unavailable|bad gateway|gateway time-?out|temporarily unavailable|servers are currently busy|high demand|at capacity|(?:api error|error|status|http)\W{0,3}5(?:00|02|03|04|29)\b/i
 
 export function errorReason(text: string, kind?: TurnErrorKind): ErrorReason {
   if (kind === 'interrupted' || text === 'Interrupted') return 'interrupted'
@@ -24,11 +25,12 @@ export function errorReason(text: string, kind?: TurnErrorKind): ErrorReason {
 }
 
 const SENTENCES: Record<Exclude<ErrorReason, 'other' | 'interrupted'>, string> = {
-  // Also said once a known reset has passed, so it holds either way.
-  rate_limit: 'This engine’s usage limit was reached. Try again once it has reset.',
+  // Also said once a known reset has passed, so it holds either way. No advice: Kothar carries on by itself once the
+  // limit resets (Reconnect's pause above the message box says when), and Try again shows when it can help.
+  rate_limit: 'This engine’s usage limit was reached.',
   signIn: 'This engine’s sign-in expired or was refused. Sign in again to keep going.',
   network: 'Kothar lost the connection to the engine’s service. Check your connection and try again.',
-  overloaded: 'The engine’s service is overloaded right now. Try again in a moment.',
+  overloaded: 'The engine’s service is having trouble right now. Try again in a moment.',
   tooLong: 'This message and its context are too long for the model. Try a shorter message or fewer files.',
 }
 const UNKNOWN = 'The engine stopped with an error.'
@@ -37,14 +39,21 @@ const PLAIN_ENOUGH = 160
 
 /**
  * What the transcript leads with for a turn's error, and whether the engine's own words fold away under it. resetsAt:
- * when the engine said its usage limit lifts; named only while it's still ahead.
+ * when the engine said its usage limit lifts; named only while it's still ahead. quiet: nothing went wrong that the
+ * user must act on (a usage limit lifts by itself), so it reads muted, not red.
  */
-export function errorWords(text: string, kind?: TurnErrorKind, resetsAt?: string, now = new Date()): { sentence: string; details?: string } {
+export function errorWords(
+  text: string,
+  kind?: TurnErrorKind,
+  resetsAt?: string,
+  now = new Date(),
+): { sentence: string; details?: string; quiet?: true } {
   const reason = errorReason(text, kind)
   if (reason === 'interrupted') return { sentence: text }
-  const reset = reason === 'rate_limit' && resetsAt ? new Date(resetsAt) : undefined
-  if (reset && reset.getTime() > now.getTime()) {
-    return { sentence: `This engine’s usage limit is reached. It resets ${resetWords(reset, now)}.`, details: text }
+  if (reason === 'rate_limit') {
+    const reset = resetsAt ? new Date(resetsAt) : undefined
+    const ahead = reset && reset.getTime() > now.getTime()
+    return { sentence: ahead ? `This engine’s usage limit is reached. It resets ${resetWords(reset, now)}.` : SENTENCES.rate_limit, details: text, quiet: true }
   }
   if (reason !== 'other') return { sentence: SENTENCES[reason], details: text }
   if (text.length <= PLAIN_ENOUGH && !/[{}[\]]/.test(text)) return { sentence: text }

@@ -104,7 +104,7 @@ test('narrow, Enter on the list opens the picked one, and Backspace or ⌘↑ go
 test('narrow, typing a search shows the list again, and the back arrow then says Results', () => {
   show()
   act(() => option('Nord').click())
-  const search = document.querySelector<HTMLInputElement>('input[aria-label="Search the marketplace"]')!
+  const search = document.querySelector<HTMLInputElement>('input[type="search"][aria-label^="Search"]')!
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'du')
     search.dispatchEvent(new Event('input', { bubbles: true }))

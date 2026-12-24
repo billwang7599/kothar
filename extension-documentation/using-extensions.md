@@ -338,8 +338,8 @@ sign-in, are its space's too.
 
 **The Kothar Chrome extension** is the other way in (**Use the Kothar extension instead** in Settings → Browser). It
 puts agents' tabs in one blue **Kothar** tab group in the window you used last, and Chrome stops asking **Allow?**.
-Turn on **Developer mode** in `chrome://extensions`, click **Load unpacked** and pick the folder Settings → Browser
-shows. The extension pairs with Kothar by itself; on Windows, or if it doesn't connect, open **Pair by hand** and paste
+Click **Open extensions page** in Settings → Browser, turn on **Developer mode** there and drag in the folder **Show
+in Finder** shows (or click **Load unpacked** and pick it). The extension pairs with Kothar by itself; on Windows, or if it doesn't connect, open **Pair by hand** and paste
 the code into the extension. It talks only to Kothar on `127.0.0.1` and must present the pairing code, so web pages
 can't connect. A Chrome that paired the extension before keeps using it.
 

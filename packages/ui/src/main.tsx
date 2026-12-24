@@ -354,6 +354,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     setDefaultRefused(true)
   const openSettings = useCallback((page?: SettingsPage) => {
     if (page) setSettingsPage(page)
+    setSettingsBack(false)
+    setSettingsLanding(!!page)
     setSettingsOpen(true)
   }, [])
   // A kothar:settings/<page>#<anchor> link in an extension's view: the page, then its anchor shown once it's drawn
@@ -456,18 +458,29 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   // Skills and MCP servers, with what's built in and what the user added, and the rest (the catalog, extensions, themes) waits
   // for the switch, which Settings' Browse buttons show instead.
   const [marketplace, setMarketplace] = useState(false)
-  // Opened from Settings, the Marketplace takes its place, and closing it hands focus to the message box.
+  // Opened from Settings, the Marketplace takes its place, and closing it (Esc, ×) goes back to the same Settings page.
   const fromSettings = useRef(false)
+  // Settings is back from the Marketplace it opened: its Add… button takes focus again, not the window; or the row
+  // whose link opened it, by that link (a skill's row).
+  const [settingsBack, setSettingsBack] = useState<boolean | string>(false)
+  // Settings opened for a page (a link, the usage ring): focus goes into that page, not the dialog.
+  const [settingsLanding, setSettingsLanding] = useState(false)
   // The category the Marketplace opens on: Skills from the / picker's Browse skills…, else the one picked last.
   const [marketKind, setMarketKind] = useState<MarketKindFilter>()
+  // The entry it opens on, from a kothar:marketplace/skill/<id> link.
+  const [marketId, setMarketId] = useState<string>()
+  const backTo = useRef<string | undefined>(undefined)
   const openMarketplace = useCallback(
-    async (kind?: 'tool' | 'skill') => {
+    async (kind?: 'tool' | 'skill', id?: string) => {
       if (!marketplaceOn && !kind) return openSettings('marketplace#section-marketplace')
       const ask = settingsOpen && unsavedChanges()
       if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
       setMarketKind(kind)
+      setMarketId(id)
+      backTo.current = id && `kothar:marketplace/${kind}/${id}`
       fromSettings.current = settingsOpen
       setSettingsOpen(false)
+      setSettingsBack(false)
       setMarketplace(true)
     },
     [marketplaceOn, openSettings, settingsOpen],
@@ -479,15 +492,19 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   useProvideSlashSkills(useMemo(() => ({ skills: slashSkillsOf(extensions), browse: browseSkills }), [extensions, browseSkills]))
   // From Settings: on an extension's tab (its page's Open Skills), else All.
   const openMarketplaceOn = useCallback(
-    (kind?: unknown) => void openMarketplace(kind === 'tool' || kind === 'skill' ? kind : undefined),
+    (kind?: unknown, id?: string) => void openMarketplace(kind === 'tool' || kind === 'skill' ? kind : undefined, id),
     [openMarketplace],
   )
   const closeMarketplace = useCallback(() => {
     setMarketplace(false)
     setMarketKind(undefined)
-    if (fromSettings.current) wantComposerFocus(state.selectedId)
+    setMarketId(undefined)
+    if (fromSettings.current) {
+      setSettingsBack(backTo.current ?? true)
+      setSettingsOpen(true)
+    }
     fromSettings.current = false
-  }, [state.selectedId])
+  }, [])
   // The setup screen, reopened from Settings → Engines or the palette's Setup: on Pick your AI, never the intro. A new
   // key mounts it fresh there; Settings closes so the screen can show (it gives way to Settings).
   const [setupAgain, setSetupAgain] = useState(0)
@@ -783,6 +800,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               page={settingsPage}
               openPage={setSettingsPage}
               open={settingsOpen}
+              back={settingsBack}
+              landing={settingsLanding}
               close={() => setSettingsOpen(false)}
             />
             {selected ? (
@@ -855,6 +874,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
           <Marketplace
             open={marketplace}
             startKind={marketKind}
+            startId={marketId}
             close={closeMarketplace}
             market={market}
             connected={connected}

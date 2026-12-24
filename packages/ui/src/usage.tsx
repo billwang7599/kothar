@@ -172,7 +172,8 @@ export function UsageTotal(props: { usage?: ReturnType<typeof usageFor>; limits?
       <span
         tabIndex={0}
         aria-label={`Usage: ${label}`}
-        className={`shrink-0 cursor-default text-xs text-faint tabular-nums outline-none focus-visible:text-muted ${HEADER_GIVES_WAY.cost}`}
+        // The usual focus outline (styles.css :focus-visible), and a soft hover: its numbers are one hover or Tab away.
+        className={`shrink-0 cursor-default rounded-sm text-xs text-faint tabular-nums transition-colors duration-(--fast) hover:text-muted focus-visible:text-muted ${HEADER_GIVES_WAY.cost}`}
       >
         {label}
       </span>

@@ -619,6 +619,7 @@ export function ChatNav({
   return (
     <RovingContext.Provider value={roving}>
     <ReorderSlide order={order} list={list} reduce={reduce}>
+    {/* Its right side is scroll-inset's 14 px scrollbar gutter (pr-0); Firefox gets it as padding (styles.css). */}
     <nav ref={list} className="@container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8" data-reorder onKeyDown={listKeys}>
       {/* One hover wash for the whole list, gliding from row to row (the launchers have their own). */}
       <HoverGlide />
@@ -668,20 +669,21 @@ export function ChatNav({
       </div>
       <DamagedSpaceRows spaces={damaged} connected={connected} send={send} />
       <Hint text={newSpaceKeys && <Keys binding={newSpaceKeys} />} side="right">
-        {/* As wide and tall as a space row: its + in the icon column (pl-7 plus the button's 1px border makes the rows'
-            pl-8), its label where every name starts. */}
-        <Button
-          variant="ghost"
-          size="none"
-          className="flex h-control w-full shrink-0 items-center gap-8 pr-8 pl-7 text-left"
+        {/* As wide and tall as a space row: its + in the icon column, its label where every name starts. It sits in the
+            list, so the list's one wash glides onto it from the last space (GLIDE_ROW) rather than it lighting its own;
+            held, it darkens a step like every glide row (styles.css). */}
+        <button
+          type="button"
+          className="flex h-control w-full shrink-0 items-center gap-8 rounded px-8 text-muted enabled:hover:text-text disabled:text-faint"
           disabled={!connected}
           onClick={() => askName({ kind: 'new' })}
           {...stopProps(roving, 'new-space')}
+          {...GLIDE_ROW}
           data-new-space
         >
           <Icon icon="plus" />
           New {CHAT_NOUN.one}
-        </Button>
+        </button>
       </Hint>
 
       {tree.archived.length > 0 && (
@@ -1071,11 +1073,10 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
   }
   return (
     <Dialog.Root open={!!request} onOpenChange={(open) => open || close()}>
-      <AnimatePresence>
         {request && (
           <Dialog.Portal forceMount>
             <Dialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 bg-backdrop" {...MOTION.fade} />
+              <m.div className="fixed inset-0 bg-backdrop" {...MOTION.popup} />
             </Dialog.Overlay>
             <Dialog.Content
               forceMount
@@ -1092,7 +1093,7 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
             >
               <m.form
                 className="fixed inset-0 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-12 scroll-inset overflow-y-auto rounded-xl border bg-panel pt-14 pr-2 pb-16 pl-16 text-text shadow-overlay"
-                {...MOTION.pop}
+                {...MOTION.popup}
                 onSubmit={submit}
               >
                 <Dialog.Title className="display text-[16px] leading-[1.2]">
@@ -1171,7 +1172,6 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
             </Dialog.Content>
           </Dialog.Portal>
         )}
-      </AnimatePresence>
     </Dialog.Root>
   )
 }

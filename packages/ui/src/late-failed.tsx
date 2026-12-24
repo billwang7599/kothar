@@ -53,7 +53,7 @@ export function LateFailed({ sheet, trying, retry, close }: Props) {
     <Dialog.Root open onOpenChange={(open) => open || close?.()}>
       <Dialog.Portal>
         <Dialog.Overlay asChild>
-          <m.div className="fixed inset-0 z-50 bg-backdrop" {...MOTION.fade} />
+          <m.div className="fixed inset-0 z-50 bg-backdrop" {...MOTION.popup} />
         </Dialog.Overlay>
         <Dialog.Content
           asChild
@@ -69,7 +69,7 @@ export function LateFailed({ sheet, trying, retry, close }: Props) {
             className="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-16 rounded-xl border bg-elevated p-16 text-text shadow-overlay"
             role="alertdialog"
             data-late-failed
-            {...MOTION.pop}
+            {...MOTION.popup}
           >
             <Dialog.Title className="flex items-center gap-8 text-body leading-[1.4] before:size-7 before:shrink-0 before:rounded-full before:bg-red">
               {LATE_FAILED_TEXT}

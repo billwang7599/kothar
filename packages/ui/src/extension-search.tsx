@@ -2,6 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { AnimatePresence, m } from 'motion/react'
 import { escapeClaimed, MOTION, useEscCancels } from './controls.tsx'
+import { FAINT_COUNT } from './shared-classes.ts'
 
 // How long typing pauses before a search box sends what's typed.
 export const SEARCH_VIEW_MS = 150
@@ -280,7 +281,7 @@ export function Search({ node, act }: { node: SearchNode; act: Act }) {
                   {list.prefix === '#' ? '#' : ''}
                   {option.label ?? option.value}
                 </span>
-                {option.count !== undefined && <span className="shrink-0 text-xs text-faint tabular-nums">{option.count.toLocaleString('en-US')}</span>}
+                {option.count !== undefined && <span className={FAINT_COUNT}>{option.count.toLocaleString('en-US')}</span>}
               </li>
             ))}
           </m.ul>

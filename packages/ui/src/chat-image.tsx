@@ -9,6 +9,7 @@ import { windowChatImageUrl } from './connection.ts'
 import { Button, Hint, MOTION } from './controls.tsx'
 import { useFound } from './file-links.tsx'
 import { isMac } from './shortcuts.ts'
+import { TITLE_TRUNCATE, VIEWER_HEAD, ZOOM_FULL, ZOOM_THUMB } from './shared-classes.ts'
 
 /** The chat whose places a reply's pictures come from. Without it (outside a chat), local pictures aren't shown. */
 type ChatImageScope = { chatId: string; send: (m: ClientMessage) => void; connected: boolean }
@@ -103,7 +104,7 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
     <Figure alt={alt}>
       <button
         type="button"
-        className="block max-w-full cursor-zoom-in rounded-lg focus-visible:outline-2"
+        className={ZOOM_FULL}
         aria-label={`Open ${alt || path} full size`}
         onClick={(e) => {
           setFrom(openingOf(e.currentTarget))
@@ -149,7 +150,7 @@ function WebImage({ url, alt }: { url: string; alt: string }) {
     <Figure alt={alt}>
       <button
         type="button"
-        className="block max-w-full cursor-zoom-in rounded-lg focus-visible:outline-2"
+        className={ZOOM_FULL}
         aria-label={`Open ${alt || url} full size`}
         onClick={(e) => {
           setFrom(openingOf(e.currentTarget))
@@ -193,7 +194,7 @@ function ToolThumbnail({ path }: { path: string }) {
     <>
       <button
         type="button"
-        className="block cursor-zoom-in rounded-lg focus-visible:outline-2"
+        className={ZOOM_THUMB}
         aria-label={`Open ${name} full size`}
         onClick={(e) => {
           setFrom(openingOf(e.currentTarget))
@@ -259,6 +260,10 @@ function zoomFrom(from: Opening['rect'], size: { width: number; height: number }
   }
 }
 
+/** The box a picture or a file opens full size in, centred over the window (chat/attachments.tsx's too). */
+export const VIEWER_BOX =
+  'fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-elevated shadow-overlay'
+
 /**
  * A picture over the window, scaled to fit it. Opened from a thumbnail (from), it zooms out of that thumbnail and back
  * into it on close; with reduced motion it only fades (MotionConfig reducedMotion="user" drops the movement). With path
@@ -307,12 +312,12 @@ export function ImageLightbox(props: {
               }}
             >
               <m.div
-                className="fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-elevated shadow-overlay"
+                className={VIEWER_BOX}
                 data-image-lightbox=""
                 {...motion}
               >
-                <header className="flex h-40 shrink-0 items-center gap-8 border-b pr-8 pl-12">
-                  <Dialog.Title className="min-w-0 flex-1 truncate font-semibold">{title}</Dialog.Title>
+                <header className={VIEWER_HEAD}>
+                  <Dialog.Title className={TITLE_TRUNCATE}>{title}</Dialog.Title>
                   {props.actions}
                   {props.path && <FileButtons path={props.path} />}
                   <Dialog.Close asChild>

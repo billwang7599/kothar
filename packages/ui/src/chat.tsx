@@ -68,7 +68,7 @@ import { Dots, InSteps } from './chat/parts.tsx'
 import { WorkingRow } from './chat/working-row.tsx'
 import { useColumnLive } from './layout.ts'
 import { LiveChat } from './chat/row-facts.ts'
-import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
+import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, turnHover, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
 import { QuoteSelection, quoted, splitQuotes, type Quote } from './chat/quote.tsx'
 import { streamingNow } from './connection.ts'
@@ -1714,6 +1714,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
             data-disconnected={connected ? undefined : ''}
             onKeyDown={moveInFeed}
             onFocus={(e) => notePlace(e, feedPlace)}
+            // Shows a reply's Copy and ⋯ while any of its rows is hovered (transcript-items.tsx, turnHover).
+            onMouseOver={turnHover}
+            onMouseOut={turnHover}
           >
             <ChatImages.Provider value={images}>
             <FileLinks.Provider value={fileLinks}>

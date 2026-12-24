@@ -145,15 +145,17 @@ export function listening(url: string, timeoutMs = 2000): Promise<boolean> {
   })
 }
 
-// Opens chrome://inspect at its Remote debugging switch in the user's Chrome. Chrome takes a chrome:// address handed
-// to it when it starts or is already running; a web page can't link to one, so this is the only way to open it for them.
-export function openInspect(install: ChromeInstall, platform = process.platform): void {
+// Opens a chrome:// page in the user's Chrome; a web page can't link to one. On a Mac, Chrome opens any address it's
+// handed (app_controller_mac.mm's openURLs takes chrome:// ones), whether it's running or starts. On Windows and
+// Linux, Chrome drops a chrome:// address from its command line (url_util.cc's ValidateLaunchUrlWebUnsafe), so there
+// it only brings Chrome up.
+export function openInChrome(install: ChromeInstall, url: string, platform = process.platform): void {
   const [command, args] =
     platform === 'darwin'
-      ? ['open', ['-a', install.app, INSPECT_URL]]
+      ? ['open', ['-a', install.app, url]]
       : platform === 'win32'
-        ? ['cmd', ['/c', 'start', '', install.app, INSPECT_URL]]
-        : [install.app, [INSPECT_URL]]
+        ? ['cmd', ['/c', 'start', '', install.app, url]]
+        : [install.app, [url]]
   try {
     const child = spawn(command, args as string[], { detached: true, stdio: 'ignore' })
     child.on('error', () => {})
@@ -162,6 +164,9 @@ export function openInspect(install: ChromeInstall, platform = process.platform)
     // The page says how to open it by hand.
   }
 }
+
+// Opens chrome://inspect at its Remote debugging switch in the user's Chrome.
+export const openInspect = (install: ChromeInstall, platform = process.platform) => openInChrome(install, INSPECT_URL, platform)
 
 // Why there's no connection, for agents and the user. Each says what the user does about it.
 //  - notSetUp: never connected, and the user hasn't clicked Connect Chrome.

@@ -32,6 +32,7 @@ import { setupCount, useDetectedSetup, useSuggested } from './setup-store.ts'
 import { markIntroPlayed, saveSetupStep } from './setup-session.ts'
 import { holdIdle } from './idle-gate.ts'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
+import { FILL_COLUMN, STACK_FILL } from './shared-classes.ts'
 
 export type SetupStep = 'intro' | 'ai' | 'start'
 /** The steps shown: Where to start only when there's something to import (or it's already showing). */
@@ -142,6 +143,15 @@ export function SetupScreen({ open, close: closeScreen, instant, start = 'intro'
             >
               <m.div
                 tabIndex={-1}
+                // Enter on the screen itself (focus is put there so no choice looks picked) goes on once an AI is
+                // Ready, as Continue does; on a focused button or field, Enter stays theirs.
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.target !== e.currentTarget || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+                  const go = e.currentTarget.querySelector<HTMLButtonElement>('[data-setup-continue]:not(:disabled)')
+                  if (!go) return
+                  e.preventDefault()
+                  go.click()
+                }}
                 data-setup-screen
                 className="surface-over fixed inset-0 z-50 flex flex-col overflow-hidden bg-bg text-text outline-none"
                 // Going, it fades out slowly over the app, the dots still loosening: the hand-off into the workspace.
@@ -292,7 +302,7 @@ function Steps(props: StepsProps) {
     [field, close],
   )
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className={FILL_COLUMN}>
       {/* One way past setup, not two: Pick your AI's own Skip for now (Continue once an AI is ready), beside Check
           again, and Esc. A Skip setup in the corner as well read as a second, different exit. */}
       <div className="flex min-h-0 flex-1 overflow-y-auto">
@@ -617,7 +627,8 @@ function AiStep({ engines, accounts, connected, send, openSettings, next, extens
         <Button variant="ghost" size="small" onClick={() => openSettings('engines', 'add-acp-agent')}>
           Add another agent…
         </Button>
-        <Button className="ml-auto" variant={ready ? 'primary' : 'ghost'} onClick={next}>
+        {/* Ready, Enter on the screen itself presses it (SetupScreen's onKeyDown). */}
+        <Button className="ml-auto" variant={ready ? 'primary' : 'ghost'} onClick={next} data-setup-continue={ready || undefined}>
           {ready ? 'Continue' : 'Skip for now'}
         </Button>
       </div>
@@ -664,7 +675,7 @@ function Choice({ title, detail, primary = false, disabled, onClick }: ChoicePro
       data-hairline="outline"
       className={`group flex items-center gap-12 p-16 text-left hover:border-accent disabled:opacity-60 ${CARD_LIFT} ${primary ? 'border-accent' : ''}`}
     >
-      <span className="flex min-w-0 flex-1 flex-col gap-2">
+      <span className={STACK_FILL}>
         <span className="font-semibold" data-handoff-text>
           {title}
         </span>

@@ -76,7 +76,7 @@ Each entry: what happens, its timing as tokens, how to build it, the reduced-mot
 | **How** | One absolutely placed element per list, not one per row. On `pointerenter` of a row, read `event.currentTarget.offsetTop` and `offsetHeight` and set them as the wash's target; `m.div` animates `y` and `height`. The list's `pointerleave` clears it. A `skipGlide` flag, set when the wash was hidden, makes the next move jump (`transition={{ duration: 0 }}`). This is the Actions list's highlight (actions-list.tsx), made into one shared `HoverGlide` |
 | **Reduced motion** | The wash jumps to the new row; no fade |
 | **Avoid** | `layoutId` per row for this (layout projection on every row of a long list costs frames); a wash that lags a fast sweep by more than one row; gliding across a list's gap or group heading (the wash hides there and reappears in place) |
-| **Today** | ✓ `HoverGlide` (hover-glide.tsx): the sidebar's spaces and groups, its launcher and tab rows, Settings nav (pointer); ⌘O, ⌘P, the Actions list and every `Select` (pointer and keys, `follow`). Rows in those lists use `GLIDE_ROW` and `ROW_GLIDE` instead of a `hover:` wash. Every menu on `menu.tsx` (`Menu`, `ContextMenu`, and each ⋯'s Actions list) too, the sidebar's, tabs' and extensions' included. Extension lists still light per row |
+| **Today** | ✓ `HoverGlide` (hover-glide.tsx): the sidebar's spaces and groups, New space, its launcher and tab rows, Settings nav (pointer); ⌘O, ⌘P, the Actions list and every `Select` (pointer and keys, `follow`). Rows in those lists use `GLIDE_ROW` and `ROW_GLIDE` instead of a `hover:` wash. Every menu on `menu.tsx` (`Menu`, `ContextMenu`, and each ⋯'s Actions list) too, the sidebar's, tabs' and extensions' included. Extension lists still light per row |
 
 ```tsx
 // One wash per list. No effects: the target is set in the pointer handler, so it moves the frame the pointer does.
@@ -126,7 +126,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | The `press` utility; `active:` classes for rows and icon buttons |
 | **Reduced motion** | No lift or scale; the colour still changes |
 | **Avoid** | Scale on rows (text shimmers when scaled); press effects on disabled controls; a press that waits for the release to show anything |
-| **Today** | ✓ main buttons; ghost and icon `Button`s darken while held (`PRESS_SMALL`, controls.tsx); cards clicked whole lift 1 px on hover and settle while pressed (`CARD_LIFT`). Rows have no held state |
+| **Today** | ✓ main buttons; ghost and icon `Button`s darken while held (`PRESS_SMALL`, controls.tsx); cards clicked whole lift 1 px on hover and settle while pressed (`CARD_LIFT`). Rows in a gliding list (`data-glide-row`) take the ink wash over the list's while held, at once, unless their ⋯ is the one pressed (one rule in styles.css); rows still lighting per row have no held state |
 
 #### [04] Selection moves
 
@@ -428,7 +428,7 @@ is one small PR.
 | 5 | Copy and save swap to a check at once; it doesn't draw | [10] | 2 | XS |
 | 6 | The Inbox count changes at once | [20] | 2 | S |
 | 10 | Chevrons turn over 120 ms, off the token scale | [08] | 1 | XS |
-| 11 | Rows have no held (pressed) state | [03] | 1 | XS |
+| 11 | Rows outside a gliding list (extension lists) have no held (pressed) state | [03] | 1 | XS |
 | 12 | Dragging: groups and a styled drag image (spaces are done) | [19] | 3 | M |
 | 13 | Waiting for you has no one-time amber pulse | [23] | 2 | S |
 | 14 | Errors appear with no settle, and refused key presses give no sign | [11] | 2 | S |

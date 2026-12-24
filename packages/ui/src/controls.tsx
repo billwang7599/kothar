@@ -22,6 +22,7 @@ import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { EASE_OUT, SPRING } from './motion-tokens.ts'
 import { barFill } from './usage-limits.ts'
 import { canReturnTo, focusOpenComposer } from './composer-focus.ts'
+import { KEY_LABEL } from './shared-classes.ts'
 
 const TOAST_MS = 6_000
 const LONG_TOAST_MS = 10_000
@@ -418,7 +419,7 @@ export function PanelToggle({ side, label, noun, open, toggle, action }: PanelTo
       text={
         <>
           {open ? 'Hide' : 'Show'} {noun}
-          {keys && <kbd className="ml-6 font-sans text-sm tracking-[0.06em] text-muted">{keys}</kbd>}
+          {keys && <kbd className={KEY_LABEL}>{keys}</kbd>}
         </>
       }
     >
@@ -1031,9 +1032,10 @@ export function Chevron() {
   )
 }
 
-export function ErrorText({ children }: { children: ReactNode }) {
+/** An error's line: a red dot and text. quiet: the same line muted, for one the user needn't act on (a usage limit). */
+export function ErrorText({ children, quiet }: { children: ReactNode; quiet?: boolean }) {
   return (
-    <div className="flex min-w-0 items-baseline gap-8 text-ui text-red before:size-7 before:shrink-0 before:-translate-y-1 before:rounded-full before:bg-current">
+    <div className={`flex min-w-0 items-baseline gap-8 text-ui ${quiet ? 'text-muted' : 'text-red'} before:size-7 before:shrink-0 before:-translate-y-1 before:rounded-full before:bg-current`}>
       <span className="min-w-0 wrap-break-word">{children}</span>
     </div>
   )
@@ -1288,15 +1290,17 @@ export type Tag = { label: string; hint?: string; warning?: boolean; added?: boo
 
 /**
  * A row of tags, read as a list named by label ("What Git asks for"). Each tag keeps its words on one line, so the row
- * wraps only between tags. A tag with a hint can be focused to read it, as on hover.
+ * wraps only between tags. A tag with a hint can be focused to read it, as on hover: the row is one Tab stop (its first
+ * such tag), and ← → move between them, so six tags aren't six Tab presses on the way to what's after them.
  */
 export function Tags({ label, tags }: { label: string; tags: readonly Tag[] }) {
+  const first = tags.findIndex((t) => t.hint)
   return (
-    <ul className="flex flex-wrap gap-6" aria-label={label} data-tags>
-      {tags.map(({ label: text, hint, warning, added }) => {
+    <ul className="flex flex-wrap gap-6" aria-label={label} data-tags onKeyDown={moveBetweenTags}>
+      {tags.map(({ label: text, hint, warning, added }, i) => {
         const tag = (
           <span
-            tabIndex={hint ? 0 : undefined}
+            tabIndex={hint ? (i === first ? 0 : -1) : undefined}
             className={`inline-flex items-center gap-6 rounded-full border px-8 py-2 text-xs leading-[1.5] whitespace-nowrap transition-[color,background-color,border-color] duration-(--fast) ease-(--ease) hover:bg-wash focus-visible:bg-wash ${warning ? 'border-permission-border text-amber' : 'text-muted hover:text-text focus-visible:text-text'}`}
             data-tag={warning ? 'warning' : ''}
           >
@@ -1309,6 +1313,13 @@ export function Tags({ label, tags }: { label: string; tags: readonly Tag[] }) {
       })}
     </ul>
   )
+}
+
+/** ← → between a row's focusable tags. */
+function moveBetweenTags(e: ReactKeyboardEvent<HTMLElement>) {
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[tabindex]')]
+  const i = all.indexOf(e.target as HTMLElement)
+  all[e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1]?.focus()
 }
 
 // text: the question, as the dialog's title; body: what follows it, such as what goes; tags: what it asks to use, as
@@ -1424,10 +1435,12 @@ const escClaims = new Set<EscClaim>()
 /**
  * Lets an inline form inside a dialog take Esc (Radix hears it on the document first): Esc in the ref's element cancels
  * the form, asking first when dirty and ask is given. A dirty form also makes the dialog ask before it closes.
+ * around: Esc anywhere in the element's holder too, for a form drawn with controls of its own beside it (Choose steps'
+ * switches above its note), which are as much a part of it.
  */
 export function useEscCancels<T extends HTMLElement = HTMLElement>(
   cancel: () => void,
-  { active = true, dirty = false, ask }: { active?: boolean; dirty?: boolean; ask?: string | ConfirmRequest } = {},
+  { active = true, dirty = false, ask, around = false }: { active?: boolean; dirty?: boolean; ask?: string | ConfirmRequest; around?: boolean } = {},
 ) {
   const ref = useRef<T | null>(null)
   const [opener] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
@@ -1437,7 +1450,7 @@ export function useEscCancels<T extends HTMLElement = HTMLElement>(
   useEffect(() => {
     if (!active) return
     const claim: EscClaim = {
-      node: () => ref.current,
+      node: () => (around ? (ref.current?.parentElement ?? null) : ref.current),
       cancel: () => {
         latest.current.cancel()
         setTimeout(() => opener?.isConnected && !ref.current?.contains(document.activeElement) && opener.focus(), 0)
@@ -1449,7 +1462,7 @@ export function useEscCancels<T extends HTMLElement = HTMLElement>(
     }
     escClaims.add(claim)
     return () => void escClaims.delete(claim)
-  }, [active, opener])
+  }, [active, opener, around])
   return ref
 }
 
