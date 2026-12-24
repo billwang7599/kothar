@@ -130,6 +130,8 @@ export type SpawnOptions = { cwd: string; env?: Record<string, string>; sandbox?
 
 export interface Machine {
   canSandbox: boolean
+  // Why it can't sandbox, in a short line for the user, when it knows (Linux: bubblewrap missing, too old or failing).
+  whyNoSandbox?: string
   spawn(command: string, args: string[], options: SpawnOptions): EngineProcess
   // slept in the result: it timed out, and the computer slept while it ran (machine.ts watchSleep).
   run(
@@ -1759,7 +1761,7 @@ export type CoreMessage =
   // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer.
   | { type: 'chat.undone'; chatId: string; text: string; attachments: Upload[] }
   // The answer to a chat.send with draft the core refused, to its sender: why, and the message to put back in the composer.
-  | { type: 'chat.refused'; chatId: string; text: string; attachments: Upload[]; error: string }
+  | { type: 'chat.refused'; chatId: string; text: string; attachments: Upload[]; error: string; detail?: string }
   | { type: 'chat.delta'; chatId: string; text: string }
   | { type: 'chat.thinking'; chatId: string; text: string }
   // steers: see ChatState. Sent again when the turn's session opens or closes.

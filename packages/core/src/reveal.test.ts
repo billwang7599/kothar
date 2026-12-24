@@ -7,6 +7,8 @@ import { until } from './test-wait.ts'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
+import { NO_FILE_MANAGER } from './folder-access.ts'
+import { spawnFailure } from './machine.ts'
 import type { CoreMessage, Machine } from './shared.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -22,13 +24,13 @@ function tempDir() {
 
 // A core whose Show in Finder is a stub (or, without one, a Machine that records what it runs), with a space on a
 // folder of its own and an extension's host.
-function start(stubbed = true) {
+function start(stubbed = true, result = { code: 0 as number | null, stdout: '', stderr: '' }) {
   const garage = tempDir()
   const folder = tempDir()
   const elsewhere = tempDir()
   const revealed: string[] = []
   const ran: string[][] = []
-  const machine: Machine = { ...sandboxingMachine, run: async (command, args) => (ran.push([command, ...args]), { code: 0, stdout: '', stderr: '' }) }
+  const machine: Machine = { ...sandboxingMachine, run: async (command, args) => (ran.push([command, ...args]), result) }
   let host: ExtensionHost | undefined
   const core = openCore({
     garage,
@@ -82,4 +84,9 @@ it('runs open -R through the Machine when the host gives no Finder of its own', 
   const t = start(false)
   await t.host().reveal(t.folder)
   expect(t.ran).toContainEqual(['open', '-R', t.folder])
+})
+
+it("says plainly that it can't show files where there's no `open` (Linux, a server)", async () => {
+  const t = start(false, { code: null, stdout: '', stderr: spawnFailure({ code: 'ENOENT' } as NodeJS.ErrnoException, 'open') })
+  await expect(t.host().reveal(t.folder)).rejects.toThrow(NO_FILE_MANAGER)
 })

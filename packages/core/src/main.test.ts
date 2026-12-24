@@ -73,8 +73,18 @@ it('hides pi but keeps its adapter', () => {
   expect(HIDDEN_ENGINES.map((a) => a.id)).toEqual(['pi'])
 })
 
-it('keeps the garage in Application Support/Kothar', () => {
-  expect(defaultGarage('/Users/someone')).toBe('/Users/someone/Library/Application Support/Kothar')
+it('keeps the garage in Application Support/Kothar on macOS', () => {
+  expect(defaultGarage('/Users/someone', 'darwin')).toBe('/Users/someone/Library/Application Support/Kothar')
+  expect(defaultGarage('/Users/someone', 'darwin', { XDG_DATA_HOME: '/data' }, () => false)).toBe('/Users/someone/Library/Application Support/Kothar')
+})
+
+it('keeps the garage in the XDG data folder on Linux, unless one is already at the macOS path', () => {
+  const none = () => false
+  expect(defaultGarage('/home/me', 'linux', {}, none)).toBe('/home/me/.local/share/kothar')
+  expect(defaultGarage('/home/me', 'linux', { XDG_DATA_HOME: '/srv/data' }, none)).toBe('/srv/data/kothar')
+  expect(defaultGarage('/home/me', 'linux', { XDG_DATA_HOME: 'relative' }, none)).toBe('/home/me/.local/share/kothar')
+  const old = (path: string) => path === '/home/me/Library/Application Support/Kothar'
+  expect(defaultGarage('/home/me', 'linux', { XDG_DATA_HOME: '/srv/data' }, old)).toBe('/home/me/Library/Application Support/Kothar')
 })
 
 it('starts the core from the environment and stops it', async () => {
@@ -178,7 +188,7 @@ it('rejects an unknown engine', async () => {
   )
 })
 
-async function runCore(engine: string) {
+async function runCore(engine: string, signalOptions = '{}') {
   const garage = tempDir()
   const script = `
     import { closeOnSignals, startCore } from ${JSON.stringify(new URL('./main.ts', import.meta.url).href)}
@@ -203,7 +213,7 @@ async function runCore(engine: string) {
     // A chat an extension owns, as Home is: it runs in the scratch folder, work/home.
     const owner = { id: 'owner', name: 'Owner', description: '', enabledByDefault: true, chats: [{ id: 'main', name: 'Main', instructions: '' }] }
     const kothar = await startCore({ env, adapters: [engine], extensions: [owner] })
-    closeOnSignals(kothar.close)
+    closeOnSignals(kothar.close, ${signalOptions})
     kothar.core.handle({ type: 'chat.setPermission', chatId: 'main', name: 'editAnywhere', enabled: true }, () => {})
     kothar.core.handle({ type: 'chat.send', chatId: 'main', text: 'hi' }, () => {})`
   const core = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] })
@@ -314,6 +324,20 @@ it('exits at once on a third signal and still kills engines that ignore SIGTERM'
   core.kill('SIGTERM')
   expect(await exited).not.toBe(0)
   await waitFor(() => !alive(enginePid))
+})
+
+it('on a single SIGTERM with a wait set (a Linux service), stops a turn that will not end after the wait', async () => {
+  const engine = `console.log(process.pid); setInterval(() => {}, 1000)
+    ${onInterrupt('')}
+    process.on('SIGTERM', () => { console.log('engine got SIGTERM'); process.exit(0) })`
+  const { core, exited, enginePid, lines, nextLine } = await runCore(engine, '{ termWaitMs: 300 }')
+  core.kill('SIGTERM')
+  await nextLine(/engine got interrupt/)
+  await nextLine(/still running after/i)
+  await nextLine(/engine got SIGTERM/)
+  expect(await exited).not.toBe(0)
+  expect(lines.filter((line) => /Ctrl\+C again/.test(line))).toHaveLength(2)
+  expect(alive(enginePid)).toBe(false)
 })
 
 // Returns as soon as the check passes; a busy computer can take seconds to deliver a signal or reap a process.

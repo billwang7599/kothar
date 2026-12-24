@@ -6,7 +6,9 @@ import { homedir } from 'node:os'
 export type UserEnv = {
   env: Readonly<Record<string, string | undefined>>
   home: string
+  // The OS, where an engine keeps its login differently by OS (Claude Code: the macOS keychain, a file on Linux).
+  platform?: NodeJS.Platform
 }
 
 /** Kothar's own process: its environment (read live) and the OS's home folder. */
-export const processUserEnv = (): UserEnv => ({ env: process.env, home: homedir() })
+export const processUserEnv = (): UserEnv => ({ env: process.env, home: homedir(), platform: process.platform })

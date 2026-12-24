@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Extension } from '@kothar/extension-api'
 import { antigravity } from './adapters/antigravity.ts'
@@ -13,6 +13,7 @@ import { pi } from './adapters/pi.ts'
 import { seedNewInstall } from './chat-store.ts'
 import { cliAccessFiles, newCliToken, writeCliAccess } from './cli-access.ts'
 import { openCore } from './core.ts'
+import { enginePath } from './engine-path.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
 import { keepFromSandbox, keepListFromSandbox, localMachine } from './machine.ts'
@@ -36,8 +37,23 @@ export function envVar(env: Record<string, string | undefined>, name: string): s
   return env[`KOTHAR_${name}`]
 }
 
-/** Kothar's garage: `~/Library/Application Support/Kothar`. */
-export const defaultGarage = (home = homedir()) => join(home, 'Library', 'Application Support', 'Kothar')
+/**
+ * Kothar's garage: `~/Library/Application Support/Kothar` on macOS. Elsewhere (a Linux server) the XDG data folder,
+ * `$XDG_DATA_HOME/kothar`, else `~/.local/share/kothar`; a garage already at the macOS path (made before Linux had
+ * its own) is kept, so nothing goes missing.
+ */
+export function defaultGarage(
+  home = homedir(),
+  platform: NodeJS.Platform = process.platform,
+  env: Record<string, string | undefined> = {},
+  exists: (path: string) => boolean = existsSync,
+) {
+  const mac = join(home, 'Library', 'Application Support', 'Kothar')
+  if (platform === 'darwin' || exists(mac)) return mac
+  // The spec ignores a relative XDG_DATA_HOME.
+  const data = env.XDG_DATA_HOME && isAbsolute(env.XDG_DATA_HOME) ? env.XDG_DATA_HOME : join(home, '.local', 'share')
+  return join(data, 'kothar')
+}
 
 /**
  * The engines Kothar offers. The fake engine (scripted replies, no model) is for development and tests only: it's
@@ -95,7 +111,7 @@ export async function startCore(
   const extensionsDir = options.extensionsDir ?? STOCK_EXTENSIONS_DIR
   const { extensions, brokenExtensions } = options.extensions ? { extensions: options.extensions, brokenExtensions: [] } : await loadExtensions(extensionsDir)
   const port = Number(envVar(env, 'PORT') ?? 4317)
-  const garage = envVar(env, 'GARAGE') ?? defaultGarage(home)
+  const garage = envVar(env, 'GARAGE') ?? defaultGarage(home, process.platform, env)
   const uiUrl = uiDir ? `http://127.0.0.1:${port}` : (envVar(env, 'UI_ORIGIN') ?? 'http://localhost:4318')
   const token = envVar(env, 'TOKEN') || randomBytes(32).toString('base64url')
   if (options.startProfile !== null) seedNewInstall(garage, options.startProfile ?? NEW_INSTALL_PROFILE, extensions)
@@ -193,26 +209,47 @@ export async function runRestartable(start: (restart: () => void) => ReturnType<
   return { current: () => kothar, close: async (force = false) => kothar.close(force) }
 }
 
-export function closeOnSignals(close: (force?: boolean) => Promise<void>) {
+// How long a SIGTERM waits for running turns to end on their own before stopping them as a second signal would, on
+// Linux. A service manager sends SIGTERM once and nobody is there to press Ctrl+C again; systemd SIGKILLs after 90 s,
+// which skips the exit handler that stops engines, and turns can take up to the core's 60 s stop grace to end.
+export const TERM_WAIT_MS = 10_000
+
+/**
+ * Stops the core on SIGINT, SIGTERM or SIGHUP: the first asks running turns to end, a second stops them, a third
+ * exits at once. termWaitMs: after a SIGTERM, how long before it goes on as if a second signal came (none: it waits).
+ */
+export function closeOnSignals(close: (force?: boolean) => Promise<void>, { termWaitMs }: { termWaitMs?: number } = {}) {
   let signals = 0
-  const shutdown = async () => {
+  let termTimer: ReturnType<typeof setTimeout> | undefined
+  const shutdown = async (signal?: string) => {
     signals++
     if (signals === 1) {
       console.log('Stopping engines… press Ctrl+C again to force quit.')
+      if (signal === 'SIGTERM' && termWaitMs !== undefined) {
+        termTimer = setTimeout(() => {
+          console.log(`Turns still running after ${Math.round(termWaitMs / 1000)} s: stopping them.`)
+          void shutdown()
+        }, termWaitMs)
+        termTimer.unref()
+      }
       await close()
       process.exit(signals > 1 ? 1 : 0)
     }
+    clearTimeout(termTimer)
     if (signals > 2) process.exit(1)
     console.log('Force quitting… press Ctrl+C again to quit now.')
     await close(true)
     process.exit(1)
   }
   // Engines sit in their own process groups, so a closed terminal's SIGHUP reaches only the core.
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, shutdown)
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => void shutdown(signal))
 }
 
 if (import.meta.main) {
   try {
+    // A service (systemd) starts the core with a short PATH; engines are found the same as from a terminal. Not on macOS,
+    // whose app sets its PATH from the login shell.
+    if (process.platform === 'linux') process.env.PATH = enginePath(process.env.PATH, homedir())
     const env = { ...process.env }
     // The UI must find the core again after a restart, so the token stays the same.
     env.KOTHAR_TOKEN ||= randomBytes(32).toString('base64url')
@@ -220,7 +257,7 @@ if (import.meta.main) {
     const kothar = run.current()
     console.log(`Kothar core on ws://127.0.0.1:${kothar.port} (main folder ${kothar.garage})`)
     console.log(`Open ${kothar.openUrl}`)
-    closeOnSignals(run.close)
+    closeOnSignals(run.close, process.platform === 'linux' ? { termWaitMs: Number(env.KOTHAR_TERM_WAIT_MS) || TERM_WAIT_MS } : {})
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
     process.exit(1)
