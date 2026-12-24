@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { ChatSummary, ExtensionHost, ExtensionModelRole, ExtensionTool, ExtensionValues } from '@kothar/extension-api'
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node'
-import { fromJsonSchema, McpServer } from '@modelcontextprotocol/server'
+import { McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod'
 import { answersText, questionsFrom, QUESTIONS_SCHEMA } from './ask-user.ts'
 import { isSpace, reaches, reachesAsSpace } from './reach.ts'
@@ -10,6 +10,7 @@ import { searchChats } from './search.ts'
 import type { ModelPick } from './models.ts'
 import { MAX_SPACE_HOPS } from './space-messages.ts'
 import { subagentName, type Answers, type ChatInfo, type ChatState, type ModelRole, type Question } from './shared.ts'
+import { toolInputSchema } from './tool-schema.ts'
 import { isRecord, messageOf } from './util.ts'
 
 const READ_CHAT_DEFAULT_LAST = 20
@@ -407,7 +408,7 @@ export function openKotharMcp(hub: Hub) {
         continue
       }
       try {
-        const inputSchema = fromJsonSchema<Record<string, unknown>>(tool.inputSchema as any)
+        const inputSchema = toolInputSchema(tool.inputSchema)
         server.registerTool(tool.name, { description: tool.description, inputSchema }, (input) =>
           answer(async (caller) => {
             const result = await tool.run(input, { caller: summaryOf(caller), values, host })
