@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, expect, it } from 'vitest'
+import { afterAll, afterEach, expect, it } from 'vitest'
 
 // scripts/install-server.sh, run for real against a pretend home with pretend systemctl, loginctl, launchctl and bwrap
 // first on PATH: it never reaches the real ones, never uses sudo and never starts a real service.
@@ -22,6 +22,27 @@ function tempDir() {
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   return dir
 }
+
+// /usr/bin and /bin as links, made once, without bwrap: the script sees only the bubblewrap a test fakes, also on a
+// machine that has one (GitHub's runner does).
+let systemBin: string | undefined
+function system() {
+  if (systemBin) return systemBin
+  const dir = mkdtempSync(join(tmpdir(), 'kothar-install-bin-'))
+  const linked = new Set(['bwrap'])
+  for (const from of ['/usr/bin', '/bin']) {
+    for (const name of readdirSync(from)) {
+      if (linked.has(name)) continue
+      linked.add(name)
+      symlinkSync(join(from, name), join(dir, name))
+    }
+  }
+  systemBin = dir
+  return dir
+}
+afterAll(() => {
+  if (systemBin) rmSync(systemBin, { recursive: true, force: true })
+})
 
 const fake = (dir: string, name: string, body: string) => writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
 
@@ -84,7 +105,7 @@ esac`)
   const run = (args: string[], env: Record<string, string> = {}) => {
     const result = spawnSync('sh', [script, ...args], {
       // The Node.js running these tests, after the fakes (a test's fake node still wins): CI's lives outside /usr/bin.
-      env: { HOME: home, PATH: `${bin}:${join(home, '.local', 'bin')}:${dirname(process.execPath)}:/usr/bin:/bin`, TMPDIR: base, ...env },
+      env: { HOME: home, PATH: `${bin}:${join(home, '.local', 'bin')}:${dirname(process.execPath)}:${system()}`, TMPDIR: base, ...env },
       encoding: 'utf8',
     })
     return { code: result.status, out: result.stdout, err: result.stderr, calls: readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) }
