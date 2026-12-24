@@ -1,10 +1,13 @@
-import type { ToolKind } from '@kothar/core/shared'
-import type { ChatView, Item, Permission } from '../state.ts'
+import { createContext } from 'react'
+import { profileOf, switchedOn, type PermissionSwitch, type WorkFolder } from '@kothar/core/shared'
+import { lineOf, type ChatView, type Item, type Permission } from '../state.ts'
+import { permissionProfile } from './permission-chip.tsx'
 import { mcpToolTitle } from './transcript-items.tsx'
 import { inboxEntries, openInbox } from '../inbox.ts'
 import type { ShortcutHandlers } from '../shortcuts.ts'
 import { reducedMotion } from '../reduced-motion.ts'
 import { showNearest } from './view-owner.ts'
+import { focusOpenComposer } from '../composer-focus.ts'
 
 /** Marks a card that waits for the user's answer in the open chat. */
 export const WAITING_CARD = 'data-waiting-card'
@@ -25,6 +28,94 @@ export function focusCard(card: HTMLElement) {
   target.focus({ preventScroll: true })
 }
 
+/**
+ * Hands focus on from a card this window just answered, as its buttons leave (they're still on the page): in the
+ * Inbox, to the next row (else the one before, else the popup); in a chat, to the next card waiting there, else the
+ * message box. Only while focus is on the card, or fell to the page (a click leaves it there in WebKit): never taken
+ * from wherever the user has put it since.
+ */
+export function handOnFrom(card: HTMLElement) {
+  const ours = (el: Element | null) => !el || el === document.body || card.contains(el)
+  if (!ours(document.activeElement)) return
+  const popup = card.closest<HTMLElement>('[data-popup]')
+  const entry = card.closest('[data-inbox-entry]')
+  const rows = popup ? [...popup.querySelectorAll<HTMLElement>('[data-inbox-row]')] : []
+  const at = entry ? rows.findIndex((row) => entry.contains(row)) : -1
+  const near = at < 0 ? [] : [rows[at + 1], rows[at - 1]]
+  // After this draw: the answered card is gone, and a card that came with it is drawn.
+  queueMicrotask(() => {
+    if (!ours(document.activeElement)) return
+    if (popup) {
+      const to = [...near, popup.querySelector<HTMLElement>('[data-inbox-row]')].find((row) => row?.isConnected) ?? popup
+      return to.focus({ preventScroll: true })
+    }
+    const pane = card.closest('[data-chat-pane]') ?? document
+    const next = [...pane.querySelectorAll<HTMLElement>(`[${WAITING_CARD}]`)].find((other) => other !== card && other.isConnected)
+    if (next) return landOn(next)
+    if (!focusOpenComposer()) return
+    const box = document.activeElement
+    if (!(box instanceof HTMLTextAreaElement)) return
+    handedOn = { box, text: box.value, at: Date.now() }
+    // A draft waiting there isn't sent by the Enter that answered the card.
+    ignoreHeld(box, ['Enter'])
+  })
+}
+
+/** How long what focus was just handed to ignores the answering keys: long enough for the second press of a double one. */
+const UNREAD_MS = 500
+
+/** Focus handed on to a card the user hasn't read yet: the key that answered the last one can't answer it unseen. */
+function landOn(card: HTMLElement) {
+  focusCard(card)
+  ignoreHeld(card, ['Enter', ' '])
+}
+
+/**
+ * The key that answered a card may still be down (a held Enter presses again and again) or pressed twice, and would
+ * press whatever focus went to: these keys do nothing in it until they're let go and UNREAD_MS has passed. Over once
+ * focus leaves it or a press of one gets through.
+ */
+function ignoreHeld(target: HTMLElement, keys: string[]) {
+  const from = Date.now()
+  const over = new AbortController()
+  const options = { capture: true, signal: over.signal }
+  let ignored = false
+  const press = (e: KeyboardEvent) => {
+    if (!keys.includes(e.key)) return
+    // Space presses a button as it comes up, so an ignored press is ignored both ways.
+    if (e.type === 'keydown') ignored = e.repeat || Date.now() - from < UNREAD_MS
+    if (ignored) {
+      e.preventDefault()
+      e.stopPropagation()
+    } else if (e.type === 'keydown') over.abort()
+  }
+  target.addEventListener('keydown', press, options)
+  target.addEventListener('keyup', press, options)
+  target.addEventListener('focusout', (e) => !target.contains(e.relatedTarget as Node | null) && over.abort(), options)
+}
+
+/**
+ * How long a card that arrives after the message box took focus may still take it. An engine that asks one thing at a
+ * time sends its next ask only once this one's answered, a moment after the hand-on; later than this, the user may be
+ * about to type, and a key landing on Approve would answer for them.
+ */
+const LATE_CARD_MS = 1500
+let handedOn: { box: HTMLTextAreaElement; text: string; at: number } | undefined
+
+/**
+ * A card that starts waiting (its buttons arrive): when focus went to the message box from a card just answered, and is
+ * still there with nothing typed, the new card takes it, as it would have had it come a moment sooner.
+ */
+export function takeHandOn(card: HTMLElement) {
+  const from = handedOn
+  handedOn = undefined
+  if (!from || Date.now() - from.at > LATE_CARD_MS) return
+  if (document.activeElement !== from.box || from.box.value !== from.text) return
+  // A card in the open chat (the Inbox hands on to its own rows).
+  if (!card.closest('[data-chat-pane]') || card.closest('[data-popup]')) return
+  landOn(card)
+}
+
 /** The key's action: the open chat's waiting card, else the Inbox when something waits elsewhere. */
 function goToWaitingCard(chats: ChatView[]) {
   const card = waitingCard()
@@ -36,47 +127,95 @@ function goToWaitingCard(chats: ChatView[]) {
 export const waitingCardKeys = (covered: boolean, chats: ChatView[]): ShortcutHandlers =>
   covered ? {} : { waitingCard: () => goToWaitingCard(chats) }
 
-/** A card's lead line: what it asks to do, its subject (shown as code) and where; and why it asks. */
-type AskWords = { what: string; code?: string; where?: string; reason?: string }
+/** A card's lead line: what it asks to do, its subject (shown as code) and where. */
+type AskWords = { what: string; code?: string; where?: string }
 
 const base = (path: string) => path.replace(/\/+$/, '').split('/').at(-1) || path
 
-/** "in storefront" when a path is in one of the chat's folders (or relative, so in its own), else "outside its folders". */
-function placeOf(path: string, chat: ChatView): string | undefined {
-  if (!path.startsWith('/')) return chat.worker ? undefined : `in ${chat.name}`
-  const folder = chat.folders.find((f) => path === f || path.startsWith(`${f.replace(/\/+$/, '')}/`))
-  return folder ? `in ${base(folder)}` : `outside this ${chat.worker ? 'subagent' : 'space'}'s folders`
+/**
+ * A path as the card shows it, and where it is: inside one of the chat's folders, its path from that folder and the
+ * folder's name ("src/schedule.ts" "in storefront"); relative, so in the chat's own, as given; anywhere else, the whole
+ * path, so the file being approved is never hidden.
+ */
+function placeOf(path: string, chat: ChatView): { code: string; where?: string; outside?: true } {
+  const trimmed = path.replace(/\/+$/, '') || path
+  if (!path.startsWith('/')) return { code: trimmed.replace(/^\.\//, ''), where: chat.worker ? undefined : `in ${chat.name}` }
+  const folder = chat.folders.map((f) => f.replace(/\/+$/, '')).find((f) => trimmed === f || trimmed.startsWith(`${f}/`))
+  if (folder) return { code: trimmed.slice(folder.length + 1) || base(path), where: `in ${base(folder)}` }
+  return { code: trimmed, where: `outside this ${chat.worker ? 'subagent' : 'space'}'s folders`, outside: true }
 }
 
-const REASONS: Partial<Record<ToolKind, string>> = {
-  shell: 'Commands like this ask first in this space',
-  edit: 'Edits outside the work folder ask first',
-  read: 'Reading this asks first in this space',
-  search: 'Searching here asks first in this space',
-  fetch: 'Fetching web pages asks first in this space',
-  mcp: 'Tools from MCP servers ask first',
+/** What the window knows of a chat's permissions: the chats above it and Settings' own switches (main.tsx). */
+export type PermissionView = { chats: ChatView[]; workFolder: WorkFolder }
+export const PermissionViewContext = createContext<PermissionView | undefined>(undefined)
+
+/**
+ * Why a request asks, from what this window knows: the chat's switches as they resolve (the chat, the chats above it,
+ * then Settings) and whether its path is outside the chat's folders (the lead line says so; this says "there"). Nothing when that can't say why for sure: an
+ * edit inside the folders, or a read that asks though reads run without asking (a login or key file).
+ */
+export function askReason(p: Permission, chat: ChatView, view: PermissionView | undefined): string | undefined {
+  if (p.buttons) return
+  const path = p.path ?? p.summary
+  const outside = (p.toolKind === 'edit' || p.toolKind === 'read' || (p.toolKind === 'search' && !!p.path)) && !!placeOf(path, chat).outside
+  // An edit outside asks whatever the switches say: the core lets edits in the work folder through, and the sandbox
+  // refuses the rest rather than asking.
+  if (p.toolKind === 'edit') return outside ? 'Edits there ask first' : undefined
+  if (!view) return
+  const above = lineOf(view.chats, chat).slice(1)
+  const layers = [chat, ...above, view.workFolder]
+  const on = (name: PermissionSwitch) => switchedOn(name, ...layers)
+  if (on('allowAll')) return
+  const profile = permissionProfile({ chat, above, workFolder: view.workFolder })
+  const name = profile === 'custom' ? undefined : profileOf(profile, view.workFolder.profiles)?.name
+  const set = name ? ` on ${name}` : ' here'
+  switch (p.toolKind) {
+    case 'shell':
+      if (!on('autoRunCommands')) return `Commands ask first${set}`
+      if (on('editAnywhere') || !view.workFolder.canSandbox) return 'Not sandboxed, so commands ask first'
+      return 'Commands like this ask first'
+    case 'read':
+    case 'search': {
+      const what = p.toolKind === 'read' ? 'Reads' : 'Searches'
+      if (on('autoRead')) return
+      if (!on('autoReadInSpace')) return `${what} ask first${set}`
+      return outside ? `${what} there ask first` : undefined
+    }
+    case 'fetch':
+      return on('autoFetch') ? undefined : `Web pages ask first${set}`
+    case 'mcp':
+      return on('autoMcp') ? undefined : `MCP tools ask first${set}`
+  }
 }
 
 /** What a waiting request asks, in the card's words, from what the request carries. */
 export function askWords(p: Permission, chat: ChatView): AskWords {
   if (p.buttons) return { what: `${p.name}?` }
-  const reason = REASONS[p.toolKind]
   const here = chat.worker ? undefined : `in ${chat.name}`
   switch (p.toolKind) {
     case 'shell':
-      return { what: 'Run', code: p.command ?? p.summary, where: here, reason }
+      return { what: 'Run', code: p.command ?? p.summary, where: here }
     case 'edit':
     case 'read': {
-      const path = p.path ?? p.summary
-      return { what: p.toolKind === 'edit' ? 'Edit' : 'Read', code: base(path), where: placeOf(path, chat), reason }
+      const { code, where } = placeOf(p.path ?? p.summary, chat)
+      return { what: p.toolKind === 'edit' ? 'Edit' : 'Read', code, where }
     }
     case 'fetch':
-      return { what: 'Fetch', code: p.summary, reason }
+      return { what: 'Fetch', code: p.summary }
     case 'search':
-      return { what: 'Search for', code: p.summary, where: here, reason }
+      return { what: 'Search for', code: p.summary, where: here }
     default:
-      return { what: `Use ${mcpToolTitle(p.name) ?? p.name}`, ...(reason && { reason }) }
+      return { what: `Use ${mcpToolTitle(p.name) ?? p.name}` }
   }
+}
+
+/**
+ * The change an edit asks to make, as its engine gave it when the step started (the step's own diffs, which the chat
+ * draws above its card); undefined when the engine gave none, or the request belongs to no step.
+ */
+export function diffsAsked(chat: ChatView, requestId: string) {
+  const step = chat.items.find((i) => i.kind === 'tool' && i.permission?.requestId === requestId)
+  return step?.kind === 'tool' && step.diffs?.length ? { diffs: step.diffs, toolId: step.toolId } : undefined
 }
 
 /** The lead line as one line of plain text. */

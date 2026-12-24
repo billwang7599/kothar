@@ -1,8 +1,9 @@
 // The message box: typing (with its draft kept), attachments, model and thinking pickers, and one round Send-or-Stop button.
 import { memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
+import { m } from 'motion/react'
 import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
-import { Button, Hint, showToast } from '../controls.tsx'
+import { Button, Hint, MOTION, showToast, useEdgeFade } from '../controls.tsx'
 import { blockedWords, EngineBlockContext } from '../engine-state.tsx'
 import { Menu, MoreButton } from '../menu.tsx'
 import { bindingOf, formatBinding, useBindings, useShortcuts } from '../shortcuts.ts'
@@ -63,6 +64,17 @@ export const WAITS_ON_YOU_WORDS = { placeholder: 'Write back, or answer above', 
 /** The box while the window has lost its connection to Kothar: still typeable, and the draft is kept. */
 export const RECONNECTING_PLACEHOLDER = 'Reconnecting to Kothar… Type now, send once it’s back'
 const RECONNECTING_HINT = 'Sends once Kothar reconnects'
+/** Said under the text, once Enter is pressed while the window can't reach Kothar: the placeholder that said so is gone. */
+export const CANT_SEND_YET = 'Can’t send until Kothar reconnects. Your message stays here.'
+
+/** A refused key press visibly lands: one small sideways nudge of the box (INTERACTIONS.md 11); none with reduced motion. */
+function nudge(el: Element | null | undefined) {
+  if (!el || typeof el.animate !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  el.animate([{ translate: '0' }, { translate: '3px' }, { translate: '-3px' }, { translate: '3px' }, { translate: '-3px' }, { translate: '0' }], {
+    duration: 240,
+    easing: 'ease-out',
+  })
+}
 
 type ComposerWords = {
   placeholder: string
@@ -115,6 +127,8 @@ type ComposerProps = {
   pending: Pending[]
   unattach: (removed: Pending[]) => void
   attach: (files: File[]) => Promise<void>
+  /** Uploads a file whose upload failed again, in its chip. */
+  retry?: (file: Pending) => void
   canSend: boolean
   canQueue: boolean
   canChange: boolean
@@ -299,6 +313,10 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   // Lost connection to Kothar: the box stays typeable and keeps its draft; Send waits until it's back. Nothing is
   // working that this window can see, so "Working…" and its shimmer give way to that.
   const reconnecting = !connected && !archived
+  // Enter pressed while reconnecting: it can't send, so a quiet line under the text says so (once, however many
+  // presses) until the connection's back. Never a toast, and what's typed stays.
+  const [cantSend, setCantSend] = useState(false)
+  if (cantSend && !reconnecting) setCantSend(false)
   // The chat's engine is on but not installed or not signed in (the banner above says so, with the way to fix it):
   // the box stays typeable and keeps the draft, but it looks unready, says why, and Send waits. Enter says why too,
   // rather than letting the core fail with something unrelated.
@@ -357,7 +375,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
         // The intro's dots draw this box's border as the app comes in (intro-field.ts).
         data-hairline="outline"
       >
-        {pending.length > 0 && <PendingFiles pending={pending} unattach={unattach} />}
+        {pending.length > 0 && <PendingFiles pending={pending} unattach={unattach} retry={props.retry} />}
         {pastedFileShown && (
           <p className="px-8 pt-6 text-sm text-faint" role="status" data-big-paste>
             Pasted as a file · {formatBinding('Mod+Z')} puts it in the box
@@ -375,9 +393,12 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               <span className="@max-[480px]:hidden">{placeholder}</span>
             </span>
           )}
+          {/* dir="auto": Arabic or Hebrew runs right to left, from its first strong letter. Empty, it's left to right,
+              so the placeholder and the working layer above still line up with the caret. */}
           <textarea
             ref={attachBox}
             aria-label="Message"
+            dir="auto"
             {...slash.boxProps}
             onFocus={() => {
               touched.current = true
@@ -460,12 +481,23 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               }
               if (e.key !== 'Enter' || e.shiftKey) return
               e.preventDefault()
+              if (reconnecting) {
+                if (!hasContent) return
+                nudge(e.currentTarget.closest('[data-hairline]'))
+                setCantSend(true)
+                return
+              }
               const emptyWithQueue = !hasContent && chat.queue.length > 0
               if (busy && (e.metaKey || e.ctrlKey || emptyWithQueue)) interruptAndSend()
               else submit(steers && !e.altKey)
             }}
           />
         </div>
+        {cantSend && reconnecting && (
+          <m.p className="px-12 pb-4 text-sm text-muted" role="status" data-cant-send {...MOTION.rise}>
+            {CANT_SEND_YET}
+          </m.p>
+        )}
         {/*
           One calm row: Attach on the left; the model chip, permissions, mode, Stop and Send on the right. Only the model
           chip has words, and they're never cut short. Below 380 px of composer (its @container), Attach and the mode
@@ -682,38 +714,63 @@ const ComposerMore = memo(function ComposerMore({ canAttach, attach, modes = [],
 /** A waiting file's size, or how far its upload has got; amber once it's large. */
 function sizeText(p: Pending) {
   if (p.lost) return 'Not uploaded'
+  if (p.failed) return 'Couldn’t upload'
   return p.progress === undefined ? formatBytes(p.size) : `Uploading ${Math.floor(p.progress * 100)}% of ${formatBytes(p.size)}`
 }
 
 /** What the box says of a file whose upload a reload cut off, when its file couldn't be found again. */
 export const lostText = (name: string) => `${name} didn't finish uploading before the reload. Attach it again.`
 
-/** The files waiting to be sent: each with its size, their total when there are several, and warnings for large ones. */
-const PendingFiles = memo(function PendingFiles({ pending, unattach }: { pending: Pending[]; unattach: (removed: Pending[]) => void }) {
+/** What the box says of a file whose upload failed: the core's reason when it refused it. */
+export const failedText = ({ name, failed }: Pick<Pending, 'name' | 'failed'>) =>
+  `Couldn’t upload ${name}.${failed?.reason ? ` ${failed.reason}` : ''}`
+
+/** Why a message can't go yet, said of the first waiting file that holds it back (never "still uploading" of one that failed). */
+export function notReadyText(p: Pending) {
+  if (p.lost) return lostText(p.name)
+  if (p.failed) return `${p.name} didn’t upload. ${p.failed.retry ? 'Try again or remove it' : 'Remove it'} to send; your message stays in the box.`
+  return `${p.name} is still uploading. Send once it's done.`
+}
+
+type PendingFilesProps = { pending: Pending[]; unattach: (removed: Pending[]) => void; retry?: (file: Pending) => void }
+
+/**
+ * The files waiting to be sent: each with its size, their total when there are several, and warnings for large ones.
+ * Past two rows the list scrolls in place (fading at the edge where there's more, a Tab stop then), so many files
+ * never push the chat away. It's padded by the 4 px its × buttons stick out, so none is cut off.
+ */
+const PendingFiles = memo(function PendingFiles({ pending, unattach, retry }: PendingFilesProps) {
   const { total, warnings } = attachmentNotes(pending)
+  const [fade, overflows] = useEdgeFade<HTMLUListElement>('y')
   return (
-    <div className="flex flex-col gap-6 px-8 pt-8">
-      <ul className="flex flex-wrap gap-6" aria-label="Attachments">
+    <div className="flex flex-col gap-6 px-4 pt-4">
+      <ul
+        ref={fade}
+        className="edge-fade-y flex max-h-[calc(2*48px+6px+4px)] flex-wrap gap-6 overflow-y-auto overscroll-contain rounded-lg px-4 pt-4 [--fade-size:16px] focus-visible:outline-2 focus-visible:-outline-offset-2"
+        aria-label={overflows ? `Attachments, ${pending.length} files, scrolls` : 'Attachments'}
+        tabIndex={overflows ? 0 : undefined}
+        data-attachments
+      >
         {pending.map((p) => (
-          <li key={p.id} className="relative min-w-0">
+          <li key={p.id} className="relative min-w-0" data-file-id={p.id}>
             {p.preview ? (
               <Hint text={p.name}>
                 <div className="relative size-48">
-                  <img src={p.preview} alt={p.name} className="block size-48 rounded-lg border object-cover shadow-raised" />
+                  <img src={p.preview} alt={p.name} className={`block size-48 rounded-lg border object-cover shadow-raised ${p.lost || p.failed ? 'border-red' : ''}`} />
                   <span
                     className={`absolute inset-x-2 bottom-2 truncate rounded bg-backdrop px-3 text-center text-[10px] leading-[1.4] ${isLarge(p) ? 'text-amber' : 'text-white'}`}
                     data-size
                   >
-                    {p.lost ? 'Not uploaded' : p.progress === undefined ? formatBytes(p.size) : `${Math.floor(p.progress * 100)}%`}
+                    {p.lost ? 'Not uploaded' : p.failed ? 'Failed' : p.progress === undefined ? formatBytes(p.size) : `${Math.floor(p.progress * 100)}%`}
                   </span>
                 </div>
               </Hint>
             ) : (
               <Hint text={p.name} whenCut>
-                <div className={`${FILE_CHIP} min-h-48 bg-bg py-4 pr-20 shadow-raised`}>
+                <div className={`${FILE_CHIP} min-h-48 bg-bg py-4 pr-20 shadow-raised ${p.lost || p.failed ? 'border-red' : ''}`}>
                   <span className="flex min-w-0 flex-1 flex-col gap-2 leading-[1.35]">
                     <FileName name={p.name} className="text-ui" />
-                    <span className={`truncate text-sm ${p.lost ? 'text-red' : isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>
+                    <span className={`truncate text-sm ${p.lost || p.failed ? 'text-red' : isLarge(p) ? 'text-amber' : 'text-faint'}`} data-size>
                       {sizeText(p)}
                     </span>
                   </span>
@@ -733,23 +790,44 @@ const PendingFiles = memo(function PendingFiles({ pending, unattach }: { pending
         ))}
       </ul>
       {pending.length > 1 && (
-        <p className="text-sm text-faint" data-total>
+        <p className="px-4 text-sm text-faint" data-total>
           {pending.length} files · {formatBytes(total)}
         </p>
       )}
       {warnings.map((warning) => (
-        <p key={warning} className="text-sm text-amber" role="status">
+        <p key={warning} className="px-4 text-sm text-amber" role="status">
           {warning}
         </p>
       ))}
+      {/* One line under the files for each that didn't upload, outside their scrolling list so it's never out of sight:
+          why, and Try again while the same file can still go (a picture's chip is too small to hold it). */}
       {pending
-        .filter((p) => p.lost)
+        .filter((p) => p.lost || p.failed)
         .map((p) => (
-          <div key={p.id} className="flex min-w-0 items-center gap-8" role="status">
-            <p className="min-w-0 flex-1 text-sm text-red wrap-break-word">{lostText(p.name)}</p>
-            <Button size="small" variant="ghost" className="shrink-0" aria-label={`Remove ${p.name}`} onClick={() => unattach([p])}>
-              Remove
-            </Button>
+          <div key={p.id} className="flex min-w-0 items-center gap-8 px-4" role="status" data-unsent>
+            <p className="min-w-0 flex-1 text-sm text-red wrap-break-word">{p.lost ? lostText(p.name) : failedText(p)}</p>
+            {p.failed?.retry && retry ? (
+              <Button
+                size="small"
+                variant="ghost"
+                className="shrink-0"
+                aria-label={`Try uploading ${p.name} again`}
+                onClick={(e) => {
+                  // The button goes as the upload starts: its chip comes into view (it may be below the list's fold),
+                  // and focus goes to the message box rather than the page (never to ×, where a second Enter would remove it).
+                  const at = e.currentTarget.closest('[data-composer]')
+                  retry(p)
+                  at?.querySelector(`[data-file-id="${CSS.escape(p.id)}"]`)?.scrollIntoView?.({ block: 'nearest' })
+                  at?.querySelector('textarea')?.focus()
+                }}
+              >
+                Try again
+              </Button>
+            ) : (
+              <Button size="small" variant="ghost" className="shrink-0" aria-label={`Remove ${p.name}`} onClick={() => unattach([p])}>
+                Remove
+              </Button>
+            )}
           </div>
         ))}
     </div>

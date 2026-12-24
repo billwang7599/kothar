@@ -126,7 +126,7 @@ test('refuses a file past the largest attachment, 200 MB by default, and a new l
   expect(notes).toHaveLength(2)
 })
 
-test("shows the core's reason when it refuses an upload for size", async () => {
+test("a file the core refuses for its size keeps its chip with the core's reason, and no Try again", async () => {
   const fake = fakeDeps()
   const refusing: AttachmentDeps = {
     ...fake.deps,
@@ -138,8 +138,14 @@ test("shows the core's reason when it refuses an upload for size", async () => {
   const { hook, notes } = mount(refusing, 'none')
   await act(() => hook.current.attach([sized('big.bin', 300_000_000)]))
   await act(async () => {})
-  expect(hook.current.pending).toEqual([])
-  expect(notes).toEqual(['big.bin: The file is 300 MB, bigger than the largest attachment, 200 MB (change it in Settings).'])
+  expect(hook.current.pending).toMatchObject([
+    { name: 'big.bin', failed: { reason: 'The file is 300 MB, bigger than the largest attachment, 200 MB (change it in Settings).', retry: false } },
+  ])
+  expect(hook.current.pending[0]!.progress).toBeUndefined()
+  expect(notes).toEqual([])
+  // As it is, the same file would only be refused again: Try again does nothing.
+  await act(async () => hook.current.retry(hook.current.pending[0]!))
+  expect(fake.uploads).toHaveLength(1)
 })
 
 test('asks before attaching a huge file only with the limit past it, leaving it out if the user says no', async () => {
@@ -164,7 +170,7 @@ test('asks before attaching a huge file only with the limit past it, leaving it 
   expect(yes.uploads.map((u) => u.name)).toEqual(['disk.img'])
 })
 
-test('removing a file stops its upload, or deletes it from the core once uploaded; a failed upload says so', async () => {
+test('removing a file stops its upload, or deletes it from the core once uploaded; a failed upload stays, marked', async () => {
   const fake = fakeDeps()
   const { hook, notes } = mount(fake.deps)
   await act(() => hook.current.attach([sized('one.bin', LARGE_ATTACHMENT_BYTES), sized('two.bin', LARGE_ATTACHMENT_BYTES), sized('three.bin', LARGE_ATTACHMENT_BYTES)]))
@@ -176,8 +182,42 @@ test('removing a file stops its upload, or deletes it from the core once uploade
   expect(notes).toEqual([])
 
   await act(async () => fake.uploads[2]!.fail())
+  expect(hook.current.pending).toMatchObject([{ name: 'three.bin', failed: { retry: true } }])
+  expect(hook.current.pending[0]!.failed!.reason).toBeUndefined()
+  expect(notes).toEqual([])
+})
+
+test('Try again uploads the same file again in the same chip, once however many clicks, with progress', async () => {
+  const fake = fakeDeps()
+  const { hook } = mount(fake.deps)
+  const file = sized('clip.mov', LARGE_ATTACHMENT_BYTES)
+  await act(() => hook.current.attach([file]))
+  await act(async () => fake.uploads[0]!.fail())
+  const [failed] = hook.current.pending
+  await act(async () => {
+    hook.current.retry(failed!)
+    hook.current.retry(failed!)
+  })
+  expect(fake.uploads).toHaveLength(2)
+  expect(fake.uploads[1]!.name).toBe('clip.mov')
+  expect(hook.current.pending).toMatchObject([{ id: failed!.id, progress: 0 }])
+  expect(hook.current.pending[0]!.failed).toBeUndefined()
+  await act(async () => fake.uploads[1]!.progress(0.5))
+  expect(hook.current.pending[0]!.progress).toBe(0.5)
+  await act(async () => fake.uploads[1]!.finish('c'.repeat(32)))
+  expect(hook.current.pending).toMatchObject([{ id: failed!.id, uploadId: 'c'.repeat(32) }])
+  expect(uploadOf(hook.current.pending[0]!)).toMatchObject({ uploadId: 'c'.repeat(32) })
+})
+
+test('removing a file while Try again uploads it stops that upload', async () => {
+  const fake = fakeDeps()
+  const { hook } = mount(fake.deps)
+  await act(() => hook.current.attach([sized('clip.mov', LARGE_ATTACHMENT_BYTES)]))
+  await act(async () => fake.uploads[0]!.fail())
+  await act(async () => hook.current.retry(hook.current.pending[0]!))
+  await act(async () => hook.current.unattach(hook.current.pending))
+  expect(fake.uploads[1]!.aborted).toBe(true)
   expect(hook.current.pending).toEqual([])
-  expect(notes).toEqual(['Could not upload three.bin'])
 })
 
 test('warns about large files and a large total under the limit, and says a large picture goes to the agent by path', () => {

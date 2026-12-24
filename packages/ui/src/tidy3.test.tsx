@@ -142,6 +142,72 @@ describe('a file still uploading when the window reloads', () => {
     expect(localStorage.getItem('kothar.pendingAttachments')).toBeNull()
   })
 
+  // A keeper's fake upload that fails at once, then (after) works.
+  const failingUploads = (keeper: UploadKeeper) => {
+    const fake = fakeUploads(keeper)
+    let fails = true
+    const deps: AttachmentDeps = {
+      ...fake.deps,
+      upload: (file, progress) => {
+        const upload = fake.deps.upload(file, progress)
+        return fails ? { ...upload, done: Promise.reject(new Error('Upload failed (500)')) } : upload
+      },
+    }
+    return { deps, started: fake.started, works: () => void (fails = false) }
+  }
+
+  test('a failed upload keeps its file until it uploads on Try again, and lets it go then', async () => {
+    const { keeper, files } = memoryKeeper()
+    const fake = failingUploads(keeper)
+    const hook = await mountIn('c4', fake.deps)
+    await act(() => hook.current.attach([big()]))
+    await act(async () => {})
+    expect(hook.current.pending).toMatchObject([{ name: 'clip.mov', failed: { retry: true } }])
+    expect(files.size).toBe(1)
+    fake.works()
+    await act(async () => hook.current.retry(hook.current.pending[0]!))
+    await act(async () => fake.started[1]!.finish('u4'))
+    expect(hook.current.pending).toMatchObject([{ name: 'clip.mov', uploadId: 'u4' }])
+    expect(files.size).toBe(0)
+  })
+
+  test('a failed upload stays failed across a reload, never stuck at 0%, and Try again finds its kept file', async () => {
+    const { keeper, files } = memoryKeeper()
+    let hook = await mountIn('c5', failingUploads(keeper).deps)
+    await act(() => hook.current.attach([big()]))
+    await act(async () => {})
+    const after = fakeUploads(keeper)
+    hook = await mountIn('c5', after.deps)
+    expect(after.started).toHaveLength(0)
+    expect(hook.current.pending).toMatchObject([{ name: 'clip.mov', failed: { retry: true } }])
+    expect(hook.current.pending[0]!.progress).toBeUndefined()
+    await act(async () => hook.current.retry(hook.current.pending[0]!))
+    expect(after.started).toHaveLength(1)
+    expect((after.started[0]!.file as File).name).toBe('clip.mov')
+    await act(async () => after.started[0]!.finish('u5'))
+    expect(hook.current.pending).toMatchObject([{ uploadId: 'u5' }])
+    expect(files.size).toBe(0)
+  })
+
+  test('a failed file is let go when it is removed or its chat is deleted', async () => {
+    const { keeper, files } = memoryKeeper()
+    const hook = await mountIn('c6', failingUploads(keeper).deps)
+    await act(() => hook.current.attach([big()]))
+    await act(async () => {})
+    expect(files.size).toBe(1)
+    act(() => hook.current.unattach(hook.current.pending))
+    expect(files.size).toBe(0)
+
+    const other = await mountIn('c7', failingUploads(keeper).deps)
+    await act(() => other.current.attach([big()]))
+    await act(async () => {})
+    expect(files.size).toBe(1)
+    const { prunePending } = await import('./pending-attachments.ts')
+    const { letGo } = await import('./chat/use-attachments.ts')
+    act(() => letGo(prunePending([]), true, { drop: () => {}, keeper }))
+    expect(files.size).toBe(0)
+  })
+
   test('removing it while it uploads drops its kept file', async () => {
     const { keeper, files } = memoryKeeper()
     const hook = await mountIn('c3', fakeUploads(keeper).deps)

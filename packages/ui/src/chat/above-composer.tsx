@@ -233,7 +233,7 @@ export function WorkerRequests({ requests, connected, send }: { requests: Worker
       {requests.map((r) => (
         <li key={`${r.chat.id}-${r.kind === 'permission' ? r.permission.requestId : r.question.requestId}`}>
           {r.kind === 'permission' ? (
-            <PermissionPrompt permission={r.permission} chat={r.chat} connected={connected} send={send} fromWorker />
+            <PermissionPrompt permission={r.permission} chat={r.chat} connected={connected} send={send} fromWorker apart />
           ) : (
             <QuestionCard item={r.question} chat={r.chat} connected={connected} send={send} fromWorker />
           )}

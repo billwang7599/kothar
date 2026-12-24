@@ -218,7 +218,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **How** | The error line is `m.div` with `MOTION.rise`, keyed by the message so a new error settles again. The nudge is a keyframe animation started in the key handler (`el.animate(...)`), not state |
 | **Reduced motion** | No movement; colour and text still change |
 | **Avoid** | Shaking a whole dialog; shaking on validation while typing; red that stays after the field is fixed |
-| **Today** | Errors appear in place with no motion. Nothing shakes |
+| **Today** | Errors appear in place with no motion. One nudge: Enter in the message box while the window reconnects to Kothar nudges the box, and a quiet muted line under the text says it can't send yet and the message stays (`nudge`, chat/composer.tsx) |
 
 #### [12] Loading and skeletons
 

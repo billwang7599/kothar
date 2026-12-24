@@ -42,7 +42,7 @@ import { revealLater } from './reveal.ts'
 import { openIssue } from './report-issue.ts'
 import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
 import { inboxEntries, openNotice, setWaiting, toggleInbox } from './inbox.ts'
-import { waitingCardKeys } from './chat/waiting-card.ts'
+import { PermissionViewContext, waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
 import { InboxPopup } from './inbox-popup.tsx'
 import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, pruneSpaceTabs, selectDockChat, selectTabSpace, setSideOpener, spaceOf, showPanelTab, showsFor, useDock } from './panel-tab.ts'
@@ -429,6 +429,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const accounts = state.accounts.find((a) => a.engine === selected?.engine)
   const activeAccount = accounts?.accounts.find((a) => a.id === accounts.active)
   const signedIn = activeAccount?.signedIn ?? engine?.signedIn
+  // What approval cards read to say why they ask: the quiet chats, unchanged while a reply streams, and Settings.
+  const permissionView = useMemo(() => ({ chats: chrome, workFolder: state.workFolder }), [chrome, state.workFolder])
   // Whether an engine can take a message, for the message box (EngineBlockContext); the same test as the banner's.
   const engineBlock = useCallback((id: string | undefined) => engineBlockOf(state.engines, state.accounts, id), [state.engines, state.accounts])
 
@@ -657,6 +659,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
 
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
+      <PermissionViewContext.Provider value={permissionView}>
       <MarketplaceLinkContext.Provider value={openMarketplaceOn}>
       <EngineBlockContext.Provider value={engineBlock}>
       <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
@@ -955,6 +958,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       </MotionConfig>
       </EngineBlockContext.Provider>
       </MarketplaceLinkContext.Provider>
+      </PermissionViewContext.Provider>
     </SettingsLinkContext.Provider>
   )
 })

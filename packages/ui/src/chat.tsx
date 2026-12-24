@@ -56,7 +56,7 @@ import { usageFor } from './usage.tsx'
 import { useRevealNumbers } from './chat/reveal-numbers.ts'
 import { uploadOf, useAttachments, useFileDrop } from './chat/use-attachments.ts'
 import { engineCommands } from './chat/slash-skills.tsx'
-import { Composer, lostText } from './chat/composer.tsx'
+import { Composer, notReadyText } from './chat/composer.tsx'
 import { FindInChat } from './chat/find.tsx'
 import { onRowsResized, ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
 import { note, recordScroll, recording, stopRecording } from './chat/scroll-recorder.ts'
@@ -447,7 +447,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // Messages this window held while the computer was offline (chat/outbox.ts), shown as queued; the socket sends them
   // once it's open and the computer is back online (connection.ts).
   const heldSends = useHeld(chat.id)
-  const { pending, attach, unattach, sent, restore } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
+  const { pending, attach, unattach, sent, restore, retry } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
   // An undone or refused message comes back to the composer: its text before anything already typed, its files with the others.
   // The composer reads its text from the draft as it mounts, so it mounts again.
   const restored = chat.restored
@@ -956,6 +956,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // user's, even with no wheel, key or press before it (a dragged scrollbar), and lets go of it, so the next layout
     // change doesn't put the view back.
     if (held?.held && held.landed && (wentUp || top > lastTop.current + 0.5)) held.held = false
+    // And while the glide to it is still on its way, if a press on the transcript is held: a scrollbar grabbed before
+    // Enter went down drags with no new press, and each step of the glide pulled the view back to the message. Only
+    // then: Safari applies a wheel turned just before Enter after the send's jump, and that send must still land.
+    else if (held?.held && held.glide && hover.current.pressed && !clamped && Math.abs(top - lastTop.current) > 1) letGo()
     // Likewise a message a reveal brought into view: a move that isn't Kothar's lets go of it.
     if (shown.current && Math.abs(top - lastTop.current) > 0.5) letGoOfShown()
     // The view is where Kothar last put it: a browser reports a scroll on the next frame, before that frame's layout,
@@ -1422,7 +1426,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (!canAttach || (text.trim() === '' && !pending.length)) return false
     const still = pending.find((p) => !uploadOf(p))
     if (still) {
-      props.notify(still.lost ? lostText(still.name) : `${still.name} is still uploading. Send once it's done.`)
+      props.notify(notReadyText(still))
       return false
     }
     const attachments = pending.flatMap((p) => uploadOf(p) ?? [])
@@ -1482,7 +1486,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }
   const unarchive = () => send({ type: 'chat.archive', chatId: chat.id, archived: false })
   // The composer is memoized: its handlers keep their identity across draws (quiet.ts), and run the latest version.
-  const steady = useSteady({ submit, interrupt, stop, setModel, attach, unattach })
+  const steady = useSteady({ submit, interrupt, stop, setModel, attach, unattach, retry })
   const permissions = useMemo(
     () => ({
       above: line.slice(1),
@@ -1880,6 +1884,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
               pending={pending}
               unattach={steady.unattach}
               attach={steady.attach}
+              retry={steady.retry}
               canSend={canSend}
               canQueue={canQueue}
               canChange={canChange}

@@ -278,7 +278,7 @@ function moveBetweenRows(e: KeyboardEvent<HTMLElement>) {
 }
 
 function InboxCard({ entry, connected, send }: { entry: InboxEntry; connected: boolean; send: (m: ClientMessage) => void }) {
-  if (entry.kind === 'permission') return <PermissionPrompt permission={entry.permission} chat={entry.chat} connected={connected} send={send} />
+  if (entry.kind === 'permission') return <PermissionPrompt permission={entry.permission} chat={entry.chat} connected={connected} send={send} apart />
   if (entry.kind === 'question') return <QuestionCard item={entry.question} chat={entry.chat} connected={connected} send={send} />
   return (
     // The bar's list keeps the chat column's width and margins; here it fills the card's width like the others.

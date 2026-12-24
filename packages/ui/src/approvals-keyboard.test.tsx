@@ -19,7 +19,8 @@ vi.mock('./chat/view-owner.ts', async (original) => {
   }
 })
 import { Chat } from './chat.tsx'
-import { askText, askWords, waitingCardKeys } from './chat/waiting-card.ts'
+import { askReason, askText, askWords, waitingCardKeys } from './chat/waiting-card.ts'
+import { BUILT_IN_PROFILES } from '@kothar/core/shared'
 import { currentPopup, openPopup } from './panel-tab.ts'
 import { INBOX_ID } from './inbox.ts'
 import { isMac, reloadShortcuts, useShortcuts } from './shortcuts.ts'
@@ -67,6 +68,7 @@ const ask = (more: Partial<Permission> = {}): Permission => ({
   ...more,
 })
 const USER: Item = { kind: 'user', text: 'Add the image cache' }
+const ALWAYS_ASK = BUILT_IN_PROFILES.find((p) => p.id === 'always-ask')!.switches
 const chatOf = (id: string, status: ChatView['status'], items: Item[], more: Partial<ChatView> = {}): ChatView => ({
   id,
   name: id,
@@ -183,30 +185,78 @@ test('the live region speaks once per new request, and not again on re-render', 
   expect(said()).toBe('Question: Which releases?')
 })
 
-test('the card is a group named by its lead line, with a reason line and “Only this once”', () => {
+test('the card is a group named by its lead line; “Only this once” is Approve’s description, not a line', () => {
   render(chatOf('storefront', 'waiting', [USER, { kind: 'permission', ...ask() }]))
   const card = container.querySelector('[data-waiting-card]')!
   expect(card.getAttribute('role')).toBe('group')
   const lead = document.getElementById(card.getAttribute('aria-labelledby')!)!
   expect(lead.textContent).toBe('Run git push origin image-cache in storefront')
-  expect(card.textContent).toContain('Commands like this ask first in this space')
   const approve = [...card.querySelectorAll('button')].find((b) => b.textContent === 'Approve')!
-  expect(document.getElementById(approve.getAttribute('aria-describedby')!)!.textContent).toBe('Only this once')
+  const once = document.getElementById(approve.getAttribute('aria-describedby')!)!
+  expect(once.textContent).toBe('Only this once')
+  expect(once.hidden).toBe(true)
+  // Without the window's permissions (no provider here) it can't tell why, so it says nothing.
+  expect(card.textContent).not.toContain('ask first')
 })
 
-test('the lead and reason lines for a command, an edit, a fetch and an own-words ask', () => {
+test('an edit inside the space never says “outside”, and its path isn’t boxed a second time', () => {
+  const path = '/code/storefront/src/schedule.ts'
+  render(chatOf('storefront', 'waiting', [USER, { kind: 'permission', ...ask({ name: 'Edit', toolKind: 'edit', summary: path, path, input: { file_path: path } }) }]))
+  const card = container.querySelector('[data-waiting-card]')!
+  expect(card.textContent).not.toContain('outside')
+  expect(card.querySelector('code')!.textContent).toBe('src/schedule.ts')
+  // The only other place the path shows is the full input, one step away.
+  expect([...card.querySelectorAll('pre')].filter((pre) => !pre.closest('details'))).toHaveLength(0)
+})
+
+test('the lead line for a command, an edit, a fetch and an own-words ask', () => {
   const chat = chatOf('billing-api', 'waiting', [])
   expect(askText(askWords(ask(), chat))).toBe('Run git push origin image-cache in billing-api')
   const edit = askWords(ask({ name: 'Edit', toolKind: 'edit', summary: '/code/billing-api/templates/invoice.html', path: '/code/billing-api/templates/invoice.html' }), chat)
-  expect(askText(edit)).toBe('Edit invoice.html in billing-api')
-  expect(edit.reason).toBe('Edits outside the work folder ask first')
-  expect(askText(askWords(ask({ name: 'Edit', toolKind: 'edit', summary: '/etc/hosts', path: '/etc/hosts' }), chat))).toBe('Edit hosts outside this space’s folders'.replace('’', "'"))
+  // Its path from the folder it's in, so which file it is shows on the card itself.
+  expect(askText(edit)).toBe('Edit templates/invoice.html in billing-api')
+  expect(askText(askWords(ask({ name: 'Edit', toolKind: 'edit', summary: 'src/a.ts', path: './src/a.ts' }), chat))).toBe('Edit src/a.ts in billing-api')
+  // Outside the folders, the whole path.
+  expect(askText(askWords(ask({ name: 'Edit', toolKind: 'edit', summary: '/etc/hosts', path: '/etc/hosts' }), chat))).toBe("Edit /etc/hosts outside this space's folders")
   const fetch = askWords(ask({ name: 'WebFetch', toolKind: 'fetch', summary: 'https://docs.stripe.com/refunds', command: undefined }), chat)
   expect(askText(fetch)).toBe('Fetch https://docs.stripe.com/refunds')
-  expect(fetch.reason).toBe('Fetching web pages asks first in this space')
   expect(askWords(ask({ name: 'mcp__github__get_pull_request', toolKind: 'mcp' }), chat).what).toBe('Use Get pull request')
   const own = askWords(ask({ name: 'Forget 6 messages', buttons: { allow: 'Forget', deny: 'Cancel', danger: true } }), chat)
   expect(own).toEqual({ what: 'Forget 6 messages?' })
+})
+
+test('the reason line says only what the chat’s permissions and the path really say', () => {
+  const space = chatOf('billing-api', 'waiting', [])
+  const workFolder = { defaultPath: '/w', canSandbox: true }
+  const view = (more: Partial<ChatView> = {}, settings = {}) => ({ chats: [{ ...space, ...more }], workFolder: { ...workFolder, ...settings } })
+  const reason = (p: Partial<Permission>, more: Partial<ChatView> = {}, settings = {}) => askReason(ask(p), { ...space, ...more }, view(more, settings))
+  const inside = { name: 'Edit', toolKind: 'edit' as const, summary: '/code/billing-api/src/a.ts', path: '/code/billing-api/src/a.ts' }
+  // An edit inside the space's folders: never "outside", and nothing to say for sure.
+  expect(reason(inside)).toBeUndefined()
+  expect(reason(inside, { profile: 'always-ask' })).toBeUndefined()
+  expect(askReason(ask(inside), space, undefined)).toBeUndefined()
+  expect(reason({ name: 'Edit', toolKind: 'edit', summary: '/etc/hosts', path: '/etc/hosts' })).toBe('Edits there ask first')
+  // Commands: by the profile the chat is on, else "here"; with commands free, it's this command.
+  expect(reason({}, { profile: 'always-ask', ...ALWAYS_ASK })).toBe('Commands ask first on Always ask')
+  // Switches that happen to match a profile name it; ones that match none say "here".
+  expect(reason({}, { autoRunCommands: false })).toBe('Commands ask first on Read only')
+  expect(reason({}, { autoRunCommands: false, autoMcp: true })).toBe('Commands ask first here')
+  expect(reason({})).toBe('Commands like this ask first')
+  expect(reason({}, {}, { editAnywhere: true })).toBe('Not sandboxed, so commands ask first')
+  // Reads: free by default, so a read that asks says nothing; with reads in the space only, one outside says so.
+  const read = { name: 'Read', toolKind: 'read' as const, summary: '/etc/hosts', path: '/etc/hosts' }
+  expect(reason(read)).toBeUndefined()
+  expect(reason(read, { autoRead: false, autoReadInSpace: true })).toBe('Reads there ask first')
+  expect(reason({ ...read, ...inside, name: 'Read', toolKind: 'read' }, { autoRead: false, autoReadInSpace: true })).toBeUndefined()
+  expect(reason(read, { profile: 'always-ask', ...ALWAYS_ASK })).toBe('Reads ask first on Always ask')
+  // Web pages and MCP tools ask only with their switch off.
+  const fetch = { name: 'WebFetch', toolKind: 'fetch' as const, summary: 'https://example.com' }
+  expect(reason(fetch)).toBeUndefined()
+  expect(reason(fetch, { autoFetch: false })).toBe('Web pages ask first here')
+  expect(reason({ name: 'mcp__github__get', toolKind: 'mcp' })).toBe('MCP tools ask first here')
+  expect(reason({ name: 'mcp__github__get', toolKind: 'mcp' }, { autoMcp: true })).toBeUndefined()
+  // Settings' own switches count under the chat's.
+  expect(reason(fetch, {}, { autoFetch: false })).toBe('Web pages ask first here')
 })
 
 test('an own-words ask has no “Only this once”', () => {

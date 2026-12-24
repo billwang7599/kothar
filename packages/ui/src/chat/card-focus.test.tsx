@@ -1,0 +1,214 @@
+// @vitest-environment jsdom
+// Answering an approval card hands focus on (U-01): to the next card waiting in the chat, else the message box; in
+// the Inbox, to the next row. Never when another window answered, or when the user has put focus somewhere else.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { PermissionPrompt } from './permission.tsx'
+import type { ChatView, Permission } from '../state.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+let root: Root
+let host: HTMLElement
+beforeEach(() => {
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+const chat: ChatView = {
+  id: 'c1', name: 'demo', folders: [], files: [], engine: 'fake', archived: false,
+  createdAt: '2026-01-01T00:00:00.000Z', status: 'waiting', items: [], draft: '', queue: [],
+}
+const ask = (requestId: string): Permission => ({ requestId, name: 'Bash', toolKind: 'shell', summary: 'ls', command: 'ls', input: {}, outcome: 'pending' })
+
+/** A chat pane with the cards still waiting, an outside button, and the message box. */
+function pane(waiting: string[]) {
+  act(() =>
+    root.render(
+      <Tooltip.Provider delayDuration={0}>
+        <button type="button" data-outside>
+          Sidebar
+        </button>
+        <div data-chat-pane>
+          {waiting.map((id) => (
+            <PermissionPrompt key={id} permission={ask(id)} chat={chat} connected send={() => {}} />
+          ))}
+          <div data-composer>
+            <textarea aria-label="Message" />
+          </div>
+        </div>
+      </Tooltip.Provider>,
+    ),
+  )
+}
+
+const approve = (id: string) => host.querySelector<HTMLButtonElement>(`[data-request="${id}"] [data-card-focus]`)!
+const box = () => host.querySelector('textarea')!
+// The answer's redraw, then the hand-on that waits for it.
+const redraw = async (waiting: string[]) => {
+  pane(waiting)
+  await act(async () => {})
+}
+
+test('Approve by keyboard lands on the next waiting card, then on the message box', async () => {
+  pane(['r1', 'r2'])
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  await redraw(['r2'])
+  expect(document.activeElement).toBe(approve('r2'))
+  act(() => approve('r2').click())
+  await redraw([])
+  expect(document.activeElement).toBe(box())
+})
+
+const key = (type: 'keydown' | 'keyup', key: string, repeat = false) => {
+  const e = new KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true })
+  act(() => void document.activeElement!.dispatchEvent(e))
+  return e.defaultPrevented
+}
+
+// A held Enter presses whatever has focus again and again, and a double press lands its second one on the next card.
+test("the key that answered a card can't answer the next one unread", async () => {
+  const now = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+  pane(['r1', 'r2'])
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  await redraw(['r2'])
+  expect(document.activeElement).toBe(approve('r2'))
+  // A quick second press, Enter or Space (which presses as it comes up).
+  expect(key('keydown', 'Enter')).toBe(true)
+  expect(key('keydown', ' ')).toBe(true)
+  // Tab still works meanwhile.
+  expect(key('keydown', 'Tab')).toBe(false)
+  // Still held long after: ignored until it's let go.
+  clock.mockReturnValue(now + 5000)
+  expect(key('keyup', ' ')).toBe(true)
+  expect(key('keydown', 'Enter', true)).toBe(true)
+  expect(key('keyup', 'Enter')).toBe(true)
+  // A fresh press answers.
+  expect(key('keydown', 'Enter')).toBe(false)
+  clock.mockRestore()
+})
+
+test("the key that answered the last card can't send a draft waiting in the message box", async () => {
+  pane(['r1'])
+  box().value = 'half a thought'
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  await redraw([])
+  expect(document.activeElement).toBe(box())
+  expect(key('keydown', 'Enter')).toBe(true)
+  expect(key('keydown', ' ')).toBe(false)
+})
+
+test('a late ask that takes focus is guarded the same way', async () => {
+  pane(['r1'])
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  await redraw([])
+  await redraw(['r2'])
+  expect(document.activeElement).toBe(approve('r2'))
+  expect(key('keydown', 'Enter')).toBe(true)
+})
+
+// An engine that asks one thing at a time sends its next ask only once this one's answered: it arrives a moment after
+// focus went to the message box.
+test('the next ask, arriving just after the hand-on, takes focus from the message box', async () => {
+  pane(['r1'])
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  await redraw([])
+  expect(document.activeElement).toBe(box())
+  await redraw(['r2'])
+  expect(document.activeElement).toBe(approve('r2'))
+})
+
+test('a late ask leaves the message box alone once the user typed, or after a moment', async () => {
+  pane(['r1'])
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  await redraw([])
+  box().value = 'n'
+  await redraw(['r2'])
+  expect(document.activeElement).toBe(box())
+
+  approve('r2').focus()
+  act(() => approve('r2').click())
+  await redraw([])
+  expect(document.activeElement).toBe(box())
+  const now = Date.now()
+  vi.spyOn(Date, 'now').mockReturnValue(now + 5000)
+  await redraw(['r3'])
+  vi.restoreAllMocks()
+  expect(document.activeElement).toBe(box())
+})
+
+test('a click that left focus on the page (WebKit) still hands it on', async () => {
+  pane(['r1'])
+  act(() => approve('r1').click())
+  expect(document.activeElement).toBe(document.body)
+  await redraw([])
+  expect(document.activeElement).toBe(box())
+})
+
+test('focus the user moved elsewhere before the card went stays there', async () => {
+  pane(['r1'])
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  host.querySelector<HTMLElement>('[data-outside]')!.focus()
+  await redraw([])
+  expect(document.activeElement).toBe(host.querySelector('[data-outside]'))
+})
+
+test('a card answered in another window takes no focus anywhere', async () => {
+  pane(['r1', 'r2'])
+  approve('r1').focus()
+  await redraw(['r2'])
+  expect(document.activeElement).not.toBe(approve('r2'))
+  expect(document.activeElement).not.toBe(box())
+})
+
+test('in the Inbox, focus stays in the popup: the next row, else the popup itself', async () => {
+  const inbox = (waiting: string[]) =>
+    act(() =>
+      root.render(
+        <Tooltip.Provider delayDuration={0}>
+          <div data-chat-pane>
+            <div data-composer>
+              <textarea aria-label="Message" />
+            </div>
+          </div>
+          <div data-popup="inbox" tabIndex={-1}>
+            <ul>
+              {waiting.map((id) => (
+                <li key={id} data-inbox-entry={id}>
+                  <button type="button" data-inbox-row>
+                    {id}
+                  </button>
+                  <PermissionPrompt permission={ask(id)} chat={chat} connected send={() => {}} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Tooltip.Provider>,
+      ),
+    )
+  inbox(['r1', 'r2'])
+  approve('r1').focus()
+  act(() => approve('r1').click())
+  inbox(['r2'])
+  await act(async () => {})
+  expect(document.activeElement).toBe(host.querySelector('[data-inbox-entry="r2"] [data-inbox-row]'))
+  approve('r2').focus()
+  act(() => approve('r2').click())
+  inbox([])
+  await act(async () => {})
+  expect(document.activeElement).toBe(host.querySelector('[data-popup]'))
+})
