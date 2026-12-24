@@ -182,6 +182,8 @@ export type ChatView = ChatInfo & {
   workersUsage?: UsageTotals
   // A message the user undid: its text and attachments go back to the composer (chat.tsx), once per nonce.
   restored?: { text: string; attachments: Upload[]; nonce: number }
+  // How this window's last save of a queued message went (chat.queueEdited), for its edit box (queued-messages.tsx).
+  queueEdited?: { id: string; error?: string; nonce: number }
 }
 
 export type State = {
@@ -1003,6 +1005,10 @@ function reduceAll(state: State, action: Action): State {
       })
     case 'chat.queue':
       return updateChat(state, action.chatId, (c) => ({ ...c, queue: action.queue }))
+    case 'chat.queueEdited': {
+      const { id, error } = action
+      return updateChat(state, action.chatId, (c) => ({ ...c, queueEdited: { id, ...(error && { error }), nonce: (c.queueEdited?.nonce ?? 0) + 1 } }))
+    }
     case 'chat.usage': {
       const { usage, workers } = action
       return updateChat(state, action.chatId, (c) => ({ ...c, usage, ...(workers && { workersUsage: workers }) }))
@@ -1291,9 +1297,11 @@ export function waitsOnOf(chat: Pick<ChatView, 'status' | 'items' | 'waits'>): '
 
 /**
  * A chat's status as its sidebar dot says it: a chat paused only until it goes on by itself (a usage limit's reset)
- * reads as idle, since amber means waiting on you. Reconnect's wait for the connection keeps its amber, as before.
+ * reads as idle, since amber means waiting on you. Reconnect's wait for the connection keeps its amber, as before. An
+ * idle chat whose queue waits on a message left open to edit (turn-queue.ts) waits on you too.
  */
-export const dotStatus = (chat: Pick<ChatView, 'status' | 'items' | 'waits'>): ChatStatus => (waitsOnOf(chat) === 'paused' ? 'idle' : chat.status)
+export const dotStatus = (chat: Pick<ChatView, 'status' | 'items' | 'waits' | 'queue' | 'archived'>): ChatStatus =>
+  waitsOnOf(chat) === 'paused' ? 'idle' : chat.status === 'idle' && !chat.archived && chat.queue.some((q) => q.editing) ? 'waiting' : chat.status
 
 /** Whether a message is a command answered by a card instead of a reply (/usage on its own, as core usage-command.ts). */
 export const answeredByCard = (text: string, attachments = 0) => attachments === 0 && text.trim() === '/usage'

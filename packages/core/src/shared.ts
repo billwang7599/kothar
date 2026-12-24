@@ -1328,6 +1328,12 @@ export type QueuedMessage = {
   takeBack?: true
   // The composer mode the user sent it with (extension id and toggle id, as composer-toggles.ts's modeKey).
   modes?: string[]
+  // Typed by the user (chat.send), so it can be edited while it waits (chat.editQueued). Not a report, an extension's or
+  // another space's message, or a subagent's task.
+  byUser?: true
+  // A window has it open to edit: the whole queue waits until it's saved or cancelled, even once the turn ends. Saved,
+  // so a restart mid-edit doesn't send the old wording either.
+  editing?: true
 }
 
 // A chat's latest turn that ended with an error, with nothing run since: end and input are where it ended and the
@@ -1506,6 +1512,10 @@ export type ClientMessage =
   // instead of a thrown error, so nothing typed is lost.
   | { type: 'chat.send'; chatId: string; text: string; attachments?: Upload[]; steer?: boolean; draft?: boolean }
   | { type: 'chat.unqueue'; chatId: string; id: string }
+  // The user's queued message (QueuedMessage.byUser), edited where it waits. text: saved in place, keeping its files,
+  // modes and place, and the queue lets go; the sender hears chat.queueEdited. Without it, hold: the edit opens (the
+  // queue waits) or is cancelled.
+  | { type: 'chat.editQueued'; chatId: string; id: string; text?: string; hold?: boolean }
   // Deletes the message at entry in the chat's log: the user's, a worker's report, or the agent's reply with the tool
   // calls and thinking around it. Not while its turn runs.
   | { type: 'chat.deleteMessage'; chatId: string; entry: number }
@@ -1816,6 +1826,9 @@ export type CoreMessage =
   // steers: see ChatState. Sent again when the turn's session opens or closes.
   | { type: 'chat.status'; chatId: string; status: ChatStatus; steers?: true }
   | { type: 'chat.queue'; chatId: string; queue: QueuedMessage[] }
+  // How a saved chat.editQueued went, to the window that sent it. error: it couldn't land (sent or removed meanwhile, from
+  // another window or the phone); the window keeps the typed text and says so.
+  | { type: 'chat.queueEdited'; chatId: string; id: string; error?: string }
   // The chat's usage totals changed: a turn or a one-shot call it asked for reported usage, or (workers) a worker of its
   // was removed and its usage carried up to it.
   | { type: 'chat.usage'; chatId: string; usage: UsageTotals; workers?: UsageTotals }

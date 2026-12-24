@@ -116,6 +116,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **Changes** | A repo's branches as cards, a stack as one card, newest on top, read from local git | Works offline; GitHub details are extra, never required |
 | **Offline** | One muted line above the message box, with a slashed-cloud icon: "You're offline. Messages send when you're back." A message sent offline waits in the queue, whose last line says the same instead, and goes on its own once the computer is back online. While the computer says it's offline the window holds the message itself (`chat/outbox.ts`, kept across a reload) rather than trust its socket, so it shows as a queued row at once, × takes it back, and it goes once the window is back online and connected to Kothar. On network errors alone (the computer says online) the line is "Can't reach the internet right now", with the why in a `Hint`, and messages still send | Muted, never amber (nothing needs the user) or red (nothing failed); one line in one place. Kothar never pings anything to find out: the computer's online state and the errors of calls already made. `OfflineNote` in above-composer.tsx, `useOffline` in online.ts |
 | **Paused** | A chat that goes on by itself once a wait is over (an extension's wait with `goesOn`, such as Reconnect's pause until a usage limit resets) shows one muted `text-sm` line above the message box, with a circled pause glyph: "Paused for usage limit · resumes at 7:31 AM", the time it will actually resume. Its buttons sit at the line's end as small ghost buttons (Resume now, Cancel), each with a short hint. When the engine didn't say when the limit resets, the line says so: "reset time unknown, tries again at 7:45 AM". The box reads "Paused. Enter sends it now", with Send, not Stop: nothing is working | Muted, never amber: nothing needs the user, so it never badges the Inbox and the sidebar dot reads as idle. A subagent's line shows in its space, after "Subagent **name**:". Words wrap only between words; on a narrow box the buttons go under the words. `PausedLines` in above-composer.tsx, `goesOnByItself` and `dotStatus` in state.ts |
+| **Editing a queued message** | **Edit** on a message the user queued opens the sent message's edit box in its row; the other rows' Edit is disabled meanwhile. The whole queue waits until Save or Cancel, and its last line says so. Opening another chat keeps the box and what was typed (`queueEdits`, in this window). Sent or removed meanwhile, the box keeps the text with an amber line and **Send as new** | An idle chat held this way waits on the user, so its sidebar dot is the amber ring (`dotStatus`), and nothing new is drawn for it. `queued-messages.tsx` |
 | **≈tokens** | Hidden unless Show token counts is on (Settings → Appearance, or the Context tab's ⋯ menu). Then, wherever something adds to what the agent reads, its cost shows as `≈1.2k`, each thing counted once: a group totals its items only when two or more have a count. The chat header's usage chip follows it too: with it off the chip shows the cost only (nothing when the engine reports none), and its card drops the token rows | Quiet, right-aligned, `tabular-nums`; no empty slot kept while hidden |
 
 ## Signature ideas
@@ -908,18 +909,18 @@ as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off s
 
 ## A part that didn't load
 
-Settings, the Marketplace, the work-folder dialog, Import, the folders panel and the Notes editor load their code
-after launch (`late.ts`). If the window's build was replaced while it was open, those files are gone and the load
-fails:
+Settings, the Marketplace, the work-folder dialog, Import, the folders panel, the queue above the message box and the
+Notes editor load their code after launch (`late.ts`). If the window's build was replaced while it was open, those
+files are gone and the load fails:
 
 - **One quiet retry first.** A failed load is tried again once after 600 ms (`LATE_RETRY_MS`), with nothing shown.
 - **Then one error notice, with Try again.** "This part of Kothar didn't load." in plain words, never the exception (it
   goes to the log). **Try again** is the one primary button. It reads "Trying…" while it loads and is never disabled,
   so focus and its tooltip stay. The tooltip says what Try again can't fix: "New build? ⌘R reloads the window".
-- **In its own place, or as a small sheet.** A view with a place on screen (the panel's body, the editor) shows a
-  `Callout` (error) there. A dialog has no place until it opens, so it shows as a small sheet like a confirm: 420 px,
-  lifted, `MOTION.pop`, its title after the red dot, with ghost **Close** and **Try again** focused. Close and Esc
-  close the dialog it stands in for, and opening that dialog again starts a fresh load.
+- **In its own place, or as a small sheet.** A view with a place on screen (the panel's body, the editor, the queue)
+  shows a `Callout` (error) there. A dialog has no place until it opens, so it shows as a small sheet like a confirm:
+  420 px, lifted, `MOTION.pop`, its title after the red dot, with ghost **Close** and **Try again** focused. Close and
+  Esc close the dialog it stands in for, and opening that dialog again starts a fresh load.
 - **A fetch ahead of need never shows a failure.** The idle fetch after launch fails silently, and the next open tries
   again.
 - Component: `LateFailed` (late-failed.tsx).

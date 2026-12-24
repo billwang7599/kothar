@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { reloadCollapsed } from './collapsed-groups.ts'
 import { reloadFolded } from './folded.ts'
 import { ChatNav } from './sidebar.tsx'
-import type { ChatView } from './state.ts'
+import { dotStatus, type ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -92,4 +92,23 @@ test('a row stops drawing its dot when its chat goes back to idle, and its name 
   nav([chat('space', { order: 0 })], 'space')
   expect(drawn(dot('space'))).toEqual([])
   expect(dot('space').nextElementSibling).toBe(name)
+})
+
+test('an idle chat whose queue waits on a message left open to edit is marked as waiting on you, from any chat', () => {
+  const queue = [{ id: 'q1', text: 'one', byUser: true as const, editing: true as const }]
+  const others = [chat('busy', { queue, status: 'running', order: 1 }), chat('plain', { queue: [{ id: 'q2', text: 'two' }], order: 2 })]
+  nav([chat('held', { queue }), ...others], 'plain')
+  expect(dot('held').className).toContain('border-amber')
+  // Its turn still runs, so nothing waits on the user yet.
+  expect(dot('busy').className).toContain('bg-green')
+  expect(drawn(dot('plain'))).toEqual([])
+  // Saved or cancelled: the mark goes.
+  nav([chat('held', { queue: [{ id: 'q1', text: 'one', byUser: true }] }), ...others], 'plain')
+  expect(drawn(dot('held'))).toEqual([])
+})
+
+test('an archived chat with a message left open to edit isn’t marked: nothing goes until it is unarchived', () => {
+  const held = chat('held', { queue: [{ id: 'q1', text: 'one', byUser: true, editing: true }] })
+  expect(dotStatus(held)).toBe('waiting')
+  expect(dotStatus({ ...held, archived: true })).toBe('idle')
 })

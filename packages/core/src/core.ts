@@ -1001,6 +1001,8 @@ function assembleCore(options: {
     deliver,
     whyCantStart,
     setQueue,
+    editQueued,
+    letGo,
     canSteer,
     interrupt,
     respond: respondTurn,
@@ -1712,18 +1714,21 @@ function assembleCore(options: {
     checkActive,
     setModel,
     sendMessage: (chat, text, uploads, steering) => {
-      if (!usageCommand.run(chat, text, uploads)) sendMessage(chat, text, uploads, steering)
+      if (!usageCommand.run(chat, text, uploads)) sendMessage(chat, text, uploads, steering, true)
     },
     uploadStaged: (id) => uploads.sizeOf(id) !== undefined,
     retryFailed,
     deleteMessage,
     editMessage,
+    editQueued,
     undoMessage,
     // Only Remove on a queued message (protocol.ts chat.unqueue): one from another space tells its sender no answer comes.
     setQueue: (chat, queue) => {
       const removed = chat.queue.filter((q) => !queue.includes(q))
       setQueue(chat, queue)
       spaceMessages.unanswered(chat, UNANSWERED.removed, removed)
+      // Removing a message open to edit lets the rest of the queue go (turn-queue.ts editQueued).
+      if (removed.some((q) => q.editing)) letGo(chat)
     },
     interrupt,
     respond,

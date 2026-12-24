@@ -45,7 +45,7 @@ import {
 } from './state.ts'
 import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './reveal.ts'
 import { useCardsInView } from './chat/cards-in-view.ts'
-import { ArchivedNote, EngineNote, OfflineNote, QueuedMessages, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
+import { ArchivedNote, EngineNote, OFFLINE_WORDS, OfflineIcon, OfflineNote, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { isOnline, useOffline } from './online.ts'
 import { NOT_KEPT, outbox, useHeld } from './chat/outbox.ts'
 import { ChatHeader } from './chat/header.tsx'
@@ -79,8 +79,32 @@ import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
 import { errorReason } from './chat/error-words.ts'
 import { needsSignIn } from './sign-in-again.tsx'
+import type { QueuedMessages as Queue } from './chat/queued-messages.tsx'
+import { lateView } from './late.ts'
 import { announcement, focusCard, WAITING_CARD, waitingCard } from './chat/waiting-card.ts'
 import { turnEnded } from './chat/turn-announcement.ts'
+
+/**
+ * The queue above the message box (queued-messages.tsx), loaded late (late.ts) so launch doesn't carry it: fetched once
+ * the window is idle, or sooner if something is queued first. Once in it stays drawn, so its rows fold away as they go.
+ * If it fails, Try again in the queue's place; the fallback is what keeps that out of a sheet.
+ */
+export const QueuedMessages = lateView<ComponentProps<typeof Queue>>(() => import('./chat/queued-messages.tsx').then(({ QueuedMessages }) => QueuedMessages), {
+  idle: true,
+  needed: ({ chat, held }) => chat.queue.length > 0 || !!held?.length,
+  fallback: () => null,
+})
+
+/** While the queue's code is loading or didn't load, a message held offline still says it's waiting: the queue's own last line. */
+function HeldLine() {
+  if (QueuedMessages.late.use(false)) return null
+  return (
+    <div className="mx-auto mb-8 flex max-w-column items-center gap-6 text-sm text-faint">
+      <OfflineIcon />
+      {OFFLINE_WORDS.queued}
+    </div>
+  )
+}
 
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
 const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
@@ -1866,6 +1890,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
               while Reconnect's own bar above the box says the turn waits for the connection: one line, not two. */}
           {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
           <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={outbox.drop} />
+          {heldSends.length > 0 && <HeldLine />}
           {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}
           {waits.length > 0 && <Waits chat={chat} waits={waits} connected={connected} send={send} />}
           {viewOnly && !archived && (
