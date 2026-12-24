@@ -26,12 +26,14 @@ export function HeaderPanelButton({ chatId, panel, panelViews, connected, send }
   const [hinted, setHinted] = useState(false)
   // While open, a jump to a message anywhere (host.openChat or a quote) closes it, so the message shows unhidden.
   const stopListening = useRef<(() => void) | undefined>(undefined)
-  // And if the header goes (another chat opens) while it's open, it stops listening.
+  const { extension, id } = panel
+  // And when its popover goes (closed, or the header goes while it's open), it stops listening, and Kothar hears the
+  // panel isn't shown any more, so its extension may be stopped for idling again.
   const forget = useCallback(() => () => {
     stopListening.current?.()
     stopListening.current = undefined
-  }, [])
-  const { extension, id } = panel
+    send({ type: 'extension.panel.close', chatId, extension, panel: id })
+  }, [chatId, extension, id, send])
   const shown = panelViews?.[panelKey(chatId, extension, id)]
   const change = (next: boolean) => {
     stopListening.current?.()

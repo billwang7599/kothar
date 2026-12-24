@@ -2,9 +2,10 @@
 import { act } from 'react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ChatView } from '../state.ts'
+import { resetClockForTests } from '../elapsed.ts'
 import { turnSince, WorkingRow, workingTime } from './working-row.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -12,7 +13,12 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 const chat = (over: Partial<ChatView>): ChatView => ({ id: 'c1', status: 'running', items: [], ...over }) as ChatView
 const at = (ms: number) => new Date(ms).toISOString()
 
+// Every row drawn is unmounted after its test, so none keeps listening to the shared clock (elapsed.ts): a listener
+// left behind keeps the clock on a real interval, and a later fake-timer test can't move it.
+const roots: Root[] = []
 afterEach(() => {
+  act(() => roots.splice(0).forEach((root) => root.unmount()))
+  resetClockForTests()
   vi.useRealTimers()
   document.body.innerHTML = ''
 })
@@ -58,6 +64,7 @@ function draw(view: ChatView, connected = true) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
+  roots.push(root)
   act(() => root.render(<WorkingRow chat={view} connected={connected} />))
   return { host, rerender: (next: ChatView) => act(() => root.render(<WorkingRow chat={next} connected={connected} />)) }
 }

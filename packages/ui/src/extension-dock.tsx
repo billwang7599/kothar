@@ -65,7 +65,10 @@ export function ExtensionDock({ chatId, panel, panelViews, connected, send, hidd
   const [settledFills, setSettledFills] = useState<boolean>()
   const { extension, id } = panel
   useEffect(() => {
-    if (connected && extension && id) send({ type: 'extension.panel.get', chatId, extension, panel: id, ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
+    if (!connected || !extension || !id) return
+    send({ type: 'extension.panel.get', chatId, extension, panel: id, ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
+    // Closed, or showing another: Kothar may stop its extension for idling again (a lost connection says so itself).
+    return () => send({ type: 'extension.panel.close', chatId, extension, panel: id })
   }, [chatId, connected, extension, id, send])
   // Esc narrows a widened dock again, unless something inside it (a dialog, a field) used the key.
   useEffect(() => {

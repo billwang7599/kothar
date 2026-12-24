@@ -39,6 +39,9 @@ npx vitest run packages/core/src/memory.test.ts   # one file
 
 - **Tests never call real models or engines.** Use the fake adapter (`adapters/fake.ts`) and fake machine
   (`adapters/test-machine.ts`). Adapter tests replay recorded output from `adapters/fixtures/<engine>/`.
+- **Tests don't depend on their order.** CI runs the suite a second time shuffled, with a new seed each run, and
+  prints it. To replay a failure: `npx vitest run --sequence.shuffle --sequence.seed=<seed>`. A test that leaves
+  shared state behind (a module-level store, a timer, `localStorage`) resets it in `afterEach`.
 - **Memory has a budget** (`extensions/memory/budget.test.ts`): on a fixed 400-turn chat, the view's size per turn
   and in total, and early facts still in view or one zoom away. If a change trips it, memory got worse; raise a limit
   only on purpose. Comparisons with plain Claude Code, with real summaries, live in [bench/](bench/).
@@ -77,12 +80,14 @@ engine or model. Every metric is lower-is-better, and `bench/perf/baseline.json`
 | `open` | Key to paint for ⌘O, ⌘K, Settings, and moving to the next space and back |
 | `idle` | Main-thread work per second with nothing happening (CPU not slowed), heap after GC, elements on the page |
 | `bundle` | The window's launch JS and CSS, raw and gzipped (no browser) |
+| `extensions` | An extension in a process of its own (no browser, CPU not slowed): first use, its idle process's size (resident and its own) and CPU, a call with and without an instant read, and how many of three used once are still running after their idle time (must be 0) |
 
 ```sh
 npm ci && (cd bench && npm ci)   # bench/ installs Playwright 1.65.2; kothar-ci has its Chromium
 npm run perf:check               # builds the UI, runs 5 rounds (~6 min), compares medians, exits 1 on a regression
 npm run perf:update              # the same, then lowers each number that improved past its margin; never raises one
 cd bench && node perf/check.ts --only scroll,open   # some scenarios only
+cd bench && node perf/check.ts --base ~/kothar-base # streaming frame counts against a built checkout of the base, as CI does
 ```
 
 Run it on kothar-ci, where the baseline was recorded; another machine's timings don't compare (bytes do). Timings
@@ -92,15 +97,30 @@ regression. The timed run also holds kothar-ci's browser lock alone (`scripts/ci
 waits while it runs, so wrap any audit or screenshot run there in `node scripts/ci-lock.mjs browser -- <command>`
 (the repo's browser scripts take it themselves). Each metric
 may be over its baseline by a margin sized from the spread of repeated runs there (`MARGINS` in `bench/perf/check.ts`,
-each with its reason). When a change improves a number, run `perf:update` and commit the new baseline with the change.
+each with its reason).
+
+The streaming frame counts are the exception (`stream.*` and `scrollWhileStreaming.*` dropped and long frames, frame
+p50 and p95, long tasks and their time; `bench/perf/paired.ts`). While a reply streams the window's main thread is saturated, so these swing with
+the machine, not the code: one job's rounds of the same code read 53 to 212 dropped frames. With `--base <dir>` (a
+built checkout of the commit to compare with) the stream scenario runs for that base and for your code alternately,
+6 rounds each, and one of these metrics fails only when your median is over the base's median by its margin **and** a
+rank test puts your rounds above the base's (p ≤ 0.01). Without `--base` they're shown against `baseline.json` as
+"noisy" and don't fail. The CPU time behind them (`scriptMs`, `layoutMs`, `styleMs`, steady within a few percent) keeps
+its fixed baseline, so slow creep across many changes still fails there. When a change improves a number, run `perf:update` and commit the new baseline with the change.
 If a change truly has to cost something, raise that one number by hand in `baseline.json`, in its own commit, and say
 why in the PR.
 
 **On every PR.** The **Perf / perf-timing** check runs the suite (5 rounds) on kothar-ci through a self-hosted runner
-labelled `kothar-perf`, one PR at a time; others queue. Its summary has a table of every number against its baseline
+labelled `kothar-perf`, one PR at a time; others queue. It also builds the PR's base commit in a worktree beside it and
+passes it as `--base`, which adds about 7 minutes. Its summary has a table of every number against its baseline
 and limit. It fails on a slowdown; it passes without measuring when only docs changed; and when the machine stays too
 busy for 20 minutes it passes with a "Perf not measured" warning, since that isn't a slowdown: re-run the job later.
-It runs only for branches in this repo, never for forks. If kothar-ci is down the check waits in the queue.
+It runs only for branches in this repo, never for forks. If kothar-ci is down it never blocks: a small job on GitHub's
+runners first asks whether the `kothar-perf` runner is online (20 s cap) and, when it isn't, the check passes with
+"speed check skipped: test server down" in its summary. A run that loses kothar-ci mid-way passes the same way ("test
+server dropped mid-run"); only a measured slowdown, or a step that broke with the server still up, fails. Seeing the
+runner needs the `PERF_RUNNER_TOKEN` secret (a fine-grained token with Administration: read on this repo); without it
+the check runs as before and waits in the queue while kothar-ci is down. Re-run the workflow once it's back.
 
 ## Repo map
 
@@ -145,7 +165,10 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 ## Design rules
 
-1. **Small core.** Machines, sessions, chats (subagents included) and an event stream. Everything else is an extension.
+1. **Core is what nearly everyone needs, or what others build on.** A feature is core if about 99% of AI users would
+   want it (Browser, MCP servers, Memory, Plan, Skills), or if extensions and Marketplace items build on it (Skills, MCP
+   servers, Processes, subagents). Everything else is a community extension (Artifacts, Bookmarks, Notes, Research).
+   A core feature still costs nothing until it's used (Browser stays off until Chrome is connected once) and stays lean.
 2. **Core extensions use only the public API.** If it lacks something, add a small generic API change in its own
    PR first, never a private hook.
 3. **Extensions never import the core at runtime.** `@kothar/core` may only be a test `devDependency`.
@@ -166,6 +189,13 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 Choices the next contributor might otherwise undo. Add one line when you make such a choice.
 
+- **Streaming frame counts gate against the base commit run in the same job, not a fixed number** (`bench/perf/paired.ts`):
+  on a saturated main thread they swing 4× on unchanged code, so a fixed limit failed good PRs at random. Don't move
+  them back to `baseline.json`; their CPU time (`scriptMs`, `layoutMs`, `styleMs`) still has a fixed baseline for creep.
+- **The speed check skips, never blocks, when kothar-ci is down** (`bench/perf/gate.ts`): a down or dropped test
+  server says nothing about speed, so the check passes as skipped; only a measured slowdown fails.
+- **What's core is decided by need, not size** (design rule 1, [docs/decisions.md](docs/decisions.md)): core if about
+  99% of AI users want it or other extensions build on it, else a community extension. Browser stays core under it.
 - **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the
   limit again. It comes back at the reset, after the engine's account changes, or once Use a reset opened the page.
   Reconnect's Resume now stays, since it's how a used reset or a switched account carries the paused turn on.
@@ -267,6 +297,28 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   like the app's updates: a notice in the extension's tab with Update and Not now (which mutes that version), and an
   Update in its Settings until done. Kothar sends nothing the user didn't ask for, and an upgrade may call a model.
   Done versions are plain files: the extension's folder, and `chats/<space id>/<id>/` per space.
+- **Extensions will talk to the core by newline-delimited JSON-RPC over a local socket, not gRPC, one process per
+  extension started on demand** ([docs/extension-protocol.md](docs/extension-protocol.md), `@kothar/extension-api/protocol`):
+  no codegen or build step for authors in any language, and no shared host whose crash takes every extension down.
+- **A runner answers synchronous host reads from a snapshot the core pushes (chats, global instructions, home), sends
+  writes that return nothing without waiting, and a stopped-for-idle extension gets `onStop` and then `onStart` when
+  woken** (`extension-rpc.ts`, `@kothar/extension-api/runner`; off unless `KOTHAR_EXTENSION_RPC=1`): no API 2 with
+  async reads, and a failed write is a background error (Debug mode only) rather than a wait on every write.
+- **Only a community extension with panels, commands, tools and settings (no events, turn or session hooks, chats,
+  `migrateSettings` or `background`) starts, updates and stops without a restart** (`extension-hot-swap.ts`, off unless
+  `KOTHAR_EXTENSION_RPC=1`): swapping one that hears turns could drop or double an event; those keep the restart notice
+  until each runs in its own process.
+- **A community extension's synchronous host reads block its own process's thread** (`@kothar/extension-api/node-runner`,
+  up to 5 s, then a clear error) instead of a wider snapshot: one rule answers every read, never stale, with no copy of
+  chats to keep fresh; only the extension's own process waits, never Kothar's.
+- **An open panel keeps its extension's process awake, per window** (`panel-holds.ts`): asking for a panel's view holds
+  it, `extension.panel.close` or the window's socket closing lets go, so a window that vanishes can't leak a hold. A
+  dock hidden but still mounted counts as open: it keeps its view and scroll, and shows again at once. An open
+  settings view holds it the same way (`extension.settingsView.close`), per place (its Settings page, a Marketplace tab
+  it fills); a page with only plain settings holds nothing, as drawing and saving them calls nothing in its process.
+- **`background` lives in the extension's manifest, never in the Marketplace catalog** (`ExtensionManifest.background`):
+  the listing reads it from the release's `manifest.json`, as it does `uses`, so the catalog stays pointers and older
+  Kothars, whose catalog check refuses unknown fields, keep reading it. An older Kothar refuses a manifest that sets it.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google
@@ -450,7 +502,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   (no sudo, can't read other homes), label `kothar-perf` only, one runner so one perf job at a time (no workflow-wide
   concurrency group: it would cancel queued PRs' required check). It never runs fork code: the job skips PRs from
   forks, and the repo requires approval before any outside contributor's workflow runs, so a fork can't aim its own
-  workflow at the runner. "Machine too busy" (exit 75) passes with a warning instead of failing.
+  workflow at the runner. "Machine too busy" (exit 75) passes with a warning instead of failing. The runner job sits
+  between two GitHub-hosted jobs (`perf-gate`, `perf-timing`, the required check), so an offline runner is skipped,
+  not queued for a day.
 - **One flock lock for browser work on kothar-ci** (`scripts/ci-lock.mjs`, in `/run/lock/kothar-ci`, which both
   `kothar` and `gha-perf` can reach): the timed run takes it alone, browser runs share it, and a gate stops browser work
   slipping in ahead of a waiting perf run. Busy CPUs made single scroll runs read 20 to 93 dropped frames; the limits

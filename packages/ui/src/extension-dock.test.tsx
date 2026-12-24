@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { ExtensionDock, useOpenDock } from './extension-dock.tsx'
-import { openFromLauncher, usePanelShortcuts } from './extension-popups.tsx'
+import { openFromLauncher, resetPopupsForTests, usePanelShortcuts } from './extension-popups.tsx'
 import { currentDock, openDock, panelOverDock, resetDocks, rightColumn, selectDockChat, showsFor, widenDock } from './panel-tab.ts'
 import { reloadShortcuts } from './shortcuts.ts'
 import { panelKey, type State } from './state.ts'
@@ -33,6 +33,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => resetDocks())
+  act(() => resetPopupsForTests())
   act(() => root.unmount())
   host.remove()
 })
@@ -97,11 +98,14 @@ test('it widens to fill the chat pane and back, Esc narrows it, and × closes it
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   })
   expect(currentDock().wide).toBe(false)
+  sent = []
   act(() => button('Close Artifacts').click())
   expect(currentDock().open).toBeNull()
   // It slides out first.
   await act(() => new Promise((done) => setTimeout(done, 400)))
   expect(dock()).toBeNull()
+  // Gone, Kothar hears it isn't shown any more.
+  expect(sent).toEqual([{ type: 'extension.panel.close', chatId: 'space', extension: 'artifacts', panel: 'artifacts' }])
 })
 
 test('filling the pane, it sits under the chat header on a solid surface', () => {

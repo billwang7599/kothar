@@ -50,6 +50,10 @@ type Hub = {
   extensionTools(chatId: string, listing?: boolean): { tool: ExtensionTool; values: ExtensionValues; host: ExtensionHost; extension?: string }[]
   // An extension tool's call returned: its page (ExtensionTool.frame), if it has one, is made before the agent hears back.
   frameMade?(chatId: string, call: { tool: ExtensionTool; values: ExtensionValues; host: ExtensionHost; extension: string }, input: Record<string, unknown>, result: unknown): Promise<void>
+  // Resolves once the extensions in processes of their own have answered what this chat's tools are, the first time
+  // they're asked (or after a short wait): before a request is handled, so a session's first tool list has theirs.
+  // ask asks them (it lists the chat's extension tools); called only when some extension answers later.
+  extensionsReady?(chatId: string, ask: () => void): Promise<void>
 }
 
 const spacesOn = (hub: Hub) => hub.spacesSeeEachOther?.() === true
@@ -451,6 +455,10 @@ export function openKotharMcp(hub: Hub) {
       const token = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1]
       const callerId = token === undefined ? undefined : callers.get(token)
       if (callerId === undefined) return response.writeHead(401).end()
+      await hub.extensionsReady?.(callerId, () => {
+        const caller = hub.chats().find((chat) => chat.id === callerId)
+        if (caller) extensionToolsFor(caller)
+      })
       const transport = new NodeStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,

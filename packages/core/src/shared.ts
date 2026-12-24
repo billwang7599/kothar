@@ -938,19 +938,23 @@ export type ExtensionInfo = {
   // declares none or is off.
   upgrade?: UpgradeInfo
   // A community extension: installed in the garage from the marketplace or a folder, and what it says it uses. running:
-  // the version this run of Kothar loaded, if any; extensions load only at startup.
+  // the version this run of Kothar loaded, if any; extensions load at startup, or, with KOTHAR_EXTENSION_RPC=1, one
+  // that only adds panels, commands, tools and settings when it's turned on (starting: loading now).
   community?: {
     version: string
     author: string
     uses: ExtensionUse[]
+    // Its manifest says it keeps running while it's on, never stopped for idling (ExtensionManifest.background).
+    background?: true
     source: 'marketplace' | 'local'
     repo?: string
     // The release installed (marketplace).
     tag?: string
     path?: string
     running?: string
+    starting?: true
     // The version the user last turned on, as Kothar recorded it; an extension runs only as those exact files.
-    approved?: { version: string; uses: ExtensionUse[]; tag?: string }
+    approved?: { version: string; uses: ExtensionUse[]; tag?: string; background?: true }
     // Why it was turned off at startup: its files aren't the ones the user turned on.
     held?: string
   }
@@ -1501,6 +1505,9 @@ export type ClientMessage =
   | { type: 'context.get'; chatId: string }
   // opened: the user just opened it from its launcher or keys (ExtensionPanel.onOpen).
   | { type: 'extension.panel.get'; chatId: string; extension: string; panel: string; opened?: true }
+  // The window stopped showing a panel it asked for (closed it, moved to another chat or tab): an extension in a process
+  // of its own may be stopped for idling again once no window shows any of its panels.
+  | { type: 'extension.panel.close'; chatId: string; extension: string; panel: string }
   | { type: 'extension.panel.action'; chatId: string; extension: string; panel: string; action: ExtensionAction }
   | { type: 'extension.space.set'; chatId: string; extension: string; key: string; value: string | number | boolean }
   | { type: 'extension.command'; chatId: string; extension: string; command: string }
@@ -1559,7 +1566,10 @@ export type ClientMessage =
   // The user's answer to an extension's one-off upgrade (ExtensionInfo.upgrade), answered with extension.updated.
   | { type: 'extension.upgrade'; extensionId: string; action: UpgradeAction }
   // Draws the extension's settings view again (the page opened), answered with extension.updated.
-  | { type: 'extension.settingsView.get'; extensionId: string }
+  // place: where the window shows it, the extension's Settings page (left out) or a Marketplace tab it fills ('market').
+  // Asking holds an extension in a process of its own awake until the window closes it there (extension.settingsView.close).
+  | { type: 'extension.settingsView.get'; extensionId: string; place?: 'market' }
+  | { type: 'extension.settingsView.close'; extensionId: string; place?: 'market' }
   | { type: 'extension.settingsView.action'; extensionId: string; action: ExtensionAction }
   // The pane of one row in an extension's Marketplace tab (Extension.marketplace), answered with extension.marketView;
   // an action on it is answered the same way, and with extension.updated for the tab's rows.
@@ -1838,7 +1848,8 @@ export type ThemePalette = Record<ThemeToken, string>
 
 // variants: what the theme calls its dark and light palettes, such as Mocha and Latte.
 // One thing a folder on this computer would install (market.checkLocal): an extension, or one of its themes.
-export type LocalItem = { id: string; name: string; author?: string; uses?: ExtensionUse[] }
+// background: an extension that keeps running while it's on (ExtensionManifest.background).
+export type LocalItem = { id: string; name: string; author?: string; uses?: ExtensionUse[]; background?: true }
 
 export type ThemeFile = {
   id: string
@@ -1875,9 +1886,10 @@ export type CatalogEntry = {
 }
 
 // A catalog entry with what its repo's latest release carries, or why that couldn't be read (problem). notes: the start of
-// the release's notes, if it has any.
+// the release's notes, if it has any. background: an extension's manifest says it keeps running while it's on
+// (ExtensionManifest.background); read from the release's manifest.json, as uses are, never from the catalog.
 export type MarketEntry = CatalogEntry & {
-  latest?: { tag: string; version: string; notes?: string; preview?: ThemePreview; uses?: ExtensionUse[] }
+  latest?: { tag: string; version: string; notes?: string; preview?: ThemePreview; uses?: ExtensionUse[]; background?: true }
   problem?: string
 }
 

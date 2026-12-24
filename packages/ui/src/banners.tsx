@@ -36,11 +36,16 @@ type NoticeProps = Omit<HTMLAttributes<HTMLDivElement>, 'children'> & {
   lead?: ReactNode
 }
 
+// The words start from 12rem, so a narrow notice wraps its action under them instead of squeezing them into a column a
+// word or two wide (or mid-word); the action never gets wider than the line, so a long one (the dev server's "can't
+// restart itself") wraps its own words.
 const words = (children: ReactNode, action: ReactNode, lead: ReactNode) => (
   <>
     {lead}
-    <span className="min-w-0 flex-1 wrap-break-word text-text">{children}</span>
-    {action && <span className="flex min-w-0 shrink-0 flex-wrap items-center gap-4 text-text">{action}</span>}
+    <span className="min-w-0 flex-[1_1_12rem] wrap-break-word text-text" data-notice-words>
+      {children}
+    </span>
+    {action && <span className="flex max-w-full min-w-0 shrink-0 flex-wrap items-center gap-4 text-text">{action}</span>}
   </>
 )
 

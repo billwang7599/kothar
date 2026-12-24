@@ -32,6 +32,12 @@ export function takeUserOpened(id: string) {
   return userOpened.delete(id)
 }
 
+/** Tests: forgets every "just opened" mark and closes the popup, so the next test's first view request starts clean. */
+export function resetPopupsForTests() {
+  userOpened.clear()
+  openPopup(null)
+}
+
 /** What opening a panel does, by where it shows: a popup opens, a dock slides in beside the chat, a tab shows. */
 function opener(panel: PanelTab, showTab: (side: Side) => void, toggle: boolean) {
   const id = extensionTabId(panel.extension, panel.id)
@@ -140,7 +146,10 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
   const tabId = panel && extensionTabId(panel.extension, panel.id)
   const content = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (connected && extension && id) send({ type: 'extension.panel.get', chatId, extension, panel: id, ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
+    if (!connected || !extension || !id) return
+    send({ type: 'extension.panel.get', chatId, extension, panel: id, ...(takeUserOpened(extensionTabId(extension, id)) && { opened: true as const }) })
+    // Closed, or showing another: Kothar may stop its extension for idling again (a lost connection says so itself).
+    return () => send({ type: 'extension.panel.close', chatId, extension, panel: id })
   }, [chatId, connected, extension, id, send])
   const shown = panel && panelViews?.[panelKey(chatId, panel.extension, panel.id)]
   const view = shown?.view

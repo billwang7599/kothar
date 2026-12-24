@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext"
+  },
+  "include": ["*.ts"],
+  // The Node runner uses Node's APIs, which the rest of this package must not: core checks it (extension-process.ts imports it).
+  "exclude": ["node-runner.ts"]
+}

@@ -19,6 +19,14 @@ jobs:
       - run: npm run check:settings-names
       - run: npm run check:test-waits
       - run: npm test
+      # Again in a shuffled order, a new seed each run, so a test that leans on what an earlier one left fails here.
+      # The seed is printed (and in the job summary): replay with npx vitest run --sequence.shuffle --sequence.seed=<seed>.
+      - name: npm test (shuffled order)
+        run: |
+          seed=$(( (RANDOM << 15) | RANDOM ))
+          echo "Shuffle seed: $seed"
+          echo "Tests ran shuffled with seed \`$seed\`: replay with \`npx vitest run --sequence.shuffle --sequence.seed=$seed\`" >> "$GITHUB_STEP_SUMMARY"
+          npm test -- --sequence.shuffle --sequence.seed="$seed"
   # The memory benchmark (bench/) is its own npm project; it imports Kothar's memory code from the repo, so both
   # installs. Its tests replay recorded model calls and never call a model.
   bench:

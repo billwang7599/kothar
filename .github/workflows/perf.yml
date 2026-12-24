@@ -1,5 +1,5 @@
 name: Perf
-# The perf ratchet's timed part (scroll, streaming, typing, startup, popups, idle; CONTRIBUTING.md → Performance), on
+# The perf ratchet's timed part (scroll, streaming, typing, startup, popups, idle, extensions; CONTRIBUTING.md → Performance), on
 # every PR. Its baseline was recorded on kothar-ci, so it runs there, on a self-hosted runner labelled only
 # `kothar-perf` that no other job uses. One runner means one perf job at a time; jobs queue for it. (A workflow-wide
 # concurrency group would cancel all but the newest waiting PR, and a cancelled required check blocks the PR.)
@@ -7,6 +7,11 @@ name: Perf
 # Security: the runner is a real machine, so it never runs code from a fork. The job only runs for PRs whose branch is
 # in this repo (forks can't push here), and the repo requires approval before any outside contributor's workflow runs,
 # so a fork can't swap in its own workflow aimed at the runner either. The runner is an unprivileged user on kothar-ci.
+#
+# kothar-ci being down never blocks a PR (bench/perf/gate.ts): perf-gate, on GitHub's runners, asks GitHub whether the
+# `kothar-perf` runner is online (20 s cap) and skips perf-run when it isn't, instead of leaving it queued for a day.
+# perf-timing, the PR's required check, then reads perf-run's outcome: fails on a measured slowdown or a step that broke
+# on its own, and passes as "speed check skipped" when the server was down or dropped mid-run.
 on:
   pull_request:
 permissions:
@@ -16,12 +21,35 @@ concurrency:
   group: perf-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
-  perf-timing:
+  perf-gate:
     if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.probe.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: bench/perf/gate.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - id: probe
+        env:
+          PERF_RUNNER_TOKEN: ${{ secrets.PERF_RUNNER_TOKEN }}
+          PERF_GATE_TIMEOUT: '20'
+        run: node bench/perf/gate.ts probe
+  perf-run:
+    needs: perf-gate
+    if: needs.perf-gate.outputs.run == 'true'
     runs-on: kothar-perf
-    # 5 rounds take ~6 min; the quiet-machine wait can add up to 20. The suite holds kothar-ci's browser lock alone
-    # (scripts/ci-lock.mjs) while it runs; can't get it in 20 min: "not measured" (exit 75), like a busy machine.
-    timeout-minutes: 45
+    # 5 rounds take ~6 min, building the base and its 6 stream rounds ~7 more; the quiet-machine wait can add up to 20.
+    # The suite holds kothar-ci's browser lock alone (scripts/ci-lock.mjs) while it runs; can't get it in 20 min: "not
+    # measured" (exit 75), like a busy machine.
+    timeout-minutes: 60
+    outputs:
+      measured: ${{ steps.changed.outputs.docs == 'true' && 'docs' || steps.timed.outputs.measured }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,21 +62,62 @@ jobs:
           if git diff --name-only "$BASE" HEAD | grep -qvE '(\.md$|^website/|^docs/|^extension-documentation/)'; then
             echo "app=true" >> "$GITHUB_OUTPUT"
           else
+            echo "docs=true" >> "$GITHUB_OUTPUT"
             echo "### ✓ Not measured: only docs changed" >> "$GITHUB_STEP_SUMMARY"
           fi
       - if: steps.changed.outputs.app == 'true'
         run: npm ci && npm ci --prefix bench && npm run build -w @kothar/ui
+      # The streaming frame counts swing with the machine, so they're judged against the PR's base commit run in this
+      # same job, alternating with the PR (bench/perf/paired.ts): check it out beside the PR and build it the same way.
       - if: steps.changed.outputs.app == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git worktree prune
+          git worktree add --detach "$RUNNER_TEMP/perf-base" "$BASE"
+          cd "$RUNNER_TEMP/perf-base" && npm ci && npm run build -w @kothar/ui
+      # measured=ok|slower|busy tells perf-timing this run got a verdict; empty means it never got this far.
+      - id: timed
+        if: steps.changed.outputs.app == 'true'
         working-directory: bench
         run: |
           set +e
-          node perf/check.ts --runs 5 --summary "$RUNNER_TEMP/perf.md"
+          node perf/check.ts --runs 5 --base "$RUNNER_TEMP/perf-base" --summary "$RUNNER_TEMP/perf.md"
           code=$?
           set -e
           if [ -f "$RUNNER_TEMP/perf.md" ]; then cat "$RUNNER_TEMP/perf.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          case "$code" in 0) echo "measured=ok" ;; 1) echo "measured=slower" ;; 75) echo "measured=busy" ;; esac >> "$GITHUB_OUTPUT"
           if [ "$code" = 75 ]; then
             echo "::warning title=Perf not measured::kothar-ci stayed too busy (or its browser lock stayed held) for 20 minutes. Not a slowdown; re-run this job when the machine is quiet."
             exit 0
           fi
           if [ "$code" = 1 ]; then echo "::error title=Slower than the baseline::See the job summary for which numbers got worse."; fi
           exit "$code"
+      - if: always() && steps.changed.outputs.app == 'true'
+        run: git worktree remove --force "$RUNNER_TEMP/perf-base" || true
+  perf-timing:
+    # The PR's required check (same name as before). Runs whatever happened above, so it always reports.
+    needs: [perf-gate, perf-run]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: bench/perf/gate.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - env:
+          GATE_RUN: ${{ needs.perf-gate.outputs.run }}
+          MEASURE_RESULT: ${{ needs.perf-run.result }}
+          MEASURE_VERDICT: ${{ needs.perf-run.outputs.measured }}
+          MEASURE_JOB: perf-run
+          GITHUB_TOKEN: ${{ github.token }}
+          PERF_RUNNER_TOKEN: ${{ secrets.PERF_RUNNER_TOKEN }}
+        run: node bench/perf/gate.ts verdict

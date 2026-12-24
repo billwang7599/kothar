@@ -453,6 +453,8 @@ const DraftBlock = memo(function DraftBlock({ text, rewritten }: { text: string;
 
 /** How many parsed texts are kept now (tests). */
 export const parsedCount = () => parsed.size
+/** Tests: forgets every kept parse, so a test counts its own parses whatever ran before it. */
+export const clearParsedForTests = () => parsed.clear()
 
 /**
  * Rendered Markdown. Memoized: parsing is the costliest part of a transcript, and most texts never change. A finished

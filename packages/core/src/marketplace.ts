@@ -228,7 +228,8 @@ export function openMarketplace(options: {
           if (entry.kind === 'extension') {
             const { release, manifest } = await latestExtension(entry)
             const notes = release.notes && { notes: release.notes }
-            return { ...entry, latest: { tag: release.tag, version: manifest.version, ...notes, uses: manifest.uses } }
+            const background = manifest.background === true && { background: true as const }
+            return { ...entry, latest: { tag: release.tag, version: manifest.version, ...notes, uses: manifest.uses, ...background } }
           }
           const { release, theme } = await latestTheme(entry)
           const notes = release.notes && { notes: release.notes }
@@ -387,8 +388,8 @@ export function openMarketplace(options: {
   function checkLocal(path: unknown): { kind: MarketKind; items: LocalItem[] } {
     const found = readLocal(path)
     if (found.kind === 'extension') {
-      const { id, name, author, uses } = found.manifest
-      return { kind: 'extension', items: [{ id, name, ...(author && { author }), uses: [...uses] }] }
+      const { id, name, author, uses, background } = found.manifest
+      return { kind: 'extension', items: [{ id, name, ...(author && { author }), uses: [...uses], ...(background === true && { background: true as const }) }] }
     }
     return { kind: 'theme', items: found.themes.map(({ theme: { id, name, author } }) => ({ id, name, ...(author && { author }) })) }
   }

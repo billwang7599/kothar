@@ -9,8 +9,8 @@ import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { RightSidebar } from './right-sidebar.tsx'
 import { ExtensionViewer, SEARCH_VIEW_MS } from './extension-view.tsx'
-import { ConfirmDialog } from './controls.tsx'
-import { ExtensionPopup, panelDefaultKeys, sideEntries, usePanelShortcuts } from './extension-popups.tsx'
+import { ConfirmDialog, resetControlsForTests } from './controls.tsx'
+import { ExtensionPopup, panelDefaultKeys, resetPopupsForTests, sideEntries, usePanelShortcuts } from './extension-popups.tsx'
 import { sideItems } from './panel-sides.ts'
 import { currentPopup, openPopup, usePanelTab } from './panel-tab.ts'
 import { reloadPopupSizes } from './popup-size.ts'
@@ -39,9 +39,12 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  act(() => openPopup(null))
+  act(() => resetPopupsForTests())
   act(() => root.unmount())
   host.remove()
+  // What a test put in the page outside its root (an opener button) goes too, with focus back on the body.
+  document.body.innerHTML = ''
+  act(() => resetControlsForTests())
   vi.useRealTimers()
 })
 
@@ -74,7 +77,7 @@ test('a popup panel opens over the chat on request, asks for its view, and sends
   expect(sent.at(-1)).toEqual({ type: 'extension.panel.action', chatId: 'space', extension: 'notes', panel: 'notes', action: { name: 'new' } })
 })
 
-test('Esc closes the popup', () => {
+test('Esc closes the popup, and Kothar hears it closed', () => {
   renderPopup()
   act(() => openPopup('extension:notes/notes'))
   expect(dialog()).not.toBeNull()
@@ -82,6 +85,10 @@ test('Esc closes the popup', () => {
     document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   })
   expect(currentPopup()).toBeNull()
+  expect(sent).toEqual([
+    { type: 'extension.panel.get', chatId: 'space', extension: 'notes', panel: 'notes' },
+    { type: 'extension.panel.close', chatId: 'space', extension: 'notes', panel: 'notes' },
+  ])
 })
 
 test("a chat without the panel shows no popup, and a tab panel never opens as one", () => {

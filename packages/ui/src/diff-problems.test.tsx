@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { Tooltip } from 'radix-ui'
 import { setToastSink, type ToastRequest } from './controls.tsx'
+import { resetDiffViewForTests } from './diff-view.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -23,6 +24,7 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
   setToastSink(undefined)
+  resetDiffViewForTests()
 })
 
 const draw = (view: ExtensionView, acted: ExtensionAction[] = []) =>

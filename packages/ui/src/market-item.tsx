@@ -24,6 +24,9 @@ export type MarketItem = {
   problem?: string
   preview?: ThemePreview
   uses?: ExtensionUse[]
+  // An extension that keeps running while it's on (ExtensionManifest.background): from the latest release's manifest,
+  // else, while that can't be read, the installed one's.
+  background?: true
   listed: boolean
   installed?: InstalledItem
   theme?: ThemeFile
@@ -46,7 +49,7 @@ type TypeParts = {
   // The glyph a card falls back to only while there's no name to draw a letter from.
   glyph: string
   // What it can use once installed, as tags, when the item doesn't say.
-  uses: (item: Pick<MarketItem, 'uses'>) => Tag[]
+  uses: (item: Pick<MarketItem, 'uses' | 'background'>) => Tag[]
 }
 
 // The riskiest uses, which act as the user: their tags are amber. The rest (running programs, the network, files) every
@@ -68,12 +71,22 @@ export function useTag(use: string): Tag {
 
 export const usesTags = (uses: readonly string[]) => uses.map(useTag)
 
+/**
+ * The tag an extension that keeps running while it's on gets after its uses (ExtensionManifest.background). Every other
+ * extension stops a minute after its last use and starts again when needed, so this is the one that costs something
+ * with nothing on screen. Muted like most uses: running isn't acting as the user.
+ */
+export const BACKGROUND_TAG: Tag = { label: 'Runs in background', hint: 'Kothar keeps it going while it’s on, even with nothing open' }
+
+/** An extension's tags: its uses, then Runs in background when it does. */
+export const extensionTags = (item: Pick<MarketItem, 'uses' | 'background'>) => [...usesTags(item.uses ?? []), ...(item.background ? [BACKGROUND_TAG] : [])]
+
 /** What a confirm's or a page's tags are named, for a screen reader: "What Git asks for". */
 export const asksFor = (name: string) => `What ${name} asks for`
 
 /** Each type's own parts. Everything else about an item is shared. */
 export const ITEM_TYPES: Record<ItemType, TypeParts> = {
-  extension: { one: 'Extension', many: 'extensions', glyph: 'puzzle', uses: (item) => usesTags(item.uses ?? []) },
+  extension: { one: 'Extension', many: 'extensions', glyph: 'puzzle', uses: extensionTags },
   tool: { one: 'MCP server', many: 'MCP servers', glyph: 'plug', uses: () => [{ label: 'Agent tools', hint: 'Gives agents its tools in your chats' }] },
   theme: { one: 'Theme', many: 'themes', glyph: 'palette', uses: () => [{ label: 'Colours and fonts', hint: 'A theme runs no code' }] },
   skill: { one: 'Skill', many: 'skills', glyph: 'sparkle', uses: () => [{ label: 'Instructions', hint: 'Your agents read it when a task calls for it' }] },
@@ -86,7 +99,7 @@ export const outdated = (item: MarketItem) =>
   item.installed !== undefined && item.installed.source !== 'local' && item.latest !== undefined && item.latest !== item.installed.version
 
 /** An item's own uses (a Marketplace tab's row may say them, as tags or, from an older extension, one line), else its type's. */
-function usesOf(item: Pick<MarketItem, 'type' | 'uses' | 'section'>): { tags: Tag[]; line?: string } {
+function usesOf(item: Pick<MarketItem, 'type' | 'uses' | 'background' | 'section'>): { tags: Tag[]; line?: string } {
   const own = item.section?.install?.uses
   if (typeof own === 'string') return { tags: [], line: own }
   if (own?.length) return { tags: own.map((tag) => (typeof tag === 'string' ? { label: tag } : tag)) }
@@ -97,14 +110,15 @@ function usesOf(item: Pick<MarketItem, 'type' | 'uses' | 'section'>): { tags: Ta
  * The one confirmation before anything is installed: its name, type and publisher, and what it can use as tags.
  * Enter installs (Install has focus), Esc cancels. extra: one more short line a type needs, such as an extension's.
  */
-export function installConfirm(item: Pick<MarketItem, 'type' | 'name' | 'author' | 'uses' | 'section'>, extra?: string): ConfirmRequest {
+export function installConfirm(item: Pick<MarketItem, 'type' | 'name' | 'author' | 'uses' | 'background' | 'section'>, extra?: string): ConfirmRequest {
   const parts = ITEM_TYPES[item.type]
   const { tags, line } = usesOf(item)
   return {
     text: `Install ${item.name}?`,
     body: [`${parts.one}${item.author ? ` · by ${item.author}` : ''}`, line].filter(Boolean).join('\n'),
     ...(tags.length > 0 && { tags: { label: asksFor(item.name), items: tags } }),
-    after: [tags.length || line ? '' : 'Asks for nothing through the extension API.', extra].filter(Boolean).join('\n\n') || undefined,
+    // Runs in background isn't an ask of the extension API, so one asking for nothing else still says so.
+    after: [tags.some((tag) => tag !== BACKGROUND_TAG) || line ? '' : 'Asks for nothing through the extension API.', extra].filter(Boolean).join('\n\n') || undefined,
     ok: 'Install',
   }
 }
@@ -113,17 +127,17 @@ export function installConfirm(item: Pick<MarketItem, 'type' | 'name' | 'author'
  * The same confirmation for what a folder on this computer holds (Install from folder): one item asks as the catalog's
  * would, several themes are named in one question. Either way it says where they come from.
  */
-export function localInstallConfirm(kind: ItemType, items: Pick<MarketItem, 'name' | 'author' | 'uses'>[], path: string): ConfirmRequest {
+export function localInstallConfirm(kind: ItemType, items: Pick<MarketItem, 'name' | 'author' | 'uses' | 'background'>[], path: string): ConfirmRequest {
   const from = `From ${path}`
   if (items.length === 1) return installConfirm({ type: kind, ...items[0]! }, from)
   const parts = ITEM_TYPES[kind]
   // Every use any of them asks for, once each.
-  const tags = parts.uses({ uses: [...new Set(items.flatMap((item) => item.uses ?? []))] })
+  const tags = parts.uses({ uses: [...new Set(items.flatMap((item) => item.uses ?? []))], ...(items.some((item) => item.background) && { background: true }) })
   return {
     text: `Install ${items.length} ${parts.many}?`,
     body: items.map((item) => item.name).join(', '),
     ...(tags.length > 0 && { tags: { label: `What these ${parts.many} ask for`, items: tags } }),
-    after: [tags.length ? '' : 'They ask for nothing through the extension API.', from].filter(Boolean).join('\n\n'),
+    after: [tags.some((tag) => tag !== BACKGROUND_TAG) ? '' : 'They ask for nothing through the extension API.', from].filter(Boolean).join('\n\n'),
     ok: 'Install',
   }
 }

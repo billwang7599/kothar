@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
+import { extensionsOverRpc } from './extension-rpc.ts'
 import { communityDir, openMarketplace, type Fetch } from './marketplace.ts'
 import { FREE_HOST_CALLS, guardHost, hostCallsOf, hostUsesOf, HOST_USES, loadCommunityExtensions, nodeUsesOf, usesOf } from './extensions.ts'
 import { approvalsFile, historyFile } from './approvals.ts'
@@ -13,11 +14,13 @@ import { checkExtensionManifest } from './catalog-check.ts'
 import type { CatalogEntry, CoreMessage } from './shared.ts'
 import { CATALOG_URL, fakeGitHub } from './test-github.ts'
 import { runRestartable, savedOn, savedSwitch } from './main.ts'
+import { until } from './test-wait.ts'
 
 let dirs: string[] = []
 let cores: Core[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   await Promise.all(cores.map((core) => core.close(true)))
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
   dirs = []
@@ -71,6 +74,13 @@ describe('the manifest', () => {
       { ...manifest, version: 'latest' },
     ]
     for (const value of bad) expect(() => checkExtensionManifest(value), JSON.stringify(value)).toThrow()
+  })
+
+  it('may say it runs in the background; only true is kept', () => {
+    const manifest = manifestOf('watcher', { uses: ['commands'] })
+    expect(checkExtensionManifest({ ...manifest, background: true })).toEqual({ ...manifest, background: true })
+    expect(checkExtensionManifest({ ...manifest, background: false })).toEqual(manifest)
+    expect(() => checkExtensionManifest({ ...manifest, background: 'yes' })).toThrow('background must be true or false')
   })
 
   it('reads what an extension uses from the fields it sets', () => {
@@ -239,7 +249,8 @@ describe('loading community extensions', () => {
       ['loaded-off', undefined],
       ['loaded-on', 'loaded-on'],
     ])
-    expect(loadedIds()).toContain('loaded-on')
+    // With KOTHAR_EXTENSION_RPC=1 it's imported in a process of its own, not Kothar's.
+    if (!extensionsOverRpc()) expect(loadedIds()).toContain('loaded-on')
     expect(loadedIds()).not.toContain('loaded-off')
   })
 
@@ -263,7 +274,7 @@ describe('loading community extensions', () => {
     const errors = Object.fromEntries(found.map((m) => [m.manifest.id, m.loadError]))
     expect(loadedIds()).not.toContain('phones-home')
     expect(loadedIds()).not.toContain('reader')
-    expect(loadedIds()).toContain('listed-net')
+    if (!extensionsOverRpc()) expect(loadedIds()).toContain('listed-net')
     expect(errors).toEqual({
       'listed-net': undefined,
       'phones-home': `its main.mjs uses Node's own APIs for "network" (reaches the internet) without listing it in its manifest`,
@@ -353,6 +364,8 @@ describe('the core', () => {
     const added = t.messages.findLast((m) => m.type === 'chat.added')
     const id = added?.type === 'chat.added' ? added.chat.id : ''
     t.handle({ type: 'extension.command', chatId: id, extension: 'runner', command: 'go' })
+    // At once in Kothar's process; a moment later from a process of its own (KOTHAR_EXTENSION_RPC=1).
+    await until(() => t.messages.some((m) => m.type === 'error'), { what: 'the refusal' })
     expect(t.messages).toContainEqual({
       type: 'error',
       message: `Extension runner: Extension runner needs an update: it runs programs on your computer without asking to. Update it in Settings (host.run needs "run" in its manifest's uses)`,
@@ -420,6 +433,38 @@ describe('the core', () => {
     expect(t.core.extensions().some((m) => m.id === 'counter')).toBe(false)
   })
 
+  it('carries Runs in background from the release through the listing, the install, its info and its approval', async () => {
+    const manifest = manifestOf('watcher', { background: true })
+    const entry: CatalogEntry = { id: 'watcher', kind: 'extension', name: 'Watcher', author: 'Someone', description: 'Watches.', repo: 'someone/watcher' }
+    const files = { 'manifest.json': JSON.stringify(manifest), 'main.mjs': source('watcher') }
+    const t = start({ fetch: fakeGitHub([entry], { 'someone/watcher': { tag: 'v1.0.0', files } }).fetch })
+    t.handle({ type: 'marketplace.list' })
+    await settle()
+    expect(t.replies.at(-1)).toMatchObject({ type: 'marketplace.catalog', entries: [{ id: 'watcher', latest: { uses: ['commands'], background: true } }] })
+    t.handle({ type: 'market.install', kind: 'extension', id: 'watcher' })
+    await settle()
+    // Installed, a manifest with the field loads (an older Kothar skipped it), and its info says so.
+    const info = () => t.core.extensions().find((m) => m.id === 'watcher')!
+    expect(info().community).toMatchObject({ uses: ['commands'], background: true })
+    t.handle({ type: 'communityExtensions.setEnabled', enabled: true })
+    t.handle({ type: 'extension.setEnabled', extensionId: 'watcher', enabled: true })
+    expect(info().community?.approved).toEqual({ version: '1.0.0', uses: ['commands'], tag: 'v1.0.0', background: true })
+    expect(JSON.parse(readFileSync(approvalsFile(t.garage), 'utf8')).watcher.background).toBe(true)
+  })
+
+  it('says nothing of the background for one that stops when idle', async () => {
+    const entry: CatalogEntry = { id: 'counter', kind: 'extension', name: 'Counter', author: 'Someone', description: 'Counts.', repo: 'someone/counter' }
+    const files = { 'manifest.json': JSON.stringify(manifestOf('counter')), 'main.mjs': source('counter') }
+    const t = start({ fetch: fakeGitHub([entry], { 'someone/counter': { tag: 'v1.0.0', files } }).fetch })
+    t.handle({ type: 'marketplace.list' })
+    await settle()
+    const listed = t.replies.at(-1) as Extract<CoreMessage, { type: 'marketplace.catalog' }>
+    expect(listed.entries![0]!.latest).not.toHaveProperty('background')
+    t.handle({ type: 'market.install', kind: 'extension', id: 'counter' })
+    await settle()
+    expect(t.core.extensions().find((m) => m.id === 'counter')!.community).not.toHaveProperty('background')
+  })
+
   it("installs and turns on an extension with the Marketplace's Install (turnOn), community extensions too", async () => {
     const entry: CatalogEntry = { id: 'counter', kind: 'extension', name: 'Counter', author: 'Someone', description: 'Counts.', repo: 'someone/counter' }
     const files = { 'manifest.json': JSON.stringify(manifestOf('counter')), 'main.mjs': source('counter') }
@@ -448,6 +493,8 @@ describe('the core', () => {
   })
 
   it('turns an extension off when an update uses more than the version the user turned on, and says why', async () => {
+    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
+    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
     const garage = tempGarage()
     install(garage, 'counter')
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { counter: { enabled: true } } }))
@@ -473,6 +520,8 @@ describe('the core', () => {
   })
 
   it('turns off any update, even one that uses no more, until the user turns it on again', async () => {
+    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
+    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
     const garage = tempGarage()
     install(garage, 'counter')
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { counter: { enabled: true } } }))
@@ -551,6 +600,8 @@ describe('the core', () => {
   })
 
   it('stops a loaded extension at once when the master switch goes off, until it goes on again', async () => {
+    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
+    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
     const garage = tempGarage()
     const command = `, commands: [{ id: 'go', label: 'Go', run(chat, { host }) { host.note(chat.id, 'went') } }]`
     install(garage, 'runner', source('runner', command))
@@ -564,11 +615,15 @@ describe('the core', () => {
     expect(t.core.restart().changes).toEqual([{ id: 'runner', name: 'Extension runner', change: 'stop' }])
     t.handle({ type: 'communityExtensions.setEnabled', enabled: true })
     t.handle({ type: 'extension.command', chatId: id, extension: 'runner', command: 'go' })
+    // At once in Kothar's process; a moment later from a process of its own (KOTHAR_EXTENSION_RPC=1).
+    await until(() => t.messages.some((m) => m.type === 'chat.entry' && m.chatId === id && 'text' in m.entry && m.entry.text === 'went'), { what: 'the note' })
     expect(t.messages).toContainEqual({ type: 'chat.entry', chatId: id, entry: expect.objectContaining({ text: 'went' }) })
     expect(t.core.restart().changes).toEqual([])
   })
 
   it('says what waits for a restart, comparing what this run loaded with the settings', async () => {
+    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
+    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
     const garage = tempGarage()
     install(garage, 'loaded')
     install(garage, 'fresh')

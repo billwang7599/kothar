@@ -3,5 +3,5 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "exports": { ".": "./index.ts" }
+  "exports": { ".": "./index.ts", "./protocol": "./protocol.ts", "./rpc": "./rpc.ts", "./runner": "./runner.ts", "./node-runner": "./node-runner.ts" }
 }

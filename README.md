@@ -47,8 +47,8 @@ To run it from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md#running-fro
 
 ## Community extensions
 
-Kothar's core stays small. Everything else is a community extension from the **Marketplace**, and anyone can publish
-one. An extension is written once and works with every agent.
+Kothar's core holds what nearly everyone needs, such as Browser, MCP servers and Memory. Everything else is a community
+extension from the **Marketplace**, and anyone can publish one. An extension is written once and works with every agent.
 
 Open the Marketplace with **⌘⇧X**, from Settings, or by searching for it with **⌘O**. It has four tabs:
 

@@ -51,6 +51,14 @@ function subscribe(listener: () => void) {
   }
 }
 
+/** Tests: stops the clock and drops its listeners, so the next test starts it afresh (on fake timers, if it uses them). */
+export function resetClockForTests() {
+  listeners.clear()
+  clearInterval(timer)
+  timer = undefined
+  now = Date.now()
+}
+
 export function useElapsed(since: number) {
   return useSyncExternalStore(subscribe, () => elapsed(now - since))
 }

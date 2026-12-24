@@ -2,8 +2,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { domAnimation, LazyMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { expect, test } from 'vitest'
-import { Markdown, PARSED_KEPT, parsedCount } from './markdown.tsx'
+import { beforeEach, expect, test } from 'vitest'
+import { clearParsedForTests, Markdown, PARSED_KEPT, parsedCount } from './markdown.tsx'
 
 const render = (text: string, draft?: boolean) =>
   renderToStaticMarkup(
@@ -13,6 +13,9 @@ const render = (text: string, draft?: boolean) =>
       </Tooltip.Provider>
     </LazyMotion>,
   )
+
+// The kept parses are shared by the whole file: each test starts with none, so none counts on running first.
+beforeEach(() => clearParsedForTests())
 
 test("a finished text's parse is kept, so drawing it again doesn't parse it again, and draws the same", () => {
   const before = parsedCount()

@@ -132,6 +132,7 @@ describe('the marketplace', () => {
     })
     const entries = await open(tempGarage(), fetch).listing()
     expect(entries[1]).toMatchObject({ id: 'a-extension', latest: { tag: 'v0.2.0', version: '0.2.0', uses: ['run', 'panels'] } })
+    expect(entries[1]!.latest).not.toHaveProperty('background')
     // main.mjs is only downloaded on install.
     expect(fetch.mock.calls.some(([url]) => url.endsWith('/main.mjs'))).toBe(false)
   })
@@ -273,6 +274,19 @@ describe('the marketplace', () => {
     expect(changesUrl(installed!, entry!.repo, entry!.latest!.tag)).toBeUndefined()
     // And a release without notes lists none.
     expect(entry!.latest!.notes).toBeUndefined()
+  })
+
+  it('says an extension in a folder runs in the background, for its install confirmation', () => {
+    const garage = tempGarage()
+    const folder = join(garage, 'watcher')
+    mkdirSync(folder)
+    const manifest = { id: 'watcher', name: 'Watcher', version: '1.0.0', author: 'Me', description: 'D', api: 1, uses: ['commands'], background: true }
+    writeFileSync(join(folder, 'manifest.json'), JSON.stringify(manifest))
+    writeFileSync(join(folder, 'main.mjs'), 'export default {}')
+    expect(open(garage, served([nord], 'v1').fetch).checkLocal(folder)).toEqual({
+      kind: 'extension',
+      items: [{ id: 'watcher', name: 'Watcher', author: 'Me', uses: ['commands'], background: true }],
+    })
   })
 
   // The install confirmation every item gets needs to know what a folder holds before anything is copied.

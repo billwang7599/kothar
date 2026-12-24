@@ -130,7 +130,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       ...upgradeField(extension),
     }
     const from = community.get(id)
-    const { version, author, uses } = from?.manifest ?? {}
+    const { version, author, uses, background } = from?.manifest ?? {}
     const { source, repo, path, tag } = from?.item ?? {}
     const approval = approvalOf(id)
     const communityFields = from && {
@@ -138,13 +138,20 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
         version: version!,
         author: author!,
         uses: uses!,
+        ...(background === true && { background: true as const }),
         source: source === 'local' ? ('local' as const) : ('marketplace' as const),
         ...(repo && { repo }),
         ...(tag && { tag }),
         ...(path && { path }),
         ...(from.running && { running: from.running }),
+        ...(from.starting && { starting: true as const }),
         ...(approval && {
-          approved: { version: approval.version, uses: approval.uses, ...(approval.tag && { tag: approval.tag }) },
+          approved: {
+            version: approval.version,
+            uses: approval.uses,
+            ...(approval.tag && { tag: approval.tag }),
+            ...(approval.background === true && { background: true as const }),
+          },
         }),
         ...(from.held && { held: from.held }),
       },

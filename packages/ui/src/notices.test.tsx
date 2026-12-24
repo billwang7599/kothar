@@ -63,3 +63,20 @@ test('the notices built on it paste no notice classes of their own', () => {
     expect(source, file).not.toMatch(/before:rounded-full|bg-warning-bg|bg-amber\/|border-amber\//)
   }
 })
+
+// Seen in Safari, Firefox and Chrome at 700 px: "Restart Kothar to apply" beside the dev server's long "can't restart
+// itself" squeezed to a word a line, "Resta" / "rt". The words keep a 12rem start, so the row wraps the action under
+// them; the action is held to the line, so its own words wrap.
+test('a narrow notice wraps its action under the words instead of squeezing them', () => {
+  for (const notice of [
+    draw(<Banner tone="warning" action={<span>This Kothar can't restart itself: stop the dev server and start it again.</span>}>Restart Kothar</Banner>),
+    draw(<Callout tone="warning" action={<span>This Kothar can't restart itself: stop the dev server and start it again.</span>}>Restart Kothar</Callout>),
+  ]) {
+    expect(notice.className.split(' ')).toContain('flex-wrap')
+    const [words, action] = [...notice.children] as HTMLElement[]
+    expect(words!.hasAttribute('data-notice-words')).toBe(true)
+    expect(words!.className.split(' ')).toContain('flex-[1_1_12rem]')
+    expect(words!.className.split(' ')).not.toContain('flex-1')
+    expect(action!.className.split(' ')).toContain('max-w-full')
+  }
+})

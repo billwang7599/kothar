@@ -104,12 +104,16 @@ test('clicking it asks for the view, then draws it in a popover; its rows act th
   expect(sent.at(-1)).toEqual({ type: 'extension.panel.action', chatId: 'space', extension: 'bookmarks', panel: 'list', action: { name: 'go', value: 3 } })
 })
 
-test('a jump to a message while it is open closes it', () => {
-  header({ [panelKey('space', 'bookmarks', 'list')]: { view } })
+test('a jump to a message while it is open closes it, and Kothar hears it closed', () => {
+  const sent = header({ [panelKey('space', 'bookmarks', 'list')]: { view } })
   act(() => button()!.click())
   expect(popover()).not.toBeNull()
   act(() => revealLater({ chatId: 'space', entry: 3 }))
   expect(popover()).toBeNull()
+  expect(sent.filter((m) => m.type.startsWith('extension.panel'))).toEqual([
+    { type: 'extension.panel.get', chatId: 'space', extension: 'bookmarks', panel: 'list' },
+    { type: 'extension.panel.close', chatId: 'space', extension: 'bookmarks', panel: 'list' },
+  ])
   expect(takeReveal('space')).toEqual({ chatId: 'space', entry: 3 })
   // Closed, a later jump doesn't open or touch it.
   act(() => revealLater({ chatId: 'space', entry: 5 }))

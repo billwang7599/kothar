@@ -1,15 +1,21 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Extension, ExtensionHost, ExtensionManifest, ExtensionPanel, ExtensionUse, ExtensionValues } from '@kothar/extension-api'
 import { type CommunityInstall, installedExtensions, EXTENSION_MAIN } from './marketplace.ts'
 import { approvalsFor, logHistory, reviewOf } from './approvals.ts'
 import { checkIcons, iconRef } from './icons.ts'
+import type { Described } from '@kothar/extension-api/protocol'
+import { extensionsOverRpc, inProcessExtension, processBlocker, rpcExtension } from './extension-rpc.ts'
+import { describeInProcess, processLaunch } from './extension-process.ts'
+import { localMachine } from './machine.ts'
+import type { Machine } from './shared.ts'
 import { EXTENSION_USES, type InstalledItem, type PanelTab, settingProblem, sortUses } from './shared.ts'
 
 const MISSING_PACKAGE = /^Cannot find (?:package|module) '((?:@[^/']+\/)?[^/'.:][^/':]*)(?:\/[^']*)?'/
 
-function loadErrorOf(error: unknown, community = false) {
+export function loadErrorOf(error: unknown, community = false) {
   if (!(error instanceof Error)) return String(error)
   const notFound = ['MODULE_NOT_FOUND', 'ERR_MODULE_NOT_FOUND'].includes(String((error as NodeJS.ErrnoException).code))
   const missing = notFound && MISSING_PACKAGE.exec(error.message)
@@ -57,8 +63,9 @@ export const valuesOf = (
     }),
   )
 
-// What each Extension field needs listed in a community extension's manifest.
-const FIELD_USES: [keyof Extension, ExtensionUse][] = [
+// What each Extension field needs listed in a community extension's manifest. The out-of-process protocol's hook
+// table (@kothar/extension-api/protocol) must agree; extension-protocol.test.ts checks it.
+export const FIELD_USES: [keyof Extension, ExtensionUse][] = [
   ['tools', 'tools'],
   ['toolsFor', 'tools'],
   ['mcpServers', 'mcpServers'],
@@ -143,7 +150,8 @@ export function panelTabOf(extension: string | Pick<Extension, 'id' | 'icons'>, 
   }
 }
 
-// What each host call needs listed. FREE_HOST_CALLS need nothing; any other call is refused.
+// What each host call needs listed. FREE_HOST_CALLS need nothing; any other call is refused. The out-of-process
+// protocol's host table (@kothar/extension-api/protocol) must agree; extension-protocol.test.ts checks it.
 export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   chats: 'readChats',
   chat: 'readChats',
@@ -420,6 +428,12 @@ const doesUnasked = (uses: readonly ExtensionUse[]) => {
   return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0]
 }
 
+// Why a host call was refused, in plain words first; the part in brackets is for the extension's author.
+export const refusalOf = (name: string, call: string, use: ExtensionUse | undefined) =>
+  use
+    ? `${name} needs an update: it ${doesUnasked([use])} without asking to. Update it in Settings (host.${call} needs "${use}" in its manifest's uses)`
+    : `${name} needs an update: it uses something Kothar doesn't offer extensions from the Marketplace yet (host.${call})`
+
 // A host that refuses calls the extension's manifest didn't list, and any call Kothar hasn't given a use: a host call
 // added later is closed to community extensions until it's listed in HOST_USES or FREE_HOST_CALLS. The refusal says, in
 // plain words first, that the extension needs an update, since that's what the user (or the agent telling them) can act
@@ -434,11 +448,7 @@ export function guardHost(host: ExtensionHost, extension: { name: string }, uses
       continue
     }
     const refuse = () => {
-      throw new Error(
-        use
-          ? `${extension.name} needs an update: it ${doesUnasked([use])} without asking to. Update it in Settings (host.${call} needs "${use}" in its manifest's uses)`
-          : `${extension.name} needs an update: it uses something Kothar doesn't offer extensions from the Marketplace yet (host.${call})`,
-      )
+      throw new Error(refusalOf(extension.name, call, use))
     }
     // A value (host.home) refuses when it's read; a call when it's made.
     if (typeof host[call] === 'function') guarded[call] = refuse
@@ -447,8 +457,9 @@ export function guardHost(host: ExtensionHost, extension: { name: string }, uses
   return guarded as ExtensionHost
 }
 
-// A community extension installed in the garage. extension is set when this run of Kothar loaded it, which happens only
-// at startup and only for extensions the user turned on; loadError says why one that's on didn't load, and held why one
+// A community extension installed in the garage. extension is set when this run of Kothar loaded it, which happens at
+// startup (or, with KOTHAR_EXTENSION_RPC=1, when one that can swap is turned on: extension-hot-swap.ts) and only for
+// extensions the user turned on; loadError says why one that's on didn't load, and held why one
 // that's on wasn't imported at all: its files aren't the ones the user turned on.
 export type CommunityExtension = CommunityInstall & { extension?: Extension; loadError?: string; held?: string }
 
@@ -480,34 +491,7 @@ export async function loadCommunityExtensions(
       continue
     }
     try {
-      // Checked before import, so an extension that would break its list runs none of its code.
-      const source = readFileSync(join(dir, EXTENSION_MAIN), 'utf8')
-      const unlistedNode = nodeUsesOf(source).filter((use) => !manifest.uses.includes(use))
-      if (unlistedNode.length) {
-        const list = unlistedNode.map((use) => `"${use}" (${EXTENSION_USES[use].toLowerCase()})`).join(', ')
-        throw new Error(`its main.mjs uses Node's own APIs for ${list} without listing it in its manifest`)
-      }
-      // Its host calls too, so one that would be refused mid-chat says so here, in Settings, before it runs.
-      const unlistedHost = hostUsesOf(source).filter((use) => !listedIn(manifest.uses)(use))
-      if (unlistedHost.length) {
-        const list = unlistedHost.map((use) => `"${use}"`).join(', ')
-        throw new Error(
-          `${manifest.name} needs an update. It ${doesUnasked(unlistedHost)} without asking to, so Kothar won't start it until an update asks (its manifest's uses need ${list})`,
-        )
-      }
-      // Node keeps every module it imported, so a core restarted in the same process (npm run dev) would get the old
-      // main.mjs back; the file's time asks for the one on disk now.
-      const url = `${pathToFileURL(join(dir, EXTENSION_MAIN)).href}?at=${statSync(join(dir, EXTENSION_MAIN)).mtimeMs}`
-      const extension: Extension | undefined = (await import(url)).default
-      if (!extension || typeof extension !== 'object') throw new Error('main.mjs has no default export')
-      if (extension.id !== manifest.id) throw new Error(`its id "${extension.id}" is not its manifest's "${manifest.id}"`)
-      if (extension.settings?.some((s) => s.key === 'enabled')) throw new Error('"enabled" is not a setting key')
-      checkIcons(extension)
-      const unlisted = usesOf(extension).filter((use) => !manifest.uses.includes(use))
-      if (unlisted.length) {
-        throw new Error(`it uses ${unlisted.map((use) => `"${use}"`).join(', ')} without listing it in its manifest`)
-      }
-      loaded.push({ ...install, extension })
+      loaded.push({ ...install, extension: await importCommunityExtension(garage, install) })
     } catch (error) {
       console.error(`Skipped the community extension in ${dir}: ${error instanceof Error ? error.message : error}`)
       loaded.push({ ...install, loadError: loadErrorOf(error, true) })
@@ -516,13 +500,107 @@ export async function loadCommunityExtensions(
   return loaded
 }
 
+// Imports one installed community extension's main.mjs, after the checks that keep code that breaks its manifest from
+// running, and returns the Extension the core uses: behind the extension protocol with KOTHAR_EXTENSION_RPC=1. Throws
+// why it can't run. loadCommunityExtensions calls it at startup; with the protocol on, the core also calls it to start
+// or update an extension without a restart (extension-hot-swap.ts). The caller checks the user turned these files on.
+export async function importCommunityExtension(garage: string, install: CommunityInstall, machine: Machine = localMachine): Promise<Extension> {
+  const { manifest, dir } = install
+  // Checked before import, so an extension that would break its list runs none of its code.
+  const source = readFileSync(join(dir, EXTENSION_MAIN), 'utf8')
+  const unlistedNode = nodeUsesOf(source).filter((use) => !manifest.uses.includes(use))
+  if (unlistedNode.length) {
+    const list = unlistedNode.map((use) => `"${use}" (${EXTENSION_USES[use].toLowerCase()})`).join(', ')
+    throw new Error(`its main.mjs uses Node's own APIs for ${list} without listing it in its manifest`)
+  }
+  // Its host calls too, so one that would be refused mid-chat says so here, in Settings, before it runs.
+  const unlistedHost = hostUsesOf(source).filter((use) => !listedIn(manifest.uses)(use))
+  if (unlistedHost.length) {
+    const list = unlistedHost.map((use) => `"${use}"`).join(', ')
+    throw new Error(
+      `${manifest.name} needs an update. It ${doesUnasked(unlistedHost)} without asking to, so Kothar won't start it until an update asks (its manifest's uses need ${list})`,
+    )
+  }
+  // Node keeps every module it imported, so a core restarted in the same process (npm run dev), or one starting an
+  // update without a restart, would get the old main.mjs back; the file's time and contents ask for the one on disk now.
+  const at = `${statSync(join(dir, EXTENSION_MAIN)).mtimeMs}-${createHash('sha256').update(source).digest('hex').slice(0, 16)}`
+  const storageDir = join(garage, 'extensions', manifest.id)
+  // With KOTHAR_EXTENSION_RPC=1, one whose hooks can all wait for an answer runs in a process of its own (step 4), and
+  // none of its code runs in Kothar's: what it is comes from its hello, heard once per version (describedOf).
+  if (extensionsOverRpc()) {
+    const wire = { id: manifest.id, version: manifest.version, api: 1 as const, uses: manifest.uses, ...(manifest.background === true && { background: true }) }
+    const launchOf = () => processLaunch({ machine, id: manifest.id, main: join(dir, EXTENSION_MAIN), manifest: wire, cwd: storageDir })
+    const described = await describedOf(garage, manifest.id, at, () => {
+      mkdirSync(storageDir, { recursive: true })
+      return describeInProcess({ machine, id: manifest.id, main: join(dir, EXTENSION_MAIN), manifest: wire, cwd: storageDir })
+    })
+    if (!processBlocker(described)) {
+      checkLoaded(described as unknown as Extension, manifest)
+      mkdirSync(storageDir, { recursive: true })
+      return rpcExtension({
+        manifest,
+        allows: listedIn(manifest.uses),
+        described,
+        storageDir,
+        launch: launchOf,
+        refusal: (call, use) => refusalOf(manifest.name, call, use),
+      })
+    }
+  }
+  const url = `${pathToFileURL(join(dir, EXTENSION_MAIN)).href}?at=${at}`
+  const extension: Extension | undefined = (await import(url)).default
+  if (!extension || typeof extension !== 'object') throw new Error('main.mjs has no default export')
+  checkLoaded(extension, manifest)
+  // Off by default: with KOTHAR_EXTENSION_RPC=1 it runs behind the extension protocol, in this process for now
+  // (docs/plans/out-of-process-extensions.md, step 2).
+  return extensionsOverRpc()
+    ? inProcessExtension(extension, manifest, {
+        allows: listedIn(manifest.uses),
+        storageDir,
+        refusal: (call, use) => refusalOf(manifest.name, call, use),
+      })
+    : extension
+}
+
+// The checks a loaded extension passes before it runs: on its default export, or on its hello's description of it.
+function checkLoaded(extension: Extension, manifest: ExtensionManifest) {
+  if (extension.id !== manifest.id) throw new Error(`its id "${extension.id}" is not its manifest's "${manifest.id}"`)
+  if (extension.settings?.some((s) => s.key === 'enabled')) throw new Error('"enabled" is not a setting key')
+  checkIcons(extension)
+  const unlisted = usesOf(extension).filter((use) => !manifest.uses.includes(use))
+  if (unlisted.length) {
+    throw new Error(`it uses ${unlisted.map((use) => `"${use}"`).join(', ')} without listing it in its manifest`)
+  }
+}
+
+// What an installed version of an extension is, from its hello: kept in <garage>/extension-hellos/<id>.json by its
+// files' time and contents, so Kothar starts no process at launch just to know it. Heard again when the files change.
+const HELLOS_DIR = 'extension-hellos'
+export async function describedOf(garage: string, id: string, at: string, hear: () => Promise<{ extension: Described<Extension> }>): Promise<Described<Extension>> {
+  const file = join(garage, HELLOS_DIR, `${id}.json`)
+  try {
+    const kept = JSON.parse(readFileSync(file, 'utf8')) as { at?: string; extension?: Described<Extension> }
+    if (kept.at === at && kept.extension && typeof kept.extension === 'object') return kept.extension
+  } catch {
+    // Not heard yet, or unreadable: hear it again.
+  }
+  const { extension } = await hear()
+  try {
+    mkdirSync(join(garage, HELLOS_DIR), { recursive: true })
+    writeFileSync(file, `${JSON.stringify({ at, extension })}\n`)
+  } catch (error) {
+    console.error(`Couldn't keep what ${id} is: ${error instanceof Error ? error.message : error}`)
+  }
+  return extension
+}
+
 /** The name of one of an extension's hooks: any of its members that's a function. */
 export type ExtensionHook = {
   [K in keyof Extension]-?: NonNullable<Extension[K]> extends (...args: never[]) => unknown ? K : never
 }[keyof Extension]
 
 /** A community extension as the core keeps it: what's installed, the version running, and why it didn't load or start. */
-export type CommunityEntry = { manifest: ExtensionManifest; item: InstalledItem; running?: string; loadError?: string; held?: string }
+export type CommunityEntry = { manifest: ExtensionManifest; item: InstalledItem; running?: string; starting?: true; loadError?: string; held?: string }
 
 /** An extension that didn't load (off, or broken) as a stub with no hooks, so it can still be turned on or off. */
 export const stubOf = ({ id, name, description }: ExtensionManifest): Extension => ({ id, name, description, enabledByDefault: false })

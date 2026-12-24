@@ -6,7 +6,8 @@ description: What Kothar is and where to start.
 Kothar is a desktop app for running coding agents. You bring the engines: coding-agent CLIs like Claude Code, Codex,
 OpenCode and Antigravity, or any agent that speaks the Agent Client Protocol (ACP). Kothar gives you one place to drive them all.
 
-Kothar keeps a small core and does the rest with **extensions**. An extension is written once and works with every
+Kothar's core holds what nearly everyone needs, such as Browser, MCP servers and Memory, and does the rest with
+**extensions**. An extension is written once and works with every
 engine.
 
 **New to Kothar?** [Getting started](/docs/getting-started/) takes you from the download to a first reply in nine
