@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { missingCommand } from './machine.ts'
 import type { Machine } from './shared.ts'
 import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -113,7 +113,9 @@ const kotharOn = (port: number, name = NAME, target = KOTHAR): Config => ({
   Web: { [`${name}:${port}`]: { Handlers: { '/': { Proxy: target } } } },
 })
 
+let testsRun = 0
 afterEach(() => {
+  testsRun++
   vi.restoreAllMocks()
 })
 
@@ -644,18 +646,19 @@ describe('remembering the core port Kothar published with', () => {
   })
 })
 
-// Last, over every call every test above made.
-describe('commands Kothar runs', () => {
-  it('never signs in, changes settings, resets Serve or touches Funnel', () => {
-    expect(everyCall.length).toBeGreaterThan(50)
-    const forbidden = new Set(['up', 'login', 'logout', 'down', 'set', 'funnel', 'reset', 'cert', 'switch'])
-    for (const call of everyCall) {
-      expect(['status', 'serve']).toContain(call.args[0])
-      for (const arg of call.args) {
-        expect(forbidden.has(arg)).toBe(false)
-        expect(arg).not.toMatch(/funnel|operator|accept|advertise|authkey/i)
-      }
-      expect(call.timeoutMs).toBeGreaterThan(0)
+// Over every call every test in this file made: Kothar never signs in, changes
+// settings, resets Serve or touches Funnel. An afterAll, not a test, because a
+// shuffled run (CI's `--sequence.shuffle`) can put any test first.
+afterAll(() => {
+  // A full run makes far more than 50 calls; a run narrowed with -t may make few.
+  if (testsRun >= 40) expect(everyCall.length).toBeGreaterThan(50)
+  const forbidden = new Set(['up', 'login', 'logout', 'down', 'set', 'funnel', 'reset', 'cert', 'switch'])
+  for (const call of everyCall) {
+    expect(['status', 'serve']).toContain(call.args[0])
+    for (const arg of call.args) {
+      expect(forbidden.has(arg)).toBe(false)
+      expect(arg).not.toMatch(/funnel|operator|accept|advertise|authkey/i)
     }
-  })
+    expect(call.timeoutMs).toBeGreaterThan(0)
+  }
 })
