@@ -163,6 +163,19 @@ describe('read-only commands', () => {
   it.each(ASKS)('asks: %s', (command) => {
     expect(isReadOnlyCommand(command, context)).toBe(false)
   })
+  // A glob of many * and ? used to become an expression that backtracked once per wildcard against each secret's name.
+  it('answers a glob of many wildcards at once, as its shortest form does', () => {
+    for (const [glob, short] of [
+      [`~/${'*?'.repeat(40)}x`, `~/${'?'.repeat(40)}*x`],
+      [`~/L${'*'.repeat(200)}y`, '~/L*y'],
+      [`~/${'*?'.repeat(3)}`, '~/???*'],
+    ]) {
+      const started = performance.now()
+      expect(isReadOnlyCommand(`cat ${glob}`, context), glob).toBe(isReadOnlyCommand(`cat ${short}`, context))
+      expect(performance.now() - started).toBeLessThan(2000)
+    }
+    expect(isReadOnlyCommand('cat ~/???*', context)).toBe(false)
+  })
 })
 
 describe('secret paths', () => {
