@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Phone access in the window: which pages are phones, the phone's first screen (pairing, the Home Screen step, out of
-// reach), the socket's address carrying no secret, and Settings → Phone access on the computer.
+// reach), the socket's address carrying no secret, and Settings → Paired devices on the computer.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion } from 'motion/react'
@@ -120,6 +120,12 @@ describe('the phone’s first screen', () => {
     expect(text()).toContain('Kothar isn’t open')
   })
 
+  test('says when the computer isn’t letting devices in, and where to turn that on', () => {
+    render(<OutOfReach kind="off" retry={() => {}} />)
+    expect(text()).toMatch(/Your computer isn’t letting devices\sin/)
+    expect(text()).toContain('open Settings → Paired devices and turn on “Let paired devices open Kothar”')
+  })
+
   test('pairing in Safari rather than the Home Screen says Safari may forget it', () => {
     render(<PairScreen platform={{ userAgent: IPHONE, maxTouchPoints: 5, standalone: false }} initialCode="" done={() => {}} />)
     act(() => container.querySelector<HTMLButtonElement>('[data-pair-in-browser]')!.click())
@@ -146,7 +152,7 @@ describe('the phone’s first screen', () => {
     expect(await pair('x', 'iPhone', answer(400, { error: 'expired' }))).toMatch(/ran out/)
     expect(await pair('x', 'iPhone', answer(400, { error: 'bad-code' }))).toMatch(/isn’t right/)
     expect(await pair('x', 'iPhone', answer(429, { error: 'slow-down' }))).toMatch(/Wait a minute/)
-    expect(await pair('x', 'iPhone', answer(403))).toMatch(/Phone access is off/)
+    expect(await pair('x', 'iPhone', answer(403))).toMatch(/isn’t letting devices\sin.*Settings → Paired devices.*“Let paired devices open Kothar”/)
   })
 
   test('names the device, and asks iPhone and iPad for the Home Screen first, only in the browser', () => {
@@ -194,7 +200,7 @@ describe('the phone’s first screen', () => {
   })
 })
 
-describe('Settings → Phone access', () => {
+describe('Settings → Paired devices', () => {
   const sent: { type: string; [key: string]: unknown }[] = []
   beforeEach(() => {
     sent.length = 0
@@ -207,6 +213,10 @@ describe('Settings → Phone access', () => {
     expect(sent).toEqual([{ type: 'access.phone.status' }])
     frame({ type: 'access.phone', on: false, devices: [] })
     expect(text()).toContain('Needs Tailscale')
+    // The switch says what it does, in the words the phone's own screen sends people here for.
+    const label = container.querySelector('[role="switch"]')!.getAttribute('aria-label')!
+    expect(label).toBe('Let paired devices open Kothar')
+    expect(text()).toContain(label)
     expect(container.querySelector('[data-phone-pairing]')).toBeNull()
     act(() => container.querySelector<HTMLButtonElement>('[role="switch"]')!.click())
     expect(sent.at(-1)).toEqual({ type: 'access.phone.set', on: true })
@@ -240,6 +250,7 @@ describe('Settings → Phone access', () => {
     expect(text()).toContain('iPhone')
     expect(text()).toContain('Never connected')
     expect(names()).toEqual(['iPhone'])
+    expect(container.querySelector('section[aria-label="Devices"]')).not.toBeNull()
   })
 
   // The paired devices, renamed in place (PATTERNS.md → Renaming).

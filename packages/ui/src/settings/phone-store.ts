@@ -1,4 +1,4 @@
-// Settings → Phone access's state: whether it's on, its address, a pairing code, and the paired devices, from the
+// The state behind Settings → Paired devices: whether it's on, its address, a pairing code, and the paired devices, from the
 // core's access.* replies on this window's socket (connection.ts serverFrames). Read with useSyncExternalStore: the
 // first reader asks for the state, nothing runs before, and nothing is kept once the page closes but what's here.
 import { DEVICE_NAME_MAX, type DeviceInfo, type PhoneProblem } from '@kothar/core/shared'

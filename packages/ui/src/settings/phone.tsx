@@ -1,4 +1,4 @@
-// Settings → Phone access: one switch that lets the user's phone or tablet open Kothar from this computer over their
+// Settings → Paired devices: one switch that lets the user's phone or tablet open Kothar from this computer over their
 // own Tailscale network (core phone-access.ts), the code to pair it with, and the devices that can open it. Off until
 // turned on; nothing is shared or sent before. Off again takes down only Kothar's own entry in Tailscale and shuts
 // every phone out at once; signing one out cuts it off for good. A device's name changes in place.
@@ -22,7 +22,10 @@ const QrCode = lateView(() => import('./phone-qr.tsx').then((m) => m.default), {
 // Only a phone loads it: the way to its Home Screen, after it chose the browser.
 const AddLater = lateView(() => import('./add-later.tsx').then((m) => m.default), { fallback: () => null })
 
-export const PHONE_PAGE_INTRO = 'Open Kothar on your phone or tablet, from this computer, over your own Tailscale network.'
+export const PHONE_PAGE_INTRO = 'Devices that can open Kothar on this computer, such as your phone or tablet, over your own Tailscale network.'
+// The switch's own words: "Paired devices" off would sound as if they were signed out. The phone's first screen and the
+// core's messages name it too (phone/start.tsx, core phone-access.ts).
+const SWITCH = 'Let paired devices open Kothar'
 const SERVER_STEPS = 'On a server, run kothar server expose --tailscale there, then kothar server pair for a code.'
 
 export function PhonePage() {
@@ -30,7 +33,7 @@ export function PhonePage() {
   if (onServer() || isPhonePage()) {
     return (
       <Section id={ANCHORS.phone}>
-        <SettingRow name="Turn it on at the computer" description={isPhonePage() ? 'Open Settings → Phone access on the computer this phone pairs with.' : SERVER_STEPS} />
+        <SettingRow name="Change this on the computer" description={isPhonePage() ? 'Open Settings → Paired devices on the computer this device is paired with.' : SERVER_STEPS} />
         {isPhonePage() && (
           <AddLater />
         )}
@@ -48,11 +51,11 @@ function ThisComputer() {
       <Section id={ANCHORS.phone}>
         <SettingRow
           id={settingAnchor('phone')}
-          name="Phone access"
+          name={SWITCH}
           description={state.busy === 'on' ? 'Turning on…' : state.busy === 'off' ? 'Turning off…' : statusLine(state)}
           below={<Problems state={state} />}
         >
-          <Switch label="Phone access" checked={on} disabled={!!state.busy || state.on === undefined} onChange={turn} />
+          <Switch label={SWITCH} checked={on} disabled={!!state.busy || state.on === undefined} onChange={turn} />
         </SettingRow>
         {state.on && !state.busy && state.url && (
           <SettingRow id={settingAnchor('phone', 'pair')} name="Pair a phone or tablet" below={<Pairing state={state} url={state.url} />} />
@@ -65,7 +68,7 @@ function ThisComputer() {
 
 function statusLine(state: PhoneState) {
   if (state.on === undefined) return 'Checking…'
-  if (!state.on) return 'Needs Tailscale on this computer and your phone, signed in to the same account.'
+  if (!state.on) return 'Needs Tailscale on this computer and the device, signed in to the same account.'
   return state.url ? `On at ${state.url.replace(/^https:\/\/|\/$/g, '')}` : 'On'
 }
 
@@ -156,7 +159,7 @@ function Devices({ devices, notRenamed }: { devices: DeviceInfo[]; notRenamed: P
     if (ok) signOutDevice(device.id)
   }
   return (
-    <Section id={settingAnchor('phone', 'devices')} title="Paired devices">
+    <Section id={settingAnchor('phone', 'devices')} title="Devices">
       {devices.map((device) => (
         <SettingRow
           key={device.id}

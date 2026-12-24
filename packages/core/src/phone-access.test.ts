@@ -419,7 +419,7 @@ describe('signing a phone out and turning phone access off', () => {
   })
 })
 
-describe('Settings → Phone access through the window', () => {
+describe('Settings → Paired devices through the window', () => {
   const windowSocket = (port: number) => socketTo(port, { origin: UI, token: WINDOW_TOKEN })
 
   it('is off, and runs nothing, until it’s turned on', async () => {

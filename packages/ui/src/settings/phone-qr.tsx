@@ -1,4 +1,4 @@
-// The QR code a phone scans in Settings → Phone access, loaded only when one shows. Dark squares on white in either
+// The QR code a phone scans in Settings → Paired devices, loaded only when one shows. Dark squares on white in either
 // scheme, since cameras read that best, drawn as one SVG path with the standard quiet border of four modules.
 import { encodeQr } from './qr.ts'
 

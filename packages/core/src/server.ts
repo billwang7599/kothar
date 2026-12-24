@@ -462,7 +462,7 @@ export async function startServer(options: {
       setTimeout(() => socket.terminate(), SIGN_OUT_GRACE_MS).unref()
     })
   }
-  // The paired devices, to every window of this computer's (Settings → Phone access lists them).
+  // The paired devices, to every window of this computer's (Settings → Paired devices lists them).
   const tellWindows = (opened: RemoteAccess) => {
     if (windows.size === 0) return
     const warning = opened.unsaved()
@@ -472,7 +472,7 @@ export async function startServer(options: {
   const watch = (opened: RemoteAccess) => {
     opened.onRevoke(revoked)
     opened.onChange(() => {
-      for (const [socket, origin] of socketOrigins) if (!opened.isPublicOrigin(origin)) cutOff(socket, 'Phone access is off')
+      for (const [socket, origin] of socketOrigins) if (!opened.isPublicOrigin(origin)) cutOff(socket, 'This computer isn’t letting devices in')
       tellWindows(opened)
     })
     return opened
