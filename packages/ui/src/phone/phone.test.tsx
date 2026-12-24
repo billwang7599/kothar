@@ -33,6 +33,7 @@ afterEach(() => {
   container.remove()
   reset()
   localStorage.clear()
+  sessionStorage.clear()
   serverFrames.send = undefined
   serverFrames.listeners.clear()
   vi.restoreAllMocks()

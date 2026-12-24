@@ -2,13 +2,15 @@
 // paired (GET /device, by its cookie and its key: phone/page.ts) and then shows the app, the pairing screen, or why it can't:
 //
 // - paired: the app, as on the computer, over the same socket.
-// - not paired: one code field. On an iPhone or iPad in the browser, first the step to add Kothar to the Home Screen:
-//   iOS keeps a Home Screen web app's storage apart from Safari's, so pairing in Safari and then adding it would leave
-//   the Home Screen app unpaired and the one-time code spent. So it pairs once, in the place it'll be used. It also
-//   keeps the pairing: Safari deletes a site's script-written storage (the key, in localStorage) after 7 days of Safari
-//   use without the user using that site, but a Home Screen app counts only its own days of use and isn't expected to
-//   lose its data (webkit.org/blog/10218, "7-Day Cap on All Script-Writable Storage"). The cookie is set by the
-//   server, not a script, so that cap doesn't take it; either half lost means pairing again with a new code.
+// - not paired: one code field. On a phone or tablet in the browser, first a choice: add Kothar to the Home Screen
+//   (phone/home-screen.tsx), or Continue in browser, remembered until this tab pairs. On an iPhone or iPad, the
+//   Home Screen comes first because iOS keeps a Home Screen web app's storage apart from Safari's: pairing in Safari and
+//   then adding it would leave the Home Screen app unpaired and the one-time code spent. So it pairs once, in the place
+//   it'll be used. It also keeps the pairing: Safari deletes a site's script-written storage (the key, in localStorage)
+//   after 7 days of Safari use without the user using that site, but a Home Screen app counts only its own days of use
+//   and isn't expected to lose its data (webkit.org/blog/10218, "7-Day Cap on All Script-Writable Storage"). The cookie
+//   is set by the server, not a script, so that cap doesn't take it; either half lost means pairing again with a new
+//   code. An Android app shares the browser's storage (phone/install.ts), so there the order doesn't matter.
 // - phone access off, Kothar not running, or the computer out of reach (asleep, offline): one plain line and Try again,
 //   tried again by itself when the phone comes back to it or back online.
 //
@@ -20,6 +22,8 @@ import type { Root } from 'react-dom/client'
 import { DEVICE_KEY_HEADER } from '@kothar/core/shared'
 import { Button, ErrorText } from '../controls.tsx'
 import { deviceKey, keepDeviceKey } from './page.ts'
+import { HomeScreenStep } from './home-screen.tsx'
+import { isApple, offersHomeScreen, platformNow, type Platform } from './install.ts'
 
 export type Gate =
   | { kind: 'paired'; name: string }
@@ -68,17 +72,6 @@ export async function checkDevice(fetcher: typeof fetch = fetch, deadlineMs = DE
   return { kind: 'unreachable' }
 }
 
-type Platform = { userAgent: string; maxTouchPoints: number; standalone: boolean }
-
-const platformNow = (): Platform => ({
-  userAgent: navigator.userAgent,
-  maxTouchPoints: navigator.maxTouchPoints,
-  standalone: matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true,
-})
-
-/** An iPhone or iPad (iPadOS says it's a Mac, but has touch). */
-export const isApple = (p: Platform) => /iPhone|iPad|iPod/.test(p.userAgent) || (/Macintosh/.test(p.userAgent) && p.maxTouchPoints > 1)
-
 /** Whether to ask for the Home Screen first: an iPhone or iPad, in the browser rather than the Home Screen app. */
 export const addFirst = (p: Platform) => isApple(p) && !p.standalone
 
@@ -90,10 +83,33 @@ export function deviceName(p: Pick<Platform, 'userAgent' | 'maxTouchPoints'>) {
   return 'Browser'
 }
 
-/** The code a QR link carries (#pair=…), taken out of the address so it isn't kept in history. */
+// Until this tab pairs, it keeps (in sessionStorage, this tab's own) the code a QR link brought and that the user chose
+// the browser, so a reload neither loses the code nor asks again. Pairing, or a code that's used or ran out, clears both.
+const LINK_CODE = 'kothar.phone.code'
+const IN_BROWSER = 'kothar.phone.browser'
+
+const kept = (key: string) => {
+  try {
+    return sessionStorage.getItem(key) ?? ''
+  } catch {
+    return ''
+  }
+}
+const keep = (key: string, value: string) => {
+  try {
+    if (value) sessionStorage.setItem(key, value)
+    else sessionStorage.removeItem(key)
+  } catch {
+    // A browser that keeps nothing only asks again after a reload.
+  }
+}
+
+/** The code a QR link carries (#pair=…), taken out of the address so it isn't kept in history; after a reload, kept. */
 export function codeFromLink(): string {
   const code = new URLSearchParams(location.hash.slice(1)).get('pair') ?? ''
-  if (code) history.replaceState(null, '', location.pathname + location.search)
+  if (!code) return kept(LINK_CODE)
+  history.replaceState(null, '', location.pathname + location.search)
+  keep(LINK_CODE, code)
   return code
 }
 
@@ -149,24 +165,19 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function PairScreen({ platform, initialCode, done }: { platform: Platform; initialCode: string; done: () => void }) {
-  const [inBrowser, setInBrowser] = useState(false)
+  const [inBrowser, setInBrowser] = useState(() => kept(IN_BROWSER) === '1')
   const [code, setCode] = useState(initialCode)
   const [name, setName] = useState(() => deviceName(platform))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  if (addFirst(platform) && !inBrowser) {
-    const device = deviceName(platform)
+  if (offersHomeScreen(platform) && !inBrowser) {
+    const onward = () => {
+      keep(IN_BROWSER, '1')
+      setInBrowser(true)
+    }
     return (
       <Screen title="Add Kothar to your Home Screen">
-        <ol className="flex list-decimal flex-col gap-8 pl-20 text-body">
-          <li>Tap Share, then Add to Home Screen.</li>
-          <li>Open Kothar from your Home Screen.</li>
-          <li>Enter the code from your computer there.</li>
-        </ol>
-        <p className="text-sm text-muted">Your {device} keeps Home Screen apps apart from the browser, so pair there, once.</p>
-        <Button variant="ghost" className={BIG_BUTTON} onClick={() => setInBrowser(true)} data-pair-in-browser>
-          Use it in the browser instead
-        </Button>
+        <HomeScreenStep platform={platform} onward={onward} />
       </Screen>
     )
   }
@@ -177,7 +188,10 @@ export function PairScreen({ platform, initialCode, done }: { platform: Platform
     setProblem(null)
     const why = await pair(code.trim(), name.trim() || deviceName(platform))
     setBusy(false)
+    if (why === PAIR_ERRORS.used || why === PAIR_ERRORS.expired) keep(LINK_CODE, '')
     if (why) return setProblem(why)
+    keep(LINK_CODE, '')
+    keep(IN_BROWSER, '')
     done()
   }
   return (
