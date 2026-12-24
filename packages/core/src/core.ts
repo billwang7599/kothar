@@ -76,10 +76,12 @@ import { extensionPicture, extensionStorageDir } from './extension-files.ts'
 import { openExtensionHosts } from './extension-host.ts'
 import { openTurnChanges } from './turn-changes.ts'
 import { openTurnFiles } from './turn-files.ts'
-import { appendEntry, openSettings, saveChatFile } from './chat-store.ts'
+import { appendEntries, openSettings, saveChatFile } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE } from './queue-store.ts'
+import { HELD_FILE } from './held-store.ts'
 import { messageOf } from './util.ts'
+import { plainFsError } from './fs-errors.ts'
 import { errorKindOf } from './adapters/error-kind.ts'
 import { openUsageCommand } from './usage-command.ts'
 import { COMMAND_SANDBOX_REFUSAL, openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
@@ -98,7 +100,7 @@ export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_
 export const STOP_GRACE_MS = 60_000
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
 // instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
-const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, STREAMED_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
+const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, HELD_FILE, STREAMED_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
 
 
 export type Core = ReturnType<typeof openCore>
@@ -493,7 +495,6 @@ function assembleCore(options: {
     // The Marketplace's catalog only while its switch is on; off, Skills and Tools list what's built in and installed.
     marketListed: (kind) => (settings.marketplace === false ? [] : marketplace.listedFor(kind)),
   })
-  const saveChat = ({ info, dir }: Chat) => saveChatFile(dir, info)
   // A chat as the UI gets it: its saved info plus what it runs now, which the core alone works out.
   const withRun = (chat: Chat) => {
     const run = models.runOf(chat.info)
@@ -520,9 +521,57 @@ function assembleCore(options: {
     return { ...state(chat), entries, ...(from > 0 && { from }) }
   }
 
+  // Saving a chat that fails (a full disk, a permission taken away, a read-only drive) never stops it: what couldn't be
+  // written stays in memory (Chat.unwritten, infoUnsaved) and goes with the next save that works, and the user is told
+  // once, in plain words. Only a chat whose folder is gone throws, so its turn stops the way lostChat (turn.ts) says.
+  const couldntSave = (chat: Chat, error: unknown) => {
+    if (!existsSync(chat.dir)) throw error
+    if (chat.saveTold) return
+    chat.saveTold = true
+    const why = plainFsError(error, chat.dir) ?? messageOf(error)
+    broadcast({
+      type: 'error',
+      message: `Couldn't save "${chat.info.name}": ${why} Kothar keeps what it couldn't save while it's open and saves it as soon as it can.`,
+    })
+  }
+  const saved = (chat: Chat) => {
+    chat.saveTold = undefined
+  }
+  const saveChat = (chat: Chat) => {
+    try {
+      saveChatFile(chat.dir, chat.info)
+      chat.infoUnsaved = undefined
+      saved(chat)
+    } catch (error) {
+      chat.infoUnsaved = true
+      couldntSave(chat, error)
+    }
+  }
+  // Writes what's still waiting (Chat.unwritten, then entry), oldest first, in one append.
+  const writeLog = (chat: Chat, entry?: ChatEntry) => {
+    const waiting = [...(chat.unwritten ?? []), ...(entry ? [entry] : [])]
+    if (!waiting.length) return
+    try {
+      appendEntries(chat.dir, waiting)
+      chat.unwritten = undefined
+      if (!chat.infoUnsaved) saved(chat)
+    } catch (error) {
+      chat.unwritten = waiting
+      couldntSave(chat, error)
+    }
+  }
+  const saveBehind = (chat: Chat) => {
+    try {
+      writeLog(chat)
+      if (chat.infoUnsaved) saveChat(chat)
+    } catch {
+      // Its folder is gone.
+    }
+  }
   const append = (chat: Chat, entry: ChatEntry) => {
     chat.entries.push(entry)
-    appendEntry(chat.dir, entry)
+    writeLog(chat, entry)
+    if (chat.infoUnsaved) saveChat(chat)
     broadcast({ type: 'chat.entry', chatId: chat.info.id, entry })
   }
 
@@ -640,6 +689,17 @@ function assembleCore(options: {
     callExtension(extension, () => extension.onStart!(contextOf(extension)))
   }
   const startExtensions = () => extensions.forEach(startExtension)
+  // A hold kept through a restart (ExtensionWait.keep) whose extension isn't on now, or isn't here, ends as endWait
+  // would: a subagent reports with its turn's error, queued messages run. One that's on picks its hold up in onStart.
+  const letGoOfAwayHolds = () => {
+    for (const chat of chats.values()) {
+      if (!chat.held) continue
+      for (const extensionId of [...chat.waits.keys()]) {
+        const extension = extensions.find((e) => e.id === extensionId)
+        if (!extension || !isOn(extension)) setWait(chat, extensionId, undefined)
+      }
+    }
+  }
   const stopExtension = (extension: Extension) => {
     if (!startedExtensions.delete(extension.id)) return
     callExtension(extension, () => extension.onStop?.(contextOf(extension)))
@@ -1624,6 +1684,7 @@ function assembleCore(options: {
       await detectEngines()
       enginesDetected = true
       startExtensions()
+      letGoOfAwayHolds()
     },
     setEngineEnabled,
     instructions: globalInstructions,
@@ -1718,6 +1779,8 @@ function assembleCore(options: {
       } finally {
         keepAwake.close()
       }
+      // One last try at what couldn't be saved; whatever still can't be is lost with this run, as the user was told.
+      for (const chat of chats.values()) saveBehind(chat)
       await machine.stopAll()
     },
   }

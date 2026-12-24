@@ -116,10 +116,11 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **A chat's Actions** | ⌘K in the open chat: the same list, hanging 8 px under the chat's name in the header, with the space's row entries and the chat's own; Rename in place in the header | [PATTERNS.md → Actions](PATTERNS.md#actions) |
 | **Inbox rows** | One short row per card (who or what, a line cut between words, the wait), opening in place to the card | [PATTERNS.md → Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
-| **Parts of Kothar in Settings** | A core piece (Memory, Skills, MCP servers, Browser) has a Settings page of its own; the rest (Plan, Reconnect…) are sections of Agents. Settings → Extensions lists only what's installed from the Marketplace, with one Category select and one Sort by | [PATTERNS.md → Parts of Kothar in Settings](PATTERNS.md#parts-of-kothar-in-settings-core-pieces), [Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
+| **Parts of Kothar in Settings** | A core piece (Memory, Skills, MCP servers, Browser) has a Settings page of its own; the rest (Plan, Reconnect…) are sections of Agents. Each installed community extension is a row of its own under Installed in Settings' list (icon or letter tile, name, an update dot), opening its page, under a first Marketplace row (its switch and Browse… at the top of its page) | [PATTERNS.md → Parts of Kothar in Settings](PATTERNS.md#parts-of-kothar-in-settings-core-pieces), [Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
 | **Changes** | A repo's branches as cards, a stack as one card, newest on top, read from local git | Works offline; GitHub details are extra, never required |
 | **Offline** | One muted line above the message box, with a slashed-cloud icon: "You're offline. Messages send when you're back." A message sent offline waits in the queue, whose last line says the same instead, and goes on its own once the computer is back online. While the computer says it's offline the window holds the message itself (`chat/outbox.ts`, kept across a reload) rather than trust its socket, so it shows as a queued row at once, × takes it back, and it goes once the window is back online and connected to Kothar. On network errors alone (the computer says online) the line is "Can't reach the internet right now", with the why in a `Hint`, and messages still send | Muted, never amber (nothing needs the user) or red (nothing failed); one line in one place. Kothar never pings anything to find out: the computer's online state and the errors of calls already made. `OfflineNote` in above-composer.tsx, `useOffline` in online.ts |
+| **Paused** | A chat that goes on by itself once a wait is over (an extension's wait with `goesOn`, such as Reconnect's pause until a usage limit resets) shows one muted `text-sm` line above the message box, with a circled pause glyph: "Paused for usage limit · resumes at 7:31 AM", the time it will actually resume. Its buttons sit at the line's end as small ghost buttons (Resume now, Cancel), each with a short hint. When the engine didn't say when the limit resets, the line says so: "reset time unknown, tries again at 7:45 AM". The box reads "Paused. Enter sends it now", with Send, not Stop: nothing is working | Muted, never amber: nothing needs the user, so it never badges the Inbox and the sidebar dot reads as idle. A subagent's line shows in its space, after "Subagent **name**:". Words wrap only between words; on a narrow box the buttons go under the words. `PausedLines` in above-composer.tsx, `goesOnByItself` and `dotStatus` in state.ts |
 | **≈tokens** | Hidden unless Show token counts is on (Settings → Appearance, or the Context tab's ⋯ menu). Then, wherever something adds to what the agent reads, its cost shows as `≈1.2k`, each thing counted once: a group totals its items only when two or more have a count. The chat header's usage chip follows it too: with it off the chip shows the cost only (nothing when the engine reports none), and its card drops the token rows | Quiet, right-aligned, `tabular-nums`; no empty slot kept while hidden |
 
 ## Signature ideas
@@ -257,8 +258,9 @@ placeholders and meta. A subtitle is one size smaller **or** one colour quieter,
   ([Bringhurst](https://en.wikipedia.org/wiki/The_Elements_of_Typographic_Style), 45–75 for body text): `max-w-[68ch]`
   in a wide pane, left-aligned with the pane's padding. The chat's column (`--column`, Settings → Appearance → Chat
   width) is set in pixels and defaults to **560 px**, 80ch of a reply's 13 px Archivo (`COLUMN_PX`, layout.ts), centred
-  in the pane; Archivo is narrow, so that's about 100 letters of prose. At 760 a line ran to about 130. It never
-  grows past the pane, so a 700 px window gets the pane's width less its padding.
+  in the pane; Archivo is narrow, so that's about 100 letters of prose. At 760 a line ran to about 130. A slider runs
+  it from 480 to 960 px ([Sliders](#sliders)). It's a most, never a fixed width, so a 700 px window gets the pane's
+  width less its padding.
 - A Settings hint or row subtitle stays one line (about 90 characters, [PATTERNS.md](PATTERNS.md#settings-rows)).
 
 ### Mono
@@ -698,7 +700,7 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | The open item's marker (row accent edge, tab underline) | Slides to the newly opened item (`layoutId`, default spring) | Switches in place |
 | Folds opening and closing | Height with the default spring; content fades in 120 ms | Varies |
 | Scroll jumps (↓ to the bottom, jump to a message) | Ease-in-out, 250–450 ms by distance; any wheel, touch or key stops it | Instant |
-| The startup intro (setup screen only, once each time the app opens) | Dots drift in from the window's edges and settle into the stencil K over ~1.7 s (each eased like `--ease`, staggered left to right, on gently bowed paths), in the accent; the solid K in `--text` takes over, the accent passes over it once, then the canvas stops. Once the light has passed (~2.5 s) the heading fades in under it (800 ms, `--ease`, 8 px rise), then ~700 ms later one quiet `text-sm` `--muted` line, "Press any key to continue" (700 ms, 4 px rise), and it waits: no timer moves it on, and the line doesn't pulse (no decorative loops). A click or key before then jumps to that finished screen (both lines in 350 ms); the next goes on, to setup (Pick your AI, then Where do you want to start? when there's something to import) if setup isn't done, or else into the workspace. Going on plays the intro in reverse (the exit, ~0.8–1.1 s): the solid K and the words give way to their dots over 180 ms, then one of two variants, picked by `INTRO_EXIT` in `setup-screen.tsx` (default `lines`). **Lines:** the dots stream (eased in and out, gently bowed, left dots to left points, set off over 150 ms, 420–520 ms each) to the next screen's structural hairlines, measured from the real DOM as it exits (elements marked `data-hairline`: `right` or `bottom` for an edge, `outline` for a bordered box, `text` for a heading's letters), and draw them in each one's own border colour as they land. Into the app that's the sidebar's edge, the header's divider and the composer's outline, already laid out under the screen; into setup, Pick your AI mounts held (invisible, `inert`) so its heading and engine cards can be measured, and the dots gather into the heading's letters and the cards' outlines. Once ~92% have landed (760 ms at most) the next screen fades in over 450 ms (`--ease`, no rise, so the drawn lines sit exactly on the real ones), then the canvas goes. With nothing to measure within 260 ms it dissolves instead. **Dissolve:** the dots drift out from the K's middle and fade over ~700 ms; the next screen fades in from 420 ms (450 ms, 8 px rise). Into the workspace, the next screen fading in is the whole setup screen fading out over the app. A key or click during the exit jumps to its end. **Leaving setup for the app** (Start new or Import from your setup on Where do you want to start?, or Continue on Pick your AI when there's nothing to import) plays the same lines hand-off with no K: the step gives way to its dots over 180 ms (the heading's letters from its `data-hairline="text"`, the words marked `data-handoff-text`, and dots every ~5 px along its cards' `outline`s, in the accent), they draw the app's hairlines, and the setup screen fades out over the app (~1–1.2 s in all); the step is `inert` meanwhile, and Import opens over the app once it's over. Esc leaves with a plain fade. Pick your AI has one way past, Skip for now beside Check again (Continue once an AI is ready), never a second Skip in the corner. Nothing persists: once the exit ends the canvas is removed and no frame is asked for, so there's no particle background behind setup or the app and zero idle CPU. Reduced motion: the K, heading and line just fade in, it still waits for a key or click, and going on is a plain crossfade with no particles. It plays once per launch: a reload or hot reload in the same window doesn't replay it (`sessionStorage`), a new window does. A reload while setup isn't finished still opens setup, on Pick your AI (`setup-gate.ts`), so it never lands on Home half set up. Never reused on the website or elsewhere | ✓ `intro-field.ts`, `setup-screen.tsx` |
+| The startup intro (setup screen only, once each time the app opens) | Dots drift in from the window's edges and settle into the stencil K over ~1.7 s (each eased like `--ease`, staggered left to right, on gently bowed paths), in the accent; the solid K in `--text` takes over, the accent passes over it once, then the canvas stops. **When setup is next** (a new install, or setup not finished): once the light has passed (~2.5 s) the heading fades in under it (800 ms, `--ease`, 8 px rise), then ~700 ms later one quiet `text-sm` `--muted` line, "Press any key to continue" (700 ms, 4 px rise), and it waits: no timer moves it on, and the line doesn't pulse (no decorative loops). A click or key before then jumps to that finished screen (both lines in 350 ms); the next goes on to setup (Pick your AI, then Where do you want to start? when there's something to import). **When setup is done** there's no prompt and no wait: the heading comes in under the light (from ~2.0 s), and ~500 ms after the light has passed (2.9 s) the intro goes on into the workspace by itself; a click or key goes on at once. If the engines aren't known yet it keeps the setup rule (prompt shown) until they are. Going on plays the intro in reverse (the exit, ~0.8–1.1 s): the solid K and the words give way to their dots over 180 ms, then one of two variants, picked by `INTRO_EXIT` in `setup-screen.tsx` (default `lines`). **Lines:** the dots stream (eased in and out, gently bowed, left dots to left points, set off over 150 ms, 420–520 ms each) to the next screen's structural hairlines, measured from the real DOM as it exits (elements marked `data-hairline`: `right` or `bottom` for an edge, `outline` for a bordered box, `text` for a heading's letters), and draw them in each one's own border colour as they land. Into the app that's the sidebar's edge, the header's divider and the composer's outline, already laid out under the screen; into setup, Pick your AI mounts held (invisible, `inert`) so its heading and engine cards can be measured, and the dots gather into the heading's letters and the cards' outlines. Once ~92% have landed (760 ms at most) the next screen fades in over 450 ms (`--ease`, no rise, so the drawn lines sit exactly on the real ones), then the canvas goes. With nothing to measure within 260 ms it dissolves instead. **Dissolve:** the dots drift out from the K's middle and fade over ~700 ms; the next screen fades in from 420 ms (450 ms, 8 px rise). Into the workspace, the next screen fading in is the whole setup screen fading out over the app. A key or click during the exit jumps to its end. **Leaving setup for the app** (Start new or Import from your setup on Where do you want to start?, or Continue on Pick your AI when there's nothing to import) plays the same lines hand-off with no K: the step gives way to its dots over 180 ms (the heading's letters from its `data-hairline="text"`, the words marked `data-handoff-text`, and dots every ~5 px along its cards' `outline`s, in the accent), they draw the app's hairlines, and the setup screen fades out over the app (~1–1.2 s in all); the step is `inert` meanwhile, and Import opens over the app once it's over. Esc leaves with a plain fade. Pick your AI has one way past, Skip for now beside Check again (Continue once an AI is ready), never a second Skip in the corner. Nothing persists: once the exit ends the canvas is removed and no frame is asked for, so there's no particle background behind setup or the app and zero idle CPU. Reduced motion: the K, heading and line just fade in, by the same rule (a key or click when setup is next; on by itself at ~0.9 s when it's done), and going on is a plain crossfade with no particles. It plays once per launch: a reload or hot reload in the same window doesn't replay it (`sessionStorage`), a new window does. A reload while setup isn't finished still opens setup, on Pick your AI (`setup-gate.ts`), so it never lands on Home half set up. Frames stay cheap on a slow first launch: nothing is measured per frame, the dots are drawn in a dozen batched fills, the light fills only the K's box, and idle-time loading waits until it's still (`idle-gate.ts`). Never reused on the website or elsewhere | ✓ `intro-field.ts`, `setup-screen.tsx` |
 | Nothing | Bounces, overshoots or loops for decoration | Same |
 
 Reduced motion turns every row above into an instant change. Everything not listed keeps today's values below.
@@ -770,13 +772,21 @@ Default
 | Thumb | 14 px circle, `bg-panel-solid`, border, `shadow-raised`; grows to 115% under the pointer and while held (`--fast`); the accent focus ring on keyboard focus. Its centre travels inset by its radius, so at either end it stays on the track and never touches the number |
 | Number | Beside the track, 10 px after it, body size, tabular figures, a fixed 3 characters wide and right-aligned so the row never jumps |
 | Name | The setting's name, with its explanation behind an ⓘ (`More`), a few words that say the trade-off. The number itself has no tooltip |
+| Tick | Optional (`mark`): the default's place on the track, a 1 × 10 px `--faint` line through it, under the thumb. Never a label |
+| Unit | Optional (`unit`): after the number ("560 px") and in `aria-valuetext`; the number's room grows to the widest value with its unit |
+| Reset | Optional: a small `text-sm` `--muted` **Reset** before the slider, only while the value isn't the default. It keeps its room when hidden (`invisible`), fading in and out (`--fast`), so the slider never moves |
 
 - **Stops, not values.** It snaps to stops placed evenly along the track (`steps`), so uneven steps give the useful low
   end room: Messages in full's 2…10 take almost half the track, and 15…100 the rest.
 - **Motion.** A stop picked by key or click glides there (`--base`, `--ease`, no bounce); dragged, the thumb follows the
   pointer at once. Reduce Motion makes every change instant.
-- **Keys.** ←/↓ and →/↑ move one stop, Page Down/Up a fifth of them, Home and End the ends. The thumb is the tab stop,
+- **Keys.** ←/↓ and →/↑ move one stop (or `shiftStops` with Shift), Page Down/Up a fifth of them, Home and End the ends. The thumb is the tab stop,
   `role="slider"` with the setting's name as its label and the value as `aria-valuenow`.
+- **Back to the default.** A double-click on the track (`onReset`) does what Reset does.
+- **Live sliders.** A slider that changes how something on screen looks (Chat width) shows each stop at once while
+  dragged, unsaved (`onInput`), and the thing it changes follows the pointer with no easing; a key, click or Reset
+  eases there (`--base`, `--ease`). Chat width's column does it with a registered `--column` length that transitions
+  except under `[data-column-live]`.
 - **Saving.** Nothing is saved while dragging; letting go, a click or a key saves the stop. The thumb and number stay
   where they were put until the saved value comes back, so nothing jumps back.
 - **Warnings.** When a value needs the user to know a cost (too few: the agent forgets; too many: every message costs
@@ -809,18 +819,48 @@ as a `notice` view, which is the shared `Callout` (banners.tsx); never one-off s
 
 ## Marketplace cards
 
-A grid card's picture is never a letter. A theme shows its colours; an extension shows its own icon (its sidebar tab's,
-once Kothar has run it); anything else shows its category's glyph from Kothar's icon set (`puzzle` for an extension,
-`plug` for an MCP server, `palette` for a theme, `sparkle` for a skill), in `--muted` on a raised 32 px tile. Release
-notes that are only GitHub's "Full Changelog: …compare…" link aren't shown; the compare view is **See changes**.
-**Install** asks once, in the same words as turning on a suggestion, then installs and turns the extension on.
+Every Marketplace item, whatever its type (extension, MCP server, theme, skill, and any type added later), is one model
+(`MarketItem`, market-item.tsx) drawn by one card (`ItemCard`) in every view. A type differs only in its row of
+`ITEM_TYPES`: its name, its fallback glyph, and in one line what it can use. A new type adds a row there, never a card
+of its own.
 
-The detail pane says what the entry is once: its name as the title (the tab already names its kind, so no kind label),
-"by Kothar" and a plain **View on GitHub ↗** link that opens the repo in a new tab, its address only in the link's
-hint. Under **What it says it uses**, only the uses that act as the user (approves requests, sends messages as you,
-switches accounts) are amber; the rest are muted. The trust warning is one muted line, "Runs with your permissions.
-Install only what you trust.", with the rest behind its ⓘ (`More`): reading about an extension needs nothing of the
-user, so the pane is never mostly amber. Install's confirm still names the source in full.
+- **Size and padding.** A grid card is as tall as its content (the row's tallest card sets the row), with 14 px on
+  every side, in a grid with a 12 px gap that keeps 12 px from the bar above. No fixed height: a fixed height either
+  leaves an empty band or slices a line of text through its glyphs.
+- **One left edge.** The picture heads a 32 px column of its own; the name, the publisher and the description share
+  the column beside it. The name and "by …" each stay on one line and truncate (the name never wraps the column
+  narrow).
+- **Description.** The first sentence of it, cut by Kothar between words to about two lines (`cardText`), never
+  ending on a comma, colon or dash, so "…" never follows punctuation; `line-clamp-2` is only the backstop for very
+  narrow cards. The full text is the card's tooltip when cut, and the pane's.
+- **Picture.** A theme shows its colours; an extension shows its own icon (its sidebar tab's, once Kothar has run it);
+  anything else shows its first letter on a calm 32 px tile, tinted from its name (the same tint every time: a hue
+  from the name, mixed 14% into `--raised`). Nothing is ever fetched for it.
+- **Label.** One quiet word at the end of the name line, only when it says something unusual: Installed, Update,
+  Local, Community, Included, Off. What most items are (Official) goes unsaid.
+- **Focus.** The list's own focus never rings the whole grid; it shows on the picked card.
+- **Add.** A tab's Add (Add your own server, Add skill) is an action above the list, never a card among the items: a
+  dashed, quiet tile with a +, its hint under the label. A tab's offer (such as "3 servers to import from Claude
+  Desktop and Claude Code · Import") is its own line under it, wrapping at words; its link opens the Add pane.
+
+### Install asks once, the same way for every type
+
+Installing anything (an extension, a theme, an MCP server, a skill) first shows one short confirmation
+(`installConfirm`): **Install {name}?**, then `{Type} · by {publisher}`, then `Uses: …` in one line, with **Install** and
+**Cancel**. Install has focus, so Enter installs; Esc and Cancel install nothing. An extension adds one line on how it
+runs (with your permissions, from the next restart, and that community extensions turn on with it when they're off),
+because Install turns it on too. A section's item (an MCP server, a skill) names the action in its pane that installs
+it (`install.action`), and the Marketplace asks before sending it, so the question is the same wherever the button is.
+
+### The detail pane
+
+It says what the entry is once: its name as the title (the tab already names its kind, so no kind label),
+"by Kothar", a plain **View on GitHub ↗** link that opens the repo in a new tab (its address only in the link's hint)
+and, when its release has one, **Full changelog ↗** beside it, never the raw address in the notes. Under **What it
+says it uses**, the uses are a list, one per line; only those that act as the user (approves requests, sends messages
+as you, switches accounts) are amber, the rest muted. The trust warning is one muted line, "Runs with your
+permissions. Install only what you trust.", with the rest behind its ⓘ (`More`): reading about an extension needs
+nothing of the user, so the pane is never mostly amber. Sections keep the pane's one 14 px rhythm.
 
 ## Something that moved
 
@@ -831,7 +871,7 @@ once for all of them, so the notice never grows a row of buttons; and one ghost 
 them can still be installed alone from the Marketplace. Kothar never installs
 it on its own. The notice then steps as a wait does: **Installing…** (busy dots), a failure in plain words with
 **Try again**, then **Restart**. It's a `Banner` at the top of the chat pane, which leaves the restart to the restart
-banner, and a `Callout` in Settings → Extensions. While Settings is open the banner steps aside (it stays mounted, so an
+banner, and a `Callout` in Settings → Marketplace. While Settings is open the banner steps aside (it stays mounted, so an
 install it sent is still followed), so the notice is never shown twice; it's back when Settings closes.
 
 ## Suggesting community extensions
@@ -860,7 +900,7 @@ one confirm) installs it, as the Marketplace's Install does, and setup never ins
 switch on. It's a section of Pick your AI, not a step of its own, so setup stays one screen long. Turning community
 extensions on there, or installing a suggestion, is remembered (`kothar.setup.extensions` in `setup-parts.tsx`), and
 Home's first welcome then leaves its suggestions out; turned back off with nothing installed, it's forgotten, and Home
-still suggests them. Settings → Extensions keeps its switch: it's the one setting.
+still suggests them. Settings → Marketplace keeps its switch: it's the one setting.
 
 ## A reply's Copy and ⋯
 
@@ -1065,6 +1105,11 @@ it's a line under the field. A summary card's hint sits on its title alone, for 
 whole name), never over the card. What a hint used to explain at length goes on screen as a short muted line instead:
 Learned's first line, Memory's group headings, the Git pop-out's branch line and what to do with a
 subagent's work, the import screen's group lines.
+
+**The ⓘ travels with the last word.** Text that ends in an ⓘ (`More`) renders through `WithMore` (settings/rows.tsx):
+the last word and the ⓘ share one `whitespace-nowrap` span, so on a narrow page the ⓘ wraps with that word and never
+sits alone on a line. A word joiner alone doesn't hold in Chrome. The ⓘ's box is one line tall and top-aligned, so a
+row with one is exactly as tall as a row without. Never place a bare `<More>` after text by hand.
 
 ## Effects
 

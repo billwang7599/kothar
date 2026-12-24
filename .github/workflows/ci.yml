@@ -39,6 +39,26 @@ jobs:
         working-directory: bench
       - run: npm test
         working-directory: bench
+  # The perf ratchet's deterministic part: the window's launch JS and CSS, in bytes, against bench/perf/baseline.json.
+  # The timed scenarios (scroll, streaming, typing, startup, popups, idle) aren't run here: their baseline is recorded
+  # on kothar-ci, and a shared GitHub runner's timings don't compare with it. perf.yml runs them there.
+  perf-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            bench/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: bench
+      - run: npm run build -w @kothar/ui
+      - run: node perf/check.ts --only bundle
+        working-directory: bench
   # The website (website/, deployed by Cloudflare Workers Builds) is its own npm project. Builds only when it or the pages it
   # loads (extension-documentation/, CONTRIBUTING.md) changed;
   # the build fails on a broken internal link (starlight-links-validator).

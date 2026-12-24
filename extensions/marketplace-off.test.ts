@@ -67,7 +67,7 @@ it('with the Marketplace off, the Skills tab writes, imports, turns off and dele
 
 it('with the Marketplace off, the Tools tab adds a server of your own', async () => {
   const t = await start()
-  expect(t.items('mcp')[0]).toMatchObject({ id: ADD_OWN })
+  expect(t.items('mcp').some((item) => item.id === ADD_OWN)).toBe(false)
   const act = (name: string, value?: unknown) =>
     t.send({ type: 'extension.market.action', extensionId: 'mcp', item: ADD_OWN, action: { name, ...(value !== undefined && { value: value as never }) } })
   await act('pastePreview', { text: 'https://mcp.example.test/mcp' })

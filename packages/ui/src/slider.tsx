@@ -2,7 +2,8 @@
 // beside it in tabular figures. It snaps to stops, which may be uneven (finer at the low end), and is positioned by stop,
 // not by value, so 2…10 get as much room as 10…100. The thumb glides to a stop picked by key or click and follows the
 // pointer at once while dragged. Nothing is saved while dragging: onInput gets each stop it passes (so warnings can
-// follow it) and onCommit the one it's let go on.
+// follow it) and onCommit the one it's let go on. A slider may also mark its default with a tick, show a unit after the
+// number, move several stops on Shift+←/→, and go back to its default on a double-click.
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { NumberWarning } from '@kothar/extension-api'
 
@@ -55,6 +56,14 @@ type SliderProps = {
   onInput?(value: number): void
   /** The stop it's let go on, or that a key or click picks. */
   onCommit(value: number): void
+  /** A small tick on the track at this value, such as the default. */
+  mark?: number
+  /** After the number, and in what screen readers hear ("560 px"); the number's room grows to fit it. */
+  unit?: string
+  /** How many stops Shift+←/→ move (one without it). */
+  shiftStops?: number
+  /** A double-click on the track: back to the default. */
+  onReset?(): void
 }
 
 /** The thumb's size in px (size-14), which its travel along the track leaves room for at each end. */
@@ -62,7 +71,7 @@ const THUMB = 14
 /** Where the thumb's centre sits along the track for a share of it: inset by its radius at both ends. */
 export const thumbAt = (percent: number) => `calc(${THUMB / 2}px + (100% - ${THUMB}px) * ${percent / 100})`
 
-export function Slider({ label, value, min, max, steps, disabled, onInput, onCommit }: SliderProps) {
+export function Slider({ label, value, min, max, steps, disabled, onInput, onCommit, mark, unit, shiftStops, onReset }: SliderProps) {
   const stops = stopsOf(min, max, steps)
   const at = nearestStop(stops, value)
   const last = stops.length - 1
@@ -72,6 +81,10 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
   // The thumb's centre travels between its own radius from each end, so at the ends it stays inside the track and never
   // reaches the number beside it; the fill ends under the thumb's centre.
   const along = thumbAt(percent)
+  const markAt = mark === undefined || last === 0 ? undefined : thumbAt((nearestStop(stops, mark) / last) * 100)
+  const text = unit ? `${stops[at]} ${unit}` : String(stops[at])
+  // Room for the widest number and its unit, so the row never jumps as it changes.
+  const textWidth = `${String(stops[last]).length + (unit ? unit.length + 1 : 0)}ch`
 
   const pick = (index: number) => {
     const next = stops[Math.max(0, Math.min(last, index))]!
@@ -107,11 +120,12 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
   }
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const page = Math.max(1, Math.round(last * PAGE_SHARE))
+    const step = e.shiftKey && shiftStops ? shiftStops : 1
     const moves: Record<string, number> = {
-      ArrowRight: at + 1,
-      ArrowUp: at + 1,
-      ArrowLeft: at - 1,
-      ArrowDown: at - 1,
+      ArrowRight: at + step,
+      ArrowUp: at + step,
+      ArrowLeft: at - step,
+      ArrowDown: at - step,
       PageUp: at + page,
       PageDown: at - page,
       Home: 0,
@@ -124,7 +138,7 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-10" data-slider>
+    <div className="flex min-w-0 items-center gap-8" data-slider>
       <div
         ref={track}
         className={`group relative flex h-20 w-160 min-w-96 shrink touch-none items-center ${disabled ? 'opacity-50' : 'cursor-pointer'}`}
@@ -132,11 +146,22 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => setDragging(false)}
+        onPointerCancel={() => {
+          // The pointer was taken away mid-drag: keep the stop it showed rather than leave it unsaved.
+          if (!dragging) return
+          setDragging(false)
+          onCommit(value)
+        }}
+        onDoubleClick={() => {
+          if (!disabled) onReset?.()
+        }}
       >
         <div className="relative h-4 w-full overflow-hidden rounded-full bg-raised shadow-sunken">
           <div className="slider-glide absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: along }} />
         </div>
+        {markAt !== undefined && (
+          <div aria-hidden className="pointer-events-none absolute top-1/2 h-10 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-faint" style={{ left: markAt }} data-slider-mark />
+        )}
         <div
           role="slider"
           tabIndex={disabled ? -1 : 0}
@@ -144,6 +169,7 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
           aria-valuemin={stops[0]}
           aria-valuemax={stops[last]}
           aria-valuenow={stops[at]}
+          aria-valuetext={unit ? text : undefined}
           aria-disabled={disabled || undefined}
           aria-orientation="horizontal"
           className="slider-thumb slider-glide absolute top-1/2 size-14 -translate-x-1/2 -translate-y-1/2 rounded-full border bg-panel-solid shadow-raised"
@@ -151,8 +177,8 @@ export function Slider({ label, value, min, max, steps, disabled, onInput, onCom
           onKeyDown={onKeyDown}
         />
       </div>
-      <span className="w-[3ch] shrink-0 text-right tabular-nums" aria-hidden>
-        {stops[at]}
+      <span className="shrink-0 text-right whitespace-nowrap tabular-nums" style={{ width: textWidth }} aria-hidden data-slider-value>
+        {text}
       </span>
     </div>
   )

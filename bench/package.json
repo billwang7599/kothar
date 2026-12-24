@@ -15,6 +15,9 @@
     "live": "node src/live.ts",
     "live:report": "node src/live-report.ts",
     "quality": "node src/quality-run.ts",
+    "perf": "node perf/run.ts",
+    "perf:check": "node perf/check.ts",
+    "perf:update": "node perf/check.ts --update",
     "test": "node --test test/",
     "typecheck": "tsc -p ."
   },
@@ -28,6 +31,7 @@
   },
   "devDependencies": {
     "@types/node": "26.6.6",
+    "playwright": "1.65.2",
     "typescript": "7.0.2"
   }
 }

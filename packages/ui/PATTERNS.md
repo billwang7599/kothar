@@ -97,7 +97,7 @@ One short line about it
 ### Parts of Kothar in Settings (core pieces)
 
 The parts of Kothar that ship as extensions (Memory, Skills, Plan, MCP servers, Processes, Reconnect, Browser, Home)
-are never rows on Settings → Extensions, which lists only what the user installed from the Marketplace. Each sits where
+are never rows under Installed in Settings' list, which lists only what the user installed from the Marketplace. Each sits where
 a user would look for it (`placeOf` in `settings/search.ts`):
 
 - **A page of its own** in the nav, beside General and Agents, for the big ones (`OWN_PAGES`: Memory, Skills, MCP
@@ -145,10 +145,21 @@ From Settings
 
 ## Settings' list
 
-- **Groups under small headings:** App, Agents, Built in, Installed (`SETTINGS_GROUPS` in settings/page-list.ts). Each
+- **Groups under small headings:** App, Agents, Features, Installed (`SETTINGS_GROUPS` in settings/page-list.ts). Each
   heading is the sidebar's group label (`SECTION_LABEL`, as `NAV_LABEL` spaces it), a label and never a tab, so arrow
-  keys skip it. A page no group names (an extension's) goes in the last group. Four groups at most; a new page joins
-  one rather than starting a fifth.
+  keys skip it. A page no group names (an installed extension's) goes in the last group. Four groups at most; a new
+  page joins one rather than starting a fifth.
+- **Installed: one row per extension,** as Obsidian lists each community plugin's settings. Each community extension
+  the user installed is a tab of its own, sorted by name: its own icon, else a letter tile (`ExtensionMark` in
+  extension-mark.tsx: the name's first letter in a 16 px hairline square, drawn in the row's text colour, so the row's
+  text stays the name; never fetched), then its name, cut with "…" on one line (its whole name in a tooltip only when
+  cut). An extension that's off, or every one while Community extensions is off, is muted (`text-faint`, `text-muted`
+  on hover and when open), never hidden. An update waiting for the user (offered or failed, and not Not now) adds a
+  6 px accent dot at the row's end, with a "Update available" tooltip and the same words as its label. Its page is
+  the extension's page: switch, settings, Updates, tools and **Uninstall…**; there's no list page and no ‹ back.
+  **Marketplace** is always the first row under Installed (so the group is never empty): its page puts the
+  Marketplace's switch and Browse… at the very top, then Community extensions, then any moved-out or restart notice.
+  Wherever the Marketplace's switch and Browse… appear, they lead the page. Themes are picked in Appearance and uninstalled in the Marketplace.
 - **A quiet 16 px icon per page** from the one icon set (`PAGE_ICONS`), in the row's muted text colour, never the
   accent. The title beside it keeps its capitals ("Tools and context").
 - **`/` searches:** from anywhere in Settings but a text field, `/` focuses Search settings; the field shows `/` as
@@ -269,11 +280,8 @@ the way in stays visible and shows its keys.
   first). Search looks through every category at once: while it has text no tab is picked, each tab shows its match
   count in `text-faint`, and the results sit under each category's name (the same group heading as Installed /
   Available). Picking a tab clears the search. Rows never repeat the category name.
-- **Installed list (Settings → Extensions):** one row above the list: a `Select` chip, **Category**, on the left
-  ("All categories", then the Marketplace's own categories in its order, from `KIND_FILTERS`), and `SortControl` on the
-  right (Name A to Z, Installed and Last updated newest first). Both are kept in `localStorage`. A list the user
-  narrows, rather than browses, may have "All"; the Marketplace's tabs still don't. A category whose items live on a
-  page of their own (MCP servers, Skills) shows one row pointing there with **Open**, not a copy of that list.
+- **Installed (Settings' list):** no Category or Sort by: the rows are the extensions, by name (see Settings' list).
+  A list the user narrows, rather than browses, may have "All"; the Marketplace's tabs still don't.
 - **Marketplace list:** `SortControl` at the end of the filter row: Name (A to Z, the default) or Installed
   (installed first). Kept in `localStorage`; a search's groups and the Installed / Available groups keep the same order.
 - **Search previews** (⌘O's message hits, `snippet` in core `search.ts`): one line, starting at a word, never inside
@@ -300,6 +308,11 @@ the way in stays visible and shows its keys.
 The MCP servers category holds three kinds of server ([Sharing an MCP server](../../extension-documentation/servers.md)):
 the ones that come with Kothar, the user's own (Add your own server), and community ones from the Marketplace.
 
+- **Add your own server** is the tab's Add action, above the list, not a row ("by You" read as a server). New servers
+  in other apps are offered in one line under it ("3 servers to import from Claude Desktop and Claude Code · Import"),
+  not as a badge on a row.
+- **Only the unusual is labelled.** Most servers are official, so none says so; a community one says **Community** in
+  the muted badge.
 - **One row per server.** A community server that runs the same server as a ready-made one (the same address, or the
   same command and package at any version) isn't listed; the ready-made row carries the muted badge **Included** in
   its place, and its pane says who shared it in one muted line. It's the one badge here that isn't state alone: it tells
@@ -380,7 +393,8 @@ with paths and ids. Hidden by default, never unreachable.
 
 ## Status dots
 
-- A dot appears only when something isn't ordinary: amber (needs you), red (failed), the accent shimmer (running).
+- A dot appears only when something isn't ordinary: amber (needs you), red (failed), the accent shimmer (running),
+  or a still accent dot for news that waits on the user (an extension's update, on its row under Installed).
   Idle and done rows have no dot.
 - A dot is never the only signal: the row also says it ("Needs sign-in", "Failed: Fix in Settings") or its `Hint`
   does.

@@ -3,6 +3,7 @@
 // then stops for good: nothing idles once the exit is over.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createField, EXIT_MS, FORM_MS, type ExitVariant, type Shape } from './intro-field.ts'
+import { holdIdle, idleHeld, resetIdleGate, whenIdleFree } from './idle-gate.ts'
 
 let frames: Map<number, FrameRequestCallback>
 let nextFrame = 0
@@ -16,6 +17,7 @@ const fakeContext = () =>
   }) as unknown as CanvasRenderingContext2D
 
 beforeEach(() => {
+  resetIdleGate()
   frames = new Map()
   clock = 0
   vi.stubGlobal('Path2D', class {})
@@ -226,4 +228,106 @@ test('hand-off: a key jumps to its end; reduced motion or nothing to break up pl
   empty.canvas(canvas)
   const nothing = document.body.appendChild(document.createElement('section'))
   expect(empty.handoff({ from: nothing, words: [], targets: () => [line], reveal() {}, end() {} })).toBe(false)
+})
+
+// --- Cheap frames: a slow first launch has little time to spare per frame ---------------------------------------------
+
+/** A context that counts what each frame asks it to do, and keeps the last fillRect. */
+function countingContext() {
+  const counts = { fill: 0, arc: 0, fillRect: [] as number[][] }
+  const target: Record<string, unknown> = {
+    isPointInPath: () => true,
+    createLinearGradient: () => ({ addColorStop() {} }),
+    fill: () => void counts.fill++,
+    arc: () => void counts.arc++,
+    fillRect: (...args: number[]) => void counts.fillRect.push(args),
+  }
+  const context = new Proxy(target, {
+    get: (t, key) => (key in t ? t[key as string] : () => {}),
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D
+  return { context, counts }
+}
+
+function setUpMeasured() {
+  const canvas = document.createElement('canvas')
+  const { context, counts } = countingContext()
+  vi.spyOn(canvas, 'getContext').mockReturnValue(context as never)
+  Object.defineProperty(canvas, 'clientWidth', { value: 1440 })
+  Object.defineProperty(canvas, 'clientHeight', { value: 900 })
+  const box = document.createElement('div')
+  vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(new DOMRect(642, 300, 156, 120))
+  const field = createField()
+  const stopCanvas = field.canvas(canvas)!
+  const release = field.mark(box)!
+  return { field, counts, stopCanvas, release, canvas, box }
+}
+
+test('a frame of the intro reads no sizes, boxes or styles: the page is measured once, and again on a resize', () => {
+  const { box } = setUpMeasured()
+  const styles = vi.spyOn(window, 'getComputedStyle')
+  const boxes = vi.mocked(box.getBoundingClientRect)
+  runFrames(32)
+  const [styleReads, boxReads] = [styles.mock.calls.length, boxes.mock.calls.length]
+  expect(boxReads).toBeGreaterThan(0)
+  runFrames(FORM_MS)
+  expect(styles.mock.calls.length).toBe(styleReads)
+  expect(boxes.mock.calls.length).toBe(boxReads)
+  window.dispatchEvent(new Event('resize'))
+  runFrames(FORM_MS + 64)
+  expect(boxes.mock.calls.length).toBeGreaterThan(boxReads)
+})
+
+test('the travelling dots are drawn a few fills a frame, not one per dot', () => {
+  const { counts } = setUpMeasured()
+  runFrames(700)
+  const [fills, arcs] = [counts.fill, counts.arc]
+  runFrames(716)
+  const frameFills = counts.fill - fills
+  const frameArcs = counts.arc - arcs
+  expect(frameArcs).toBeGreaterThan(100)
+  expect(frameFills).toBeLessThanOrEqual(12)
+})
+
+test('the light passes over the K only, not the whole window', () => {
+  const { counts } = setUpMeasured()
+  runFrames(2000)
+  // Nothing fills the window: the light's band covers the K's box (and the K's cut, in the K's own units, its width).
+  expect(counts.fillRect.length).toBeGreaterThan(0)
+  for (const [, , width, height] of counts.fillRect) {
+    expect(width).toBeLessThan(1000)
+    expect(height).toBeLessThan(200)
+  }
+})
+
+test('while the K forms, the window\'s idle loads wait; once it is still, or gone, they go', () => {
+  const { release, stopCanvas } = setUpMeasured()
+  runFrames(100)
+  expect(idleHeld()).toBe(true)
+  runFrames(4000)
+  expect(frames.size).toBe(0)
+  expect(idleHeld()).toBe(false)
+  release()
+  stopCanvas()
+  // Gone mid-way, too.
+  const again = setUpMeasured()
+  runFrames(100)
+  expect(idleHeld()).toBe(true)
+  again.release()
+  again.stopCanvas()
+  expect(idleHeld()).toBe(false)
+})
+
+test('idle work waits for every hold to be released, and runs once', () => {
+  const ran = vi.fn()
+  const a = holdIdle()
+  const b = holdIdle()
+  whenIdleFree(ran)
+  a()
+  a()
+  expect(ran).not.toHaveBeenCalled()
+  b()
+  expect(ran).toHaveBeenCalledTimes(1)
+  whenIdleFree(ran)
+  expect(ran).toHaveBeenCalledTimes(2)
 })

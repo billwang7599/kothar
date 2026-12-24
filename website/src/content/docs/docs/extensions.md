@@ -6,16 +6,18 @@ description: The built-in extensions, their settings, and community extensions f
 An **extension** adds panels, commands, tools, prompts or permission rules to Kothar. It's written once and works with
 every engine.
 
-The extensions Kothar ships with are parts of it, so they aren't in **Settings → Extensions**. **Memory**, **Skills**,
+The extensions Kothar ships with are parts of it, so they aren't under **Installed** in Settings. **Memory**, **Skills**,
 **MCP servers** and **Browser** each have a Settings page of their own, beside General and Agents; **Plan** and
 **Reconnect** are sections of **Settings → Agents**, and every built-in's prompts are under Agents → Advanced →
 Prompts or on its own page.
 
-**Settings → Extensions** lists only what you installed from the Marketplace or a folder: extensions and themes, with
-the switch for community extensions and the Marketplace's switch. **Category** narrows the list to one of the
-Marketplace's categories, such as Themes, and **Sort by** orders it by name, install date or last update; the arrow
-beside it flips the order. Click an installed extension to open its own page, where its prompts and tool descriptions
-are also editable; **Extensions** at the top goes back. Each extension's page also lists **Tools it adds**: every
+Settings lists each extension you installed from the Marketplace or a folder under **Installed**, at the bottom of its
+list, by name, as Obsidian lists community plugins. Each row shows the extension's icon (or the first letter of its
+name), and it's muted while the extension is off. A dot on a row means an update is waiting. Click a row to open the
+extension's page: its switch, its settings, its prompts and tool descriptions (also editable), **Updates**, and
+**Uninstall**. **Marketplace** is the first row under Installed: its page has the Marketplace's switch and **Browse…**
+at the top, then the switch for community extensions. Themes you installed are
+picked in **Settings → Appearance**. Each extension's page also lists **Tools it adds**: every
 tool it gives agents, with its first line and, with **Show token counts** on (**Settings → Appearance**), roughly how
 many tokens it adds to each message (≈, about 4 characters a token), and the total. An MCP server's tools sit under its name; one that hasn't started yet shows as *not counted
 yet*, since Kothar doesn't start a server just to count. An extension that's off lists its tools as they'd be if it
@@ -42,8 +44,8 @@ from the total.
 
 ## Built-in extensions
 
-Each one's page or section in Settings has a **Learn more ↗** link to its page here. None of them is listed in
-Settings → Extensions.
+Each one's page or section in Settings has a **Learn more ↗** link to its page here. None of them is listed under
+Installed.
 
 [**Browser**](/docs/extensions/browser/) is part of Kothar too, with a page of its own, **Settings → Browser**.
 
@@ -65,7 +67,7 @@ everything it kept (its settings, files and chats) is there again once it's inst
 
 | Extension | Repo | What it does |
 |---|---|---|
-| [**Account switching**](/docs/extensions/usage-limits/) | [kothar-account-rotation](https://github.com/billwang7599/kothar-account-rotation) | With **Switch automatically** on (off by default), when a turn hits its usage limit, switches to the next saved account, then to the next model in the list on another engine, and carries on. The usage meter and `/usage` are part of Kothar; see [Usage](/docs/usage/). |
+| [**Account switching**](/docs/extensions/usage-limits/) | [kothar-account-rotation](https://github.com/billwang7599/kothar-account-rotation) | Once it's on, when a turn hits its usage limit, switches to the next saved account, then to the next model in the list on another engine, and carries on. The usage meter and `/usage` are part of Kothar; see [Usage](/docs/usage/). |
 | [**Artifacts**](/docs/extensions/artifacts/) | [kothar-artifacts](https://github.com/billwang7599/kothar-artifacts) | Pages, small apps, React components, SVGs, diagrams, documents and code files agents make for you. Kept per space with every version, shown beside the chat, in a library (⌘⇧A) that opens on this space, and run in a sandbox, offline. A setting picks whether agents make them only when you ask or whenever useful. PDFs the space's agents write (with an edit tool, or a command such as pandoc or LaTeX in the space's work folder) show in the same lists and open in the library's PDF viewer, where they are: nothing is copied, and **Remove from Artifacts** leaves the file alone. |
 | [**Bookmarks**](/docs/extensions/bookmarks/) | [kothar-bookmarks](https://github.com/billwang7599/kothar-bookmarks) | Bookmark any message, yours or an agent's, and jump back to it from the Bookmarks tab in the right sidebar (⌘⇧B), even when it's far back. Bookmarks are only for you: agents never see them. |
 | [**Git**](/docs/extensions/git/) | [kothar-git](https://github.com/billwang7599/kothar-git) | A **Git** tab for spaces with git folders, with each checkout's changes and pull request. |
@@ -108,11 +110,12 @@ change this text in **Settings → Agents → Advanced → Prompts**.
 Community extensions and themes install from the Marketplace.
 
 1. Open the Marketplace: press **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), type "marketplace" in **⌘O**
-   search, or click **Browse…** in **Settings → Extensions**.
-2. Pick a kind at the top: **Extensions**, **Tools** (MCP servers), **Themes** or **Skills**, or **All** to search
-   them together. Pick an extension and click **Install**.
-3. Click **Turn on…**. One confirm shows where it's from and everything it says it uses, and turns on
-   **Community extensions** too if they're off.
+   search, or click **Browse…** in **Settings → Marketplace**.
+2. Pick a kind at the top: **Extensions**, **MCP servers**, **Themes** or **Skills**. Typing in the search looks
+   through all of them. Pick an extension and click **Install**.
+3. A short confirm shows its name, kind, publisher and, in one line, what it uses. Click **Install** (or press
+   Enter); **Cancel** (or Esc) installs nothing. An extension turns on with it, and turns on **Community extensions**
+   too if they're off. Themes, MCP servers and skills ask the same way.
 4. Click **Restart**. Extensions load when Kothar starts.
 
 **Tools** and **Skills** come from the MCP servers and Skills extensions. Adding a tool there works as it does in that
@@ -159,7 +162,7 @@ You can also ask an agent to make one ("make a skill for writing release notes")
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.
 
-The Marketplace has a switch of its own, in **Settings → Extensions**. It's on
+The Marketplace has a switch of its own, in **Settings → Marketplace**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
 stays. The same window then opens as **Skills and tools**, with the built-in ones and your own: **⌘⇧X**, the app
 menu, **⌘P**, "skills" or "tools" in **⌘O**, and **Open Skills** in **Settings → Skills** all open it, and each is named Skills and tools while the switch is off. You can
@@ -175,7 +178,7 @@ Want to build one? See [Writing an extension](/docs/writing-an-extension/).
 
 ## Your own MCP servers
 
-To add a server that isn't in the catalog, use **Add your own server**, the first row of **Tools**. **Settings →
+To add a server that isn't in the catalog, use **Add your own server**, at the top of **MCP servers** in the Marketplace. **Settings →
 MCP servers** lists the servers you have, with their status, and **Open Tools** takes you there. Paste
 any of these and click **Check**:
 
@@ -235,8 +238,8 @@ says **on in this space**), and it can't change the space's servers.
 
 ### Import from apps you already use
 
-If Claude Desktop, Claude Code or Cursor already has MCP servers set up, **Add your own server** says so in one line,
-such as "4 to import from Claude Desktop, Cursor", and its pane opens on the import list. It shows
+If Claude Desktop, Claude Code or Cursor already has MCP servers set up, a line under **Add your own server** says so,
+such as "4 servers to import from Claude Desktop and Cursor · Import". **Import** opens the import list. It shows
 each server, with what it runs and where it came from. All are ticked except ones you've already added
 (marked **Already added**). Click **Import**. Imported servers go through the same checks as pasted ones, so they get
 **Sign in** or **Needs Node.js** too.

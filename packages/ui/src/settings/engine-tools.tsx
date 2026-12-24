@@ -10,7 +10,7 @@
 import { useState, type ReactNode } from 'react'
 import type { ClientMessage, EngineInfo, EngineToolRow, EngineToolsSettings, ToolGroup } from '@kothar/core/shared'
 import { Button, GROUP, Hint, showToast, Switch } from '../controls.tsx'
-import { More, SettingRow } from './rows.tsx'
+import { SettingRow, WithMore } from './rows.tsx'
 import { engineToolAnchor, TOOL_GROUP_LABELS } from './search.ts'
 
 const GROUPS: Record<ToolGroup, { label: string; hint: string; more?: string }> = {
@@ -297,7 +297,7 @@ function EngineToolsSection({ engine, all, filter, connected, send }: SectionPro
         defaultOpen={false}
         forceOpen={active}
         summary={
-          <summary className="flex min-h-40 cursor-pointer list-none items-center gap-8 px-14 py-6 [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-40 cursor-pointer list-none items-center gap-8 px-12 py-6 [&::-webkit-details-marker]:hidden">
             <FoldChevron level="engine" />
             <h3 className="shrink-0 font-semibold">{engine.name}</h3>
             <span className="flex min-w-0 flex-1">
@@ -318,7 +318,7 @@ function EngineToolsSection({ engine, all, filter, connected, send }: SectionPro
           </summary>
         }
       >
-        <div className="flex flex-col border-t px-14 pb-6">
+        <div className="flex flex-col border-t px-12 pb-6">
           <div className="flex flex-wrap items-center gap-6 py-8">
             <BulkButtons
               name={engine.name}
@@ -473,8 +473,7 @@ function ToolGroupFold({
       }
     >
       <p className="pb-4 pl-18 text-xs text-muted" data-group-hint>
-        {info.hint}
-        {info.more && <More text={info.more} />}
+        <WithMore text={info.hint} more={info.more} />
       </p>
       <ul className="flex flex-col pb-4 pl-18">
         {tools.map((tool) => (

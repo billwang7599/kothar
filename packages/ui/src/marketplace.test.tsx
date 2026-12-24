@@ -214,7 +214,12 @@ test("links each entry to its author's repo", () => {
 test('installs a theme with Install and use, shows its progress, then puts it in use and offers Uninstall', async () => {
   const sent = show({ catalog: { entries }, themes: [], installed: [], marketFailures: {} })
   const install = button(row('Nord'), 'Install and use')!
-  act(() => install.click())
+  await act(async () => install.click())
+  // A theme asks first too, as everything installed does.
+  const asked = document.querySelector('[role="alertdialog"]')!
+  expect(asked.textContent).toContain('Install Nord?')
+  expect(asked.textContent).toContain('Theme')
+  await act(async () => button(asked, 'Install')!.click())
   expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'theme', id: 'nord' })
   const installing = button(row('Nord'), 'Installing…')!
   expect(installing.disabled).toBe(true)
@@ -239,15 +244,19 @@ test('installs a theme with Install and use, shows its progress, then puts it in
   expect(sent.at(-1)).toEqual({ type: 'market.uninstall', kind: 'theme', id: 'nord' })
 })
 
-test('shows why an install failed, inline, leaves the theme in use alone, and lets it be tried again', () => {
+test('shows why an install failed, inline, leaves the theme in use alone, and lets it be tried again', async () => {
   const sent = show({ catalog: { entries }, themes: [], installed: [], marketFailures: {} })
   const install = button(row('Nord'), 'Install and use')!
-  act(() => install.click())
+  const confirmed = async (click: () => void) => {
+    await act(async () => click())
+    await act(async () => button(document.querySelector('[role="alertdialog"]')!, 'Install')!.click())
+  }
+  await confirmed(() => install.click())
   const failed = (count: number) => ({ 'theme:nord': { error: "Couldn't reach GitHub: fetch failed", count } })
   show({ catalog: { entries }, themes: [], installed: [], marketFailures: failed(1) }, sent)
   expect(row('Nord')!.textContent).toContain("Couldn't reach GitHub: fetch failed")
   expect(localStorage.getItem('kothar.theme')).not.toBe('nord')
-  act(() => button(row('Nord'), 'Install and use')!.click())
+  await confirmed(() => button(row('Nord'), 'Install and use')!.click())
   expect(button(row('Nord'), 'Installing…')).toBeTruthy()
   // The same error again still ends the install.
   show({ catalog: { entries }, themes: [], installed: [], marketFailures: failed(2) }, sent)
@@ -376,11 +385,11 @@ function settingsAt(page: 'appearance' | 'community-extensions', openMarketplace
   )
 }
 
-test('Settings has no Marketplace page; Appearance and Community extensions open it with Browse', () => {
+test('Settings’ Marketplace page (first under Installed) and Appearance open the Marketplace with Browse', () => {
   let opened = 0
   settingsAt('appearance', () => opened++)
   const tabs = [...document.querySelectorAll('[role="dialog"] [role="tab"]')].map((tab) => tab.textContent)
-  expect(tabs).not.toContain('Marketplace')
+  expect(tabs.at(-1)).toBe('Marketplace')
   act(() => button(document.querySelector('[role="dialog"]'), 'Browse…')!.click())
   settingsAt('community-extensions', () => opened++)
   act(() => button(document.querySelector('[role="dialog"]'), 'Browse…')!.click())

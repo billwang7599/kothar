@@ -212,7 +212,7 @@ function ProfileRow({ entry, picked, isDefault, pick }: RowProps) {
       id={settingAnchor('profile', entry.id)}
       data-profile={entry.id}
       onClick={pick}
-      className={`flex scroll-mt-12 items-start gap-10 rounded-sm px-8 py-8 text-left transition-[background-color,box-shadow] not-first:mt-2 hover:bg-hover ${picked ? 'bg-raised shadow-raised' : ''}`}
+      className={`flex scroll-mt-12 items-start gap-8 rounded-sm px-8 py-8 text-left transition-[background-color,box-shadow] not-first:mt-2 hover:bg-hover ${picked ? 'bg-raised shadow-raised' : ''}`}
     >
       <span className={`mt-4 flex size-12 shrink-0 items-center justify-center rounded-full border ${picked ? 'border-accent' : ''}`} aria-hidden="true">
         {picked && <span className="size-6 rounded-full bg-accent" />}
@@ -314,7 +314,7 @@ function ProfileDetail({ entry, custom, isDefault, connected, setSwitch, setHost
       </SettingRow>
       {(allowAll ? (['allowAll'] as const) : SWITCH_ORDER).map(row)}
       {allowAll ? (
-        <p className="border-t py-10 text-sm text-muted">{FOLDED_SWITCHES}</p>
+        <p className="border-t py-12 text-sm text-muted">{FOLDED_SWITCHES}</p>
       ) : (
         <div id={ANCHORS.sshHosts} className="scroll-mt-12 rounded-sm border-t py-12 transition-[background-color,box-shadow]">
           <SshHostsEditor hosts={entry.sshHosts ?? []} about={SSH_HOSTS_ABOUT} disabled={!connected} onChange={setHosts} />

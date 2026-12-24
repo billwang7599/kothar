@@ -13,8 +13,9 @@ as Claude Code (`claude`) or Codex (`codex`). Kothar doesn't install engines for
 [Download the latest DMG](https://kothar.sh/download), open it and drag **Kothar** into **Applications**. Then open
 Kothar from Applications.
 
-Each time Kothar opens, a few seconds of drifting dots settle into its mark, then **Press any key to continue**. Once
-you're set up, that key takes you straight into Kothar. The first time, it goes on to setup, which asks for one thing:
+Each time Kothar opens, a few seconds of drifting dots settle into its mark. Once you're set up, Kothar then opens by
+itself (a key gets you there sooner). The first time, it waits for **Press any key to continue**, then goes on to
+setup, which asks for one thing:
 **Pick your AI** (turn on an engine, or sign in to it). If Kothar finds projects or setup from your other agent apps,
 one more step asks **Where do you want to start?**: **Import from your setup** brings them over, and **Start new** goes
 into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, on Home, where **New space…** makes
@@ -40,7 +41,7 @@ One engine is enough. Once one is ready, **Continue** takes you on.
 Under the cards is the **Community extensions** switch, off from the start. Community extensions, such as Git and
 Notes, are made by other people and come from the Marketplace; Kothar doesn't review them. Turn the switch on and a few
 suggestions open under it, **Git**, **Notes** and **Research**, each with its own switch. Nothing is installed until you
-switch one on. You can leave it off and decide later: it's the same switch as in **Settings → Extensions**, and the
+switch one on. You can leave it off and decide later: it's the same switch as in **Settings → Marketplace**, and the
 Marketplace (**⌘⇧X**) has the rest.
 
 ![Setup's Pick your AI step. Claude Code reads Ready with a green tick; Codex, OpenCode and Antigravity CLI read Not installed with their install commands. Below, Community extensions is on, with Git, Notes and Research each on its own switch, and Continue at the bottom.](../../../assets/docs/getting-started/2-setup-light.webp)

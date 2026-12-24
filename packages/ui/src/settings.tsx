@@ -2,17 +2,17 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { m } from 'motion/react'
 import { Tabs } from 'radix-ui'
-import { Button, confirm, MOTION, SECTION_LABEL, Select, unsavedChanges, useEscCancels } from './controls.tsx'
+import { confirm, Hint, MOTION, SECTION_LABEL, Select, unsavedChanges, useEscCancels } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon } from './panel-icons.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { setUpDone } from './setup-parts.tsx'
 import { ShortcutsPage } from './shortcuts-page.tsx'
 import { AppearancePage } from './settings/appearance.tsx'
-import { InstalledSection, MarketplaceRow } from './settings/community.tsx'
 import { EnginesPage } from './settings/engines.tsx'
-import { extensionPages, optionsId } from './settings/extensions.tsx'
-import { MovedOutNotice } from './moved-out-notice.tsx'
+import { extensionPages } from './settings/extensions.tsx'
+import { CommunitySection, updateWaiting } from './settings/community.tsx'
+import { ExtensionMark } from './extension-mark.tsx'
 import { ANCHORS, hasRowsOf, OWN_PAGE_ANCHORS, OWN_PAGES, type OwnPage, PARTS_PAGE, placeOf, revealSetting, settingAnchor, searchSettings, settingPath, settingsIndex, type SettingEntry } from './settings/search.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
 import type { Page, PageProps } from './settings/types.ts'
@@ -24,6 +24,9 @@ import { TOOLS_PAGE_INTRO, ToolsPage } from './settings/tools-page.tsx'
 import { PAGE_PAD } from './settings/pad.ts'
 import { PAGE_ICONS, SETTINGS_GROUPS } from './settings/page-list.ts'
 import { SETTINGS_BODY } from './settings/rows.tsx'
+
+/** Community extensions' switch on the Marketplace page, where links to the old Extensions page land. */
+const COMMUNITY_SECTION = 'section-community-hub'
 
 const PAGES = [
   {
@@ -109,28 +112,11 @@ const PAGES = [
     body: (props: PageProps) => <PartPage page="browser" {...props} />,
   },
   {
-    id: 'extensions',
-    title: 'Extensions',
-    intro: 'What you installed from the Marketplace. Click an extension to see what it does and change its settings.',
-    body: (props: PageProps) => (
-      <>
-        <MovedOutNotice
-          shape="callout"
-          workFolder={props.workFolder}
-          extensions={props.extensions}
-          marketFailures={props.market?.marketFailures ?? {}}
-          communityExtensions={props.communityExtensions ?? false}
-          restart={props.restart ?? { changes: [], canRestart: false }}
-          running={props.running ?? 0}
-          connected={props.connected}
-          send={props.send}
-        />
-        <InstalledSection {...props} />
-        <div className="mt-24">
-          <MarketplaceRow {...props} />
-        </div>
-      </>
-    ),
+    // First under Installed: the Marketplace's switch and Browse… at the very top, then Community extensions.
+    id: 'marketplace',
+    title: 'Marketplace',
+    intro: 'Where you find extensions, themes, skills and MCP servers. Each extension you install gets a row of its own below.',
+    body: (props: PageProps) => <CommunitySection {...props} />,
   },
 ] as const satisfies readonly Page[]
 
@@ -144,7 +130,10 @@ export const SETTINGS_PAGES: readonly { id: string; title: string }[] = PAGES.ma
  */
 export const MOVED_PAGES = {
   work: { page: 'general' },
-  'community-extensions': { page: 'extensions', anchor: 'section-community-hub' },
+  // The Extensions page went: each installed extension has a page of its own under Installed (an old link to its row
+  // lands there, withoutPage), and the switches that guard them all are on Marketplace, first under Installed.
+  extensions: { page: 'marketplace', anchor: COMMUNITY_SECTION },
+  'community-extensions': { page: 'marketplace', anchor: COMMUNITY_SECTION },
   accounts: { page: 'engines', anchor: 'section-accounts' },
   models: { page: 'engines', anchor: 'section-models' },
   workers: { page: 'agents', anchor: 'section-workers' },
@@ -173,16 +162,23 @@ export const pageOf = (link: string): { page: string; anchor?: string } => {
   if (section) return { page: section[1], anchor: OWN_PAGE_ANCHORS[section[1]] }
   const row = page === 'extensions' && Object.entries(OWN_PAGES).find(([id]) => anchor === settingAnchor('extension', id))
   if (row) return { page: row[1], anchor: OWN_PAGE_ANCHORS[row[1]] }
+  // A link to another extension's old row on Extensions: withoutPage, which knows the extensions, finds its page.
+  if (page === 'extensions' && anchor?.startsWith(settingAnchor('extension', ''))) return { page, anchor }
+  // Anything else on the old Extensions page (the Marketplace's switch, Community extensions) is on Marketplace now.
+  if ((page === 'extensions' || page === 'community-extensions') && anchor) return { page: 'marketplace', anchor }
   const moved = (MOVED_PAGES as Record<string, { page: string; anchor?: string }>)[page] ?? { page }
   return anchor ? { page: moved.page, anchor } : moved
 }
 
 /**
  * A link to the page of any other part of Kothar, or to its old row on Extensions, goes to where it is now (placeOf): its
- * section of Agents, or Agents › Prompts for one with only prompts there (Home).
+ * section of Agents, or Agents › Prompts for one with only prompts there (Home). A link to an installed extension's old
+ * row opens its page; to a row that's gone, the Marketplace page.
  */
 const withoutPage = (moved: { page: string; anchor?: string }, extensions: ExtensionInfo[]) => {
-  const row = moved.page === 'extensions' ? extensions.find((e) => !e.community && moved.anchor === settingAnchor('extension', e.id)) : undefined
+  const old = moved.page === 'extensions' ? extensions.find((e) => moved.anchor === settingAnchor('extension', e.id)) : undefined
+  if (moved.page === 'extensions' && (!old || old.community)) return old ? { page: `extension:${old.id}` } : { page: 'marketplace', anchor: COMMUNITY_SECTION }
+  const row = old
   const id = moved.page.startsWith('extension:') ? moved.page.slice('extension:'.length) : undefined
   const extension = row ?? (id === undefined ? undefined : extensions.find((e) => e.id === id))
   const place = extension && placeOf(extension)
@@ -224,28 +220,21 @@ type SettingsProps = Omit<PageProps, 'openPage'> & {
 }
 
 export function SettingsDialog({ open, page, openPage, close, ...props }: SettingsProps) {
-  const home = extensionPages(props.extensions, props.communityExtensions ?? false)
-  // A part's page of its own shows only while this Kothar has the part (an older core may not).
+  const communityOn = props.communityExtensions ?? false
+  // A part's page of its own shows only while this Kothar has the part (an older core may not). Then each installed
+  // extension's page, by name, under Installed.
   const fixed: readonly Page[] = PAGES.filter((p: Page) => !p.part || partOf(props.extensions, p.id as OwnPage))
-  const nav: readonly Page[] = [...fixed.slice(0, -1), ...home.filter((p) => !p.sub), fixed[fixed.length - 1]!]
-  const pages: readonly Page[] = [...nav, ...home.filter((p) => p.sub)]
+  const nav: readonly Page[] = [...fixed, ...extensionPages(props.extensions)]
+  const pages = nav
   const moved = withoutPage(pageOf(page), props.extensions)
   const current = pages.find((p) => p.id === moved.page) ?? fixed[0]!
-  const navId = current.sub ? 'extensions' : current.id
+  const navId = current.id
+  const groups = groupPages(nav)
   const narrow = useSyncExternalStore(watchNarrow, isNarrow)
   // A link to a place on a page, or to a page that's now a section of another: show it.
   useEffect(() => {
     if (open && moved.anchor) revealSetting(moved.anchor)
   }, [open, page, moved.anchor])
-  const [focusNext, setFocusNext] = useState<string>()
-  useEffect(() => {
-    if (!focusNext) return
-    const frame = requestAnimationFrame(() => {
-      document.getElementById(focusNext)?.focus()
-      setFocusNext(undefined)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [current.id, focusNext])
   const [query, setQuery] = useState('')
   const { engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, accounts, chats = [] } = props
   const setUp = setUpDone(engines, accounts, chats, workFolder.setup)
@@ -256,17 +245,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
     openPage(entry.page as SettingsPage)
     revealSetting(entry.anchor)
   }
-  const pageProps: PageProps = {
-    ...props,
-    openPage: (to) => {
-      if (to.startsWith('extension:')) setFocusNext(BACK_ID)
-      openPage(to as SettingsPage)
-    },
-  }
-  const back = () => {
-    setFocusNext(optionsId(current.id.slice('extension:'.length)))
-    openPage('extensions')
-  }
+  const pageProps: PageProps = { ...props, openPage: (to) => openPage(to as SettingsPage) }
   const requestClose = () => {
     const ask = unsavedChanges()
     const shut = () => {
@@ -298,7 +277,7 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                     {query.trim() ? (
                       <Results results={results} titleOf={titleOf} go={go} />
                     ) : narrow ? (
-                      <div className="shrink-0 px-8 pt-4 pb-8">
+                      <div className="shrink-0 px-8 pb-12">
                         <Select
                           label="Page"
                           className="w-full"
@@ -310,33 +289,19 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                     ) : (
                       <Tabs.List
                         aria-label="Settings"
-                        className="relative isolate flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pt-4 pr-0 pb-12 pl-8"
+                        className="relative isolate flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pr-0 pb-12 pl-8"
                       >
                         <HoverGlide className="bg-raised" />
-                        {groupPages(nav).map((group, i) => (
+                        {groups.map((group, i) => (
                           // A group is a heading and its pages; the heading is a label, not a tab, so arrows skip it.
-                          // The sidebar's group label (NAV_LABEL), with less room above the first.
+                          // The sidebar's group label (SECTION_LABEL), 12 above a group (DESIGN.md → Spacing scale: between
+                          // groups), none above the first: the search box's own 12 below already sets it apart.
                           <div key={group.title} role="group" aria-labelledby={groupId(group.title)} className="flex flex-col gap-1">
-                            <p id={groupId(group.title)} className={`mx-8 mb-4 ${i ? 'mt-14' : 'mt-4'} ${SECTION_LABEL}`}>
+                            <p id={groupId(group.title)} className={`mx-8 mb-4 ${i ? 'mt-12' : ''} ${SECTION_LABEL}`}>
                               {group.title}
                             </p>
                             {group.pages.map((p) => (
-                              <Tabs.Trigger key={p.id} value={p.id} asChild>
-                                <button
-                                  {...GLIDE_ROW}
-                                  className="flex h-control min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-colors hover:text-text data-[state=active]:bg-raised data-[state=active]:text-text data-pointer:outline-none"
-                                  onPointerDown={(e) => {
-                                    e.currentTarget.dataset.pointer = ''
-                                  }}
-                                  onClick={() => p.id === navId && current.sub && openPage(p.id as SettingsPage)}
-                                  onKeyDown={(e) => delete e.currentTarget.dataset.pointer}
-                                  onBlur={(e) => delete e.currentTarget.dataset.pointer}
-                                >
-                                  {/* Quiet: the icon follows the row's muted text, never the accent. */}
-                                  <Icon icon={PAGE_ICONS[p.id] ?? 'puzzle'} size={16} />
-                                  <span className="truncate">{p.title}</span>
-                                </button>
-                              </Tabs.Trigger>
+                              <NavTab key={p.id} page={p} communityOn={communityOn} />
                             ))}
                           </div>
                         ))}
@@ -353,12 +318,6 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                           initial={MOTION.fade.initial}
                           animate={MOTION.fade.animate}
                         >
-                          {p.sub && (
-                            <Button id={BACK_ID} variant="ghost" size="small" className="mb-6 -ml-8 inline-flex items-center gap-2 pl-4 text-muted" onClick={back}>
-                              <Icon icon="chevronLeft" size={14} />
-                              Extensions
-                            </Button>
-                          )}
                           <h2 className="display pr-24 text-page leading-[1.2]">{p.title}</h2>
                           {/* As wide as the page body below it, so a one-sentence intro doesn't break into two short lines. */}
                           {p.intro && <p className="mt-4 max-w-[680px] pr-24 text-sm text-muted" data-page-intro>{p.intro}</p>}
@@ -372,7 +331,44 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
   )
 }
 
-const BACK_ID = 'settings-back-to-extensions'
+
+// Muted while it can't run (off, or community extensions are off), and its icon follows; a waiting update adds a dot.
+const ROW = 'flex h-control min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left transition-colors data-[state=active]:bg-raised data-pointer:outline-none'
+const LIVE_ROW = 'text-muted hover:text-text data-[state=active]:text-text'
+const QUIET_ROW = 'text-faint hover:text-muted data-[state=active]:text-muted'
+
+/** One row of Settings' list: a page's quiet icon and title; an installed extension's mark, name and update dot. */
+function NavTab({ page, communityOn }: { page: Page; communityOn: boolean }) {
+  const extension = page.extension
+  const quiet = !!extension && !(extension.enabled && communityOn)
+  return (
+    <Tabs.Trigger value={page.id} asChild>
+      <button
+        {...GLIDE_ROW}
+        className={`${ROW} ${quiet ? QUIET_ROW : LIVE_ROW}`}
+        data-installed-row={extension ? extension.id : undefined}
+        data-off={extension && quiet ? '' : undefined}
+        onPointerDown={(e) => {
+          e.currentTarget.dataset.pointer = ''
+        }}
+        onKeyDown={(e) => delete e.currentTarget.dataset.pointer}
+        onBlur={(e) => delete e.currentTarget.dataset.pointer}
+      >
+        {/* Quiet: the icon follows the row's text, never the accent. */}
+        {extension ? <ExtensionMark id={extension.id} name={extension.name} /> : <Icon icon={PAGE_ICONS[page.id] ?? 'puzzle'} size={16} />}
+        {/* A long name ends in …, its whole name in a tooltip; it never wraps. */}
+        <Hint text={page.title} whenCut side="right">
+          <span className="min-w-0 flex-1 truncate">{page.title}</span>
+        </Hint>
+        {extension && updateWaiting(extension) && (
+          <Hint text="Update available">
+            <span role="img" aria-label="Update available" data-update-dot className="mr-2 size-6 shrink-0 rounded-full bg-accent" />
+          </Hint>
+        )}
+      </button>
+    </Tabs.Trigger>
+  )
+}
 /** Settings' size is kept under this id, as each popup's is. */
 const SETTINGS_POPUP = 'settings'
 
@@ -382,7 +378,8 @@ type SearchProps = { query: string; setQuery: (q: string) => void; first?: Setti
 function SearchBox({ query, setQuery, first, go }: SearchProps) {
   const ref = useEscCancels<HTMLInputElement>(() => setQuery(''), { active: query !== '' })
   return (
-    <div className="relative shrink-0 px-8 pt-12 pb-4">
+    // 12 above and below, 8 at the sides like the rows under it, so the box sits as far from the list as from the top.
+    <div className="relative shrink-0 px-8 py-12">
       <input
         ref={ref}
         type="search"
@@ -402,7 +399,7 @@ function SearchBox({ query, setQuery, first, go }: SearchProps) {
       />
       {/* Its key, as T3 Code and Raycast show it: / from anywhere in Settings. Gone once something's typed. */}
       {!query && (
-        <kbd aria-hidden className="pointer-events-none absolute top-1/2 right-16 mt-4 -translate-y-1/2 rounded-sm border px-4 font-sans text-xs leading-[1.4] text-faint" data-search-key>
+        <kbd aria-hidden className="pointer-events-none absolute top-1/2 right-16 -translate-y-1/2 rounded-sm border px-4 font-sans text-xs leading-[1.4] text-faint" data-search-key>
           /
         </kbd>
       )}
@@ -411,9 +408,9 @@ function SearchBox({ query, setQuery, first, go }: SearchProps) {
 }
 
 function Results({ results, titleOf, go }: { results: SettingEntry[]; titleOf: (page: string) => string; go: (entry: SettingEntry) => void }) {
-  if (!results.length) return <p className="px-16 pt-8 text-sm text-muted">No settings match.</p>
+  if (!results.length) return <p className="px-16 text-sm text-muted">No settings match.</p>
   return (
-    <ul aria-label="Matching settings" className="flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pt-4 pr-0 pb-12 pl-8 max-[600px]:max-h-200">
+    <ul aria-label="Matching settings" className="flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pr-0 pb-12 pl-8 max-[600px]:max-h-200">
       {results.map((entry) => (
         <li key={`${entry.page} ${entry.anchor}`} className="min-w-0">
           <button

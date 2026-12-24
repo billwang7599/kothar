@@ -481,8 +481,9 @@ const market = (extension: ExtensionInfo): ExtensionInfo => ({
 test("an extension that didn't load is listed off, its switch disabled and the reason under it", () => {
   const loadError = "@playwright/mcp isn't installed. Run npm install in the Kothar folder, then restart Kothar."
   const broken: ExtensionInfo = { id: 'viewer', name: 'viewer', description: '', enabled: false, settings: [], values: {}, loadError }
-  const sent = renderExtensions([market(broken)], 'extensions')
-  const toggle = dialog().querySelector('[aria-label="viewer"]') as HTMLButtonElement
+  const sent = renderExtensions([market(broken)], 'extension:viewer')
+  expect(dialog().querySelector('[data-installed-row="viewer"]')!.className).toContain('text-faint')
+  const toggle = dialog().querySelector('[aria-label="viewer on"]') as HTMLButtonElement
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   expect(toggle.disabled).toBe(true)
   expect(dialog().textContent).toContain(`Couldn't load: ${loadError}`)
@@ -761,14 +762,8 @@ test('an extension with docs links to them beside its kind on its page, never on
   expect(link.getAttribute('aria-label')).toBe('Learn more about Paged, opens in your browser')
   expect(dialog().querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Community extension · 1.0.0 by Someone · Learn more ↗')
 
-  // On the list, one with a page shows it only on its page.
-  renderExtensions([market(paged)], 'extensions')
-  expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
-
   // One with nothing to set has a page too, with the link there.
   const plain: ExtensionInfo = { id: 'plain', name: 'Plain', description: 'Nothing to set.', docs, enabled: true, settings: [], values: {} }
-  renderExtensions([market(plain)], 'extensions')
-  expect(dialog().querySelector('[data-testid="extension-docs"]')).toBeNull()
   renderExtensions([market(plain)], 'extension:plain')
   expect((dialog().querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe(docs)
 
@@ -796,13 +791,13 @@ test('a setting that needs an extension that is off is greyed out and says which
   expect([...dialog().querySelectorAll('[data-testid="extension-blocked"]')].map((e) => e.textContent)).toEqual(['Needs the Subagents extension'])
   expect((dialog().querySelector('input[aria-label="Depth"]') as HTMLInputElement).disabled).toBe(false)
 
-  renderExtensions([market({ ...extension, enabled: false, blocked: 'Needs the Subagents extension', blockedSettings: undefined })], 'extensions')
-  const main = dialog().querySelector('[aria-label="Research"]') as HTMLButtonElement
+  renderExtensions([market({ ...extension, enabled: false, blocked: 'Needs the Subagents extension', blockedSettings: undefined })], 'extension:research')
+  const main = dialog().querySelector('[aria-label="Research on"]') as HTMLButtonElement
   expect(main.disabled).toBe(true)
   expect(dialog().textContent).toContain('Needs the Subagents extension')
 })
 
-test('an on extension that still needs something says so in the list and on its page; off, it says nothing', () => {
+test('an on extension that still needs something says so on its page; off, it says nothing', () => {
   const browser: ExtensionInfo = {
     id: 'viewer',
     name: 'Viewer',
@@ -814,13 +809,11 @@ test('an on extension that still needs something says so in the list and on its 
     needs: 'Needs the Chrome extension',
   }
   const needs = () => [...dialog().querySelectorAll('[data-testid="extension-needs"]')].map((e) => e.textContent)
-  renderExtensions([market(browser)], 'extensions')
-  expect(needs()).toEqual(['Needs the Chrome extension'])
   renderExtensions([market(browser)], 'extension:viewer')
   expect(needs()).toEqual(['Needs the Chrome extension'])
-  renderExtensions([market({ ...browser, enabled: false })], 'extensions')
+  renderExtensions([market({ ...browser, enabled: false })], 'extension:viewer')
   expect(needs()).toEqual([])
-  renderExtensions([market({ ...browser, needs: undefined })], 'extensions')
+  renderExtensions([market({ ...browser, needs: undefined })], 'extension:viewer')
   expect(needs()).toEqual([])
 })
 

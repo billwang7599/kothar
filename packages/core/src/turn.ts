@@ -60,6 +60,7 @@ import {
   COMMAND_SANDBOX_REFUSAL,
   SANDBOX_REFUSAL,
 } from './shared.ts'
+import { saveHeld } from './held-store.ts'
 import { saveToolImages } from './tool-image-files.ts'
 import { openStreamedText } from './streamed-text.ts'
 import type { TurnChanges } from './turn-changes.ts'
@@ -347,8 +348,21 @@ export function openTurns(deps: TurnDeps) {
       setStatus(chat, 'waiting')
     }
     if (wait && chat.status === 'running') setStatus(chat, 'waiting')
+    keepHeld(chat)
     if (!wait && chat.held && !chat.waits.size) return release(chat, true)
     if (!wait && chat.status === 'waiting' && !chat.pendingRequests.size && !chat.waits.size) setStatus(chat, 'running')
+  }
+
+  // A hold whose waits asked to outlive a restart (ExtensionWait.keep) is saved in the chat's folder (held-store.ts), and
+  // removed once it ends. Quitting lets go of every hold in memory but leaves the file, so the next start holds again.
+  const keepHeld = (chat: Chat) => {
+    if (isQuitting()) return
+    const kept = chat.held ? [...chat.waits].filter(([, wait]) => wait.keep === true) : []
+    try {
+      saveHeld(chat.dir, kept.length ? { ...(chat.held?.error && { error: chat.held.error }), waits: Object.fromEntries(kept) } : undefined)
+    } catch (error) {
+      console.error(`Kothar couldn't save the hold on ${chat.info.name}:`, error)
+    }
   }
 
   // A chat held after its turn goes idle. finish: it ends as the turn would have (a worker reports and goes, queued
@@ -358,6 +372,7 @@ export function openTurns(deps: TurnDeps) {
     if (!held) return
     chat.held = undefined
     setStatus(chat, 'idle')
+    keepHeld(chat)
     if (finish && !isQuitting()) afterChanges(chat, () => finishTurn(chat, held.error))
   }
 
@@ -423,7 +438,8 @@ export function openTurns(deps: TurnDeps) {
     chat.turn = undefined
     const detail = detailOf(chat)
     const files = [...new Set(turn.tools.flatMap((t) => (t.kind === 'edit' && t.path ? [t.path] : [])))]
-    const summary = { chat: detail, ...(end.error && { error: end.error, ...(errorKind && { errorKind }) }), ...turn, files }
+    const resetsAt = end.error && errorKind === 'rate_limit' ? limit?.resetsAt : undefined
+    const summary = { chat: detail, ...(end.error && { error: end.error, ...(errorKind && { errorKind }) }), ...(resetsAt && { resetsAt }), ...turn, files }
     const sessionError = end.type === 'session.ended' ? end.error : undefined
     chat.ending = true
     try {
@@ -447,7 +463,10 @@ export function openTurns(deps: TurnDeps) {
         })
       chat.finishing = finishing
     }
-    if (chat.held) chat.held.error = end.error
+    if (chat.held) {
+      chat.held.error = end.error
+      keepHeld(chat)
+    }
     if (limit) reportLimit(chat, account, runModel, limit)
     // An extension sent the message again, so the turn goes on, or holds the chat until it does or lets go.
     if (chat.status !== 'idle') return

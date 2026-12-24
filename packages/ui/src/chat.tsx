@@ -64,6 +64,7 @@ import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } fr
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
 import { WorkingRow } from './chat/working-row.tsx'
+import { useColumnLive } from './layout.ts'
 import { LiveChat } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
@@ -375,6 +376,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const { chat, folder, engines, accounts, connected, send, openSettings, workFolder } = props
   // Offline as this window knows it (navigator.onLine) or the core does (its calls failed on the network).
   const offline = useOffline(props.connectivity ?? ONLINE)
+  // True while Chat width's slider is dragged: the column follows it at once instead of easing.
+  const columnLive = useColumnLive()
   // Messages this window held while the computer was offline (chat/outbox.ts), shown as queued; the socket sends them
   // once it's open and the computer is back online (connection.ts).
   const heldSends = useHeld(chat.id)
@@ -1197,7 +1200,13 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1" style={{ '--column': `${props.columnPx}px` } as CSSProperties}>
+    // The column eases to a new width (styles.css [data-column]), except while Chat width's slider is dragged.
+    <div
+      className="flex min-h-0 flex-1"
+      style={{ '--column': `${props.columnPx}px` } as CSSProperties}
+      data-column
+      data-column-live={columnLive ? '' : undefined}
+    >
       {/* pane-edge: the sidebar's soft shade on the canvas's left edge (DESIGN.md → Surfaces). */}
       <div className="relative flex min-h-0 min-w-0 flex-1 pane-edge">
       <main

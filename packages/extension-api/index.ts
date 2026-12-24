@@ -910,7 +910,12 @@ export type ExtensionWaitButton = {
   inbox?: boolean
   confirm?: { text: string; body?: string; ok?: string; danger?: boolean }
 }
-export type ExtensionWait = { text: string; buttons: ExtensionWaitButton[] }
+// goesOn: the chat goes on by itself when the wait is over (a pause until a usage limit resets), so the user needn't
+// answer: it's drawn as one calm line above the box rather than a card asking for them, never badges the Inbox, and the
+// box says a message is sent now instead. keep: a wait that holds the chat after its turn outlives a restart: the chat
+// comes back held with it, waiting (a subagent doesn't report), until the extension ends it. The extension keeps what
+// it needs to pick it up again in its own storage; a kept wait whose extension isn't on at the next start ends then.
+export type ExtensionWait = { text: string; buttons: ExtensionWaitButton[]; goesOn?: boolean; keep?: boolean }
 
 // How the user answered a wait: a button, or a message they sent the chat instead (it still goes to the agent).
 export type ExtensionWaitAnswer = { button: string } | { message: string }
@@ -994,11 +999,13 @@ export type TurnStart = { chat: ChatDetail; text: string; continued: boolean }
 export type TurnErrorKind = 'interrupted' | 'rate_limit' | 'network' | 'overloaded' | 'auth' | 'other'
 
 // A turn as it ended. text is its last reply; files are the paths its edit tools named, in order, without repeats.
-// errorKind is set with error: see TurnErrorKind.
+// errorKind is set with error: see TurnErrorKind. resetsAt (ISO): the turn ran into its account's usage limit and the
+// engine said when it lifts (as LimitReached's).
 export type TurnSummary = {
   chat: ChatDetail
   error?: string
   errorKind?: TurnErrorKind
+  resetsAt?: string
   text: string
   tools: { name: string; kind: ToolKind; summary: string; path?: string; isError?: boolean }[]
   files: string[]
@@ -1895,11 +1902,15 @@ export type ExtensionMarketListing = {
 
 // One row in the extension's Marketplace tab. installed: the user has it (a tool added, a skill in the library); the
 // Installed filter shows these, and Uninstall shows for them while the section has uninstall. badge: a short word
-// beside the name, such as "Official" or "Off". off: installed but switched off; for a skill, the composer's / picker
+// beside the name, such as "Community" or "Off". off: installed but switched off; for a skill, the composer's / picker
 // leaves it out. error: the user has it but it can't be used (a skill whose SKILL.md doesn't parse), and why; the row
 // shows the reason in place of its description, the pane shows it above the extension's view, and the / picker
 // leaves it out. removable: false for one the user has that the extension doesn't own, so can't remove (a skill read
 // from a folder the user linked); its pane shows no Uninstall, and the extension's view offers what it can do instead.
+// Keep badge for what's unusual about a row (Community, Off, Invalid); a word every row would carry is noise.
+// install: the pane's action that installs this row (a button's or a form's action name), and in one line what the row
+// can use once installed. Before sending that action the Marketplace asks its one install confirmation, the same for
+// every kind of item: name, kind, publisher and that line, with Install and Cancel. Cancel sends nothing.
 export type ExtensionMarketItem = {
   id: string
   name: string
@@ -1910,6 +1921,7 @@ export type ExtensionMarketItem = {
   error?: string
   removable?: false
   badge?: { text: string; tone?: ExtensionTone }
+  install?: { action: string; uses?: string }
 }
 
 // A tab of the Marketplace that this extension fills, beside Extensions and Themes: what it lists, and the picked row's
@@ -1930,6 +1942,9 @@ export type ExtensionMarketSection = {
   // for a row; item must not be any row's id. When an action there adds a row the user has (installed), the
   // Marketplace picks that row, so the user sees what they added.
   add?: { label: string; item: string; hint?: string }
+  // One short line above the tab's list, read with items(), such as "3 servers to import from Claude Code". action is
+  // the label of a link after it that opens add's pane. Undefined when there's nothing to say.
+  offer?(context: ExtensionContext): { text: string; action?: string } | undefined
 }
 
 // An action for the open chat, in the command palette (⌘K).
@@ -2184,8 +2199,7 @@ export type Extension = {
   onLimitReached?(limit: LimitReached, context: ExtensionContext): void
   // Whether onLimitReached acts now, asked at each limit. False leaves the limit to the engine (which may wait it out)
   // as if the extension had no onLimitReached: the core doesn't stop the turn for it. Without it, an extension with
-  // onLimitReached always does. For one that's always on but reacts only once a setting asks it to (Usage limits'
-  // Switch automatically).
+  // onLimitReached always does. For one that's always on but reacts only once a setting asks it to.
   watchesLimits?(context: ExtensionContext): boolean
   // The user answered this extension's wait on the chat (host.wait). The wait stays until the extension ends it.
   onWaitAction?(chat: ChatDetail, answer: ExtensionWaitAnswer, context: ExtensionContext): void | Promise<void>

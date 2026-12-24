@@ -186,7 +186,16 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       if (!Array.isArray(items)) throw new Error('A Marketplace section lists its items synchronously')
       const add = section.add
       const adds = add && typeof add.label === 'string' && typeof add.item === 'string' && !items.some((i) => i.id === add.item)
-      return { ...about, items, ...(adds && { add: { label: add.label, item: add.item, ...(typeof add.hint === 'string' && { hint: add.hint }) } }) }
+      const said = adds ? section.offer?.(contextOf(extension)) : undefined
+      const offer = said && typeof said.text === 'string' && said.text.trim()
+        ? { text: said.text, ...(typeof said.action === 'string' && { action: said.action }) }
+        : undefined
+      return {
+        ...about,
+        items,
+        ...(adds && { add: { label: add.label, item: add.item, ...(typeof add.hint === 'string' && { hint: add.hint }) } }),
+        ...(offer && { offer }),
+      }
     } catch (error) {
       return { ...about, error: messageOf(error) }
     }

@@ -71,7 +71,7 @@ function render(node: ReactNode) {
 
 type Extra = { communityExtensions?: boolean; marketplace?: boolean; openMarketplace?: (kind?: 'tool' | 'skill') => void; restart?: RestartState; running?: number }
 
-function settings(extensions: ExtensionInfo[], sent: ClientMessage[] = [], extra: Extra = { communityExtensions: true }, page: SettingsPage = 'community-extensions') {
+function settings(extensions: ExtensionInfo[], sent: ClientMessage[] = [], extra: Extra = { communityExtensions: true }, page: SettingsPage = 'marketplace') {
   render(
     <SettingsDialog
       open
@@ -85,7 +85,8 @@ function settings(extensions: ExtensionInfo[], sent: ClientMessage[] = [], extra
       workFolder={{ defaultPath: '/garage/work', canSandbox: true }}
       chooseWorkFolder={() => {}}
       connected
-      send={(m) => sent.push(m)}
+      // An installed extension's page asks for its tools' cost as it opens; these tests are about what the user does.
+      send={(m) => void (m.type !== 'toolCost.get' && sent.push(m))}
       {...extra}
     />,
   )
@@ -100,22 +101,27 @@ const answer = async (ok: boolean) => {
   const [cancel, confirming] = [...dialog.querySelectorAll('button')]
   await act(async () => (ok ? confirming : cancel)!.click())
 }
-const extensionSwitch = (name = 'Counter') => document.querySelector(`[role="switch"][aria-label="${name}"]`) as HTMLButtonElement
+// An installed extension's page (where its own switch is), and General's Extensions section (the master switch).
+const PAGE: SettingsPage = 'extension:counter'
+const extensionSwitch = (name = 'Counter on') => document.querySelector(`[role="switch"][aria-label="${name}"]`) as HTMLButtonElement
 
-test('the Community part of Extensions lists only community extensions, with the warning, what each uses and where it came from', () => {
+test('Installed lists only community extensions; each one’s page has the warning, what it uses and where it came from', () => {
   settings([builtIn, counter()])
   const dialog = document.querySelector('[role="dialog"]')!
   const tabs = [...dialog.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)
-  expect(tabs).toContain('Extensions')
+  expect(tabs).toContain('Counter')
+  expect(tabs).not.toContain('Extensions')
+  expect(tabs).not.toContain('Home')
   expect(tabs).not.toContain('Community extensions')
+  expect(dialog.querySelector('#section-community-hub')!.textContent).toContain('runs code on your computer with your permissions')
+  expect(dialog.querySelector('#section-community-hub')!.textContent).not.toContain('Your assistant.')
+  settings([builtIn, counter()], [], { communityExtensions: true }, PAGE)
   const text = dialog.textContent!
-  expect(text).toContain('runs code on your computer with your permissions')
   expect(text).toContain('Counter')
   expect(text).toContain('1.0.0 by Someone')
   expect(text).toContain('Runs programs on your computer')
   expect(text).toContain('Adds panels')
   expect(text).toContain('Off.')
-  expect(dialog.querySelector('#section-community-hub')!.textContent).not.toContain('Your assistant.')
   expect(dialog.querySelector('a[href="https://github.com/someone/counter"]')).toBeTruthy()
 })
 
@@ -150,13 +156,8 @@ test('no part of Kothar is listed on Extensions, with or without a switch; Home�
   expect(sent).toContainEqual({ type: 'extension.prompt.set', extensionId: 'home', promptId: 'role', text: 'Be brief.' })
 })
 
-test('says when no community extensions are installed', () => {
-  settings([builtIn])
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Nothing installed yet. Find extensions and themes in the Marketplace.')
-})
-
 test('turning an extension on asks first, naming its repo and what it uses, and says it starts on a restart', async () => {
-  const sent = settings([counter()])
+  const sent = settings([counter()], [], { communityExtensions: true }, PAGE)
   await act(async () => extensionSwitch().click())
   expect(confirmText()).toContain('Turn on Counter 1.0.0?')
   expect(confirmText()).toContain('Kothar runs exactly these files.')
@@ -170,22 +171,31 @@ test('turning an extension on asks first, naming its repo and what it uses, and 
   await answer(true)
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'counter', enabled: true }])
 
-  settings([counter({ enabled: true })], sent)
+  settings([counter({ enabled: true })], sent, { communityExtensions: true }, PAGE)
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Starts when Kothar restarts.')
 })
 
-test('the master switch is off by default: extensions are greyed out and can only be turned off', () => {
-  settings([counter(), counter({ id: 'notes', name: 'Notes', enabled: true })], [], {})
+test('the master switch is off by default: every installed row is muted, and turning one on asks to turn both on', async () => {
+  const both = [counter(), counter({ id: 'notes', name: 'Notes', enabled: true })]
+  const sent = settings(both, [], {})
   const text = document.querySelector('[role="dialog"]')!.textContent!
   // The row says what the switch does, never its state, so it reads the same on and off.
   expect(text).toContain('Lets extensions you install run inside Kothar. Each also has its own switch.')
   expect(text).not.toContain('Off. No community extension runs')
   expect(extensionSwitch('Community extensions').getAttribute('aria-checked')).toBe('false')
-  expect(document.querySelector('[aria-disabled="true"]')?.className).toContain('opacity-60')
-  expect(extensionSwitch().disabled).toBe(true)
+  for (const row of document.querySelectorAll('[data-installed-row]')) expect(row.className).toContain('text-faint')
+  settings(both, sent, {}, 'extension:notes')
   // One that's on can still be turned off.
-  expect(extensionSwitch('Notes').disabled).toBe(false)
-  expect(text).toContain('Off while community extensions are off.')
+  expect(extensionSwitch('Notes on').disabled).toBe(false)
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Off while community extensions are off.')
+  settings(both, sent, {}, PAGE)
+  await act(async () => extensionSwitch().click())
+  expect(confirmText()).toContain('Turn on Counter 1.0.0?')
+  await answer(true)
+  expect(sent).toEqual([
+    { type: 'communityExtensions.setEnabled', enabled: true },
+    { type: 'extension.setEnabled', extensionId: 'counter', enabled: true },
+  ])
 })
 
 test('turning community extensions on warns about the risks first; turning them off asks nothing', async () => {
@@ -253,11 +263,11 @@ test('the state follows the master switch and what waits for a restart', () => {
 })
 
 test('turning an extension off, uninstalling it, and an extension that failed to load', async () => {
-  const sent = settings([counter({ enabled: true, loadError: 'boom' }, { running: undefined })])
+  const sent = settings([counter({ enabled: true, loadError: 'boom' }, { running: undefined })], [], { communityExtensions: true }, PAGE)
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Couldn't load: boom")
   await act(async () => extensionSwitch().click())
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'counter', enabled: false }])
-  await act(async () => buttons('Uninstall')[0]!.click())
+  await act(async () => buttons('Uninstall…')[0]!.click())
   expect(confirmText()).toContain('Uninstall Counter?')
   expect(confirmText()).toContain('its settings and saved data stay')
   expect(sent.at(-1)).toEqual({ type: 'extension.setEnabled', extensionId: 'counter', enabled: false })
@@ -266,7 +276,7 @@ test('turning an extension off, uninstalling it, and an extension that failed to
 })
 
 test('says when a running extension has an update waiting for a restart', () => {
-  settings([counter({ enabled: true }, { version: '1.1.0', running: '1.0.0' })])
+  settings([counter({ enabled: true }, { version: '1.1.0', running: '1.0.0' })], [], { communityExtensions: true }, PAGE)
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Running 1.0.0. Restart Kothar to run 1.1.0.')
 })
 
@@ -309,10 +319,13 @@ test('the Marketplace lists extensions with what they use and the warning, and a
   expect(row.textContent).toContain('1.0.0')
   expect(row.textContent).toContain('Runs with your permissions. Install only what you trust.')
   await act(async () => buttons('Install')[0]!.click())
+  // The one install confirmation every item gets: name, type, publisher and what it uses in one line; an extension
+  // adds how it runs, as Install turns it on too.
   expect(confirmText()).toContain('Install Counter?')
-  expect(confirmText()).toContain('Install and turn on')
+  expect(confirmText()).toContain('Extension · by Someone')
+  expect(confirmText()).toMatch(/Uses: .*Adds panels/)
+  expect(confirmText()).toContain('Runs with your permissions')
   expect(confirmText()).not.toContain('stays off')
-  expect(confirmText()).toContain('• Adds panels')
   await answer(true)
   expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true })
 })
@@ -340,7 +353,7 @@ test('turning an extension on again names what changed since the version the use
       held: 'it changed from 1.0.0, which you turned on, to 2.0.0',
     },
   )
-  settings([changed])
+  settings([changed], [], { communityExtensions: true }, PAGE)
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
     'Off: it changed from 1.0.0, which you turned on, to 2.0.0. Turn it on again to run 2.0.0.',
   )
@@ -434,12 +447,10 @@ test("a built-in extension that fills a Marketplace tab has Add skills… on its
   expect(openMarketplace).toHaveBeenCalledWith('skill')
 })
 
-test('with nothing installed, Extensions shows no category or sort and no amber warning; the risk is under ⓘ', () => {
+test('the Marketplace page has no amber warning; the risk is under ⓘ', () => {
   settings([], [], { communityExtensions: false, openMarketplace: () => {} }, 'extensions')
   const page = document.getElementById('section-community-hub')!
-  expect(page.querySelector('[data-installed-toolbar]')).toBeNull()
   expect(page.querySelector('.text-amber')).toBeNull()
-  expect(page.textContent).toContain('Nothing installed yet')
   expect(page.querySelector('[data-community-warning]')).toBeNull()
   // Turned on, the risk shows once, muted, under the switch.
   settings([], [], { communityExtensions: true, openMarketplace: () => {} }, 'extensions')

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Setup's Pick your AI has the Community extensions switch (off by default); only once it's on do a few suggestions
-// open under it. It's the same setting as Settings → Extensions, and what's done here keeps Home from asking again.
+// open under it. It's the same setting as Settings → General → Extensions, and what's done here keeps Home from asking again.
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig, MotionGlobalConfig } from 'motion/react'
@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { SUGGESTED_EXTENSIONS, type ChatInfo, type ClientMessage, type EngineInfo } from '@kothar/core/shared'
 import { ConfirmDialog } from './controls.tsx'
 import mainSource from './main.tsx?raw'
-import { InstalledSection } from './settings/community.tsx'
+import { CommunitySection } from './settings/community.tsx'
 import type { PageProps } from './settings/types.ts'
 import { extensionsSetUp } from './setup-parts.tsx'
 import { SetupScreen } from './setup-screen.tsx'
@@ -40,14 +40,14 @@ afterEach(() => {
 const engine = { id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true } as EngineInfo
 const home = { id: 'main', name: 'Home', folders: [], files: [], engine: 'fake', archived: false, extension: 'home' } as unknown as ChatInfo
 
-/** Setup on Pick your AI and Settings → Extensions side by side, sharing the one setting the core keeps. */
+/** Setup on Pick your AI and Settings → General → Extensions side by side, sharing the one setting the core keeps. */
 function Both({ offline = false, settings = true }: { offline?: boolean; settings?: boolean }) {
   const [on, setOn] = useState(false)
   const send = (m: ClientMessage) => {
     sent.push(m)
     if (m.type === 'communityExtensions.setEnabled') setOn(m.enabled)
   }
-  const page = { extensions: [], connected: true, send, communityExtensions: on } as unknown as PageProps
+  const page = { extensions: [], workFolder: {}, connected: true, send, communityExtensions: on } as unknown as PageProps
   return (
     <LazyMotion features={domAnimation} strict>
       <MotionConfig transition={{ duration: 0 }} reducedMotion="always">
@@ -67,7 +67,7 @@ function Both({ offline = false, settings = true }: { offline?: boolean; setting
           />
           {settings && (
             <div data-settings>
-              <InstalledSection {...page} />
+              <CommunitySection {...page} />
             </div>
           )}
           <ConfirmDialog />
@@ -132,7 +132,7 @@ test('a suggestion installs only on its own switch, after asking', async () => {
   expect(marketSent()).toEqual([{ type: 'market.installSuggested', id: first.id }])
 })
 
-test('it is the same setting as Settings → Extensions: either switch moves both', async () => {
+test('it is the same setting as Settings → General → Extensions: either switch moves both', async () => {
   render()
   await flip(masterIn(settingsPage()))
   await answer(true)

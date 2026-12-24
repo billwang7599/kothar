@@ -147,13 +147,13 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: settingAnchor('font'), section: 'Display', label: 'Font', aliases: ['Typeface', 'Installed fonts'], text: 'font family archivo system inter atkinson hyperlegible installed custom' },
   { page: 'appearance', anchor: settingAnchor('font-size'), section: 'Display', label: 'Font size', aliases: ['Text size', 'Zoom'], text: 'font text size bigger smaller larger' },
   { page: 'appearance', anchor: settingAnchor('font-weight'), section: 'Display', label: 'Font weight', aliases: ['Bold', 'Light'], text: 'font weight heavier lighter thin thick regular medium semibold' },
-  { page: 'appearance', anchor: settingAnchor('chat-width'), section: 'Display', label: 'Chat width', text: 'column narrow wide messages' },
+  { page: 'appearance', anchor: settingAnchor('chat-width'), section: 'Display', label: 'Chat width', text: 'column narrow wide messages slider px reset' },
   { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header' },
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the folders panel', text: 'file paths folders files' },
   { page: 'appearance', anchor: settingAnchor('tokens', 'shown'), section: 'Token counts', label: 'Show token counts', text: 'tokens estimate context cost size' },
-  // Extensions
-  { page: 'extensions', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run other people code' },
-  { page: 'extensions', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes skills mcp servers install an extension plugins store download from folder catalog network' },
+  // Marketplace, first under Installed: what guards every installed extension (each has a page of its own below it).
+  { page: 'marketplace', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run other people code installed' },
+  { page: 'marketplace', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes skills mcp servers install an extension plugins store download from folder catalog network' },
 ]
 
 const promptEntry = (page: string, anchor: string, prompt: PromptInfo, section = 'Prompts'): SettingEntry => ({
@@ -172,7 +172,7 @@ type IndexProps = Pick<PageProps, 'engines' | 'extensions' | 'corePrompts' | 'co
 }
 
 /** Every setting there is right now: the fixed ones, then those of the engines, models, prompts and extensions there are. */
-export function settingsIndex({ engines, extensions, corePrompts = [], communityExtensions = false, workFolder, engineTools, setUp = false }: IndexProps): SettingEntry[] {
+export function settingsIndex({ engines, extensions, corePrompts = [], workFolder, engineTools, setUp = false }: IndexProps): SettingEntry[] {
   // Terminal shows only where there's one to pick (macOS).
   const entries = fixedEntries().filter(
     (e) =>
@@ -204,7 +204,6 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
     entries.push({ page: 'shortcuts', anchor: settingAnchor('shortcut', action.id), section: 'Shortcuts', label: action.label, text: 'shortcut keys' })
   }
   for (const extension of extensions) {
-    if (extension.community && !communityExtensions) continue
     // A part of Kothar sits where placeOf says: a page of its own, or a section of Agents (only if it has something to
     // set there; its prompts are in Agents › Prompts). Extensions lists only what's installed from the Marketplace.
     const place = placeOf(extension)
@@ -212,7 +211,7 @@ export function settingsIndex({ engines, extensions, corePrompts = [], community
     if (place?.own) entries.push({ page, anchor: place.anchor, label: extension.name, aliases: PAGE_ALIASES[place.page], text: extension.description })
     else if (place) {
       if (hasRowsOf(extension)) entries.push({ page, anchor: place.anchor, section: extension.name, label: extension.name, text: extension.description })
-    } else entries.push({ page: 'extensions', anchor: settingAnchor('extension', extension.id), section: 'Installed', label: extension.name, text: extension.description })
+    }
     if (place && !place.own) {
       for (const setting of extension.settings) {
         entries.push({ page, anchor: settingAnchor('extension', extension.id, setting.key), section: extension.name, label: setting.label, text: `${setting.description ?? ''} ${setting.key}${setting.type === 'text' ? ' reset to default restore' : ''}` })

@@ -1,7 +1,7 @@
 // A damaged saved file (cut off by a crash, power cut or full disk) never stops Kothar starting without saying which
 // file it is, and never takes the other chats down with it. Damaged files are left as they are, so they can be
 // recovered.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -78,6 +78,50 @@ describe('a cut-off log line', () => {
     const core = start(garage)
     expect(entriesOf(core, 'aaaa0001')).toHaveLength(2)
     expect(readFileSync(log, 'utf8').endsWith('\n')).toBe(true)
+  })
+
+  it('opens a chat whose cut-off write had a later entry land after it, keeping the cut-off part beside the log', () => {
+    const garage = tempDir()
+    const torn = '{"at":"2026-01-01T00:00:01.000Z","type":"text.compl'
+    const lines = [said('hi'), replied('Hello'), ended].map((e) => JSON.stringify(e))
+    const log = join(chatDir(garage, 'aaaa0001'), 'log.jsonl')
+    saveChat(garage, 'aaaa0001')
+    writeFileSync(log, `${lines[0]}\n${torn}${lines[1]}\n${lines[2]}\n`)
+
+    const core = start(garage)
+    expect(core.startupProblems()).toEqual([])
+    expect(entriesOf(core, 'aaaa0001').map((e) => e.type)).toEqual(['user.message', 'text.completed', 'turn.completed'])
+    expect(readFileSync(log, 'utf8')).toBe(lines.map((line) => line + '\n').join(''))
+    const kept = readdirSync(chatDir(garage, 'aaaa0001')).filter((name) => name.startsWith('log.jsonl.torn-'))
+    expect(kept.map((name) => readFileSync(join(chatDir(garage, 'aaaa0001'), name), 'utf8'))).toEqual([torn])
+  })
+
+  it('keeps a whole entry that lost its newline before the next one', () => {
+    const garage = tempDir()
+    const lines = [said('hi'), replied('Hello'), ended].map((e) => JSON.stringify(e))
+    saveChat(garage, 'aaaa0001')
+    writeFileSync(join(chatDir(garage, 'aaaa0001'), 'log.jsonl'), `${lines[0]}${lines[1]}\n${lines[2]}\n`)
+
+    const core = start(garage)
+    expect(entriesOf(core, 'aaaa0001').map((e) => e.type)).toEqual(['user.message', 'text.completed', 'turn.completed'])
+  })
+
+  it('still opens a chat with a cut-off last line when its folder is read-only', () => {
+    const garage = tempDir()
+    saveChat(garage, 'aaaa0001', {}, [said('hi'), ended])
+    const dir = chatDir(garage, 'aaaa0001')
+    const log = join(dir, 'log.jsonl')
+    writeFileSync(log, readFileSync(log, 'utf8') + '{"at":"2026-01-01T00:00:01.000Z","type":"text.compl')
+    chmodSync(log, 0o444)
+    chmodSync(dir, 0o555)
+    try {
+      const core = start(garage)
+      expect(core.startupProblems()).toEqual([])
+      expect(entriesOf(core, 'aaaa0001').map((e) => e.type)).toEqual(['user.message', 'turn.completed'])
+    } finally {
+      chmodSync(dir, 0o755)
+      chmodSync(log, 0o644)
+    }
   })
 
   it('leaves out a chat with a bad line before its last, names the file, and loads the others', () => {

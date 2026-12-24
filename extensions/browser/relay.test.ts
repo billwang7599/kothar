@@ -112,7 +112,7 @@ it('pairing codes carry the port and token, and only well-formed ones are taken'
 it('the extension id comes from its manifest key, so it is the same wherever it is loaded from', () => {
   const manifest = readFileSync(join(EXTENSION_DIR, 'manifest.json'), 'utf8')
   expect(extensionId(manifest)).toMatch(/^[a-p]{32}$/)
-  expect(JSON.parse(manifest).permissions).toEqual(['tabs', 'tabGroups', 'debugger', 'storage', 'alarms'])
+  expect(JSON.parse(manifest).permissions).toEqual(['tabs', 'tabGroups', 'debugger', 'storage', 'alarms', 'nativeMessaging'])
 })
 
 it('refuses an extension connection without the token, with a wrong one, or from another origin', async () => {

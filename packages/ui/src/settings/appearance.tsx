@@ -20,7 +20,8 @@ import {
   WEIGHT_CHOICES,
   weightsFor,
 } from '../fonts.ts'
-import { COLUMN_CHOICES, setColumnPx, useColumnPx } from '../layout.ts'
+import { COLUMN_PX, COLUMN_SHIFT_STEPS, COLUMN_STOPS, previewColumnPx, setColumnPx, useColumnPx } from '../layout.ts'
+import { Slider } from '../slider.tsx'
 import { ALWAYS_SHOWN, iconShown, showAllIcons, showIcon, useIconChoices, useKnownIcons } from '../icon-visibility.ts'
 import { PanelIcon } from '../panel-icons.tsx'
 import { resetAllSides, sideOf, sidesMoved, useSides, type Side } from '../panel-sides.ts'
@@ -213,18 +214,33 @@ function CustomBox({
   )
 }
 
-// How wide the chat column is, for every chat (it never grows past the window).
+// How wide the chat column is, for every chat (it never grows past the window). The open chat behind Settings follows
+// the slider at once while it's dragged; letting go, a key or Reset saves it. Reset shows only off the default.
 function ChatWidthRow() {
   const px = useColumnPx()
-  const known = COLUMN_CHOICES.some((c) => c.px === px)
-  const choices = known ? COLUMN_CHOICES : [...COLUMN_CHOICES, { px, label: `${px} px` }]
+  const reset = () => setColumnPx(COLUMN_PX.default)
   return (
-    <SettingRow id={settingAnchor('chat-width')} name="Chat width" hint="How wide the messages and the message box are, in every chat">
-      <Select
+    <SettingRow id={settingAnchor('chat-width')} name="Chat width" hint="How wide the messages and the message box are, in every chat" wide>
+      <button
+        type="button"
+        className={`rounded-sm px-4 text-sm text-muted transition-[opacity,visibility] hover:text-text @max-[600px]/settings:order-last ${px === COLUMN_PX.default ? 'invisible opacity-0' : 'opacity-100'}`}
+        onClick={reset}
+        data-column-reset
+      >
+        Reset
+      </button>
+      <Slider
         label="Chat width"
-        value={String(px)}
-        options={choices.map((c) => ({ value: String(c.px), label: c.label }))}
-        onChange={(value) => setColumnPx(Number(value))}
+        value={px}
+        min={COLUMN_PX.min}
+        max={COLUMN_PX.max}
+        steps={COLUMN_STOPS}
+        mark={COLUMN_PX.default}
+        unit="px"
+        shiftStops={COLUMN_SHIFT_STEPS}
+        onInput={previewColumnPx}
+        onCommit={setColumnPx}
+        onReset={reset}
       />
     </SettingRow>
   )

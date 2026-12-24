@@ -22,6 +22,12 @@ const RETRY_SLOW_AFTER_MS = 3 * 60_000
 const RETRY_SLOW_MS = 30_000
 // How Kothar closes a connection whose pairing code it doesn't take (relay.ts WRONG_CODE).
 const WRONG_CODE = 4001
+// Kothar's native messaging host (relay.ts NATIVE_HOST): Kothar registers it with Chrome, and it answers with the
+// pairing code, so the user never pastes one. Without it (an older Kothar, Windows), the popup takes a pasted code.
+export const NATIVE_HOST = 'sh.kothar.browser'
+// While a code fails, Kothar is asked again at most this often: it may have moved to another port. Each ask starts the
+// host (a tiny script), so not on every try.
+const ASK_AGAIN_MS = 30_000
 
 // The DevTools events Kothar's browser tools use. Each event of an attached tab is passed on as JSON twice (here, then
 // by Kothar to its client), so the rest (a busy page's dataReceived and responseReceived for every request, with full
@@ -327,9 +333,26 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     }
   }
 
+  // The pairing code from Kothar itself, through its native messaging host; undefined when Kothar hasn't registered one.
+  let askedAt = -Infinity
+  async function fromKothar() {
+    if (typeof chrome.runtime?.sendNativeMessage !== 'function') return undefined
+    askedAt = now()
+    try {
+      const reply = await chrome.runtime.sendNativeMessage(NATIVE_HOST, { type: 'pairing' })
+      const pairing = parseCode(reply?.code)
+      if (pairing) await chrome.storage.local.set({ pairing })
+      return pairing
+    } catch {
+      return undefined
+    }
+  }
+
   async function connect() {
     if (socket && socket.readyState <= 1) return
-    const { pairing } = await chrome.storage.local.get('pairing')
+    let { pairing, unpaired } = await chrome.storage.local.get(['pairing', 'unpaired'])
+    // Unpaired from the popup, it stays so until a code is pasted.
+    if (!unpaired) pairing ??= await fromKothar()
     if (!pairing) return void (status = 'unpaired')
     status = 'connecting'
     const ws = new WebSocket(`ws://127.0.0.1:${pairing.port}/extension?token=${encodeURIComponent(pairing.token)}`)
@@ -355,10 +378,15 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
       attached.clear()
       watched.clear()
-      // Kothar refused this code (the user made a new one): it keeps trying, in case it's put back, but says so.
+      // Kothar refused this code (the user made a new one): Kothar is asked for the new one, which the next try uses;
+      // without an answer it keeps trying the old one in case it's put back, saying so.
       if (event?.code === WRONG_CODE) status = 'wrongCode'
       else status = status === 'connected' || status === 'connecting' ? 'offline' : status
       failingSince ??= now()
+      // A refused code, or a port nothing answers on for a while (Kothar moved, or isn't running): Kothar may have a new
+      // code. Not while the user unpaired: then only a pasted code pairs it.
+      const ask = event?.code === WRONG_CODE || now() - askedAt >= ASK_AGAIN_MS
+      if (ask) void chrome.storage.local.get('unpaired').then(({ unpaired }) => (unpaired ? undefined : fromKothar()))
       if (now() - failingSince >= RETRY_SLOW_AFTER_MS) retryMs = RETRY_SLOW_MS
       setTimer(() => void connect(), retryMs)
       retryMs = Math.min(retryMs * 2, Math.max(retryMs, RETRY_MAX_MS))
@@ -442,11 +470,13 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     const pairing = parseCode(code)
     if (!pairing) throw new Error('That isn’t a Kothar pairing code. Copy it from Kothar’s Settings → Browser.')
     await chrome.storage.local.set({ pairing })
+    await chrome.storage.local.remove('unpaired')
     disconnect()
     await connect()
   }
   async function unpair() {
     await chrome.storage.local.remove('pairing')
+    await chrome.storage.local.set({ unpaired: true })
     disconnect()
     status = 'unpaired'
   }

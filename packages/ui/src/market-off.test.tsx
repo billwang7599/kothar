@@ -99,7 +99,7 @@ test('off, asked for nothing, it opens on its first tab, MCP servers, which list
   show({ catalogOn: false })
   expect(pressed()).toBe('MCP servers')
   expect(options()).toEqual(['GitHub'])
-  expect(document.querySelector('[data-market-add]')?.textContent).toBe('+ Add server')
+  expect(document.querySelector('[data-market-add]')?.textContent).toBe('+Add server')
 })
 
 test("off, its line's Turn it on… shows the switch", () => {

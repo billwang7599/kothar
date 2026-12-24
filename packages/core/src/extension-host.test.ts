@@ -162,7 +162,7 @@ describe('openExtensionHosts', () => {
   it('guards a community extension’s host by what it declared', () => {
     const { hostFor } = hostsWith(chatAt(tempDir()), { usesOf: () => [] })
 
-    expect(() => hostFor(extension).chats()).toThrow("Demo can't use host.chats")
+    expect(() => hostFor(extension).chats()).toThrow('Demo needs an update: it reads your chats')
   })
 
   it('keeps an extension’s chat storage off the core’s own files', () => {
@@ -201,8 +201,8 @@ describe('openExtensionHosts', () => {
     const { hostFor } = hostsWith(chatAt(tempDir()), { usesOf: () => [] })
     const host = hostFor(extension)
 
-    expect(() => host.home).toThrow(`Demo can't use host.home: its manifest doesn't list "files"`)
-    expect(() => host.everyChatStorage()).toThrow(`Demo can't use host.everyChatStorage`)
+    expect(() => host.home).toThrow(`Demo needs an update: it reads or writes your files without asking to. Update it in Settings (host.home needs "files" in its manifest's uses)`)
+    expect(() => host.everyChatStorage()).toThrow('(host.everyChatStorage needs')
     expect(host.now().toISOString()).toBe('2026-01-02T03:04:05.000Z')
     expect(hostsWith(chatAt(tempDir()), { usesOf: () => ['files'] }).hostFor(extension).home).toBe('/Users/someone')
   })

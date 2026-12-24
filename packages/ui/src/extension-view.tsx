@@ -27,7 +27,7 @@ import { useReorder } from './reorder.ts'
 import { ContextMenu, MoreMenu } from './menu.tsx'
 import { HeadingRenameContext, NameField, renameKeys } from './name-field.tsx'
 import { Slider, SliderWarning, useSliderValue } from './slider.tsx'
-import { More } from './settings/rows.tsx'
+import { WithMore } from './settings/rows.tsx'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -320,8 +320,7 @@ function SliderRow({ node, act }: { node: Extract<ExtensionView, { type: 'slider
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-16 gap-y-6">
         <div className="flex min-w-[min(140px,100%)] flex-1 flex-col gap-4">
           <span className="wrap-break-word">
-            {node.label}
-            {node.hint && <More text={node.hint} />}
+            <WithMore text={node.label} more={node.hint} />
           </span>
           {node.under?.map((child, i) => <Node key={i} node={child} act={act} />)}
         </div>

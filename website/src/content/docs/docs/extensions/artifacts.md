@@ -30,7 +30,7 @@ copied, and **Remove from Artifacts** leaves the file alone.
 
 ## Settings
 
-Artifacts' page in **Settings → Extensions**, once it's installed:
+Artifacts' page in **Settings**, under **Installed**, once it's installed:
 
 - **Make artifacts:** **Only when asked** (the default) or **When useful**, when agents think one would help.
 

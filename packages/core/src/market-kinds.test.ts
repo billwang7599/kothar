@@ -202,6 +202,24 @@ it("a tab's Add button reaches the UI while the extension runs, unless its item 
   expect(info().market?.add).toBeUndefined()
 })
 
+it("a tab's offer line reaches the UI beside its Add, only while there's something to say and an Add to open", () => {
+  const { extension } = toolsExtension()
+  let offer: { text: string; action?: string } | undefined = { text: '2 servers to import from Cursor', action: 'Import' }
+  extension.marketplace!.add = { label: 'Add tool', item: '+add' }
+  extension.marketplace!.offer = () => offer
+  const t = start(fakeGitHub([], {}).fetch, [extension])
+  const info = () => t.core.extensions().find((e) => e.id === 'tools-test')!
+  expect(info().market?.offer).toEqual({ text: '2 servers to import from Cursor', action: 'Import' })
+  offer = { text: '  ' }
+  expect(info().market?.offer).toBeUndefined()
+  offer = undefined
+  expect(info().market?.offer).toBeUndefined()
+  // Its link opens Add's pane, so without an Add there's no offer.
+  offer = { text: '1 server to import from Cursor', action: 'Import' }
+  extension.marketplace!.add = undefined
+  expect(info().market?.offer).toBeUndefined()
+})
+
 it("with the Marketplace's switch off, a tab still lists and adds its own rows, just none of the catalog's", async () => {
   const { extension, have, seen } = toolsExtension()
   const t = start(fakeGitHub([tool], {}).fetch, [extension])

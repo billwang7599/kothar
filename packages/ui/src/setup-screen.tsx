@@ -8,9 +8,10 @@
 // own switch (chat/suggested-extensions.tsx, the same group as Home's first welcome). It reads nothing from the network.
 // Every step can be skipped (Pick your AI's Skip for now, or Esc; never on the intro). main.tsx opens it on the intro each time the app opens from its first frame, and
 // the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
-// The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome and a quiet
-// "Press any key to continue" fade in under it and it waits. A click or key jumps to that finished screen; another goes
-// on, to Pick your AI if setup isn't done, or else straight into the workspace. Going on plays the intro in reverse: the
+// The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome fades in
+// under it. When setup is next, a quiet "Press any key to continue" follows and it waits: a click or key jumps to that
+// finished screen, and another goes on to Pick your AI. When setup is done there's no prompt and no wait: half a second
+// after the K settles it goes on into the workspace by itself (a key goes on sooner). Going on plays the intro in reverse: the
 // K and the words break back into dots, which draw the next screen's hairlines (lines) or drift off (dissolve), and then
 // the canvas goes for good. Reduced motion: a plain crossfade.
 // Leaving setup for the app (Start new, Import from your setup, or Continue on Pick your AI with nothing to import) plays
@@ -28,6 +29,7 @@ import { EngineCard, foundText, opensWorkspace } from './setup-parts.tsx'
 import { settingAnchor } from './settings/search.ts'
 import { SuggestedExtensions, type SuggestedExtensionsProps } from './chat/suggested-extensions.tsx'
 import { setupCount, useDetectedSetup, useSuggested } from './import-projects.tsx'
+import { holdIdle } from './idle-gate.ts'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
 
 export type SetupStep = 'intro' | 'ai' | 'start'
@@ -87,16 +89,17 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
   const [introDone, setIntroDone] = useState(start !== 'intro')
   const [exit, setExit] = useState<IntroExit>('none')
   const [handoff, setHandoff] = useState<Handoff>('none')
-  // The intro lasts until a key goes on from it and the core has said which engines there are. Then it's setup if
+  // The intro lasts until it goes on (a key, or by itself into the workspace) and the core has said which engines there are. Then it's setup if
   // setup isn't done yet, or else straight into the workspace: the intro leaves as it would for setup (its dots let
   // go) while the screen fades out over the app. Once it has gone on to setup, setup it stays.
   // Into the workspace: setup was gone through to the end before (it makes no space), or there's a space from before
   // setup ended without one, and an engine is on, ready or not: a signed-out one signs in from the banner over the
   // chat, not here (setup-parts.tsx opensWorkspace).
-  const decided = step === 'intro' && introDone && props.engines.length > 0
-  const intoWorkspace = decided && opensWorkspace(props.engines, props.chats, props.setup)
+  // Where the intro leads, once the core has listed its engines. Into the workspace, the intro doesn't wait for a key:
+  // it goes on by itself a moment after the K settles (Intro).
+  const heading = step === 'intro' && props.engines.length > 0 ? (opensWorkspace(props.engines, props.chats, props.setup) ? 'app' : 'ai') : undefined
   // Decided, the intro plays its exit (Intro starts it); the next screen comes once the exit says so.
-  const going = decided ? (intoWorkspace ? 'app' : 'ai') : undefined
+  const going = introDone ? heading : undefined
   if (going === 'ai' && exit !== 'none') setStep('ai')
   const shown: SetupStep | 'leave' = going && exit !== 'none' ? (going === 'app' ? 'leave' : 'ai') : step
   // The particles live only in the intro and its exit: once it's over, the canvas is gone and nothing draws or idles.
@@ -141,6 +144,7 @@ export function SetupScreen({ open, close, instant, start = 'intro', ...props }:
                   setStep={setStep}
                   introDone={introDone}
                   endIntro={setIntroDone}
+                  heading={heading}
                   going={going}
                   exit={exit}
                   setExit={setExit}
@@ -164,7 +168,9 @@ type StepState = {
   setStep: (step: SetupStep) => void
   introDone: boolean
   endIntro: (done: true) => void
-  /** Where the intro is going, once a key went on and the engines are known. */
+  /** Where the intro leads, once the engines are known. */
+  heading: 'ai' | 'app' | undefined
+  /** Where the intro is going, once it went on (a key, or by itself into the app) and the engines are known. */
   going: 'ai' | 'app' | undefined
   exit: IntroExit
   setExit: (exit: IntroExit) => void
@@ -189,7 +195,7 @@ function Screen(props: Omit<Props, 'open' | 'start' | 'instant'> & StepState) {
 type StepsProps = Omit<Props, 'open' | 'start' | 'instant'> & StepState & { field: Field }
 
 function Steps(props: StepsProps) {
-  const { engines, accounts, connected, send, close, field, shown: current, setStep, introDone, endIntro, going, exit, setExit } = props
+  const { engines, accounts, connected, send, close, field, shown: current, setStep, introDone, endIntro, heading, going, exit, setExit } = props
   const { handoff, setHandoff, openSettings, importProjects, extensions } = props
   const endTheIntro = useCallback(() => endIntro(true), [endIntro])
   // The first step, held invisible while the dots gather on its heading and its cards' outlines: measured as it mounts.
@@ -295,7 +301,7 @@ function Steps(props: StepsProps) {
                 never sit apart in a corner or jump as the next step's column settles. */}
             {shown === 'ai' && <span ref={scan} hidden />}
             {(shown === 'ai' || shown === 'start') && <StepDots steps={steps} step={shown} />}
-            {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} going={going} setExit={setExit} />}
+            {shown === 'intro' && <Intro field={field} done={endTheIntro} looking={introDone} heading={heading} going={going} setExit={setExit} />}
             {shown === 'leave' && <span ref={leave} hidden />}
             {shown === 'ai' && (
               <AiStep engines={engines} accounts={accounts} connected={connected} send={send} next={next} openSettings={openSettings} extensions={extensions} />
@@ -361,14 +367,18 @@ export const WELCOME = {
 }
 
 /**
- * When the welcome comes in, in ms from the intro's start. The heading waits for the K to settle and its light to
- * pass (FORM_MS + the shimmer), then the prompt follows a beat later. Under reduced motion the K just fades in over
- * ~400 ms, so the two follow it sooner. A key or click before then shows both at once.
+ * When the welcome comes in, in ms from the intro's start. Into setup: the heading waits for the K to settle and its
+ * light to pass (FORM_MS + the shimmer), then the prompt follows a beat later. Into the workspace there's no prompt:
+ * the heading comes in under the light (`early`), and the intro goes on by itself at `go`, half a second after the
+ * light has passed. Under reduced motion the K just fades in over ~400 ms, so all of it follows sooner. A key or click
+ * before then shows the finished screen at once (and, into the workspace, goes on).
  */
 export const INTRO_TIMES = {
   title: FORM_MS + 800,
   prompt: FORM_MS + 1500,
-  reduced: { title: 350, prompt: 800 },
+  early: FORM_MS + 300,
+  go: FORM_MS + 1200,
+  reduced: { title: 350, prompt: 800, early: 350, go: 900 },
 }
 // The heading's fade is long and soft; the prompt's a little shorter. Skipped, both come in quickly.
 const TITLE_FADE = { duration: 0.8, ease: EASE_OUT }
@@ -380,24 +390,34 @@ const BREAK_FADE = { duration: EXIT_MS.break / 1000, ease: 'easeInOut' } as cons
 type Phase = 'forming' | 'title' | 'ready'
 
 /**
- * The intro: an empty box the particles settle into as Kothar's mark, then the welcome under it, then it waits for a
- * key or click. Its own timers, not the canvas, decide when the welcome shows, so it works with no canvas at all
- * (tests, a failed context) and under reduced motion (everything just fades in, and it still waits). A key or click
- * before the prompt shows jumps to the finished screen; once it's there, the next one goes on (done). looking: a key
- * went on, but the engines aren't known yet. going: where it goes, once known: then it plays its exit, the K and the
- * words breaking into dots (the field), and tells the screen how far that has got (setExit).
+ * The intro: an empty box the particles settle into as Kothar's mark, then the welcome under it. Into setup (heading
+ * 'ai', or not known yet) it then waits for a key or click under "Press any key to continue". Into the workspace
+ * (heading 'app': setup is done) it shows no prompt and waits for nothing: it goes on by itself a moment after the K
+ * settles. Its own timers, not the canvas, decide all of it, so it works with no canvas at all (tests, a failed
+ * context) and under reduced motion (everything just fades in, by the same rule). A key or click before the prompt
+ * shows jumps to the finished screen, or into the workspace goes on at once; once the prompt is there, the next one goes
+ * on (done). looking: a key went on, but the engines aren't known yet. going: where it goes, once known: then it plays
+ * its exit, the K and the words breaking into dots (the field), and tells the screen how far that has got (setExit).
  */
 type IntroProps = {
   field: Field
   done: () => void
   looking: boolean
+  heading: 'ai' | 'app' | undefined
   going: 'ai' | 'app' | undefined
   setExit: (exit: IntroExit) => void
 }
 
-function Intro({ field, done, looking, going, setExit }: IntroProps) {
+function Intro({ field, done, looking, heading, going, setExit }: IntroProps) {
   const [phase, setPhase] = useState<Phase>('forming')
   const [skipped, setSkipped] = useState(false)
+  // Into the workspace: once the K has settled (settled), the intro goes on by itself.
+  const [settled, setSettled] = useState(false)
+  const intoApp = heading === 'app'
+  // Read by the key listener, set up once at mount: whether a key now goes straight on.
+  const intoAppNow = useRef(intoApp)
+  // oxlint-disable-next-line react/refs -- the latest value, for the key listener
+  intoAppNow.current = intoApp
   // The words hand over to their dots: they go almost at once, as the dots come in where they were.
   const [broken, setBroken] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
@@ -429,46 +449,64 @@ function Intro({ field, done, looking, going, setExit }: IntroProps) {
       if (!node) return
       markIntroPlayed()
       const times = reducedMotion() ? INTRO_TIMES.reduced : INTRO_TIMES
+      // The window's idle-time loads wait while the intro plays (idle-gate.ts): until it waits for a key, or goes (its
+      // exit holds them on until the canvas has gone).
+      const release = holdIdle()
       let ready = false
       let went = false
       const title = setTimeout(() => setPhase((p) => (p === 'forming' ? 'title' : p)), times.title)
       const prompt = setTimeout(() => {
         ready = true
         setPhase('ready')
+        if (!intoAppNow.current) release()
       }, times.prompt)
-      // A click or key: before the prompt, it jumps to the finished screen; after, it goes on. Esc is a key like any
-      // other here (the dialog doesn't take it on the intro, so it never quietly skips setup); Tab, shortcuts and
-      // buttons are left alone.
+      // Into the workspace (known by then), the heading comes in under the light rather than after it.
+      const early = setTimeout(() => intoAppNow.current && setPhase((p) => (p === 'forming' ? 'title' : p)), times.early)
+      const settle = setTimeout(() => setSettled(true), times.go)
+      // A click or key: before the prompt, it jumps to the finished screen; after, it goes on. Into the workspace it
+      // goes on at once. Esc is a key like any other here (the dialog doesn't take it on the intro, so it never quietly
+      // skips setup); Tab, shortcuts and buttons are left alone.
       const press = (event: Event) => {
         if (!isGoOn(event)) return
-        if (ready) {
+        if (ready || intoAppNow.current) {
           if (!went) done()
           went = true
           return
         }
         clearTimeout(title)
         clearTimeout(prompt)
+        clearTimeout(early)
+        clearTimeout(settle)
         ready = true
         field.skip()
         setSkipped(true)
         setPhase('ready')
+        setSettled(true)
+        if (!intoAppNow.current) release()
       }
       window.addEventListener('keydown', press)
       window.addEventListener('pointerdown', press)
       return () => {
         clearTimeout(title)
         clearTimeout(prompt)
+        clearTimeout(early)
+        clearTimeout(settle)
+        release()
         window.removeEventListener('keydown', press)
         window.removeEventListener('pointerdown', press)
       }
     },
     [done, field],
   )
+  // Mounts once the K has settled when the intro leads into the workspace: it goes on, with no key.
+  const goOn = useCallback((node: HTMLElement | null) => void (node && done()), [done])
   const titleShown = phase !== 'forming'
-  const promptShown = phase === 'ready'
+  // Into the workspace there's nothing to press: the prompt never shows.
+  const promptShown = phase === 'ready' && !intoApp
   return (
     <div ref={run} className="flex flex-col items-center gap-28 text-center" data-intro data-phase={phase} data-exit={broken || undefined}>
       {going && <span ref={begin} hidden />}
+      {intoApp && settled && !going && <span ref={goOn} hidden />}
       {/* Kothar's mark is drawn on the canvas, into this box (the K's own proportions). */}
       <div className="h-[120px] w-[156px]" aria-hidden="true">
         {present && <div ref={mark} className="size-full" data-intro-mark />}

@@ -31,5 +31,5 @@ Episodes are kept with their space, and deleted with it. Delete one from the **â
 - With **Natural voices** off, or without npm, your Mac's own voices read it, with nothing to download. They sound
   flatter. The card says when it fell back to them.
 
-Podcast's page in **Settings â†’ Extensions** shows how much space the natural voices take, with a button to delete them. How
+Podcast's page in **Settings**, under **Installed**, shows how much space the natural voices take, with a button to delete them. How
 the script is written is under **Prompts** on the same page.

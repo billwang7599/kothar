@@ -83,15 +83,6 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   const { store, clients } = deps
   const servers = store.servers()
   const children: ExtensionView[] = []
-  children.push({
-    type: 'text',
-    small: true,
-    tone: 'muted',
-    text:
-      'Kothar connects to these servers itself and offers their tools to agents on every engine as its own, so your keys never reach an engine. ' +
-      'Changes count from a chat’s next message; a tool switched off is refused at once.',
-  })
-
   const on = servers.filter((server) => server.enabled && (server.spaces === 'all' || server.spaces.length > 0))
   const tools = on.reduce((sum, server) => sum + clients.tools(server.id).length, 0)
   if (tools > MANY_TOOLS) {
@@ -102,7 +93,8 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
     })
   }
 
-  children.push({ type: 'heading', text: 'Your servers' })
+  // The row above ("Your MCP servers", Add servers…) names this list, so it has no heading of its own; the line about how
+  // servers reach agents follows it, quietly, rather than standing between the row and its list.
   children.push({
     type: 'list',
     empty: 'None yet.',
@@ -127,6 +119,14 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   })
   const open = servers.find((server) => server.id === state.open)
   if (open) children.push(serverCard(open, state, deps))
+  children.push({
+    type: 'text',
+    small: true,
+    tone: 'muted',
+    text:
+      'Kothar connects to these servers itself and offers their tools to agents on every engine as its own, so your keys never reach an engine. ' +
+      'Changes count from a chat’s next message; a tool switched off is refused at once.',
+  })
 
   return { type: 'stack', children }
 }

@@ -45,7 +45,7 @@ const detail = (id: string, more: Partial<ChatDetail> = {}): ChatDetail =>
 // The Browser extension started on a host as the core gives one, its relay on a spare port, and a fake Chrome with the
 // Kothar extension in it, not yet paired.
 async function started(storage = tempDir('kothar-browser-')) {
-  const { extension, cdpUrl } = createBrowserExtension({ relay: { port: 0, origin: ORIGIN } })
+  const { extension, cdpUrl } = createBrowserExtension({ route: 'extension', relay: { port: 0, origin: ORIGIN } })
   const chats: ChatDetail[] = []
   const waits = new Map<string, ExtensionWait>()
   const notified: { chatId?: string; title: string; body?: string }[] = []
@@ -167,7 +167,7 @@ it('is part of Kothar, off until the user turns it on, and its page says to turn
   expect(extension.enabledByDefault).toBe(false)
   expect(extension.alwaysOn).toBeUndefined()
   const view = JSON.stringify(extension.settingsView!.render({ values: defaults, host: {} } as never))
-  expect(view).toContain('Click Connect Chrome, then three short steps in Chrome')
+  expect(view).toContain('Click Connect Chrome, then turn on one switch in Chrome and click Allow')
   expect(view).not.toContain('Starting')
 })
 
@@ -406,7 +406,7 @@ it('asks an older copy that can reload itself to do so, once, and only then asks
 // The Chrome extension's files, as Kothar writes them for Load unpacked, by the manifest version they ship as. Chrome
 // keeps running an unpacked extension's old files until it's reloaded, and Kothar tells by the version, so a change to
 // the files needs a new version: bump manifest.json's and put the new pair here.
-const SHIPPED: Record<string, string> = { '1.3.0': '611c65ea4b1e6953', '1.4.0': '5cdaa0ecbb248c57' }
+const SHIPPED: Record<string, string> = { '1.3.0': '611c65ea4b1e6953', '1.4.0': '5cdaa0ecbb248c57', '1.5.0': '37f6aa89641e1da7' }
 it('the Chrome extension gets a new version whenever its files change, so Chrome is told to load them', () => {
   const names = readdirSync(EXTENSION_DIR).filter((name) => !name.endsWith('.d.ts')).sort()
   const hash = createHash('sha256')
@@ -437,7 +437,7 @@ it('says when the paired port is busy, with Use another port as the way out', as
   cleanups.push(() => new Promise<void>((resolve) => holder.close(() => resolve())))
   const busy = (holder.address() as AddressInfo).port
   writeFileSync(join(storage, 'chrome-extension.json'), JSON.stringify({ port: busy, token: 'kept-token-kept-token-kept', paired: true }))
-  const { extension } = createBrowserExtension({ relay: { origin: ORIGIN, portRetryMs: 60_000 } })
+  const { extension } = createBrowserExtension({ route: 'extension', relay: { origin: ORIGIN, portRetryMs: 60_000 } })
   const host = { space: () => undefined, storage: { dir: storage } } as unknown as ExtensionHost
   const context = { values: { ...defaults }, host }
   await extension.onStart!(context)
@@ -453,7 +453,7 @@ it('says when the paired port is busy, with Use another port as the way out', as
 
 it('waits once for a closed Chrome, then fails at once for a while saying Chrome is closed', async () => {
   const storage = tempDir('kothar-browser-')
-  const { extension } = createBrowserExtension({ relay: { port: 0, origin: ORIGIN }, reconnectMs: 1500 })
+  const { extension } = createBrowserExtension({ route: 'extension', relay: { port: 0, origin: ORIGIN }, reconnectMs: 1500 })
   const host = { space: () => ({ id: 'sales', name: 'Sales' }), storage: { dir: storage } } as unknown as ExtensionHost
   const fake = fakeChrome()
   const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: () => 0 })
@@ -483,4 +483,45 @@ it('waits a moment for a Chrome that connected before to come back, rather than 
   // Chrome comes back (Kothar or Chrome just restarted): the call goes on.
   await agent.pair(/KOTHAR:\d+:[\w-]+/.exec(view())![0])
   expect(await endpoint).toMatch(/^http:\/\/127\.0\.0\.1:\d+\//)
+})
+
+it('with the native host in Chrome, setting up the extension has no code to paste, and it pairs by itself', async () => {
+  const storage = tempDir('kothar-browser-')
+  const home = tempDir('kothar-home-')
+  mkdirSync(join(home, 'Library/Application Support/Google/Chrome'), { recursive: true })
+  const manifest = join(home, 'Library/Application Support/Google/Chrome/NativeMessagingHosts/sh.kothar.browser.json')
+  const { extension } = createBrowserExtension({ route: 'extension', relay: { port: 0, origin: ORIGIN }, native: { home, platform: 'darwin' } })
+  const enabled = { on: true }
+  const host = { storage: { dir: storage }, space: () => undefined, extensionEnabled: () => enabled.on } as unknown as ExtensionHost
+  const values = { ...defaults }
+  await extension.onStart!({ values, host })
+  cleanups.push(() => extension.onStop!({ values, host }))
+  const view = () => JSON.stringify(extension.settingsView!.render({ values, host }))
+  await until(() => view().includes('Waiting for Chrome'))
+  expect(existsSync(manifest)).toBe(true)
+  expect(view()).toContain('pairs with Kothar by itself')
+  expect(view()).not.toContain('3. Click the Kothar extension')
+  // The code is still there for a Chrome that doesn't, folded away.
+  expect(view()).toContain('Pair by hand')
+  expect(view()).toMatch(/KOTHAR:\d+:[\w-]+/)
+  // The extension in Chrome asks the host, which answers with this code: it connects with nothing pasted.
+  const fake = fakeChrome()
+  const script = JSON.parse(readFileSync(manifest, 'utf8')).path as string
+  ;(fake.chrome.runtime as Record<string, unknown>).sendNativeMessage = async () => {
+    const out = readFileSync(join(script, '..', 'pairing.msg'))
+    return JSON.parse(out.subarray(4).toString())
+  }
+  const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: (run: () => void) => setTimeout(run, 1) })
+  cleanups.push(() => agent.unpair())
+  await agent.connect()
+  await until(() => view().includes('"Connected"'))
+  // New code: Chrome picks it up by itself, so the page needs nothing from the user.
+  await extension.settingsView!.onAction!({ name: 'repair' }, { values, host })
+  await until(() => view().includes('"Connected"'))
+  expect(extension.needs!({ values, host })).toBeUndefined()
+  // Turned off by the user, the host leaves Chrome's folder.
+  enabled.on = false
+  await extension.onStop!({ values, host })
+  expect(existsSync(manifest)).toBe(false)
+  expect(existsSync(join(storage, 'native-host'))).toBe(false)
 })

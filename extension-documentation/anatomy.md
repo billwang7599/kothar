@@ -88,7 +88,7 @@ Each extension gets a host of its own, so its notes and files are its own.
    - it sets a field its manifest's `uses` doesn't list,
    - another extension already has its id, or one of its tool names or chat ids.
 
-   Its row in **Settings → Extensions**, says why.
+   Its page in Settings (under **Installed**) says why.
 4. **Run.** Kothar calls the extension's hooks as chats run. A host call the manifest doesn't list throws an error when
    the extension makes it.
 

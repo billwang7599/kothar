@@ -69,10 +69,10 @@ test('every page sits in exactly one group, in the order the palette lists them,
 })
 
 test('a page no group names goes in the last group, and a group with no pages goes', () => {
-  const groups = groupPages([{ id: 'general' }, { id: 'extensions' }, { id: 'extension:counter' }])
+  const groups = groupPages([{ id: 'general' }, { id: 'extension:counter' }])
   expect(groups.map((g) => [g.title, g.pages.map((p) => p.id)])).toEqual([
     ['App', ['general']],
-    ['Installed', ['extensions', 'extension:counter']],
+    ['Installed', ['extension:counter']],
   ])
 })
 
@@ -85,10 +85,10 @@ test('the list shows each group under a small heading, each page with a quiet ic
     ['General', 'Appearance', 'Shortcuts'],
     ['Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context'],
     ['Plan', 'Memory', 'Skills', 'MCP servers', 'Browser'],
-    ['Extensions'],
+    ['Marketplace'],
   ])
   // The heading is a label-k kicker, never a tab arrows land on.
-  expect(document.getElementById('settings-group-built-in')!.className).toContain('label-k')
+  expect(document.getElementById('settings-group-features')!.className).toContain('label-k')
   for (const tab of list.querySelectorAll('[role="tab"]')) {
     const icon = tab.querySelector('svg')!
     expect(icon).not.toBeNull()

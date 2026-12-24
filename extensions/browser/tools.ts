@@ -3,7 +3,7 @@
 // own tab, for the rest. All of them drive the space's tabs in the user's Chrome over Kothar's own CDP client
 // (client.ts), through the Kothar Chrome extension's relay (relay.ts).
 import type { ExtensionHost, ExtensionTool, ExtensionValues, McpToolResult } from '@kothar/extension-api'
-import { CdpClient, CdpError, nextReady, type Page, Pages, READY_CAP_MS, settle, unlessDialog } from './client.ts'
+import { CdpClient, CdpError, LOADED_QUIET_MS, nextReady, type Page, Pages, READY_CAP_MS, settle, unlessDialog } from './client.ts'
 import { ConsoleLog, EARLIER_REQUESTS, LOG_MAX, NetworkLog } from './logs.ts'
 import { ALL_EVENTS, WATCH_EVENTS } from './relay.ts'
 import { checkCdp } from './safety.ts'
@@ -293,13 +293,13 @@ export function createBrowserTools(options: ToolsOptions) {
     try {
       const how = await unlessDialog(client, page, async () => {
         await run()
-        await settle(client, page, { since: Date.now(), timeoutMs: QUIET_CAP_MS, quietMs: Math.min(settleMs, ACTION_QUIET_MS) })
+        await settle(client, page, { since: Date.now(), timeoutMs: QUIET_CAP_MS, quietMs: Math.min(settleMs, ACTION_QUIET_MS), loadedQuietMs: LOADED_QUIET_MS })
       })
       if (how === 'dialog') return how
     } finally {
       for (const off of offs) off()
     }
-    if (ready && (await unlessDialog(client, page, () => settle(client, page, { load: ready, timeoutMs: 10_000, quietMs: settleMs, capMs: QUIET_CAP_MS }))) === 'dialog') {
+    if (ready && (await unlessDialog(client, page, () => settle(client, page, { load: ready, timeoutMs: 10_000, quietMs: settleMs, capMs: QUIET_CAP_MS, loadedQuietMs: LOADED_QUIET_MS }))) === 'dialog') {
       return 'dialog'
     }
     return ready !== undefined || page.url !== url
@@ -521,7 +521,7 @@ export function createBrowserTools(options: ToolsOptions) {
             if (!loaderId) load = undefined
           }
           // Read once the document is ready and its network quiet, not when every picture has loaded.
-          return settle(client, at, { ...(load && { load }), timeoutMs: 30_000, quietMs: settleMs, capMs: QUIET_CAP_MS })
+          return settle(client, at, { ...(load && { load }), timeoutMs: 30_000, quietMs: settleMs, capMs: QUIET_CAP_MS, loadedQuietMs: LOADED_QUIET_MS })
         }
         // Leaving a page can open a "leave this page?" dialog, and the new one an alert: either pauses the page.
         const how = await unlessDialog(client, page, go)

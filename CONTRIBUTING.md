@@ -45,6 +45,8 @@ npx vitest run packages/core/src/memory.test.ts   # one file
 - About 19 core tests need to run outside a sandbox (they apply the macOS sandbox, run `ps` or write `/tmp`). Inside
   one, such as when a Kothar agent runs them, `needs()` in `packages/core/src/test-env.ts` skips them with a reason; on
   CI they fail instead of skipping.
+- **Performance only gets better** ([Performance](#performance)). Every PR gets a **Perf** check that runs the whole
+  suite on kothar-ci and fails on any slowdown; run `npm run perf:check` there first to find out sooner.
 - UI tests run in jsdom, as `*.test.tsx` beside the components.
 - **Tests never sleep for a fixed time.** Wait for the thing itself (an awaited event, a child's "ready" line,
   `until()` from `@kothar/core/test-wait`, `vi.waitFor()` in the UI) or use fake timers. `npm run check:test-waits`
@@ -53,6 +55,44 @@ npx vitest run packages/core/src/memory.test.ts   # one file
 - **Avoid `useEffect` and `useLayoutEffect` in the UI.** Derive values during render, do work in event handlers, use
   keys and ref callbacks, and `useSyncExternalStore` for subscriptions ([packages/ui/DESIGN.md](packages/ui/DESIGN.md#effects)).
   Lint rejects new ones; the older ones are grandfathered and counted by `effects-baseline.test.ts`.
+
+## Performance
+
+`bench/perf/` measures the window in headless Chromium with the CPU slowed 4×, against a throwaway main folder (a
+2,000-message chat with code, diffs and shell steps, plus smaller spaces) and the fake engine. It never calls a real
+engine or model. Every metric is lower-is-better, and `bench/perf/baseline.json` holds the best each has been.
+
+| Scenario | What it measures |
+|---|---|
+| `scroll` | Erratic scrolling in the long chat (flicks, momentum, pauses mid-scroll, reversals, older pages loading): frame times, dropped and long frames, long tasks, layouts and style recalcs, frames with loading dots while paused, frames with no message in view, and drift (px the message under the eye moves in the 5 s after scrolling stops away from the bottom) |
+| `stream` | A fake reply streaming (`stream.*`), and scrolling up through it as it streams (`scrollWhileStreaming.*`, with drift) |
+| `typing` | Keypress to paint in the message box of the long chat |
+| `startup` / `intro` | Time to a usable workspace for a set-up user, intro skipped; the intro's frames on its own |
+| `open` | Key to paint for ⌘O, ⌘K, Settings, and moving to the next space and back |
+| `idle` | Main-thread work per second with nothing happening (CPU not slowed), heap after GC, elements on the page |
+| `bundle` | The window's launch JS and CSS, raw and gzipped (no browser) |
+
+```sh
+npm ci && (cd bench && npm ci)   # bench/ installs Playwright 1.65.2; kothar-ci has its Chromium
+npm run perf:check               # builds the UI, runs 5 rounds (~6 min), compares medians, exits 1 on a regression
+npm run perf:update              # the same, then lowers each number that improved past its margin; never raises one
+cd bench && node perf/check.ts --only scroll,open   # some scenarios only
+```
+
+Run it on kothar-ci, where the baseline was recorded; another machine's timings don't compare (bytes do). Timings
+only compare on a quiet machine, so before each scenario the suite waits until at least 85% of the CPU is idle
+(`PERF_QUIET_IDLE`), and after 20 minutes (`PERF_QUIET_WAIT`) stops with "machine too busy" rather than a false
+regression. Each metric
+may be over its baseline by a margin sized from the spread of repeated runs there (`MARGINS` in `bench/perf/check.ts`,
+each with its reason). When a change improves a number, run `perf:update` and commit the new baseline with the change.
+If a change truly has to cost something, raise that one number by hand in `baseline.json`, in its own commit, and say
+why in the PR.
+
+**On every PR.** The **Perf / perf-timing** check runs the suite (5 rounds) on kothar-ci through a self-hosted runner
+labelled `kothar-perf`, one PR at a time; others queue. Its summary has a table of every number against its baseline
+and limit. It fails on a slowdown; it passes without measuring when only docs changed; and when the machine stays too
+busy for 20 minutes it passes with a "Perf not measured" warning, since that isn't a slowdown: re-run the job later.
+It runs only for branches in this repo, never for forks. If kothar-ci is down the check waits in the queue.
 
 ## Repo map
 
@@ -139,6 +179,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A few UI defaults know extensions by id** (a gap in the extension API): Home's chat gets the house icon in the
   sidebar and Home's starter questions when it's empty (`chat.extension === 'home'`), and Inspector's Activity icon
   starts hidden (`icon-visibility.ts`). No extension field can say them yet.
+- **A chat that can't be saved keeps going.** A full disk, lost permission or read-only drive never throws out of a
+  turn: what couldn't be written waits in memory (`Chat.unwritten`, `infoUnsaved`, core.ts `append`), the user is told
+  once in plain words, and the next save that works writes it first. Only a chat whose folder is gone stops
+  (`lostChat`).
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
   counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
   With **Agents pick models** on (`workers.pickModels`, off by default), `spawn_subagent` also takes `model` (and
@@ -156,6 +200,13 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-subagent/<space>/<id>-<task>` (`kothar-worker/…` before 0.6.0), in folders on a
   separate branch, because shared checkouts clashed. Not `kothar/<space>/…`: git can't hold that and `kothar/<space>` at once. Nothing deletes work
   silently: Merge, Squash and Discard are the user's call, and a failed merge is aborted.
+- **A usage limit pauses the chat until it resets, then it continues by itself** (Reconnect's `holdForLimit`,
+  `ExtensionWait.goesOn`/`keep`, `held-store.ts`). Only the reset time the engine reported counts, plus a minute
+  (`LIMIT_MARGIN_MS`); Kothar never asks a service. Unknown, it tries after 15 min, doubling to 2 h, 8 tries in all. The
+  timer re-reads the clock at least every minute (`CLOCK_CHECK_MS`), because Node's timers stop while the Mac sleeps.
+  The hold outlives a restart, so a paused subagent isn't reported cut off to its lead. An extension that takes the
+  chat past the limit (Account switching's retry or continue) ends the hold. It lives in Reconnect, not Account
+  switching, because that one is a community extension and a user without it still needs the wake.
 - **A restart picks up where Kothar stopped.** A cut-off subagent stays idle and its lead is told; queues (`queue.json`)
   run after startup. Leftover processes from an earlier core are stopped only when pid start time and command match
   (`process-records.ts`), so a reused pid is never killed.
@@ -213,6 +264,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   (`LONG_REQUEST_MS` 500, was 1,000). A document still streaming in is read 3 s after it arrived (`READY_CAP_MS`), not
   at the 30 s timeout. Chosen on 18 December 2026 for pages with long polls and streams; the cost is that an API call
   slower than half a second can land after the snapshot. The 200 ms quiet window stays, so normal pages aren't slower.
+- **Once a page's load event has fired, 60 ms of quiet will do, not 200** (`LOADED_QUIET_MS`, `client.ts`). By then
+  all it loads at the start has come, and a script that fetches on load starts at once. Opening a plain page went from
+  about 209 ms to 68 ms on the bench (`extensions/browser/bench/speed.ts`), a click that fetches from 278 to 217 ms. After
+  an action the full 120 ms still runs from the click, for what it sets off a moment later. Undo only with a page the
+  shorter quiet reads too early.
 - **browser_console and browser_network record nothing until an agent first asks on a tab** (`logs.ts`). Then Chrome
   hands over the console so far, the page's timing list gives the earlier requests (no method or body), and the extra
   events are passed on for that tab only (`Kothar.watchEvents`). Don't record every tab from the start: busy pages send
@@ -220,7 +276,8 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A pop-up window an agent's tab opens (a sign-in) stays its space's outside the tab group** (`popups` in agent.js):
   Chrome can't group a pop-up window's tab, and leaving it lost the agent the sign-in.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
-- **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in setup's Pick your AI and in Settings → Extensions.
+- **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in setup's Pick your AI and in Settings → Marketplace.
+- **Each installed extension is its own row under Installed in Settings' list,** as Obsidian lists community plugins, sorted by name, with no Extensions list page, Category or Sort by. Off ones stay, muted; an update waiting adds a dot. Marketplace comes first under Installed: a page with the Marketplace's switch and Browse… at the very top, then the Community extensions switch.
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
   is a reviewed commit.
 - **Surfaces come in four heights** (packages/ui/DESIGN.md → Surfaces): desk (`--panel`), page (`--bg`), lifted
@@ -229,9 +286,15 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Sidebars dock only while the chat keeps 440 px** (`CHAT_BESIDE_PANELS_PX`, `layout.ts`). Narrower, they fold away and
   open over the chat from their button or shortcut, then dock again as the user left them. Keep it at or under 440: a
   1024 px window must still dock both at their default widths.
-- **Install turns a community extension on, everywhere.** The Marketplace's Install asks once (where it's from, what it
-  says it uses) and then installs and turns it on, as setup's suggestions do. Only an update turns it off
-  until the user turns it on again.
+- **Install turns a community extension on, everywhere.** The Marketplace's Install asks once and then installs and
+  turns it on, as setup's suggestions do. Only an update turns it off until the user turns it on again.
+- **Every Marketplace item is one model and one card** (`MarketItem`, `ItemCard`, `ITEM_TYPES` in market-item.tsx); a
+  type differs only in its `ITEM_TYPES` row. Don't add a card per type: give the new type a row. Installing any of
+  them asks the same short confirmation first (`installConfirm`: name, type, publisher, uses in one line), themes
+  included; a section item names its pane's installing action (`install.action`) so the Marketplace can ask.
+- **Marketplace cards label only what's unusual** (Community, Included, Installed, Update, Local, Off), never
+  Official: a word on every card is noise. Cards without an icon of their own get a first-letter tile tinted from the
+  name, never a fetched picture. The add action and an import offer sit above the list, never as a card.
 - **The catalog's developer examples (Hello) are listed only in Debug mode** (`EXAMPLE_EXTENSIONS`), so everyone else
   sees only extensions meant for use.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.
@@ -313,6 +376,15 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   installed; the engine banner over the chat signs in or shows the install command in place. Setup kept their spaces
   out of reach behind one expired login. New users, and anyone with every engine off, still get setup.
   `setUpDone` (an engine ready too) still decides Settings → Engines' Setup.
+- **The intro asks for a key only when setup is next** (`Intro`, setup-screen.tsx): a returning user sees the K settle
+  and the welcome, and ~0.5 s after the light has passed (`INTRO_TIMES.go`) it goes into the workspace by itself, with
+  no "Press any key to continue". A key goes on sooner. A new user (or engines not known yet) still gets the prompt and
+  the wait, so setup never starts before they've read the welcome. Reduced motion follows the same rule.
+- **The intro's frames come first while it moves** (`idle-gate.ts`, `intro-field.ts`): a frame reads no sizes, boxes or
+  styles (measured once, again on a resize), the travelling dots are a dozen fills (one per step of faintness), the
+  light fills only the K's box, and the window's idle loads (Settings, the Markdown editor, syntax highlighting) and the
+  workspace's first draw (as a transition) wait or slice around it. On a CPU slowed 4x the light's pass went from ~20
+  to ~55–60 frames a second. Don't read layout in `drawForming` or fill the whole canvas per frame.
 - **Empty chats are the message box and little else** (`chat/empty-chat.tsx`, PATTERNS.md → Empty chats): Home is a
   greeting, a few quiet starters and, for a new user, one faint line of extensions to try; a space is one line and the
   palette's key. Don't add an Add a folder or New space button back: the header's folder button and the sidebar have
@@ -325,7 +397,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   markdown-blocks.ts): a line that's only a block's mark waits for its first word, and a code fence shows once it
   closes or its second line begins, so a one-line block is drawn compact once rather than growing a label line.
 - **The chat column defaults to 560 px** (`COLUMN_PX`, layout.ts), 80ch of reply text, not 760, where a line of prose
-  ran to about 130 characters. Narrow, Default and Wide are 480, 560 and 760.
+  ran to about 130 characters. Chat width is one slider, 480–960 in steps of 20, not preset choices: the old Narrow,
+  Default and Wide (480, 560, 760) carry over, and any saved number is clamped into range. It's a most, never a fixed
+  width, and the open chat follows a drag at once (`previewColumnPx`) but eases to a key or Reset (`@property --column`).
 - **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.
@@ -338,6 +412,24 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **⌘K is one key for Actions: the popup's or dock's where focus is, else the open chat's** (`chat/chat-actions.tsx`).
   The chat's list is its sidebar row's entries (`space-menu.ts`) plus its own, so the two never disagree. Don't give
   the chat a second key, or the sidebar row its own copy of the entries.
+- **Browser reaches Chrome with no extension by default** (`extensions/browser/direct.ts`): Chrome 144's Remote
+  debugging switch on `chrome://inspect`, found through its `DevToolsActivePort` file, one connection Kothar holds (one
+  Allow per Chrome start), tabs in a Kothar window since only an extension can make a tab group. The Kothar Chrome
+  extension stays as the fallback and upgrade; a Chrome that paired it before keeps it. Kothar connects only when the
+  user clicks Connect Chrome or an agent needs Chrome, never in the background.
+- **The Kothar Chrome extension gets its pairing code through native messaging** (`extensions/browser/native.ts`):
+  the host is a `/bin/cat` of a message Kothar writes, so it needs no Node and answers while Kothar is closed. Only
+  the extension's id may call it. Paste stays as the fallback (Windows, or no browser folder found); Unpair in the
+  popup stops the extension asking until a code is pasted.
+
+- **Performance is a ratchet** (`bench/perf/`, [Performance](#performance)): every metric must match or beat
+  `baseline.json`, and `perf:update` only lowers it (by more than its noise margin, so a lucky run doesn't set the bar), so speed lost in one change can't be hidden by the next. Bundle
+  bytes run on GitHub's runners; the timed scenarios' baseline is kothar-ci's, and a shared runner's timings don't compare.
+- **The timed perf check runs on a self-hosted runner on kothar-ci** (`.github/workflows/perf.yml`): user `gha-perf`
+  (no sudo, can't read other homes), label `kothar-perf` only, one runner so one perf job at a time (no workflow-wide
+  concurrency group: it would cancel queued PRs' required check). It never runs fork code: the job skips PRs from
+  forks, and the repo requires approval before any outside contributor's workflow runs, so a fork can't aim its own
+  workflow at the runner. "Machine too busy" (exit 75) passes with a warning instead of failing.
 
 ## Pull requests
 

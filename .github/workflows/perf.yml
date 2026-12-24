@@ -1,0 +1,53 @@
+name: Perf
+# The perf ratchet's timed part (scroll, streaming, typing, startup, popups, idle; CONTRIBUTING.md → Performance), on
+# every PR. Its baseline was recorded on kothar-ci, so it runs there, on a self-hosted runner labelled only
+# `kothar-perf` that no other job uses. One runner means one perf job at a time; jobs queue for it. (A workflow-wide
+# concurrency group would cancel all but the newest waiting PR, and a cancelled required check blocks the PR.)
+#
+# Security: the runner is a real machine, so it never runs code from a fork. The job only runs for PRs whose branch is
+# in this repo (forks can't push here), and the repo requires approval before any outside contributor's workflow runs,
+# so a fork can't swap in its own workflow aimed at the runner either. The runner is an unprivileged user on kothar-ci.
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  # A new push to the same PR replaces its waiting or running check; other PRs keep their place.
+  group: perf-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  perf-timing:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: kothar-perf
+    # 5 rounds take ~6 min; the quiet-machine wait can add up to 20.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Docs-only changes can't move a timing: pass without the 6-minute run.
+      - id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --name-only "$BASE" HEAD | grep -qvE '(\.md$|^website/|^docs/|^extension-documentation/)'; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "### ✓ Not measured: only docs changed" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.changed.outputs.app == 'true'
+        run: npm ci && npm ci --prefix bench && npm run build -w @kothar/ui
+      - if: steps.changed.outputs.app == 'true'
+        working-directory: bench
+        run: |
+          set +e
+          node perf/check.ts --runs 5 --summary "$RUNNER_TEMP/perf.md"
+          code=$?
+          set -e
+          if [ -f "$RUNNER_TEMP/perf.md" ]; then cat "$RUNNER_TEMP/perf.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ "$code" = 75 ]; then
+            echo "::warning title=Perf not measured::kothar-ci stayed too busy to measure for 20 minutes. Not a slowdown; re-run this job when the machine is quiet."
+            exit 0
+          fi
+          if [ "$code" = 1 ]; then echo "::error title=Slower than the baseline::See the job summary for which numbers got worse."; fi
+          exit "$code"
