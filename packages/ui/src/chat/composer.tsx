@@ -6,6 +6,7 @@ import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type Thin
 import { Button, Hint, MOTION, showToast, useEdgeFade } from '../controls.tsx'
 import { blockedWords, EngineBlockContext } from '../engine-state.tsx'
 import { Menu, MoreButton } from '../menu.tsx'
+import { Icon } from '../panel-icons.tsx'
 import { bindingOf, formatBinding, useBindings, useShortcuts } from '../shortcuts.ts'
 import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon, setStashInBox, stashDraft, stashedCount, takeStashedDraft } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
@@ -702,10 +703,11 @@ const ComposerMore = memo(function ComposerMore({ canAttach, attach, modes = [],
       hint={picked ? `More: ${picked.label} is on` : 'Attach files and modes'}
       side="top"
       items={[
-        { label: 'Attach files…', disabled: !canAttach, run: attach },
+        { label: 'Attach files…', icon: BY_FINGER ? <PaperclipIcon /> : undefined, disabled: !canAttach, run: attach },
         ...(modes.length ? [{ type: 'separator' } as const, { type: 'heading', label: 'For your next message' } as const] : []),
         ...modes.map((mode) => ({
           label: mode.label,
+          icon: BY_FINGER && mode.icon ? <Icon icon={mode.icon} size={20} /> : undefined,
           checked: !!mode.on,
           disabled: modesDisabled,
           data: { 'data-mode': `${mode.extension}\n${mode.id}` },

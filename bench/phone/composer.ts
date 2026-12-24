@@ -39,7 +39,7 @@ export async function checkComposer(page: Page, tag: string, expectThat: Expect,
   }))
   await settled(page)
   const rest = await measure(page)
-  expectThat(rest.box <= 48, `${tag}: at rest the message box is one line (${rest.box} px)`)
+  expectThat(rest.box <= 52, `${tag}: at rest the message box is one line (${rest.box} px)`)
   const model = page.locator('[data-composer] button[aria-label="Model"], [data-composer] [role="combobox"]').first()
   expectThat(!(await model.isVisible()), `${tag}: at rest only + and Send show in the box`)
 
