@@ -47,8 +47,8 @@ If a change truly has to cost something, raise that one number by hand in `basel
 why in the PR.
 
 **On every PR.** The **Perf / perf-timing** check runs the suite (5 rounds) on kothar-ci through a self-hosted runner
-labelled `kothar-perf`, one PR at a time; others queue. It also builds the PR's base commit in a worktree beside it and
-passes it as `--base`, which adds about 7 minutes. Its summary has a table of every number against its baseline
+labelled `kothar-perf`, one PR at a time; others queue. It also builds the commit it compares with in a worktree beside
+it and passes it as `--base`, which adds about 7 minutes. Its summary has a table of every number against its baseline
 and limit. It fails on a slowdown that shows twice: a scenario over its limit is measured again (without the base;
 the streaming frame counts keep their same-job result), since another job starting mid-run reads as 30–200% worse;
 it passes without measuring when only docs changed; and when the machine stays too
@@ -59,6 +59,30 @@ runners first asks whether the `kothar-perf` runner is online (20 s cap) and, wh
 server dropped mid-run"); only a measured slowdown, or a step that broke with the server still up, fails. Seeing the
 runner needs the `PERF_RUNNER_TOKEN` secret (a fine-grained token with Administration: read on this repo); without it
 the check runs as before and waits in the queue while kothar-ci is down. Re-run the workflow once it's back.
+
+## Stacked PRs
+
+A stack is measured once when its top is fast enough (`plan` in `bench/perf/gate.ts`, carried out by
+`bench/perf/stack.ts`):
+
+- **The top** (no open PR is based on its branch) is measured against the merge-base with `main`, so its result is
+  about the whole stack. A PR with no stack is its own top.
+- **A PR below it** isn't measured when an open PR above it, found by following base branches up, has all its commits
+  and passed against main. Its check passes with "Not measured: covered by #N at the top of the stack". Only a full
+  pass covers: not a busy machine, a server cost that couldn't be measured, a docs-only result or a skipped run.
+- **When the top is slower, or couldn't be measured**, the PRs below are each measured against the PR right below them,
+  which finds the slow one.
+- **A push** gives a PR a new head. If the top doesn't contain it, it's no longer covered; if it's the top that was
+  pushed, the top is measured again.
+
+There's one runner and its queue can't be reordered, so jobs never wait for the top's. The decision is made on kothar-ci
+when a job's turn comes, and the first of a stack to get there measures the top's code itself; the rest read its result
+from `~/.kothar-perf-results` there and finish in seconds. (`perf-gate` waits a minute first, so that a stack opened
+or pushed at once is all there.) Re-running a top's job measures it again. PRs from forks are never followed.
+
+What this lets through until the top is looked at closely: a slowdown in one PR that a speed-up elsewhere in the stack
+makes up for, and several small ones that together stay within the margins. If only the lower part of a stack is
+merged, `main` has a combination that was never measured by itself.
 
 ## What the server costs
 
