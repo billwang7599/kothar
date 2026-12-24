@@ -5,7 +5,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { SystemFont } from '@kothar/core/shared'
 import {
   DEFAULT_FONTS,
@@ -240,4 +240,41 @@ test('dialog and page titles scale with the text: no fixed 16 or 18 px titles in
     eager: true,
   }) as Record<string, string>
   for (const [file, source] of Object.entries(sources)) expect(source, file).not.toMatch(/text-\[1[68]px\]/)
+})
+
+describe('a touch screen starts with larger text (DESIGN.md → Touch)', () => {
+  test('a phone defaults to 16 px and a tablet to 15, before the first render; a mouse keeps 13', () => {
+    startFonts('phone')
+    expect(Number(html.style.getPropertyValue('--text-scale'))).toBeCloseTo(16 / 13)
+    // The smallest token, 10 px on a desktop, is 12 px or more on a phone.
+    expect(10 * Number(html.style.getPropertyValue('--text-scale'))).toBeGreaterThanOrEqual(12)
+    startFonts('tablet')
+    expect(Number(html.style.getPropertyValue('--text-scale'))).toBeCloseTo(15 / 13)
+    // jsdom has no touch screen: the desktop's 13, with nothing inline.
+    startFonts()
+    expect(html.style.getPropertyValue('--text-scale')).toBe('')
+  })
+
+  test('Font size shows the device’s real default, a saved size still wins, and Default goes back to the touch default', async () => {
+    startFonts('phone')
+    page()
+    expect(select('Font size').textContent).toBe('16 px (default)')
+    await open('Font size')
+    expect(options()).toContain('16 px (default)')
+    expect(options()).toContain('13 px')
+    pick('14 px')
+    expect(localStorage.getItem('kothar.fontSize')).toBe('14')
+    expect(Number(html.style.getPropertyValue('--text-scale'))).toBeCloseTo(14 / 13)
+    // A size the user saved wins over the touch default on the next load.
+    act(() => startFonts('phone'))
+    expect(select('Font size').textContent).toBe('14 px')
+    await open('Font size')
+    pick('16 px (default)')
+    // Default isn't saved as a number, so it follows the device's default.
+    expect(localStorage.getItem('kothar.fontSize')).toBeNull()
+    expect(Number(html.style.getPropertyValue('--text-scale'))).toBeCloseTo(16 / 13)
+    // Changing only the weight on a phone doesn't pin the size either.
+    act(() => setFonts({ weight: 500 }))
+    expect(localStorage.getItem('kothar.fontSize')).toBeNull()
+  })
 })

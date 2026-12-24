@@ -1,5 +1,6 @@
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket, { WebSocketServer } from 'ws'
 import { startBroker, type Broker, type BrokerOptions, type BrokerTarget } from './broker.ts'
@@ -345,6 +346,51 @@ describe('the broker’s HTTP routes', () => {
     expect((await fetchRaw(broker, '/uploads', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } })).status).toBe(403)
     expect((await fetchRaw(broker, '/chats/c1/image', { method: 'OPTIONS' })).status).toBe(403)
     expect(server.requests).toEqual([])
+  })
+
+  it('passes caching and encoding headers through unchanged, keeping its own Vary, and never asks the server to compress', async () => {
+    const svg = gzipSync('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    const { server, broker } = await setup({
+      serverOptions: {
+        onRequest: (req, res) => {
+          if (req.headers['if-none-match'] === '"v1-gzip"') return res.writeHead(304, { etag: '"v1-gzip"', 'cache-control': 'no-cache', vary: 'Accept-Encoding' }).end()
+          res.writeHead(200, {
+            'content-type': 'image/svg+xml',
+            'content-encoding': 'gzip',
+            'content-length': String(svg.length),
+            vary: 'Accept-Encoding, Origin',
+            etag: '"v1-gzip"',
+            'last-modified': 'Wed, 23 Dec 2026 10:00:00 GMT',
+            'cache-control': 'no-cache',
+          })
+          res.end(svg)
+        },
+      },
+    })
+    const reply = await new Promise<{ status: number; headers: IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
+      const url = new URL(`/chats/c1/image?path=a.svg&token=${broker.token}`, `http://127.0.0.1:${broker.port}`)
+      const req = request(url, { headers: { origin: WINDOW, 'accept-encoding': 'gzip, br' } }, (res) => {
+        const chunks: Buffer[] = []
+        res.on('data', (chunk: Buffer) => chunks.push(chunk))
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }))
+      })
+      req.on('error', reject)
+      req.end()
+    })
+    expect(reply.status).toBe(200)
+    expect(reply.headers['content-encoding']).toBe('gzip')
+    expect(reply.headers.etag).toBe('"v1-gzip"')
+    expect(reply.headers['last-modified']).toBe('Wed, 23 Dec 2026 10:00:00 GMT')
+    expect(reply.headers['cache-control']).toBe('no-cache')
+    expect(reply.headers.vary).toBe('origin, Accept-Encoding')
+    expect(gunzipSync(reply.body).toString()).toContain('<svg')
+    // The window's Accept-Encoding stays with the broker: over loopback, compressing only costs time.
+    expect(server.requests[0]!.headers['accept-encoding']).toBeUndefined()
+    // A revalidation goes through, and its 304 comes back with the tag.
+    const again = await fetchRaw(broker, '/chats/c1/image?path=a.svg', { headers: { 'if-none-match': '"v1-gzip"' } })
+    expect(again.status).toBe(304)
+    expect(again.headers.etag).toBe('"v1-gzip"')
+    expect(server.requests[1]!.headers['if-none-match']).toBe('"v1-gzip"')
   })
 
   it('streams an upload through', async () => {

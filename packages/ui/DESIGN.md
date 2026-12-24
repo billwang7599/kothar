@@ -261,7 +261,8 @@ its weight (`--weight`), so every size and weight below is a token, never a raw 
 The sizes follow macOS text styles ([HIG typography](https://developer.apple.com/design/human-interface-guidelines/typography),
 which gives Body 13/16, Callout 12/15, Subheadline 11/14, Footnote 10/13, Title 3 15/20, Title 2 17/22): the default
 is 13 and the **minimum is 10**, and macOS has no Dynamic Type, so our Appearance size setting is the only scaling.
-Each size has one job:
+A touch screen starts larger ([Touch](#touch)): every size below times 16/13 on a phone, 15/13 on a tablet. Each size
+has one job:
 
 | Size | Token | Line height | Tracking | Use |
 |---|---|---|---|---|
@@ -550,7 +551,8 @@ the pane's edge. Density is for when the user wants to see many items at once an
 - **Row actions sit on the name's first line**: their box is one line of the row's text plus its padding
   (`min-h-[calc(1lh+8px)]`), centred, so they line up at any text size, however the name wraps.
 - **Sidebars fold away before the chat gets cramped.** A sidebar docks only while the chat keeps 440 px beside it
-  (`CHAT_BESIDE_PANELS_PX` in `layout.ts`): the left one from 672 px at its default width, both from 992 px. Narrower,
+  (`CHAT_BESIDE_PANELS_PX` in `layout.ts`): the left one from 672 px at its default width, both from 992 px (on a touch
+  screen 560 px beside a 280 px sidebar: from 840 and 1160, [Touch](#touch)). Narrower,
   it slides shut (width to 0, no motion with Reduce motion on) and its header button and shortcut open it over the
   chat; widen the window and it docks again, open or closed as the user last left it.
 - **A sidebar over the chat gets out of the way of a jump.** Too narrow to dock, a sidebar opens over the chat; any jump
@@ -565,6 +567,71 @@ The screens a phone sees before the app (`phone/start.tsx`: pairing, add to the 
 column, at most 480 px, the app icon, a `text-page` title and one primary action. They're made for a finger: fields
 and buttons 44 px tall (Apple's smallest touch target), and field text 16 px (`text-title`), since iOS zooms into any
 field with smaller text. Elsewhere the type scale is as above.
+
+### Touch
+
+Kothar opens on a phone or tablet in its browser (or as a Home Screen web app), connected to the user's own Mac or
+server: the same app and screens, not a second UI. Everything here applies only where the main pointer is a finger
+(`pointer: coarse`), so a desktop with a mouse looks and runs exactly as before, at any width. The rules live in
+`touch.css`, `layout.ts` (`usePhone`, `BY_FINGER`, `typesByTouch`) and `viewport.ts`;
+`npm run phone:check` holds them at 390 × 844, 360 × 800 and 844 × 390 (on its side) in Chromium and WebKit, and
+`bench/phone/shots.ts` takes screenshots at phone and tablet sizes to look at. `touch.css` and `viewport.ts` load only on
+a touch screen, before its first draw (`touch.ts`, from main.tsx), so the desktop never downloads them. Code the
+desktop's launch bundle carries for touch (a `BY_FINGER` branch) costs every desktop, so keep it small: what only a
+touch screen needs goes in those files, or in code loaded only on a phone (`phone/`).
+
+- **Text is larger on touch.** A phone or tablet is read nearer than a computer but in CSS px that are no bigger, so
+  the default text size is 16 px on a phone (a step under iOS's 17 pt Body) and 15 on a tablet, and every token scales
+  with it: the smallest label is 12 px on a phone, 11.5 on a tablet (`TOUCH_SIZE`, fonts.ts). It's the device's
+  default, not a choice: Settings → Appearance → Font size shows it as "(default)", a size the user saved still wins,
+  and picking the default again saves nothing, so it follows the device. Which device is read once from the screen's
+  short side (`TOUCH`, layout.ts: under 600 px a phone), so an iPad in Split View keeps a tablet's size and nothing
+  changes as a window resizes or the keyboard comes up. It applies before the first render, like any saved size.
+- **A phone shows the list or the chat, one at a time.** A phone is a finger on a window under 600 px wide or tall
+  (`PHONE_QUERY`), so a phone on its side (844 × 390) is still a phone, not a cramped desktop with a sidebar beside a
+  chat 200 px tall.
+  There the sidebar over the chat (see above) fills the window; opening a space, a subagent or Home closes it, and the
+  chat header's left toggle becomes a ‹ named "Spaces" that goes back to it, as a phone's back button does. The list is
+  the first screen, like a phone's list of chats: no sidebar toggle over it (an icon with a panel in it meant nothing
+  there); the open chat shows selected, and tapping it goes back. An iPad in a narrow Split View is a phone this way.
+- **A tablet docks like an iPad app.** The desktop's layout, with a 280 px sidebar (its larger text needs it, and a
+  finger can't drag it wider), docked only while the chat keeps 560 px beside it: on its side the sidebar docks (and the
+  right panel from 1160 px), upright it opens over the chat from the header's button, as Mail and Notes do. The chat's
+  column keeps its 560 px measure, about 69 characters at 15 px.
+- **A finger gets 44 px.** `--control` is 44 px, so rows, buttons and fields grow to it. A small control (an icon
+  button, a ⋯, a Copy, an extension's message action, Send and Stop, the fold chevron) keeps its look and takes a finger
+  anywhere in a 44 px square around its centre (`touch-hit`: an invisible `::after`).
+- **A finger lands on the nearest control.** Squares never overlap a neighbour: a tap on any visible part of a button
+  hits that button, and two neighbours split the space between them. So on touch, small neighbours sit 44 px apart
+  centre to centre: `gap-20` between 24 px icons (a reply's bar, a message's ⋯ and Copy, a panel or popup header), a
+  code block's buttons at `FINGER_RIGHT`, the fold chevron 22 px before the row's ⋯ and 12 px after its name, a 12 px gap in the composer's
+  right group; and a square never reaches into the row above: the Spaces label is 44 px tall around New group, the
+  composer's bottom row 44 px under the box; an extension row's buttons that wrap leave 20 px between lines; a reply's
+  bar sits 10 px up in a 10 px taller end, since a row clips what hangs outside it. `phone:check`'s `fairFingers` goes
+  over every pair on the main screens.
+- **Nothing waits on hover.** What a mouse reveals on hover shows at rest on a touch screen (`[@media(hover:none)]:opacity-100`,
+  as the sidebar's ⋯ and a reply's Copy already did). Tooltips don't open on touch, so a tooltip never holds the only way
+  to something.
+- **No key hints on touch.** A touch screen has no keys to press: Settings' `/`, a question's 1, 2, 3 and an empty
+  state's shortcut (`EmptyKey`) don't show there.
+- **A code block's buttons sit in its top line.** Shown at rest without hover, they'd cover the code, so on touch every
+  block keeps its top line (named or empty, never the compact one-line row) and Copy code, Wrap lines and Run sit in
+  it: the code reads in full, scrolling sideways at most.
+- **A popup on a phone is the whole window** (`PopupFrame`): Settings, the Inbox, the Marketplace and extensions'
+  popups fill it, their colour running under the notch and the home bar and what's in them padded clear of those and
+  the keyboard (`--root-inset`, #root's own inset, from viewport.ts). Only ✕ stays in the header: no Expand, and on any
+  touch screen no resize corner.
+- **Return adds a line on a touch keyboard; Send sends.** A touch keyboard has no Shift+Return for a second line, and a
+  stray Return would start an agent working. ⌘Return (a tablet's own keyboard) still sends.
+- **Fields are 16 px**, or iOS zooms the page in when one is focused and never zooms back out.
+- **The app keeps to the safe area and above the keyboard.** #root is inset by `env(safe-area-inset-*)` (the page asks
+  for `viewport-fit=cover`): index.html's style says so before any code runs, and `viewport.ts` writes the same inset
+  inline, plus the on-screen keyboard's height while it's up (from the visual viewport), so the message box stays in
+  sight above it. The inline inset replaces the style's, never adds to it, so the safe area counts once; the screens
+  before the app ([A phone's first screen](#a-phones-first-screen)) sit in the same #root.
+- **The page never scrolls sideways.** The transcript and composer pad 16 px on a phone; code,
+  tables and diffs scroll inside the column. Edge resize handles hide: a finger at a phone's edge is the browser's
+  back swipe.
 
 ## Surfaces
 
@@ -987,7 +1054,8 @@ While the reply runs it has no row; the row comes once, when the turn ends, at t
   clickable.
 - **It shows while any row of the reply is hovered** (styles.css, `.reply-bar`; the transcript marks the hovered reply's
   bar, `turnHover`, since a `:hover ~` rule restyles every later row), not only the row it's in, and on
-  keyboard focus like any message's (`COPY_REVEAL`); always on touch screens. A text the reply goes on after keeps only
+  keyboard focus like any message's (`COPY_REVEAL`); always on touch screens, where its buttons sit 44 px apart
+  ([Touch](#touch)). A text the reply goes on after keeps only
   its marks, such as a bookmark set on it before.
 - **Copied says so below the button** (`CopyButton`'s `side="bottom"`), never over the reply's words.
 

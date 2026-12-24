@@ -1,19 +1,18 @@
 // @vitest-environment jsdom
-// On a phone page, the page's half of the phone's credential (phone/page.ts deviceKey) goes on the socket as the
+// On a phone page, the page's half of the phone's credential (phone/key.ts deviceKey) goes on the socket as the
 // subprotocol and on uploads in a header: never in any URL. Off a phone, nothing changes.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { DEVICE_KEY_HEADER, DEVICE_PROTOCOL } from '@kothar/core/shared'
+import { dropUpload, phoneSockets, uploadFile, useCore } from '../connection.ts'
+import { keepDeviceKey } from './key.ts'
+import { phoneSocket } from './socket.ts'
 
 const KEY = 'page-key-0123456789abcdefghijklmnopqrstuvwxyzA'
-const phone = vi.hoisted(() => ({ on: true }))
-vi.mock('./page.ts', async (original) => ({
-  ...(await original<typeof import('./page.ts')>()),
-  isPhonePage: () => phone.on,
-}))
-const { dropUpload, uploadFile, useCore } = await import('../connection.ts')
-const { keepDeviceKey } = await import('./page.ts')
+const phone = { on: true }
+// A phone page has its socket handling set before the app is drawn (phone/start.tsx); off a phone it's never set.
+Object.defineProperty(phoneSockets, 'current', { get: () => (phone.on ? phoneSocket : undefined), configurable: true })
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

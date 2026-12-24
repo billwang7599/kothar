@@ -57,12 +57,13 @@ export const MOTION = {
 } as const
 
 /** A sidebar beside the chat, or, with `overlay`, over it as a modal sheet (sheet.ts). */
-export function SidePanel({ side, overlay, children }: { side: 'left' | 'right'; overlay: boolean; children: ReactNode }) {
+export function SidePanel({ side, overlay, fill, children }: { side: 'left' | 'right'; overlay: boolean; fill?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const present = useIsPresent()
   useSheet(ref, overlay && present)
   // Above the chat header's panel toggles (z-20, so they stay clickable over the backdrop): the open sheet covers them.
-  const position = overlay ? `absolute inset-y-0 z-30 shadow-overlay ${side === 'left' ? 'left-0' : 'right-0'}` : 'shrink-0'
+  // fill (a phone): the sheet takes the whole window, so the list and the chat show one at a time.
+  const position = overlay ? `absolute inset-y-0 z-30 shadow-overlay ${fill ? 'inset-x-0' : side === 'left' ? 'left-0' : 'right-0'}` : 'shrink-0'
   const sheet = overlay && {
     role: 'dialog',
     'aria-modal': true,
@@ -413,11 +414,24 @@ type PanelToggleProps = {
   toggle: () => void
   /** The shortcut action that toggles the same panel, whose keys the tooltip shows. */
   action?: string
+  /**
+   * On a phone, where the list fills the window, the chat header's left toggle goes back to it: a ‹ named for where it
+   * goes ("Spaces"), as a phone's back button is (DESIGN.md → Touch).
+   */
+  back?: string
 }
 
-export function PanelToggle({ side, label, noun, open, toggle, action }: PanelToggleProps) {
+export function PanelToggle({ side, label, noun, open, toggle, action, back }: PanelToggleProps) {
   const bindings = useBindings()
   const keys = formatBinding((action && bindings[action]) || null)
+  if (back)
+    return (
+      <Button variant="ghost" size="none" className="-ml-4 flex h-32 shrink-0 items-center gap-2 pr-6 pl-2 text-muted touch-hit" aria-label={back} onClick={toggle} data-back>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M10 3 5 8l5 5" />
+        </svg>
+      </Button>
+    )
   return (
     <Hint
       text={
@@ -463,9 +477,11 @@ export const COPY_REVEAL = 'opacity-0 [:hover>&]:opacity-100 focus-visible:opaci
 
 // text: what's copied, or a function giving it as the button is pressed (so it's read as things are then).
 // side: where its tooltip (Copy, then Copied) opens; below a reply's Copy, so it never covers the reply's words.
-type CopyButtonProps = { text: string | (() => string); label: string; className?: string; side?: 'top' | 'bottom' }
+// style: where it sits, when that depends on the device (a code block's corner on a touch screen).
+type CopyButtonProps = { text: string | (() => string); label: string; className?: string; side?: 'top' | 'bottom'; style?: CSSProperties }
 
-export function CopyButton({ text, label, className = '', side }: CopyButtonProps) {
+/** Copy, as a quiet 24 px icon that takes a finger's 44 px on a touch screen (touch-hit). */
+export function CopyButton({ text, label, className = '', side, style }: CopyButtonProps) {
   const [result, setResult] = useState<keyof typeof COPY_RESULTS>()
   const [hovered, setHovered] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -484,8 +500,9 @@ export function CopyButton({ text, label, className = '', side }: CopyButtonProp
   return (
     <Hint text={result ? COPY_RESULTS[result].text : 'Copy'} side={side} open={!!result || hovered} onOpenChange={setHovered}>
       <button
-        className={`grid size-24 shrink-0 place-items-center rounded text-muted transition-[opacity,background-color,color] duration-150 hover:bg-wash hover:text-text ${result ? '' : COPY_REVEAL} ${className}`}
+        className={`grid size-24 shrink-0 place-items-center rounded text-muted transition-[opacity,background-color,color] duration-150 hover:bg-wash hover:text-text touch-hit ${result ? '' : COPY_REVEAL} ${className}`}
         aria-label={result ? COPY_RESULTS[result].text : label}
+        style={style}
         onClick={copy}
       >
         <svg
@@ -642,9 +659,10 @@ const BUTTON_FACE = 'press font-medium'
 const PRESS_SMALL = 'transition-[background-color,border-color,color,box-shadow] duration-(--fast) enabled:active:duration-0'
 const BUTTON_SIZES = {
   normal: 'h-control px-12',
-  small: 'h-24 px-8 text-sm',
+  small: 'h-24 px-8 text-sm touch-hit',
   // An icon button centres its glyph: preflight makes an svg a block, which would otherwise sit at the left edge.
-  icon: 'grid size-24 place-items-center text-[16px] leading-none',
+  // touch-hit: a finger's 44 px around it on a touch screen, with no change to how it looks (styles.css).
+  icon: 'grid size-24 place-items-center text-[16px] leading-none touch-hit',
   none: '',
 }
 

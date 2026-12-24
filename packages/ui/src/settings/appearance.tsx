@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Button, CHAT_NOUN, Select, Switch, type SelectOption } from '../controls.tsx'
 import { fetchInstalledFonts } from '../connection.ts'
 import {
-  DEFAULT_FONTS,
+  defaultFontSize,
   familyOf,
   familyValue,
   FONT_CHOICES,
@@ -136,7 +136,7 @@ function FontRows() {
           label="Font size"
           value={String(size)}
           options={[
-            ...sizes.map((px) => ({ value: String(px), label: px === DEFAULT_FONTS.size ? `${px} px (default)` : `${px} px` })),
+            ...sizes.map((px) => ({ value: String(px), label: px === defaultFontSize() ? `${px} px (default)` : `${px} px` })),
             { value: CUSTOM, label: 'Custom…' },
           ]}
           onChange={(value) => (value === CUSTOM ? setTyping('size') : setFonts({ size: Number(value) }))}

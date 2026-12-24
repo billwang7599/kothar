@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { SystemFont } from '@kothar/core/shared'
+import { TOUCH } from './layout.ts'
 // The interface font, text size and weight, set in Settings → Appearance and kept in this window like the theme. All
 // three apply to <html> (styles.css reads them): the font through --sans (code keeps --mono), the size through
 // --text-scale, which every text size token multiplies, and the weight through --weight, which every bolder weight
@@ -39,6 +40,15 @@ const FONT_KEY = 'kothar.font'
 const SIZE_KEY = 'kothar.fontSize'
 const WEIGHT_KEY = 'kothar.fontWeight'
 export const DEFAULT_FONTS: Fonts = { font: 'default', size: 13, weight: 400 }
+/**
+ * The default text size on a touch screen (DESIGN.md → Touch): 16 px on a phone, a step under iOS's 17 pt Body; 15 on a
+ * tablet, which keeps the desktop's layout and is read a little further off. Every token scales with it,
+ * so the smallest label is 12 px on a phone and 11.5 on a tablet. Settings shows it as the default there.
+ */
+export const TOUCH_SIZE = { phone: 16, tablet: 15 } as const
+let defaultSize: number = DEFAULT_FONTS.size
+/** This device's default text size: the desktop's 13, or TOUCH_SIZE on a touch screen. */
+export const defaultFontSize = () => defaultSize
 
 const isBundled = (font: string) => FONT_CHOICES.some((c) => c.value === font)
 
@@ -49,7 +59,7 @@ export function storedFonts(font: string | null, size: string | null, weight: st
   const w = Number(weight)
   return {
     font: font && (isBundled(font) || family) ? (family ? familyValue(family) : font) : DEFAULT_FONTS.font,
-    size: Number.isInteger(px) && px >= SIZE_RANGE.min && px <= SIZE_RANGE.max ? px : DEFAULT_FONTS.size,
+    size: Number.isInteger(px) && px >= SIZE_RANGE.min && px <= SIZE_RANGE.max ? px : defaultSize,
     weight: Number.isInteger(w) && w >= 100 && w <= 900 && w % 100 === 0 ? w : DEFAULT_FONTS.weight,
   }
 }
@@ -92,8 +102,12 @@ function apply() {
   root.dataset.font = familyOf(now.font) ? 'family' : now.font
 }
 
-/** Reads the saved font, size and weight and applies them; called once before the first render, and by tests. */
-export function startFonts() {
+/**
+ * Reads the saved font, size and weight and applies them; called once before the first render, and by tests (which
+ * pass the device). A size never saved is this device's default.
+ */
+export function startFonts(touch = TOUCH) {
+  defaultSize = touch ? TOUCH_SIZE[touch] : DEFAULT_FONTS.size
   now =
     typeof localStorage === 'undefined'
       ? DEFAULT_FONTS
@@ -113,7 +127,9 @@ export function setFonts(change: Partial<Fonts>) {
   const next = { ...now, ...change }
   now = storedFonts(next.font, String(next.size), String(next.weight))
   localStorage.setItem(FONT_KEY, now.font)
-  localStorage.setItem(SIZE_KEY, String(now.size))
+  // The device's default isn't saved, so Default follows it (a tablet's 15 isn't kept as a choice of 15).
+  if (now.size === defaultSize) localStorage.removeItem(SIZE_KEY)
+  else localStorage.setItem(SIZE_KEY, String(now.size))
   localStorage.setItem(WEIGHT_KEY, String(now.weight))
   apply()
   for (const listener of listeners) listener()

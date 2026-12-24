@@ -30,6 +30,7 @@ import { WithMore } from './settings/rows.tsx'
 import { reducedMotion } from './reduced-motion.ts'
 import { revealLater } from './reveal.ts'
 import { focusOpenComposer } from './composer-focus.ts'
+import { BY_FINGER } from './layout.ts'
 import type { ClientMessage, PanelPlace } from '@kothar/core/shared'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-links.ts'
 
@@ -73,6 +74,7 @@ const GAPS: Record<string, string> = { tight: 'gap-4', normal: 'gap-8', relaxed:
 // A stack's gap class; an unknown value (an extension built for another version) reads as normal.
 const gapOf = (gap: string | undefined) => GAPS[gap ?? 'normal'] ?? GAPS.normal
 const JUSTIFY = { start: 'justify-start', between: 'justify-between', end: 'justify-end' }
+const ROW_WRAP_FINGER = { rowGap: 20 }
 const MAX_CODE_LINES = 400
 // How long a search box waits after the last key before it sends.
 export { SEARCH_VIEW_MS } from './extension-search.tsx'
@@ -1671,7 +1673,8 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
     case 'row':
       return (
         // A search box in a row (beside a sort) takes the room the rest leave.
-        <div className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']} [&>[data-search]]:min-w-160 [&>[data-search]]:flex-1`}>
+        // On touch, lines that wrap sit 44 px apart centre to centre, so a 24 px button's finger square stays its own.
+        <div style={BY_FINGER ? ROW_WRAP_FINGER : undefined} className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']} [&>[data-search]]:min-w-160 [&>[data-search]]:flex-1`}>
           {nodes(node.children, act)}
         </div>
       )

@@ -15,6 +15,8 @@ import { ANCHORS, settingAnchor } from './search.ts'
 import { newCode, pairLink, read, signOutDevice, subscribe, turn, type PhoneState } from './phone-store.ts'
 
 const QrCode = lazy(() => import('./phone-qr.tsx'))
+// Only a phone loads it: the way to its Home Screen, after it chose the browser.
+const AddLater = lazy(() => import('./add-later.tsx'))
 
 export const PHONE_PAGE_INTRO = 'Open Kothar on your phone or tablet, from this computer, over your own Tailscale network.'
 const SERVER_STEPS = 'On a server, run kothar server expose --tailscale there, then kothar server pair for a code.'
@@ -25,6 +27,11 @@ export function PhonePage() {
     return (
       <Section id={ANCHORS.phone}>
         <SettingRow name="Turn it on at the computer" description={isPhonePage() ? 'Open Settings → Phone access on the computer this phone pairs with.' : SERVER_STEPS} />
+        {isPhonePage() && (
+          <Suspense>
+            <AddLater />
+          </Suspense>
+        )}
       </Section>
     )
   }

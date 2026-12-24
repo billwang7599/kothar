@@ -107,7 +107,7 @@ export function MessageActions({ actions, chatId, entry, kind, connected, send, 
         <Hint key={`${a.extension}\n${a.id}`} text={hint}>
           <button
             type="button"
-            className={`grid size-24 shrink-0 place-items-center rounded transition-[opacity,background-color,color] duration-150 hover:bg-raised disabled:cursor-default ${className} ${
+            className={`grid size-24 shrink-0 place-items-center rounded transition-[opacity,background-color,color] duration-150 hover:bg-raised disabled:cursor-default touch-hit ${className} ${
               active ? 'text-accent' : `text-muted hover:text-text ${COPY_REVEAL}`
             }`}
             aria-label={label}

@@ -12,6 +12,7 @@ import { late } from './late.ts'
 import { highlights, useColours } from './code-colours.ts'
 import type { HighlightModule, Run } from './highlight.ts'
 import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
+import { BY_FINGER, NO_HOVER } from './layout.ts'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
 import { draftBlocks, withoutOpenMarks, withoutUndecided } from './markdown-blocks.ts'
@@ -347,12 +348,18 @@ export const FOLD_LINES = 30
  * A block of one line is a compact row (tight padding, its language at the row's end), so a one-line command doesn't
  * take three lines' height.
  * Its corner buttons show on hover or keyboard focus only (even with wrapping on), so they never hide the code for
- * good, and they fade out while text in the block is selected.
+ * good, and they fade out while text in the block is selected. Without hover (a touch screen) they always show, so
+ * there every block has the top line and they sit in it, never over the code; a finger's squares (touch-hit) sit 44 px
+ * apart (FINGER_RIGHT), so each takes its own taps.
  * Wrap lines comes before Copy code in the DOM, so Tab reaches them in the order they sit, left to right.
  * A language Kothar knows is named in a quiet line at its top (`ts`), which the corner buttons sit in. Past FOLD_LINES
  * lines it shows only those, fading out, over Show all N lines; a block still streaming folds as it passes them, so it
  * stops growing there rather than jumping back when it ends.
  */
+/** On a touch screen, each corner button's distance from the block's right edge: Copy code, Wrap lines, then Run. */
+const FINGER_RIGHT = [6, 50, 94]
+const fingerRight = (n: number) => (BY_FINGER ? { right: FINGER_RIGHT[n] } : undefined)
+
 function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text: string; language?: string }) {
   const [ref, overflows] = useEdgeFade<HTMLPreElement>()
   const [wrap, setWrap] = useState(false)
@@ -361,11 +368,13 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
   const folds = lines > FOLD_LINES
   const folded = folds && !unfolded
   const label = highlights(language) ? language : undefined
+  // Without hover the corner buttons always show: they get the top line, named or not, so they never cover the code.
+  const topLine = !!label || NO_HOVER
   // One line of code is one compact row: its language sits at the row's end, where the buttons show on hover, rather
   // than in a line of its own over it.
-  const oneLine = lines === 1
+  const oneLine = lines === 1 && !NO_HOVER
   // Centred on a one-line block, in the label's line when there is one, else over the code's first line.
-  const top = oneLine ? 'top-3' : label ? 'top-2' : 'top-6'
+  const top = oneLine ? 'top-3' : topLine ? 'top-2' : 'top-6'
   // Lines measured in the pre's own line height (lh), so the fold opens and closes as one smooth height change.
   const height = folded ? `calc(${FOLD_LINES}lh + 16px)` : folds && !wrap ? `calc(${lines}lh + 40px)` : undefined
   // Folding a long block back from below its top brings its top into view, so the reader isn't left far past it.
@@ -386,11 +395,11 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
       ref={selectingRef}
       className="code-block relative"
       data-runs={command ? '' : undefined}
-      data-labelled={label ? '' : undefined}
+      data-labelled={topLine ? '' : undefined}
       data-one-line={oneLine || undefined}
       data-folded={folded || undefined}
     >
-      {label && (
+      {topLine && (
         <div className="code-label" data-code-label>
           {label}
         </div>
@@ -398,9 +407,10 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
       {command && (
         <Hint text={`Ask the agent to run this${keys ? ` (${formatBinding(keys)})` : ''}`}>
           <button
-            className={`absolute ${top} grid h-24 min-w-24 place-items-center rounded border bg-elevated text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${outcome ? 'px-6 text-sm' : COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
+            className={`absolute ${top} grid h-24 min-w-24 place-items-center rounded border bg-elevated text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text touch-hit ${outcome ? 'px-6 text-sm' : COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
             aria-label="Ask the agent to run this"
             {...{ [REPLY_ACTION]: '' }}
+            style={fingerRight(overflows || wrap ? 2 : 1)}
             onClick={() => run(command)}
           >
             {outcome ?? (
@@ -419,9 +429,10 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
       {(overflows || wrap) && (
         <Hint text="Wrap lines">
           <button
-            className={`absolute ${top} right-34 grid size-24 place-items-center rounded border bg-elevated shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${wrap ? 'text-accent' : 'text-muted'} ${COPY_REVEAL}`}
+            className={`absolute ${top} right-34 grid size-24 place-items-center rounded border bg-elevated shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text touch-hit ${wrap ? 'text-accent' : 'text-muted'} ${COPY_REVEAL}`}
             aria-label="Wrap lines"
             aria-pressed={wrap}
+            style={fingerRight(1)}
             onClick={() => setWrap(!wrap)}
           >
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
@@ -430,7 +441,7 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
           </button>
         </Hint>
       )}
-      {text && <CopyButton text={text} label="Copy code" className={`absolute ${top} right-6 border bg-elevated shadow-floating`} />}
+      {text && <CopyButton text={text} label="Copy code" className={`absolute ${top} right-6 border bg-elevated shadow-floating`} style={fingerRight(0)} />}
       <pre
         {...props}
         ref={ref}

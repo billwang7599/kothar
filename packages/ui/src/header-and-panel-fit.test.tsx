@@ -274,17 +274,18 @@ test('an overlaid right sidebar fills a window too narrow to leave a useful stri
   )
   const aside = host.querySelector<HTMLElement>('aside[aria-label="Right sidebar"]')!
   // Set (the browser accepted it), from the window's width; jsdom reorders the calc, so only its parts are checked.
-  expect(aside.style.width).toMatch(/^min\(max\(100vw, 375px\), max\(320px, /)
+  expect(aside.style.width).toMatch(/^min\(100vw, max\(320px, /)
   // jsdom can't work the CSS out, so this does: below the panel plus the strip, the whole window; above, the panel.
   const solve = (px: number, windowPx: number) => {
-    const room = Math.max(windowPx, 375)
+    const room = windowPx
     return Math.min(room, Math.max(px, Math.min(room, (px + OVERLAY_STRIP_PX - room) * 1000)))
   }
-  expect(solve(320, 360)).toBe(375)
+  // A 360 px phone: the whole window, never past its edge.
+  expect(solve(320, 360)).toBe(360)
   expect(solve(320, 320 + OVERLAY_STRIP_PX - 1)).toBe(320 + OVERLAY_STRIP_PX - 1)
   expect(solve(320, 640)).toBe(320)
   expect(overlayWidth(320)).toBe(
-    `min(max(100vw, 375px), max(320px, min(max(100vw, 375px), calc((${320 + OVERLAY_STRIP_PX}px - max(100vw, 375px)) * 1000))))`,
+    `min(100vw, max(320px, min(100vw, calc((${320 + OVERLAY_STRIP_PX}px - 100vw) * 1000))))`,
   )
 })
 
