@@ -13,7 +13,11 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 let root: Root
 let host: HTMLElement
+// Each test's diff has its own key: the view keeps a comment draft per key, so a draft one test left would show more
+// lines in the next (the shuffled test pass).
+let run = 0
 beforeEach(() => {
+  run++
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -37,7 +41,7 @@ const big = (n: number) =>
   ['diff --git a/k.ts b/k.ts', '--- a/k.ts', '+++ b/k.ts', `@@ -1,${n} +1,${n} @@`, ...Array.from({ length: n }, (_, k) => `-old ${k + 1}`), ...Array.from({ length: n }, (_, k) => `+new ${k + 1}`)].join('\n')
 const diff = (over: Partial<Extract<ExtensionView, { type: 'diff' }>> = {}): Extract<ExtensionView, { type: 'diff' }> => ({
   type: 'diff',
-  key: 'big',
+  key: `big-${run}`,
   text: big(500),
   comment: 'comment',
   maxLines: 400,
