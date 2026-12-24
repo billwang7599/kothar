@@ -1,7 +1,7 @@
 // Which actions only read, for the "Read anywhere without asking" switch. Kept on its own so the permission policy can
 // move into an extension later. Everything here is conservative: anything it can't prove is a plain read returns false,
 // and the chat asks the user as before.
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { escapeRegExp, within } from './util.ts'
 
@@ -25,7 +25,7 @@ const HOME_SECRETS = [
 ]
 // Files with these names ask wherever they are. .env files are kept apart: the "Let commands use .env files without
 // asking" switch (ReadContext.envFiles) lets them through, never keys.
-const KEY_NAME = /^(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|\.credentials\.json)$/
+const KEY_NAMES = [...['rsa', 'dsa', 'ecdsa', 'ed25519'].flatMap((kind) => [`id_${kind}`, `id_${kind}_sk`]), '.credentials.json']
 const ENV_NAME = /^\.env(?:\..+)?$/
 const NOT_SECRET_NAME = /^\.env\.(?:example|sample|template|dist)$/
 
@@ -55,7 +55,7 @@ const realOf = (path: string): string => {
 }
 
 const envName = (name: string) => ENV_NAME.test(name) && !NOT_SECRET_NAME.test(name)
-const secretName = (name: string, context: ReadContext) => KEY_NAME.test(name) || (!context.envFiles && envName(name))
+const secretName = (name: string, context: ReadContext) => KEY_NAMES.includes(name) || (!context.envFiles && envName(name))
 
 // True if reading this file could read a login or key.
 export const isSecret = (path: string, context: ReadContext) => {
@@ -505,25 +505,27 @@ const searchRoots = (program: string, args: string[]) => {
 
 // A glob counts as reaching a secret if a secret could match it. Only the last segment may hold wildcards, and a
 // wildcard segment starting with a dot (which could match .env or .ssh) asks. Like the shell, * skips dot files.
+// Brackets aren't modelled: shells read them differently from each other and from a regular expression, so from the
+// first [ on, anything matches. That can only ask more.
 const globReachesSecret = (value: string, context: ReadContext) => {
   const segments = value.split('/')
   const last = segments.at(-1)!
   if (segments.slice(0, -1).some((segment) => /[*?[]/.test(segment))) return true
   if (last.startsWith('.')) return true
+  // Far longer than any file name: too long for an expression, so it asks.
+  if (last.length > 1000) return true
   const prefix = segments.slice(0, -1).join('/') || (value.startsWith('/') ? '/' : '.')
   const dir = resolve(context.cwd, prefix)
-  let pattern: RegExp
-  try {
-    // A run of * and ? matches the same as its ?s and one *, and doesn't make the expression backtrack once per *.
-    const body = last
-      .replace(/[*?]{2,}/g, (run) => '?'.repeat(run.replaceAll('*', '').length) + (run.includes('*') ? '*' : ''))
-      .replace(/[.+^${}()|\\]/g, '\\$&')
-      .replaceAll('*', '[^/]*')
-      .replaceAll('?', '[^/]')
-    pattern = new RegExp(`^(?!\\.)${body}$`)
-  } catch {
-    return true
-  }
+  const bracket = last.indexOf('[')
+  // A run of * and ? matches the same as its ?s and one *, and doesn't make the expression backtrack once per *.
+  const body = (bracket < 0 ? last : last.slice(0, bracket))
+    .replace(/[*?]{2,}/g, (run) => '?'.repeat(run.replaceAll('*', '').length) + (run.includes('*') ? '*' : ''))
+    .replace(/[.+^${}()|\]\\]/g, '\\$&')
+    .replaceAll('*', '[^/]*')
+    .replaceAll('?', '[^/]')
+  const pattern = new RegExp(bracket < 0 ? `^(?!\\.)${body}$` : `^${body}`)
+  // A key file asks wherever it is, so look for one beside the glob.
+  if (KEY_NAMES.some((name) => pattern.test(name) && existsSync(join(dir, name)))) return true
   const candidates = context.secrets.flatMap((secret) => [secret, realOf(secret)])
   return [dir, realOf(dir)].some((base) =>
     candidates.some((secret) => {
