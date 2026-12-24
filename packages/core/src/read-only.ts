@@ -514,7 +514,12 @@ const globReachesSecret = (value: string, context: ReadContext) => {
   const dir = resolve(context.cwd, prefix)
   let pattern: RegExp
   try {
-    const body = last.replace(/[.+^${}()|\\]/g, '\\$&').replaceAll('*', '[^/]*').replaceAll('?', '[^/]')
+    // A run of * and ? matches the same as its ?s and one *, and doesn't make the expression backtrack once per *.
+    const body = last
+      .replace(/[*?]{2,}/g, (run) => '?'.repeat(run.replaceAll('*', '').length) + (run.includes('*') ? '*' : ''))
+      .replace(/[.+^${}()|\\]/g, '\\$&')
+      .replaceAll('*', '[^/]*')
+      .replaceAll('?', '[^/]')
     pattern = new RegExp(`^(?!\\.)${body}$`)
   } catch {
     return true
