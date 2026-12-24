@@ -22,8 +22,8 @@ import { historyStep, sentMessages } from './message-history.ts'
 import { isBigPaste, pasteName } from './big-paste.ts'
 import { takeComposerFocus } from '../composer-focus.ts'
 import { BY_FINGER, typesByTouch } from '../layout.ts'
+import { reducedMotion } from '../reduced-motion.ts'
 
-const FINGER_ROW = { minHeight: 44, paddingBottom: 0 }
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill, type SlashSkill } from './slash-skills.tsx'
 
 // The toolbar's parts and the box's other neighbours, memoized: what's typed reaches none of them, so with the steady
@@ -72,7 +72,7 @@ export const CANT_SEND_YET = 'Can’t send until Kothar reconnects. Your message
 
 /** A refused key press visibly lands: one small sideways nudge of the box (INTERACTIONS.md 11); none with reduced motion. */
 function nudge(el: Element | null | undefined) {
-  if (!el || typeof el.animate !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!el?.animate || reducedMotion()) return
   el.animate([{ translate: '0' }, { translate: '3px' }, { translate: '-3px' }, { translate: '3px' }, { translate: '-3px' }, { translate: '0' }], {
     duration: 240,
     easing: 'ease-out',
@@ -328,7 +328,8 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const sendable = canSend && !blocked
   const statusWords = composerWords({ status: chat.status, steers, questionWaits, waitsOn: props.waitsOn })
   const words = reconnecting ? { placeholder: RECONNECTING_PLACEHOLDER, hint: RECONNECTING_HINT } : blocked ?? statusWords
-  const placeholder = words.placeholder
+  // By touch there's no Enter to press, and no room to say what typing does: only what the chat is doing.
+  const placeholder = BY_FINGER ? words.placeholder.replace(/ (Enter|Type) .*/, '') : words.placeholder
   const canStop = busy && !archived && connected
   // One round button: Stop while a turn runs and the box is empty, Send otherwise (Send steers or queues mid-turn).
   const sendShown = !busy || archived || hasContent || yourTurn
@@ -510,8 +511,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
           move into one ⋯ menu instead of squeezing; should the row still not fit, the right group wraps onto a line of
           its own, whole.
         */}
-        {/* On a touch screen the row is a finger's 44 px, so its buttons' squares (touch-hit) stay below the box. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-4 px-6 pb-6" style={BY_FINGER ? FINGER_ROW : undefined} data-composer-toolbar>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-4 px-6 pb-6" data-composer-toolbar>
           <AttachButton canAttach={canAttach} pick={steady.pickFiles} />
           <ComposerMore
             canAttach={canAttach}
@@ -537,8 +537,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               e.target.value = ''
             }}
           />
-          {/* On a touch screen its 44 px finger squares (touch-hit) would overlap at gap-4. */}
-          <span className={`ml-auto flex shrink-0 items-center ${BY_FINGER ? 'gap-12' : 'gap-4'}`} data-composer-right>
+          <span className="ml-auto flex shrink-0 items-center gap-4" data-composer-right>
             <QuietModelPicker menu={menu} disabled={!canChange} setModel={setModel} />
             {props.permissions && props.send && (
               <QuietPermissionChip

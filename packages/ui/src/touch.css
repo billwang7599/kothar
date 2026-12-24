@@ -38,11 +38,172 @@
     position: absolute;
     inset: min(0px, calc(50% - 22px));
   }
-  /* A phone's pane pads 16 px, not the desktop's 24 (DESIGN.md → Whitespace): the chat and the composer. A phone on
-     its side too (PHONE_QUERY, layout.ts). */
+  /* A message's and a reply's small buttons sit 44 px apart, so each finger square (touch-hit) is its own; the bubble
+     keeps its 6 px from them. */
+  [data-bubble-row],
+  [data-reply-bar] {
+    gap: 20px;
+  }
+  [data-bubble-row] > [data-find-text] {
+    margin-left: -14px;
+  }
+  /* A reply's bar's squares reach 10 px under it, and a row clips what hangs outside it (content-visibility), so the
+     end's room grows by 10 px and the bar sits that far up: a tap just under Copy is still Copy's. */
+  [data-reply-end] {
+    padding-bottom: calc(var(--reply-end-room) + 10px);
+  }
+  [data-reply-bar] {
+    bottom: 10px;
+  }
+  /* The message box's row is a finger's 44 px, so its buttons' squares stay below the text, and don't overlap. */
+  [data-composer-toolbar] {
+    min-height: 44px;
+    padding-bottom: 0;
+  }
+  [data-composer-right] {
+    gap: 12px;
+  }
+  /* Send and Stop are the box's one primary target: a thumb's round button, not the desktop's 26 px. */
+  [data-send-or-stop] {
+    width: 36px;
+    height: 36px;
+  }
+  [data-stop]:enabled {
+    background: color-mix(in srgb, var(--red) 12%, transparent);
+  }
+  /* "⌘Z puts it in the box": no such key here, and the file's own chip says it's a file, with its ×. */
+  [data-big-paste] {
+    display: none;
+  }
+  /* A phone's pane pads 16 px, not the desktop's 24 (DESIGN.md → Whitespace): the chat. A phone on its side too
+     (PHONE_QUERY, layout.ts). */
   @media (max-width: 599px), (max-height: 599px) {
     [data-pane-x] {
       padding-inline: 16px;
     }
+    /* The message box sits 8 px from the screen's sides and from the keyboard (or the safe area) under it. */
+    [data-toasts-above] {
+      padding: 0 8px 8px;
+    }
+    [data-toasts-above] > .bottom-full {
+      inset-inline: 16px;
+    }
+    /* 24 px above and below the messages was a tenth of what the keyboard leaves. */
+    [data-transcript-scroller] {
+      padding-block: 12px;
+    }
+    /* Your message takes the width it's allowed, its ⋯ and Copy under it: beside it they took 88 px of a phone's 358, and
+       a sentence broke into five short lines. The empty ::before is the line break between them. */
+    [data-bubble-row] {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      row-gap: 4px;
+      padding-bottom: 8px;
+      &::before {
+        content: '';
+        order: -1;
+        flex-basis: 100%;
+        margin-top: -4px;
+      }
+      > [data-find-text] {
+        order: -2;
+        margin-left: 0;
+      }
+      > button {
+        margin-top: 0;
+      }
+    }
+    [data-composer] [data-hairline='outline'] {
+      border-radius: 23px;
+    }
+    /* One line is 44 px, the row's height, and the box grows to six, not twelve: with the keyboard up, twelve left two
+       lines of chat. Past that it scrolls. */
+    [data-composer] textarea {
+      max-height: calc(6lh + 20px);
+      padding: 10px 16px;
+    }
+    [data-composer] [data-status] {
+      top: 10px;
+      inset-inline: 16px;
+    }
+    /* One + for files and modes at every phone width, in place of the paperclip and the sliders. */
+    [data-composer-more] {
+      display: grid;
+    }
+    [data-composer] [aria-label='Attach files'],
+    [data-composer] [data-mode-picker] {
+      display: none;
+    }
+    [data-composer-more] svg {
+      display: none;
+    }
+    [data-composer-more]::before {
+      content: '';
+      width: 18px;
+      height: 18px;
+      background:
+        linear-gradient(currentColor 0 0) center / 100% 1.75px no-repeat,
+        linear-gradient(currentColor 0 0) center / 1.75px 100% no-repeat;
+    }
+    /* At rest the box is one line, + and Send at its ends, as in Messages. A tap in it (or a draft left in it) opens its
+       second row, with the model and permissions; a menu opened from that row keeps it open. A looser permission's
+       amber shield shows even at rest: it's a warning. */
+    [data-composer]:has(textarea:placeholder-shown, [data-status]):not(
+        :has(textarea:focus, [data-composer-right] [data-state='open'], [data-composer-right] :focus:not([data-send-or-stop]))
+      ) {
+      --box-end: 52px;
+      &:has([data-loose]) {
+        --box-end: 92px;
+      }
+      textarea {
+        width: calc(100% - 44px - var(--box-end));
+        margin-left: 44px;
+        padding-inline: 0;
+      }
+      [data-status] {
+        inset-inline: 44px var(--box-end);
+      }
+      [data-composer-toolbar] {
+        position: relative;
+        margin-top: -44px;
+        pointer-events: none;
+        > * {
+          pointer-events: auto;
+        }
+        > [data-stashed],
+        > [data-composer-right] > :not([data-loose], :has([data-send-or-stop])) {
+          display: none;
+        }
+      }
+    }
+    [data-composer]:has(textarea:focus) [data-composer-right] > :not(:has([data-send-or-stop])) {
+      animation: composer-row 200ms var(--ease) both;
+    }
+  }
+  /* A phone on its side has about 190 px over its keyboard: while typing, the header gives its room to the chat. */
+  @media (max-height: 599px) and (orientation: landscape) {
+    [data-keyboard] main:has([data-composer] textarea:focus) [data-chat-header] {
+      display: none;
+    }
+    [data-composer] textarea {
+      max-height: calc(2lh + 20px);
+    }
+    /* One row of files, scrolling: a second pushed Send under the keyboard. */
+    [data-attachments] {
+      max-height: 56px;
+    }
+    [data-total] {
+      display: none;
+    }
+  }
+}
+@keyframes composer-row {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-composer-right] > * {
+    animation: none !important;
   }
 }

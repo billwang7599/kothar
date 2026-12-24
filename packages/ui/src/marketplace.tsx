@@ -29,6 +29,7 @@ import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 import { useOnline } from './online.ts'
 import { marketplaceName } from './shortcuts.ts'
+import { mediaMatches } from './reduced-motion.ts'
 
 // Kept importable from here too (tests, and code that already has the Marketplace).
 export {
@@ -1179,7 +1180,7 @@ export function MarketplaceDialog(props: DialogProps) {
 }
 
 // The width under which the list and detail don't sit side by side (the panes' max-[720px] classes).
-const narrowMarket = () => typeof matchMedia === 'function' && matchMedia('(max-width: 719.98px)').matches
+const narrowMarket = () => mediaMatches('(max-width: 719.98px)')
 
 /** The Marketplace's size is kept under this id, as each popup's is. */
 const MARKET_POPUP = 'marketplace'

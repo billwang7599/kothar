@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, webkit, type BrowserType, type Locator, type Page } from 'playwright'
 import { browserLock } from '../../scripts/ci-lock.mjs'
+import { checkComposer, fakeKeyboard } from './composer.ts'
 
 const REPO = new URL('../../', import.meta.url)
 const args = process.argv.slice(2)
@@ -309,6 +310,7 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
   const page = await context.newPage()
+  await page.addInitScript(fakeKeyboard)
   const errors: string[] = []
   // WebKit reports a ResizeObserver that settles over two frames as an error; it's harmless and not Kothar's.
   page.on('pageerror', (e) => /ResizeObserver loop/.test(String(e)) || errors.push(String(e)))
@@ -371,6 +373,8 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     await sheet.waitFor({ state: 'detached' })
     expectThat(await page.locator('[data-chat-header]').getByText(OTHER.name).isVisible(), `${tag}: back to the list and into another space`)
 
+    await checkComposer(page, tag, expectThat, (script) => (next.script = script))
+
     // Send: the box is 16 px (no iOS zoom), Return adds a line, Send sends.
     expectThat((await box.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))) >= 16, `${tag}: the message box is at least 16 px, so iOS doesn't zoom in`)
     await box.tap()
@@ -404,7 +408,7 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     expectThat(((await approve.boundingBox())?.height ?? 0) >= 43, `${tag}: Approve is 44 px tall`)
     await shot('4-approve')
     await approve.tap()
-    await page.getByText('Built.').waitFor()
+    await page.getByText('Built.').nth(1).waitFor()
     expectThat(true, `${tag}: Approve lets the command run`)
 
     // A photo, from Attach files… in the composer's ⋯ (a phone's box is too narrow for the paperclip beside it), or the
