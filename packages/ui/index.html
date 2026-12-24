@@ -61,6 +61,11 @@
         left: env(safe-area-inset-left, 0px);
       }
     </style>
+    <!-- An Android phone's browser may offer to install Kothar before the app's code runs: kept for its first screen
+         (phone/install.ts). Only on https, so never in the desktop app or npm run dev. -->
+    <script>
+      if (location.protocol === 'https:') addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.kotharInstall = e }, { once: true })
+    </script>
   </head>
   <body>
     <div id="root"><p id="boot" role="status" hidden>Opening Kothar…</p></div>
