@@ -454,6 +454,34 @@ a {
   margin-top: 26px;
 }
 
+/* A shelf: what a feature offers, one hairline row per kind, the name in mono caps and examples after it. Quiet, like
+   a specimen's index, so it reads as facts rather than a second set of cards. */
+.shelf {
+  max-width: 34em;
+  margin: 26px 0 0;
+  border-top: 1px solid var(--line);
+}
+.shelf div {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.shelf dt {
+  padding-top: 2px;
+  font: 600 11px/1.4 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+.shelf dd {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--fg-soft);
+}
+
 /* ── Key caps ── */
 /* A shortcut drawn as keys: a glass cap with a lit top edge and a darker foot, like a key seen from the front. They
    name real shortcuts in the app, so a section's keys are a fact, not decoration. Hovering the section presses them,
@@ -642,6 +670,11 @@ html.motion [data-reveal].in > * {
   }
   .big {
     font-size: 52px;
+  }
+  /* A shelf's name sits over its examples, so the examples keep a readable width. */
+  .shelf div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
   }
 }
 

@@ -60,8 +60,8 @@ const skills: ExtensionInfo = {
   },
 }
 
-function show(market: Partial<Market> = {}) {
-  render(<MarketplaceDialog open close={() => {}} market={{ catalog: { entries: [entry] }, marketFailures: {}, extensions: [skills], ...market }} connected send={() => {}} />)
+function show(market: Partial<Market> = {}, startKind: 'extension' | 'skill' = 'extension') {
+  render(<MarketplaceDialog open startKind={startKind} close={() => {}} market={{ catalog: { entries: [entry] }, marketFailures: {}, extensions: [skills], ...market }} connected send={() => {}} />)
 }
 
 const option = (name: string) => document.querySelector(`[role="option"][aria-label="${name}"]`) as HTMLElement
@@ -114,7 +114,7 @@ test("the GitHub link in a row's details has a 24 px hit target without moving t
 })
 
 test('a skill installed under a catalog name is listed by that name', () => {
-  show()
+  show({}, 'skill')
   expect(option('Verify before done')).not.toBeNull()
   expect(option('verification-before-completion')).toBeNull()
 })

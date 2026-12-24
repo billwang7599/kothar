@@ -162,6 +162,8 @@ without it, each call asks first wherever the engine asks before running a tool.
   with that error.
 - An extension with a [setup](settings.md) gets its servers started only once its setup is ready.
 - Every engine Kothar drives takes MCP servers.
+- To share one server with nothing else around it, you don't need an extension: a `server.json` with no code is listed
+  under **MCP servers**, with a sign-in and an on/off per space. See [Sharing an MCP server](../servers.md).
 
 ## Instructions
 
@@ -251,4 +253,4 @@ export default {
   session.
 - Keep what you work out for a chat in [`host.chatStorage(chatId)`](host.md). It goes when the chat is deleted.
   `host.everyChatStorage()` reaches every chat's, for housekeeping such as showing the disk they take. Both need
-  `memory` in `uses`.
+  `chatFiles` in `uses`.

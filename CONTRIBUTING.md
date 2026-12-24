@@ -140,6 +140,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   starts hidden (`icon-visibility.ts`). No extension field can say them yet.
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
   counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
+  With **Agents pick models** on (`workers.pickModels`, off by default), `spawn_subagent` also takes `model` (and
+  `engine`, for a model id more than one engine lists), listing the models of engines that are on, installed and
+  signed in (`subagentModels` in `models.ts`); the subagent then owns that pick as if chosen in its composer, over any
+  `role`. An unknown model is a tool error naming the choices, never a fallback. Off, neither is in the schema.
 - **Git folders are edited in place** (`gitMode`, folder-modes.ts), as Claude Code does; worktrees are a setting,
   since a separate branch per space is a workflow some people want and others don't. Older installs moved once
   (`git-mode-migration.ts`, `gitModeVersion`), with a notice, because a space's panel showing a stale copy while the

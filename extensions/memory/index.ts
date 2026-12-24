@@ -46,7 +46,7 @@ import {
   writeState,
   type LearnedLine,
 } from './learned.ts'
-import { createMemoryPanels, TAB_ID } from './panel.ts'
+import { createMemoryPanels, FULL_HINT, FULL_STEPS, FULL_WARNINGS_TYPICAL, TAB_ID } from './panel.ts'
 import { learnedUpgrade } from './upgrade.ts'
 import { search, SEARCH_INSTRUCTIONS, SEARCH_MAX_LIMIT } from './search.ts'
 import { deleteSummaries, storageView } from './storage.ts'
@@ -59,6 +59,11 @@ import {
   MEMORY_INSTRUCTIONS,
   FROZEN_FILE,
   type Frozen,
+  fullCount,
+  FULL_MESSAGES,
+  FULL_MESSAGES_MAX,
+  FULL_MESSAGES_MIN,
+  nextFull,
   splitView,
   openCompactor,
   openSummaries,
@@ -212,6 +217,39 @@ const linesOf = (host: ExtensionHost, chatId: string): LearnedLine[] => {
   }
 }
 
+// Messages in full: how many of the latest messages every session gets word for word. A chat's own number (its
+// Memory tab) is kept in FULL_FILE in its folder; without one, a worker takes its lead's, and any other chat the
+// default in Settings.
+export const FULL_FILE = 'full.json'
+export const FULL_SETTING = 'fullMessages'
+const ownFull = (host: ExtensionHost, chatId: string) => {
+  try {
+    return fullCount((JSON.parse(host.chatStorage(chatId).read(FULL_FILE) ?? 'null') as { full?: unknown } | null)?.full)
+  } catch {
+    return undefined
+  }
+}
+export const defaultFull = (values: ExtensionValues) => fullCount(values[FULL_SETTING]) ?? FULL_MESSAGES
+// The chat's number and where it comes from: its own, its lead's (a worker that has none), or the default.
+export const fullOf = (
+  host: ExtensionHost,
+  values: ExtensionValues,
+  chat: Pick<ChatSummary, 'id' | 'worker' | 'parentId'>,
+): { value: number; from: 'own' | 'lead' | 'default' } => {
+  const own = ownFull(host, chat.id)
+  if (own !== undefined) return { value: own, from: 'own' }
+  const parent = chat.worker && chat.parentId !== undefined ? host.chat(chat.parentId) : undefined
+  if (parent) return { value: fullOf(host, values, parent).value, from: 'lead' }
+  return { value: defaultFull(values), from: 'default' }
+}
+// Saves the chat's own number, or (undefined) drops it so the chat follows the default again.
+const setOwnFull = (host: ExtensionHost, chatId: string, value: number | undefined) => {
+  const storage = host.chatStorage(chatId)
+  const full = fullCount(value)
+  if (full === undefined) storage.remove(FULL_FILE)
+  else storage.write(FULL_FILE, JSON.stringify({ full }) + '\n')
+}
+
 // whenIdle: resolves once the summaries every touched chat needs are written (tests and kothar-bench).
 export function createMemoryExtension(options: MemoryExtensionOptions = {}): Extension & { whenIdle(): Promise<void>; whenLearned(): Promise<void> } {
   // Summaries read once per chat and kept, as the core kept them; a removed chat's go with it.
@@ -319,8 +357,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   }
 
   // Only real trouble reaches here (a usage limit, a sign-in, a reply that won't parse, one message that keeps running
-  // out of time): a call the computer slept through, or a batch too big for its time, is retried quietly.
-  const failing = (reason: string) => host?.error(`summaries paused: ${reason}. They'll resume on their own.`)
+  // out of time): a call the computer slept through, or a batch too big for its time, is retried quietly. The queue
+  // retries every one of these, so it's shown only in Debug mode, unless the user must act (a sign-in, a usage limit).
+  const failing = (reason: string) => host?.error(`summaries paused: ${reason}. They'll resume on their own.`, { retrying: true })
   const compactorFor = <M extends MemoryMode>(host: ExtensionHost, mode: M): NonNullable<typeof compactors>[M] => {
     const shared = {
       complete: (request: Parameters<ExtensionHost['complete']>[0]) => host.complete(request),
@@ -431,7 +470,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
             : { ...request, system: extractInstructions(promptOf(host, 'learned-notice', PIN_RULE), noticeKinds(values)) },
         ),
       changed: (chatId) => redraw(host, chatId),
-      onFailure: (message) => host.error(message),
+      // Retries show only in Debug mode; the pass giving up on a batch always shows.
+      onFailure: (message, retrying) => host.error(message, retrying ? { retrying: true } : undefined),
       ...(typeof host.whenOnline === 'function' && { whenOnline: () => host.whenOnline() }),
       // The card under the reply says the rule took the old one's place, so its Undo puts the old one back.
       merged(chatId, line, old) {
@@ -525,6 +565,13 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   // The Memory tab and map (panel.ts): what the next session sees of the open chat, read-only.
   const view = createMemoryPanels({
     mode: (context) => modeOf(context.values),
+    full: (context, chat) => ({ ...fullOf(remember(context), context.values, chat), fallback: defaultFull(context.values) }),
+    setFull(context, chat, value) {
+      const host = remember(context)
+      setOwnFull(host, chat.id, value)
+      redraw(host, chat.id)
+    },
+    nextFull: (context, chat, messages, full) => nextFull(messages, remember(context).chatStorage(chat.id), { zoom: true, full }),
     messages: (context, chatId) => messagesOf(remember(context), chatId) ?? [],
     tree: (context, chatId) => treeOf(remember(context), chatId),
     learned: (chat, context) => learnedSection.renderLearned(chat, context),
@@ -585,6 +632,22 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         min: 1,
         max: 8,
         integer: true,
+      },
+      {
+        key: FULL_SETTING,
+        label: 'Messages in full',
+        description:
+          'How many of the latest messages each new session gets word for word, at least; older ones go as short ' +
+          'summaries it can zoom into. This is the default for each chat; change one chat in its Memory tab. Subagents ' +
+          'take the number of the chat that started them. With the summary tree.',
+        hint: FULL_HINT,
+        type: 'number',
+        default: FULL_MESSAGES,
+        min: FULL_MESSAGES_MIN,
+        max: FULL_MESSAGES_MAX,
+        integer: true,
+        slider: { steps: FULL_STEPS },
+        warn: FULL_WARNINGS_TYPICAL,
       },
       {
         key: 'learned',
@@ -770,7 +833,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           checkRolling(host, chat.id, messages)
           return rollingView(messages, readRolling(host.chatStorage(chat.id), messages), tools)
         }
-        return splitView(messages, treeOf(host, chat.id), host.chatStorage(chat.id), { zoom: tools })
+        return splitView(messages, treeOf(host, chat.id), host.chatStorage(chat.id), { zoom: tools, full: fullOf(host, context.values, chat).value })
       },
       instructions({ chat, tools }, context) {
         remember(context)
@@ -851,6 +914,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     // The old mode's queue is dropped: its summaries aren't used now.
     onSettingsChanged({ key, previous }, context) {
       const host = remember(context)
+      // A new default number in full: the tabs that follow it say so at once (sessions take it at their next message).
+      if (key === FULL_SETTING) redraw(host)
       if (key !== 'mode') return
       redraw(host)
       if (!compactors) return

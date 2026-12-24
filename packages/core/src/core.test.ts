@@ -2918,6 +2918,18 @@ describe('attachments', () => {
     expect(() => t.handle({ type: 'attachmentLimit.set', bytes: -1 })).toThrow('whole number of bytes')
   })
 
+  it('saves Debug mode, off unless turned on, and sends it with the settings', () => {
+    const t = setup(textScript)
+    expect(t.core.workFolder().debugMode).toBeUndefined()
+    t.handle({ type: 'debugMode.set', on: true })
+    expect(JSON.parse(readFileSync(join(t.garage, 'settings.json'), 'utf8')).debugMode).toBe(true)
+    expect(t.messages.findLast((m) => m.type === 'workFolder.updated')).toMatchObject({ workFolder: { debugMode: true } })
+    t.handle({ type: 'debugMode.set', on: false })
+    expect(JSON.parse(readFileSync(join(t.garage, 'settings.json'), 'utf8')).debugMode).toBeUndefined()
+    expect(t.core.workFolder().debugMode).toBeUndefined()
+    expect(() => t.handle({ type: 'debugMode.set', on: 'yes' as unknown as boolean })).toThrow('Debug mode is on or off')
+  })
+
   it('names a picture too big for image input by path only, still running the turn', async () => {
     const t = setup(textScript)
     const huge = await t.core.receiveUpload(Readable.from([Buffer.alloc(LARGE_ATTACHMENT_BYTES + 1)]))
@@ -4844,6 +4856,33 @@ describe('extensions', () => {
       await until(() => setupOf().status === 'ready')
       expect(setupOf().description).toBe('Sets up b.')
       expect(seen).toEqual(['a', 'b'])
+    })
+
+    it("hands a setup the extension's host, so it finds its own folder without an onStart", async () => {
+      const dirs: string[] = []
+      let installed = false
+      const local: Extension = {
+        ...tool,
+        setup: {
+          description: 'Installs into its own folder.',
+          check: async (_run, _values, { host }) => (dirs.push(host.storage.dir), { ready: installed }),
+          install: async (_run, _report, values, context) => {
+            expect(context.values).toEqual(values)
+            dirs.push(context.host.storage.dir)
+            installed = true
+          },
+        },
+      }
+      const garage = tempDir()
+      const t = open(garage, [createFakeAdapter(textScript, 0)], 'fake', TEST_STOP_GRACE_MS, ['fake'], [local])
+      const setupOf = () => t.core.extensions()[0]!.setup!
+      await until(() => setupOf().status === 'missing')
+      t.handle({ type: 'extension.install', extensionId: 'tool' })
+      await until(() => setupOf().status === 'ready')
+      expect(local.onStart).toBeUndefined()
+      expect(dirs.length).toBe(3)
+      expect(new Set(dirs).size).toBe(1)
+      expect(dirs[0]).toContain(garage)
     })
 
     it('stops a setup that runs several commands at its next one once cancelled', async () => {

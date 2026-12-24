@@ -34,7 +34,7 @@ const workFolder: WorkFolder = { defaultPath: '/garage/work', path: '/garage/wor
 const engine: EngineInfo = { id: 'claude-code', name: 'Claude Code', enabled: true, installed: true, signedIn: true, models: [{ id: 'opus', label: 'Opus' }] }
 const workers: WorkersSettings = {
   start: true,
-  ownCheckouts: true,
+  ownCheckouts: true, pickModels: false,
   limit: 4,
   instructions: { id: 'instructions', label: 'When to start subagents', where: 'instructions', default: 'Delegate.', text: 'Delegate.' },
 }

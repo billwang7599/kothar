@@ -69,6 +69,8 @@ chat runs on, and shows the answer as a card in the chat: each limit with how mu
 | OpenCode, ACP agents | That the engine doesn't report usage limits, and what the chat has used |
 
 - It isn't a turn: no model is called, it costs nothing, and the agent never sees it. Memory leaves the card out.
+- Sent while the agent is working, the card shows where it arrived, between the turn's steps, and stays in view when
+  those steps fold.
 - The numbers also update that account's limits, so the ring and Settings → Usage get real percentages, not just
   *Fine* or *Getting close*.
 - It only runs when you send it. Kothar never checks on its own.

@@ -18,10 +18,10 @@ const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/
 
 export const isItemId = (id: unknown): id is string => typeof id === 'string' && ITEM_ID.test(id)
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-function onlyKeys(value: unknown, what: string, required: readonly string[], optional: readonly string[] = []) {
+export function onlyKeys(value: unknown, what: string, required: readonly string[], optional: readonly string[] = []) {
   if (!isRecord(value)) throw new Error(`${what} must be an object`)
   const extra = Object.keys(value).find((key) => !required.includes(key) && !optional.includes(key))
   if (extra !== undefined) throw new Error(`${what} has an unknown field "${extra}"`)
@@ -30,7 +30,7 @@ function onlyKeys(value: unknown, what: string, required: readonly string[], opt
   return value
 }
 
-function text(value: unknown, what: string, max: number) {
+export function text(value: unknown, what: string, max: number) {
   // oxlint-disable-next-line no-control-regex -- rejects control characters on purpose
   if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000-\u001f]/.test(value)) {
     throw new Error(`${what} must be text of 1 to ${max} characters`)
@@ -47,7 +47,7 @@ function colors<K extends string>(value: unknown, what: string, tokens: readonly
   return palette as Record<K, string>
 }
 
-function itemFields(value: Record<string, unknown>, what: string) {
+export function checkedFields(value: Record<string, unknown>, what: string) {
   if (!isItemId(value.id)) throw new Error(`${what} id must be lowercase letters, digits and dashes`)
   if (typeof value.version !== 'string' || !VERSION.test(value.version)) {
     throw new Error(`${what} version must look like 1.2.3`)
@@ -70,7 +70,7 @@ export function checkTheme(value: unknown): ThemeFile {
       ? undefined
       : onlyKeys(theme.variants, 'The theme variants', ['dark', 'light'])
   return {
-    ...itemFields(theme, 'The theme'),
+    ...checkedFields(theme, 'The theme'),
     ...(variants && {
       variants: { dark: text(variants.dark, 'The dark variant', 30), light: text(variants.light, 'The light variant', 30) },
     }),
@@ -87,7 +87,7 @@ export function checkExtensionManifest(value: unknown): ExtensionManifest {
   if (!Array.isArray(manifest.uses)) throw new Error('manifest.json uses must be a list')
   const unknown = manifest.uses.find((use) => !isExtensionUse(use))
   if (unknown !== undefined) throw new Error(`manifest.json uses "${String(unknown)}", which Kothar doesn't know`)
-  return { ...itemFields(manifest, 'manifest.json'), api: EXTENSION_API_VERSION, uses: sortUses(manifest.uses as ExtensionUse[]) }
+  return { ...checkedFields(manifest, 'manifest.json'), api: EXTENSION_API_VERSION, uses: sortUses(manifest.uses as ExtensionUse[]) }
 }
 
 export const isRepo = (repo: unknown): repo is string => typeof repo === 'string' && REPO.test(repo) && !repo.includes('..')

@@ -98,6 +98,73 @@ npm run replay -- --hardrecall --answer-run 1     # Kothar's run 2
   where Kothar, which can always go back to the original messages, should do better, but it's unmeasured.
 - Each side answered once or twice: a gap of one fact is noise.
 
+**Tried and not kept: summaries that copy an exact detail or drop it.** The weak spot above is a summary rewording a
+reason, and the agent trusting it. We tried a summarizer rule: copy a reason, name, number, path or quote word for word,
+or drop it and leave a short pointer such as "cron runs weekdays (reason given)", never reword it. We re-made the
+hard-recall chat's summaries with it on the same cheap model and checked, for free, every summary line covering each
+of the six facts Kothar had trouble with, and which facts were still in view at the last message. Two wordings were
+tried; the goal was no rewording without losing more facts.
+
+| Hard-recall summaries | Facts in view at message 500 (rest one zoom away) | Six problem facts reworded | Pointers left |
+|---|---|---|---|
+| Kothar's wording (shipped) | **21 of 26** | 3 (cron's reason, the migration file name, the job-id reason) | 8 of 842 lines |
+| Try 1: copy or drop | 18 of 26 | **0** | 21 of 849 lines: facts were mostly dropped silently |
+| Try 2: copy, or keep a pointer; drop routine requests first | 13 of 26 | 0 | 230 of 866 lines, yet more facts dropped whole |
+
+- **Rewording went away.** In both tries, the reason "Saturday is stocktake" and the file name `0042_import_jobs.sql`
+  were copied word for word as far as they went, where Kothar's wording had turned them into "weekend counts
+  unreliable" and "0042".
+- **But the coarser summaries kept fewer facts.** Told to copy a detail whole or not at all, the summary model mostly
+  chose not at all, often dropping the whole fact rather than leaving a pointer. Try 1 dropped four facts from view
+  (the job-id format, the error wording, the deploy command, the hash choice) and brought one in (the migration);
+  try 2 dropped ten and brought in two (the migration, the token variable). The job-id reversal was gone from every
+  summary line in both tries, where Kothar's wording kept it in view. The rule shifts what is kept more than it
+  improves it.
+- **So the rule isn't in Kothar.** Every fact is still reachable by zoom and search on all three, so recall depends on
+  the agent looking. What Kothar does keep is the agent-side change: a summary line is a lead, not an answer, and
+  before stating an exact detail the agent searches for the original message, or says it isn't sure. Its live run is
+  in the next section.
+- **Cost:** re-making the summaries was 1,677 calls to Claude Haiku 5.5, $0.89 as Claude Code reported it ($0.12 of
+  that re-recording the 278-message chat, which the replay needs for any change to the summary instructions).
+
+**Kept: "a summary line is a lead, not an answer", measured live.** The agent-side change: before stating an exact
+path, number, name, wording or reason from the past, the agent searches for the original message (or zooms to it),
+and says it isn't sure if it can't find it. Kothar answered the hard-recall question 5 times with it and 5 times
+with the wording it replaced ("zoom down to the message... say you aren't sure"), on the same summaries, view and
+harness. Both Kothars show the latest 4 messages in full (Messages in full), so these runs aren't the same view as the
+ones in the table above.
+
+| 26 detailed facts, 5 runs each | Exact per run | Exact, all runs | Partly right | Wrong | Didn't know | Look-ups per answer | Tokens per answer (in / out) | Cost, 5 answers |
+|---|---|---|---|---|---|---|---|---|
+| Plain Claude Code (recorded run) | 25 | - | 1 | 0 | 0 | - | 108k / 2.1k | $0.45 for 1 |
+| Kothar, earlier wording | 24, 24, 24, 25, 24 | 121 of 130 | 9 | 0 | 0 | 8.0 searches, 0.2 zooms | 76k / 3.1k | $0.60 |
+| Kothar, "lead, not an answer" | 24, 24, 26, 25, 25 | **124 of 130** | 6 | 0 | 0 | 6.6 searches, no zooms | 58k / 2.5k | $0.46 |
+
+The six facts Kothar's summaries lose or reword (exact, of 5 runs):
+
+| Fact | Earlier wording | "Lead, not an answer" |
+|---|---|---|
+| timeout, token-var, no-zod, job-id | 5 of 5 each | 5 of 5 each |
+| migration (full file name `0042_import_jobs.sql`) | 1 of 5 | 3 of 5 |
+| cron (the reason: "Saturday is stocktake") | 0 of 5 | 1 of 5 |
+
+- **A small gain, within the noise.** Three more facts right in 130, and one run with all 26 (plain Claude Code's one
+  recorded answer had 25). It also answered in fewer rounds and fewer tokens. With 5 runs a side, that's a lean, not
+  proof.
+- **Never confidently wrong, but still trusting a reworded summary.** No answer on either side was graded wrong. Of
+  the "partly right" ones, 5 of 6 (earlier: 8 of 9) were stated as fact: the summary's "weekend counts are
+  unreliable" for cron, or the bare number 0042 for the migration. Only one each said it had just the number. The
+  agent searched cron only once in 5 runs (that's the run that got it right); when a summary line looks complete, it
+  doesn't look further. Four facts were found by search in every run on both sides.
+- **Where Kothar still loses:** the cron reason, in 4 of 5 runs. Plain Claude Code's one miss is the same kind (its own
+  summary dropped the reason for the lock).
+- **Harness fix before grading.** One of the earlier wording's runs asked for a search with the closing tag on a line
+  of its own; the test's reader took the request as the final answer (all 26 missing). The reader now accepts that
+  form, every other recording reads as before, and the run went on from its recorded call.
+- **Usage:** 25 calls to Claude Sonnet 5.5, $1.06 as Claude Code reported it (the summaries and plain Claude Code's
+  answer replayed from recordings). These answers aren't committed to `fixtures/`, so this table doesn't replay from
+  this repo yet.
+
 ## Quality
 
 It asks whether the agent still does the right *work* late in a long chat ([QUALITY.md](QUALITY.md)): at the

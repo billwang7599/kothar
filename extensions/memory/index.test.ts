@@ -2,18 +2,20 @@ import { MEMORY_NAME } from './name.ts'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ChatEntry, MemoryMessage, Extension } from '@kothar/extension-api'
+import type { ChatEntry, MemoryMessage, Extension, ExtensionHost } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
 import { until as waitUntil } from '@kothar/core/test-wait'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import { createMemoryExtension, PARENT_ZOOM_INSTRUCTIONS } from './index.ts'
+import { createMemoryExtension, FULL_FILE, FULL_SETTING, fullOf, PARENT_ZOOM_INSTRUCTIONS } from './index.ts'
+import { cappedText, FULL_HIGH, FULL_LABEL, FULL_LOW, FULL_LOW_TEXT, FULL_STEPS, FULL_WARNINGS_TYPICAL, fullWarnings } from './panel.ts'
 import { ROLLING_FILE, ROLLING_INSTRUCTIONS } from './rolling.ts'
 import { SEARCH_INSTRUCTIONS } from './search.ts'
 import {
   COMPACT_MIN_CHARS,
   COMPLETE_TIMEOUT_MS,
+  FULL_MESSAGES,
   MEMORY_INSTRUCTIONS,
   MESSAGE_MAX_CHARS,
   openSummaries,
@@ -190,9 +192,11 @@ describe('Summary tree mode, saved by the user', () => {
     const instructions = next.options.instructions ?? ''
     expect(instructions.slice(instructions.lastIndexOf('\n\nThis is the conversation so far') + 2).startsWith(STABLE_VIEW_HEAD)).toBe(true)
     expect(instructions.endsWith('</message>')).toBe(true)
-    // Older messages as lines (the view's stable part keeps room for its recent part, so fewer go in full).
+    // Older messages as lines, then the latest FULL_MESSAGES (Messages in full's default) in full.
     expect(prompt).toContain('\n0+2|user: question 0 talk: summary of 1+1\n')
-    expect(prompt).toContain('\n20+2|user: question 20 talk: summary of 21+1\n22+1|user: question 22\n23+1|talk: summary of 23+1\n')
+    const first = 40 - FULL_MESSAGES
+    expect(prompt).toContain(`\n${first - 1}+1|talk: summary of ${first - 1}+1\n\n<message id="${first}" kind="user">`)
+    expect(prompt.match(/<message id=/g)).toHaveLength(FULL_MESSAGES)
     expect(prompt).toContain('<message id="39" kind="talk">')
     expect(prompt.endsWith('New message from the user:\n\nnext')).toBe(true)
   })
@@ -222,7 +226,7 @@ describe('Summary tree mode, saved by the user', () => {
     await until(() => t.completions.length > 0)
   })
 
-  it('shows one error, under its name, when summaries keep failing', async () => {
+  it('shows one error, under its name, when summaries keep failing on a usage limit, Debug mode off (the user must act)', async () => {
     const garage = tempGarage()
     writeLog(garage, 'aaaa0001', 40)
     writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
@@ -237,6 +241,35 @@ describe('Summary tree mode, saved by the user', () => {
     expect(t.messages.filter((m) => m.type === 'error')).toEqual([
       { type: 'error', message: `${MEMORY_NAME}: summaries paused: usage limit reached. They'll resume on their own.` },
     ])
+  })
+
+  // Debug mode (debug-notice.ts): a reply that isn't JSON retries on its own, so it shows only while Debug mode is on.
+  const badReplies = async (debugMode: boolean) => {
+    const garage = tempGarage()
+    writeLog(garage, 'aaaa0001', 40)
+    writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
+    if (debugMode) writeFileSync(join(garage, 'settings.json'), JSON.stringify({ debugMode: true }))
+    const warnings: unknown[] = []
+    const warn = console.warn
+    console.warn = (...args: unknown[]) => void warnings.push(args.join(' '))
+    cleanups.push(() => void (console.warn = warn))
+    const reply = `{"summaries":[{"key":"0+1","text":"LeetCode 269 test ["abc","ab"] expects "". ${'x'.repeat(400)}`
+    const t = await start({ garage, memory: createMemoryExtension({ debounceMs: 30, retryBaseMs: 5 }), complete: async () => reply })
+    await until(() => t.completions.length >= 3)
+    return { errors: t.messages.filter((m) => m.type === 'error'), warnings }
+  }
+
+  it('retries a reply that is not JSON quietly with Debug mode off, and logs it', async () => {
+    const { errors, warnings } = await badReplies(false)
+    expect(errors).toEqual([])
+    expect(warnings.some((w) => String(w).includes("summaries paused: the reply wasn't JSON"))).toBe(true)
+  })
+
+  it('shows a reply that is not JSON in Debug mode, with the whole error', async () => {
+    const { errors } = await badReplies(true)
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatchObject({ type: 'error', message: expect.stringContaining(`${MEMORY_NAME}: summaries paused: the reply wasn't JSON ({"summaries"`) })
+    expect((errors[0] as { message: string }).message).toMatch(/They'll resume on their own\.$/)
   })
 
   it("gives a subagent its parent's view frozen at launch, with read-only zoom and date into it", async () => {
@@ -639,3 +672,174 @@ describe('A chat removed while its summaries are queued', () => {
     expect(existsSync(join(garage, 'chats', 'aaaa0001'))).toBe(false)
   })
 })
+
+describe('Messages in full', () => {
+  type Drawn = {
+    type: string
+    text?: string
+    label?: string
+    hint?: string
+    disabled?: boolean
+    value?: number
+    steps?: number[]
+    warn?: { from?: number; upTo?: number; text: string }[]
+    action?: string | { name: string; value?: unknown }
+    children?: Drawn[]
+    under?: Drawn[]
+  }
+  const draws = (t: Awaited<ReturnType<typeof start>>, chatId: string) =>
+    t.messages.filter((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === 'memory').length
+  const tab = async (t: Awaited<ReturnType<typeof start>>, chatId: string) => {
+    const before = draws(t, chatId)
+    t.handle({ type: 'extension.panel.get', chatId, extension: 'memory', panel: 'memory' } as never)
+    await until(() => draws(t, chatId) > before)
+    return ([...t.messages].reverse().find((m) => m.type === 'extension.panel' && m.chatId === chatId && m.panel === 'memory') as { view?: Drawn }).view!
+  }
+  const act = async (t: Awaited<ReturnType<typeof start>>, chatId: string, action: { name: string; value?: unknown }) => {
+    const before = draws(t, chatId)
+    t.handle({ type: 'extension.panel.action', chatId, extension: 'memory', panel: 'memory', action } as never)
+    await until(() => draws(t, chatId) > before)
+  }
+  const flat = (view: Drawn): Drawn[] => [view, ...[...(view.children ?? []), ...(view.under ?? [])].flatMap(flat)]
+  // The row's views: the slider, where the number comes from under its name, and the note after it.
+  const row = async (t: Awaited<ReturnType<typeof start>>, chatId: string) => {
+    const views = flat(await tab(t, chatId))
+    const at = views.findIndex((v) => v.type === 'slider' && v.label === FULL_LABEL)
+    expect(at).toBeGreaterThan(-1)
+    return views.slice(at, at + 8)
+  }
+  const slider = async (t: Awaited<ReturnType<typeof start>>, chatId: string) => (await row(t, chatId))[0]!
+  const fullIn = (prompt = '') => prompt.match(/<message id=/g)?.length ?? 0
+  const settings = (garage: string, values: object) =>
+    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { memory: { mode: 'tree', ...values } } }))
+
+  it('sends the default from Settings, a chat’s own number once picked, and the default again after Use default', async () => {
+    const garage = tempGarage()
+    settings(garage, { fullMessages: 10 })
+    writeLog(garage, 'aaaa0001', 40)
+    writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
+    const t = await start({ garage })
+    expect(fullIn(t.send('aaaa0001', 'one').prompt)).toBe(10)
+    t.sessions.at(-1)!.end('ok')
+    let shown = await row(t, 'aaaa0001')
+    expect(shown.map((v) => v.text)).toContain('Default')
+    expect(shown[0]).toMatchObject({ type: 'slider', value: 10, min: 2, max: 100, steps: FULL_STEPS, action: 'full-set' })
+
+    await act(t, 'aaaa0001', { name: 'full-set', value: 15 })
+    expect(JSON.parse(readFileSync(join(garage, 'chats', 'aaaa0001', FULL_FILE), 'utf8'))).toEqual({ full: 15 })
+    shown = await row(t, 'aaaa0001')
+    expect(shown.map((v) => v.text)).toContain('This chat only')
+    expect(shown[0]!.value).toBe(15)
+    expect(shown.find((v) => v.label === 'Use default')).toMatchObject({ type: 'button', action: { name: 'full-default' } })
+    // The new number reaches the very next session: its stable part is made again.
+    expect(fullIn(t.send('aaaa0001', 'two').prompt)).toBe(15)
+    t.sessions.at(-1)!.end('ok')
+
+    await act(t, 'aaaa0001', { name: 'full-default' })
+    expect(existsSync(join(garage, 'chats', 'aaaa0001', FULL_FILE))).toBe(false)
+    expect(fullIn(t.send('aaaa0001', 'three').prompt)).toBe(10)
+    t.sessions.at(-1)!.end('ok')
+    // Picking the default follows it again, so a later change in Settings reaches the chat.
+    await act(t, 'aaaa0001', { name: 'full-set', value: 8 })
+    expect(existsSync(join(garage, 'chats', 'aaaa0001', FULL_FILE))).toBe(true)
+    await act(t, 'aaaa0001', { name: 'full-set', value: 10 })
+    expect(existsSync(join(garage, 'chats', 'aaaa0001', FULL_FILE))).toBe(false)
+  })
+
+  it('ignores a number off the slider’s range', async () => {
+    const garage = tempGarage()
+    writeLog(garage, 'aaaa0001', 40)
+    writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
+    const t = await start({ garage })
+    await tab(t, 'aaaa0001')
+    for (const value of [1, 101, 4.5, '6']) t.handle({ type: 'extension.panel.action', chatId: 'aaaa0001', extension: 'memory', panel: 'memory', action: { name: 'full-set', value } } as never)
+    // real-time: the check is that nothing happens, so there is no event to wait for.
+    await new Promise((r) => setTimeout(r, 50))
+    expect(existsSync(join(garage, 'chats', 'aaaa0001', FULL_FILE))).toBe(false)
+  })
+
+  it('warns under the slider at both ends: too few is forgetful, too many costs more on every message', async () => {
+    const garage = tempGarage()
+    writeLog(garage, 'aaaa0001', 120)
+    writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
+    const t = await start({ garage })
+    const { warn = [], hint } = await slider(t, 'aaaa0001')
+    expect(hint).toMatch(/forgetful/)
+    expect(hint).toMatch(/costs more/)
+    const at4 = (n: number) => warn.find((w) => (w.from ?? -Infinity) <= n && n <= (w.upTo ?? Infinity))?.text
+    expect(at4(FULL_LOW)).toBe(FULL_LOW_TEXT)
+    for (const quiet of [3, 4, 10]) expect(at4(quiet)).toBeUndefined()
+    expect(at4(FULL_HIGH)).toMatch(/^Every message here sends about (\d+% more memory than|\d+(\.5)?× the memory it does) with 4\.$/)
+    expect(at4(100)).toBeDefined()
+  })
+
+  it('measures the high warning on the chat’s own messages: longer messages, a bigger rise', () => {
+    const chat = (chars: number) =>
+      Array.from({ length: 80 }, (_, i) => ({ id: i, kind: i % 2 ? 'talk' : 'user', text: 'x'.repeat(chars), at }) as MemoryMessage)
+    const textAt = (warns: ReturnType<typeof fullWarnings>, n: number) => warns.find((w) => w.from === n)!.text
+    // "about 40% more" or, from double, "about 2.5× the memory": as a ratio either way.
+    const percent = (text: string) => {
+      const times = text.match(/about ([\d.]+)×/)?.[1]
+      return times ? Number(times) * 100 : 100 + Number(text.match(/(\d+)%/)?.[1] ?? 0)
+    }
+    // A chat whose summaries come to 20,000 chars and whose 4 latest come to 4 × 300.
+    const short = fullWarnings(chat(300), 20_000 + 4 * 300, 4)
+    const long = fullWarnings(chat(1_000), 20_000 + 4 * 1_000, 4)
+    expect(percent(textAt(long, 20))).toBeGreaterThan(percent(textAt(short, 20)))
+    expect(percent(textAt(short, 15))).toBeLessThanOrEqual(percent(textAt(short, 30)))
+    // Long messages that more than double what each message sends read as a multiple, not "110% more".
+    const huge = fullWarnings(chat(1_500), 1_000 + 4 * 1_500, 4)
+    expect(textAt(huge, 20)).toMatch(/^Every message here sends about \d+(\.5)?× the memory it does with 4\.$/)
+    expect(huge.every((w) => !/\d{3}%/.test(w.text))).toBe(true)
+    // Tiny messages: nothing measurable yet.
+    expect(textAt(fullWarnings(chat(5), 20_000, 4), 15)).toBe('Every message will cost more as this chat grows.')
+  })
+
+  it('Settings draws the default on a slider with typical-chat warnings at both ends', () => {
+    const setting = createMemoryExtension().settings!.find((s) => s.key === FULL_SETTING)!
+    expect(setting).toMatchObject({ type: 'number', slider: { steps: FULL_STEPS }, warn: FULL_WARNINGS_TYPICAL })
+    expect(FULL_WARNINGS_TYPICAL[0]).toEqual({ upTo: FULL_LOW, text: FULL_LOW_TEXT })
+    expect(FULL_WARNINGS_TYPICAL.find((w) => w.from === FULL_HIGH)?.text).toMatch(/30% more memory/)
+  })
+
+  it('says so under the row when long messages cut the number', async () => {
+    const garage = tempGarage()
+    settings(garage, { fullMessages: 100 })
+    writeLog(garage, 'aaaa0001', 120)
+    writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
+    const t = await start({ garage })
+    const sent = fullIn(t.send('aaaa0001', 'one').prompt)
+    t.sessions.at(-1)!.end('ok')
+    expect(sent).toBeLessThan(100)
+    expect((await row(t, 'aaaa0001')).map((v) => v.text)).toContain(cappedText(sent))
+  })
+
+  it('the slider’s stops go one at a time while small, then in bigger steps', () => {
+    expect(FULL_STEPS.slice(0, 9)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(FULL_STEPS.at(-1)).toBe(100)
+    // 2…10 take almost half the slider.
+    expect(FULL_STEPS.indexOf(10) / (FULL_STEPS.length - 1)).toBeGreaterThan(0.4)
+  })
+
+  it('a subagent takes the number of the chat that started it, unless it has its own', () => {
+    const files = new Map<string, string>()
+    const storage = (chatId: string) => ({
+      read: (name: string) => files.get(`${chatId}/${name}`),
+      write: (name: string, text: string) => void files.set(`${chatId}/${name}`, text),
+      remove: (name: string) => void files.delete(`${chatId}/${name}`),
+    })
+    const chats = { lead: { id: 'lead' }, sub: { id: 'sub', worker: true, parentId: 'lead' } }
+    const host = { chatStorage: storage, chat: (id: string) => chats[id as keyof typeof chats] } as unknown as ExtensionHost
+    expect(fullOf(host, { fullMessages: 8 }, chats.sub)).toEqual({ value: 8, from: 'lead' })
+    storage('lead').write(FULL_FILE, JSON.stringify({ full: 20 }))
+    expect(fullOf(host, {}, chats.sub)).toEqual({ value: 20, from: 'lead' })
+    storage('sub').write(FULL_FILE, JSON.stringify({ full: 3 }))
+    expect(fullOf(host, {}, chats.sub)).toEqual({ value: 3, from: 'own' })
+    // Out of range or broken: clamped, or the default.
+    storage('lead').write(FULL_FILE, JSON.stringify({ full: 500 }))
+    expect(fullOf(host, {}, chats.lead)).toEqual({ value: 100, from: 'own' })
+    storage('lead').write(FULL_FILE, '{')
+    expect(fullOf(host, { fullMessages: 7 }, chats.lead)).toEqual({ value: 7, from: 'default' })
+  })
+})
+

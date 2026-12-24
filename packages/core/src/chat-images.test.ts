@@ -111,9 +111,10 @@ describe('a chat image', () => {
   })
 })
 
-it("opens a picture with the system's default app when asked, whatever editor is set", async () => {
+it("opens a picture with the system's default app whatever editor is set, and a code file too when asked", async () => {
   const t = space()
   write(join(t.workDir, 'chart.png'))
+  write(join(t.workDir, 'notes.md'))
   const ran: string[][] = []
   const links = openFileLinks({
     home: t.root,
@@ -127,9 +128,13 @@ it("opens a picture with the system's default app when asked, whatever editor is
   })
   await links.openFile(t.chat, join(t.workDir, 'chart.png'))
   await links.openFile(t.chat, join(t.workDir, 'chart.png'), undefined, undefined, 'default')
+  await links.openFile(t.chat, join(t.workDir, 'notes.md'))
+  await links.openFile(t.chat, join(t.workDir, 'notes.md'), undefined, undefined, 'default')
   expect(ran).toEqual([
-    ['myedit', join(t.workDir, 'chart.png')],
     ['open', join(t.workDir, 'chart.png')],
+    ['open', join(t.workDir, 'chart.png')],
+    ['myedit', join(t.workDir, 'notes.md')],
+    ['open', join(t.workDir, 'notes.md')],
   ])
 })
 

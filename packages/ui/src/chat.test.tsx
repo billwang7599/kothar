@@ -874,6 +874,20 @@ test('a subagent is view only: no composer, just a Stop button while it runs', (
   expect(container.querySelector('[aria-label="Subagent"] button')).toBeNull()
 })
 
+test("a subagent's bar names the model it runs on, as its engine lists it, since it has no composer to show it", () => {
+  const engines: EngineInfo[] = [
+    { id: 'cc', name: 'Claude Code', enabled: true, installed: true, signedIn: true, models: [{ id: 'sonnet', label: 'Sonnet' }] },
+  ]
+  const bar = () => container.querySelector('[aria-label="Subagent"]')!.textContent
+  render({ worker: true, parentId: 'p1', engine: 'cc', run: { engine: 'cc', model: 'sonnet' } }, () => {}, { engines })
+  expect(bar()).toContain(' · Sonnet · view only')
+  // A model its engine doesn't list goes by its id; nothing running, no model.
+  render({ worker: true, parentId: 'p1', engine: 'cc', run: { engine: 'cc', model: 'mystery-1' } }, () => {}, { engines })
+  expect(bar()).toContain(' · mystery-1 · view only')
+  render({ worker: true, parentId: 'p1', engine: 'cc' }, () => {}, { engines })
+  expect(bar()).not.toContain('Sonnet')
+})
+
 test('while busy, the empty composer shows its status as a sweeping highlight instead of a plain placeholder', () => {
   const box = () => container.querySelector('textarea')!
   const shimmer = () => container.querySelector('.shimmer')

@@ -20,6 +20,8 @@ export type CatalogEntry = {
   // The user picks folders for it, added after args (the Filesystem server).
   folders?: boolean
   auth: { kinds: AuthKind[]; token?: CatalogToken }
+  // A ready-made entry that a Marketplace server duplicates: who shared it there. The tab lists it once, as included.
+  sharedBy?: string
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -83,6 +85,23 @@ export const mergedCatalog = (remote: CatalogEntry[]) => {
   const byId = new Map(BUNDLED.map((entry) => [entry.id, entry]))
   for (const entry of remote) byId.set(entry.id, entry)
   return [...byId.values()]
+}
+
+// What makes two entries the same server, whatever their names: the address without a trailing slash or query, or the
+// command's name and its words, minus flags (-y) and a package's version (@latest, @1.2.0, :latest). So
+// `npx -y @modelcontextprotocol/server-memory` and `npx @modelcontextprotocol/server-memory@latest` match.
+export function serverKey(entry: Pick<CatalogEntry, 'transport' | 'url' | 'command' | 'args'>) {
+  if (entry.transport !== 'stdio') {
+    try {
+      const url = new URL(entry.url ?? '')
+      return `url ${url.host.toLowerCase()}${url.pathname.replace(/\/+$/, '')}`
+    } catch {
+      return `url ${entry.url ?? ''}`
+    }
+  }
+  const command = (entry.command ?? '').split('/').at(-1) ?? ''
+  const words = (entry.args ?? []).filter((arg) => !arg.startsWith('-')).map((arg) => arg.replace(/(.)@[^/@]*$/, '$1').replace(/:[\w.-]+$/, ''))
+  return `run ${command} ${words.join(' ')}`
 }
 
 // The entries a search matches, by name, publisher and description; all of them for an empty search.

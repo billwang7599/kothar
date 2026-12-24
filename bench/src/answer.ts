@@ -51,7 +51,8 @@ const PAREN_CALL = /^(zoom|date)\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?(?:,[^)]*)?\)$/
 const INVOKE_CALL = /^<(?:antml:)?invoke name="(zoom|search|date)">\s*(\{.*\})\s*(?:<\/(?:antml:)?invoke>)?$/
 // Or the tool's name as the tag: <search>{"query": "..."}</search> (the leading < is already dropped below).
 const TAG_CALL = /^(zoom|search|date)>\s*(\{.*\})\s*<\/\1>$/
-const WRAPPER = /^<\/?(function_calls|antml:function_calls)>$/
+// A closing </invoke> on a line of its own, after a call whose tag wasn't closed on its line, is a wrapper too.
+const WRAPPER = /^<\/?(function_calls|antml:function_calls)>$|^<\/(?:antml:)?invoke>$/
 type ToolCall = { name: string; input: Record<string, unknown> }
 
 // Or with a tag per input: <invoke name="search"><parameter name="query">…</parameter></invoke>; a block whose opening

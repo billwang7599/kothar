@@ -33,7 +33,9 @@ memory and extensions.
 - **One app for every agent.** Switch a chat from Claude Code to Codex halfway through, and it keeps its history.
 - **Memory that works on every agent.** Kothar keeps the conversation itself, so chats can run for months and stay
   cheap. See [Memory](#memory).
-- **Extensions that work on every agent.** Write one once and it runs on all of them.
+- **Community extensions that work on every agent.** Install Git, Notes, Browser, themes and more from the
+  Marketplace, or publish your own. Each one is written once and runs on all of them. See
+  [Community extensions](#community-extensions).
 
 ## Get started
 
@@ -43,46 +45,36 @@ memory and extensions.
 
 To run it from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md#running-from-source).
 
-## What you get
+## Community extensions
 
-- **Spaces:** a chat with its own folders and files, for each project.
-- **Subagents:** an agent hands tasks to helpers that work side by side, each in its own git worktree, and you review
-  what they changed.
-- **Inbox:** every question and permission request waiting on you, from every chat, in one place.
-- **Permissions:** you decide what agents may do without asking. On macOS they work in a sandbox.
-- **Usage meter:** tokens, cost and how close you are to your plan's limits, with `/usage` in any chat and a warning
-  as you near a limit.
-- **Command line:** `kothar` drives the app from a terminal or a script. See [the docs](https://kothar.sh/docs/cli/).
+Kothar's core stays small. Everything else is a community extension from the **Marketplace**, and anyone can publish
+one. An extension is written once and works with every agent.
 
-The [docs](https://kothar.sh/docs/) cover each of these.
+Open the Marketplace with **⌘⇧X**, from Settings, or by searching for it with **⌘O**. It has four tabs:
 
-## Extensions
+- **Extensions:** [Git](https://github.com/billwang7599/kothar-git),
+  [Notes](https://github.com/billwang7599/kothar-notes), [Browser](https://github.com/billwang7599/kothar-browser),
+  [Research](https://github.com/billwang7599/kothar-deep-research),
+  [Second opinion](https://github.com/billwang7599/kothar-second-opinion),
+  [Artifacts](https://github.com/billwang7599/kothar-artifacts),
+  [Bookmarks](https://github.com/billwang7599/kothar-bookmarks),
+  [Account switching](https://github.com/billwang7599/kothar-account-rotation),
+  [Inspector](https://github.com/billwang7599/kothar-inspector) and
+  [Podcast](https://github.com/billwang7599/kothar-podcast).
+- **MCP servers:** GitHub, Linear, Notion and more, ready to add. Share one you added yourself as a single file, with
+  no code.
+- **Themes:** Catppuccin, Nord, Gruvbox, Tokyo Night and more.
+- **Skills:** Agent Skills (`SKILL.md` folders) for every agent.
 
-These come with Kothar and are always on:
+If you used one of these extensions before it moved to the Marketplace, Kothar offers to install it once, and your
+data stays where it was.
 
-- **Home:** your own assistant beside your spaces, and Kothar's help: ask it how anything works. It reads a guide that
-  ships with each version.
-- **Memory:** every chat remembers its whole conversation, plus rules the agent learns about how you work.
-- **Plan:** the agent only reads until you approve its plan.
-- **Skills:** Agent Skills (`SKILL.md` folders) on every agent.
-- **MCP servers:** connect GitHub, Linear, Notion and other MCP servers to every agent.
-- **Processes:** dev servers and watchers that keep running between messages.
-- **Reconnect:** carries a turn on when your connection or the agent's service comes back. If a sign-in runs out,
-  the chat offers Sign in again right there.
+**Publish your own:** start from [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod), read
+[Writing an extension](https://kothar.sh/docs/writing-an-extension/), then submit it to the
+[Marketplace](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension).
 
-Everything else installs from the [Marketplace](https://github.com/billwang7599/kothar-marketplace) (⌘⇧X in the app):
-[Account switching](https://github.com/billwang7599/kothar-account-rotation),
-[Artifacts](https://github.com/billwang7599/kothar-artifacts),
-[Bookmarks](https://github.com/billwang7599/kothar-bookmarks),
-[Browser](https://github.com/billwang7599/kothar-browser), [Git](https://github.com/billwang7599/kothar-git),
-[Inspector](https://github.com/billwang7599/kothar-inspector),
-[Notes](https://github.com/billwang7599/kothar-notes), [Podcast](https://github.com/billwang7599/kothar-podcast),
-[Research](https://github.com/billwang7599/kothar-deep-research),
-[Second opinion](https://github.com/billwang7599/kothar-second-opinion), plus themes and community extensions. If you
-used one of these before it moved, Kothar offers to install it once, and your data stays where it was.
-
-To write your own, start from [kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod) and read
-[Writing an extension](https://kothar.sh/docs/writing-an-extension/).
+**Built in:** a few parts come with Kothar and are always on: Home (your assistant and Kothar's help), Memory, Plan,
+Skills, MCP servers, Processes, Reconnect (with Sign in again) and the usage meter.
 
 ## Memory
 
@@ -114,6 +106,19 @@ honest claim is that cost per message stays flat however long the chat gets.
 These are early numbers: one or two runs per test, and plain Claude Code's own summary step was approximated, because
 its exact instructions aren't public. The benchmark code, recordings and full results are in [bench/](bench/), so
 anyone can rerun them for free.
+
+## What you get
+
+- **Spaces:** a chat with its own folders and files, for each project.
+- **Subagents:** an agent hands tasks to helpers that work side by side, each in its own git worktree, and you review
+  what they changed.
+- **Inbox:** every question and permission request waiting on you, from every chat, in one place.
+- **Permissions:** you decide what agents may do without asking. On macOS they work in a sandbox.
+- **Usage meter:** tokens, cost and how close you are to your plan's limits, with `/usage` in any chat and a warning
+  as you near a limit.
+- **Command line:** `kothar` drives the app from a terminal or a script. See [the docs](https://kothar.sh/docs/cli/).
+
+The [docs](https://kothar.sh/docs/) cover each of these.
 
 ## Contributing
 

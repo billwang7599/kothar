@@ -36,9 +36,9 @@ export type AppCommandsContext = {
   findInChat?: () => void
   inbox: () => void
   openMarketplace: () => void
-  /** The Marketplace's switch: off, its command opens and is named Skills and tools. */
+  /** The Marketplace's switch: off, its command opens and is named Skills and MCP servers. */
   marketplaceOn?: boolean
-  /** The Marketplace's Skills or Tools tab, which open whether or not its switch is on. */
+  /** The Marketplace's Skills or MCP servers tab, which open whether or not its switch is on. */
   openSkills?: () => void
   openTools?: () => void
   getStarted: () => void
@@ -93,9 +93,9 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
       ? [{ id: 'stashDraft', label: 'Stash the draft, or bring it back', group: 'General', shortcut: 'stashDraft', words: 'save draft aside restore message box', run: stashInOpenBox }]
       : []),
     { id: 'inbox', label: 'Inbox', group: 'General', shortcut: 'inbox', words: 'waiting approvals cards', run: c.inbox },
-    { id: 'marketplace', label: `Open ${marketplaceName(c.marketplaceOn ?? true)}`, group: 'General', shortcut: 'marketplace', words: 'marketplace extensions themes skills tools install browse', run: c.openMarketplace },
+    { id: 'marketplace', label: `Open ${marketplaceName(c.marketplaceOn ?? true)}`, group: 'General', shortcut: 'marketplace', words: 'marketplace extensions themes skills tools mcp servers install browse', run: c.openMarketplace },
     ...(c.openSkills ? [{ id: 'skills', label: 'Open Skills', group: 'General', words: 'skill write import add library', run: c.openSkills }] : []),
-    ...(c.openTools ? [{ id: 'tools', label: 'Open Tools', group: 'General', words: 'mcp server add connect', run: c.openTools }] : []),
+    ...(c.openTools ? [{ id: 'tools', label: 'Open MCP servers', group: 'General', words: 'mcp server tools add connect', run: c.openTools }] : []),
     { id: 'getStarted', label: 'Get started', group: 'General', shortcut: 'getStarted', words: 'setup welcome', run: c.getStarted },
     { id: 'reportBug', label: 'Report a bug…', group: 'General', shortcut: 'reportBug', words: 'issue problem crash feedback', run: c.reportBug },
     { id: 'requestFeature', label: 'Request a feature…', group: 'General', shortcut: 'requestFeature', words: 'idea suggest feedback', run: c.requestFeature },

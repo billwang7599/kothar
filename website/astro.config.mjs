@@ -52,7 +52,7 @@ export default defineConfig({
           items: [
             'docs/engines',
             'docs/spaces',
-            'docs/workers',
+            'docs/subagents',
             'docs/memory',
             'docs/permissions',
             'docs/extensions',

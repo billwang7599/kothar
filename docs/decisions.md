@@ -29,7 +29,33 @@ Short records of why things are the way they are. One line each; link to a plan 
   paths, numbers, names, wording and reasons, to zoom down to the message for them, and to say it isn't sure rather
   than answer from a summary; a zoom result holding a summary ends with the same pointer. It lives only in the fixed
   instructions and in zoom results, never in the memory view, so the cached view stays byte for byte the same.
+- **Agents look before they state an exact detail; the summarizer's wording stays as it was.** The hard-recall
+  bench's worst miss wasn't a lost fact but a reworded one ("Saturday is stocktake" became "weekend counts
+  unreliable"), which the agent trusted every run. The zoom instructions now call a line a lead, not an answer: search
+  for the message (one call, not a level at a time) or zoom(id, 1) before stating one, else say it isn't sure.
+  A summarizer rule to copy such details word for word or drop them with a pointer ("(reason given)") was tried twice
+  on the bench and not kept: it ended rewording, but summaries dropped more facts outright, so fewer were in view at
+  the end (18 and 13 of 26, against 21). See bench/RESULTS.md. Making coarse lines longer or starting with more fine
+  ones was also rejected: it raises every message's cost to fix what one search already fixes.
 - **The memory benchmark is public and lives in this repo.** [bench/](../bench/) replays recorded chats against
   plain Claude Code with Kothar's own memory code from the repo, so a change that makes memory dearer or forgetful shows
   up in review, and anyone can rerun it for free. It's its own npm project (not a workspace); its tests run in CI and
   never call a model. Results are published with where Kothar loses ([bench/RESULTS.md](../bench/RESULTS.md)).
+- **Agents can pick a subagent's model, off by default.** Settings → Agents → Subagents → **Agents pick models**
+  adds `model` (and `engine`, when a model id is on more than one engine) to `spawn_subagent`, listing only models of
+  engines that are on and signed in. It's off by default because the user's model lists already say what subagents
+  cost; an agent choosing a pricier model on its own would spend the user's limits without them deciding it. A named
+  model wins over `role`, and an unavailable one is refused with the valid choices rather than falling back, so the
+  agent never believes a subagent runs on something it doesn't. Off, the schema has no `model`, so the tool is exactly
+  as before.
+- **Open files with is a short list of rows, not a row per file type.** Settings → General → **Open files with**:
+  **Code and text** (the same `editor` / `editorCommand` keys as before, so an earlier pick carries over, for files
+  `isCodeFile` in `editors.ts` counts as code or text, and folders), then **PDFs**, **Pictures** and **Everything
+  else** (`settings.openWith`, each an `.app` path, absent for the default app), then rows the user adds for one file
+  type (`openWith.types`, `.md` → an app). A file takes, in order: a row added for its type, Code and text, its kind's
+  row (`openWithFor` in `open-with.ts`). Four rows plus additions give per-type control without a long list. Each
+  row's picker lists only the apps LaunchServices says open that type (`NSWorkspace
+  URLsForApplicationsToOpenContentType` through `osascript -l JavaScript`, one call, kept 10 minutes, nothing over the
+  network); **Other app…** is macOS's own `choose application`, from the core, so it works in a browser tab too. An
+  app that's an editor Kothar knows still opens at the line through the tool inside that app. Added types take apps
+  only (no Terminal or command): those stay on Code and text.

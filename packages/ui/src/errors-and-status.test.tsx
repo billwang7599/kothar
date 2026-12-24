@@ -270,7 +270,7 @@ describe('the Marketplace offline', () => {
     const sent: ClientMessage[] = []
     const installed = [{ kind: 'theme', id: 'nord', name: 'Nord', version: '1.0.0', source: 'marketplace', tag: 'v1.0.0' }]
     const open = () =>
-      show(<MarketplaceDialog open close={() => {}} market={market(installed as Market['installed'])} connected send={(m) => sent.push(m)} />)
+      show(<MarketplaceDialog open startKind="theme" close={() => {}} market={market(installed as Market['installed'])} connected send={(m) => sent.push(m)} />)
     open()
     open()
     const alert = document.querySelector('[role="alert"]')!

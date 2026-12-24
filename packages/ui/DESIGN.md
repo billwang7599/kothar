@@ -117,7 +117,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
 | **Changes** | A repo's branches as cards, a stack as one card, newest on top, read from local git | Works offline; GitHub details are extra, never required |
 | **Offline** | One muted line above the message box, with a slashed-cloud icon: "You're offline. Messages send when you're back." A message sent offline waits in the queue, whose last line says the same instead, and goes on its own once the computer is back online. On network errors alone (the computer says online) the line is "Can't reach the internet right now", with the why in a `Hint`, and messages still send | Muted, never amber (nothing needs the user) or red (nothing failed); one line in one place. Kothar never pings anything to find out: the computer's online state and the errors of calls already made. `OfflineNote` in above-composer.tsx, `useOffline` in online.ts |
-| **≈tokens** | Hidden unless Show token counts is on (Settings → Appearance, or the Context tab's ⋯ menu). Then, wherever something adds to what the agent reads, its cost shows as `≈1.2k`, each thing counted once: a group totals its items only when two or more have a count | Quiet, right-aligned, `tabular-nums`; no empty slot kept while hidden |
+| **≈tokens** | Hidden unless Show token counts is on (Settings → Appearance, or the Context tab's ⋯ menu). Then, wherever something adds to what the agent reads, its cost shows as `≈1.2k`, each thing counted once: a group totals its items only when two or more have a count. The chat header's usage chip follows it too: with it off the chip shows the cost only (nothing when the engine reports none), and its card drops the token rows | Quiet, right-aligned, `tabular-nums`; no empty slot kept while hidden |
 
 ## Signature ideas
 
@@ -559,6 +559,38 @@ Reduced motion turns every row above into an instant change. Everything not list
   repainted every display frame for as long as a chat ran: with three running chats, about 25% CPU against 4% stepped
   and 0.5% paused (kothar-ci). `window-focus.test.ts` checks both.
 
+## Sliders
+
+A number with a few useful values and a long tail (Memory's **Messages in full**) is a slider, not a box or a stepper.
+`Slider` in slider.tsx; an extension draws it with `ExtensionView` `slider` or a number setting's `slider`.
+
+```
+Messages in full ⓘ                 ━━━━●─────────────   4
+Default
+```
+
+| Part | Style |
+|---|---|
+| Track | 4 px, `--raised` with `shadow-sunken`, full rounding; 160 px wide, shrinking to 96 in a narrow pane (then it wraps under the name) |
+| Fill | `--accent` from the start to the thumb. Never amber, even when a warning shows: the warning says it |
+| Thumb | 14 px circle, `bg-panel-solid`, border, `shadow-raised`; grows to 115% under the pointer and while held (`--fast`); the accent focus ring on keyboard focus |
+| Number | Beside the track, body size, tabular figures, 3 characters wide and right-aligned so the row never jumps |
+| Name | The setting's name, with its explanation behind an ⓘ (`More`), a few words that say the trade-off. The number itself has no tooltip |
+
+- **Stops, not values.** It snaps to stops placed evenly along the track (`steps`), so uneven steps give the useful low
+  end room: Messages in full's 2…10 take almost half the track, and 15…100 the rest.
+- **Motion.** A stop picked by key or click glides there (`--base`, `--ease`, no bounce); dragged, the thumb follows the
+  pointer at once. Reduce Motion makes every change instant.
+- **Keys.** ←/↓ and →/↑ move one stop, Page Down/Up a fifth of them, Home and End the ends. The thumb is the tab stop,
+  `role="slider"` with the setting's name as its label and the value as `aria-valuenow`.
+- **Saving.** Nothing is saved while dragging; letting go, a click or a key saves the stop. The thumb and number stay
+  where they were put until the saved value comes back, so nothing jumps back.
+- **Warnings.** When a value needs the user to know a cost (too few: the agent forgets; too many: every message costs
+  more), one short line under the row, `text-sm` `--amber`, rising in like a note. It follows the thumb as it moves,
+  before anything is saved, and goes when the value is fine again. It says the cost in plain words and real sizes
+  ("about 40% more memory than with 4"), never a token count. Pick where it starts from measured data, and say where
+  in the code. No warning in the comfortable middle.
+
 ## Waiting on something outside Kothar
 
 A step that waits on the user somewhere else (signing in to an MCP server in the browser) is one notice, in one place,
@@ -592,6 +624,19 @@ it on its own. The notice then steps as a wait does: **Installing…** (busy dot
 **Try again**, then **Restart**. It's a `Banner` at the top of the chat pane, which leaves the restart to the restart
 banner, and a `Callout` in Settings → Extensions. While Settings is open the banner steps aside (it stays mounted, so an
 install it sent is still followed), so the notice is never shown twice; it's back when Settings closes.
+
+## Suggesting community extensions
+
+Home's first welcome (an empty Home) names the idea once for a new user (`chat/suggested-extensions.tsx`): one group
+under the starters, its first row the **Community extensions** master switch (with a short ⓘ, and the same confirm as
+Settings), then a few suggestions from a list that ships with Kothar (`SUGGESTED_EXTENSIONS`). Each row is a name over
+one short line, with only its switch turning it on or off; a click on the name opens the Marketplace. Turning one on
+asks once (where it's from, that it runs code, what else turns on), then installs and turns it on in one go, the
+switch held on with **Installing…** as its line, then the extension's status (Starts when Kothar restarts). A failure
+is an error line under it, the switch back off. Under the group, one faint line: "Find more in the Marketplace, in
+Settings or with ⌘⇧X", the keys from the live keymap. Showing it sends nothing: no catalog is read until a switch is
+turned on. Offline, that line says so and only installed ones can be switched. While the Marketplace is off, it
+isn't shown.
 
 ## Changes line
 

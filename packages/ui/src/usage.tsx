@@ -1,8 +1,10 @@
-// Usage in the chat's header: a quiet total of what its engines reported (tokens, and cost where the engine says it),
-// for a space with its workers' added in, and the breakdown on hover.
+// Usage in the chat's header: a quiet total of what its engines reported (cost where the engine says it, and tokens
+// only with Settings → Appearance → Show token counts on), for a space with its subagents' added in, and the breakdown
+// on hover.
 import type { AccountLimits, UsageTotals } from '@kothar/core/shared'
 import { HEADER_GIVES_WAY } from './chat/header-gives-way.ts'
 import { Hint } from './controls.tsx'
+import { useTokenCountsShown } from './token-counts.ts'
 import type { ChatView } from './state.ts'
 import { fractionOf, LEVEL_WORDS, levelOf, percentOf, shortReset, sortedWindows, WINDOW_NAMES } from './usage-limits.ts'
 
@@ -32,10 +34,11 @@ export function formatCost(usd: number) {
 
 export const tokensIn = (u: UsageTotals) => u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheWriteTokens
 
-// The chip's text: the cost when engines reported one, else the tokens.
-export function usageLabel(u: UsageTotals) {
+// The chip's text: the cost when engines reported one, else the tokens; none when there's no cost and token counts are
+// hidden (Show token counts off), so no count ever shows unless the user asked for counts.
+export function usageLabel(u: UsageTotals, tokens = true) {
   if (u.costUsd > 0) return formatCost(u.costUsd)
-  return `${formatTokens(tokensIn(u))} tokens`
+  return tokens ? `${formatTokens(tokensIn(u))} tokens` : undefined
 }
 
 /** What the header shows for a chat: a space with every chat below it, any other chat (a worker, Home) its own. */
@@ -60,17 +63,18 @@ export function usageFor(chats: readonly ChatView[], chat: ChatView) {
   return total && { total, own, workers: fromWorkers }
 }
 
-function Row({ label, usage }: { label: string; usage?: UsageTotals }) {
-  if (!usage) return null
+function Row({ label, usage, tokens }: { label: string; usage?: UsageTotals; tokens: boolean }) {
+  const text = usage && usageLabel(usage, tokens)
+  if (!text) return null
   return (
     <div className="flex justify-between gap-16">
       <span>{label}</span>
-      <span className="tabular-nums">{usageLabel(usage)}</span>
+      <span className="tabular-nums">{text}</span>
     </div>
   )
 }
 
-function Breakdown({ total, own, workers }: NonNullable<ReturnType<typeof usageFor>>) {
+function Breakdown({ total, own, workers, tokens }: NonNullable<ReturnType<typeof usageFor>> & { tokens: boolean }) {
   const parts = [
     ['Input', total.inputTokens],
     ['Output', total.outputTokens],
@@ -86,12 +90,12 @@ function Breakdown({ total, own, workers }: NonNullable<ReturnType<typeof usageF
       <div className="font-semibold">Usage engines reported</div>
       {workers && (
         <>
-          <Row label="This chat" usage={own} />
-          <Row label="Subagents" usage={workers} />
+          <Row label="This chat" usage={own} tokens={tokens} />
+          <Row label="Subagents" usage={workers} tokens={tokens} />
         </>
       )}
       {parts
-        .filter(([, n]) => n > 0)
+        .filter(([, n]) => tokens && n > 0)
         .map(([label, n]) => (
           <div key={label} className="flex justify-between gap-16 text-muted">
             <span>{label}</span>
@@ -144,16 +148,21 @@ function Limits({ lines }: { lines: string[] }) {
   )
 }
 
-/** The header's usage chip, or nothing while no usage is reported; its card also lists the account's usage limits. */
+/**
+ * The header's usage chip, or nothing while no usage is reported, or while only tokens are and token counts are hidden;
+ * its card also lists the account's usage limits.
+ */
 export function UsageTotal(props: { usage?: ReturnType<typeof usageFor>; limits?: AccountLimits; now?: Date }) {
   const { usage, limits, now } = props
-  if (!usage || tokensIn(usage.total) + usage.total.costUsd <= 0) return null
+  const tokens = useTokenCountsShown()
+  const label = usage && tokensIn(usage.total) + usage.total.costUsd > 0 ? usageLabel(usage.total, tokens) : undefined
+  if (!usage || !label) return null
   const lines = now ? limitLines(limits, now) : []
   return (
     <Hint
       text={
         <div className="flex flex-col gap-12">
-          <Breakdown {...usage} />
+          <Breakdown {...usage} tokens={tokens} />
           {lines.length > 0 && <Limits lines={lines} />}
         </div>
       }
@@ -162,10 +171,10 @@ export function UsageTotal(props: { usage?: ReturnType<typeof usageFor>; limits?
     >
       <span
         tabIndex={0}
-        aria-label={`Usage: ${usageLabel(usage.total)}`}
+        aria-label={`Usage: ${label}`}
         className={`shrink-0 cursor-default font-mono text-xs text-faint tabular-nums outline-none focus-visible:text-muted ${HEADER_GIVES_WAY.cost}`}
       >
-        {usageLabel(usage.total)}
+        {label}
       </span>
     </Hint>
   )

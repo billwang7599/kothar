@@ -10,15 +10,14 @@ import { ISSUES, latestRelease, NEW_TAB, REPO, RELEASES } from '../lib/release'
 import { starIcon } from '../lib/icons'
 import engineSwitch from '../assets/home/engine-switch.webp'
 import engineSwitchClip from '../assets/home/engine-switch.mp4?url'
-import extensionsPlan from '../assets/home/extensions-plan.webp'
-import extensionsPlanClip from '../assets/home/extensions-plan.mp4?url'
+import marketplace from '../assets/home/marketplace.webp'
 import memory from '../assets/home/memory.webp'
 
 const release = latestRelease()
 const facts =
-  'Claude Code, Codex, OpenCode, Antigravity and any ACP agent in one Mac app. Switch engines mid-chat and keep your history, extensions and settings.'
+  'Claude Code, Codex, OpenCode, Antigravity and any ACP agent in one Mac app. Switch engines mid-chat and keep your history. Community extensions from the Marketplace work with every one of them.'
 
-// Three features, one per part of the pitch: every engine, one memory, extensions for all of them. Approvals and usage
+// Three features, one per part of the pitch: every engine, one memory, community extensions for all of them. Approvals and usage
 // fold into Engines, spaces and subagents into Memory. Old anchors (#spaces, #workers, #approvals, #usage) are sent to
 // the section they joined by OLD_ANCHORS in site.ts.
 const specs: SpecItem[] = [
@@ -53,15 +52,21 @@ const specs: SpecItem[] = [
     id: 'extensions',
     tag: 'EXT',
     n: '03',
-    label: 'Extensions',
-    title: 'Write an extension once and it works with every engine.',
-    body: 'One MIT-licensed API adds tools, panels and settings. Plan, Browser and MCP servers come with Kothar; Git, Notes, themes and more install from the Marketplace.',
-    link: { href: '/docs/extensions/', label: 'Extensions' },
-    img: extensionsPlan,
-    clip: { src: extensionsPlanClip, width: 700, height: 440 },
-    alt: 'The Plan extension’s tab beside a chat. Claude Code’s plan for partial refunds waits for approval; the user approves it, and Claude Code ticks off steps 1 and 2 in the Plan tab. The user switches the model picker from Opus 5.5 on Claude Code to gpt-5.5-codex on Codex and says “Finish the plan.” Codex writes the refund dialog and ticks off step 3 in the same tab, which ends Done, 3 done.',
-    where: 'Chat · Plan tab',
-    keys: { caps: ['⌘', 'P'], what: 'Every action, extensions’ included', spoken: 'Command P' },
+    label: 'Community extensions',
+    title: 'Extensions from the community, written once for every engine.',
+    body: 'Kothar’s core stays small. Everything else comes from the Marketplace, and anyone can publish to it: one MIT-licensed API adds tools, panels and settings to Claude Code, Codex and the rest at once.',
+    // Real entries in the Marketplace catalog (billwang7599/kothar-marketplace) and the servers Kothar comes with.
+    shelf: [
+      { name: 'Extensions', what: 'Git, Notes, Browser, Research, Second opinion' },
+      { name: 'MCP servers', what: 'GitHub, Linear, Notion and more, or share your own as one file' },
+      { name: 'Themes', what: 'Catppuccin, Nord, Gruvbox, Tokyo Night' },
+      { name: 'Skills', what: 'Agent Skills folders, on every engine' },
+    ],
+    link: { href: '/docs/extensions/', label: 'Extensions and how to publish one' },
+    img: marketplace,
+    alt: 'Kothar’s Marketplace, open on its Extensions tab beside the MCP servers, Themes and Skills tabs. The list shows Account switching, Artifacts, Bookmarks, Browser, Research, Git, Hello and Inspector; Account switching is open with an Install button, what it says it uses, and its release notes.',
+    where: 'Marketplace · Extensions',
+    keys: { caps: ['⌘', '⇧', 'X'], what: 'Open the Marketplace', spoken: 'Command Shift X' },
   },
 ]
 ---

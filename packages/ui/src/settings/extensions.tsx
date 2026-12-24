@@ -15,6 +15,7 @@ import type { Page, PageProps } from './types.ts'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
 import { UpgradeSection } from '../upgrade-notice.tsx'
 import { DIALOG_PAD } from './pad.ts'
+import { Slider, SliderWarning, useSliderValue } from '../slider.tsx'
 
 /**
  * The one short line a row shows under an extension's name: its summary, or else the first part of its description, up
@@ -238,7 +239,9 @@ export const extensionPages = (extensions: ExtensionInfo[], communityExtensions:
       ),
     }))
 
-const TAB_NAMES = { tool: 'Tools', skill: 'Skills' } as const
+const TAB_NAMES = { tool: 'MCP servers', skill: 'Skills' } as const
+// The same, inside a sentence: MCP stays capitalised.
+const TAB_WORDS = { tool: 'MCP servers', skill: 'skills' } as const
 
 // Learn more: the extension's docs page (Extension.docs), opened in the browser: a new tab, or the desktop app's default browser.
 export function DocsLink({ extension }: { extension: ExtensionInfo }) {
@@ -304,7 +307,7 @@ function ExtensionPage({ extension, connected, send, openMarketplace }: SetupPro
       {uses && <SettingRow name={community ? 'Uses' : 'What it does'} description={<UsesList uses={uses} {...(!community && { stock: extension.id })} />} />}
       {enabled && extension.market && openMarketplace && (
         <SettingRow
-          name={`Your ${TAB_NAMES[extension.market.kind].toLowerCase()}`}
+          name={`Your ${TAB_WORDS[extension.market.kind]}`}
           description={`See, add and remove them in the ${TAB_NAMES[extension.market.kind]} tab, whether or not the Marketplace is on.`}
         >
           <Button size="small" data-open-market-tab onClick={() => openMarketplace(extension.market!.kind)}>
@@ -554,6 +557,40 @@ function BlockedLine({ text }: { text: string }) {
   )
 }
 
+// A number setting drawn as a slider (ExtensionSetting's slider): its warning follows the thumb under the row, and the
+// value is saved when a stop is picked.
+function SliderSettingRow({
+  setting,
+  value,
+  disabled,
+  save,
+  row,
+}: {
+  setting: Extract<ExtensionSetting, { type: 'number' }>
+  value: number
+  disabled?: boolean
+  save: (value: number) => void
+  row: (control: ReactNode, below?: ReactNode) => ReactNode
+}) {
+  const [shown, setShown] = useSliderValue(value)
+  return row(
+    <Slider
+      label={setting.label}
+      value={shown}
+      min={setting.min ?? setting.slider?.steps?.[0] ?? 0}
+      max={setting.max ?? setting.slider?.steps?.at(-1) ?? 100}
+      steps={setting.slider?.steps}
+      disabled={disabled}
+      onInput={setShown}
+      onCommit={(next) => {
+        setShown(next)
+        if (next !== value) save(next)
+      }}
+    />,
+    <SliderWarning warn={setting.warn} value={shown} />,
+  )
+}
+
 // A number setting's box: empty when the value is the one an empty box stands for (ExtensionSetting's empty).
 const shown = (setting: ExtensionSetting, value: ExtensionSettingProps['value']) =>
   setting.type === 'number' && setting.empty && value === setting.empty.value ? '' : String(value)
@@ -661,6 +698,7 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hin
       />,
     )
   }
+  if (setting.slider) return <SliderSettingRow setting={setting} value={typeof value === 'number' ? value : setting.default} disabled={disabled} save={save} row={row} />
   const commit = () => {
     const next = draft.trim() ? Number(draft) : setting.empty?.value
     if (next !== undefined && !settingProblem(setting, next) && next !== value) save(next)

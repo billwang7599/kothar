@@ -169,13 +169,13 @@ test('a missing engine shows its install command and Check again, which detects 
   expect(buttonIn(engineRow('pi'), 'Check again')).toBeUndefined()
 })
 
-test('Get started says what each step is for inline, where skills and tools are, and no ACP jargon', () => {
+test('Get started says what each step is for inline, where skills and MCP servers are, and no ACP jargon', () => {
   getStarted()
   unfoldEngines()
   const text = dialog().textContent!
   expect(text).toContain('Sign in to one. You can add more later.')
   expect(text).toContain('A folder you work in, with its own agent, context and history.')
-  expect(text).toContain('Add skills and tools any time with')
+  expect(text).toContain('Add skills and MCP servers any time with')
   expect(text).not.toContain('Built-in extensions')
   expect(buttonIn(dialog(), 'Add another agent…')).toBeTruthy()
   expect(text).not.toContain('ACP')

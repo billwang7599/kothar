@@ -16,7 +16,7 @@ const COMMUNITY_RISKS =
   '• An update can change what an extension does.\n\n' +
   'Each extension still stays off until you turn it on.'
 
-async function setCommunityExtensions(enabled: boolean, send: (m: ClientMessage) => void) {
+export async function setCommunityExtensions(enabled: boolean, send: (m: ClientMessage) => void) {
   if (enabled) {
     const ok = await confirm({ text: 'Turn on community extensions?', body: COMMUNITY_RISKS, ok: 'Turn on community extensions' })
     if (!ok) return
@@ -30,7 +30,7 @@ export function MarketplaceRow({ connected, send, marketplace = true, openMarket
     <div id="section-marketplace" className="scroll-mt-12">
       <SettingRow
         name="Marketplace"
-        description={marketplace ? 'On. Browse and install themes and extensions.' : "Off. Nothing is listed or installed from it; what's installed stays, and your skills and tools still open."}
+        description={marketplace ? 'On. Browse and install themes and extensions.' : "Off. Nothing is listed or installed from it; what's installed stays, and your skills and MCP servers still open."}
       >
         {openMarketplace && (
           <Button disabled={!marketplace} onClick={() => openMarketplace()}>

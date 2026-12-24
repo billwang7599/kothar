@@ -13,7 +13,8 @@ names the missing entry.
 | `accounts`, `useAccount`, `skipEngine` | `accounts` |
 | `run`, `spawn`, `openTerminal`, `reveal`, `openInEditor` | `run` |
 | `complete` | `models` |
-| `chatStorage`, `everyChatStorage`, `globalInstructions` | `memory` |
+| `chatStorage`, `everyChatStorage` | `chatFiles` (or `memory`, as before) |
+| `globalInstructions` | `memory` |
 | `home` | `files` |
 | `spaceValues`, `setSpaceValue` | `settings` |
 | `wait`, `endWait`, `askUser`, `processes`, `processAction`, `processesChanged` | `panels` |
@@ -484,7 +485,7 @@ sort choice. Don't name files or folders in `storage` after a space.
 `chatStorage(chatId)` is the same, for files of the extension's own that belong to one chat. They live in the chat's
 folder and go when the chat is deleted. Kothar's own files there are out of reach, and `list` leaves them out. Once the
 chat is gone, such as a subagent that has reported, writes and appends are dropped and reads return `undefined`. It needs
-`memory` listed.
+`chatFiles` listed.
 
 `globalInstructions()` returns the user's global instructions (the global `AGENTS.md`, **Settings → Agents → About
 you**) as they are now, or `''` when there are none. It's read-only: to add a line, use `addInstruction`. Memory uses it
@@ -493,7 +494,7 @@ so Learned never keeps a rule those instructions already say. It needs `memory` 
 `everyChatStorage()` returns `{ chatId, storage }[]`: the `chatStorage` of every chat Kothar keeps, including chats
 the user can't see right now, such as an extension's own chat while that extension is off. It's for housekeeping across chats, such as
 showing how much disk your files take or deleting them all. It isn't for reading chats the user can't see. It needs
-`memory` listed. Memory's Settings readout uses it:
+`chatFiles` listed. Memory's Settings readout uses it:
 
 ```ts
 import type { Extension } from '@kothar/extension-api'

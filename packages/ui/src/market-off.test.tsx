@@ -60,7 +60,7 @@ const mcp = info({
   market: { kind: 'tool', uninstall: true, add: { label: 'Add server', item: 'add-own' }, items: [{ id: 'github', name: 'GitHub', badge: { text: 'Official' } }] },
 })
 
-function show({ catalogOn, startKind, showSwitch }: { catalogOn: boolean; startKind?: 'all' | 'skill' | 'tool'; showSwitch?: () => void }) {
+function show({ catalogOn, startKind, showSwitch }: { catalogOn: boolean; startKind?: 'skill' | 'tool'; showSwitch?: () => void }) {
   const sent: ClientMessage[] = []
   render(
     <MarketplaceDialog
@@ -76,15 +76,15 @@ function show({ catalogOn, startKind, showSwitch }: { catalogOn: boolean; startK
   )
   return sent
 }
-const kinds = () => [...document.querySelectorAll('[role="group"][aria-label="Kind"] button')].map((b) => b.textContent)
-const pressed = () => document.querySelector('[role="group"][aria-label="Kind"] button[aria-pressed="true"]')?.textContent
+const kinds = () => [...document.querySelectorAll('[role="group"][aria-label="Category"] button')].map((b) => b.textContent)
+const pressed = () => document.querySelector('[role="group"][aria-label="Category"] button[aria-pressed="true"]')?.textContent
 const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.getAttribute('aria-label'))
 const title = () => document.querySelector('[role="dialog"] [data-popup-title]')?.textContent
 
-test('off, it opens as Skills and tools: only those tabs, no catalog asked for, and Add skill works', () => {
+test('off, it opens as Skills and MCP servers: only those tabs, no catalog asked for, and Add skill works', () => {
   const sent = show({ catalogOn: false, startKind: 'skill' })
-  expect(title()).toBe('Skills and tools')
-  expect(kinds()).toEqual(['Tools', 'Skills'])
+  expect(title()).toBe('Skills and MCP servers')
+  expect(kinds()).toEqual(['MCP servers', 'Skills'])
   expect(pressed()).toBe('Skills')
   expect(options()).toEqual(['release-notes'])
   expect(sent.some((m) => m.type === 'marketplace.list')).toBe(false)
@@ -95,10 +95,9 @@ test('off, it opens as Skills and tools: only those tabs, no catalog asked for, 
   expect(sent).toContainEqual({ type: 'extension.market.view', extensionId: 'skills', item: '+add' })
 })
 
-test('off, asked for All (or nothing), it opens on Skills; Tools lists servers and offers Add server', () => {
+test('off, asked for nothing, it opens on its first tab, MCP servers, which lists servers and offers Add server', () => {
   show({ catalogOn: false })
-  expect(pressed()).toBe('Skills')
-  act(() => ([...document.querySelectorAll('[role="group"][aria-label="Kind"] button')].find((b) => b.textContent === 'Tools') as HTMLElement).click())
+  expect(pressed()).toBe('MCP servers')
   expect(options()).toEqual(['GitHub'])
   expect(document.querySelector('[data-market-add]')?.textContent).toBe('+ Add server')
 })
@@ -113,8 +112,9 @@ test("off, its line's Turn it on… shows the switch", () => {
 test('on, it is the whole Marketplace: every kind, the catalog asked for and its listings shown', () => {
   show({ catalogOn: true })
   expect(title()).toBe('Marketplace')
-  expect(kinds()).toEqual(['All', 'Extensions', 'Tools', 'Themes', 'Skills'])
-  expect(options()).toEqual(['Pomodoro', 'GitHub', 'release-notes'])
+  expect(kinds()).toEqual(['Extensions', 'MCP servers', 'Themes', 'Skills'])
+  expect(pressed()).toBe('Extensions')
+  expect(options()).toEqual(['Pomodoro'])
   expect(document.querySelector('[data-market-off]')).toBeNull()
   expect(document.querySelector('[aria-label="Refresh"]')).not.toBeNull()
 })

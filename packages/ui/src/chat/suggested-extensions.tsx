@@ -1,0 +1,131 @@
+// Home's first welcome: a few community extensions to start with (SUGGESTED_EXTENSIONS, shipped with Kothar), so a new
+// user learns that the Marketplace exists and what lives there. Showing them reads nothing from the network. The group's
+// first row is the master switch for community extensions; each suggestion has its own switch, which asks once and
+// then installs it from the Marketplace and turns it on (the core's market.installSuggested), or turns it off. A
+// click on a suggestion's name opens the Marketplace. Offline, the ones not installed can't be turned on.
+import { useState } from 'react'
+import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
+import { confirm, ErrorText, GROUP, Switch, type ConfirmRequest } from '../controls.tsx'
+import { extensionStatus, turnOnExtension } from '../marketplace.tsx'
+import { setCommunityExtensions } from '../settings/community.tsx'
+import { More } from '../settings/rows.tsx'
+import { formatBinding, runShortcut, useBindings } from '../shortcuts.ts'
+import { marketKey } from '../state.ts'
+
+type Suggested = (typeof SUGGESTED_EXTENSIONS)[number]
+
+export type SuggestedExtensionsProps = {
+  extensions: readonly ExtensionInfo[]
+  /** The master switch: a community extension runs only while it and its own switch are on. */
+  communityExtensions: boolean
+  marketFailures: Record<string, { error: string; count: number }>
+  offline: boolean
+  connected: boolean
+  send: (m: ClientMessage) => void
+}
+
+export const SUGGESTED_TEXT = {
+  heading: 'Community extensions',
+  more: 'Made by other people. Each runs with your permissions.',
+  offline: 'You’re offline. Turn these on once you’re back.',
+}
+
+/** Asked once before a suggestion installs: where it's from, that it runs code, and what else turns on. */
+export function installOnQuestion(s: Suggested, communityExtensions: boolean): ConfirmRequest {
+  const paragraphs = [
+    `From github.com/${s.repo}. Like every community extension, it runs code on your computer with your permissions.`,
+    communityExtensions ? undefined : 'Community extensions are off, so this turns them on too.',
+    'Kothar installs it from the Marketplace now. It starts when Kothar restarts.',
+  ]
+  return { text: `Turn on ${s.name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install and turn on' }
+}
+
+export function SuggestedExtensions({ extensions, communityExtensions, marketFailures, offline, connected, send }: SuggestedExtensionsProps) {
+  // Installs sent from here, by id, with how many failures it had then: a new failure ends the wait.
+  const [sent, setSent] = useState<Record<string, number>>({})
+  const marketKeys = useBindings().marketplace
+  const failureOf = (id: string) => marketFailures[marketKey('extension', id)]
+  const infoOf = (id: string) => extensions.find((e) => e.id === id && e.community)
+
+  const turn = async (s: Suggested, on: boolean) => {
+    const info = infoOf(s.id)
+    if (!on) {
+      if (info) send({ type: 'extension.setEnabled', extensionId: s.id, enabled: false })
+      return
+    }
+    // Installed already (here or in the Marketplace): the Marketplace's own Turn on confirm.
+    if (info) return void (await turnOnExtension(info, communityExtensions, send))
+    if (!(await confirm(installOnQuestion(s, communityExtensions)))) return
+    setSent((was) => ({ ...was, [s.id]: failureOf(s.id)?.count ?? 0 }))
+    send({ type: 'market.installSuggested', id: s.id })
+  }
+
+  return (
+    <section className="mt-24 flex w-full flex-col gap-8 text-left" aria-label={SUGGESTED_TEXT.heading} data-suggested-extensions>
+      <div className={GROUP}>
+        <div className="flex items-center gap-12 py-10" data-suggested-master>
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <span className="font-semibold text-text">
+              {SUGGESTED_TEXT.heading}
+              <More text={SUGGESTED_TEXT.more} />
+            </span>
+            <span className="text-sm text-muted">{communityExtensions ? 'On. Each runs while its own switch is on.' : 'Off. None of them run.'}</span>
+          </div>
+          <Switch
+            label={SUGGESTED_TEXT.heading}
+            checked={communityExtensions}
+            disabled={!connected}
+            onChange={(on) => void setCommunityExtensions(on, send)}
+          />
+        </div>
+        <ul className="flex flex-col">
+          {SUGGESTED_EXTENSIONS.map((s) => {
+            const info = infoOf(s.id)
+            const failures = failureOf(s.id)?.count ?? 0
+            const installing = !info && sent[s.id] !== undefined && failures === sent[s.id]
+            const failed = !info && sent[s.id] !== undefined && failures > sent[s.id]!
+            const on = installing || !!info?.enabled
+            // Once it's on, what's left to know (it starts when Kothar restarts) takes the line's place.
+            const status = installing ? 'Installing…' : info?.enabled ? extensionStatus(info, communityExtensions) : undefined
+            return (
+              <li key={s.id} className="flex items-center gap-12 border-t py-10" data-suggested={s.id}>
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 flex-col gap-2 rounded-sm text-left"
+                  onClick={() => runShortcut('marketplace')}
+                >
+                  <span className="wrap-break-word text-text">{s.name}</span>
+                  <span className="text-sm text-muted" data-suggested-line>
+                    {status ?? s.line}
+                  </span>
+                  {failed && <ErrorText>Couldn’t install it. {failureOf(s.id)?.error}</ErrorText>}
+                </button>
+                <Switch
+                  label={s.name}
+                  checked={on}
+                  disabled={!connected || installing || (offline && !info)}
+                  onChange={(next) => void turn(s, next)}
+                />
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+      <p className="px-2 text-sm text-faint" data-suggested-more>
+        {offline ? (
+          SUGGESTED_TEXT.offline
+        ) : (
+          <>
+            Find more in the Marketplace, in Settings
+            {marketKeys && (
+              <>
+                {' '}or with <kbd className="font-sans tracking-[0.06em] text-muted">{formatBinding(marketKeys)}</kbd>
+              </>
+            )}
+            .
+          </>
+        )}
+      </p>
+    </section>
+  )
+}

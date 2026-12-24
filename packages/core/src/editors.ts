@@ -1,12 +1,67 @@
-// The apps a file link in a chat opens with: the system's default app, an editor Kothar knows (opened at the line where
-// it can be), or a command of the user's own. Only works out what to run; file-links.ts checks the path and runs it.
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+// The apps a file link in a chat opens with. Code and text files open with the user's choice: the system's default
+// app, an editor Kothar knows (opened at the line where it can be), a terminal at the file's folder, or a command of the
+// user's own. Every other file (a PDF, a picture) opens with its row in Open files with (open-with.ts): the system's
+// default app unless the user picked one. Only works out what to run and which files count as code or text;
+// file-links.ts checks the path and runs it.
+import { closeSync, existsSync, openSync, readSync } from 'node:fs'
+import { basename, extname, join } from 'node:path'
 
-// settings.json's editor: absent or 'system' for the system's default app, 'custom' for editorCommand, else an
-// EDITORS id.
+// settings.json's editor, what code and text files open with: absent or 'system' for the system's default app,
+// 'terminal' for the user's terminal at the file's folder, 'custom' for editorCommand, else an EDITORS id.
 export const SYSTEM_EDITOR = 'system'
+export const TERMINAL_EDITOR = 'terminal'
 export const CUSTOM_EDITOR = 'custom'
+
+// Files that open with the code-and-text choice, by extension (lowercase, with the dot). Anything else with an extension
+// opens in the system's default app.
+export const CODE_EXTENSIONS = new Set(
+  [
+    // Text, docs and data.
+    'txt', 'text', 'md', 'markdown', 'mdx', 'rst', 'adoc', 'org', 'tex', 'log', 'csv', 'tsv',
+    'json', 'jsonc', 'json5', 'jsonl', 'ndjson', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'config', 'properties',
+    'env', 'xml', 'plist', 'graphql', 'gql', 'proto', 'sql', 'prisma', 'diff', 'patch', 'lock',
+    // Web.
+    'html', 'htm', 'css', 'scss', 'sass', 'less', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx', 'vue',
+    'svelte', 'astro',
+    // Languages.
+    'py', 'pyi', 'rb', 'go', 'rs', 'java', 'kt', 'kts', 'scala', 'groovy', 'gradle', 'swift', 'm', 'mm', 'h', 'hh',
+    'hpp', 'hxx', 'c', 'cc', 'cpp', 'cxx', 'cs', 'fs', 'fsx', 'vb', 'php', 'pl', 'pm', 'lua', 'r', 'jl', 'dart',
+    'ex', 'exs', 'erl', 'hrl', 'hs', 'elm', 'clj', 'cljs', 'edn', 'lisp', 'el', 'scm', 'ml', 'mli', 'nim', 'zig', 'v',
+    'sol', 'tf', 'tfvars', 'hcl', 'nix', 'cmake', 'mk', 'bzl', 'star',
+    // Shells and scripts.
+    'sh', 'bash', 'zsh', 'fish', 'ps1', 'bat', 'cmd', 'awk', 'sed',
+  ].map((ext) => `.${ext}`),
+)
+
+// Files with no extension that are code or text by name, whatever they hold.
+const CODE_NAMES = new Set(['makefile', 'dockerfile', 'containerfile', 'gemfile', 'rakefile', 'procfile', 'brewfile', 'justfile', 'vagrantfile', 'license', 'readme', 'changelog', 'codeowners'])
+
+// How much of a file with no extension is read to tell text from binary.
+const SNIFF_BYTES = 4096
+
+// The first bytes of a file, or nothing when it can't be read.
+const headOf = (file: string) => {
+  let fd: number | undefined
+  try {
+    fd = openSync(file, 'r')
+    const buffer = Buffer.alloc(SNIFF_BYTES)
+    return buffer.subarray(0, readSync(fd, buffer, 0, SNIFF_BYTES, 0))
+  } catch {
+    return Buffer.alloc(0)
+  } finally {
+    if (fd !== undefined) closeSync(fd)
+  }
+}
+
+// Whether a file opens with the code-and-text choice: a known extension or name, an .env file (.env.local), or a file
+// with no extension, dotfiles included (.gitignore, .zshrc, a script), whose start has no NUL byte.
+export function isCodeFile(file: string, head: (file: string) => Uint8Array = headOf): boolean {
+  const name = basename(file).toLowerCase()
+  const ext = extname(name)
+  if (CODE_EXTENSIONS.has(ext) || CODE_NAMES.has(name) || name.startsWith('.env')) return true
+  if (ext) return false
+  return !head(file).includes(0)
+}
 
 export type FileSpot = { file: string; line?: number; col?: number }
 export type EditorLaunch = { command: string; args: string[] }
@@ -73,7 +128,7 @@ export function splitCommand(line: string): string[] {
 // added at the end if the command never says {file}.
 export function customLaunch(command: string, { file, line, col }: FileSpot): EditorLaunch {
   const words = splitCommand(command)
-  if (!words.length) throw new Error('Set a command for Open files with in Settings → General')
+  if (!words.length) throw new Error('Set a command for Code and text files in Settings → General')
   const fill = (word: string) =>
     word.replaceAll('{file}', file).replaceAll('{line}', String(line ?? 1)).replaceAll('{col}', String(col ?? 1))
   const args = words.slice(1).map(fill)
@@ -87,7 +142,18 @@ export function systemLaunch(file: string, platform: NodeJS.Platform): EditorLau
   return { command: 'xdg-open', args: [file] }
 }
 
-// What to run to open spot with the user's choice.
+// What to run to open spot in an app the user picked for its kind or type (open-with.ts): an editor Kothar knows, at
+// its line through the tool inside that very app; any other app with open -a. Off macOS, the system's default app.
+export function appLaunch(spot: FileSpot, app: string, { platform, exists = (path) => existsSync(path) }: { platform: NodeJS.Platform; exists?: (path: string) => boolean }): EditorLaunch {
+  if (platform !== 'darwin') return systemLaunch(spot.file, platform)
+  const editor = EDITORS.find((e) => basename(app).toLowerCase() === e.app.toLowerCase())
+  const cli = editor && join(app, editor.cli)
+  if (editor && cli && exists(cli)) return { command: cli, args: editor.args(spot) }
+  if (!exists(app)) throw new Error(`Couldn't find ${basename(app).replace(/\.app$/i, '')}. Is it installed?`)
+  return { command: 'open', args: ['-a', app, spot.file] }
+}
+
+// What to run to open spot with the user's choice ('terminal' is opened by file-links.ts, not run here).
 export function editorLaunch(
   spot: FileSpot,
   { choice, command, platform, home, exists = (path) => existsSync(path) }: {

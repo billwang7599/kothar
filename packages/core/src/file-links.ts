@@ -6,9 +6,10 @@ import { existsSync, statSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Chat } from './chat.ts'
-import { editorLaunch, type FileSpot } from './editors.ts'
+import { appLaunch, editorLaunch, isCodeFile, TERMINAL_EDITOR, type FileSpot } from './editors.ts'
 import { realOr } from './folder-access.ts'
-import type { Machine } from './shared.ts'
+import { openWithFor } from './open-with.ts'
+import type { Machine, OpenWith } from './shared.ts'
 import { within } from './util.ts'
 import { WORKERS_DIR } from './worker-checkouts.ts'
 
@@ -58,8 +59,10 @@ export type FileLinkDeps = {
   // The scratch folder an extension's own chat (Home) works in, <work>/home, where its relative links are looked for.
   extensionWorkDir?: () => string
   openTerminalAt: (dir: string) => Promise<void>
-  // settings.json's editor and its custom command, read each time.
+  // settings.json's editor (what code and text files open with) and its custom command, read each time.
   editor: () => { choice?: string; command?: string }
+  // settings.json's openWith (what other files and added file types open with), read each time.
+  openWith?: () => OpenWith | undefined
   exists?: (path: string) => boolean
 }
 
@@ -131,15 +134,22 @@ export function openFileLinks(deps: FileLinkDeps) {
   const lineOf = (value: unknown) =>
     typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
 
-  // Opens a file (or folder) with the editor in settings, at its line where the editor can.
-  // app: 'default' opens it with the system's default app instead (a picture in Preview), whatever the setting.
+  // Opens a file as Settings → General → Open files with says, in this order: a row added for its type (.md →
+  // Obsidian); for a code or text file (or a folder), the Code and text files choice, at its line where the editor can,
+  // or a terminal at its folder; else its kind's row: PDFs, Pictures or Everything else. Each row is the system's
+  // default app unless the user picked one. app: 'default' opens any file with the system's default app, whatever the
+  // settings.
   const openFile = async (chat: Chat, rawPath: unknown, rawLine?: unknown, rawCol?: unknown, app?: 'default') => {
     const file = checked(chat, rawPath)
     const line = lineOf(rawLine)
     const col = line === undefined ? undefined : lineOf(rawCol)
     const spot: FileSpot = { file, ...(line !== undefined && { line }), ...(col !== undefined && { col }) }
-    const { choice, command } = app === 'default' ? { choice: undefined, command: undefined } : deps.editor()
-    const launch = editorLaunch(spot, { choice, command, platform, home, exists })
+    const folder = statSync(file).isDirectory()
+    const route = app === 'default' ? {} : folder ? { code: true as const } : openWithFor(file, { openWith: deps.openWith?.(), isCode: isCodeFile })
+    const { choice, command } = route.code ? deps.editor() : { choice: undefined, command: undefined }
+    if (choice === TERMINAL_EDITOR) return deps.openTerminalAt(folder ? file : dirname(file))
+    const launch =
+      !route.code && route.app ? appLaunch(spot, route.app, { platform, exists }) : editorLaunch(spot, { choice, command, platform, home, exists })
     const { code, stderr } = await deps.machine
       .run(launch.command, launch.args, { cwd: dirname(file), timeoutMs: OPEN_TIMEOUT_MS })
       .catch((error: NodeJS.ErrnoException) => {

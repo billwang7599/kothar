@@ -32,6 +32,7 @@ import {
   type ToolCost,
   type Upload,
   type UpgradeAction,
+  SUGGESTED_EXTENSIONS,
   UPGRADE_ACTIONS,
 } from './shared.ts'
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
@@ -183,8 +184,14 @@ export type ProtocolDeps = {
   terminalFor: (chat: Chat, path: unknown) => Promise<void>
   fileLinks: ReturnType<typeof openFileLinks>
   setEditor: (editor: unknown, command?: unknown) => void
+  setOpenWith: (row: unknown, app: unknown) => void
+  chooseOpenWith: (row: unknown) => Promise<void>
+  addOpenWithType: (ext: unknown) => void
+  renameOpenWithType: (from: unknown, to: unknown) => void
+  removeOpenWithType: (ext: unknown) => void
   setAttachmentLimit: (bytes: unknown) => void
   setShowTokens: (shown: unknown) => void
+  setDebugMode: (on: unknown) => void
 }
 
 type Handlers = {
@@ -193,6 +200,23 @@ type Handlers = {
 
 export function openProtocol(deps: ProtocolDeps) {
   const { broadcast, chatFor, marketplace, accounts } = deps
+
+  // After the user confirmed (the moved-out notice's Install, a switch in Home's first welcome): installs a community
+  // extension from the Marketplace and turns it on, community extensions too, as the Marketplace's Install and Turn on
+  // would. It runs from the next start.
+  const installAndTurnOn = (id: string, reply: Reply) => {
+    const kind = 'extension'
+    if (!deps.marketplaceOn()) return reply({ type: 'market.installFailed', kind, id, error: MARKETPLACE_OFF })
+    return void marketplace.install(kind, id).then(
+      ({ added }) => {
+        deps.communityChanged(id, added)
+        deps.marketChanged(kind)
+        deps.setCommunityExtensions(true)
+        deps.setExtensionEnabled(deps.extensionFor(id), true)
+      },
+      (error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }),
+    )
+  }
 
   const handlers = {
     'connectivity.report': (message, reply) => void deps.reportOnline?.(reply, message.online === true),
@@ -472,10 +496,18 @@ export function openProtocol(deps: ProtocolDeps) {
     'gitMode.dismissNotice': () => deps.dismissGitModeNotice(),
     'movedOut.dismiss': (message) => deps.dismissMovedOut(String(message.id)),
     'editor.set': (message) => deps.setEditor(message.editor, message.command),
+    'openWith.set': (message) => deps.setOpenWith(message.row, message.app),
+    // macOS's chooser waits on the user, so the reply doesn't: a failure comes back as an error toast.
+    'openWith.choose': (message, reply) =>
+      void deps.chooseOpenWith(message.row).catch((error) => reply({ type: 'error', message: messageOf(error) })),
+    'openWith.add': (message) => deps.addOpenWithType(message.ext),
+    'openWith.rename': (message) => deps.renameOpenWithType(message.from, message.to),
+    'openWith.remove': (message) => deps.removeOpenWithType(message.ext),
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
     'tokens.show': (message) => deps.setShowTokens(message.shown),
+    'debugMode.set': (message) => deps.setDebugMode(message.on),
     'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),
-    'workers.set': (message) => deps.workers.set({ start: message.start, limit: message.limit, ownCheckouts: message.ownCheckouts }),
+    'workers.set': (message) => deps.workers.set({ start: message.start, limit: message.limit, ownCheckouts: message.ownCheckouts, pickModels: message.pickModels }),
     'workers.prompt.set': (message) => deps.workers.setInstructions(typeof message.text === 'string' ? message.text : undefined),
     'engineTools.setEnabled': (message) => deps.engineTools.setEnabled(message.engine, message.enabled),
     'engineTools.setTool': (message) => deps.engineTools.setTool(message.engine, message.tool, message.on),
@@ -568,18 +600,15 @@ export function openProtocol(deps: ProtocolDeps) {
     // from the next start, with the settings and files it had.
     'movedOut.install': (message, reply) => {
       const id = String(message.id)
-      const kind = 'extension'
-      if (!MOVED_OUT.some((moved) => moved.id === id)) return reply({ type: 'market.installFailed', kind, id, error: `"${id}" didn't leave Kothar` })
-      if (!deps.marketplaceOn()) return reply({ type: 'market.installFailed', kind, id, error: MARKETPLACE_OFF })
-      return void marketplace.install(kind, id).then(
-        ({ added }) => {
-          deps.communityChanged(id, added)
-          deps.marketChanged(kind)
-          deps.setCommunityExtensions(true)
-          deps.setExtensionEnabled(deps.extensionFor(id), true)
-        },
-        (error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }),
-      )
+      if (!MOVED_OUT.some((moved) => moved.id === id)) return reply({ type: 'market.installFailed', kind: 'extension', id, error: `"${id}" didn't leave Kothar` })
+      installAndTurnOn(id, reply)
+    },
+    // A switch in Home's first welcome, after the user confirmed: only the few Kothar suggests (SUGGESTED_EXTENSIONS),
+    // installed and turned on the same way.
+    'market.installSuggested': (message, reply) => {
+      const id = String(message.id)
+      if (!SUGGESTED_EXTENSIONS.some((s) => s.id === id)) return reply({ type: 'market.installFailed', kind: 'extension', id, error: `"${id}" isn't one Kothar suggests` })
+      installAndTurnOn(id, reply)
     },
     'market.installLocal': (message, reply) => {
       const path = String(message.path ?? '')

@@ -5,6 +5,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { UsageTotals } from '@kothar/core/shared'
 import type { ChatView } from './state.ts'
+import { showTokenCounts } from './token-counts.ts'
 import { formatCost, formatTokens, limitLines, UsageTotal, usageFor, usageLabel } from './usage.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -29,6 +30,8 @@ describe('formatting', () => {
     expect([0, 0.00423, 0.371, 12.8].map(formatCost)).toEqual(['$0', '$0.0042', '$0.37', '$12.80'])
     expect(usageLabel(totals({ costUsd: 0.5, inputTokens: 10 }))).toBe('$0.50')
     expect(usageLabel(totals({ inputTokens: 1500, outputTokens: 500 }))).toBe('2k tokens')
+    expect(usageLabel(totals({ inputTokens: 1500 }), false)).toBeUndefined()
+    expect(usageLabel(totals({ costUsd: 0.5, inputTokens: 10 }), false)).toBe('$0.50')
   })
 })
 
@@ -59,7 +62,13 @@ describe('UsageTotal', () => {
   afterEach(() => {
     act(() => root.unmount())
     host.remove()
+    showTokenCounts(false)
   })
+  const focusChip = (chip: HTMLElement) =>
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+      chip.focus()
+    })
   const show = (usage: Parameters<typeof UsageTotal>[0]['usage'], limits?: Parameters<typeof UsageTotal>[0]['limits']) =>
     act(() =>
       root.render(
@@ -70,6 +79,7 @@ describe('UsageTotal', () => {
     )
 
   test('shows a quiet total, with the breakdown on focus, and nothing while nothing is reported', () => {
+    showTokenCounts(true)
     show(undefined)
     expect(host.textContent).toBe('')
     const own = totals({ inputTokens: 1200, outputTokens: 300, cacheReadTokens: 50_000, costUsd: 0.42, turns: 3 })
@@ -90,6 +100,31 @@ describe('UsageTotal', () => {
     expect(tip).toContain('Cache reads50k tokens')
     expect(tip).toContain('5 turns')
     expect(tip).toContain('1 without a cost')
+  })
+
+  test('with Show token counts off, the chip and its card show no token count: the cost only, or no chip at all', () => {
+    showTokenCounts(false)
+    const tokensOnly = totals({ inputTokens: 12_000, outputTokens: 400 })
+    show({ total: tokensOnly, own: tokensOnly })
+    expect(host.textContent).toBe('')
+    expect(host.querySelector('[aria-label^="Usage"]')).toBeNull()
+
+    const own = totals({ inputTokens: 1200, cacheReadTokens: 50_000, costUsd: 0.42, turns: 3 })
+    const workers = totals({ inputTokens: 900, turns: 2, unpriced: 2 })
+    const total = totals({ inputTokens: 2100, cacheReadTokens: 50_000, costUsd: 0.42, turns: 5, unpriced: 2 })
+    show({ total, own, workers })
+    const chip = host.querySelector('[aria-label="Usage: $0.42"]') as HTMLElement
+    expect(chip.textContent).toBe('$0.42')
+    focusChip(chip)
+    const tip = document.body.textContent ?? ''
+    expect(tip).toContain('This chat$0.42')
+    expect(tip).toContain('5 turns')
+    expect(tip).not.toMatch(/tokens|Input|Cache reads|Subagents/)
+
+    // Turned on, the counts come back, in the chip too.
+    act(() => showTokenCounts(true))
+    show({ total: tokensOnly, own: tokensOnly })
+    expect(host.querySelector('[aria-label="Usage: 12k tokens"]')?.textContent).toBe('12k tokens')
   })
 
   test("its card lists the account's usage limits, and says they're the whole account's", () => {

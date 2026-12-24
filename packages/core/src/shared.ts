@@ -669,6 +669,18 @@ const givenName = (text: string) =>
 
 // A subagent's name longer than this is cut at the last word that fits, with an ellipsis.
 export const SUBAGENT_NAME_MAX = 48
+
+/**
+ * The community extensions Home's first welcome suggests, each with a switch, in this order: a short line each in
+ * Kothar's own words (the catalog's descriptions run to a paragraph). Shipped with Kothar, so showing them reads
+ * nothing from the network; only turning one on installs it (market.installSuggested). The Marketplace has the rest.
+ */
+export const SUGGESTED_EXTENSIONS: readonly { id: string; name: string; repo: string; line: string }[] = [
+  { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git', line: 'Branches, changes and pull requests for your git folders.' },
+  { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes', line: 'Markdown notes, shared with the spaces you pick.' },
+  { id: 'browser', name: 'Browser', repo: 'billwang7599/kothar-browser', line: 'Agents browse in your own Chrome, with your logins.' },
+  { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', line: 'Long research that ends in a cited report.' },
+]
 // Subagents named before names were cut at words had their task cut at this many characters, often mid-word.
 const OLD_NAME_CUT = 40
 
@@ -732,8 +744,11 @@ export function bySpaceOrder(a: Pick<ChatInfo, 'pinned' | 'order' | 'createdAt'>
 }
 
 // terminal: the app Open in Terminal uses, absent for automatic; terminals: the ones the user can pick, only where
-// there's a choice (macOS). editor: what a file link opens with, absent for the system's default app ('custom' runs
-// editorCommand); editors: the installed editors Kothar knows.
+// there's a choice (macOS). editor: what a code or text file link opens with, absent for the system's default app
+// ('terminal' opens the terminal at its folder, 'custom' runs editorCommand). editors: the installed editors Kothar
+// knows. openWith: what other files open with (OpenWith); openWithApps: the apps each of its rows can pick, by row key
+// ('pdf', 'image', 'other', or an added '.md'), only on macOS and once LaunchServices has answered; chooseApp: Other
+// app… can ask for any app (macOS).
 export type WorkFolder = PermissionSwitches & {
   path?: string
   defaultPath: string
@@ -743,6 +758,9 @@ export type WorkFolder = PermissionSwitches & {
   editor?: string
   editorCommand?: string
   editors?: { id: string; name: string }[]
+  openWith?: OpenWith
+  openWithApps?: Record<string, OpenWithApp[]>
+  chooseApp?: true
   // The largest attachment in bytes, 0 for no limit; absent, DEFAULT_ATTACHMENT_LIMIT (attachmentLimitOf).
   attachmentLimit?: number
   // The user's own permission profiles (Settings → Permissions → Profiles), and the one a new space starts on.
@@ -759,7 +777,16 @@ export type WorkFolder = PermissionSwitches & {
   movedOut?: { id: string; name: string; repo: string }[]
   // Settings → Appearance → Show token counts: true while ≈token counts show; absent while hidden (the default).
   showTokens?: true
+  // Settings → General → Advanced → Debug mode: true while background errors that retry on their own show; absent
+  // while off (the default).
+  debugMode?: true
 }
+
+// Settings → General → Open files with, past Code and text files: each row an .app's path, absent (or 'system' in an
+// added type) for the system's default app. types: rows the user added for one file type ('.md'), in the order added,
+// which beat every other row, Code and text files included.
+export type OpenWith = { pdf?: string; image?: string; other?: string; types?: Record<string, string> }
+export type OpenWithApp = { path: string; name: string }
 
 // Layers nearest first: a chat, the chats above it, then the work folder's defaults.
 // Allow all drops the sandbox too.
@@ -831,7 +858,8 @@ export type PromptInfo = {
 // Settings → Workers: whether agents may start workers (spawn_subagent), how many one chat runs at once (-1: no limit;
 // extensions' workers count too), and the instructions chats that may start them get.
 // ownCheckouts: whether a new worker gets worktrees of its own, unless its spawn says otherwise (default on).
-export type WorkersSettings = { start: boolean; limit: number; ownCheckouts: boolean; instructions: PromptInfo }
+// pickModels: agents may name a model for each subagent they start (spawn_subagent's model), off by default.
+export type WorkersSettings = { start: boolean; limit: number; ownCheckouts: boolean; pickModels: boolean; instructions: PromptInfo }
 
 export type WorkerCheckout = 'own' | 'shared'
 export const MAX_SETUP_SCRIPT = 20_000
@@ -1476,7 +1504,7 @@ export type ClientMessage =
   // Saves the user's edit of one of an extension's prompts; without text (or with the default), back to the default.
   | { type: 'extension.prompt.set'; extensionId: string; promptId: string; text?: string }
   // Settings → Workers. text undefined: the instructions go back to their default.
-  | { type: 'workers.set'; start?: boolean; limit?: number; ownCheckouts?: boolean }
+  | { type: 'workers.set'; start?: boolean; limit?: number; ownCheckouts?: boolean; pickModels?: boolean }
   // Settings → Engines → Tools: a master switch (every engine's without engine), one tool (on absent: back to its
   // default), or every tool of an engine back to its default.
   | { type: 'engineTools.setEnabled'; engine?: string; enabled: boolean }
@@ -1544,6 +1572,9 @@ export type ClientMessage =
   // Install on that notice, once the user confirmed: installs it from the Marketplace and turns it on (and community
   // extensions), to run from the next start. Replies market.installFailed if it can't.
   | { type: 'movedOut.install'; id: string }
+  // A switch in Home's first welcome (SUGGESTED_EXTENSIONS), once the user confirmed: installs it from the Marketplace
+  // and turns it on (and community extensions), as movedOut.install does. Replies market.installFailed if it can't.
+  | { type: 'market.installSuggested'; id: string }
   // Show in Finder, for an extension view's text with reveal: only inside Kothar's own folders (host.reveal's rule).
   | { type: 'reveal'; path: string }
   // Which of the paths a chat's messages mention exist in its folders, checkouts, work folder or garage folder, as
@@ -1555,10 +1586,19 @@ export type ClientMessage =
   | { type: 'file.open'; chatId: string; path: string; line?: number; col?: number; in?: 'editor' | 'app' | 'terminal' | 'viewer' }
   // 'system' for the system's default app, 'custom' for command, or one of WorkFolder.editors by id.
   | { type: 'editor.set'; editor: string; command?: string }
+  // Settings → General → Open files with. row: 'pdf', 'image', 'other' or an added type ('.md'); app: an .app's path or
+  // 'system' for the default app. choose: Other app…, macOS's own app chooser, then set. add: a row for one file type,
+  // on the default app; rename keeps its app; remove drops it.
+  | { type: 'openWith.set'; row: string; app: string }
+  | { type: 'openWith.choose'; row: string }
+  | { type: 'openWith.add'; ext: string }
+  | { type: 'openWith.rename'; from: string; to: string }
+  | { type: 'openWith.remove'; ext: string }
   // Settings → Work folder → Largest attachment: bytes, 0 for no limit.
   | { type: 'attachmentLimit.set'; bytes: number }
   // Settings → Appearance → Show token counts.
   | { type: 'tokens.show'; shown: boolean }
+  | { type: 'debugMode.set'; on: boolean }
 
 // One message matching a search. snippet is one line around the match, which sits at match.start; nth counts the
 // earlier messages in the same chat that match too.
@@ -1819,6 +1859,7 @@ export const EXTENSION_USES: Record<ExtensionUse, string> = {
   accounts: 'Sees and switches your engine accounts',
   models: 'Makes model calls on your accounts',
   memory: 'Decides what agents remember of each chat',
+  chatFiles: 'Keeps files with each chat',
   readChats: 'Reads your chats',
   transforms: 'Rewrites your messages or agents\' replies',
   instructions: 'Adds to every agent\'s instructions',

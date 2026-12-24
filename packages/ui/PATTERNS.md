@@ -66,7 +66,7 @@ extensions.
   page.
 - **Detail column:** one short value: a count, a time or a status (`detail`). Not two.
 - **Badges:** only for state that changes what the user does (Needs sign-in, Failed, Read-only). Not for kind or
-  provenance shown elsewhere ("Tool" on every row of the Tools tab, "Built in" on four of five profiles, "Official").
+  provenance shown elsewhere ("MCP server" on every row of the MCP servers tab, "Built in" on four of five profiles, "Official").
 - Don't: show "0 runs", "No notes" or another zero value on a row; drop the row or the value.
 
 ## Toggle rows
@@ -113,6 +113,31 @@ OPTIONAL
   automatically). Only the extension as a whole has no switch.
 - One with nothing to set (Home, only prompts) has no row and no page; its prompts are under Agents › Prompts.
 
+### Per-chat number rows
+
+A number with a default in Settings that one chat can change (Memory's **Messages in full**). One number, never a set
+of options. Both places draw it on the same slider (DESIGN.md → Sliders).
+
+```
+Messages in full ⓘ                 ━━━━●─────────────   4
+Default
+```
+
+- The name is the setting's, word for word. The number stays visible beside the slider; the trade-off is the ⓘ after
+  the name, never hover-only text for the number itself.
+- Under the name, one quiet `text-sm` `--muted` line says where the number comes from: **Default** (Settings), **From
+  the chat that started it** (a subagent), or **This chat only** followed by a ghost **Use default** (its tooltip names
+  the default). No badge, no reset icon.
+- Its stops go one at a time while small, then bigger (`FULL_STEPS`). Picking the default follows it again, so a later
+  change in Settings reaches the chat.
+- Amber lines under the row warn at either end, following the thumb: too few (the agent may lose track of what was just
+  said) and too many (each message sends more memory). In a chat the cost is measured on its own messages; in Settings,
+  on a typical chat.
+- When something else limits the number (long messages past the char cap), a short muted line under the row says what
+  went instead ("Only 3 fit in full now: the latest messages are long."). No warning tone: nothing is wrong.
+- Extensions draw it with `ExtensionView` `slider` (with `under` and `warn`), and in Settings with a number setting's
+  `slider` and `warn`.
+
 ## Settings rows
 
 - A row's `hint` is **one line** at the page's normal width (about 90 characters). **Proposed:** anything longer
@@ -125,6 +150,10 @@ OPTIONAL
   full block each with its install command.
 - Cross-references read as links ("in **Where agents edit**"), not breadcrumbs in brackets
   ("(Settings → General → Where agents edit)").
+- **Rows the user adds** (Open files with's file types): a quiet last row with a `Plus` icon and "Add a …" turns into
+  a `NameField` where it stood, with a placeholder example (".md"); Enter adds the row, Esc leaves. An added row's
+  name is its key (mono for a file type), its control at the right, then its ⋯ (`MoreMenu`: Rename in place,
+  Remove last in red). No dialog, no right-click menu.
 
 ## Sections and folds
 
@@ -207,10 +236,30 @@ the way in stays visible and shows its keys.
 - **Search:** one field per list, at the top, placeholder "Search" plus the scope ("Search Checkout service"). Tips
   (`tag:x`, `path:`) go in its `Hint`, not the placeholder, which must never be cut off.
 - **Sort:** `SortControl` only: a "Sort by" select plus the asc/desc arrow. Popups and side panel lists share it.
-- **Filters:** one control per axis. Marketplace's search, List/Grid/Compact, "Everything ▾" and the All /
-  Extensions / Tools / Themes / Skills tabs make four; keep the kind tabs and search, and move the view mode and
+- **Filters:** one control per axis. Marketplace's search, List/Grid/Compact, "Everything ▾" and the Extensions /
+  MCP servers / Themes / Skills tabs make four; keep the category tabs and search, and move the view mode and
   "Everything" into Actions.
+- **Category tabs:** a list split by category has no "All" tab; one category is always picked (the last one, else the
+  first). Search looks through every category at once: while it has text no tab is picked, each tab shows its match
+  count in `text-faint`, and the results sit under each category's name (the same group heading as Installed /
+  Available). Picking a tab clears the search. Rows never repeat the category name.
 - Don't: add a list's own sort menu or a second search box.
+
+### MCP servers: ready-made, your own, community
+
+The MCP servers category holds three kinds of server ([Sharing an MCP server](../../extension-documentation/servers.md)):
+the ones that come with Kothar, the user's own (Add your own server), and community ones from the Marketplace.
+
+- **One row per server.** A community server that runs the same server as a ready-made one (the same address, or the
+  same command and package at any version) isn't listed; the ready-made row carries the muted badge **Included** in
+  its place, and its pane says who shared it in one muted line. It's the one badge here that isn't state alone: it tells
+  the user there's nothing more to add.
+- **Share…** is in the ⋯ of a server the user added themselves, never of one from a list. It opens in the server's own
+  card, as the turn-on question does: one muted line, a two-field form (What it does, Shared by) with **Make file** and
+  **Cancel**; then a muted line saying what was left out (keys, folders on this Mac), the file as code, and **Save
+  server.json**, **Copy** and ghost **Done** (Share… again starts from what was typed), with one muted line on how to
+  list it and a **How** link.
+  Making the file sends nothing; only Save or Copy does anything with it.
 
 ## Empty states
 

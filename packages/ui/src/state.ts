@@ -656,6 +656,10 @@ const askedUser = (item: Item) =>
 // A note in place of an error (a usage limit the chat switched around) stays in view, as the error would have.
 const notice = (item: Item) => item.kind === 'note' && item.replacesError === true
 
+// A card answering the user's own command (/usage) rather than a step the agent took: it can land mid-turn, between
+// tool calls, when the user asks while the agent works, and stays in view in its place there, like a reply.
+const answer = (item: Item) => item.kind === 'usage'
+
 const carded = (item: Item) =>
   (item.kind === 'note' && (item.card !== undefined || item.view !== undefined)) ||
   (item.kind === 'tool' && item.frame !== undefined) ||
@@ -673,15 +677,16 @@ export const noteViewKey = (chatId: string, extension: string, view: string, key
 
 // Folds each run of steps in a turn into one row. A turn's text stays in view as a reply wherever it falls: only the
 // tool calls, thinking and notes between two texts fold, and a run of one step shows as it is. A note in place of an
-// error (notice) stays in view too, between the steps before and after it. The last turn stays
+// error (notice) and a card answering the user's command (answer, such as /usage) stay in view too, between the steps
+// before and after them. The last turn stays
 // unfolded with `unfoldLast`, while a request in it waits, and while it's `live` once it has asked the user anything;
 // waiting questions and extensions' cards stay in view.
 export function foldSteps(items: Item[], unfoldLast: boolean, live = false): TranscriptRow[] {
   const rows: TranscriptRow[] = []
   let turn: ShownItem[] = []
-  const isStep = (s: ShownItem) => s.item.kind !== 'text' && !asking(s.item) && !carded(s.item) && !notice(s.item)
   // What splits a turn's steps into runs, each folding on its own.
-  const splits = (s: ShownItem) => s.item.kind === 'text' || notice(s.item)
+  const splits = (s: ShownItem) => s.item.kind === 'text' || notice(s.item) || answer(s.item)
+  const isStep = (s: ShownItem) => !splits(s) && !asking(s.item) && !carded(s.item)
   const endTurn = (open: boolean) => {
     let end = turn.length
     while (turn[end - 1]?.item.kind === 'error' || turn[end - 1]?.item.kind === 'note') end--
@@ -1207,6 +1212,10 @@ export function listNameOf(role: string | undefined, lists: ModelLists | undefin
   const shown = role === undefined ? undefined : modelRolesOf(extensions).find((r) => r.id === role)
   return shown && lists?.[shown.id]?.length ? shown.label : ROLE_NAMES.chat
 }
+
+/** The name of the model a chat runs (its Run), as its engine lists it, else its id; undefined while nothing runs. */
+export const runName = (engines: readonly EngineInfo[], run?: Pick<Run, 'engine' | 'model'>) =>
+  run && (engines.find((e) => e.id === run.engine)?.models?.find((m) => m.id === run.model)?.label ?? run.model)
 
 export const modelKey = (choice: { engine: string; model: string }) => `${choice.engine}\n${choice.model}`
 export const fromModelKey = (key: string) => {

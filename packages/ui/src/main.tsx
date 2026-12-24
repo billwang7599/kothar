@@ -366,6 +366,8 @@ function App() {
     () => ({ catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions }),
     [catalog, themes, installed, marketFailures, marketViews, extensions, localInstall, communityExtensions],
   )
+  // Home's first welcome suggests a few community extensions, while the Marketplace is on.
+  const homeMarket = useMemo(() => ({ communityExtensions, marketFailures }), [communityExtensions, marketFailures])
   // What a restart would stop.
   const running = state.chats.filter((c) => c.status !== 'idle').length
   const newChatFromFolder = useCallback(async () => {
@@ -376,20 +378,20 @@ function App() {
   const [searching, setSearching] = useState(false)
   // The command palette (⌘P); only one of it and search is open at a time.
   const [commanding, setCommanding] = useState(false)
-  // The Marketplace. Its Skills and Tools tabs (built-in extensions) open whatever its switch says; off, the window is
-  // Skills and tools, with what's built in and what the user added, and the rest (the catalog, extensions, themes) waits
+  // The Marketplace. Its Skills and MCP servers tabs (built-in extensions) open whatever its switch says; off, the window is
+  // Skills and MCP servers, with what's built in and what the user added, and the rest (the catalog, extensions, themes) waits
   // for the switch, which Settings' Browse buttons show instead.
   const [marketplace, setMarketplace] = useState(false)
   // Opened from Settings, the Marketplace takes its place, and closing it hands focus to the message box.
   const fromSettings = useRef(false)
-  // The kind the Marketplace opens on: Skills from the / picker's Browse skills…, else All.
-  const [marketKind, setMarketKind] = useState<MarketKindFilter>('all')
+  // The category the Marketplace opens on: Skills from the / picker's Browse skills…, else the one picked last.
+  const [marketKind, setMarketKind] = useState<MarketKindFilter>()
   const openMarketplace = useCallback(
     async (kind?: 'tool' | 'skill') => {
       if (!marketplaceOn && !kind) return openSettings('community-extensions#section-marketplace')
       const ask = settingsOpen && unsavedChanges()
       if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
-      setMarketKind(kind ?? 'all')
+      setMarketKind(kind)
       fromSettings.current = settingsOpen
       setSettingsOpen(false)
       setMarketplace(true)
@@ -408,7 +410,7 @@ function App() {
   )
   const closeMarketplace = useCallback(() => {
     setMarketplace(false)
-    setMarketKind('all')
+    setMarketKind(undefined)
     if (fromSettings.current) wantComposerFocus(state.selectedId)
     fromSettings.current = false
   }, [state.selectedId])
@@ -741,6 +743,7 @@ function App() {
                 detailViews={state.detailViews}
                 terminalErrors={state.terminalErrors}
                 modelLists={state.modelLists}
+                market={marketplaceOn ? homeMarket : undefined}
                 select={select}
               />
             ) : (

@@ -553,7 +553,18 @@ async function startHeld({ kotharMcp = true, extensions = [mainExtension], steer
   })
   const sessionsOf = (chatId: string) => sessions.filter((s) => owners.get(s) === chatId)
   const sessionOf = (chatId: string) => sessionsOf(chatId).at(-1)!
-  return { core, garage, messages, sessions, sessionOf, sessionsOf, mcpUrl, post, tool, json, send }
+  // The tools a session's token is offered, with their input schemas.
+  const rpcList = async (bearer: string) =>
+    (
+      await (
+        await fetch(mcpUrl, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+        })
+      ).json()
+    ).result.tools
+  return { core, garage, messages, sessions, sessionOf, sessionsOf, mcpUrl, post, tool, json, send, rpcList }
 }
 
 it("gives a main chat's session the Kothar MCP server, only while the session lives", async () => {
@@ -704,6 +715,48 @@ it("starts a subagent on the Subagents list, else the Chat list, or its role's l
   expect(chatIn(core, named)).toMatchObject({ run: { engine: 'held', model: small, thinking: 'high' } })
   // What runs is worked out each time, never saved with the chat.
   expect(JSON.parse(readFileSync(join(garage, 'chats', named, 'chat.json'), 'utf8'))).not.toHaveProperty('run')
+})
+
+it('starts a subagent on the model its agent names, over its role, while Agents pick models is on', async () => {
+  const plans: Extension = {
+    id: 'planner',
+    name: 'Planner',
+    description: '',
+    enabledByDefault: true,
+    modelRoles: [{ id: 'planning', label: 'Planning' }],
+  }
+  const { core, garage, json, tool, send, sessionOf, rpcList } = await startHeld({ extensions: [mainExtension, plans] })
+  const handle = handleOn(core)
+  await core.refreshEngines()
+  workersOn(core, -1)
+  const [large, small] = heldOffers.models as [string, string]
+  handle({ type: 'models.setList', role: 'chat', models: [{ engine: 'held', model: large }] })
+  handle({ type: 'models.setList', role: 'planning', models: [{ engine: 'held', model: large }] })
+  const schemaOf = async (token: string) => (await rpcList(token)).find((t: { name: string }) => t.name === 'spawn_subagent').inputSchema
+
+  // Off by default: no model to give.
+  expect(core.workers().pickModels).toBe(false)
+  const off = send('main', 'Plan it').options.kotharMcp!.token
+  expect((await schemaOf(off)).properties.model).toBeUndefined()
+  sessionOf('main').end()
+
+  handle({ type: 'workers.set', pickModels: true })
+  expect(core.workers().pickModels).toBe(true)
+  expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')).workers.pickModels).toBe(true)
+  const token = send('main', 'Plan it').options.kotharMcp!.token
+  expect((await schemaOf(token)).properties.model.description).toContain(`${small} (`)
+
+  const picked = (await json(token, 'spawn_subagent', { task: 'Plan', role: 'planning', model: small })).chatId
+  expect(chatIn(core, picked)).toMatchObject({ engine: 'held', model: small, run: { engine: 'held', model: small } })
+  expect(sessionOf(picked).options).toMatchObject({ model: small })
+
+  const wrong = await tool(token, 'spawn_subagent', { task: 'Nope', model: 'no-such-model' })
+  expect(wrong.isError).toBe(true)
+  expect(wrong.text).toContain('Model "no-such-model" isn\'t available. Pick one of:')
+  expect(wrong.text).toContain(small)
+
+  handle({ type: 'workers.set', pickModels: false })
+  expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')).workers?.pickModels).toBeUndefined()
 })
 
 it("wakes the parent with a subagent's final reply, queued while the parent is busy, then removes the subagent", async () => {

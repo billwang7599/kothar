@@ -1,4 +1,4 @@
-// Settings → General (the work folder, what opens files and terminals, notifications, updates, Full Disk Access, the
+// Settings → General (the work folder and terminal, what opens files (open-with.tsx), notifications, updates, Full Disk Access, the
 // largest attachment), Settings → Permissions (the permission profiles, profiles.tsx), and the dialog that
 // picks the work folder (also shown before the first space).
 import { useState, type FormEvent } from 'react'
@@ -14,7 +14,7 @@ import {
   type GitMode,
   type WorkFolder,
 } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, ErrorText, GROUP, MOTION, Select, useReturnFocus, type ToastItem } from '../controls.tsx'
+import { Button, CHAT_NOUN, ErrorText, GROUP, MOTION, Select, Switch, useReturnFocus, type ToastItem } from '../controls.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { NotificationsSection } from './notifications.tsx'
 import { UpdatesSection } from './updates.tsx'
@@ -23,6 +23,7 @@ import { ANCHORS } from './search.ts'
 import type { PageProps } from './types.ts'
 import { ProfilesSection } from './profiles.tsx'
 import { DIALOG_PAD } from './pad.ts'
+import { OpenWithSection } from './open-with.tsx'
 import { GIT_MODE_UI } from '../context-panel.tsx'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
@@ -34,13 +35,13 @@ const GIT_MODE_SETTING_HINT = 'Agents edit your git folder itself, or a branch y
 const TERMINAL_ABOUT = 'What Open in Terminal opens.'
 const TERMINAL_MORE = 'Automatic uses the app macOS opens shell scripts with, else Terminal.'
 
-const EDITOR_ABOUT = 'What a file path in a chat opens with when you click it.'
-const COMMAND_HINT =
-  'Runs without a shell. {file}, {line} and {col} are filled in; without {file}, the file goes at the end.'
-
 const ATTACHMENT_LIMIT_HINT = 'Files bigger than this are refused when you attach them.'
 const ATTACHMENT_LIMIT_MORE =
   'The core refuses them too. Under it, files over 20 MB (or 75 MB together) still get a warning by the message box.'
+
+const DEBUG_MODE_HINT = 'Show background errors that fix themselves.'
+const DEBUG_MODE_MORE =
+  'Such as Memory retrying a summary. Off, Kothar retries them quietly and writes them to its log. Errors you need to act on, like a sign-in or a usage limit, always show.'
 
 export const PERMISSIONS_INTRO = `What agents may do without asking. A ${CHAT_NOUN.one} picks its profile from the shield in its message box.`
 
@@ -69,7 +70,6 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
             onChange={(mode) => send({ type: 'gitMode.set', mode: mode as GitMode })}
           />
         </SettingRow>
-        <EditorRow workFolder={workFolder} connected={connected} send={send} />
         {workFolder.terminals && (
           <SettingRow id={ANCHORS.terminal} name="Terminal" hint={TERMINAL_ABOUT} more={TERMINAL_MORE}>
             <Select
@@ -85,12 +85,21 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
           </SettingRow>
         )}
       </Section>
+      <OpenWithSection workFolder={workFolder} connected={connected} send={send} />
       <NotificationsSection />
       <UpdatesSection />
       <FullDiskAccessSection />
       <Advanced page="general">
         <div className={GROUP}>
           <AttachmentLimitRow workFolder={workFolder} connected={connected} send={send} />
+          <SettingRow id={ANCHORS.debugMode} name="Debug mode" hint={DEBUG_MODE_HINT} more={DEBUG_MODE_MORE}>
+            <Switch
+              label="Debug mode"
+              checked={workFolder.debugMode === true}
+              disabled={!connected}
+              onChange={(on) => send({ type: 'debugMode.set', on })}
+            />
+          </SettingRow>
         </div>
       </Advanced>
     </>
@@ -116,58 +125,6 @@ function AttachmentLimitRow({ workFolder, connected, send }: Pick<PageProps, 'wo
         disabled={!connected}
         options={choices.map((b) => ({ value: String(b), label: labelOf(b) }))}
         onChange={(value) => send({ type: 'attachmentLimit.set', bytes: Number(value) })}
-      />
-    </SettingRow>
-  )
-}
-
-// Open files with: the system's default app, an installed editor Kothar knows, or the user's own command.
-function EditorRow({ workFolder, connected, send }: Pick<PageProps, 'workFolder' | 'connected' | 'send'>) {
-  const choice = workFolder.editor ?? 'system'
-  const saved = workFolder.editorCommand ?? ''
-  const [command, setCommand] = useState(saved)
-  const [shownSaved, setShownSaved] = useState(saved)
-  if (saved !== shownSaved) {
-    setShownSaved(saved)
-    setCommand(saved)
-  }
-  const save = () => {
-    if (command.trim() !== saved) send({ type: 'editor.set', editor: 'custom', command })
-  }
-  return (
-    <SettingRow
-      id={ANCHORS.editor}
-      name="Open files with"
-      hint={EDITOR_ABOUT}
-      below={
-        choice === 'custom' && (
-          <div className="flex flex-col gap-4">
-            <input
-              className="w-full font-mono text-sm"
-              aria-label="Command to open files"
-              value={command}
-              placeholder="nvim-qt +{line} {file}"
-              spellCheck={false}
-              disabled={!connected}
-              onChange={(e) => setCommand(e.target.value)}
-              onBlur={save}
-              onKeyDown={(e) => e.key === 'Enter' && save()}
-            />
-            <p className="text-xs text-muted">{COMMAND_HINT}</p>
-          </div>
-        )
-      }
-    >
-      <Select
-        label="Open files with"
-        value={choice}
-        disabled={!connected}
-        options={[
-          { value: 'system', label: 'System default' },
-          ...(workFolder.editors ?? []).map((e) => ({ value: e.id, label: e.name })),
-          { value: 'custom', label: 'Custom command' },
-        ]}
-        onChange={(editor) => send({ type: 'editor.set', editor })}
       />
     </SettingRow>
   )

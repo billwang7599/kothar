@@ -21,16 +21,16 @@ own space.
   the command palette (⌘P). A folder in Documents, Desktop or Downloads isn't looked inside until you import it, so
   macOS doesn't ask for access just to show the list.
 - The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to
-  [subagents](/docs/workers/).
+  [subagents](/docs/subagents/).
 - Each space has its own folder inside your work folder, for the agents' scratch files. Where they edit a git
   folder is your choice, in **Settings → General → Where agents edit**:
   - **In the folder** (the default): agents edit and commit in the folder itself, on whatever branch
     it has checked out, as Claude Code does. Each subagent gets a worktree of its own, made from the last commit (so
     edits you haven't committed aren't in it), and you review its changes before they go into the folder
-    ([subagents](/docs/workers/)).
+    ([subagents](/docs/subagents/)).
   - **On a separate branch**: Kothar checks the folder out in the space's work folder as a git worktree, on a
     `kothar/<space>` branch, so your own checkout stays untouched until you merge. Subagents can each get their own
-    branch, reviewed before it's merged ([subagents](/docs/workers/)).
+    branch, reviewed before it's merged ([subagents](/docs/subagents/)).
   - Older installs used **On a separate branch**. They move to **In the folder** once, with a notice. A
     space whose old copy still holds work (edits not committed, commits not merged, or a subagent's changes waiting)
     stays on its copy until you switch that folder yourself. Old copies and branches are never deleted.
@@ -243,6 +243,9 @@ switch.
 - Ask it how Kothar works: **How do I use Kothar?** and **What are spaces?** wait in an empty Home as starter
   questions, sent when you click one. Home answers from a guide that ships with each version of Kothar, so it matches
   the app you have.
+- An empty Home also suggests a few **community extensions** (Git, Notes, Browser, Research), each with a switch.
+  Turning one on asks once, then installs it from the Marketplace; it starts when Kothar restarts. The rest are in the
+  Marketplace (⌘⇧X). Nothing is downloaded until you turn one on.
 - Ask it general questions and personal tasks.
 - It sees every space: ask "what's happening everywhere?", or have it send a message to a space.
 - It can make new spaces for you.
@@ -257,9 +260,17 @@ chat and history as they were, and the Marketplace copy is removed; there's noth
 
 - A path to a file in the chat's folders is a link. With the Git extension on and the file in one of the chat's git
   folders, click (or Enter) opens the **Changes** pop-out at that line: its diff if the file changed, or the file
-  itself, marked **No changes**, with **Open in editor**. Otherwise click opens it in your editor (**Settings →
-  General → Open files with**). ⌘-click (Ctrl-click on Windows and Linux) shows it in Finder; right-click lists the
-  rest: Changes, your editor, Terminal, Finder and **Copy path**.
+  itself, marked **No changes**, with **Open in editor**. Otherwise click opens it as **Settings → General → Open
+  files with** says. ⌘-click (Ctrl-click on Windows and Linux) shows it in Finder; right-click lists the rest:
+  Changes, your editor, Terminal, Finder and **Copy path**.
+- **Open files with** has a row for each kind of file, and every row starts on your Mac's default app (so a PDF opens
+  in Preview):
+  - **Code and text**: the default app, an editor (it opens at the line), **Terminal** at the file's folder, or your
+    own command.
+  - **PDFs**, **Pictures** and **Everything else**: the default app, an app your Mac says can open that kind, or
+    **Other app…** to choose any app.
+  - **Add a file type** adds a row for one type, such as `.md` → Obsidian, which comes before every other row. Rename
+    or remove it from its ⋯.
 - Images an agent writes as `![caption](path)` show inline, from anywhere on your Mac. When the reply arrives,
   Kothar copies each picture into the space's own folder, so it keeps showing as it was then, even after the file is
   changed, moved or deleted, or the subagent copy it was in is cleaned up. Deleting the space deletes them. Pictures

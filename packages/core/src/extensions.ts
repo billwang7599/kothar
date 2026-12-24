@@ -156,8 +156,8 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   setSpaceValue: 'settings',
   reaches: 'readChats',
   reachable: 'readChats',
-  chatStorage: 'memory',
-  everyChatStorage: 'memory',
+  chatStorage: 'chatFiles',
+  everyChatStorage: 'chatFiles',
   home: 'files',
   complete: 'models',
   send: 'sendMessages',
@@ -225,37 +225,89 @@ const NODE_MODULES: [RegExp, ExtensionUse[]][] = [
 ]
 const NODE_CALLS: [RegExp, ExtensionUse[]][] = [
   [
-    /(?:(?<![\w$.])|\b(?:globalThis|global|self|window)\s*\.\s*)(?:fetch|WebSocket|EventSource|XMLHttpRequest)\s*\(|\bnew\s+(?:WebSocket|EventSource|XMLHttpRequest)\b/,
+    // Not a method of that name being defined (a parser's fetch() { … }, as KaTeX and Mermaid bundle).
+    /(?:(?<![\w$.])|\b(?:globalThis|global|self|window)\s*\.\s*)(?:fetch|WebSocket|EventSource|XMLHttpRequest)\s*\((?![^()]*\)\s*\{)|\bnew\s+(?:WebSocket|EventSource|XMLHttpRequest)\b/,
     ['network'],
   ],
   [/\b(?:getBuiltinModule|createRequire)\s*\(|\bprocess\s*\.\s*(?:binding|_linkedBinding|dlopen)\b/, ['run', 'network', 'files']],
 ]
 
-// The source without its comments (code), and without the text inside its strings too (bare). Escapes are skipped, so
-// a regex like /https?:\/\// isn't read as a comment; a regex holding a quote can blank a little code, which only
-// misses a use.
+// The source without its comments (code), and without the text inside its strings and regex literals too (bare).
+// Escapes are skipped, a / starts a regex where an expression can start (after an operator, an opening bracket or a
+// keyword such as return; not after a name, number or closing parenthesis, where it divides), and a template's ${…}
+// is read as code. A bundled library's regex holding a quote, such as /["&'<>]/, would otherwise open a string that
+// hides the code after it.
+// When the reading goes wrong, it errs toward flagging: a quoted string can't cross a line, so one that does (or text
+// left open at the end) means a misread, and bare keeps the strings' text then, so no call can hide in them.
+const REGEX_AFTER = new Set('(,=:[!&|?{};+-*%<>~^')
+const REGEX_AFTER_WORD = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await'])
+const regexCanStart = (code: string) => {
+  let end = code.length
+  while (end > 0 && /\s/.test(code[end - 1]!)) end--
+  if (end === 0) return true
+  const last = code[end - 1]!
+  if (REGEX_AFTER.has(last)) return true
+  if (!/[\w$]/.test(last)) return false
+  let start = end
+  while (start > 0 && /[\w$]/.test(code[start - 1]!)) start--
+  return REGEX_AFTER_WORD.has(code.slice(start, end)) && code[start - 1] !== '.'
+}
+// Where the regex literal starting at i ends (just past its flags), or undefined if it isn't one: it runs to the first
+// unescaped / outside a [class], on the same line.
+const regexEnd = (source: string, i: number) => {
+  let inClass = false
+  for (let j = i + 1; j < source.length; j++) {
+    const char = source[j]!
+    if (char === '\n' || char === '\r') return undefined
+    if (char === '\\') j++
+    else if (char === '[') inClass = true
+    else if (char === ']') inClass = false
+    else if (char === '/' && !inClass) {
+      let end = j + 1
+      while (end < source.length && /[a-z]/i.test(source[end]!)) end++
+      return end
+    }
+  }
+  return undefined
+}
 function codeOf(source: string): { code: string; bare: string } {
   let code = ''
   let bare = ''
+  let unblanked = ''
   let quote = ''
+  let misread = false
+  // The brace depth at each open template ${, so its closing } goes back into the template's text.
+  const templates: number[] = []
+  let depth = 0
+  const keep = (text: string, blank = text) => {
+    code += text
+    bare += blank
+    unblanked += text
+  }
   for (let i = 0; i < source.length; i++) {
     const char = source[i]!
+    const next = source[i + 1]
     if (quote) {
       if (char === '\\') {
-        code += source.slice(i, i + 2)
-        bare += '  '
+        keep(source.slice(i, i + 2), '  ')
         i++
       } else if (char === quote) {
         quote = ''
-        code += char
-        bare += char
+        keep(char)
+      } else if (quote === '`' && char === '$' && next === '{') {
+        templates.push(depth++)
+        quote = ''
+        keep('${')
+        i++
+      } else if ((char === '\n' || char === '\r') && quote !== '`') {
+        misread = true
+        quote = ''
+        keep(char)
       } else {
-        code += char
-        bare += char === '\n' ? char : ' '
+        keep(char, char === '\n' ? char : ' ')
       }
       continue
     }
-    const next = source[i + 1]
     if (char === '/' && next === '/') {
       const end = source.indexOf('\n', i)
       i = (end < 0 ? source.length : end) - 1
@@ -264,17 +316,33 @@ function codeOf(source: string): { code: string; bare: string } {
     if (char === '/' && next === '*') {
       const end = source.indexOf('*/', i + 2)
       i = (end < 0 ? source.length : end + 2) - 1
-      code += ' '
-      bare += ' '
+      keep(' ')
       continue
     }
+    if (char === '/' && regexCanStart(code)) {
+      const end = regexEnd(source, i)
+      if (end !== undefined) {
+        const text = source.slice(i, end)
+        keep(text, `/${' '.repeat(Math.max(0, text.lastIndexOf('/') - 1))}${text.slice(text.lastIndexOf('/'))}`)
+        i = end - 1
+        continue
+      }
+    }
     if (char === "'" || char === '"' || char === '`') quote = char
+    else if (char === '{') depth++
+    else if (char === '}') {
+      depth--
+      if (templates.length && depth === templates[templates.length - 1]) {
+        templates.pop()
+        quote = '`'
+      }
+    }
     const kept = char === '\\' ? source.slice(i, i + 2) : char
     if (char === '\\') i++
-    code += kept
-    bare += kept
+    keep(kept)
   }
-  return { code, bare }
+  if (quote || templates.length) misread = true
+  return { code, bare: misread ? unblanked : bare }
 }
 
 export function nodeUsesOf(source: string): ExtensionUse[] {
@@ -295,9 +363,11 @@ export function usesOf(extension: Extension): ExtensionUse[] {
 // added later is closed to community extensions until it's listed in HOST_USES or FREE_HOST_CALLS.
 export function guardHost(host: ExtensionHost, extension: { name: string }, uses: readonly ExtensionUse[]): ExtensionHost {
   const guarded = {} as Record<string, unknown>
+  // Chat files used to come with memory, so an extension written then, which lists memory, still gets them.
+  const listed = (use: ExtensionUse) => uses.includes(use) || (use === 'chatFiles' && uses.includes('memory'))
   for (const call of Object.keys(host) as (keyof ExtensionHost)[]) {
     const use = HOST_USES[call]
-    if (use ? uses.includes(use) : FREE_HOST_CALLS.includes(call)) {
+    if (use ? listed(use) : FREE_HOST_CALLS.includes(call)) {
       guarded[call] = host[call]
       continue
     }

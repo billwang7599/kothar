@@ -1,4 +1,4 @@
-// npm run replay [-- --out results/replay] [--record]
+// npm run replay [-- --out results/replay] [--record] [--only <chat>] [--summaries-out <dir>]
 //
 // The deterministic comparison: no model in the loop. For every turn of each frozen conversation it works out what
 // each side would send the model:
@@ -19,7 +19,7 @@ import { parseArgs } from 'node:util'
 import { countTokens } from '@anthropic-ai/tokenizer'
 import { costOf, markLastTwo, openPromptCache, PRICES, type Block, type CallTokens, type Ttl } from './cache-model.ts'
 import { kotharVersion, loadMemory, type KotharMemory, type MemoryMessage } from './kothar.ts'
-import { openModelCache, type CachedCall } from './model-cache.ts'
+import { MissingCall, openModelCache, type CachedCall } from './model-cache.ts'
 import { FIXTURES, fixtureUrl, type FixtureEntry, type FixtureName } from './record-fixture.ts'
 import { type Fact } from './scenario.ts'
 import { kotharAnswer, plainAnswer, type Answer } from './answer.ts'
@@ -207,6 +207,14 @@ function summaryRow(fixture: FixtureName, arm: string, calls: CachedCall[]): Sum
 // Code): 0 is the first, as recorded; each other number is a fresh answer to the same question.
 export const ANSWER_RUNS = { kothar: 0, plain: 0 }
 
+// --summaries-out: where to save Kothar's summaries (summaries.jsonl as Kothar stores them) at each recall turn, one
+// file per chat, to read what they kept. Saved before the answer is asked for, so a run that stops there still has them.
+let SUMMARIES_OUT: string | undefined
+function dumpSummaries(fixture: FixtureName, stored: string) {
+  mkdirSync(SUMMARIES_OUT!, { recursive: true })
+  writeFileSync(join(SUMMARIES_OUT!, `${fixture}.summaries.jsonl`), stored)
+}
+
 /** Kothar: a fresh session per message, laid out by Kothar's memory code; summaries written between turns. */
 // floor: the same sessions with no memory at all (only the new message, nothing in the instructions). Not a real
 // setting: a lower bound on what a fresh Claude Code session per message costs, whatever the memory does.
@@ -230,11 +238,19 @@ async function kotharArm(fixture: FixtureName, entries: FixtureEntry[], memory: 
   const log: FixtureEntry[] = []
   let messages: MemoryMessage[] = []
   let answer: ReturnType<typeof graded> | undefined
+  // A summary that isn't recorded stops the replay. Kothar's compactor treats a failed call as one to retry later, so
+  // without this the replay would wait for it forever.
+  let missing: (error: unknown) => void = () => {}
+  const missed = new Promise<never>((_, reject) => (missing = reject))
+  missed.catch(() => {})
   // The real compactor, one call at a time, with no waiting: Kothar's debounce and retries run on timers that fire at once.
   const compactor = memory.openCompactor({
     chat: () => ({ messages, summaries }),
     complete: async ({ system, prompt }) => {
-      const call = await cache.call({ model: summaryModel, system, prompt })
+      const call = await cache.call({ model: summaryModel, system, prompt }).catch((error) => {
+        if (error instanceof MissingCall) missing(error)
+        throw error
+      })
       summaryCalls.push(call)
       return call.reply
     },
@@ -276,12 +292,16 @@ async function kotharArm(fixture: FixtureName, entries: FixtureEntry[], memory: 
       const found = matches(fact, sent) ? 'context' : plantedAt >= 0 && matches(fact, memory.zoom(messages, summaries, plantedAt, 1)) ? 'zoom' : 'lost'
       recall.push({ fixture, arm, fact: fact.id, turn: t, found })
     }
+    if (SUMMARIES_OUT && !floor && Object.values(recallTurn).includes(t)) dumpSummaries(fixture, stored)
     if (fixture === 'hardrecall' && !floor && Object.values(recallTurn).includes(t)) answer = graded(fixture, arm, await kotharAnswer(cache, MODEL, memory, extra, prompt, messages, summaries, ANSWER_RUNS.kothar), recall)
     log.push(...turn)
     messages = memory.messagesOf(log)
     const before = summaryCalls.length
     compactor.touch('chat')
-    await compactor.whenIdle()
+    await Promise.race([compactor.whenIdle(), missed]).catch((error) => {
+      compactor.close()
+      throw error
+    })
     // The floor has no memory, so it pays for no summaries (they still run, only so recall can say what zoom reaches).
     if (!floor) {
       for (const call of summaryCalls.slice(before)) {
@@ -295,7 +315,7 @@ async function kotharArm(fixture: FixtureName, entries: FixtureEntry[], memory: 
   return { rows, recall, summaries: summaryRow(fixture, arm, floor ? [] : summaryCalls), answer }
 }
 
-export async function replay(record = false, estimate = false, floor = false, marathon = false, hardrecall = false) {
+export async function replay(record = false, estimate = false, floor = false, marathon = false, hardrecall = false, only?: FixtureName) {
   const memory = await loadMemory()
   const cache = openModelCache(new URL('../fixtures/model-calls.json', import.meta.url), record, estimate)
   const rows: TurnRow[] = []
@@ -303,7 +323,7 @@ export async function replay(record = false, estimate = false, floor = false, ma
   const summaries: SummaryRow[] = []
   const answers: AnswerRow[] = []
   const answerCalls: AnswerCalls[] = []
-  for (const fixture of fixturesOf(marathon, hardrecall)) {
+  for (const fixture of fixturesOf(marathon, hardrecall).filter((name) => !only || name === only)) {
     const entries: FixtureEntry[] = readFileSync(fixtureUrl(fixture), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
     for (const result of [
       await claudeCodeArm(fixture, entries, THRESHOLDS.real, cache),
@@ -443,10 +463,11 @@ export function reportOf({ rows, recall, summaries, answers, answerCalls }: Awai
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ options: { 'answer-run': { type: 'string', default: '0' }, 'plain-run': { type: 'string', default: '0' }, out: { type: 'string', default: 'results/replay' }, record: { type: 'boolean', default: false }, marathon: { type: 'boolean', default: false }, hardrecall: { type: 'boolean', default: false }, estimate: { type: 'boolean', default: false }, floor: { type: 'boolean', default: false } } })
+  const { values } = parseArgs({ options: { 'answer-run': { type: 'string', default: '0' }, 'plain-run': { type: 'string', default: '0' }, out: { type: 'string', default: 'results/replay' }, record: { type: 'boolean', default: false }, marathon: { type: 'boolean', default: false }, hardrecall: { type: 'boolean', default: false }, estimate: { type: 'boolean', default: false }, floor: { type: 'boolean', default: false }, only: { type: 'string' }, 'summaries-out': { type: 'string' } } })
+  SUMMARIES_OUT = values['summaries-out']
   ANSWER_RUNS.kothar = Number(values['answer-run'])
   ANSWER_RUNS.plain = Number(values['plain-run'])
-  const result = await replay(values.record, values.estimate, values.floor, values.marathon, values.hardrecall)
+  const result = await replay(values.record, values.estimate, values.floor, values.marathon, values.hardrecall || values.only === 'hardrecall', values.only as FixtureName | undefined)
   mkdirSync(values.out, { recursive: true })
   writeFileSync(join(values.out, 'turns.jsonl'), result.rows.map((r) => JSON.stringify(r)).join('\n') + '\n')
   writeFileSync(join(values.out, 'recall.jsonl'), result.recall.map((r) => JSON.stringify(r)).join('\n') + '\n')

@@ -6,6 +6,7 @@ import { fromJsonSchema, McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod'
 import { answersText, questionsFrom, QUESTIONS_SCHEMA } from './ask-user.ts'
 import { reaches } from './reach.ts'
+import type { ModelPick } from './models.ts'
 import { subagentName, type Answers, type ChatInfo, type ChatState, type ModelRole, type Question } from './shared.ts'
 
 const READ_CHAT_DEFAULT_LAST = 20
@@ -14,7 +15,10 @@ type Hub = {
   chats(): ChatState[]
   seesAll(chatId: string): boolean
   // A worker below parentId: the same call an extension's host.createChat makes with a parentId.
-  createChild(parentId: string, spec: { name: string; role?: ModelRole; checkout?: 'own' | 'shared' }): ChatInfo
+  createChild(parentId: string, spec: { name: string; role?: ModelRole; engine?: string; model?: string; checkout?: 'own' | 'shared' }): ChatInfo
+  // With Settings → Subagents' Agents pick models on, the models this chat's spawn_subagent may name (subagentModels in
+  // models.ts); undefined while it's off, so the tool takes no model.
+  subagentModels?(chatId: string): ModelPick[] | undefined
   // The model roles extensions on for this chat declare (Extension.modelRoles): what its spawn_subagent may name.
   roles(chatId: string): ExtensionModelRole[]
   send(chatId: string, text: string): void
@@ -56,7 +60,7 @@ export const workerName = (task: string) => subagentName(task).name
 function messages(chat: ChatState) {
   return chat.entries.flatMap((entry) => {
     if (entry.type === 'user.message') return [`User: ${entry.text}`]
-    if (entry.type === 'worker.report') return [`${entry.from === undefined ? 'Worker' : 'Extension report'} "${entry.name}" reported: ${entry.text || '(No reply)'}`]
+    if (entry.type === 'worker.report') return [`${entry.from === undefined ? 'Subagent' : 'Extension report'} "${entry.name}" reported: ${entry.text || '(No reply)'}`]
     if (entry.type === 'text.completed') return [`Assistant: ${entry.text}`]
     if (entry.type === 'tool.started') return [`Tool ${entry.name}: ${entry.summary}`]
     if (entry.type === 'turn.completed' && entry.error) return [`[Turn ended early: ${entry.error}]`]
@@ -173,26 +177,47 @@ const TOOLS: Record<string, Tool> = {
     description:
       'Start a subagent: a new chat below this one that works on the task, in this folder, on the models the ' +
       'user picked for subagents. Its final reply comes back to you as a message when its turn ends, so ' +
-        "don't poll it. Give a role, if any are listed, to run it on that role's models instead. It gets the same " +
+      "don't poll it. Give a role, if any are listed, to run it on that role's models instead, or a model, if the " +
+      'tool takes one, to run it on that model. It gets the same ' +
       'tools as this chat (deep research, notes, MCP servers and the rest), so it can run any of them for you. Returns ' +
       'its id. In a space with git folders it works on a branch and worktree of its own by default, and its changes ' +
       'wait in its report for review (review_worker); give checkout "shared" for a task that only reads, so it works in ' +
       'your checkout instead.',
     // The roles are the ones extensions on for this chat declare (Plan's planning, Deep Research's searching); with
-    // none, there's no role to give.
+    // none, there's no role to give. The models are there only while Agents pick models is on and some engine that's
+    // on and signed in lists models.
     input: (hub, caller) => {
       const roles = hub.roles(caller.id)
+      const picks = hub.subagentModels?.(caller.id) ?? []
       const [first, ...rest] = roles.map((role) => role.id)
-      const checkout = z.enum(['own', 'shared']).optional()
-      if (first === undefined) return z.object({ task: z.string().min(1), checkout })
       const about = roles.map((role) => `${role.id}: ${role.label}${role.description ? ` (${role.description})` : ''}`)
+      const [engine, ...engines] = [...new Set(picks.map((p) => p.engine))]
       return z.object({
         task: z.string().min(1),
-        role: z.enum([first, ...rest]).optional().describe(`Which models it runs on. ${about.join('; ')}.`),
-        checkout,
+        ...(first !== undefined && { role: z.enum([first, ...rest]).optional().describe(`Which models it runs on. ${about.join('; ')}.`) }),
+        ...(engine !== undefined && {
+          model: z
+            .string()
+            .optional()
+            .describe(
+              `The model it runs on, instead of the subagent models${first !== undefined ? ' (it wins over role)' : ''}. ` +
+                `Leave it out to use those. One of: ${picks.map(pickText).join('; ')}.`,
+            ),
+          engine: z
+            .enum([engine, ...engines])
+            .optional()
+            .describe("The model's engine: needed only when the model is on more than one engine."),
+        }),
+        checkout: z.enum(['own', 'shared']).optional(),
       })
     },
-    run({ hub, caller }: Context, { task, role, checkout }: { task: string; role?: ModelRole; checkout?: 'own' | 'shared' }) {
+    run(
+      { hub, caller }: Context,
+      { task, role, model, engine, checkout }: { task: string; role?: ModelRole; model?: string; engine?: string; checkout?: 'own' | 'shared' },
+    ) {
+      // Picked before anything starts, so a bad model starts nothing. Off, a model or engine sent anyway is ignored.
+      const picks = hub.subagentModels?.(caller.id)
+      const pick = picks && (model !== undefined || engine !== undefined) ? pickFor(picks, model, engine) : undefined
       // Every running child counts, an extension's too (Deep Research's searches), so the user's limit holds.
       const { limit } = hub.workers(caller.id)
       const running = hub.chats().filter((c) => c.parentId === caller.id && c.worker && c.status !== 'idle').length
@@ -203,11 +228,31 @@ const TOOLS: Record<string, Tool> = {
         )
       }
       const name = workerName(task)
-      const chat = hub.createChild(caller.id, { name, ...(role && { role }), ...(checkout && { checkout }) })
+      const chat = hub.createChild(caller.id, {
+        name,
+        ...(pick ? { engine: pick.engine, model: pick.model } : role && { role }),
+        ...(checkout && { checkout }),
+      })
       hub.send(chat.id, task)
       return { chatId: chat.id }
     },
   },
+}
+
+const pickText = (pick: ModelPick) => `${pick.model} (${pick.label}, ${pick.engineName})`
+
+// The one model spawn_subagent's model (and engine, if given) names among the picks; else an error naming the choices,
+// never a fallback to the subagent models.
+export function pickFor(picks: ModelPick[], model: string | undefined, engine: string | undefined): ModelPick {
+  const choices = picks.length ? `Pick one of: ${picks.map(pickText).join('; ')}.` : 'No engine that is on and signed in lists models.'
+  if (model === undefined) throw new Error(`Give a model with engine "${engine}". ${choices}`)
+  const named = picks.filter((p) => p.model === model && (engine === undefined || p.engine === engine))
+  if (named.length === 1) return named[0]!
+  if (named.length > 1) {
+    throw new Error(`Model "${model}" is on more than one engine (${named.map((p) => p.engine).join(', ')}): give engine too.`)
+  }
+  const where = engine === undefined ? '' : ` on engine "${engine}"`
+  throw new Error(`Model "${model}" isn't available${where}. ${choices}`)
 }
 
 // Old names a tool still answers to, offered beside it so instructions written for the old name (a user's edited

@@ -80,7 +80,7 @@ it('has no Add of its own: adding servers is the Tools tab’s, and Your servers
   const shown = JSON.stringify(p.view())
   expect(shown).toContain('"text":"Your servers"')
   for (const gone of ['Add a server', 'Search the catalog', '"label":"Catalog"', '"label":"Check"', 'Import from other apps']) expect(shown).not.toContain(gone)
-  expect(shown).toContain('Add one in the Tools tab (Open Tools, above)')
+  expect(shown).toContain('Add one in the MCP servers tab (Open MCP servers, above)')
 })
 
 it('in the Tools tab, shows an Add error under its form, and says beside Add that a new server stays off', async () => {
@@ -110,7 +110,8 @@ it('has one picker on each server, Ask before calls, then its spaces each with a
   const shown = JSON.stringify(card)
   for (const gone of ['"label":"Turn on"', '"label":"Turn off"', '"type":"badge"', 'Starts when needed']) expect(shown).not.toContain(gone)
   const menu = flat(card).find((v) => v.view.type === 'menu')!.view as { items: { label?: string }[] }
-  expect(menu.items.map((i) => i.label)).toEqual(['Remove'])
+  // A server added by hand can be shared; Remove stays last.
+  expect(menu.items.map((i) => i.label)).toEqual(['Share…', 'Remove'])
   await p.act('approval:broken', 'reads')
   expect(p.store.server('broken')!.approval).toBe('reads')
 })

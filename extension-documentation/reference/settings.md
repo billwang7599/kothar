@@ -46,7 +46,7 @@ description under the label, so keep it short and lead with what the setting doe
 | `type` | Extra fields | Value |
 |---|---|---|
 | `boolean` | `default: boolean` | A switch. |
-| `number` | `default: number`, optional `min`, `max`, `integer`, `empty` | A number field. |
+| `number` | `default: number`, optional `min`, `max`, `integer`, `empty`, `slider`, `warn` | A number field. With `slider: { steps? }` it's a slider with the number beside it instead, snapping to `steps` (every whole number from `min` to `max` without them). `warn`, a list of `{ from?, upTo?, text }`, shows the first line whose range holds the value under the row in amber, as the slider moves: for a value with a cost the user should know. |
 | `select` | `options: { value, label }[]`, `default` | A picker. Values are strings or numbers. |
 | `text` | `default: string`, optional `rows` | A text box `rows` lines tall (4 if left out). `rows: 1` draws a one-line field, saved on Enter as well as when you leave it. |
 
@@ -376,8 +376,8 @@ export default formatter
 | Field | What it is |
 |---|---|
 | `description` | Text, or a function of the extension's values that returns text. |
-| `check(run, values)` | Returns `{ ready, message? }`. A throw counts as not ready, with the error shown. |
-| `install(run, report, values)` | Installs. Call `report({ text?, progress? })` as it goes; `progress` runs from 0 to 1. A throw shows as the install's error. |
+| `check(run, values, { host })` | Returns `{ ready, message? }`. A throw counts as not ready, with the error shown. |
+| `install(run, report, values, { host })` | Installs. Call `report({ text?, progress? })` as it goes; `progress` runs from 0 to 1. A throw shows as the install's error. |
 
 How setup behaves:
 
@@ -385,6 +385,9 @@ How setup behaves:
   the settings.
 - `run` here works like [`host.run`](host.md#run): it runs a command and resolves with `{ code, stdout, stderr }`.
 - The user can cancel an install. After that, the next `run` call rejects with "Cancelled".
+- The last argument is the extension's context, `{ values, host }`, as its other hooks get it. To install into a folder
+  of the extension's own, use `host.storage.dir`; there's no need for an `onStart` just to learn it. Host calls need the
+  same `uses` as anywhere else.
 
 List `setup` in the manifest's `uses`.
 

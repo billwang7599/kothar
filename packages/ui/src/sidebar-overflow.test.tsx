@@ -100,11 +100,12 @@ test('names truncate but keep a few letters, and nothing else in a row keeps its
   }
 })
 
-test('a worker says so in its description, not with a badge', () => {
+test('a subagent says so in its description, not with a badge, and never as "worker"', () => {
   render()
   expect(row('w1').textContent).toBe(`${LONG} 1`)
-  expect(row('w1').getAttribute('aria-description')).toContain('(worker)')
-  expect(row('s').getAttribute('aria-description')).not.toContain('(worker)')
+  expect(row('w1').getAttribute('aria-description')).toContain('(subagent)')
+  expect(row('s').getAttribute('aria-description')).not.toContain('(subagent)')
+  for (const id of ['s', 'w1', 'w2', 'p']) expect(row(id).getAttribute('aria-description')).not.toMatch(/worker/i)
 })
 
 test('rows show no engine tag, even across engines; only the description names it', () => {
@@ -114,10 +115,10 @@ test('rows show no engine tag, even across engines; only the description names i
   expect(row('w2').getAttribute('aria-description')).toContain('claude-code')
 })
 
-test('every row names its engine in its description, and workers end with "(worker)"', () => {
+test('every row names its engine in its description, and subagents end with "(subagent)"', () => {
   render()
-  expect(row('w1').getAttribute('aria-description')).toMatch(/ · fake \(worker\)$/)
-  expect(row('w2').getAttribute('aria-description')).toMatch(/ · claude-code \(worker\)$/)
+  expect(row('w1').getAttribute('aria-description')).toMatch(/ · fake \(subagent\)$/)
+  expect(row('w2').getAttribute('aria-description')).toMatch(/ · claude-code \(subagent\)$/)
   expect(row('s').getAttribute('aria-description')).toMatch(/ · fake$/)
 })
 

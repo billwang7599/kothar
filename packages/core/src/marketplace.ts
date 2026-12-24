@@ -11,6 +11,7 @@ import {
   MAX_MANIFEST_BYTES,
   MAX_THEME_BYTES,
 } from './catalog-check.ts'
+import { checkServerFile, listingServerOf, MAX_SERVER_FILE_BYTES, SERVER_FILE } from './server-file.ts'
 import { type CatalogEntry, type InstalledItem, type MarketEntry, type MarketKind, previewOf, type ThemeFile } from './shared.ts'
 import { messageOf } from './util.ts'
 
@@ -79,6 +80,9 @@ export function openMarketplace(options: {
   // A GitHub token, to lift the limit of 60 API requests an hour.
   token?: string
   now?: () => number
+  // Extensions that come with Kothar: never listed, even while the catalog still has an entry by their id (Home, which
+  // came back into Kothar, stays in the catalog until the next release for people on the version before).
+  builtIn?: ReadonlySet<string>
 }) {
   const { url = MARKETPLACE_URL, fetch = globalThis.fetch, token, now = Date.now } = options
   const themesDir = join(options.garage, 'themes')
@@ -191,15 +195,34 @@ export function openMarketplace(options: {
     return { release, bytes, manifest }
   }
 
+  // A server-only entry (a tool with no server in the catalog): its server.json, checked, from the latest release. It
+  // carries no code; the MCP servers tab adds the server it names, asking for its sign-in there.
+  async function latestServer(entry: CatalogEntry) {
+    const release = await latestRelease(entry.repo)
+    const bytes = await assetBytes(release, entry.repo, SERVER_FILE, MAX_SERVER_FILE_BYTES)
+    let file: ReturnType<typeof checkServerFile>
+    try {
+      file = checkServerFile(JSON.parse(bytes.toString('utf8')))
+    } catch (error) {
+      throw new Error(`"${entry.name}" has a broken ${SERVER_FILE}: ${messageOf(error)}`)
+    }
+    if (file.id !== entry.id) throw new Error(`"${entry.name}" names itself "${file.id}", not "${entry.id}"`)
+    return { release, file }
+  }
+
   // The catalog with each entry's latest release, read in parallel; an entry that can't be read says why.
   async function listing(): Promise<MarketEntry[]> {
-    const entries = await catalog()
-    listedForExtensions = entries.filter((entry) => entry.kind === 'tool' || entry.kind === 'skill')
-    return Promise.all(
+    const entries = (await catalog()).filter((entry) => !(entry.kind === 'extension' && options.builtIn?.has(entry.id)))
+    const listed = await Promise.all(
       entries.map(async (entry): Promise<MarketEntry> => {
-        // A tool or skill has no release to read: the extension that fills its tab adds it.
-        if (entry.kind === 'tool' || entry.kind === 'skill') return entry
+        // A skill, or a tool whose server the catalog spells out, has no release to read: the extension that fills its
+        // tab adds it.
+        if (entry.kind === 'skill' || (entry.kind === 'tool' && entry.server)) return entry
         try {
+          if (entry.kind === 'tool') {
+            const { release, file } = await latestServer(entry)
+            return { ...entry, server: listingServerOf(file), latest: { tag: release.tag, version: file.version } }
+          }
           if (entry.kind === 'extension') {
             const { release, manifest } = await latestExtension(entry)
             const notes = release.notes && { notes: release.notes }
@@ -213,6 +236,9 @@ export function openMarketplace(options: {
         }
       }),
     )
+    // A server whose server.json can't be read isn't offered: there'd be nothing to add.
+    listedForExtensions = listed.filter((entry) => entry.kind === 'skill' || (entry.kind === 'tool' && entry.server && !entry.problem))
+    return listed
   }
 
   function readRecord(dir: string): InstallRecord | undefined {

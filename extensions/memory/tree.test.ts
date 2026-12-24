@@ -352,6 +352,14 @@ describe('instructions', () => {
     expect(ZOOM_INSTRUCTIONS).toContain('date(id)')
     expect(ZOOM_INSTRUCTIONS).toContain(ZOOM_PAGE_CHARS.toLocaleString('en-US'))
   })
+
+  // The hard-recall bench lost facts where a summary reworded a reason ("Saturday is stocktake" became "weekend counts
+  // unreliable") and the agent trusted the line: the agent looks before it states one.
+  it('treat a line as a lead and search or zoom to the message before stating an exact detail', () => {
+    expect(ZOOM_INSTRUCTIONS).toContain('A line is a lead, not an answer')
+    expect(ZOOM_INSTRUCTIONS).toMatch(/search for it, or zoom\(id, 1\)/)
+    expect(ZOOM_INSTRUCTIONS).toContain("say you aren't sure")
+  })
 })
 
 describe('openCompactor', () => {
@@ -427,6 +435,29 @@ describe('openCompactor', () => {
     expect(summaries.get(0, 256)?.text).toMatch(/^summary of 0\+256 \.+$/)
     const node = model.requests.map((r) => r.prompt).find((p) => p.includes('<item key="0+256"'))!
     expect(node).toMatch(/\n0\+128\|summary of 0\+128 \.+\n128\+128\|summary of 128\+128 \.+\n/)
+  })
+
+  it('keeps summarizing when the model leaves quotes in a text unescaped', async () => {
+    const messages = longChat(40)
+    const summaries = store()
+    const failures: string[] = []
+    // As a real model wrote it: ["abc","ab"] and "" inside the text, not escaped.
+    const complete = async (request: CompletionRequest) =>
+      `{"summaries":[${keysOf(request)
+        .map((key) => `{"key":"${key}","text":"test ["abc","ab"] expects "" for ${key}"}`)
+        .join(',')}]}`
+    const compactor = openCompactor({
+      chat: () => ({ messages, summaries }),
+      complete,
+      onFailure: (reason) => failures.push(reason),
+      debounceMs: 0,
+      minChars: 0,
+    })
+    compactor.touch('a')
+    await until(() => pendingOf(messages, summaries).length === 0)
+    compactor.close()
+    expect(failures).toEqual([])
+    expect(summaries.get(0, 32)?.text).toBe('test ["abc","ab"] expects "" for 0+32')
   })
 
   it('leaves a chat alone until its messages pass COMPACT_MIN_CHARS', async () => {

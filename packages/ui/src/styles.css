@@ -1157,6 +1157,34 @@
     animation: note-rise var(--base) var(--ease) both;
   }
 }
+/* A slider (slider.tsx, DESIGN.md → Sliders): a stop picked by key or click glides there (--base, --ease, no bounce);
+   while dragged it follows the pointer at once. The thumb grows a touch under the pointer and while held, and a
+   warning under it rises in like a note. Reduce Motion: every change is instant. */
+@media (prefers-reduced-motion: no-preference) {
+  .slider-glide {
+    transition:
+      left var(--base) var(--ease),
+      width var(--base) var(--ease),
+      scale var(--fast) var(--ease),
+      box-shadow var(--fast) var(--ease);
+  }
+  [data-dragging] .slider-glide {
+    transition:
+      scale var(--fast) var(--ease),
+      box-shadow var(--fast) var(--ease);
+  }
+  .slider-warning {
+    animation: note-rise var(--base) var(--ease) both;
+  }
+}
+.slider-thumb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.group:hover > .slider-thumb,
+[data-dragging] > .slider-thumb {
+  scale: 1.15;
+}
 @keyframes note-rise {
   from {
     opacity: 0;
