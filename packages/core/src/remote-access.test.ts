@@ -165,7 +165,10 @@ describe('device tokens', () => {
     expect(access.verify(token)).toBe(deviceId)
     expect(access.verify(`r-1_x.${token}`)).toBe(deviceId)
     // The prefix grants nothing.
-    expect(access.verify(`r-1_x.${token.slice(0, -1)}A`)).toBeUndefined()
+    // Always a different last character: 32 random bytes end in 'A' one time in sixteen.
+    const changed = `${token.slice(0, -1)}${token.endsWith('A') ? 'B' : 'A'}`
+    expect(changed).not.toBe(token)
+    expect(access.verify(`r-1_x.${changed}`)).toBeUndefined()
     expect(access.verify('r-1_x.')).toBeUndefined()
     for (const bad of [`.${token}`, `${token}.`, `a.b.${token}`, `a.${token}.b`, `bad prefix.${token}`, `a/b.${token}`, `${'a'.repeat(65)}.${token}`, '.']) {
       expect(tokenSecret(bad), bad).toBeUndefined()
