@@ -67,7 +67,7 @@ async function start(port = 0, cliToken?: string) {
   return { base, url: `${base}/?token=${token}`, project, garage, core }
 }
 
-function connect(url: string, headers: { origin?: string }) {
+function connect(url: string, headers: { origin?: string; headers?: Record<string, string> }) {
   const socket = new WebSocket(url, headers)
   const messages: CoreMessage[] = []
   socket.on('message', (data) => messages.push(JSON.parse(String(data))))
@@ -108,6 +108,24 @@ it("takes the CLI's token only from a socket with no Origin, and the UI's only f
   const cli = connect(`${base}/?token=${cliToken}`, {})
   await until(() => cli.messages.length > 0)
   expect(cli.messages[0]?.type).toBe('snapshot')
+})
+
+it('compresses a socket from elsewhere, and never one straight from this machine', async () => {
+  const { url, core } = await start()
+  // A first frame worth compressing: a chat with a long reply in its latest page.
+  core.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true }, () => {})
+  core.handle({ type: 'chat.create', name: 'Long' }, () => {})
+  const opened = (socket: WebSocket) => new Promise<void>((resolve) => socket.once('open', () => resolve()))
+  // As Tailscale Serve passes a phone's socket on: its X-Forwarded-Host, the phone's Host.
+  const through = connect(url, { origin, headers: { host: 'mac.tail1.ts.net', 'x-forwarded-host': 'mac.tail1.ts.net' } })
+  const straight = connect(url, { origin })
+  await Promise.all([opened(through.socket), opened(straight.socket)])
+  expect(through.socket.extensions).toContain('permessage-deflate')
+  expect(straight.socket.extensions).toBe('')
+  await until(() => through.messages.length > 0 && straight.messages.length > 0)
+  // The same snapshot either way.
+  expect(through.messages[0]).toEqual(straight.messages[0])
+  expect((through.messages[0] as { chats: { name: string }[] }).chats.map((c) => c.name)).toContain('Long')
 })
 
 it('rejects with a readable error when the port is taken, leaving nothing uncaught', async () => {

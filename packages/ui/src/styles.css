@@ -780,12 +780,6 @@
     opacity: 0;
   }
 
-  @media (hover: none) {
-    .markdown .code-block[data-one-line] .code-label {
-      display: none;
-    }
-  }
-
   /* A long block folds to its first lines (FOLD_LINES), which fade into Show all N lines; it opens and closes as one
      height change. */
   .markdown .code-block pre {

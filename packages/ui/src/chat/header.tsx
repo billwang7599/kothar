@@ -12,6 +12,7 @@ import { finishRename, useRenaming } from './chat-actions.tsx'
 import { NameField } from '../name-field.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { HEADER_GIVES_WAY } from './header-gives-way.ts'
+import { usePhone } from '../layout.ts'
 import { HeaderPanelButton } from './header-panels.tsx'
 import { SpaceFolders } from './space-folders.tsx'
 import type { Pickers } from '../context-parts.tsx'
@@ -89,6 +90,8 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
   const ownAccounts = accounts?.engine === chat.engine ? accounts : undefined
   const limits = activeAccount(ownAccounts?.accounts, ownAccounts?.active)?.limits
   const renaming = useRenaming(chat.id)
+  // A phone shows the list and the chat one at a time, so the left toggle goes back to the list (DESIGN.md → Touch).
+  const phone = usePhone()
   // ⌘K's keys, in the name's tooltip only (never as text in the header).
   const actionKeys = formatBinding(useBindings().actions ?? null)
   return (
@@ -96,7 +99,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
     // window. As it narrows, the secondary items give way in turn (HEADER_GIVES_WAY), so the name keeps its minimum width
     // and nothing is pushed past the column's edge, over the right sidebar. Clipped as a last resort only.
     <header className="@container/header flex h-44 min-w-0 shrink-0 items-center gap-6 overflow-hidden border-b px-12" data-chat-header data-hairline="bottom">
-      <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" />
+      <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" back={phone ? 'Spaces' : undefined} />
       <div className="flex min-w-64 flex-1 items-center gap-10 pl-2 whitespace-nowrap">
         {renaming ? (
           // ⌘K's Rename (chat-actions.tsx): the name turns into its field where it stood.

@@ -19,7 +19,8 @@
     "check:test-waits": "node scripts/check-test-waits.mjs",
     "perf:check": "npm run build -w @kothar/ui && npm run perf:check --prefix bench",
     "perf:update": "npm run build -w @kothar/ui && npm run perf:update --prefix bench",
-    "a11y:check": "npm run build -w @kothar/ui && npm run a11y:check --prefix bench"
+    "a11y:check": "npm run build -w @kothar/ui && npm run a11y:check --prefix bench",
+    "phone:check": "npm run build -w @kothar/ui && npm run phone:check --prefix bench"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

@@ -528,6 +528,8 @@ Run it on every PR that changes what the user sees, and say in the PR which item
       it; a form drawn without a press never takes focus. A popup that opens another (Settings → Add skills…) gets it back on Esc. Icon buttons have a name; a popover
       or dialog has one too. `npm run a11y:check` passes.
 - [ ] Light and dark, before and after shots, at 1400 and 450 px.
+- [ ] By touch ([Touch](DESIGN.md#touch)): nothing only on hover, small controls take `touch-hit` and sit 44 px apart from
+  their neighbours (no square over another), no key hints, `npm run phone:check` passes.
 - [ ] Motion follows [the decisions](DESIGN.md#motion): spring without bounce, nothing animates on things opened
       many times a day, reduced motion checked. Anything that moves has its entry in
       [INTERACTIONS.md](INTERACTIONS.md) and passes [its checklist](INTERACTIONS.md#checklist-for-anything-that-moves).

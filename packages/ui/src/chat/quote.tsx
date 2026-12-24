@@ -208,7 +208,7 @@ function QuoteCard({ quote, className, open, remove }: CardProps) {
               tabIndex={-1}
               aria-label="Remove quote"
               data-quote-remove
-              className="absolute top-1/2 right-4 grid size-18 -translate-y-1/2 place-items-center rounded-full text-[13px] leading-none text-muted opacity-0 transition-[opacity,color,background-color] duration-(--fast) ease-(--ease) group-focus-within/quote:opacity-100 group-hover/quote:opacity-100 hover:bg-raised hover:text-text"
+              className="absolute top-1/2 right-4 grid size-18 -translate-y-1/2 place-items-center rounded-full text-[13px] leading-none text-muted opacity-0 transition-[opacity,color,background-color] duration-(--fast) ease-(--ease) group-focus-within/quote:opacity-100 group-hover/quote:opacity-100 hover:bg-raised hover:text-text touch-hit [@media(hover:none)]:opacity-100"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => remove(false)}
             >

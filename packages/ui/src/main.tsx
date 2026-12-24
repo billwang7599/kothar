@@ -11,6 +11,7 @@ import { Chat } from './chat.tsx'
 import { ChatActions } from './chat/chat-actions.tsx'
 import { macPickers, onServer, useCore } from './connection.ts'
 import { isPhonePage } from './phone/page.ts'
+import { holdIdleUntilApp } from './phone/idle-until-app.ts'
 import { computerKey } from './computer-key.ts'
 import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
@@ -63,7 +64,7 @@ import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { chooseProfile } from './chat/permission-chip.tsx'
 import { Banner, EngineBanner, LostConnection, lostConnection, TopBanners } from './banners.tsx'
 import { engineBlockOf, EngineBlockContext } from './engine-state.tsx'
-import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
+import { BY_FINGER, dockedPanels, MIN_WINDOW_PX, useColumnPx, usePhone } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies-store.ts'
 import { receiveCarryover, receiveImported, receiveSuggestions } from './setup-store.ts'
@@ -231,6 +232,9 @@ function Window() {
 type AppProps = { state: State; dispatch: (action: Action) => void; latest: () => State }
 
 // Drawn again only when the quiet state changes; `dispatch` and `latest` never do.
+// A phone narrower than the desktop's least window (360 px) fits the window, not past its edge.
+const SHELL_MIN_WIDTH = `min(${MIN_WINDOW_PX.width}px, 100vw)`
+
 const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   // state.chats are the quiet chats (Window): every field but messages, while a reply streams.
   const chrome = state.chats
@@ -380,7 +384,10 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const [sidebarOpen, setSidebarOpen] = useState(() => storedFlag(localStorage.getItem(SIDEBAR_OPEN_KEY), true))
   useEffect(() => localStorage.setItem(SIDEBAR_OPEN_KEY, String(sidebarOpen)), [sidebarOpen])
   const widths = usePanelWidths()
-  const docked = useSyncExternalStore(subscribeResize, () => dockedPanels(innerWidth, widths))
+  // On a phone the list fills the window over the chat: the list and the chat show one at a time (DESIGN.md → Touch).
+  // Nothing docks there, a phone on its side included.
+  const phone = usePhone()
+  const docked = useSyncExternalStore(subscribeResize, () => (phone ? 'none' : dockedPanels(innerWidth, widths)))
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [dockedBefore, setDockedBefore] = useState(docked)
   if (docked !== dockedBefore) {
@@ -673,7 +680,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
         <div
           className="relative isolate flex h-full"
-          style={{ minWidth: MIN_WINDOW_PX.width }}
+          style={{ minWidth: SHELL_MIN_WIDTH }}
         >
           <AnimatePresence>
             {overlay && (
@@ -690,8 +697,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               sidebar a new presence value, redrawing every row; nothing beside it uses Motion's layout animations. */}
           <AnimatePresence initial={false} presenceAffectsLayout={false}>
             {sidebarShown && (
-              <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
-                <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }} data-hairline="right">
+              <SidePanel key="sidebar" side="left" overlay={!sidebarDocks} fill={phone && !sidebarDocks}>
+                <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: phone && !sidebarDocks ? '100%' : widths.sidebar }} data-hairline="right">
                   <Sidebar
                     hide={sidebarDocks ? undefined : closeOverlay}
                     panels={panels}
@@ -984,7 +991,13 @@ const app = (
     </LazyMotion>
   </Tooltip.Provider>
 )
+// A touch screen fetches its finger sizes and keyboard inset (touch.ts) first, so its first draw already has them; with a
+// mouse there's nothing to fetch and nothing waits. Should it fail to load, the app still draws.
+const touch = BY_FINGER ? import('./touch.ts').catch(() => {}) : undefined
 // A phone that opened Kothar over Tailscale pairs first (phone/start.tsx, loaded only there); everywhere else the app
-// draws at once, as before.
-if (isPhonePage()) void import('./phone/start.tsx').then(({ startPhone }) => startPhone(root, app))
+// draws at once, as before. A phone fetches nothing ahead of need until it's paired (phone/idle-until-app.ts).
+if (isPhonePage()) {
+  const phoneRoot = holdIdleUntilApp(root, app)
+  void Promise.all([import('./phone/start.tsx'), touch]).then(([{ startPhone }]) => startPhone(phoneRoot, app))
+} else if (touch) void touch.then(() => root.render(app))
 else root.render(app)

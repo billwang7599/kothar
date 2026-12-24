@@ -792,11 +792,34 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   Safari's, so on an iPhone or iPad in the browser the pairing screen asks to add Kothar to the Home Screen first, and a
   code from the QR link only fills the field; nothing pairs by itself, so the single-use code is never spent in the
   wrong place.
+- **A phone keeps the computer awake only while it's really there and in use** (phone-presence.ts): a phone socket
+  holds the core's keep-awake (idle sleep only) until it closes, is cut for missing a WebSocket ping (every 30 s:
+  Tailscale Serve keeps its side open after the phone sleeps or leaves, so no close would come), or its page has said
+  nothing for 2 minutes (a page in front asks `access.ping` when quiet; a hidden one asks nothing, so a backgrounded
+  tab whose system still answers pings lets go too). The page itself replaces a socket that misses its own ping's
+  deadline, only while in front (ui connection.ts). Neither can stop a lid being closed or a computer already asleep.
 - **Settings → Phone access is the computer's own window only** (server.ts `isPhoneRequest`): a device (a phone, or
   the Mac showing a server) can't turn it on, make codes or allow an address, as with the rest of the front door. A
   server shares itself from its own terminal: `kothar server expose --tailscale`, then `kothar server pair`.
 - **The QR code is Kothar's own small encoder** (settings/qr.ts, after Nayuki's): byte mode, level M. A library was
   10 KB of code for one link; the tests hold it to codes another encoder made.
+- **Phones and tablets get the same app, changed only where the pointer is a finger** (`pointer: coarse` in
+    touch.css, `usePhone` in layout.ts; DESIGN.md → Touch): never by window width alone, so a narrow desktop window
+    with a mouse stays exactly as it was. On a touch keyboard Return adds a line and Send sends, since there's no
+    Shift+Return and a stray Return starts an agent.
+- **On touch, a finger lands on the nearest control** (DESIGN.md → Touch): a small control's 44 px square
+    (`touch-hit`) never covers a neighbour, so a tap on any visible part of a button is that button's, and neighbours
+    split the space between them. Small neighbours sit 44 px apart on touch rather than clipping each square at the
+    halfway line: that needs no CSS, keeps every square a full 44 px (Apple's least), and costs a few px of width a
+    phone has in a reply's bar or a header. `phone:check` goes over every pair of neighbouring controls on the main
+    screens (`fairFingers`).
+- **A popup on a phone fills the window, with only its ✕** (`PopupFrame`): a box with a margin around it wasted a
+    phone's width, and maximise, its resize corner and key hints (Settings' `/`, a question's 1, 2, 3) do nothing for a
+    finger. Its colour runs under the notch and home bar; its content is padded by #root's own inset (`--root-inset`,
+    viewport.ts), so it clears the keyboard too.
+- **On a phone the list has no sidebar toggle** (left-sidebar.tsx): the list is the first screen, as a phone's list of
+    chats is. The desktop's panel icon there went to the chat, which a phone user doesn't read from that icon; the open
+    chat shows selected and a tap on it goes back.
 - **Agents' tool endpoint (`/mcp`) answers only requests that came straight to the core** (core `server.ts`
   `straightToCore`): Host exactly `127.0.0.1:<its port>` and no proxy header (`X-Forwarded-*`, `Forwarded`,
   `Tailscale-*`), else a bare 403 before the session key is read. Serve proxies the whole core over loopback, so the
@@ -806,3 +829,22 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   already has a shell here. Requests with an Origin aren't refused: Claude Code and OpenCode send none, but Codex,
   Antigravity, pi and ACP agents weren't checked, and a browser can't send the key's `Authorization` header to `/mcp`
   anyway (no CORS answer), while the Host check already stops DNS rebinding.
+- **A touch screen's text size is a device default, not a saved choice** (fonts.ts `TOUCH_SIZE`, layout.ts `TOUCH`):
+  16 px on a phone, 15 on a tablet, read once from the screen's short side so Split View, rotation and the keyboard
+  never change it. Picking the default in Settings saves nothing, so it follows the device; a size saved earlier wins,
+  even a 13 saved by changing the font or weight on a phone before this. A phone on its side counts as a phone
+  (`PHONE_QUERY` is wider *or* shorter than 600 px), and a tablet's panels dock only beside 560 px of chat, so an
+  iPad docks its sidebar on its side and opens it over the chat upright.
+- **The built UI is compressed by the core when asked, not at build time, and only for a request from elsewhere**
+  (core `static-files.ts`): brotli 6 or gzip 6 by Accept-Encoding, once per file, off the main thread, kept in memory
+  until the file changes. Build-time `.br`/`.gz` copies would add ~6 MB to every download of the app for what only
+  phones use (in memory, brotli copies of every text file come to ~2.8 MB, and a phone asks for a fraction); brotli 11 saves another ~7% on the main file but takes ~1.2 s, which the first open would wait on. The
+  desktop window reads straight from loopback (`straightToCore`), where compressing only costs time, so it gets the
+  plain files and its startup doesn't change. Hashed `assets/` files are `immutable` for a year; everything else
+  (index.html, sw.js, the manifest, icons, `frame/`) is `no-cache` with an ETag, so an update shows at once. A missing
+  file under `assets/` or `frame/` is a 404, not the app's page, which a browser would otherwise keep under a script's
+  name.
+- **A phone's socket negotiates permessage-deflate; the window's and the CLI's never do** (core `server.ts`
+  `SOCKET_DEFLATE`): the first frame holds every chat's latest page (~3.8× smaller compressed in a measured run).
+  Frames under 1 KB (streamed words) go plain, and no context takeover, so a socket holds no zlib window between
+  frames. A socket straight from this machine has its offer dropped before ws sees it.

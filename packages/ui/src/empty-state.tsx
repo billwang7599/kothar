@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { Icon } from './panel-icons.tsx'
 import { KEY_CAP } from './key-hints.tsx'
 import { formatBinding, useBindings } from './shortcuts.ts'
+import { BY_FINGER } from './layout.ts'
 
 type EmptyStateProps = {
   /** One of Kothar's icons (panel-icons.tsx), drawn at 20 px on its tile. None: no tile (an empty chat). */
@@ -46,7 +47,8 @@ export function EmptyState({ icon, title, line, children, className = '', data }
  */
 export function EmptyKey({ id, does, className = '' }: { id: string; does: string; className?: string }) {
   const binding = useBindings()[id]
-  if (!binding) return null
+  // A touch screen has no keys to press.
+  if (!binding || BY_FINGER) return null
   return (
     <span className={`flex items-baseline gap-6 text-sm text-faint ${className}`} data-empty-key={id}>
       <kbd className={KEY_CAP}>{formatBinding(binding)}</kbd>

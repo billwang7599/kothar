@@ -66,7 +66,7 @@ import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } fr
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
 import { WorkingRow } from './chat/working-row.tsx'
-import { useColumnLive } from './layout.ts'
+import { BY_FINGER, useColumnLive } from './layout.ts'
 import { LiveChat } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, turnHover, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
@@ -856,7 +856,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const list = listRef.current
     const h = hover.current
     const now = performance.now()
-    if (!shield || !list || h.pressed || now - h.moved < SCROLL_HOVER_MS) return
+    // A finger hovers nothing, and the layer would take a tap made just as a flick stops.
+    if (BY_FINGER || !shield || !list || h.pressed || now - h.moved < SCROLL_HOVER_MS) return
     h.at = now
     if (h.timer) return
     // As tall as the view inside its padding, set when that changes: any taller and it would add room to scroll into.
@@ -1682,6 +1683,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           // ends (overscroll-y-none): Chrome now gives inner scrollers the Mac's elastic overscroll, and at the bottom
           // each trackpad push stretched the transcript and sprang it back, a stutter while you read the newest reply.
           className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-none p-24 [overflow-anchor:none] [scrollbar-gutter:stable_both-edges]"
+          data-pane-x=""
           data-transcript-scroller=""
           // While the ↓ button shows, the transcript fades out under its lane rather than running behind it (styles.css).
           data-jump-lane={jumpShown || undefined}
@@ -1772,7 +1774,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           </div>
           <div ref={roomRef} className="shrink-0" aria-hidden="true" data-room />
         </div>
-        <div ref={bottomRef} className={`relative shrink-0 px-24 pb-16`} onKeyDown={backToCard} data-toasts-above="">
+        <div ref={bottomRef} className="relative shrink-0 px-24 pb-16" data-pane-x="" onKeyDown={backToCard} data-toasts-above="">
           <div className="pointer-events-none absolute inset-x-24 bottom-full mx-auto flex max-w-column justify-end pb-12">
             <AnimatePresence>
               {jumpShown && (
@@ -1787,7 +1789,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                   }
                 >
                   <m.button
-                    className={`pointer-events-auto grid size-32 place-items-center rounded-full border shadow-floating transition-colors ${
+                    className={`touch-hit pointer-events-auto grid size-32 place-items-center rounded-full border shadow-floating transition-colors ${
                       asking
                         ? 'border-amber bg-warning-bg text-amber hover:bg-raised'
                         : 'bg-panel text-muted hover:bg-raised hover:text-text'

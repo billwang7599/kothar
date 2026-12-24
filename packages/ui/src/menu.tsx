@@ -278,7 +278,8 @@ function MoreIcon({ size = 14 }: { size?: number }) {
   )
 }
 
-const MORE_SIZES = { small: 'size-24', normal: 'size-26' }
+// touch-hit: a finger's 44 px around it on a touch screen (styles.css).
+const MORE_SIZES = { small: 'size-24 touch-hit', normal: 'size-26 touch-hit' }
 
 type MoreButtonProps = ComponentProps<'button'> & {
   /** What it's for, as screen readers hear it: "More for this message". */

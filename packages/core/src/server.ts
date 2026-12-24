@@ -1,33 +1,23 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { createServer, type IncomingMessage, type RequestListener, type ServerResponse } from 'node:http'
 import { isIP, type AddressInfo } from 'node:net'
-import { extname, join, resolve, sep } from 'node:path'
+import { resolve } from 'node:path'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { Core } from './core.ts'
 import { UploadTooBig } from './uploads.ts'
 import { cachedSystemFonts } from './system-fonts.ts'
+import { staticFiles } from './static-files.ts'
 import { messageOf } from './util.ts'
 import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, IMAGE_TYPES, type AccessReply, type CoreMessage, type HelloMessage } from './shared.ts'
 import { handleAccessRequest, isAccessRequest, type Caller, type RemoteAccess } from './remote-access.ts'
 import { isPhoneRequest, phoneRequests } from './phone-access.ts'
+import { watchPhoneSocket } from './phone-presence.ts'
 import type { TailscaleOptions } from './tailscale.ts'
 
 // Hashing first gives equal lengths, which timingSafeEqual needs, without leaking the token's length.
 const digest = (text: string) => createHash('sha256').update(text).digest()
 const sameToken = (given: string, token: string) => timingSafeEqual(digest(given), digest(token))
-
-const CONTENT_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-  '.webmanifest': 'application/manifest+json',
-}
 
 // A phone's credential is two halves (remote-access.ts pairPhone), so neither alone acts:
 // - `read`, in an HttpOnly cookie on the Tailscale address: the page's scripts never see it, and it's never in a URL.
@@ -59,11 +49,6 @@ export function protocolKey(header: string | undefined): string {
   const offered = (header ?? '').split(',').map((part) => part.trim())
   return offered[0] === DEVICE_PROTOCOL ? (offered[1] ?? '') : ''
 }
-// The app's page, never inside another's frame: not another site's, nor another program's on another port of the
-// Tailscale name. Sandboxed pages are drawn from srcdoc and files come from their own routes, so nothing frames it.
-const NO_FRAMING = { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' }
-// The app's shell may be kept by the phone's service worker; everything else the UI fetches has a hashed name.
-const NO_CACHE = new Set(['index.html', 'manifest.webmanifest', 'sw.js'])
 
 const ATTACHMENT_PATH = /^\/chats\/([^/]+)\/attachments\/([^/]+)$/
 const CHAT_IMAGE_PATH = /^\/chats\/([^/]+)\/image$/
@@ -98,6 +83,8 @@ export function pairingClient(request: Pick<IncomingMessage, 'headers'>): string
   const address = typeof forwarded === 'string' ? forwarded.trim() : ''
   return isIP(address) ? address : ''
 }
+// Compression on a socket from elsewhere (see the WebSocketServer below): frames of 1 KB or more, each on its own.
+const SOCKET_DEFLATE = { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true }
 
 export async function startServer(options: {
   core: Core
@@ -167,21 +154,12 @@ export async function startServer(options: {
   const corsOrigin = (origin: string | undefined) => (deviceOrigin(origin) ? origin : uiOrigin)
   const tokenOf = (url: URL) => url.searchParams.get('token') ?? ''
   const uiDir = options.uiDir && resolve(options.uiDir)
+  // The built UI (static-files.ts): compressed only for a request that didn't come straight from this machine (a phone
+  // through Serve, another computer through a tunnel), so the desktop window reads it as before.
+  const uiFiles = uiDir ? staticFiles(uiDir) : undefined
   const serveUi: RequestListener = (request, response) => {
-    if (!uiDir) return response.writeHead(426).end()
-    const index = join(uiDir, 'index.html')
-    let file = join(uiDir, new URL(request.url ?? '/', 'http://ui').pathname)
-    if (!file.startsWith(uiDir + sep) || !existsSync(file) || !statSync(file).isFile()) file = index
-    if (!existsSync(file)) return response.writeHead(404).end(`No UI build in ${uiDir}`)
-    const name = file.slice(uiDir.length + 1)
-    response.writeHead(200, {
-      'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
-      ...(file === index && NO_FRAMING),
-      ...(NO_CACHE.has(name) && { 'cache-control': 'no-cache' }),
-      // The phone's service worker may look after the whole app, from / (sw.js).
-      ...(name === 'sw.js' && { 'service-worker-allowed': '/' }),
-    })
-    createReadStream(file).pipe(response)
+    if (!uiFiles) return response.writeHead(426).end()
+    void uiFiles(request, response, !straightToCore(request)).catch(() => response.headersSent || response.writeHead(500).end())
   }
   let serveMcp: ReturnType<Core['serveMcp']> | undefined
   // No time limit on a whole request (Node's default is 5 minutes), so a file of many GB can stream in (POST /uploads).
@@ -420,7 +398,13 @@ export async function startServer(options: {
     })
   }
   const wss = new WebSocketServer({
-    server: http,
+    noServer: true,
+    // A socket from elsewhere (a phone through Serve, another computer through a tunnel) may compress what it gets:
+    // the first frame alone carries every chat's latest page. Those that come straight from this machine (the desktop
+    // window, the CLI) never do: their offer is dropped below, as compressing over loopback only costs time. Small
+    // frames (a streamed word) go as they are, and no frame shares a dictionary with another, so each socket holds no
+    // zlib window between frames.
+    perMessageDeflate: SOCKET_DEFLATE,
     // A phone offers DEVICE_PROTOCOL and its half after it: only DEVICE_PROTOCOL is named back, never the half.
     // Anyone else gets ws's usual choice, the first offered.
     handleProtocols: (offered) => (offered.has(DEVICE_PROTOCOL) ? DEVICE_PROTOCOL : (offered.values().next().value ?? false)),
@@ -430,6 +414,10 @@ export async function startServer(options: {
         403,
         'Origin not allowed',
       ),
+  })
+  http.on('upgrade', (request, socket, head) => {
+    if (straightToCore(request)) delete request.headers['sec-websocket-extensions']
+    wss.handleUpgrade(request, socket, head, (client) => wss.emit('connection', client, request))
   })
   // Sockets of signed-out devices: nothing they send is handled, and nothing more is sent to them but the reply to the
   // request that signed them out.
@@ -443,6 +431,8 @@ export async function startServer(options: {
 
   core.onMessage((message) => wss.clients.forEach((socket) => send(socket, message)))
 
+  // Phone sockets so far, each one's keep-awake key (phone-presence.ts).
+  let phoneSockets = 0
   // Each device's open sockets, to close when it's signed out.
   const deviceSockets = new Map<string, Set<WebSocket>>()
   // The public Origin each device socket came from, to close it once that address is no longer allowed (phone access
@@ -522,7 +512,12 @@ export async function startServer(options: {
     if (caller.kind === 'device') {
       const sockets = deviceSockets.get(caller.deviceId) ?? new Set()
       deviceSockets.set(caller.deviceId, sockets.add(socket))
-      if (origin && access!.isPublicOrigin(origin)) socketOrigins.set(socket, origin)
+      if (origin && access!.isPublicOrigin(origin)) {
+        socketOrigins.set(socket, origin)
+        // A phone: cut when it stops answering, and the computer kept awake while it's in use (phone-presence.ts).
+        const key = String(++phoneSockets)
+        watchPhoneSocket(socket, (on) => core.holdAwakeForPhone?.(key, on))
+      }
       socket.on('close', () => {
         sockets.delete(socket)
         socketOrigins.delete(socket)
@@ -567,6 +562,8 @@ export async function startServer(options: {
         // Async handlers reject rather than throw, such as one naming a chat that's gone (a second window, a window
         // reconnecting after a restart, a subagent just discarded); left uncaught, that rejection would end the core.
         const message: unknown = JSON.parse(String(data))
+        // A phone page checking its socket still reaches the core (ui connection.ts): answered at once, to it alone.
+        if ((message as { type?: unknown })?.type === 'access.ping') return send(socket, { type: 'access.pong' })
         // Pairing and devices: answered here, to this socket only, never through the core (so never logged there).
         // sendAnyway: a device signing itself out still gets the answer.
         if (isPhoneRequest(message)) {
@@ -586,8 +583,7 @@ export async function startServer(options: {
   })
 
   await new Promise<void>((resolve, reject) => {
-    // ws re-emits the http server's errors on wss, where they'd go uncaught without a listener.
-    wss.once('error', (error) => {
+    http.once('error', (error) => {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') return reject(error)
       reject(new Error(`Port ${port} is in use. Is Kothar already running? Set KOTHAR_PORT to use another port.`))
     })

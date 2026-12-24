@@ -19,6 +19,7 @@ import { moveSpace, moveTargets as spaceMoveTargets, spaceMenu } from './space-m
 import { Icon } from './panel-icons.tsx'
 import { RovingContext, stopProps, useRoving, type Roving } from './sidebar-nav.tsx'
 import { onServer } from './connection.ts'
+import { BY_FINGER } from './layout.ts'
 
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion. Idle draws nothing
 // (status by exception, DESIGN.md): its 7 px slot stays empty, so a name never moves when its chat starts or stops.
@@ -72,6 +73,9 @@ const LABEL_ACTION =
 // px, not rem: the app's root font is 13px. Tailwind needs the classes in full.
 const FOLD_SLOT_WIDE = '@min-[216px]:min-w-[33px]'
 const MENU_SLOT_WIDE = 'hidden @min-[216px]:block w-[26px] shrink-0'
+// On a touch screen the fold toggle keeps 44 px between its centre and the ⋯'s, so their finger squares don't overlap,
+// and 12 px from the row's name, so its square (20 px wide, 44 px around) stops where the row starts.
+const FOLD_BESIDE_MENU = { marginLeft: 12, marginRight: 22 }
 
 // The groups move among themselves, as one more group of the shared reorder's items (no space's place is this).
 const GROUPS = '\u0000groups'
@@ -234,7 +238,8 @@ function ChatRow(props: RowProps) {
             <Button
               variant="ghost"
               size="none"
-              className="group mr-2 flex h-22 items-center gap-4 px-4 text-xs text-faint"
+              className="group mr-2 flex h-22 items-center gap-4 px-4 text-xs text-faint touch-hit"
+              style={BY_FINGER ? FOLD_BESIDE_MENU : undefined}
               aria-label={fold.folded ? 'Show subagents' : 'Hide subagents'}
               aria-expanded={!fold.folded}
               data-open={fold.folded ? undefined : ''}
@@ -643,7 +648,8 @@ export function ChatNav({
           </div>
         </>
       )}
-      <div className="group/label flex items-center rounded" data-reorder-fixed="" style={mover.fixed('')}>
+      {/* On a touch screen New group sits in the label's 44 px, so its finger square (touch-hit) leaves the row below. */}
+      <div className="group/label flex items-center rounded" data-reorder-fixed="" style={BY_FINGER ? { ...mover.fixed(''), minHeight: 44 } : mover.fixed('')}>
         <h2 id="spaces-label" className={`${NAV_LABEL} flex-1 rounded`}>
           {CHAT_NOUN.many}
         </h2>
@@ -652,7 +658,7 @@ export function ChatNav({
             variant="ghost"
             size="icon"
             aria-label="New group"
-            className={`mt-10 mr-2 ${LABEL_ACTION}`}
+            className={`${BY_FINGER ? '' : 'mt-10 '}mr-2 ${LABEL_ACTION}`}
             disabled={!connected}
             onClick={() => setNaming({ kind: 'new' })}
             {...stopProps(roving, 'new-group')}

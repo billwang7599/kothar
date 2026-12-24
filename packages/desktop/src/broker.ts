@@ -77,10 +77,13 @@ const ROUTES: Route[] = [
 // What the window may send on. Everything else (cookies, hop-by-hop, Tailscale-User-*, Authorization, Origin, Host)
 // is dropped; Origin is the server's own.
 const REQUEST_HEADERS = ['content-type', 'content-length', 'accept', 'accept-language', 'range', 'if-range', 'if-none-match', 'if-modified-since']
-// What the window gets back. Not Set-Cookie, Location, or the server's own CORS.
+// What the window gets back. Not Set-Cookie, Location, or the server's own CORS. The window's own Accept-Encoding
+// isn't sent on, so a server answers plainly; if one compresses anyway, its Content-Encoding comes back with the bytes
+// (without it they'd be garbage), and its Vary beside the broker's own.
 const RESPONSE_HEADERS = [
   'content-type',
   'content-length',
+  'content-encoding',
   'content-disposition',
   'content-security-policy',
   'content-range',
@@ -197,12 +200,14 @@ export async function startBroker(options: BrokerOptions): Promise<Broker> {
     upstream.on('error', fail)
     upstream.on('response', (reply) => {
       const status = reply.statusCode ?? 502
-      // Never followed, and the Location (which may hold the token) isn't passed on.
-      if (status >= 300 && status < 400) {
+      // Never followed, and the Location (which may hold the token) isn't passed on. 304 isn't a redirect: it's the
+      // answer to the window's If-None-Match, with no Location, and goes back as it came.
+      if (status >= 300 && status < 400 && status !== 304) {
         reply.resume()
         return fail()
       }
-      const back: OutgoingHttpHeaders = { 'access-control-allow-origin': windowOrigin, vary: 'origin' }
+      const vary = ['origin', ...String(reply.headers.vary ?? '').split(',').map((v) => v.trim()).filter((v) => v && v.toLowerCase() !== 'origin')]
+      const back: OutgoingHttpHeaders = { 'access-control-allow-origin': windowOrigin, vary: vary.join(', ') }
       for (const name of RESPONSE_HEADERS) {
         const value = reply.headers[name]
         if (value !== undefined) back[name] = value
