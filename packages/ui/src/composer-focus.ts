@@ -4,6 +4,8 @@
 // a field elsewhere they're typing in, a touch screen (where focus brings up the keyboard), or a box that's disabled.
 // A view-only chat (a subagent's) has no composer, so the request just lapses.
 
+import { typesByTouch } from './layout.ts'
+
 /** How long a request waits for its composer, and for a closing dialog to finish closing. */
 const WAIT_MS = 1500
 
@@ -25,9 +27,6 @@ function pendingFor(chatId: string): boolean {
   }
   return true
 }
-
-const isTouch = () =>
-  typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches
 
 /** A field the user may be typing in: focus there stays put. */
 function isEditable(el: Element | null): boolean {
@@ -69,7 +68,7 @@ export function takeComposerFocus(chatId: string, box: () => HTMLTextAreaElement
       return
     }
     wanted = undefined
-    if (isTouch()) return
+    if (typesByTouch()) return
     const active = document.activeElement
     if (active !== node && isEditable(active) && !node.closest('[data-composer]')?.contains(active)) return
     // Asked before focusing, since focusing marks the box used.
@@ -107,7 +106,7 @@ function openSheet(): HTMLElement | undefined {
  * disabled box. Returns whether it took focus.
  */
 export function focusOpenComposer(): boolean {
-  if (isTouch()) return false
+  if (typesByTouch()) return false
   const sheet = openSheet()
   if (sheet) {
     const target = sheet.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? sheet.querySelector<HTMLElement>(FOCUSABLE)

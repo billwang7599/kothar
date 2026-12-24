@@ -27,6 +27,7 @@ import { PHONE_PAGE_INTRO, PhonePage } from './settings/phone.tsx'
 import { PAGE_ICONS, SETTINGS_GROUPS } from './settings/page-list.ts'
 import { SETTINGS_BODY } from './settings/rows.tsx'
 import { BY_FINGER } from './layout.ts'
+import { mediaMatches } from './reduced-motion.ts'
 
 /** Community extensions' switch on the Marketplace page, where links to the old Extensions page land. */
 const COMMUNITY_SECTION = 'section-community-hub'
@@ -223,7 +224,7 @@ const watchNarrow = (change: () => void) => {
   query.addEventListener?.('change', change)
   return () => query.removeEventListener?.('change', change)
 }
-const isNarrow = () => typeof matchMedia === 'function' && matchMedia(NARROW).matches
+const isNarrow = () => mediaMatches(NARROW)
 
 type SettingsProps = Omit<PageProps, 'openPage'> & {
   open: boolean

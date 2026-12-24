@@ -574,10 +574,10 @@ field with smaller text. Elsewhere the type scale is as above.
 Kothar opens on a phone or tablet in its browser (or as a Home Screen web app), connected to the user's own Mac or
 server: the same app and screens, not a second UI. Everything here applies only where the main pointer is a finger
 (`pointer: coarse`), so a desktop with a mouse looks and runs exactly as before, at any width. The rules live in
-`touch.css`, `layout.ts` (`usePhone`, `BY_FINGER`, `typesByTouch`) and `viewport.ts`;
+`touch.css`, `layout.ts` (`usePhone`, `BY_FINGER`, `typesByTouch`), `viewport.ts` and `touch-keyboard.ts`;
 `npm run phone:check` holds them at 390 × 844, 360 × 800 and 844 × 390 (on its side) in Chromium and WebKit, and
-`bench/phone/shots.ts` takes screenshots at phone and tablet sizes to look at. `touch.css` and `viewport.ts` load only on
-a touch screen, before its first draw (`touch.ts`, from main.tsx), so the desktop never downloads them. Code the
+`bench/phone/shots.ts` takes screenshots at phone and tablet sizes to look at. `touch.css`, `viewport.ts` and `touch-keyboard.ts`
+load only on a touch screen, before its first draw (`touch.ts`, from main.tsx), so the desktop never downloads them. Code the
 desktop's launch bundle carries for touch (a `BY_FINGER` branch) costs every desktop, so keep it small: what only a
 touch screen needs goes in those files, or in code loaded only on a phone (`phone/`).
 
@@ -618,6 +618,22 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
 - **A code block's buttons sit in its top line.** Shown at rest without hover, they'd cover the code, so on touch every
   block keeps its top line (named or empty, never the compact one-line row) and Copy code, Wrap lines and Run sit in
   it: the code reads in full, scrolling sideways at most.
+- **The message box is one line at rest on a phone**, + and Send at its ends, as in Messages: 46 px, not 86. A tap in it,
+  or a draft left in it, opens its second row with the model and permissions; a menu opened from that row keeps it open.
+  A looser permission's amber shield shows at rest too, since it's a warning. + holds files and modes at every phone
+  width. It's `touch.css` alone, from what the box already says about itself (its placeholder, its focus), so nothing
+  measures or re-renders. The second row fades in (opacity, 200 ms; at once with Reduce Motion).
+- **The chat keeps most of what the keyboard leaves.** The box grows to six lines, not twelve, then scrolls; it sits 8 px
+  from the screen's sides and the keyboard; the transcript pads 12 px at its ends, not 24. On its side a phone has about
+  190 px over its keyboard, so there the box stops at two lines and the chat's header steps aside while the keyboard is
+  up (`data-keyboard`, from touch-keyboard.ts).
+- **Send is a thumb's 36 px round button**, and Stop in its place is a filled round one, not a bare red square.
+- **The keyboard stays after Send** (a tap on the box's row, or on a button in the chat such as Approve, never takes
+  focus from the box, so nothing moves from under the finger) **and goes when a finger pulls the transcript down to read
+  back**, as in Messages (`touch-keyboard.ts`). Nothing brings it up but a tap in a field.
+- **Your message gets its full width on a phone**, its Copy and ⋯ under it. Beside it they took 88 of 358 px, and a
+  sentence broke into five short lines.
+- **The box says what the chat is doing, never which key to press**: "Working…", not "Working… Enter sends it".
 - **A popup on a phone is the whole window** (`PopupFrame`): Settings, the Inbox, the Marketplace and extensions'
   popups fill it, their colour running under the notch and the home bar and what's in them padded clear of those and
   the keyboard (`--root-inset`, #root's own inset, from viewport.ts). Only ✕ stays in the header: no Expand, and on any

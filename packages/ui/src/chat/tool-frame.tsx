@@ -4,6 +4,7 @@ import { Button, ErrorText } from '../controls.tsx'
 import { appCsp, frameLinkOf, LinkRequest, sandboxedDocument, SendRequest } from '../html-frame.tsx'
 import { useAppearance } from '../themes.tsx'
 import { askToolFrame, loadToolFrame } from './tool-frame-requests.ts'
+import { mediaMatches } from '../reduced-motion.ts'
 
 // The MCP Apps protocol version Kothar speaks (SEP-1865), and how tall a page may grow under its row.
 const MCP_APPS_VERSION = '2026-01-26'
@@ -14,7 +15,6 @@ const FIRST_HEIGHT = 160
 type Rpc = { jsonrpc: '2.0'; id?: string | number; method?: string; params?: Record<string, unknown> }
 type Asked = { text: string; allow: () => void; deny: () => void }
 
-const matches = (query: string) => typeof matchMedia === 'function' && matchMedia(query).matches
 const isRpc = (data: unknown): data is Rpc => !!data && typeof data === 'object' && (data as Rpc).jsonrpc === '2.0'
 const MESSAGE_CHARS = 2000
 
@@ -112,7 +112,7 @@ export function ToolFrameView({ chatId, frame, send, connected, running }: Props
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       userAgent: 'kothar',
       platform: 'desktop',
-      deviceCapabilities: { hover: matches('(hover: hover)'), touch: matches('(pointer: coarse)') },
+      deviceCapabilities: { hover: mediaMatches('(hover: hover)'), touch: mediaMatches('(pointer: coarse)') },
     }),
     [dimensions],
   )

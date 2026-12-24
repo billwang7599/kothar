@@ -20,6 +20,7 @@ const { PopupFrame } = await import('./extension-popups.tsx')
 const { EmptyKey } = await import('./empty-state.tsx')
 const { PANEL_HEAD } = await import('./shared-classes.ts')
 const { followKeyboard } = await import('./viewport.ts')
+const { Composer } = await import('./chat/composer.tsx')
 
 let root: Root
 let container: HTMLElement
@@ -93,4 +94,26 @@ test('the keyboard and safe-area inset is written for popups too (--root-inset),
   followKeyboard({ innerHeight: 844, visualViewport: view as unknown as VisualViewport, matchMedia: () => ({ matches: true }) }, { style: { setProperty: set } }, page)
   expect(set).toHaveBeenCalledWith('inset', expect.stringContaining('344px'))
   expect(page.style.setProperty).toHaveBeenCalledWith('--root-inset', set.mock.calls[0]![1])
+})
+
+test('the message box never talks about keys on a touch screen: only what the chat is doing', () => {
+  const draw = (chat: object, props: object = {}) => {
+    const all = {
+      chat: { id: 'c1', name: 'demo', folders: [], files: [], engine: 'fake', archived: false, items: [], draft: '', queue: [], ...chat },
+      connected: true, pending: [], canSend: false, canQueue: true, canChange: false, steers: false, questionWaits: false,
+      menu: { value: undefined, choices: [], levels: [], runnable: true },
+      unattach() {}, attach: async () => {}, setModel() {}, stop() {}, submit: () => true, interrupt() {}, ...props,
+    }
+    render(<Composer {...(all as unknown as React.ComponentProps<typeof Composer>)} />)
+    const box = container.querySelector('textarea')!
+    return box.getAttribute('aria-placeholder') ?? box.placeholder
+  }
+  expect(draw({ status: 'idle' }, { canSend: true })).toBe('Message')
+  expect(draw({ status: 'running' })).toBe('Working…')
+  expect(draw({ status: 'running' }, { steers: true })).toBe('Working…')
+  expect(draw({ status: 'stopping' })).toBe('Stopping…')
+  expect(draw({ status: 'waiting' })).toBe('Waiting for your approval…')
+  expect(draw({ status: 'waiting' }, { waitsOn: 'connection' })).toBe('Waiting for the connection…')
+  expect(draw({ status: 'waiting' }, { waitsOn: 'paused' })).toBe('Paused.')
+  expect(draw({ status: 'idle' }, { connected: false })).toBe('Reconnecting to Kothar…')
 })
