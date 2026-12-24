@@ -18,6 +18,8 @@ type Props = {
   retry: () => void
   /** The dialog's own close, so Close and Esc leave as they would have left the dialog. */
   close?: () => void
+  /** What failed, when it isn't a late view's code (contained.tsx). */
+  text?: string
 }
 
 // Never disabled while trying: a disabled button drops the keyboard's focus and its tooltip. Pressing it again joins the
@@ -37,14 +39,14 @@ function TryAgain({ trying, retry, focusRef }: Pick<Props, 'trying' | 'retry'> &
  * replaced the files. In the view's own place it's a Callout; for a dialog it's a small sheet like a confirm, Try again
  * focused, Close (or Esc) closing the dialog it stands in for.
  */
-export function LateFailed({ sheet, trying, retry, close }: Props) {
+export function LateFailed({ sheet, trying, retry, close, text = LATE_FAILED_TEXT }: Props) {
   const tryRef = useRef<HTMLButtonElement>(null)
   const focus = useReturnFocus()
   if (!sheet) {
     return (
       <div className="p-12" data-late-failed>
         <Callout tone="error" urgent action={<TryAgain trying={trying} retry={retry} />}>
-          {LATE_FAILED_TEXT}
+          {text}
         </Callout>
       </div>
     )
@@ -72,7 +74,7 @@ export function LateFailed({ sheet, trying, retry, close }: Props) {
             {...MOTION.popup}
           >
             <Dialog.Title className="flex items-center gap-8 text-body leading-[1.4] before:size-7 before:shrink-0 before:rounded-full before:bg-red">
-              {LATE_FAILED_TEXT}
+              {text}
             </Dialog.Title>
             <div className="flex justify-end gap-8">
               {close && (

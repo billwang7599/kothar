@@ -79,6 +79,7 @@ import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
 import { UpdateNotice } from './update-notice.tsx'
 import { GitModeNotice } from './git-mode-notice.tsx'
 import { MovedOutNotice } from './moved-out-notice.tsx'
+import { Contained } from './contained.tsx'
 import { quietWhileClosed, sameChatsButDrafts, sameChatsForChrome, sameFields, useQuiet } from './quiet.ts'
 import { useOffline } from './online.ts'
 import './styles.css'
@@ -831,39 +832,41 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               close={() => setSettingsOpen(false)}
             />
             {selected ? (
-              <OpenChat
-                key={selected.id}
-                unload={unload}
-                chat={selected}
-                // Its header, right sidebar and worker cards draw other chats' names, status and waits, never their messages.
-                chats={chrome}
-                folder={folderOf(state.chats, selected)}
-                workFolder={state.workFolder}
-                engines={state.engines}
-                accounts={accounts}
-                connected={state.connected}
-                connectivity={state.connectivity}
-                send={send}
-                openSettings={openSettings}
-                sidebarOpen={sidebarShown}
-                toggleSidebar={toggleSidebar}
-                contextOpen={contextShown}
-                contextOverlay={!contextDocks}
-                toggleContext={toggleContext}
-                columnPx={columnPx}
-                notify={notify}
-                contextItems={state.context?.chatId === selected.id ? state.context.items : undefined}
-                contextStale={state.context?.stale}
-                extensionUi={state.extensionUi}
-                extensions={state.extensions}
-                panelViews={state.panelViews}
-                detailViews={state.detailViews}
-                terminalErrors={state.terminalErrors}
-                modelLists={state.modelLists}
-                // Not again on Home for someone who turned community extensions on, or installed one, in setup.
-                market={marketplaceOn && !extensionsSetUp(state.workFolder.setup) ? homeMarket : undefined}
-                select={select}
-              />
+              // A chat that can't be drawn leaves the sidebar, to open another; another chat starts afresh.
+              <Contained key={selected.id} text="This chat couldn't be shown.">
+                <OpenChat
+                  unload={unload}
+                  chat={selected}
+                  // Its header, right sidebar and worker cards draw other chats' names, status and waits, never their messages.
+                  chats={chrome}
+                  folder={folderOf(state.chats, selected)}
+                  workFolder={state.workFolder}
+                  engines={state.engines}
+                  accounts={accounts}
+                  connected={state.connected}
+                  connectivity={state.connectivity}
+                  send={send}
+                  openSettings={openSettings}
+                  sidebarOpen={sidebarShown}
+                  toggleSidebar={toggleSidebar}
+                  contextOpen={contextShown}
+                  contextOverlay={!contextDocks}
+                  toggleContext={toggleContext}
+                  columnPx={columnPx}
+                  notify={notify}
+                  contextItems={state.context?.chatId === selected.id ? state.context.items : undefined}
+                  contextStale={state.context?.stale}
+                  extensionUi={state.extensionUi}
+                  extensions={state.extensions}
+                  panelViews={state.panelViews}
+                  detailViews={state.detailViews}
+                  terminalErrors={state.terminalErrors}
+                  modelLists={state.modelLists}
+                  // Not again on Home for someone who turned community extensions on, or installed one, in setup.
+                  market={marketplaceOn && !extensionsSetUp(state.workFolder.setup) ? homeMarket : undefined}
+                  select={select}
+                />
+              </Contained>
             ) : (
               <>
                 <header className="flex h-44 shrink-0 items-center border-b px-12" data-hairline="bottom">

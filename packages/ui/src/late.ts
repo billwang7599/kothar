@@ -105,7 +105,7 @@ export function late<T>(load: () => Promise<T>, { idle = false }: { idle?: boole
 }
 
 /** A dialog's way to close, when its props have one (`close`), for the failure sheet's Close and Esc. */
-const closeOf = (props: object) => {
+export const closeOf = (props: object) => {
   const close = (props as { close?: unknown }).close
   return typeof close === 'function' ? (close as () => void) : undefined
 }

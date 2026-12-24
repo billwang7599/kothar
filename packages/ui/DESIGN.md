@@ -924,6 +924,11 @@ fails:
   again.
 - Component: `LateFailed` (late-failed.tsx).
 
+A part that **throws as it draws** fails the same way, in its own place, and everything around it keeps working:
+"This message couldn't be shown." in a transcript row, "This chat couldn't be shown." for the open chat, and for a
+dialog the small sheet above, whose Close and Esc close the dialog. Try again draws it again; another chat starts
+afresh. The error goes to the console. Component: `Contained` (contained.tsx).
+
 ## Marketplace cards
 
 Every Marketplace item, whatever its type (extension, MCP server, theme, skill, and any type added later), is one model

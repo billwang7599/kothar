@@ -121,7 +121,9 @@ function repeatsOf(items: readonly Item[]): Set<Item> {
       failed = false
     } else if (item.kind === 'error') failed = true
     else if (item.kind === 'text') {
-      const text = item.text.trim()
+      // Every row reads this, so a reply saved without its text (a damaged log) must not break them all: it reads as
+      // empty, and only its own row shows that it couldn't be drawn.
+      const text = (item.text ?? '').trim()
       if (failed && text && text === said) repeats.add(item)
       else said = text
       failed = false
