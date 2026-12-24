@@ -67,6 +67,7 @@ import { openStreamedText } from './streamed-text.ts'
 import type { TurnChanges } from './turn-changes.ts'
 import type { FileRoot, TurnFiles } from './turn-files.ts'
 import { messageOf } from './util.ts'
+import { doingEvent } from './freeze-log.ts'
 
 // Where the Machine can't sandbox (Linux, Windows for now), a chat runs only once the user allows edits anywhere.
 export const UNSANDBOXED_NEEDS_EDIT_ANYWHERE = true
@@ -1233,7 +1234,14 @@ export function openTurns(deps: TurnDeps) {
         const { switches, readOnly } = permissionsOf()
         return settle(!readOnly && allowsAll(...switches) ? { allow: true, rule: ALLOW_ALL_RULE } : undefined)
       }
-      const own = decide(event, permissionsOf())
+      // The freeze log (freeze-log.ts) names this step, the tool and the command's length if this check never ends.
+      const checked = doingEvent('checking a command', chat.info.id, event)
+      let own: ReturnType<typeof decide>
+      try {
+        own = decide(event, permissionsOf())
+      } finally {
+        checked()
+      }
       // The core's denials stand, and so does Allow all; otherwise an extension's policy goes first.
       if (own?.allow === false || own?.rule === ALLOW_ALL_RULE) return settle(own)
       const fromExtensions = extensionVerdict(event, chat)
@@ -1245,7 +1253,14 @@ export function openTurns(deps: TurnDeps) {
         guarded(() => settle(verdict ?? own))
       })
     }
-    const emit = (event: EngineEvent) => guarded(() => handleEvent(event))
+    const emit = (event: EngineEvent) => {
+      const handled = doingEvent('handling engine output', chat.info.id, event)
+      try {
+        guarded(() => handleEvent(event))
+      } finally {
+        handled()
+      }
+    }
     // An extension's request (host.requestPermission), raised in this session as if the engine had: the core's rules,
     // extensions' policies, else the user's card, and the Activity record. changes: what it does may change something,
     // so a read-only turn refuses it.

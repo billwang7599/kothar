@@ -861,3 +861,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   counts a big write only once it's done), hence the assumed slowest speed. 64 MB is many times the ~5 MB snapshot
   and the largest message the desktop broker takes. Only phones keep the computer awake; windows and the CLI have
   neither check.
+- **Freezes are logged from a worker thread, while they last** (core `freeze-log.ts`): the main thread ticks a heartbeat
+  into shared memory once a second and writes the step it starts there, so a worker can write `freezes.log` (main
+  folder, mode 600, 256 KB, kept from every sandbox with the `freezes.log.tmp` it's trimmed through) mid-freeze, before
+  the user force-quits. A worker tick that came late by more than three ticks means the whole process was held (sleep,
+  SIGSTOP): not a freeze. The stuck stack comes from a one-off debugger pause through
+  `inspector.Session.connectToMainThread()`; only function names and file basenames are kept. Never commands, messages
+  or file text: only step names, ids, tool names and lengths.

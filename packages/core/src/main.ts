@@ -18,6 +18,7 @@ import { defaultGarage } from './garage-path.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
 import { keepFromSandbox, keepListFromSandbox, localMachine } from './machine.ts'
+import { FREEZE_LOG_FILE, FREEZE_LOG_TEMP } from './freeze-log.ts'
 import { finishInterruptedInstalls } from './marketplace.ts'
 import { retireCommunityCopies } from './moved-out.ts'
 import { DEVICES_FILE, openRemoteAccess, type RemoteAccess } from './remote-access.ts'
@@ -167,8 +168,11 @@ export async function startCore(
   // Its token drives the core with no Origin, so no agent may read it: a sandboxed one could otherwise turn its own chat
   // to Allow all (cli-access.ts). The same for the file it's written through first, and what the host names.
   const { file: cliFile, temp: cliTemp } = cliAccessFiles(garage)
-  // And what extensions keep (Extension.keepFromAgents), such as Browser's pairing code.
-  const allowReads = [...[cliFile, cliTemp, ...(options.secrets ?? [])].map(keepFromSandbox), keepListFromSandbox(core.extensionSecrets)]
+  // And what extensions keep (Extension.keepFromAgents), such as Browser's pairing code. The freeze log too
+  // (freeze-log.ts), with the file it's trimmed through: it names chats in every space, which one space's agent has no
+  // business seeing.
+  const freezeLogs = [FREEZE_LOG_FILE, FREEZE_LOG_TEMP].map((name) => join(garage, name))
+  const allowReads = [...[cliFile, cliTemp, ...freezeLogs, ...(options.secrets ?? [])].map(keepFromSandbox), keepListFromSandbox(core.extensionSecrets)]
   const removeCliAccess = writeCliAccess(garage, { port: server.port, token: cliToken, pid: process.pid })
   // In the background: a server start never waits on Tailscale.
   const retired = access

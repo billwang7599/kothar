@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import electronUpdater from 'electron-updater'
 import { ALREADY_RUNNING, envVar, startCore } from '@kothar/core/main'
+import { FREEZE_LOG_FILE, type FreezeWatch, watchFreezes } from '@kothar/core/freeze-log'
 import { fixPath } from './shell-path.ts'
 import { powerSaveHold } from './keep-awake.ts'
 import { fromAppWindow, leavesSrcdoc } from './frame-guard.ts'
@@ -88,6 +89,9 @@ async function start() {
     // What other computers are told (hello, /.well-known/kothar): the bundled app can't read the desktop package.json.
     version: app.getVersion(),
   })
+  // The freeze log (freeze-log.ts): this process stopping for seconds, or the window freezing or crashing, is written to
+  // the main folder's freezes.log, on this Mac only. Its worker starts once the window shows, off the launch's path.
+  let freezes: FreezeWatch | undefined
 
   const window = new BrowserWindow({
     width: 1200,
@@ -119,7 +123,10 @@ async function start() {
       ],
     },
   })
-  window.once('ready-to-show', () => window.show())
+  window.once('ready-to-show', () => {
+    window.show()
+    freezes = watchFreezes({ file: join(kothar.garage, FREEZE_LOG_FILE), version: app.getVersion() })
+  })
   // macOS checks with the system's own speller and languages. Elsewhere, if Electron picked none, use the system's.
   const spelling = window.webContents.session
   if (process.platform !== 'darwin' && !spelling.getSpellCheckerLanguages().length) {
@@ -135,7 +142,10 @@ async function start() {
     if (items) Menu.buildFromTemplate(items).popup({ window })
   })
   let lastReloadMs = 0
-  window.webContents.on('render-process-gone', (_event, { reason }) => {
+  window.on('unresponsive', () => freezes?.window({ type: 'unresponsive' }))
+  window.on('responsive', () => freezes?.window({ type: 'responsive' }))
+  window.webContents.on('render-process-gone', (_event, { reason, exitCode }) => {
+    if (reason !== 'clean-exit') freezes?.window({ type: 'gone', reason, exitCode })
     if (reason === 'clean-exit' || Date.now() - lastReloadMs < RELOAD_COOLDOWN_MS) return
     lastReloadMs = Date.now()
     window.reload()
