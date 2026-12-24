@@ -13,6 +13,7 @@ import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, IMAGE_TYPES, 
 import { handleAccessRequest, isAccessRequest, type Caller, type RemoteAccess } from './remote-access.ts'
 import { isPhoneRequest, phoneRequests } from './phone-access.ts'
 import { watchDeviceSocket, watchPhoneSocket, type PresenceClock } from './phone-presence.ts'
+import { doing } from './freeze-log.ts'
 import type { TailscaleOptions } from './tailscale.ts'
 
 // Hashing first gives equal lengths, which timingSafeEqual needs, without leaking the token's length.
@@ -590,8 +591,14 @@ export async function startServer(options: {
           return void phone(message).then((answer) => send(socket, answer))
         }
         if (access && isAccessRequest(message)) return sendAnyway(socket, handleAccessRequest(access, caller, message))
-        const handled: unknown = core.handle(message as Parameters<Core['handle']>[0], reply)
-        if (isThenable(handled)) handled.then(undefined, failed)
+        const { type, chatId } = message as { type?: unknown; chatId?: unknown }
+        const done = doing('handling a request from a window', typeof chatId === 'string' ? chatId : undefined, typeof type === 'string' ? type : undefined, undefined, 'request')
+        try {
+          const handled: unknown = core.handle(message as Parameters<Core['handle']>[0], reply)
+          if (isThenable(handled)) handled.then(undefined, failed)
+        } finally {
+          done()
+        }
       } catch (error) {
         failed(error)
       }

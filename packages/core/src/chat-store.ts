@@ -2,7 +2,7 @@
 // log.jsonl, with the renames older installs need. Only reads and writes; the core keeps chats in memory and decides
 // when to save.
 import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { ModelSettings } from './models.ts'
 import { EARLIER_GIT_MODE, withoutBidiControls, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type OpenWith, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
@@ -10,6 +10,7 @@ import { GIT_MODE_VERSION } from './git-mode-migration.ts'
 import { moveBackIn, MOVED_OUT_VERSION, moveOut } from './moved-out.ts'
 import { NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
 import { isRecord, messageOf, readJsonFile, writeFileAtomic } from './util.ts'
+import { doing } from './freeze-log.ts'
 
 export type Settings = PermissionSwitches &
   ModelSettings & {
@@ -117,7 +118,12 @@ export function seedNewInstall(garage: string, profile: string, extensions: read
 
 /** Writes a chat's chat.json: its info, safely (writeFileAtomic), as it's written again at the end of every turn. */
 export const saveChatFile = (dir: string, info: ChatInfo) => {
-  writeFileAtomic(join(dir, 'chat.json'), JSON.stringify(info, null, 2) + '\n')
+  const done = doing('saving a chat', info.id)
+  try {
+    writeFileAtomic(join(dir, 'chat.json'), JSON.stringify(info, null, 2) + '\n')
+  } finally {
+    done()
+  }
 }
 
 /**
@@ -125,6 +131,15 @@ export const saveChatFile = (dir: string, info: ChatInfo) => {
  * where the log ended, so no half line is left for the next append to land after.
  */
 export function appendEntries(dir: string, entries: readonly ChatEntry[]) {
+  const done = doing('saving a chat', basename(dir))
+  try {
+    writeEntries(dir, entries)
+  } finally {
+    done()
+  }
+}
+
+function writeEntries(dir: string, entries: readonly ChatEntry[]) {
   const bytes = Buffer.from(entries.map((entry) => JSON.stringify(entry) + '\n').join(''))
   const fd = openSync(join(dir, 'log.jsonl'), 'a')
   try {

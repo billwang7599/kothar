@@ -343,12 +343,12 @@ it('on a single SIGTERM with a wait set (a Linux service), stops a turn that wil
 // Returns as soon as the check passes; a busy computer can take seconds to deliver a signal or reap a process.
 const waitFor = (check: () => boolean, timeoutMs = 20_000) => until(check, { timeoutMs, everyMs: 20 })
 
-it("keeps the CLI's token, the file it's written through first, sessions' keys, the host's secrets and Browser's folder (its pairing code) from every sandbox while it runs", async () => {
+it("keeps the CLI's token, the file it's written through first, sessions' keys, the freeze log and the file it's trimmed through, the host's secrets and Browser's folder (its pairing code) from every sandbox while it runs", async () => {
   const garage = tempDir()
   const secret = tempDir()
   const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters, secrets: [secret] })
   const params = () => sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args.filter((arg) => /^H\d+=/.test(arg))
-  const kept = [join(garage, 'cli.json'), join(garage, `cli.json.${process.pid}.tmp`), join(garage, 'session-keys'), secret, join(garage, 'extensions', 'browser')].map(realPath)
+  const kept = [join(garage, 'cli.json'), join(garage, `cli.json.${process.pid}.tmp`), join(garage, 'session-keys'), join(garage, 'freezes.log'), join(garage, 'freezes.log.tmp'), secret, join(garage, 'extensions', 'browser')].map(realPath)
   expect(params().map((param) => param.replace(/^H\d+=/, '')).sort()).toEqual(kept.sort())
   await kothar.close()
   expect(params()).toEqual([])
