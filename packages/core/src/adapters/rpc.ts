@@ -1,12 +1,17 @@
 import type { EngineProcess } from '../shared.ts'
 import { onJsonLines } from './jsonl.ts'
 
+const UNREADABLE_ANSWER = "Kothar couldn't read the answer"
+
 export type RpcError = { code: number; message: string; data?: unknown }
 
 // The client half of JSON-RPC over an engine's stdio, one message a line: request ids, answers, notifications and the
 // engine's own requests. ACP speaks JSON-RPC 2.0 (`jsonrpc: true`: every message carries "jsonrpc": "2.0", and a line
 // without it isn't JSON-RPC); Codex's app-server leaves the field out (`jsonrpc: false`: every JSON line is a message).
 // Lines that aren't messages go to onOther. Call flush when the engine exits, then abandon what's still waiting.
+// A message that throws while handled is reported (jsonl.ts) and reading goes on: a request of the engine's still gets
+// an error answer, so it never waits for ever; an answer that can't be read fails its request; and a notification goes
+// to onFailed, for the adapter to end its turn if that notification was what ends it.
 export function rpcClient(
   proc: EngineProcess,
   options: {
@@ -14,6 +19,7 @@ export function rpcClient(
     onRequest(id: string | number, method: string, params: any): void
     onNotification(method: string, params: any): void
     onOther?(line: string): void
+    onFailed?(method: string): void
     // The rejection's message for an error answer.
     errorText(error: any): string
   },
@@ -32,8 +38,13 @@ export function rpcClient(
       const waiting = pending.get(msg.id)
       if (!waiting) return true
       pending.delete(msg.id)
-      if (msg.error) waiting.reject(new Error(options.errorText(msg.error)))
-      else waiting.resolve(msg.result)
+      try {
+        if (msg.error) waiting.reject(new Error(options.errorText(msg.error)))
+        else waiting.resolve(msg.result)
+      } catch (error) {
+        waiting.reject(new Error(UNREADABLE_ANSWER))
+        throw error
+      }
     }
     return true
   }
@@ -44,6 +55,11 @@ export function rpcClient(
       if (!handle(msg)) options.onOther?.(line)
     },
     options.onOther,
+    (msg) => {
+      if (msg.method === undefined) return
+      if (msg.id !== undefined) write({ id: msg.id, error: { code: -32603, message: "Kothar couldn't handle this request" } })
+      else options.onFailed?.(String(msg.method))
+    },
   )
 
   return {

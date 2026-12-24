@@ -1,9 +1,10 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync, existsSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { localMachine } from '../machine.ts'
 import { type EngineEvent, type SessionOptions } from '../shared.ts'
+import { onStreamError } from '../stream-errors.ts'
 import { codex, commandOf, createCodex, configOf, envKeyNote, KEYCHAIN_NOTE } from './codex.ts'
 import { fakeMachine } from './test-machine.ts'
 import { codexServers } from './setup.ts'
@@ -633,5 +634,44 @@ node -e 'console.log(JSON.stringify({ type: "item.completed", item: { type: "age
       expect(JSON.parse(seen.auth)).toEqual({ auth_mode: 'apikey', OPENAI_API_KEY: 'sk-x' })
       expect(seen.args).not.toContain('--output-schema')
     })
+  })
+})
+
+describe("codex with lines it can't read", () => {
+  let reports: string[] = []
+  let stop = () => {}
+  beforeEach(() => {
+    reports = []
+    stop = onStreamError((message) => reports.push(message))
+  })
+  afterEach(() => stop())
+
+  // Valid JSON, but notifications without the params Codex always sends, and a bare null.
+  const ODD = ['{"method":"turn/started"}', '{"method":"error"}', '{"method":"item/started","params":null}', 'null']
+
+  it('loses only the odd lines: the rest of the turn reads as it would without them, and ends well', async () => {
+    const clean = await replay('text')
+    clean.feed()
+    const odd = await replay('text')
+    odd.feed(0, 3)
+    expect(() => odd.fake.stdout(ODD.map((line) => line + '\n').join(''))).not.toThrow()
+    odd.feed(3)
+    expect(odd.events).toEqual(clean.events)
+    expect(odd.events.at(-1)).toEqual({ type: 'turn.completed' })
+    expect(reports).toHaveLength(3)
+  })
+
+  it("ends the turn with a short error when the turn/completed it can't read was the line that ends it", async () => {
+    const s = await replay('text')
+    const end = s.lines.findIndex((line) => line.includes('"turn/completed"'))
+    s.feed(0, end)
+    expect(() => s.fake.stdout('{"method":"turn/completed"}\n')).not.toThrow()
+    expect(s.events.at(-1)).toEqual({ type: 'turn.completed', error: "Codex sent something Kothar couldn't read, so the turn stopped" })
+  })
+
+  it("answers a request it can't read with an error, so Codex doesn't wait on it", async () => {
+    const s = await replay('text')
+    expect(() => s.fake.stdout('{"id":99,"method":"item/fileChange/requestApproval","params":null}\n')).not.toThrow()
+    expect(s.fake.sent().at(-1)).toEqual({ id: 99, error: { code: -32603, message: "Kothar couldn't handle this request" } })
   })
 })

@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { type Adapter, type EngineToolSpec, type Sandbox, type SessionOptions, type ThinkingLevel, type ToolKind, type Usage } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
-import { onJsonLines } from './jsonl.ts'
+import { onJsonLines, unreadableEnd } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
 import { jsonOf, readSetupFiles, serversFromMap } from './setup.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
@@ -308,7 +308,13 @@ export function createPi(user: UserEnv = processUserEnv()): Adapter {
         }
       }
 
-      const lines = onJsonLines(proc, handle)
+      // A line that couldn't be handled is lost (jsonl.ts reports it) and the turn goes on, unless it was the one that
+      // ends the turn: then the turn ends with an error, never left replying.
+      const failed = (msg: any) => {
+        const ends = msg.type === 'agent_settled' || (msg.type === 'response' && msg.command === 'prompt' && msg.success !== true)
+        if (ends) emit({ type: 'turn.completed', error: unreadableEnd('pi') })
+      }
+      const lines = onJsonLines(proc, handle, undefined, failed)
       proc.onExit((code, stderrTail) => {
         lines.flush()
         if (code === 0 || closed) return emit({ type: 'session.ended' })

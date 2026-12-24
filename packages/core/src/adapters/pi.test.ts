@@ -1,9 +1,10 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { localMachine } from '../machine.ts'
 import { type EngineEvent, type Machine, type SessionOptions } from '../shared.ts'
+import { onStreamError } from '../stream-errors.ts'
 import { createPi, pi } from './pi.ts'
 import { fakeMachine } from './test-machine.ts'
 
@@ -672,5 +673,40 @@ describe('pi in a sandbox', () => {
     const fake = fakeMachine({ pi: { code: 0, stdout: 'ok', stderr: '' } })
     await adapter.complete!(fake.machine, { cwd: '/work/home', system: 's', prompt: 'p', model: 'm', timeoutMs: 1, sandbox })
     expect(fake.ran[0]?.sandbox?.writable).toEqual(['/work/space', ...stateFiles('/Users/me/.pi/agent')])
+  })
+})
+
+describe("pi with lines it can't read", () => {
+  let reports: string[] = []
+  let stop = () => {}
+  beforeEach(() => {
+    reports = []
+    stop = onStreamError((message) => reports.push(message))
+  })
+  afterEach(() => stop())
+
+  // Valid JSON, but not what pi sends: a bare null, a reply whose content isn't a list, a null message.
+  const ODD = ['null', '{"type":"message_end","message":{"role":"assistant","content":5}}', '{"type":"message_end","message":null}']
+
+  it('loses only the odd lines: the rest of the turn reads as it would without them, and ends well', () => {
+    const clean = startSession()
+    clean.session.prompt('hi')
+    clean.fake.stdout(fixture('text'))
+    const odd = startSession()
+    odd.session.prompt('hi')
+    const lines = fixture('text').split('\n')
+    expect(() => odd.fake.stdout([...lines.slice(0, 4), ...ODD, ...lines.slice(4)].join('\n'))).not.toThrow()
+    expect(odd.events).toEqual(clean.events)
+    expect(odd.events.at(-1)).toEqual({ type: 'turn.completed' })
+    expect(reports).toHaveLength(1)
+  })
+
+  it("ends the turn with a short error when the line that ends it can't be read", () => {
+    const { fake, events, session } = startSession()
+    session.prompt('hi')
+    // An error that can't be turned into text only fails once the turn ends (agent_settled) and reads it.
+    const failed = { type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage: { toString: 1 }, content: [] } }
+    expect(() => fake.stdout(line(failed) + line({ type: 'agent_settled', aborted: false }))).not.toThrow()
+    expect(events.at(-1)).toEqual({ type: 'turn.completed', error: "pi sent something Kothar couldn't read, so the turn stopped" })
   })
 })

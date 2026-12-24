@@ -257,6 +257,18 @@ describe('Antigravity CLI adapter', () => {
     expect(sets.map((m) => m.params)).toEqual([{ sessionId: 'ses-1', configId: 'thought_level', value: 'xhigh' }])
   })
 
+  it('reads on past lines that are valid JSON but not ACP messages, and still finishes the turn', async () => {
+    const clean = await prompted()
+    const odd = await prompted()
+    const turn = (promptId: number) => recordedTurn(promptId).filter((chunk) => !chunk.includes('request_permission'))
+    for (const chunk of turn(clean.promptId)) clean.fake.stdout(chunk)
+    const ODD = ['null\n', '[null]\n', update(null), line({ jsonrpc: '2.0', method: 'session/update' }), line({ jsonrpc: '2.0', id: 'x' })]
+    for (const chunk of [...ODD, ...turn(odd.promptId)]) expect(() => odd.fake.stdout(chunk)).not.toThrow()
+    await tick()
+    expect(odd.events).toEqual(clean.events)
+    expect(odd.events.at(-1)).toEqual({ type: 'turn.completed' })
+  })
+
   it("plays back the recorded turn: the command, its permission request, its output, the reply and tokens", async () => {
     const { fake, events, session, promptId } = await prompted()
     for (const chunk of recordedTurn(promptId).slice(0, 6)) fake.stdout(chunk)

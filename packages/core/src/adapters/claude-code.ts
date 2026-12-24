@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { type AccountStatus, type Adapter, isRecord, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow, type EditDiff } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
 import { isoOf } from '../util.ts'
-import { onJsonLines } from './jsonl.ts'
+import { onJsonLines, unreadableEnd } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
 import { claudeLeft, commandsFrom, jsonOf, readCommands, readSetupFiles, serversFromMap } from './setup.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
@@ -761,7 +761,15 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
         }
       }
 
-      const lines = onJsonLines(proc, handle)
+      // A line that couldn't be handled is lost (jsonl.ts reports it), and the turn goes on, unless Claude Code waits on
+      // it: a control request gets an error answer, and a lost result ends the turn with an error, never left replying.
+      const failed = (msg: any) => {
+        if (msg.type === 'result') return emit({ type: 'turn.completed', error: unreadableEnd('Claude Code') })
+        if (msg.type !== 'control_request' || msg.request_id === undefined) return
+        pendingInputs.delete(msg.request_id)
+        send({ type: 'control_response', response: { subtype: 'error', request_id: msg.request_id, error: "Kothar couldn't read this request" } })
+      }
+      const lines = onJsonLines(proc, handle, undefined, failed)
       proc.onExit((code, stderrTail) => {
         lines.flush()
         if (code === 0 || closed) return emit({ type: 'session.ended' })

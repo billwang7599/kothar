@@ -1,8 +1,10 @@
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type EngineEvent, type LoginEvent, type SessionOptions } from '../shared.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { localMachine } from '../machine.ts'
+import { type EngineEvent, type LoginEvent, type Machine, type SessionOptions } from '../shared.ts'
+import { onStreamError } from '../stream-errors.ts'
 import { claudeCode, createClaudeCode, MAX_IMAGE_BASE64_CHARS, MESSAGES_CACHE_TTL, planOf } from './claude-code.ts'
 import { fakeMachine } from './test-machine.ts'
 import { nameModels, openModels, type ModelSettings } from '../models.ts'
@@ -1127,5 +1129,74 @@ describe('the plan an account is on', () => {
     expect(planOf({ authMethod: 'api_key', subscriptionType: 'max' })).toBeUndefined()
     expect(planOf({ authMethod: 'claude.ai' })).toBeUndefined()
     expect(planOf({ authMethod: 'claude.ai', subscriptionType: 'max <b>' })).toBeUndefined()
+  })
+})
+
+describe('claudeCode with lines it can\'t read', () => {
+  let reports: string[] = []
+  let stop = () => {}
+  beforeEach(() => {
+    reports = []
+    stop = onStreamError((message) => reports.push(message))
+  })
+  afterEach(() => stop())
+
+  // Valid JSON, but not what Claude Code sends: a bare null, a null content block, a tool call with no input to read.
+  const ODD = ['null', '{"type":"assistant","message":{"content":[null]}}', '{"type":"user","message":{"content":[null]}}']
+  const UNREADABLE_RESULT = '{"type":"result","is_error":true,"result":"","errors":{}}'
+
+  it('loses only the odd lines: the rest of the turn reads as it would without them, and ends well', () => {
+    const clean = startSession()
+    clean.session.prompt('hi')
+    clean.fake.stdout(fixture('text'))
+    const odd = startSession()
+    odd.session.prompt('hi')
+    const lines = fixture('text').split('\n')
+    const withOdd = [...lines.slice(0, 3), ...ODD, ...lines.slice(3)].join('\n')
+    expect(() => odd.fake.stdout(withOdd)).not.toThrow()
+    expect(odd.events).toEqual(clean.events)
+    expect(odd.events.at(-1)).toEqual({ type: 'turn.completed' })
+    expect(reports.length).toBe(2)
+  })
+
+  it("ends the turn with a short error when the result it can't read was the line that ends it", () => {
+    const { fake, events, session } = startSession()
+    session.prompt('hi')
+    const lines = fixture('text').split('\n').filter(Boolean)
+    expect(() => fake.stdout([...lines.slice(0, -1), UNREADABLE_RESULT, ''].join('\n'))).not.toThrow()
+    expect(events.at(-1)).toEqual({ type: 'turn.completed', error: "Claude Code sent something Kothar couldn't read, so the turn stopped" })
+  })
+
+  it("answers a control request it can't read with an error, so Claude Code doesn't wait on it", () => {
+    const { fake, session } = startSession()
+    session.prompt('hi')
+    const request = { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input: { questions: 5 } }
+    fake.stdout(JSON.stringify({ type: 'control_request', request_id: 'r1', request }) + '\n')
+    expect(fake.sent().at(-1)).toEqual({
+      type: 'control_response',
+      response: { subtype: 'error', request_id: 'r1', error: "Kothar couldn't read this request" },
+    })
+  })
+
+  it('stays up on the real local machine, with a shell printing the odd lines in place of Claude Code', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'kothar-odd-lines-'))
+    try {
+      const printed = [...ODD, UNREADABLE_RESULT].join('\\n')
+      const machine: Machine = { ...localMachine, spawn: (_command, _args, options) => localMachine.spawn('/bin/sh', ['-c', `printf '${printed}\\n'`], options) }
+      const events: EngineEvent[] = []
+      const ended = new Promise<void>((resolve) =>
+        claudeCode.start(machine, { cwd, instructions: '' }, (event) => {
+          events.push(event)
+          if (event.type === 'session.ended') resolve()
+        }),
+      )
+      await ended
+      expect(events).toEqual([
+        { type: 'turn.completed', error: "Claude Code sent something Kothar couldn't read, so the turn stopped" },
+        { type: 'session.ended' },
+      ])
+    } finally {
+      rmSync(cwd, { recursive: true, force: true })
+    }
   })
 })

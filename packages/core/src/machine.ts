@@ -4,11 +4,14 @@ import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { bwrapPlan, bwrapWorks, findBwrap, onPath, type ShieldOptions, socketShields } from './bwrap.ts'
 import type { EngineProcess, Machine, Sandbox, SpawnOptions } from './shared.ts'
+import { reportStreamError } from './stream-errors.ts'
 
 const KILL_GRACE_MS = 5000
 export const RUN_TIMEOUT_MS = 10000
 export const STDERR_TAIL_CHARS = 2000
 const GROUP_POLL_MS = 50
+const STDOUT_FAILED = "Reading an engine's output"
+const EXIT_FAILED = 'Handling an engine that stopped'
 // These would make an engine bill an API key or another endpoint instead of its own login.
 export const STRIPPED_ENV_KEYS = [
   'ANTHROPIC_API_KEY',
@@ -23,6 +26,19 @@ const liveGroups = new Set<number>()
 process.on('exit', () => {
   for (const pgid of liveGroups) signal(pgid, 'SIGKILL')
 })
+
+// A process's stdout, stderr and exit listeners run in the child's stream events, where a throw would be an uncaught
+// exception and end the core. Each is guarded: a throw is reported (stream-errors.ts) and the other listeners still run.
+// adapters/jsonl.ts catches per line first; this is the backstop for anything else.
+function guarded<A extends unknown[]>(what: string, listener: (...args: A) => void) {
+  return (...args: A) => {
+    try {
+      listener(...args)
+    } catch (error) {
+      reportStreamError(what, error)
+    }
+  }
+}
 
 function signal(pgid: number, name: NodeJS.Signals | 0) {
   try {
@@ -371,8 +387,8 @@ export function createLocalMachine({
         killed = true
         proc.kill()
       },
-      onStdout: (listener) => stdoutListeners.push(listener),
-      onExit: (listener) => exitListeners.push(listener),
+      onStdout: (listener) => stdoutListeners.push(guarded(STDOUT_FAILED, listener)),
+      onExit: (listener) => exitListeners.push(guarded(EXIT_FAILED, listener)),
     }
   }
 
@@ -419,7 +435,7 @@ export function createLocalMachine({
     }
     if (pgid !== undefined) liveGroups.add(pgid)
     running.add(tracked)
-    child.stderr.on('data', addStderr)
+    child.stderr.on('data', guarded("Reading an engine's errors", addStderr))
     // A missing command or a dead stdin emits 'error'; unhandled, it would crash the core.
     child.on('error', (error) => {
       addStderr(spawnFailure(error, command))
@@ -439,8 +455,8 @@ export function createLocalMachine({
       },
       closeStdin: () => child.stdin.end(),
       kill,
-      onStdout: (listener) => child.stdout.on('data', listener),
-      onExit: (listener) => exitListeners.push(listener),
+      onStdout: (listener) => child.stdout.on('data', guarded(STDOUT_FAILED, listener)),
+      onExit: (listener) => exitListeners.push(guarded(EXIT_FAILED, listener)),
     }
   }
 
