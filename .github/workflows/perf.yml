@@ -24,10 +24,13 @@ jobs:
   perf-gate:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     outputs:
       run: ${{ steps.probe.outputs.run }}
     steps:
+      # A whole stack is often opened or pushed at once, one PR after another; without a moment for the rest to arrive,
+      # the first would look like the top.
+      - run: sleep 60
       - uses: actions/checkout@v4
         with:
           sparse-checkout: bench/perf/gate.ts
@@ -44,57 +47,34 @@ jobs:
     needs: perf-gate
     if: needs.perf-gate.outputs.run == 'true'
     runs-on: kothar-perf
-    # 5 rounds take ~6 min, building the base and its 6 stream rounds ~7 more; the quiet-machine wait can add up to 20.
-    # The suite holds kothar-ci's browser lock alone (scripts/ci-lock.mjs) while it runs; can't get it in 20 min: "not
-    # measured" (exit 75), like a busy machine.
-    timeout-minutes: 60
+    # Measuring takes ~20 min with both builds: 5 rounds ~6 min, 6 stream rounds of the base ~7, the server's cost ~2.
+    # Usually once a stack. The first job of a stack whose top turns out slow measures twice: the top, then its own PR.
+    # The machine's lock and the quiet wait can add 20 min each; can't get them: "not measured" (exit 75).
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      # Which open PRs sit above this one.
+      pull-requests: read
     outputs:
-      measured: ${{ steps.changed.outputs.docs == 'true' && 'docs' || steps.timed.outputs.measured }}
+      measured: ${{ steps.timed.outputs.measured }}
+      covered_by: ${{ steps.timed.outputs.covered_by }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Docs-only changes can't move a timing: pass without the 6-minute run.
-      - id: changed
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if git diff --name-only "$BASE" HEAD | grep -qvE '(\.md$|^website/|^docs/|^extension-documentation/)'; then
-            echo "app=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "docs=true" >> "$GITHUB_OUTPUT"
-            echo "### ✓ Not measured: only docs changed" >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - if: steps.changed.outputs.app == 'true'
-        run: npm ci && npm ci --prefix bench && npm run build -w @kothar/ui
-      # The streaming frame counts swing with the machine, so they're judged against the PR's base commit run in this
-      # same job, alternating with the PR (bench/perf/paired.ts): check it out beside the PR and build it the same way.
-      - if: steps.changed.outputs.app == 'true'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          git worktree prune
-          git worktree add --detach "$RUNNER_TEMP/perf-base" "$BASE"
-          cd "$RUNNER_TEMP/perf-base" && npm ci && npm run build -w @kothar/ui
-      # measured=ok|slower|busy tells perf-timing this run got a verdict; empty means it never got this far.
+      # What to measure is decided here, when the job's turn comes, by where the PR sits in its stack (bench/perf/stack.ts):
+      # the top against the merge-base with main; a PR below it only if the top didn't pass, against the PR right below.
+      # measured=ok|slower|busy|partial|docs|covered tells perf-timing this run got a verdict; empty means it broke.
       - id: timed
-        if: steps.changed.outputs.app == 'true'
-        working-directory: bench
-        run: |
-          set +e
-          node perf/check.ts --runs 5 --base "$RUNNER_TEMP/perf-base" --summary "$RUNNER_TEMP/perf.md"
-          code=$?
-          set -e
-          if [ -f "$RUNNER_TEMP/perf.md" ]; then cat "$RUNNER_TEMP/perf.md" >> "$GITHUB_STEP_SUMMARY"; fi
-          case "$code" in 0) echo "measured=ok" ;; 1) echo "measured=slower" ;; 75) echo "measured=busy" ;; esac >> "$GITHUB_OUTPUT"
-          if [ "$code" = 75 ]; then
-            echo "::warning title=Perf not measured::kothar-ci stayed too busy (or its browser lock stayed held) for 20 minutes. Not a slowdown; re-run this job when the machine is quiet."
-            exit 0
-          fi
-          if [ "$code" = 1 ]; then echo "::error title=Slower than the baseline::See the job summary for which numbers got worse."; fi
-          exit "$code"
-      - if: always() && steps.changed.outputs.app == 'true'
-        run: git worktree remove --force "$RUNNER_TEMP/perf-base" || true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node bench/perf/stack.ts
   perf-timing:
     # The PR's required check (same name as before). Runs whatever happened above, so it always reports.
     needs: [perf-gate, perf-run]
@@ -117,6 +97,7 @@ jobs:
           GATE_RUN: ${{ needs.perf-gate.outputs.run }}
           MEASURE_RESULT: ${{ needs.perf-run.result }}
           MEASURE_VERDICT: ${{ needs.perf-run.outputs.measured }}
+          COVERED_BY: ${{ needs.perf-run.outputs.covered_by }}
           MEASURE_JOB: perf-run
           GITHUB_TOKEN: ${{ github.token }}
           PERF_RUNNER_TOKEN: ${{ secrets.PERF_RUNNER_TOKEN }}

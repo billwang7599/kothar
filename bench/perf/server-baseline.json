@@ -1,0 +1,101 @@
+{
+  "quick": {
+    "recorded": {
+      "updated": "2026-12-24",
+      "commit": "b81e8f9c",
+      "rounds": 6,
+      "seconds": 116
+    },
+    "environment": {
+      "cpu": "13th Gen Intel(R) Core(TM) i5-13500",
+      "cores": "2 fast",
+      "harnessCores": "1 fast",
+      "memoryMB": 2048,
+      "heapMB": 1024,
+      "semiSpaceMB": 16,
+      "node": "v26.14.0"
+    },
+    "metrics": {
+      "agents.cpuMsEach": 13.22,
+      "agents.flushesEach": 1.192,
+      "agents.heapKBEach": 29.55,
+      "agents.processesEach": 2,
+      "agents.sentKBEach": 143.5,
+      "agents.writesEach": 60.19,
+      "finished.keptKBEach": 12.53,
+      "idle.cpuMsPerS": 0.2707,
+      "memory.KBPer1000Messages": 1293,
+      "memory.KBPerChat": 4.495,
+      "memory.startMB": 38.63,
+      "send.cpuMsLong": 7.478,
+      "send.cpuMsPer1000Messages": 0.1019,
+      "send.cpuMsShort": 6.643,
+      "send.flushes": 1.05,
+      "send.processes": 1,
+      "send.reads": 16,
+      "send.writes": 7.05,
+      "send.writtenKB": 1.286,
+      "summary.cpuMsPerChat": 1.951,
+      "tools.cpuMsPerCall": 0.1203,
+      "tools.flushesPerCall": 0,
+      "tools.processesPerCall": 0,
+      "tools.readsPerCall": 0,
+      "tools.sentKBPerCall": 6.877,
+      "tools.writesPerCall": 3.5,
+      "tools.writtenKBPerCall": 6.72,
+      "words.cpuMsPer1000": 6.771,
+      "words.framesPer1000": 1001,
+      "words.sentKBPer1000": 55.96
+    }
+  },
+  "full": {
+    "recorded": {
+      "updated": "2026-12-24",
+      "commit": "b81e8f9c",
+      "rounds": 5,
+      "seconds": 723
+    },
+    "environment": {
+      "cpu": "13th Gen Intel(R) Core(TM) i5-13500",
+      "cores": "2 fast",
+      "harnessCores": "1 fast",
+      "memoryMB": 2048,
+      "heapMB": 1024,
+      "semiSpaceMB": 16,
+      "node": "v26.14.0"
+    },
+    "metrics": {
+      "agents.cpuMsEach": 16.1,
+      "agents.flushesEach": 1.377,
+      "agents.heapKBEach": 28.93,
+      "agents.processesEach": 2,
+      "agents.sentKBEach": 144.6,
+      "agents.writesEach": 62.96,
+      "finished.keptKBEach": 17.69,
+      "idle.cpuMsPerS": 0.3608,
+      "idle.cpuMsPerSPer100Chats": -0.04062,
+      "memory.KBPer1000Messages": 1296,
+      "memory.KBPerChat": 4.564,
+      "memory.startMB": 38.62,
+      "send.cpuMsLong": 8.338,
+      "send.cpuMsPer1000Messages": 0.2252,
+      "send.cpuMsShort": 4.75,
+      "send.flushes": 1,
+      "send.processes": 1,
+      "send.reads": 16,
+      "send.writes": 7,
+      "send.writtenKB": 0.8613,
+      "send.writtenKBPer1000Messages": 0.002311,
+      "tools.cpuMsPerCall": 0.1145,
+      "tools.flushesPerCall": -0.0002404,
+      "tools.processesPerCall": 0,
+      "tools.readsPerCall": 0.0004808,
+      "tools.sentKBPerCall": 6.875,
+      "tools.writesPerCall": 3.5,
+      "tools.writtenKBPerCall": 6.718,
+      "words.cpuMsPer1000": 6.032,
+      "words.framesPer1000": 1001,
+      "words.sentKBPer1000": 56.94
+    }
+  }
+}

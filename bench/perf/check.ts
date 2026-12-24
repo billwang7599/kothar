@@ -107,11 +107,11 @@ export function compare(baseline: Record<string, number>, measured: Record<strin
  * margin, so a lucky quiet run doesn't set a bar the next ordinary run fails; smaller gains add up until they pass it.
  * New metrics are added; none is ever raised.
  */
-export function ratchet(baseline: Record<string, number>, measured: Record<string, number>) {
+export function ratchet(baseline: Record<string, number>, measured: Record<string, number>, limitOf = allowed) {
   const next: Record<string, number> = { ...baseline }
   for (const [name, now] of Object.entries(measured)) {
     if (!(name in baseline)) next[name] = now
-    else if (now < baseline[name] - (allowed(name, baseline[name]) - baseline[name])) next[name] = now
+    else if (now < baseline[name] - (limitOf(name, baseline[name]) - baseline[name])) next[name] = now
   }
   for (const name of Object.keys(next)) if (next[name] > (baseline[name] ?? Infinity)) throw new Error(`refusing to raise ${name}`)
   return next
