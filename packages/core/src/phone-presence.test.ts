@@ -1,8 +1,17 @@
 // A phone's socket keeps the computer awake only while the phone is really there and in use (phone-presence.ts), and
-// one that stops answering is cut, so a dead or forgotten socket never holds the computer awake for long.
+// any device's socket (a phone, or another computer through an SSH tunnel) that stops answering is cut, so a dead or
+// forgotten socket never holds the computer awake, or its unsent messages in memory, for long. A slow one still taking
+// in a big message isn't.
 import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
-import { PHONE_AWAY_MS, PRESENCE_EVERY_MS, watchPhoneSocket, type PresenceClock } from './phone-presence.ts'
+import {
+  PHONE_AWAY_MS,
+  PRESENCE_EVERY_MS,
+  SLOWEST_BYTES_PER_SECOND,
+  watchDeviceSocket,
+  watchPhoneSocket,
+  type PresenceClock,
+} from './phone-presence.ts'
 
 // A clock the test moves; `every` runs its job each time the interval comes round.
 function testClock() {
@@ -100,5 +109,86 @@ describe('a phone socket', () => {
     socket.emit('message')
     expect(holds).toEqual([true, false, true])
     expect(PHONE_AWAY_MS).toBeGreaterThan(PRESENCE_EVERY_MS)
+  })
+})
+
+describe('a device socket (a phone, or a Mac through an SSH tunnel)', () => {
+  it('is cut when it stops answering, as a Mac asleep with its tunnel open, and its check stops', async () => {
+    const { clock, pass, jobs } = testClock()
+    const socket = new TestSocket()
+    watchDeviceSocket(socket, () => 0, clock)
+    for (let i = 0; i < 5; i++) {
+      pass(PRESENCE_EVERY_MS)
+      await settle()
+    }
+    expect(socket.terminated).toBe(false)
+    socket.answers = false
+    pass(PRESENCE_EVERY_MS)
+    await settle()
+    expect(socket.terminated).toBe(false)
+    pass(PRESENCE_EVERY_MS)
+    expect(socket.terminated).toBe(true)
+    expect(jobs.size).toBe(0)
+  })
+
+  it('counts anything the device says as an answer', () => {
+    const { clock, pass } = testClock()
+    const socket = new TestSocket()
+    socket.answers = false
+    watchDeviceSocket(socket, () => 0, clock)
+    for (let i = 0; i < 10; i++) {
+      socket.emit('message')
+      pass(PRESENCE_EVERY_MS)
+    }
+    expect(socket.terminated).toBe(false)
+  })
+
+  // The first frame holds every chat's latest page, and the ping waits behind it: on a weak signal its answer comes
+  // late. Cut for that, the phone would connect again, get the same frame and miss the same deadline, for ever.
+  it('isn’t cut while the answer can still be on its way behind a big message on a slow link', async () => {
+    const { clock, pass } = testClock()
+    const socket = new TestSocket()
+    socket.answers = false
+    let written = 0
+    const holds: boolean[] = []
+    watchPhoneSocket(socket, (on) => holds.push(on), clock, () => written)
+    // The first frame, 1 MB on the wire, on the slowest link counted on: longer than two intervals, where a socket
+    // that never answers is cut.
+    written += 1024 * 1024
+    const takesMs = ((1024 * 1024) / SLOWEST_BYTES_PER_SECOND) * 1000
+    expect(takesMs).toBeGreaterThan(2 * PRESENCE_EVERY_MS)
+    for (let ms = 0; ms < takesMs; ms += PRESENCE_EVERY_MS) pass(PRESENCE_EVERY_MS)
+    expect(socket.terminated).toBe(false)
+    expect(socket.pings).toBe(1)
+    // It's all arrived: the ping's answer comes, and from then on it's an ordinary socket.
+    socket.emit('pong')
+    socket.answers = true
+    for (let i = 0; i < 5; i++) {
+      pass(PRESENCE_EVERY_MS)
+      await settle()
+    }
+    expect(socket.terminated).toBe(false)
+    socket.answers = false
+    pass(PRESENCE_EVERY_MS)
+    pass(PRESENCE_EVERY_MS)
+    expect(socket.terminated).toBe(true)
+    expect(holds).toEqual([true, false])
+  })
+
+  it('is still cut when the answer never comes, after the time its big message would take on the slowest link', () => {
+    const { clock, pass } = testClock()
+    const socket = new TestSocket()
+    socket.answers = false
+    let written = 0
+    watchDeviceSocket(socket, () => written, clock)
+    written += 1024 * 1024
+    const slowestMs = ((1024 * 1024) / SLOWEST_BYTES_PER_SECOND) * 1000
+    let cutAfter = 0
+    while (!socket.terminated && cutAfter < 60 * 60_000) {
+      pass(PRESENCE_EVERY_MS)
+      cutAfter += PRESENCE_EVERY_MS
+    }
+    expect(cutAfter).toBeGreaterThan(slowestMs)
+    expect(cutAfter).toBeLessThanOrEqual(slowestMs + 3 * PRESENCE_EVERY_MS)
   })
 })

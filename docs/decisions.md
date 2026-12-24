@@ -848,3 +848,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   `SOCKET_DEFLATE`): the first frame holds every chat's latest page (~3.8× smaller compressed in a measured run).
   Frames under 1 KB (streamed words) go plain, and no context takeover, so a socket holds no zlib window between
   frames. A socket straight from this machine has its offer dropped before ws sees it.
+- **A device's socket (a phone, or a Mac through an SSH tunnel) is cut when it stops answering pings or has more than
+  64 MB waiting** (core `phone-presence.ts` `watchDeviceSocket`, `server.ts` `DEVICE_WAITING_BYTES`), so one asleep
+  behind Serve or sshd, which keep their side open, can't hold every streamed word in memory; it connects again to a
+  fresh snapshot. A ping waits behind what was sent before it, so its answer may take as long as those bytes need at
+  16 KB/s: a phone on a weak signal taking in the first frame isn't cut and sent the same frame again in a loop.
+  Bytes that left this process can't be watched draining (they sit in the system's and the proxy's buffers, and Node
+  counts a big write only once it's done), hence the assumed slowest speed. 64 MB is many times the ~5 MB snapshot
+  and the largest message the desktop broker takes. Only phones keep the computer awake; windows and the CLI have
+  neither check.
