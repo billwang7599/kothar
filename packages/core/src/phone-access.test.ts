@@ -10,6 +10,7 @@ import WebSocket from 'ws'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
+import type { KeepAwakeHold } from './keep-awake.ts'
 import { missingCommand } from './machine.ts'
 import { DEVICES_FILE, openRemoteAccess, PAIRING_CODE_MS, type RemoteAccess } from './remote-access.ts'
 import { cookieToken, DEVICE_COOKIE, startServer } from './server.ts'
@@ -62,21 +63,34 @@ function fakeTailscale(setup: { installed?: boolean; status?: unknown } = {}) {
   return { machine: { run }, calls, config: () => config, changes: () => calls.filter((a) => a[0] === 'serve' && a[1] !== 'status') }
 }
 
-async function serve(options: { access?: 'none' | 'on'; tailscale?: ReturnType<typeof fakeTailscale>; now?: () => number } = {}) {
-  const garage = tempGarage()
-  const core = openCore({ garage, adapters: [createFakeAdapter(undefined, 0)], defaultEngine: 'fake', machine: sandboxingMachine })
+async function serve(
+  options: {
+    // saved: opened from devices.json as startup does (main.ts), with whatever it already allows.
+    access?: 'none' | 'on' | 'saved'
+    tailscale?: ReturnType<typeof fakeTailscale>
+    now?: () => number
+    garage?: string
+    port?: number
+    keepAwake?: KeepAwakeHold
+  } = {},
+) {
+  const garage = options.garage ?? tempGarage()
+  const core = openCore({
+    garage,
+    adapters: [createFakeAdapter(undefined, 0)],
+    defaultEngine: 'fake',
+    machine: sandboxingMachine,
+    ...(options.keepAwake && { keepAwake: options.keepAwake, keepAwakeGraceMs: 0 }),
+  })
   core.handle({ type: 'workFolder.set', path: join(garage, 'work') }, () => {})
-  cleanups.push(() => core.close())
   const open = () => openRemoteAccess({ garage, app: '0.6.0', name: 'mac', ...(options.now && { now: options.now }) })
   let access: RemoteAccess | undefined
-  if (options.access === 'on') {
-    access = open()
-    access.setPublicOrigin(PUBLIC, true)
-  }
+  if (options.access === 'on' || options.access === 'saved') access = open()
+  if (options.access === 'on') access!.setPublicOrigin(PUBLIC, true)
   const tailscale = options.tailscale ?? fakeTailscale()
   const server = await startServer({
     core,
-    port: 0,
+    port: options.port ?? 0,
     uiOrigin: UI,
     token: WINDOW_TOKEN,
     cliToken: CLI_TOKEN,
@@ -87,8 +101,10 @@ async function serve(options: { access?: 'none' | 'on'; tailscale?: ReturnType<t
       garage,
     },
   })
-  cleanups.push(() => server.close())
-  return { garage, port: server.port, core, tailscale, access: () => access! }
+  let closed: Promise<unknown> | undefined
+  const close = () => (closed ??= server.close().then(() => core.close()))
+  cleanups.push(close)
+  return { garage, port: server.port, core, tailscale, access: () => access!, close }
 }
 
 type Answer = { status: number; headers: Record<string, string | string[] | undefined>; body: string }
@@ -449,4 +465,42 @@ it('reads the cookie out of a Cookie header', () => {
   expect(cookieToken(`a=1; ${DEVICE_COOKIE}=abc; b=2`)).toBe('abc')
   expect(cookieToken(`x${DEVICE_COOKIE}=abc`)).toBe('')
   expect(cookieToken(undefined)).toBe('')
+})
+
+describe('a phone after the computer sleeps, wakes or restarts', () => {
+  it('keeps the computer awake while it’s connected, answers its ping, and lets go once it leaves', async () => {
+    let held = 0
+    const { port, access } = await serve({ access: 'on', keepAwake: () => (held++, () => void held--) })
+    const paired = await phonePair(port, access().createPairingCode().code)
+    expect(held).toBe(0)
+    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
+    await until(() => held === 1, { what: 'the computer held awake' })
+    expect(await ask(phone, { type: 'access.ping' }, 'access.pong')).toEqual({ type: 'access.pong' })
+    phone.socket.close()
+    await until(() => held === 0, { what: 'the computer let go' })
+  })
+
+  it('a window’s or the CLI’s socket never holds the computer awake', async () => {
+    let held = 0
+    const { port } = await serve({ access: 'on', keepAwake: () => (held++, () => void held--) })
+    const window = socketTo(port, { token: WINDOW_TOKEN, origin: UI })
+    await typesOf(window, 1)
+    expect(await ask(window, { type: 'access.ping' }, 'access.pong')).toEqual({ type: 'access.pong' })
+    expect(held).toBe(0)
+  })
+
+  it('after a restart on the same main folder and port, the same phone gets straight back in, no pairing', async () => {
+    const first = await serve({ access: 'on' })
+    const paired = await phonePair(first.port, first.access().createPairingCode().code)
+    const before = socketTo(first.port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
+    expect(await before.refused).toBeUndefined()
+    await first.close()
+    await before.closed
+    // Kothar opened again (or the computer restarted): devices.json still has the address and the phone.
+    const again = await serve({ garage: first.garage, port: first.port, access: 'saved' })
+    expect(again.port).toBe(first.port)
+    expect((await call(again.port, 'GET', '/device', { origin: PUBLIC, headers: both(paired) })).status).toBe(200)
+    const after = socketTo(again.port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
+    expect(await typesOf(after, 2)).toEqual(['hello', 'snapshot'])
+  })
 })

@@ -11,6 +11,7 @@ import { messageOf } from './util.ts'
 import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, IMAGE_TYPES, type AccessReply, type CoreMessage, type HelloMessage } from './shared.ts'
 import { handleAccessRequest, isAccessRequest, type Caller, type RemoteAccess } from './remote-access.ts'
 import { isPhoneRequest, phoneRequests } from './phone-access.ts'
+import { watchPhoneSocket } from './phone-presence.ts'
 import type { TailscaleOptions } from './tailscale.ts'
 
 // Hashing first gives equal lengths, which timingSafeEqual needs, without leaking the token's length.
@@ -430,6 +431,8 @@ export async function startServer(options: {
 
   core.onMessage((message) => wss.clients.forEach((socket) => send(socket, message)))
 
+  // Phone sockets so far, each one's keep-awake key (phone-presence.ts).
+  let phoneSockets = 0
   // Each device's open sockets, to close when it's signed out.
   const deviceSockets = new Map<string, Set<WebSocket>>()
   // The public Origin each device socket came from, to close it once that address is no longer allowed (phone access
@@ -509,7 +512,12 @@ export async function startServer(options: {
     if (caller.kind === 'device') {
       const sockets = deviceSockets.get(caller.deviceId) ?? new Set()
       deviceSockets.set(caller.deviceId, sockets.add(socket))
-      if (origin && access!.isPublicOrigin(origin)) socketOrigins.set(socket, origin)
+      if (origin && access!.isPublicOrigin(origin)) {
+        socketOrigins.set(socket, origin)
+        // A phone: cut when it stops answering, and the computer kept awake while it's in use (phone-presence.ts).
+        const key = String(++phoneSockets)
+        watchPhoneSocket(socket, (on) => core.holdAwakeForPhone?.(key, on))
+      }
       socket.on('close', () => {
         sockets.delete(socket)
         socketOrigins.delete(socket)
@@ -554,6 +562,8 @@ export async function startServer(options: {
         // Async handlers reject rather than throw, such as one naming a chat that's gone (a second window, a window
         // reconnecting after a restart, a subagent just discarded); left uncaught, that rejection would end the core.
         const message: unknown = JSON.parse(String(data))
+        // A phone page checking its socket still reaches the core (ui connection.ts): answered at once, to it alone.
+        if ((message as { type?: unknown })?.type === 'access.ping') return send(socket, { type: 'access.pong' })
         // Pairing and devices: answered here, to this socket only, never through the core (so never logged there).
         // sendAnyway: a device signing itself out still gets the answer.
         if (isPhoneRequest(message)) {

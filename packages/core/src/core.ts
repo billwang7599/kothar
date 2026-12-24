@@ -1836,6 +1836,8 @@ function assembleCore(options: {
       letGoOfAwayHolds()
     },
     setEngineEnabled,
+    // Keeps the computer from idle-sleeping while a phone uses it (server.ts, phone-presence.ts), by the socket's key.
+    holdAwakeForPhone: (key: string, on: boolean) => keepAwake.set(`phone:${key}`, on),
     instructions: globalInstructions,
     extensions: (): ExtensionInfo[] => [
       ...extensions.map(extensionInfo),

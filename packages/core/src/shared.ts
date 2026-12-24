@@ -1735,8 +1735,12 @@ export type AccessRequest =
   // window and the CLI only; answered with access.phone.
   | { type: 'access.phone.status' }
   | { type: 'access.phone.set'; on: boolean }
+  // A phone page in front asks now and then whether its socket still reaches the core (ui connection.ts); any socket
+  // may ask. Answered at once with access.pong, to that socket only.
+  | { type: 'access.ping' }
 
 export type AccessReply =
+  | { type: 'access.pong' }
   | { type: 'access.pairing'; code: string; expiresAt: number }
   | { type: 'access.device.issued'; token: string; deviceId: string }
   // warning: a sign-out that couldn't be saved yet (a full disk), in words to show the user as they are.
