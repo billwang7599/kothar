@@ -12,6 +12,7 @@
 // and the screen crossfades instead).
 
 import { holdIdle } from './idle-gate.ts'
+import { reducedMotion } from './reduced-motion.ts'
 
 /** The K from packages/desktop/assets/icon.svg, in its 1024 grid. Copied here: the icon files are never edited for this. */
 const K_PATH =
@@ -139,9 +140,7 @@ export type Field = {
   running: () => boolean
 }
 
-export function reducedMotion() {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-}
+export { reducedMotion }
 
 /** Keys and clicks that count as "go on" (or, during the exit, "jump to the end"): not Tab, shortcuts or buttons. */
 export function isGoOn(event: Event) {

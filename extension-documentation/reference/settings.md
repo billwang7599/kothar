@@ -3,7 +3,7 @@
 ## Settings
 
 `settings` lists the extension's settings. While the extension is on, Kothar shows them on the extension's own page in
-Settings, opened by **Options…** on its row under **Extensions**, and saves what the user picks. Every hook gets the current values as `values`, keyed by
+Settings, opened by its row under **Installed**, and saves what the user picks. Every hook gets the current values as `values`, keyed by
 each setting's `key`.
 
 ```ts
@@ -27,7 +27,7 @@ const reminders: Extension = {
       default: 'short',
     },
     { key: 'maxWords', label: 'Max words per reply', type: 'number', default: 300, min: 50, integer: true },
-    { key: 'onlySpaces', label: 'Only in spaces', description: 'Skip Home and workers.', type: 'boolean', default: true },
+    { key: 'onlySpaces', label: 'Only in spaces', description: 'Skip Home and subagents.', type: 'boolean', default: true },
   ],
   instructions({ chat }, { values }) {
     if (values.onlySpaces && (chat.extension !== undefined || chat.worker)) return undefined
@@ -138,7 +138,7 @@ export default {
   when a setting changes, after an action, and when you call `host.refresh()` without a chat.
 - `onAction(action, context)` gets the actions of its buttons and list rows. Throw to show an error.
 - `advanced: true` puts the view in the page's folded **Advanced** section, for a readout few people need.
-- A built-in extension's view shows while the extension is off too, with its page showing only the view, so the user
+- A core extension's view shows while the extension is off too, with its page showing only the view, so the user
   can clean up after it. A community extension's shows only while it runs.
 
 `settingsView` and `onSettingsChanged` need `settings` listed in the manifest's `uses`.
@@ -188,9 +188,8 @@ const extension: Extension = {
   user can compare and reset.
 - An extension with prompts gets a page in Settings, even with no settings. An `instructions` hook with no
   `instructions` prompt still works; the Inspector shows its text as not editable.
-- Every built-in extension's hidden text is a prompt: Artifacts, Browser, Processes, Skills, Memory (and its
-  summarizers), Plan, Research (its chip text, planner, subagents, reviewer and writer), Reconnect, Usage limits
-  and Home's role. Their defaults are exactly the text they sent before they were prompts.
+- Every core extension's hidden text is a prompt: Browser, Processes, Skills, Memory (and its summarizers), Plan,
+  Reconnect and Home's role. Their defaults are exactly the text they sent before they were prompts.
 - Kothar's own instructions (where agents may write, folder modes, checkouts) are shown in the Inspector but can't be
   edited, since they carry its safety rules.
 
@@ -273,7 +272,7 @@ export default {
   `settingsVersion`.
 - It's called with the **saved values as stored**, with no defaults filled in: once for the global values (`{}` if none
   were saved), and once per space that has saved `spaceSettings`, with `spaceId` set.
-- A **new install** starts at each built-in extension's `settingsVersion`, so it never migrates. That lets you change a
+- A **new install** starts at each core extension's `settingsVersion`, so it never migrates. That lets you change a
   default for new installs only: change `default`, raise `settingsVersion`, and have `migrateSettings` write the old
   default where none is saved, as Memory does for Notice rules:
 
@@ -398,9 +397,8 @@ List `setup` in the manifest's `uses`.
 ## Needs
 
 When the extension waits on something the user does outside Kothar, with nothing to install, such as pairing a browser
-extension or signing in somewhere, return it from `needs`. While the extension is on, the text shows inline in amber
-under its row on the Extensions page, with a **How to set it up** link to its page, and on its page. Return nothing once
-it works.
+extension or signing in somewhere, return it from `needs`. While the extension is on, the text shows in amber
+at the top of its page in Settings, above its settings, which say how to set it up. Return nothing once it works.
 
 ```ts
 import type { Extension } from '@kothar/extension-api'

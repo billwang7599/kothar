@@ -86,18 +86,18 @@ page with the chat's profile picked. A profile is only a set of the switches bel
 never changes Settings. Changing one of the chat's switches by hand takes it off its profile. When a chat's switches
 match no profile, as an older chat's do, the chip says **Custom**, and nothing about the chat changes until you pick one.
 
-**⌘⇧P** (**Alt+Shift+P** on Windows and Linux) switches the open chat between Always ask and Read only, never into
+**⌘⇧P** (**⌥⇧P** in Firefox, which keeps ⌘⇧P for a private window; **Alt+Shift+P** on Windows and Linux) switches the open chat between Always ask and Read only, never into
 Allow all, and a short note with **Undo** says what changed. Change its keys in **Settings → Shortcuts**. **Shift+Tab**
 always moves focus back, as in any other field. Some engines never ask before running a tool; for them only the
 sandbox and Allow all make a difference.
 
 ### Profiles in Settings
 
-**Settings → Permissions** starts with the list of profiles: the four built-in ones, then yours. Pick one to see what
+**Settings → Permissions** starts with the list of profiles: the four that come with Kothar, then yours. Pick one to see what
 it allows below the list: every switch, then its allowed SSH hosts.
 
-- **Built-in profiles never change.** Changing a switch or an SSH host on one saves a copy named **Custom** (or
-  **Custom 2**…) with your change, and picks it. If the built-in one was the default, the copy becomes the default.
+- **Kothar's four profiles never change.** Changing a switch or an SSH host on one saves a copy named **Custom** (or
+  **Custom 2**…) with your change, and picks it. If the one you changed was the default, the copy becomes the default.
 - **Your own profiles** change as you click, with no Save. Each has a **Name** box, **Duplicate** and **Delete**.
   **New profile** starts from Always ask. Turning Allow all on in a profile asks you first.
 - **Default** marks the profile new spaces start on. A new install starts with **Always ask** as the default. Every space and subagent without switches of its own follows it too.

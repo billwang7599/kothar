@@ -92,6 +92,8 @@ export type ProtocolDeps = {
   interrupt: (chat: Chat, force: boolean) => void
   respond: (chat: Chat, requestId: string, allow: boolean, trust?: unknown) => void
   answer: (chat: Chat, requestId: string, answers: unknown) => void
+  /** Whether the card was answered already (another window got there first). */
+  answeredAlready: (chat: Chat, requestId: string, kind: 'permission' | 'question') => boolean
 
   // Context
   contextItems: (chat: Chat) => ContextItem[]
@@ -167,7 +169,7 @@ export type ProtocolDeps = {
   setMarketplace: (enabled: boolean) => void
 
   // Marketplace
-  marketplace: Pick<Marketplace, 'listing' | 'install' | 'installLocal' | 'uninstall'>
+  marketplace: Pick<Marketplace, 'listing' | 'install' | 'installLocal' | 'checkLocal' | 'uninstall'>
   builtInIds: ReadonlySet<string>
   communityChanged: (id: string, added: ExtensionUse[]) => void
   marketChanged: (kind: MarketKind) => void
@@ -221,6 +223,18 @@ export function openProtocol(deps: ProtocolDeps) {
       },
       (error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }),
     )
+  }
+
+  // A folder whose manifest takes a core extension's id is refused; a broken manifest is the marketplace's to explain.
+  const refuseBuiltInId = (path: string) => {
+    const id = (() => {
+      try {
+        return (readJson(join(path.trim(), 'manifest.json')) as { id?: unknown }).id
+      } catch {
+        return undefined
+      }
+    })()
+    if (typeof id === 'string' && deps.builtInIds.has(id)) throw new Error(`A built-in extension is already called "${id}"`)
   }
 
   const handlers = {
@@ -385,9 +399,18 @@ export function openProtocol(deps: ProtocolDeps) {
     'chat.undoMessage': (message, reply) => reply(deps.undoMessage(chatFor(message.chatId), message.entry)),
     'chat.interrupt': (message) => deps.interrupt(chatFor(message.chatId), message.force === true),
     'chat.retry': (message) => deps.retryFailed(chatFor(message.chatId), Number(message.entry)),
-    'permission.respond': (message) =>
-      deps.respond(chatFor(message.chatId), message.requestId, message.allow === true, message.trustHost),
-    'question.respond': (message) => deps.answer(chatFor(message.chatId), message.requestId, message.answers),
+    // A card another window answered first: this window's click is a step behind, so it hears that, only it, and
+    // nothing changes. Its card turns into the answer as the other window's broadcast lands.
+    'permission.respond': (message, reply) => {
+      const chat = chatFor(message.chatId)
+      if (deps.answeredAlready(chat, message.requestId, 'permission')) return reply({ type: 'request.answered', chatId: chat.info.id, requestId: message.requestId })
+      return deps.respond(chat, message.requestId, message.allow === true, message.trustHost)
+    },
+    'question.respond': (message, reply) => {
+      const chat = chatFor(message.chatId)
+      if (deps.answeredAlready(chat, message.requestId, 'question')) return reply({ type: 'request.answered', chatId: chat.info.id, requestId: message.requestId })
+      return deps.answer(chat, message.requestId, message.answers)
+    },
 
     // Context
     'context.get': (message, reply) => {
@@ -621,20 +644,22 @@ export function openProtocol(deps: ProtocolDeps) {
       if (!SUGGESTED_EXTENSIONS.some((s) => s.id === id)) return reply({ type: 'market.installFailed', kind: 'extension', id, error: `"${id}" isn't one Kothar suggests` })
       installAndTurnOn(id, reply)
     },
+    'market.checkLocal': (message, reply) => {
+      const path = String(message.path ?? '')
+      if (!deps.marketplaceOn()) return reply({ type: 'market.localChecked', path, error: MARKETPLACE_OFF })
+      try {
+        refuseBuiltInId(path)
+        return reply({ type: 'market.localChecked', path, ...marketplace.checkLocal(path) })
+      } catch (error) {
+        return reply({ type: 'market.localChecked', path, error: messageOf(error) })
+      }
+    },
     'market.installLocal': (message, reply) => {
       const path = String(message.path ?? '')
       if (!deps.marketplaceOn()) return reply({ type: 'market.localFailed', path, error: MARKETPLACE_OFF })
       let result: ReturnType<typeof marketplace.installLocal>
       try {
-        // A broken manifest is the marketplace's to explain.
-        const id = (() => {
-          try {
-            return (readJson(join(path.trim(), 'manifest.json')) as { id?: unknown }).id
-          } catch {
-            return undefined
-          }
-        })()
-        if (typeof id === 'string' && deps.builtInIds.has(id)) throw new Error(`A built-in extension is already called "${id}"`)
+        refuseBuiltInId(path)
         result = marketplace.installLocal(path)
       } catch (error) {
         return reply({ type: 'market.localFailed', path, error: messageOf(error) })

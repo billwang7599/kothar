@@ -13,6 +13,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { AnimatePresence, m, useIsPresent, useReducedMotionConfig, type Transition } from 'motion/react'
 import { AlertDialog, Select as SelectPrimitive, Switch as SwitchPrimitive, Tooltip } from 'radix-ui'
 import { formatBinding, useBindings } from './shortcuts.ts'
@@ -20,6 +21,7 @@ import { useSheet } from './sheet.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { EASE_OUT, SPRING } from './motion-tokens.ts'
 import { barFill } from './usage-limits.ts'
+import { canReturnTo, focusOpenComposer } from './composer-focus.ts'
 
 const TOAST_MS = 6_000
 const LONG_TOAST_MS = 10_000
@@ -90,9 +92,29 @@ export const CHAT_NOUN = { one: 'space', many: 'spaces' }
 
 // Radix Select hands focus back as :focus-visible even after a click, so hints track the last input instead.
 let typing = false
+// Whether the key being pressed is one the user moves focus with (Tab, the arrows, Home and End). A hint opens on focus
+// only then: focus a view moves by itself, such as a sidebar putting it on its first tab as it opens, shows no tooltip
+// at once; that one waits for the pointer, like any other (HINT_DELAY_MS).
+let navigating = false
+const NAVIGATION_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'])
 if (typeof document !== 'undefined') {
-  document.addEventListener('keydown', () => (typing = true), true)
-  document.addEventListener('pointerdown', () => (typing = false), true)
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      typing = true
+      navigating = NAVIGATION_KEYS.has(e.key)
+    },
+    true,
+  )
+  document.addEventListener('keyup', () => (navigating = false), true)
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      typing = false
+      navigating = false
+    },
+    true,
+  )
 }
 
 /**
@@ -181,16 +203,38 @@ const dropGhost = () => {
   bubbles.ghost?.remove()
   bubbles.ghost = null
 }
+// What Radix layers an Esc closes: a dialog (popups, Settings, a popover's content) or a menu.
+const ESC_LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper]'
+/** The Esc a tooltip took, sent again to where it went once the tooltip's layer has gone (next frame). */
+function escapeAgain(e: KeyboardEvent, target: Element) {
+  const { key, code, altKey, ctrlKey, metaKey, shiftKey } = e
+  requestAnimationFrame(() => {
+    if (!target.isConnected) return
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, code, altKey, ctrlKey, metaKey, shiftKey, bubbles: true, cancelable: true, composed: true }))
+  })
+}
 if (typeof document !== 'undefined') {
   // A click or key anywhere closes every tooltip at once: one opened by hover stays shut until the pointer leaves its
   // trigger (Radix opens it once per entry), so it never outlives its click, or a shortcut pressed under it, and is
   // never left over a dialog that click or key opened.
-  const press = () => {
+  //
+  // Esc with a tooltip showing (keyboard focus shows a button's) still closes the popup, menu or dialog under it, as it
+  // would with none. A tooltip is a dismissable layer of its own, and Radix listens for Esc only on the top layer, so
+  // Esc used to close just the tooltip and leave the popup open. So this Esc goes no further: the tooltips close, and
+  // once the layer under them listens again, the same key goes to the same element.
+  const press = (e: Event) => {
     bubbles.pressedAt = performance.now()
     dropGhost()
     const open = [...bubbles.closers]
     bubbles.closers.clear()
-    for (const close of open) close()
+    // Only an Esc inside a layer of its own (a popup, dialog or menu) is held back: anywhere else, nothing under the
+    // tooltip listens for layers, so the key goes on at once, as before.
+    if (open.length && e instanceof KeyboardEvent && e.key === 'Escape' && e.target instanceof Element && e.target.closest(ESC_LAYER)) {
+      e.stopImmediatePropagation()
+      e.preventDefault()
+      flushSync(() => open.forEach((close) => close()))
+      escapeAgain(e, e.target)
+    } else for (const close of open) close()
   }
   document.addEventListener('pointerdown', press, true)
   document.addEventListener('keydown', press, true)
@@ -330,7 +374,7 @@ export function Hint({ text, side, align, open, onOpenChange, whenCut, children,
         {...props}
         onFocus={(e) => {
           onFocus?.(e)
-          if (!typing) e.preventDefault()
+          if (!typing || !navigating) e.preventDefault()
         }}
       >
         {children}
@@ -568,6 +612,11 @@ const BUTTON_VARIANTS = {
 }
 /** The label that's always a ghost button unless a variant is given: backing out never outweighs the answer. */
 export const CANCEL = 'Cancel'
+/**
+ * A confirm's way back out. Cancel, unless the answer itself cancels something ("Cancel plan"): two buttons both saying
+ * Cancel leave the user guessing which one cancels, so the way out says Go back.
+ */
+export const backOutLabel = (ok: string | undefined) => (ok && /\bcancel/i.test(ok) ? 'Go back' : CANCEL)
 // Full-size buttons keep a key-like press (the press utility), in the same sentence-case text as every other button, so
 // a core button and an extension's read the same side by side.
 const BUTTON_FACE = 'press font-medium'
@@ -1100,12 +1149,94 @@ function useAboveComposer(active: boolean) {
   return place
 }
 
-/** The toasts, stacked at the window's right above the composer, in a live region so each is announced. */
+/**
+ * Whether a popup's outside press or focus landed on a toast: a popup ignores it (onInteractOutside), so a toast's
+ * button, such as a theme's Undo over the Marketplace, works without closing the popup it was pressed over.
+ */
+export const onToast = (e: Event) => e.target instanceof Element && !!e.target.closest('[data-toasts]')
+
+const inToasts = (node: EventTarget | null) => node instanceof Element && !!node.closest('[data-toasts]')
+const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const tabbablesIn = (root: ParentNode | null | undefined) =>
+  root ? [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => !el.closest('[inert], [hidden], [aria-hidden="true"]')) : []
+const toastStack = () => document.querySelector<HTMLElement>('[data-toasts]')
+/** The open popup on top, whose focus trap the toasts sit outside of. */
+const topPopup = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')].at(-1)
+const isTab = (e: ReactKeyboardEvent) => e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey
+
+/**
+ * For a popup's onKeyDown: Tab past its last control goes on to the toasts, and Shift+Tab before its first to the
+ * toasts' last, so a toast raised over a popup (a theme's Undo over the Marketplace) is reached like anything else.
+ * The popup's focus trap would otherwise wrap round to its own first control.
+ */
+export function tabToToasts(e: ReactKeyboardEvent<HTMLElement>) {
+  if (!isTab(e) || e.defaultPrevented) return
+  const toasts = tabbablesIn(toastStack())
+  if (!toasts.length) return
+  const own = tabbablesIn(e.currentTarget)
+  const edge = e.shiftKey ? own[0] : own.at(-1)
+  if (own.length && document.activeElement !== edge && document.activeElement !== e.currentTarget) return
+  e.preventDefault()
+  ;(e.shiftKey ? toasts.at(-1) : toasts[0])?.focus()
+}
+
+// Where focus was before it went into the toasts, so Esc there takes the user back.
+let beforeToasts: HTMLElement | null = null
+
+/**
+ * An open popup traps focus (Radix's FocusScope, listening on the document), so it would pull focus straight back out
+ * of a toast. Focus moving into the toasts stops at the page's root element, after the toasts' own handlers (on the
+ * body, React's portal root) and before the popup's. Installed once, by the toasts' ref.
+ */
+function keepToastFocus(el: HTMLElement | null) {
+  if (!el) return
+  const root = document.documentElement
+  const into = (e: FocusEvent) => {
+    if (e.type === 'focusin' ? inToasts(e.target) : inToasts(e.relatedTarget)) e.stopPropagation()
+    if (e.type === 'focusout' && inToasts(e.relatedTarget) && !inToasts(e.target) && e.target instanceof HTMLElement) beforeToasts = e.target
+  }
+  root.addEventListener('focusin', into)
+  root.addEventListener('focusout', into)
+  return () => {
+    root.removeEventListener('focusin', into)
+    root.removeEventListener('focusout', into)
+  }
+}
+
+/** Tab off the toasts' ends goes back into the popup under them; Esc goes back to where the user was. */
+function toastKeys(e: ReactKeyboardEvent<HTMLElement>) {
+  if (e.key === 'Escape') {
+    const back = beforeToasts?.isConnected && !beforeToasts.closest('[inert]') ? beforeToasts : tabbablesIn(topPopup())[0]
+    if (!back) return
+    e.preventDefault()
+    back.focus()
+    return
+  }
+  const popup = topPopup()
+  if (!isTab(e) || !popup) return
+  const toasts = tabbablesIn(e.currentTarget)
+  if (document.activeElement !== (e.shiftKey ? toasts[0] : toasts.at(-1))) return
+  const own = tabbablesIn(popup)
+  const next = e.shiftKey ? own.at(-1) : own[0]
+  if (!next) return
+  e.preventDefault()
+  next.focus()
+}
+
+/**
+ * The toasts, stacked at the window's right above the composer, in a live region so each is announced. Drawn on the
+ * page's top level, beside the popups, so one raised over an open popup (a theme's Undo over the Marketplace) shows
+ * above it: inside the app's isolated layer it sat under every popup. pointer-events-auto: an open popup's modal layer
+ * turns pointer events off on the body, which left a toast's button unpressable.
+ */
 export function Toasts({ toasts, dismiss }: { toasts: ToastItem[]; dismiss: (id: number) => void }) {
   const place = useAboveComposer(toasts.length > 0)
-  return (
+  return createPortal(
     <div
-      className="fixed z-30 flex w-[min(360px,calc(100vw-32px))] flex-col"
+      data-toasts
+      ref={keepToastFocus}
+      onKeyDown={toastKeys}
+      className="pointer-events-auto fixed z-30 flex w-[min(360px,calc(100vw-32px))] flex-col"
       style={place}
       role="status"
       aria-live="polite"
@@ -1116,11 +1247,13 @@ export function Toasts({ toasts, dismiss }: { toasts: ToastItem[]; dismiss: (id:
           <Toast key={t.id} toast={t} dismiss={dismiss} />
         ))}
       </AnimatePresence>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
-// Radix dialogs return focus to their Trigger, and ours open without one, so put it back where it was.
+// Radix dialogs return focus to their Trigger, and ours open without one, so put it back where it was. When that's
+// gone (a palette that opened this dialog) or was the page itself, the open chat's message box takes it instead.
 export function useReturnFocus() {
   const opener = useRef<HTMLElement | null>(null)
   return {
@@ -1129,14 +1262,47 @@ export function useReturnFocus() {
     },
     restore: (e: Event) => {
       e.preventDefault()
-      returnFocus(opener.current)
+      if (canReturnTo(opener.current)) returnFocus(opener.current)
+      else focusOpenComposer()
     },
   }
 }
 
-// text: the question, as the dialog's title; body: what follows it, such as what goes; ok: the confirming button's label.
-// danger: a red confirming button, with focus starting on Cancel.
-export type ConfirmRequest = { text: string; body?: string; ok?: string; danger?: boolean }
+/**
+ * One short tag (1–3 words): what an extension or other item asks to use. hint: the longer words, as its tooltip.
+ * warning: what acts as the user (amber). added: new since the version the user said yes to (an accent dot).
+ */
+export type Tag = { label: string; hint?: string; warning?: boolean; added?: boolean }
+
+/**
+ * A row of tags, read as a list named by label ("What Git asks for"). Each tag keeps its words on one line, so the row
+ * wraps only between tags. A tag with a hint can be focused to read it, as on hover.
+ */
+export function Tags({ label, tags }: { label: string; tags: readonly Tag[] }) {
+  return (
+    <ul className="flex flex-wrap gap-6" aria-label={label} data-tags>
+      {tags.map(({ label: text, hint, warning, added }) => {
+        const tag = (
+          <span
+            tabIndex={hint ? 0 : undefined}
+            className={`inline-flex items-center gap-6 rounded-full border px-8 py-2 text-xs leading-[1.5] whitespace-nowrap transition-[color,background-color,border-color] duration-(--fast) ease-(--ease) hover:bg-wash focus-visible:bg-wash ${warning ? 'border-permission-border text-amber' : 'text-muted hover:text-text focus-visible:text-text'}`}
+            data-tag={warning ? 'warning' : ''}
+          >
+            {added && <span className="size-5 rounded-full bg-accent" aria-hidden="true" data-tag-added />}
+            {text}
+            {added && <span className="sr-only">, new</span>}
+          </span>
+        )
+        return <li key={text}>{hint ? <Hint text={hint}>{tag}</Hint> : tag}</li>
+      })}
+    </ul>
+  )
+}
+
+// text: the question, as the dialog's title; body: what follows it, such as what goes; tags: what it asks to use, as
+// tags after the body; after: the words after the tags; ok: the confirming button's label. danger: a red confirming
+// button, with focus starting on Cancel.
+export type ConfirmRequest = { text: string; body?: string; tags?: { label: string; items: readonly Tag[] }; after?: string; ok?: string; danger?: boolean }
 type PendingConfirm = ConfirmRequest & { resolve: (ok: boolean) => void }
 let pendingConfirm: PendingConfirm | null = null
 const confirmListeners = new Set<() => void>()
@@ -1163,10 +1329,11 @@ export function ConfirmDialog() {
   // too. At z-50 it opens over setup, as its portal comes later; menus and tooltips at z-50 still open over it.
   // Kept while the dialog animates out, after pending is cleared.
   const [shown, setShown] = useState<ConfirmRequest>({ text: '' })
-  if (pending && pending !== shown && (pending.text !== shown.text || pending.body !== shown.body || pending.ok !== shown.ok)) {
-    setShown({ text: pending.text, body: pending.body, ok: pending.ok, danger: pending.danger })
+  if (pending && (['text', 'body', 'tags', 'after', 'ok', 'danger'] as const).some((key) => pending[key] !== shown[key])) {
+    setShown(pending)
   }
-  const { text, body, ok, danger } = shown
+  const { text, body, tags, after, ok, danger } = shown
+  const described = !!(body || tags || after)
   const okRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const focus = useReturnFocus()
@@ -1181,7 +1348,7 @@ export function ConfirmDialog() {
             <AlertDialog.Content
               forceMount
               asChild
-              {...(!body && { 'aria-describedby': undefined })}
+              {...(!described && { 'aria-describedby': undefined })}
               onOpenAutoFocus={(e) => {
                 focus.remember()
                 e.preventDefault()
@@ -1199,20 +1366,24 @@ export function ConfirmDialog() {
                 <div className="flex flex-col gap-8">
                   {/* A question in sentence case, never display capitals: a question in capitals shouts. */}
                   <AlertDialog.Title
-                    className={`leading-[1.4] whitespace-pre-line ${body ? 'text-title font-bold [font-stretch:104%]' : 'text-body'}`}
+                    className={`leading-[1.4] whitespace-pre-line ${described ? 'text-title font-bold [font-stretch:104%]' : 'text-body'}`}
                   >
                     {text}
                   </AlertDialog.Title>
-                  {body && (
-                    <AlertDialog.Description className="text-ui leading-[1.5] whitespace-pre-line text-muted">
-                      {body}
+                  {described && (
+                    <AlertDialog.Description asChild>
+                      <div className="flex flex-col gap-12 text-ui leading-[1.5] whitespace-pre-line text-muted">
+                        {body && <p>{body}</p>}
+                        {tags && <Tags label={tags.label} tags={tags.items} />}
+                        {after && <p>{after}</p>}
+                      </div>
                     </AlertDialog.Description>
                   )}
                 </div>
                 <div className="flex justify-end gap-8">
                   <AlertDialog.Cancel asChild>
                     <Button ref={cancelRef} variant="ghost">
-                      {CANCEL}
+                      {backOutLabel(ok)}
                     </Button>
                   </AlertDialog.Cancel>
                   <AlertDialog.Action asChild onClick={() => settleConfirm(true)}>
@@ -1268,6 +1439,11 @@ export function useEscCancels<T extends HTMLElement = HTMLElement>(
 /** For a dialog's onEscapeKeyDown: true (and the event's default prevented) when a form took this Esc. */
 export function escapeClaimed(event: KeyboardEvent) {
   const target = (event.target as Node | null) ?? document.activeElement
+  // Esc in a toast over the dialog goes back to where the user was (toastKeys), not closing the dialog.
+  if (inToasts(target)) {
+    event.preventDefault()
+    return true
+  }
   const claim = [...escClaims].find((c) => target && c.node()?.contains(target))
   if (!claim) return false
   event.preventDefault()

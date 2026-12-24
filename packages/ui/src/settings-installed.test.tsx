@@ -81,7 +81,7 @@ function render(extensions: ExtensionInfo[], { page = 'general', communityExtens
   return sent
 }
 const dialog = () => document.querySelector('[role="dialog"]') as HTMLElement
-const installed = () => dialog().querySelector('[role="group"][aria-labelledby="settings-group-installed"]')!
+const installed = () => dialog().querySelector('[data-settings-group="settings-group-installed"]')!
 const rows = () => [...installed().querySelectorAll('[role="tab"]')] as HTMLButtonElement[]
 const row = (id: string) => dialog().querySelector(`[data-installed-row="${id}"]`) as HTMLButtonElement
 
@@ -119,6 +119,18 @@ test('a row shows a letter tile (or its own icon), its name cut with … on one 
   expect(row('notes').querySelector('[data-update-dot]')).toBeNull()
   expect(tileLetter('  2fa codes')).toBe('2')
   expect(tileLetter('émoji')).toBe('É')
+})
+
+test("one that's on but failed to start gets a red dot naming it, so a Restart that seemed to do nothing isn't a mystery", () => {
+  const broken = extension('broken', 'Broken demo', { loadError: 'boom at load' })
+  render([broken, notes, git])
+  const dot = row('broken').querySelector('[data-failed-dot]')!
+  expect(dot.getAttribute('aria-label')).toBe("Couldn't start")
+  expect(dot.className).toContain('bg-red')
+  expect(row('notes').querySelector('[data-failed-dot]')).toBeNull()
+  // Off, it isn't running anyway: no dot.
+  render([{ ...broken, enabled: false }])
+  expect(row('broken').querySelector('[data-failed-dot]')).toBeNull()
 })
 
 test('an extension that is off, or every one while community extensions are off, still shows, muted', () => {

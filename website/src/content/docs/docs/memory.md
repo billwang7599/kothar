@@ -3,8 +3,8 @@ title: Memory
 description: How every chat remembers its whole conversation, and how to make it forget.
 ---
 
-Every chat has its own memory. Memory belongs to the chat, not to a folder, and it comes from the built-in
-**Memory** extension, which is on by default.
+Every chat has its own memory. Memory belongs to the chat, not to a folder, and it comes from **Memory**, one of
+Kothar's core features, which is on by default.
 
 ## How it works
 

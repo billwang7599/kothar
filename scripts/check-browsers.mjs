@@ -1,0 +1,513 @@
+// Cross-browser check: Kothar's window in Chromium, WebKit (Safari's engine) and Firefox's engine.
+//
+// Runs the core with the fake engine (no real engine or model is ever called) and a throwaway main folder: a space
+// with code blocks, a plan waiting for approval and a subagent's report, and a second, empty main folder for first-run
+// setup. Then, in each browser:
+//
+// - the smoke set (the default): a short list of things that have broken in one engine and not another, each an
+//   assertion. It fails on any of them, and on any uncaught error in the page.
+// - with --walk <shots dir>: the main surfaces at 1440, 1000 and 700 px, light and dark, one screenshot each, named
+//   <surface>-<width>-<scheme>-<browser>.png, so the three browsers can be laid side by side. It still fails on page
+//   errors, but not on looks: those are for a person to compare.
+//
+// Playwright comes from bench/'s install (as the perf suite's does), or NODE_PATH (a node_modules with playwright):
+//   npm ci && npm ci --prefix bench && npx --prefix bench playwright install --with-deps webkit firefox
+//   npm run build -w @kothar/ui
+//   node scripts/check-browsers.mjs [ui dist, default packages/ui/dist] [--browsers webkit,firefox]
+//     [--walk <shots dir>] [--surfaces plan,actions]  (the walk's surfaces to shoot; all by default)
+// CI runs the smoke set in WebKit and Firefox (ci.yml, browsers); Chromium is covered by the perf suite.
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { browserLock } from './ci-lock.mjs'
+
+const args = process.argv.slice(2)
+const option = (name) => {
+  const i = args.indexOf(`--${name}`)
+  return i >= 0 ? args.splice(i, 2)[1] : undefined
+}
+const walkDir = option('walk')
+const surfaces = option('surfaces')?.split(',')
+const only = option('browsers')
+const root = resolve(import.meta.dirname, '..')
+const dist = resolve(args[0] ?? join(root, 'packages/ui/dist'))
+if (!existsSync(join(dist, 'index.html'))) {
+  console.error(`No built window in ${dist}: run npm run build -w @kothar/ui, or pass the folder.`)
+  process.exit(2)
+}
+const playwright = createRequire(`${process.env.NODE_PATH ?? join(root, 'bench/node_modules')}/`)('playwright')
+const BROWSERS = (only ?? 'chromium,webkit,firefox').split(',').filter(Boolean)
+if (walkDir) mkdirSync(walkDir, { recursive: true })
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Main folders
+
+const SPACE = 'xb000001'
+const SUBAGENT = 'xb000002'
+const PLAN_AT = '2026-12-01T00:10:00.000Z'
+const at = (i) => new Date(Date.UTC(2026, 11, 1) + i * 60_000).toISOString()
+const CODE = {
+  ts: 'export function total(items: { price: number; qty: number }[]): number {\n  // Sum of every line\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0)\n}',
+  py: 'def total(items):\n    """Sum of every line."""\n    return sum(i["price"] * i["qty"] for i in items)\n',
+  sh: 'npm ci && npm test -- --run "packages/ui" | tee /tmp/out.txt',
+}
+const REPLY =
+  'Here is the change, in three languages so the highlighting shows.\n\n' +
+  '```ts\n' + CODE.ts + '\n```\n\n```python\n' + CODE.py + '```\n\n```sh\n' + CODE.sh + '\n```\n\n' +
+  '| Browser | Engine |\n|---|---|\n| Safari | WebKit |\n| Firefox | Gecko |\n\n' +
+  '- **Bold** and `inline code` and a [link](https://kothar.sh).\n- A second point.\n'
+
+function writeChat(garage, id, meta, log) {
+  const dir = join(garage, 'chats', id)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'chat.json'), JSON.stringify({ id, folders: [], files: [], engine: 'fake', archived: false, createdAt: at(0), ...meta }))
+  writeFileSync(join(dir, 'log.jsonl'), log.map((l) => JSON.stringify(l) + '\n').join(''))
+  return dir
+}
+
+function seedWorkspace(garage) {
+  const filler = []
+  for (let t = 0; t < 12; t++) {
+    filler.push({ at: at(1 + t * 3), type: 'user.message', text: `Question ${t}: how does the window keep its place while a reply streams in?` })
+    filler.push({ at: at(2 + t * 3), type: 'turn.started' })
+    filler.push({ at: at(2 + t * 3), type: 'text.completed', text: t % 3 === 0 ? REPLY : `Answer ${t}. ${'It keeps the line under your eye where it was, and only follows the end while you are at the bottom. '.repeat(3)}` })
+    filler.push({ at: at(3 + t * 3), type: 'turn.completed' })
+  }
+  const dir = writeChat(garage, SPACE, { name: 'Cross-browser', order: 0 }, [
+    ...filler,
+    { at: at(50), type: 'worker.report', chatId: SUBAGENT, name: 'Check WebKit', text: 'Done. The composer grows, the code is highlighted.\n\n- First finding\n- Second finding', summary: ['Ran the smoke set'] },
+    { at: at(51), type: 'user.message', text: 'Plan the fix first, please.' },
+    { at: at(52), type: 'turn.started' },
+    { at: at(53), type: 'extension.note', text: 'Plan: Fix the composer in Firefox', extension: 'plan', view: { id: 'plan-card', key: PLAN_AT } },
+    { at: at(54), type: 'text.completed', text: 'I handed in a plan.' },
+    { at: at(55), type: 'turn.completed' },
+  ])
+  // The Plan extension's chat storage is the chat's own folder.
+  writeFileSync(
+    join(dir, 'plan.json'),
+    JSON.stringify({
+      goal: 'Fix the composer in Firefox',
+      files: ['packages/ui/src/chat/composer.tsx'],
+      steps: [{ text: 'Reproduce in Firefox', status: 'todo' }, { text: 'Add a fallback', status: 'todo' }, { text: 'Test in all three', status: 'todo' }],
+      risks: ['Chromium changes too'],
+      tests: 'A Playwright check in WebKit and Firefox.',
+      status: 'proposed',
+      createdAt: PLAN_AT,
+    }),
+  )
+  writeChat(garage, SUBAGENT, { name: 'Check Firefox', parentId: SPACE }, [
+    { at: at(56), type: 'user.message', text: 'Check Firefox' },
+    { at: at(56), type: 'turn.started' },
+  ])
+  for (let i = 0; i < 3; i++) writeChat(garage, `xb00001${i}`, { name: ['Onboarding', 'Release notes', 'Website'][i], order: i + 1 }, [])
+}
+
+// The fake engine streams a reply with code, one word every 12 ms (about 3 s), for every message sent.
+const streamed = () => {
+  const text = 'Streaming a reply. ' + 'Each word arrives on its own, as from a real engine. '.repeat(30) + '\n\n```ts\n' + CODE.ts + '\n```\n\nDone.'
+  return [...text.split(/(?<= )/).map((word) => ({ type: 'text.delta', text: word })), { type: 'text.completed', text }]
+}
+
+// GitHub's release lookups (60 an hour without a token, shared by everything on the machine) are answered here, so the
+// Marketplace's cards draw the same on every run instead of a rate-limit notice; the catalog itself still comes from
+// GitHub. The answer has no files, so nothing can be installed (the install confirm isn't walked).
+const realFetch = globalThis.fetch
+globalThis.fetch = (url, init) =>
+  /^https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+\/releases\/latest$/.test(String(url))
+    ? Promise.resolve(new Response(JSON.stringify({ tag_name: 'v1.0.0', assets: [], body: 'Notes for v1.0.0.' }), { headers: { 'content-type': 'application/json' } }))
+    : realFetch(url, init)
+
+const scratch = mkdtempSync(join(tmpdir(), 'kothar-browsers-'))
+const at0 = (path) => pathToFileURL(join(root, path)).href
+const { startCore } = await import(at0('packages/core/src/main.ts'))
+const { createFakeAdapter } = await import(at0('packages/core/src/adapters/fake.ts'))
+const { seedNewInstall } = await import(at0('packages/core/src/chat-store.ts'))
+
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => resolve(port))
+    })
+  })
+
+async function start(name, { setUp, memory = false }) {
+  const garage = join(scratch, name)
+  mkdirSync(join(garage, 'work'), { recursive: true })
+  if (setUp) {
+    seedWorkspace(garage)
+    seedNewInstall(garage, 'allow-all')
+    const settings = JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))
+    // Memory off but for the walk's Memory shots: with no summaries model it toasts over the transcript.
+    writeFileSync(join(garage, 'settings.json'), JSON.stringify({ ...settings, gitMode: 'folder', setup: { done: true }, extensions: { memory: { enabled: memory } } }))
+  }
+  const token = 'xb'
+  const env = { PATH: process.env.PATH, HOME: garage, KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_ENGINE: 'fake', KOTHAR_TOKEN: token, KOTHAR_PORT: String(await freePort()) }
+  const core = await startCore({ env, home: garage, uiDir: dist, adapters: [createFakeAdapter(streamed, 12)], startProfile: 'allow-all' })
+  return { url: `${core.uiUrl}/#token=${token}`, close: () => core.close(true) }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Pages
+
+const MOD = 'Control' // Linux: Mod is Ctrl (shortcuts.ts).
+async function openPage(browser, url, { width = 1000, height = 800, scheme = 'dark', intro = false } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e.message ?? e).split('\n')[0]))
+  page.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load resource|ERR_/.test(m.text()) && errors.push(`console: ${m.text().slice(0, 200)}`))
+  // Runs in every frame; a sandboxed extension frame has no storage, and throws for asking.
+  if (!intro) await page.addInitScript(() => { try { sessionStorage.setItem('kothar.intro.played', 'true') } catch {} })
+  await page.goto(url)
+  return { page, errors, close: () => context.close() }
+}
+
+async function openSpace(page, name = 'Cross-browser') {
+  await page.locator('[data-composer] textarea').waitFor({ timeout: 20000 })
+  if ((await page.getByRole('button', { name: 'New space', exact: true }).count()) === 0)
+    await page.getByRole('button', { name: 'Left sidebar' }).first().click({ timeout: 3000 }).catch(() => {})
+  await page.getByText(name, { exact: true }).first().click({ timeout: 5000 })
+  await page.locator('[data-feed-article]').first().waitFor({ timeout: 10000 })
+}
+
+// The intro's first key finishes its animation; the next goes on to setup.
+async function goPastIntro(page) {
+  const setup = page.getByText(/pick your ai/i).first()
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Enter').catch(() => {})
+    if (await setup.waitFor({ timeout: 4000 }).then(() => true, () => false)) return true
+  }
+  return false
+}
+
+const settle = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Smoke set: each returns undefined when fine, or what's wrong.
+
+const SMOKE = {
+  'workspace loads': async ({ page }) => {
+    await openSpace(page)
+  },
+  'code blocks are highlighted': async ({ page }) => {
+    await page.locator('[data-feed-article] pre').first().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await page.waitForFunction(() => !!document.querySelector('[data-feed-article] pre code span[class]'), null, { timeout: 10000 }).catch(() => {})
+    const spans = await page.locator('[data-feed-article] pre code span[class]').count()
+    if (!spans) return 'no highlighted runs in any code block'
+  },
+  'a scroll up stays where it lands': async ({ page }) => {
+    const scroller = page.locator('[data-transcript-scroller]')
+    const top = () => scroller.evaluate((el) => Math.round(el.scrollTop))
+    const bottom = await scroller.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight))
+    await page.locator('[data-feed-article]').first().hover()
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -300)
+    await page.waitForFunction(() => document.querySelector('[data-transcript-scroller]').scrollTop < document.querySelector('[data-transcript-scroller]').scrollHeight - document.querySelector('[data-transcript-scroller]').clientHeight - 600, null, { timeout: 3000 }).catch(() => {})
+    const landed = await top()
+    await settle(page)
+    // The drift this catches comes after a pause: watch 60 frames for it (no fixed sleep).
+    await page.evaluate(() => new Promise((r) => { let n = 0; const tick = () => (++n >= 60 ? r() : requestAnimationFrame(tick)); requestAnimationFrame(tick) }))
+    const after = await top()
+    if (landed > bottom - 600) return `the wheel didn't move it up (at ${landed} of ${bottom})`
+    if (Math.abs(after - landed) > 2) return `it moved by itself from ${landed} to ${after} (bottom ${bottom})`
+  },
+  'composer grows with its text': async ({ page }) => {
+    const box = page.locator('[data-composer] textarea')
+    await box.click()
+    const one = (await box.boundingBox()).height
+    await box.fill('one\ntwo\nthree\nfour\nfive')
+    await settle(page)
+    const five = (await box.boundingBox()).height
+    await box.fill('')
+    if (five < one * 2.5) return `5 lines are ${Math.round(five)} px tall, 1 line ${Math.round(one)} px: the box doesn't grow`
+  },
+  'a reply streams in': async ({ page }) => {
+    const box = page.locator('[data-composer] textarea')
+    await box.fill('Stream something')
+    await page.keyboard.press('Enter')
+    await page.getByText('Streaming a reply.').last().waitFor({ timeout: 10000 })
+    await page.getByText('Done.', { exact: true }).last().waitFor({ timeout: 20000 })
+  },
+  'slash opens the tray': async ({ page }) => {
+    const box = page.locator('[data-composer] textarea')
+    await box.click()
+    await page.keyboard.type('/')
+    const shown = await page.getByRole('listbox').first().waitFor({ timeout: 3000 }).then(() => true, () => false)
+    await page.keyboard.press('Escape')
+    await box.fill('')
+    if (!shown) return 'no tray after typing /'
+  },
+  'search (Mod+O) opens': async ({ page }) => {
+    await page.locator('[data-composer] textarea').click()
+    await page.keyboard.press(`${MOD}+o`)
+    const shown = await page.getByRole('dialog').first().waitFor({ timeout: 3000 }).then(() => true, () => false)
+    await page.keyboard.press('Escape')
+    if (!shown) return 'no dialog'
+  },
+  'actions (Mod+K) open': async ({ page }) => {
+    await page.locator('[data-composer] textarea').click()
+    await page.keyboard.press(`${MOD}+k`)
+    const shown = await page.getByRole('listbox').first().waitFor({ timeout: 3000 }).then(() => true, () => false)
+    // The floating material is a sheet, 94% opaque: where a browser draws no backdrop blur (or draws it late), an empty
+    // background leaves the chat's text showing through the list.
+    const alpha = shown ? await page.locator('[data-chat-actions]').evaluate((el) => {
+      const probe = document.createElement('canvas').getContext('2d')
+      probe.fillStyle = getComputedStyle(el).backgroundColor
+      probe.fillRect(0, 0, 1, 1)
+      return probe.getImageData(0, 0, 1, 1).data[3] / 255
+    }) : 1
+    await page.keyboard.press('Escape')
+    if (!shown) return 'no actions list'
+    if (alpha < 0.9) return `the list's background is ${Math.round(alpha * 100)}% opaque: the chat shows through`
+  },
+  // ⌘N / Ctrl+N belongs to every browser (a page never sees it), so a browser tab's New space is ⌥⇧N (shortcuts.ts).
+  'new space (Alt+Shift+N) opens': async ({ page }) => {
+    await page.locator('[data-composer] textarea').click()
+    await page.keyboard.press('Alt+Shift+N')
+    const shown = await page.getByRole('dialog').first().waitFor({ timeout: 3000 }).then(() => true, () => false)
+    await page.keyboard.press('Escape')
+    if (!shown) return 'no New space dialog'
+  },
+  'settings open': async ({ page }) => {
+    await page.keyboard.press(`${MOD}+,`)
+    const shown = await page.getByRole('dialog').first().waitFor({ timeout: 5000 }).then(() => true, () => false)
+    await page.keyboard.press('Escape')
+    if (!shown) return 'no Settings dialog'
+  },
+  'marketplace opens': async ({ page }) => {
+    await page.keyboard.press('Alt+Shift+X')
+    const shown = await page.getByRole('dialog').first().waitFor({ timeout: 5000 }).then(() => true, () => false)
+    await page.keyboard.press('Escape')
+    if (!shown) return 'no Marketplace dialog'
+  },
+}
+
+async function smoke(browserName, browser, workspace, setup) {
+  const failures = []
+  const { page, errors, close } = await openPage(browser, workspace.url)
+  try {
+    for (const [name, check] of Object.entries(SMOKE)) {
+      const problem = await check({ page }).catch((e) => String(e.message ?? e).split('\n')[0])
+      console.log(`${problem ? 'FAIL' : 'ok  '} ${browserName}: ${name}${problem ? `: ${problem}` : ''}`)
+      if (problem) failures.push(`${browserName}: ${name}: ${problem}`)
+    }
+  } finally {
+    await close()
+  }
+  // First run: the intro asks for a key, then setup asks for an engine.
+  const first = await openPage(browser, setup.url, { intro: true })
+  try {
+    const shown = await goPastIntro(first.page)
+    console.log(`${shown ? 'ok  ' : 'FAIL'} ${browserName}: first run shows setup`)
+    if (!shown) failures.push(`${browserName}: first run shows setup`)
+  } finally {
+    await first.close()
+  }
+  for (const e of [...errors, ...first.errors]) failures.push(`${browserName}: page error: ${e}`)
+  return failures
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Walk: screenshots of every surface.
+
+const reveal = (locator) => locator.evaluate((el) => el.scrollIntoView({ block: 'center' }), null, { timeout: 3000 })
+const WIDTHS = [1440, 1000, 700]
+const SCHEMES = ['light', 'dark']
+const tryTo = (p) => p.then(() => true, () => false)
+const SURFACES = [
+  { name: 'chat', go: async () => {} },
+  // The page's own scrollIntoView: Playwright's scrollIntoViewIfNeeded doesn't move the transcript in WebKit.
+  { name: 'chat-code', go: async (page) => reveal(page.locator('[data-feed-article] pre').first()) },
+  { name: 'plan', go: async (page) => reveal(page.getByRole('button', { name: 'Approve' }).first()) },
+  { name: 'report', go: async (page) => reveal(page.getByText('Check WebKit').first()) },
+  {
+    name: 'composer-lines',
+    go: async (page) => {
+      await page.locator('[data-composer] textarea').fill('one\ntwo\nthree\nfour\nfive')
+    },
+    after: (page) => page.locator('[data-composer] textarea').fill(''),
+  },
+  {
+    name: 'slash-tray',
+    go: async (page) => {
+      await page.locator('[data-composer] textarea').click()
+      await page.keyboard.type('/')
+    },
+    after: async (page) => (await page.keyboard.press('Escape'), await page.locator('[data-composer] textarea').fill('')),
+  },
+  {
+    name: 'streaming',
+    go: async (page) => {
+      await page.locator('[data-composer] textarea').fill('Stream something')
+      await page.keyboard.press('Enter')
+      await page.getByText('Streaming a reply.').first().waitFor({ timeout: 10000 })
+      await page.mouse.move(500, 300)
+      await page.mouse.wheel(0, -400)
+    },
+    after: (page) => page.getByText('Done.', { exact: true }).first().waitFor({ timeout: 30000 }),
+  },
+  {
+    name: 'queued',
+    go: async (page) => {
+      const done = await page.getByText('Done.', { exact: true }).count()
+      await page.locator('[data-composer] textarea').fill('Stream again')
+      await page.keyboard.press('Enter')
+      await page.getByText('Streaming a reply.').nth(1).waitFor({ timeout: 10000 })
+      await page.locator('[data-composer] textarea').fill('A second message, queued')
+      await page.keyboard.press('Alt+Enter')
+      page.queuedFrom = done
+    },
+    // Both replies end before the next surface, so its Esc stops nothing.
+    after: (page) => page.getByText('Done.', { exact: true }).nth(page.queuedFrom + 1).waitFor({ timeout: 60000 }),
+  },
+  { name: 'search', go: async (page) => (await page.keyboard.press(`${MOD}+o`), await page.keyboard.type('reply')), after: (page) => page.keyboard.press('Escape') },
+  { name: 'palette', go: async (page) => page.keyboard.press(`${MOD}+p`), after: (page) => page.keyboard.press('Escape') },
+  {
+    name: 'actions',
+    go: async (page) => (await page.locator('[data-composer] textarea').click(), await page.keyboard.press(`${MOD}+k`)),
+    after: (page) => page.keyboard.press('Escape'),
+  },
+  {
+    name: 'tooltip',
+    go: async (page) => {
+      const button = page.locator('[data-composer] button[aria-label]').first()
+      await button.hover()
+      await page.getByRole('tooltip').first().waitFor({ timeout: 3000 })
+    },
+    after: (page) => page.mouse.move(0, 0),
+  },
+  {
+    name: 'focus-ring',
+    go: async (page) => {
+      await page.locator('[data-composer] textarea').click()
+      await page.keyboard.press('Shift+Tab')
+    },
+  },
+  {
+    name: 'sidebar-rename',
+    go: async (page) => {
+      if ((await page.getByRole('button', { name: 'New space', exact: true }).count()) === 0) await page.getByRole('button', { name: 'Left sidebar' }).first().click()
+      const row = page.getByText('Onboarding', { exact: true }).first()
+      await row.hover()
+      await page.getByRole('button', { name: /More|Actions|⋯/ }).filter({ visible: true }).first().click({ timeout: 3000 })
+      await page.getByText('Rename', { exact: false }).first().click({ timeout: 3000 })
+    },
+    after: async (page) => page.keyboard.press('Escape'),
+  },
+  {
+    name: 'sidebar-move',
+    go: async (page) => {
+      if ((await page.getByRole('button', { name: 'New space', exact: true }).count()) === 0) await page.getByRole('button', { name: 'Left sidebar' }).first().click()
+      const row = page.getByText('Onboarding', { exact: true }).first()
+      await row.hover()
+      await page.getByRole('button', { name: /More|Actions|⋯/ }).filter({ visible: true }).first().click({ timeout: 3000 })
+      await page.getByText('Move to', { exact: false }).first().click({ timeout: 3000 })
+    },
+    after: async (page) => (await page.keyboard.press('Escape'), await page.keyboard.press('Escape')),
+  },
+  { name: 'settings', go: async (page) => page.keyboard.press(`${MOD}+,`), after: (page) => page.keyboard.press('Escape') },
+  ...['Appearance', 'Shortcuts', 'Memory', 'MCP servers', 'Browser'].map((tab) => ({
+    name: `settings-${tab.toLowerCase().replace(/\W+/g, '-')}`,
+    go: async (page) => {
+      await page.keyboard.press(`${MOD}+,`)
+      const dialog = page.getByRole('dialog')
+      const t = dialog.getByRole('tab', { name: tab, exact: true })
+      if (await t.isVisible().catch(() => false)) await t.click({ timeout: 3000 })
+      else {
+        await dialog.getByRole('combobox').first().click({ timeout: 3000 })
+        await page.getByRole('option', { name: tab, exact: true }).click({ timeout: 3000 })
+      }
+    },
+    after: (page) => page.keyboard.press('Escape'),
+  })),
+  { name: 'marketplace', go: async (page) => page.keyboard.press('Alt+Shift+X'), after: (page) => page.keyboard.press('Escape') },
+  {
+    name: 'memory',
+    go: async (page) => {
+      const toggle = page.getByRole('button', { name: 'Right sidebar' }).first()
+      if ((await page.locator('aside [role="tab"]').count()) === 0) await toggle.click({ timeout: 3000 })
+      await page.locator('aside').getByRole('tab', { name: /^Memory/ }).first().click({ timeout: 3000 })
+    },
+    after: async (page) => page.keyboard.press(`${MOD}+]`),
+  },
+  {
+    name: 'new-space-dialog',
+    go: async (page) => {
+      if ((await page.getByRole('button', { name: 'New space', exact: true }).count()) === 0) await page.getByRole('button', { name: 'Left sidebar' }).first().click()
+      await page.getByRole('button', { name: 'New space', exact: true }).click({ timeout: 3000 })
+    },
+    after: (page) => page.keyboard.press('Escape'),
+  },
+]
+
+async function walk(browserName, browser, _workspace, setup) {
+  const failures = []
+  for (const width of WIDTHS)
+    for (const scheme of SCHEMES) {
+      const shot = (name, page) => page.screenshot({ path: join(walkDir, `${name}-${width}-${scheme}-${browserName}.png`) })
+      // First run: the intro, then Pick your AI.
+      const first = await openPage(browser, setup.url, { width, height: 860, scheme, intro: true })
+      await first.page.getByText(/press any key/i).first().waitFor({ timeout: 15000 }).catch(() => {})
+      await shot('intro', first.page)
+      await goPastIntro(first.page)
+      await settle(first.page)
+      await shot('setup', first.page)
+      await first.close()
+      failures.push(...first.errors.map((e) => `${browserName} setup @${width} ${scheme}: ${e}`))
+
+      // A fresh main folder each time, so the chats the walk sends don't pile up into the next one's shots.
+      const workspace = await start(`walk-${browserName}-${width}-${scheme}`, { setUp: true, memory: true })
+      const { page, errors, close } = await openPage(browser, workspace.url, { width, height: 860, scheme })
+      await page.locator('[data-composer] textarea').waitFor({ timeout: 20000 })
+      await settle(page)
+      await shot('home', page)
+      await openSpace(page)
+      for (const surface of SURFACES.filter((s) => !surfaces || surfaces.includes(s.name))) {
+        const ok = await tryTo(surface.go(page))
+        await settle(page)
+        await page.waitForTimeout(250) // real-time: let a popup's fade and the late syntax highlighting land before the shot
+        await shot(surface.name, page)
+        if (!ok) console.log(`  (${browserName} ${surface.name} @${width} ${scheme}: couldn't fully open; shot taken anyway)`)
+        await tryTo(surface.after?.(page) ?? Promise.resolve())
+        await page.keyboard.press('Escape').catch(() => {})
+      }
+      await close()
+      await workspace.close()
+      failures.push(...errors.map((e) => `${browserName} @${width} ${scheme}: ${e}`))
+      console.log(`walked ${browserName} @${width} ${scheme}`)
+    }
+  return failures
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Shared browser lock on kothar-ci: waits while a timed perf run has the machine (scripts/ci-lock.mjs).
+await browserLock()
+const workspace = await start('workspace', { setUp: true })
+const setup = await start('setup', { setUp: false })
+const failures = []
+try {
+  for (const name of BROWSERS) {
+    const browser = await playwright[name].launch()
+    try {
+      failures.push(...(walkDir ? await walk(name, browser, workspace, setup) : await smoke(name, browser, workspace, setup)))
+    } finally {
+      await browser.close()
+    }
+  }
+} finally {
+  await workspace.close()
+  await setup.close()
+  rmSync(scratch, { recursive: true, force: true })
+}
+if (failures.length) {
+  console.error(`\n${failures.length} problem(s):\n` + [...new Set(failures)].map((f) => `  ${f}`).join('\n'))
+  process.exit(1)
+}
+console.log(walkDir ? `\nScreenshots in ${walkDir}; no page errors.` : '\nAll smoke checks passed.')
+process.exit(0)

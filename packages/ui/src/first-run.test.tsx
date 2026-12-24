@@ -242,3 +242,15 @@ test("Home's first open offers How do I use Kothar? as a quiet starter: asked on
 test("chat.tsx sends Home's starter as the chat's message", () => {
   expect(chatSource).toContain("ask={(text) => send({ type: 'chat.send', chatId: chat.id, text })}")
 })
+
+test("with no engine that can run (setup skipped), Home's starters wait: a click would only fail with an error", () => {
+  const ask = vi.fn()
+  render(<EmptyChat chatId="main" name="Home" home connected ask={ask} cantRun />)
+  const chips = buttons().filter((b) => b.hasAttribute('data-starter'))
+  expect(chips).toHaveLength(3)
+  expect(chips.every((b) => b.disabled)).toBe(true)
+  act(() => chips[0]!.click())
+  expect(ask).not.toHaveBeenCalled()
+  // chat.tsx says so whenever its own message box gives way to the engine note.
+  expect(chatSource).toContain('cantRun={engineOff}')
+})

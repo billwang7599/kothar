@@ -284,15 +284,19 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     if (chat.held) return
     const id = chat.info.id
     const lastAt = chat.entries.at(-1)!.at
+    const length = chat.entries.length
     // Still queued for its lead, which hasn't read it yet: kept as it is, so the lead can carry it on.
     if (parent.queue.some((q) => q.report?.chatId === id)) return
-    if (parent.entries.some((e) => e.type === 'worker.report' && e.chatId === id && e.at >= lastAt)) return gone()
+    // Its lead has read a report made once its log was as it is now: nothing since. By the log's length, not by time,
+    // so a clock set back between the two can't report it twice. A report from before upTo existed falls back to time.
+    const covers = (e: ChatEntry) => e.type === 'worker.report' && e.chatId === id && (e.upTo === undefined ? e.at >= lastAt : e.upTo >= length)
+    if (parent.entries.some(covers)) return gone()
     const asked = chat.entries.findLastIndex((e) => e.type === 'user.message')
     const reply = chat.entries.slice(asked + 1).findLast((e) => e.type === 'text.completed')
     const text = reply?.type === 'text.completed' ? reply.text : ''
     const ended = chat.entries.findLast((e) => e.type === 'turn.completed' || e.type === 'session.ended')
     const finished = !quitMidTurn(chat.entries) && ended?.type === 'turn.completed' && !ended.error
-    const report = { chatId: id, name: chat.info.name, ...(!finished && { error: CUT_OFF_BY_RESTART }) }
+    const report = { chatId: id, name: chat.info.name, ...(!finished && { error: CUT_OFF_BY_RESTART }), upTo: length }
     deps.queueMessage(parent, { text, report })
     if (finished) gone()
   }

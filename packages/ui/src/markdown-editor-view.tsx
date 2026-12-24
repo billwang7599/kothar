@@ -14,6 +14,8 @@ import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@
 import { defineLanguageFacet, Language, syntaxTree } from '@codemirror/language'
 import { GFM, type MarkdownConfig, parser as baseParser } from '@lezer/markdown'
 import katex from 'katex'
+import './katex.css'
+import './markdown-editor.css'
 import { Button } from './controls.tsx'
 import { Callout } from './banners.tsx'
 import { highlightRanges } from './highlight.ts'

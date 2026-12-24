@@ -105,6 +105,9 @@ const answer = async (ok: boolean) => {
 const PAGE: SettingsPage = 'extension:counter'
 const extensionSwitch = (name = 'Counter on') => document.querySelector(`[role="switch"][aria-label="${name}"]`) as HTMLButtonElement
 
+// The tags in a list named label, by their words.
+const tagsOf = (root: Element, label: string) => [...root.querySelectorAll(`ul[aria-label="${label}"] > li`)].map((li) => li.textContent)
+
 test('Installed lists only community extensions; each one’s page has the warning, what it uses and where it came from', () => {
   settings([builtIn, counter()])
   const dialog = document.querySelector('[role="dialog"]')!
@@ -119,8 +122,7 @@ test('Installed lists only community extensions; each one’s page has the warni
   const text = dialog.textContent!
   expect(text).toContain('Counter')
   expect(text).toContain('1.0.0 by Someone')
-  expect(text).toContain('Runs programs on your computer')
-  expect(text).toContain('Adds panels')
+  expect(tagsOf(dialog, 'What Counter asks for')).toEqual(['Programs', 'Panels'])
   expect(text).toContain('Off.')
   expect(dialog.querySelector('a[href="https://github.com/someone/counter"]')).toBeTruthy()
 })
@@ -162,7 +164,7 @@ test('turning an extension on asks first, naming its repo and what it uses, and 
   expect(confirmText()).toContain('Turn on Counter 1.0.0?')
   expect(confirmText()).toContain('Kothar runs exactly these files.')
   expect(confirmText()).toContain('From github.com/someone/counter.')
-  expect(confirmText()).toContain('• Runs programs on your computer')
+  expect(tagsOf(document.querySelector('[data-confirm]')!, 'What Counter asks for')).toEqual(['Programs', 'Panels'])
   expect(buttons('Turn on')).toHaveLength(1)
   await answer(false)
   expect(sent).toEqual([])
@@ -299,7 +301,7 @@ test("an extension's own settings page lists what it uses", () => {
       communityExtensions
     />,
   )
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('UsesRuns programs on your computer')
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Asks forProgramsPanels')
 })
 
 function market(m: Partial<Market>, sent: ClientMessage[] = []) {
@@ -315,15 +317,15 @@ const detail = (name: string) => {
 test('the Marketplace lists extensions with what they use and the warning, and asks once before installing and turning on', async () => {
   const sent = market({ catalog: { entries: [entry] } })
   const row = detail('Counter')
-  expect(row.textContent).toContain('Runs programs on your computer')
+  expect(tagsOf(row, 'What Counter asks for')).toEqual(['Programs', 'Panels'])
   expect(row.textContent).toContain('1.0.0')
   expect(row.textContent).toContain('Runs with your permissions. Install only what you trust.')
   await act(async () => buttons('Install')[0]!.click())
-  // The one install confirmation every item gets: name, type, publisher and what it uses in one line; an extension
+  // The one install confirmation every item gets: name, type, publisher and what it uses as tags; an extension
   // adds how it runs, as Install turns it on too.
   expect(confirmText()).toContain('Install Counter?')
   expect(confirmText()).toContain('Extension · by Someone')
-  expect(confirmText()).toMatch(/Uses: .*Adds panels/)
+  expect(tagsOf(document.querySelector('[data-confirm]')!, 'What Counter asks for')).toEqual(['Programs', 'Panels'])
   expect(confirmText()).toContain('Runs with your permissions')
   expect(confirmText()).not.toContain('stays off')
   await answer(true)
@@ -361,8 +363,11 @@ test('turning an extension on again names what changed since the version the use
   const text = confirmText()
   expect(text).toContain('Turn on Counter 2.0.0?')
   expect(text).toContain('Changed since you turned it on: 1.0.0 → 2.0.0.')
-  expect(text).toContain('It now also says it:')
-  expect(text).toContain('• Reads your chats')
+  expect(text).toContain('It now also asks for Your chats (marked with a dot).')
+  // The new use is marked among the tags, and said so to a screen reader.
+  const tags = [...document.querySelectorAll('[role="alertdialog"] ul[aria-label="What Counter asks for"] > li')]
+  expect(tags.map((li) => li.textContent)).toEqual(['Programs', 'Panels', 'Your chats, new'])
+  expect(tags.map((li) => !!li.querySelector('[data-tag-added]'))).toEqual([false, false, true])
   expect(text).toContain('https://github.com/someone/counter/compare/v1.0.0...v2.0.0')
 })
 

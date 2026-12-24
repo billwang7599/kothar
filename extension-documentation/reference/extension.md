@@ -10,14 +10,14 @@ after it cover each group in detail.
 | `id` | `string` | Lowercase letters, digits and dashes. The same as the manifest's `id`. |
 | `name` | `string` | Shown in Settings and in errors. |
 | `description` | `string` | One or two sentences, shown in Settings. |
-| `enabledByDefault` | `boolean` | Whether a built-in extension starts on. Community extensions always start off, so set it to `false`. |
+| `enabledByDefault` | `boolean` | Whether a core extension starts on. Community extensions always start off, so set it to `false`. |
 
 ## Optional fields
 
 | Field | What it adds | Page |
 |---|---|---|
-| `docs` | A page that explains the extension, such as its wiki page or README, as an `https://` address. Its Settings page shows **Docs ↗** beside its kind (an extension with no page shows it under its row on the Extensions tab), opened in the browser. Anything but an http(s) address is ignored | — |
-| `alwaysOn` | Built-in extensions only: part of Kothar, with no switch. Its page or section in Settings (Skills and MCP servers have pages of their own, the rest are sections of Agents; one with nothing to set, Home, has only its prompts there) has no switch; a saved "off" is ignored and dropped once its settings have migrated. Home, Skills, Plan, Usage limits, MCP servers, Processes and Reconnect set it. A community extension's is ignored, as only community extensions can be switched | — |
+| `docs` | A page that explains the extension, such as its wiki page or README, as an `https://` address. Its Settings page shows **Learn more ↗**, opened in the browser. Anything but an http(s) address is ignored | — |
+| `alwaysOn` | Core extensions only: part of Kothar, with no switch. Its page or section in Settings (Plan, Memory, Skills, MCP servers and Browser have pages of their own, the rest are sections of Agents; one with nothing to set, Home, has only its prompts there) has no switch; a saved "off" is ignored and dropped once its settings have migrated. Home, Skills, Plan, MCP servers, Processes and Reconnect set it. A community extension's is ignored, as only community extensions can be switched | — |
 | `settings` | Settings on the extension's own page in Settings | [Settings and setup](settings.md) |
 | `icons` | Icons of its own, as SVG, for any of its icon fields | [Panels and commands](panels.md#icons) |
 | `spaceSettings` | Settings kept per space, shown in the extension's panels | [Settings and setup](settings.md#settings-per-space) |
@@ -26,7 +26,7 @@ after it cover each group in detail.
 | `settingsView`, `onSettingsChanged` | A readout and buttons of the extension's own on its Settings page, and a hook for a changed setting | [Settings and setup](settings.md#a-view-of-its-own) |
 | `prompts` | Text sent to agents that the user can read and edit in Settings | [Settings and setup](settings.md#prompts) |
 | `setup` | A check and an install step for something the extension needs | [Settings and setup](settings.md#setup) |
-| `needs` | One line, such as "Needs the Chrome extension", under its row on the Extensions page while it waits on the user | [Settings and setup](settings.md#needs) |
+| `needs` | One line, such as "Needs the Chrome extension", at the top of its Settings page while it waits on the user | [Settings and setup](settings.md#needs) |
 | `findSetup`, `importSetup` | Import from your setup: what it finds in an app that isn't an engine, such as Cursor's MCP servers, and taking its share of what the user picks | [Settings and setup](settings.md#import-from-your-setup) |
 | `tools` | Tools agents can call | [Tools, MCP servers, instructions and memory](agents.md#tools) |
 | `toolsFor` | More tools, made for each chat as its session starts (such as tools relayed from another MCP server); `result: 'mcp'` on a tool passes its MCP content through as it is | [Tools, MCP servers, instructions and memory](agents.md#tools) |
@@ -47,7 +47,7 @@ after it cover each group in detail.
 | `memory` | What each session sees of its chat's history | [Tools, MCP servers, instructions and memory](agents.md#memory) |
 | `optionalDependencies`, `requires`, `onDependencyChanged` | Working with another extension: features that turn on with it, or not running without it | [Depending on other extensions](dependencies.md) |
 | `provides` | Capability names it shares an API under, for others to get with `host.use` | [Capabilities](dependencies.md#capabilities-provide-and-use) |
-| `replaces` | Engines' own built-in tools it stands in for, turned off while it's on | [Replacing engines' tools](../working-together.md#replacing-engines-own-tools) |
+| `replaces` | Engines' own tools it stands in for, turned off while it's on | [Replacing engines' tools](../working-together.md#replacing-engines-own-tools) |
 | `onStart`, `onStop` | Start and stop background work | [Events and hooks](events.md#background-work) |
 | `onChatCreated`, `onChatRemoved`, `onChatArchived`, `onMessagesRemoved`, `onSpaceRemoved`, `onStatusChanged`, `onTurnStarted`, `onTurnCompleted`, `onSessionEnded`, `onEvent`, `onLimitReached`, `watchesLimits` | Hooks that react to chats as they run | [Events and hooks](events.md) |
 | `onPermissionRequested` | A policy that answers permission requests | [Events and hooks](events.md#onpermissionrequested) |
@@ -60,7 +60,7 @@ after it cover each group in detail.
 
 ## Chats
 
-`chats` gives an extension chats of its own. Home is one: the built-in Home extension (always on, see `alwaysOn`)
+`chats` gives an extension chats of its own. Home is one: Kothar's Home (always on, see `alwaysOn`)
 declares a single chat, and its tools let that chat make spaces.
 
 ```ts
@@ -134,4 +134,4 @@ List `sendMessages` in the manifest's `uses`.
 - A hook that throws, or a promise that rejects, shows its error as "Extension name: message" and doesn't stop the chat.
 - Kothar doesn't wait for async hooks, except `onPermissionRequested`, a tool's `run`, and a panel's `render` and
   `onAction`.
-- Extensions are called in load order: built-in extensions first, then community extensions.
+- Extensions are called in load order: core extensions first, then community extensions.

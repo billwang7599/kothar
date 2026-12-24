@@ -74,7 +74,7 @@ the code today; **Differs** marks where the code and the decision don't match ye
 | **Red, green** | Red: failed, Deny, Stop. Green: done, Copied. Never used for "on" (that's the accent) | `--red`, `--green` |
 | **Hairlines and paper, not glows** | Edges are 1 px hairlines. Depth is paper on a desk: a hard 1 px contact line, then one or two soft ambient layers that grow with the height; dark surfaces add a 1 px top highlight. Never a coloured glow | `ELEVATION`; [Surfaces](#surfaces) |
 | **Near-square** | Radii 2 to 6 px. Scrollbar thumbs are square too; round is kept for Send and Stop, badges, switches and an empty state's chips | styles.css |
-| **Focus** | Text fields, including the composer, show focus by turning their 1 px border accent (an earlier decision). Every other control gets a 2 px accent outline 2 px out. Focus never animates | composer.tsx `has-[textarea:focus]:border-accent`; fields `focus:border-accent`; styles.css `:focus-visible`. **Differs:** the "1 px accent border" decision covers fields only; buttons and rows still use the 2 px outline, which reads better on small targets. Keep both unless the maintainer says otherwise |
+| **Focus** | Text fields, including the composer, show focus by turning their 1 px border accent (an earlier decision). Every other control gets a 2 px accent outline 2 px out. A list that keeps its pick in `aria-activedescendant` (the Marketplace's) rings the picked row instead, 2 px in, so its scroll edge can't clip it. Focus never animates | composer.tsx `has-[textarea:focus]:border-accent`; fields `focus:border-accent`; styles.css `:focus-visible`. **Differs:** the "1 px accent border" decision covers fields only; buttons and rows still use the 2 px outline, which reads better on small targets. Keep both unless the maintainer says otherwise |
 | **Glass** | A second built-in theme: see-through surfaces over a soft four-colour backdrop (or the macOS window blur, *vibrancy*), with the same accent. Floating layers, sticky headings and pinned bars stay solid (`--glass-base`, `bg-panel-solid`, `bg-bg-solid`) so text never sits on moving content | `THEMES.glass`, `data-glass` in styles.css. Its green, amber and red are a touch brighter than Default's, to read on the tint; its light amber (`#825406`) is darker instead, so amber warning text keeps 4.5:1 on the light tint |
 | **Themes from the Marketplace** | Replace the same 13 tokens, so every rule here holds for them | `THEME_TOKENS` |
 
@@ -179,6 +179,10 @@ Default theme (`THEMES.default` in `themes.tsx`):
 - In the dark the accent is the website's field blue with ink text on it, as on the site's hero. In the light it is
   the site's `--blue`, as in the Wiki, because the field is too light to read as text on paper.
 - Glass keeps its backdrops and tints and takes the same accent.
+- In hand-written CSS, inline styles and arbitrary classes (`shadow-[…var(…)]`), use these runtime names (`--accent`,
+  `--text`, `--elevated`). The `--color-*` names exist only while Tailwind builds (`@theme inline reference`), so
+  `var(--color-accent)` is empty in the app: a menu's material once had no background at all, hidden in Chromium by
+  its blur and see-through in WebKit and Firefox. `no-build-colour-vars.test.ts` keeps them out.
 - `themes.test.tsx` checks contrast (text 4.5:1 on every surface, muted, faint and amber 4.5:1 in light, labels 3:1 on
   the accent) and that the accent stays far from amber. Run it after any change.
 
@@ -420,7 +424,7 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Marketplace, New space, the work folder, extension setup, Settings pages |
 | Confirm questions | Sentence case, never `display`: `text-title` 700, 104% wide, over a body; `text-body` alone. A question in capitals shouts. The dialog is padded 16 px all round | `confirm()` (`ConfirmDialog`, controls.tsx) |
 | Main buttons | `BUTTON_FACE`: body text in sentence case, 500, with the key-like `press` | `Button` with `size="normal"`, any variant but ghost |
-| Dialog answers | **Cancel is always a ghost** (`Button` draws a plain "Cancel" as one unless a variant is given), so backing out never looks heavier than the answer. The answer is `primary`; disabled, it stays the accent at 35%, still the default. A destructive answer in a confirm (Delete, Allow all) is `dangerSolid`, filled red; the outlined `danger` is for lone buttons in a page | every dialog's footer |
+| Dialog answers | **Cancel is always a ghost** (`Button` draws a plain "Cancel" as one unless a variant is given), so backing out never looks heavier than the answer. When the answer itself cancels something ("Cancel plan"), the way out says **Go back** (`backOutLabel`), so no two buttons both say Cancel. The answer is `primary`; disabled, it stays the accent at 35%, still the default. A destructive answer in a confirm (Delete, Allow all) is `dangerSolid`, filled red; the outlined `danger` is for lone buttons in a page | every dialog's footer |
 
 - Messages are 13, macOS's Body, like every other reading text; `text-body` and `text-ui` share the size but not the
   line height (1.6 for reading, 1.45 for UI).
@@ -504,8 +508,10 @@ the pane's edge. Density is for when the user wants to see many items at once an
   right like the left; a switch at a row's end never touches the edge or gets cut by the pane's clip.
 - **The chat header narrows by its own width** (a container, `@container/header`), not the window's: with both
   sidebars open the column is narrow in a wide window. The cost goes first, then the folders button, then the reset
-  time beside the usage ring (`chat/header-gives-way.ts`); the name keeps 16 characters, and nothing is pushed past
-  the column's edge over the right sidebar.
+  time beside the usage ring (`chat/header-gives-way.ts`). The name comes before all of them: as wide as its text, up
+  to the row less the folder icon, with the folders button's words giving way to it at any width; past that it wraps
+  between words onto a second line (never mid-word) and is cut with "…" only after two. Nothing is pushed past the
+  column's edge over the right sidebar.
 - **Row actions sit on the name's first line**: their box is one line of the row's text plus its padding
   (`min-h-[calc(1lh+8px)]`), centred, so they line up at any text size, however the name wraps.
 - **Sidebars fold away before the chat gets cramped.** A sidebar docks only while the chat keeps 440 px beside it
@@ -699,6 +705,9 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | Hover | One wash per list, glides between items (`SPRING.glide`); appears in place when the pointer enters; fades out over 150 ms when it leaves | ✓ sidebar, launchers, Settings nav, selects, ⌘O, every menu and ⋯ list; extension lists still per row |
 | The open item's marker (row accent edge, tab underline) | Slides to the newly opened item (`layoutId`, default spring) | Switches in place |
 | Folds opening and closing | Height with the default spring; content fades in 120 ms | Varies |
+| Loading dots for a short wait (a page of older messages) | Out of sight for 500 ms, then a 150 ms fade in (`.loading-later`); the row keeps its room meanwhile, so nothing moves when they appear. A wait shorter than that, such as a pause at the loaded edge, shows nothing | ✓ the transcript's "Loading earlier messages" |
+| A card another window answered first (this window's Approve, Deny or Submit came a step late) | No error and no toast: the card turns into the other window's answer, and a quiet `text-xs` `--muted` "in another window" eases in beside it, a 2 px rise and fade over `--base`, `--ease`. Never shows the request's id. Reduce Motion: it's simply there | ✓ `AnsweredElsewhere`, chat/permission.tsx |
+| The room under a held message after Esc or Stop | No reply comes to fill it, so it shrinks over `--base`, `--ease`, and the transcript eases down to end above the message box. Only while Kothar has the view: if the user scrolled since sending, it stays and nothing moves. A reply that finishes keeps its room | Gone at once |
 | Scroll jumps (↓ to the bottom, jump to a message) | Ease-in-out, 250–450 ms by distance; any wheel, touch or key stops it | Instant |
 | The startup intro (setup screen only, once each time the app opens) | Dots drift in from the window's edges and settle into the stencil K over ~1.7 s (each eased like `--ease`, staggered left to right, on gently bowed paths), in the accent; the solid K in `--text` takes over, the accent passes over it once, then the canvas stops. **When setup is next** (a new install, or setup not finished): once the light has passed (~2.5 s) the heading fades in under it (800 ms, `--ease`, 8 px rise), then ~700 ms later one quiet `text-sm` `--muted` line, "Press any key to continue" (700 ms, 4 px rise), and it waits: no timer moves it on, and the line doesn't pulse (no decorative loops). A click or key before then jumps to that finished screen (both lines in 350 ms); the next goes on to setup (Pick your AI, then Where do you want to start? when there's something to import). **When setup is done** there's no prompt and no wait: the heading comes in under the light (from ~2.0 s), and ~500 ms after the light has passed (2.9 s) the intro goes on into the workspace by itself; a click or key goes on at once. If the engines aren't known yet it keeps the setup rule (prompt shown) until they are. Going on plays the intro in reverse (the exit, ~0.8–1.1 s): the solid K and the words give way to their dots over 180 ms, then one of two variants, picked by `INTRO_EXIT` in `setup-screen.tsx` (default `lines`). **Lines:** the dots stream (eased in and out, gently bowed, left dots to left points, set off over 150 ms, 420–520 ms each) to the next screen's structural hairlines, measured from the real DOM as it exits (elements marked `data-hairline`: `right` or `bottom` for an edge, `outline` for a bordered box, `text` for a heading's letters), and draw them in each one's own border colour as they land. Into the app that's the sidebar's edge, the header's divider and the composer's outline, already laid out under the screen; into setup, Pick your AI mounts held (invisible, `inert`) so its heading and engine cards can be measured, and the dots gather into the heading's letters and the cards' outlines. Once ~92% have landed (760 ms at most) the next screen fades in over 450 ms (`--ease`, no rise, so the drawn lines sit exactly on the real ones), then the canvas goes. With nothing to measure within 260 ms it dissolves instead. **Dissolve:** the dots drift out from the K's middle and fade over ~700 ms; the next screen fades in from 420 ms (450 ms, 8 px rise). Into the workspace, the next screen fading in is the whole setup screen fading out over the app. A key or click during the exit jumps to its end. **Leaving setup for the app** (Start new or Import from your setup on Where do you want to start?, or Continue on Pick your AI when there's nothing to import) plays the same lines hand-off with no K: the step gives way to its dots over 180 ms (the heading's letters from its `data-hairline="text"`, the words marked `data-handoff-text`, and dots every ~5 px along its cards' `outline`s, in the accent), they draw the app's hairlines, and the setup screen fades out over the app (~1–1.2 s in all); the step is `inert` meanwhile, and Import opens over the app once it's over. Esc leaves with a plain fade. Pick your AI has one way past, Skip for now beside Check again (Continue once an AI is ready), never a second Skip in the corner. Nothing persists: once the exit ends the canvas is removed and no frame is asked for, so there's no particle background behind setup or the app and zero idle CPU. Reduced motion: the K, heading and line just fade in, by the same rule (a key or click when setup is next; on by itself at ~0.9 s when it's done), and going on is a plain crossfade with no particles. It plays once per launch: a reload or hot reload in the same window doesn't replay it (`sessionStorage`), a new window does. A reload while setup isn't finished still opens setup, on Pick your AI (`setup-gate.ts`), so it never lands on Home half set up. Frames stay cheap on a slow first launch: nothing is measured per frame, the dots are drawn in a dozen batched fills, the light fills only the K's box, and idle-time loading waits until it's still (`idle-gate.ts`). Never reused on the website or elsewhere | ✓ `intro-field.ts`, `setup-screen.tsx` |
 | Nothing | Bounces, overshoots or loops for decoration | Same |
@@ -846,19 +855,33 @@ of its own.
 ### Install asks once, the same way for every type
 
 Installing anything (an extension, a theme, an MCP server, a skill) first shows one short confirmation
-(`installConfirm`): **Install {name}?**, then `{Type} · by {publisher}`, then `Uses: …` in one line, with **Install** and
-**Cancel**. Install has focus, so Enter installs; Esc and Cancel install nothing. An extension adds one line on how it
+(`installConfirm`): **Install {name}?**, then `{Type} · by {publisher}`, then what it asks for as **tags** (below), with
+**Install** and **Cancel**. Install has focus, so Enter installs; Esc and Cancel install nothing. An extension adds one line on how it
 runs (with your permissions, from the next restart, and that community extensions turn on with it when they're off),
 because Install turns it on too. A section's item (an MCP server, a skill) names the action in its pane that installs
 it (`install.action`), and the Marketplace asks before sending it, so the question is the same wherever the button is.
+
+### What it asks for: tags
+
+What an item asks to use (an extension's manifest `uses`, an MCP server's tools and where it runs, a theme's colours) is
+always a row of tags, never a sentence or bulleted list: the install confirm, Install from folder, the Turn on… confirm,
+the detail pane and Settings → Installed all draw `Tags` (controls.tsx). A tag is 1–3 words in `text-xs`, sentence
+case ("Network", "Your chats", "Runs npx"), in a round-ended hairline pill (`--border`, `px-8 py-2`, 6 px apart). Its
+words never wrap: the row wraps only between tags. The longer sentence is its tooltip (the usual delay, instant between
+neighbours) and never repeats the label; a tag with one is a Tab stop, so the keyboard reads it too. On hover or focus
+it brightens from `--muted` to `--text` over a `--wash` fill (`--fast`, `--ease`). Uses that act as the user are amber
+with an amber hairline; a use new since the version the user turned on gets a small accent dot before its words, and
+"new" for a screen reader. The row is a list named "What {name} asks for". Tags come from the manifest's use ids
+(`EXTENSION_USE_TAGS` in core `shared.ts`, with `EXTENSION_USES` as the tooltips), so a maker writes no words for them;
+an id this Kothar doesn't know yet reads as its words ("webSearch" → "Web search"), never the raw id.
 
 ### The detail pane
 
 It says what the entry is once: its name as the title (the tab already names its kind, so no kind label),
 "by Kothar", a plain **View on GitHub ↗** link that opens the repo in a new tab (its address only in the link's hint)
 and, when its release has one, **Full changelog ↗** beside it, never the raw address in the notes. Under **What it
-says it uses**, the uses are a list, one per line; only those that act as the user (approves requests, sends messages
-as you, switches accounts) are amber, the rest muted. The trust warning is one muted line, "Runs with your
+asks for**, the uses are tags (below); only those that act as the user (approves requests, sends messages as you,
+switches accounts) are amber, the rest muted. The trust warning is one muted line, "Runs with your
 permissions. Install only what you trust.", with the rest behind its ⓘ (`More`): reading about an extension needs
 nothing of the user, so the pane is never mostly amber. Sections keep the pane's one 14 px rhythm.
 
@@ -1067,7 +1090,9 @@ all of them look and time the same and switch as the pointer moves from one cont
 
 A tooltip is **short and late**. It says a few words (about 8 at most: a name, a shortcut, a reason), never a
 paragraph, and never repeats what's already on screen. The first one waits 600 ms (`HINT_DELAY_MS`), so moving the
-pointer across the screen shows nothing; once one shows, its neighbours open at once and glide. A card or row that
+pointer across the screen shows nothing; once one shows, its neighbours open at once and glide. Focus opens one only
+when the user moved it there (Tab, the arrows): focus a view moves by itself, such as a sidebar putting it on its
+first tab as it opens, shows no tooltip. A card or row that
 opens something gets no tooltip: what it is and what it does are on it, and the details are where it opens.
 
 Give a control a tooltip only for one of these:
@@ -1105,6 +1130,9 @@ it's a line under the field. A summary card's hint sits on its title alone, for 
 whole name), never over the card. What a hint used to explain at length goes on screen as a short muted line instead:
 Learned's first line, Memory's group headings, the Git pop-out's branch line and what to do with a
 subagent's work, the import screen's group lines.
+
+**Esc goes through a tooltip.** A tooltip shown by keyboard focus never takes the Esc meant for the popup, menu or
+dialog under it: `Hint` closes and the popup gets the key. Never stop an Esc in a tooltip's own handlers.
 
 **The ⓘ travels with the last word.** Text that ends in an ⓘ (`More`) renders through `WithMore` (settings/rows.tsx):
 the last word and the ⓘ share one `whitespace-nowrap` span, so on a narrow page the ⓘ wraps with that word and never

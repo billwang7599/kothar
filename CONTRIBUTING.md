@@ -48,6 +48,12 @@ npx vitest run packages/core/src/memory.test.ts   # one file
 - **Performance only gets better** ([Performance](#performance)). Every PR gets a **Perf** check that runs the whole
   suite on kothar-ci and fails on any slowdown; run `npm run perf:check` there first to find out sooner.
 - UI tests run in jsdom, as `*.test.tsx` beside the components.
+- **Accessibility holds** (`bench/a11y/check.ts`, CI's **a11y** job): headless Chromium opens every main surface
+  (setup, a space, a streamed reply, plan card, subagent, ⌘O, ⌘P, ⌘K, Settings, Marketplace and its install confirm,
+  Memory, Inbox, dialogs, toasts, tooltips), light and dark, and runs axe-core on each, then walks the keyboard paths
+  (Tab stays in each popup, Esc closes it from any button, focus goes back, focus shows on every Tab stop). Any new
+  violation fails; known ones are listed in its `KNOWN` with why. Run `npm run a11y:check` (add `-- --shots <folder>`
+  for a screenshot of each). axe is loaded into the page by the check, never bundled.
 - **Tests never sleep for a fixed time.** Wait for the thing itself (an awaited event, a child's "ready" line,
   `until()` from `@kothar/core/test-wait`, `vi.waitFor()` in the UI) or use fake timers. `npm run check:test-waits`
   rejects new sleeps; a test that truly needs the clock (a real kill grace, "nothing happens for a while") says why
@@ -82,7 +88,9 @@ cd bench && node perf/check.ts --only scroll,open   # some scenarios only
 Run it on kothar-ci, where the baseline was recorded; another machine's timings don't compare (bytes do). Timings
 only compare on a quiet machine, so before each scenario the suite waits until at least 85% of the CPU is idle
 (`PERF_QUIET_IDLE`), and after 20 minutes (`PERF_QUIET_WAIT`) stops with "machine too busy" rather than a false
-regression. Each metric
+regression. The timed run also holds kothar-ci's browser lock alone (`scripts/ci-lock.mjs`): headless browser work
+waits while it runs, so wrap any audit or screenshot run there in `node scripts/ci-lock.mjs browser -- <command>`
+(the repo's browser scripts take it themselves). Each metric
 may be over its baseline by a margin sized from the spread of repeated runs there (`MARGINS` in `bench/perf/check.ts`,
 each with its reason). When a change improves a number, run `perf:update` and commit the new baseline with the change.
 If a change truly has to cost something, raise that one number by hand in `baseline.json`, in its own commit, and say
@@ -109,7 +117,7 @@ packages/
   desktop/         Electron shell: runs the core, serves the built UI (@kothar/desktop)
   cli/             the kothar command, a WebSocket client of a running core (@kothar/cli)
   extension-api/   public extension types, MIT, types only (@kothar/extension-api)
-extensions/<id>/   built-in extensions, each default-exporting an Extension from index.ts
+extensions/<id>/   core extensions, each default-exporting an Extension from index.ts
 extension-documentation/   docs for extension authors
 website/           kothar.sh (Astro + Starlight), its own npm project
 ```
@@ -127,8 +135,8 @@ extension's `id`. Code changes need a restart; on/off and settings apply from th
 | Chat | An endless conversation owned by Kothar, backed by a series of sessions. |
 | Space | A top-level chat with its own folders, files and `AGENTS.md`. Its agent is the **lead**. |
 | Subagent | A child chat for one task (`spawn_subagent`, or `host.createChat({ parentId })`). Its final reply wakes the lead. Core, not an extension. |
-| Home | The main chat (id `main`): the user's assistant and Kothar's help, built in (`extensions/home`, which ships `guide.md`). Home, Skills, Plan, MCP servers, Processes and Reconnect are parts of Kothar (`alwaysOn`), with no switch; only the other extensions have one. |
-| Extension | Adds features through the public API. **Built-in** in `extensions/`; **community** from the Marketplace. |
+| Home | The main chat (id `main`): the user's assistant and Kothar's help, a core feature (`extensions/home`, which ships `guide.md`). Home, Skills, Plan, MCP servers, Processes and Reconnect are parts of Kothar (`alwaysOn`), with no switch; only the other extensions have one. |
+| Extension | Adds features through the public API. **Core** ones in `extensions/`; **community** ones from the Marketplace. |
 | Setup | A saved engine, model, thinking level, extensions to leave out and instructions. |
 | Main folder | Kothar's folder of plain files: settings, accounts, every chat. The code and `KOTHAR_GARAGE` still call it the garage. |
 | Machine | Where processes run. Only the local machine exists today. |
@@ -138,7 +146,7 @@ A **tool** is something an agent calls. Never call an extension a tool.
 ## Design rules
 
 1. **Small core.** Machines, sessions, chats (subagents included) and an event stream. Everything else is an extension.
-2. **Built-in extensions use only the public API.** If it lacks something, add a small generic API change in its own
+2. **Core extensions use only the public API.** If it lacks something, add a small generic API change in its own
    PR first, never a private hook.
 3. **Extensions never import the core at runtime.** `@kothar/core` may only be a test `devDependency`.
 4. **Engines are black boxes, always headless.** Drive them only through their headless protocol and the inputs every
@@ -158,6 +166,11 @@ A **tool** is something an agent calls. Never call an extension a tool.
 
 Choices the next contributor might otherwise undo. Add one line when you make such a choice.
 
+- **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the
+  limit again. It comes back at the reset, after the engine's account changes, or once Use a reset opened the page.
+  Reconnect's Resume now stays, since it's how a used reset or a switched account carries the paused turn on.
+- **A plan written back to still waits.** Writing back ends Plan's wait so the message goes to the agent, but if that turn
+  ends with the plan still proposed, the wait comes back: the card, the Inbox and the sidebar must agree it waits.
 - **Extensions combine through the agent, not code.** Shared building blocks (chats, subagents, memory, permissions) go
   in the core. Otherwise give each extension clear tools and let the agent combine them. Use code dependencies
   (`optionalDependencies`, `requires`, `provides`/`host.use`, `host.callTool` with a fallback) only when one extension
@@ -172,9 +185,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   other; Kothar never downloads one on its own. An older install that had them on keeps their settings
   (`settings.extensions.<id>`) and files (`<garage>/extensions/<id>/`, `chats/<space>/…`), which the installed one reads
   by the same id, and is offered them once (`moved-out.ts`). A chat one owns waits, hidden, until it's back.
-- **Home and Browser left and came back.** They're built in again (`MOVED_BACK` in `moved-out.ts`): never offered
-  from the Marketplace, and a copy installed from there is uninstalled at startup before it can load, so the built-in
-  one takes over its chat, settings and files by the same id. Browser starts off on a new install (it reaches into the
+- **Home and Browser left and came back.** They're core again (`MOVED_BACK` in `moved-out.ts`): never offered
+  from the Marketplace, and a copy installed from there is uninstalled at startup before it can load, so Kothar's
+  own takes over its chat, settings and files by the same id. Browser starts off on a new install (it reaches into the
   user's own Chrome); an install that had it on keeps it on.
 - **A few UI defaults know extensions by id** (a gap in the extension API): Home's chat gets the house icon in the
   sidebar and Home's starter questions when it's empty (`chat.extension === 'home'`), and Inspector's Activity icon
@@ -207,6 +220,9 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   The hold outlives a restart, so a paused subagent isn't reported cut off to its lead. An extension that takes the
   chat past the limit (Account switching's retry or continue) ends the hold. It lives in Reconnect, not Account
   switching, because that one is a community extension and a user without it still needs the wake.
+- **The main folder's lock names its process's start time, not only its pid** (`garage-lock.ts`). A lock written
+  before the computer last started, or whose pid now runs a process that started at another time, is stale: after a
+  crash and a restart the old pid often belongs to something else, and Kothar refused to open for good.
 - **A restart picks up where Kothar stopped.** A cut-off subagent stays idle and its lead is told; queues (`queue.json`)
   run after startup. Leftover processes from an earlier core are stopped only when pid start time and command match
   (`process-records.ts`), so a reused pid is never killed.
@@ -408,7 +424,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   long column read as a wall, and three of them filled the popup. A row opens to the card itself, so answering still
   needs no trip to the chat. Its line is cut between words by `line-clamp-1`, not `truncate`, which cuts inside one.
 - **⌘O groups matches by chat** (`paletteResults`): the same chat's matches came apart, interleaved by time, and each
-  row repeated its chat's name. The heading isn't a row, so ↑↓ still walk only what opens something.
+  row repeated its chat's name. The heading isn't a row, so ↑↓ still walk only what opens something. A chat whose name
+  matches keeps its own row over its matches, never turns into their heading: the row under the user's Enter turned
+  into an old message when the core's answer came in, so typing a space's name opened it scrolled back to that message.
+- **A popup that closes with its opener gone hands focus to the message box** (`focusOpenComposer`, composer-focus.ts),
+  and so does the window opening into the workspace (main.tsx `closeSetupScreen`, the first chat list). Settings opened
+  from ⌘P, or ⌘P over ⌘O, used to leave focus on the page, where typing went nowhere.
 - **⌘K is one key for Actions: the popup's or dock's where focus is, else the open chat's** (`chat/chat-actions.tsx`).
   The chat's list is its sidebar row's entries (`space-menu.ts`) plus its own, so the two never disagree. Don't give
   the chat a second key, or the sidebar row its own copy of the entries.
@@ -430,6 +451,26 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   concurrency group: it would cancel queued PRs' required check). It never runs fork code: the job skips PRs from
   forks, and the repo requires approval before any outside contributor's workflow runs, so a fork can't aim its own
   workflow at the runner. "Machine too busy" (exit 75) passes with a warning instead of failing.
+- **One flock lock for browser work on kothar-ci** (`scripts/ci-lock.mjs`, in `/run/lock/kothar-ci`, which both
+  `kothar` and `gha-perf` can reach): the timed run takes it alone, browser runs share it, and a gate stops browser work
+  slipping in ahead of a waiting perf run. Busy CPUs made single scroll runs read 20 to 93 dropped frames; the limits
+  stay, the noise goes. A perf run that can't get it in 20 minutes is "not measured", never a pass or a fail.
+- **Markdown is read with `remark-read.ts`, not remark-gfm or remark-math**: those also register a Markdown writer,
+  which put ~24 kB the window never runs into its launch code. **KaTeX's CSS loads with KaTeX** (`katex.css`, imported
+  by `katex-late.ts` and the Notes editor), not from `styles.css`: ~25 kB of launch CSS for math most chats never show.
+  Tailwind skips `*.test.ts(x)`, so class names only tests mention make no CSS. The Notes editor's own styles
+  (`markdown-editor.css`) load with it the same way. **No Motion `animate()` in the window**: it brings ~18 kB of
+  timeline code into the launch code; a one-off spring is the browser's `el.animate()` with `springCss()`.
+- **A popover names itself** (`aria-label` on Radix `Popover.Content`, menu.tsx, actions-list.tsx): Radix gives it
+  `role="dialog"`, and an unnamed dialog is read as just "dialog". A listbox holds only options: its headings and
+  empty lines are `role="presentation"`, and Settings' groups aren't `role="group"` inside the tablist (each tab names
+  its group with `aria-describedby`). Anything else hides the options or tabs from screen readers.
+- **Esc under a tooltip goes to the popup** (controls.tsx): a tooltip is Radix's top dismissable layer, so it used to
+  take the Esc and leave the popup open. The tooltips close and the same key is sent again to the same element a
+  frame later.
+- **A finished turn is said once, never streamed** (chat/turn-announcement.ts): the live region says "Reply finished",
+  the error, or the extension's wait ("Paused for usage limit · resumes at …"), only for a turn this window saw
+  running. Reading streamed text as it arrives would talk over everything.
 
 ## Pull requests
 
@@ -468,10 +509,10 @@ Rules:
 ## Writing an extension
 
 The [extension documentation](https://kothar.sh/docs/writing-an-extension/) has the guide and full API reference; the
-[examples page](https://kothar.sh/docs/build/examples/) walks through four built-ins. Its pages live in
+[examples page](https://kothar.sh/docs/build/examples/) walks through four core extensions. Its pages live in
 `extension-documentation/`, and the wiki loads them in place.
 
-- A built-in is `extensions/<id>/index.ts`, default-exporting an `Extension` whose `id` is the folder name, with tests
+- A core extension is `extensions/<id>/index.ts`, default-exporting an `Extension` whose `id` is the folder name, with tests
   beside it and a `package.json` named `@kothar/extension-<id>`.
 - Import only `@kothar/extension-api` at runtime.
 - Reach Kothar's data through the host: `host.storage`/`chatStorage`/`everyChatStorage` for files, `host.home` and

@@ -28,6 +28,7 @@ import { ContextMenu, MoreMenu } from './menu.tsx'
 import { HeadingRenameContext, NameField, renameKeys } from './name-field.tsx'
 import { Slider, SliderWarning, useSliderValue } from './slider.tsx'
 import { WithMore } from './settings/rows.tsx'
+import { reducedMotion } from './reduced-motion.ts'
 
 /**
  * Draws an extension's panel from the view tree its core side sends (ExtensionView in @kothar/extension-api), with
@@ -110,6 +111,9 @@ function Link({ text, url, small = false }: { text: string; url: string; small?:
 const InGroupContext = createContext(false)
 // A grouped section's card: a faint fill that deepens under the pointer, rounded, with no line of its own.
 const GROUPED_CARD = 'rounded-lg bg-raised/40 hover:bg-raised/80'
+// A card's and a section's title line: the title, then its badges, wrapping as a whole.
+const TITLE_ROW = 'flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2'
+const BADGE_ROW = 'flex max-w-full min-w-0 flex-wrap items-center gap-4'
 // Scrolls the panel's chat to the message at an entry of its log, for a quoted message.
 type ShowMessage = (entry: number) => void
 const ShowMessageContext = createContext<ShowMessage | undefined>(undefined)
@@ -401,7 +405,7 @@ function Code({ text, language, maxLines = MAX_CODE_LINES, follow, lineNumbers, 
         <div
           key={i}
           data-goto={first + i === target || undefined}
-          className={`flex px-8 whitespace-pre ${first + i === target ? 'bg-accent/15 shadow-[inset_3px_0_0_var(--color-accent)]' : ''} ${language === 'diff' ? lineTone(line) : coloured ? 'text-text' : 'text-muted'}`}
+          className={`flex px-8 whitespace-pre ${first + i === target ? 'bg-accent/15 shadow-[inset_3px_0_0_var(--accent)]' : ''} ${language === 'diff' ? lineTone(line) : coloured ? 'text-text' : 'text-muted'}`}
         >
           {lineNumbers && (
             <span aria-hidden="true" className="mr-12 shrink-0 text-right text-faint select-none" style={{ width: `${gutter}ch` }}>
@@ -481,10 +485,10 @@ function SectionCard({ node, action, act }: { node: Extract<ExtensionView, { typ
       }}
     >
       <span className="flex min-w-0 items-start gap-6">
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
+        <span className={TITLE_ROW}>
           <SectionTitle title={node.title} hint={node.hint} />
           {node.badges?.length ? (
-            <span className="flex max-w-full min-w-0 flex-wrap items-center gap-4" data-badges>
+            <span className={BADGE_ROW} data-badges>
               <Badges badges={node.badges.map((b) => ({ ...b, hint: undefined }))} />
             </span>
           ) : null}
@@ -555,8 +559,7 @@ function useGoTo(goTo: string | undefined) {
     () => (element: HTMLElement | null) => {
       if (!element || goTo === undefined || done.current === goTo) return
       done.current = goTo
-      const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-      element.scrollIntoView?.({ block: 'start', behavior: still ? 'auto' : 'smooth' })
+      element.scrollIntoView?.({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' })
     },
     [goTo],
   )
@@ -597,7 +600,7 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
       data-section
     >
       <div className="flex min-w-0 items-center gap-4">
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
+        <span className={TITLE_ROW}>
           {fresh(node.hint, node.title) ? (
             <Hint text={node.hint} align="start">
               {title}
@@ -606,7 +609,7 @@ function FoldingSection({ node, act }: { node: Extract<ExtensionView, { type: 's
             title
           )}
           {node.badges?.length ? (
-            <span className="flex max-w-full min-w-0 flex-wrap items-center gap-4" data-badges>
+            <span className={BADGE_ROW} data-badges>
               <Badges badges={node.badges} />
             </span>
           ) : null}
@@ -1123,6 +1126,8 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
           value: values[field.name] ?? '',
           placeholder: field.placeholder,
           spellCheck: false,
+          // Once, when the form first shows: drawing it again doesn't take the cursor back.
+          autoFocus: field.autofocus,
           onChange: (e: { target: { value: string } }) => set(field.name, e.target.value),
         }
         const mono = field.mono ? 'font-mono' : ''

@@ -137,6 +137,21 @@ describe('Plan', () => {
     ])
   })
 
+  it('writing back to a waiting plan, when the agent only answers, leaves the plan waiting with its bar again', async () => {
+    const t = await start()
+    const id = t.create('Space')
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
+    // The user asks about the plan instead of answering it; the agent replies but hands in nothing new.
+    t.send(id, 'Why a setting and not a media query?')
+    await until(() => t.sessions.length === 2 && t.chatOf(id).status !== 'running')
+    expect(t.stored(id)).toMatchObject({ status: 'proposed' })
+    // Still waiting, as its card says: the Inbox and the sidebar go on showing it.
+    expect(t.chatOf(id).status).toBe('waiting')
+    expect(t.chatOf(id).waits!.map((w) => w.text)).toEqual(['Plan ready'])
+  })
+
   it('an approved plan’s card keeps its status and progress, without the choices', async () => {
     const t = await start()
     const id = t.create('Space')

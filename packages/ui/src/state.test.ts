@@ -606,6 +606,29 @@ describe('reduce', () => {
     expect(items(auto)[0]).toMatchObject({ requestId: 'r1', outcome: 'denied', auto: true })
   })
 
+  it('marks a card another window answered first, where it sits, with no toast', () => {
+    const requested = run(
+      snapshot([chat('a')]),
+      entry('a', { type: 'tool.started', toolId: 't1', name: 'Bash', kind: 'shell', summary: 'ls', input: {} }),
+      entry('a', { type: 'permission.requested', requestId: 'r1', toolId: 't1', name: 'Bash', kind: 'shell', summary: 'ls', input: { command: 'ls' } }),
+      entry('a', { type: 'question.asked', requestId: 'q1', questions: [{ header: 'Detail', question: 'How much?', options: [], multiSelect: false }] }),
+    )
+    // The other window's answers land first, then this window's late clicks are told so.
+    const late: Action[] = [
+      entry('a', { type: 'permission.resolved', requestId: 'r1', allow: false }),
+      entry('a', { type: 'question.resolved', requestId: 'q1', answers: { 'How much?': ['Some'] } }),
+      { type: 'request.answered', chatId: 'a', requestId: 'r1' },
+      { type: 'request.answered', chatId: 'a', requestId: 'q1' },
+    ]
+    const answered = late.reduce(reduce, requested)
+    expect(items(answered)[0]).toMatchObject({ toolId: 't1', permission: { outcome: 'denied', elsewhere: true } })
+    expect(items(answered)[1]).toMatchObject({ kind: 'question', outcome: 'answered', elsewhere: true })
+    expect(answered.toasts).toEqual([])
+    // A request this chat doesn't show changes nothing in it.
+    const chatA = (state: State) => state.chats.find((c) => c.id === 'a')!
+    expect(chatA(reduce(requested, { type: 'request.answered', chatId: 'a', requestId: 'gone' })).items).toEqual(chatA(requested).items)
+  })
+
   it("turns a question's tool row into the question, then shows its answers, a skip or a cancel", () => {
     const questions = [
       { header: 'Format', question: 'Format?', options: [{ label: 'Summary', description: 'Brief' }], multiSelect: false },

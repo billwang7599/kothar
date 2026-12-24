@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
-import { wantComposerFocus } from './composer-focus.ts'
-import { Button, escapeClaimed, Hint, MOTION, returnFocus } from './controls.tsx'
+import { canReturnTo, focusOpenComposer, wantComposerFocus } from './composer-focus.ts'
+import { Button, escapeClaimed, Hint, MOTION, onToast, returnFocus, tabToToasts } from './controls.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { revealLater } from './search.tsx'
 import { ActionsScope } from './actions-list.tsx'
@@ -243,9 +243,15 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
                 e.preventDefault()
                 if (focusTaken?.()) return
                 const back = opener.current
-                if (back?.isConnected && back !== document.body) returnFocus(back)
+                if (canReturnTo(back)) returnFocus(back)
                 else if (chatId) wantComposerFocus(chatId)
+                // Settings and the Marketplace belong to no chat: the open one's box, not the page.
+                else focusOpenComposer()
               }}
+              // A press on a toast (its Undo, say) is not a press outside that closes the popup.
+              onInteractOutside={(e) => onToast(e) && e.preventDefault()}
+              // Tab goes on past the last control to any toasts over it, and back (tabToToasts).
+              onKeyDown={tabToToasts}
               onEscapeKeyDown={(e) => {
                 if (escapeClaimed(e) || !size.max || full) return
                 e.preventDefault()

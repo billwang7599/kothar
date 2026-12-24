@@ -515,7 +515,21 @@ describe('claudeCode adapter', () => {
   it('names the exit code when stderr is empty', () => {
     const { fake, events } = startSession()
     fake.exit(1)
-    expect(events).toEqual([{ type: 'session.ended', error: 'Claude Code exited with code 1', errorKind: 'other' }])
+    expect(events).toEqual([{ type: 'session.ended', error: 'Claude Code stopped unexpectedly (exit code 1).', errorKind: 'other' }])
+  })
+
+  it('says in plain words when something outside Kothar killed it mid-reply, never "code null"', () => {
+    for (const code of [null, 137, 143]) {
+      const { fake, events } = startSession()
+      fake.exit(code)
+      expect(events).toEqual([
+        {
+          type: 'session.ended',
+          error: 'Claude Code stopped before it finished: something outside Kothar ended it, such as macOS running low on memory.',
+          errorKind: 'other',
+        },
+      ])
+    }
   })
 
   it('sends an interrupt and reports the turn as interrupted', () => {

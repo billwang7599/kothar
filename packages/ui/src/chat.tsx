@@ -70,11 +70,14 @@ import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, typ
 import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
 import { QuoteSelection, quoted, splitQuotes, type Quote } from './chat/quote.tsx'
 import { streamingNow } from './connection.ts'
+import { usePassed } from './elapsed.ts'
+import { reducedMotion } from './reduced-motion.ts'
 import { editorLabel, FileLinks } from './file-links.tsx'
 import { ChatImages } from './chat-image.tsx'
 import { errorReason } from './chat/error-words.ts'
 import { needsSignIn } from './sign-in-again.tsx'
 import { announcement, focusCard, WAITING_CARD, waitingCard } from './chat/waiting-card.ts'
+import { turnEnded } from './chat/turn-announcement.ts'
 
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
 const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
@@ -110,22 +113,27 @@ function useFailedTurn(
   // One object while nothing it offers changes, so the transcript's rows (memoized) aren't redrawn for it.
   // By value: the turn is found again on every new entry, though it's the same turn.
   const resetsAt = turn?.resetsAt
+  // Until a known reset, Try again only meets the limit again, unless Switch account or Use a reset was clicked for it.
+  const passed = usePassed(limited && resetsAt ? Date.parse(resetsAt) : NaN)
+  const [freed, setFreed] = useState<number>()
+  const early = !passed && freed !== end
   return useMemo(() => {
     if (end === undefined) return undefined
     const retry = () => {
       setSentFor(end)
       send({ type: 'chat.retry', chatId: chat.id, entry: end })
     }
+    const offer = canRetry && sentFor !== end && !signedOut && !signedIn
     return {
       entry: end,
       ...(resetsAt && { resetsAt }),
       ...(signedIn && { signedIn: true as const }),
-      ...(canRetry && sentFor !== end && !signedOut && !signedIn && { retry }),
-      ...(several && limited && { switchAccount: () => openSettings(`engines#accounts-${chat.engine}`) }),
-      ...(limitResets && limited && { useReset: () => void openLimitReset(limitResets) }),
+      ...(offer && !early && { retry }),
+      ...(offer && several && limited && { switchAccount: () => (setFreed(end), openSettings(`engines#accounts-${chat.engine}`)) }),
+      ...(offer && limitResets && limited && { useReset: () => void openLimitReset(limitResets).then((went) => went && setFreed(end)) }),
       ...(own && signedOut && { signIn: { accounts: own, account: signedOut, connected, send } }),
     }
-  }, [end, resetsAt, canRetry, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
+  }, [end, resetsAt, canRetry, early, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -134,7 +142,6 @@ export const PIN_TOP_PX = 24
 /** The empty space a sent message needs under it to sit at the top while what's below it is short; 0 once it fills. */
 export const roomBelow = (viewPx: number, belowPx: number) => Math.max(0, Math.round(viewPx - PIN_TOP_PX - belowPx))
 
-const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** Where el sits in list's scrolled content, by layout alone, so an entering item's slide doesn't count. */
 function topIn(list: HTMLElement, el: HTMLElement) {
@@ -167,6 +174,26 @@ type TranscriptRowProps = Omit<ComponentProps<typeof TurnSteps>, 'steps'> & {
  * only each row's wrapper, not what's in it.
  */
 const FeedSize = createContext(-1)
+
+/** A row kept in place while what's above it changes: its element, its offsetTop then, and the log entry it shows. */
+type Anchor = { node: HTMLElement; top: number; entry?: string; first?: string }
+const anchorAt = (node: HTMLElement): Anchor => ({
+  node,
+  top: node.offsetTop,
+  ...(node.dataset.entry !== undefined && { entry: node.dataset.entry }),
+  ...(node.dataset.entryFirst !== undefined && { first: node.dataset.entryFirst }),
+})
+/**
+ * The anchor's row as drawn now: the same element, or the one showing its entry when React drew it again (a row moved
+ * from one loaded part to another), since letting go of it left the view to jump by whatever went in above.
+ */
+const anchorNode = (content: HTMLElement, a: Anchor) => {
+  if (a.node.isConnected) return a.node
+  const again =
+    (a.entry !== undefined && content.querySelector<HTMLElement>(`[data-part][data-entry="${a.entry}"]`)) ||
+    (a.first !== undefined && content.querySelector<HTMLElement>(`[data-part][data-entry-first="${a.first}"]`))
+  return again || a.node
+}
 
 /**
  * One row of the transcript with its entering motion. Memoized with sameRow, wrapper and all: the chat renders on every
@@ -559,6 +586,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           ? [{ key: `${chat.id}\u0000${item.requestId}`, text: announcement({ kind: 'question', item }) }]
           : [],
       ),
+      ...turnEnded(chat),
     ],
     [chat, viewOnly, requests],
   )
@@ -593,6 +621,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const list = listRef.current
     if (list) setJumpShown(gapBelow(list) > JUMP_BELOW_PX || cardBelow(list).px > 1)
   }
+  const lastItem = chat.items.at(-1)
+  // The turn was stopped: its Interrupted row is the newest (it lands before the chat's status says idle).
+  const stopped = lastItem?.kind === 'error' && errorReason(lastItem.text, lastItem.errorKind) === 'interrupted'
   /** Lets go of the held message: with nothing held there's no room under the transcript. */
   const unpin = () => {
     pin.current = null
@@ -623,10 +654,22 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const top = topIn(list, node)
     const last = contentRef.current?.lastElementChild
     const end = last instanceof HTMLElement ? topIn(list, last) + last.offsetHeight : top + node.offsetHeight
-    room.style.height = `${roomBelow(list.clientHeight, end + parseFloat(getComputedStyle(list).paddingBottom) - top)}px`
+    const below = end + parseFloat(getComputedStyle(list).paddingBottom) - top
+    // Stopped (Esc, Stop) while the view is where Kothar put it (held, or let go of by a move that came back there): no
+    // reply comes to fill the room, so it goes, and the view eases down with it to end at the transcript (DESIGN.md →
+    // Motion). A user reading above keeps the room, so nothing they see moves.
+    if (stopped && (held.held || (held.to !== undefined && Math.abs(list.scrollTop - held.to) <= 1))) {
+      room.style.transition = reducedMotion() ? '' : 'height var(--base) var(--ease)'
+      unpin()
+      following.current = true
+      return
+    }
+    // Once the user took the view, the room stays as it is, so nothing they see moves.
+    room.style.transition = ''
+    room.style.height = `${roomBelow(list.clientHeight, below)}px`
     held.to = top - PIN_TOP_PX
     // Not once the user has taken the view, even before the message showed.
-    if (fresh && held.held) list.scrollTo({ top: held.to, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    if (fresh && held.held) list.scrollTo({ top: held.to, behavior: reducedMotion() ? 'auto' : 'smooth' })
     // Reading the layout above can clamp the scroll while the room is still short; put it back.
     else if (held.held && held.landed && Math.abs(list.scrollTop - held.to) > 1) {
       list.scrollTop = held.to
@@ -722,7 +765,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const gapPx = windowEnd === undefined ? 0 : Math.max(1, Math.round(pxIn(gone, windowEnd, from) + unmeasured(gone, windowEnd, from) * entryPx))
   const [askedBefore, setAskedBefore] = useState<number>()
   const [askedAfter, setAskedAfter] = useState<number>()
-  const anchor = useRef<{ node: HTMLElement; top: number } | null>(null)
+  // The row kept in place while what's above it changes, where it was, and which log entry it shows: a row moving from
+  // the latest part into the window (what's below let go of) is drawn as a new element, found again by that.
+  const anchor = useRef<Anchor | null>(null)
   // The entry a jump far back lands on: the view goes to it once its page is in.
   const landing = useRef<number | null>(null)
   // A reveal waiting for the page about its message (search.tsx's Reveal): shown once the page is in.
@@ -748,7 +793,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const node =
       list?.querySelector<HTMLElement>('[data-item-kind="user"],[data-item-kind="report"]') ??
       list?.querySelector<HTMLElement>('[data-item-kind]')
-    anchor.current = node ? { node, top: node.offsetTop } : null
+    anchor.current = node ? anchorAt(node) : null
     setAskedBefore(firstFrom)
     send({ type: 'chat.history', chatId: chat.id, before: firstFrom })
   }
@@ -778,7 +823,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   /** The first row in view, kept in place while what's above it changes. */
   const viewAnchor = (list: HTMLElement, rows: HTMLElement[]) => {
     const node = rows.find((row) => topIn(list, row) + row.offsetHeight > list.scrollTop)
-    anchor.current = node ? { node, top: node.offsetTop } : null
+    anchor.current = node ? anchorAt(node) : null
   }
   /** Loads what's near the view and lets go of what's far from it, as plan() says, one step at a time. */
   const keepWindow = () => {
@@ -859,6 +904,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const content = contentRef.current
     const row = landing.current !== null && content ? messageRow(content, landing.current) : undefined
     const kept = anchor.current
+    if (kept && content) kept.node = anchorNode(content, kept)
     if (list && row) {
       // A reveal's message lands centred, as one already loaded would show; the reveal below highlights it.
       // Its page is drawn a few rows a frame, the nearest first: it's held centred while the rest go in around it.
@@ -1298,6 +1344,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                     folder={folder}
                     connected={connected}
                     ask={(text) => send({ type: 'chat.send', chatId: chat.id, text })}
+                    cantRun={engineOff}
                     suggestions={
                       props.market && {
                         extensions: props.extensions ?? [],
@@ -1312,7 +1359,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
                 )}
                 {abovePx > 0 && <div className="shrink-0" style={{ height: abovePx }} aria-hidden="true" data-gone="above" />}
                 {loadingOlder && (
-                  <div className="flex justify-center text-sm text-muted" data-loading-older>
+                  // Out of sight for its first half second (styles.css .loading-later): most pages are in by then.
+                  <div className="loading-later flex justify-center text-sm text-muted" data-loading-older>
                     <Dots label="Loading earlier messages" />
                   </div>
                 )}

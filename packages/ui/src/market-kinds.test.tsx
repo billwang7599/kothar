@@ -239,11 +239,13 @@ test('a skill saved from the Add pane is picked once its extension lists it', ()
   expect(document.querySelector('[role="option"][aria-label="tidy"]')!.getAttribute('aria-selected')).toBe('true')
 })
 
-test('with nothing installed, Installed says how to add one; a search hides the empty group', () => {
+test('with nothing installed but some to add, no empty Installed group: the Add tile above says how; a search hides it too', () => {
   show({ extensions: [withAdd([{ id: 'pdf', name: 'PDF' }])] })
   pickKind('Skills')
-  const installed = document.querySelector('[data-market-group="installed"]')!
-  expect(installed.textContent).toBe('Installed0No skills yet. Add skill adds one.')
+  // Hide what's empty (DESIGN.md): no "Installed 0" over a line repeating the Add skill tile right above it.
+  expect(document.querySelector('[data-market-group="installed"]')).toBeNull()
+  expect(document.querySelector('[data-market-add]')).not.toBeNull()
+  expect(document.querySelector('[data-market-group="available"]')!.textContent).toContain('PDF')
   const search = document.querySelector('input[aria-label="Search the marketplace"]') as HTMLInputElement
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'pdf')

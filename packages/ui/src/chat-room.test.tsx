@@ -242,3 +242,45 @@ test('a small step up while sending still scrolls to the message stops that scro
     expect(list().scrollTop).toBe(top)
   }
 })
+
+const STOPPED: Item = { kind: 'error', text: 'Interrupted', errorKind: 'interrupted' }
+
+test('Esc stopping the reply lets the room go, and the view eases down to end at the transcript', async () => {
+  await sendWhileIdle()
+  act(() => list().dispatchEvent(new Event('scroll')))
+  // The Interrupted row lands while the chat still says it's stopping.
+  await render({ status: 'stopping', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
+  await layoutChanged()
+  expect(roomPx()).toBe(0)
+  expect(room().style.transition).toContain('height')
+  expect(list().scrollTop).toBe(CONTENT_PX - VIEW_PX)
+  // Once the chat is idle, sending again holds the next message with room under it, grown at once, not eased.
+  await render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
+  await type('Again')
+  await render({ status: 'running', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED, { kind: 'user', text: 'Again' }] })
+  await layoutChanged()
+  expect(room().style.transition).toBe('')
+})
+
+test('Esc lets the room go when a move let go of the held message but the view came back to it', async () => {
+  await sendWhileIdle()
+  act(() => list().dispatchEvent(new Event('scroll')))
+  // A move that wasn't Kothar's (a clamp, a nudge) lets go of the message, and the view ends where it was.
+  scrollBy(5, false)
+  scrollBy(-5, false)
+  await render({ status: 'stopping', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
+  await layoutChanged()
+  expect(roomPx()).toBe(0)
+  expect(list().scrollTop).toBe(CONTENT_PX - VIEW_PX)
+})
+
+test('Esc after the user scrolled away moves nothing they see', async () => {
+  await sendWhileIdle()
+  act(() => list().dispatchEvent(new Event('scroll')))
+  scrollBy(-300, true)
+  const top = SENT_TOP - PIN_TOP_PX - 300
+  await render({ status: 'idle', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, STOPPED] })
+  await layoutChanged()
+  expect(list().scrollTop).toBe(top)
+  expect(roomPx()).toBe(ROOM_PX)
+})

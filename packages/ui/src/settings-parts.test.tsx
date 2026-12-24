@@ -268,13 +268,13 @@ test('a part’s own page shows only what there is to set: no What it does, no t
   render('memory', parts.map((p) => (p.id === 'memory' ? { ...p, upgrade: waiting } : p)))
   expect(dialog().textContent).toContain('Update available: Sort Learned rules into topics')
 
-  // A community extension's page is unchanged: Uses, its tools and Updates.
+  // A community extension's page is unchanged: what it asks for, its tools and Updates.
   act(() => root.render(<></>))
   raw = []
   render('extension:counter', parts)
   const community = dialog().textContent!
-  expect(community).toContain('Uses')
-  expect(community).toContain('Watches chats as they run')
+  expect(community).toContain('Asks for')
+  expect(community).toContain('Chat activity')
   expect(community).toContain('Updates')
   expect(raw.some((m) => m.type === 'toolCost.get')).toBe(true)
 })

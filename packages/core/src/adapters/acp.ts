@@ -6,6 +6,7 @@ import { type RpcError, rpcClient } from './rpc.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
 import { messageOf } from '../util.ts'
+import { engineStopped } from './exit-words.ts'
 
 // The Agent Client Protocol (agentclientprotocol.com): JSON-RPC 2.0 over an agent's stdio, one message per line. This
 // module is the protocol half any ACP engine needs: one session mapped to Kothar's events, over the JSON-RPC client in
@@ -456,7 +457,7 @@ export function startAcpSession(
   proc.onExit((code, stderrTail) => {
     client.flush()
     client.abandon(`${options.name} exited`)
-    const error = code === 0 || closed ? undefined : stderrTail.trim() || otherLines.join('\n').trim() || `${options.name} exited with code ${code}`
+    const error = code === 0 || closed ? undefined : stderrTail.trim() || otherLines.join('\n').trim() || engineStopped(options.name, code)
     if (running) endTurn(error ?? `${options.name} exited`)
     emit({ type: 'session.ended', ...withKind(error, hooks.errors) })
   })

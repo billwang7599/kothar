@@ -344,6 +344,9 @@ const CANCEL_CONFIRM = {
 export function createPlanExtension(): Extension {
   // Chats whose turn handed in a plan, so its end shows the bar.
   const handedIn = new Set<string>()
+  // Chats where the user wrote back to a waiting plan: if the turn that answers ends with the plan still waiting (the agent
+  // only answered a question), the bar comes back, so the Inbox and the sidebar still say the plan waits.
+  const wroteBack = new Set<string>()
   // Chats whose Plan tab shows the edit form. A waiting plan's bar stays up meanwhile, so the agent keeps waiting.
   const editing = new Set<string>()
   // Chats whose Plan tab is choosing which steps to approve: the indexes of the steps it would send back.
@@ -960,7 +963,8 @@ export function createPlanExtension(): Extension {
 
     onTurnCompleted(turn, { host }) {
       const chatId = turn.chat.id
-      if (!handedIn.delete(chatId)) return
+      const answered = wroteBack.delete(chatId)
+      if (!handedIn.delete(chatId) && !answered) return
       const plan = store(host, chatId).read()
       if (!plan || plan.status !== 'proposed' || turn.errorKind === 'interrupted') return
       // Synchronously, so the chat is held after its turn until the user answers.
@@ -969,7 +973,9 @@ export function createPlanExtension(): Extension {
 
     onWaitAction(chat, answer, { host }) {
       if ('message' in answer) {
-        // The user wrote back instead: their message goes to the agent, which can hand in a revised plan.
+        // The user wrote back instead: their message goes to the agent, which can hand in a revised plan, or only
+        // answer, in which case the plan waits again once that turn ends (onTurnCompleted).
+        wroteBack.add(chat.id)
         host.endWait(chat.id)
         return
       }
@@ -1004,12 +1010,14 @@ export function createPlanExtension(): Extension {
     onChatRemoved(chat) {
       // Its chat storage (plan.json) went with the chat's folder; only memory is left to forget.
       handedIn.delete(chat.id)
+      wroteBack.delete(chat.id)
       editing.delete(chat.id)
       choosing.delete(chat.id)
     },
 
     onStop() {
       handedIn.clear()
+      wroteBack.clear()
       editing.clear()
       choosing.clear()
     },

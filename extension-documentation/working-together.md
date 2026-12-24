@@ -19,7 +19,7 @@ what the user asked, and do simple work yourself. […]
 ```
 
 It's made from your extension's `name`, the first sentence of its `description` and the names of the tools it offers
-the chat, so a community extension is listed exactly like a built-in one. Only extensions with a tool for the chat are
+the chat, so a community extension is listed exactly like a core one. Only extensions with a tool for the chat are
 listed. The user can change the intro in **Settings → Agents → Advanced → Prompts**, and the Inspector shows the whole section under
 "What was sent".
 
@@ -31,7 +31,7 @@ started it, under the same switches: its per-chat settings apply. The only thing
 is start subagents itself. So "run this in a subagent" works for any tool you write.
 
 Leave a tool out of subagents (`offered: (caller) => !caller.worker`) only when it makes no sense there, such as a tool
-that hands the user a plan to approve in their own chat. Built-in tools that do this today:
+that hands the user a plan to approve in their own chat. Core extensions that do this today:
 
 | Tool | Extension | Why not in a subagent |
 |---|---|---|
@@ -81,7 +81,7 @@ seen your extension, with a dozen others beside it.
 
 ## Replacing engines' own tools
 
-Engines come with built-in tools of their own: commands, edits, searches, but also subagents, background shells,
+Engines come with tools of their own: commands, edits, searches, but also subagents, background shells,
 skills, todo lists and plan modes. Some of these run out of Kothar's sight, where the user can't open, stop or log
 them. When your extension gives agents a better way to do the same job, say so with `replaces`, using the shared
 capability names (`ToolCapability` in [Types](reference/types.md)), never an engine's own tool names:
@@ -101,7 +101,7 @@ on every engine Kothar can switch tools for (Claude Code's `Monitor` and `TaskSt
 tool they turned back on in Settings → Tools and context stays on, and Settings shows "<your extension> instead" next to
 the tools you replace.
 
-The built-in extensions use it this way:
+The core extensions use it this way:
 
 | Extension | `replaces` | Engines' tools turned off |
 |---|---|---|

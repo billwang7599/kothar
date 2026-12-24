@@ -87,3 +87,40 @@ export function takeComposerFocus(chatId: string, box: () => HTMLTextAreaElement
     if (frame) cancelAnimationFrame(frame)
   }
 }
+
+// A sidebar shown over the chat in a narrow window (sheet.ts): a modal sheet, with the chat under it inert.
+const SHEET = '[data-sheet][data-state="open"]'
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+
+/** The sidebar sheet over the chat, when it's the only thing open: where the user was before a popup opened over it. */
+function openSheet(): HTMLElement | undefined {
+  const open = [...document.querySelectorAll<HTMLElement>(DIALOG)].filter((d) => d.dataset.state !== 'closed')
+  return open.length > 0 && open.every((d) => d.matches(SHEET)) ? open.at(-1) : undefined
+}
+
+/**
+ * A closing popup whose opener is gone (the command palette that opened Settings, search swapped for the palette) or
+ * was nothing (the page itself): the open chat's message box takes focus, as if the user had come back to the chat,
+ * rather than focus falling to the page, where typing and Tab start nowhere. In a narrow window with a sidebar open over
+ * the chat, the box is covered (and inert), so focus goes back into that sidebar, where the user was: its open tab,
+ * else its first control. Not while another dialog is open (the one this popup opened), on a touch screen, or into a
+ * disabled box. Returns whether it took focus.
+ */
+export function focusOpenComposer(): boolean {
+  if (isTouch()) return false
+  const sheet = openSheet()
+  if (sheet) {
+    const target = sheet.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? sheet.querySelector<HTMLElement>(FOCUSABLE)
+    target?.focus({ preventScroll: true })
+    return !!target && document.activeElement === target
+  }
+  if (blocker() === 'open') return false
+  const node = document.querySelector<HTMLTextAreaElement>('[data-composer] textarea')
+  if (!node || node.disabled) return false
+  node.focus({ preventScroll: true })
+  return document.activeElement === node
+}
+
+/** Whether focus can go back to what opened a popup: it's still on the page and isn't the page itself. */
+export const canReturnTo = (el: HTMLElement | null | undefined): el is HTMLElement =>
+  !!el && el.isConnected && el !== document.body

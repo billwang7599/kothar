@@ -82,21 +82,21 @@ describe('Toast', () => {
     render(<Toasts toasts={items} dismiss={dismiss} />)
     return dismiss
   }
-  const toastEl = () => container.querySelector('[data-kind]') as HTMLElement
+  const toastEl = () => document.querySelector('[data-kind]') as HTMLElement
 
   test('only an error wears the red edge; the stack is a live region', () => {
     show([{ id: 1, message: 'Archived “a”', kind: 'info' }])
     expect(toastEl().className).not.toContain('border-l-red')
-    expect(container.querySelector('[aria-live="polite"]')!.textContent).toContain('Archived “a”')
+    expect(document.querySelector('[aria-live="polite"]')!.textContent).toContain('Archived “a”')
     show([{ id: 2, message: 'Broke', kind: 'error' }])
-    expect(container.querySelector('[data-kind="error"]')!.className).toContain('border-l-red')
+    expect(document.querySelector('[data-kind="error"]')!.className).toContain('border-l-red')
   })
 
   test('its action runs once and closes it, and the button and Dismiss are 24 px', () => {
     const run = vi.fn()
     const dismiss = show([{ id: 3, message: 'Removed x', kind: 'info', action: { label: 'Undo', run } }])
     expect(button('Undo')!.className).toContain('h-24')
-    expect(container.querySelector('[aria-label="Dismiss"]')!.className).toContain('size-24')
+    expect(document.querySelector('[aria-label="Dismiss"]')!.className).toContain('size-24')
     act(() => button('Undo')!.click())
     expect(run).toHaveBeenCalledOnce()
     expect(dismiss).toHaveBeenCalledWith(3)

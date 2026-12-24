@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useIsPresent, useReducedMotionConfig } from 'motion/react'
 import { Dialog, HoverCard } from 'radix-ui'
-import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
+import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type EngineInfo, type SpaceGroup } from '@kothar/core/shared'
 import { collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
 import { Button, CHAT_NOUN, Chevron, ErrorText, Hint, MOTION, NAV_LABEL, showToast, useReturnFocus, useSettled, type ToastItem } from './controls.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
@@ -110,6 +110,8 @@ type RowProps = {
   row: TreeRow
   animate: boolean
   title: string
+  // The chat's engine as the user knows it ("Claude Code"), for screen readers.
+  engine: string
   selected: boolean
   // Shown as the chat's status while a worker below it waits for approval, since the user answers it here.
   status: ChatStatus
@@ -144,13 +146,13 @@ const takeFocus = (id: string) => (el: HTMLElement | null) => {
 }
 
 function ChatRow(props: RowProps) {
-  const { row, animate, title, selected, status: own, unread, narrowable = true, select, menu, moveTo, fold, reorder, inGroup, rename, peeking } = props
+  const { row, animate, title, engine, selected, status: own, unread, narrowable = true, select, menu, moveTo, fold, reorder, inGroup, rename, peeking } = props
   const { chat } = row
   const depth = row.depth + (inGroup ? 1 : 0)
   const status = fold?.folded ? BUSIEST.find((s) => [own, ...fold.hidden.map((c) => c.status)].includes(s))! : own
   const highlight = selected ? ROW_SELECTED : unread ? `text-text ${ROW_GLIDE}` : `text-muted hover:text-text ${ROW_GLIDE}`
   const words = statusWords(status, unread)
-  const described = `${title} · ${chat.engine}${chat.worker ? ' (subagent)' : ''}${words ? ` · ${words}` : ''}`
+  const described = `${title} · ${engine}${chat.worker ? ' (subagent)' : ''}${words ? ` · ${words}` : ''}`
   // Dragged, the space (with its subagents' rows) lifts and follows the pointer while the rows it passes slide out of
   // its way, the same as every list (reorder.ts, INTERACTIONS.md [19]). Dropped into another group (or Pinned), it's
   // drawn anew there: the old row, leaving with the lift it had when let go, goes at once and unseen, since the rows that
@@ -271,6 +273,8 @@ type SidebarProps = {
   groups?: SpaceGroup[]
   // The launchers (left-sidebar.tsx), first, above Home (a hairline between them).
   launchers?: ReactNode
+  // The engines, so a row names its chat's engine ("Claude Code"), not its id.
+  engines?: Pick<EngineInfo, 'id' | 'name'>[]
 }
 
 export function ChatNav({
@@ -284,7 +288,9 @@ export function ChatNav({
   newSpaceKeys,
   groups = [],
   launchers,
+  engines = [],
 }: SidebarProps) {
+  const engineOf = (chat: ChatView) => engines.find((e) => e.id === chat.engine)?.name ?? chat.engine
   const offline = connected ? undefined : 'Lost connection to Kothar'
   const settled = useSettled(chats.length > 0)
   const tree = chatTree(chats, groups)
@@ -415,6 +421,7 @@ export function ChatNav({
         row={row}
         animate={settled.current}
         title={`${chat.name}: ${folder}`}
+        engine={engineOf(chat)}
         selected={chat.id === selectedId}
         status={asksBelow ? 'waiting' : dotStatus(chat)}
         unread={showsUnread(chat, looking && chat.id === selectedId)}
@@ -487,6 +494,7 @@ export function ChatNav({
           return {
             chat: r.chat,
             title: `${r.chat.name}: ${folderOf(chats, r.chat) ?? 'Not tied to a folder'}`,
+            engine: engineOf(r.chat),
             status: BUSIEST.find((s) => [own, ...below].includes(s))!,
             unread: showsUnread(r.chat, looking && r.chat.id === selectedId),
             selected: r.chat.id === selectedId,
@@ -621,7 +629,7 @@ export function ChatNav({
 // What a group's row needs to be dragged (reorder.ts): the press handlers and ⌥↑ / ⌥↓.
 type GroupDrag = { press: ReturnType<Mover['handlers']>; onKeyDown: (e: KeyboardEvent<HTMLElement>) => void }
 
-type PeekSpace = { chat: ChatView; title: string; status: ChatStatus; unread: boolean; selected: boolean }
+type PeekSpace = { chat: ChatView; title: string; engine: string; status: ChatStatus; unread: boolean; selected: boolean }
 /** A folded group's popup: its spaces, whether something (a drag) keeps it shut, and what picking one does. */
 type Peek = {
   spaces: PeekSpace[]
@@ -787,6 +795,7 @@ function GroupRow(props: GroupRowProps) {
                     row={{ chat: space.chat, depth: 0 }}
                     animate={false}
                     title={space.title}
+                    engine={space.engine}
                     selected={space.selected}
                     status={space.status}
                     unread={space.unread}

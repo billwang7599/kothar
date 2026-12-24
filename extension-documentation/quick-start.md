@@ -11,7 +11,7 @@ Hello is small, but it shows the main parts of an extension:
 - **A Hello tab** in the right sidebar. It counts your messages and the agent's replies in the chat, shows the time
   since your last message, and has a **Say hello** button.
 - **A Say hello command** in the command palette (⌘K) of each chat. It writes a greeting into the chat, for you only.
-- **A Greeting setting**, on Hello's own page in Settings (its **Options…** under Extensions), for what Say hello writes.
+- **A Greeting setting**, on Hello's own page in Settings (its row under **Installed**), for what Say hello writes.
 - **A `hello_stats` tool** that agents can call to learn how many messages you've sent in the chat and how many of
   their turns have finished.
 

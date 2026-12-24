@@ -213,3 +213,26 @@ test('Shift+Tab from the message box goes to the card first, but leaves a list l
   expect(shiftTab().defaultPrevented).toBe(true)
   expect(focused()).toBe('Approve')
 })
+
+test('the live region says a turn it saw running has ended, once, and nothing for one that ended before', () => {
+  const chat = chatOf('docs-site', 'idle', [USER, { kind: 'text', text: 'Done before this window opened.' }])
+  render(chat)
+  expect(said()).toBe('')
+  // The streamed words are never spoken as they arrive; the end is, once.
+  render({ ...chat, status: 'running', items: [...chat.items, USER, { kind: 'text', text: 'Working on it' }] })
+  expect(said()).toBe('')
+  const ended = { ...chat, status: 'idle' as const, items: [...chat.items, USER, { kind: 'text' as const, text: 'Working on it, and done.' }] }
+  render(ended)
+  expect(said()).toBe('Reply finished')
+  const node = container.querySelector('[data-ask-announcement] span')
+  render({ ...ended, draft: 'next' })
+  expect(container.querySelector('[data-ask-announcement] span')).toBe(node)
+  // An error says so, and a pause says what the extension holding the chat says.
+  render({ ...ended, status: 'running', items: [...ended.items, USER] })
+  render({ ...ended, status: 'idle', items: [...ended.items, USER, { kind: 'error', text: 'The engine quit.' }] })
+  expect(said()).toBe('Stopped with an error: The engine quit.')
+  const paused = { text: 'Paused for usage limit · resumes at 7:31 AM', buttons: [], goesOn: true, extension: 'reconnect' }
+  render({ ...ended, status: 'running', items: [...ended.items, USER, USER] })
+  render({ ...ended, status: 'idle', items: [...ended.items, USER, USER, { kind: 'error', text: 'Usage limit reached' }], waits: [paused] })
+  expect(said()).toBe('Paused for usage limit · resumes at 7:31 AM')
+})

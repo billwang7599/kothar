@@ -360,6 +360,8 @@ export function MoreMenu(props: MoreMenuProps) {
             focusList(e.currentTarget)
           }}
           onCloseAutoFocus={focus.onCloseAutoFocus}
+          // A popover is a dialog to screen readers: it's named for its list.
+          aria-label={label}
           data-menu
         >
           <MoreList label={label} items={typeof items === 'function' ? items() : items} keys={keys} close={() => setOpen(false)} pick={focus.pick} />
@@ -459,6 +461,7 @@ export function PickerList({ open, onClose, label, items, placeholder }: PickerL
               e.preventDefault()
               anchor.current?.parentElement?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
             }}
+            aria-label={label}
             data-menu
             data-picker
           >

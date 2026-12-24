@@ -1,15 +1,14 @@
 ---
 title: Extensions
-description: The built-in extensions, their settings, and community extensions from the marketplace.
+description: Kothar's core features, their settings, and community extensions from the Marketplace.
 ---
 
 An **extension** adds panels, commands, tools, prompts or permission rules to Kothar. It's written once and works with
 every engine.
 
-The extensions Kothar ships with are parts of it, so they aren't under **Installed** in Settings. **Memory**, **Skills**,
-**MCP servers** and **Browser** each have a Settings page of their own, beside General and Agents; **Plan** and
-**Reconnect** are sections of **Settings → Agents**, and every built-in's prompts are under Agents → Advanced →
-Prompts or on its own page.
+Kothar's core features aren't under **Installed** in Settings. **Plan**, **Memory**, **Skills**, **MCP servers** and
+**Browser** each have a page of their own, under **Features**. **Reconnect** is a section of **Settings → Agents**;
+Processes has nothing to set. Their prompts are under Agents → Advanced → Prompts.
 
 Settings lists each extension you installed from the Marketplace or a folder under **Installed**, at the bottom of its
 list, by name, as Obsidian lists community plugins. Each row shows the extension's icon (or the first letter of its
@@ -36,27 +35,25 @@ each source folds open, biggest first:
   `AGENTS.md` files, and what each extension adds.
 - **Kothar** and each extension: the tools it offers, each with its count. MCP servers' tools sit under the
   **MCP servers** extension, by server.
-- **Engine tools:** each engine's built-in tools, with their switches. These aren't counted, and neither is the
+- **Engine tools:** each engine's own tools, with their switches. These aren't counted, and neither is the
   engine's own prompt or the conversation itself.
 
 The filter finds a tool or part by name or description. Turning an extension or an MCP server off drops its tools
 from the total.
 
-## Built-in extensions
+## Core features
 
-Each one's page or section in Settings has a **Learn more ↗** link to its page here. None of them is listed under
-Installed.
+These come with Kothar. Each one's page or section in Settings has a **Learn more ↗** link to its page here.
 
-[**Browser**](/docs/extensions/browser/) is part of Kothar too, with a page of its own, **Settings → Browser**.
-
-| Extension | Starts | What it does |
+| Feature | Starts | What it does |
 |---|---|---|
+| [**Browser**](/docs/extensions/browser/) | Off until you connect Chrome | Agents browse in your own Chrome, with your logins, in a window of their own. Connect once in **Settings → Browser**; no extension needed. |
 | [**Home**](/docs/spaces/#home) | Always on | Your assistant beside your spaces, and Kothar's help: it answers how Kothar works from a guide that ships with the app. It can list, read and message every space, and make new ones. |
 | [**MCP servers**](#your-own-mcp-servers) | Always on | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. A server's tool that comes with a page (an MCP App: a chart, form or map) shows it under its call, sandboxed; its button clicks that run tools ask you first, unless the server's **Ask before calls** allows them. **Show MCP Apps in chats**, and each server's **MCP Apps** switch, turn them off. Each space turns servers on or off in its sidebar's **MCP** tab (see [Which spaces get a server](#which-spaces-get-a-server)). |
 | [**Memory**](/docs/memory/) | On | Every chat remembers its whole conversation, and keeps what the agent learned in front of every session. |
 | [**Plan**](/docs/extensions/plan/) | Always on | Pick **Plan first** in the message box's mode menu. The agent can only read while it works out a plan. The plan shows in full in the chat, with **Approve**, **Edit**, **Choose steps** and **Cancel** under it; **Choose steps** approves only some steps and sends the rest back with a note. While it waits, the bar above the message box says **Plan ready**, and its **Show plan** button scrolls back up to the plan and highlights it. In the Inbox, the plan's card also has **Approve**, so you can start the work from there. The **Plan** tab ticks off its steps; its row opens the plan in a popup whose list, like Notes', goes from this space's plan to **All**, every space's. |
 | [**Processes**](/docs/extensions/processes/) | Always on | Lets agents run dev servers, watchers and other long-running commands that keep going between messages. They belong to the space and stop when it's archived or deleted, or Kothar quits. After a restart the **Processes** tab still lists the ones Kothar stopped, with **Run again**; nothing starts again on its own. |
-| [**Reconnect**](/docs/extensions/reconnect/) | Always on | When a turn ends because the connection dropped or the service was down, waits for it to come back and carries on. |
+| [**Reconnect**](/docs/extensions/reconnect/) | Always on | When a turn ends because the connection dropped or the service was down, waits for it to come back and carries on. When it hits a usage limit, pauses the chat and continues after the limit resets. |
 | [**Skills**](#skills) | Always on | Saved instructions for particular kinds of task, in the Agent Skills format (a folder with a `SKILL.md`). Agents on every engine see a one-line list and read a skill when a task fits. Type `/` at the start of a message to hand the agent one yourself. |
 
 ## Community extensions from Kothar
@@ -118,14 +115,14 @@ Community extensions and themes install from the Marketplace.
    too if they're off. Themes, MCP servers and skills ask the same way.
 4. Click **Restart**. Extensions load when Kothar starts.
 
-**Tools** and **Skills** come from the MCP servers and Skills extensions. Adding a tool there works as it does in that
-extension's Settings page, key or sign-in included. Both tabs list what you have under **Installed**, then the rest
-under **Available**.
+The **MCP servers** and **Skills** tabs come from Kothar's MCP servers and Skills features. Adding a server there works
+as it does from its Settings page, key or sign-in included. Both tabs list what you have under **Installed**, then the
+rest under **Available**.
 
 ### Skills
 
 The **Skills** tab is where you see and add skills. **Settings → Skills** only counts them, shows
-their folder and any linked folders, and has an **Open Skills** button that takes you to the tab.
+their folder and any linked folders, and its **Add skills…** button takes you to the tab.
 
 - **Installed** lists your skills, each with its one-line description and **On** or **Off**. Pick one to read its
   `SKILL.md`, see where it came from and its folder (**Show in Finder**), and to **Edit**, **Turn off** or
@@ -164,8 +161,8 @@ folder…**.
 
 The Marketplace has a switch of its own, in **Settings → Marketplace**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
-stays. The same window then opens as **Skills and tools**, with the built-in ones and your own: **⌘⇧X**, the app
-menu, **⌘P**, "skills" or "tools" in **⌘O**, and **Open Skills** in **Settings → Skills** all open it, and each is named Skills and tools while the switch is off. You can
+stays. The same window then opens as **Skills and MCP servers**, with Kothar's and your own: **⌘⇧X**, the app
+menu, **⌘P**, "skills" in **⌘O**, and **Add skills…** in **Settings → Skills** all open it. You can
 still write, import, edit and delete skills and add MCP servers. Only the Marketplace's listings are hidden.
 
 An extension is code, so it lists what it uses (running programs, reading chats, answering permission requests and so
@@ -179,7 +176,7 @@ Want to build one? See [Writing an extension](/docs/writing-an-extension/).
 ## Your own MCP servers
 
 To add a server that isn't in the catalog, use **Add your own server**, at the top of **MCP servers** in the Marketplace. **Settings →
-MCP servers** lists the servers you have, with their status, and **Open Tools** takes you there. Paste
+MCP servers** lists the servers you have, with their status, and **Add servers…** takes you there. Paste
 any of these and click **Check**:
 
 - its address, such as `https://mcp.example.com/mcp` (one ending in `/sse` is added as an SSE server);

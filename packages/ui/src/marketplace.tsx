@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import type { ExtensionAction, ExtensionMarketKind, ExtensionUse } from '@kothar/extension-api'
 import {
   changesUrl,
-  EXTENSION_USES,
   previewOf,
   type CatalogKind,
   type ClientMessage,
@@ -13,10 +12,11 @@ import {
   type RestartState,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, Chevron, confirm, ErrorText, Hint, Meter, type ConfirmRequest } from './controls.tsx'
+import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, Tags, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon as Glyph, PanelIcon } from './panel-icons.tsx'
-import { installConfirm, isInstalled, ItemCard, ITEM_TYPES, outdated, type ItemView, type MarketItem } from './market-item.tsx'
+import { asksFor, installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, outdated, usesTags, useTag, type ItemView, type MarketItem } from './market-item.tsx'
+import { checkLocal } from './local-install.ts'
 import { SortControl } from './extension-sort.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 import { Markdown } from './markdown.tsx'
@@ -240,10 +240,24 @@ function usePending(market: Market) {
   return { pending, start }
 }
 
-/** Themes sent with Install and use: each is put in use once the core has installed it, and dropped if it fails. */
+/**
+ * Puts a theme in use (Use, or Install and use once it's installed) and says so in a toast with Undo, which goes back to
+ * the theme showing before: trying one on is a click either way, and the old one needn't be found in Settings →
+ * Appearance. Undo leaves the new one installed.
+ */
+export function putThemeInUse(theme: { id: string; name: string }, before: string) {
+  chooseAppearance({ theme: theme.id })
+  if (before === theme.id) return
+  showToast({ message: `${theme.name} is in use`, action: { label: 'Undo', run: () => chooseAppearance({ theme: before }) } })
+}
+
+/**
+ * Themes sent with Install and use: each is put in use once the core has installed it, and dropped if it fails. before:
+ * the theme showing when Install and use was clicked, for its Undo.
+ */
 function useThenApply(market: Market) {
   const { marketFailures } = market
-  const [waiting, setWaiting] = useState<Record<string, number>>({})
+  const [waiting, setWaiting] = useState<Record<string, { failures: number; before: string }>>({})
   useEffect(() => {
     const keys = Object.keys(waiting)
     if (!keys.length) return
@@ -251,33 +265,21 @@ function useThenApply(market: Market) {
     const settled = keys.filter((key) => {
       const theme = themes.find((r) => marketKey('theme', r.id) === key)
       if (theme?.installed && theme.theme) {
-        chooseAppearance({ theme: theme.id })
+        putThemeInUse(theme, waiting[key]!.before)
         return true
       }
-      return (marketFailures[key]?.count ?? 0) !== waiting[key]
+      return (marketFailures[key]?.count ?? 0) !== waiting[key]!.failures
     })
     // oxlint-disable-next-line react/set-state-in-effect -- forgets themes the core has answered for
     if (settled.length) setWaiting((was) => Object.fromEntries(Object.entries(was).filter(([key]) => !settled.includes(key))))
   }, [market, marketFailures, waiting])
-  return (key: string) => setWaiting((was) => ({ ...was, [key]: marketFailures[key]?.count ?? 0 }))
+  return (key: string, before: string) => setWaiting((was) => ({ ...was, [key]: { failures: marketFailures[key]?.count ?? 0, before } }))
 }
 
-// The riskiest uses, which act as the user: shown in amber. The rest (running programs, the network, files) every
-// community extension could do anyway, which the trust line under the list says once, so they stay muted.
-export const REACHING: ExtensionUse[] = ['permissions', 'sendMessages', 'accounts']
-
-// What a community extension uses through the extension API, in plain words; the ones reaching past Kothar in amber.
-export function UsesList({ uses }: { uses: readonly ExtensionUse[] }) {
-  if (!uses.length) return <span className="text-sm text-muted">Uses nothing through the extension API</span>
-  return (
-    <ul className="flex flex-col gap-4 text-sm" aria-label="Uses">
-      {uses.map((use) => (
-        <li key={use} className={REACHING.includes(use) ? 'text-amber' : 'text-muted'}>
-          {EXTENSION_USES[use]}
-        </li>
-      ))}
-    </ul>
-  )
+// What a community extension says it uses through the extension API, as tags; the ones reaching past Kothar in amber.
+export function UsesList({ name, uses }: { name: string; uses: readonly ExtensionUse[] }) {
+  if (!uses.length) return <span className="text-sm text-muted">Asks for nothing through the extension API</span>
+  return <Tags label={asksFor(name)} tags={usesTags(uses)} />
 }
 
 // communityExtensions: the master switch; an extension runs only while it and the extension's own switch are on.
@@ -294,9 +296,9 @@ export function extensionStatus(info: ExtensionInfo | undefined, communityExtens
   return undefined
 }
 
-// What changed since the version the user last turned on, for the popup that turns it on again; undefined when it's the
-// same version or was never on.
-export function changesSinceApproved(info: ExtensionInfo): string | undefined {
+// What changed since the version the user last turned on, for the popup that turns it on again: a few words, and the
+// uses it adds (its tags get a dot). Undefined when it's the same version or was never on.
+export function changesSinceApproved(info: ExtensionInfo): { text: string; added: ExtensionUse[] } | undefined {
   const { version, uses, approved, repo, tag, held } = info.community ?? {}
   if (!approved || !version || !uses) return undefined
   if (approved.version === version && !held) return undefined
@@ -307,18 +309,24 @@ export function changesSinceApproved(info: ExtensionInfo): string | undefined {
       ? `Its files changed since you turned on ${version}.`
       : `Changed since you turned it on: ${approved.version} → ${version}.`,
   ]
-  if (added.length) lines.push(`It now also says it:\n${usesText(added)}`)
-  if (dropped.length) lines.push(`It no longer says it:\n${usesText(dropped)}`)
-  if (!added.length && !dropped.length) lines.push('It lists the same uses as before.')
+  if (added.length) lines.push(`It now also asks for ${tagWords(added)} (marked with a dot).`)
+  if (dropped.length) lines.push(`It no longer asks for ${tagWords(dropped)}.`)
+  if (!added.length && !dropped.length) lines.push('It asks for the same as before.')
   if (repo && approved.tag && tag && approved.tag !== tag) {
     const compare = `${encodeURIComponent(approved.tag)}...${encodeURIComponent(tag)}`
     lines.push(`Read the changes:\nhttps://github.com/${repo}/compare/${compare}`)
   }
-  return lines.join('\n\n')
+  return { text: lines.join('\n\n'), added }
+}
+
+// "Network", "Network and Panels", "Network, Panels and Commands", by their tags' words.
+const tagWords = (uses: readonly ExtensionUse[]) => {
+  const words = uses.map((use) => useTag(use).label)
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 }
 
 // The Marketplace pane's one quiet line about trust, and the rest of it behind its ⓘ. Muted, not amber: reading about
-// an extension needs nothing of the user; the uses that do reach far (REACHING) are amber in the list above it.
+// an extension needs nothing of the user; the uses that do reach far (REACHING) are amber in the tags above it.
 export const TRUST_LINE = 'Runs with your permissions. Install only what you trust.'
 export const TRUST_MORE =
   'Kothar holds a community extension to what it lists, but its code could still read your files or reach the network ' +
@@ -362,19 +370,19 @@ export const EXTENSION_WARNING =
   'A community extension runs code on your computer with your permissions. Kothar holds it to what it lists, but it could ' +
   'still read your files or reach the network on its own. Turn on only extensions you trust.'
 
-const usesText = (uses: readonly ExtensionUse[]) => uses.map((use) => `• ${EXTENSION_USES[use]}`).join('\n')
-
 /**
  * The one confirm that turns a community extension on, from the Marketplace or its switch in Settings: where it's from,
- * what it says it uses and what changed, and, while community extensions are off, that it turns them on too.
+ * what it says it uses (as tags) and what changed, and, while community extensions are off, that it turns them on too.
  */
 export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean): ConfirmRequest {
   const { version, uses, repo, path } = info.community!
   const changes = changesSinceApproved(info)
-  const paragraphs = [
+  const body = [
     `From ${repo ? `github.com/${repo}` : (path ?? 'a folder on this computer')}. It runs code on your computer with your permissions.`,
-    changes,
-    uses.length ? `It says it:\n${usesText(uses)}` : 'It says it uses nothing through the extension API.',
+    changes?.text,
+  ]
+  const after = [
+    uses.length ? undefined : 'It asks for nothing through the extension API.',
     'Kothar runs exactly these files. Any update turns it off again until you turn it on.',
     communityExtensions
       ? undefined
@@ -382,7 +390,14 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
         'each one still stays off until you turn it on.',
     'It starts when Kothar restarts.',
   ]
-  return { text: `Turn on ${info.name} ${version}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Turn on' }
+  const tags = uses.map((use) => ({ ...useTag(use), ...(changes?.added.includes(use) && { added: true }) }))
+  return {
+    text: `Turn on ${info.name} ${version}?`,
+    body: body.filter(Boolean).join('\n\n'),
+    ...(tags.length > 0 && { tags: { label: asksFor(info.name), items: tags } }),
+    after: after.filter(Boolean).join('\n\n'),
+    ok: 'Turn on',
+  }
 }
 
 /**
@@ -409,17 +424,37 @@ const LOCAL_HINT =
   'Installs an extension (a folder with manifest.json and a built main.mjs) or themes (<id>.json files) from this computer, ' +
   "without publishing. It's marked Local; Reinstall copies it again after you change it."
 
-/** Install from folder's last request: sent, waiting for the core, or answered. */
+/**
+ * Install from folder's last request: checked and confirmed first (local-install.ts), as every Marketplace item is,
+ * then sent, waiting for the core, or answered. A folder that can't be installed says why without asking.
+ */
 function useLocalInstall(market: Market, send: (m: ClientMessage) => void) {
   const [sent, setSent] = useState<{ path: string; count: number }>()
+  const [checking, setChecking] = useState(false)
+  const [refused, setRefused] = useState<{ path: string; error: string }>()
   const answer = market.localInstall
-  const waiting = sent !== undefined && (answer?.count ?? 0) === sent.count
-  const shown = sent !== undefined && !waiting && answer?.path === sent.path ? answer : undefined
-  const install = (path: string) => {
+  const waiting = checking || (sent !== undefined && (answer?.count ?? 0) === sent.count)
+  const shown = refused ?? (sent !== undefined && !waiting && answer?.path === sent.path ? answer : undefined)
+  const install = async (path: string) => {
+    setRefused(undefined)
+    setSent(undefined)
+    setChecking(true)
+    const found = await checkLocal(send, path)
+    setChecking(false)
+    if ('error' in found) return setRefused({ path, error: found.error })
+    if (!(await confirm(localInstallConfirm(found.kind, found.items, path)))) return
     setSent({ path, count: answer?.count ?? 0 })
     send({ type: 'market.installLocal', path })
   }
-  return { install, waiting, shown, clear: () => setSent(undefined) }
+  return {
+    install,
+    waiting,
+    shown,
+    clear: () => {
+      setSent(undefined)
+      setRefused(undefined)
+    },
+  }
 }
 
 type LocalInstall = ReturnType<typeof useLocalInstall>
@@ -500,7 +535,7 @@ function InstallFromFolder({ market, connected, local, typing, close }: {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!connected || !path.trim()) return
-    local.install(path.trim())
+    void local.install(path.trim())
   }
   const names = (ids: string[]) => ids.map((id) => market.installed?.find((item) => item.id === id)?.name ?? id).join(', ')
   return (
@@ -767,6 +802,8 @@ export function MarketplaceDialog(props: DialogProps) {
   const { catalog } = market
   const { pending, start } = usePending(market)
   const applyOnceInstalled = useThenApply(market)
+  // The theme showing now: what Install and use's Undo goes back to.
+  const { theme: showing } = useAppearance()
   const [kind, setKind] = useState<MarketKindFilter>(startKind)
   const [show, setShow] = useState<ShowFilter>('all')
   const [query, setQuery] = useState('')
@@ -826,7 +863,7 @@ export function MarketplaceDialog(props: DialogProps) {
     const path = await pickFolder?.('Install from folder')
     if (!path) return
     setFolder('pick')
-    local.install(path)
+    void local.install(path)
   }
   // The tabs extensions fill list their rows afresh each time it opens.
   const sectionIds = (market.extensions ?? []).filter((info) => info.market).map((info) => info.id).join(' ')
@@ -903,7 +940,7 @@ export function MarketplaceDialog(props: DialogProps) {
       if (!(await confirm(ask))) return
     }
     start(marketKey(row.type, row.id))
-    if (use) applyOnceInstalled(marketKey(row.type, row.id))
+    if (use) applyOnceInstalled(marketKey(row.type, row.id), showing)
     send({ type: 'market.install', kind: row.type as MarketKind, id: row.id, ...(turnOn && { turnOn: true as const }) })
   }
 
@@ -981,6 +1018,9 @@ export function MarketplaceDialog(props: DialogProps) {
           className="h-control min-w-160 flex-1 basis-160 rounded border bg-panel px-8"
           placeholder={catalogOn ? 'Search the Marketplace' : 'Search skills and MCP servers'}
           aria-label="Search the marketplace"
+          // ↑↓ here move the list's pick, so a screen reader is told which item that is.
+          aria-controls={MARKET_LIST_ID}
+          aria-activedescendant={selected ? optionId(selected) : undefined}
           value={query}
           autoFocus
           spellCheck={false}
@@ -1023,19 +1063,26 @@ export function MarketplaceDialog(props: DialogProps) {
                     <div
                       ref={listRef}
                       // The grid keeps the standard 12 px gap from the bar above it; the list's own focus shows on the picked
-                      // card (group/list), never as a ring round the whole list.
+                      // card (group/list), or on the picked row (styles.css, [role='listbox']), never as a ring round the
+                      // whole list unless nothing is picked yet.
                       className={`group/list min-h-0 flex-1 scroll-inset overflow-y-auto outline-none ${view === 'grid' ? 'grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] content-start gap-12 p-12' : 'py-6 pl-6'}`}
+                      id={MARKET_LIST_ID}
                       role="listbox"
                       aria-label="Marketplace"
                       aria-busy={loading}
+                      // A Tab stop of its own, so the keyboard reaches it (and can scroll it) from anywhere in the pane,
+                      // and says which item is picked; its focus shows on that card.
+                      aria-activedescendant={selected ? optionId(selected) : undefined}
                       data-view={view}
-                      tabIndex={-1}
+                      tabIndex={0}
                       onKeyDown={move}
                     >
                       {groups
                         ? (rows.length > 0 || !searching) &&
                           groups.map((group) =>
-                            group.rows.length || (group.id === 'installed' && !searching) ? (
+                            // An empty Installed group shows only when the tab has nothing at all, to say why: beside
+                            // Available rows it would be a zero count over a line repeating the Add tile above it.
+                            group.rows.length || (group.id === 'installed' && !searching && !rows.length) ? (
                               <div key={group.id} role="group" aria-labelledby={`market-group-${group.id}`} className="contents" data-market-group={group.id}>
                                 <div
                                   id={`market-group-${group.id}`}
@@ -1059,7 +1106,8 @@ export function MarketplaceDialog(props: DialogProps) {
                       {loading &&
                         Array.from({ length: rows.length ? 2 : SKELETON_ROWS }, (_, i) => <SkeletonRow key={i} view={view} />)}
                       {!searching && isSectionKind(kind) && <SectionState market={market} kind={kind} connected={connected} send={send} />}
-                      {!(loading && (searching || !isSectionKind(kind))) && !rows.length && (!groups || searching) && (searching || sectionRunning(market, kind)) && (
+                      {/* Not under a catalog that failed to load: the failure above already says why the list is empty. */}
+                      {!(loading && (searching || !isSectionKind(kind))) && !rows.length && (!groups || searching) && (searching || sectionRunning(market, kind)) && !(catalog?.error && !searching && !isSectionKind(kind)) && (
                         <p className="col-span-full px-8 py-12 text-sm text-muted">
                           {emptyText(query, kind, show, catalog?.entries !== undefined, sectionEmpty(market, kind))}
                         </p>
@@ -1100,6 +1148,8 @@ export function MarketplaceDialog(props: DialogProps) {
 const MARKET_POPUP = 'marketplace'
 
 const optionId = (row: Row) => `market-${row.type}-${row.id}`
+// The list's id, for the search field's aria-controls.
+const MARKET_LIST_ID = 'market-list'
 
 function emptyText(query: string, kind: MarketKindFilter, show: ShowFilter, listed: boolean, empty?: string) {
   const what = ITEM_TYPES[kind].many
@@ -1343,7 +1393,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
           <Button
             variant={inUse === row.id ? 'default' : 'primary'}
             disabled={inUse === row.id}
-            onClick={() => chooseAppearance({ theme: row.id })}
+            onClick={() => putThemeInUse(row, inUse)}
           >
             {inUse === row.id ? 'In use' : 'Use'}
           </Button>
@@ -1390,6 +1440,9 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
       </div>
       {busy && <Progress label={row.installed ? `Updating ${row.name}` : `Installing ${row.name}`} />}
       {failure && !busy && <ErrorText>{failure.error}</ErrorText>}
+      {/* Installed and on, but its code failed as Kothar started it: said here as on its Settings page, so a Restart that
+          seemed to do nothing isn't a mystery. */}
+      {community && !off && community.loadError !== undefined && <ErrorText>Couldn't start: {community.loadError}</ErrorText>}
       {row.problem && <p className="text-sm text-amber">{row.problem}</p>}
       {!row.listed && row.installed?.source === 'marketplace' && market.catalog?.entries && (
         <p className="text-sm text-faint">No longer in the marketplace</p>
@@ -1397,15 +1450,15 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
       {status && (
         <div className="flex flex-wrap items-center gap-x-12 gap-y-6" role="status">
           <span className="text-sm text-muted">{status}</span>
-          {waitsForRestart && restart && <RestartButton restart={restart} running={running} connected={connected} send={send} />}
+          {waitsForRestart && restart && <RestartButton restart={restart} running={running} connected={connected} send={send} primary />}
         </div>
       )}
       {row.description && <p className="text-body leading-[1.5]">{row.description}</p>}
       {row.type === 'theme' && <Swatches preview={row.preview} name={row.name} />}
       {row.type === 'extension' && row.uses && (
         <section className="flex flex-col gap-6">
-          <h4 className="text-sm font-semibold">What it says it uses</h4>
-          <UsesList uses={row.uses} />
+          <h4 className="text-sm font-semibold">What it asks for</h4>
+          <UsesList name={row.name} uses={row.uses} />
           <p className="text-sm text-muted" data-market-warning>
             <WithMore text={TRUST_LINE} more={TRUST_MORE} />
           </p>

@@ -55,7 +55,7 @@ Kothar's instructions go at the end of agy's system prompt.
   asking** is on, as in **Allow within space**.
 - **What still loads:** a project's own `AGENTS.md` or `GEMINI.md`, its `.agents/` rules, MCP servers, hooks, plugins
   and skills. agy has no switch to turn those off. Kothar's sandbox applies to them either way.
-- **Engine tools:** agy can't turn off its built-in tools one by one, so **Settings → Tools and context** doesn't list
+- **Engine tools:** agy can't turn off its own tools one by one, so **Settings → Tools and context** doesn't list
   them.
 - **Usage limits:** a used-up quota shows as a usage limit, the same as on the other engines.
 
@@ -70,7 +70,7 @@ like picking a Wi-Fi network.
 - **Click an account to use it.** A check marks the one in use. Arrow keys move between rows and Enter picks.
 - **Add account…**, at the bottom, offers **Sign in with Claude** (or the engine's own sign-in) and **Use an API key**.
   There's nothing to name first. On OpenCode, pick the provider and how to sign in. Antigravity CLI takes API keys only.
-- **Remove** is in the row's **⋯** menu, which shows when you point at a row, or when you right-click it. Kothar asks
+- **Remove** is in the row's **⋯** menu, which shows when you point at a row. Kothar asks
   first. Your terminal login can't be removed here.
 
 Saved accounts stay in Kothar's main folder. Accounts saved with a name by an earlier version keep working; only the
@@ -104,7 +104,7 @@ happened, such as *Claude Code hit its usage limit, moved to Codex · gpt-6 unti
 place of the red usage-limit error and stays in view when the turn's steps fold. If nothing else can run, the limit
 shows as usual, as a red error with when it resets.
 
-Its **Options…** have one switch, **Then move to the next model in the list** (on), and list each engine's saved
+Its page in Settings, under **Installed**, has one switch, **Then move to the next model in the list** (on), and list each engine's saved
 accounts: switch one off to leave it out, and move them up or down to set the order they're tried in. The order of
 engines is your model list; there's nothing else to set.
 
@@ -118,12 +118,12 @@ list to another engine when its own is used up.
 
 ## Engine tools
 
-**Settings → Tools and context** lists each engine's built-in tools under **Engine tools**, with a switch for each.
+**Settings → Tools and context** lists each engine's own tools under **Engine tools**, with a switch for each.
 They aren't counted in its token total: the engine describes them to its model itself, so Kothar never sees that text. Tools in the **Replaced by
 Kothar** group, which Kothar has its own version of (subagents, background shells, skills, plan modes), and tools in
 **Outside Kothar**, which act out of its sight (schedules, notifications, publishing), start off. Commands, edits, reads and searches stay on.
 
-The **Engine tools** master switch, and one per engine, turn every built-in tool off, so the agent has only Kothar's
+The **Engine tools** master switch, and one per engine, turn every engine tool off, so the agent has only Kothar's
 tools. Your per-tool choices come back when you turn it on again.
 
 ## Add an ACP agent

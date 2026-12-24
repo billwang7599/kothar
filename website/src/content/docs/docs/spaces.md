@@ -8,7 +8,7 @@ description: How spaces, chats and Home work, and how to give a space its contex
 A **space** is a named chat with its own folders, files and `AGENTS.md`. Give each project or long-running task its
 own space.
 
-- **New space** in the sidebar (⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
+- **New space** in the sidebar (⌘N, or ⌥⇧N in a browser tab, where the browser keeps ⌘N) makes one. Its **Folder** is optional: type a path, click **Choose…** to pick
   one, or leave it empty. A space with no folder works in a scratch folder until you add one with the folder button
   at the top of the chat, which says **Add a folder**. **File → New space from
   folder…** (⌘⇧O) goes straight to picking a folder. From a terminal,
@@ -42,7 +42,7 @@ own space.
 - Each space's dot in the sidebar shows its status: green and blinking while it runs, a hollow amber ring while it
   waits for you, grey and blinking while it stops. A space with a reply you haven't read is in bold. With reduced
   motion on in your system settings, the dots hold still.
-- You can sort spaces into groups in the sidebar: drag a space into one, or right-click it (or use its **⋯**) and
+- You can sort spaces into groups in the sidebar: drag a space into one, or use its **⋯** and
   choose **Move to…**, then pick a group, **No group**, or **New group…**. Type to narrow the list. Spaces and groups
   are put in order by dragging, or with **⌥↑** / **⌥↓**. A folded group's dot shows whether anything in it is running or
   waiting for you, with a count when it's more than one.
@@ -91,8 +91,8 @@ something without you copying it across.
 
 ## Sidebar navigation
 
-The left sidebar starts with the launchers: **Inbox** first, then **Artifacts**, **Research** and **Notes**, each
-opening its popup. A line separates them from **Home** (the space over all your spaces), then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git** and **Memory**.
+The left sidebar starts with the launchers: **Inbox** first, then any that community extensions add, such as
+**Artifacts**, **Research** and **Notes**, each opening its popup. A line separates them from **Home** (the space over all your spaces), then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git** and **Memory**.
 
 - **Settings → Appearance → Sidebar navigation** picks how each sidebar shows them: **List** (a row per item, named,
   with its keys) or **Icons** (a compact row of icons, names and keys on hover). The left starts as a list and the
@@ -103,7 +103,8 @@ opening its popup. A line separates them from **Home** (the space over all your 
 - Put the rows in any order: drag one (it lifts and the others slide aside), or press **⌥↑** / **⌥↓** on a focused
   row. This works for the left sidebar's **Inbox**, **Artifacts**,
   **Research** and **Notes** and for the right sidebar's tabs, as a list or as icons (**⌥←** / **⌥→** there). Each
-  item's shortcut goes with it. Once you've changed the order, the right-click menu also has **Reset order**.
+  item's shortcut goes with it. Once you've changed the order, **Reset order** in **Settings → Appearance → Icons**
+  puts it back.
 - Drag an icon onto the other sidebar to move it there. A launcher moved to the right sidebar sits among its tabs. The
   Inbox stays on the left.
 - Each space remembers which tab each sidebar had open, so a coding space comes back to **Git** and a research space
@@ -112,12 +113,12 @@ opening its popup. A line separates them from **Home** (the space over all your 
   Where you've moved icons, and their order, is the same in every space. A new extension's tab shows where it would
   out of the box, and an extension you turn off and on again comes back to its place.
 
-- To hide icons you don't use, right-click one and choose **Hide icon**, or use **Settings → Appearance → Icons**,
-  which lists every icon with a switch. **Show all** brings them all back.
+- To hide icons you don't use, go to **Settings → Appearance → Icons**, which lists every icon with a switch.
+  **Show all** brings them all back.
 - A hidden icon's panel still opens from **⌘P** and from its shortcut. While it's open, its icon stays in the row.
 - Spaces can't be hidden.
-- **Activity** starts hidden, since most people never need it. Open it from **⌘P**, or turn its icon on in
-  **Settings → Appearance → Icons**.
+- **Activity**, from the Inspector extension, starts hidden, since most people never need it. Open it from **⌘P**,
+  or turn its icon on in **Settings → Appearance → Icons**.
 - **Settings → Appearance → Font**, **Font size** and **Font weight** set the text for the whole app.
   - **Font:** a bundled one (**Default** is Archivo, then **System**, **Inter** and **Atkinson Hyperlegible**), any font
     installed on your computer (listed under **Installed fonts**, each shown in itself), or **Custom…** to type a name.
@@ -188,7 +189,7 @@ messages are saved and sent when Kothar starts again.
 - **Stop** (or **Esc**) asks the engine to stop. While it stops, the button blinks **Stopping…**; click it again to
   force the stop.
 - The shield chip beside the model picks the chat's permission profile: **Always ask**, **Read only**, **Allow
-  within space**, **Allow all** or one of your own. **⌘⇧P** (**Alt+Shift+P** on Windows and Linux) switches between Always ask and Read only. See
+  within space**, **Allow all** or one of your own. **⌘⇧P** (**⌥⇧P** in Firefox, which keeps ⌘⇧P for a private window; **Alt+Shift+P** on Windows and Linux) switches between Always ask and Read only. See
   [From the message box](/docs/permissions/#from-the-message-box).
 
 ## Reading the chat

@@ -295,7 +295,8 @@ test("opening a popup focuses its view's autofocus search box, never its Close b
   expect(document.activeElement).toBe(dialog())
   renderPopup(notesView({ type: 'stack', children: [{ type: 'button', label: 'New', action: { name: 'new' } }, { type: 'search', action: 'search', placeholder: 'Find', autofocus: true }] }))
   expect(document.activeElement).toBe(dialog()!.querySelector('input[type="search"]'))
-  // Drawn again, it doesn't take focus back from where the user moved it.
+  // Drawn again, it doesn't take focus back from where the user moved it (by Tab).
+  act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })))
   act(() => button('Maximise Notes').focus())
   renderPopup(notesView({ type: 'stack', children: [{ type: 'search', action: 'search', placeholder: 'Find again', autofocus: true }] }))
   expect(document.activeElement).toBe(button('Maximise Notes'))
@@ -311,7 +312,7 @@ test('without an autofocus field, an open popup keeps focus on itself, not on Cl
   expect(document.activeElement).toBe(dialog())
 })
 
-test('a popup maximises and restores, Esc restores before it closes, and it opens as it was left', () => {
+test('a popup maximises and restores, Esc restores before it closes, and it opens as it was left', async () => {
   renderPopup(notesView({ type: 'text', text: 'Hi' }))
   act(() => openPopup('extension:notes/notes'))
   act(() => button('Maximise Notes').click())
@@ -322,11 +323,12 @@ test('a popup maximises and restores, Esc restores before it closes, and it open
   act(() => openPopup(null))
   act(() => openPopup('extension:notes/notes'))
   expect(dialog()!.dataset.maximised).toBe('true')
+  // The focused button's tooltip shows, so the Esc reaches the popup a frame later, once the tooltip has gone.
   escape()
+  await vi.waitFor(() => expect(dialog()!.dataset.maximised).toBeUndefined())
   expect(currentPopup()).toBe('extension:notes/notes')
-  expect(dialog()!.dataset.maximised).toBeUndefined()
   escape()
-  expect(currentPopup()).toBeNull()
+  await vi.waitFor(() => expect(currentPopup()).toBeNull())
 })
 
 test('a full popup fills the window with no maximise or resize corner, and one Esc closes it', () => {

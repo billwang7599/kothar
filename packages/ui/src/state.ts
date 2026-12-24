@@ -67,6 +67,8 @@ export type Permission = {
   // The card's own labels for Approve and Deny (forget's Forget and Cancel); such a card asks in its name's words.
   // danger: the yes can't be undone, so it's red.
   buttons?: { allow: string; deny: string; danger?: boolean }
+  // This window's answer came after another window's (the core's request.answered): the card says so, quietly.
+  elsewhere?: true
 }
 
 // entry: where a message (the user's, a report or a reply) or a note is in the chat's log, for extensions' message
@@ -110,6 +112,8 @@ export type Item =
       questions: Question[]
       outcome: 'pending' | 'answered' | 'skipped' | 'cancelled'
       answers?: Answers
+      // As Permission's: another window answered it first.
+      elsewhere?: true
     }
   // errorKind: why it failed, when the entry says (error-words.ts reads the text otherwise).
   | { kind: 'error'; text: string; errorKind?: TurnErrorKind; entry?: number }
@@ -1108,11 +1112,16 @@ function reduceAll(state: State, action: Action): State {
     case 'find.results':
     // Routed to the changes line that asked (chat/changes-line.tsx).
     case 'changes.diffed':
+    // Routed to Install from folder, which asks before installing (local-install.ts).
+    case 'market.localChecked':
       return state
     case 'search.results':
       return { ...state, search: { id: action.id, query: action.query, hits: action.hits } }
     case 'error':
       return withToast(state, { message: action.message, kind: 'error' })
+    // Another window answered this card first: no toast, the card itself says so (answeredElsewhere).
+    case 'request.answered':
+      return updateChat(state, action.chatId, (c) => ({ ...c, items: answeredElsewhere(c.items, action.requestId) }))
     case 'toast':
       return withToast(state, action.toast)
     case 'connection':
@@ -1125,6 +1134,15 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, toasts: state.toasts.filter((t) => t.id !== action.id) }
   }
 }
+
+// Marks the card with this request as answered in another window, wherever it sits: a permission or question of its
+// own, or a tool call's permission. Other items keep their identity, so their rows don't re-render.
+const answeredElsewhere = (items: Item[], requestId: string): Item[] =>
+  items.map((item): Item => {
+    if ((item.kind === 'permission' || item.kind === 'question') && item.requestId === requestId) return { ...item, elsewhere: true }
+    if (item.kind === 'tool' && item.permission?.requestId === requestId) return { ...item, permission: { ...item.permission, elsewhere: true } }
+    return item
+  })
 
 export const panelKey = (chatId: string, extension: string, panel: string) => `${chatId}/${extension}/${panel}`
 

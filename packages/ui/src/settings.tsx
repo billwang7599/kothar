@@ -296,12 +296,14 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
                           // A group is a heading and its pages; the heading is a label, not a tab, so arrows skip it.
                           // The sidebar's group label (SECTION_LABEL), 12 above a group (DESIGN.md → Spacing scale: between
                           // groups), none above the first: the search box's own 12 below already sets it apart.
-                          <div key={group.title} role="group" aria-labelledby={groupId(group.title)} className="flex flex-col gap-1">
+                          // Not role="group": a tablist may hold only tabs, or screen readers lose the tabs inside it.
+                          // Each tab names its group as its description instead.
+                          <div key={group.title} data-settings-group={groupId(group.title)} className="flex flex-col gap-1">
                             <p id={groupId(group.title)} className={`mx-8 mb-4 ${i ? 'mt-12' : ''} ${SECTION_LABEL}`}>
                               {group.title}
                             </p>
                             {group.pages.map((p) => (
-                              <NavTab key={p.id} page={p} communityOn={communityOn} />
+                              <NavTab key={p.id} page={p} communityOn={communityOn} group={groupId(group.title)} />
                             ))}
                           </div>
                         ))}
@@ -332,19 +334,21 @@ export function SettingsDialog({ open, page, openPage, close, ...props }: Settin
 }
 
 
-// Muted while it can't run (off, or community extensions are off), and its icon follows; a waiting update adds a dot.
+// Muted while it can't run (off, or community extensions are off), and its icon follows; a waiting update adds a dot, and
+// one that's on but failed to start a red one.
 const ROW = 'flex h-control min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left transition-colors data-[state=active]:bg-raised data-pointer:outline-none'
 const LIVE_ROW = 'text-muted hover:text-text data-[state=active]:text-text'
 const QUIET_ROW = 'text-faint hover:text-muted data-[state=active]:text-muted'
 
 /** One row of Settings' list: a page's quiet icon and title; an installed extension's mark, name and update dot. */
-function NavTab({ page, communityOn }: { page: Page; communityOn: boolean }) {
+function NavTab({ page, communityOn, group }: { page: Page; communityOn: boolean; group: string }) {
   const extension = page.extension
   const quiet = !!extension && !(extension.enabled && communityOn)
   return (
     <Tabs.Trigger value={page.id} asChild>
       <button
         {...GLIDE_ROW}
+        aria-describedby={group}
         className={`${ROW} ${quiet ? QUIET_ROW : LIVE_ROW}`}
         data-installed-row={extension ? extension.id : undefined}
         data-off={extension && quiet ? '' : undefined}
@@ -360,6 +364,12 @@ function NavTab({ page, communityOn }: { page: Page; communityOn: boolean }) {
         <Hint text={page.title} whenCut side="right">
           <span className="min-w-0 flex-1 truncate">{page.title}</span>
         </Hint>
+        {/* On, but it failed to start: a red dot, as anything failed has, and the page says why. */}
+        {extension && !quiet && extension.loadError !== undefined && (
+          <Hint text="Couldn't start">
+            <span role="img" aria-label="Couldn't start" data-failed-dot className="mr-2 size-6 shrink-0 rounded-full bg-red" />
+          </Hint>
+        )}
         {extension && updateWaiting(extension) && (
           <Hint text="Update available">
             <span role="img" aria-label="Update available" data-update-dot className="mr-2 size-6 shrink-0 rounded-full bg-accent" />

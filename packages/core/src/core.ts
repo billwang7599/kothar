@@ -110,9 +110,7 @@ type CoreOptions = Parameters<typeof assembleCore>[0]
 // The core holds its garage from before it reads anything until it closes (garage-lock.ts), so a second core on the
 // same garage fails here and changes nothing.
 export function openCore(options: CoreOptions) {
-  mkdirSync(options.garage, { recursive: true })
-  const garage = realpathSync(options.garage)
-  const release = lockGarage(garage)
+  const { garage, release } = holdGarage(options.garage)
   let core: ReturnType<typeof assembleCore>
   try {
     // What a core that crashed left running stops before anything loads (process-records.ts); this core's own
@@ -135,6 +133,21 @@ export function openCore(options: CoreOptions) {
     }
   }
   return core
+}
+
+// Makes the garage and takes its lock. A main folder Kothar can't write to (a read-only drive, permissions taken away,
+// a full disk) fails here in one plain sentence, for the window Kothar shows when it can't start, not Node's "EACCES:
+// permission denied, open …".
+function holdGarage(path: string) {
+  try {
+    mkdirSync(path, { recursive: true })
+    const garage = realpathSync(path)
+    return { garage, release: lockGarage(garage) }
+  } catch (error) {
+    const plain = plainFsError(error, path)
+    if (!plain) throw error
+    throw new Error(`${plain} Kothar keeps its main folder at ${path}, so it can't start until it can write there.`, { cause: error })
+  }
 }
 
 // Builds the core over a garage this process already holds (openCore locks it first): opens each module, wires them
@@ -186,6 +199,8 @@ function assembleCore(options: {
   // Kept in place: the ACP agents the user adds join and leave it (acp-agents.ts), and every module holds this list.
   const adapters = [...options.adapters]
   const adapterFor = (engine: string) => adapters.find((adapter) => adapter.id === engine)
+  // How messages the user reads name an engine: "Claude Code", not its id "claude-code".
+  const engineLabel = (engine: string) => adapterFor(engine)?.name ?? engine
   const checkEngine = (engine: string) => {
     if (!adapterFor(engine)) {
       throw new Error(`Unknown engine "${engine}". Pick one of: ${adapters.map((a) => a.id).join(', ')}`)
@@ -349,7 +364,7 @@ function assembleCore(options: {
   const models = openModels({ settings, save: saveSettings, engines: engineInfos, defaultEngine, broadcast, roles: modelRoles, now: () => now().getTime() })
   const offersModel = (engine: string, model?: string) => detected.get(engine)?.models?.some((m) => m.id === model) === true
   const checkEnabled = (engine: string) => {
-    if (!isEnabled(engine)) throw new Error(`Engine "${engine}" is off. Turn it on in Settings.`)
+    if (!isEnabled(engine)) throw new Error(`${engineLabel(engine)} is off. Turn it on in Settings.`)
   }
   // Sidebar groups of spaces (groups.json).
   const spaceGroups = openGroups({ garage, broadcast })
@@ -930,6 +945,7 @@ function assembleCore(options: {
     respond: respondTurn,
     sshHostAsked,
     answer,
+    answeredAlready,
     retry,
     retryFailed,
     continueTurn,
@@ -1060,6 +1076,7 @@ function assembleCore(options: {
     globalInstructions: () => globalInstructions().text,
     accounts,
     skipEngine,
+    engineName: engineLabel,
     run: () => runFor(),
     complete: completeFor,
     whenOnline: () => connectivity.whenOnline(),
@@ -1454,7 +1471,7 @@ function assembleCore(options: {
       sent = sentTurnOf(summaryOf(chat.info), now().toISOString(), randomUUID(), input, {
         extension: (id) => extensions.find((extension) => extension.id === id),
         promptsOf: prompts.infoOf,
-        engineName: (engine) => adapterFor(engine)?.name ?? engine,
+        engineName: engineLabel,
         memoryOf: () => memoryExtension()?.id,
         toolsOf: (chatId) => mcp.toolsFor(chatId),
       })
@@ -1508,7 +1525,7 @@ function assembleCore(options: {
     }
     const { tools: engineOn, noTools } = engineTools.sessionFor(engine, providedFor())
     return toolCostOf({
-      chat: { id: chat.info.id, name: chat.info.name, engine, engineName: adapterFor(engine)?.name ?? engine },
+      chat: { id: chat.info.id, name: chat.info.name, engine, engineName: engineLabel(engine) },
       instructions: previewSections(chat),
       tools: takesMcp(engine) ? mcp.toolsFor(chat.info.id, { listing: true, aliases: true }) : [],
       pending,
@@ -1588,6 +1605,7 @@ function assembleCore(options: {
     interrupt,
     respond,
     answer,
+    answeredAlready,
     contextItems,
     addContext,
     removeContext,

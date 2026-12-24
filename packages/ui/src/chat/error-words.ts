@@ -24,7 +24,8 @@ export function errorReason(text: string, kind?: TurnErrorKind): ErrorReason {
 }
 
 const SENTENCES: Record<Exclude<ErrorReason, 'other' | 'interrupted'>, string> = {
-  rate_limit: 'This engine’s usage limit is reached. Try again once it resets.',
+  // Also said once a known reset has passed, so it holds either way.
+  rate_limit: 'This engine’s usage limit was reached. Try again once it has reset.',
   signIn: 'This engine’s sign-in expired or was refused. Sign in again to keep going.',
   network: 'Kothar lost the connection to the engine’s service. Check your connection and try again.',
   overloaded: 'The engine’s service is overloaded right now. Try again in a moment.',

@@ -1288,7 +1288,9 @@ export type Upload = { name: string; mimeType: string; base64: string } | { name
 export const MAX_SPACE_HOPS = 3
 
 // space: a message between two spaces instead (space-messages.ts): chatId and name are the other space's.
-export type WorkerReport = { chatId: string; name: string; task?: string; error?: string; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage }
+// upTo: how many entries the subagent's log held when it reported, so a restart can tell whether it has worked since
+// without comparing clock times (a clock set back would make an old report look newer, or a new one older).
+export type WorkerReport = { chatId: string; name: string; task?: string; error?: string; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage; upTo?: number }
 
 // steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
 // drop it (Session.unsteer), so chat.unqueue takes it back.
@@ -1588,6 +1590,9 @@ export type ClientMessage =
   // the user confirmed): turns it on too, and community extensions, as market.installSuggested does.
   | { type: 'market.install'; kind: MarketKind; id: string; turnOn?: true }
   | { type: 'market.uninstall'; kind: MarketKind; id: string }
+  // Reads a folder on this computer (an extension or themes) and replies market.localChecked with what installLocal
+  // would install, writing nothing, so the user confirms it first like any Marketplace item.
+  | { type: 'market.checkLocal'; path: string }
   // Copies a folder on this computer (an extension or themes) as a local install; replies market.localInstalled or
   // market.localFailed.
   | { type: 'market.installLocal'; path: string }
@@ -1780,6 +1785,7 @@ export type CoreMessage =
   | { type: 'market.installFailed'; kind: MarketKind; id: string; error: string }
   | { type: 'market.localInstalled'; path: string; kind: MarketKind; ids: string[] }
   | { type: 'market.localFailed'; path: string; error: string }
+  | ({ type: 'market.localChecked'; path: string } & ({ kind: MarketKind; items: LocalItem[] } | { error: string }))
   | { type: 'extension.marketView'; extensionId: string; item: string; view?: ExtensionView; error?: string }
   | { type: 'search.results'; id: number; query: string; hits: SearchHit[] }
   // Oldest message first. Capped at FIND_LIMIT messages; capped says some were left out.
@@ -1789,6 +1795,8 @@ export type CoreMessage =
   | { type: 'changes.diffed'; id: number; chatId: string; key: string; diff: number; patch?: string; gone?: true }
   // settings: where the user fixes it, as a kothar:settings/<page>#<anchor> link, for the toast's button (debug-notice.ts).
   | { type: 'error'; message: string; settings?: string }
+  // To the one window whose click on a permission or question card came after another window had answered it.
+  | { type: 'request.answered'; chatId: string; requestId: string }
   // An extension's notification (host.notify); chatId: clicking it opens that chat.
   | { type: 'notify'; extension: string; title: string; body: string; chatId?: string }
   // An extension asks the UI to open one of its panels for the chat (host.showPanel), without taking focus.
@@ -1829,6 +1837,9 @@ export type ThemeToken = (typeof THEME_TOKENS)[number]
 export type ThemePalette = Record<ThemeToken, string>
 
 // variants: what the theme calls its dark and light palettes, such as Mocha and Latte.
+// One thing a folder on this computer would install (market.checkLocal): an extension, or one of its themes.
+export type LocalItem = { id: string; name: string; author?: string; uses?: ExtensionUse[] }
+
 export type ThemeFile = {
   id: string
   name: string
@@ -1917,6 +1928,31 @@ export const EXTENSION_USES: Record<ExtensionUse, string> = {
   panels: 'Adds panels',
   commands: 'Adds commands',
   settings: 'Has settings',
+}
+
+// Each use as a short tag (1–3 words), as the install and turn-on confirms and an extension's page show it; the sentence
+// above is the tag's tooltip. Generated from the manifest's uses, so an extension's maker writes no words for it.
+export const EXTENSION_USE_TAGS: Record<ExtensionUse, string> = {
+  run: 'Programs',
+  network: 'Network',
+  files: 'Your files',
+  setup: 'Installs software',
+  mcpServers: 'MCP servers',
+  permissions: 'Answers approvals',
+  sendMessages: 'Sends as you',
+  accounts: 'Engine accounts',
+  models: 'Model calls',
+  memory: 'Memory',
+  chatFiles: 'Chat files',
+  readChats: 'Your chats',
+  transforms: 'Rewrites messages',
+  instructions: 'Agent instructions',
+  tools: 'Agent tools',
+  events: 'Chat activity',
+  chats: 'Own chats',
+  panels: 'Panels',
+  commands: 'Commands',
+  settings: 'Settings',
 }
 
 /** A plain object: not null and not an array. Here, not in util.ts, because the window loads this file and util.ts uses node:fs. */

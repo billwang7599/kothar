@@ -114,7 +114,8 @@ describe('Plan editing', () => {
 
   it('Save on a waiting plan whose turn is no longer held keeps it waiting in the tab, with no error', async () => {
     const { t, id } = await waitingPlan()
-    t.send(id, 'Make it smaller')
+    // Stop lets go of the held turn; the plan stays proposed. (Writing back no longer does: the plan waits again.)
+    t.handle({ type: 'chat.interrupt', chatId: id })
     await t.settled(id)
     expect(t.stored(id)?.status).toBe('proposed')
     const seen: CoreMessage[] = []

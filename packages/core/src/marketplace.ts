@@ -12,7 +12,7 @@ import {
   MAX_THEME_BYTES,
 } from './catalog-check.ts'
 import { checkServerFile, listingServerOf, MAX_SERVER_FILE_BYTES, SERVER_FILE } from './server-file.ts'
-import { type CatalogEntry, type InstalledItem, type MarketEntry, type MarketKind, previewOf, type ThemeFile } from './shared.ts'
+import { type CatalogEntry, type InstalledItem, type LocalItem, type MarketEntry, type MarketKind, previewOf, type ThemeFile } from './shared.ts'
 import { messageOf } from './util.ts'
 
 // The catalog is its own repo of pointers; each entry's files come from the author's repo. KOTHAR_MARKETPLACE_URL points
@@ -103,7 +103,7 @@ export function openMarketplace(options: {
       const reason = error instanceof Error && error.name === 'TimeoutError' ? 'it took too long' : messageOf(error)
       throw new Error(`Couldn't reach ${what}: ${reason}`)
     }
-    if (from.startsWith(GITHUB_API) && rateLimited(response)) throw new Error(rateLimitMessage(response))
+    if (from.startsWith(GITHUB_API) && rateLimited(response)) throw new Error(rateLimitMessage(response, now()))
     if (!response.ok) throw new HttpError(response.status, `${what} answered ${response.status}`)
     const length = Number(response.headers.get('content-length'))
     if (length > max) throw new Error(`${what} is over ${max} bytes`)
@@ -340,14 +340,13 @@ export function openMarketplace(options: {
     rmSync(join(themesDir, `${id}.json`), { force: true })
   }
 
-  // Copies a folder an author is working on, without publishing it: an extension (manifest.json and main.mjs), or
-  // themes (<id>.json files in the folder or its themes/ folder). Installs are marked local, with the folder, so they
-  // can be copied again after a rebuild, and the marketplace never offers to update them.
-  function installLocal(path: unknown): { kind: MarketKind; ids: string[]; added: ExtensionUse[] } {
+  // Reads a folder an author is working on, without publishing it: an extension (manifest.json and main.mjs), or
+  // themes (<id>.json files in the folder or its themes/ folder). Checked whole before anything is written, so the
+  // user can be asked first (checkLocal) and a broken folder installs nothing.
+  function readLocal(path: unknown) {
     if (typeof path !== 'string' || !isAbsolute(path.trim())) throw new Error('Pick a folder, or type its full path')
     const folder = path.trim()
     if (!existsSync(folder) || !statSync(folder).isDirectory()) throw new Error(`${folder} isn't a folder`)
-    const installedAt = new Date(now()).toISOString()
     if (existsSync(join(folder, MANIFEST))) {
       const bytes = readCapped(join(folder, MANIFEST), MAX_MANIFEST_BYTES)
       let manifest: ExtensionManifest
@@ -358,15 +357,7 @@ export function openMarketplace(options: {
       }
       if (!existsSync(join(folder, EXTENSION_MAIN))) throw new Error(`${folder} has no ${EXTENSION_MAIN}. Build the extension first.`)
       const main = readCapped(join(folder, EXTENSION_MAIN), MAX_EXTENSION_BYTES)
-      const before = installedExtensions(options.garage).find((m) => m.manifest.id === manifest.id)?.manifest.uses
-      writeItem(join(communityDir(options.garage), manifest.id), { [MANIFEST]: bytes, [EXTENSION_MAIN]: main }, {
-        source: 'local',
-        path: folder,
-        version: manifest.version,
-        installedAt,
-        sha256: { [MANIFEST]: sha256(bytes), [EXTENSION_MAIN]: sha256(main) },
-      })
-      return { kind: 'extension', ids: [manifest.id], added: before ? manifest.uses.filter((use) => !before.includes(use)) : [] }
+      return { kind: 'extension' as const, folder, manifest, bytes, main }
     }
     const dirs = [folder, join(folder, 'themes')].filter((dir) => existsSync(dir) && statSync(dir).isDirectory())
     const files = dirs.flatMap((dir) => readdirSync(dir).filter((n) => n.endsWith('.json')).map((n) => join(dir, n)))
@@ -389,6 +380,38 @@ export function openMarketplace(options: {
           : `${folder} has no manifest.json (an extension) or <id>.json theme files`,
       )
     }
+    return { kind: 'theme' as const, folder, themes }
+  }
+
+  // What installLocal would install from the folder, writing nothing: for the install confirmation every item gets.
+  function checkLocal(path: unknown): { kind: MarketKind; items: LocalItem[] } {
+    const found = readLocal(path)
+    if (found.kind === 'extension') {
+      const { id, name, author, uses } = found.manifest
+      return { kind: 'extension', items: [{ id, name, ...(author && { author }), uses: [...uses] }] }
+    }
+    return { kind: 'theme', items: found.themes.map(({ theme: { id, name, author } }) => ({ id, name, ...(author && { author }) })) }
+  }
+
+  // Copies the folder (readLocal) as a local install. Installs are marked local, with the folder, so they can be copied
+  // again after a rebuild, and the marketplace never offers to update them.
+  function installLocal(path: unknown): { kind: MarketKind; ids: string[]; added: ExtensionUse[] } {
+    const found = readLocal(path)
+    const { folder } = found
+    const installedAt = new Date(now()).toISOString()
+    if (found.kind === 'extension') {
+      const { manifest, bytes, main } = found
+      const before = installedExtensions(options.garage).find((m) => m.manifest.id === manifest.id)?.manifest.uses
+      writeItem(join(communityDir(options.garage), manifest.id), { [MANIFEST]: bytes, [EXTENSION_MAIN]: main }, {
+        source: 'local',
+        path: folder,
+        version: manifest.version,
+        installedAt,
+        sha256: { [MANIFEST]: sha256(bytes), [EXTENSION_MAIN]: sha256(main) },
+      })
+      return { kind: 'extension', ids: [manifest.id], added: before ? manifest.uses.filter((use) => !before.includes(use)) : [] }
+    }
+    const { themes } = found
     for (const { bytes, theme } of themes) {
       writeItem(join(themesDir, theme.id), { [THEME_FILE]: bytes }, {
         source: 'local',
@@ -407,6 +430,7 @@ export function openMarketplace(options: {
     catalog,
     listedFor: (kind: 'tool' | 'skill') => listedForExtensions.filter((entry) => entry.kind === kind),
     installLocal,
+    checkLocal,
     listing,
     themes: () => installedThemes().map(({ theme }) => theme),
     installed: (): InstalledItem[] => [
@@ -461,13 +485,16 @@ class HttpError extends Error {
 const rateLimited = (response: Response) =>
   (response.status === 403 || response.status === 429) && response.headers.get('x-ratelimit-remaining') === '0'
 
-function rateLimitMessage(response: Response) {
-  const reset = Number(response.headers.get('x-ratelimit-reset'))
-  const at = reset > 0 ? new Date(reset * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : undefined
-  return (
-    `GitHub's limit of 60 requests an hour is used up${at ? `; it resets at ${at}` : ''}. ` +
-    'Set KOTHAR_GITHUB_TOKEN to a GitHub token to lift it.'
-  )
+/**
+ * GitHub's hourly limit, in plain words: what happened and when to try again, from the reset time GitHub sends (in
+ * seconds). With none, or one already past, an hour is the most it can take.
+ */
+export function rateLimitMessage(response: Pick<Response, 'headers'>, now: number) {
+  const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000
+  const minutes = reset > now ? Math.max(1, Math.ceil((reset - now) / 60_000)) : undefined
+  const at = minutes !== undefined ? new Date(reset).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : undefined
+  const when = at ? `after ${at} (in ${minutes === 1 ? 'about a minute' : `about ${minutes} minutes`})` : 'in an hour'
+  return `GitHub only allows so many Marketplace look-ups an hour, and they're used up. Try again ${when}.`
 }
 
 export const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')

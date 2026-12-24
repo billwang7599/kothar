@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
-  EXTENSION_USES,
+  EXTENSION_USE_TAGS,
   PERMISSION_DEFAULTS,
   PERMISSION_SWITCHES,
   type ClientMessage,
@@ -732,7 +732,7 @@ test('an installed extension with settings gets a page: the header, its switch a
   const text = dialog().textContent
   expect(text).toContain('Does one quiet thing.')
   expect(text).toContain('Community extension · 1.0.0 by Someone')
-  expect(text).toContain('Uses')
+  expect(text).toContain('Asks for')
   expect(dialog().querySelector('input[aria-label="Count"]')).not.toBeNull()
   const toggle = dialog().querySelector('[aria-label="Plain on"]') as HTMLButtonElement
   expect(toggle.getAttribute('aria-checked')).toBe('true')
@@ -744,9 +744,9 @@ test("a part of Kothar's page leaves out What it does: built-ins ship with the a
   const setting = { key: 'n', label: 'Count', type: 'number', default: 1 } satisfies ExtensionSetting
   const mcp: ExtensionInfo = { id: 'mcp', name: 'MCP servers', description: 'Tools.', enabled: true, settings: [setting], values: { n: 1 }, uses: ['tools', 'permissions'] }
   renderExtensions([mcp], 'extension:mcp')
-  expect(dialog().querySelector('[aria-label="Uses"]')).toBeNull()
+  expect(dialog().querySelector('[data-tags]')).toBeNull()
   expect(dialog().textContent).not.toContain('What it does')
-  expect(dialog().textContent).not.toContain(EXTENSION_USES.permissions)
+  expect(dialog().textContent).not.toContain(EXTENSION_USE_TAGS.permissions)
 })
 
 test('an extension with docs links to them beside its kind on its page, never on its row', () => {
@@ -861,7 +861,7 @@ test('a community extension with settings gets a page too, with its version and 
   )
   const text = dialog().textContent
   expect(text).toContain('Community extension · 1.2.0 by Someone')
-  expect(text).toContain('Uses')
+  expect(text).toContain('Asks for')
   expect(dialog().querySelector('input[aria-label="Size"]')).not.toBeNull()
 })
 

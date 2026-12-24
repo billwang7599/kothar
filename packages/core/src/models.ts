@@ -137,7 +137,7 @@ export function openModels({
     choose(chat: Chooses, engine?: string, model?: string, thinking?: string): Pick<ChatInfo, 'engine' | 'model' | 'thinking'> {
       const on = model === undefined ? undefined : (engine ?? chat.engine)
       if (on !== undefined && !engineOf(on)?.models?.some((m) => m.id === model)) {
-        throw new Error(`Engine "${on}" offers no model "${model}"`)
+        throw new Error(`${engineOf(on)?.name ?? on} offers no model "${model}"`)
       }
       if (thinking !== undefined && !isThinkingLevel(thinking)) throw new Error(`Unknown thinking level "${thinking}"`)
       const listed = runOf({ engine: chat.engine, role: chat.role })
@@ -161,10 +161,11 @@ export function openModels({
     whyNot(chat: Chooses): string | undefined {
       const engine = engineOf(chat.engine)
       if (!engine) return `Engine "${chat.engine}" is not available. Pick another model for this chat.`
-      if (!engine.enabled) return `Engine "${chat.engine}" is off. Turn it on in Settings.`
+      const name = engine.name ?? engine.id
+      if (!engine.enabled) return `${name} is off. Turn it on in Settings.`
       if (!engine.models?.length) return undefined
       if (chat.model !== undefined) {
-        return `Engine "${chat.engine}" no longer offers "${chat.model}". Pick another model for this chat.`
+        return `${name} no longer offers "${chat.model}". Pick another model for this chat.`
       }
       const list = chat.role && roles.live(chat.role) && lists()[chat.role]?.length ? roles.label(chat.role) : 'Chat'
       return `Nothing in the ${list} model list can run. Add a model or turn its engine on in Settings → Engines → Models.`

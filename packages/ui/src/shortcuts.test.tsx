@@ -364,6 +364,9 @@ describe('in the window', () => {
     act(() => root.render(<Panels />))
     const tooltip = async (label: string) => {
       const button = container.querySelector(`[aria-label="${label}"]`) as HTMLElement
+      // Tabbed to: a tooltip opens on focus the user moved there (a key closes an open one, so it's tabbed to afresh).
+      act(() => button.blur())
+      act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })))
       act(() => button.focus())
       await act(() => new Promise((done) => setTimeout(done, 10)))
       return document.querySelector('[role="tooltip"]')?.textContent ?? ''

@@ -105,7 +105,7 @@ it('shows a listed skill’s SKILL.md before installing it, then installs it on 
   const { section, context, storage } = skills(fetch)
   expect(section.kind).toBe('skill')
   expect(section.items([listing], context)).toEqual([
-    { id: 'release-notes', name: 'Release notes', description: 'Writes release notes', author: 'Someone', install: { action: 'install', uses: 'Instructions and files your agents can read when a task calls for them' } },
+    { id: 'release-notes', name: 'Release notes', description: 'Writes release notes', author: 'Someone', install: { action: 'install', uses: [{ label: 'Instructions', hint: 'Agents read it when a task calls for it' }, 'Files'] } },
   ])
 
   const before = await section.render('release-notes', context)
@@ -122,6 +122,15 @@ it('shows a listed skill’s SKILL.md before installing it, then installs it on 
   section.uninstall!('release-notes', context)
   expect(section.items([], context)).toEqual([])
   expect(existsSync(join(storage.dir, 'release-notes'))).toBe(false)
+})
+
+it('puts a listed skill’s Install before its SKILL.md, as an extension’s or a theme’s is, never a long scroll away', async () => {
+  const long = skillMd('release-notes', `# release-notes\n\n${'A long paragraph of guidance.\n\n'.repeat(80)}`)
+  const { section, context } = skills(async () => new Response(long))
+  section.items([listing], context)
+  const order = texts(await section.render('release-notes', context))
+  expect(order.indexOf('Install')).toBeGreaterThanOrEqual(0)
+  expect(order.indexOf('Install')).toBeLessThan(order.indexOf('SKILL.md'))
 })
 
 it('offers no Install when its SKILL.md can’t be read, and says why', async () => {

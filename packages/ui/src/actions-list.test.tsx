@@ -290,6 +290,8 @@ test("an icon button's tooltip names the keys its Actions entry has, and none it
     ],
   })
   const hint = (icon: string) => host.querySelector(`[data-icon-button="${icon}"]`)!
+  // Tabbed to: a tooltip opens on focus the user moved there.
+  act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })))
   act(() => (hint('maximize') as HTMLElement).focus())
   expect(tooltipText()).toBe(`Expand (${formatBinding('Mod+Shift+F')})`)
   act(() => (hint('maximize') as HTMLElement).blur())
@@ -335,4 +337,11 @@ test('arrows move through a short list without a field, wrapping at the ends', (
   key('ArrowDown')
   key('Enter')
   expect(sent).toEqual([{ name: 'copy' }])
+})
+
+test('the Actions popover is a dialog named for its list', () => {
+  show(view())
+  open()
+  const popover = list()!.closest('[role="dialog"]')!
+  expect(popover.getAttribute('aria-label')).toBe('Actions for Plan.md')
 })

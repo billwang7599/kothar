@@ -15,11 +15,11 @@ import {
   type MarketEntry,
   type ThemeFile,
 } from '@kothar/core/shared'
-import { ConfirmDialog } from './controls.tsx'
+import { ConfirmDialog, setToastSink, type ToastRequest } from './controls.tsx'
 import { MarketplaceDialog, shownRows, type Market } from './marketplace.tsx'
 import { reduce, initialState } from './state.ts'
 import { SettingsDialog } from './settings.tsx'
-import { setInstalledThemes, startAppearance } from './themes.tsx'
+import { chooseAppearance, setInstalledThemes, startAppearance } from './themes.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -164,6 +164,19 @@ test('picks the first entry at first, and the arrow keys move through the list',
   expect(document.querySelector('article')!.getAttribute('aria-label')).toBe('Catppuccin')
 })
 
+test('the list is a Tab stop, and it and the search say which item is picked, as ↑↓ move it', () => {
+  show({ catalog: { entries }, themes: [], marketFailures: {} })
+  const list = document.querySelector('[role="listbox"][aria-label="Marketplace"]') as HTMLElement
+  expect(list.tabIndex).toBe(0)
+  expect(search().getAttribute('aria-controls')).toBe(list.id)
+  const picked = () => document.getElementById(list.getAttribute('aria-activedescendant')!)?.getAttribute('aria-label')
+  expect(picked()).toBe('Catppuccin')
+  expect(search().getAttribute('aria-activedescendant')).toBe(list.getAttribute('aria-activedescendant'))
+  act(() => search().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+  expect(picked()).toBe('Gruvbox')
+  expect(document.getElementById(search().getAttribute('aria-activedescendant')!)?.getAttribute('aria-selected')).toBe('true')
+})
+
 test('searches names, authors, descriptions and repos, and says when nothing matches', () => {
   show({ catalog: { entries }, themes: [], marketFailures: {} })
   type(search(), 'gruv')
@@ -244,6 +257,37 @@ test('installs a theme with Install and use, shows its progress, then puts it in
   expect(sent.at(-1)).toEqual({ type: 'market.uninstall', kind: 'theme', id: 'nord' })
 })
 
+test('a theme put in use (Install and use, or Use) says so with Undo, which goes back to the theme showing before', async () => {
+  const toasts: ToastRequest[] = []
+  setToastSink((toast) => toasts.push(toast))
+  const gruvbox = themeFile('gruvbox')
+  // Gruvbox is installed and showing; Nord is tried on with Install and use.
+  act(() => setInstalledThemes([gruvbox]))
+  act(() => chooseAppearance({ theme: 'gruvbox' }))
+  const sent = show({ catalog: { entries }, themes: [gruvbox], installed: [], marketFailures: {} })
+  const nordPane = row('Nord')
+  await act(async () => button(nordPane, 'Install and use')!.click())
+  await act(async () => button(document.querySelector('[role="alertdialog"]'), 'Install')!.click())
+  expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'theme', id: 'nord' })
+  act(() => setInstalledThemes([gruvbox, nord]))
+  show({ catalog: { entries }, themes: [gruvbox, nord], installed: [installedNord()], marketFailures: {} }, sent)
+  expect(localStorage.getItem('kothar.theme')).toBe('nord')
+  expect(toasts.at(-1)?.message).toBe('Nord is in use')
+  expect(toasts.at(-1)?.action?.label).toBe('Undo')
+  // Undo: back to Gruvbox, and Nord stays installed (nothing is sent).
+  const before = sent.length
+  act(() => toasts.at(-1)!.action!.run())
+  expect(localStorage.getItem('kothar.theme')).toBe('gruvbox')
+  expect(sent).toHaveLength(before)
+  // Use on an installed theme offers the same Undo.
+  await act(async () => button(row('Nord'), 'Use')!.click())
+  expect(localStorage.getItem('kothar.theme')).toBe('nord')
+  expect(toasts.at(-1)?.message).toBe('Nord is in use')
+  act(() => toasts.at(-1)!.action!.run())
+  expect(localStorage.getItem('kothar.theme')).toBe('gruvbox')
+  setToastSink(undefined)
+})
+
 test('shows why an install failed, inline, leaves the theme in use alone, and lets it be tried again', async () => {
   const sent = show({ catalog: { entries }, themes: [], installed: [], marketFailures: {} })
   const install = button(row('Nord'), 'Install and use')!
@@ -321,7 +365,7 @@ test('marks a theme installed from a folder as Local, and never offers to update
 })
 
 test('says the marketplace is unreachable or rate-limited, offers Retry, and still lists installed themes', () => {
-  const error = "GitHub's limit of 60 requests an hour is used up; it resets at 3:00 PM. Set KOTHAR_GITHUB_TOKEN to a GitHub token to lift it."
+  const error = "GitHub only allows so many Marketplace look-ups an hour, and they're used up. Try again after 3:00 PM (in about 20 minutes)."
   const market: Market = { catalog: { error }, themes: [nord], installed: [installedNord()], marketFailures: {} }
   // Opened after a failure, it asks again at once; the answer is the same failure.
   const sent = show(market)
@@ -339,6 +383,15 @@ test('says the marketplace is unreachable or rate-limited, offers Retry, and sti
   // A fresh answer ends the loading.
   show({ ...market, catalog: { entries } }, sent)
   expect(document.querySelectorAll('[data-skeleton]')).toHaveLength(0)
+})
+
+test("offline with nothing installed, the failure is the one line: no \"No themes to show.\" under it repeating it", () => {
+  const error = "Couldn't reach the marketplace: fetch failed"
+  const sent = show({ catalog: { error }, themes: [], installed: [], marketFailures: {} })
+  show({ catalog: { error }, themes: [], installed: [], marketFailures: {} }, sent)
+  const list = document.querySelector('[role="listbox"][aria-label="Marketplace"]')!.parentElement!
+  expect(list.querySelector('[role="alert"]')!.textContent).toContain("Couldn't reach the Marketplace.")
+  expect(list.textContent).not.toMatch(/No themes to show|No themes in the marketplace/)
 })
 
 test('says when an installed theme left the marketplace', () => {

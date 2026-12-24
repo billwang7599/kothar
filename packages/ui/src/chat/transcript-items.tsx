@@ -27,7 +27,7 @@ import { deleteItem, EditBox, editItem, isLastMessage, MessageMenu, undoItem, ty
 import { detailsFor, MessageDetails } from './message-details.tsx'
 import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
 import { foldKey } from './folds.ts'
-import { PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
+import { AnsweredElsewhere, PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import { QuoteCards, showQuoted, splitQuotes } from './quote.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
@@ -125,7 +125,8 @@ export function thoughtFor(chatId: string, text: string): string {
 }
 
 /**
- * What the chat's latest failed turn offers under its error. retry: sends it again, absent while it can't run now.
+ * What the chat's latest failed turn offers under its error. retry: sends it again, absent while it can't run now or
+ * can only fail (a usage limit before its known reset, on the account it hit).
  * switchAccount: opens Settings at the engine's accounts, for a usage limit. useReset: opens the engine maker's usage
  * page, after asking, to spend a free limit reset there.
  */
@@ -145,21 +146,23 @@ export type FailedTurnActions = {
  * Try again (Send again after a Stop), and Switch account and Use a reset beside it for a usage limit. For an expired
  * login, Sign in again instead.
  */
-function RetryButtons({ stopped, actions }: { stopped: boolean; actions: FailedTurnActions }) {
+function RetryButtons({ stopped, actions, className = '' }: { stopped: boolean; actions: FailedTurnActions; className?: string }) {
   const { retry, switchAccount, useReset, signIn } = actions
   if (signIn) {
     return (
-      <div className="flex flex-wrap items-center gap-6" data-sign-in-again>
+      <div className={`flex flex-wrap items-center gap-6 ${className}`} data-sign-in-again>
         <SignInAgain {...signIn} />
       </div>
     )
   }
-  if (!retry) return null
+  if (!retry && !switchAccount && !useReset) return null
   return (
-    <div className="flex flex-wrap items-center gap-6" data-retry>
-      <Button size="small" onClick={retry}>
-        {stopped ? 'Send again' : 'Try again'}
-      </Button>
+    <div className={`flex flex-wrap items-center gap-6 ${className}`} data-retry>
+      {retry && (
+        <Button size="small" onClick={retry}>
+          {stopped ? 'Send again' : 'Try again'}
+        </Button>
+      )}
       {switchAccount && (
         <Button size="small" variant="ghost" onClick={switchAccount}>
           Switch account
@@ -208,11 +211,7 @@ function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error'
   return (
     <div className="flex min-w-0 flex-col gap-4" role={announce ? 'alert' : undefined}>
       <ErrorText>{sentence}</ErrorText>
-      {(failed?.retry || failed?.signIn) && (
-        <div className="ml-15">
-          <RetryButtons stopped={false} actions={failed} />
-        </div>
-      )}
+      {failed && <RetryButtons stopped={false} actions={failed} className="ml-15" />}
       {details && (
         <details className="group ml-15 min-w-0">
           <summary className="flex min-h-24 w-fit list-none items-center gap-6 text-sm text-muted hover:text-text">
@@ -1198,6 +1197,7 @@ function ItemBody(props: ItemProps) {
                   {item.outcome === 'skipped' ? 'Skipped' : VERDICTS.cancelled}
                 </span>
               )}
+              {item.elsewhere && <AnsweredElsewhere />}
             </>
           }
         >

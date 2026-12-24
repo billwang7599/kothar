@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
-import { MARKETPLACE_URL, openMarketplace, sha256, type Fetch } from './marketplace.ts'
+import { MARKETPLACE_URL, openMarketplace, rateLimitMessage, sha256, type Fetch } from './marketplace.ts'
 import { checkCatalog, checkTheme } from './catalog-check.ts'
 import { changesUrl, previewOf, type CatalogEntry, type CoreMessage, type ThemeFile } from './shared.ts'
 import { CATALOG_URL, fakeGitHub } from './test-github.ts'
@@ -147,9 +147,21 @@ describe('the marketplace', () => {
     await expect(open(garage, old.fetch).listing()).rejects.toThrow('for another version of Kothar')
   })
 
-  it("explains GitHub's hourly limit instead of failing quietly", async () => {
-    const entries = await open(tempGarage(), served([nord], 'v1', { rateLimited: true }).fetch).listing()
-    expect(entries[0]!.problem).toMatch(/GitHub's limit of 60 requests an hour is used up; it resets at .+\. Set KOTHAR_GITHUB_TOKEN/)
+  it("explains GitHub's hourly limit in plain words, with when to try again", async () => {
+    // GitHub's reset time (1800000000 s) is 20 minutes away.
+    const now = () => 1_800_000_000_000 - 20 * 60_000
+    const entries = await open(tempGarage(), served([nord], 'v1', { rateLimited: true }).fetch, now).listing()
+    const at = new Date(1_800_000_000_000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    expect(entries[0]!.problem).toBe(`GitHub only allows so many Marketplace look-ups an hour, and they're used up. Try again after ${at} (in about 20 minutes).`)
+    // No developer words: no token, no setting to set, no request count.
+    expect(entries[0]!.problem).not.toMatch(/TOKEN|requests|rate/i)
+  })
+
+  it('says to try again in an hour when GitHub gives no reset time, or one already past', () => {
+    const headers = (reset?: string) => ({ headers: new Headers(reset ? { 'x-ratelimit-reset': reset } : {}) })
+    expect(rateLimitMessage(headers(), 0)).toMatch(/Try again in an hour\.$/)
+    expect(rateLimitMessage(headers('100'), 200_000)).toMatch(/Try again in an hour\.$/)
+    expect(rateLimitMessage(headers('100'), 70_000)).toMatch(/\(in about a minute\)\.$/)
   })
 
   it('sends the GitHub token when there is one', async () => {
@@ -261,6 +273,21 @@ describe('the marketplace', () => {
     expect(changesUrl(installed!, entry!.repo, entry!.latest!.tag)).toBeUndefined()
     // And a release without notes lists none.
     expect(entry!.latest!.notes).toBeUndefined()
+  })
+
+  // The install confirmation every item gets needs to know what a folder holds before anything is copied.
+  it('checks a folder of themes without installing it, naming each theme for the confirmation', () => {
+    const garage = tempGarage()
+    const folder = join(garage, 'my-themes')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'nord.json'), bytesOf(nord))
+    const market = open(garage, served([nord], 'v1').fetch)
+    expect(market.checkLocal(folder)).toEqual({ kind: 'theme', items: [{ id: 'nord', name: nord.name, author: nord.author }] })
+    expect(market.installed()).toEqual([])
+    expect(market.themes()).toEqual([])
+    expect(() => market.checkLocal(join(garage, 'nowhere'))).toThrow("isn't a folder")
+    market.installLocal(folder)
+    expect(market.installed()).toMatchObject([{ id: 'nord', source: 'local' }])
   })
 
   it("falls back to GitHub's API when the download link fails", async () => {

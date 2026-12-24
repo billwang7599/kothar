@@ -9,7 +9,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, roomBelow } from './chat.tsx'
 import { RECONNECTING_PLACEHOLDER, WAITS_ON_YOU_WORDS } from './chat/composer.tsx'
-import { JUMP_LANE_PX, setToastSink, type ToastRequest } from './controls.tsx'
+import { ConfirmDialog, JUMP_LANE_PX, setToastSink, type ToastRequest } from './controls.tsx'
 import { inboxEntries } from './inbox.ts'
 import { PERMISSIONS } from './context-panel.tsx'
 import { NO_TABS } from './right-sidebar.tsx'
@@ -1469,6 +1469,19 @@ test("a report's ⋯ opens the subagent's chat while it's there, and says why no
   act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   const closed = option('Lint')
   expect(closed.getAttribute('aria-disabled')).toBe('true')
+  // Not highlighted as if it would run: the highlight starts on the first entry that works, and the pointer and
+  // arrows pass over it.
+  expect(closed.getAttribute('aria-selected')).toBe('false')
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+  const highlighted = options.filter((o) => o.getAttribute('aria-selected') === 'true')
+  expect(highlighted.every((o) => o.getAttribute('aria-disabled') !== 'true')).toBe(true)
+  act(() => void closed.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })))
+  expect(closed.getAttribute('aria-selected')).toBe('false')
+  const list = closed.closest<HTMLElement>('[role="listbox"]')!
+  for (const key of ['ArrowDown', 'ArrowUp', 'ArrowUp', 'Home', 'End']) {
+    act(() => void list.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
+    expect(closed.getAttribute('aria-selected')).toBe('false')
+  }
   // The disabled item's hint, which the Actions list shows on hover, says why.
   expect(openSubagentItem(undefined)).toMatchObject({ label: 'Open subagent chat', disabledReason: SUBAGENT_CLOSED })
 })
@@ -1866,6 +1879,8 @@ test("a card button's keys press it while focus is on the card, and show on hove
   expect(currentPopup()).toBe('extension:artifacts/page')
   act(() => openPopup(null))
   const expand = container.querySelector('[aria-label="Expand"]') as HTMLButtonElement
+  // Tabbed to: a tooltip opens on focus the user moved there.
+  act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })))
   act(() => expand.focus())
   expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(`Expand (${formatBinding('Mod+Shift+F')})`)
 })
@@ -2308,11 +2323,61 @@ describe('Try again', () => {
     const engines = [{ id: 'fake', enabled: true, installed: true, signedIn: true, limitResets }]
     render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { engines })
     expect(button('Use a reset')).toBeDefined()
-    expect(button('Try again')).toBeDefined()
+    // Before the reset, Try again would only meet the limit again.
+    expect(button('Try again')).toBeUndefined()
     render(failedChat('API Error: 529 Overloaded', { errorKind: 'overloaded' }), () => {}, { engines })
     expect(button('Use a reset')).toBeUndefined()
     render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }))
     expect(button('Use a reset')).toBeUndefined()
+  })
+
+  test('a usage limit with a known reset offers Try again once a limit reset was used for it', async () => {
+    const resetsAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    const limitResets = { url: 'https://claude.ai/settings/usage', name: 'Claude' }
+    const engines = [{ id: 'fake', enabled: true, installed: true, signedIn: true, limitResets }]
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const dialogs = createRoot(document.body.appendChild(document.createElement('div')))
+    act(() => dialogs.render(<LazyMotion features={domAnimation} strict><ConfirmDialog /></LazyMotion>))
+    try {
+      render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { engines })
+      expect(button('Try again')).toBeUndefined()
+      act(() => button('Use a reset')!.click())
+      const go = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open usage page')!
+      await act(async () => go.click())
+      expect(opened).toHaveBeenCalledWith(limitResets.url, '_blank', 'noopener,noreferrer')
+      expect(button('Try again')).toBeDefined()
+    } finally {
+      act(() => dialogs.unmount())
+      opened.mockRestore()
+    }
+  })
+
+  test('a usage limit with a known reset offers Try again only once it has reset, or after Switch account', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-11-28T10:00:00.000Z'), toFake: ['Date', 'setInterval', 'clearInterval'] })
+    try {
+      const resetsAt = '2026-11-28T10:00:05.000Z'
+      const account = (id: string) => ({ id, kind: 'login' }) as EngineAccounts['accounts'][number]
+      const accounts: EngineAccounts = { engine: 'fake', active: 'a', apiKeys: false, accounts: [account('a'), account('b')] }
+      const chat = failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt })
+      render(chat, () => {}, { accounts })
+      expect(container.textContent).toMatch(/usage limit is reached\. It resets at /)
+      expect(button('Try again')).toBeUndefined()
+      expect(button('Switch account')).toBeDefined()
+      // The reset passes while the chat is open: Try again comes back by itself, and the words no longer name a time.
+      act(() => void vi.advanceTimersByTime(5_000))
+      expect(button('Try again')).toBeDefined()
+      expect(container.textContent).toContain('usage limit was reached. Try again once it has reset.')
+      // Another failed turn, before its reset: Switch account brings Try again back, as the next account may work.
+      const next = '2026-11-28T11:00:00.000Z'
+      const again = failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt: next })
+      const entries = [...chat.entries!, ...again.entries!]
+      render({ entries, items: [...chat.items!, ...again.items!.map((i) => ('entry' in i ? { ...i, entry: (i.entry ?? 0) + chat.entries!.length } : i))] }, () => {}, { accounts, openSettings: () => {} })
+      expect(button('Try again')).toBeUndefined()
+      act(() => button('Switch account')!.click())
+      expect(button('Try again')).toBeDefined()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('an expired login offers Sign in again for that account right in the chat, then just says Signed in!', () => {

@@ -29,17 +29,32 @@ const AUTO_VERDICT_HINTS: Record<'allowed' | 'denied', Partial<Record<ToolKind, 
   },
 }
 
-export function Verdict({ permission: { outcome, auto, toolKind } }: { permission: Permission }) {
+export function Verdict({ permission: { outcome, auto, toolKind, elsewhere } }: { permission: Permission }) {
   if (outcome === 'pending') return null
   const hint = auto && outcome !== 'cancelled' ? AUTO_VERDICT_HINTS[outcome][toolKind] : undefined
   return (
-    <Hint text={hint}>
-      <span data-verdict className={`${PILL} ${VERDICT_COLORS[outcome]} ${hint ? 'cursor-help' : ''}`}>
-        {VERDICTS[outcome]}
-        {/* In a narrow row the command matters more than the pill's second word (the row is the `step` container). */}
-        {auto && outcome === 'allowed' && <span className="@max-[480px]/step:hidden"> automatically</span>}
-      </span>
-    </Hint>
+    <>
+      <Hint text={hint}>
+        <span data-verdict className={`${PILL} ${VERDICT_COLORS[outcome]} ${hint ? 'cursor-help' : ''}`}>
+          {VERDICTS[outcome]}
+          {/* In a narrow row the command matters more than the pill's second word (the row is the `step` container). */}
+          {auto && outcome === 'allowed' && <span className="@max-[480px]/step:hidden"> automatically</span>}
+        </span>
+      </Hint>
+      {elsewhere && <AnsweredElsewhere />}
+    </>
+  )
+}
+
+/**
+ * Why a card this window clicked shows someone else's answer: another window answered it first. A quiet line that
+ * eases in beside the verdict (answered-elsewhere in styles.css), never an error. The same words on every card: beside the answer, they read as where it came from.
+ */
+export function AnsweredElsewhere() {
+  return (
+    <span role="status" className="answered-elsewhere shrink-0 text-xs text-muted">
+      in another window
+    </span>
   )
 }
 

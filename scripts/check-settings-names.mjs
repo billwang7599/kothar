@@ -5,10 +5,8 @@ import { dirname, join, relative, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
 const ui = join(root, 'packages/ui/src')
-// Pages another worker is rewriting; listed in the output, so they aren't forgotten.
-// plan.md still says Settings → Agents → Plan; Plan now has a page of its own (Settings → Plan), and the docs subagent
-// updates the page. Remove it from here once it does.
-const UNCHECKED = ['website/src/content/docs/docs/extensions/plan.md']
+// Pages another subagent is rewriting; listed in the output, so they aren't forgotten.
+const UNCHECKED = []
 
 const read = (path) => readFileSync(path, 'utf8')
 

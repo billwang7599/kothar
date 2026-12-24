@@ -140,6 +140,6 @@ which covers the **Couldn't load** errors and what each one means.
 
 ## What's the licence?
 
-Kothar's core, app and built-in extensions are under the Functional Source License (FSL-1.1-ALv2): use it,
+Kothar's app and its core features are under the Functional Source License (FSL-1.1-ALv2): use it,
 change it and share it for anything except a competing commercial product. Each version becomes Apache 2.0 two years
 after release. The extension API is MIT.

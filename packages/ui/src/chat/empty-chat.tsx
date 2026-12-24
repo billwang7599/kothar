@@ -14,6 +14,11 @@ type EmptyChatProps = {
   connected: boolean
   /** Home: sends a starter question as it's clicked. */
   ask?: (text: string) => void
+  /**
+   * The chat can't run (no engine is on, or its model can't run), so a question would only fail: the starters wait, as
+   * the message box does, and the note in its place says what to do.
+   */
+  cantRun?: boolean
   /** Home: a few community extensions to start with; undefined while the Marketplace is off or setup dealt with them. */
   suggestions?: SuggestedExtensionsProps
 }
@@ -29,13 +34,13 @@ export const EMPTY_WORDS = {
  * one greeting line and a few quiet questions to ask (and, for a new user, the community extensions to try); a space
  * is one quiet line on where agents work, and the one key that reaches everything else.
  */
-export function EmptyChat({ chatId, name, home, folder, connected, ask, suggestions }: EmptyChatProps) {
+export function EmptyChat({ chatId, name, home, folder, connected, ask, cantRun = false, suggestions }: EmptyChatProps) {
   const paths = usePathsShown()
   if (home)
     return (
       <EmptyState data="empty-chat" title={EMPTY_WORDS.home(name)}>
         {/* Whole questions, asked on a click (never on their own). */}
-        <StarterChips chatId={chatId} starters={HOME_STARTERS} disabled={!connected} className="mt-12" onPick={ask ? (starter) => ask(starter.prompt) : undefined} />
+        <StarterChips chatId={chatId} starters={HOME_STARTERS} disabled={!connected || cantRun} className="mt-12" onPick={ask ? (starter) => ask(starter.prompt) : undefined} />
         {/* Home's first welcome only (an empty Home, while setup hasn't dealt with extensions): so a new user learns the
             Marketplace is there, without a panel of switches on the first screen. */}
         {suggestions && <SuggestedLine extensions={suggestions.extensions} />}

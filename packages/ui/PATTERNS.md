@@ -299,8 +299,9 @@ the way in stays visible and shows its keys.
 - **Search groups** (⌘O): a query's message matches sit under their chat's name, a small `text-xs` 600 `--muted`
   heading (`role="presentation"`, wrapping, never cut) that the arrows pass over; the rows under it show only the
   match's line and its time, the chat's name in `sr-only` text for screen readers. A chat whose name matches comes
-  first, as its own row with no matches or as the heading of them; then the chats with the most matches, then the
-  newest. ↑↓ walk every row in the order shown.
+  first, always as its own row that opens the chat, with its matches under it and no heading repeating its name: the
+  user typed a space's name to go there, and Enter must open it whether or not its messages' matches have come yet.
+  Then the chats with the most matches, then the newest. ↑↓ walk every row in the order shown.
 - Don't: add a list's own sort menu or a second search box.
 
 ### MCP servers: ready-made, your own, community
@@ -427,6 +428,13 @@ with paths and ids. Hidden by default, never unreachable.
   undefined"); that goes to the log, behind a "Details" link.
 - Toasts stack at the right, above everything below the chat's transcript (`data-toasts-above`: waits, queue, the
   box) and the ↓ button's lane over it (`JUMP_LANE_PX`), so they never cover a button you might want.
+- Toasts sit above popups too, and their button works there: a toast raised from a popup (a theme's Undo over the
+  Marketplace) shows over it, and pressing it doesn't close the popup (`onToast` in `PopupFrame`). Don't put toasts back
+  inside the app's isolated layer, where every popup covers them.
+- Over a popup, toasts are still heard and reached by keyboard: their live region is never hidden from screen readers,
+  Tab past the popup's last control goes on to the toasts (Shift+Tab before its first, to their last) and Tab off them
+  comes back into the popup, and Esc in a toast goes back to where the user was without closing the popup
+  (`tabToToasts` on the popup, `escapeClaimed`).
 - A toast about one chat may offer the way out for that chat as its one action, named like the control it stands in
   for with an ellipsis ("Allow all…" on the sandbox refusal). It opens that control's own confirm for the chat it came
   from and never makes the change itself. A toast with no chat behind it gets no such button.
@@ -475,7 +483,8 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 - **One way past:** no Skip setup in the corner; Skip for now turns into Continue once an AI is ready.
 - **Nothing is fetched from outside.** Setup only asks the core what's on this Mac.
 - **A reload mid-setup comes back to setup.** The intro doesn't replay, but if the main folder's setup isn't done the
-  window opens on Pick your AI, never on Home (`setup-gate.ts`).
+  window opens on the step it was on (Pick your AI, or Where to start), never on Home and never a step back
+  (`setup-gate.ts`, `savedSetupStep`).
 - **Setup is for new users.** Someone who's been here before (a space of their own, or setup gone through) opens into
   the workspace even when their engine is signed out or not installed: the engine banner over the chat signs in or
   shows the install command (`opensWorkspace`). Only with every engine off does setup open again.
@@ -504,7 +513,8 @@ Run it on every PR that changes what the user sees, and say in the PR which item
 - [ ] Spacing on the scale (2, 4, 6, 8, 12, 16, 20, 32, 48); 20 between sections; pane padding 16, never under 12
       ([Whitespace](DESIGN.md#whitespace)).
 - [ ] Grouped by space first; no hairline or box where space already groups, no box in a box.
-- [ ] Every action reachable by keyboard; focus visible; Escape closes.
+- [ ] Every action reachable by keyboard; focus visible; Escape closes, even with a tooltip showing; focus goes back
+      to where it was. Icon buttons have a name; a popover or dialog has one too. `npm run a11y:check` passes.
 - [ ] Light and dark, before and after shots, at 1400 and 450 px.
 - [ ] Motion follows [the decisions](DESIGN.md#motion): spring without bounce, nothing animates on things opened
       many times a day, reduced motion checked. Anything that moves has its entry in

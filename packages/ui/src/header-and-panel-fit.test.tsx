@@ -98,7 +98,7 @@ function renderHeader() {
 const classes = (el: Element) => el.getAttribute('class') ?? ''
 const breakpoint = (cls: string) => Number(/\[(\d+)px\]/.exec(cls)?.[1])
 
-test('the header narrows by its own width, never past its edge, the name keeping 16 characters before anything else', () => {
+test('the header narrows by its own width, never past its edge, the name coming before everything beside it', () => {
   const header = renderHeader()
   // A container: what gives way follows the chat column, which is narrow in a wide window with both sidebars open.
   expect(classes(header)).toContain('@container/header')
@@ -107,9 +107,28 @@ test('the header narrows by its own width, never past its edge, the name keeping
   for (const el of [header, ...header.querySelectorAll('*')]) expect(classes(el)).not.toMatch(/(^|\s)(max|min)-\[\d+px\]:/)
   const name = header.querySelector('[data-chat-name]')!
   expect(name.textContent).toBe(space.name)
-  // It never shrinks for the folders beside it: they give way first. Its cap keeps 16 characters once they show.
+  // It never shrinks for the folders beside it: they give way first.
   expect(classes(name)).toMatch(/(^|\s)shrink-0(\s|$)/)
-  expect(HEADER_GIVES_WAY.wideName).toContain('max(16ch,50%)')
+})
+
+// At 700 px a long name was cut to "…" at half the row while the folders button kept its words: the name comes first,
+// up to the row less the folder icon at any width, then wraps between words onto a second line, never mid-word.
+test('a long name takes the row before the folders button\'s words, then wraps between words, never cut at half the row', () => {
+  const header = renderHeader()
+  const name = header.querySelector('[data-chat-name]')!
+  const cls = classes(name).split(/\s+/)
+  // No cap at half the row, nor one that holds only while the folders' words show.
+  expect(classes(name)).not.toMatch(/50%|16ch/)
+  expect(cls.filter((c) => c.includes('max-w-') && c.includes('/header:'))).toEqual([])
+  expect(cls).toContain('max-w-[calc(100%-42px)]')
+  // And only that cap: a second one (max-w-full) can win in the stylesheet and let the name push the folder icon out
+  // over the chips beside it.
+  expect(cls.filter((c) => c.startsWith('max-w-'))).toEqual(['max-w-[calc(100%-42px)]'])
+  // Wraps rather than cutting to one line, only between words, and is cut with "…" only after two lines.
+  expect(cls).not.toContain('truncate')
+  expect(cls).toEqual(expect.arrayContaining(['line-clamp-2', 'whitespace-normal', 'break-normal', '[overflow-wrap:normal]']))
+  expect(cls).not.toEqual(expect.arrayContaining(['break-all']))
+  expect(cls).not.toContain('break-words')
 })
 
 test("a short name's folders button sits right after it, with no width held for 16 characters", () => {
@@ -130,8 +149,6 @@ test('the cost goes first, then the folders button, then the reset time; the rin
   expect(classes(reset)).toContain(HEADER_GIVES_WAY.reset)
   expect(breakpoint(HEADER_GIVES_WAY.cost)).toBeGreaterThan(breakpoint(HEADER_GIVES_WAY.folders))
   expect(breakpoint(HEADER_GIVES_WAY.folders)).toBeGreaterThan(breakpoint(HEADER_GIVES_WAY.reset))
-  // The name takes half the row only while the folders show beside it.
-  expect(breakpoint(HEADER_GIVES_WAY.wideName)).toBe(breakpoint(HEADER_GIVES_WAY.folders) + 1)
   const chip = [...header.querySelectorAll('button')].find((b) => b.textContent === 'Allow all')!
   expect(classes(chip)).not.toContain('hidden')
   expect(classes(header.querySelector('[data-usage-meter]')!)).not.toContain('hidden')
@@ -212,10 +229,9 @@ test("below the folders' breakpoint the folder button keeps its icon, so a space
   expect(classes(words!)).toContain(HEADER_GIVES_WAY.folderWords)
   expect(classes(words!)).toContain('truncate')
   expect(classes(count!)).toContain(HEADER_GIVES_WAY.folderCount)
-  for (const cls of [HEADER_GIVES_WAY.folderWords, HEADER_GIVES_WAY.folderCount, HEADER_GIVES_WAY.narrowName])
-    expect(breakpoint(cls)).toBe(breakpoint(HEADER_GIVES_WAY.folders))
-  // The name leaves the icon its room there, rather than pushing it out of the header.
-  expect(classes(header.querySelector('[data-chat-name]')!)).toContain(HEADER_GIVES_WAY.narrowName)
+  for (const cls of [HEADER_GIVES_WAY.folderWords, HEADER_GIVES_WAY.folderCount]) expect(breakpoint(cls)).toBe(breakpoint(HEADER_GIVES_WAY.folders))
+  // The name leaves the icon its room at every width, rather than pushing it out of the header.
+  expect(classes(header.querySelector('[data-chat-name]')!)).toContain(HEADER_GIVES_WAY.name)
 })
 
 test("an overlaid sidebar covers the header's panel toggles instead of showing them through", () => {

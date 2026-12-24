@@ -11,6 +11,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { gzipSync } from 'node:zlib'
 import { REPO, startKothar, type Running } from './core.ts'
 import { LONG } from './seed.ts'
+import { takeLock } from '../../scripts/ci-lock.mjs'
 
 type Page = any
 type Metrics = Record<string, number>
@@ -429,6 +430,17 @@ export async function runSuite(runs = RUNS, only = ONLY) {
   const timed = Object.keys(scenarios).filter((name) => !only.length || only.includes(name))
   // The bundle alone needs no browser: it's a deterministic measure CI can check on any machine.
   if (!timed.length) return { metrics: Object.fromEntries(Object.entries(bundle()).map(([k, v]) => [`bundle.${k}`, v])), runs: [], browser: 'none', throttle: 0 }
+  // Alone on the machine's browser lock (scripts/ci-lock.mjs): no other perf run or headless browser work runs beside
+  // the timed scenarios. Can't get it in PERF_LOCK_WAIT minutes: PERF_MACHINE_BUSY, reported as "not measured".
+  const lock = await takeLock('perf')
+  try {
+    return await timedRuns(runs, timed, only, perRun)
+  } finally {
+    await lock.release()
+  }
+}
+
+async function timedRuns(runs: number, timed: string[], only: string[], perRun: Metrics[]) {
   for (let run = 0; run < runs; run++) {
     const metrics: Metrics = {}
     for (const name of timed) {

@@ -12,6 +12,7 @@ import { ChatActions } from './chat/chat-actions.tsx'
 import { useCore } from './connection.ts'
 import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
+import { dropLocalChecks, localChecked } from './local-install.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
 import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
@@ -55,7 +56,7 @@ import { createNotifier, deliver } from './notifications.ts'
 import { folderName, folderOf, initialState, lineOf, reduce, type Action, storedFlag } from './state.ts'
 import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { chooseProfile } from './chat/permission-chip.tsx'
-import { Banner, EngineBanner, LostConnection, TopBanners } from './banners.tsx'
+import { Banner, EngineBanner, LostConnection, lostConnection, TopBanners } from './banners.tsx'
 import { engineBlockOf, EngineBlockContext } from './engine-state.tsx'
 import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
@@ -203,11 +204,13 @@ function App() {
         return
       }
       if (action.type === 'context.reply') return contextReplied(action)
+      if (action.type === 'market.localChecked') return localChecked(action)
       if (action.type === 'find.results') return findReplied(action)
       if (action.type === 'changes.diffed') return changesDiffed(action)
       if (action.type === 'toolFrame' || action.type === 'toolFrame.reply') return toolFrameReplied(action)
       if (action.type === 'connection' && !action.connected) {
         dropWaiting()
+        dropLocalChecks()
         dropToolFrameRequests()
       }
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)
@@ -453,16 +456,22 @@ function App() {
     setSetupScreen(true)
   }, [setSetupScreen])
   // Gone through to the end, the next launch goes from the intro straight into the app; skipped, setup comes back.
+  // Leaving it (the intro handing off, or setup done or skipped), the open chat's message box takes the cursor, so the
+  // first thing typed lands there rather than nowhere.
   const closeSetupScreen = useCallback((done: boolean) => {
     setSetupScreen(false)
     if (done) send({ type: 'setup.note', what: 'done' })
+    if (seenRef.current.selectedId) wantComposerFocus(seenRef.current.selectedId)
   }, [send, setSetupScreen])
-  // The chats there were, so a space that's just been made opens as if picked: its message box takes focus.
+  // The chats there were, so a space that's just been made opens as if picked: its message box takes focus. The first
+  // list (a window opening straight into the workspace, such as a reload) asks for the open chat's box too; behind the
+  // intro or setup the ask lapses, and closing them asks again (closeSetupScreen).
   const knownChats = useRef<Set<string> | null>(null)
   useEffect(() => {
     if (!state.loaded) return
     const known = knownChats.current
     knownChats.current = new Set(listed.map((c) => c.id))
+    if (!known && state.selectedId) wantComposerFocus(state.selectedId)
     if (!known || !state.selectedId || known.has(state.selectedId)) return
     select(state.selectedId)
   }, [state.loaded, listed, state.selectedId, select])
@@ -619,6 +628,7 @@ function App() {
                       askName: setNameRequest,
                       newSpaceKeys: keys.newSpace,
                       groups: state.groups,
+                      engines: state.engines,
                     }}
                     settingsKeys={keys.settings}
                     openSettings={openSettings}
@@ -698,7 +708,7 @@ function App() {
               {!quitting && <UpdateNotice info={updates} running={running} />}
             </TopBanners>
             {/* Last before the header, which it floats just under: it never moves the chat. */}
-            <LostConnection show={!state.connected && !state.rejected && !quitting} />
+            <LostConnection show={lostConnection(state, quitting)} />
             <Settings
               engines={state.engines}
               accounts={state.accounts}

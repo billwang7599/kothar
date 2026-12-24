@@ -1,8 +1,6 @@
 import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useState, type ComponentProps, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import type rehypeKatex from 'rehype-katex'
-import remarkGfm from 'remark-gfm'
-import remarkMath from 'remark-math'
 import type { PluggableList } from 'unified'
 import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
 import { late } from './late.ts'
@@ -14,6 +12,7 @@ import { imagePathText } from './image-paths.ts'
 import { draftBlocks, withoutOpenMarks, withoutUndecided } from './markdown-blocks.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
 import { KATEX_OPTIONS, mathText } from './math.ts'
+import { remarkGfmRead, remarkMathRead } from './remark-read.ts'
 import { onTaskKey, REPLY_ACTION, shellCommandOf, useReplyActions } from './chat/reply-actions.tsx'
 import { formatBinding, useBindings } from './shortcuts.ts'
 
@@ -69,7 +68,7 @@ const remarkFileRefs = () => markRefs
 
 // Math nodes are their own type, so file refs never reach inside a formula. mathText (math.ts) has already escaped
 // every $ that isn't math, so a lone $ pair is safe to read as math.
-const remarkPlugins: PluggableList = [remarkGfm, [remarkMath, { singleDollarTextMath: true }], remarkBr, remarkFileRefs]
+const remarkPlugins: PluggableList = [remarkGfmRead, [remarkMathRead, { singleDollarTextMath: true }], remarkBr, remarkFileRefs]
 // GFM task list items (`- [ ] item`): remark-gfm puts the checkbox first in the item, or first in its paragraph when
 // the list is loose, followed by a space. The space would push the first line's text right of the wrapped lines, so it
 // goes; the checkbox itself hangs in the list's indent (styles.css, .task-check).
@@ -99,8 +98,8 @@ const trimTaskItems = (node: HastEl) => {
 }
 const rehypeTaskItems = () => trimTaskItems
 
-// KaTeX (about a tenth of the window's code) loads the first time a text has math (late.ts).
-const katex = late(() => import('rehype-katex').then(({ default: plugin }) => plugin))
+// KaTeX (about a tenth of the window's code) and its styles load the first time a text has math (late.ts).
+const katex = late(() => import('./katex-late.ts').then(({ default: plugin }) => plugin))
 // Until KaTeX is in, a formula holds its place as an empty span, so its TeX source never flashes up as code. The parse
 // that met one isn't kept, so the text is parsed again, with KaTeX, when it arrives.
 let heldMath = false

@@ -257,7 +257,9 @@ export type ChatEntry = { at: string } & (
   // space: a message between two spaces, not a subagent's report: chatId and name are the other space's. Without reply,
   // that space's agent sent it (send_message) and this chat's final reply goes back to it; with reply, it's that space's
   // answer to a message this chat sent. hops: how many space-to-space messages led to it, counting this one.
-  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage }
+  // upTo: how many entries the subagent's log held when it reported (a restart tells by it, not the clock, whether the
+  // subagent has worked since).
+  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage; upTo?: number }
   | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true }
   | { type: 'question.resolved'; requestId: string; answers?: Answers }
   // panel: clicking the note opens that panel of the extension's, then sends it action. card: drawn as a card.
@@ -1471,7 +1473,8 @@ export type ExtensionView =
   // action named submit.action with value { [field name]: text }; cancel sends its action as a button does. value is a
   // field's starting text; rows above 1 make it a multi-line box. A form with a new key (or new starting values) starts
   // over. cancel.confirm asks first, as a button view's confirm does, but only once a field differs from its starting
-  // value: with nothing typed, cancel acts at once. Esc on the form asks the same.
+  // value: with nothing typed, cancel acts at once. Esc on the form asks the same. A field's autofocus puts the cursor in
+  // it when the form first shows, such as the question of a form the user just asked for; set it on one field at most.
   // error: a sentence in red above the buttons, and a field's error under that field, such as why the last submit
   // failed. The user's typing is kept. You rarely set them yourself: when the panel's onAction throws for a form's
   // submit, Kothar draws the panel again with the error's message in that form's error (or, if the thrown error has a
@@ -1489,6 +1492,7 @@ export type ExtensionView =
         mono?: boolean
         hint?: string
         error?: string
+        autofocus?: boolean
       }[]
       submit: { label: string; action: string }
       cancel?: { label: string; action: ExtensionAction; confirm?: { text: string; body?: string; ok?: string; danger?: boolean } }
@@ -1908,9 +1912,10 @@ export type ExtensionMarketListing = {
 // leaves it out. removable: false for one the user has that the extension doesn't own, so can't remove (a skill read
 // from a folder the user linked); its pane shows no Uninstall, and the extension's view offers what it can do instead.
 // Keep badge for what's unusual about a row (Community, Off, Invalid); a word every row would carry is noise.
-// install: the pane's action that installs this row (a button's or a form's action name), and in one line what the row
-// can use once installed. Before sending that action the Marketplace asks its one install confirmation, the same for
-// every kind of item: name, kind, publisher and that line, with Install and Cancel. Cancel sends nothing.
+// install: the pane's action that installs this row (a button's or a form's action name), and what the row can use once
+// installed as short tags (1–3 words each, such as "Network" or "Runs npx"; a hint is the tag's tooltip). Before sending
+// that action the Marketplace asks its one install confirmation, the same for every kind of item: name, kind, publisher
+// and those tags, with Install and Cancel. Cancel sends nothing. One string is still read, as a line of text.
 export type ExtensionMarketItem = {
   id: string
   name: string
@@ -1921,8 +1926,11 @@ export type ExtensionMarketItem = {
   error?: string
   removable?: false
   badge?: { text: string; tone?: ExtensionTone }
-  install?: { action: string; uses?: string }
+  install?: { action: string; uses?: string | (string | ExtensionTag)[] }
 }
+
+// One short tag (1–3 words) and, as its tooltip, the longer words.
+export type ExtensionTag = { label: string; hint?: string }
 
 // A tab of the Marketplace that this extension fills, beside Extensions and Themes: what it lists, and the picked row's
 // pane, drawn of the same views as a panel. The pane does the installing (a button, a form, a preview to read first),

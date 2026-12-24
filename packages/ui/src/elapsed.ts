@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 
 /**
  * Live elapsed times for extension panels (`since` on a list row, the `elapsed` node). One clock ticks for all of them,
@@ -62,6 +62,21 @@ const nowSnapshot = () => (timer === undefined ? Math.floor(Date.now() / TICK_MS
 /** The current time in ms, from the same clock: for words that age, such as "Updated 5 min ago" or "resets in 2 hr". */
 export function useNow() {
   return useSyncExternalStore(subscribe, nowSnapshot, nowSnapshot)
+}
+
+/** Listens to the clock until `at` (ms) has passed, then lets it go, so a time already past costs nothing. */
+const until = (at: number) => (listener: () => void) => {
+  if (!(Date.now() < at)) return () => {}
+  let off = subscribe(() => {
+    if (now >= at) off()
+    listener()
+  })
+  return () => off()
+}
+
+/** Whether the time `at` (ms) has passed, NaN counting as passed: redraws once, as it passes. */
+export function usePassed(at: number) {
+  return useSyncExternalStore(useMemo(() => until(at), [at]), () => !(nowSnapshot() < at))
 }
 
 /**

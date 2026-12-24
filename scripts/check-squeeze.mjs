@@ -13,6 +13,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { browserLock } from './ci-lock.mjs'
 
 const [distArg, shotsArg, portArg = '4991'] = process.argv.slice(2)
 if (!distArg) {
@@ -222,6 +223,8 @@ async function panelTab(page, name) {
   await page.locator('aside').getByRole('tab', { name }).first().click({ timeout: 3000 })
 }
 
+// Shared browser lock on kothar-ci: waits while a timed perf run has the machine (scripts/ci-lock.mjs).
+await browserLock()
 const browser = await chromium.launch()
 const failures = []
 const WIDTHS = [1280, 900, 650, 375]

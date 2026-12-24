@@ -99,10 +99,11 @@ export function openAppSettings(deps: SettingsDeps) {
     if (engine === undefined && model !== undefined) throw new Error('Pick the engine for summaries with its model')
     if (engine !== undefined) {
       checkEngine(engine)
-      if (!adapterFor(engine)?.complete) throw new Error(`Engine "${engine}" can't write summaries`)
+      const name = adapterFor(engine)?.name ?? engine
+      if (!adapterFor(engine)?.complete) throw new Error(`${name} can't write summaries`)
       checkEnabled(engine)
       if (model !== undefined && !offersModel(engine, model)) {
-        throw new Error(`Engine "${engine}" offers no model "${model}"`)
+        throw new Error(`${name} offers no model "${model}"`)
       }
     }
     settings.memory = { ...(engine && { engine }), ...(model && { model }) }

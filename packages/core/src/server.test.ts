@@ -826,7 +826,7 @@ it("keeps a subagent's whole task with its report when its name cuts the task sh
   // A task short enough to be its own name isn't kept twice.
   const whole = (await json(sessionOf('main').options.kotharMcp!.token, 'spawn_subagent', { task: 'Look again' })).chatId
   sessionOf(whole).end('Done')
-  expect(chatIn(core, 'main').queue.at(-1)?.report).toEqual({ chatId: whole, name: 'Look again' })
+  expect(chatIn(core, 'main').queue.at(-1)?.report).toEqual({ chatId: whole, name: 'Look again', upTo: expect.any(Number) })
 })
 
 it("wakes the parent with a subagent's final reply, queued while the parent is busy, then removes the subagent", async () => {
