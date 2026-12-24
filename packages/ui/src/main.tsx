@@ -11,6 +11,7 @@ import { Chat } from './chat.tsx'
 import { ChatActions } from './chat/chat-actions.tsx'
 import { macPickers, onServer, useCore } from './connection.ts'
 import { isPhonePage } from './phone/page.ts'
+import { holdIdleUntilApp } from './phone/idle-until-app.ts'
 import { computerKey } from './computer-key.ts'
 import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
@@ -992,6 +993,8 @@ const app = (
   </Tooltip.Provider>
 )
 // A phone that opened Kothar over Tailscale pairs first (phone/start.tsx, loaded only there); everywhere else the app
-// draws at once, as before.
-if (isPhonePage()) void import('./phone/start.tsx').then(({ startPhone }) => startPhone(root, app))
-else root.render(app)
+// draws at once, as before. A phone fetches nothing ahead of need until it's paired (phone/idle-until-app.ts).
+if (isPhonePage()) {
+  const phoneRoot = holdIdleUntilApp(root, app)
+  void import('./phone/start.tsx').then(({ startPhone }) => startPhone(phoneRoot, app))
+} else root.render(app)
