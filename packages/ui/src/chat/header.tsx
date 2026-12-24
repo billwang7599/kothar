@@ -28,9 +28,9 @@ export const ALLOW_ALL_HINT =
   'Allow all is on: this chat runs without the sandbox, and every request is approved without asking, logins and ' +
   'keys included. Click to change it from the shield in the chat’s message box, or for every chat in Settings → ' +
   'Permissions.'
+// Short, as every tooltip is: the cause, then where to change it.
 export const NOT_SANDBOXED_HINT =
-  'Kothar can’t sandbox engines on this system yet, so a chat runs only with Allow edits outside the work folder, asking ' +
-  'first, on, and its agents can write anywhere. Click to pick a profile from the shield in the chat’s message box.'
+  'Kothar can’t sandbox engines here yet, so agents can write anywhere. Change it from the shield in the chat’s message box.'
 
 type ChatHeaderProps = {
   chat: ChatView
@@ -59,6 +59,9 @@ type ChatHeaderProps = {
   headerPanels?: PanelTab[]
   panelViews?: State['panelViews']
   connected?: boolean
+  // The message box's shield is on screen: it says Allow all itself (amber-filled), so the header doesn't say it again.
+  // Without the box (a subagent's view, an engine that's off), the header's chip is the only place it shows.
+  shieldShown?: boolean
 }
 
 /**
@@ -125,7 +128,7 @@ export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
         )}
       </div>
       {allowsAll(...line, workFolder) ? (
-        <Hint text={ALLOW_ALL_HINT}>
+        !props.shieldShown && <Hint text={ALLOW_ALL_HINT}>
           <button className={WARNING_CHIP} aria-label="Allow all is on: change permissions" onClick={openPermissionMenu}>
             Allow all
           </button>

@@ -95,8 +95,9 @@ a user would look for it (`placeOf` in `settings/search.ts`):
 
 - **A page of its own** in the nav, beside General and Agents, for the big ones (`OWN_PAGES`: Memory, Skills, MCP
   servers, Browser). The page is the extension's page: a first row with its description's first sentence (the rest
-  behind ⓘ), "Part of Kothar · Learn more ↗" and its switch if it has one (Memory, Browser), then its settings, its
-  view and, under Advanced, its prompts. No "‹ Extensions". The page shows only while the core has the part.
+  behind ⓘ), "Learn more ↗" when it has docs (never "Part of Kothar", which says nothing the user acts on) and its
+  switch if it has one (Memory, Browser), then its settings, its view and, under Advanced, its prompts and anything
+  marked `advanced`. No way back to Extensions. The page shows only while the core has the part.
 - **Only what there is to set.** A part ships and updates with Kothar, so its page has none of a community
   extension's vetting: no "Uses" / "What it does", no "Tools it adds" (Settings → Tools and context lists every tool)
   and no Updates row while it's up to date. A one-off upgrade waiting on the user (Memory's Sort Learned rules into
@@ -134,6 +135,18 @@ Default
   went instead ("Only 3 fit in full now: the latest messages are long."). No warning tone: nothing is wrong.
 - Extensions draw it with `ExtensionView` `slider` (with `under` and `warn`), and in Settings with a number setting's
   `slider` and `warn`.
+
+## Settings' list
+
+- **Groups under small headings:** App, Agents, Built in, Installed (`SETTINGS_GROUPS` in settings/page-list.ts). Each
+  heading is the sidebar's group label (`SECTION_LABEL`, as `NAV_LABEL` spaces it), a label and never a tab, so arrow
+  keys skip it. A page no group names (an extension's) goes in the last group. Four groups at most; a new page joins
+  one rather than starting a fifth.
+- **A quiet 16 px icon per page** from the one icon set (`PAGE_ICONS`), in the row's muted text colour, never the
+  accent. The title beside it keeps its capitals ("Tools and context").
+- **`/` searches:** from anywhere in Settings but a text field, `/` focuses Search settings; the field shows `/` as
+  its key until something is typed. ⌘/ stays Shortcuts.
+- The palette (⌘P) lists the pages in the same order as the groups.
 
 ## Settings rows
 
@@ -198,7 +211,7 @@ the way in stays visible and shows its keys.
 - **Actions list:** one shared component, `actions-list.tsx`, fed by the `actions` view (`{ type: 'actions'; label?;
   items }`, whose entries are menu entries with an optional `keys`). It opens on a click or ⌘K (while focus is in its
   popup or dock), takes typing at once to filter by name (fuzzy, one flat list), shows each action's keys, runs the
-  chosen one on ↵, and closes on Escape. It opens and closes with no animation; only the highlight glides. Danger
+  chosen one on ↵, and closes on Escape. With its search field showing, it ends with the keys line ([DESIGN.md → Key caps](DESIGN.md#key-caps)). It opens and closes with no animation; only the highlight glides. Danger
   actions sit last, under a divider, in red. Names wrap between words; the keys column gives way first. An entry's
   keys run it from anywhere in the popup or dock, unless an app shortcut or text editing has them.
 - **Menus:** every dropdown and right-click menu is `Menu` or `ContextMenu` from `menu.tsx`, fed a list of entries
@@ -233,9 +246,11 @@ the way in stays visible and shows its keys.
 - **Search:** one field per list, at the top, placeholder "Search" plus the scope ("Search Checkout service"). Tips
   (`tag:x`, `path:`) go in its `Hint`, not the placeholder, which must never be cut off.
 - **Sort:** `SortControl` only: a "Sort by" select plus the asc/desc arrow. Popups and side panel lists share it.
-- **Filters:** one control per axis. Marketplace's search, List/Grid/Compact, "Everything ▾" and the Extensions /
-  MCP servers / Themes / Skills tabs make four; keep the category tabs and search, and move the view mode and
-  "Everything" into Actions.
+- **Filters:** one control per axis, in one row. The Marketplace's row is its category tabs (first, at the left), the
+  search, then `SortControl`. What it shows and how it draws the list are rows in its ⋯ (the shared flat Actions
+  list), each naming its own axis ("Show installed", "Grid view") with a tick on the current one; they're set once and
+  rarely changed. A list narrowed by Show says so beside the search with a small chip ("Installed ×") that shows everything
+  again; while something has an update, a quiet accent link ("2 updates") lists just those.
 - **Category tabs:** a list split by category has no "All" tab; one category is always picked (the last one, else the
   first). Search looks through every category at once: while it has text no tab is picked, each tab shows its match
   count in `text-faint`, and the results sit under each category's name (the same group heading as Installed /
@@ -245,6 +260,8 @@ the way in stays visible and shows its keys.
   right (Name A to Z, Installed and Last updated newest first). Both are kept in `localStorage`. A list the user
   narrows, rather than browses, may have "All"; the Marketplace's tabs still don't. A category whose items live on a
   page of their own (MCP servers, Skills) shows one row pointing there with **Open**, not a copy of that list.
+- **Marketplace list:** `SortControl` at the end of the filter row: Name (A to Z, the default) or Installed
+  (installed first). Kept in `localStorage`; a search's groups and the Installed / Available groups keep the same order.
 - Don't: add a list's own sort menu or a second search box.
 
 ### MCP servers: ready-made, your own, community
@@ -322,6 +339,9 @@ with paths and ids. Hidden by default, never unreachable.
 - A notice that stays until it's dealt with is one shared piece (`banners.tsx`), in two shapes: `Banner`, a line across
   the top of a pane (the chat column, an extension's tab), and `Callout`, the same notice boxed in with what it's about
   (a Settings page, the editor, a diff's row with `flush`). Never paste their classes into a new notice.
+- A passing state that mustn't move the work, such as the window losing Kothar, is a `Banner` with `floating`: a pill
+  8 px under the chat's header, over the transcript, never in the flow (`LostConnection`). It drops 6 px in and fades
+  (only fades with Reduce Motion), and leaves the same way. A notice that needs the user stays a line in the flow.
 - Three tones, each with one fill, edge and dot: `info` (accent, news that needs nothing), `warning` (amber, needs you,
   always `--color-warning-bg`) and `error` (red, something failed). Words stay in the text colour; the dot carries the
   tone, and the action buttons sit at the end and wrap under the words when narrow.
@@ -329,6 +349,16 @@ with paths and ids. Hidden by default, never unreachable.
 - A toast (`showToast`) reports something the user did or something that broke. It says what happened in plain
   words and offers one action (Retry, Undo, Open). It never shows an exception message ("Cannot read properties of
   undefined"); that goes to the log, behind a "Details" link.
+- Toasts stack at the right, above everything below the chat's transcript (`data-toasts-above`: waits, queue, the
+  box) and the ↓ button's lane over it (`JUMP_LANE_PX`), so they never cover a button you might want.
+- The same toast twice (same words, tone and button) never stacks: the one showing counts it (×2) and its time starts
+  over (`withToast` in `state.ts`).
+- A setting changed by a key, with nothing else on screen saying so, gets a toast naming the new value and the old one,
+  with Undo (the Switch permissions key, ⌘⇧P). Never take a standard focus key such as Shift+Tab for a setting: it
+  must always move focus.
+- One line per fact. When the window loses Kothar, only the top banner says it; the message box stays typeable, keeps
+  its draft and says it sends once Kothar is back. A turn waiting out a dropped connection shows only Reconnect's bar
+  above the box, and doesn't badge the Inbox: nothing waits for the user.
 - A problem that lasts (summaries failing) is a status line in its own place (the Memory tab, the sidebar row), not a
   toast that comes back.
 
@@ -365,6 +395,8 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
   **Continue**. It always works, offline or not.
 - **Skip setup** (top right) shows on Pick your AI only until an AI is ready; then Continue is the way on.
 - **Nothing is fetched from outside.** Setup only asks the core what's on this Mac.
+- **A reload mid-setup comes back to setup.** The intro doesn't replay, but if the main folder's setup isn't done the
+  window opens on Pick your AI, never on Home (`setup-gate.ts`).
 - **Leaving for the app** plays the intro's hand-off: the step's heading, words and card outlines turn into dots that
   draw the app's lines, then the app fades in ([the startup intro](DESIGN.md)). Mark new step text `data-handoff-text`
   and new cards `data-hairline="outline"` so they take part.

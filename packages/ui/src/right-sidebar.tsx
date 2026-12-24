@@ -9,8 +9,8 @@ import type { Pickers } from './context-panel.tsx'
 import { ExtensionViewer, whileStale } from './extension-view.tsx'
 import { sideEntries } from './extension-popups.tsx'
 import { MIN_WINDOW_PX } from './layout.ts'
-import { iconShown, rowEntries, showIcon, useIconChoices, useRowItems } from './icon-visibility.ts'
-import { arrange, movePanel, resetSide, sideItems, sideReordered, useSides } from './panel-sides.ts'
+import { iconShown, rowEntries, useIconChoices, useRowItems } from './icon-visibility.ts'
+import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
 import { chooseSideTab, extensionTabId, spaceOf, usePanelTab } from './panel-tab.ts'
 import { PanelHeading, withoutTabHeading, type TabEntry } from './panel-tabs.tsx'
 import { ResizeHandle, usePanelWidth } from './panel-width.tsx'
@@ -102,8 +102,6 @@ export function RightSidebar(props: SidebarProps) {
         active={shown}
         choose={(id) => chooseSideTab('right', id, space)}
         move={(id, side, index) => movePanel(movable, id, side, index)}
-        order={{ reordered: sideReordered(items, 'right', saved), reset: () => resetSide(items, 'right') }}
-        hide={(id) => showIcon(id, false)}
         toggle={hide && <PanelToggle side="right" label="Right sidebar" noun="right sidebar" open toggle={hide} action="toggleContextPanel" />}
       />
       {shown ? <PanelBody {...props} tab={shown} wide /> : <p className="px-20 py-12 text-sm text-faint">{NO_TABS}</p>}

@@ -107,24 +107,25 @@ const tabs = () => [...dialog().querySelectorAll('[role="tab"]')].map((t) => t.t
 const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"]')?.textContent
 const frames = () => act(async () => await new Promise((done) => setTimeout(done, 60))) // real-time: revealSetting waits on frames
 
-test('Memory, Skills, MCP servers and Browser each have a page in the nav; the rest of Kothar has none', () => {
+test('Plan, Memory, Skills, MCP servers and Browser each have a page in the nav; the rest of Kothar has none', () => {
   render('general')
   expect(tabs()).toEqual([
     'General',
+    'Appearance',
+    'Shortcuts',
     'Engines',
     'Usage',
     'Agents',
+    'Permissions',
+    'Tools and context',
+    'Plan',
     'Memory',
     'Skills',
     'MCP servers',
     'Browser',
-    'Tools and context',
-    'Permissions',
-    'Appearance',
-    'Shortcuts',
     'Extensions',
   ])
-  for (const name of ['Plan', 'Processes', 'Counter']) expect(tabs()).not.toContain(name)
+  for (const name of ['Processes', 'Counter']) expect(tabs()).not.toContain(name)
 })
 
 test('Extensions lists only what’s installed from the Marketplace, never a part of Kothar', () => {
@@ -135,31 +136,44 @@ test('Extensions lists only what’s installed from the Marketplace, never a par
   expect(dialog().textContent).not.toContain('Built-in')
 })
 
-test('a part’s page of its own has its settings and says Part of Kothar, with no ‹ Extensions', () => {
+test('a part’s page of its own has its settings, no Part of Kothar line and no way back to Extensions', () => {
   const sent = render('memory')
   expect(activeTab()).toBe('Memory')
   const page = document.getElementById('section-memory')!
-  expect(page.textContent).toContain('Part of Kothar')
+  expect(page.textContent).not.toContain('Part of Kothar')
   expect(page.querySelector('input[aria-label="Messages in full"]')).not.toBeNull()
-  expect([...dialog().querySelectorAll('button')].some((b) => b.textContent === '‹ Extensions')).toBe(false)
+  expect(document.getElementById('settings-back-to-extensions')).toBeNull()
   act(() => (page.querySelector('[role="switch"][aria-label="Memory on"]') as HTMLButtonElement).click())
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'memory', enabled: false }])
 })
 
-test('Plan is a section of Agents: its title, short line, docs and settings, no tools; its prompts are in Agents › Prompts', () => {
+test('Plan has a page of its own: what it does, docs and settings, no tools, its prompts under Advanced; Agents has no Plan section', () => {
+  render('plan')
+  expect(activeTab()).toBe('Plan')
+  const page = document.getElementById('section-plan')!
+  // A page of its own leads with its description's first sentence, as Memory's does.
+  expect(page.querySelector('[data-row-lead]')!.textContent).toBe('Plan does its thing.')
+  expect((page.querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe('https://kothar.sh/docs/extensions/plan/')
+  expect(page.querySelector('[data-testid="extension-kind"]')!.textContent).toBe('Learn more ↗')
+  expect(page.querySelector('[role="switch"][aria-label="Track steps"]')).not.toBeNull()
+  expect(page.textContent).not.toContain('Tools it adds')
+  expect(dialog().querySelector('[data-advanced="extension:plan"]')).not.toBeNull()
+  act(() => root.render(<></>))
   render('agents')
-  const section = document.getElementById('setting-part-plan')!
-  expect(section.querySelector('h3')!.textContent).toBe('Plan')
-  expect(section.textContent).toContain('Agree on a plan before the agent builds')
-  expect((section.querySelector('[data-testid="extension-docs"]') as HTMLAnchorElement).href).toBe('https://kothar.sh/docs/extensions/plan/')
-  expect(section.querySelector('[role="switch"][aria-label="Track steps"]')).not.toBeNull()
-  expect(section.textContent).not.toContain('Tools it adds')
-  // Processes has nothing to set: no section, only its prompts.
+  expect(document.getElementById('setting-part-plan')).toBeNull()
+  // Processes has nothing to set: no section, only its prompts, which stay in Agents › Prompts.
   expect(document.getElementById('setting-part-processes')).toBeNull()
   const prompts = document.getElementById('section-prompts')!
-  expect(prompts.querySelector('[aria-label="Plan prompts"]')).not.toBeNull()
+  expect(prompts.querySelector('[aria-label="Plan prompts"]')).toBeNull()
   expect(prompts.querySelector('[aria-label="Processes prompts"]')).not.toBeNull()
-  expect(document.getElementById('prompt-plan-refuse')).not.toBeNull()
+})
+
+test('a page of its own doesn’t repeat its title as the first row: the row says what the part does', () => {
+  render('memory')
+  const first = document.querySelector('#section-memory [data-row-name]')!
+  expect(first.querySelector('[data-row-lead]')).not.toBeNull()
+  expect(first.firstElementChild!.textContent).not.toBe('Memory')
+  expect(first.textContent).not.toContain('Part of Kothar')
 })
 
 test('old links to a part’s extension page or its row on Extensions land where it is now', async () => {
@@ -167,9 +181,11 @@ test('old links to a part’s extension page or its row on Extensions land where
   expect(pageOf('extension:mcp#setting-extension-mcp-apps')).toEqual({ page: 'mcp-servers', anchor: 'setting-extension-mcp-apps' })
   expect(pageOf('extensions#setting-extension-skills')).toEqual({ page: 'skills', anchor: 'section-skills' })
   for (const [link, tab, anchor] of [
-    ['extension:plan', 'Agents', 'setting-part-plan'],
-    ['extensions#setting-extension-plan', 'Agents', 'setting-part-plan'],
-    ['extension:plan#setting-extension-plan-steps', 'Agents', 'setting-extension-plan-steps'],
+    ['extension:plan', 'Plan', undefined],
+    ['extensions#setting-extension-plan', 'Plan', 'section-plan'],
+    ['extension:plan#setting-extension-plan-steps', 'Plan', 'setting-extension-plan-steps'],
+    // Plan was a section of Agents before it had a page.
+    ['agents#setting-part-plan', 'Plan', 'section-plan'],
     ['extension:processes', 'Agents', 'section-prompts'],
     ['extension:mcp', 'MCP servers', undefined],
   ] as const) {
@@ -187,7 +203,7 @@ test('search finds each part where it is, and none on Extensions', () => {
   const first = (query: string) => searchSettings(index, query)[0]
   expect(searchSettings(index, 'memory')).toContainEqual(expect.objectContaining({ page: 'memory', anchor: 'section-memory', label: 'Memory' }))
   expect(first('mcp')).toMatchObject({ page: 'mcp-servers' })
-  expect(first('track steps')).toMatchObject({ page: 'agents', anchor: 'setting-extension-plan-steps' })
+  expect(first('track steps')).toMatchObject({ page: 'plan', anchor: 'setting-extension-plan-steps' })
   expect(index.filter((e) => e.page === 'extensions' && e.anchor.startsWith('setting-extension-')).map((e) => e.label)).toEqual(['Counter'])
   expect(placeOf(counter)).toBeUndefined()
 })
@@ -196,11 +212,11 @@ test('searching a part’s name lands on it first, not on a model list that star
   // Plan declares a Planning model list, as the real one does; Engines › Models also lists Summaries as "Memory model".
   const planning = { ...plan, modelRoles: [{ id: 'planning', label: 'Planning', description: 'Turns that work out a plan.' }] }
   const index = settingsIndex({ engines: [], extensions: [memory, skills, mcp, browser, planning, processes], communityExtensions: true })
-  const titles: Record<string, string> = { memory: 'Memory', agents: 'Agents', engines: 'Engines', browser: 'Browser', 'mcp-servers': 'MCP servers', skills: 'Skills' }
+  const titles: Record<string, string> = { memory: 'Memory', agents: 'Agents', engines: 'Engines', browser: 'Browser', 'mcp-servers': 'MCP servers', skills: 'Skills', plan: 'Plan' }
   const title = (page: string) => titles[page] ?? page
   const found = (query: string) => searchSettings(index, query, title)
   expect(found('Memory')[0]).toMatchObject({ page: 'memory', anchor: 'section-memory' })
-  expect(found('Plan')[0]).toMatchObject({ page: 'agents', anchor: 'setting-part-plan' })
+  expect(found('Plan')[0]).toMatchObject({ page: 'plan', anchor: 'section-plan' })
   expect(found('browser')[0]).toMatchObject({ page: 'browser', anchor: 'section-browser' })
   expect(found('chrome')[0]).toMatchObject({ page: 'browser' })
   // The model lists are still found, just after.
@@ -232,7 +248,7 @@ test('a part’s own page shows only what there is to set: no What it does, no t
     act(() => root.render(<></>))
     render(page, parts)
     const text = dialog().textContent!
-    expect(text, page).toContain('Part of Kothar')
+    expect(text, page).not.toContain('Part of Kothar')
     for (const gone of ['What it does', 'Tools it adds', 'Updates', 'Watches chats as they run', 'Up to date']) expect(text, `${page}: ${gone}`).not.toContain(gone)
     expect(dialog().querySelector('[data-testid="extension-tools"]'), page).toBeNull()
     // Nothing asks the core for a tools list the page doesn't show.
@@ -260,4 +276,70 @@ test('a part’s own page shows only what there is to set: no What it does, no t
   expect(community).toContain('Watches chats as they run')
   expect(community).toContain('Updates')
   expect(raw.some((m) => m.type === 'toolCost.get')).toBe(true)
+})
+
+test('a setting or view marked advanced waits in the page’s Advanced fold; the rest stay in the main card', () => {
+  const folded = part('memory', 'Memory', {
+    settings: [
+      { key: 'full', label: 'Messages in full', type: 'number', default: 4 },
+      { key: 'atOnce', label: 'Summaries at once', type: 'number', default: 3, advanced: true },
+    ],
+    values: { full: 4, atOnce: 3 },
+    settingsView: { view: { type: 'text', text: 'Storage readout' }, advanced: true },
+  })
+  render('memory', [folded])
+  const fold = dialog().querySelector('[data-advanced="extension:memory"]') as HTMLDetailsElement
+  expect(fold.open).toBe(false)
+  expect(fold.querySelector('input[aria-label="Summaries at once"]')).not.toBeNull()
+  expect(fold.textContent).toContain('Storage readout')
+  expect(fold.querySelector('input[aria-label="Messages in full"]')).toBeNull()
+  expect(dialog().querySelector('input[aria-label="Messages in full"]')).not.toBeNull()
+  // A section of Agents has no fold: there an advanced setting stays with the rest.
+  const reconnect = part('reconnect', 'Reconnect', {
+    ...always,
+    settings: [{ key: 'tries', label: 'Tries', type: 'number', default: 3, advanced: true }],
+    values: { tries: 3 },
+  })
+  act(() => root.render(<></>))
+  render('agents', [reconnect])
+  expect(dialog().querySelector('input[aria-label="Tries"]')).not.toBeNull()
+  expect(dialog().querySelector('[data-advanced="extension:reconnect"]')).toBeNull()
+})
+
+test('a slider row gives its slider a line of its own on a narrow page, and other rows don’t', () => {
+  const slid = part('memory', 'Memory', {
+    settings: [
+      { key: 'full', label: 'Messages in full', type: 'number', default: 4, min: 2, max: 100, slider: {} },
+      { key: 'atOnce', label: 'Summaries at once', type: 'number', default: 3 },
+    ],
+    values: { full: 4, atOnce: 3 },
+  })
+  render('memory', [slid])
+  const controls = (label: string) => dialog().querySelector(`[aria-label="${label}"]`)!.closest('[data-row-controls]')!
+  expect(controls('Messages in full').className).toContain('@max-[600px]/settings:basis-full')
+  expect(controls('Summaries at once').className).not.toContain('basis-full')
+  expect(dialog().querySelector('[data-row-controls]')!.closest('.\\@container\\/settings')).not.toBeNull()
+})
+
+test('a page’s intro is as wide as the page body, not cut at 60 characters', () => {
+  render('extensions')
+  const intro = dialog().querySelector('[data-page-intro]')!
+  expect(intro.className).toContain('max-w-[680px]')
+  expect(intro.className).not.toContain('60ch')
+})
+
+test('search says a setting marked advanced is under its page’s Advanced', () => {
+  const folded = part('memory', 'Memory', {
+    settings: [
+      { key: 'full', label: 'Messages in full', type: 'number', default: 4 },
+      { key: 'atOnce', label: 'Summaries at once', type: 'number', default: 3, advanced: true },
+    ],
+    values: { full: 4, atOnce: 3 },
+  })
+  const index = settingsIndex({ engines: [], extensions: [folded], workFolder })
+  const title = (id: string) => (id === 'memory' ? 'Memory' : id)
+  const [atOnce] = searchSettings(index, 'Summaries at once', title)
+  expect(settingPath(atOnce!, title)).toBe('Memory › Advanced')
+  const [full] = searchSettings(index, 'Messages in full', title)
+  expect(settingPath(full!, title)).toBe('Memory')
 })

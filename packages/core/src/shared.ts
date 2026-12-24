@@ -671,15 +671,22 @@ const givenName = (text: string) =>
 export const SUBAGENT_NAME_MAX = 48
 
 /**
- * The community extensions Home's first welcome suggests, each with a switch, in this order: a short line each in
- * Kothar's own words (the catalog's descriptions run to a paragraph). Shipped with Kothar, so showing them reads
- * nothing from the network; only turning one on installs it (market.installSuggested). The Marketplace has the rest.
+ * The community extensions setup and Home's first welcome suggest, each with a switch, in this order: a short line
+ * each, the first words of the extension's own manifest description (which runs to a paragraph), so it reads the same
+ * everywhere. Shipped with Kothar, so showing them reads nothing from the network; only turning one on installs it
+ * (market.installSuggested). The Marketplace has the rest.
  */
 export const SUGGESTED_EXTENSIONS: readonly { id: string; name: string; repo: string; line: string }[] = [
-  { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git', line: 'Branches, changes and pull requests for your git folders.' },
+  { id: 'git', name: 'Git', repo: 'billwang7599/kothar-git', line: "A Git tab for spaces with git folders: each checkout's branch, changes and pull request." },
   { id: 'notes', name: 'Notes', repo: 'billwang7599/kothar-notes', line: 'Markdown notes, shared with the spaces you pick.' },
   { id: 'deep-research', name: 'Research', repo: 'billwang7599/kothar-deep-research', line: 'Long research that ends in a cited report.' },
 ]
+/**
+ * The catalog's examples for extension authors (Hello, from kothar-sample-extension): the Marketplace lists them only in Debug
+ * mode, so everyone else sees only extensions meant for use. One already installed still shows, as installed.
+ */
+export const EXAMPLE_EXTENSIONS: ReadonlySet<string> = new Set(['hello'])
+export const isExample = (entry: Pick<CatalogEntry, 'kind' | 'id'>) => entry.kind === 'extension' && EXAMPLE_EXTENSIONS.has(entry.id)
 // Subagents named before names were cut at words had their task cut at this many characters, often mid-word.
 const OLD_NAME_CUT = 40
 
@@ -779,7 +786,14 @@ export type WorkFolder = PermissionSwitches & {
   // Settings → General → Advanced → Debug mode: true while background errors that retry on their own show; absent
   // while off (the default).
   debugMode?: true
+  // First-run setup, from settings.json: done once gone through to the end; extensions, what the user did with
+  // community extensions there. Absent in an empty main folder, so setup shows.
+  setup?: FirstRunState
 }
+
+export type FirstRunState = { done?: true; extensions?: 'on' | 'installed' }
+// What setup tells the core: gone through to the end, or community extensions turned on, off or one installed.
+export type SetupNote = 'done' | 'on' | 'off' | 'installed'
 
 // Settings → General → Open files with, past Code and text files: each row an .app's path, absent (or 'system' in an
 // added type) for the system's default app. types: rows the user added for one file type ('.md'), in the order added,
@@ -854,8 +868,8 @@ export type PromptInfo = {
   updatedDefault?: true
 }
 
-// Settings → Workers: whether agents may start workers (spawn_subagent), how many one chat runs at once (-1: no limit;
-// extensions' workers count too), and the instructions chats that may start them get.
+// Settings → Agents › Subagents: whether agents may start workers (spawn_subagent), how many one chat runs at once (-1:
+// no limit; extensions' workers count too), and the instructions chats that may start them get.
 // ownCheckouts: whether a new worker gets worktrees of its own, unless its spawn says otherwise (default on).
 // pickModels: agents may name a model for each subagent they start (spawn_subagent's model), off by default.
 export type WorkersSettings = { start: boolean; limit: number; ownCheckouts: boolean; pickModels: boolean; instructions: PromptInfo }
@@ -878,8 +892,9 @@ export type ExtensionInfo = {
   // What it still needs from the user before it works, while it's on (Extension.needs), such as "Needs the Chrome
   // extension".
   needs?: string
-  // The extension's own part of its Settings page (Extension.settingsView), as drawn now, or why it couldn't be.
-  settingsView?: { view?: ExtensionView; error?: string }
+  // The extension's own part of its Settings page (Extension.settingsView), as drawn now, or why it couldn't be;
+  // advanced: it goes in the page's Advanced fold.
+  settingsView?: { view?: ExtensionView; error?: string; advanced?: true }
   // The Marketplace tab it fills (Extension.marketplace): its kind always, and its rows while it runs, or why they
   // couldn't be listed; uninstall: the Marketplace's Uninstall works on its rows; add: its Add button, while it runs.
   market?: { kind: ExtensionMarketKind; items?: ExtensionMarketItem[]; error?: string; empty?: string; uninstall?: true; add?: { label: string; item: string; hint?: string } }
@@ -1503,7 +1518,7 @@ export type ClientMessage =
   | { type: 'extension.setValue'; extensionId: string; key: string; value: string | number | boolean }
   // Saves the user's edit of one of an extension's prompts; without text (or with the default), back to the default.
   | { type: 'extension.prompt.set'; extensionId: string; promptId: string; text?: string }
-  // Settings → Workers. text undefined: the instructions go back to their default.
+  // Settings → Agents › Subagents. text undefined: the instructions go back to their default.
   | { type: 'workers.set'; start?: boolean; limit?: number; ownCheckouts?: boolean; pickModels?: boolean }
   // Settings → Engines → Tools: a master switch (every engine's without engine), one tool (on absent: back to its
   // default), or every tool of an engine back to its default.
@@ -1545,8 +1560,9 @@ export type ClientMessage =
   // Replies with marketplace.catalog.
   | { type: 'marketplace.list' }
   // Installs the catalog entry from its repo's latest release, or updates it, then sends everyone market.installed (and
-  // themes.updated for a theme); replies market.installFailed if it can't.
-  | { type: 'market.install'; kind: MarketKind; id: string }
+  // themes.updated for a theme); replies market.installFailed if it can't. turnOn (an extension not yet installed, once
+  // the user confirmed): turns it on too, and community extensions, as market.installSuggested does.
+  | { type: 'market.install'; kind: MarketKind; id: string; turnOn?: true }
   | { type: 'market.uninstall'; kind: MarketKind; id: string }
   // Copies a folder on this computer (an extension or themes) as a local install; replies market.localInstalled or
   // market.localFailed.
@@ -1599,6 +1615,8 @@ export type ClientMessage =
   // Settings → Appearance → Show token counts.
   | { type: 'tokens.show'; shown: boolean }
   | { type: 'debugMode.set'; on: boolean }
+  // First-run setup: gone through to the end, or what the user did with community extensions there.
+  | { type: 'setup.note'; what: SetupNote }
 
 // One message matching a search. snippet is one line around the match, which sits at match.start; nth counts the
 // earlier messages in the same chat that match too.
@@ -1744,7 +1762,8 @@ export type CoreMessage =
   // A changes line's file diff, as a unified patch of the file before the turn and as it was when the turn ended; gone
   // when its copies are no longer kept.
   | { type: 'changes.diffed'; id: number; chatId: string; key: string; diff: number; patch?: string; gone?: true }
-  | { type: 'error'; message: string }
+  // settings: where the user fixes it, as a kothar:settings/<page>#<anchor> link, for the toast's button (debug-notice.ts).
+  | { type: 'error'; message: string; settings?: string }
   // An extension's notification (host.notify); chatId: clicking it opens that chat.
   | { type: 'notify'; extension: string; title: string; body: string; chatId?: string }
   // An extension asks the UI to open one of its panels for the chat (host.showPanel), without taking focus.

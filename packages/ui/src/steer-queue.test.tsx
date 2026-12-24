@@ -104,20 +104,20 @@ describe('composerWords', () => {
       hint: 'Enter to send · Shift+Enter for a new line',
     })
     expect(composerWords({ status: 'running', steers: true, questionWaits: false }, true)).toEqual({
-      placeholder: 'Working… Enter steers it in at the next step',
-      hint: 'Steers it in · ⌥↩\uFE0E queues · Esc stops',
+      placeholder: 'Working… Type to add to this turn',
+      hint: 'Adds it to this turn · ⌥↩\uFE0E queues · Esc stops',
     })
     expect(composerWords({ status: 'waiting', steers: true, questionWaits: true }, false)).toEqual({
-      placeholder: 'Waiting for your answer… Enter steers it in at the next step',
-      hint: 'Steers it in once you answer the question · Alt+Enter queues · Esc stops',
+      placeholder: 'Answer above, or type to add to this turn',
+      hint: 'Adds it to this turn once you answer the question · Alt+Enter queues · Esc stops',
     })
     expect(composerWords({ status: 'waiting', steers: false, questionWaits: false }, true)).toEqual({
-      placeholder: 'Waiting for your approval… Enter queues it for after this turn',
+      placeholder: 'Waiting for your approval… Enter sends it after this turn',
       hint: 'Sends it after this turn · ⌘↩\uFE0E sends now · Esc stops',
     })
     expect(composerWords({ status: 'stopping', steers: false, questionWaits: false })).toEqual({
-      placeholder: 'Stopping… Enter queues it for the next turn',
-      hint: 'Queues it for the next turn',
+      placeholder: 'Stopping… Enter sends it once it’s stopped',
+      hint: 'Sends it once the turn stops',
     })
   })
 
@@ -246,7 +246,7 @@ describe('the composer', () => {
 
   test('running on a steering engine: Send steers, like Enter; ⌥Enter queues', () => {
     const { submit } = renderComposer({ status: 'running', steers: true })
-    expect(placeholder()).toBe('Working… Enter steers it in at the next step')
+    expect(placeholder()).toBe('Working… Type to add to this turn')
     type('use y')
     act(() => buttonNamed('Send')!.click())
     type('then z')
@@ -262,7 +262,7 @@ describe('the composer', () => {
 
   test('running on an engine that cannot steer: Send queues, like Enter', () => {
     const { submit } = renderComposer({ status: 'running' })
-    expect(placeholder()).toBe('Working… Enter queues it for after this turn')
+    expect(placeholder()).toBe('Working… Enter sends it after this turn')
     type('later')
     act(() => buttonNamed('Send')!.click())
     expect(submit.mock.calls).toEqual([['later', false]])
@@ -270,14 +270,14 @@ describe('the composer', () => {
 
   test('while a question waits, the placeholder says Enter steers when it does', () => {
     renderComposer({ status: 'waiting', steers: true, questionWaits: true })
-    expect(placeholder()).toBe('Waiting for your answer… Enter steers it in at the next step')
+    expect(placeholder()).toBe('Answer above, or type to add to this turn')
     renderComposer({ status: 'waiting', questionWaits: true })
-    expect(placeholder()).toBe('Waiting for your answer… Enter queues it for after this turn')
+    expect(placeholder()).toBe('Waiting for your answer… Enter sends it after this turn')
   })
 
   test('stopping: Enter queues', () => {
     renderComposer({ status: 'stopping', steers: true })
-    expect(placeholder()).toBe('Stopping… Enter queues it for the next turn')
+    expect(placeholder()).toBe('Stopping… Enter sends it once it’s stopped')
   })
 
   test('⌘Enter with nothing to send, or only spaces, neither sends nor interrupts', () => {

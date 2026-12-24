@@ -6,6 +6,7 @@ import { agoWords } from '@kothar/core/shared'
 import { MOTION, useReturnFocus } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import type { IssueKind } from './report-issue.ts'
+import { LIST_KEYS, ListKeyHints, type ListKey } from './key-hints.tsx'
 import { Keys } from './shortcuts-page.tsx'
 import { marketplaceName, useBindings } from './shortcuts.ts'
 import type { ChatView } from './state.ts'
@@ -204,7 +205,7 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
   const status = !trimmed
     ? undefined
     : !connected
-      ? 'Disconnected from the core, so only names are searched'
+      ? 'Lost connection to Kothar, so only names are searched'
       : searching
         ? 'Searching messages…'
         : count === 0
@@ -272,14 +273,17 @@ type ShellProps = {
   binding?: string | null
   /** The listbox's id, which each row's id starts with. */
   listId?: string
+  /** The keys the line under the list names: those the list really takes (LIST_KEYS by default). */
+  keys?: readonly ListKey[]
   children: ReactNode
 }
 
 /**
  * The popup both palettes share, ⌘O's search and ⌘P's commands: a field over a listbox, opened near the top of the
- * window. The field keeps focus; arrows move the listbox's active row (aria-activedescendant).
+ * window. The field keeps focus; arrows move the listbox's active row (aria-activedescendant). A quiet line under the list
+ * names the keys it takes (ListKeyHints).
  */
-export function PaletteShell({ open, close, title, placeholder, query, setQuery, onKeyDown, activeId, binding, listId = 'palette-results', children }: ShellProps) {
+export function PaletteShell({ open, close, title, placeholder, query, setQuery, onKeyDown, activeId, binding, listId = 'palette-results', keys = LIST_KEYS, children }: ShellProps) {
   const input = useRef<HTMLInputElement>(null)
   const focus = useReturnFocus()
   return (
@@ -327,6 +331,7 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
                   <HoverGlide follow='[aria-selected="true"]' className="bg-wash" />
                   {children}
                 </ul>
+                <ListKeyHints keys={keys} className="border-t px-14 py-6" />
               </m.div>
             </Dialog.Content>
           </Dialog.Portal>

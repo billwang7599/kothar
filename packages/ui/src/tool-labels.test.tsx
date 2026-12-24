@@ -54,8 +54,12 @@ describe('toolLabel', () => {
       detail: 'npm run dev',
     })
     expect(toolLabel('mcp__kothar__start_process', { command: 'npm run dev' })?.label).toBe('Started process')
-    expect(toolLabel('mcp__kothar__review_worker', { workerId: 'w1', action: 'squash' }, chatName)?.label).toBe(
+    expect(toolLabel('mcp__kothar__review_subagent', { workerId: 'w1', action: 'squash' }, chatName)?.label).toBe(
       'Squashed subagent Fix the login bug',
+    )
+    // review_worker: its old name, in older chats' logs.
+    expect(toolLabel('mcp__kothar__review_worker', { workerId: 'w1', action: 'merge' }, chatName)?.label).toBe(
+      'Merged subagent Fix the login bug',
     )
   })
 

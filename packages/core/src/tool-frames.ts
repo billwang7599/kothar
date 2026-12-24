@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { ChatSummary, Extension, ExtensionHost, ExtensionTool, ExtensionValues, ToolFrame, ToolFrameRef, ToolFrameReply } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
 import type { ToolFramePage } from './shared.ts'
+import { isRecord } from './util.ts'
 
 export const TOOL_FRAMES_DIR = 'tool-frames'
 // The longest page kept, and how long render may take before the agent gets its result without one.
@@ -23,8 +24,6 @@ export type ToolFramesDeps = {
   extensionOf: (id: string) => Extension | undefined
   error: (extension: Extension | undefined, error: unknown) => void
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 
 // Key order doesn't matter to JSON's meaning, so it doesn't to the match either.
 const stable = (value: unknown): string =>

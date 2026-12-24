@@ -33,6 +33,7 @@ import {
   type Upload,
   type UpgradeAction,
   SUGGESTED_EXTENSIONS,
+  isExample,
   UPGRADE_ACTIONS,
 } from './shared.ts'
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
@@ -161,6 +162,8 @@ export type ProtocolDeps = {
   marketListedChanged?: () => void
   setCommunityExtensions: (enabled: boolean) => void
   marketplaceOn: () => boolean
+  // Settings → General → Advanced → Debug mode: the Marketplace lists its developer examples too.
+  debugMode: () => boolean
   setMarketplace: (enabled: boolean) => void
 
   // Marketplace
@@ -192,6 +195,7 @@ export type ProtocolDeps = {
   setAttachmentLimit: (bytes: unknown) => void
   setShowTokens: (shown: unknown) => void
   setDebugMode: (on: unknown) => void
+  noteSetup: (what: unknown) => void
 }
 
 type Handlers = {
@@ -506,6 +510,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
     'tokens.show': (message) => deps.setShowTokens(message.shown),
     'debugMode.set': (message) => deps.setDebugMode(message.on),
+    'setup.note': (message) => deps.noteSetup(message.what),
     'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),
     'workers.set': (message) => deps.workers.set({ start: message.start, limit: message.limit, ownCheckouts: message.ownCheckouts, pickModels: message.pickModels }),
     'workers.prompt.set': (message) => deps.workers.setInstructions(typeof message.text === 'string' ? message.text : undefined),
@@ -574,7 +579,8 @@ export function openProtocol(deps: ProtocolDeps) {
       if (!deps.marketplaceOn()) return reply({ type: 'marketplace.catalog', error: MARKETPLACE_OFF })
       return void marketplace.listing().then(
         (entries) => {
-          reply({ type: 'marketplace.catalog', entries })
+          const shown = deps.debugMode() ? entries : entries.filter((entry) => !isExample(entry))
+          reply({ type: 'marketplace.catalog', entries: shown })
           deps.marketListedChanged?.()
         },
         (error) => reply({ type: 'marketplace.catalog', error: messageOf(error) }),
@@ -587,6 +593,9 @@ export function openProtocol(deps: ProtocolDeps) {
       if (kind === 'extension' && deps.builtInIds.has(id)) {
         return reply({ type: 'market.installFailed', kind, id, error: `A built-in extension is already called "${id}"` })
       }
+      // The Marketplace's Install, after the user confirmed: installs it and turns it on, as setup's suggestions do. An
+      // update never sends turnOn, so an update still waits for the user to turn it on again.
+      if (kind === 'extension' && message.turnOn === true) return installAndTurnOn(id, reply)
       return void marketplace.install(kind, id).then(
         ({ added }) => {
           if (kind === 'extension') deps.communityChanged(id, added)

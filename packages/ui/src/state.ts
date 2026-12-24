@@ -81,6 +81,12 @@ export type Item =
       toolId: string
       name: string
       summary: string
+      // What the call is for, in the words every engine shares, and the file it's about, as the adapter said: what a
+      // turn's folded steps are worded by (step-summary.ts). Absent on items built without them (some tests).
+      toolKind?: ToolKind
+      path?: string
+      // When it started (ms), from its log entry: what a running call's live time counts from.
+      since?: number
       // The call's full arguments, as the engine sent them: shown when a labelled row is open.
       input?: unknown
       state: 'running' | 'waiting' | 'done' | 'error' | 'stopped'
@@ -279,11 +285,19 @@ export const initialState: State = {
   nextToastId: 1,
 }
 
-const withToast = (state: State, toast: ToastRequest): State => ({
-  ...state,
-  toasts: [...state.toasts, { kind: 'error', ...toast, id: state.nextToastId }],
-  nextToastId: state.nextToastId + 1,
-})
+/**
+ * Adds a toast. One saying the same as a toast already shown (same words, kind and button) isn't stacked under it: that
+ * toast counts it (×2) and starts its time again, so two sends refused for one reason read as one toast.
+ */
+const withToast = (state: State, toast: ToastRequest): State => {
+  const kind = toast.kind ?? 'error'
+  const same = state.toasts.find((t) => t.message === toast.message && (t.kind ?? 'error') === kind && t.action?.label === toast.action?.label)
+  if (same) {
+    const merged = { ...same, ...(toast.action && { action: toast.action }), count: (same.count ?? 1) + 1 }
+    return { ...state, toasts: state.toasts.map((t) => (t === same ? merged : t)) }
+  }
+  return { ...state, toasts: [...state.toasts, { kind, ...toast, id: state.nextToastId }], nextToastId: state.nextToastId + 1 }
+}
 
 const cancel = <P extends { outcome: string }>(p: P): P => (p.outcome === 'pending' ? { ...p, outcome: 'cancelled' } : p)
 
@@ -336,6 +350,9 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
           toolId: entry.toolId,
           name: entry.name,
           summary: entry.summary,
+          ...(entry.kind && { toolKind: entry.kind }),
+          ...(entry.path && { path: entry.path }),
+          ...(!Number.isNaN(Date.parse(entry.at)) && { since: Date.parse(entry.at) }),
           ...(entry.input !== undefined && { input: entry.input }),
           state: 'running',
           output: '',
@@ -407,7 +424,8 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
     case 'turn.completed':
     case 'session.ended': {
       // Only what was still going changes: the rest keep their objects, so their rows don't redraw at every turn's end.
-      const settled = items.filter((i) => i.kind !== 'thinking').map((i): Item =>
+      // Thinking stays, folded as Thought for 12s: dropping it moved the whole reply up as the turn ended.
+      const settled = items.map((i): Item =>
         i.kind === 'tool' && (i.state === 'running' || i.state === 'waiting' || i.permission?.outcome === 'pending')
           ? {
               ...i,
@@ -1170,6 +1188,25 @@ export const workerRequests = (chats: ChatView[], chatId: string): WorkerRequest
       ...pendingIn(chat).map((permission) => ({ kind: 'permission' as const, chat, permission })),
       ...questionsIn(chat).map((question) => ({ kind: 'question' as const, chat, question })),
     ])
+
+/**
+ * Reconnect's wait: a turn cut off by a network error, held until the connection is back. The user needn't act on it
+ * (it continues by itself), so it never badges the Inbox, and the box says it waits for the connection. Known by id
+ * since an extension's wait can't yet say it needs no answer (a gap in the extension API, like the defaults in
+ * CONTRIBUTING's Decisions); Reconnect is a built-in part of Kothar.
+ */
+export const CONNECTION_WAIT = 'reconnect'
+export const waitsForConnection = (wait: { extension: string }) => wait.extension === CONNECTION_WAIT
+
+/** What a waiting chat waits on when it isn't an approval or a question (composer.tsx WaitsOn), else undefined. */
+export function waitsOnOf(chat: Pick<ChatView, 'status' | 'items' | 'waits'>): 'connection' | 'you' | undefined {
+  if (chat.status !== 'waiting' || !chat.waits?.length) return undefined
+  if (chat.items.some((i) => (i.kind === 'permission' || i.kind === 'question') && i.outcome === 'pending')) return undefined
+  return chat.waits.some(waitsForConnection) ? 'connection' : 'you'
+}
+
+/** Whether a message is a command answered by a card instead of a reply (/usage on its own, as core usage-command.ts). */
+export const answeredByCard = (text: string, attachments = 0) => attachments === 0 && text.trim() === '/usage'
 
 /** What extensions wait on the user for in a chat and the workers below it, answered from that chat. */
 export const waitsBelow = (chats: ChatView[], chatId: string) =>

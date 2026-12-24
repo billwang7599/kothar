@@ -1,9 +1,13 @@
 // Small helpers the core's modules share, kept in one place.
-import { readFileSync } from 'node:fs'
+import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { sep } from 'node:path'
 
 /** Whether inner is outer or inside it. Both are absolute paths. */
 export const within = (inner: string, outer: string) => inner === outer || inner.startsWith(outer.replace(/\/?$/, sep))
+
+/** A plain object: not null and not an array. */
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** An error's message, or the thrown value as text. */
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -14,5 +18,42 @@ export const readBytes = (file: string) => {
     return readFileSync(file)
   } catch {
     return Buffer.alloc(0)
+  }
+}
+
+/**
+ * Writes a whole file safely: to a file beside it first, flushed to disk, then renamed over it. A crash, power cut or
+ * full disk leaves the old file or the new one, never half of one. The temp file is removed if the write fails.
+ */
+export function writeFileAtomic(file: string, text: string) {
+  const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`
+  try {
+    const fd = openSync(temp, 'w')
+    try {
+      writeFileSync(fd, text)
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(temp, file)
+  } catch (error) {
+    rmSync(temp, { force: true })
+    throw error
+  }
+}
+
+/** A saved JSON file's contents; a file that won't parse throws an error naming it. Absent, it reads as {}. */
+export function readJsonFile(file: string): any {
+  let text: string
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    throw new Error(`Kothar couldn't read ${file}: ${messageOf(error)}`)
+  }
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    throw new Error(`${file} is damaged (${messageOf(error)})`)
   }
 }

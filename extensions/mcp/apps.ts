@@ -4,6 +4,7 @@
 import type { ChatSummary, ToolFrame, ToolFrameReply, ToolFrameSource } from '@kothar/extension-api'
 import { MCP_APP_MIME, type Clients } from './clients.ts'
 import type { CachedTool, ServerConfig, Store } from './store.ts'
+import { isRecord } from './util.ts'
 
 // How long a page read from a server is used again before it's read afresh.
 export const PAGE_CACHE_MS = 5 * 60_000
@@ -17,8 +18,6 @@ export type AppsDeps = {
   appsOn: () => boolean
   now: () => number
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 
 /** Whether the agent may call the tool: not one the server keeps for its pages alone (visibility ["app"]). */
 export const forModel = (tool: CachedTool) => !tool.ui?.visibility || tool.ui.visibility.includes('model')

@@ -1,5 +1,6 @@
 // Friendly labels for Kothar's own tools in a chat's tool rows. The open row shows the tool's real name, its full
 // arguments and output: a label only adds words, it never hides what was called.
+import type { ToolKind } from '@kothar/extension-api'
 
 /** A short label for the row, and an optional detail drawn from the call's arguments. */
 export type ToolLabel = { label: string; detail?: string }
@@ -30,6 +31,11 @@ const quoted = (value: unknown) => {
 
 const labeled = (label: string, detail?: string): ToolLabel => (detail === undefined ? { label } : { label, detail })
 
+const reviewed: Labeler = (a, name) => {
+  const verb = { merge: 'Merged', squash: 'Squashed', discard: 'Discarded', keep: 'Kept' }[String(a.action)]
+  return labeled(`${verb ?? 'Reviewed'} subagent ${name(String(a.workerId ?? ''))}`)
+}
+
 const LABELS: Record<string, Labeler> = {
   // Workers and other chats
   spawn_subagent: (a) => labeled('Started subagent', text(a.task)),
@@ -39,10 +45,9 @@ const LABELS: Record<string, Labeler> = {
   read_chat: (a, name) => labeled(`Read chat ${name(String(a.chatId ?? ''))}`),
   list_chats: () => labeled('Listed chats'),
   stop_chat: (a, name) => labeled(`Stopped ${name(String(a.chatId ?? ''))}`),
-  review_worker: (a, name) => {
-    const verb = { merge: 'Merged', squash: 'Squashed', discard: 'Discarded', keep: 'Kept' }[String(a.action)]
-    return labeled(`${verb ?? 'Reviewed'} subagent ${name(String(a.workerId ?? ''))}`)
-  },
+  review_subagent: (a, name) => reviewed(a, name),
+  // Its old name, still offered and in older chats' logs.
+  review_worker: (a, name) => reviewed(a, name),
   create_chat: (a) => labeled('Created space', text(a.name)),
   // Memory
   zoom: (a) => labeled('Opened memory', text(a.id)),
@@ -104,6 +109,48 @@ export function toolLabel(name: string, input: unknown, chatName: (chatId: strin
   if (!labeler) return undefined
   const args = input && typeof input === 'object' && !Array.isArray(input) ? (input as Args) : {}
   return labeler(args, chatName)
+}
+
+/**
+ * What a step did, for a turn's folded steps (step-summary.ts): the kind every engine shares, except that Kothar's own
+ * tools, which every engine sees as an MCP server's, say what they're for (a subagent started, the browser, memory).
+ */
+export type StepGroup = ToolKind | 'subagent' | 'browser' | 'memory'
+
+const KOTHAR_GROUPS: Record<string, StepGroup> = {
+  spawn_subagent: 'subagent',
+  spawn_worker: 'subagent',
+  zoom: 'memory',
+  date: 'memory',
+  search: 'memory',
+  read_note: 'read',
+  read_artifact: 'read',
+  read_skill: 'read',
+  read_skill_file: 'read',
+  search_notes: 'search',
+}
+
+// Engines' own tool names, for an item that came without its kind (built by hand, or from an old log).
+const ENGINE_KINDS: Record<string, ToolKind> = {
+  bash: 'shell',
+  shell: 'shell',
+  edit: 'edit',
+  multiedit: 'edit',
+  write: 'edit',
+  apply_patch: 'edit',
+  notebookedit: 'edit',
+  read: 'read',
+  view_image: 'read',
+  grep: 'search',
+  glob: 'search',
+  websearch: 'search',
+  webfetch: 'fetch',
+}
+
+export function stepGroup(name: string, kind?: ToolKind): StepGroup {
+  const bare = kotharToolName(name)
+  if (bare !== undefined) return KOTHAR_GROUPS[bare] ?? (bare.startsWith('browser_') || bare.endsWith('_in_browser') || bare === 'show_browser' ? 'browser' : 'mcp')
+  return kind ?? ENGINE_KINDS[name.toLowerCase()] ?? (name.startsWith('mcp__') ? 'mcp' : 'other')
 }
 
 /** A call's full arguments, as shown when its row is open: pretty JSON, or the engine's summary without them. */

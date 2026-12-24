@@ -42,6 +42,7 @@ One set of names, used in CSS (styles.css) and in Motion (controls.tsx). A compo
 | `HINT_DELAY_MS` | 600 ms | The first tooltip's wait (main.tsx), long enough that passing over things shows nothing. Never applied twice in a row |
 | `COPIED_MS` | 1500 ms | How long "Copied" and "Saved" states hold |
 | Rise | 6 px | The furthest anything travels as it arrives (`MOTION.rise`). Arrivals never scale |
+| `REORDER_TRAVEL` | 120 px | The furthest a row slides into a list's new order ([19]); further, it slides in that far and fades in (motion-tokens.ts) |
 
 Today: `--fast`, `--base`, `--ease`, `--hover-in` (0) and `--hover-out` (150) exist in styles.css; `TRANSITION`
 (a 220 ms ease-out tween), `MOTION` and `GLIDE_MS` in controls.tsx; the three named springs (`SPRING.glide`, `.base`,
@@ -306,10 +307,10 @@ function HoverGlide({ children }: { children: ReactNode }) {
 
 | | |
 |---|---|
-| **Behaviour** | Pressing and moving a row lifts it: its shadow grows one step (`shadow-floating`) and it follows the pointer. The other rows slide apart to show where it will land, rather than a line appearing between them. Dropping settles it into the gap. Escape sends it back. Keyboard: ⌥↑ and ⌥↓ move the focused row one place, with the same slide |
-| **Timing** | Lift and rows making room 180 ms ease-out; drop settle 200 ms ease-out (direct moves stay under 200 ms) |
-| **How** | One shared reorder, `reorder.ts`: `useReorderRows` (items, a move, optional `lanes` between groups) gives each row its style, drag handlers, ⌥↑/⌥↓ (and `step` for a move from code), and the words a screen reader hears; `useReorder` wraps it for extension lists keyed by strings. Every vertical list uses it; never write another. Pointer events and CSS `translate` only, no effects |
-| **Reduced motion** | No lift, no slide, no settle; the dragged row still follows the pointer |
+| **Behaviour** | Pressing and moving a row lifts it: its shadow grows one step (`shadow-floating`) and it follows the pointer. The other rows slide apart to show where it will land, rather than a line appearing between them. Dropping settles it into the gap. Escape sends it back. Keyboard: ⌥↑ and ⌥↓ move the focused row one place, with the same slide. Any new order that isn't a drag (⌥↑ / ⌥↓ once the core's order lands, a group moved, a move in another window) slides every row from where it was to its new place, at most `REORDER_TRAVEL` (a longer jump slides in that far and fades in), so rows never snap |
+| **Timing** | Lift and rows making room 180 ms ease-out; drop settle 200 ms ease-out (direct moves stay under 200 ms); a new order that isn't a drag `SPRING.layout`, its long-jump fade 220 ms |
+| **How** | One shared reorder, `reorder.ts`: `useReorderRows` (items, a move, optional `lanes` between groups) gives each row its style, drag handlers, ⌥↑/⌥↓ (and `step` for a move from code), and the words a screen reader hears; `useReorder` wraps it for extension lists keyed by strings. Every vertical list uses it; never write another. Pointer events and CSS `translate` only, no effects. `ReorderSlide` wraps a list whose order can change under the user: a class only for `getSnapshotBeforeUpdate`, which reads the rows' old places just before React moves them; it slides them with the Web Animations API (`translate`, added to the drag's), a row inside a moving row (a group's spaces) only by its own share, and leaves rows mid-drag or settling alone |
+| **Reduced motion** | No lift, no slide, no settle; the dragged row still follows the pointer; a new order shows at once |
 | **Avoid** | Native HTML drag images (a ghost the app can't style); rows that jump when the pointer crosses half a row; a per-list copy of any of this |
 | **Today** | ✓ One look everywhere: spaces and their groups (Pinned and named groups, moving between them), the sidebars' labelled rows (left launchers with the Inbox, the right's tabs as a list) and extension lists such as Bookmarks (by their grip). A press that travels 4 px lifts the row (`scale` 1.02, `shadow-floating`, on `--panel`), it follows the pointer 1:1 and the rows it passes slide aside on `translate` (180 ms, the ease-out); group headers slide with them; dropping lands it and it slides home from where it was let go (200 ms), and a list whose order comes from the core (spaces) holds the rows in place until it arrives, a second at most; a space dropped into another group (or Pinned) is drawn anew there whole and settles in, while its old row leaves at once unseen (the rows that slid already closed its room), so no lifted copy folds away behind it; a space dropped onto a folded group (which draws no rows to settle among) glides up into that group's header over `--base`, fading over its last part, while every row below where it was closes its room on the same beat and the header stays lit until it's there, then the move goes out, so the new order lands on rows already in place; Escape sends it back; near a scrolling list's edge the list scrolls; ⌥↑ / ⌥↓ move it one place and say the new place; no menu has Move up / Move down (a space's right-click has one Move to… for its group, and a sidebar row's has Reset order once the order changed). Spaces used to drag natively with an opening gap; they moved onto the pointer-follow look because native drag can't be styled or cancelled with Escape. ✗ The right sidebar's icon row is horizontal and drags across sidebars, so it keeps `panel-drag.ts`; it shares the announcement words |
 
@@ -354,7 +355,7 @@ function HoverGlide({ children }: { children: ReactNode }) {
 | **Timing** | Colour `--base`; the one pulse 600 ms; running blink stepped |
 | **Reduced motion** | Colour only |
 | **Avoid** | Endless pulsing for waiting (it becomes wallpaper); dots on idle rows |
-| **Today** | Running and stopping blink (stepped ✓); colour changes are instant; no pulse for waiting |
+| **Today** | Running and stopping blink (stepped ✓); an idle row draws no dot, only its empty 7 px slot, so the name never moves, and an idle unread one the plain `--text` dot a folded group uses ✓; colour changes are instant; no pulse for waiting |
 
 #### [24] Working…
 

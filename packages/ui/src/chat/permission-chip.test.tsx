@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { BUILT_IN_PROFILES, PERMISSION_SWITCHES, type ClientMessage, type PermissionProfile, type PermissionSwitch, type WorkFolder } from '@kothar/core/shared'
 import { ConfirmDialog } from '../controls.tsx'
 import type { ChatView } from '../state.ts'
-import { chipHint, cycleProfile, looserThanDefault, PermissionChip, permissionProfile, ProfileNotice, switchesSummary } from './permission-chip.tsx'
+import { formatBinding } from '../shortcuts.ts'
+import { chipHint, cycleProfile, looserThanDefault, PermissionChip, permissionProfile, PROFILE_LINES, profileLine, ProfileNotice, shortSwitchesLine, switchesSummary } from './permission-chip.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -133,12 +134,15 @@ describe('the permission chip', () => {
     expect(sent).toEqual([])
   })
 
-  test('its tooltip names the profile, Shift+Tab, and engines that never ask', () => {
+  test('its tooltip names the profile, the Switch permissions key (never Shift+Tab), and engines that never ask', () => {
     show({}, [])
     expect(chip().hasAttribute('data-hint')).toBe(true)
-    const hint = chipHint('read-only')
+    const hint = chipHint('read-only', [], undefined, 'Mod+Shift+P')
     expect(hint).toContain('Permissions in this chat: Read only.')
-    expect(hint).toContain('Shift+Tab in the message box switches between Always ask and Read only')
+    expect(hint).toContain(`${formatBinding('Mod+Shift+P')} switches between Always ask and Read only`)
+    expect(hint).not.toContain('Shift+Tab')
+    // With no keys bound, it names none.
+    expect(chipHint('read-only', [], undefined, null)).not.toContain('switches between')
     expect(hint).toContain('Some engines never ask')
     expect(chipHint('careful', [careful])).toContain('Careful. Without asking: commands. Sandboxed.')
   })
@@ -161,9 +165,8 @@ describe('the permission chip', () => {
     const sent: ClientMessage[] = []
     show(ALWAYS_ASK, sent)
     open()
-    expect(item('allow-within-space')!.textContent).toBe(
-      'Allow within spaceReads, searches and edits in the space, commands, web pages and MCP tools run without asking. Anything outside the space and network commands ask. Sandboxed.',
-    )
+    // One short line under its name; the full rules are in the row's tooltip.
+    expect(item('allow-within-space')!.textContent).toBe('Allow within spaceWorks freely inside this space')
     act(() => item('allow-within-space')!.click())
     expect(confirmDialog()).toBeNull()
     expect(sent).toEqual([setProfile('allow-within-space')])
@@ -274,4 +277,30 @@ test('the chip reacts to hover on every profile, Allow all included, as the othe
     expect(cls).toMatch(/(^|\s)enabled:hover:\S+/)
     expect(cls).toMatch(/(^|\s)data-\[state=open\]:\S+/)
   }
+})
+
+describe('the shield menu is four short choices, not a wall of text', () => {
+  test('each option has one short line, "Sandboxed." never shows, and the full rules wait in the row’s tooltip', () => {
+    for (const p of BUILT_IN_PROFILES) {
+      const line = PROFILE_LINES[p.id]!
+      expect(line.length, p.id).toBeLessThanOrEqual(40)
+      expect(line).not.toContain('Sandboxed')
+      // The tooltip never repeats the visible line.
+      expect(p.about).not.toBe(line)
+    }
+    expect(profileLine('careful', [careful])).toBe('Free: commands')
+    expect(shortSwitchesLine({ allowAll: true })).toBe('No sandbox, never asks')
+    expect(shortSwitchesLine({})).toBe('Asks before anything')
+  })
+
+  test('the open menu shows each short line once, with no "Sandboxed." and no Shift+Tab', () => {
+    show({}, [], { folder: withCareful })
+    open()
+    const menu = document.querySelector('[role="menu"]')!
+    expect(menu.textContent).not.toContain('Sandboxed')
+    expect(menu.textContent).not.toContain('⇧⇥')
+    expect(menu.textContent).not.toContain('Shift+Tab')
+    expect(item('read-only')!.textContent).toBe('Read onlyReads freely, asks to change things')
+    expect(item('careful')!.textContent).toBe('CarefulFree: commands')
+  })
 })

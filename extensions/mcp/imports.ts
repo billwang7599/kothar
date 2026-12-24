@@ -1,12 +1,13 @@
 // Import from apps the user already uses: the MCP servers set up in Claude Desktop, Claude Code and Cursor, found
 // read-only and offered once. Importing is a copy the user chooses: Kothar never writes to these files, and never reads
 // them at session start (sessions start clean), only when the Tools tab or the Settings page is drawn.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SetupFound, SetupImportResult, SetupImportServer } from '@kothar/extension-api'
 import { fromObject, serverFromDraft, type Draft } from './paste.ts'
 import { sameServer } from './settings-view.ts'
 import type { Store } from './store.ts'
+import { isRecord, readJson } from './util.ts'
 
 export type Found = {
   // Stable within one scan: app, file and name.
@@ -14,17 +15,6 @@ export type Found = {
   app: 'Claude Desktop' | 'Claude Code' | 'Cursor'
   file: string
   draft: Draft
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
-
-// A file's JSON, or nothing when it's missing or doesn't read.
-const readJson = (file: string): unknown => {
-  try {
-    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined
-  } catch {
-    return undefined
-  }
 }
 
 // The servers in an mcpServers map; one that isn't a server (no command, no url) is skipped.

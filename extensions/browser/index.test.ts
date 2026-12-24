@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, expect, it } from 'vitest'
@@ -11,10 +14,11 @@ import browser, {
   createBrowserExtension,
   HAND_OFF_TOOL,
   OLD_PROFILE_FOLDERS,
+  SHIPPED_VERSION,
   SHOW_TOOL,
   YOUR_CHROME_INSTRUCTIONS,
 } from './index.ts'
-import { chromeExtensionDir, EXTENSION_DIR, extensionId, NOT_CONNECTED } from './relay.ts'
+import { chromeExtensionDir, EXTENSION_DIR, extensionId, notConnected } from './relay.ts'
 import { fakeChrome, socketWith } from './test-chrome.ts'
 import { BROWSER_TOOL_NAMES } from './tools.ts'
 
@@ -105,12 +109,14 @@ it('runs only in your own Chrome: one setting, and saved profile and idle settin
 it('has no browser before it starts', async () => {
   const { extension, cdpUrl } = createBrowserExtension()
   expect(extension.tools!.find((t) => t.name === 'browser_open')!.offered(detail('a'))).toBe(false)
-  await expect(cdpUrl('a')).rejects.toThrow(NOT_CONNECTED)
+  await expect(cdpUrl('a')).rejects.toThrow(notConnected('off'))
 })
 
-it('tells agents to use the tools, close tabs, and hand sign-ins to the user in their own Chrome, never asking for passwords', () => {
+it('tells agents to use the tools, close tabs, and hand sign-ins to the user in their own Chrome, never asking for passwords', async () => {
   const chat = detail('a', { status: 'idle' })
-  const text = browser.instructions!({ chat, tools: true }, { values: defaults, host: {} as never })!
+  const { extension, pair, context } = await started()
+  await pair()
+  const text = extension.instructions!({ chat, tools: true }, { ...context, host: {} as never })!
   expect(text).toBe(`${BROWSER_INSTRUCTIONS} ${YOUR_CHROME_INSTRUCTIONS}`)
   for (const word of ['browser_open', 'snapshot', 'cursor', 'screenshot', 'browser_cdp', 'Close', HAND_OFF_TOOL, SHOW_TOOL]) {
     expect(text).toContain(word)
@@ -127,21 +133,30 @@ it('tells agents to use the tools, close tabs, and hand sign-ins to the user in 
   expect(browser.mcpServers).toBeUndefined()
 })
 
-it('offers the browser tools in a space and its workers, and while not connected they fail at once saying how to fix it', async () => {
-  const { extension, chat, tool, context, cdpUrl } = await started()
+it('offers the browser tools in a space and its subagents only once Chrome has connected, and while not connected they fail at once saying how to fix it', async () => {
+  const { extension, chat, tool, context, cdpUrl, pair, agent, view } = await started()
   const space = chat('sales')
   const worker = chat('worker', { parentId: 'sales', worker: true })
+  const instructions = () => extension.instructions!({ chat: space, tools: true }, context)
+  // On, but Chrome never connected: nothing for agents yet, neither tools nor their instructions.
+  for (const t of extension.tools!) expect(t.offered(space)).toBe(false)
+  expect(instructions()).toBeUndefined()
+  await expect(cdpUrl('sales')).rejects.toThrow(notConnected('unpaired'))
+  const began = Date.now()
+  await expect(Promise.resolve(tool('browser_open').run({ url: 'https://example.com' }, { caller: space, ...context }))).rejects.toThrow(notConnected('unpaired'))
+  await expect(Promise.resolve(tool(HAND_OFF_TOOL).run({ reason: 'Sign in' }, { caller: space, ...context }))).rejects.toThrow(notConnected('unpaired'))
+  expect(Date.now() - began).toBeLessThan(1000)
+  expect(notConnected('unpaired')).toContain('Settings → Browser')
+  // Connected once, they're offered from then on, Chrome open or not.
+  await pair()
+  await agent.unpair()
+  await until(() => !view().includes('"Connected"'))
   for (const t of extension.tools!) {
     expect(t.offered(space)).toBe(true)
     expect(t.offered(worker)).toBe(true)
     expect(t.offered(detail('nowhere'))).toBe(false)
   }
-  await expect(cdpUrl('sales')).rejects.toThrow(NOT_CONNECTED)
-  const began = Date.now()
-  await expect(Promise.resolve(tool('browser_open').run({ url: 'https://example.com' }, { caller: space, ...context }))).rejects.toThrow(NOT_CONNECTED)
-  await expect(Promise.resolve(tool(HAND_OFF_TOOL).run({ reason: 'Sign in' }, { caller: space, ...context }))).rejects.toThrow(NOT_CONNECTED)
-  expect(Date.now() - began).toBeLessThan(1000)
-  expect(NOT_CONNECTED).toContain('Settings → Extensions → Browser')
+  expect(instructions()).toContain('browser_open')
   // The tool list stays short: about 1,000 tokens.
   const listed = JSON.stringify(extension.tools!.filter((t) => BROWSER_TOOL_NAMES.includes(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))
   expect(listed.length).toBeLessThan(4_500)
@@ -152,7 +167,7 @@ it('is part of Kothar, off until the user turns it on, and its page says to turn
   expect(extension.enabledByDefault).toBe(false)
   expect(extension.alwaysOn).toBeUndefined()
   const view = JSON.stringify(extension.settingsView!.render({ values: defaults, host: {} } as never))
-  expect(view).toContain('Turn Browser on, then connect Chrome once')
+  expect(view).toContain('Click Connect Chrome, then three short steps in Chrome')
   expect(view).not.toContain('Starting')
 })
 
@@ -173,13 +188,35 @@ it('Settings walks through installing and pairing the extension, and pairing tur
   const { view, pair, extension } = await started()
   // No setup step: it said Ready while nothing was connected, and "Installs software" though nothing is installed.
   expect(extension.setup).toBeUndefined()
-  expect(view()).toContain('Not connected')
+  expect(view()).toContain('Waiting for Chrome…')
   expect(view()).toContain('Load unpacked')
   expect(view()).toContain('chrome://extensions')
-  expect(view()).toContain('Connect Chrome once. Until then, agents can’t browse')
+  // The folder is in Kothar's own, which Chrome's picker hides: Show in Finder, and how to paste a path there.
+  expect(view()).toContain('"reveal":true')
+  expect(view()).toContain('⌘⇧G')
+  // Nobody has a code yet, so there's none to replace.
+  expect(view()).not.toContain('New code')
   await pair()
   expect(view()).not.toContain('Load unpacked')
   expect(view()).toContain('"Connected"')
+  // The code is only for pairing again, folded away.
+  expect(JSON.parse(view()).children.find((c: { type: string }) => c.type === 'section')).toMatchObject({ title: 'Pair again', open: false })
+})
+
+it('says Chrome is closed calmly, a new code plainly and a busy port with a way out, never the setup steps up front', async () => {
+  const { view, pair, agent, extension, context } = await started()
+  const top = () => (JSON.parse(view()).children as { type: string; text?: string; title?: string }[])
+  await pair()
+  await agent.unpair()
+  await until(() => view().includes('Waiting for Chrome. Open it'))
+  // The steps are folded under Set up again, not shown as if it had never been set up, and nothing is amber.
+  expect(top().some((c) => c.text?.startsWith('1. In Chrome'))).toBe(false)
+  expect(top().find((c) => c.type === 'section')).toMatchObject({ title: 'Set up again', open: false })
+  expect(extension.needs!(context)).toBeUndefined()
+  // A new code: the user pastes it, said plainly.
+  await extension.settingsView!.onAction!({ name: 'repair' }, context)
+  await until(() => view().includes('Chrome needs the new pairing code'))
+  expect(extension.needs!(context)).toBe('Paste the new code in Chrome')
 })
 
 it('says in the extensions list to connect Chrome, until it connects', async () => {
@@ -269,6 +306,16 @@ it("ask_user_in_browser shows the asking chat's own tab, and a message or stoppi
   expect(returned).toContain('The hand-off was stopped.')
 })
 
+it("ask_user_in_browser needs the chat's own tab, never falling back to another chat's", async () => {
+  const { pair, chat, tool, context, openTab, waits } = await started()
+  const space = chat('sales')
+  await pair()
+  // Another chat's tab is in the space, but this chat has none of its own.
+  await openTab('sales', 'https://other.example')
+  await expect(Promise.resolve(tool(HAND_OFF_TOOL).run({ reason: 'Sign in' }, { caller: space, ...context }))).rejects.toThrow('no tab of your own')
+  expect(waits.has('sales')).toBe(false)
+})
+
 it("queues two chats' hand-offs in one space, and drops a queued one whose chat stops", async () => {
   const { pair, chat, tool, context, waits, extension, openTab } = await started()
   const space = chat('sales')
@@ -278,7 +325,7 @@ it("queues two chats' hand-offs in one space, and drops a queued one whose chat 
   await openTab('sales', 'https://example.com')
   const answers: Record<string, string> = {}
   const ask = (caller: ChatDetail) =>
-    void Promise.resolve(tool(HAND_OFF_TOOL).run({ reason: `For ${caller.id}` }, { caller, ...context })).then((t) => (answers[caller.id] = String(t)))
+    void Promise.resolve(tool(SHOW_TOOL).run({ reason: `For ${caller.id}` }, { caller, ...context })).then((t) => (answers[caller.id] = String(t)))
   ask(space)
   await until(() => waits.has('sales'))
   ask(worker)
@@ -298,7 +345,7 @@ it("queues two chats' hand-offs in one space, and drops a queued one whose chat 
   expect(answers.worker).toContain('The user is done.')
 })
 
-it('Show browser in the General tab is there while connected, and brings the space forward', async () => {
+it('Show browser in the Actions list is there while connected, and brings the space forward', async () => {
   const { extension, pair, chat, context, agent, view, fake, openTab } = await started()
   const space = chat('sales')
   const command = extension.commands!.find((c) => c.id === 'show-browser')!
@@ -310,7 +357,7 @@ it('Show browser in the General tab is there while connected, and brings the spa
   await command.run(chat('worker', { parentId: 'sales', worker: true }), context)
   await until(() => fake.focused.length === 1)
   await agent.unpair()
-  await until(() => view().includes('Not connected'))
+  await until(() => !view().includes('"Connected"'))
   expect(command.shown!(space, context)).toBe(false)
   // Kothar shows no Processes row: there's no browser of its own to stop.
   expect(extension.processes).toBeUndefined()
@@ -329,26 +376,96 @@ it("deletes the profiles and copies Kothar's own browser kept, logins and all, w
   expect(view()).toContain('kept-token-kept-token-kept')
 })
 
-it("says when the Kothar extension in Chrome is from before the one group, until Chrome loads this release's", async () => {
+it("says when the Kothar extension in Chrome is an older copy that can't reload itself, until Chrome loads this release's", async () => {
   const { view, pair } = await started()
-  // An older Kothar extension, connected with the pairing code: it says protocol 1 when it connects.
+  // A Kothar extension from before 1.2, connected with the pairing code: it says no version, and can't reload itself.
   const [, port, token] = /KOTHAR:(\d+):([\w-]+)/.exec(view())!
   const old = new WebSocket(`ws://127.0.0.1:${port}/extension?token=${token}`, { origin: ORIGIN })
   cleanups.push(() => old.close())
   await new Promise((resolve) => old.once('open', resolve))
-  old.send(JSON.stringify({ method: 'hello', params: { protocol: 1 } }))
-  await until(() => view().includes('out of date'))
-  expect(view()).toContain('chrome://extensions and click its reload button')
-  // This release's extension says protocol 2: nothing to do.
+  old.send(JSON.stringify({ method: 'hello', params: { protocol: 2 } }))
+  await until(() => view().includes('older copy'))
+  expect(view()).toContain('chrome://extensions and click Kothar’s reload button')
+  // This release's extension says its version: nothing to do.
   await pair()
-  await until(() => !view().includes('out of date'))
+  await until(() => !view().includes('older copy'))
+})
+
+it('asks an older copy that can reload itself to do so, once, and only then asks the user', async () => {
+  const s = await started()
+  const fake = fakeChrome({ version: '1.2.0-old' })
+  const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: (run: () => void) => setTimeout(run, 1) })
+  cleanups.push(() => agent.unpair())
+  await agent.pair(/KOTHAR:\d+:[\w-]+/.exec(s.view())![0])
+  await until(() => fake.runtime.reloads === 1)
+  // The fake's reload loads nothing new: it's still the older copy, so the user is told how.
+  await until(() => s.view().includes('older copy'))
+  expect(SHIPPED_VERSION).toBe(JSON.parse(readFileSync(join(EXTENSION_DIR, 'manifest.json'), 'utf8')).version)
+})
+
+// The Chrome extension's files, as Kothar writes them for Load unpacked, by the manifest version they ship as. Chrome
+// keeps running an unpacked extension's old files until it's reloaded, and Kothar tells by the version, so a change to
+// the files needs a new version: bump manifest.json's and put the new pair here.
+const SHIPPED: Record<string, string> = { '1.2.0': '80190cc737091cfa' }
+it('the Chrome extension gets a new version whenever its files change, so Chrome is told to load them', () => {
+  const names = readdirSync(EXTENSION_DIR).filter((name) => !name.endsWith('.d.ts')).sort()
+  const hash = createHash('sha256')
+  for (const name of names) {
+    const text = readFileSync(join(EXTENSION_DIR, name), 'utf8')
+    hash.update(`${name}\n${name === 'manifest.json' ? text.replace(/"version": "[^"]*"/, '') : text}\n`)
+  }
+  expect({ [SHIPPED_VERSION]: hash.digest('hex').slice(0, 16) }).toEqual({ [SHIPPED_VERSION]: SHIPPED[SHIPPED_VERSION] })
+})
+
+it('says when the paired port is busy, with Use another port as the way out', async () => {
+  const storage = tempDir('kothar-browser-')
+  const holder = createServer()
+  await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+  cleanups.push(() => new Promise<void>((resolve) => holder.close(() => resolve())))
+  const busy = (holder.address() as AddressInfo).port
+  writeFileSync(join(storage, 'chrome-extension.json'), JSON.stringify({ port: busy, token: 'kept-token-kept-token-kept', paired: true }))
+  const { extension } = createBrowserExtension({ relay: { origin: ORIGIN, portRetryMs: 60_000 } })
+  const host = { space: () => undefined, storage: { dir: storage } } as unknown as ExtensionHost
+  const context = { values: { ...defaults }, host }
+  await extension.onStart!(context)
+  cleanups.push(() => extension.onStop!(context))
+  const view = () => JSON.stringify(extension.settingsView!.render(context))
+  expect(view()).toContain(`Another app is using port ${busy}`)
+  expect(view()).toContain('Use another port')
+  expect(extension.needs!(context)).toBe('Chrome can’t connect: its port is busy')
+  await extension.settingsView!.onAction!({ name: 'movePort' }, context)
+  expect(view()).toContain('Chrome needs the new pairing code')
+  expect(view()).not.toContain(`KOTHAR:${busy}:`)
+})
+
+it('waits once for a closed Chrome, then fails at once for a while saying Chrome is closed', async () => {
+  const storage = tempDir('kothar-browser-')
+  const { extension } = createBrowserExtension({ relay: { port: 0, origin: ORIGIN }, reconnectMs: 1500 })
+  const host = { space: () => ({ id: 'sales', name: 'Sales' }), storage: { dir: storage } } as unknown as ExtensionHost
+  const fake = fakeChrome()
+  const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: () => 0 })
+  await extension.onStart!({ values: { ...defaults }, host })
+  cleanups.push(() => extension.onStop!({ values: { ...defaults }, host }))
+  cleanups.push(() => agent.unpair())
+  const view = () => JSON.stringify(extension.settingsView!.render({ values: defaults, host }))
+  await agent.pair(/KOTHAR:\d+:[\w-]+/.exec(view())![0])
+  await until(() => view().includes('"Connected"'))
+  await agent.unpair()
+  await until(() => !view().includes('"Connected"'))
+  const open = extension.tools!.find((t) => t.name === 'browser_open')!
+  const call = () => Promise.resolve(open.run({ url: 'example.com' }, { caller: detail('sales'), values: defaults, host }))
+  await expect(call()).rejects.toThrow(notConnected('closed'))
+  // The next one doesn't wait again: it can't be shorter than the wait if it did.
+  const began = performance.now()
+  await expect(call()).rejects.toThrow("Chrome isn't open")
+  expect(performance.now() - began).toBeLessThan(1000)
 })
 
 it('waits a moment for a Chrome that connected before to come back, rather than failing while it reconnects', async () => {
   const { cdpUrl, pair, agent, view } = await started()
   await pair()
   await agent.unpair()
-  await until(() => view().includes('Not connected'))
+  await until(() => !view().includes('"Connected"'))
   const endpoint = cdpUrl('sales')
   // Chrome comes back (Kothar or Chrome just restarted): the call goes on.
   await agent.pair(/KOTHAR:\d+:[\w-]+/.exec(view())![0])

@@ -63,3 +63,24 @@ const nowSnapshot = () => (timer === undefined ? Math.floor(Date.now() / TICK_MS
 export function useNow() {
   return useSyncExternalStore(subscribe, nowSnapshot, nowSnapshot)
 }
+
+/**
+ * A ref callback that writes a live time straight into its node on the same clock, so a ticking time never redraws
+ * the row, list or chat around it: `words(ms since)` is written when it changes, once a second at most, and only
+ * while the window is visible. The node's text is the helper's alone (render it with no children). React calls the
+ * returned cleanup when the node goes or the callback changes, so make it once per `since` (LiveTime does).
+ */
+export function tickText(since: number, words: (ms: number) => string = elapsed) {
+  return (node: HTMLElement | null) => {
+    if (!node) return
+    let shown = ''
+    const write = (at: number) => {
+      const text = words(at - since)
+      if (text !== shown) node.textContent = shown = text
+    }
+    // Written now, for the first paint: the clock may be running already and not tick for up to a second.
+    write(Date.now())
+    const listener = () => write(now)
+    return subscribe(listener)
+  }
+}

@@ -159,6 +159,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A restart picks up where Kothar stopped.** A cut-off subagent stays idle and its lead is told; queues (`queue.json`)
   run after startup. Leftover processes from an earlier core are stopped only when pid start time and command match
   (`process-records.ts`), so a reused pid is never killed.
+- **A reply's streamed text is saved as it comes** (`streamed-text.ts`, `streaming.txt` in the chat's folder): only the
+  new text is appended, at most every 500 ms, and the file goes once the text is logged. A start after a crash logs it
+  as the cut-off turn's partial reply, before "Kothar quit during this turn". Don't log deltas instead: the log would
+  grow by every chunk and Memory would read each as a reply.
 - **Deleting a message leaves an `entry.removed` marker** (`message-edits.ts`), so log indexes, which extensions keep
   as keys, never move. Memory ids skip markers and close up; extensions hear `onMessagesRemoved`.
 - **`forget` is asked of the user alone** (`userOnly` in `turn.ts`), since an agent that could erase its own history
@@ -168,6 +172,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Accounts switch any time, even mid-reply** (`accounts.use`). Each session reads the account as it starts, so a
   running reply keeps its own and the next message uses the new one. Requiring idle left the header's account button
   dead, looking unchanged, whenever a chat on that engine was replying.
+- **Setup's state lives in settings.json, not the window's storage** (`setup.note`, `WorkFolder.setup`). Kept in the
+  browser, a window that had seen setup once skipped it for any main folder, even an empty one.
+- **A turn's thinking stays when the turn ends** (`turn.completed` in `ui/src/state.ts`), folded as "Thought for 12s":
+  dropping it moved the whole reply up under the reader. It's still never logged, so a reloaded chat has none.
 - **Allowed SSH hosts trust one server and key, not ssh** (`ssh-hosts.ts`). Lists add up across chat, space and
   Settings. The check fails closed on anything it can't read.
 - **Every engine tool can be switched off, but core tools default on** (`engine-tools.ts`): engines' models are trained
@@ -208,12 +216,30 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Surfaces come in four heights** (packages/ui/DESIGN.md → Surfaces): desk (`--panel`), page (`--bg`), lifted
   (`--elevated`, worked out from the theme's tokens) and floating (`material`). A card on the canvas is lifted, never
   `bg-panel` or `bg-bg`: on the light canvas the panel is darker than the page, so a card read as pressed in.
+- **Sidebars dock only while the chat keeps 440 px** (`CHAT_BESIDE_PANELS_PX`, `layout.ts`). Narrower, they fold away and
+  open over the chat from their button or shortcut, then dock again as the user left them. Keep it at or under 440: a
+  1024 px window must still dock both at their default widths.
+- **Install turns a community extension on, everywhere.** The Marketplace's Install asks once (where it's from, what it
+  says it uses) and then installs and turns it on, as setup's and Home's suggestions do. Only an update turns it off
+  until the user turns it on again.
+- **The catalog's developer examples (Hello) are listed only in Debug mode** (`EXAMPLE_EXTENSIONS`), so everyone else
+  sees only extensions meant for use.
 - **No Hotrod-rename migrations.** Kothar never shipped as Hotrod. Don't add them back.
+- **Renamed agent tools keep their old name as an alias** (`TOOL_ALIASES` in `kothar-mcp.ts`): `spawn_worker` and
+  `review_worker` still answer, described only as the old name, and Kothar's own lists leave them out. Old chats'
+  memory and users' edited prompts still name them. Don't drop an alias without a migration for those.
 - **Updates are offered, never installed without asking:** electron-updater with GitHub Releases
   (`packages/desktop/src/updates.ts`), packaged app only, `autoDownload` and `autoInstallOnAppQuit` off until the user
   clicks Update. Nothing checks by itself unless the user turns on Check for updates automatically (off by default).
   The notice shows at most once per version, and never again after Not now. Every release must be signed
   with the same Developer ID and carry the zip and `latest-mac.yml`; Squirrel.Mac refuses anything else.
+- **Losing Kothar floats, it doesn't push.** "Lost connection to Kothar. Reconnecting…" is a pill over the transcript
+  (`LostConnection`), not a banner in the flow: a dropped connection can come and go many times, and each one used to
+  shift the whole chat 32 px.
+- **Saved files are written whole or not at all** (`writeFileAtomic` in `util.ts`): settings.json, chat.json and
+  accounts files go to a file beside them, flushed, then renamed over, because a crash mid-write once left Kothar
+  unable to start. A damaged chat is left out and left as it is; a damaged settings.json or accounts file stops the
+  core with an error naming it, never falls back to defaults that the next save would write over it.
 
 ## Pull requests
 
@@ -271,7 +297,7 @@ Git ([kothar-git](https://github.com/billwang7599/kothar-git)) and Notes
 licensed, installed from the Marketplace. Change one there, with its tests, and publish a release.
 
 Themes and other community extensions live outside this repo: start from
-[kothar-sample-mod](https://github.com/billwang7599/kothar-sample-mod) or
+[kothar-sample-extension](https://github.com/billwang7599/kothar-sample-extension) or
 [kothar-themes](https://github.com/billwang7599/kothar-themes#make-your-own-theme), then
 [submit to the catalog](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension).
 

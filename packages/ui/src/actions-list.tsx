@@ -5,6 +5,7 @@ import { commandScore } from './command-palette.tsx'
 import { Button, confirm, Hint } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { ExtensionIdContext } from './extension-id.ts'
+import { ListKeyHints } from './key-hints.tsx'
 import { HeadingRenameContext, type HeadingRename } from './name-field.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
 import { Keys } from './shortcuts-page.tsx'
@@ -224,7 +225,8 @@ export const SEARCH_FROM = 4
 
 /**
  * The search field and the entries under it, as one listbox; what's typed filters by name (commandScore). A short
- * list (under SEARCH_FROM entries) has no field: the listbox takes focus and the same keys.
+ * list (under SEARCH_FROM entries) has no field: the listbox takes focus and the same keys. A list with the field ends
+ * with the line naming its keys (ListKeyHints), as the palettes do.
  */
 export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, placeholder = 'Search actions' }: ListProps) {
   const [query, setQuery] = useState('')
@@ -340,6 +342,8 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, pl
       ) : (
         <p className="px-12 py-8 text-sm text-faint">No actions match</p>
       )}
+      {/* A list with a field is long enough to be worked by keys; a short one is read at a glance, so no line. */}
+      {searchable && <ListKeyHints className="border-t px-12 py-4" />}
     </>
   )
 }

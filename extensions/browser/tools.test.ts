@@ -3,7 +3,7 @@ import type { ExtensionHost, ExtensionPermissionRequest, ExtensionTool } from '@
 import { checkCdp } from './safety.ts'
 import type { AXNode } from './snapshot.ts'
 import { fakeBrowser, type Peer } from './test-cdp.ts'
-import { CDP_RESULT_CHARS, createBrowserTools, trimmed } from './tools.ts'
+import { addressOf, CDP_RESULT_CHARS, createBrowserTools, trimmed } from './tools.ts'
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
@@ -34,8 +34,10 @@ function pageTree(title: string, extra = 0, checked = false): AXNode[] {
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
 async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown> } = {}) {
-  const state = { tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false }
+  const state = { tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
+    // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
+    if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
     switch (method) {
       case 'Target.setAutoAttach':
         if (!sessionId) peer.emit('Target.attachedToTarget', { sessionId: 'S1', targetInfo: { targetId: 'T1', type: 'page', url: 'about:blank', title: '' } })
@@ -75,15 +77,33 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
       case 'DOM.resolveNode':
         return { object: { objectId: `obj-${params.backendNodeId}` } }
       case 'Runtime.callFunctionOn':
+        if (String(params.functionDeclaration).includes('elementFromPoint')) return { result: { value: state.cover } }
         if (String(params.functionDeclaration).includes('this.checked')) return { result: { value: state.checked } }
         return { result: { value: state.callResult } }
       case 'Input.dispatchMouseEvent':
+        if (params.type === 'mouseReleased' && state.dialog) {
+          // The click opens a dialog, and its own call waits for the dialog to close.
+          state.dialogOpen = true
+          peer.emit('Page.javascriptDialogOpening', { ...state.dialog, url: state.url, hasBrowserHandler: true }, sessionId)
+          return 'never'
+        }
         if (params.type === 'mouseReleased' && state.checked === false) state.tree = pageTree('Shop', 0, true)
+        return {}
+      case 'Page.handleJavaScriptDialog':
+        if (!state.dialogOpen) throw new Error('No dialog is showing')
+        state.dialogOpen = false
+        state.dialog = undefined
+        state.tree = pageTree('Deleted')
+        peer.emit('Page.javascriptDialogClosed', { result: params.accept, userInput: params.promptText ?? '' }, sessionId)
         return {}
       case 'Page.captureScreenshot':
         return { data: 'aW1hZ2U=' }
       case 'Page.getLayoutMetrics':
-        return { cssContentSize: { width: 800, height: 3000 }, cssVisualViewport: { pageX: 0, pageY: 100 } }
+        return {
+          cssContentSize: { width: 800, height: state.pageHeight },
+          cssVisualViewport: { pageX: 0, pageY: 100, clientWidth: 800, clientHeight: 600 },
+          visualViewport: { clientWidth: 800 * state.dpr },
+        }
       case 'DOM.getBoxModel':
         return { model: { border: [10, 20, 30, 20, 30, 40, 10, 40] } }
       case 'Runtime.getHeapUsage':
@@ -141,6 +161,30 @@ describe('browser tools', () => {
     await expect(t.call('browser_open', { url: 'x' }, 'nowhere')).rejects.toThrow('This chat has no browser')
   })
 
+  it('opens local addresses (dev servers) over http, and the rest over https unless a scheme is given', async () => {
+    const cases: [string, string][] = [
+      ['localhost:3000', 'http://localhost:3000'],
+      ['localhost', 'http://localhost'],
+      ['127.0.0.1:8080/x?y=1', 'http://127.0.0.1:8080/x?y=1'],
+      ['[::1]:5173/', 'http://[::1]:5173/'],
+      ['0.0.0.0:4000', 'http://0.0.0.0:4000'],
+      ['printer.local', 'http://printer.local'],
+      ['app.localhost:3000/', 'http://app.localhost:3000/'],
+      ['example.com', 'https://example.com'],
+      ['localhost.example.com', 'https://localhost.example.com'],
+      ['example.com:8443/a', 'https://example.com:8443/a'],
+      ['http://example.com', 'http://example.com'],
+      ['https://localhost:3000', 'https://localhost:3000'],
+      ['about:blank', 'about:blank'],
+      ['data:text/html,hi', 'data:text/html,hi'],
+      ['file:///tmp/a.html', 'file:///tmp/a.html'],
+    ]
+    for (const [given, wanted] of cases) expect(addressOf(given), given).toBe(wanted)
+    const t = await setup()
+    await t.call('browser_open', { url: 'localhost:3000' })
+    expect(t.sent('Page.navigate')[0]!.params).toEqual({ url: 'http://localhost:3000' })
+  })
+
   it("reads a page once it's ready, not when a request it holds open (a long poll) ends", async () => {
     const t = await setup()
     const began = Date.now()
@@ -176,6 +220,36 @@ describe('browser tools', () => {
     expect(String(await t.call('browser_snapshot', { changes: true }))).toBe('Tab: Shop — https://shop.test/\nChanged (+ new lines):\n+- link "More 600" [e605] /600')
   })
 
+  it('pages later parts of a long snapshot from the first read, not a new one, until the page changes', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    t.state.tree = pageTree('Shop', 1200)
+    const first = String(await t.call('browser_snapshot'))
+    const reads = t.sent('Accessibility.getFullAXTree').length
+    const cursor = Number(/browser_snapshot with cursor (\d+)\]$/.exec(first)![1])
+    // The page grows meanwhile (a live feed): the next part is still cut from the same read, so nothing shifts.
+    t.state.tree = pageTree('Shop', 1300)
+    t.state.title = 'Feed'
+    const second = String(await t.call('browser_snapshot', { cursor }))
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(reads)
+    expect(second.startsWith('Tab: Shop — ')).toBe(true)
+    expect(second).toContain(`More ${cursor - 5}`)
+    // Acting on the page reads it again, and later parts come from that read.
+    await t.call('browser_act', { ref: 'e1', action: 'hover' })
+    const afterAct = t.sent('Accessibility.getFullAXTree').length
+    expect(afterAct).toBe(reads + 1)
+    expect(String(await t.call('browser_snapshot', { cursor })).startsWith('Tab: Feed — ')).toBe(true)
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(afterAct)
+    // So does a new page: an old cursor never reaches into the last page's read.
+    t.peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: 'https://shop.test/next' } }, 'S1')
+    t.state.title = 'Next'
+    // A call's answer comes after the event sent before it.
+    await t.call('browser_cdp', { method: 'DOM.getDocument' })
+    const next = String(await t.call('browser_snapshot', { cursor: 3 }))
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(afterAct + 1)
+    expect(next.startsWith('Tab: Next — ')).toBe(true)
+  })
+
   it('clicks an element in the middle of it, in its own session, and returns what changed', async () => {
     const t = await setup()
     await t.call('browser_open', { url: 'https://shop.test/' })
@@ -190,6 +264,45 @@ describe('browser tools', () => {
     expect(text).toContain('Changed (+ new lines, 1 gone):\n+- checkbox "Remember me" [checked] [e3]')
     await expect(t.call('browser_act', { ref: 'e99', action: 'click' })).rejects.toThrow('No element e99')
     await expect(t.call('browser_act', { action: 'click' })).rejects.toThrow('Give the ref')
+  })
+
+  it('says when a click opens a dialog instead of hanging, and answers it with accept or dismiss', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    t.state.dialog = { type: 'prompt', message: 'Name the copy' }
+    const began = Date.now()
+    const text = String(await t.call('browser_act', { ref: 'e4', action: 'click' }))
+    expect(Date.now() - began).toBeLessThan(3000)
+    expect(text).toBe(
+      'Tab: Shop — https://shop.test/\nThe page opened a prompt dialog: "Name the copy". The page is paused until it\'s answered: browser_act with action accept (value: the text to enter) or dismiss.',
+    )
+    // While it's open nothing that needs the page is sent: each would wait for the dialog.
+    const reads = t.sent('Accessibility.getFullAXTree').length
+    expect(String(await t.call('browser_snapshot'))).toContain('prompt dialog')
+    expect(String(await t.call('browser_snapshot', { changes: true }))).toContain('prompt dialog')
+    await expect(t.call('browser_screenshot')).rejects.toThrow('prompt dialog')
+    await expect(t.call('browser_cdp', { method: 'DOM.getDocument' })).rejects.toThrow('prompt dialog')
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(reads)
+    expect(t.sent('Page.captureScreenshot')).toEqual([])
+    const after = String(await t.call('browser_act', { action: 'accept', value: 'Copy 2' }))
+    expect(t.sent('Page.handleJavaScriptDialog')[0]!.params).toEqual({ accept: true, promptText: 'Copy 2' })
+    expect(after).toContain('heading 1 "Deleted"')
+    await expect(t.call('browser_act', { action: 'dismiss' })).rejects.toThrow('No dialog is open')
+  })
+
+  it('says what covers an element instead of clicking the cover', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    t.state.cover = '<div#cookies.banner> "We use cookies"'
+    await expect(t.call('browser_act', { ref: 'e4', action: 'click' })).rejects.toThrow(
+      'e4 is covered by <div#cookies.banner> "We use cookies", which would take the click: close it or scroll it away first, or focus e4 and press Enter',
+    )
+    expect(t.sent('Input.dispatchMouseEvent').filter((c) => c.params.type === 'mousePressed')).toEqual([])
+    // The hit test runs at the point the click would go to.
+    expect(t.sent('Runtime.callFunctionOn').at(-1)!.params.arguments).toEqual([{ value: 20 }, { value: 30 }])
+    t.state.cover = null
+    await t.call('browser_act', { ref: 'e4', action: 'click' })
+    expect(t.sent('Input.dispatchMouseEvent').filter((c) => c.params.type === 'mousePressed')).toHaveLength(1)
   })
 
   it('checks only what is unchecked, selects an option, and presses keys', async () => {
@@ -311,6 +424,20 @@ describe('browser tools', () => {
     expect(tool.result).toBe('mcp')
   })
 
+  it('takes screenshots in CSS pixels on a Retina screen, and cuts a very long page saying where', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    t.state.dpr = 2
+    await t.call('browser_screenshot')
+    expect(t.sent('Page.captureScreenshot')[0]!.params.clip).toEqual({ x: 0, y: 100, width: 800, height: 600, scale: 0.5 })
+    await t.call('browser_screenshot', { ref: 'e4' })
+    expect(t.sent('Page.captureScreenshot')[1]!.params.clip).toMatchObject({ scale: 0.5 })
+    t.state.pageHeight = 20_000
+    const long = (await t.call('browser_screenshot', { fullPage: true })) as { content: { type: string; text?: string }[] }
+    expect(t.sent('Page.captureScreenshot')[2]!.params.clip).toEqual({ x: 0, y: 0, width: 800, height: 8000, scale: 0.5 })
+    expect(long.content[1]).toEqual({ type: 'text', text: "Cut at 8,000 px of the page's 20,000: scroll and take another for the rest." })
+  })
+
   it('asks before every call when the setting says so, as a read for the ones that only read', async () => {
     const t = await setup({ values: { askEachAction: true }, ask: (r) => r.name !== 'browser_act' })
     await t.call('browser_open', { url: 'https://shop.test/' })
@@ -348,6 +475,19 @@ describe('browser_cdp', () => {
     }
     expect(t.activity.filter((a) => a.startsWith('Refused'))).toHaveLength(8)
     expect(t.asked).toEqual([])
+  })
+
+  it('navigates as browser_open does, and asks before opening a file or running a script by address', async () => {
+    const t = await setup({ ask: () => false })
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    await t.call('browser_cdp', { method: 'Page.navigate', params: { url: 'localhost:3000' } })
+    expect(t.sent('Page.navigate').at(-1)!.params).toEqual({ url: 'http://localhost:3000' })
+    expect(t.asked).toEqual([])
+    for (const url of ['file:///etc/hosts', 'javascript:alert(1)']) {
+      await expect(t.call('browser_cdp', { method: 'Page.navigate', params: { url } })).rejects.toThrow('said no')
+    }
+    expect(t.asked.map((a) => a.name)).toEqual(['browser_cdp', 'browser_cdp'])
+    expect(t.sent('Page.navigate')).toHaveLength(2)
   })
 
   it('keeps to the chat’s own tab and its frames', async () => {

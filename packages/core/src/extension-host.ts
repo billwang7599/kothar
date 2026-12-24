@@ -3,7 +3,7 @@
 // keeps chats or settings.
 import { checkedActivity, type Activity } from './activity.ts'
 import { questionsFrom } from './ask-user.ts'
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import type {
   ChatDetail,
@@ -36,7 +36,7 @@ import { messageAt } from './message-actions.ts'
 import type { Answers, ChangeItem, Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, Question, WorkerReport } from './shared.ts'
 import { accountName, estimateTokens, formatTokens } from './shared.ts'
 import { timeWords } from './time-words.ts'
-import { within } from './util.ts'
+import { within, writeFileAtomic } from './util.ts'
 
 // A note in the transcript (host.note) and its card, cut to what a line shows; its action is kept to what a click
 // would send.
@@ -747,9 +747,10 @@ export const storageAt = (dir: string, what: string, reserved: string[] = [], { 
         throw error
       }
     },
+    // Whole files are written safely (writeFileAtomic), so a crash never leaves an extension half a file.
     write(name, text) {
       const path = writable(name)
-      if (path) writeFileSync(path, text)
+      if (path) writeFileAtomic(path, text)
     },
     append(name, text) {
       const path = writable(name)

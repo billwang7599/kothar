@@ -24,8 +24,9 @@ import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { MarketplaceDialog, type MarketKindFilter } from './marketplace.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
-import { extensionsSetUp, finishSetup, setUpDone } from './setup-parts.tsx'
-import { introPlayed, SetupScreen } from './setup-screen.tsx'
+import { extensionsSetUp, retireSetupKeys, setUpDone } from './setup-parts.tsx'
+import { useSetupGate } from './setup-gate.ts'
+import { SetupScreen } from './setup-screen.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import { ChatNav, NameDialog, SidebarFooter, type NameRequest } from './sidebar.tsx'
@@ -51,7 +52,7 @@ import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
 import { folderName, folderOf, initialState, reduce, type Action, storedFlag } from './state.ts'
-import { Banner, EngineBanner } from './banners.tsx'
+import { Banner, EngineBanner, LostConnection } from './banners.tsx'
 import { dockedPanels, MIN_WINDOW_PX, useColumnPx } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies.tsx'
@@ -72,6 +73,7 @@ import { useOffline } from './online.ts'
 import './styles.css'
 
 followWindowFocus()
+retireSetupKeys()
 
 const SELECTED_KEY = 'kothar.selectedChat'
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
@@ -276,10 +278,11 @@ function App() {
   // it does the dialog open, so the user isn't stuck.
   const [defaultRefused, setDefaultRefused] = useState(false)
   const [triedDefaultAfter, setTriedDefaultAfter] = useState<number>()
-  // Each time the app opens, the setup screen opens on its intro: it goes on to setup if
-  // setup isn't done, or else into the workspace. Once per window session, so a reload doesn't play it again.
-  const [introDue] = useState(() => !introPlayed())
-  const [setupScreen, setSetupScreen] = useState(introDue)
+  // Each time the app opens, the setup screen opens on its intro: it goes on to setup if setup isn't done, or else into
+  // the workspace. The intro plays once per window session, so a reload doesn't play it again; but a reload while
+  // setup isn't done still opens setup, on Pick your AI (setup-gate.ts).
+  const setupGate = useSetupGate({ loaded: state.loaded, engines: state.engines, accounts: state.accounts, chats: listed, setup: state.workFolder.setup })
+  const { open: setupScreen, setOpen: setSetupScreen } = setupGate
   if (firstRun && state.connected && triedDefaultAfter === undefined) setTriedDefaultAfter(state.toasts.at(-1)?.id ?? 0)
   useEffect(() => {
     if (triedDefaultAfter !== undefined) send({ type: 'workFolder.set', path: state.workFolder.defaultPath })
@@ -429,12 +432,12 @@ function App() {
     setSettingsOpen(false)
     setSetupAgain((n) => n + 1)
     setSetupScreen(true)
-  }, [])
+  }, [setSetupScreen])
   // Gone through to the end, the next launch goes from the intro straight into the app; skipped, setup comes back.
   const closeSetupScreen = useCallback((done: boolean) => {
     setSetupScreen(false)
-    if (done) finishSetup()
-  }, [])
+    if (done) send({ type: 'setup.note', what: 'done' })
+  }, [send, setSetupScreen])
   // The chats there were, so a space that's just been made opens as if picked: its message box takes focus.
   const knownChats = useRef<Set<string> | null>(null)
   useEffect(() => {
@@ -547,7 +550,7 @@ function App() {
   // Settings found for what's typed in the palette, as Settings' own search finds them; each opens its page there.
   const findSettings = (query: string): PaletteCommand[] => {
     const { engines, extensions, corePrompts, workFolder, engineTools, accounts, chats } = state
-    const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp: setUpDone(engines, accounts, chats) })
+    const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp: setUpDone(engines, accounts, chats, workFolder.setup) })
     const titleOf = (page: string) =>
       SETTINGS_PAGES.find((p) => p.id === page)?.title ??
       (page.startsWith('extension:') ? (extensions.find((e) => `extension:${e.id}` === page)?.name ?? page) : page)
@@ -583,7 +586,6 @@ function App() {
             {sidebarShown && (
               <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
                 <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: widths.sidebar }} data-hairline="right">
-                  <ResizeHandle panel="sidebar" />
                   <Sidebar
                     hide={sidebarDocks ? undefined : closeOverlay}
                     panels={panels}
@@ -619,6 +621,9 @@ function App() {
                       }
                     }
                   />
+                  {/* Last, as it sits on the sidebar's right edge: Tab goes through the sidebar's rows, then the handle,
+                      then the chat's header. */}
+                  <ResizeHandle panel="sidebar" />
                 </aside>
               </SidePanel>
             )}
@@ -652,16 +657,10 @@ function App() {
                 send={send}
               />
             )}
-            {state.rejected ? (
+            {state.rejected && (
               <Banner tone="error" urgent>
                 The core rejected this window. Open the link the core printed; it carries the token.
               </Banner>
-            ) : (
-              !state.connected && !quitting && (
-                <Banner tone="warning" urgent>
-                  Disconnected from the core. Reconnecting…
-                </Banner>
-              )
             )}
             {state.connected && !quitting && state.restart.changes.length > 0 && (
               <Banner
@@ -674,6 +673,8 @@ function App() {
             {engine?.enabled && (!engine.installed || !signedIn) && (
               <EngineBanner engine={engine} account={activeAccount} openEngines={() => openSettings('engines')} />
             )}
+            {/* Last before the header, which it floats just under: it never moves the chat. */}
+            <LostConnection show={!state.connected && !state.rejected && !quitting} />
             <Settings
               engines={state.engines}
               accounts={state.accounts}
@@ -733,7 +734,7 @@ function App() {
                 terminalErrors={state.terminalErrors}
                 modelLists={state.modelLists}
                 // Not again on Home for someone who turned community extensions on, or installed one, in setup.
-                market={marketplaceOn && !extensionsSetUp() ? homeMarket : undefined}
+                market={marketplaceOn && !extensionsSetUp(state.workFolder.setup) ? homeMarket : undefined}
                 select={select}
               />
             ) : (
@@ -748,7 +749,7 @@ function App() {
           <Toasts toasts={state.toasts} dismiss={dismissToast} />
           <Setup
             key={setupAgain}
-            start={setupAgain ? 'ai' : undefined}
+            start={setupAgain ? 'ai' : setupGate.start}
             // Settings opened from it (to sign in, or add an agent) shows on its own, and the screen comes back after.
             // At launch it covers the window from the first frame, before the core answers, so the app never shows
             // under it first. It gives way only to Settings, or to the work-folder dialog if first run's default is refused.
@@ -758,6 +759,7 @@ function App() {
             engines={state.engines}
             accounts={state.accounts}
             chats={listed}
+            setup={state.workFolder.setup}
             connected={connected}
             send={send}
             openSettings={openSettingsLink}

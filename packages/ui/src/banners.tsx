@@ -1,5 +1,6 @@
 import type { HTMLAttributes, ReactNode, Ref } from 'react'
 import type { Account, EngineInfo } from '@kothar/core/shared'
+import { AnimatePresence, m } from 'motion/react'
 import { Button } from './controls.tsx'
 import { accountName } from './accounts.ts'
 import { ENGINE_STATUS } from './engine-state.tsx'
@@ -42,16 +43,43 @@ const words = (children: ReactNode, action: ReactNode, lead: ReactNode) => (
   </>
 )
 
-/** A line across the top of a pane (the chat column, an extension's tab), for something about the whole of it. */
-export function Banner({ tone, children, action, lead, urgent, dot = true, className = '', ...rest }: NoticeProps) {
+// A floating banner is a pill over the pane, not a line in it. Its tone's fill is opaque (mixed into --bg), so the
+// transcript never shows through the words.
+const FLOATING = 'pointer-events-auto max-w-full rounded-full border shadow-floating'
+
+/** A line across the top of a pane (the chat column, an extension's tab), for something about the whole of it.
+ * floating: a pill over the pane instead, for a passing state that mustn't push the work down (`LostConnection`). */
+export function Banner({ tone, children, action, lead, urgent, dot = true, floating, className = '', ...rest }: NoticeProps & { floating?: boolean }) {
   const t = NOTICE_TONES[tone]
   return (
     <div
       role={urgent ? 'alert' : 'status'}
       {...rest}
-      className={`flex min-h-32 shrink-0 flex-wrap items-center gap-x-8 gap-y-4 border-b py-4 pr-12 pl-16 text-sm ${t.fill} ${t.text} ${dot ? DOT : ''} ${className}`}
+      className={`flex min-h-32 shrink-0 flex-wrap items-center gap-x-8 gap-y-4 py-4 pr-12 pl-16 text-sm ${floating ? `${FLOATING} ${t.edge}` : 'border-b'} ${t.fill} ${t.text} ${dot ? DOT : ''} ${className}`}
     >
       {words(children, action, lead)}
+    </div>
+  )
+}
+
+/** The window lost Kothar: a floating warning just under the chat column's header, over the transcript, so the work
+ * doesn't jump down when it comes or up when it goes. It drops 6 px in and fades; with Reduce Motion it only fades
+ * (the app's MotionConfig). It sits where the column's header starts, as a zero-height anchor, so banners above it
+ * still push the header down and it stays 8 px under the header. */
+export function LostConnection({ show }: { show: boolean }) {
+  return (
+    <div className="relative h-0 shrink-0" data-overlay="lost-connection">
+      <div className="pointer-events-none absolute inset-x-0 top-52 z-20 flex justify-center px-12">
+        <AnimatePresence initial={false}>
+          {show && (
+            <m.div key="lost" className="flex min-w-0 max-w-full" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+              <Banner tone="warning" urgent floating>
+                Lost connection to Kothar. Reconnecting…
+              </Banner>
+            </m.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   )
 }

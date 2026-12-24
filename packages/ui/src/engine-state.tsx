@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
-import { Button, CopyButton } from './controls.tsx'
+import { Button, CopyButton, useEdgeFade } from './controls.tsx'
 import { engineName } from './state.ts'
 
 // How long Check again waits for the core before it lets the user press it again.
@@ -40,17 +40,19 @@ export function EngineStatus({ state, detail }: { state: EngineReadiness; detail
  * line breaks inside. Copy copies the command as one line.
  */
 export function InstallCommand({ engine }: { engine: EngineInfo }) {
+  const [fade, overflows] = useEdgeFade<HTMLElement>()
   if (!engine.install) return null
-  const words = engine.install.split(' ')
+  // One line, as a terminal takes it: never broken inside a word (a URL split over three lines reads as three things).
+  // Wider than the card, it scrolls sideways and fades at the edge where there's more; Copy always copies it whole.
   return (
     <div className="flex min-w-0 items-start gap-6 rounded border bg-panel py-2 pr-2 pl-8" data-install-command>
-      <code className="min-w-0 flex-1 py-2 font-mono text-sm leading-[20px]">
-        {words.map((word, i) => (
-          <span key={i}>
-            {i > 0 && ' '}
-            <span className="inline-block max-w-full wrap-break-word">{word}</span>
-          </span>
-        ))}
+      <code
+        ref={fade}
+        className="edge-fade min-w-0 flex-1 overflow-x-auto py-2 font-mono text-sm leading-[20px] whitespace-pre [scrollbar-width:none]"
+        tabIndex={overflows ? 0 : undefined}
+        aria-label={overflows ? `The command that installs ${engineName(engine)}: ${engine.install}` : undefined}
+      >
+        {engine.install}
       </code>
       <CopyButton text={engine.install} label={`Copy the command that installs ${engineName(engine)}`} className="opacity-100!" />
     </div>

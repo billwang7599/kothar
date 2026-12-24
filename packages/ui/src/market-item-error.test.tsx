@@ -81,7 +81,7 @@ const option = (name: string) => document.querySelector(`[role="option"][aria-la
 test('an invalid skill is listed under Installed, with its error in red in place of a description, and an Invalid badge', () => {
   show()
   const installed = document.querySelector('[data-market-group="installed"]')!
-  expect([...installed.querySelectorAll('[role="option"]')].map((o) => o.getAttribute('aria-label'))).toEqual(['release-notes', 'pdf-forms', 'deploy'])
+  expect([...installed.querySelectorAll('[role="option"]')].map((o) => o.getAttribute('aria-label'))).toEqual(['deploy', 'pdf-forms', 'release-notes'])
   const row = option('pdf-forms')
   expect(row.textContent).toContain('Invalid')
   const why = [...row.querySelectorAll('span')].find((s) => s.textContent === ERROR)!

@@ -6,7 +6,9 @@ import { dirname, join, relative, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 const ui = join(root, 'packages/ui/src')
 // Pages another worker is rewriting; listed in the output, so they aren't forgotten.
-const UNCHECKED = []
+// plan.md still says Settings → Agents → Plan; Plan now has a page of its own (Settings → Plan), and the docs subagent
+// updates the page. Remove it from here once it does.
+const UNCHECKED = ['website/src/content/docs/docs/extensions/plan.md']
 
 const read = (path) => readFileSync(path, 'utf8')
 
@@ -62,8 +64,8 @@ for (const dir of readdirSync(join(root, 'extensions'), { withFileTypes: true })
   const name = named?.[1] ?? (named?.[2] && constant(named[2]))
   if (!name) continue
   const names = [...own.flatMap((f) => stringsOf(read(join(root, 'extensions', dir.name, f)))), ...extensionPage]
-  // A part of Kothar has a Settings page of its own (OWN_PAGES: Settings → Memory) or is a section of Agents
-  // (Settings → Agents → Plan); only a community extension is under Extensions.
+  // A part of Kothar has a Settings page of its own (OWN_PAGES: Settings → Memory, Settings → Plan) or is a section of
+  // Agents (Settings → Agents → Reconnect); only a community extension is under Extensions.
   const ownPage = pages.find((p) => !p.extension && p.title === name)
   if (ownPage) ownPage.names.push(...names)
   else if (!OWN_PAGE_IDS.includes(dir.name)) partsPage.names.push(name, ...names)

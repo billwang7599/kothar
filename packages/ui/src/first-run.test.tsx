@@ -75,7 +75,7 @@ test('the setup screen is the one first-run surface: no Get started dialog, auto
   expect(mainSource).not.toMatch(/GetStarted|getStarted|get-started/)
   expect(shortcutActions().map((a) => a.id)).not.toContain('getStarted')
   // Settings → Engines' Setup and the palette's Open setup reopen it on Pick your AI.
-  expect(mainSource).toContain("start={setupAgain ? 'ai' : undefined}")
+  expect(mainSource).toContain("start={setupAgain ? 'ai' : setupGate.start}")
   expect(mainSource).toContain('openSetup={openSetup}')
   expect(mainSource).toContain('setup: openSetup,')
 })

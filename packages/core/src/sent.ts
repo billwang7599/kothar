@@ -39,7 +39,7 @@ export function sentTurnOf(chat: ChatSummary, at: string, id: string, input: Sen
   const sections: SentSection[] = []
   for (const section of input.instructions) {
     if (section.source !== 'extension' || !section.extension) {
-      // Core text the user can change (Settings → Workers) links to where.
+      // Core text the user can change (Settings → Agents › Subagents) links to where.
       const { settings } = section
       sections.push({ source: section.source, part: 'instructions', label: section.label, text: section.text, ...(settings && { settings, editable: true }) })
       continue

@@ -11,7 +11,7 @@
 // per-tool choices stay saved and come back as they were.
 // Saved in settings.json under `engineTools`; the tools each engine last reported, in <garage>/engine-tools.json.
 // Sessions start fresh each message, so a change counts from the next one.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
   Adapter,
@@ -22,6 +22,7 @@ import type {
   SessionOptions,
   ToolCapability,
 } from './shared.ts'
+import { isRecord, writeFileAtomic } from './util.ts'
 
 export type { EngineToolRow }
 
@@ -34,9 +35,6 @@ export type SavedEngineTools = {
 // What Kothar has its own version of, by capability, with who provides it ("Workers"). A chat's own (an extension on
 // for it) or, for Settings, what's on anywhere.
 export type Provided = ReadonlyMap<ToolCapability, string>
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export function defaultOn(spec: Pick<EngineToolSpec, 'group' | 'on' | 'capability'>, provided: Provided): boolean {
   if (spec.on !== undefined) return spec.on
@@ -218,7 +216,7 @@ export function openEngineTools({
       if (before && before.length === sorted.length && before.every((name, i) => name === sorted[i])) return
       reported = { ...reported, [engine]: sorted }
       try {
-        writeFileSync(file, JSON.stringify(reported, null, 2) + '\n')
+        writeFileAtomic(file, JSON.stringify(reported, null, 2) + '\n')
       } catch {}
       changed()
     },

@@ -177,7 +177,9 @@ test('turning an extension on asks first, naming its repo and what it uses, and 
 test('the master switch is off by default: extensions are greyed out and can only be turned off', () => {
   settings([counter(), counter({ id: 'notes', name: 'Notes', enabled: true })], [], {})
   const text = document.querySelector('[role="dialog"]')!.textContent!
-  expect(text).toContain('Off. No community extension runs, whatever its own switch says.')
+  // The row says what the switch does, never its state, so it reads the same on and off.
+  expect(text).toContain('Lets extensions you install run inside Kothar. Each also has its own switch.')
+  expect(text).not.toContain('Off. No community extension runs')
   expect(extensionSwitch('Community extensions').getAttribute('aria-checked')).toBe('false')
   expect(document.querySelector('[aria-disabled="true"]')?.className).toContain('opacity-60')
   expect(extensionSwitch().disabled).toBe(true)
@@ -300,18 +302,19 @@ const detail = (name: string) => {
   return document.querySelector(`article[aria-label="${name}"]`)!
 }
 
-test('the Marketplace lists extensions with what they use and the warning, and asks before installing', async () => {
+test('the Marketplace lists extensions with what they use and the warning, and asks once before installing and turning on', async () => {
   const sent = market({ catalog: { entries: [entry] } })
   const row = detail('Counter')
   expect(row.textContent).toContain('Runs programs on your computer')
   expect(row.textContent).toContain('1.0.0')
-  expect(row.textContent).toContain('A community extension runs code on your computer')
+  expect(row.textContent).toContain('Runs with your permissions. Install only what you trust.')
   await act(async () => buttons('Install')[0]!.click())
   expect(confirmText()).toContain('Install Counter?')
-  expect(confirmText()).toContain('It stays off until you turn it on.')
+  expect(confirmText()).toContain('Install and turn on')
+  expect(confirmText()).not.toContain('stays off')
   expect(confirmText()).toContain('• Adds panels')
   await answer(true)
-  expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'extension', id: 'counter' })
+  expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true })
 })
 
 test('the Marketplace says an installed extension is off, and offers its update', () => {
@@ -399,7 +402,7 @@ test("the Marketplace's switch: on by default; off, Browse… is disabled until 
   const openMarketplace = vi.fn()
   const sent = settings([], [], { marketplace: false, openMarketplace })
   expect(extensionSwitch('Marketplace').getAttribute('aria-checked')).toBe('false')
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Off. Nothing is listed or installed from it')
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Where you find themes, extensions, skills and MCP servers to install.')
   expect(buttons('Browse…')[0]!.disabled).toBe(true)
   act(() => extensionSwitch('Marketplace').click())
   expect(sent).toContainEqual({ type: 'marketplace.setEnabled', enabled: true })
@@ -429,4 +432,26 @@ test("a built-in extension that fills a Marketplace tab has Add skills… on its
   expect(document.body.textContent).not.toContain('whether or not the Marketplace is on')
   act(() => button.click())
   expect(openMarketplace).toHaveBeenCalledWith('skill')
+})
+
+test('with nothing installed, Extensions shows no category or sort and no amber warning; the risk is under ⓘ', () => {
+  settings([], [], { communityExtensions: false, openMarketplace: () => {} }, 'extensions')
+  const page = document.getElementById('section-community-hub')!
+  expect(page.querySelector('[data-installed-toolbar]')).toBeNull()
+  expect(page.querySelector('.text-amber')).toBeNull()
+  expect(page.textContent).toContain('Nothing installed yet')
+  expect(page.querySelector('[data-community-warning]')).toBeNull()
+  // Turned on, the risk shows once, muted, under the switch.
+  settings([], [], { communityExtensions: true, openMarketplace: () => {} }, 'extensions')
+  const warning = document.querySelector('[data-community-warning]')!
+  expect(warning.className).toContain('text-muted')
+  expect(warning.className).not.toContain('text-amber')
+})
+
+test('the Marketplace’s switch row holds only its switch; Browse… has a row of its own', () => {
+  settings([], [], { communityExtensions: true, openMarketplace: () => {} }, 'extensions')
+  const browse = buttons('Browse…')[0]!
+  const switchRow = extensionSwitch('Marketplace').closest('[data-row-controls]')!
+  expect(switchRow.contains(browse)).toBe(false)
+  expect(browse.closest('#section-marketplace')).not.toBeNull()
 })

@@ -387,9 +387,10 @@ const COPY_RESULTS = {
 export const COPY_REVEAL = 'opacity-0 [:hover>&]:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'
 
 // text: what's copied, or a function giving it as the button is pressed (so it's read as things are then).
-type CopyButtonProps = { text: string | (() => string); label: string; className?: string }
+// side: where its tooltip (Copy, then Copied) opens; below a reply's Copy, so it never covers the reply's words.
+type CopyButtonProps = { text: string | (() => string); label: string; className?: string; side?: 'top' | 'bottom' }
 
-export function CopyButton({ text, label, className = '' }: CopyButtonProps) {
+export function CopyButton({ text, label, className = '', side }: CopyButtonProps) {
   const [result, setResult] = useState<keyof typeof COPY_RESULTS>()
   const [hovered, setHovered] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -406,7 +407,7 @@ export function CopyButton({ text, label, className = '' }: CopyButtonProps) {
     timer.current = setTimeout(() => setResult(undefined), COPIED_MS)
   }
   return (
-    <Hint text={result ? COPY_RESULTS[result].text : 'Copy'} open={!!result || hovered} onOpenChange={setHovered}>
+    <Hint text={result ? COPY_RESULTS[result].text : 'Copy'} side={side} open={!!result || hovered} onOpenChange={setHovered}>
       <button
         className={`grid size-24 shrink-0 place-items-center rounded text-muted transition-[opacity,background-color,color] duration-150 hover:bg-wash hover:text-text ${result ? '' : COPY_REVEAL} ${className}`}
         aria-label={result ? COPY_RESULTS[result].text : label}
@@ -939,9 +940,11 @@ export function Meter({ value, tone = 'accent', size = 'normal', label, valueTex
   )
 }
 
+/** The fold arrow. A row can move its glyph down onto its text's lowercase with --chevron-y (Row does). */
 export function Chevron() {
   return (
-    <span className="w-10 shrink-0 text-faint before:inline-block before:text-[14px] before:leading-none before:transition-transform before:duration-120 before:content-['›'] group-open:before:rotate-90 group-data-open:before:rotate-90" />
+    // aria-hidden: the › is drawn as text, which screen readers would read out as part of the heading's name.
+    <span aria-hidden="true" className="w-10 shrink-0 text-faint before:inline-block before:translate-y-(--chevron-y,0) before:text-[14px] before:leading-none before:transition-transform before:duration-120 before:content-['›'] group-open:before:rotate-90 group-data-open:before:rotate-90" />
   )
 }
 
@@ -957,7 +960,8 @@ export type ToastKind = 'error' | 'info'
 /** A toast's one button. run is a UI function, such as an undo; the toast closes once it's pressed. */
 export type ToastAction = { label: string; run: () => void }
 export type ToastRequest = { message: string; kind?: ToastKind; action?: ToastAction }
-export type ToastItem = ToastRequest & { id: number }
+/** count: how many times the same toast was asked for while it showed (state.ts withToast merges them). */
+export type ToastItem = ToastRequest & { id: number; count?: number }
 
 let toastSink: ((toast: ToastRequest) => void) | undefined
 
@@ -975,11 +979,18 @@ export function showToast(toast: ToastRequest) {
 const toastMs = ({ kind = 'error', action }: ToastRequest) => (action || kind === 'error' ? LONG_TOAST_MS : TOAST_MS)
 
 export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number) => void }) {
-  const { id, message, kind = 'error', action } = toast
+  const { id, message, kind = 'error', action, count = 1 } = toast
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const left = useRef(toastMs(toast))
+  const counted = useRef(count)
+  const fullMs = toastMs(toast)
   useEffect(() => {
+    // The same toast again: its time starts over.
+    if (counted.current !== count) {
+      counted.current = count
+      left.current = fullMs
+    }
     if (hovered || focused) return
     const started = Date.now()
     const timer = setTimeout(() => dismiss(id), Math.max(left.current, TOAST_GRACE_MS))
@@ -987,7 +998,7 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
       clearTimeout(timer)
       left.current -= Date.now() - started
     }
-  }, [hovered, focused, id, dismiss])
+  }, [hovered, focused, id, dismiss, count, fullMs])
   return (
     <m.div {...MOTION.collapse}>
       <div
@@ -998,7 +1009,14 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
         onFocus={() => setFocused(true)}
         onBlur={(e) => e.currentTarget.contains(e.relatedTarget) || setFocused(false)}
       >
-        <span className="flex-1 pt-3 [word-break:break-word]">{message}</span>
+        <span className="flex-1 pt-3 [word-break:break-word]">
+          {message}
+          {count > 1 && (
+            <span className="ml-6 text-sm text-faint tabular-nums" data-toast-count>
+              ×{count}
+            </span>
+          )}
+        </span>
         {action && (
           <Button
             size="small"
@@ -1019,25 +1037,35 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
   )
 }
 
-/** Where the toasts sit: just above the open chat's composer, ending at its right edge; else the window's corner. */
+// Room kept above everything below the transcript for the chat's ↓ jump button (32 px and its 12 px clearance), so
+// a toast never covers it; kept whether the button shows or not, so toasts don't hop when it comes and goes.
+export const JUMP_LANE_PX = 44
+
+/**
+ * Where the toasts sit: above the open chat's ↓ button, over what's below its transcript (waits, queue, the composer:
+ * [data-toasts-above]), ending at the composer's right edge; else the window's corner.
+ */
+export function toastPlace(view: { width: number; height: number }, below?: { top: number }, composer?: { right: number; width: number }) {
+  if (!below || !composer?.width) return { bottom: 16, right: 16 }
+  return { bottom: Math.max(16, view.height - below.top + JUMP_LANE_PX + 8), right: Math.max(16, view.width - composer.right) }
+}
+
 function useAboveComposer(active: boolean) {
   const [place, setPlace] = useState({ bottom: 16, right: 16 })
   useEffect(() => {
     if (!active || typeof ResizeObserver === 'undefined') return
-    let watched: Element | null = null
+    let watched: Element[] = []
     const measure = () => {
       const composer = document.querySelector('[data-composer]')
-      if (composer !== watched) {
-        if (watched) observer.unobserve(watched)
-        if (composer) observer.observe(composer)
-        watched = composer
+      const below = composer?.closest('[data-toasts-above]') ?? composer
+      const now = [composer, below].filter((e): e is Element => !!e?.isConnected)
+      if (now.length !== watched.length || now.some((e, i) => e !== watched[i])) {
+        for (const e of watched) observer.unobserve(e)
+        for (const e of now) observer.observe(e)
+        watched = now
       }
-      const box = composer?.isConnected ? composer.getBoundingClientRect() : undefined
-      setPlace(
-        box && box.width
-          ? { bottom: Math.max(16, window.innerHeight - box.top + 8), right: Math.max(16, window.innerWidth - box.right) }
-          : { bottom: 16, right: 16 },
-      )
+      const view = { width: window.innerWidth, height: window.innerHeight }
+      setPlace(composer?.isConnected && below ? toastPlace(view, below.getBoundingClientRect(), composer.getBoundingClientRect()) : toastPlace(view))
     }
     const observer = new ResizeObserver(measure)
     measure()

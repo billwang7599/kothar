@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { AnimatePresence, m, useIsPresent } from 'motion/react'
+import { AnimatePresence, m, useIsPresent, useReducedMotionConfig } from 'motion/react'
 import { Dialog, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
@@ -11,19 +11,22 @@ import type { Binding } from './shortcuts.ts'
 import { showsUnread } from './unread.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { ROW_GLIDE, ROW_SELECTED } from './row-states.ts'
-import { useReorderRows, type ReorderItem } from './reorder.ts'
+import { ReorderSlide, useReorderRows, type ReorderItem } from './reorder.ts'
 import { ContextMenu, MoreMenu, PickerList, type MenuItem } from './menu.tsx'
 import { NameField, renameKeys } from './name-field.tsx'
 
 const CHAT_BUSY = `Stop this ${CHAT_NOUN.one} and the ones below it first`
-// Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion.
+// Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion. Idle draws nothing
+// (status by exception, DESIGN.md): its 7 px slot stays empty, so a name never moves when its chat starts or stops.
 const DOTS: Record<ChatStatus, string> = {
-  idle: 'bg-faint',
+  idle: '',
   running: 'bg-green motion-safe:animate-blink',
   waiting: 'border-2 border-amber',
   // Amber means only "waiting on you": a chat on its way to idle blinks grey.
   stopping: 'bg-muted motion-safe:animate-blink',
 }
+/** A row's dot: its status's, or for an idle row the plain unread dot (as a folded group's), or none. */
+const dotOf = (status: ChatStatus, unread: boolean) => (status === 'idle' && unread ? 'bg-text' : DOTS[status])
 /** A row's status in words, for its name and description; an idle row says nothing unless it's unread. */
 export function statusWords(status: ChatStatus, unread = false) {
   if (status === 'idle') return unread ? 'unread' : ''
@@ -172,7 +175,7 @@ function ChatRow(props: RowProps) {
       {rename?.active ? (
         // The name turns into its field where it stood, the dot kept, so nothing else in the row moves.
         <span className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-2 ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`} data-renaming={chat.id}>
-          <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} />
+          <span aria-hidden className={`size-7 shrink-0 rounded-full ${dotOf(status, unread)}`} />
           <NameField
             label={`Rename ${chat.name}`}
             initial={chat.name}
@@ -202,7 +205,7 @@ function ChatRow(props: RowProps) {
             ? renameKeys<HTMLButtonElement>(rename.start, reorder?.drags ? reorder.mover.onKeyDown(reorder.space) : undefined, true)
             : reorder?.drags && { onKeyDown: reorder.mover.onKeyDown(reorder.space) })}
         >
-          <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOTS[status]}`} data-status={status} />
+          <span aria-hidden className={`size-7 shrink-0 rounded-full ${dotOf(status, unread)}`} data-status={status} />
           {chat.extension === 'home' && <HouseIcon />}
           {/* The name takes the rest of the row and keeps a few letters. */}
           <span
@@ -282,9 +285,13 @@ export function ChatNav({
   groups = [],
   launchers,
 }: SidebarProps) {
-  const offline = connected ? undefined : 'Disconnected from the core'
+  const offline = connected ? undefined : 'Lost connection to Kothar'
   const settled = useSettled(chats.length > 0)
   const tree = chatTree(chats, groups)
+  // When the order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, another window), rows slide there.
+  const reduce = !!useReducedMotionConfig()
+  const list = useRef<HTMLElement>(null)
+  const order = [...groups.map((g) => `group:${g.id}`), ...tree.active.map((r) => r.chat.id)]
   // Extension chats (Home) sort first; they sit above the spaces, apart from them.
   const firstSpace = tree.active.findIndex((r) => r.depth === 0 && !r.chat.extension)
   const split = firstSpace < 0 ? tree.active.length : firstSpace
@@ -579,7 +586,8 @@ export function ChatNav({
     )
   }
   return (
-    <nav className="@container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8" data-reorder>
+    <ReorderSlide order={order} list={list} reduce={reduce}>
+    <nav ref={list} className="@container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8" data-reorder>
       {/* One hover wash for the whole list, gliding from row to row (the launchers have their own). */}
       <HoverGlide />
       {launchers}
@@ -655,6 +663,7 @@ export function ChatNav({
         {mover.said}
       </span>
     </nav>
+    </ReorderSlide>
   )
 }
 

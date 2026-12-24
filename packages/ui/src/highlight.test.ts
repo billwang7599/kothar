@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { COLOURED_LANGUAGES, highlights } from './code-colours.ts'
-import { HIGHLIGHT_MAX_CHARS, highlightLines, PARSERS } from './highlight.ts'
+import { COLOURED_LANGUAGES, highlights, MORE_LANGUAGES } from './code-colours.ts'
+import { HIGHLIGHT_MAX_CHARS, highlightLines, MORE, PARSERS, STREAMS } from './highlight.ts'
 
 const classesOf = (lines: ReturnType<typeof highlightLines>, word: string) =>
   lines!.flat().find((run) => run.text === word)?.className
@@ -18,7 +18,7 @@ test('colours a language Kothar knows, line by line, keeping every character', (
 
 test('knows the usual names for each language, and leaves others, and huge texts, plain', () => {
   for (const language of ['js', 'JavaScript', 'ts', 'jsx', 'html', 'svg', 'css', 'json', 'py']) expect(highlights(language)).toBe(true)
-  expect(highlightLines('fn main() {}', 'rust')).toBeUndefined()
+  expect(highlightLines('main = print 1', 'haskell')).toBeUndefined()
   expect(highlightLines('x', undefined)).toBeUndefined()
   expect(highlightLines('a'.repeat(HIGHLIGHT_MAX_CHARS + 1), 'js')).toBeUndefined()
   expect(classesOf(highlightLines('<svg width="4"></svg>', 'svg'), 'svg')).toContain('tok-typeName')
@@ -26,5 +26,10 @@ test('knows the usual names for each language, and leaves others, and huge texts
 })
 
 test("the language names known at launch are the late parsers' own", () => {
-  expect([...COLOURED_LANGUAGES].sort()).toEqual(Object.keys(PARSERS).sort())
+  expect([...COLOURED_LANGUAGES].sort()).toEqual([...Object.keys(PARSERS), ...Object.keys(STREAMS)].sort())
+})
+
+test('the names known at launch for the second late file are the ones it adds once it is in', async () => {
+  await import('./highlight-more.ts')
+  expect([...MORE_LANGUAGES].sort()).toEqual(Object.keys(MORE).sort())
 })

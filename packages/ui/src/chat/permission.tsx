@@ -73,7 +73,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
       role="group"
       aria-labelledby={leadId}
       tabIndex={-1}
-      className="flex flex-col gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-12 shadow-raised outline-none focus-visible:outline-2 focus-visible:outline-accent"
+      className="flex flex-col gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-12 py-12 shadow-raised outline-none focus-visible:outline-2 focus-visible:outline-accent"
       data-chat={chat.id}
       data-request={permission.requestId}
       {...(answerable && { [WAITING_CARD]: '' })}

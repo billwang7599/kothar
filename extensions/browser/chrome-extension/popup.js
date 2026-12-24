@@ -3,10 +3,11 @@ const form = document.getElementById('pair')
 const unpairButton = document.getElementById('unpair')
 
 const WORDS = {
-  unpaired: 'Not paired with Kothar yet.',
+  unpaired: 'Not connected to Kothar yet.',
   connecting: 'Connecting to Kothar…',
   connected: 'Connected to Kothar.',
-  offline: 'Can’t reach Kothar. Is it running? If you paired again in Kothar, paste the new code.',
+  offline: 'Can’t reach Kothar. Open Kothar and this connects on its own.',
+  wrongCode: 'Kothar didn’t take this pairing code. Paste the one in Kothar’s Settings → Browser.',
 }
 
 function show(answer) {

@@ -1,9 +1,13 @@
 // Test helpers for the Kothar Chrome extension (chrome-extension/agent.js): a fake Chrome for it to run on, and the
 // WebSocket it opens with its own Origin.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { WebSocket } from 'ws'
+import { EXTENSION_DIR } from './relay.ts'
 
 // A fake Chrome: windows, tabs and tab groups in memory, and a debugger that answers a few calls and records the rest.
-export function fakeChrome() {
+// version: the manifest version the extension says it is; this release's by default.
+export function fakeChrome({ version }: { version?: string } = {}) {
   type Tab = { id: number; url: string; title: string; groupId: number; windowId: number; active: boolean; openerTabId?: number }
   const tabs = new Map<number, Tab>()
   const groups = new Map<number, { id: number; windowId: number; title?: string; color?: string; collapsed?: boolean }>()
@@ -27,7 +31,13 @@ export function fakeChrome() {
     tabs.set(tab.id, tab)
     return tab
   }
+  const runtime = { reloads: 0 }
+  const manifest = JSON.parse(readFileSync(join(EXTENSION_DIR, 'manifest.json'), 'utf8'))
   const chrome = {
+    runtime: {
+      getManifest: () => ({ ...manifest, ...(version && { version }) }),
+      reload: () => void runtime.reloads++,
+    },
     storage: { session: area('session'), local: area('local') },
     tabs: {
       get: async (id: number) => {
@@ -97,7 +107,7 @@ export function fakeChrome() {
     for (const tabId of tabIds) tabs.get(tabId)!.groupId = id
     return id
   }
-  return { chrome, tabs, groups, attached, sent, focused, addTab, addGroup, windows, created, store }
+  return { chrome, tabs, groups, attached, sent, focused, addTab, addGroup, windows, created, store, runtime }
 }
 
 // The extension's own WebSocket, which Chrome opens with the extension's Origin.

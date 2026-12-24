@@ -209,3 +209,27 @@ test('offers only skills that are on, from running extensions filling the Skills
   expect(slashSkillsOf([info(true)])).toEqual([{ name: 'pdf', description: 'PDFs' }])
   expect(slashSkillsOf([info(false)])).toEqual([])
 })
+
+test('the / list is a solid tray growing out of the box’s top edge, not a see-through menu floating over the chat', () => {
+  renderComposer()
+  type('/')
+  const tray = picker() as HTMLElement
+  const sheet = container.querySelector('[data-hairline="outline"]') as HTMLElement
+  // Outside the bordered box, right before it, and under it: the box's top edge covers the tray's tucked-in bottom.
+  expect(sheet.contains(tray)).toBe(false)
+  expect(tray.nextElementSibling).toBe(sheet)
+  expect(tray.parentElement!.className).toContain('relative')
+  expect(sheet.className).toMatch(/\brelative\b/)
+  expect(sheet.className).toMatch(/\bz-1\b/)
+  expect(tray.className).toMatch(/\bz-0\b/)
+  expect(tray.className).toContain('-mb-12')
+  // The box's full width and radius, open at the bottom where it meets the box.
+  expect(tray.className).toContain('inset-x-0')
+  expect(tray.className).toContain('rounded-t-xl')
+  expect(tray.className).toContain('border-b-0')
+  // Its own solid lifted sheet, never the see-through blurred material.
+  expect(tray.className).toMatch(/\bbg-elevated\b/)
+  expect(tray.className).not.toMatch(/\bmaterial\b/)
+  // Grows out of the edge (styles.css), which Reduce Motion turns into a fade.
+  expect(tray.className).toContain('slash-tray')
+})

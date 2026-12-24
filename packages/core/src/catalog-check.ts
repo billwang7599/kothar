@@ -3,6 +3,9 @@
 // installs or loads; the UI uses checkTheme on a theme it kept in localStorage.
 import type { ExtensionManifest, ExtensionUse } from '@kothar/extension-api'
 import { type CatalogEntry, type CatalogKind, isExtensionUse, sortUses, THEME_TOKENS, type ThemeFile } from './shared.ts'
+import { isRecord } from './util.ts'
+
+export { isRecord }
 
 export const MAX_THEME_BYTES = 64 * 1024
 
@@ -17,9 +20,6 @@ export const EXTENSION_API_VERSION = 1
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/
 
 export const isItemId = (id: unknown): id is string => typeof id === 'string' && ITEM_ID.test(id)
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export function onlyKeys(value: unknown, what: string, required: readonly string[], optional: readonly string[] = []) {
   if (!isRecord(value)) throw new Error(`${what} must be an object`)

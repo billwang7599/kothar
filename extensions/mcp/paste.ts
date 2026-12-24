@@ -3,6 +3,7 @@
 // an Authorization header) for the secrets file, never servers.json.
 import { freeId } from './catalog.ts'
 import type { ServerConfig } from './store.ts'
+import { isRecord } from './util.ts'
 
 // A server read from a paste, before it's given an id and its secrets are split off.
 export type Draft = {
@@ -22,7 +23,6 @@ export const EXPECTED =
 // Commands a server is commonly run with; anything else must be a path (/usr/local/bin/x, ./x, ~/x).
 const RUNNERS = ['npx', 'node', 'npm', 'pnpm', 'bunx', 'bun', 'deno', 'uvx', 'uv', 'python', 'python3', 'pipx', 'docker', 'podman']
 
-const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const stringsOf = (value: unknown) =>
   isRecord(value) ? Object.fromEntries(Object.entries(value).filter((e): e is [string, string] => typeof e[1] === 'string' || typeof e[1] === 'number').map(([k, v]) => [k, String(v)])) : {}
 

@@ -3,7 +3,8 @@
 // own tab, for the rest. All of them drive the space's tabs in the user's Chrome over Kothar's own CDP client
 // (client.ts), through the Kothar Chrome extension's relay (relay.ts).
 import type { ExtensionHost, ExtensionTool, ExtensionValues, McpToolResult } from '@kothar/extension-api'
-import { CdpClient, CdpError, nextReady, type Page, Pages, settle } from './client.ts'
+import { CdpClient, CdpError, nextReady, type Page, Pages, settle, unlessDialog } from './client.ts'
+import { ALL_EVENTS } from './relay.ts'
 import { checkCdp } from './safety.ts'
 import { changes, format, paginate, readFrames, Refs, render, SNAPSHOT_CHARS } from './snapshot.ts'
 
@@ -29,9 +30,25 @@ const ACTION_QUIET_MS = 120
 // The longest a browser_cdp answer or its events may be, in characters.
 export const CDP_RESULT_CHARS = 8_000
 const EVENTS_MAX = 50
+// The tallest whole-page screenshot, in CSS pixels; a longer page is cut there, and the reply says so.
+const FULL_PAGE_MAX = 8_000
 
-type Tab = { refs: Refs; last?: string[] }
+// A tab as the tools know it: its refs, its last snapshot's lines (for changes), and the read a cursor pages through
+// (paged), kept until the tab goes to a new page or an agent acts on it, so later parts are cut from the same read
+// rather than a new one: quick on a long page, and nothing shifts between parts on a page that keeps changing.
+type Tab = { refs: Refs; last?: string[]; paged?: { lines: string[]; head: string } }
 type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab> }
+
+// Addresses on this computer or the local network: dev servers, mostly, which speak plain http.
+const LOCAL_HOST = /^(localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|[\w-]+(?:\.[\w-]+)*\.(?:local|localhost))(:\d+)?(?:[/?#]|$)/i
+// Schemes a URL may be given with that have no //: everything else needs it, so localhost:3000 isn't read as one.
+const NO_SLASH_SCHEMES = /^(about|data|blob|javascript|mailto|chrome|view-source):/i
+
+/** The address browser_open goes to: as given with a scheme, http:// for a local host, else https://. */
+export function addressOf(url: string) {
+  if (/^[a-z][\w+.-]*:\/\//i.test(url) || NO_SLASH_SCHEMES.test(url)) return url
+  return `${LOCAL_HOST.test(url) ? 'http' : 'https'}://${url}`
+}
 
 export function trimmed(text: string, max = CDP_RESULT_CHARS) {
   return text.length > max ? `${text.slice(0, max)}… (${(text.length - max).toLocaleString()} more characters cut)` : text
@@ -55,6 +72,28 @@ const KEYS: Record<string, [string, string, number]> = {
   PageDown: ['PageDown', 'PageDown', 34],
 }
 const MODIFIERS: Record<string, number> = { Alt: 1, Control: 2, Meta: 4, Shift: 8 }
+
+// Run on the element about to be clicked, with the point: null when the click would reach it (it, something in it, or
+// its label is on top), else what's on top, short. Only in the page's top frame, where the point is in the document's
+// own terms.
+const COVERED = `function (x, y) {
+  if (window !== window.top || !(this instanceof Element)) return null
+  const root = this.getRootNode()
+  const hit = (typeof root.elementFromPoint === 'function' ? root : document).elementFromPoint(x, y)
+  if (!hit || hit === this || this.contains(hit) || hit.contains(this)) return null
+  const label = hit.closest('label')
+  if (label && label.control === this) return null
+  // Named by what's on top as a whole (the banner, not the button in it): the nearest dialog, or fixed or sticky layer.
+  let el = hit.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]')
+  for (let at = hit; !el && at && at !== document.body; at = at.parentElement) {
+    if (/^(fixed|sticky)$/.test(getComputedStyle(at).position)) el = at
+  }
+  el = el || hit
+  const id = el.id ? '#' + el.id : ''
+  const cls = typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).slice(0, 2).join('.') : ''
+  const text = (el.getAttribute('aria-label') || el.innerText || '').replace(/\\s+/g, ' ').trim()
+  return '<' + el.tagName.toLowerCase() + id + cls + '>' + (text ? ' "' + (text.length > 60 ? text.slice(0, 59) + '…' : text) + '"' : '')
+}`
 
 export function createBrowserTools(options: ToolsOptions) {
   const connections = new Map<string, Promise<Connection>>()
@@ -83,6 +122,7 @@ export function createBrowserTools(options: ToolsOptions) {
         if (tab) {
           tab.refs.clear()
           tab.last = undefined
+          tab.paged = undefined
         }
       })
       await pages.start()
@@ -138,10 +178,28 @@ export function createBrowserTools(options: ToolsOptions) {
     return `Tab: ${title ? `${title} — ` : ''}${url}`
   }
 
+  // What the agent hears while a JavaScript dialog is open on its tab: the page is frozen until it's answered.
+  const dialogText = (page: Page) => {
+    const dialog = page.dialog!
+    const kind = dialog.type === 'beforeunload' ? 'a "leave this page?"' : `${/^[aeiou]/i.test(dialog.type) ? 'an' : 'a'} ${dialog.type}`
+    const answer = dialog.type === 'prompt' ? 'accept (value: the text to enter)' : 'accept'
+    return (
+      `Tab: ${page.title ? `${page.title} — ` : ''}${page.url}\nThe page opened ${kind} dialog${dialog.message ? `: ${JSON.stringify(dialog.message)}` : ''}` +
+      `${dialog.defaultPrompt ? ` (its field holds ${JSON.stringify(dialog.defaultPrompt)})` : ''}. The page is paused until it's answered: ` +
+      `browser_act with action ${answer} or dismiss.`
+    )
+  }
+
   // A full snapshot, or a page of one, with the cursor for the rest.
   const snapshotText = async (connection: Connection, page: Page, cursor = 0, maxChars = SNAPSHOT_CHARS) => {
-    const [all, head] = await read(connection, page)
-    tabOf(connection, page).last = all
+    if (page.dialog) return dialogText(page)
+    const tab = tabOf(connection, page)
+    const kept = cursor > 0 ? tab.paged : undefined
+    const [all, head] = kept ? [kept.lines, kept.head] : await read(connection, page)
+    if (!kept) {
+      tab.last = all
+      tab.paged = { lines: all, head }
+    }
     const part = paginate(all, { cursor, maxChars })
     const more =
       part.next !== undefined
@@ -152,11 +210,13 @@ export function createBrowserTools(options: ToolsOptions) {
 
   // What changed since the chat's last snapshot of the tab; a whole snapshot if it has none, or the page is new.
   const changesText = async (connection: Connection, page: Page) => {
+    if (page.dialog) return dialogText(page)
     const tab = tabOf(connection, page)
     if (!tab.last) return snapshotText(connection, page)
     const before = tab.last
     const [after, head] = await read(connection, page)
     tab.last = after
+    tab.paged = { lines: after, head }
     const diff = changes(before, after)
     if (!diff.added && !diff.removed) return `${head}\nNothing on the page changed.`
     const part = paginate(diff.lines)
@@ -167,10 +227,13 @@ export function createBrowserTools(options: ToolsOptions) {
 
   // Waits for what an action set off, and no longer: the requests it started, or a new page to be ready, then a quiet
   // network, up to QUIET_CAP_MS. An action that sets nothing off is done once ACTION_QUIET_MS pass with nothing
-  // starting. Says whether the tab went to a new page.
-  const afterAction = async (connection: Connection, page: Page, run: () => Promise<unknown>) => {
+  // starting. Says whether the tab went to a new page, or 'dialog' when the action opened a JavaScript dialog, which
+  // pauses the page until it's answered.
+  const afterAction = async (connection: Connection, page: Page, run: () => Promise<unknown>): Promise<boolean | 'dialog'> => {
     const client = connection.client
     const url = page.url
+    // The page is about to change: a cursor from before reads it again.
+    tabOf(connection, page).paged = undefined
     // Made when a navigation starts, so its document's ready events are the ones waited for.
     let ready: Promise<unknown> | undefined
     const started = (params: { frameId?: string }, sessionId: string | undefined) => {
@@ -178,12 +241,17 @@ export function createBrowserTools(options: ToolsOptions) {
     }
     const offs = [client.on('Page.frameRequestedNavigation', started), client.on('Page.frameStartedLoading', started)]
     try {
-      await run()
-      await settle(client, page, { since: Date.now(), timeoutMs: QUIET_CAP_MS, quietMs: Math.min(settleMs, ACTION_QUIET_MS) })
+      const how = await unlessDialog(client, page, async () => {
+        await run()
+        await settle(client, page, { since: Date.now(), timeoutMs: QUIET_CAP_MS, quietMs: Math.min(settleMs, ACTION_QUIET_MS) })
+      })
+      if (how === 'dialog') return how
     } finally {
       for (const off of offs) off()
     }
-    if (ready) await settle(client, page, { load: ready, timeoutMs: 10_000, quietMs: settleMs, capMs: QUIET_CAP_MS })
+    if (ready && (await unlessDialog(client, page, () => settle(client, page, { load: ready, timeoutMs: 10_000, quietMs: settleMs, capMs: QUIET_CAP_MS }))) === 'dialog') {
+      return 'dialog'
+    }
     return ready !== undefined || page.url !== url
   }
 
@@ -205,9 +273,15 @@ export function createBrowserTools(options: ToolsOptions) {
     return { x, y }
   }
 
-  // The three mouse events go together, not each after the last's answer: Chrome runs a session's calls in order.
-  const click = async (client: CdpClient, session: string, backendNodeId: number) => {
+  // The three mouse events go together, not each after the last's answer: Chrome runs a session's calls in order. First
+  // what's under the pointer: something on top (a cookie banner, a sticky header, a modal) would take the click, so the
+  // agent hears what covers it instead.
+  const click = async (client: CdpClient, session: string, backendNodeId: number, ref: string) => {
     const { x, y } = await pointOf(client, session, backendNodeId)
+    const cover = await onElement<string | null>(client, session, backendNodeId, COVERED, [x, y]).catch(() => null)
+    if (typeof cover === 'string' && cover) {
+      throw new Error(`${ref} is covered by ${cover}, which would take the click: close it or scroll it away first, or focus ${ref} and press Enter`)
+    }
     await Promise.all([
       client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, session),
       client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }, session),
@@ -307,22 +381,28 @@ export function createBrowserTools(options: ToolsOptions) {
           await connection.pages.prepare(page)
         }
         const client = connection.client
-        let load: Promise<unknown> | undefined = nextReady(client, page, 30_000)
-        if (url === 'reload') await client.send('Page.reload', {}, page.sessionId)
-        else if (url === 'back' || url === 'forward') {
-          const { currentIndex, entries } = await client.send<{ currentIndex: number; entries: { id: number }[] }>('Page.getNavigationHistory', {}, page.sessionId)
-          const entry = entries[currentIndex + (url === 'back' ? -1 : 1)]
-          if (!entry) throw new Error(`There is no page to go ${url} to`)
-          await client.send('Page.navigateToHistoryEntry', { entryId: entry.id }, page.sessionId)
-        } else {
-          const address = /^[a-z][\w+.-]*:/i.test(url) ? url : `https://${url}`
-          const { errorText: failed, loaderId } = await client.send<{ errorText?: string; loaderId?: string }>('Page.navigate', { url: address }, page.sessionId)
-          if (failed) throw new Error(`${address} didn't open: ${failed}`)
-          // No new document (only its #hash changed): it's ready now.
-          if (!loaderId) load = undefined
+        if (page.dialog) return dialogText(page)
+        const at = page
+        const go = async () => {
+          let load: Promise<unknown> | undefined = nextReady(client, at, 30_000)
+          if (url === 'reload') await client.send('Page.reload', {}, at.sessionId)
+          else if (url === 'back' || url === 'forward') {
+            const { currentIndex, entries } = await client.send<{ currentIndex: number; entries: { id: number }[] }>('Page.getNavigationHistory', {}, at.sessionId)
+            const entry = entries[currentIndex + (url === 'back' ? -1 : 1)]
+            if (!entry) throw new Error(`There is no page to go ${url} to`)
+            await client.send('Page.navigateToHistoryEntry', { entryId: entry.id }, at.sessionId)
+          } else {
+            const address = addressOf(url)
+            const { errorText: failed, loaderId } = await client.send<{ errorText?: string; loaderId?: string }>('Page.navigate', { url: address }, at.sessionId)
+            if (failed) throw new Error(`${address} didn't open: ${failed}`)
+            // No new document (only its #hash changed): it's ready now.
+            if (!loaderId) load = undefined
+          }
+          // Read once the document is ready and its network quiet, not when every picture has loaded.
+          return settle(client, at, { ...(load && { load }), timeoutMs: 30_000, quietMs: settleMs, capMs: QUIET_CAP_MS })
         }
-        // Read once the document is ready and its network quiet, not when every picture has loaded.
-        const how = await settle(client, page, { ...(load && { load }), timeoutMs: 30_000, quietMs: settleMs, capMs: QUIET_CAP_MS })
+        // Leaving a page can open a "leave this page?" dialog, and the new one an alert: either pauses the page.
+        const how = await unlessDialog(client, page, go)
         const text = await snapshotText(connection, page)
         return how === 'timeout' ? `(The page was still loading after 30s.)\n${text}` : text
       },
@@ -342,10 +422,10 @@ export function createBrowserTools(options: ToolsOptions) {
     ),
     tool(
       'browser_act',
-      'Acts on an element by its ref: click, hover, check, uncheck, select (value: the option), upload (files: absolute paths) or press (value: a key such as Enter or Control+a; ref optional). Returns what changed.',
+      'Acts on an element by its ref: click, hover, check, uncheck, select (value: the option), upload (files: absolute paths) or press (value: a key such as Enter or Control+a; ref optional). accept or dismiss answers an open dialog (value: text for a prompt). Returns what changed.',
       {
         ref: REF,
-        action: { type: 'string', enum: ['click', 'hover', 'check', 'uncheck', 'select', 'upload', 'press'] },
+        action: { type: 'string', enum: ['click', 'hover', 'check', 'uncheck', 'select', 'upload', 'press', 'accept', 'dismiss'] },
         value: { type: 'string' },
         files: { type: 'array', items: { type: 'string' } },
       },
@@ -355,6 +435,20 @@ export function createBrowserTools(options: ToolsOptions) {
         const { connection, page } = await open(caller.id, false)
         const client = connection.client
         const action = String(input.action)
+        if (action === 'accept' || action === 'dismiss') {
+          const dialog = page.dialog
+          if (!dialog) throw new Error('No dialog is open on your tab')
+          // Answered: the page runs again, and what it does next (a navigation, another dialog) is waited for as usual.
+          page.dialog = undefined
+          const answer = { accept: action === 'accept', ...(input.value !== undefined && { promptText: String(input.value) }) }
+          const navigated = await afterAction(connection, page, () =>
+            client.send('Page.handleJavaScriptDialog', answer, page.sessionId).catch((error) => {
+              page.dialog ??= dialog
+              throw error
+            }),
+          )
+          return navigated ? snapshotText(connection, page) : changesText(connection, page)
+        }
         const navigated = await afterAction(connection, page, async () => {
           if (action === 'press') {
             if (input.ref) {
@@ -364,14 +458,14 @@ export function createBrowserTools(options: ToolsOptions) {
             return press(client, page.sessionId, String(input.value ?? ''))
           }
           const at = target(connection, page, input.ref)
-          if (action === 'click') return click(client, at.session, at.backendNodeId)
+          if (action === 'click') return click(client, at.session, at.backendNodeId, String(input.ref).trim())
           if (action === 'hover') {
             const { x, y } = await pointOf(client, at.session, at.backendNodeId)
             return client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, at.session)
           }
           if (action === 'check' || action === 'uncheck') {
             const checked = await onElement<boolean>(client, at.session, at.backendNodeId, 'function () { return this.checked ?? this.getAttribute("aria-checked") === "true" }')
-            if (checked !== (action === 'check')) await click(client, at.session, at.backendNodeId)
+            if (checked !== (action === 'check')) await click(client, at.session, at.backendNodeId, String(input.ref).trim())
             return
           }
           if (action === 'select') {
@@ -501,8 +595,20 @@ export function createBrowserTools(options: ToolsOptions) {
       (input) => (input.ref ? String(input.ref) : input.fullPage ? 'full page' : ''),
       async (input, { caller }) => {
         const { connection, page } = await open(caller.id, false)
+        if (page.dialog) throw new Error(dialogText(page))
         const client = connection.client
         const params: Record<string, unknown> = { format: 'jpeg', quality: 80 }
+        // In CSS pixels, not the screen's: a Retina Mac's 2x picture costs about 4x the tokens and shows no more.
+        type Metrics = {
+          cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number }
+          visualViewport?: { clientWidth: number }
+          cssContentSize: { width: number; height: number }
+        }
+        const metrics = await client.send<Metrics>('Page.getLayoutMetrics', {}, page.sessionId)
+        const v = metrics.cssVisualViewport
+        const ratio = metrics.visualViewport && v.clientWidth > 0 ? metrics.visualViewport.clientWidth / v.clientWidth : 1
+        const scale = ratio > 1.01 ? Math.round((1 / ratio) * 1000) / 1000 : 1
+        let cut = ''
         if (input.ref) {
           const at = target(connection, page, input.ref)
           if (at.session !== page.sessionId) throw new Error("That element is in a cross-site frame: take a screenshot of the page instead")
@@ -510,15 +616,20 @@ export function createBrowserTools(options: ToolsOptions) {
           const { model } = await client.send<{ model: { border: number[] } }>('DOM.getBoxModel', { backendNodeId: at.backendNodeId }, at.session)
           const xs = model.border.filter((_, i) => i % 2 === 0)
           const ys = model.border.filter((_, i) => i % 2 === 1)
-          const { cssVisualViewport: v } = await client.send<{ cssVisualViewport: { pageX: number; pageY: number } }>('Page.getLayoutMetrics', {}, page.sessionId)
-          params.clip = { x: Math.min(...xs) + v.pageX, y: Math.min(...ys) + v.pageY, width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), scale: 1 }
+          // Scrolling it into view moved the page: where it is now.
+          const { cssVisualViewport: now } = await client.send<Metrics>('Page.getLayoutMetrics', {}, page.sessionId)
+          params.clip = { x: Math.min(...xs) + now.pageX, y: Math.min(...ys) + now.pageY, width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), scale }
         } else if (input.fullPage) {
-          const { cssContentSize: size } = await client.send<{ cssContentSize: { width: number; height: number } }>('Page.getLayoutMetrics', {}, page.sessionId)
+          const size = metrics.cssContentSize
+          const height = Math.min(size.height, FULL_PAGE_MAX)
+          if (height < size.height) cut = `Cut at ${FULL_PAGE_MAX.toLocaleString()} px of the page's ${Math.round(size.height).toLocaleString()}: scroll and take another for the rest.`
           params.captureBeyondViewport = true
-          params.clip = { x: 0, y: 0, width: size.width, height: Math.min(size.height, 16_000), scale: 1 }
+          params.clip = { x: 0, y: 0, width: size.width, height, scale }
+        } else if (scale !== 1) {
+          params.clip = { x: v.pageX, y: v.pageY, width: v.clientWidth, height: v.clientHeight, scale }
         }
         const { data } = await client.send<{ data: string }>('Page.captureScreenshot', params, page.sessionId)
-        const result: McpToolResult = { content: [{ type: 'image', data, mimeType: 'image/jpeg' }] }
+        const result: McpToolResult = { content: [{ type: 'image', data, mimeType: 'image/jpeg' }, ...(cut ? [{ type: 'text' as const, text: cut }] : [])] }
         return result
       },
       true,
@@ -543,13 +654,21 @@ export function createBrowserTools(options: ToolsOptions) {
           throw new Error(`${method} is refused: ${verdict.why}`)
         }
         const { connection, page } = await open(caller.id, false)
+        if (page.dialog && method !== 'Page.handleJavaScriptDialog') throw new Error(dialogText(page))
         const session = input.sessionId ? String(input.sessionId) : page.sessionId
         // Only this chat's tab and its own frames.
         if (session !== page.sessionId && ![...page.children.values()].includes(session)) {
           throw new Error("That session isn't your tab's or one of its frames'")
         }
-        const params = input.params && typeof input.params === 'object' ? input.params : {}
-        if (verdict.verdict === 'ask') {
+        const params: Record<string, unknown> = input.params && typeof input.params === 'object' ? { ...input.params } : {}
+        // Page.navigate goes where browser_open would: localhost over http and so on. A file on this computer or a
+        // script is the user's to allow.
+        let ask = verdict.verdict === 'ask'
+        if (method === 'Page.navigate' && typeof params.url === 'string') {
+          params.url = addressOf(params.url.trim())
+          if (/^(file|javascript):/i.test(String(params.url))) ask = true
+        }
+        if (ask) {
           const answer = await host.requestPermission(caller.id, { name: 'browser_cdp', summary: `Browser: DevTools ${method}`, kind: 'other', input: { method, params } })
           if (!answer.allow) throw new Error(answer.message ?? `The user said no to ${method}`)
         }
@@ -559,6 +678,10 @@ export function createBrowserTools(options: ToolsOptions) {
               if ((from === session || from === page.sessionId) && events.length < EVENTS_MAX) events.push(event)
             })
           : undefined
+        // Through the relay, the user's Chrome passes on only the events the tools use until asked for all of them; a
+        // plain Chrome doesn't know the call and sends them all anyway.
+        const all = (on: boolean) => connection.client.send(ALL_EVENTS, { on }, page.sessionId).catch(() => {})
+        if (off) await all(true)
         try {
           const result = await connection.client.send(method, params, session)
           if (off) await new Promise((r) => setTimeout(r, Math.min(settleMs, 500)))
@@ -566,6 +689,7 @@ export function createBrowserTools(options: ToolsOptions) {
           return off ? `${text}\nEvents (${events.length}${events.length === EVENTS_MAX ? ', the first' : ''}):\n${trimmed(events.map((e) => JSON.stringify(e)).join('\n'))}` : text
         } finally {
           off?.()
+          if (off) void all(false)
         }
       },
     ),

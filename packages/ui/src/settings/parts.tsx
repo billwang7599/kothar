@@ -1,4 +1,4 @@
-// The parts of Kothar built as extensions, where Settings shows them: Memory, Skills, MCP servers and Browser each on a
+// The parts of Kothar built as extensions, where Settings shows them: Plan, Memory, Skills, MCP servers and Browser each on a
 // page of its own (OWN_PAGES), every other one as a section of Agents (placeOf). None is on the Extensions page, which
 // lists only what's installed from the Marketplace.
 import type { ExtensionInfo } from '@kothar/core/shared'
@@ -19,6 +19,9 @@ export const BROWSER_MORE =
   'Tabs open in the background. When a page needs you, such as a sign-in or payment, its tab comes forward: you do ' +
   'it yourself and click Done.'
 const MORE: Partial<Record<OwnPage, string>> = { browser: BROWSER_MORE }
+/** Browser is off until the user connects Chrome once: turning it on is that first step, so it's a button that says so. */
+export const BROWSER_TURN_ON = 'Connect Chrome'
+const TURN_ON: Partial<Record<OwnPage, string>> = { browser: BROWSER_TURN_ON }
 
 /** A page of its own, such as Settings → Browser: the part's whole page, as a community extension's sub-page has. */
 export function PartPage({ page, extensions, connected, send, openMarketplace }: PageProps & { page: OwnPage }) {
@@ -26,7 +29,7 @@ export function PartPage({ page, extensions, connected, send, openMarketplace }:
   return (
     <section id={OWN_PAGE_ANCHORS[page]} aria-label={part?.name ?? page} className="flex scroll-mt-12 flex-col rounded transition-colors">
       {part ? (
-        <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="own" more={MORE[page]} />
+        <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="own" more={MORE[page]} turnOn={TURN_ON[page]} />
       ) : (
         <p className="text-sm text-muted">{connected ? 'This part of Kothar isn’t loaded.' : 'Connecting to Kothar…'}</p>
       )}
@@ -34,7 +37,7 @@ export function PartPage({ page, extensions, connected, send, openMarketplace }:
   )
 }
 
-/** The parts with no page of their own and something to set, as sections of Agents: Plan, Reconnect… */
+/** The parts with no page of their own and something to set, as sections of Agents: Reconnect, Processes… */
 export function PartSections({ extensions, connected, send, openMarketplace }: PageProps) {
   const parts = extensions.filter((extension) => placeOf(extension)?.page === PARTS_PAGE && hasRowsOf(extension))
   return parts.map((part) => (

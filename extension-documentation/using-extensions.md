@@ -16,8 +16,8 @@ Memory and Browser have a switch at the top of their page; the others are always
 or off without a restart. Chats pick up the change at their next message.
 
 A community extension with settings, a setup step or prompts gets a page of its own under **Extensions** in Settings,
-as in Obsidian: click its row; **‹ Extensions** goes back. Each page starts with what the extension is ("Part of
-Kothar", or a community extension's version and author), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser. Its page shows whether the extension is ready,
+as in Obsidian: click its row; **Extensions** at the top goes back. Each page starts with what the extension is (a community extension's
+version and author, or for a part of Kothar just its **Learn more** link), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser. Its page shows whether the extension is ready,
 with an **Install** button when it isn't.
 
 The built-in extensions today (Git, Notes, Bookmarks, Artifacts, Research, Inspector, Podcast, Second opinion and
@@ -392,8 +392,11 @@ With the Marketplace's switch off, Skills and MCP servers still open, in a windo
 skills and servers and your own, with **Add skill** and **Add server**. The Marketplace's own listings, extensions and
 themes wait until you turn it on.
 
-The window has a search box and filters at the top. It's split into categories: **Extensions**, **MCP servers**,
-**Themes** and **Skills**; there's no "All". The show filter is **Everything**, **Installed** or **Updates available**.
+The row at the top holds the categories, a search box and **Sort by**. It's split into categories: **Extensions**,
+**MCP servers**, **Themes** and **Skills**; there's no "All". The **⋯** in its title bar picks what's shown
+(**Show everything**, **Show installed** or **Show updates**) and how the list looks (**List view**, **Grid view** or
+**Compact view**).
+While something has an update, a link beside the search (such as "2 updates") lists just those.
 Search always looks through every category: the results are grouped under each category's name, and each tab shows how
 many it matched. Picking a tab clears the search. The Marketplace lists only community extensions: what comes with
 Kothar (Home, Skills, Plan, Memory, MCP server support, Processes, Sign in again, Usage limits) is never listed. Pick an entry in the list to see its details on the right: its versions, its release
@@ -432,7 +435,7 @@ Each extension's row shows its state, such as **Starts when Kothar restarts** or
 ### Update an extension
 
 Kothar never updates an extension by itself. When an author publishes a new release, the Marketplace shows **Update** on
-that entry, and the **Updates available** filter counts it.
+that entry, and **Show updates** in the **⋯** counts it.
 
 Before you update, click **See changes**. It opens GitHub's comparison between the release you have and the latest
 one, so you can read what changed. Updates aren't reviewed by anyone.

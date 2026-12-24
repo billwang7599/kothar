@@ -2,8 +2,8 @@ import { homedir } from 'node:os'
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
-import type { ChatDetail, ChatUsage, Extension, ExtensionContext, SentTurn, SpaceDetail, Usage, UsageRecord } from '@kothar/extension-api'
-import { randomBytes, randomUUID } from 'node:crypto'
+import type { ChatDetail, Extension, ExtensionContext, SentTurn, SpaceDetail, Usage } from '@kothar/extension-api'
+import { randomUUID } from 'node:crypto'
 import { openAccounts } from './accounts.ts'
 import { retireChat, retireSettings } from './retired-engines.ts'
 import { openGroupActions, openGroups } from './groups.ts'
@@ -13,7 +13,7 @@ import { openKotharMcp, summaryOf } from './kothar-mcp.ts'
 import { openToolFrames } from './tool-frames.ts'
 import { agentStartsWorkers, openWorkers, workerInstructionsFor } from './workers.ts'
 import { openEngineTools, type Provided } from './engine-tools.ts'
-import type { ToolCapability, ToolCost, Worktree } from './shared.ts'
+import type { ToolCapability, ToolCost } from './shared.ts'
 import { firstSentence, openCorePrompts, toolboxText, type ToolboxGroup } from './core-prompts.ts'
 import { toolCostOf } from './tool-cost.ts'
 import { openInstructionParts, PARENT_VIEW_FILE } from './instruction-parts.ts'
@@ -38,7 +38,6 @@ import {
   type MarketKind,
   type MemoryMessage,
   type ExtensionInfo,
-  changesSummary,
   subagentName,
 } from './shared.ts'
 import { followModels as followChatModels, nameModels, openModels, subagentModels } from './models.ts'
@@ -66,17 +65,8 @@ import { openConnectivity } from './connectivity.ts'
 import { openFolderAccess, realOr } from './folder-access.ts'
 import { openFileLinks } from './file-links.ts'
 import { keepPictures, PICTURES_DIR } from './chat-pictures.ts'
-import { openCheckouts, type Checkout } from './checkouts.ts'
-import {
-  changesText,
-  hasChanges,
-  openWorkerCheckouts,
-  reviewText,
-  totalsOf,
-  workerWorkDirOf,
-  type MergeResult,
-  type ReviewAction,
-} from './worker-checkouts.ts'
+import { openCheckouts } from './checkouts.ts'
+import { openSubagentReview } from './subagent-review.ts'
 import { openFolderCopies } from './folder-copies.ts'
 import { gitModeOf, placeAccess, placesOf } from './folder-modes.ts'
 import { migrateToInPlace } from './git-mode-migration.ts'
@@ -92,23 +82,22 @@ import { messageOf } from './util.ts'
 import { errorKindOf } from './adapters/error-kind.ts'
 import { openUsageCommand } from './usage-command.ts'
 import { COMMAND_SANDBOX_REFUSAL, openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
-import { addUsage, appendUsage, carryUsage, cleanUsage, sumTotals, totalsOf as usageTotalsOf, USAGE_FILE, usedText } from './usage.ts'
+import { openUsage, USAGE_FILE, usedText } from './usage.ts'
 import { openMessageEdits } from './message-edits.ts'
 import { openUploads } from './uploads.ts'
 import { openAcpAgents } from './acp-agents.ts'
 import { openImportProjects } from './import-projects.ts'
 import { openImportSetup } from './import-setup.ts'
 import { openDebugNotices } from './debug-notice.ts'
+import { STREAMED_FILE } from './streamed-text.ts'
 
 // Kept here too, for code that imports them from the core.
 export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
 
 export const STOP_GRACE_MS = 60_000
-// How long gh may take to say which pull request a worker's branch is up for.
-const GH_TIMEOUT_MS = 15_000
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
 // instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
-const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
+const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, STREAMED_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
 
 
 export type Core = ReturnType<typeof openCore>
@@ -159,6 +148,8 @@ function assembleCore(options: {
   // Extensions installed in the garage from the marketplace or a folder; see loadCommunityExtensions.
   community?: CommunityExtension[]
   stopGraceMs?: number
+  // How often a reply's streamed text is saved at most, so a crash keeps it (streamed-text.ts); tests pass a short one.
+  streamSaveMs?: number
   // Keeps the computer awake while a chat runs or a model call is out (keep-awake.ts): the desktop app passes Electron's
   // powerSaveBlocker, npm run dev on a Mac caffeinate. Without it, nothing holds. keepAwakeGraceMs is for tests.
   keepAwake?: KeepAwakeHold
@@ -381,6 +372,7 @@ function assembleCore(options: {
     setAttachmentLimit,
     setShowTokens,
     setDebugMode,
+    noteSetup,
   } = openAppSettings({
     garage,
     home,
@@ -430,7 +422,7 @@ function assembleCore(options: {
     })
   // Kothar's own named prompts, edited in Settings → Prompts (core-prompts.ts).
   const corePrompts = openCorePrompts({ settings, saveSettings, broadcast })
-  // Settings → Workers: part of the core (workers.ts).
+  // Settings → Agents › Subagents: part of the core (workers.ts).
   const workers = openWorkers({ settings, saveSettings, broadcast, changed: () => startWaitingWorkers() })
   // Settings → Engines → Tools: engines' own tools, switched from Kothar (engine-tools.ts).
   // What Kothar has its own version of: workers stand in for engines' subagents everywhere, since extensions start
@@ -754,7 +746,10 @@ function assembleCore(options: {
   }
 
   // Background errors that retry on their own show only in Debug mode (debug-notice.ts); every other one shows.
-  const notice = openDebugNotices({ debug: () => settings.debugMode === true, show: (message) => broadcast({ type: 'error', message }) })
+  const notice = openDebugNotices({
+    debug: () => settings.debugMode === true,
+    show: (message, link) => broadcast({ type: 'error', message, ...(link && { settings: link }) }),
+  })
   const extensionError = (extension: Extension, error: unknown, options?: { retrying?: boolean }) =>
     void notice(`${extension.name}: ${messageOf(error)}`, options)
 
@@ -771,61 +766,20 @@ function assembleCore(options: {
   const watchersOf = (hook: ExtensionHook) => extensions.filter((extension) => isOn(extension) && extension[hook])
 
   // Usage (usage.ts): a chat's totals, read from its usage.jsonl once and kept up to date as reports come in.
-  const usageOf = (chat: Chat) => (chat.usage ??= usageTotalsOf(chat.dir, chat.info.id))
-  // Saves what an engine reported, tells the UI the chat's new totals and the extensions that watch (onUsage). chat
-  // absent: a one-shot call no chat asked for, kept in the garage's usage.jsonl.
-  const recordUsage = (chat: Chat | undefined, reported: Usage, meta: Pick<UsageRecord, 'engine' | 'source' | 'turn' | 'extension'>) => {
-    const usage = cleanUsage(reported)
-    if (!usage) return
-    // A chat removed since the call began (a discarded worker): its folder and totals are gone, so the report is dropped
-    // rather than written into a folder that's no longer there, or handed to extensions that can't reach the chat.
-    if (chat && chats.get(chat.info.id) !== chat) return
-    const record: UsageRecord = {
-      at: now().toISOString(),
-      ...(chat && { chatId: chat.info.id }),
-      ...Object.fromEntries(Object.entries(meta).filter(([, value]) => value !== undefined)),
-      ...usage,
-    } as UsageRecord
-    // Read before the file grows, or the new record would count twice.
-    const totals = chat && usageOf(chat)
-    try {
-      appendUsage(chat?.dir ?? garage, record)
-    } catch (error) {
-      console.error('Kothar could not save usage:', error)
-      return
-    }
-    if (chat && totals) {
-      addUsage(totals.own, record)
-      broadcast({ type: 'chat.usage', chatId: chat.info.id, usage: { ...totals.own } })
-    }
-    if (quitting) return
-    const report = { usage: record, ...(chat && { chat: detailOf(chat) }) }
-    for (const extension of watchersOf('onUsage')) callExtension(extension, () => extension.onUsage!(report, contextOf(extension)))
-  }
-  // A chat's usage, its workers' (running and removed) and its space's: the top chat and every chat below it.
-  const chatUsage = (chat: Chat): ChatUsage => {
-    const everything = (c: Chat) => [usageOf(c).own, usageOf(c).carried]
-    return {
-      chat: { ...usageOf(chat).own },
-      workers: sumTotals([usageOf(chat).carried, ...familyOf(chat).slice(1).flatMap(everything)]),
-      space: sumTotals(familyOf(chainOf(chat)[0] ?? chat).flatMap(everything)),
-    }
-  }
-  // A worker's folder is about to go (removeChats): its usage, and that of any chat below it, moves to the chat above, so
-  // the space's total keeps it.
-  const keepUsage = (family: Chat[]) => {
-    const parent = family[0] && parentOf(family[0])
-    if (!parent || family.includes(parent)) return
-    try {
-      const totals = usageOf(parent)
-      const moved = carryUsage(family.map((c) => c.dir), parent.dir)
-      if (!moved.length) return
-      for (const record of moved) addUsage(totals.carried, record)
-      broadcast({ type: 'chat.usage', chatId: parent.info.id, usage: { ...totals.own }, workers: { ...totals.carried } })
-    } catch (error) {
-      console.error('Kothar could not keep a subagent’s usage:', error)
-    }
-  }
+  const { usageOf, recordUsage, chatUsage, keepUsage } = openUsage<Chat>({
+    garage,
+    now,
+    current: (chat) => chats.get(chat.info.id) === chat,
+    parentOf,
+    chainOf,
+    familyOf,
+    broadcast,
+    quitting: () => quitting,
+    detailOf,
+    notify: (report) => {
+      for (const extension of watchersOf('onUsage')) callExtension(extension, () => extension.onUsage!(report, contextOf(extension)))
+    },
+  })
   // What Kothar and its extensions do on their own, for extensions that watch (onActivity), such as the Inspector.
   const activity = openActivity<Chat>({
     now,
@@ -925,6 +879,7 @@ function assembleCore(options: {
     now,
     machine,
     stopGraceMs,
+    ...(options.streamSaveMs !== undefined && { streamSaveMs: options.streamSaveMs }),
     isQuitting: () => quitting,
     chats,
     broadcast,
@@ -1066,7 +1021,7 @@ function assembleCore(options: {
       updateChat: (chat, change) => updateChat(chat, change),
     })
 
-  const { loadAll, awayChats, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
+  const { loadAll, awayChats, startupProblems, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
     spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
     chats,
@@ -1273,158 +1228,27 @@ function assembleCore(options: {
     saveWorktrees: (space, worktrees) => updateChat(space, { worktrees }),
   })
 
-  // Workers' own checkouts (worker-checkouts.ts): kept on their space, since a worker goes once it reports.
-  const workerCheckouts = openWorkerCheckouts<Chat>({
+  // Subagent review (subagent-review.ts): subagents' own checkouts, and the review of their changes once they're gone.
+  const { checkoutOf, removeWorkDir, workerChanges, reviewWorker, reviewWorkerFor, settleLeftovers, recountWaiting } = openSubagentReview({
     machine,
     now,
-    saveBranches: (space, workerBranches) => {
-      if (chats.get(space.info.id) === space) updateChat(space, { workerBranches })
-    },
-    // A worker that sent its work for review: its pull request, when gh is there and signed in. Offline, or without
-    // gh, its own work is counted from git alone.
-    pullRequestOf: async (path, branch) => {
-      const { code, stdout } = await machine.run('gh', ['pr', 'view', branch, '--json', 'number,title,baseRefName'], { cwd: path, timeoutMs: GH_TIMEOUT_MS })
-      if (code !== 0) return undefined
-      const { number, title, baseRefName } = JSON.parse(stdout) as { number: number; title: string; baseRefName: string }
-      return { base: baseRefName, title, number }
-    },
+    chats,
+    current: (chat) => chats.get(chat.info.id) === chat,
+    chainOf,
+    gitMode: () => settings.gitMode,
+    updateChat,
+    append,
+    broadcast,
+    requestPermission,
+    spaceCheckoutOf,
+    gitAccess,
+    removeSpaceWorkDir,
   })
-  const ownsCheckouts = (chat: Chat) => !!chat.info.worker && chat.info.checkout === 'own'
-  // The space a worker's branches are kept on, while it's still there (not mid-delete with it).
-  const spaceOfWorker = (chat: Chat) => {
-    let at: Chat | undefined = chat
-    while (at?.info.parentId !== undefined) at = chats.get(at.info.parentId)
-    return at && at !== chat && !at.info.extension ? at : undefined
-  }
 
-  // The folder itself as the space's checkout, for a git folder edited in place: the branch it has checked out now.
-  const inPlaceCheckout = async (folder: string): Promise<Worktree> => {
-    const { code, stdout } = await machine.run('git', ['-C', folder, 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd: folder })
-    const branch = code === 0 ? stdout.trim() : 'HEAD'
-    return { path: folder, branch }
-  }
+  // Subagents whose branches were still `working` when Kothar last stopped (loadAll has run) are settled; those waiting
+  // for review are counted again once the migration below has started (recountWaiting).
+  settleLeftovers()
 
-  // A git folder checked out for a turn: the space's checkout, or for a worker with its own checkouts a worktree of
-  // its own made from it, with the space's setup script run in it once it's made. In a folder edited in place the
-  // worker's is made from the folder itself (its last commit), and nothing is checked out for the space. Its sandbox
-  // may not move the branch of the space's checkout (or the folder's) or any other worker's.
-  const checkoutOf = async (space: Chat, folder: string, workDir: string, sandboxed: boolean, chat?: Chat): Promise<Checkout> => {
-    if (!chat || !ownsCheckouts(chat) || space.info.extension) return spaceCheckoutOf(space, folder, workDir, sandboxed)
-    const inPlace = gitModeOf(chainOf(chat).map((c) => c.info).reverse(), folder, settings.gitMode) === 'folder'
-    const from = inPlace ? await inPlaceCheckout(folder) : (await spaceCheckoutOf(space, folder, workDir, false)).worktree
-    const own = workerWorkDirOf(workDir, chat.info.id)
-    const { worktree, made } = await workerCheckouts.checkoutOf(space, chat, folder, from, own, inPlace)
-    const script = space.info.setupScript?.trim()
-    if (made && script) {
-      append(chat, { at: now().toISOString(), type: 'extension.note', text: `Running the space's setup script in ${worktree.path}…` })
-      const { ok, code, output } = await workerCheckouts.runSetup(script, worktree.path)
-      const shown = output ? `\n\n\`\`\`\n${output}\n\`\`\`` : ''
-      append(chat, {
-        at: now().toISOString(),
-        type: 'extension.note',
-        text: `${ok ? 'Setup script done' : `Setup script failed (exit ${code})`} in ${worktree.path}${shown}`,
-      })
-      if (!ok) throw new Error(`The space's setup script failed in ${worktree.path} (exit ${code})${output ? `: ${output.slice(-500)}` : ''}`)
-    }
-    const access = sandboxed ? await gitAccess(folder, own) : { writable: [], readOnly: [] }
-    return { folder, worktree, ...access, own: true }
-  }
-
-  // A chat goes: a space takes its workers' worktrees with it (their leftovers committed first), and a worker's own
-  // branches wait on its space for review, or go when it changed nothing.
-  const removeWorkDir = async (chat: Chat) => {
-    if (chat.info.worker) {
-      const space = ownsCheckouts(chat) ? spaceOfWorker(chat) : undefined
-      if (space) await workerCheckouts.settle(space, chat.info.id)
-      return
-    }
-    await workerCheckouts.removeAll(chat).catch((error) => broadcast({ type: 'error', message: messageOf(error) }))
-    await removeSpaceWorkDir(chat)
-  }
-
-  // A worker with its own checkouts reports: what it changed there, as lines for its lead and in plain words for the
-  // user. Undefined at once for a worker with none made (no git folders, or sharing the space's), so its report goes
-  // out as it always did.
-  const workerChanges = (chat: Chat) => {
-    const space = ownsCheckouts(chat) ? spaceOfWorker(chat) : undefined
-    if (!space?.info.workerBranches?.[chat.info.id]) return undefined
-    return workerCheckouts
-      .summarize(space, chat.info.id)
-      .then((entry) => (entry && hasChanges(entry.changes) ? { changes: changesText(entry), summary: changesSummary(entry.changes) } : undefined))
-  }
-
-  // Review of a worker's changes once it's gone: Merge or Squash into the space's branches, Discard, or Keep. The note
-  // in the space's chat says what happened; the text is returned too, for the lead's tool. One at a time per worker.
-  const reviewing = new Set<string>()
-  const reviewWorker = async (space: Chat, workerId: string, action: ReviewAction) => {
-    const entry = space.info.workerBranches?.[workerId]
-    if (!entry) throw new Error('That subagent has no changes waiting for review')
-    if (reviewing.has(workerId)) throw new Error(`Subagent "${entry.name}"'s changes are already being reviewed`)
-    reviewing.add(workerId)
-    try {
-      const into = entry.repos.map((r) => r.into)
-      let result: MergeResult | undefined
-      if (action === 'merge' || action === 'squash') result = await workerCheckouts.merge(space, workerId, action)
-      else if (action === 'discard') await workerCheckouts.discard(space, workerId)
-      else if (action === 'done') await workerCheckouts.done(space, workerId)
-      else workerCheckouts.keep(space, workerId)
-      const branches = result?.into?.length ? result.into : into
-      const text = reviewText(subagentName(entry.name).name, action, branches, result)
-      // Its report then says what became of its changes: merged or squashed only when something went in.
-      const reviewed =
-        action === 'discard'
-          ? { worker: workerId, action }
-          : (action === 'merge' || action === 'squash') && result?.merged.length
-            ? { worker: workerId, action, into: [...new Set(branches)] }
-            : undefined
-      append(space, { at: now().toISOString(), type: 'extension.note', text, ...(reviewed && { reviewed }) })
-      return text
-    } finally {
-      reviewing.delete(workerId)
-    }
-  }
-
-  // The lead's review_worker: Keep and Done at once (Done refuses while anything would be lost), anything else once the
-  // user says so on a card only they, or Allow all (turn.ts), can answer.
-  const reviewWorkerFor = async (caller: Chat, workerId: string, action: ReviewAction) => {
-    const space = chainOf(caller)[0]!
-    const entry = space.info.workerBranches?.[workerId]
-    if (!entry) throw new Error(`No subagent "${workerId}" has changes waiting for review in this space`)
-    if (entry.state === 'working') throw new Error(`Subagent "${entry.name}" is still running`)
-    if (action !== 'keep' && action !== 'done') {
-      const verb = { merge: 'Merge', squash: 'Squash', discard: 'Discard' }[action]
-      const { uncommitted } = totalsOf(entry.changes)
-      const lines = changesText(entry)
-      if (action === 'discard' && uncommitted) lines.push(`Its ${uncommitted} uncommitted change${uncommitted === 1 ? '' : 's'} go too.`)
-      const { allow } = await requestPermission(
-        caller,
-        {
-          name: `${verb} subagent "${entry.name}"'s changes`,
-          summary: lines.join('\n'),
-          kind: 'other',
-          input: { workerId, action },
-          buttons: { allow: verb, deny: 'Cancel', ...(action === 'discard' && { danger: true }) },
-        },
-        true,
-        { userOnly: true, requestId: `review-${randomBytes(6).toString('hex')}` },
-      )
-      if (!allow) return `The user said no: subagent "${entry.name}"'s changes stay as they are, waiting for review.`
-    }
-    return reviewWorker(space, workerId, action)
-  }
-
-  // Workers whose branches were still `working` when Kothar last stopped (loadAll has run) are gone now, or will be:
-  // their changes wait for review.
-  // Those waiting already are counted again, one at a time in the background, since a count saved before only a
-  // worker's own work was counted may hold everything under it (and show Merge where Done belongs).
-  const recount: [Chat, string][] = []
-  for (const space of [...chats.values()]) {
-    for (const [id, entry] of Object.entries(space.info.workerBranches ?? {})) {
-      if (entry.state === 'working' && !chats.has(id)) {
-        workerCheckouts.settle(space, id).catch((error) => console.error(`Kothar couldn't settle subagent ${id}'s branches:`, error))
-      } else if (entry.state !== 'working') recount.push([space, id])
-    }
-  }
   // An older install moves to In the folder once, a space whose old checkout still holds work staying on it
   // (git-mode-migration.ts).
   migrateToInPlace({
@@ -1436,12 +1260,7 @@ function assembleCore(options: {
     changed: () => broadcast({ type: 'workFolder.updated', workFolder: workFolder() }),
   })?.catch((error) => console.error("Kothar couldn't move older spaces to editing in place:", error))
 
-  void (async () => {
-    for (const [space, id] of recount) {
-      if (chats.get(space.info.id) !== space || reviewing.has(id)) continue
-      await workerCheckouts.summarize(space, id).catch(() => undefined)
-    }
-  })()
+  recountWaiting()
 
   // Where a command an extension starts for a chat runs, and its sandbox: the chat's own, over the space's work folder
   // and the checkouts it has now. Nothing is checked out for it.
@@ -1537,7 +1356,7 @@ function assembleCore(options: {
       groups.push({
         name: 'Subagents',
         about: 'hand a whole task to a new chat below this one, which works while you talk and reports back.',
-        tools: ['spawn_subagent', ...['review_worker', 'stop_chat'].filter((name) => own.includes(name))],
+        tools: ['spawn_subagent', ...['review_subagent', 'stop_chat'].filter((name) => own.includes(name))],
       })
     }
     const reach = ['list_chats', 'read_chat', 'send_message', ...(starts ? [] : ['stop_chat'])].filter((name) => own.includes(name))
@@ -1755,6 +1574,7 @@ function assembleCore(options: {
     marketListedChanged: () => extensions.filter((extension) => extension.marketplace).forEach(settingsViewChanged),
     setCommunityExtensions,
     marketplaceOn,
+    debugMode: () => settings.debugMode === true,
     // Turning the switch on or off changes what Skills and Tools list (the catalog's entries or none), so they list again.
     setMarketplace: (enabled) => {
       setMarketplace(enabled)
@@ -1777,6 +1597,7 @@ function assembleCore(options: {
     setAttachmentLimit,
     setShowTokens,
     setDebugMode,
+    noteSetup,
   })
 
   for (const extension of extensions.filter(isOn)) void checkSetup(extension)
@@ -1859,6 +1680,8 @@ function assembleCore(options: {
     resume: resumeQueues,
     // Whether Kothar can reach the internet, for a window that connects (connectivity.ts).
     connectivity: () => connectivity.state(),
+    // What couldn't be loaded at start (a damaged chat), shown to each window that connects until it's fixed.
+    startupProblems,
     // A window's socket closed: its online report goes with it.
     windowClosed: (client: object) => connectivity.forget(client),
     serveMcp(url: string) {

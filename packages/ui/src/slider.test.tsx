@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { Tooltip } from 'radix-ui'
 import { ExtensionViewer } from './extension-view.tsx'
-import { nearestStop, stopsOf, warningFor } from './slider.tsx'
+import { nearestStop, stopsOf, thumbAt, warningFor } from './slider.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -116,4 +116,27 @@ test('a disabled slider takes no keys and no tab stop', () => {
   expect(thumb().tabIndex).toBe(-1)
   key('ArrowRight')
   expect(sent).toEqual([])
+})
+
+test('at either end the thumb stays on the track, inset by its radius, so it never runs into the number', () => {
+  show(node(100))
+  // The old thumb sat at left: 100%, half of it past the track's end and against "100".
+  const at = (percent: number) => {
+    // The same value as the browser keeps it, which may simplify the calc().
+    const probe = document.createElement('div')
+    probe.style.left = thumbAt(percent)
+    return probe.style.left
+  }
+  expect(thumb().style.left).toBe(at(100))
+  expect(thumb().style.left).not.toBe('100%')
+  expect(host.querySelector<HTMLElement>('[data-slider] .bg-accent')!.style.width).toBe(thumb().style.left)
+  const number = host.querySelector('[data-slider] > span')!
+  expect(number.textContent).toBe('100')
+  expect(number.className).toMatch(/w-\[3ch\]/)
+  expect(number.className).toMatch(/tabular-nums/)
+  act(() => root.unmount())
+  root = createRoot(host)
+  show(node(2))
+  expect(thumb().style.left).toBe(at(0))
+  expect(thumb().style.left).not.toBe('0%')
 })

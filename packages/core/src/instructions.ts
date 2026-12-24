@@ -85,7 +85,7 @@ export type InstructionParts = {
   // "What you can use": what the chat can use from Kothar and each extension, and the nudge to combine them
   // (core-prompts.ts), for a session with Kothar's tools.
   toolbox?: string
-  // Settings → Workers' instructions, for a chat that may start workers.
+  // Settings → Agents › Subagents' instructions, for a chat that may start workers.
   workers?: string
   // The memory extension's instructions, already trimmed.
   memory: string[]

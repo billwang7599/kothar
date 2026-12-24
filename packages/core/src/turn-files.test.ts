@@ -8,7 +8,7 @@ import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
 import { countLines, unifiedPatch } from './line-diff.ts'
 import { messagesOf } from './memory.ts'
-import type { Adapter, ChangeItem, ChatEntry, CoreMessage } from './shared.ts'
+import type { Adapter, ChangeItem, ChatEntry, CoreMessage, Machine } from './shared.ts'
 import { MAX_FILE_BYTES, parsePorcelain } from './turn-files.ts'
 import { until } from './test-wait.ts'
 
@@ -50,12 +50,14 @@ function testEngine() {
 }
 
 // A core on the test engine with a space on folder, edited in place.
-async function start(folder: string) {
+async function start(folder: string, machine: Machine = sandboxingMachine) {
   const garage = tempDir('kothar-files-garage-')
   writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, gitMode: 'folder' }))
   const engine = testEngine()
-  const core = openCore({ garage, adapters: [engine.adapter], defaultEngine: 'test', machine: sandboxingMachine, extensions: [] })
+  const core = openCore({ garage, adapters: [engine.adapter], defaultEngine: 'test', machine, extensions: [] })
   cores.push(core)
+  const errors: string[] = []
+  core.onMessage((m) => m.type === 'error' && errors.push(m.message))
   const replies: CoreMessage[] = []
   const handle = (m: Parameters<Core['handle']>[0]) => core.handle(m, (r) => replies.push(r))
   handle({ type: 'engine.setEnabled', engine: 'test', enabled: true })
@@ -91,7 +93,40 @@ async function start(folder: string) {
     const reply = replies.find((r) => r.type === 'changes.diffed' && r.id === id)
     return reply?.type === 'changes.diffed' ? reply : undefined
   }
-  return { core, garage, chat, chatId, turn, diff }
+  return { core, garage, chat, chatId, turn, diff, engine, handle, errors }
+}
+
+// A machine whose git commands wait while the test holds them, so a turn's changes line takes as long as the test says.
+function heldGit() {
+  let holding = false
+  let running = 0
+  let ran = 0
+  const waiting: (() => void)[] = []
+  const machine: Machine = {
+    ...sandboxingMachine,
+    async run(command, args, options) {
+      if (command !== 'git') return sandboxingMachine.run(command, args, options)
+      ran++
+      running++
+      try {
+        if (holding) await new Promise<void>((resolve) => waiting.push(resolve))
+        return await sandboxingMachine.run(command, args, options)
+      } finally {
+        running--
+      }
+    },
+  }
+  return {
+    machine,
+    hold: () => void (holding = true),
+    release: () => {
+      holding = false
+      waiting.splice(0).forEach((resolve) => resolve())
+    },
+    held: () => waiting.length,
+    // Every git command so far has finished, and at least one ran.
+    settled: () => ran > 0 && running === 0,
+  }
 }
 
 const changesOf = (entries: ChatEntry[]) => entries.filter((e) => e.type === 'turn.changes')
@@ -249,5 +284,45 @@ describe('files on the changes line', () => {
     expect((await t.diff(second!.key, 0))?.patch).toContain('-2\n+3')
     // A key that isn't one (a path) is refused.
     expect((await t.diff('../../x', 0))?.gone).toBe(true)
+  })
+
+  it('a message sent while the changes line is made waits for it, so the line stays under its own reply and nothing errs', async () => {
+    const repo = tempDir('kothar-files-repo-')
+    git(repo, 'init', '-q', '-b', 'main')
+    writeFileSync(join(repo, 'a.ts'), 'v1\n')
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-qm', 'start')
+    const gate = heldGit()
+    const t = await start(repo, gate.machine)
+    t.handle({ type: 'chat.send', chatId: t.chatId, text: 'First' })
+    await until(() => t.engine.turns() === 1 && t.chat().status === 'running')
+    // The session's folders are looked at as it opens (a git status); let that finish first.
+    await until(gate.settled, { what: 'the opening git status' })
+
+    // The turn runs a command that changes a file, then ends while its git status is held.
+    gate.hold()
+    t.engine.emit({ type: 'tool.started', toolId: 't1', name: 'Bash', kind: 'shell', summary: 'shell', input: {} })
+    writeFileSync(join(repo, 'a.ts'), 'v2\n')
+    t.engine.emit({ type: 'text.completed', text: 'Done.' })
+    t.engine.emit({ type: 'turn.completed' })
+    await until(() => t.chat().status === 'idle' && gate.held() > 0, { what: 'the held git status' })
+
+    // Two messages in the gap: neither starts a turn yet, both wait in the queue.
+    t.handle({ type: 'chat.send', chatId: t.chatId, text: 'Second' })
+    t.handle({ type: 'chat.send', chatId: t.chatId, text: 'Third' })
+    expect(t.engine.turns()).toBe(1)
+    expect(t.chat().queue.map((m) => m.text)).toEqual(['Second', 'Third'])
+
+    gate.release()
+    await until(() => t.engine.turns() === 2 && t.chat().status === 'running', { timeoutMs: 5000, what: 'the next turn' })
+    const types = t.chat().entries.map((e) => e.type)
+    const line = types.indexOf('turn.changes')
+    expect(line).toBeGreaterThan(types.indexOf('turn.completed'))
+    // The first turn's line comes before the messages that follow it, so it sits under its own reply.
+    expect(line).toBeLessThan(types.indexOf('user.message', types.indexOf('turn.completed')))
+    expect(files(changesOf(t.chat().entries)[0]?.type === 'turn.changes' ? changesOf(t.chat().entries)[0]!.items : []).map((i) => i.label)).toEqual(['a.ts'])
+    // Both queued messages went together as the next turn, and no false "already running" error was shown.
+    expect(t.chat().queue).toEqual([])
+    expect(t.errors).toEqual([])
   })
 })

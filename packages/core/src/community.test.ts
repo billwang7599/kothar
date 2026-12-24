@@ -389,6 +389,33 @@ describe('the core', () => {
     expect(t.core.extensions().some((m) => m.id === 'counter')).toBe(false)
   })
 
+  it("installs and turns on an extension with the Marketplace's Install (turnOn), community extensions too", async () => {
+    const entry: CatalogEntry = { id: 'counter', kind: 'extension', name: 'Counter', author: 'Someone', description: 'Counts.', repo: 'someone/counter' }
+    const files = { 'manifest.json': JSON.stringify(manifestOf('counter')), 'main.mjs': source('counter') }
+    const t = start({ fetch: fakeGitHub([entry], { 'someone/counter': { tag: 'v1.0.0', files } }).fetch })
+    t.handle({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true })
+    await vi.waitFor(() => expect(t.core.extensions().find((m) => m.id === 'counter')?.enabled).toBe(true))
+    expect(settingsOf(t.garage)).toMatchObject({ communityExtensions: true, extensions: { counter: { enabled: true } } })
+    expect(t.replies.filter((r) => r.type === 'market.installFailed')).toEqual([])
+  })
+
+  it('lists the catalog\'s developer examples (Hello) only in Debug mode', async () => {
+    const hello: CatalogEntry = { id: 'hello', kind: 'extension', name: 'Hello', author: 'Kothar', description: 'An example.', repo: 'someone/hello' }
+    const counter: CatalogEntry = { id: 'counter', kind: 'extension', name: 'Counter', author: 'Someone', description: 'Counts.', repo: 'someone/counter' }
+    const release = (id: string) => ({ tag: 'v1.0.0', files: { 'manifest.json': JSON.stringify(manifestOf(id)), 'main.mjs': source(id) } })
+    const t = start({ fetch: fakeGitHub([hello, counter], { 'someone/hello': release('hello'), 'someone/counter': release('counter') }).fetch })
+    const listed = async () => {
+      const before = t.replies.length
+      t.handle({ type: 'marketplace.list' })
+      await vi.waitFor(() => expect(t.replies.slice(before).some((r) => r.type === 'marketplace.catalog')).toBe(true))
+      const answer = t.replies.slice(before).find((r) => r.type === 'marketplace.catalog')
+      return answer?.type === 'marketplace.catalog' ? (answer.entries ?? []).map((e) => e.id) : []
+    }
+    expect(await listed()).toEqual(['counter'])
+    t.handle({ type: 'debugMode.set', on: true })
+    expect(await listed()).toEqual(['hello', 'counter'])
+  })
+
   it('turns an extension off when an update uses more than the version the user turned on, and says why', async () => {
     const garage = tempGarage()
     install(garage, 'counter')

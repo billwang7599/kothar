@@ -50,8 +50,8 @@ async function start(port = 0, cliToken?: string) {
     machine: sandboxingMachine,
   })
   core.handle({ type: 'workFolder.set', path: join(garage, 'work') }, () => {})
-  cleanups.push(() => {
-    core.close()
+  cleanups.push(async () => {
+    await core.close()
     rmSync(garage, { recursive: true, force: true })
     rmSync(project, { recursive: true, force: true })
   })
@@ -237,8 +237,8 @@ it('serves the UI folder when given one', async () => {
     token,
     uiDir,
   })
-  cleanups.push(() => {
-    core.close()
+  cleanups.push(async () => {
+    await core.close()
     rmSync(garage, { recursive: true, force: true })
     rmSync(uiDir, { recursive: true, force: true })
   })
@@ -266,8 +266,8 @@ it("serves a chat's attachments with the token, images and PDFs inline and anyth
   })
   core.handle({ type: 'workFolder.set', path: join(garage, 'work') }, () => {})
   const server = await startServer({ core, port: 0, uiOrigin: origin, token })
-  cleanups.push(() => {
-    core.close()
+  cleanups.push(async () => {
+    await core.close()
     rmSync(garage, { recursive: true, force: true })
   })
   cleanups.push(() => server.close())
@@ -420,8 +420,8 @@ it("serves pictures from an extension's own folders with the token, and nothing 
   const pictures: Extension = { id: 'pictures', name: 'Pictures', description: '', enabledByDefault: true }
   const core = openCore({ garage, adapters: [createFakeAdapter([], 0)], defaultEngine: 'fake', machine: sandboxingMachine, extensions: [pictures] })
   const server = await startServer({ core, port: 0, uiOrigin: origin, token })
-  cleanups.push(() => {
-    core.close()
+  cleanups.push(async () => {
+    await core.close()
     rmSync(garage, { recursive: true, force: true })
   })
   cleanups.push(() => server.close())
@@ -544,8 +544,10 @@ async function startHeld({ kotharMcp = true, extensions = [mainExtension], steer
   const messages: CoreMessage[] = []
   core.onMessage((m) => messages.push(m))
   const server = await startServer({ core, port: 0, uiOrigin: origin, token })
-  cleanups.push(() => {
-    core.close(true)
+  // Awaited: closing stops every process of the machine, which all these cores share (localMachine), so a close still
+  // running would kill the next test's git, and the garage would be removed while the core still writes to it.
+  cleanups.push(async () => {
+    await core.close(true)
     rmSync(garage, { recursive: true, force: true })
   })
   cleanups.push(() => server.close())
@@ -579,6 +581,23 @@ async function startHeld({ kotharMcp = true, extensions = [mainExtension], steer
   })
   const sessionsOf = (chatId: string) => sessions.filter((s) => owners.get(s) === chatId)
   const sessionOf = (chatId: string) => sessionsOf(chatId).at(-1)!
+  // when(check): resolves once check() holds, checked now and after each message the core sends (after `owners` sees
+  // it). For a state that real work (git, here) reaches, however long that takes under load: unlike a count of polls,
+  // it can't run out before the work is done.
+  const waiters = new Set<() => void>()
+  core.onMessage(() => {
+    for (const waiter of [...waiters]) waiter()
+  })
+  const when = (check: () => boolean) =>
+    new Promise<void>((resolve) => {
+      const waiter = () => {
+        if (!check()) return
+        waiters.delete(waiter)
+        resolve()
+      }
+      waiters.add(waiter)
+      waiter()
+    })
   // The tools a session's token is offered, with their input schemas.
   const rpcList = async (bearer: string) =>
     (
@@ -590,7 +609,7 @@ async function startHeld({ kotharMcp = true, extensions = [mainExtension], steer
         })
       ).json()
     ).result.tools
-  return { core, garage, messages, sessions, sessionOf, sessionsOf, mcpUrl, post, tool, json, send, rpcList }
+  return { core, garage, messages, sessions, sessionOf, sessionsOf, mcpUrl, post, tool, json, send, rpcList, when }
 }
 
 it("gives a main chat's session the Kothar MCP server, only while the session lives", async () => {
@@ -1230,8 +1249,8 @@ it('records a message steered into a running turn against that turn', async () =
   session.end('ok')
 })
 
-it("lets a lead review a subagent's changes with review_worker, but merges only once the user says so on a card", async () => {
-  const { core, garage, json, tool, send, sessionOf } = await startHeld()
+it("lets a lead review a subagent's changes with review_subagent, but merges only once the user says so on a card", async () => {
+  const { core, garage, json, tool, send, sessionOf, when } = await startHeld()
   workersOn(core, -1)
   const repo = join(garage, 'repo')
   mkdirSync(repo, { recursive: true })
@@ -1246,24 +1265,24 @@ it("lets a lead review a subagent's changes with review_worker, but merges only 
 
   // The lead's session starts once its checkout is made.
   send(spaceId, 'Fix it')
-  await until(() => !!sessionOf(spaceId))
+  await when(() => !!sessionOf(spaceId))
   const token = sessionOf(spaceId).options.kotharMcp!.token
   const { chatId } = await json(token, 'spawn_subagent', { task: 'Fix the bug' })
-  await until(() => !!sessionOf(chatId))
+  await when(() => !!sessionOf(chatId))
   const worker = sessionOf(chatId)
   expect(worker.options.cwd).toContain(join('workers', chatId))
   writeFileSync(join(worker.options.cwd, 'fix.txt'), 'fixed\n')
   worker.end('Fixed')
-  await until(() => chatIn(core, spaceId).workerBranches?.[chatId]?.state === 'review')
+  await when(() => chatIn(core, spaceId).workerBranches?.[chatId]?.state === 'review')
   expect(chatIn(core, spaceId).queue).toMatchObject([{ report: { chatId, changes: [expect.stringContaining('1 file changed')] } }])
 
   // Keep needs no card; Merge waits for the user's answer.
-  expect(await tool(token, 'review_worker', { workerId: chatId, action: 'keep' })).toMatchObject({ isError: false })
+  expect(await tool(token, 'review_subagent', { workerId: chatId, action: 'keep' })).toMatchObject({ isError: false })
   const cards = () => chatIn(core, spaceId).entries.filter((e) => e.type === 'permission.requested')
   for (const [action, danger] of [['squash', undefined], ['discard', true]] as const) {
     const before = cards().length
-    const asking = tool(token, 'review_worker', { workerId: chatId, action })
-    await until(() => cards().length > before)
+    const asking = tool(token, 'review_subagent', { workerId: chatId, action })
+    await when(() => cards().length > before)
     const asked = cards().at(-1)!
     if (asked.type !== 'permission.requested') throw new Error('no card')
     expect(asked.buttons?.danger).toBe(danger)
@@ -1271,8 +1290,8 @@ it("lets a lead review a subagent's changes with review_worker, but merges only 
     expect((await asking).text).toMatch(/^The user said no/)
   }
   const asked = cards().length
-  const merging = tool(token, 'review_worker', { workerId: chatId, action: 'merge' })
-  await until(() => cards().length > asked)
+  const merging = tool(token, 'review_subagent', { workerId: chatId, action: 'merge' })
+  await when(() => cards().length > asked)
   const card = chatIn(core, spaceId).entries.findLast((e) => e.type === 'permission.requested')!
   expect(card).toMatchObject({ name: `Merge subagent "Fix the bug"'s changes`, buttons: { allow: 'Merge', deny: 'Cancel' } })
   expect(card.type === 'permission.requested' && card.buttons?.danger).toBeFalsy()
@@ -1285,7 +1304,7 @@ it("lets a lead review a subagent's changes with review_worker, but merges only 
   sessionOf(spaceId).end('Done')
 })
 
-// Allow all approves everything, so it also answers the cards that otherwise only the user can (forget, review_worker).
+// Allow all approves everything, so it also answers the cards that otherwise only the user can (forget, review_subagent).
 async function startWatched() {
   const events: ActivityEvent[] = []
   const watcher: Extension = { id: 'watcher', name: 'Watcher', description: '', enabledByDefault: true, onActivity: (event) => void events.push(event) }
@@ -1333,8 +1352,8 @@ it("asks the user before a forget while Allow all is off, and lets Allow all app
   sessionOf(id).end('Done')
 })
 
-it("lets Allow all approve a lead's review_worker merge without a card to answer", async () => {
-  const { core, garage, json, tool, send, sessionOf, events } = await startWatched()
+it("lets Allow all approve a lead's review_subagent merge without a card to answer", async () => {
+  const { core, garage, json, tool, send, sessionOf, events, when } = await startWatched()
   workersOn(core, -1)
   const repo = join(garage, 'repo')
   mkdirSync(repo, { recursive: true })
@@ -1349,15 +1368,15 @@ it("lets Allow all approve a lead's review_worker merge without a card to answer
   core.handle({ type: 'chat.setPermission', chatId: spaceId, name: 'allowAll', enabled: true }, () => {})
 
   send(spaceId, 'Fix it')
-  await waitUntil(() => !!sessionOf(spaceId))
+  await when(() => !!sessionOf(spaceId))
   const token = sessionOf(spaceId).options.kotharMcp!.token
   const { chatId } = await json(token, 'spawn_subagent', { task: 'Fix the bug' })
-  await waitUntil(() => !!sessionOf(chatId))
+  await when(() => !!sessionOf(chatId))
   writeFileSync(join(sessionOf(chatId).options.cwd, 'fix.txt'), 'fixed\n')
   sessionOf(chatId).end('Fixed')
-  await waitUntil(() => chatIn(core, spaceId).workerBranches?.[chatId]?.state === 'review')
+  await when(() => chatIn(core, spaceId).workerBranches?.[chatId]?.state === 'review')
 
-  expect((await tool(token, 'review_worker', { workerId: chatId, action: 'merge' })).text).toMatch(/^Merged subagent "Fix the bug"'s changes/)
+  expect((await tool(token, 'review_subagent', { workerId: chatId, action: 'merge' })).text).toMatch(/^Merged subagent "Fix the bug"'s changes/)
   const card = chatIn(core, spaceId).entries.findLast((e) => e.type === 'permission.requested')!
   if (card.type !== 'permission.requested') throw new Error('no card')
   expect(card.name).toBe(`Merge subagent "Fix the bug"'s changes`)

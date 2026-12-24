@@ -1,4 +1,4 @@
-import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useState, type ComponentProps, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import type rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
@@ -11,7 +11,7 @@ import type { HighlightModule, Run } from './highlight.ts'
 import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
-import { draftBlocks } from './markdown-blocks.ts'
+import { draftBlocks, withoutOpenMarks } from './markdown-blocks.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
 import { KATEX_OPTIONS, mathText } from './math.ts'
 import { onTaskKey, REPLY_ACTION, shellCommandOf, useReplyActions } from './chat/reply-actions.tsx'
@@ -266,7 +266,7 @@ const HoldHighlight = createContext(false)
 /** A block's syntax highlighting: its runs once the parsers are in, else undefined (plain). */
 function useHighlight(text: string, language: string | undefined) {
   const wanted = !useContext(HoldHighlight) && highlights(language) && text.length <= CHAT_HIGHLIGHT_MAX_CHARS
-  const module = useColours(wanted)
+  const module = useColours(wanted, language)
   return wanted && module ? runsOf(module, text, language!) : undefined
 }
 
@@ -294,15 +294,36 @@ function selectingRef(block: HTMLElement | null) {
   }
 }
 
+/** Past this many lines a code block folds to its first FOLD_LINES, with Show all N lines under them. */
+export const FOLD_LINES = 30
+
 /**
  * A fenced code block: scrolls sideways with an edge fade, and offers Wrap lines while a line is too long to fit.
  * Its corner buttons show on hover or keyboard focus only (even with wrapping on), so they never hide the code for
  * good, and they fade out while text in the block is selected.
  * Wrap lines comes before Copy code in the DOM, so Tab reaches them in the order they sit, left to right.
+ * A language Kothar knows is named in a quiet line at its top (`ts`), which the corner buttons sit in. Past FOLD_LINES
+ * lines it shows only those, fading out, over Show all N lines; a block still streaming folds as it passes them, so it
+ * stops growing there rather than jumping back when it ends.
  */
 function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text: string; language?: string }) {
   const [ref, overflows] = useEdgeFade<HTMLPreElement>()
   const [wrap, setWrap] = useState(false)
+  const [unfolded, setUnfolded] = useState(false)
+  const lines = text.split('\n').length
+  const folds = lines > FOLD_LINES
+  const folded = folds && !unfolded
+  const label = highlights(language) ? language : undefined
+  // In the label's line when there is one, else over the code's first line.
+  const top = label ? 'top-2' : 'top-6'
+  // Lines measured in the pre's own line height (lh), so the fold opens and closes as one smooth height change.
+  const height = folded ? `calc(${FOLD_LINES}lh + 16px)` : folds && !wrap ? `calc(${lines}lh + 40px)` : undefined
+  // Folding a long block back from below its top brings its top into view, so the reader isn't left far past it.
+  const fold = (e: MouseEvent<HTMLButtonElement>) => {
+    const block = e.currentTarget.closest<HTMLElement>('.code-block')
+    if (unfolded && block && block.getBoundingClientRect().top < 0) block.scrollIntoView({ block: 'start' })
+    setUnfolded(!unfolded)
+  }
   const { run, ran } = useReplyActions()
   const keys = useBindings().replyActions
   const command = run && shellCommandOf(language, text)
@@ -311,11 +332,22 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
   const code = props.children
   const body = runs && isValidElement(code) ? cloneElement(code as ReactElement<{ children?: ReactNode }>, undefined, runNodes(runs)) : code
   return (
-    <div ref={selectingRef} className="code-block relative" data-runs={command ? '' : undefined}>
+    <div
+      ref={selectingRef}
+      className="code-block relative"
+      data-runs={command ? '' : undefined}
+      data-labelled={label ? '' : undefined}
+      data-folded={folded || undefined}
+    >
+      {label && (
+        <div className="code-label" data-code-label>
+          {label}
+        </div>
+      )}
       {command && (
         <Hint text={`Ask the agent to run this${keys ? ` (${formatBinding(keys)})` : ''}`}>
           <button
-            className={`absolute top-6 grid h-24 min-w-24 place-items-center rounded border bg-elevated text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${outcome ? 'px-6 text-sm' : COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
+            className={`absolute ${top} grid h-24 min-w-24 place-items-center rounded border bg-elevated text-muted shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${outcome ? 'px-6 text-sm' : COPY_REVEAL} ${overflows || wrap ? 'right-62' : 'right-34'}`}
             aria-label="Ask the agent to run this"
             {...{ [REPLY_ACTION]: '' }}
             onClick={() => run(command)}
@@ -336,7 +368,7 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
       {(overflows || wrap) && (
         <Hint text="Wrap lines">
           <button
-            className={`absolute top-6 right-34 grid size-24 place-items-center rounded border bg-elevated shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${wrap ? 'text-accent' : 'text-muted'} ${COPY_REVEAL}`}
+            className={`absolute ${top} right-34 grid size-24 place-items-center rounded border bg-elevated shadow-floating transition-[opacity,background-color,color] duration-150 hover:bg-raised hover:text-text ${wrap ? 'text-accent' : 'text-muted'} ${COPY_REVEAL}`}
             aria-label="Wrap lines"
             aria-pressed={wrap}
             onClick={() => setWrap(!wrap)}
@@ -347,10 +379,15 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
           </button>
         </Hint>
       )}
-      {text && <CopyButton text={text} label="Copy code" className="absolute top-6 right-6 border bg-elevated shadow-floating" />}
-      <pre {...props} ref={ref} className="edge-fade" data-wrap={wrap || undefined}>
+      {text && <CopyButton text={text} label="Copy code" className={`absolute ${top} right-6 border bg-elevated shadow-floating`} />}
+      <pre {...props} ref={ref} className="edge-fade" data-wrap={wrap || undefined} style={height ? { maxHeight: height } : undefined}>
         {body}
       </pre>
+      {folds && (
+        <button type="button" className="code-fold" aria-expanded={unfolded} onClick={fold}>
+          {unfolded ? 'Show less' : `Show all ${lines} lines`}
+        </button>
+      )}
     </div>
   )
 }
@@ -389,6 +426,10 @@ const parse = (text: string) => parseShown(shown(text))
 function Draft({ text, math }: { text: string; math: boolean }) {
   const whole = text.includes('$$') || text.includes('\\[')
   const blocks = draftBlocks(whole ? shown(text) : text)
+  // The block still being typed hides a mark it opened but hasn't closed, so no raw ** flashes before the bold.
+  blocks[blocks.length - 1] = withoutOpenMarks(blocks.at(-1)!)
+  // A block that was only that mark (a lone ` starting a line) leaves nothing to draw, and no break before it.
+  if (blocks.length > 1 && !blocks.at(-1)!.trim()) blocks.pop()
   // The parser puts a line break between top-level blocks; one goes between the blocks here too.
   return blocks.map((block, i) => (
     <Fragment key={i}>

@@ -160,7 +160,7 @@ messages are saved and sent when Kothar starts again.
 - **Stop** (or **Esc**) asks the engine to stop. While it stops, the button blinks **Stopping…**; click it again to
   force the stop.
 - The shield chip beside the model picks the chat's permission profile: **Always ask**, **Read only**, **Allow
-  within space**, **Allow all** or one of your own. **Shift+Tab** in the message box switches between Always ask and Read only. See
+  within space**, **Allow all** or one of your own. **⌘⇧P** (**Alt+Shift+P** on Windows and Linux) switches between Always ask and Read only. See
   [From the message box](/docs/permissions/#from-the-message-box).
 
 ## Reading the chat
@@ -175,10 +175,10 @@ messages are saved and sent when Kothar starts again.
 - **⌘⇧L** (**Ctrl+Shift+L**) moves the focus to the newest message, so Tab goes on from there.
 - From a message, **↑** and **↓** move to the one before or after it, and **Home** and **End** go to the first and the
   last. The message box and other text fields keep their arrow keys.
-- When a turn ends, its steps fold into a row that counts them, such as **8 steps · 2 failed**. Text the agent writes
-  is never folded: when it writes between tool calls, each stretch of steps between its texts gets its own row, and a
-  stretch of a single step stays as it is. Failed steps stay in view under the folded row; click the row to see every
-  step.
+- When a turn ends, its steps fold into a row that says what they did, such as **Edited 2 files, ran 3 commands ·
+  2 failed**. Text the agent writes is never folded: when it writes between tool calls, each stretch of steps between
+  its texts gets its own row, and a stretch of a single step stays as it is. Failed steps stay in view under the
+  folded row; click the row to see every step.
 - A reply that changed something gets one quiet line under it saying what, such as **3 files · 1 note · 1 rule
   changed +42 −7**. It stays when the steps fold, it's still there after a restart, and agents never see it. Click it
   to open the list:

@@ -231,7 +231,7 @@ const FOLDS = {
 }
 function FoldChevron({ level }: { level: keyof typeof FOLDS }) {
   return (
-    <span className={`w-10 shrink-0 text-faint before:inline-block before:text-[14px] before:leading-none before:transition-transform before:duration-120 before:content-['›'] ${FOLDS[level].turn}`} />
+    <span aria-hidden="true" className={`w-10 shrink-0 text-faint before:inline-block before:text-[14px] before:leading-none before:transition-transform before:duration-120 before:content-['›'] ${FOLDS[level].turn}`} />
   )
 }
 

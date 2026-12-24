@@ -137,7 +137,7 @@ test('asks again when reopened after a failure, but not when it already has the 
 
 test('lists each theme with its author and description, and shows the picked one in detail with its colours', () => {
   show({ catalog: { entries }, themes: [], marketFailures: {} })
-  expect(options()).toEqual(['Nord', 'Gruvbox', 'Catppuccin'])
+  expect(options()).toEqual(['Catppuccin', 'Gruvbox', 'Nord'])
   for (const entry of entries) {
     expect(option(entry.name)!.textContent).toContain(`by ${entry.author}`)
     const r = row(entry.name)!
@@ -156,12 +156,12 @@ test('lists each theme with its author and description, and shows the picked one
 
 test('picks the first entry at first, and the arrow keys move through the list', () => {
   show({ catalog: { entries }, themes: [], marketFailures: {} })
-  expect(document.querySelector('article')!.getAttribute('aria-label')).toBe('Nord')
+  expect(document.querySelector('article')!.getAttribute('aria-label')).toBe('Catppuccin')
   act(() => search().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
   expect(document.querySelector('article')!.getAttribute('aria-label')).toBe('Gruvbox')
   act(() => search().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })))
   act(() => search().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })))
-  expect(document.querySelector('article')!.getAttribute('aria-label')).toBe('Nord')
+  expect(document.querySelector('article')!.getAttribute('aria-label')).toBe('Catppuccin')
 })
 
 test('searches names, authors, descriptions and repos, and says when nothing matches', () => {
@@ -190,7 +190,7 @@ test('filters by kind and by what is installed or has an update', () => {
   show(market, [], true, 'Extensions')
   expect(options()).toEqual(['Counter'])
   act(() => button(document.querySelector('[role="group"][aria-label="Category"]'), 'Themes')!.click())
-  expect(options()).toEqual(['Nord', 'Gruvbox', 'Catppuccin'])
+  expect(options()).toEqual(['Catppuccin', 'Gruvbox', 'Nord'])
   expect(option('Nord')!.textContent).toContain('Update')
   // The Show menu's choices, checked through what they list.
   expect(shownRows(market, 'theme', 'installed', '').map((r) => r.id)).toEqual(['nord'])
@@ -198,19 +198,23 @@ test('filters by kind and by what is installed or has an update', () => {
   expect(shownRows(market, 'extension', 'installed', '')).toEqual([])
   const current = { ...market, installed: [installedNord()] }
   expect(shownRows(current, 'theme', 'updates', '')).toEqual([])
-  expect(document.querySelector('[role="dialog"] button[aria-label="Show"]')!.textContent).toContain('Everything')
+  // The filter row has no Show select; with an update waiting, one quiet link lists just those.
+  expect(document.querySelector('[role="dialog"] button[aria-label="Show"]')).toBeNull()
+  expect(document.querySelector('[data-market-show-chip="updates-available"]')!.textContent).toBe('1 update')
 })
 
 test("links each entry to its author's repo", () => {
   show({ catalog: { entries }, themes: [], marketFailures: {} })
   const link = row('Nord')!.querySelector('a')!
-  expect(link.textContent).toBe(`github.com/${REPO}`)
+  expect(link.textContent).toBe('View on GitHub ↗')
   expect(link.getAttribute('href')).toBe(`https://github.com/${REPO}`)
+  expect(link.getAttribute('target')).toBe('_blank')
 })
 
 test('installs a theme with Install and use, shows its progress, then puts it in use and offers Uninstall', async () => {
   const sent = show({ catalog: { entries }, themes: [], installed: [], marketFailures: {} })
-  act(() => button(row('Nord'), 'Install and use')!.click())
+  const install = button(row('Nord'), 'Install and use')!
+  act(() => install.click())
   expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'theme', id: 'nord' })
   const installing = button(row('Nord'), 'Installing…')!
   expect(installing.disabled).toBe(true)
@@ -237,7 +241,8 @@ test('installs a theme with Install and use, shows its progress, then puts it in
 
 test('shows why an install failed, inline, leaves the theme in use alone, and lets it be tried again', () => {
   const sent = show({ catalog: { entries }, themes: [], installed: [], marketFailures: {} })
-  act(() => button(row('Nord'), 'Install and use')!.click())
+  const install = button(row('Nord'), 'Install and use')!
+  act(() => install.click())
   const failed = (count: number) => ({ 'theme:nord': { error: "Couldn't reach GitHub: fetch failed", count } })
   show({ catalog: { entries }, themes: [], installed: [], marketFailures: failed(1) }, sent)
   expect(row('Nord')!.textContent).toContain("Couldn't reach GitHub: fetch failed")
@@ -443,27 +448,30 @@ test('a search looks through every category, grouped under their names, with eac
   // Picking a tab ends the search there.
   act(() => [...tabs().querySelectorAll('button')].find((b) => b.textContent?.startsWith('Themes'))!.click())
   expect(search.value).toBe('')
-  expect(options()).toEqual(['Nord', 'Gruvbox', 'Catppuccin'])
+  expect(options()).toEqual(['Catppuccin', 'Gruvbox', 'Nord'])
   act(() => setNativeValue(search, 'nothing like it'))
   expect(document.querySelector('[role="listbox"]')!.textContent).toContain('Nothing matches “nothing like it”.')
 })
 
 test('the list shows as List, Grid or Compact, and the choice is remembered', () => {
   const market: Market = { catalog: { entries }, themes: [nord], installed: [installedNord()], marketFailures: {} }
-  const views = () => document.querySelector('[role="group"][aria-label="View"]')
+  // The view is picked in the ⋯ (the shared Actions list), each a checked row.
+  const pickView = (view: string) => {
+    act(() => document.querySelector<HTMLButtonElement>('button[aria-label="More Marketplace actions"]')!.click())
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent!.endsWith(`${view} view`))!.click())
+  }
   const list = () => document.querySelector('[role="listbox"]') as HTMLElement
   show(market)
-  expect(views()!.querySelector('[aria-pressed="true"]')!.textContent).toBe('List')
   expect(list().dataset.view).toBe('list')
-  act(() => button(views(), 'Grid')!.click())
+  pickView('Grid')
   expect(list().dataset.view).toBe('grid')
   expect(localStorage.getItem('kothar.marketplaceView')).toBe('grid')
   // Each card is still an option with its name, author, description and install state.
   const card = option('Nord')!
   expect(card.textContent).toContain('by ')
   expect(card.textContent).toContain('Installed')
-  expect(options()).toEqual(['Nord', 'Gruvbox', 'Catppuccin'])
-  act(() => button(views(), 'Compact')!.click())
+  expect(options()).toEqual(['Catppuccin', 'Gruvbox', 'Nord'])
+  pickView('Compact')
   expect(option('Nord')!.textContent).not.toContain(nordEntry.description!)
   expect(options()).toHaveLength(3)
 
@@ -480,14 +488,14 @@ test('in the grid, Left and Right on the list move one card, and Down past the e
   const list = document.querySelector('[role="listbox"]') as HTMLElement
   const selected = () => document.querySelector('[role="option"][aria-selected="true"]')!.getAttribute('aria-label')
   const key = (k: string) => act(() => list.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })))
-  expect(selected()).toBe('Nord')
+  expect(selected()).toBe('Catppuccin')
   key('ArrowRight')
   expect(selected()).toBe('Gruvbox')
   key('ArrowLeft')
-  expect(selected()).toBe('Nord')
+  expect(selected()).toBe('Catppuccin')
   // jsdom lays nothing out, so all three cards count as one row: Down has no row to go to.
   key('ArrowDown')
-  expect(selected()).toBe('Nord')
+  expect(selected()).toBe('Catppuccin')
 })
 
 test('an unknown saved view falls back to List', () => {

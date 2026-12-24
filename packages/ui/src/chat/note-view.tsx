@@ -15,6 +15,7 @@ import { ExtensionViewer } from '../extension-view.tsx'
 import { SPRING } from '../motion-tokens.ts'
 import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
 import { noteViewKey, type PanelView } from '../state.ts'
+import { watchCardInView } from './cards-in-view.ts'
 
 type Props = {
   chatId: string
@@ -30,7 +31,8 @@ type Props = {
   bare?: boolean
 }
 
-const BOX = 'w-full max-w-560 min-w-0 rounded-lg border bg-elevated px-12 py-10 text-left shadow-raised'
+// The column's full width and left edge, like the tool rows above it (DESIGN.md, Surfaces).
+const BOX = 'relative w-full min-w-0 rounded-lg border bg-elevated px-12 py-10 text-left shadow-raised'
 // How long a click waits for its answer before the card takes clicks again anyway (the core never answered).
 export const PENDING_MS = 8000
 // A size change this soon after a click is that click's answer, and folds; later ones (a step ticked) don't.
@@ -79,10 +81,12 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
     observer.observe(content)
     return () => observer.disconnect()
   }, [])
+  // Whether the card is on screen, for what repeats it below the transcript (Plan's bar) to step aside meanwhile.
+  const watchInView = useCallback((card: HTMLDivElement | null) => watchCardInView(chatId, extension, id, key)(card), [chatId, extension, id, key])
   const box = bare ? 'min-w-0 flex-1 text-left' : BOX
   if (!drawn) {
     return (
-      <div className={`${box} text-sm text-muted`} data-note-view={`${extension}:${id}`}>
+      <div ref={watchInView} className={`${box} text-sm text-muted`} data-note-view={`${extension}:${id}`}>
         {text}
       </div>
     )
@@ -107,16 +111,19 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
   }
   return (
     <div
-      className={`${box} flex items-start gap-10`}
+      ref={watchInView}
+      className={box}
       data-note-view={`${extension}:${id}`}
       {...(waiting && { inert: true, 'aria-busy': true, 'data-pending': '' })}
     >
+      {/* The extension's icon sits small in the top right corner, so the body starts at the card's left edge, as the
+          tool rows' text does, instead of indented past it. */}
       {icon && !bare && (
-        <span aria-hidden="true" className="grid size-24 shrink-0 place-items-center rounded bg-raised text-muted" data-card-icon={icon}>
+        <span aria-hidden="true" className="absolute top-10 right-10 grid size-20 place-items-center text-faint" data-card-icon={icon}>
           <PanelIcon icon={icon} title={extension} />
         </span>
       )}
-      <div ref={watchSize} className="note-view-body flex min-w-0 flex-1 flex-col">
+      <div ref={watchSize} className={`note-view-body flex min-w-0 flex-col ${icon && !bare ? 'pr-28' : ''}`}>
         <ExtensionViewer
           view={shown?.view}
           error={shown?.error}

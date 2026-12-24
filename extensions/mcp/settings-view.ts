@@ -13,6 +13,7 @@ import { kindOf, linesOf, pairs, parsePaste, secretName, serverFromDraft, type D
 import { runtimeOf, type Runtimes } from './runtime.ts'
 import { fileText, keyLabel, keyWords, shareFile, type Shared } from './share.ts'
 import { everySpace, hint, pickedSpaces, type Approval, type AuthKind, type CachedTool, type ServerConfig, type Store } from './store.ts'
+import { messageOf } from './util.ts'
 
 // Past this many tools across the servers that are on, the page warns: each is sent to the model every message.
 export const MANY_TOOLS = 60
@@ -404,7 +405,7 @@ export function signInViews(server: ServerConfig, state: PageState, oauth: NonNu
 
 /** Why a sign-in didn't finish, in plain words; nothing for one the user cancelled. */
 export function signInError(error: unknown, name: string): string | undefined {
-  const text = errorText(error)
+  const text = messageOf(error)
   if (/cancelled/i.test(text)) return undefined
   if (/took too long/i.test(text)) return 'Signing in took too long.'
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|network/i.test(text)) return `Couldn’t reach ${name}.`
@@ -686,8 +687,6 @@ export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): 
   return { type: 'card', title: `Add ${entry.name}`, open: true, children }
 }
 
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 // What each action on the page does. Returns once done; the caller draws the page again.
 export async function pageAction(action: ExtensionAction, state: PageState, deps: PageDeps) {
   const { store, clients, host } = deps
@@ -702,7 +701,7 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       const { tools } = await clients.test(server)
       state.message = { tone: 'success', at: server.id, text: `Answered with ${counted(tools.length, 'tool')}${tools.length ? ': ' : ''}${tools.slice(0, 8).map((t) => t.name).join(', ')}${tools.length > 8 ? '…' : ''}` }
     } catch (error) {
-      state.message = { tone: 'error', at: server.id, text: errorText(error) }
+      state.message = { tone: 'error', at: server.id, text: messageOf(error) }
     } finally {
       state.busy = undefined
     }
@@ -794,7 +793,7 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
         state.paste = { text, drafts: parsePaste(text) }
       } catch (error) {
         state.paste = { text, drafts: [] }
-        state.message = { tone: 'error', at: 'paste', text: errorText(error) }
+        state.message = { tone: 'error', at: 'paste', text: messageOf(error) }
       }
       return
     }
@@ -813,7 +812,7 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
         if (typeof record.headers === 'string') next.headers = pairs(record.headers, ':')
         state.paste!.drafts = [next]
       } catch (error) {
-        state.message = { tone: 'error', at: 'pasteDetails', text: errorText(error) }
+        state.message = { tone: 'error', at: 'pasteDetails', text: messageOf(error) }
       }
       return
     }
@@ -914,7 +913,7 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
         state.message = { tone: 'normal', at: made.server.id, text: `Added. ${OFF_NOTE}` }
         await settle(made.server, 'Added.')
       } catch (error) {
-        state.message = { tone: 'error', at: 'add', text: errorText(error) }
+        state.message = { tone: 'error', at: 'add', text: messageOf(error) }
       }
       return
     }

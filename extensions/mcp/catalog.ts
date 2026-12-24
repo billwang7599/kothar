@@ -3,6 +3,7 @@
 // JSON. A remote entry with a bundled entry's id replaces it.
 import { readFileSync } from 'node:fs'
 import { ID_PATTERN, type AuthKind, type ServerConfig } from './store.ts'
+import { isRecord } from './util.ts'
 
 export type CatalogToken = { label: string; header?: string; env?: string; prefix?: string; help?: string }
 export type CatalogEntry = {
@@ -24,7 +25,6 @@ export type CatalogEntry = {
   sharedBy?: string
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
 
 // An entry as listed, checked; one Kothar can't add is dropped.

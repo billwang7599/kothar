@@ -14,13 +14,15 @@ import {
   type ThemeFile,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, CARD_LIFT, Chevron, confirm, ErrorText, Hint, Meter, Select, type ConfirmRequest } from './controls.tsx'
+import { Button, CARD_LIFT, Chevron, confirm, ErrorText, Hint, Meter, type ConfirmRequest } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
-import { PanelIcon } from './panel-icons.tsx'
+import { drawsIcon, Icon as Glyph, PanelIcon, useExtensionIcon } from './panel-icons.tsx'
+import { SortControl } from './extension-sort.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 import { Markdown } from './markdown.tsx'
 import { RestartButton } from './restart.tsx'
-import { MoreMenu } from './menu.tsx'
+import { MoreMenu, type MenuItem } from './menu.tsx'
+import { More } from './settings/rows.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 import { useOnline } from './online.ts'
@@ -112,7 +114,7 @@ function rowsOf({ catalog, themes = [], installed = [] }: Market, kind: MarketKi
         ...(latest && {
           latest: latest.version,
           latestTag: latest.tag,
-          notes: latest.notes,
+          notes: releaseNotes(latest.notes),
           preview: latest.preview,
           uses: latest.uses,
         }),
@@ -157,6 +159,16 @@ export function uninstallQuestion({ kind, name, local, inUse }: { kind: CatalogK
           ? 'Agents stop seeing it. Its folder and everything in it are deleted.'
           : `${inUse ? 'It’s the theme in use, so the window goes back to Default. ' : ''}Its files are deleted. ${again}`
   return { text: `Uninstall ${name}?`, body, ok: 'Uninstall', danger: true }
+}
+
+// GitHub's generated "**Full Changelog**: https://github.com/…/compare/v1...v2" line: a link, not a note. A release whose
+// notes are only that has none to show.
+const FULL_CHANGELOG = /^\s*\**\s*Full Changelog\s*\**\s*:?\s*\**\s*<?https:\/\/github\.com\/\S+\/compare\/\S+?>?\s*$/i
+
+/** A release's notes without GitHub's Full Changelog line; undefined when that's all they were. */
+export function releaseNotes(notes: string | undefined): string | undefined {
+  const kept = notes?.split('\n').filter((line) => !FULL_CHANGELOG.test(line)).join('\n').trim()
+  return kept || undefined
 }
 
 function SeeChanges({ row }: { row: Row }) {
@@ -252,8 +264,9 @@ function useThenApply(market: Market) {
   return (key: string) => setWaiting((was) => ({ ...was, [key]: marketFailures[key]?.count ?? 0 }))
 }
 
-// Uses that reach beyond Kothar itself: shown in amber.
-const REACHING: ExtensionUse[] = ['run', 'setup', 'mcpServers', 'permissions', 'sendMessages', 'accounts']
+// The riskiest uses, which act as the user: shown in amber. The rest (running programs, the network, files) every
+// community extension could do anyway, which the trust line under the list says once, so they stay muted.
+export const REACHING: ExtensionUse[] = ['permissions', 'sendMessages', 'accounts']
 
 // What a community extension uses through the extension API, in plain words; the ones reaching past Kothar in amber.
 export function UsesList({ uses }: { uses: readonly ExtensionUse[] }) {
@@ -306,6 +319,30 @@ export function changesSinceApproved(info: ExtensionInfo): string | undefined {
   return lines.join('\n\n')
 }
 
+// The Marketplace pane's one quiet line about trust, and the rest of it behind its ⓘ. Muted, not amber: reading about
+// an extension needs nothing of the user; the uses that do reach far (REACHING) are amber in the list above it.
+export const TRUST_LINE = 'Runs with your permissions. Install only what you trust.'
+export const TRUST_MORE =
+  'Kothar holds a community extension to what it lists, but its code could still read your files or reach the network ' +
+  "on its own. Kothar doesn't review community extensions."
+
+/** The author's repo as one plain link that opens it in a new tab; the address itself is its hint, not its text. */
+function GitHubLink({ repo }: { repo: string }) {
+  return (
+    <Hint text={`github.com/${repo}`}>
+      <a
+        className="-my-3 inline-flex min-h-24 items-center whitespace-nowrap text-faint underline-offset-2 transition-colors duration-(--fast) hover:text-text hover:underline"
+        href={`https://github.com/${repo}`}
+        target="_blank"
+        rel="noreferrer"
+        data-market-repo
+      >
+        View on GitHub ↗
+      </a>
+    </Hint>
+  )
+}
+
 export const EXTENSION_WARNING =
   'A community extension runs code on your computer with your permissions. Kothar holds it to what it lists, but it could ' +
   'still read your files or reach the network on its own. Turn on only extensions you trust.'
@@ -333,13 +370,21 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
   return { text: `Turn on ${info.name} ${version}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Turn on' }
 }
 
-/** The confirm before a community extension installs, from the Marketplace or setup's Get extensions. */
-export function installQuestion(name: string, uses: readonly ExtensionUse[] | undefined): ConfirmRequest {
-  return {
-    text: `Install ${name}?`,
-    body: 'It stays off until you turn it on.\n\n' + (uses?.length ? `It says it:\n${usesText(uses)}` : 'It says it uses nothing through the extension API.'),
-    ok: 'Install',
-  }
+/**
+ * The one confirm before the Marketplace's Install: Install turns it on, as setup's and Home's suggestions do
+ * (installOnQuestion), so it says where it's from, what it says it uses and what else turns on, in the same words.
+ */
+export function installQuestion(
+  { name, repo, uses }: { name: string; repo?: string; uses?: readonly ExtensionUse[] },
+  communityExtensions: boolean,
+): ConfirmRequest {
+  const paragraphs = [
+    `From ${repo ? `github.com/${repo}` : 'the Marketplace'}. Like every community extension, it runs code on your computer with your permissions.`,
+    uses?.length ? `It says it:\n${usesText(uses)}` : 'It says it uses nothing through the extension API.',
+    communityExtensions ? undefined : 'Community extensions are off, so this turns them on too.',
+    'Kothar installs it from the Marketplace now. It starts when Kothar restarts.',
+  ]
+  return { text: `Install ${name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install and turn on' }
 }
 
 /** Asks with turnOnQuestion, then turns on what's off: community extensions, and the extension itself. */
@@ -370,19 +415,65 @@ function useLocalInstall(market: Market, send: (m: ClientMessage) => void) {
 type LocalInstall = ReturnType<typeof useLocalInstall>
 export type FolderMode = 'pick' | 'type'
 
-// The ⋯ in the Marketplace's header. In the desktop app the system picker comes first and typing is the fallback, as in
-// a space's folders panel; a browser tab can only type.
-function MoreActions({ connected, pickFolder, open }: { connected: boolean; pickFolder?: Props['pickFolder']; open: (mode: FolderMode) => void }) {
-  const offline = connected ? undefined : 'Disconnected from the core'
+// The ⋯ in the Marketplace's header: what the list shows and how it draws it (set once, rarely changed, so kept out of
+// the filter row), then Install from folder. In the desktop app the system picker comes first and typing is the
+// fallback, as in a space's folders panel; a browser tab can only type. Install from folder needs the catalog's switch.
+function MoreActions({ connected, pickFolder, open, catalogOn, show, setShow, updates, view, setView }: {
+  connected: boolean
+  pickFolder?: Props['pickFolder']
+  open: (mode: FolderMode) => void
+  catalogOn: boolean
+  show: ShowFilter
+  setShow: (show: ShowFilter) => void
+  updates: number
+  view: MarketView
+  setView: (view: MarketView) => void
+}) {
+  const offline = connected ? undefined : 'Lost connection to Kothar'
+  // The Actions list is flat, so each row names its own axis ("Show installed", "Grid view"); a tick marks the current.
+  const items: MenuItem[] = [
+    ...SHOW_FILTERS.map((f) => ({
+      label: f.value === 'updates' && updates ? `${f.menu} (${updates})` : f.menu,
+      checked: show === f.value,
+      run: () => setShow(f.value),
+    })),
+    ...VIEWS.map((v) => ({ label: `${v.label} view`, checked: view === v.value, run: () => setView(v.value) })),
+    ...(catalogOn
+      ? [
+          { label: 'Install from folder…', disabled: offline, run: () => open(pickFolder ? 'pick' : 'type') },
+          ...(pickFolder ? [{ label: 'Install from a folder path…', disabled: offline, run: () => open('type') }] : []),
+        ]
+      : []),
+  ]
+  return <MoreMenu label="More Marketplace actions" hint="More Marketplace actions" items={items} />
+}
+
+// Beside the search, only when the list isn't showing everything: what it's narrowed to, and a click shows everything
+// again. Otherwise, while something has an update, one quiet accent link to list just those.
+function ShowChip({ show, updates, setShow }: { show: ShowFilter; updates: number; setShow: (show: ShowFilter) => void }) {
+  if (show !== 'all') {
+    const label = show === 'installed' ? 'Installed' : 'Updates'
+    return (
+      <Hint text="Show everything">
+        <Button
+          size="small"
+          variant="ghost"
+          className="inline-flex shrink-0 items-center gap-4 border-border! text-text"
+          aria-label={`${label} only. Show everything`}
+          onClick={() => setShow('all')}
+          data-market-show-chip={show}
+        >
+          {label}
+          <Glyph icon="close" size={14} />
+        </Button>
+      </Hint>
+    )
+  }
+  if (!updates) return null
   return (
-    <MoreMenu
-      label="More Marketplace actions"
-      hint="More Marketplace actions"
-      items={[
-        { label: 'Install from folder…', disabled: offline, run: () => open(pickFolder ? 'pick' : 'type') },
-        ...(pickFolder ? [{ label: 'Install from a folder path…', disabled: offline, run: () => open('type') }] : []),
-      ]}
-    />
+    <Button size="small" variant="ghost" className="shrink-0 text-accent! hover:text-accent-hover!" onClick={() => setShow('updates')} data-market-show-chip="updates-available">
+      {updates === 1 ? '1 update' : `${updates} updates`}
+    </Button>
   )
 }
 
@@ -482,10 +573,11 @@ export function showInMarketplace(kind: MarketKindFilter, id: string) {
 
 /** The categories shown: all four, or with the Marketplace's switch off only those built-in extensions fill. */
 const kindsShown = (catalogOn: boolean) => KINDS.filter((k) => catalogOn || isSectionKind(k))
-const SHOW_FILTERS: { value: ShowFilter; label: string }[] = [
-  { value: 'all', label: 'Everything' },
-  { value: 'installed', label: 'Installed' },
-  { value: 'updates', label: 'Updates available' },
+// What the list shows, picked in the ⋯ by its menu name.
+const SHOW_FILTERS: { value: ShowFilter; menu: string }[] = [
+  { value: 'all', menu: 'Show everything' },
+  { value: 'installed', menu: 'Show installed' },
+  { value: 'updates', menu: 'Show updates' },
 ]
 const SKELETON_ROWS = 6
 
@@ -523,6 +615,45 @@ function gridColumns(list: HTMLElement | null) {
   return Math.max(1, options.filter((o) => o.offsetTop === top).length)
 }
 
+// How the list is ordered: by name (the default, A to Z) or with what's installed first. Kept in localStorage, like
+// the view; the shared Sort by and its direction arrow, as Settings → Extensions has.
+type SortBy = 'name' | 'installed'
+export type MarketOrder = { by: SortBy; direction: 'asc' | 'desc' }
+const SORT_KEY = 'kothar.marketplaceSort'
+const SORTS = [
+  { value: 'name', label: 'Name', asc: 'A to Z', desc: 'Z to A', first: 'asc' },
+  { value: 'installed', label: 'Installed', asc: 'Installed last', desc: 'Installed first', first: 'desc' },
+] as const satisfies { value: SortBy; label: string; asc: string; desc: string; first: 'asc' | 'desc' }[]
+export const BY_NAME: MarketOrder = { by: 'name', direction: 'asc' }
+
+function savedOrder(): MarketOrder {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null')
+    const order = saved as MarketOrder | null
+    return order && SORTS.some((s) => s.value === order.by) && (order.direction === 'asc' || order.direction === 'desc') ? order : BY_NAME
+  } catch {
+    return BY_NAME
+  }
+}
+
+function saveOrder(order: MarketOrder) {
+  try {
+    localStorage.setItem(SORT_KEY, JSON.stringify(order))
+  } catch {
+    // Kept for this window only.
+  }
+}
+
+const byName = (a: Row, b: Row) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
+
+/** The rows in the order picked; ties (and the installed sort's two halves) go by name, A to Z. */
+export function sortRows(rows: Row[], { by, direction }: MarketOrder): Row[] {
+  const sign = direction === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) =>
+    by === 'name' ? sign * byName(a, b) : sign * (Number(isInstalled(a)) - Number(isInstalled(b))) || byName(a, b),
+  )
+}
+
 const matches = (row: Row, query: string) => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const text = [row.name, row.author, row.description, row.repo, row.id].join(' ').toLowerCase()
@@ -530,18 +661,19 @@ const matches = (row: Row, query: string) => {
 }
 
 // What a category lists: its catalog entries and installed items that pass the filter and the search.
-export function shownRows(market: Market, kind: MarketKindFilter, show: ShowFilter, query: string): Row[] {
-  const rows = (isSectionKind(kind) ? sectionRows(market, kind) : rowsOf(market, kind))
+export function shownRows(market: Market, kind: MarketKindFilter, show: ShowFilter, query: string, order: MarketOrder = BY_NAME): Row[] {
+  const found = (isSectionKind(kind) ? sectionRows(market, kind) : rowsOf(market, kind))
     .filter((row) => (show === 'installed' ? isInstalled(row) : show === 'updates' ? outdated(row) && row.listed : true))
     .filter((row) => matches(row, query))
+  const rows = sortRows(found, order)
   // An MCP servers or Skills tab lists what the user has first, under Installed, then the rest under Available.
   return isSectionKind(kind) ? [...rows.filter(isInstalled), ...rows.filter((row) => !isInstalled(row))] : rows
 }
 
 /** A search's results: every category's matches, in the tabs' order, under its name; a category with none is left out. */
-export function searchGroups(market: Market, kinds: MarketKindFilter[], show: ShowFilter, query: string) {
+export function searchGroups(market: Market, kinds: MarketKindFilter[], show: ShowFilter, query: string, order: MarketOrder = BY_NAME) {
   return kinds
-    .map((kind) => ({ id: kind, label: KIND_FILTERS.find((f) => f.value === kind)!.label, rows: shownRows(market, kind, show, query) }))
+    .map((kind) => ({ id: kind, label: KIND_FILTERS.find((f) => f.value === kind)!.label, rows: shownRows(market, kind, show, query, order) }))
     .filter((group) => group.rows.length > 0)
 }
 
@@ -630,6 +762,7 @@ export function MarketplaceDialog(props: DialogProps) {
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string>()
   const [view, setView] = useState<MarketView>(savedView)
+  const [order, setOrder] = useState<MarketOrder>(savedOrder)
   const [folder, setFolder] = useState<FolderMode | null>(null)
   const local = useLocalInstall(market, send)
   const listRef = useRef<HTMLDivElement>(null)
@@ -700,8 +833,8 @@ export function MarketplaceDialog(props: DialogProps) {
 
   // A search looks through every category, its matches grouped under each one's name.
   const searching = query.trim() !== ''
-  const found = searching ? searchGroups(market, kinds, show, query) : undefined
-  const rows = found ? found.flatMap((group) => group.rows) : shownRows(market, kind, show, query)
+  const found = searching ? searchGroups(market, kinds, show, query, order) : undefined
+  const rows = found ? found.flatMap((group) => group.rows) : shownRows(market, kind, show, query, order)
   const add = searching ? undefined : addOf(market, kind)
   const adding = !!add && picked === addKey(add.extension)
   const selected = adding ? undefined : (rows.find((row) => marketKey(row.kind, row.id) === picked) ?? rows[0])
@@ -749,10 +882,13 @@ export function MarketplaceDialog(props: DialogProps) {
       })
       if (!ok) return
     }
-    if (row.kind === 'extension' && !row.installed && !(await confirm(installQuestion(row.name, row.uses)))) return
+    // A new extension: one confirm, then it's installed and turned on. An update keeps the extension off until the user
+    // turns it on again, so it never sends turnOn.
+    const turnOn = row.kind === 'extension' && !row.installed
+    if (turnOn && !(await confirm(installQuestion(row, market.communityExtensions ?? false)))) return
     start(marketKey(row.kind, row.id))
     if (use) applyOnceInstalled(marketKey(row.kind, row.id))
-    send({ type: 'market.install', kind: row.kind as MarketKind, id: row.id })
+    send({ type: 'market.install', kind: row.kind as MarketKind, id: row.id, ...(turnOn && { turnOn: true as const }) })
   }
 
   // Up and Down step through the list; in the grid they move a row of cards, and Left and Right (on the list itself,
@@ -780,89 +916,81 @@ export function MarketplaceDialog(props: DialogProps) {
       title={marketplaceName(catalogOn)}
       onClose={close}
       actions={
-        catalogOn && (
-          <>
-                      <Hint text="Check the marketplace again">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Refresh"
-                          className="grid place-items-center"
-                          disabled={!connected || loading}
-                          onClick={list}
-                        >
-                          <PanelIcon icon="refresh" title="Refresh" />
-                        </Button>
-                      </Hint>
-                      <MoreActions connected={connected} pickFolder={pickFolder} open={(mode) => void openFolder(mode)} />
-                    </>
-        )
+        <>
+          {catalogOn && (
+            <Hint text="Check the marketplace again">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Refresh"
+                className="grid place-items-center"
+                disabled={!connected || loading}
+                onClick={list}
+              >
+                <PanelIcon icon="refresh" title="Refresh" />
+              </Button>
+            </Hint>
+          )}
+          <MoreActions
+            {...{ connected, pickFolder, catalogOn, show, setShow, updates, view }}
+            open={(mode) => void openFolder(mode)}
+            setView={chooseView}
+          />
+        </>
       }
     >
-                <div className="flex shrink-0 flex-wrap items-center gap-x-12 gap-y-6 border-b px-16 py-8">
-                  <input
-                    type="search"
-                    className="h-control min-w-160 flex-1 rounded border bg-panel px-8"
-                    placeholder={catalogOn ? 'Search the Marketplace' : 'Search skills and MCP servers'}
-                    aria-label="Search the marketplace"
-                    value={query}
-                    autoFocus
-                    spellCheck={false}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={move}
-                  />
-                  <div className="flex rounded border bg-panel p-2 shadow-sunken" role="group" aria-label="View">
-                    {VIEWS.map((v) => (
-                      <button
-                        key={v.value}
-                        type="button"
-                        aria-pressed={view === v.value}
-                        className="h-24 rounded-sm px-10 text-sm text-muted transition-[background-color,color,box-shadow] hover:text-text aria-pressed:bg-elevated aria-pressed:text-text aria-pressed:shadow-raised"
-                        onClick={() => chooseView(v.value)}
-                      >
-                        {v.label}
-                      </button>
-                    ))}
-                  </div>
-                  <Select
-                    label="Show"
-                    value={show}
-                    options={SHOW_FILTERS.map((f) =>
-                      f.value === 'updates' && updates ? { ...f, label: `${f.label} (${updates})` } : f,
-                    )}
-                    onChange={(value) => setShow(value as ShowFilter)}
-                  />
-                </div>
-                <div className={`flex shrink-0 items-center gap-x-12 gap-y-6 border-b px-16 py-6 ${catalogOn ? 'overflow-x-auto' : 'flex-wrap'}`}>
-                  <div className="flex shrink-0 rounded border bg-panel p-2 shadow-sunken" role="group" aria-label="Category">
-                    {KIND_FILTERS.filter((f) => kinds.includes(f.value)).map((f) => {
-                      // While searching, no tab is picked: each says how many it matched, and picking one ends the search.
-                      const matched = found?.find((group) => group.id === f.value)?.rows.length ?? 0
-                      return (
-                        <button
-                          key={f.value}
-                          type="button"
-                          aria-pressed={!found && kind === f.value}
-                          className="flex h-24 items-baseline gap-6 rounded-sm px-10 text-sm whitespace-nowrap text-muted transition-[background-color,color,box-shadow] hover:text-text aria-pressed:bg-elevated aria-pressed:text-text aria-pressed:shadow-raised"
-                          onClick={() => pickKind(f.value)}
-                        >
-                          {f.label}
-                          {found && <span className="text-xs text-faint tabular-nums">{matched}</span>}
-                        </button>
-                      )
-                    })}
-                  </div>
-                  {!catalogOn && (
-                    <p className="flex min-w-0 flex-wrap items-center gap-x-6 text-sm text-muted" data-market-off>
-                      The Marketplace is off: built-in and your own only.
-                      {showSwitch && (
-                        <Button variant="ghost" size="small" onClick={showSwitch}>
-                          Turn it on…
-                        </Button>
-                      )}
-                    </p>
-                  )}
-                </div>
+      {/* One row: the categories first, where the eye lands, then the search, then the order. What the list shows
+          (Everything / Installed / Updates) and how it's drawn (List / Grid / Compact) are in the ⋯. */}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-12 gap-y-6 border-b px-16 py-8" data-market-toolbar>
+        <div className="flex shrink-0 rounded border bg-panel p-2 shadow-sunken" role="group" aria-label="Category">
+          {KIND_FILTERS.filter((f) => kinds.includes(f.value)).map((f) => {
+            // While searching, no tab is picked: each says how many it matched, and picking one ends the search.
+            const matched = found?.find((group) => group.id === f.value)?.rows.length ?? 0
+            return (
+              <button
+                key={f.value}
+                type="button"
+                aria-pressed={!found && kind === f.value}
+                className="flex h-24 items-baseline gap-6 rounded-sm px-10 text-sm whitespace-nowrap text-muted transition-[background-color,color,box-shadow] duration-(--fast) hover:text-text aria-pressed:bg-elevated aria-pressed:text-text aria-pressed:shadow-raised"
+                onClick={() => pickKind(f.value)}
+              >
+                {f.label}
+                {found && <span className="text-xs text-faint tabular-nums">{matched}</span>}
+              </button>
+            )
+          })}
+        </div>
+        <input
+          type="search"
+          className="h-control min-w-160 flex-1 basis-160 rounded border bg-panel px-8"
+          placeholder={catalogOn ? 'Search the Marketplace' : 'Search skills and MCP servers'}
+          aria-label="Search the marketplace"
+          value={query}
+          autoFocus
+          spellCheck={false}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={move}
+        />
+        <ShowChip show={show} updates={updates} setShow={setShow} />
+        <SortControl
+          node={{ type: 'sort', value: order.by, direction: order.direction, action: 'sort', options: [...SORTS] }}
+          act={({ value }) => {
+            const next = value as MarketOrder
+            setOrder(next)
+            saveOrder(next)
+          }}
+        />
+      </div>
+      {!catalogOn && (
+        <p className="flex shrink-0 flex-wrap items-center gap-x-6 border-b px-16 py-6 text-sm text-muted" data-market-off>
+          The Marketplace is off: built-in and your own only.
+          {showSwitch && (
+            <Button variant="ghost" size="small" onClick={showSwitch}>
+              Turn it on…
+            </Button>
+          )}
+        </p>
+      )}
                 {folder && (
                   <InstallFromFolder market={market} connected={connected} local={local} typing={folder === 'type'} close={() => setFolder(null)} />
                 )}
@@ -1037,10 +1165,7 @@ function SectionDetail({ row, market, connected, send }: { row: Row; market: Mar
   return (
     <article className="flex max-w-[64ch] flex-col gap-14" aria-label={row.name}>
       <div className="flex flex-col gap-4">
-        <h3 className="flex flex-wrap items-baseline gap-x-10 text-page font-bold [font-stretch:104%]">
-          {row.name}
-          <span className="text-sm font-normal text-faint">{KIND_WORDS[row.kind].one}</span>
-        </h3>
+        <h3 className="text-page font-bold [font-stretch:104%]">{row.name}</h3>
         <span className="flex flex-wrap items-baseline gap-x-10 text-sm text-muted">
           {row.author && <span>by {row.author}</span>}
           <span className="text-faint">from {info?.name ?? extension}</span>
@@ -1123,8 +1248,14 @@ function SkeletonRow({ view }: { view: MarketView }) {
   )
 }
 
-// A card's picture: a theme's colours, or an extension's first letter.
+// What a card shows when its entry has no picture of its own: its category's glyph, never a letter.
+const KIND_GLYPHS: Record<CatalogKind, string> = { extension: 'puzzle', tool: 'plug', theme: 'palette', skill: 'sparkle' }
+
+// A card's picture: a theme's colours, an extension's own icon (its sidebar tab's, once Kothar has run it), or its
+// category's glyph.
 function Icon({ row }: { row: Row }) {
+  const icon = useExtensionIcon(row.kind === 'extension' ? row.id : undefined)
+  const own = drawsIcon(icon) ? icon : undefined
   if (row.kind === 'theme' && row.preview) {
     const { bg, panel, accent } = row.preview.dark
     return (
@@ -1136,10 +1267,11 @@ function Icon({ row }: { row: Row }) {
   }
   return (
     <span
-      className="grid size-32 shrink-0 place-items-center rounded border bg-raised text-sm font-semibold text-muted"
+      className="grid size-32 shrink-0 place-items-center rounded border bg-raised text-muted shadow-raised"
       aria-hidden="true"
+      data-market-icon={own ? 'own' : row.kind}
     >
-      {row.name.trim().charAt(0).toUpperCase() || '?'}
+      <Glyph icon={own ?? KIND_GLYPHS[row.kind]} />
     </span>
   )
 }
@@ -1253,22 +1385,11 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
   return (
     <article className="flex max-w-[64ch] flex-col gap-14" aria-label={row.name}>
       <div className="flex flex-col gap-4">
-        <h3 className="flex flex-wrap items-baseline gap-x-10 text-page font-bold [font-stretch:104%]">
-          {row.name}
-          <span className="text-sm font-normal text-faint">{KIND_WORDS[row.kind].one}</span>
-        </h3>
+        {/* The tab already says what kind it is, so the title is just its name. */}
+        <h3 className="text-page font-bold [font-stretch:104%]">{row.name}</h3>
         <span className="flex flex-wrap items-baseline gap-x-10 text-sm text-muted">
           {row.author && <span>by {row.author}</span>}
-          {row.repo && (
-            <a
-              className="-my-3 inline-flex min-h-24 items-center text-faint underline-offset-2 hover:underline"
-              href={`https://github.com/${row.repo}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              github.com/{row.repo}
-            </a>
-          )}
+          {row.repo && <GitHubLink repo={row.repo} />}
         </span>
         <span className="flex flex-wrap items-baseline gap-x-8 text-sm">
           {row.installed ? <Source item={row.installed} /> : row.latest && <span className="text-muted">Version {row.latest}</span>}
@@ -1343,7 +1464,10 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
         <section className="flex flex-col gap-6">
           <h4 className="text-sm font-semibold">What it says it uses</h4>
           <UsesList uses={row.uses} />
-          <p className="text-sm text-amber">{EXTENSION_WARNING}</p>
+          <p className="text-sm text-muted" data-market-warning>
+            {TRUST_LINE}
+            <More text={TRUST_MORE} />
+          </p>
         </section>
       )}
       {row.notes && (

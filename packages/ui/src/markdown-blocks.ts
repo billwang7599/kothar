@@ -54,3 +54,46 @@ export function draftBlocks(text: string): string[] {
   blocks.push(text.slice(start))
   return blocks
 }
+
+/**
+ * The last block of a reply still streaming, without a mark it opened and hasn't closed yet: a trailing `**`, an
+ * inline code tick, or a `*` / `_` that starts emphasis at a word. Without this the raw asterisks show until the
+ * closing mark arrives, then snap to bold. The words after the mark still show, plain, and the mark comes back (as
+ * bold, code…) once its closer arrives. Only the last paragraph is read, and nothing is touched in a block with a code
+ * or math fence or indented code, where the marks are the text.
+ */
+export function withoutOpenMarks(block: string): string {
+  if (/^ {0,3}(?:`{3,}|~{3,}|\$\$)|^(?: {4}|\t)/m.test(block)) return block
+  // The last paragraph: after the block's last blank line.
+  const blank = /\n[ \t]*\n(?![\s\S]*\n[ \t]*\n)/.exec(block)
+  const cut = blank ? blank.index + blank[0].length : 0
+  const head = block.slice(0, cut)
+  let tail = block.slice(cut)
+  // An inline code span still open: its opening ticks go (a run with no run of the same length after it).
+  const ticks = [...tail.matchAll(/`+/g)]
+  for (let i = 0; i < ticks.length; i++) {
+    const run = ticks[i]!
+    const closer = ticks.findIndex((t, j) => j > i && t[0].length === run[0].length)
+    if (closer === -1) {
+      tail = tail.slice(0, run.index) + tail.slice(run.index + run[0].length)
+      break
+    }
+    i = closer
+  }
+  // Marks inside code spans aren't marks: they're masked while counting, keeping every index in place.
+  const masked = () => tail.replace(/(`+)([\s\S]*?)\1/g, (span) => ' '.repeat(span.length))
+  for (const mark of ['**', '__']) {
+    const at = [...masked().matchAll(mark === '**' ? /\*\*/g : /__/g)].map((m) => m.index)
+    if (at.length % 2 === 1) tail = tail.slice(0, at.at(-1)) + tail.slice(at.at(-1)! + 2)
+  }
+  // A single * or _ opening emphasis at the start of a word, with no closer after it.
+  const text = masked()
+  const opener = [...text.matchAll(/(?:^|[\s(])([*_])(?=[^\s*_])/g)].at(-1)
+  if (opener) {
+    const at = opener.index + opener[0].length - 1
+    const char = opener[1]!
+    const closed = new RegExp(`[^\\s${char === '*' ? '\\*' : '_'}]\\${char}(?![\\w])`).test(text.slice(at + 1))
+    if (!closed) tail = tail.slice(0, at) + tail.slice(at + 1)
+  }
+  return head + tail
+}

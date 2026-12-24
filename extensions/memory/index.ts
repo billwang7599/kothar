@@ -137,7 +137,24 @@ const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
   if (typeof host?.refresh === 'function') host.refresh(chatId)
 }
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+// The core's words when no engine that's on can make the one-shot calls summaries need (core.ts completeFor).
+const NO_SUMMARY_ENGINE = /no engine that(?: is|'s) on can write summaries/i
+// Keep "no engine that's on" in it: the core reads it as an error only the user can fix, shows it outside Debug mode
+// and links the toast to the Summaries model (debug-notice.ts).
+export const NO_SUMMARY_ENGINE_TEXT =
+  "summaries can't be written, since no engine that's on can do it. Pick a model for summaries in Settings → Engines → Models."
+
+/**
+ * What the user reads when summaries stop, after the core's "Memory: ", with no second colon and nothing that
+ * contradicts it: what to do when only they can fix it, else that they'll retry, and why.
+ */
+export function pausedText(reason: string) {
+  if (NO_SUMMARY_ENGINE.test(reason)) return NO_SUMMARY_ENGINE_TEXT
+  const why = reason.trim().replace(/[.:\s]+$/, '').replace(/^\w/, (c) => c.toUpperCase())
+  return `summaries paused and will retry. ${why ? `${why}.` : ''}`.trim()
+}
+
+const plural = (n: number, one: string) =>`${n} ${one}${n === 1 ? '' : 's'}`
 
 /** The chat's status line in Context's ⋯ More menu: the mode, and how many messages its summaries cover. */
 export function statusLineOf(mode: MemoryMode, summarized: number, total: number) {
@@ -359,7 +376,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
   // Only real trouble reaches here (a usage limit, a sign-in, a reply that won't parse, one message that keeps running
   // out of time): a call the computer slept through, or a batch too big for its time, is retried quietly. The queue
   // retries every one of these, so it's shown only in Debug mode, unless the user must act (a sign-in, a usage limit).
-  const failing = (reason: string) => host?.error(`summaries paused: ${reason}. They'll resume on their own.`, { retrying: true })
+  const failing = (reason: string) => host?.error(pausedText(reason), { retrying: true })
   const compactorFor = <M extends MemoryMode>(host: ExtensionHost, mode: M): NonNullable<typeof compactors>[M] => {
     const shared = {
       complete: (request: Parameters<ExtensionHost['complete']>[0]) => host.complete(request),
@@ -627,6 +644,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         label: 'Summaries at once',
         description: 'How many summary calls run at the same time, each for a different chat or part of a long chat.',
         hint: 'More catches up sooner but uses your limits faster.',
+        // Few people change it, so it waits under Advanced.
+        advanced: true,
         type: 'number',
         default: SUMMARIES_AT_ONCE,
         min: 1,
@@ -637,9 +656,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: FULL_SETTING,
         label: 'Messages in full',
         description:
-          'How many of the latest messages each new session gets word for word, at least; older ones go as short ' +
-          'summaries it can zoom into. This is the default for each chat; change one chat in its Memory tab. Subagents ' +
-          'take the number of the chat that started them. With the summary tree.',
+          'How many recent messages each session gets word for word. Older ones go as short summaries it can zoom ' +
+          'into. This is the default for each chat; change one chat in its Memory tab. Subagents take the number of ' +
+          'the chat that started them. With the summary tree.',
         hint: FULL_HINT,
         type: 'number',
         default: FULL_MESSAGES,
@@ -653,9 +672,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'learned',
         label: 'Learned',
         description:
-          'Rules and facts the agent notes itself, such as "always run the tests", sent to every session right after its ' +
-          'AGENTS.md, so they last after old messages are summarized. This is the default for each chat; switch one ' +
-          'chat in its Memory tab. Subagents take the setting of the chat that started them.',
+          'Rules and facts the agent notes itself, sent to every session. Such as "always run the tests": they go ' +
+          'right after AGENTS.md, so they last after old messages are summarized. This is the default for each chat; ' +
+          'switch one chat in its Memory tab. Subagents take the setting of the chat that started them.',
         type: 'boolean',
         default: true,
       },
@@ -669,7 +688,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       {
         key: 'learnedNotice',
         label: 'Notice rules in new messages',
-        description: 'After each turn, one small model call on your own login reads your new messages and notes the rules it finds in Learned.',
+        description: 'After each turn, a small model reads your new messages for rules to keep. It runs one call on your own login and notes what it finds in Learned.',
         hint: 'Off by default: it spends usage after every turn. Off, the agent still notes rules itself.',
         type: 'boolean',
         default: false,
@@ -898,7 +917,9 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         },
       },
     ],
+    // Where the summaries are kept, and deleting the unused mode's: few people need it, so it waits under Advanced.
     settingsView: {
+      advanced: true,
       render(context) {
         remember(context)
         return storageView(context.host, running ? modeOf(context.values) : undefined)

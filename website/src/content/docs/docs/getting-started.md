@@ -137,8 +137,8 @@ focuses **Approve** without approving it; press **Enter** to approve. To let som
 
 ## 7. Read the reply
 
-The turn finishes, its tool calls fold into one row (**3 steps**), and the reply stays. Click that row to see each
-step. Type your next message whenever you like, even while a turn runs.
+The turn finishes, its tool calls fold into one row that says what they did (such as **Read 3 files**), and the reply
+stays. Click that row to see each step. Type your next message whenever you like, even while a turn runs.
 
 ![The finished reply: a folded 3 steps row, then an answer describing the storefront project and its files.](../../../assets/docs/getting-started/6-reply-light.webp)
 ![The finished reply: a folded 3 steps row, then an answer describing the storefront project and its files.](../../../assets/docs/getting-started/6-reply-dark.webp)

@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react'
 import { Button, confirm, GROUP, showToast, useEscCancels } from './controls.tsx'
 import { settingAnchor } from './settings/search.ts'
 import {
+  availableHere,
   bindingOf,
   conflictsOf,
   formatBinding,
@@ -54,6 +55,9 @@ const FIXED_KEYS: { where: string; keys: { label: string; keys: Binding }[] }[] 
   },
 ]
 
+/** A conflict, said as a question the button answers: "Ctrl+Shift+O is used by New space. Use it here instead?" */
+export const takenBy = (keys: Binding, names: string[]) => `${formatBinding(keys)} is used by ${names.join(' and ')}. Use it here instead?`
+
 type Pending = { id: string; keys: Binding; problem: string; conflict?: string[] }
 
 /** Settings → Shortcuts: every action with its keys. Click a row's keys and press new ones to change them. */
@@ -62,7 +66,7 @@ export function ShortcutsPage() {
   const [recording, setRecording] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const desktop = !!window.kothar
-  const shown = shortcutActions().filter((a) => desktop || !a.desktopOnly)
+  const shown = shortcutActions().filter((a) => availableHere(a, desktop))
   const anyCustom = shown.some((a) => isCustom(a.id))
   const listRef = useEscCancels<HTMLDivElement>(() => setRecording(null), { active: recording !== null })
 
@@ -83,8 +87,7 @@ export function ShortcutsPage() {
     const others = conflictsOf(id, pressed, keys)
     setRecording(null)
     if (others.length) {
-      const names = others.map((o) => o.label)
-      return setPending({ id, keys: pressed, problem: `Already ${names.join(' and ')}`, conflict: others.map((o) => o.id) })
+      return setPending({ id, keys: pressed, problem: takenBy(pressed, others.map((o) => o.label)), conflict: others.map((o) => o.id) })
     }
     setPending(null)
     setBinding(id, pressed)
@@ -142,9 +145,7 @@ export function ShortcutsPage() {
               </div>
               {problem && (
                 <div className="flex items-center justify-end gap-8 text-sm text-amber" role="status">
-                  <span>
-                    {formatBinding(problem.keys)}: {problem.problem}
-                  </span>
+                  <span>{problem.conflict ? problem.problem : `${formatBinding(problem.keys)}: ${problem.problem}`}</span>
                   {problem.conflict && (
                     <Button
                       size="small"
@@ -154,7 +155,7 @@ export function ShortcutsPage() {
                         setPending(null)
                       }}
                     >
-                      Use here instead
+                      Use it here
                     </Button>
                   )}
                 </div>

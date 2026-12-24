@@ -7,7 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo, WorkFolder } from '@kothar/core/shared'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
-import { BROWSER_MORE } from './settings/parts.tsx'
+import { BROWSER_MORE, BROWSER_TURN_ON } from './settings/parts.tsx'
 import { searchSettings, settingsIndex } from './settings/search.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -92,22 +92,25 @@ test('Extensions never lists Browser, on or off, nor any other part of Kothar', 
   }
 })
 
-test('Browser has its own page in the nav, with its switch, its options once on, and no ‹ Extensions', () => {
+test('Browser has its own page in the nav, with Connect Chrome while off, a switch and its options once on, and no ‹ Extensions', () => {
   const sent = render('browser')
   expect(activeTab()).toBe('Browser')
   expect(heading()).toBe('Browser')
   const section = document.getElementById('section-browser')!
-  expect(section.textContent).toContain('Part of Kothar')
+  expect(section.textContent).not.toContain('Part of Kothar')
   expect(section.textContent).not.toContain('Built-in extension')
-  expect([...dialog().querySelectorAll('button')].some((b) => b.textContent === '‹ Extensions')).toBe(false)
+  expect(document.getElementById('settings-back-to-extensions')).toBeNull()
   // Off on a new install: its options wait for the switch.
   expect(section.textContent).toContain('Turn Browser on to change its settings.')
-  const toggle = section.querySelector('[role="switch"][aria-label="Browser on"]') as HTMLButtonElement
-  expect(toggle.getAttribute('aria-checked')).toBe('false')
-  act(() => toggle.click())
+  // Turning it on is the first step of connecting Chrome, so while off it's one button that says so, not a switch.
+  expect(section.querySelector('[role="switch"][aria-label="Browser on"]')).toBeNull()
+  const connect = [...section.querySelectorAll('button')].find((b) => b.textContent === BROWSER_TURN_ON) as HTMLButtonElement
+  act(() => connect.click())
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'browser', enabled: true }])
 
   render('browser', [browser(true, { needs: 'Connect Chrome to use it' }), git])
+  // On, the switch is there to turn it off.
+  expect(document.querySelector('#section-browser [role="switch"][aria-label="Browser on"]')!.getAttribute('aria-checked')).toBe('true')
   expect(document.getElementById('setting-extension-browser-background')).not.toBeNull()
   expect(document.getElementById('section-browser')!.textContent).toContain('Connect Chrome to use it')
 })
@@ -117,7 +120,7 @@ test('Browser’s page keeps its description to one line, with how it works behi
   const row = document.getElementById('setting-extension-page-browser')!
   const more = row.querySelector('[data-row-more]') as HTMLElement
   expect(more).not.toBeNull()
-  // The ⓘ sits with the description, not after Part of Kothar · Learn more.
+  // The ⓘ sits with the description, not after Learn more.
   expect(more.closest('[data-testid="extension-kind"]')).toBeNull()
   expect(BROWSER_MORE).toMatch(/sign-in/)
   expect(BROWSER_MORE).not.toMatch(/your own Chrome|with your logins|tab group|connect Chrome|every space/i)

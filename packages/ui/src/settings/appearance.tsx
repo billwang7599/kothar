@@ -23,7 +23,7 @@ import {
 import { COLUMN_CHOICES, setColumnPx, useColumnPx } from '../layout.ts'
 import { ALWAYS_SHOWN, iconShown, showAllIcons, showIcon, useIconChoices, useKnownIcons } from '../icon-visibility.ts'
 import { PanelIcon } from '../panel-icons.tsx'
-import { sideOf, useSides, type Side } from '../panel-sides.ts'
+import { resetAllSides, sideOf, sidesMoved, useSides, type Side } from '../panel-sides.ts'
 import { NAV_STYLE_CHOICES, setNavStyle, useNavStyle, type NavStyle } from '../sidebar-nav.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { showPaths, usePathsShown } from '../paths.ts'
@@ -33,6 +33,9 @@ import { Appearance } from '../themes.tsx'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 
+/** What the steps switch does: one plain sentence (the old line ended in a leftover fragment). */
+export const STEPS_HINT = `Each turn’s steps show open instead of folded into one line that sums them up, in every ${CHAT_NOUN.one}.`
+
 function Display() {
   const steps = useStepsDefault()
   const reports = useReportsDefault()
@@ -41,8 +44,8 @@ function Display() {
       <SettingRow
         id={settingAnchor('steps')}
         name="Thinking and tool calls unfolded"
-        hint={`Instead of folding them into "N steps", in every ${CHAT_NOUN.one}.`}
-        description="Thinking shows only while a turn runs. Kothar doesn't save it, so it's gone once the turn ends."
+        hint={STEPS_HINT}
+        more="Thinking shows only while a turn runs. Kothar doesn’t save it, so it’s gone once the turn ends."
       >
         <Switch label="Show thinking and tool calls unfolded" checked={steps} onChange={showStepsByDefault} />
       </SettingRow>
@@ -286,6 +289,9 @@ function TokenCounts() {
   )
 }
 
+/** The Icons section's line: its switches hide icons, and Reset order puts moved ones back. There's no right-click. */
+export const ICONS_HINT = 'Which icons the sidebars show. Reset order puts moved icons back where they started.'
+
 // The Icons section's anchor, for links and settings search.
 export const ICONS_ANCHOR = ANCHORS.icons
 
@@ -296,6 +302,7 @@ export const ICONS_ANCHOR = ANCHORS.icons
 function Icons({ extensions }: { extensions: ExtensionInfo[] }) {
   const choices = useIconChoices()
   const sides = useSides()
+  const moved = sidesMoved(sides)
   const known = useKnownIcons((id) => extensions.some((e) => e.id === id && e.enabled))
   const nameOf = (id?: string) => (id ? (extensions.find((e) => e.id === id)?.name ?? id) : 'Kothar')
   const allShown = known.every((i) => iconShown(i.id, choices))
@@ -304,12 +311,17 @@ function Icons({ extensions }: { extensions: ExtensionInfo[] }) {
     <Section
       id={ICONS_ANCHOR}
       title="Icons"
-      hint="Which icons the sidebars’ icon rows show. Right-click an icon to hide it."
+      hint={ICONS_HINT}
       more={`A hidden one still opens from the command palette${palette ? ` (${palette})` : ''} and its shortcut.`}
       action={
-        <Button variant="ghost" disabled={allShown} onClick={showAllIcons}>
-          Show all
-        </Button>
+        <>
+          <Button variant="ghost" disabled={!moved} onClick={resetAllSides}>
+            Reset order
+          </Button>
+          <Button variant="ghost" disabled={allShown} onClick={showAllIcons}>
+            Show all
+          </Button>
+        </>
       }
     >
       {known.map((icon) => {

@@ -1,6 +1,6 @@
 // One item of a chat's transcript: a message, reply, thinking, tool call, permission, question, report or note.
 import type { ExtensionAction, ExtensionNoteCard, ExtensionNoteCardButton } from '@kothar/extension-api'
-import { Fragment, memo, useContext, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, Fragment, memo, useContext, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
 import { reviewedWords, type ClientMessage, type ContextItem, type MessageActionInfo, type MessageDetailInfo, type NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
@@ -14,7 +14,9 @@ import { usableKeys } from '../actions-list.tsx'
 import { Markdown } from '../markdown.tsx'
 import { ToolImages } from '../chat-image.tsx'
 import { ToolFrameView } from './tool-frame.tsx'
-import { rawArguments, toolLabel } from '../tool-labels.ts'
+import { kotharToolName, rawArguments, toolLabel } from '../tool-labels.ts'
+import { latestThought, stepSummary } from '../step-summary.ts'
+import { LiveTime } from '../live-time.tsx'
 import { UserText } from '../lists.tsx'
 import { useReveal, type RevealFrom } from '../smooth.ts'
 import { openReportCard, reportCardKey, ReportsOpen, useReportCardChoice } from '../steps.ts'
@@ -51,6 +53,9 @@ const TOOL_STATES: Record<string, string> = {
 }
 const STATE_MARK = 'flex shrink-0 items-center gap-6 text-sm before:size-6 before:rounded-full before:bg-current'
 
+// Kothar's tool that starts a subagent, and its old name.
+const STARTS_SUBAGENT = new Set(['spawn_subagent', 'spawn_worker'])
+
 const MCP_TOOL = /^mcp__.+?__(.+)$/
 
 /** A readable name for a tool an MCP server offers (mcp__github__get_pull_request: "Get pull request"). */
@@ -59,11 +64,64 @@ export function mcpToolTitle(name: string): string | undefined {
   return bare ? bare[0]!.toUpperCase() + bare.slice(1) : undefined
 }
 
+/**
+ * A call Kothar let through without asking in a chat set to Allow all: every call is, so a green "Allowed
+ * automatically" on each step says nothing (and green reads as done). Denied and hand-approved calls keep their pill.
+ */
+const quietlyAllowed = (chat: ChatView, permission: NonNullable<Extract<Item, { kind: 'tool' }>['permission']>) =>
+  !!permission.auto && permission.outcome === 'allowed' && (chat.allowAll === true || chat.profile === 'allow-all')
+
 /** Whether a tool's summary names a path, which its unfolded row then shows as a link. */
 const namesPath = (summary: string) => splitByRefs(summary).some((part) => typeof part !== 'string')
 
 /** Whether this thinking is still arriving: the newest item of a running turn. */
 const thinkingNow = (chat: ChatView, item: Item) => liveFacts(chat).last === item && chat.status === 'running'
+
+/**
+ * When each thought was seen arriving, by chat: its text so far, its first and its latest chunk. A thought grows into a
+ * new item with every chunk, so it's found by its text: the one the new text goes on from. Only the window's own view:
+ * a thought isn't logged, so one loaded from history has no time and just says Thought.
+ */
+const thoughts = new Map<string, { text: string; from: number; to: number }[]>()
+const THOUGHTS_KEPT = 50
+
+/** Notes that the thought is arriving now (called as its row draws while it's the running turn's newest item). */
+function noteThinking(chatId: string, text: string, at = Date.now()) {
+  const kept = thoughts.get(chatId) ?? []
+  const was = kept.findLast((t) => text.startsWith(t.text))
+  if (was) Object.assign(was, { text, to: at })
+  else kept.push({ text, from: at, to: at })
+  if (kept.length > THOUGHTS_KEPT) kept.shift()
+  thoughts.set(chatId, kept)
+}
+
+/**
+ * When each running call was first seen, by chat and call, for one whose item has no time of its own (built without its
+ * log entry): its live time then counts from when this window saw it.
+ */
+const toolsSeen = new Map<string, number>()
+const TOOLS_KEPT = 200
+function toolSince(chatId: string, item: Extract<Item, { kind: 'tool' }>): number {
+  if (item.since !== undefined) return item.since
+  const key = `${chatId}\n${item.toolId}`
+  let at = toolsSeen.get(key)
+  if (at === undefined) {
+    toolsSeen.set(key, (at = Date.now()))
+    if (toolsSeen.size > TOOLS_KEPT) toolsSeen.delete(toolsSeen.keys().next().value!)
+  }
+  return at
+}
+
+/**
+ * "Thought for 12s", from when it was seen arriving; "Thought" for one that arrived before this window saw it, or took
+ * under a second (often a single chunk, whose length the window can't tell).
+ */
+export function thoughtFor(chatId: string, text: string): string {
+  const seen = thoughts.get(chatId)?.findLast((t) => t.text === text)
+  const s = seen ? Math.round((seen.to - seen.from) / 1000) : 0
+  if (s < 1) return 'Thought'
+  return `Thought for ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}`}`
+}
 
 /**
  * What the chat's latest failed turn offers under its error. retry: sends it again, absent while it can't run now.
@@ -341,25 +399,34 @@ function NoteCard({
 
 type Report = Extract<Item, { kind: 'report' }>
 
+/** A subagent's whole task, from its chat's name, when its report's name is that task cut short (it ends in …). */
+function reportTask(item: Report, chatName?: (chatId: string) => string): string | undefined {
+  if (item.from !== undefined || !item.name.endsWith('…') || !chatName) return undefined
+  const whole = chatName(item.chatId).replace(/\s+/g, ' ').trim()
+  return whole !== item.chatId && whole !== item.name && whole.startsWith(item.name.slice(0, -1).trim()) ? whole : undefined
+}
+
 /** A worker's report: unfolded or folded by the chat's setting until the user opens or closes it. */
 // review: a worker's changes waiting on its own branch (WorkerReview), shown folded or not.
 // id: what its open or closed choice is kept under: its log entry, else its place in the items.
-type ReportProps = { item: Report; chatId: string; id?: string; open?: () => void; actions?: ReactNode; review?: ReactNode }
+// task: the subagent's whole task, when its name is that task cut short: shown in a hint on the name.
+type ReportProps = { item: Report; chatId: string; id?: string; open?: () => void; actions?: ReactNode; review?: ReactNode; task?: string }
 
-function ReportCard({ item, chatId, id, open, actions, review }: ReportProps) {
+function ReportCard({ item, chatId, id, open, actions, review, task }: ReportProps) {
   const opens = useContext(ReportsOpen)
   const key = id === undefined ? undefined : reportCardKey(chatId, id)
   const chosen = useReportCardChoice(key ?? '')
   const [local, setLocal] = useState<boolean>()
   const shown = (key ? chosen : local) ?? opens
   const toggle = () => (key ? openReportCard(key, !shown) : setLocal(!shown))
-  const name = open && item.from === undefined ? (
+  const shownName = open && item.from === undefined ? (
     <button type="button" className="text-left font-medium text-text hover:underline" onClick={open}>
       {item.name}
     </button>
   ) : (
     <span className="font-medium text-text">{item.name}</span>
   )
+  const name = task ? <Hint text={task}>{shownName}</Hint> : shownName
   const preview = item.text.split('\n').find((l) => l.trim())?.replace(/[*_`#>]/g, '').trim() || 'No reply'
   return (
     <section aria-label={item.from === undefined ? `Report from subagent ${item.name}` : `Report: ${item.name}`} className={`flex flex-col gap-4 px-12 py-8 ${CARD}`}>
@@ -377,7 +444,14 @@ function ReportCard({ item, chatId, id, open, actions, review }: ReportProps) {
         {/* The name comes first: it takes the room it needs and wraps between words, never narrower than 16ch, so a
             long name can't push the chat sideways or collapse into a column. One long token still breaks to fit. */}
         <span className="min-w-[min(16ch,100%)] wrap-break-word" data-report-heading>
-          {item.from === undefined ? <>Subagent {name} reported</> : name}
+          {/* "Subagent" as a kicker before the name, so a name cut short (…) never sits between two words. */}
+          {item.from === undefined ? (
+            <>
+              <span className="label-k text-faint">Subagent</span> {name} · reported
+            </>
+          ) : (
+            name
+          )}
           {item.error && <span> · {item.from === undefined ? 'ended early' : 'failed'}: {item.error}</span>}
         </span>
         {actions}
@@ -508,7 +582,49 @@ function NewestMessageKey() {
 // rather than more of the reply's text.
 const STEP_LIST = `mt-4 mb-4 ml-13 flex flex-col gap-2 px-8 py-6 text-text ${CARD}`
 
-/** One count after "8 steps": a dot, a comma for screen readers, and the words in their colour. */
+/** True inside a turn's opened (or pinned) steps' card, whose rows leave the reply's Copy and ⋯ to the steps' row. */
+const InStepList = createContext(false)
+
+function StepList({ children }: { children: ReactNode }) {
+  return (
+    <InSteps.Provider value>
+      <InStepList.Provider value>{children}</InStepList.Provider>
+    </InSteps.Provider>
+  )
+}
+
+type ReplyEndProps = Pick<ItemProps, 'chat' | 'connected' | 'send' | 'messageActions'> & {
+  // The reply's last text: what Copy starts from and what its ⋯ and extensions' buttons act on. None: a reply with no
+  // words (only steps or an error) still ends its turn, with nothing to copy.
+  text: Extract<Item, { kind: 'text' }> | undefined
+  children: ReactNode
+}
+
+/**
+ * A finished reply's last row, with the reply's Copy, ⋯ and extensions' buttons at its foot, after whatever ends it (an
+ * error, Interrupted, a card, its steps). They float over the space under the reply (DESIGN.md → A reply's Copy and ⋯),
+ * which every reply's end keeps inside its own box (`pb-26`, the turn's rhythm; a row skipping drawing off screen clips
+ * what hangs outside it), so they take no room of their own and nothing moves when they show.
+ */
+function ReplyEnd({ text, chat, connected, send, messageActions, children }: ReplyEndProps) {
+  const live = useContext(LiveChat)
+  return (
+    <div className="relative flex flex-col pb-26" data-reply-end>
+      {children}
+      {text && <div className="reply-bar absolute bottom-0 left-0 flex h-24 items-center gap-2" data-reply-bar>
+        <CopyButton label="Copy reply" side="bottom" text={() => replyText(live.current ?? chat, text)} />
+        {text.entry !== undefined && (
+          <MessageMenu label="More for this reply" items={[deleteItem(chat, text.entry, 'talk', send)]} connected={connected} />
+        )}
+        {messageActions?.length ? (
+          <MessageActions actions={messageActions} chatId={chat.id} entry={text.entry} kind="talk" connected={connected} send={send} only="unmarked" />
+        ) : null}
+      </div>}
+    </div>
+  )
+}
+
+/** One count after the steps' summary: a dot, a comma for screen readers, and the words in their colour. */
 function StepCount({ className, count, children }: { className: string; count: 'failed' | 'denied'; children: ReactNode }) {
   return (
     <>
@@ -523,11 +639,18 @@ function StepCount({ className, count, children }: { className: string; count: '
   )
 }
 
-/** "8 steps · 2 failed · 1 denied", read as "8 steps, 2 failed, 1 denied"; denied in its verdict pill's colour. */
-function StepCounts({ total, failed, denied }: { total: number; failed: number; denied: number }) {
+/**
+ * "Edited 2 files, ran 1 command · 2 failed · 1 denied" (stepSummary), read with commas; denied in its verdict pill's
+ * colour. The words give way first (cut, with the whole in a hint) so the failed and denied counts stay in view.
+ */
+function StepCounts({ summary, failed, denied }: { summary: string; failed: number; denied: number }) {
   return (
     <span className="flex min-w-0 items-center gap-6">
-      <span>{total} steps</span>
+      <Hint text={summary} whenCut>
+        <span className="min-w-0 truncate" data-step-summary>
+          {summary}
+        </span>
+      </Hint>
       {failed > 0 && (
         <StepCount className="text-red" count="failed">
           {failed} failed
@@ -601,41 +724,63 @@ export const itemId = (item: Item) =>
 /** A turn's steps folded into one row with their counts; failed and denied steps stay in view under it while folded. */
 export const TurnSteps = memo(function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
   const pinned = steps.flatMap((item, i) => (failedStep(item) || deniedStep(item) ? [{ item, i }] : []))
-  return (
+  // The steps end their reply (a tool call after its last words): the reply's Copy and ⋯ go under them.
+  const { replyTails } = liveFacts(props.chat)
+  const ends = replyTails.has(steps.at(-1)!)
+  const text = replyTails.get(steps.at(-1)!)
+  const row = (
     <Row
       quiet
       fold={foldKey(props.chat.id, 'steps', steps.map(itemId).find(Boolean))}
-      summary={<StepCounts total={steps.length} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length} />}
+      summary={<StepCounts summary={stepSummary(steps)} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length} />}
       closed={
         pinned.length > 0 && (
-          <InSteps.Provider value>
+          <StepList>
             <div className={STEP_LIST} data-failed-steps>
               {pinned.map(({ item, i }) => (
                 <ItemView key={i} item={item} {...props} />
               ))}
             </div>
-          </InSteps.Provider>
+          </StepList>
         )
       }
     >
-      <InSteps.Provider value>
+      <StepList>
         <div className={STEP_LIST}>
           {steps.map((item, i) => (
             <ItemView key={i} item={item} {...props} />
           ))}
         </div>
-      </InSteps.Provider>
+      </StepList>
     </Row>
+  )
+  return ends ? (
+    <ReplyEnd text={text} {...props}>
+      {row}
+    </ReplyEnd>
+  ) : (
+    row
   )
 }, sameRow)
 
 /** One transcript row. Memoized (sameRow): a streamed chunk doesn't redraw it. */
 export const ItemView = memo(function ItemView(props: ItemProps) {
-  const newest = liveFacts(props.chat).newest === props.item
+  const facts = liveFacts(props.chat)
+  const newest = facts.newest === props.item
+  // A step inside a turn's opened steps leaves the reply's foot to the steps' row (TurnSteps).
+  const ends = !useContext(InStepList) && facts.replyTails.has(props.item)
+  const text = facts.replyTails.get(props.item)
+  const body = <ItemBody {...props} />
   return (
     <>
       {newest && <NewestMessageKey />}
-      <ItemBody {...props} />
+      {ends ? (
+        <ReplyEnd text={text} {...props}>
+          {body}
+        </ReplyEnd>
+      ) : (
+        body
+      )}
     </>
   )
 }, sameRow)
@@ -686,6 +831,7 @@ function ItemBody(props: ItemProps) {
             chatId={chat.id}
             id={item.entry !== undefined ? `e${item.entry}` : props.at === undefined ? undefined : String(props.at)}
             open={openChat?.(item.chatId)}
+            {...(reportTask(item, chatName) && { task: reportTask(item, chatName) })}
             review={
               branch ? (
                 <WorkerReview spaceId={chat.id} workerId={item.chatId} branch={branch} connected={connected} send={send} />
@@ -732,8 +878,10 @@ function ItemBody(props: ItemProps) {
         />
       )
     case 'text':
+      // A retry that started its reply over draws nothing in place of the repeated words (liveFacts.repeats).
+      if (liveFacts(chat).repeats.has(item)) return <span hidden data-repeat />
       return (
-        // Wraps so Copy and the extensions' buttons sit in one line under the reply, all children of what's hovered.
+        // Wraps so a bookmark's mark sits in one line under the text. The reply's Copy and ⋯ are at its foot (ReplyEnd).
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
           <div className="w-full min-w-0">
             <ReplyActionsScope
@@ -752,15 +900,6 @@ function ItemBody(props: ItemProps) {
             </ReplyActionsScope>
           </div>
           {actions('talk', item.entry, undefined, 'marked')}
-          {/* One row per reply, under its last text once it's finished (liveFacts.replyEnds): a text the reply goes on
-              after keeps only its marks. Copy takes the whole reply's text; the ⋯ acts on the whole reply. */}
-          {liveFacts(chat).replyEnds.has(item) && (
-            <>
-              <CopyButton label="Copy reply" text={() => replyText(live.current ?? chat, item)} />
-              {menu('talk', item.entry, 'More for this reply')}
-              {actions('talk', item.entry)}
-            </>
-          )}
           {details('talk', item.entry)}
         </div>
       )
@@ -827,9 +966,27 @@ function ItemBody(props: ItemProps) {
         </button>
       )
     }
-    case 'thinking':
+    case 'thinking': {
+      const now = thinkingNow(chat, item)
+      // A cache of when it arrived, not state: the row draws again with every chunk while it's the newest.
+      if (now) noteThinking(chat.id, item.text)
       return (
-        <Row quiet summary={<span className="italic">{thinkingNow(chat, item) ? 'Thinking…' : 'Thought'}</span>}>
+        <Row
+          quiet
+          summary={
+            now ? (
+              // While it arrives: Thinking… with the Working… shimmer, and its newest line beside it, cut to one line.
+              <>
+                <span className="shimmer shrink-0 italic">Thinking…</span>
+                <span className="min-w-0 flex-1 basis-0 truncate text-faint" data-thought-line>
+                  {latestThought(item.text)}
+                </span>
+              </>
+            ) : (
+              <span className="italic">{thoughtFor(chat.id, item.text)}</span>
+            )
+          }
+        >
           <div className="mt-2 mb-4 ml-13 max-h-320 overflow-y-auto border-l-2 pl-12 text-sm leading-[1.5] whitespace-pre-wrap">
             <Revealed item={item} revealOf={revealOf}>
               {(text) => text}
@@ -837,30 +994,39 @@ function ItemBody(props: ItemProps) {
           </div>
         </Row>
       )
+    }
     case 'tool': {
       const mcpTitle = mcpToolTitle(item.name)
       const label = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
+      // A running call's name carries the Working… shimmer (stepped, paused while the window is in the background).
+      const running = item.state === 'running' ? 'shimmer' : ''
       const row = (
         <Row
+          // Starting a subagent is a step like any other, not a filled bar between the reply and its report card.
+          quiet={STARTS_SUBAGENT.has(kotharToolName(item.name) ?? '')}
           fold={foldKey(chat.id, 'tool', itemId(item))}
           summary={
             <>
               {label ? (
                 <>
-                  <span className={TOOL_LABEL}>{label.label}</span>
+                  <span className={`${TOOL_LABEL} ${running}`}>{label.label}</span>
                   <span className={TOOL_DETAIL}>{label.detail}</span>
                 </>
               ) : (
                 <>
-                  <span className={TOOL_NAME}>{item.name}</span>
+                  <span className={`${TOOL_NAME} ${running}`}>{item.name}</span>
                   <span className={TOOL_INPUT}>
                     {item.summary}
                   </span>
                 </>
               )}
-              {item.permission && <Verdict permission={item.permission} />}
+              {item.permission && !quietlyAllowed(chat, item.permission) && <Verdict permission={item.permission} />}
               {item.state === 'running' ? (
-                <Dots label="running" className="text-sm text-green" />
+                // How long it's run, ticking in place (LiveTime): the row doesn't render again each second.
+                <span className="shrink-0 text-sm text-muted" data-running-time>
+                  <span className="sr-only">Running for </span>
+                  <LiveTime since={toolSince(chat.id, item)} />
+                </span>
               ) : (
                 item.state !== 'done' &&
                 !(item.state === 'error' && deniedStep(item)) && (

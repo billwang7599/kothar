@@ -6,8 +6,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo } from '@kothar/core/shared'
-import { finishSetup } from './setup-parts.tsx'
+import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo, FirstRunState } from '@kothar/core/shared'
+import { retireSetupKeys } from './setup-parts.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
 import { receiveSuggestions, resetSuggestions } from './import-projects.tsx'
@@ -43,9 +43,9 @@ const readyEngine = engine({})
 const missingEngine = engine({ id: 'alpha', name: 'Alpha', installed: false, install: 'npm i -g alpha' })
 const home = { id: 'main', name: 'Home', folders: [], files: [], engine: 'fake', archived: false, extension: 'home' } as unknown as ChatInfo
 
-type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[]; canImport?: boolean }
+type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[]; canImport?: boolean; setup?: FirstRunState }
 
-function show({ start, engines = [readyEngine], chats = [home], canImport = false }: ShowOptions = {}) {
+function show({ start, engines = [readyEngine], chats = [home], canImport = false, setup }: ShowOptions = {}) {
   const sent: ClientMessage[] = []
   const actions = { close: vi.fn(), openSettings: vi.fn(), ...(canImport && { importProjects: vi.fn() }) }
   const draw = (engines: EngineInfo[], open = true) => {
@@ -54,7 +54,7 @@ function show({ start, engines = [readyEngine], chats = [home], canImport = fals
         <LazyMotion features={domAnimation} strict>
           <MotionConfig transition={{ duration: 0 }}>
             <Tooltip.Provider>
-              <SetupScreen open={open} start={start} engines={engines} accounts={[]} chats={chats} connected send={(m) => sent.push(m)} {...actions} />
+              <SetupScreen open={open} start={start} engines={engines} accounts={[]} chats={chats} setup={setup} connected send={(m) => sent.push(m)} {...actions} />
             </Tooltip.Provider>
           </MotionConfig>
         </LazyMotion>,
@@ -166,15 +166,6 @@ test('intro: a key once the engines are known but setup is done goes straight in
   await settle()
   expect(close).toHaveBeenCalledWith(true)
   expect(button('Skip setup')).toBeUndefined()
-})
-
-test('intro: Just chat in Home, picked in the old Get started, counts as set up too', async () => {
-  localStorage.setItem('kothar.getStarted.home', 'true')
-  const { close } = show()
-  press(' ')
-  press(' ')
-  await settle()
-  expect(close).toHaveBeenCalledWith(true)
 })
 
 test('intro: with no agent ready, the key goes to setup even if a space exists', async () => {
@@ -369,11 +360,21 @@ test('Pick your AI: Skip for now while none is ready, Continue once one is', asy
   const { draw, close } = show({ start: 'ai', engines: [missingEngine] })
   expect(button('Skip for now')).toBeTruthy()
   expect(screen().textContent).toContain('npm i -g alpha')
-  // The whole command shows, never cut off: it wraps between its words, each word in one piece; Copy copies it all.
-  const command = screen().querySelector('[data-install-command] code')!
+  // The whole command on one line, never broken inside a word: wider than its card, it scrolls sideways and fades
+  // at the edge; Copy copies it all.
+  const command = screen().querySelector<HTMLElement>('[data-install-command] code')!
   expect(command.textContent).toBe('npm i -g alpha')
-  expect(command.className).not.toMatch(/truncate/)
-  expect([...command.querySelectorAll('.inline-block')].map((w) => w.textContent)).toEqual(['npm', 'i', '-g', 'alpha'])
+  expect(command.className).not.toMatch(/truncate|wrap-break-word|inline-block/)
+  expect(command.className).toMatch(/\bwhitespace-pre\b/)
+  expect(command.className).toMatch(/\boverflow-x-auto\b/)
+  expect(command.className).toMatch(/\bedge-fade\b/)
+  expect(command.querySelectorAll('.inline-block')).toHaveLength(0)
+  // Continue and the buttons beside it stay in reach on a short window: pinned to the bottom, on a solid page colour.
+  const actions = screen().querySelector<HTMLElement>('[data-setup-actions]')!
+  expect(actions.className).toMatch(/\bsticky\b/)
+  expect(actions.className).toMatch(/\bbottom-0\b/)
+  expect(actions.className).toMatch(/\bbg-bg-solid\b/)
+  expect(actions.textContent).toContain('Skip for now')
   draw([missingEngine, readyEngine])
   click(button('Continue'))
   await settle()
@@ -399,12 +400,13 @@ test('Pick your AI drops Skip setup once an AI is ready: Continue is the way on,
 })
 
 test('main opens it on the intro each time the app opens, from the first frame; reopened, it starts on Pick your AI', () => {
-  expect(mainSource).toContain('const [introDue] = useState(() => !introPlayed())')
-  expect(mainSource).toContain('const [setupScreen, setSetupScreen] = useState(introDue)')
+  expect(mainSource).toContain('const setupGate = useSetupGate(')
+  expect(mainSource).toContain('const { open: setupScreen, setOpen: setSetupScreen } = setupGate')
   expect(mainSource).toContain('open={setupScreen && !(firstRun && defaultRefused) && !settingsOpen}')
   expect(mainSource).toContain('instant={!state.loaded}')
-  expect(mainSource).toContain("start={setupAgain ? 'ai' : undefined}")
-  expect(mainSource).toContain('if (done) finishSetup()')
+  expect(mainSource).toContain("start={setupAgain ? 'ai' : setupGate.start}")
+  expect(mainSource).toContain("if (done) send({ type: 'setup.note', what: 'done' })")
+  expect(mainSource).toContain('setup={state.workFolder.setup}')
   expect(mainSource).not.toMatch(/GetStarted|getStarted/)
 })
 
@@ -433,8 +435,7 @@ test('a restart once set up: the intro, then a key straight into the workspace',
 })
 
 test('a restart after going through setup, with no space made: straight into the workspace while an engine is ready', async () => {
-  finishSetup()
-  const { close } = show({ chats: [] })
+  const { close } = show({ chats: [], setup: { done: true } })
   press(' ')
   press(' ')
   await settle()
@@ -448,6 +449,23 @@ test('a restart after going through setup, with no space made: straight into the
   await settle()
   expect(title()).toBe('Pick your AI')
   expect(again.close).not.toHaveBeenCalled()
+})
+
+test('an empty main folder always gets setup, even in a window that went through setup before', async () => {
+  // What an earlier Kothar kept in the window's own storage: setup done, and the old Get started checklist closed.
+  localStorage.setItem('kothar.setup.done', 'true')
+  localStorage.setItem('kothar.getStarted.dismissed', 'true')
+  // The main folder's settings.json says nothing of setup, and there's no space: it's a fresh one.
+  const { close } = show({ chats: [home] })
+  press(' ')
+  press(' ')
+  await settle()
+  expect(title()).toBe('Pick your AI')
+  expect(close).not.toHaveBeenCalled()
+  // main drops those keys at launch.
+  retireSetupKeys()
+  expect(Object.keys(localStorage).filter((k) => k.startsWith('kothar.setup') || k.startsWith('kothar.getStarted'))).toEqual([])
+  expect(mainSource).toMatch(/^retireSetupKeys\(\)$/m)
 })
 
 const listAsks = (sent: ClientMessage[]) => sent.filter((m) => m.type === 'marketplace.list').length

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
+import { SUMMARY_MODELS } from '../shared.ts'
 import type { Adapter, EngineEvent, Machine, Question, SessionOptions, ThinkingLevel, ToolKind, Usage, LimitsReport } from '../shared.ts'
 
 export type FakeStep =
@@ -102,6 +103,11 @@ const demoScript: FakeStep[] = [
 export const FAKE_MODELS = ['fake-large', 'fake-small']
 export const FAKE_THINKING: ThinkingLevel[] = ['low', 'high']
 export const FAKE_DEFAULTS = { defaultModel: 'fake-small', defaultThinking: 'high' as const }
+// The fake engine's stand-in for a cheap model, so `npm run dev` with only the fake engine on writes memory summaries
+// (its complete returns valid ones). Summaries take only SUMMARY_MODELS ids, or ids ending in "/<one of them>"; the
+// "fake/" prefix keeps it from passing for a real engine's model. Listed only in the dev setup (the kotharMcp option),
+// so tests that open a plain fake engine keep summaries off.
+export const FAKE_SUMMARY_MODEL = `fake/${SUMMARY_MODELS[0]}`
 
 // A script can depend on the session, such as which account it runs on (options.accountDir). With steering, a
 // steered message lands after the next tool result, like Claude Code's and pi's; one still waiting when the script
@@ -113,11 +119,14 @@ export function createFakeAdapter(
   delayMs = 40,
   {
     steering = false,
+    kotharMcp = false,
     completeUsage,
     limits = false,
     usage,
   }: {
     steering?: boolean
+    // Its sessions get Kothar's MCP server (zoom, spawn_subagent, the plan tools…), as a real engine's do.
+    kotharMcp?: boolean
     completeUsage?: Usage
     limits?: boolean
     usage?: (options: { cwd: string; accountDir?: string; apiKey?: string }) => LimitsReport | undefined | Error | Promise<LimitsReport | undefined | Error>
@@ -128,6 +137,7 @@ export function createFakeAdapter(
     name: 'Fake',
     imageInput: true,
     ...(steering && { steering }),
+    ...(kotharMcp && { kotharMcp }),
     ...(limits && { limits }),
     ...(usage && {
       async usage(_machine: Machine, options: { cwd: string; accountDir?: string; apiKey?: string }) {
@@ -144,7 +154,7 @@ export function createFakeAdapter(
     detect: async () => ({
       installed: true,
       signedIn: true,
-      models: FAKE_MODELS,
+      models: kotharMcp ? [...FAKE_MODELS, FAKE_SUMMARY_MODEL] : FAKE_MODELS,
       thinking: FAKE_THINKING,
       ...FAKE_DEFAULTS,
     }),

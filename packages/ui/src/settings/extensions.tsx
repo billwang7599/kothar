@@ -24,7 +24,7 @@ export const summaryOf = (extension: Pick<ExtensionInfo, 'description' | 'summar
   return text.match(/^(.+?)[.:;](?=\s|$)/s)?.[1] ?? text
 }
 
-/** The id of the button on an extension's row that opens its page; "‹ Extensions" brings focus back to it. */
+/** The id of the button on an extension's row that opens its page; the back button to Extensions brings focus back to it. */
 export const optionsId = (extension: string) => `extension-options-${extension.replace(/[^a-z0-9-]/gi, '-')}`
 
 const setupTitle = (extension: ExtensionInfo) => extension.setup?.message ?? `${extension.name} isn't set up`
@@ -143,11 +143,17 @@ type ExtensionPageProps = SetupProps & {
   as?: 'sub' | 'own' | 'section'
   /** A longer explanation for its first row's ⓘ tooltip, so the description stays one short line. */
   more?: string
+  /**
+   * While it's off, a primary button with this label turns it on in place of the switch, for a part whose turning on
+   * is the first step of setting it up (Browser's Connect Chrome). Once on, the switch is there to turn it off.
+   */
+  turnOn?: string
 }
 
-export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more }: ExtensionPageProps) {
+export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
   const section = as === 'section'
+  const own = as === 'own'
   // A section's title names it, so its first row shows only for a switch or something to say.
   const topRow = !section || !alwaysOn || !!extension.needs || !!extension.blocked || extension.loadError !== undefined
   // A community extension's settings view draws only while it runs; a built-in's, while off too.
@@ -160,34 +166,83 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
   const [line, rest] = community ? [extension.description, undefined] : firstSentence(extension.description.trim())
   const moreText = [rest, more].filter(Boolean).join(' ')
   const upgradeShown = !!community || (!!extension.upgrade && extension.upgrade.status !== 'current')
+  // A setting or view few people need (advanced) waits in the page's Advanced fold with the prompts; a section of
+  // Agents has no fold of its own, so there it stays with the rest.
+  const settings = extension.settings.filter((setting) => !belongsUnder(extension, setting))
+  const folded = (setting: ExtensionSetting) => !section && setting.advanced === true
+  const foldedSettings = enabled ? settings.filter(folded) : []
+  const viewFolded = !section && !!extension.settingsView?.advanced
+  const view = extension.settingsView && <ExtensionSettingsView extension={extension} connected={connected} send={send} />
+  const prompts = !section && !!extension.prompts?.some((prompt) => !promptUnder(extension, prompt))
+  const settingRow = (setting: ExtensionSetting) => {
+    const save = (key: string) => (value: string | number | boolean) =>
+      send({ type: 'extension.setValue', extensionId: extension.id, key, value })
+    const disabled = !connected || extension.blockedSettings?.[setting.key] !== undefined
+    return (
+      <ExtensionSettingRow
+        key={setting.key}
+        id={settingAnchor('extension', extension.id, setting.key)}
+        setting={setting}
+        value={extension.values[setting.key]}
+        disabled={disabled}
+        blocked={extension.blockedSettings?.[setting.key]}
+        save={save(setting.key)}
+        below={
+          hasBelonging(extension, setting) && <BelongingTo
+            extension={extension}
+            setting={setting}
+            disabled={disabled}
+            save={save}
+            savePrompt={(id, text) => send({ type: 'extension.prompt.set', extensionId: extension.id, promptId: id, ...(text !== undefined && { text }) })}
+          />
+        }
+      />
+    )
+  }
   return (
     <>
     <div className={GROUP}>
       {topRow && <SettingRow
         id={settingAnchor('extension-page', extension.id)}
-        name={extension.name}
+        name={
+          // On a page of its own the page's title already names it, so the row leads with what it does instead.
+          own ? (
+            <span data-row-lead>
+              {line}
+              {moreText && <More text={moreText} />}
+            </span>
+          ) : (
+            extension.name
+          )
+        }
         description={
           <>
-            {line}
-            {moreText && <More text={moreText} />}
-            <span className="block text-faint" data-testid="extension-kind">
-              {community
-                ? `Community extension · ${community.version}${community.author ? ` by ${community.author}` : ''}`
-                : 'Part of Kothar'}
-              {extension.docs && (
-                <>
-                  {' · '}
-                  <DocsLink extension={extension} />
-                </>
-              )}
-            </span>
+            {!own && line}
+            {!own && moreText && <More text={moreText} />}
+            {/* A community extension says whose it is; a part of Kothar says nothing the user acts on, so only its docs. */}
+            {(community || extension.docs) && (
+              <span className="block text-faint" data-testid="extension-kind">
+                {community && `Community extension · ${community.version}${community.author ? ` by ${community.author}` : ''}`}
+                {community && extension.docs && ' · '}
+                {extension.docs && <DocsLink extension={extension} />}
+              </span>
+            )}
             {enabled && extension.needs && <NeedsLine text={extension.needs} />}
             {extension.blocked && <BlockedLine text={extension.blocked} />}
           </>
         }
         below={extension.loadError && <ErrorText>Couldn't load: {extension.loadError}</ErrorText>}
       >
-        {!alwaysOn && <Switch
+        {!alwaysOn && turnOn && !enabled ? (
+          <Button
+            size="small"
+            variant="primary"
+            disabled={!connected || extension.loadError !== undefined || extension.blocked !== undefined}
+            onClick={() => send({ type: 'extension.setEnabled', extensionId: extension.id, enabled: true })}
+          >
+            {turnOn}
+          </Button>
+        ) : !alwaysOn && <Switch
           label={`${extension.name} on`}
           checked={enabled}
           disabled={!connected || (!community && extension.loadError !== undefined) || (!enabled && extension.blocked !== undefined)}
@@ -207,41 +262,23 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
         </SettingRow>
       )}
       {enabled && extension.setup && <ExtensionSetupRow extension={extension} connected={connected} send={send} />}
-      {enabled && extension.settings.filter((setting) => !belongsUnder(extension, setting)).map((setting) => {
-        const save = (key: string) => (value: string | number | boolean) =>
-          send({ type: 'extension.setValue', extensionId: extension.id, key, value })
-        const disabled = !connected || extension.blockedSettings?.[setting.key] !== undefined
-        return (
-          <ExtensionSettingRow
-            key={setting.key}
-            id={settingAnchor('extension', extension.id, setting.key)}
-            setting={setting}
-            value={extension.values[setting.key]}
-            disabled={disabled}
-            blocked={extension.blockedSettings?.[setting.key]}
-            save={save(setting.key)}
-            below={
-              hasBelonging(extension, setting) && <BelongingTo
-                extension={extension}
-                setting={setting}
-                disabled={disabled}
-                save={save}
-                savePrompt={(id, text) => send({ type: 'extension.prompt.set', extensionId: extension.id, promptId: id, ...(text !== undefined && { text }) })}
-              />
-            }
-          />
-        )
-      })}
-      {extension.settingsView && <ExtensionSettingsView extension={extension} connected={connected} send={send} />}
+      {enabled && settings.filter((setting) => !folded(setting)).map(settingRow)}
+      {!viewFolded && view}
       {!enabled && !shownOff && hasSettings(extension) && (
         <p className="py-12 text-sm text-faint">Turn {extension.name} on to change its settings.</p>
       )}
     </div>
     {enabled && upgradeShown && <UpgradeSection extension={extension} connected={connected} send={send} />}
     {community && <ExtensionTools extension={extension} cost={cost} />}
-    {!section && extension.prompts?.some((prompt) => !promptUnder(extension, prompt)) ? (
+    {prompts || foldedSettings.length > 0 || (viewFolded && view) ? (
       <Advanced page={`extension:${extension.id}`}>
-        <PromptsSection extension={extension} connected={connected} send={send} />
+        {(foldedSettings.length > 0 || (viewFolded && view)) && (
+          <div className={`${GROUP} ${prompts ? 'mb-24' : ''}`}>
+            {foldedSettings.map(settingRow)}
+            {viewFolded && view}
+          </div>
+        )}
+        {prompts && <PromptsSection extension={extension} connected={connected} send={send} />}
       </Advanced>
     ) : null}
     </>
@@ -461,7 +498,7 @@ function SliderSettingRow({
   value: number
   disabled?: boolean
   save: (value: number) => void
-  row: (control: ReactNode, below?: ReactNode) => ReactNode
+  row: (control: ReactNode, below?: ReactNode, wide?: boolean) => ReactNode
 }) {
   const [shown, setShown] = useSliderValue(value)
   return row(
@@ -479,6 +516,7 @@ function SliderSettingRow({
       }}
     />,
     <SliderWarning warn={setting.warn} value={shown} />,
+    true,
   )
 }
 
@@ -508,9 +546,10 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hin
   const shownText = text && show(text)
   // The rest of a long description, then the extension's own hint, under ⓘ.
   const more = [rest, setting.hint, moreRow].filter(Boolean).join(' ')
-  const row = (control: ReactNode, below?: ReactNode) => (
+  const row = (control: ReactNode, below?: ReactNode, wide?: boolean) => (
     <SettingRow
       id={id}
+      wide={wide}
       name={setting.label}
       hint={hint}
       more={more ? show(more) : undefined}

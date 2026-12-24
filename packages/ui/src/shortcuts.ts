@@ -72,6 +72,10 @@ const actions: ShortcutAction[] = [
   // Apple Mail's key for quoting.
   { id: 'quote', label: 'Quote the selected text', defaultKeys: "Mod+'", menu: true },
   { id: 'newestMessage', label: 'Go to the newest message', defaultKeys: 'Mod+Shift+L', menu: true },
+  // Switches the open chat between Always ask and Read only (permission-chip.tsx cycleProfile). Never Shift+Tab, which
+  // moves focus back as in every field, nor ⌥⇧Tab, Safari's and Chrome's move-to-links. P for permissions; off macOS,
+  // Ctrl+Shift+P opens Firefox's private window, so it's Alt there, as replyActions does.
+  { id: 'switchPermissions', label: 'Switch between Always ask and Read only', defaultKeys: isMac() ? 'Mod+Shift+P' : 'Alt+Shift+P' },
   // Save is what ⌘S means elsewhere; here it saves the draft aside. On an empty message box it takes the newest back.
   { id: 'stashDraft', label: 'Stash the draft, or bring it back', defaultKeys: 'Mod+S' },
   // Every app's Find. ⌘⇧F is an artifact's Expand (extensions/artifacts), so the two never meet.
@@ -293,11 +297,17 @@ export function refusal(binding: Binding): string | undefined {
   return undefined
 }
 
-/** The other actions already on these keys. */
-export function conflictsOf(id: string, binding: Binding | null, all = current): ShortcutAction[] {
+/** Whether an action exists here: the desktop app's own (desktopOnly) only in the desktop app. */
+export const availableHere = (action: ShortcutAction, desktop = !!window.kothar) => desktop || !action.desktopOnly
+
+/**
+ * The other actions already on these keys. One that can't run here (the desktop app's own, in a browser) holds no keys,
+ * so it never blocks them: the Shortcuts page doesn't list it either.
+ */
+export function conflictsOf(id: string, binding: Binding | null, all = current, desktop = !!window.kothar): ShortcutAction[] {
   if (!binding) return []
   const keys = normalize(binding)
-  return actions.filter((a) => a.id !== id && all[a.id] && normalize(all[a.id]!) === keys)
+  return actions.filter((a) => a.id !== id && availableHere(a, desktop) && all[a.id] && normalize(all[a.id]!) === keys)
 }
 
 /** An Electron menu accelerator for a binding, such as `CmdOrCtrl+Shift+O`. */

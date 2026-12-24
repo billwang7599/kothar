@@ -28,7 +28,7 @@ test('a file name gives the language Kothar colours it in, or none', () => {
   expect(languageOfPath('deploy/ci.yml')).toBe('yml')
   expect(languageOfPath('cmd/main.go')).toBe('go')
   expect(languageOfPath('Makefile')).toBeUndefined()
-  expect(languageOfPath('src/lib.rs')).toBeUndefined()
+  expect(languageOfPath('src/Lib.hs')).toBeUndefined()
   expect(languageOfPath('.env')).toBeUndefined()
 })
 
@@ -51,12 +51,12 @@ test('each side of a hunk colours as continuous text, so a comment open across l
 })
 
 test('a language Kothar does not know stays plain, keeping its changed words', () => {
-  const { painted } = paint(['--- a/lib.rs', '+++ b/lib.rs', '@@ -1,2 +1,2 @@', ' fn main() {}', '-let total = 50;', '+let total = 100;'].join('\n'))
+  const { painted } = paint(['--- a/Lib.hs', '+++ b/Lib.hs', '@@ -1,2 +1,2 @@', ' main = pure ()', '-total = 50', '+total = 100'].join('\n'))
   expect(painted.has(3)).toBe(false)
   expect(painted.get(4)!.coloured).toBe(false)
   expect(changed(painted.get(4))).toEqual(['50'])
   expect(changed(painted.get(5))).toEqual(['100'])
-  expect(highlightLines('fn main() {}', 'rs')).toBeUndefined()
+  expect(highlightLines('main = pure ()', 'hs')).toBeUndefined()
 })
 
 test('removed lines pair in order with the added lines after them', () => {

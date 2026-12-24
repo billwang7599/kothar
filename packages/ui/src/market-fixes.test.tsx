@@ -109,7 +109,7 @@ test("the GitHub link in a row's details has a 24 px hit target without moving t
   show()
   act(() => option('Pomodoro').click())
   const link = document.querySelector('a[href="https://github.com/ana/pomodoro"]') as HTMLAnchorElement
-  expect(link.textContent).toBe('github.com/ana/pomodoro')
+  expect(link.textContent).toBe('View on GitHub ↗')
   expect(link.className.split(' ')).toEqual(expect.arrayContaining(['min-h-24', 'inline-flex', '-my-3']))
 })
 

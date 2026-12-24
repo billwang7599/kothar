@@ -6,7 +6,9 @@
 // (https://…) in it can be clicked. hint: the why behind it, shown on hover over the description, such as what it costs.
 // under: the key of a boolean setting this one belongs to. A boolean with under is drawn as a checkbox inside that
 // setting's row, shown only while it's on, such as which kinds of thing a switched-on feature looks for.
-export type ExtensionSetting = { key: string; label: string; description?: string; hint?: string; requires?: string; under?: string } & (
+// advanced: drawn in the page's folded Advanced section instead of with the rest, for a setting few people change, such
+// as how many background calls run at once.
+export type ExtensionSetting = { key: string; label: string; description?: string; hint?: string; requires?: string; under?: string; advanced?: boolean } & (
   | { type: 'select'; options: { value: string | number; label: string }[]; default: string | number }
   // empty: the value an empty box stands for, such as 0 for "use the default" or -1 for "no limit". The box shows
   // empty with the placeholder in grey, and clearing it saves the value. It passes min and max even when outside them.
@@ -198,9 +200,9 @@ export type ChatDetail = ChatSummary & {
 // the branch the folder was on when Kothar checked it out (absent for checkouts made before Kothar recorded it).
 export type Checkout = { folder: string; path: string; branch: string; from?: string }
 
-// A worker's own checkout of a git folder (Settings → Workers → Own worktree per worker): its worktree and branch, and
-// the space's branch it merges into as `from`. worker: the worker's id (gone once it reported), with its name and
-// whether it still runs ('working') or its changes wait for review ('review', or 'kept' by the user).
+// A worker's own checkout of a git folder (Settings → Agents › Subagents → Own worktree per subagent): its worktree and
+// branch, and the space's branch it merges into as `from`. worker: the worker's id (gone once it reported), with its
+// name and whether it still runs ('working') or its changes wait for review ('review', or 'kept' by the user).
 // countFrom: the commit its own work is counted from, once Kothar has counted it (the worker may have moved its worktree
 // onto a branch above others still waiting for review, which aren't its work); count from `from` without it.
 // name: the subagent's short name (the one its task gave it, else its task cut at a word); about: the whole of what it
@@ -467,8 +469,8 @@ export type NewChatSpec = {
   // The chat's name in the sidebar. A worker started with a task may leave it out: it's named after its task, as
   // spawn_subagent names one.
   name?: string
-  // Only with parentId: the worker's first message, sent at once (or, over Settings → Workers' limit, as soon as a slot
-  // frees), just as spawn_subagent sends its task. Without it, send one with host.send.
+  // Only with parentId: the worker's first message, sent at once (or, over Settings → Agents › Subagents' limit, as
+  // soon as a slot frees), just as spawn_subagent sends its task. Without it, send one with host.send.
   task?: string
   folders?: string[]
   files?: string[]
@@ -488,7 +490,8 @@ export type NewChatSpec = {
   showReport?: boolean
   // Only with parentId, in a space with git folders: 'own' gives the child a branch and worktree of its own per git
   // folder, made from the space's checkout, whose changes wait in its report for review (merge or discard); 'shared'
-  // has it work in the space's checkouts. Absent: Settings → Workers' default for a shown child, 'shared' for a quiet one.
+  // has it work in the space's checkouts. Absent: Settings → Agents › Subagents' default for a shown child, 'shared'
+  // for a quiet one.
   checkout?: 'own' | 'shared'
   // Only with parentId and no engine: an engine id the child should not run on, such as its parent's, for a second
   // opinion from another provider. It runs on the first model in its role's list (Settings → Models) on another engine
@@ -507,9 +510,9 @@ export type ExtensionHost = {
   // seeing its parent's memory as it was at launch, on the models of `role` (default 'workers'). Its final reply joins
   // the parent's queue as a report and wakes it, and it is removed once it has reported. A child takes its folders from
   // its space (so no folders or files), can't have children of its own, and its parent must not be archived. Every
-  // running child counts toward Settings → Workers' limit, spawn_subagent's and extensions' alike; one started over it
-  // waits with its first message queued and starts when a slot frees. With quiet, its reply comes to the extension
-  // instead (NewChatSpec.quiet).
+  // running child counts toward Settings → Agents › Subagents' limit, spawn_subagent's and extensions' alike; one
+  // started over it waits with its first message queued and starts when a slot frees. With quiet, its reply comes to
+  // the extension instead (NewChatSpec.quiet).
   createChat(spec: NewChatSpec): { id: string }
   // Sends a message as if the user typed it, queued behind a running turn.
   send(chatId: string, text: string): void
@@ -1842,7 +1845,9 @@ export type ExtensionFileOpener = {
 // pickers: those are for space settings). Unlike settings, it's shown while the extension is off too, for a built-in
 // extension. render is called whenever the page opens, a setting changes, after an action, and on host.refresh()
 // without a chat; keep it quick and synchronous.
+// advanced: drawn in the page's folded Advanced section, for a readout few people need, such as where files are kept.
 export type ExtensionSettingsView = {
+  advanced?: boolean
   render(context: ExtensionContext): ExtensionView
   onAction?(action: ExtensionAction, context: ExtensionContext): void | Promise<void>
 }
@@ -2203,7 +2208,7 @@ export type ExtensionUpgradeResult = { changed: boolean }
 
 // A community extension ships as two assets of a GitHub release in its own repo: manifest.json, which is this, and
 // main.mjs, one ES module (bundled, imports only node: built-ins) whose default export is the Extension. See
-// https://github.com/billwang7599/kothar-sample-mod.
+// https://github.com/billwang7599/kothar-sample-extension.
 export type ExtensionManifest = {
   // The Extension's id, and its folder's name: lowercase letters, digits and dashes.
   id: string

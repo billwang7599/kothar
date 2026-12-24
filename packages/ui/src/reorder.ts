@@ -20,12 +20,16 @@
 //   fades as it arrives (`--base`), while every row below where it was closes its room on the same beat; the header
 //   stays lit until then. Only then is the move sent, so the list's new order lands on rows already where it puts them.
 // - Reduced motion: no lift, no slide, no settle; the dragged row still follows the pointer.
+// - Any other new order (⌥↑ / ⌥↓ once the core's order lands, a group moved, another window's move): `ReorderSlide`
+//   around the list slides each row from where it was to its new place on SPRING.layout, at most REORDER_TRAVEL px
+//   (further, it slides in that far and fades in). A drop's own settle is left to the drag above.
 //
 // No effect hooks: everything happens in the event handlers, and the one hand-over from a held drop to its settle is
 // state set during render. Pointer events and CSS only (no Motion drag or layout features).
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { Component, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useReducedMotionConfig } from 'motion/react'
+import { REORDER_TRAVEL, SPRING, springCss } from './motion-tokens.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The arithmetic, kept pure so it's tested on its own.
@@ -113,6 +117,21 @@ export function placeAmong(rows: readonly { id: string; group?: string }[], id: 
   const rest = rows.filter((r) => r.id !== id)
   const groupRest = group.filter((r) => r.id !== id)
   return to < groupRest.length ? rest.indexOf(groupRest[to]!) : rest.indexOf(groupRest.at(-1)!) + 1
+}
+
+/** Whether the ids in both lists come in another order now (ids added or gone don't count: they open or close). */
+export function reordered(was: readonly string[], now: readonly string[]): boolean {
+  if (was === now) return false
+  const inNow = new Set(now)
+  const inWas = new Set(was)
+  const before = was.filter((id) => inNow.has(id))
+  const after = now.filter((id) => inWas.has(id))
+  return before.some((id, i) => after[i] !== id)
+}
+
+/** Where a row that moved `dy` px starts its slide home: at most `max` away, and faded when it was further. */
+export function slideStart(dy: number, max: number): { from: number; fade: boolean } {
+  return { from: Math.max(-max, Math.min(max, dy)), fade: Math.abs(dy) > max }
 }
 
 /** What a screen reader hears after a move, and at either end. Unnamed rows (an extension's keys) just say the place. */
@@ -504,6 +523,78 @@ function tuckBy(drag: Drag, group: string): number | undefined {
   const at = drag.stops.findIndex((s) => 'fixed' in s && s.fixed === group)
   if (at < 0) return undefined
   return drag.tops[at]! - (at > drag.from ? drag.room[drag.from]! : 0) - drag.tops[drag.from]!
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Sliding into a new order that came from anywhere but a drag.
+
+// The layout spring as CSS, worked out once on first use (it asks the browser whether it knows `linear()`).
+let layoutCurve: ReturnType<typeof springCss> | undefined
+const FADE_IN_MS = 220
+
+type SlideProps = {
+  // Every row's id in the order shown. A change in the order of the ids it keeps is what slides the rows.
+  order: readonly string[]
+  // The list: its rows are the elements marked `data-reorder-row` or `data-reorder-fixed` (as useReorderRows reads).
+  list: RefObject<HTMLElement | null>
+  reduce: boolean
+  children: ReactNode
+}
+type Tops = Map<HTMLElement, number> | null
+
+/**
+ * Wrap a list whose order can change under the user (the core sends spaces' new order after ⌥↑ / ⌥↓, another window
+ * moves one): when it does, each row slides from where it was to its new place on SPRING.layout instead of jumping.
+ * A row nested in another marked row (a group's spaces) slides only by what it moved within it. Rows mid-drag or
+ * settling from a drop are left to useReorderRows; under reduced motion nothing slides.
+ *
+ * A class, for getSnapshotBeforeUpdate: the rows' old places can only be read in the commit, just before React moves
+ * them, and their new ones just after, before the frame is painted. No event or ref callback runs at both moments,
+ * and an effect would run after the paint, when the jump has already shown. It animates with the Web Animations API
+ * (`translate`, added to whatever the drag sets), so no row's `style` is touched.
+ */
+export class ReorderSlide extends Component<SlideProps> {
+  // The slides running on each row, stopped when the next order lands so it's measured from where they got to.
+  private running = new WeakMap<HTMLElement, Animation[]>()
+
+  private rows(): HTMLElement[] {
+    const list = this.props.list.current
+    return list ? [...list.querySelectorAll<HTMLElement>('[data-reorder-row],[data-reorder-fixed]')] : []
+  }
+
+  override getSnapshotBeforeUpdate(prev: SlideProps): Tops {
+    const list = this.props.list.current
+    if (this.props.reduce || !list || typeof list.animate !== 'function' || !reordered(prev.order, this.props.order)) return null
+    return new Map(this.rows().map((el) => [el, el.getBoundingClientRect().top]))
+  }
+
+  override componentDidUpdate(_prev: SlideProps, _state: unknown, before: Tops) {
+    if (!before) return
+    const rows = this.rows()
+    for (const el of rows) for (const a of this.running.get(el) ?? []) a.cancel()
+    const moved = new Map<HTMLElement, number>()
+    for (const el of rows) {
+      const was = before.get(el)
+      if (was !== undefined) moved.set(el, was - el.getBoundingClientRect().top)
+    }
+    layoutCurve ??= springCss(SPRING.layout)
+    const { ms, easing } = layoutCurve
+    for (const [el, dy] of moved) {
+      // Inside a marked row that moved too (a space in a group): it goes with that one, so only the rest is its own.
+      let outer = el.parentElement
+      while (outer && outer !== this.props.list.current && !moved.has(outer)) outer = outer.parentElement
+      const own = dy - (outer && moved.has(outer) ? moved.get(outer)! : 0)
+      if (Math.abs(own) < 0.5 || el.hasAttribute('data-dragging') || el.hasAttribute('data-settling')) continue
+      const { from, fade } = slideStart(own, REORDER_TRAVEL)
+      const slides = [el.animate([{ translate: `0px ${from}px` }, { translate: '0px 0px' }], { duration: ms, easing, composite: 'add' })]
+      if (fade) slides.push(el.animate([{ filter: 'opacity(0)' }, { filter: 'opacity(1)' }], { duration: FADE_IN_MS, easing }))
+      this.running.set(el, slides)
+    }
+  }
+
+  override render() {
+    return this.props.children
+  }
 }
 
 /**

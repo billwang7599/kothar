@@ -6,6 +6,7 @@ import { basename } from 'node:path'
 import type { SetupImport, SetupImportCommand, SetupImportResult } from '@kothar/extension-api'
 import { checkCarryoverPick } from './carryover.ts'
 import { carryoverBlock, type CarryOverPick, type ChatInfo, type NewChat, type SetupImported, type SetupServer } from './shared.ts'
+import { messageOf } from './util.ts'
 
 // commands: slash commands to copy as skills; projectCommands: also those in each picked folder's own commands folder;
 // projectServers: also the servers each picked folder keeps for an app an extension knows (Extension.findSetup).
@@ -34,7 +35,6 @@ export type ImportSetupDeps = {
   projectCommands: (folders: string[]) => Promise<SetupImportCommand[]>
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && !!item.trim()) : [])
 
 /** A client's choice, checked: lists of strings, and servers with a name and something to run or reach. */
