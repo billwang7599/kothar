@@ -639,19 +639,26 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
 - **A code block's buttons sit in its top line.** Shown at rest without hover, they'd cover the code, so on touch every
   block keeps its top line (named or empty, never the compact one-line row) and Copy code, Wrap lines and Run sit in
   it: the code reads in full, scrolling sideways at most.
-- **The message box is one line at rest on a phone**, + and Send at its ends, as in Messages: 50 px, not 90. A tap in it,
-  or a draft left in it, opens its second row with the model and permissions; a menu opened from that row keeps it open.
+- **The message box is one line at rest on a phone**, + and Send at its ends, as in Messages: 50 px, not 90. A tap in it opens
+  its second row with the model and permissions; a menu opened from that row keeps it open. A draft left in it is one
+  line too: its first with words in it, fading out at Send where it goes on. A tap opens all of it with the cursor where
+  it was left, and Send sends it from there.
   A looser permission's amber shield shows at rest too, since it's a warning. + holds files and modes at every phone
   width. It's `touch.css` alone, from what the box already says about itself (its placeholder, its focus), so nothing
-  measures or re-renders. The second row fades in (opacity, 200 ms; at once with Reduce Motion).
+  measures or re-renders. The second row and a folded draft fade in (opacity, 200 ms; at once with Reduce Motion).
 - **The chat keeps most of what the keyboard leaves.** The box grows to six lines, not twelve, then scrolls; it sits 8 px
   from the screen's sides and 6 from the keyboard; the transcript pads 12 px at its ends, not 24. On its side a phone has about
   190 px over its keyboard, so there the box stops at two lines and the chat's header steps aside while the keyboard is
   up (`data-keyboard`, from touch-keyboard.ts).
 - **Send is a thumb's 40 px round button** (`--touch-primary`), and Stop in its place is a filled round one, not a bare red square.
 - **The keyboard stays after Send** (a tap on the box's row, or on a button in the chat such as Approve, never takes
-  focus from the box, so nothing moves from under the finger) **and goes when a finger pulls the transcript down to read
-  back**, as in Messages (`touch-keyboard.ts`). Nothing brings it up but a tap in a field.
+  focus from the box, so nothing moves from under the finger). Nothing brings it up but a tap in a field.
+- **Any of three gestures puts the keyboard away** (`touch-keyboard.ts`): a tap on the chat's words or the space around
+  them, pulling the transcript down to read back, or a swipe down from the message box. Not a tap on what answers one (a
+  button, a link, a fold, anything with a pointer cursor), a long press, a tap that stops the chat coasting or lets go of
+  selected words, a swipe while a long draft can still scroll that way, or a drag of the cursor or a selection's end. A
+  new thing in the chat that takes a tap is a real button or link, or shows `cursor: pointer`. The bar over an iPhone's
+  keys (‹ › ✓) is iOS's own: a page can't change or hide it.
 - **Your message gets its full width on a phone**, its Copy and ⋯ under it. Beside it they took 88 of 358 px, and a
   sentence broke into five short lines.
 - **The box says what the chat is doing, never which key to press**: "Working…", not "Working… Enter sends it".

@@ -468,11 +468,12 @@
         linear-gradient(currentColor 0 0) center / 100% 2.25px no-repeat,
         linear-gradient(currentColor 0 0) center / 2.25px 100% no-repeat;
     }
-    /* At rest the box is one line, + and Send at its ends, as in Messages. A tap in it (or a draft left in it) opens its
-       second row, with the model and permissions; a menu opened from that row keeps it open. A looser permission's
-       amber shield shows even at rest: it's a warning. */
-    [data-composer]:has(textarea:placeholder-shown, [data-status]):not(
-        :has(textarea:focus, [data-composer-right] :is([data-state='open'], [aria-expanded='true']), [data-composer-right] :focus:not([data-send-or-stop]))
+    /* At rest the box is one line, + and Send at its ends, as in Messages. A tap in it opens its second row, with the
+       model and permissions; a menu opened from that row keeps it open. A looser permission's amber shield shows even at
+       rest: it's a warning. A draft left in it is one line too, its first, fading out at Send where it goes on; a tap brings
+       all of it back (touch-keyboard.ts). */
+    [data-composer]:not(
+        :has(textarea:focus, [data-cant-send], [data-composer-right] :is([data-state='open'], [aria-expanded='true']), [data-composer-right] :focus:not([data-send-or-stop]))
       ) {
       --box-end: 56px;
       &:has([data-loose]) {
@@ -482,6 +483,19 @@
         width: calc(100% - 52px - var(--box-end));
         margin-left: 52px;
         padding-inline: 0;
+      }
+      textarea:not(:placeholder-shown) {
+        height: 48px;
+        /* Borders for the padding above and below: text shows through padding, and it's one line. */
+        padding-block: 0;
+        border-block: 12px solid transparent;
+        overflow: hidden;
+        white-space: pre;
+        mask-image: linear-gradient(to left, transparent, #000 32px);
+        animation: composer-row 200ms var(--ease) both;
+        &:dir(rtl) {
+          mask-image: linear-gradient(to right, transparent, #000 32px);
+        }
       }
       [data-status] {
         inset-inline: 52px var(--box-end);
@@ -534,7 +548,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-composer-right] > * {
+  [data-composer-right] > *,
+  [data-composer] textarea {
     animation: none !important;
   }
 }
