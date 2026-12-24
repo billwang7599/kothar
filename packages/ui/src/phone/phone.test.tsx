@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { coreUrl, serverFrames } from '../connection.ts'
 import { deviceKey, isPhonePage, keepDeviceKey } from './page.ts'
 import { DEVICE_KEY_HEADER } from '@kothar/core/shared'
-import { addFirst, checkDevice, deviceName, OutOfReach, pair, PairScreen } from './start.tsx'
+import { addFirst, checkDevice, DEVICE_DEADLINE_MS, deviceName, OutOfReach, pair, PairScreen } from './start.tsx'
 import { PhonePage } from '../settings/phone.tsx'
 import { pairLink, read, reset, take } from '../settings/phone-store.ts'
 import { qrPath } from '../settings/phone-qr.tsx'
@@ -79,6 +79,48 @@ describe('the phone’s first screen', () => {
     expect(await checkDevice(answer(502))).toEqual({ kind: 'not-running' })
     const down = vi.fn(async () => Promise.reject(new TypeError('Load failed'))) as unknown as typeof fetch
     expect(await checkDevice(down)).toEqual({ kind: 'unreachable' })
+  })
+
+  test('an older Kothar holding the computer’s port (it answers /device with its page) is named, and the key kept', async () => {
+    keepDeviceKey('page-key')
+    const page = vi.fn(async () => new Response('<!doctype html><title>Kothar</title>', { status: 200 })) as unknown as typeof fetch
+    expect(await checkDevice(page)).toEqual({ kind: 'old' })
+    expect(deviceKey()).toBe('page-key')
+    render(<OutOfReach kind="old" retry={() => {}} />)
+    expect(text()).toContain('An older Kothar is open')
+  })
+
+  test('a computer that answers nothing (asleep) is given up on at the deadline, so the next try comes soon', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const hangs = vi.fn(
+        (_url: unknown, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError')))),
+      ) as unknown as typeof fetch
+      let gate: unknown
+      void checkDevice(hangs).then((g) => (gate = g))
+      await vi.advanceTimersByTimeAsync(DEVICE_DEADLINE_MS - 1)
+      expect(gate).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(gate).toEqual({ kind: 'unreachable' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('says how to wake an asleep computer without signing in, and that Kothar may simply be closed', () => {
+    render(<OutOfReach kind="unreachable" retry={() => {}} />)
+    expect(text()).toContain('it can stay locked')
+    render(<OutOfReach kind="not-running" retry={() => {}} />)
+    expect(text()).toContain('Kothar isn’t open')
+  })
+
+  test('pairing in Safari rather than the Home Screen says Safari may forget it', () => {
+    render(<PairScreen platform={{ userAgent: IPHONE, maxTouchPoints: 5, standalone: false }} initialCode="" done={() => {}} />)
+    act(() => container.querySelector<HTMLButtonElement>('[data-pair-in-browser]')!.click())
+    expect(container.querySelector('[data-pair-browser-note]')).not.toBeNull()
+    render(<PairScreen platform={{ userAgent: IPHONE, maxTouchPoints: 5, standalone: true }} initialCode="" done={() => {}} />)
+    expect(container.querySelector('[data-pair-browser-note]')).toBeNull()
   })
 
   test('pairs with cookie: true, keeps the key, and says every refusal in plain words', async () => {

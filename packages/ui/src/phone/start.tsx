@@ -4,7 +4,11 @@
 // - paired: the app, as on the computer, over the same socket.
 // - not paired: one code field. On an iPhone or iPad in the browser, first the step to add Kothar to the Home Screen:
 //   iOS keeps a Home Screen web app's storage apart from Safari's, so pairing in Safari and then adding it would leave
-//   the Home Screen app unpaired and the one-time code spent. So it pairs once, in the place it'll be used.
+//   the Home Screen app unpaired and the one-time code spent. So it pairs once, in the place it'll be used. It also
+//   keeps the pairing: Safari deletes a site's script-written storage (the key, in localStorage) after 7 days of Safari
+//   use without the user using that site, but a Home Screen app counts only its own days of use and isn't expected to
+//   lose its data (webkit.org/blog/10218, "7-Day Cap on All Script-Writable Storage"). The cookie is set by the
+//   server, not a script, so that cap doesn't take it; either half lost means pairing again with a new code.
 // - phone access off, Kothar not running, or the computer out of reach (asleep, offline): one plain line and Try again,
 //   tried again by itself when the phone comes back to it or back online.
 //
@@ -23,19 +27,35 @@ export type Gate =
   | { kind: 'off' }
   | { kind: 'not-running' }
   | { kind: 'unreachable' }
+  | { kind: 'old' }
+
+// The computer asleep or out of reach answers nothing, and the phone's own wait for a connection runs over a minute:
+// given up sooner, so the next try (RETRY_MS) comes soon after it wakes.
+export const DEVICE_DEADLINE_MS = 10_000
 
 /** What GET /device says about this browser. */
-export async function checkDevice(fetcher: typeof fetch = fetch): Promise<Gate> {
+export async function checkDevice(fetcher: typeof fetch = fetch, deadlineMs = DEVICE_DEADLINE_MS): Promise<Gate> {
   let response: Response
+  const stop = new AbortController()
+  const deadline = setTimeout(() => stop.abort(), deadlineMs)
   try {
     const key = deviceKey()
-    response = await fetcher('/device', { cache: 'no-store', credentials: 'same-origin', headers: key ? { [DEVICE_KEY_HEADER]: key } : {} })
+    response = await fetcher('/device', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: key ? { [DEVICE_KEY_HEADER]: key } : {},
+      signal: stop.signal,
+    })
   } catch {
     return { kind: 'unreachable' }
+  } finally {
+    clearTimeout(deadline)
   }
   if (response.status === 200) {
-    const body = (await response.json().catch(() => ({}))) as { name?: unknown }
-    return { kind: 'paired', name: typeof body.name === 'string' ? body.name : 'your computer' }
+    const body = (await response.json().catch(() => undefined)) as { name?: unknown } | undefined
+    // Kothar 0.5 and older have no /device and answer with their page: an older Kothar holds the computer's port.
+    if (typeof body?.name !== 'string') return { kind: 'old' }
+    return { kind: 'paired', name: body.name }
   }
   // The server has cleared the cookie, if any; a key left alone is no use either.
   if (response.status === 401) {
@@ -100,7 +120,12 @@ export async function pair(code: string, device: string, fetcher: typeof fetch =
   }
   if (response.ok) {
     const body = (await response.json().catch(() => ({}))) as { key?: unknown }
-    if (typeof body.key === 'string' && body.key && keepDeviceKey(body.key)) return undefined
+    if (typeof body.key === 'string' && body.key && keepDeviceKey(body.key)) {
+      // Asks the browser to keep the key through its clear-outs. Safari grants it to Home Screen apps, which it never
+      // clears anyway; a Safari tab may still lose the key after a week unopened (PairScreen says so).
+      void navigator.storage?.persist?.().catch(() => false)
+      return undefined
+    }
     return 'This browser won’t keep Kothar’s sign-in. Turn off private browsing, then pair with a new code.'
   }
   if (response.status === 403) return 'Phone access is off on your computer. Turn it on in Settings → Phone access there.'
@@ -158,6 +183,11 @@ export function PairScreen({ platform, initialCode, done }: { platform: Platform
   return (
     <Screen title="Pair with your computer">
       <p className="text-body text-muted">On your computer, open Settings → Phone access and enter the code shown there.</p>
+      {addFirst(platform) && (
+        <p className="text-sm text-muted" data-pair-browser-note>
+          Safari may forget this pairing if you don’t use Kothar here for a week. The Home Screen app keeps it.
+        </p>
+      )}
       <form className="flex flex-col gap-12" onSubmit={submit} aria-label="Pair" data-pair-form>
         <input
           className={`${FIELD} font-mono uppercase`}
@@ -183,10 +213,20 @@ export function PairScreen({ platform, initialCode, done }: { platform: Platform
   )
 }
 
-const OUT_OF_REACH: Record<'off' | 'not-running' | 'unreachable', { title: string; text: string }> = {
+const OUT_OF_REACH: Record<'off' | 'not-running' | 'unreachable' | 'old', { title: string; text: string }> = {
   off: { title: 'Phone access is off', text: 'Turn it on in Settings → Phone access on your computer.' },
-  'not-running': { title: 'Kothar isn’t running', text: 'Your computer answered, but Kothar isn’t open there. Open it, then try again.' },
-  unreachable: { title: 'Can’t reach your computer', text: 'It may be asleep or offline. Check that Tailscale is on here. Kothar keeps trying.' },
+  'not-running': {
+    title: 'Kothar isn’t open',
+    text: 'Your computer is awake, but Kothar isn’t open there. Open Kothar on it. This page keeps trying.',
+  },
+  unreachable: {
+    title: 'Can’t reach your computer',
+    text: 'It may be asleep or offline. Pressing any key on it wakes it, and it can stay locked. Check that Tailscale is on here too. This page keeps trying.',
+  },
+  old: {
+    title: 'An older Kothar is open',
+    text: 'Your computer has an older Kothar open that phones can’t use. Quit it there and open the new one. This page keeps trying.',
+  },
 }
 
 export function OutOfReach({ kind, retry }: { kind: keyof typeof OUT_OF_REACH; retry: () => void }) {
