@@ -3,6 +3,8 @@
 // the chat's words or the space around them, pulls the transcript down to read back, or swipes down from the box, as in
 // Messages. Listened for on the page, so nothing in the chat carries it; loaded only on a touch screen (touch.ts).
 
+import { keyboardInsets, pageHeight } from './viewport.ts'
+
 /** How far a finger pulls down before the keyboard goes: past a tap's wobble, before a line has moved. */
 export const PULL_PX = 16
 /** A finger that strays no further than this is a tap. */
@@ -108,4 +110,4 @@ document.addEventListener('scroll', (e) => (scrolledAt = e.timeStamp), { capture
 
 // Whether it's up, for touch.css. The cursor alone doesn't say: Android puts the keyboard away and leaves it in the box.
 const view = window.visualViewport
-view?.addEventListener('resize', () => document.documentElement.toggleAttribute('data-keyboard', innerHeight - view.height > 100))
+view?.addEventListener('resize', () => document.documentElement.toggleAttribute('data-keyboard', keyboardInsets(pageHeight(window), view).hidden > 100))

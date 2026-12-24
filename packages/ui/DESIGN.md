@@ -672,7 +672,8 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
 - **The app keeps to the safe area and above the keyboard.** #root is inset by `env(safe-area-inset-*)` (the page asks
   for `viewport-fit=cover`): index.html's style says so before any code runs, and `viewport.ts` writes the same inset
   inline, plus the on-screen keyboard's height while it's up (from the visual viewport), so the message box stays in
-  sight above it. The inline inset replaces the style's, never adds to it, so the safe area counts once; the screens
+  sight above it. The home bar's room goes while the keyboard covers it. Measure the keyboard against the page's height
+  (`pageHeight`), never `innerHeight`, which on an iPhone shrinks with it. The inline inset replaces the style's, never adds to it, so the safe area counts once; the screens
   before the app ([A phone's first screen](#a-phones-first-screen)) sit in the same #root.
 - **Nothing you type in sits under the keyboard.** What opens over the window (search, the command palette, dialogs, a
   tablet's popups) lies outside #root, against the window's full height, which doesn't shrink with the keyboard. So
