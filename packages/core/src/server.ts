@@ -1,12 +1,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { createServer, type IncomingMessage, type RequestListener, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { extname, join, resolve, sep } from 'node:path'
+import { resolve } from 'node:path'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { Core } from './core.ts'
 import { UploadTooBig } from './uploads.ts'
 import { cachedSystemFonts } from './system-fonts.ts'
+import { staticFiles } from './static-files.ts'
 import { messageOf } from './util.ts'
 import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, IMAGE_TYPES, type AccessReply, type CoreMessage, type HelloMessage } from './shared.ts'
 import { handleAccessRequest, isAccessRequest, type Caller, type RemoteAccess } from './remote-access.ts'
@@ -17,18 +18,6 @@ import type { TailscaleOptions } from './tailscale.ts'
 // Hashing first gives equal lengths, which timingSafeEqual needs, without leaking the token's length.
 const digest = (text: string) => createHash('sha256').update(text).digest()
 const sameToken = (given: string, token: string) => timingSafeEqual(digest(given), digest(token))
-
-const CONTENT_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-  '.webmanifest': 'application/manifest+json',
-}
 
 // A phone's credential is two halves (remote-access.ts pairPhone), so neither alone acts:
 // - `read`, in an HttpOnly cookie on the Tailscale address: the page's scripts never see it, and it's never in a URL.
@@ -60,11 +49,6 @@ export function protocolKey(header: string | undefined): string {
   const offered = (header ?? '').split(',').map((part) => part.trim())
   return offered[0] === DEVICE_PROTOCOL ? (offered[1] ?? '') : ''
 }
-// The app's page, never inside another's frame: not another site's, nor another program's on another port of the
-// Tailscale name. Sandboxed pages are drawn from srcdoc and files come from their own routes, so nothing frames it.
-const NO_FRAMING = { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' }
-// The app's shell may be kept by the phone's service worker; everything else the UI fetches has a hashed name.
-const NO_CACHE = new Set(['index.html', 'manifest.webmanifest', 'sw.js'])
 
 const ATTACHMENT_PATH = /^\/chats\/([^/]+)\/attachments\/([^/]+)$/
 const CHAT_IMAGE_PATH = /^\/chats\/([^/]+)\/image$/
@@ -156,21 +140,12 @@ export async function startServer(options: {
   const corsOrigin = (origin: string | undefined) => (deviceOrigin(origin) ? origin : uiOrigin)
   const tokenOf = (url: URL) => url.searchParams.get('token') ?? ''
   const uiDir = options.uiDir && resolve(options.uiDir)
+  // The built UI (static-files.ts): compressed only for a request that didn't come straight from this machine (a phone
+  // through Serve, another computer through a tunnel), so the desktop window reads it as before.
+  const uiFiles = uiDir ? staticFiles(uiDir) : undefined
   const serveUi: RequestListener = (request, response) => {
-    if (!uiDir) return response.writeHead(426).end()
-    const index = join(uiDir, 'index.html')
-    let file = join(uiDir, new URL(request.url ?? '/', 'http://ui').pathname)
-    if (!file.startsWith(uiDir + sep) || !existsSync(file) || !statSync(file).isFile()) file = index
-    if (!existsSync(file)) return response.writeHead(404).end(`No UI build in ${uiDir}`)
-    const name = file.slice(uiDir.length + 1)
-    response.writeHead(200, {
-      'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
-      ...(file === index && NO_FRAMING),
-      ...(NO_CACHE.has(name) && { 'cache-control': 'no-cache' }),
-      // The phone's service worker may look after the whole app, from / (sw.js).
-      ...(name === 'sw.js' && { 'service-worker-allowed': '/' }),
-    })
-    createReadStream(file).pipe(response)
+    if (!uiFiles) return response.writeHead(426).end()
+    void uiFiles(request, response, !straightToCore(request)).catch(() => response.headersSent || response.writeHead(500).end())
   }
   let serveMcp: ReturnType<Core['serveMcp']> | undefined
   // No time limit on a whole request (Node's default is 5 minutes), so a file of many GB can stream in (POST /uploads).
