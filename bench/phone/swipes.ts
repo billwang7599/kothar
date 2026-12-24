@@ -43,7 +43,7 @@ export async function swipePass(page: Page, name: string, { width, height }: { w
   const left = sheet('Left')
   const right = sheet('Right')
   // At rest: landed, its own styles back, and nothing still leaving.
-  const rest = () => page.waitForFunction(() => !document.querySelector('[data-swiped], [data-sheet][data-state="closed"]'), undefined, { timeout: 5000 })
+  const rest = () => page.waitForFunction(() => !document.querySelector('[data-swiped], [data-sheet][data-state="closed"]') && ![...document.querySelectorAll('[data-sheet]')].some((el) => el.getAnimations().length), undefined, { timeout: 5000 })
   const [near, far] = [Math.round(width * 0.25), Math.round(width * 0.85)]
   // The chat has come to rest at its end first, or the place picked moves from under the finger.
   await page.locator('[data-transcript-scroller]').evaluate(async (el) => {

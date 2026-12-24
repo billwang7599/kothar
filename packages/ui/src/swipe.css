@@ -6,10 +6,9 @@
   #root .overflow-x-hidden.overflow-y-auto {
     touch-action: pan-y pinch-zoom;
   }
-  /* The sheet under the finger is its full width at once: its own way in grows it from nothing (SidePanel). */
+  /* The sheet sits where the finger has it (its translate), not where its own way in would (SidePanel's transform). */
   [data-sheet][data-swiped][data-state='open'] {
-    width: auto !important;
-    overflow: visible !important;
+    transform: none !important;
     will-change: translate;
   }
   /* Swiped away already: its own way out, and the scrim's, run unseen. */

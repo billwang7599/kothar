@@ -12,13 +12,15 @@ function at(needle: string) {
 }
 
 it("puts the sidebar's resize handle after its rows, so Tab reaches the handle last, just before the chat", () => {
-  const sidebar = at('<SidePanel key="sidebar" side="left"')
   const rows = at('<Sidebar\n')
   const handle = at('<ResizeHandle panel="sidebar" />')
   const chat = at('<OpenChat\n')
-  expect(sidebar).toBeLessThan(rows)
   expect(rows).toBeLessThan(handle)
-  expect(handle).toBeLessThan(chat)
+  // Beside the chat, over it, or a phone's: each holds the same sidebar, before the chat.
+  for (const panel of ['<SidePanel key="sidebar" side="left"', '<KeptSheet side="left"']) {
+    expect(shell.slice(at(panel), at(panel) + 200)).toContain('{sidebar}')
+    expect(at(panel)).toBeLessThan(chat)
+  }
 })
 
 it('orders focus by the DOM, not by positive tabIndex values', () => {

@@ -978,7 +978,8 @@
     opacity: 0;
   }
 }
-body:has(aside[data-hairline='right']) .pane-edge::after {
+/* The left sidebar's own mark (SidePanel), not :has() on the body: that one was looked at again for every word streamed. */
+[data-side-panel='left'] ~ * .pane-edge::after {
   opacity: 1;
 }
 

@@ -2,7 +2,7 @@
 // Swiping between the chat and the sidebars (swipe.ts, DESIGN.md → Touch), over a page shaped like the window: the
 // header's buttons open a sheet, its scrim closes it. jsdom lays nothing out, so widths are given and nothing slides.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { direction, EDGE_PX, endsOpen, maySwipe, speedOf } from './swipe.ts'
+import { direction, EDGE_PX, endsOpen, landingOf, maySwipe, speedOf } from './swipe.ts'
 
 let phone = true
 let reduced = false
@@ -54,6 +54,20 @@ test('direction is read once past a few px, and a tie or a mostly vertical move 
   expect(direction(-8, 2)).toBe('sideways')
   expect(direction(7, 7)).toBe('updown')
   expect(direction(2, 9)).toBe('updown')
+})
+
+test('it lands at the speed it was let go, sooner the faster, on a curve every browser runs off the main thread', () => {
+  // The curve's slope at its start, in px per ms.
+  const start = (px: number, speed: number) => {
+    const { ms, easing } = landingOf(px, speed)
+    const [, x, y] = /^cubic-bezier\(([\d.]+), ([\d.]+), /.exec(easing)!
+    return (Number(y) / Number(x)) * (px / ms)
+  }
+  expect(start(200, 1.5)).toBeCloseTo(1.5, 1)
+  expect(start(120, 0.9)).toBeCloseTo(0.9, 1)
+  expect(landingOf(200, 2).ms).toBeLessThan(landingOf(200, 1).ms)
+  expect(landingOf(300, 0).ms).toBe(320)
+  expect(landingOf(20, 5).ms).toBe(160)
 })
 
 test('it lands by distance, or by a flick either way whatever the distance', () => {
