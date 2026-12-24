@@ -3,7 +3,10 @@
 import { memo, useRef, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, Connectivity, QueuedMessage } from '@kothar/core/shared'
+import { computerKey } from '../computer-key.ts'
 import { Button, Hint, MOTION } from '../controls.tsx'
+import { NO_HOVER } from '../layout.ts'
+import { PanelIcon } from '../panel-icons.tsx'
 import type { ChatView } from '../state.ts'
 import { holdsMessages, OFFLINE_WORDS, OfflineIcon } from './above-composer.tsx'
 import { PaperclipIcon } from './attachments.tsx'
@@ -29,20 +32,51 @@ type QueuedProps = {
 type QueueEdit = { id: string; original: string; saved?: number; typed?: string }
 const LOST = -1
 
+// What's typed is kept twice: this window's open edits (sessionStorage), so a reload finds the box as it was, and each
+// message's words (localStorage), for whoever opens it next after the app quit or the window closed.
+const EDITS_KEY = computerKey('kothar.queueEdits')
+const typedKey = (id: string) => computerKey(`kothar.queueEdit.${id}`)
+const stored = <T,>(use: () => T) => {
+  try {
+    return use()
+  } catch {
+    return undefined // No storage, or no room: the box still works, only a reload loses it.
+  }
+}
+
 /** The open edits by chat id, kept in this window while another chat is open: coming back finds the box as it was. */
-export const queueEdits = new Map<string, QueueEdit>()
+export const queueEdits = new Map<string, QueueEdit>(
+  // A save the reload cut off goes by the queue, as one a dropped connection did.
+  stored(() => (JSON.parse(sessionStorage.getItem(EDITS_KEY) ?? '[]') as [string, QueueEdit][]).map(([id, e]) => [id, e.saved === undefined ? e : { ...e, saved: LOST }])),
+)
+const keepEdit = (chatId: string, next?: QueueEdit) => {
+  const id = (next ?? queueEdits.get(chatId))?.id
+  if (next) queueEdits.set(chatId, next)
+  else queueEdits.delete(chatId)
+  stored(() => sessionStorage.setItem(EDITS_KEY, JSON.stringify([...queueEdits])))
+  stored(() => (next?.typed === undefined ? id && localStorage.removeItem(typedKey(id)) : localStorage.setItem(typedKey(next.id), next.typed)))
+}
 
 // What Edit on a queued message says: the box, and a row open to edit elsewhere (another window, or left open before a
 // restart).
 export const QUEUE_EDIT_WORDS = {
   note: 'The queue waits while you edit.',
+  taking: 'Taking it back from the agent first…',
+  steer: 'The agent won’t see it while you edit. Save adds it to this turn.',
   gone: 'Already sent or removed, so this edit didn’t go. Your text is kept here.',
   others: 'Being edited:',
   waits: 'Waits until the edit is saved or cancelled',
 } as const
 
+// The pencil shows while its row is hovered or holds keyboard focus, always on a touch screen, and on a row open to edit
+// elsewhere, which waits on the user. Its room is kept, so the text never moves; hidden, it still takes clicks.
+const PENCIL =
+  'transition-opacity duration-120 ease-out motion-reduce:transition-none opacity-0 group-hover/row:opacity-100 ' +
+  'group-has-[:focus-visible]/row:opacity-100 [@media(hover:none)]:opacity-100'
+
 /** Messages waiting for the turn to end, or steered ones for its next step, each with × while it can still be taken back.
- * The user's own can be edited in place (Edit), and the queue waits while one is open. offline: while the computer is
+ * The user's own can be edited in place (the pencil), and the queue waits while one is open; a steered one is taken back
+ * from the engine first, and goes into the turn again when the box closes. offline: while the computer is
  * offline, the last line says they go once it's back. */
 // The chat changes on every streamed chunk; the list reads only its id, queue, status and its last save's answer, so it
 // draws again only when one of those (or another prop) does.
@@ -52,8 +86,7 @@ const sameQueued = (a: QueuedProps, b: QueuedProps) =>
 export const QueuedMessages = memo(function QueuedMessages({ chat, connected, send, offline, held = [], unhold }: QueuedProps) {
   const [edit, showEdit] = useState(() => queueEdits.get(chat.id))
   const setEdit = (next?: QueueEdit) => {
-    if (next) queueEdits.set(chat.id, next)
-    else queueEdits.delete(chat.id)
+    keepEdit(chat.id, next)
     showEdit(next)
   }
   // Focus goes back to the row's Edit once the box closes (its ref, below), unless the user moved it meanwhile.
@@ -64,7 +97,9 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
   const inQueue = edit && chat.queue.find((q) => q.id === edit.id)
   // Saved and landed (the answer says so, or the queue has it): the box closes, while drawing (no effect), and the row
   // shows the new text. A dropped connection takes the answer with it, so the box goes by the queue from then on.
-  if ((saved && !saved.error) || (edit?.saved !== undefined && inQueue && !inQueue.editing && inQueue.text === edit.typed)) setEdit()
+  // Gone from the queue by then, the chat itself says whether the saved words went, so they're never offered again.
+  const landed = edit?.saved === LOST && !inQueue && chat.entries?.some((e) => e.type === 'user.message' && e.text === edit.typed)
+  if ((saved && !saved.error) || landed || (edit?.saved !== undefined && inQueue && !inQueue.editing && inQueue.text === edit.typed)) setEdit()
   else if (saving && !connected) setEdit({ ...edit, saved: LOST })
   // Left the queue under the user (sent before the hold landed, or removed in another window), or a save it refused:
   // the box stays with what was typed and says so; Send as new sends it as a message of its own. While a save waits for
@@ -72,7 +107,9 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
   const gone = !!edit && ((!saving && !inQueue) || !!saved?.error)
   const editQueued = (id: string, more: { text?: string; hold?: boolean }) => send({ type: 'chat.editQueued', chatId: chat.id, id, ...more })
   const open = (q: QueuedMessage) => {
-    setEdit({ id: q.id, original: q.text })
+    // Left open before a restart, or in a window since closed: what was typed there comes along.
+    const typed = q.editing && stored(() => localStorage.getItem(typedKey(q.id)))
+    setEdit({ id: q.id, original: q.text, ...(typed && { typed }) })
     editQueued(q.id, { hold: true })
   }
   const close = (id: string) => {
@@ -93,7 +130,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
       ...q,
       remove: () => send({ type: 'chat.unqueue', chatId: chat.id, id: q.id }),
       canRemove: connected,
-      ...(q.byUser && !q.steering && { edit: () => open(q) }),
+      ...(q.byUser && (!q.steering || q.takeBack) && { edit: () => open(q) }),
     })),
     ...held.map((h) => ({
       id: h.id,
@@ -104,7 +141,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
       remove: () => unhold?.(h.id),
       canRemove: !!unhold,
     })),
-  ] as (Pick<QueuedMessage, 'id' | 'text' | 'report' | 'steering' | 'takeBack' | 'editing'> & {
+  ] as (Pick<QueuedMessage, 'id' | 'text' | 'report' | 'steering' | 'takeBack' | 'resteer' | 'editing'> & {
     attachments?: { name: string }[]
     held?: true
     lost?: true
@@ -131,27 +168,38 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                       )}
                       <EditBox
                         text={edit.typed ?? edit.original}
-                        note={gone ? <span role="status" className="text-amber">{QUEUE_EDIT_WORDS.gone}</span> : QUEUE_EDIT_WORDS.note}
+                        note={
+                          gone ? (
+                            <span role="status" className="text-amber">
+                              {QUEUE_EDIT_WORDS.gone}
+                            </span>
+                          ) : (
+                            QUEUE_EDIT_WORDS[q.steering ? 'taking' : q.resteer && chat.status !== 'stopping' ? 'steer' : 'note']
+                          )
+                        }
                         saveLabel={gone ? 'Send as new' : 'Save'}
                         // Emptied, one without files can't save (× drops it), so nothing goes away without the user asking.
-                        canSave={(text) => connected && (gone || !!inQueue) && (text.trim() !== '' || (!gone && !!q.attachments?.length))}
+                        canSave={(text) => connected && (gone || (!!inQueue && !(q.steering && q.editing))) && (text.trim() !== '' || (!gone && !!q.attachments?.length))}
                         save={(text) => {
                           if (gone) {
                             send({ type: 'chat.send', chatId: chat.id, text, draft: true })
                             return setEdit()
                           }
+                          // The ask to take it back was lost with the connection (or another window saved it): ask again.
+                          if (q.steering) return editQueued(q.id, { hold: true })
                           // Its Edit takes focus back when the box closes on the answer (Edit's ref).
                           refocus.current = q.id
                           setEdit({ ...edit, saved: answer?.nonce ?? 0, typed: text })
                           editQueued(q.id, { text })
                         }}
-                        typing={(typed) => queueEdits.set(chat.id, { ...(queueEdits.get(chat.id) ?? edit), typed })}
+                        typing={(typed) => keepEdit(chat.id, { ...(queueEdits.get(chat.id) ?? edit), typed })}
                         cancel={() => close(q.id)}
                         backTo={backTo(q.id)}
                       />
                     </div>
                   ) : (
-                    <div className="mb-4 flex items-center gap-8 rounded border border-dashed py-2 pr-4 pl-10 text-muted">
+                    // On a touch screen its two buttons stand far enough apart for a finger's square each (touch-hit).
+                    <div className={`group/row mb-4 flex items-center rounded border border-dashed py-2 pr-4 pl-10 text-muted ${NO_HOVER ? 'gap-20' : 'gap-8'}`}>
                       <Hint text={q.text} whenCut>
                         <span className="flex min-w-0 flex-1 items-center gap-6">
                           {q.steering && <span className="shrink-0 text-faint">Steering in at the next step:</span>}
@@ -174,23 +222,25 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                         </span>
                       </Hint>
                       {q.edit && (
-                        <Button
-                          variant="ghost"
-                          size="small"
-                          className="shrink-0 disabled:text-faint"
-                          aria-label="Edit queued message"
-                          data-queued-edit={q.id}
-                          disabled={!connected || edit !== undefined}
-                          ref={(node: HTMLButtonElement | null) => {
-                            if (!node || refocus.current !== q.id) return
-                            refocus.current = undefined
-                            const active = document.activeElement
-                            if (!active || active === document.body) node.focus({ preventScroll: true })
-                          }}
-                          onClick={q.edit}
-                        >
-                          Edit
-                        </Button>
+                        <Hint text="Edit">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className={`shrink-0 disabled:text-faint ${q.editing ? '' : PENCIL}`}
+                            aria-label={q.steering ? 'Edit steered message' : 'Edit queued message'}
+                            data-queued-edit={q.id}
+                            disabled={!connected || edit !== undefined}
+                            ref={(node: HTMLButtonElement | null) => {
+                              if (!node || refocus.current !== q.id) return
+                              refocus.current = undefined
+                              const active = document.activeElement
+                              if (!active || active === document.body) node.focus({ preventScroll: true })
+                            }}
+                            onClick={q.edit}
+                          >
+                            <PanelIcon icon="pencil" title="Edit" />
+                          </Button>
+                        </Hint>
                       )}
                       {q.steering && !q.takeBack ? (
                         <span className="shrink-0 text-faint">With the engine, can't be taken back</span>
@@ -213,7 +263,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                 </m.li>
               ))}
             </AnimatePresence>
-            {(held.length > 0 || chat.queue.some((q) => !q.steering)) && (
+            {(held.length > 0 || chat.queue.some((q) => !q.steering && !q.resteer)) && (
               <li className="flex items-center gap-6 text-sm text-faint">
                 {held.length > 0 || (holdsMessages(offline) && chat.status === 'idle') ? (
                   <>

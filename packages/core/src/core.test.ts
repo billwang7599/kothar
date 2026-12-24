@@ -2873,15 +2873,15 @@ describe('steering', () => {
     expect(log).toContain('"text":"use y instead","midTurn":true')
   })
 
-  it('puts a steer the turn never took in back at the front of the queue and sends it after the turn', async () => {
+  it('keeps a steer ahead of the queued messages, and sends it first after a turn that never took it in', async () => {
     const t = steerer(replyOnly)
     const chat = folderChat(t)
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'one' })
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'later' })
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'nudge', steer: true })
     expect(queued(t.core, chat.id).map((q) => [q.text, q.steering])).toEqual([
-      ['later', undefined],
       ['nudge', true],
+      ['later', undefined],
     ])
     await until(() => t.calls.length === 2)
     expect(t.calls[1]?.prompt?.endsWith('nudge\n\nlater')).toBe(true)

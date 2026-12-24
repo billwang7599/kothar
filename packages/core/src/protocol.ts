@@ -40,6 +40,7 @@ import {
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
 import { checkSwitch } from './settings.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
+import { WITH_ENGINE } from './turn-queue.ts'
 import { messageOf } from './util.ts'
 import { AgentsChanged } from './context.ts'
 import { checkChoice, type SetupChoice } from './import-setup.ts'
@@ -400,7 +401,7 @@ export function openProtocol(deps: ProtocolDeps) {
       const removed = chat.queue.find((q) => q.id === message.id)
       if (!removed) return
       if (removed.steering) {
-        if (!removed.takeBack || !chat.session?.unsteer) throw new Error('That message is already with the engine, so it can no longer be taken back')
+        if (!removed.takeBack || !chat.session?.unsteer) throw new Error(WITH_ENGINE)
         ;(chat.takenBack ??= new Map()).set(removed.id, removed)
         return chat.session.unsteer(removed.id)
       }
