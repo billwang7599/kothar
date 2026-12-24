@@ -693,7 +693,8 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
 - **What moves is scrolling or a compositor animation.** Safari redraws a page 60 times a second even on a 120 Hz screen;
   only its own scrolling and its animations of `transform` and `opacity` may run faster, and they go on while the page's
   code is busy. So a sheet slides by `transform`, never by width, with a cubic-bezier (a `linear()` spring runs on the
-  main thread there). The rest is kept short: the spaces list stays drawn while it's away (`KeptSheet`).
+  main thread there). The rest is kept short: the spaces list stays drawn while it's away (`KeptSheet`), and a chat
+  opens with its newest 8 rows and fills in above, but not under a finger that scrolls (chat.tsx).
   `bench/phone/smooth.ts` measures it ([docs/performance.md](../../docs/performance.md)).
 - **The page never scrolls sideways.** The transcript and composer pad 16 px on a phone; code,
   tables and diffs scroll inside the column. Edge resize handles hide: a finger at a phone's edge is the browser's
