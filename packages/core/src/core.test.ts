@@ -51,6 +51,7 @@ import {
   type EngineEvent,
   type Machine,
   type SessionOptions,
+  type SpaceGroup,
   type ThinkingLevel,
   type Upload,
 } from './shared.ts'
@@ -665,6 +666,38 @@ describe('chats', () => {
     expect(places(reopened.core)).toEqual({ '': ['A', 'D', 'B', 'C'] })
     expect(reopened.core.chats().filter((x) => x.group)).toEqual([])
     expect(reopened.core.chats().filter((x) => !x.extension)).toHaveLength(4)
+  })
+
+  it('brings groups back after groups.json is damaged, keeping the damaged file aside', () => {
+    const t = setup(textScript)
+    // Alone in its group, each space's order is 0 and the newer one comes first, so no two may share a millisecond
+    // (they did on a fast run, and the restored groups then came back in the order of their random ids).
+    const made = (name: string) => {
+      const chat = createChat(t, { name })
+      for (const at = Date.now(); Date.now() === at; );
+      return chat
+    }
+    const [a, b, c] = ['A', 'B', 'C'].map(made) as ChatState[] as [ChatState, ChatState, ChatState]
+    for (const [i, x] of [a, b, c].entries()) t.handle({ type: 'chat.move', chatId: x.id, pinned: false, index: i })
+    t.handle({ type: 'group.create', name: 'Work', chatId: b.id })
+    t.handle({ type: 'group.create', name: 'Play', chatId: a.id })
+    const [work, play] = t.core.groups() as [SpaceGroup, SpaceGroup]
+    t.core.close()
+    const file = join(t.garage, 'groups.json')
+    const damaged = readFileSync(file, 'utf8').slice(0, 30)
+    writeFileSync(file, damaged)
+
+    const reopened = setup(textScript, t.garage)
+    // Each group comes back under its own id, in sidebar order, for the user to rename; its spaces stay in it.
+    expect(reopened.core.groups()).toEqual([
+      { id: work.id, name: 'Restored group' },
+      { id: play.id, name: 'Restored group 2' },
+    ])
+    expect(reopened.core.chats().find((x) => x.id === b.id)?.group).toBe(work.id)
+    expect(readdirSync(t.garage).filter((f) => f.startsWith('groups.json.damaged-')).map((f) => readFileSync(join(t.garage, f), 'utf8'))).toEqual([damaged])
+    // A new group goes beside them rather than over them.
+    reopened.handle({ type: 'group.create', name: 'New' })
+    expect(reopened.core.groups().map((g) => g.name)).toEqual(['Restored group', 'Restored group 2', 'New'])
   })
 
   describe('Unpin puts a space back where it was before it was pinned', () => {

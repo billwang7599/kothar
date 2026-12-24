@@ -155,6 +155,16 @@ test('a failed install says why and its switch goes back off', async () => {
   expect(host.querySelector('[data-suggested="deep-research"]')?.textContent).toContain('Couldn’t install it. Couldn’t reach GitHub.')
 })
 
+test('a failed install offline says what to do, not Node’s “fetch failed”', async () => {
+  render()
+  await flip('Research')
+  await answer(true)
+  render({ suggestions: { marketFailures: { 'extension:deep-research': { error: "Couldn't reach GitHub: fetch failed", count: 1 } } } })
+  const text = host.querySelector('[data-suggested="deep-research"]')?.textContent
+  expect(text).toContain("Couldn’t install it. Couldn't reach the Marketplace. Check your connection and try again.")
+  expect(text).not.toContain('fetch failed')
+})
+
 test('one already installed turns on with the Marketplace’s confirm and off at once', async () => {
   render({ suggestions: { extensions: [notes(false)], communityExtensions: true } })
   await flip('Notes')

@@ -26,6 +26,7 @@ import { summaryOf } from './kothar-mcp.ts'
 import { instructionSections, type InstructionParts, type InstructionSection } from './instructions.ts'
 import { scrubForgetCall } from './message-edits.ts'
 import { continuationParts, memoryInstructionsPart, messageEntries, messagesOf, seededParts, withAttachments, type MemoryView, type PromptPart, type Report } from './memory.ts'
+import { attachmentsHere } from './attachment-paths.ts'
 import type { openModels } from './models.ts'
 import type { Uploads } from './uploads.ts'
 import { ALLOW_ALL_RULE, decide, READ_ONLY_REASON, trustableSshHost, type RuledVerdict, type verdictOf } from './permissions.ts'
@@ -652,7 +653,9 @@ export function openTurns(deps: TurnDeps) {
           report: { chatId, name, ...(task !== undefined && { task }), ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) },
         }
       }
-      const { text, attachments, from } = e as Extract<ChatEntry, { type: 'user.message' }>
+      const { text, from } = e as Extract<ChatEntry, { type: 'user.message' }>
+      // Its files where they are now, should the main folder have moved since it was sent.
+      const attachments = attachmentsHere(attachmentsDirOf(chat), (e as Extract<ChatEntry, { type: 'user.message' }>).attachments)
       return { id, text, ...(attachments && { attachments }), ...(from !== undefined && { from }) }
     })
     setQueue(chat, [...again, ...chat.queue])

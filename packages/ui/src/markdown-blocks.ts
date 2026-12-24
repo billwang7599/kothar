@@ -12,7 +12,7 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/
 const MATH_FENCE = /^ {0,3}\$\$/
 const LIST_ITEM = /^(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/
 /** Anything whose meaning reaches across a blank line, so the text isn't cut at all. */
-const UNCUTTABLE = /^ {0,3}(?:\[[^\]\n]+\]:|<(?:!--|\?|![A-Za-z]|!\[CDATA\[|pre|script|style|textarea)(?:[\s>]|$))/im
+export const UNCUTTABLE = /^ {0,3}(?:\[[^\]\n]+\]:|<(?:!--|\?|![A-Za-z]|!\[CDATA\[|pre|script|style|textarea)(?:[\s>]|$))/im
 
 /** The text cut into blocks that parse on their own exactly as they do within the whole; joined, they're the text. */
 export function draftBlocks(text: string): string[] {

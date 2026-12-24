@@ -141,6 +141,42 @@ describe('importing', () => {
     expect(await p.tab.view('add-own')).toContain('Import from other apps…')
   })
 
+  it('masks a password, key or token in a server’s command line or address in the import list', async () => {
+    const home = temp('kothar-mcp-masked-')
+    writeFileSync(
+      join(home, '.claude.json'),
+      JSON.stringify({ mcpServers: { pg: { command: 'pg-mcp', args: ['postgres://me:hunter2@localhost/db'] }, api: { url: 'https://mcp.example.com/sse?api_key=abc123' } } }),
+    )
+    const listed = await page(home, []).tab.view('import')
+    expect(listed).not.toContain('hunter2')
+    expect(listed).not.toContain('abc123')
+    expect(listed).toContain('postgres://me:•••@localhost/db')
+    expect(listed).toContain('api_key=•••')
+  })
+
+  it('masks a header’s token in the import list, and the imported server keeps its real values', async () => {
+    const home = temp('kothar-mcp-header-')
+    const args = ['mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization: Bearer abc123def456']
+    writeFileSync(join(home, '.claude.json'), JSON.stringify({ mcpServers: { remote: { command: 'npx', args } } }))
+    const p = page(home, [])
+    const listed = await p.tab.view('import')
+    expect(listed).not.toContain('abc123def456')
+    expect(listed).toContain('Authorization: Bearer •••')
+    await p.tab.act('import', 'importRun')
+    expect(p.store.servers()[0]).toMatchObject({ command: 'npx', args })
+  })
+
+  it('masks a token inside a whole-command argument (sh -c "…") in the import list, and keeps the real one', async () => {
+    const home = temp('kothar-mcp-shell-')
+    const args = ['-c', 'npx mcp-remote https://x.dev --header "Authorization: Bearer abc123def456"']
+    writeFileSync(join(home, '.claude.json'), JSON.stringify({ mcpServers: { remote: { command: 'sh', args } } }))
+    const p = page(home, [])
+    const listed = await p.tab.view('import')
+    expect(listed).not.toContain('abc123def456')
+    await p.tab.act('import', 'importRun')
+    expect(p.store.servers()[0]).toMatchObject({ command: 'sh', args })
+  })
+
   it('says so when no app has any server', async () => {
     const p = page(temp('kothar-mcp-empty-'), [])
     expect(p.tab.offer()).toBeUndefined()

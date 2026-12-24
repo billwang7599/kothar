@@ -33,17 +33,19 @@ It never runs programs, reaches the network or sends messages, so it doesn't lis
 
 ## 1. Try Hello first
 
-To see a finished extension before you build one, install Hello itself:
+To see a finished extension before you build one, install Hello itself. The Marketplace lists example extensions
+only in Debug mode, so turn that on first:
 
-1. Open the Marketplace with **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), or **Browse…** in **Settings → Marketplace**.
-2. Find **Hello** and click **Install**.
+1. Turn on **Debug mode** in **Settings → General**, under **Advanced** (or type "debug" in Settings' search).
+2. Open the Marketplace with **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), find **Hello** and click **Install**.
 3. Click **Turn on…** and confirm. If **Community extensions** is off, the same confirm turns it on too.
-4. Click **Restart** (from source, it says **Restart the dev server** instead: stop `npm run dev` and start it again).
+4. Click **Restart**. Kothar asks first if chats are running, since a restart stops them.
 5. Open any space, then open the right sidebar with the panel button at the top right of the window. Hello's tab is
    the **H** in the row of icons at its top: a tab without an icon of its own shows its title's first letter. Hover an
    icon to see its name.
 
-If Hello isn't in the Marketplace yet, clone the repo and use **⋯ → Install from folder…** instead, as in step 5 below.
+You can turn Debug mode off again once Hello is installed; it only shows background errors that fix themselves.
+Skipping this step is fine too: steps 2 to 5 build and install the same Hello from your own copy.
 
 ## 2. Start from the template
 
@@ -209,7 +211,7 @@ build bundles any npm packages you use into it.
 2. Click **⋯** in its header, then **Install from folder…**, and pick your extension's folder.
 3. It installs as **Local**, turned off, and the Marketplace shows it.
 4. Click **Turn on…** and confirm. If **Community extensions** is off, the same confirm turns it on too.
-5. Click **Restart** (from source, it says **Restart the dev server** instead: stop `npm run dev` and start it again).
+5. Click **Restart**. Kothar asks first if chats are running, since a restart stops them.
 
 ## 6. Try it
 
@@ -220,7 +222,7 @@ build bundles any npm packages you use into it.
 - Ask the agent: "Call hello_stats and tell me what it says."
 
 To change the extension, edit `src/index.ts`, run `npm run build`, press **Reinstall** on its entry in the Marketplace
-window, and restart Kothar (from source, restart `npm run dev`).
+window, and click **Restart**.
 
 ## Next
 

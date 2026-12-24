@@ -1148,6 +1148,11 @@ export type SetupSkills = { path: string; count: number }
 // A global instruction file another app gives every session of its own (~/.claude/CLAUDE.md), and its size.
 export type SetupInstructions = { path: string; bytes: number }
 
+// What an app has set up that Import doesn't bring over, counted so it can say so: permission rules that let things
+// run without asking (Kothar starts on Always ask), hooks (commands it runs on events; never run by Kothar), and
+// subagent definitions (Kothar's subagents have none). Counts only; nothing of them is read into Kothar.
+export type SetupLeft = { kind: 'permissions' | 'hooks' | 'agents'; count: number }
+
 // Adapter.userSetup's answer: what the engine's own files say about the user's setup. recentFolders: where its sessions
 // ran lately, newest first, from its session history (only each session's working folder and time; adapters/history.ts).
 // mcpServers, skills, instructions: its MCP servers, skill folders and global instruction files (adapters/setup.ts).
@@ -1159,6 +1164,7 @@ export type UserSetup = {
   instructions?: SetupInstructions[]
   // Claude Code's own slash commands (~/.claude/commands), offered as skills.
   commands?: SetupImportCommand[]
+  left?: SetupLeft[]
 }
 
 // Import from your setup → Bring what your old agent knows: a prompt the user pastes into their old agent, and what
@@ -1218,11 +1224,15 @@ export type SetupImported = { spaces: string[]; done: string[]; skipped: string[
 // the name of an app an extension found it in (Extension.findSetup: "Cursor"). projectServers: the files the projects
 // being imported may keep servers in, each with its app, read on Import only if the user ticks it.
 export type DetectedSetup = {
-  servers: (SetupServer & { engines: string[] })[]
+  // shown: the server's command line or address as the dialog lists it, any password, key or token in it masked
+  // (setup-detect.ts maskedLine), so the window never has to work out what's secret.
+  servers: (SetupServer & { engines: string[]; shown?: string })[]
   skills: (SetupSkills & { engines: string[] })[]
   instructions: (SetupInstructions & { engines: string[] })[]
   commands: (SetupImportCommand & { engines: string[] })[]
   projectServers?: { source: string; file: string }[]
+  // What each engine leaves behind (UserSetup.left), for one line under the groups.
+  left?: (SetupLeft & { engines: string[] })[]
 }
 
 // A folder Import projects suggests making a space of: one the engines worked in lately, not already a space.

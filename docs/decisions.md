@@ -118,6 +118,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   each token is a span, and a reply arriving with ~3,000 of them (10,000 characters) dropped frames on kothar-ci. A
   streaming reply's last block waits until the reply moves past it, so an open fence isn't parsed every frame. Runs
   are kept per block (200), so a row loaded again on scroll isn't parsed again.
+- **SQL highlighting is a copied file.** `sql-standard.js` holds just `sql()` and `standardSQL` from
+  `@codemirror/legacy-modes` (MIT notice kept): the package's `mode/sql` builds eleven more dialects at load, which
+  tree-shaking can't drop, and cost 32 KB of total JS. `sql-standard.test.ts` checks it colours like the package.
 
 ## Code and behaviour
 

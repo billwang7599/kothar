@@ -20,7 +20,8 @@ import type { SettingsPage } from './settings.tsx'
 import { SettingsDialog } from './settings-dialog.tsx'
 import { SETTINGS_PAGE_LIST as SETTINGS_PAGES } from './settings/page-list.ts'
 import { aboutYouOf } from './context-parts.tsx'
-import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
+import type { PaletteCommand } from './command-palette.tsx'
+import { CommandPalette, SearchPalette } from './palette-views.tsx'
 import { late } from './late.ts'
 import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder-dialog.tsx'
@@ -37,7 +38,7 @@ import { Sidebar } from './app-sidebar.tsx'
 import type { Side } from './panel-sides.ts'
 import { nthSpace, stepSpace } from './nav.ts'
 import { collapsedGroups } from './collapsed-groups.ts'
-import { revealLater, SearchPalette } from './search.tsx'
+import { revealLater } from './reveal.ts'
 import { openIssue } from './report-issue.ts'
 import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
 import { inboxEntries, openNotice, setWaiting, toggleInbox } from './inbox.ts'
@@ -79,6 +80,8 @@ import './styles.css'
 import './diff-tints.css'
 
 followWindowFocus()
+// The desktop window has no address bar for Tab to reach past the last control (tab-wrap.ts).
+if (window.kothar) void import('./tab-wrap.ts').then((m) => m.wrapTabAtEnds())
 retireSetupKeys()
 
 const SELECTED_KEY = 'kothar.selectedChat'

@@ -301,9 +301,9 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       broadcast({
         type: 'error',
         message: added.length
-          ? `${extension.name} was turned off: its update also ${more}. Turn it on again in Settings → Community extensions to allow that.`
+          ? `${extension.name} was turned off: its update also ${more}. Turn it on again in Settings → ${extension.name} to allow that.`
           : `${extension.name} was turned off: ${install.manifest.version} isn't the version you turned on. ` +
-            'Read the changes, then turn it on again in Settings → Community extensions.',
+            `Read the changes, then turn it on again in Settings → ${extension.name}.`,
       })
     }
     // Still on with new files (a reinstall the user's approval covers): they replace the old ones now, if they can.

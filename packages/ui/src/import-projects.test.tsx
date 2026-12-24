@@ -11,7 +11,7 @@ import { CARRYOVER_PROMPT, type CarryOver, type ChatInfo, type ClientMessage, ty
 import { appCommands, type AppCommandsContext } from './app-commands.ts'
 import { foundText } from './setup-parts.tsx'
 import { CARRYOVER_PERMISSIONS_NOTE, readText, receiveCarryover, resetCarryover } from './carryover.tsx'
-import { ImportSetupDialog, PERMISSIONS_NOTE, receiveImported, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
+import { ImportSetupDialog, LEFT_HINT, receiveImported, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
 import mainSource from './main.tsx?raw'
 import { NameDialog } from './sidebar.tsx'
 
@@ -123,7 +123,7 @@ test('suggestions list newest first with their engines; git repos and unlooked f
   expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', CARRY])
 })
 
-test('importing sends the picked folders in one setup.import, then shows what it did, and Done opens the last space', () => {
+test('importing sends the picked folders in one setup.import, then shows what it did, and Done opens the newest project’s space', () => {
   const { sent, closed, opened } = open()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS }))
   click(box('notes'))
@@ -136,7 +136,21 @@ test('importing sends the picked folders in one setup.import, then shows what it
   expect(dialog()!.querySelector('[aria-label="Left out"]')!.textContent).toBe('x: already linked')
   click(button('Done')!)
   expect(closed()).toBe(1)
-  expect(opened).toEqual(['s2'])
+  expect(opened).toEqual(['s1'])
+})
+
+test('Done opens the top picked project: an added folder first, and never an unticked newest one', async () => {
+  // The user's own folder (Add folder…, even one another space already uses) lists first, so it's made first.
+  const { sent, opened } = open({ chats: [{ ...space('older'), folders: ['/a/added'] }], pickFolders: async () => ['/a/added'] })
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS }))
+  await act(async () => button('Add folder…')!.click())
+  click(box('app'))
+  click(button('Import selected')!)
+  expect(lastImport(sent)).toMatchObject({ folders: ['/a/added', '/Users/me/Documents/site'] })
+  // The core makes them in that order and lists only those it made (a failed one is left out), so the first is it.
+  act(() => receiveImported({ type: 'setup.imported', spaces: ['s-added', 's-site'], done: ['Made 2 spaces'], skipped: [] }))
+  click(button('Done')!)
+  expect(opened).toEqual(['s-added'])
 })
 
 test('MCP servers, skills and instructions show in their own groups, all picked, with warnings inline', () => {
@@ -153,8 +167,8 @@ test('MCP servers, skills and instructions show in their own groups, all picked,
   expect(box('CLAUDE.md').checked).toBe(true)
   expect(dialog()!.textContent).toContain('~/.claude/CLAUDE.md')
   expect(dialog()!.textContent).toContain('linked, read-only')
-  // Claude Code's permissions aren't imported, and the dialog says so.
-  expect(dialog()!.textContent).toContain(PERMISSIONS_NOTE)
+  // Nothing was counted as left behind, so no line says so.
+  expect(dialog()!.querySelector('[data-left]')).toBeNull()
   click(box('files'))
   click(button('Import selected')!)
   expect(lastImport(sent)).toEqual({
@@ -172,11 +186,11 @@ test('MCP servers, skills and instructions show in their own groups, all picked,
   })
 })
 
-test('with nothing from Claude Code, the permissions line doesn’t show; empty groups hide', () => {
+test('with nothing left behind, no line says so; empty groups hide', () => {
   open()
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, skills: [{ path: '/h/.codex/skills', count: 1, engines: ['codex'] }] } }))
   expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'Skills', CARRY])
-  expect(dialog()!.textContent).not.toContain(PERMISSIONS_NOTE)
+  expect(dialog()!.querySelector('[data-left]')).toBeNull()
 })
 
 test('a name another space has is marked, and still imports under that name', () => {
@@ -278,20 +292,27 @@ test('setup’s found line joins what it found', () => {
   )
 })
 
-test('Claude Code’s commands are a Commands group, unticked, with an opt-in for the imported projects’ own', () => {
+test('Claude Code’s commands are a Commands group, ticked, with an opt-in for the imported projects’ own', () => {
   const { sent } = open()
   const command = { name: 'review-pr', file: '/Users/me/.claude/commands/review-pr.md', description: 'Review a pull request', body: 'Review $ARGUMENTS', engines: ['claude-code'] }
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, commands: [command] } }))
   expect([...dialog()!.querySelectorAll('section')].map((s) => s.getAttribute('aria-label'))).toEqual(['Projects', 'Commands', CARRY])
-  expect(box('/review-pr').checked).toBe(false)
+  expect(box('/review-pr').checked).toBe(true)
   expect(box('Commands in the projects you import').checked).toBe(false)
   expect(dialog()!.textContent).toContain('Review a pull request')
   expect(dialog()!.textContent).toContain('as a skill')
-  click(box('/review-pr'))
-  click(box('Commands in the projects you import'))
   click(button('Import selected')!)
   const { engines: _, ...picked } = command
-  expect(lastImport(sent)).toMatchObject({ commands: [picked], projectCommands: true })
+  expect(lastImport(sent)).toMatchObject({ commands: [picked], projectCommands: false })
+})
+
+test('the imported projects’ own commands come over once their box is ticked', () => {
+  const { sent } = open()
+  const command = { name: 'review-pr', file: '/Users/me/.claude/commands/review-pr.md', description: 'Review a pull request', body: 'Review $ARGUMENTS', engines: ['claude-code'] }
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: FOLDERS, setup: { ...EMPTY_SETUP, commands: [command] } }))
+  click(box('Commands in the projects you import'))
+  click(button('Import selected')!)
+  expect(lastImport(sent)).toMatchObject({ projectCommands: true })
 })
 
 test('Cursor’s servers show under its name, with an unticked opt-in for the imported projects’ own', () => {
@@ -383,18 +404,20 @@ test('what was read shows ticked, with its ≈tokens; projects join Projects; pe
   expect(JSON.stringify(sentImport)).not.toContain('go test')
 })
 
-test('with Claude Code found, its permissions note gives way to the pasted permissions’ own, and stays without them', () => {
+test('what Import leaves in each app is counted on one line, beside the pasted permissions’ own note', () => {
   open()
-  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: SETUP }))
-  expect(dialog()!.textContent).toContain(PERMISSIONS_NOTE)
-  // An answer with no permissions: the Claude Code note is the only one.
-  act(() => receiveCarryover({ type: 'carryover.parsed', carryover: { ...PARSED, permissions: [] } }))
-  expect(dialog()!.textContent).toContain(PERMISSIONS_NOTE)
-  expect(dialog()!.textContent).not.toContain(CARRYOVER_PERMISSIONS_NOTE)
-  // An answer with permissions: only its own note shows.
+  const left = [
+    { kind: 'permissions' as const, count: 7, engines: ['claude-code'] },
+    { kind: 'hooks' as const, count: 1, engines: ['claude-code'] },
+    { kind: 'agents' as const, count: 3, engines: ['claude-code'] },
+  ]
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: { ...SETUP, left } }))
+  const line = dialog()!.querySelector('[data-left]')!
+  expect(line.textContent).toBe('Left in Claude Code: 7 permission rules, 1 hook, 3 subagent definitions')
+  expect(LEFT_HINT).toContain('Always ask')
   act(() => receiveCarryover({ type: 'carryover.parsed', carryover: PARSED }))
   expect(dialog()!.textContent).toContain(CARRYOVER_PERMISSIONS_NOTE)
-  expect(dialog()!.textContent).not.toContain(PERMISSIONS_NOTE)
+  expect(dialog()!.querySelector('[data-left]')).not.toBeNull()
 })
 
 test('an answer without the headings can go to AGENTS.md whole, only if ticked', () => {
@@ -408,4 +431,14 @@ test('an answer without the headings can go to AGENTS.md whole, only if ticked',
   click(whole)
   click(button('Import selected')!)
   expect(lastImport(sent)).toMatchObject({ carryover: { about: [], rules: [], text: 'You like Go.' } })
+})
+
+test('a server’s line shows as the core masked it, and that line never goes back with Import', () => {
+  const { sent } = open()
+  const server = { name: 'pg', file: '/h/.claude.json', transport: 'stdio' as const, command: 'pg-mcp', args: ['postgres://me:hunter2@localhost/db'], engines: ['claude-code'], shown: 'pg-mcp postgres://me:•••@localhost/db' }
+  act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: { ...EMPTY_SETUP, servers: [server] } }))
+  expect(dialog()!.textContent).not.toContain('hunter2')
+  expect(dialog()!.textContent).toContain('postgres://me:•••@localhost/db')
+  click(button('Import selected')!)
+  expect(JSON.stringify(lastImport(sent))).not.toContain('shown')
 })

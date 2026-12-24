@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionMarketItem, ExtensionView } from '@kothar/extension-api'
+import type { ChatDetail, Extension, ExtensionAction, ExtensionContext, ExtensionHost, ExtensionMarketItem, ExtensionView } from '@kothar/extension-api'
 import { mergedSkills, type CatalogSkill } from './catalog.ts'
 import { createLibrary, type ImportResult, type InvalidSkill, type Library, type LinkedFolder, type ShadowedSkill, type Skill } from './library.ts'
 import { parseSkill, skillId } from './skill-md.ts'
@@ -212,6 +212,24 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     let library = libraries.get(host.storage.dir)
     if (!library) libraries.set(host.storage.dir, (library = createLibrary(host.storage)))
     return library
+  }
+  // A damaged state.json is usually found while Kothar starts, when no window could show a message, so the user is told
+  // in the chat they next send a message in (a note there stays in view, even for a message queued before a restart;
+  // a subagent's chat isn't one the user reads), once, kept across restarts, and in Settings → Skills until dismissed.
+  const toldChecked = new Set<string>()
+  const tellDamaged = (host: ExtensionHost, library: Library, chat: ChatDetail) => {
+    if (chat.parentId || chat.worker || toldChecked.has(host.storage.dir)) return
+    toldChecked.add(host.storage.dir)
+    // Reading the skills is what finds a damaged state.json.
+    library.list()
+    const note = library.damagedNote()
+    if (!note || note.told) return
+    host.note(chat.id, note.text)
+    library.damagedTold()
+  }
+  const damagedNotice = (library: Library): ExtensionView[] => {
+    const note = library.damagedNote()
+    return note ? [{ type: 'notice', tone: 'warning', text: note.text, buttons: [{ type: 'button', label: 'Dismiss', action: { name: 'dismiss-damaged' } }] }] : []
   }
 
   const runImport = async (context: ExtensionContext, label: string, work: () => ImportResult | Promise<ImportResult>) => {
@@ -660,7 +678,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     ],
 
     // A message whose first line starts with /<skill> (the composer's / picker) gets that skill's SKILL.md in its place.
-    transformMessage(text, _chat, { host }) {
+    transformMessage(text, chat, { host }) {
+      tellDamaged(host, libraryOf(host), chat)
       return withPickedSkill(text, libraryOf(host))
     },
 
@@ -749,8 +768,10 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         const broken = library.invalid().length + folders.reduce((n, f) => n + f.invalid.length, 0)
         const on = skills.filter((s) => s.on).length
         const linked = skills.filter((s) => s.linked).length
+        const notice = damagedNotice(library)
         if (!skills.length && !broken && !folders.length) {
-          return { type: 'empty', title: NO_SKILLS, text: NO_SKILLS_HINT }
+          const empty: ExtensionView = { type: 'empty', title: NO_SKILLS, text: NO_SKILLS_HINT }
+          return notice.length ? { type: 'stack', children: [...notice, empty] } : empty
         }
         const count = [
           `${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}`,
@@ -761,6 +782,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         return {
           type: 'stack',
           children: [
+            ...notice,
             { type: 'text', text: count },
             folderRow(library.root, home, 'faint'),
             ...folders.map((folder) =>
@@ -985,6 +1007,8 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         return library.setOn(String(value), action.name === 'on')
       case 'delete':
         return library.remove(String(value))
+      case 'dismiss-damaged':
+        return library.dismissDamaged()
       case 'reveal': {
         const dir = String(value)
         const folders = library.linkedFolders()

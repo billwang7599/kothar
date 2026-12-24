@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import type { Chat } from './chat.ts'
+import { writeFileAtomic } from './util.ts'
 import { bySpaceOrder, MAX_GROUP_NAME, type ChatInfo, type CoreMessage, type SpaceGroup } from './shared.ts'
 
 // Space groups: named folders the user sorts spaces into in the sidebar. Purely visual: a group changes no space's
@@ -20,12 +21,15 @@ const isGroup = (value: unknown): value is SpaceGroup =>
   (value as SpaceGroup).name.trim() !== ''
 
 /** The groups in a groups.json, in order. A missing or broken file has none; bad or repeated entries are skipped. */
-export function parseGroups(text: string | undefined): SpaceGroup[] {
+export const parseGroups = (text: string | undefined): SpaceGroup[] => readGroups(text) ?? []
+
+// The groups in a groups.json; undefined when there's text but it isn't a groups file (damaged).
+function readGroups(text: string | undefined): SpaceGroup[] | undefined {
   if (!text) return []
   try {
     const parsed: unknown = JSON.parse(text)
     const list = Array.isArray(parsed) ? parsed : (parsed as { groups?: unknown })?.groups
-    if (!Array.isArray(list)) return []
+    if (!Array.isArray(list)) return undefined
     const seen = new Set<string>()
     return list.filter(isGroup).flatMap((g) => {
       if (seen.has(g.id)) return []
@@ -33,9 +37,12 @@ export function parseGroups(text: string | undefined): SpaceGroup[] {
       return [{ id: g.id, name: g.name.trim().slice(0, MAX_GROUP_NAME) }]
     })
   } catch {
-    return []
+    return undefined
   }
 }
+
+// What a group rebuilt from a damaged groups.json is called until the user renames it.
+export const RESTORED_GROUP = 'Restored group'
 
 function groupName(name: unknown): string {
   const text = typeof name === 'string' ? name.trim() : ''
@@ -44,15 +51,33 @@ function groupName(name: unknown): string {
   return text
 }
 
-export function openGroups({ garage, broadcast }: { garage: string; broadcast: (message: CoreMessage) => void }) {
+export function openGroups({ garage, broadcast, now = () => new Date() }: { garage: string; broadcast: (message: CoreMessage) => void; now?: () => Date }) {
   const file = join(garage, GROUPS_FILE)
-  let groups = parseGroups(existsSync(file) ? readFileSync(file, 'utf8') : undefined)
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : undefined
+  // A groups.json that's there but empty (a power cut before an older version's save reached the disk) holds nothing
+  // to keep, but its groups are gone all the same: rebuild brings back the ones spaces still name. No file is no groups.
+  const empty = text !== undefined && text.trim() === ''
+  const read = empty ? [] : readGroups(text)
+  let groups = read ?? []
+  // A groups.json that won't read (a disk error, a sync tool, a hand edit) is kept aside, never over one kept earlier,
+  // rather than written over by the next change; rebuild then brings back the groups spaces still name.
+  let damaged = empty
+  if (!read) {
+    const stamp = now().toISOString().replace(/[:.]/g, '-')
+    let aside = `${file}.damaged-${stamp}`
+    for (let n = 2; existsSync(aside); n++) aside = `${file}.damaged-${stamp}-${n}`
+    try {
+      renameSync(file, aside)
+    } catch {
+      // Left where it is; the groups the spaces name still come back.
+    }
+    damaged = true
+  }
 
+  // Flushed to disk before it replaces the old file. A save that fails throws and changes nothing, in memory or on disk.
   const save = (next: SpaceGroup[]) => {
+    writeFileAtomic(file, JSON.stringify({ groups: next }, null, 2) + '\n')
     groups = next
-    const temp = `${file}.${randomBytes(4).toString('hex')}.tmp`
-    writeFileSync(temp, JSON.stringify({ groups }, null, 2) + '\n')
-    renameSync(temp, file)
     broadcast({ type: 'groups.updated', groups })
   }
   const find = (id: unknown) => {
@@ -63,6 +88,24 @@ export function openGroups({ garage, broadcast }: { garage: string; broadcast: (
 
   return {
     list: (): SpaceGroup[] => groups,
+    /**
+     * After a damaged groups.json: a group, called RESTORED_GROUP for the user to rename, for each id spaces still name,
+     * in sidebar order, so the spaces stay grouped together. Does nothing when the file read fine.
+     */
+    rebuild(chats: ChatInfo[]) {
+      if (!damaged) return
+      const named = chats.filter((info) => !info.parentId && !info.extension).sort(bySpaceOrder).map((info) => info.group)
+      const missing = [...new Set(named)].filter((id): id is string => typeof id === 'string' && /^[a-z0-9]{1,32}$/.test(id) && !groups.some((g) => g.id === id))
+      if (missing.length) {
+        try {
+          save([...groups, ...missing.map((id, i) => ({ id, name: i ? `${RESTORED_GROUP} ${i + 1}` : RESTORED_GROUP }))])
+        } catch {
+          // Can't be written now (it runs at startup, which mustn't stop for it); the spaces keep the ids they name.
+          return
+        }
+      }
+      damaged = false
+    },
     has: (id: string | undefined) => id !== undefined && groups.some((g) => g.id === id),
 
     /** Adds a group at `index` (else at the bottom) and returns it. id: a deleted group's, to bring it back. */
@@ -114,7 +157,13 @@ type GroupActionDeps = {
   chatFor: (chatId: string) => Chat
   updateChat: (chat: Chat, change: Partial<ChatInfo>) => void
   moveChat: (chat: Chat, pinned: boolean, index: unknown, group?: unknown) => void
+  /** Milliseconds now; a test's clock. */
+  now?: () => number
 }
+
+// How long after a group is made for a space that the same request again (a second window, a double press that got
+// through) means that group rather than a second one of the same name.
+const REPEAT_MS = 2000
 
 /** What undoing Delete group sends back: the group's id, its place among the groups, and its spaces in order. */
 export type GroupRestore = { id?: unknown; index?: unknown; chatIds?: unknown[] }
@@ -122,13 +171,28 @@ export type GroupRestore = { id?: unknown; index?: unknown; chatIds?: unknown[] 
 const isMovable = (info: ChatInfo) => !info.extension && !info.parentId && !info.archived
 
 /** What the sidebar asks of groups, with the spaces they hold. */
-export function openGroupActions({ groups, chats, chatFor, updateChat, moveChat }: GroupActionDeps) {
+export function openGroupActions({ groups, chats, chatFor, updateChat, moveChat, now = Date.now }: GroupActionDeps) {
+  // When each group was made for a space by create, for telling a repeat from a second group made on purpose.
+  const madeAt = new Map<string, number>()
+  // The group a repeat of this create means, if it is one: Undo of a delete pressed again (that group is already back
+  // under its id and name), or the same name for a space that went into a group of that name a moment ago. Otherwise
+  // a group of the same name is a new one, as the user asked.
+  const repeatOf = (name: unknown, chat: Chat | undefined, restore: GroupRestore | undefined) => {
+    const text = typeof name === 'string' ? name.trim() : ''
+    const same = (id: unknown) => groups.list().find((g) => g.id === id && g.name === text)
+    if (restore?.id !== undefined) return same(restore.id)
+    const group = chat && same(chat.info.group)
+    return group && now() - (madeAt.get(group.id) ?? -Infinity) < REPEAT_MS ? group : undefined
+  }
   return {
     /** A new group at the bottom; with chatId, that space goes in (at the end of it; a pinned one stays in Pinned). */
     create(name: unknown, chatId?: unknown, restore?: GroupRestore) {
       const chat = chatId === undefined ? undefined : chatFor(String(chatId))
       if (chat && !isMovable(chat.info)) throw new Error('Only active spaces can go in a group')
+      const repeat = repeatOf(name, chat, restore)
+      if (repeat) return repeat
       const group = groups.create(name, restore ?? {})
+      if (chat) madeAt.set(group.id, now())
       const members = [...(chat ? [chat] : []), ...(restore?.chatIds ?? []).flatMap((id) => chats.get(String(id)) ?? [])]
       for (const member of members) {
         if (member.info.parentId || member.info.extension) continue
@@ -141,6 +205,7 @@ export function openGroupActions({ groups, chats, chatFor, updateChat, moveChat 
     /** Removes a group. Its spaces stay, below the ungrouped ones in the order they had in the group. */
     remove(id: unknown) {
       const group = groups.remove(id)
+      madeAt.delete(group.id)
       const spaces = [...chats.values()].filter((c) => c.info.group === group.id)
       const placed = [...chats.values()]
         .map((c) => c.info)

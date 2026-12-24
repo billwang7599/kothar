@@ -9,7 +9,7 @@ import type { Detected } from './detect.ts'
 import type { Found } from './imports.ts'
 import type { OAuth } from './oauth.ts'
 import { counted } from './names.ts'
-import { kindOf, linesOf, pairs, parsePaste, secretName, serverFromDraft, type Draft } from './paste.ts'
+import { kindOf, linesOf, maskedParts, pairs, parsePaste, secretName, serverFromDraft, type Draft } from './paste.ts'
 import { runtimeOf, type Runtimes } from './runtime.ts'
 import { fileText, keyLabel, keyWords, shareFile, type Shared } from './share.ts'
 import { everySpace, hint, pickedSpaces, type Approval, type AuthKind, type CachedTool, type ServerConfig, type Store } from './store.ts'
@@ -232,7 +232,7 @@ export function pasteBox(state: PageState, deps: Pick<PageDeps, 'store'>): Exten
         key: `draft-${i}`,
         label: draft.name,
         detail: kindOf(draft),
-        description: draft.transport === 'stdio' ? [draft.command, ...(draft.args ?? [])].join(' ') : draft.url!,
+        description: maskedParts(draft.transport === 'stdio' ? [draft.command!, ...(draft.args ?? [])] : [draft.url!]),
         badges: [
           ...(secrets.length ? [{ text: `${secrets.length} key${secrets.length === 1 ? '' : 's'} kept secret`, tone: 'muted' as const, hint: secrets.join(', ') }] : []),
           ...(dup ? [{ text: `Same as ${dup.name}`, tone: 'warning' as const }] : []),
@@ -303,7 +303,7 @@ export function importList(state: PageState, deps: Pick<PageDeps, 'store' | 'imp
           label: one.draft.name,
           dot: on ? 'success' : 'faint',
           detail: kindOf(one.draft),
-          description: one.draft.transport === 'stdio' ? [one.draft.command, ...(one.draft.args ?? [])].join(' ') : one.draft.url!,
+          description: maskedParts(one.draft.transport === 'stdio' ? [one.draft.command!, ...(one.draft.args ?? [])] : [one.draft.url!]),
           badges: [
             { text: one.app, tone: 'muted' as const, hint: one.file },
             ...(dup ? [{ text: 'Already added', tone: 'warning' as const, hint: `Same as your ${dup.name}` }] : []),

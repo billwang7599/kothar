@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import { agoWords } from '@kothar/core/shared'
-import type { CarryOver, ChatInfo, ClientMessage, DetectedSetup, EngineInfo, SetupAttention, SetupImported, SetupServer, SuggestedFolder } from '@kothar/core/shared'
+import type { CarryOver, ChatInfo, ClientMessage, DetectedSetup, EngineInfo, SetupAttention, SetupImported, SetupLeft, SetupServer, SuggestedFolder } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, Hint, MOTION, useReturnFocus } from './controls.tsx'
 import { CARRYOVER_HINT, CarryOverSection, resetCarryover, useCarryOver } from './carryover.tsx'
 import { ROW_HOVER } from './row-states.ts'
@@ -143,7 +143,23 @@ const SKILLS_ABOUT = 'Linked, not copied. Kothar never changes the folder.'
 const INSTRUCTIONS_ABOUT = 'Linked, not copied. Every space reads them fresh.'
 const SERVERS_ABOUT = 'Copied and turned on. Keys stay readable only by you.'
 const COMMANDS_ABOUT = 'Copied in as skills. Later edits in Claude Code don’t follow.'
-export const PERMISSIONS_NOTE = 'Claude Code’s permission rules aren’t imported: Kothar starts on Always ask.'
+// What Import leaves in each app (DetectedSetup.left), counted on one line, and why on hover.
+const LEFT_WORDS: Record<SetupLeft['kind'], [string, string]> = {
+  permissions: ['permission rule', 'permission rules'],
+  hooks: ['hook', 'hooks'],
+  agents: ['subagent definition', 'subagent definitions'],
+}
+export const LEFT_HINT = 'Kothar starts on Always ask, never runs another app’s hooks, and gives subagents their task from the chat.'
+
+/** "Left in Claude Code: 7 permission rules, 2 hooks", one line per app. */
+export function leftLines(left: DetectedSetup['left'], label: (ids: string[]) => string): string[] {
+  const apps = new Map<string, string[]>()
+  for (const one of left ?? []) {
+    const app = label(one.engines)
+    apps.set(app, [...(apps.get(app) ?? []), `${one.count} ${LEFT_WORDS[one.kind][one.count === 1 ? 0 : 1]}`])
+  }
+  return [...apps].map(([app, parts]) => `Left in ${app}: ${parts.join(', ')}`)
+}
 
 /** A row's key for a server: where it's set up, and its name. */
 export const serverKey = (server: Pick<SetupServer, 'file' | 'name'>) => `${server.file}\u0000${server.name}`
@@ -212,25 +228,28 @@ function useSetupPicks(setup: DetectedSetup | undefined) {
       return next
     })
   const picked = (key: string) => !unpicked.has(key)
-  // Commands start unpicked: their wording assumes Claude Code's tools, so the user opts in.
-  const [commandKeys, setCommandKeys] = useState<Set<string>>(new Set())
+  // The user's own commands start picked too, as in other apps' imports: each comes over as a skill whose note explains
+  // its placeholders, so it works on every engine. The projects' own start unpicked, like their servers: they'd become
+  // skills in every space from whatever repo is in the list, so the user opts in.
+  const [commandsOff, setCommandsOff] = useState<Set<string>>(new Set())
   const [projectCommands, setProjectCommands] = useState(false)
   // A project's own servers too (DetectedSetup.projectServers): read on Import, so the user opts in.
   const [projectServers, setProjectServers] = useState(false)
   const toggleCommand = (name: string) =>
-    setCommandKeys((was) => {
+    setCommandsOff((was) => {
       const next = new Set(was)
       if (next.has(name)) next.delete(name)
       else next.add(name)
       return next
     })
-  const commands = (setup?.commands ?? []).filter((c) => commandKeys.has(c.name))
+  const commandOn = (name: string) => !commandsOff.has(name)
+  const commands = (setup?.commands ?? []).filter((c) => commandOn(c.name))
   const servers = (setup?.servers ?? []).filter((s) => picked(serverKey(s)))
   const skills = (setup?.skills ?? []).filter((s) => picked(s.path))
   const instructions = (setup?.instructions ?? []).filter((s) => picked(s.path))
   const reset = () => {
     setUnpicked(new Set())
-    setCommandKeys(new Set())
+    setCommandsOff(new Set())
     setProjectCommands(false)
     setProjectServers(false)
   }
@@ -241,7 +260,7 @@ function useSetupPicks(setup: DetectedSetup | undefined) {
     skills,
     instructions,
     commands,
-    commandKeys,
+    commandOn,
     toggleCommand,
     projectCommands,
     setProjectCommands,
@@ -307,6 +326,8 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
     setTyped('')
   }
   const engineLabel = (ids: string[]) => ids.map((id) => engineName(engines.find((e) => e.id === id) ?? { id })).join(', ')
+  const claudeCode = !!setup && [...setup.servers, ...setup.skills, ...setup.instructions, ...setup.commands].some((s) => s.engines.includes('claude-code'))
+  const commandsShown = !!setup?.commands.length || (claudeCode && projects.rows.length > 0)
   const total = projects.count + picks.servers.length + picks.skills.length + picks.instructions.length + picks.commands.length + carry.count
   const importPicked = () => {
     forgetImported()
@@ -315,23 +336,25 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
       type: 'setup.import',
       folders: projects.rows.filter((r) => projects.chosen.has(r.path)).map((r) => r.path),
       // The app it came from, so its row in Settings → MCP servers says so.
-      servers: picks.servers.map(({ engines: from, attention: _, ...server }) => ({ ...server, app: server.app ?? engineLabel(from.slice(0, 1)) })),
+      servers: picks.servers.map(({ engines: from, attention: _, shown: _shown, ...server }) => ({ ...server, app: server.app ?? engineLabel(from.slice(0, 1)) })),
       skills: picks.skills.map((s) => s.path),
       instructions: picks.instructions.map((s) => s.path),
       commands: picks.commands.map(({ engines: _, ...command }) => command),
-      projectCommands: picks.projectCommands && projects.count > 0,
+      // Only when its box showed: a project's commands are read on a tick the user could see.
+      projectCommands: picks.projectCommands && projects.count > 0 && commandsShown,
       projectServers: picks.projectServers && projects.count > 0,
       ...(carry.picked && { carryover: carry.picked }),
     })
   }
+  // Into the top picked project: the core makes spaces in the list's order (folders added with Add folder… first, then
+  // suggestions newest first) and lists only those it made, so an unticked or failed one is passed over.
   const finish = () => {
-    const last = summary?.spaces.at(-1)
+    const newest = summary?.spaces[0]
     close()
-    if (last) openChat?.(last)
+    if (newest) openChat?.(newest)
   }
   const looking = folders === undefined && !projects.rows.length
   const projectServers = projects.rows.length > 0 ? (setup?.projectServers ?? []) : []
-  const claudeCode = !!setup && [...setup.servers, ...setup.skills, ...setup.instructions, ...setup.commands].some((s) => s.engines.includes('claude-code'))
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => o || close()}>
@@ -350,7 +373,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
             >
               <m.div
                 className="fixed inset-0 z-30 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(600px,calc(100vw-32px))] flex-col gap-12 overflow-hidden rounded-xl border bg-elevated p-16 pt-14 text-text shadow-overlay"
-                {...MOTION.pop}
+                {...MOTION.popup}
               >
                 <div className="flex flex-col gap-4">
                   <Dialog.Title className="display text-title leading-[1.2]">Import from your setup</Dialog.Title>
@@ -400,7 +423,7 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                               label={server.name}
                               checked={picks.picked(serverKey(server))}
                               toggle={() => picks.toggle(serverKey(server))}
-                              detail={server.transport === 'stdio' ? [server.command, ...(server.args ?? [])].join(' ') : server.url}
+                              detail={server.shown}
                               badges={
                                 <>
                                   <span className="shrink-0 text-xs text-faint">{kindOf(server)}</span>
@@ -472,14 +495,14 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                         </ul>
                       </Group>
                     )}
-                    {(!!setup?.commands.length || (claudeCode && projects.rows.length > 0)) && (
+                    {commandsShown && (
                       <Group label="Commands" about={COMMANDS_ABOUT} count={setup?.commands.length ?? 0}>
                         <ul className="-ml-4 flex flex-col gap-1 pl-4" aria-label="Commands">
                           {setup?.commands.map((command) => (
                             <CheckRow
                               key={command.name}
                               label={`/${command.name}`}
-                              checked={picks.commandKeys.has(command.name)}
+                              checked={picks.commandOn(command.name)}
                               toggle={() => picks.toggleCommand(command.name)}
                               detail={command.description}
                               badges={<span className="shrink-0 text-xs text-faint">as a skill</span>}
@@ -515,12 +538,13 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                         </Group>
                       )}
                     />
-                    {/* The pasted permissions carry their own "Not applied" line, so this one would only repeat it. */}
-                    {claudeCode && !carry.result?.permissions.length && (
-                      <p className="text-xs text-muted">
-                        {PERMISSIONS_NOTE}
-                      </p>
-                    )}
+                    {leftLines(setup?.left, engineLabel).map((line) => (
+                      <Hint key={line} text={LEFT_HINT} align="start">
+                        <p className="self-start text-xs text-muted" data-left>
+                          {line}
+                        </p>
+                      </Hint>
+                    ))}
                   </div>
                 )}
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-8" data-dialog-buttons>

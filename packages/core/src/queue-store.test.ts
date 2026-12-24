@@ -1,7 +1,18 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+
+// How many files were flushed to disk (fsync) before being renamed into place.
+const flushed = vi.hoisted(() => ({ count: 0 }))
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>()
+  const fsyncSync = ((fd: number) => {
+    flushed.count++
+    return fs.fsyncSync(fd)
+  }) as typeof fs.fsyncSync
+  return { ...fs, default: { ...fs, fsyncSync }, fsyncSync }
+})
 import { QUEUE_FILE, readQueue, saveQueue } from './queue-store.ts'
 
 const dirs: string[] = []
@@ -37,4 +48,20 @@ it('removes the file once the queue is empty, and reads none from a missing or b
   expect(readQueue(d)).toEqual([])
   writeFileSync(join(d, QUEUE_FILE), JSON.stringify([{ id: 1 }, 'x', { id: 'ok', text: 'kept' }]))
   expect(readQueue(d)).toEqual([{ id: 'ok', text: 'kept' }])
+})
+
+it('flushes the queue to disk before it replaces the old file, so a power cut can’t leave it empty', () => {
+  const d = dir()
+  const before = flushed.count
+  saveQueue(d, [{ id: 'a', text: 'one' }])
+  expect(flushed.count).toBeGreaterThan(before)
+  expect(readQueue(d)).toEqual([{ id: 'a', text: 'one' }])
+})
+
+it('leaves no temp file behind when a save fails', () => {
+  const d = dir()
+  // queue.json can't be replaced: a folder with something in it stands in its place.
+  mkdirSync(join(d, QUEUE_FILE, 'x'), { recursive: true })
+  expect(() => saveQueue(d, [{ id: 'a', text: 'one' }])).toThrow()
+  expect(readdirSync(d)).toEqual([QUEUE_FILE])
 })

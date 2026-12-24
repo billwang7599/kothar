@@ -111,7 +111,7 @@ test('asks once before installing, then shows it installing, and a failure in pl
   expect(button('Install')).toBeUndefined()
 
   render({ movedOut: [NOTES], failures: { 'extension:notes': { error: "Couldn't reach the marketplace: it took too long", count: 1 } } })
-  expect(notice()?.textContent).toContain("Couldn't install Notes. Couldn't reach the marketplace: it took too long")
+  expect(notice()?.textContent).toContain("Couldn't install Notes. The Marketplace took too long. Try again.")
   expect(button('Try again')).toBeTruthy()
 })
 

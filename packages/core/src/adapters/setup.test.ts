@@ -69,7 +69,28 @@ describe('Claude Code setup', () => {
     const setup = await createClaudeCode({ home, env: { CLAUDE_CONFIG_DIR: dir } }).userSetup!(localMachine)
     expect(setup.mcpServers?.map((s) => s.name)).toEqual(['a'])
     expect(setup.instructions).toEqual([{ path: join(dir, 'CLAUDE.md'), bytes: 1 }])
-    expect(await createClaudeCode({ home: newHome(), env: {} }).userSetup!(localMachine)).toEqual({ recentFolders: [], mcpServers: [], skills: [], instructions: [], commands: [] })
+    expect(await createClaudeCode({ home: newHome(), env: {} }).userSetup!(localMachine)).toEqual({ recentFolders: [], mcpServers: [], skills: [], instructions: [], commands: [], left: [] })
+  })
+
+  it('counts what Import leaves behind: allow rules, hook commands and subagent definitions, reading none of them in', async () => {
+    const home = newHome()
+    put(join(home, '.claude.json'), JSON.stringify({ projects: { '/p': { allowedTools: ['Bash(make)', 'Edit'] }, '/q': {} } }))
+    put(
+      join(home, '.claude', 'settings.json'),
+      JSON.stringify({
+        permissions: { allow: ['Bash(npm test:*)', 'WebFetch'], deny: ['Read(./.env)'] },
+        hooks: { PostToolUse: [{ matcher: 'Edit', hooks: [{ type: 'command', command: 'prettier' }, { type: 'command', command: 'eslint' }] }], Stop: [{ hooks: [{ type: 'command', command: 'say done' }] }] },
+      }),
+    )
+    put(join(home, '.claude', 'agents', 'reviewer.md'), '---\nname: reviewer\n---\n')
+    put(join(home, '.claude', 'agents', 'tests.md'), 'x')
+    put(join(home, '.claude', 'agents', 'notes.txt'), 'not one')
+    const setup = await createClaudeCode({ home, env: {} }).userSetup!(localMachine)
+    expect(setup.left).toEqual([
+      { kind: 'permissions', count: 4 },
+      { kind: 'hooks', count: 3 },
+      { kind: 'agents', count: 2 },
+    ])
   })
 
   it('skips a config file that isn’t JSON', async () => {
@@ -175,6 +196,7 @@ describe('setup parsing', () => {
       instructions: [],
       skills: [{ path: '/s', count: 2 }],
       commands: new Map(),
+      counted: new Map(),
     })
   })
 

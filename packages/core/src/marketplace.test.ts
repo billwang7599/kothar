@@ -437,7 +437,7 @@ describe('the core', () => {
     t.handle({ type: 'market.installLocal', path: '/nowhere' })
     await settle()
     expect(t.replies.map((r) => r.type)).toEqual(['marketplace.catalog', 'market.installFailed', 'market.localFailed'])
-    expect(t.replies.every((r) => 'error' in r && /The Marketplace is off/.test(String(r.error)))).toBe(true)
+    expect(t.replies.every((r) => 'error' in r && String(r.error) === 'The Marketplace is off. Turn it on in Settings → Marketplace.')).toBe(true)
     t.handle({ type: 'market.uninstall', kind: 'theme', id: 'nord' })
     expect(t.core.themes()).toEqual([])
 

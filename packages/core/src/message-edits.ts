@@ -12,6 +12,7 @@ import { rewriteLog } from './chat-store.ts'
 import { messageEntries, messagesOf } from './memory.ts'
 import { INLINE_ATTACHMENT_BYTES, type Attachment, type ChatEntry, type CoreMessage, type EngineEvent as CoreEvent, type QueuedMessage, type Upload } from './shared.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
+import { attachmentsHere } from './attachment-paths.ts'
 
 type Entry = ChatEntry
 type Input = Extract<Entry, { type: 'user.message' | 'worker.report' }>
@@ -181,8 +182,9 @@ export function planForget(entries: readonly Entry[], seen: readonly number[], i
 const forgottenText = (count: number) => `${count} message${count === 1 ? '' : 's'} forgotten`
 
 // The files an entry keeps in the chat's folder: a message's attachments and a tool result's pictures.
-const filesOf = (entry: Entry): string[] => {
-  if (entry.type === 'user.message') return (entry.attachments ?? []).map((a) => a.path)
+// dir: the chat's attachments folder now, where a message's files are even if the main folder moved since.
+const filesOf = (entry: Entry, dir: string): string[] => {
+  if (entry.type === 'user.message') return (attachmentsHere(dir, entry.attachments) ?? []).map((a) => a.path)
   if (entry.type === 'tool.completed') return (entry.images ?? []).flatMap((image) => (image.path ? [image.path] : []))
   return []
 }
@@ -229,13 +231,14 @@ export function openMessageEdits(deps: MessageEditsDeps) {
     const first = taken[0]!
     const since = chat.entries[first]!.at
     const firstMessage = messagesOf(chat.entries.slice(0, first)).length
-    const files = taken.flatMap((i) => filesOf(chat.entries[i]!))
+    const here = deps.attachmentsDirOf(chat)
+    const files = taken.flatMap((i) => filesOf(chat.entries[i]!, here))
     for (const i of taken) chat.entries[i] = { at: chat.entries[i]!.at, type: 'entry.removed' }
     rewrite(chat)
 
     const used = new Set([
       ...keep,
-      ...chat.entries.flatMap(filesOf),
+      ...chat.entries.flatMap((e) => filesOf(e, here)),
       ...chat.queue.flatMap((q) => (q.attachments ?? []).map((a) => a.path)),
     ])
     // Only files Kothar saved in the chat's own folders, never a path a log names elsewhere.
@@ -319,7 +322,8 @@ export function openMessageEdits(deps: MessageEditsDeps) {
     editMessage(chat: Chat, raw: unknown, rawText: unknown) {
       const { entry, message } = ownMessage(chat, raw)
       const text = typeof rawText === 'string' && rawText.trim() ? rawText : ''
-      const attachments: Attachment[] = message.attachments ?? []
+      const here = deps.attachmentsDirOf(chat)
+      const attachments: Attachment[] = attachmentsHere(here, message.attachments) ?? []
       if (!text && !attachments.length) throw new Error('Message is empty')
       const start = groupStart(chat.entries, entry)
       const before = chat.entries.slice(start, entry).flatMap((e): Omit<QueuedMessage, 'id'>[] => {
@@ -328,7 +332,8 @@ export function openMessageEdits(deps: MessageEditsDeps) {
           return [{ text: e.text, report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) } }]
         }
         if (e.type !== 'user.message') return []
-        return [{ text: e.text, ...(e.attachments && { attachments: e.attachments }), ...(e.from !== undefined && { from: e.from }) }]
+        const files = attachmentsHere(here, e.attachments)
+        return [{ text: e.text, ...(files && { attachments: files }), ...(e.from !== undefined && { from: e.from }) }]
       })
       const kept = [...attachments, ...before.flatMap((m) => m.attachments ?? [])].map((a) => a.path)
       remove(chat, entriesFrom(chat.entries, start), kept)
@@ -342,7 +347,7 @@ export function openMessageEdits(deps: MessageEditsDeps) {
      */
     undoMessage(chat: Chat, raw: unknown): Extract<CoreMessage, { type: 'chat.undone' }> {
       const { entry, message } = ownMessage(chat, raw)
-      const attachments: Upload[] = (message.attachments ?? []).flatMap((a): Upload[] => {
+      const attachments: Upload[] = (attachmentsHere(deps.attachmentsDirOf(chat), message.attachments) ?? []).flatMap((a): Upload[] => {
         try {
           if (a.size > INLINE_ATTACHMENT_BYTES) {
             const { id, size } = deps.stageUpload(a.path)

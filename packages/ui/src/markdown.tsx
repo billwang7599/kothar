@@ -534,8 +534,20 @@ function Draft({ text, math }: { text: string; math: boolean }) {
 }
 // math: whether KaTeX is in, so a finished block drawn before it arrived draws again.
 const DraftBlock = memo(function DraftBlock({ text, rewritten }: { text: string; rewritten: boolean; math: boolean }) {
-  return rewritten ? parseShown(text) : parse(text)
+  const ready = rewritten ? text : shown(text)
+  if (!ready.includes('|')) return parseShown(ready)
+  const stream = tableStream.get()
+  if (!stream) tableStream.start(true).catch(() => {})
+  return stream?.drawnTable(ready, parseShown, components.table, katex.get() ? 'k' : '-') ?? parseShown(ready)
 })
+
+// Streaming tables (markdown-table.ts), loaded the first time a reply still streaming has a pipe in it. Until it's in,
+// the table is parsed whole each frame, as before, which draws the same.
+const tableStream = late(() => import('./markdown-table.ts'))
+/** Loads the streaming-table code now (tests). */
+export const loadTableStream = () => tableStream.start()
+/** How many table rows were parsed on their own while streaming (tests). */
+export const tableRowsParsedCount = () => tableStream.get()?.rowsParsed() ?? 0
 
 /** How many parsed texts are kept now (tests). */
 export const parsedCount = () => parsed.size

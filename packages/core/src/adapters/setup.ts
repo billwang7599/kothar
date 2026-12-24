@@ -4,7 +4,7 @@
 // a remote box too) reads the config files and only measures the rest: instruction files are linked, not copied, so
 // their text isn't read here; a skills folder is only counted. Nothing is written.
 import type { SetupImportCommand } from '@kothar/extension-api'
-import type { Machine, SetupInstructions, SetupServer, SetupSkills } from '../shared.ts'
+import type { Machine, SetupInstructions, SetupLeft, SetupServer, SetupSkills } from '../shared.ts'
 import { isRecord } from '../util.ts'
 
 const SETUP_TIMEOUT_MS = 10_000
@@ -15,7 +15,7 @@ const MAX_COMMANDS = 200
 const MAX_COMMAND_BYTES = 256_000
 
 // Each argument is a kind and a path: C: a config file to read, I: an instruction file to measure, S: a skills
-// folder to count, M: a commands folder whose .md files (below it too) to read. Each answer starts with the record separator (\036), its kind, a number, a tab and the path.
+// folder to count, N: a folder whose .md files to count, M: a commands folder whose .md files (below it too) to read. Each answer starts with the record separator (\036), its kind, a number, a tab and the path.
 const PROBE = `
 for p in "$@"; do
   k="\${p%%:*}"; f="\${p#*:}"
@@ -23,14 +23,15 @@ for p in "$@"; do
     C) if [ -f "$f" ]; then s=$(wc -c < "$f" | tr -d ' '); printf '\\036C%s\\t%s\\n' "$s" "$f"; [ "$s" -le ${MAX_CONFIG_BYTES} ] && cat "$f"; fi ;;
     I) if [ -f "$f" ]; then s=$(wc -c < "$f" | tr -d ' '); printf '\\036I%s\\t%s\\n' "$s" "$f"; fi ;;
     S) if [ -d "$f" ]; then n=0; for m in "$f"/*/SKILL.md; do [ -f "$m" ] && n=$((n+1)); done; printf '\\036S%s\\t%s\\n' "$n" "$f"; fi ;;
+    N) if [ -d "$f" ]; then n=0; for m in "$f"/*.md; do [ -f "$m" ] && n=$((n+1)); done; printf '\\036N%s\\t%s\\n' "$n" "$f"; fi ;;
     M) [ -d "$f" ] && find "$f" -type f -name '*.md' 2>/dev/null | sort | head -n ${MAX_COMMANDS} | while IFS= read -r m; do s=$(wc -c < "$m" | tr -d ' '); printf '\\036M%s\\t%s\\n' "$s" "$m"; [ "$s" -le ${MAX_COMMAND_BYTES} ] && cat "$m"; done ;;
   esac
 done
 true`
 
-export type SetupPaths = { configs?: string[]; instructions?: string[]; skills?: string[]; commands?: string[] }
-// commands: each command file's path and text.
-export type SetupFiles = { configs: Map<string, string>; instructions: SetupInstructions[]; skills: SetupSkills[]; commands: Map<string, string> }
+export type SetupPaths = { configs?: string[]; instructions?: string[]; skills?: string[]; commands?: string[]; counted?: string[] }
+// commands: each command file's path and text; counted: how many .md files each counted folder holds.
+export type SetupFiles = { configs: Map<string, string>; instructions: SetupInstructions[]; skills: SetupSkills[]; commands: Map<string, string>; counted: Map<string, number> }
 
 /** Reads the config files, and measures the instruction files and skill folders, that exist. */
 export async function readSetupFiles(machine: Machine, paths: SetupPaths): Promise<SetupFiles> {
@@ -39,8 +40,9 @@ export async function readSetupFiles(machine: Machine, paths: SetupPaths): Promi
     ...(paths.instructions ?? []).map((p) => `I:${p}`),
     ...(paths.skills ?? []).map((p) => `S:${p}`),
     ...(paths.commands ?? []).map((p) => `M:${p}`),
+    ...(paths.counted ?? []).map((p) => `N:${p}`),
   ]
-  const empty: SetupFiles = { configs: new Map(), instructions: [], skills: [], commands: new Map() }
+  const empty: SetupFiles = { configs: new Map(), instructions: [], skills: [], commands: new Map(), counted: new Map() }
   if (!args.length) return empty
   const result = await machine.run('/bin/sh', ['-c', PROBE, 'kothar-setup', ...args], { cwd: '/', timeoutMs: SETUP_TIMEOUT_MS }).catch(() => null)
   return result ? parseSetupFiles(result.stdout) : empty
@@ -48,7 +50,7 @@ export async function readSetupFiles(machine: Machine, paths: SetupPaths): Promi
 
 /** The probe's output: its records, split on the record separator. */
 export function parseSetupFiles(stdout: string): SetupFiles {
-  const files: SetupFiles = { configs: new Map(), instructions: [], skills: [], commands: new Map() }
+  const files: SetupFiles = { configs: new Map(), instructions: [], skills: [], commands: new Map(), counted: new Map() }
   for (const record of stdout.split('\u001e')) {
     const line = record.indexOf('\n')
     const head = line < 0 ? record : record.slice(0, line)
@@ -62,6 +64,7 @@ export function parseSetupFiles(stdout: string): SetupFiles {
     else if (kind === 'I' && count > 0) files.instructions.push({ path, bytes: count })
     else if (kind === 'S' && count > 0) files.skills.push({ path, count })
     else if (kind === 'M' && count <= MAX_COMMAND_BYTES) files.commands.set(path, line < 0 ? '' : record.slice(line + 1))
+    else if (kind === 'N') files.counted.set(path, count)
   }
   return files
 }
@@ -271,6 +274,29 @@ export function codexServers(text: string | undefined, file: string): SetupServe
     for (const variable of stringList(value.env_vars)) env[variable] ??= `\${${variable}}`
     return [{ name, file, transport: 'stdio', command: value.command, args: stringList(value.args), ...(Object.keys(env).length && { env }) }]
   })
+}
+
+// --- What Claude Code leaves behind ---
+
+const listOf = (value: unknown) => (Array.isArray(value) ? value : [])
+
+/**
+ * What Import won't bring from Claude Code, counted: its settings' permission rules that allow (and each project's
+ * allowedTools in ~/.claude.json), the commands its hooks run, and its subagent definitions. Kinds with none are left out.
+ */
+export function claudeLeft(settings: unknown, config: unknown, agents: number): SetupLeft[] {
+  const allow = isRecord(settings) && isRecord(settings.permissions) ? listOf(settings.permissions.allow).length : 0
+  const projects = isRecord(config) && isRecord(config.projects) ? Object.values(config.projects) : []
+  const allowed = projects.reduce((n: number, project) => n + (isRecord(project) ? listOf(project.allowedTools).length : 0), 0)
+  const hooks = isRecord(settings) && isRecord(settings.hooks)
+    ? Object.values(settings.hooks).flatMap(listOf).reduce((n: number, group) => n + (isRecord(group) ? listOf(group.hooks).length : 0), 0)
+    : 0
+  const left: SetupLeft[] = [
+    { kind: 'permissions', count: allow + allowed },
+    { kind: 'hooks', count: hooks },
+    { kind: 'agents', count: agents },
+  ]
+  return left.filter((one) => one.count > 0)
 }
 
 // --- Claude Code's slash commands ---

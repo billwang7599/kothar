@@ -4,7 +4,7 @@ import { parser as cpp } from '@lezer/cpp'
 import { parser as java } from '@lezer/java'
 import { parser as markdown } from '@lezer/markdown'
 import { parser as rust } from '@lezer/rust'
-import { standardSQL } from '@codemirror/legacy-modes/mode/sql'
+import { standardSQL } from './sql-standard.js'
 import { MORE, type Highlighter } from './highlight.ts'
 import { streamHighlighter } from './highlight-stream.ts'
 

@@ -5,7 +5,7 @@ import { usageByModel } from '../usage.ts'
 import { isoOf } from '../util.ts'
 import { onJsonLines } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
-import { commandsFrom, jsonOf, readCommands, readSetupFiles, serversFromMap } from './setup.ts'
+import { claudeLeft, commandsFrom, jsonOf, readCommands, readSetupFiles, serversFromMap } from './setup.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
@@ -423,18 +423,21 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
     tools: CLAUDE_TOOLS,
 
     // Its history, MCP servers (its own ~/.claude.json, with each project's, and Claude Desktop's), skills folder and
-    // global CLAUDE.md, and its slash commands (offered as skills).
+    // global CLAUDE.md, and its slash commands (offered as skills); and, counted only, what Import leaves (claudeLeft).
     userSetup: async (machine) => {
       const configDir = user.env.CLAUDE_CONFIG_DIR ?? join(user.home, '.claude')
       const config = user.env.CLAUDE_CONFIG_DIR ? join(configDir, '.claude.json') : join(user.home, '.claude.json')
       const desktop = join(user.home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json')
+      const settings = join(configDir, 'settings.json')
+      const agents = join(configDir, 'agents')
       const [recentFolders, files] = await Promise.all([
         recentFoldersIn(machine, { kind: 'perProject', root: join(configDir, 'projects') }),
         readSetupFiles(machine, {
-          configs: [config, desktop],
+          configs: [config, desktop, settings],
           instructions: [join(configDir, 'CLAUDE.md')],
           skills: [join(configDir, 'skills')],
           commands: [join(configDir, 'commands')],
+          counted: [agents],
         }),
       ])
       const own = jsonOf(files.configs.get(config))
@@ -446,7 +449,8 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
         ...serversFromMap(desktopJson && typeof desktopJson === 'object' && 'mcpServers' in desktopJson ? desktopJson.mcpServers : undefined, desktop, 'claude', 'Claude Desktop'),
       ]
       const commands = commandsFrom([join(configDir, 'commands')], files.commands)
-      return { recentFolders, mcpServers, skills: files.skills, instructions: files.instructions, commands }
+      const left = claudeLeft(jsonOf(files.configs.get(settings)), own, files.counted.get(agents) ?? 0)
+      return { recentFolders, mcpServers, skills: files.skills, instructions: files.instructions, commands, left }
     },
     // A project's own commands, in its .claude/commands.
     commandsIn: (machine, folders) => readCommands(machine, folders.map((folder) => join(folder, '.claude', 'commands'))),

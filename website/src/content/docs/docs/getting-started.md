@@ -74,12 +74,13 @@ doesn't show:
 - **Instructions**: your global instruction files (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`)
   are linked for every space, after Kothar's own global `AGENTS.md`. They're read fresh each message and never
   changed by Kothar. Each is listed in **Settings → Agents**, under About you, where you can **Unlink** it.
-- **Commands**: Claude Code's slash commands (`~/.claude/commands`), unticked until you pick them. Each becomes a skill
+- **Commands**: Claude Code's slash commands (`~/.claude/commands`), ticked like the rest. Each becomes a skill
   of Kothar's own with the same name, so agents on every engine can use it and it shows in the message box's **/**
   menu. Because a command is one file, not a skill folder, it's a copy: later edits in Claude Code don't follow. Where a
   command says `$ARGUMENTS` (or `$1`, `$2`), the agent uses the details you give when you ask for it, and asks if
-  you gave none. **Also the commands in the projects you import** adds each imported project's `.claude/commands`,
-  read only when you click Import.
+  you gave none. **Also the commands in the projects you import** (unticked) adds each imported project's
+  `.claude/commands`, read only when you click Import. It starts unticked because those commands become skills in
+  every space.
 - **Bring what your old agent knows**: always there, even when nothing else is found. **Copy prompt** copies a short
   prompt; paste it into the agent you used before (Claude Code, Codex, Cursor, Antigravity or any other) and it
   writes out what it knows under fixed headings: **About me**, **Rules**, **Permissions** and **Projects**. Paste its
@@ -91,10 +92,12 @@ doesn't show:
   dropped, and the dialog says how many. If the answer has none of the headings, you can add it to `AGENTS.md` whole
   and edit it there.
 
-Claude Code's permission rules aren't imported: Kothar starts on **Always ask**, and you choose what agents may do in
-Settings → Permissions. Click **Import selected**. The dialog then lists what it did and anything it left out (such as
-a server you already have), and **Done** opens the last new space. Kothar only reads the other apps' files; it never
-writes to them.
+Some things stay behind, and one line under the groups counts them, such as **Left in Claude Code: 7 permission
+rules, 2 hooks, 3 subagent definitions**. Kothar starts on **Always ask** (you choose what agents may do in Settings →
+Permissions), never runs another app's hooks, and gives subagents their task from the chat. Click **Import selected**.
+The dialog then lists what it did and anything it left out (such as a server you already have), and **Done** opens the
+newest project's space. Kothar only reads the other apps' files; it never writes to them. A server's command line or
+address shows with any password, key or token in it masked.
 
 The new space opens with **Start working in** and its name in the middle. Its
 folder is named at the top of the chat: click it to see the space's folders and files, and the instruction files

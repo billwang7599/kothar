@@ -10,7 +10,8 @@ import { Banner, Callout, type NoticeTone } from './banners.tsx'
 import { Dots } from './chat/parts.tsx'
 import { RestartButton } from './restart.tsx'
 import { marketKey } from './state.ts'
-import { fromRepo } from './market-shared.tsx'
+import { fromRepo, marketFailure } from './market-shared.tsx'
+import { useOnline } from './online.ts'
 
 type Moved = NonNullable<WorkFolder['movedOut']>[number]
 
@@ -67,6 +68,7 @@ function installAllQuestion(moved: readonly Moved[], communityExtensions: boolea
 export function MovedOutNotice({ workFolder, extensions, marketFailures, communityExtensions, restart, running, connected, send, shape, covered = false }: Props) {
   // Installs sent, by id, with how many failures the install had then: a new failure ends the wait.
   const [sent, setSent] = useState<Record<string, number>>({})
+  const online = useOnline()
   const moved = workFolder.movedOut ?? []
   if (!moved.length || (shape === 'banner' && covered)) return null
   const failureOf = (id: string) => marketFailures[marketKey('extension', id)]
@@ -100,7 +102,8 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
   let action: ReactNode
   if (failed) {
     tone = 'error'
-    words = `Couldn't install ${failed.name}. ${failureOf(failed.id)?.error ?? ''}`.trim()
+    // Failed means its failure count went past the one sent, so it has a failure.
+    words = `Couldn't install ${failed.name}. ${marketFailure(failureOf(failed.id)!.error, online)}`
     action = (
       <>
         <Button variant="ghost" size="small" onClick={() => notNow([failed.id])}>

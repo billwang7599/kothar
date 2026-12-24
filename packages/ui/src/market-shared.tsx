@@ -15,6 +15,23 @@ export const fromRepo = (repo: string) =>
 // The Marketplace has no All: it's split by category, and a search looks through every one of them.
 export type MarketKindFilter = CatalogKind
 
+/**
+ * A Marketplace failure (the list, an install or an update) in plain words, never an exception (DESIGN.md → Never an
+ * exception message). The core's network failures read "Couldn't reach <what>: <reason>" (marketplace.ts), the reason
+ * being Node's own words: those say what to do, from whether the computer says it's online. Any other reason (GitHub's
+ * hourly limit, say) is already a sentence and stays. Only the list shows the raw reason, under Details
+ * (CatalogFailed). Kept small: it's in launch code, through the moved-out notice and Home's suggestions.
+ */
+export function marketFailure(error: string, online: boolean) {
+  return !error.startsWith("Couldn't reach ")
+    ? error
+    : !online
+      ? "You're offline. Try again once you're back online."
+      : error.endsWith(': it took too long')
+        ? 'The Marketplace took too long. Try again.'
+        : "Couldn't reach the Marketplace. Check your connection and try again."
+}
+
 /** What Uninstall asks: what goes and what stays. Nothing installed can be put back without installing it again. */
 export function uninstallQuestion({ kind, name, local, inUse }: { kind: CatalogKind; name: string; local?: boolean; inUse?: boolean }) {
   const again = local ? 'Reinstalling copies it from its folder again.' : 'Installing it again downloads it afresh.'

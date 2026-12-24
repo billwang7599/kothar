@@ -4,7 +4,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStor
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { EASE_OUT, Hint, MOTION } from '../controls.tsx'
-import { messageRow, revealLater } from '../search.tsx'
+import { messageRow, revealLater } from '../reveal.ts'
 import { Keys } from '../shortcuts-page.tsx'
 import { isMac, useBindings, useShortcuts } from '../shortcuts.ts'
 

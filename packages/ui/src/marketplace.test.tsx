@@ -298,7 +298,9 @@ test('shows why an install failed, inline, leaves the theme in use alone, and le
   await confirmed(() => install.click())
   const failed = (count: number) => ({ 'theme:nord': { error: "Couldn't reach GitHub: fetch failed", count } })
   show({ catalog: { entries }, themes: [], installed: [], marketFailures: failed(1) }, sent)
-  expect(row('Nord')!.textContent).toContain("Couldn't reach GitHub: fetch failed")
+  // Node's own words stay out: the sentence says what to do (DESIGN.md → Never an exception message).
+  expect(row('Nord')!.textContent).toContain("Couldn't reach the Marketplace. Check your connection and try again.")
+  expect(row('Nord')!.textContent).not.toContain('fetch failed')
   expect(localStorage.getItem('kothar.theme')).not.toBe('nord')
   await confirmed(() => button(row('Nord'), 'Install and use')!.click())
   expect(button(row('Nord'), 'Installing…')).toBeTruthy()
@@ -564,4 +566,19 @@ test('an unknown saved view falls back to List', () => {
   localStorage.setItem('kothar.marketplaceView', 'mosaic')
   show({ catalog: { entries }, themes: [], marketFailures: {} })
   expect((document.querySelector('[role="listbox"]') as HTMLElement).dataset.view).toBe('list')
+})
+
+test('a failed install or update says why in plain words: offline, too slow, or GitHub\'s own sentence as it is', () => {
+  const failed = (error: string) => ({ catalog: { entries }, themes: [], installed: [], marketFailures: { 'theme:nord': { error, count: 1 } } })
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const sent = show(failed("Couldn't reach GitHub: fetch failed"))
+  expect(row('Nord')!.textContent).toContain("You're offline. Try again once you're back online.")
+  expect(row('Nord')!.textContent).not.toContain('fetch failed')
+  onLine.mockReturnValue(true)
+  show(failed("Couldn't reach manifest.json in someone/nord: it took too long"), sent)
+  expect(row('Nord')!.textContent).toContain('The Marketplace took too long. Try again.')
+  const limit = "Available again at 1:33 AM (in about 5 minutes): GitHub's hourly limit on Marketplace look-ups is used up."
+  show(failed(limit), sent)
+  expect(row('Nord')!.textContent).toContain(limit)
+  onLine.mockRestore()
 })

@@ -1,11 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import {
+  closeSync,
   copyFileSync,
   existsSync,
+  fchmodSync,
+  fsyncSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -66,6 +71,8 @@ type State = {
 
 const SKILLS_DIR = 'skills'
 const STATE = 'state.json'
+// Kept while the user hasn't dismissed the news that state.json was damaged and set aside.
+export const DAMAGED_NOTE = 'state-damaged.json'
 // What one skill may bring in, so an import can't fill the disk.
 export const MAX_SKILL_BYTES = 25 * 1024 * 1024
 export const MAX_SKILL_FILES = 1000
@@ -73,6 +80,43 @@ const MAX_DEPTH = 12
 // How deep under an import's folder skills are looked for (a repo's skills/<name>/ is 2).
 const FIND_DEPTH = 4
 const LEFT_OUT = new Set(['.git', 'node_modules', '.DS_Store', '__pycache__', '.venv'])
+
+// Writes a whole file safely: to a file beside it, flushed, then renamed over it, so a full disk or a cut-off write
+// leaves the old file whole. Through a symlink it writes the file the link points to and keeps the link, and the file
+// keeps its permission bits. (The core's writeFileAtomic does the same; extensions don't import the core.)
+export function writeWhole(file: string, text: string) {
+  let target = file
+  for (let hops = 0; ; hops++) {
+    if (hops === 40) throw new Error(`${file} is a symlink that loops`)
+    const stat = lstatSync(target, { throwIfNoEntry: false })
+    if (!stat?.isSymbolicLink()) break
+    target = resolve(dirname(target), readlinkSync(target))
+  }
+  const mode = statSync(target, { throwIfNoEntry: false })?.mode
+  const temp = `${target}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
+  try {
+    const fd = openSync(temp, 'w')
+    try {
+      if (mode !== undefined) fchmodSync(fd, mode & 0o7777)
+      writeFileSync(fd, text)
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(temp, target)
+  } catch (error) {
+    rmSync(temp, { force: true })
+    throw error
+  }
+}
+
+const isEmptyDir = (path: string) => {
+  try {
+    return readdirSync(path).length === 0
+  } catch {
+    return false
+  }
+}
 
 const isDir = (path: string) => {
   try {
@@ -86,8 +130,9 @@ export function createLibrary(storage: ExtensionStorage) {
   const root = join(storage.dir, SKILLS_DIR)
 
   const state = (): State => {
+    const text = storage.read(STATE)
     try {
-      const saved = JSON.parse(storage.read(STATE) ?? '{}') as Partial<State>
+      const saved = JSON.parse(text ?? '{}') as Partial<State>
       return {
         off: Array.isArray(saved.off) ? saved.off : [],
         sources: saved.sources ?? {},
@@ -95,7 +140,32 @@ export function createLibrary(storage: ExtensionStorage) {
         linkOff: saved.linkOff && typeof saved.linkOff === 'object' ? saved.linkOff : {},
       }
     } catch {
+      setAside()
       return { off: [], sources: {}, links: [], linkOff: {} }
+    }
+  }
+  // A state.json that won't parse is moved aside (never over one kept earlier), so the next save can't write over what
+  // was there, and a note for the user is kept (DAMAGED_NOTE) until they dismiss it: this usually happens while Kothar
+  // starts, before any window could show a message. The next read finds no file, so it neither moves nor notes again.
+  const setAside = () => {
+    const file = join(storage.dir, STATE)
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    let aside = `${file}.damaged-${stamp}`
+    for (let n = 2; existsSync(aside); n++) aside = `${file}.damaged-${stamp}-${n}`
+    try {
+      renameSync(file, aside)
+    } catch {
+      return
+    }
+    const text = `Your skills settings couldn't be read, so skills you'd turned off are on again and linked folders are unlinked. Turn those off and link again in Settings → Skills. The old file is kept as ${aside.slice(storage.dir.length + 1)}.`
+    storage.write(DAMAGED_NOTE, `${JSON.stringify({ text })}\n`)
+  }
+  const damagedNote = (): { text: string; told?: boolean } | undefined => {
+    try {
+      const note = JSON.parse(storage.read(DAMAGED_NOTE) ?? 'null') as { text?: unknown; told?: unknown } | null
+      return typeof note?.text === 'string' ? { text: note.text, ...(note.told === true && { told: true }) } : undefined
+    } catch {
+      return undefined
     }
   }
   const save = (next: State) => storage.write(STATE, `${JSON.stringify(next, null, 2)}\n`)
@@ -435,9 +505,18 @@ export function createLibrary(storage: ExtensionStorage) {
     const text = skillText(id, description, body)
     const parsed = parseSkill(text)
     if ('error' in parsed) throw new Error(`The skill can't be saved: ${parsed.error}`)
-    if (existsSync(join(root, id))) throw new Error(`A skill named ${id} already exists`)
-    mkdirSync(join(root, id), { recursive: true })
-    writeFileSync(join(root, id, 'SKILL.md'), text)
+    // An empty folder is what a failed save from an earlier version left; it holds no skill, so it's made over.
+    if (existsSync(join(root, id)) && !isEmptyDir(join(root, id))) throw new Error(`A skill named ${id} already exists`)
+    // Made in a hidden folder and renamed into place, so a write that fails leaves nothing behind to block trying again.
+    const incoming = join(root, `.incoming-${randomUUID()}`)
+    try {
+      mkdirSync(incoming, { recursive: true })
+      writeFileSync(join(incoming, 'SKILL.md'), text)
+      renameSync(incoming, join(root, id))
+    } catch (error) {
+      rmSync(incoming, { recursive: true, force: true })
+      throw error
+    }
     const next = state()
     next.sources[id] = { from: source, at: new Date().toISOString() }
     save(next)
@@ -463,7 +542,7 @@ export function createLibrary(storage: ExtensionStorage) {
     const text = editedSkillText(readFileSync(file, 'utf8'), description, body)
     const parsed = parseSkill(text)
     if ('error' in parsed) throw new Error(`The skill can't be saved: ${parsed.error.replace(/^its SKILL.md has /, 'it has ')}`)
-    writeFileSync(file, text)
+    writeWhole(file, text)
   }
 
   // A skill's files below its folder, as relative paths, SKILL.md first.
@@ -495,6 +574,14 @@ export function createLibrary(storage: ExtensionStorage) {
 
   return {
     root,
+    /** Why skills went back to their defaults (a damaged state.json), until the user dismisses it; told: a message said so. */
+    damagedNote,
+    /** Marks the damaged note as told in a message, so a restart doesn't say it again. */
+    damagedTold() {
+      const note = damagedNote()
+      if (note && !note.told) storage.write(DAMAGED_NOTE, `${JSON.stringify({ ...note, told: true })}\n`)
+    },
+    dismissDamaged: () => storage.remove(DAMAGED_NOTE),
     list,
     invalid,
     shadowed,

@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { openImportProjects } from './import-projects.ts'
 import { localMachine } from './machine.ts'
-import { attentionOf, joinSetups, missingPrograms } from './setup-detect.ts'
+import { MASKED_LINE_CASES } from './masked-line-cases.ts'
+import { attentionOf, joinSetups, maskedLine, maskedParts, missingPrograms } from './setup-detect.ts'
 import type { Adapter, Machine, UserSetup } from './shared.ts'
 
 const roots: string[] = []
@@ -54,6 +55,33 @@ describe('what a server needs', () => {
   })
 })
 
+describe('a server’s line as Import lists it', () => {
+  it.each(MASKED_LINE_CASES)('%j shows as %s', (parts, shown) => {
+    expect(maskedParts(parts)).toBe(shown)
+  })
+  it('masks a command or an address the same way', () => {
+    expect(maskedLine({ name: 's', file: '/f', transport: 'stdio', command: 'server', args: ['--password', 'two words'] })).toBe('server --password •••')
+    expect(maskedLine({ name: 's', file: '/f', transport: 'http', url: 'https://tok3nvalue@host/mcp' })).toBe('https://•••@host/mcp')
+  })
+  it('stays fast on a very long argument', () => {
+    const long = ['key', 'a', '-', '=', ':', '@', '/', '://'].map((piece) => piece.repeat(20_000))
+    const started = performance.now()
+    for (const arg of long) maskedParts(['server', '--header', arg, `--${arg}`, arg, `https://${arg}?${arg}`])
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+  it('stays fast on a very long whole-command argument (spaces, quotes, flags, @, =, ;)', () => {
+    const long = [' ', '" ', "' ", ' "a b', ' --token ', ' -H ', ' a=b', ' @', ';token=', '?pwd=', '"k":"'].map((piece) => piece.repeat(20_000))
+    const started = performance.now()
+    for (const arg of long) maskedParts(['sh', '-c', arg, arg])
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+  it('only changes what’s shown: the server keeps its real values', async () => {
+    const server = { name: 's', file: '/f', transport: 'stdio' as const, command: 'npx', args: ['mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization: Bearer abc123def456'] }
+    const setup = await joinSetups([{ id: 'claude-code' }], [{ mcpServers: [server] }], { machine: localMachine, home: newHome(), prompted: [] })
+    expect(setup.servers[0]).toMatchObject({ args: ['mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization: Bearer abc123def456'], shown: 'npx mcp-remote https://x.dev/mcp --header Authorization: Bearer •••' })
+  })
+})
+
 describe('joining engines’ setups', () => {
   it('lists a server, skills folder or instruction file found by two engines once, with both', async () => {
     const shared = { name: 'fs', file: '/a', transport: 'stdio' as const, command: 'sh', args: ['-c', 'x'] }
@@ -64,13 +92,22 @@ describe('joining engines’ setups', () => {
     const setup = await joinSetups([{ id: 'claude-code' }, { id: 'codex' }], setups, { machine: localMachine, home: newHome(), prompted: [] })
     expect(setup).toEqual({
       servers: [
-        { ...shared, engines: ['claude-code', 'codex'] },
-        { name: 'gone', file: '/a', transport: 'stdio', command: 'no-such-program-kothar', engines: ['claude-code'], attention: [{ kind: 'program', text: 'no-such-program-kothar isn’t installed' }] },
+        { ...shared, engines: ['claude-code', 'codex'], shown: 'sh -c x' },
+        { name: 'gone', file: '/a', transport: 'stdio', command: 'no-such-program-kothar', engines: ['claude-code'], shown: 'no-such-program-kothar', attention: [{ kind: 'program', text: 'no-such-program-kothar isn’t installed' }] },
       ],
       skills: [{ path: '/s', count: 2, engines: ['claude-code', 'codex'] }],
       instructions: [{ path: '/c.md', bytes: 3, engines: ['claude-code'] }],
       commands: [],
     })
+  })
+
+  it('keeps what each engine leaves behind, under that engine', async () => {
+    const setups: UserSetup[] = [{ left: [{ kind: 'hooks', count: 2 }] }, {}, { left: [{ kind: 'permissions', count: 1 }] }]
+    const setup = await joinSetups([{ id: 'claude-code' }, { id: 'codex' }, { id: 'pi' }], setups, { machine: localMachine, home: newHome(), prompted: [] })
+    expect(setup.left).toEqual([
+      { kind: 'hooks', count: 2, engines: ['claude-code'] },
+      { kind: 'permissions', count: 1, engines: ['pi'] },
+    ])
   })
 
   it('reads each engine’s setup once for projects and setup together', async () => {

@@ -100,7 +100,7 @@ export function openImportSetup(deps: ImportSetupDeps) {
       commands.push(...found.filter((c) => !commands.some((picked) => picked.name === c.name)))
     }
     const picked: SetupImport = {
-      mcpServers: choice.servers.map(({ attention: _, ...server }) => server),
+      mcpServers: choice.servers.map(({ attention: _, shown: _shown, ...server }: SetupServer & { shown?: string }) => server),
       skillFolders: choice.skills,
       commands,
       projectFolders: choice.projectServers ? choice.folders : [],

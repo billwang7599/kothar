@@ -9,7 +9,7 @@ import { Button, Hint, MOTION } from '../controls.tsx'
 import { ExtensionViewer } from '../extension-viewer.tsx'
 import { whileStale } from '../extension-links.ts'
 import { PanelIcon } from '../panel-icons.tsx'
-import { onReveal } from '../search.tsx'
+import { onReveal } from '../reveal.ts'
 import { panelKey, type State } from '../state.ts'
 
 export const isHeaderPanel = (panel: PanelTab) => panel.placement === 'header'
