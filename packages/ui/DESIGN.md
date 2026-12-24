@@ -653,6 +653,14 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
   inset-0 m-auto` (a dialog) or a `PopupFrame` and it's covered; any other place needs a line there. A field low in a
   page scrolls into view as the keyboard comes up, and everything returns to its place as it goes. `phone:check` raises
   a stand-in keyboard under every field (`bench/phone/keyboard.ts`).
+- **A swipe goes between the list, the chat and the right sidebar** (`swipe.ts`, touch only). In a chat, right opens the
+  list and left opens the right sidebar, if it has anything to show; back the way it came closes it. The panel follows
+  the finger 1:1, can be caught and turned round, and lands on a spring with no bounce past halfway or at a flick
+  (0.35 px/ms). Direction is read once, after 6 px; mostly up and down is scrolling. It leaves alone wide code, tables
+  and diffs (they scroll, and never hand over at their end), fields, sliders, drag handles, selected text, popups, a
+  second finger and the outer 24 px, which are the browser's back swipe. It presses the header's button and the scrim,
+  so whether a sidebar is open stays in one place, and swiping is never the only way. With Reduce Motion it switches on
+  letting go. A docked sidebar stays put.
 - **The page never scrolls sideways.** The transcript and composer pad 16 px on a phone; code,
   tables and diffs scroll inside the column. Edge resize handles hide: a finger at a phone's edge is the browser's
   back swipe.

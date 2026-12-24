@@ -11,7 +11,7 @@
 //   node phone/check.ts --shots <folder>     also saves a screenshot of each step
 //   node phone/check.ts --only chromium      one browser
 //   node phone/check.ts --size 390           one window width, so the sizes can run side by side
-//   node phone/check.ts --part keyboard      one part: main or keyboard
+//   node phone/check.ts --part keyboard      one part: main, keyboard or swipe
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -20,6 +20,7 @@ import { chromium, webkit, type BrowserType, type Locator, type Page } from 'pla
 import { browserLock } from '../../scripts/ci-lock.mjs'
 import { checkComposer } from './composer.ts'
 import { FAKE_KEYBOARD, keyboardPass } from './keyboard.ts'
+import { swipePass } from './swipes.ts'
 
 const REPO = new URL('../../', import.meta.url)
 const args = process.argv.slice(2)
@@ -519,18 +520,43 @@ async function keyboardRun(engine: BrowserType, name: string, size: { width: num
   await browser.close()
 }
 
+/** Swipes between the chat and the sidebars (swipes.ts), in a space whose reply has wide code. */
+async function swipeRun(engine: BrowserType, name: string, size: { width: number; height: number }, url: string) {
+  const browser = await engine.launch()
+  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  const tag = `${name} ${size.width}×${size.height} swipe`
+  const shot = (step: string) => (shots ? page.screenshot({ path: join(shots, `${name}-${size.width}-${step}.png`) }) : undefined)
+  try {
+    await page.goto(url)
+    await page.locator('[data-composer] textarea').waitFor()
+    await page.waitForFunction(() => !document.querySelector('[data-setup-screen]'), undefined, { timeout: 20_000 })
+    await page.locator(LIST_BUTTON).tap()
+    await page.locator(`[data-chat-id="${SPACE.id}"]`).tap()
+    await page.locator('[data-sheet]').waitFor({ state: 'detached' })
+    await page.getByText('Here is the table code').first().waitFor()
+    await swipePass(page, name, size, (ok, what) => expectThat(ok, `${tag}: ${what}`), shot)
+  } catch (e) {
+    expectThat(false, `${tag}: ${String(e).split('\n')[0]}`)
+    await shot('swipe-error')
+  }
+  await browser.close()
+}
+
 const lock = await browserLock()
 try {
   for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]] as const) {
     if (only && only !== name) continue
     // A phone upright, a small one, and one on its side (wider than 600 px, still a phone); an upright iPad for the
-    // keyboard, whose popups are boxes there.
+    // keyboard and the swipes, whose sidebars open over the chat there too.
     for (const size of [{ width: 390, height: 844 }, { width: 360, height: 800 }, { width: 844, height: 390 }, { width: 820, height: 1180 }]) {
       if (width && width !== size.width) continue
       const kothar = await startKothar()
       try {
         if ((!part || part === 'main') && size.width !== 820) await run(engine, name, size, kothar.url)
         if (!part || part === 'keyboard') await keyboardRun(engine, name, size, kothar.url)
+        if (!part || part === 'swipe') await swipeRun(engine, name, size, kothar.url)
       } finally {
         await kothar.close()
       }
