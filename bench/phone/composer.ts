@@ -1,29 +1,10 @@
 // The message box and the chat over it on a phone, by touch (DESIGN.md → Touch), for phone/check.ts: one line at rest and
 // two rows in use, the chat left over a keyboard, what a long message may take, the keyboard staying after Send and
-// going when the transcript is pulled down, and the user's own messages as wide as they may be. The keyboard is a
-// stand-in: neither headless browser has one, so the visual viewport is made to say it's up, as a phone's does.
+// going when the transcript is pulled down, and the user's own messages as wide as they may be. The keyboard is
+// keyboard.ts's stand-in.
 import type { Page } from 'playwright'
 
 type Expect = (ok: boolean, what: string) => void
-
-/** Before the page loads: a visual viewport that `__keyboard(px)` makes shorter, as a phone's keyboard does. */
-export const fakeKeyboard = () => {
-  let px = 0
-  const view = Object.defineProperties(new EventTarget(), {
-    height: { get: () => innerHeight - px },
-    width: { get: () => innerWidth },
-    offsetTop: { value: 0 },
-    offsetLeft: { value: 0 },
-    scale: { value: 1 },
-  })
-  Object.defineProperty(window, 'visualViewport', { value: view, configurable: true })
-  Object.assign(window, {
-    __keyboard: (next: number) => {
-      px = next
-      view.dispatchEvent(new Event('resize'))
-    },
-  })
-}
 
 const settled = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
 

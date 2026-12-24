@@ -10,18 +10,23 @@
 //   npm run build -w @kothar/ui && cd bench && node phone/check.ts
 //   node phone/check.ts --shots <folder>     also saves a screenshot of each step
 //   node phone/check.ts --only chromium      one browser
+//   node phone/check.ts --size 390           one window width, so the sizes can run side by side
+//   node phone/check.ts --part keyboard      one part: main or keyboard
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, webkit, type BrowserType, type Locator, type Page } from 'playwright'
 import { browserLock } from '../../scripts/ci-lock.mjs'
-import { checkComposer, fakeKeyboard } from './composer.ts'
+import { checkComposer } from './composer.ts'
+import { FAKE_KEYBOARD, keyboardPass } from './keyboard.ts'
 
 const REPO = new URL('../../', import.meta.url)
 const args = process.argv.slice(2)
 const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : undefined
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : undefined
+const width = args.includes('--size') ? Number(args[args.indexOf('--size') + 1]) : undefined
+const part = args.includes('--part') ? args[args.indexOf('--part') + 1] : undefined
 if (shots) mkdirSync(shots, { recursive: true })
 
 const SPACE = { id: 'phonespace', name: 'Invoices' }
@@ -107,6 +112,9 @@ async function startKothar() {
     },
   }
 }
+
+/** What opens the list from a chat: a phone's ‹, an upright tablet's sidebar button. */
+const LIST_BUTTON = '[data-chat-header] :is([data-back], [aria-label="Left sidebar"])'
 
 const failures: string[] = []
 const expectThat = (ok: boolean, what: string) => {
@@ -310,7 +318,7 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
   const page = await context.newPage()
-  await page.addInitScript(fakeKeyboard)
+  await page.addInitScript(FAKE_KEYBOARD)
   const errors: string[] = []
   // WebKit reports a ResizeObserver that settles over two frames as an error; it's harmless and not Kothar's.
   page.on('pageerror', (e) => /ResizeObserver loop/.test(String(e)) || errors.push(String(e)))
@@ -486,15 +494,43 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
   await browser.close()
 }
 
+/** Every field above the on-screen keyboard (keyboard.ts), with the visual viewport stood in for. */
+async function keyboardRun(engine: BrowserType, name: string, size: { width: number; height: number }, url: string) {
+  const browser = await engine.launch()
+  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
+  const page = await context.newPage()
+  await page.addInitScript(FAKE_KEYBOARD)
+  page.setDefaultTimeout(8000)
+  const tag = `${name} ${size.width}×${size.height} keyboard`
+  try {
+    await page.goto(url)
+    await page.locator('[data-composer] textarea').waitFor()
+    await page.waitForFunction(() => !document.querySelector('[data-setup-screen]'), undefined, { timeout: 20_000 })
+    await page.locator(LIST_BUTTON).tap()
+    await page.locator(`[data-chat-id="${SPACE.id}"]`).tap()
+    await page.locator('[data-sheet]').waitFor({ state: 'detached' })
+    const { seen, missed, panned } = await keyboardPass(page, size, (script) => (next.script = script), (step) => (shots ? page.screenshot({ path: join(shots, `${name}-${size.width}-${step}.png`) }) : undefined))
+    for (const s of seen) expectThat(s.state === 'fine' && s.back && !s.rows?.startsWith('0 '), `${tag}: ${s.screen}, ${s.field}: ${s.state}${s.rows ? `, ${s.rows} rows` : ''}${s.back ? '' : ', and not back in place after'}`)
+    for (const m of missed) expectThat(false, `${tag}: ${m}`)
+    expectThat(panned, `${tag}: search stays in what shows when the page pans`)
+  } catch (e) {
+    expectThat(false, `${tag}: ${String(e).split('\n')[0]}`)
+  }
+  await browser.close()
+}
+
 const lock = await browserLock()
 try {
   for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]] as const) {
     if (only && only !== name) continue
-    // A phone upright, a small one, and one on its side (wider than 600 px, still a phone).
-    for (const size of [{ width: 390, height: 844 }, { width: 360, height: 800 }, { width: 844, height: 390 }]) {
+    // A phone upright, a small one, and one on its side (wider than 600 px, still a phone); an upright iPad for the
+    // keyboard, whose popups are boxes there.
+    for (const size of [{ width: 390, height: 844 }, { width: 360, height: 800 }, { width: 844, height: 390 }, { width: 820, height: 1180 }]) {
+      if (width && width !== size.width) continue
       const kothar = await startKothar()
       try {
-        await run(engine, name, size, kothar.url)
+        if ((!part || part === 'main') && size.width !== 820) await run(engine, name, size, kothar.url)
+        if (!part || part === 'keyboard') await keyboardRun(engine, name, size, kothar.url)
       } finally {
         await kothar.close()
       }

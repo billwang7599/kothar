@@ -1,0 +1,73 @@
+/* Loaded only on a touch screen (touch.ts), like touch.css. Nothing you type in sits under the on-screen keyboard
+   (DESIGN.md → Touch): what opens over the window (search, dialogs, popups) lies outside #root, against the window's full
+   height, which doesn't shrink when the keyboard opens. These keep every such layer inside what still shows:
+   --shown-top and --shown-bottom are how much is covered at each end (the safe area, the page's pan, the keyboard), and
+   --shown-height is what's left, all written by viewport.ts. With no keyboard and no notch each is 0 or the window, and
+   a layer sits exactly where its own classes put it. Unlayered, so it wins over those classes. */
+@media (pointer: coarse) {
+  /* A dialog in the middle of the window: in the middle of what shows, scrolling inside past that. */
+  .fixed.inset-0.m-auto {
+    top: var(--shown-top);
+    bottom: var(--shown-bottom);
+    max-height: calc(100% - var(--shown-top) - var(--shown-bottom) - 16px);
+  }
+  /* One whose own body scrolls (Import) gives way there; one that clips would hide its last buttons. */
+  .fixed.inset-0.m-auto.overflow-hidden {
+    overflow-y: auto;
+  }
+
+  /* ⌘O and ⌘P: high in the window, moving up only when what shows is too short for a few results. */
+  .fixed:has(> [data-palette-list]) {
+    --at: max(var(--shown-top) + 8px, min(12vh, 100% - var(--shown-bottom) - 400px));
+    top: var(--at);
+    max-height: min(520px, 100% - var(--at) - var(--shown-bottom) - 8px);
+  }
+
+  /* The keys it takes mean nothing to a finger (no key hints on touch), and their line is a result's room. */
+  [data-palette-footer] {
+    display: none;
+  }
+
+  /* A popup in its box, on a tablet; a phone's fills the window and pads itself (PopupFrame). */
+  @media (min-width: 600px) and (min-height: 600px) {
+    [data-popup] {
+      --from: 6vh;
+      --most: 88vh;
+      --at: max(var(--shown-top) + 8px, var(--from));
+      top: var(--at);
+      max-height: min(var(--most), 100% - var(--at) - var(--shown-bottom) - 8px);
+    }
+    [data-popup][data-compact] {
+      --from: 18vh;
+      --most: 76vh;
+    }
+    [data-popup][data-maximised] {
+      --from: 8px;
+      --most: 100%;
+    }
+    [data-popup][data-full] {
+      --from: 16px;
+      --most: 100%;
+    }
+  }
+
+  /* Typing in the chat itself (a question's own answer): the ↓ button and the fade above it would cover the field, all
+     of it on a phone's side, so they're gone meanwhile. */
+  [data-transcript-scroller][data-jump-lane]:has(:is(input, textarea):focus) {
+    mask-image: none;
+    scroll-padding-bottom: 0;
+    + div > .bottom-full {
+      display: none;
+    }
+  }
+
+  /* Setup fills the window: its colour runs to the edges, what's in it keeps clear of them. */
+  [data-setup-screen] {
+    padding: var(--root-inset);
+  }
+
+  /* Parts of the chat sized by the window's height, as a share of what shows. */
+  .slash-tray {
+    max-height: min(292px, var(--shown-height) * 0.4);
+  }
+}

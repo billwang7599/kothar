@@ -646,6 +646,13 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
   inline, plus the on-screen keyboard's height while it's up (from the visual viewport), so the message box stays in
   sight above it. The inline inset replaces the style's, never adds to it, so the safe area counts once; the screens
   before the app ([A phone's first screen](#a-phones-first-screen)) sit in the same #root.
+- **Nothing you type in sits under the keyboard.** What opens over the window (search, the command palette, dialogs, a
+  tablet's popups) lies outside #root, against the window's full height, which doesn't shrink with the keyboard. So
+  `keyboard.css`, loaded only on touch, keeps every such layer between `--shown-top` and `--shown-bottom` (what
+  `viewport.ts` says is covered), scrolling inside; search keeps room for several results. Give a new layer `fixed
+  inset-0 m-auto` (a dialog) or a `PopupFrame` and it's covered; any other place needs a line there. A field low in a
+  page scrolls into view as the keyboard comes up, and everything returns to its place as it goes. `phone:check` raises
+  a stand-in keyboard under every field (`bench/phone/keyboard.ts`).
 - **The page never scrolls sideways.** The transcript and composer pad 16 px on a phone; code,
   tables and diffs scroll inside the column. Edge resize handles hide: a finger at a phone's edge is the browser's
   back swipe.
