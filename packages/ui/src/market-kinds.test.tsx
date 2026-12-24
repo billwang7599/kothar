@@ -112,7 +112,9 @@ test('a search finds MCP servers and skills from any tab, under their category, 
   expect(addButton()).toBeNull()
   // A server found by search opens its own pane, drawn by MCP servers, as from its tab.
   pick('GitHub')
-  expect(pane('GitHub').textContent).toContain('from MCP servers')
+  expect(pane('GitHub')).not.toBeNull()
+  // The category labels in the search say what kind it is, so the pane doesn't (DESIGN.md → The detail pane).
+  expect(pane('GitHub').textContent).not.toContain('from MCP servers')
 })
 
 test('MCP servers lists what MCP servers offers, and Installed keeps the added ones', () => {
@@ -139,8 +141,11 @@ test("a tool's pane is drawn by its extension: asked for when picked, and its bu
   pick('GitHub')
   expect(sent).toContainEqual({ type: 'extension.market.view', extensionId: 'mcp', item: 'github' })
   const article = pane('GitHub')
-  expect(article.textContent).toContain('Not installed')
-  expect(article.textContent).toContain('from MCP servers')
+  // Said once: "by GitHub", with no kind label (the tab names it) and no "Not installed" (its Add box says so).
+  expect(article.textContent).toContain('by GitHub')
+  expect(article.textContent).not.toContain('Not installed')
+  expect(article.textContent).not.toContain('from MCP servers')
+  expect(article.querySelector('[data-market-section-state]')).toBeNull()
   act(() => ([...article.querySelectorAll('button')].find((b) => b.textContent === 'Add') as HTMLElement).click())
   expect(sent).toContainEqual({ type: 'extension.market.action', extensionId: 'mcp', item: 'github', action: { name: 'add' } })
 })

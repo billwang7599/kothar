@@ -6,6 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage } from '@kothar/core/shared'
+import { ConfirmDialog } from './controls.tsx'
 import { rowOfLine, diffLines } from './diff-view.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 import { FileLinks, fileLinksChecked, forgetFileLinks } from './file-links.tsx'
@@ -88,6 +89,55 @@ describe('a file link with a file opener', () => {
     const link = linked(null)
     act(() => link.click())
     expect(sent.at(-1)).toEqual({ ...viewerOpen, in: 'editor' })
+  })
+})
+
+describe('a file link outside the chat’s folders', () => {
+  const pdf = '/Users/me/Downloads/Tax Reduction FINAL.pdf'
+  const outsideLink = (outside = true) => {
+    render(
+      <>
+        <Markdown className="a" text={`Saved [Tax Reduction FINAL.pdf](<${pdf}>) and ~/Downloads/gone.pdf.`} />
+        <ConfirmDialog />
+      </>,
+    )
+    expect(sent[0]).toMatchObject({ type: 'files.check', paths: expect.arrayContaining([pdf, '~/Downloads/gone.pdf']) })
+    act(() =>
+      fileLinksChecked({ type: 'files.checked', chatId: 'c1', paths: { [pdf]: pdf, '~/Downloads/gone.pdf': null }, ...(outside && { outside: [pdf] }) }),
+    )
+    return host.querySelector<HTMLElement>('[data-file-link]')
+  }
+  const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === name)
+
+  test('is a link when the file exists; a missing one stays text', () => {
+    const link = outsideLink()!
+    expect(link.textContent).toBe('Tax Reduction FINAL.pdf')
+    expect(link.dataset.outside).toBe('true')
+    expect(host.querySelectorAll('[data-file-link]')).toHaveLength(1)
+  })
+
+  test('a click and Enter show it in Finder, and nothing opens', () => {
+    const link = outsideLink()!
+    act(() => link.click())
+    act(() => link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    const reveal = { type: 'file.open', chatId: 'c1', path: pdf, in: 'finder' }
+    expect(sent.slice(1)).toEqual([reveal, reveal])
+  })
+
+  test('Open asks first, and opens only on yes', async () => {
+    const link = outsideLink()!
+    act(() => link.dispatchEvent(new MouseEvent('click', { bubbles: true, ...(isMac() ? { metaKey: true } : { ctrlKey: true }) })))
+    expect(document.body.textContent).toContain('Open Tax Reduction FINAL.pdf?')
+    expect(document.body.textContent).toContain("It's outside this chat's folders.")
+    expect(sent).toHaveLength(1)
+    await act(async () => button('Cancel')!.click())
+    expect(sent).toHaveLength(1)
+    act(() => link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 })))
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    expect(items.map((i) => i.textContent)).toEqual([expect.stringMatching(/^Show in /), 'Open…', 'Copy path'])
+    act(() => items[1]!.click())
+    await act(async () => button('Open')!.click())
+    expect(sent.slice(1)).toEqual([{ type: 'file.open', chatId: 'c1', path: pdf, outside: true }])
   })
 })
 

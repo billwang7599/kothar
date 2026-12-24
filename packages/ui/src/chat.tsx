@@ -307,6 +307,14 @@ type ChatProps = {
 
 const NO_PANELS: PanelTab[] = []
 /**
+ * How long a page asked for holds up the next one the same way (chat.tsx pageAsked) if it never comes in. Pages come
+ * in within a round trip and a draw, well under a second even with the CPU slowed 4×; one lost to a dropped connection
+ * would otherwise hold that way up for good.
+ */
+const PAGE_WAIT_MS = 5000
+/** A page asked for and not drawn yet: the count of pages in that way when asked (state.ts paged), and when. */
+type PageAsked = [paged: number, at: number]
+/**
  * Rows of a page of older messages drawn each frame. On kothar-ci (CPU slowed 2×, a reply and 4 subagents streaming)
  * 6 rows fit a frame or slip by one, with no task over 50 ms; 3 and a count tuned by how long the last rows took were
  * no smoother. A page of about 50 rows is in within 9 frames.
@@ -457,6 +465,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }, [chat.id, restored?.nonce])
   const listRef = useRef<HTMLDivElement>(null)
   const quoteRef = useRef<((quote: Quote) => void) | null>(null)
+  // The same function every draw, so the Quote button (memoized) isn't drawn again for each streamed chunk.
+  const quoteNow = useCallback((quote: Quote) => quoteRef.current?.(quote), [])
   const contentRef = useRef<HTMLDivElement>(null)
   // The message focus was last in, where Tab lands coming back into the transcript (chat/feed.ts).
   const feedPlace = useRef<HTMLElement | null>(null)
@@ -711,7 +721,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const unpin = () => {
     pin.current?.glide?.()
     pin.current = null
-    if (roomRef.current) roomRef.current.style.height = '0px'
+    // Every layout change follows (keepRoom), mostly with nothing held: set only when there was room.
+    if (roomRef.current && roomRef.current.style.height !== '0px') roomRef.current.style.height = '0px'
   }
   /** Sizes the room under the held message, and scrolls it to the top once it first shows. */
   const keepRoom = () => {
@@ -748,9 +759,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
       following.current = true
       return
     }
-    // Once the user took the view, the room stays as it is, so nothing they see moves.
-    room.style.transition = ''
-    room.style.height = `${roomBelow(list.clientHeight, below)}px`
+    // Once the user took the view, the room stays as it is, so nothing they see moves. Set only when it changes: each
+    // write makes the next read of the layout (the jump button's, the card's) lay the transcript out again.
+    const height = `${roomBelow(list.clientHeight, below)}px`
+    if (room.style.transition) room.style.transition = ''
+    if (room.style.height !== height) room.style.height = height
     held.to = top - PIN_TOP_PX
     // Not once the user has taken the view, even before the message showed. It shows at once however far up the view
     // was: a jump to half a screen from it, then a short glide (chat/glide.ts SEND_GLIDE), aimed each frame at where
@@ -947,25 +960,42 @@ export const Chat = memo(function Chat(props: ChatProps) {
     held = added > 0 && (held > 0 || streamingNow()) ? held + added : 0
     setFront({ chatId: chat.id, part: frontPart, shift: frontShift, held })
   }
+  // The page asked for each way and not in what's drawn yet (PageAsked). One at a time each way: a page that has come in is drawn as a
+  // transition (connection.ts), which a fling's scrolling puts off, and meanwhile what's drawn still showed the empty
+  // space it was asked for. A fast fling down asked 16–23 times, a few rows further on each time, and each answer
+  // started the waiting draw again, so for ~45 frames nothing was in view. One that never comes (the connection
+  // dropped and came back) stops counting after PAGE_WAIT_MS.
+  const pageAsked = useRef<{ before?: PageAsked; after?: PageAsked }>({})
+  const waitingFor = (way: 'before' | 'after') => {
+    const asked = pageAsked.current[way]
+    return !!asked && asked[0] === (chat.paged?.[way] ?? 0) && performance.now() - asked[1] < PAGE_WAIT_MS
+  }
+  const askPage = (way: 'before' | 'after', entry: number) => {
+    pageAsked.current[way] = [chat.paged?.[way] ?? 0, performance.now()]
+    send({ type: 'chat.history', chatId: chat.id, [way]: entry } as ClientMessage)
+  }
   const loadOlder = () => {
     const list = listRef.current
-    if (firstFrom === 0 || askedBefore === firstFrom || !connected) return
+    if (firstFrom === 0 || askedBefore === firstFrom || !connected || waitingFor('before')) return
     const node =
       list?.querySelector<HTMLElement>('[data-item-kind="user"],[data-item-kind="report"]') ??
       list?.querySelector<HTMLElement>('[data-item-kind]')
     anchor.current = node && list ? anchorAt(list, node) : null
     setAskedBefore(firstFrom)
-    send({ type: 'chat.history', chatId: chat.id, before: firstFrom })
+    askPage('before', firstFrom)
   }
   /**
    * The page after the window, or the page about `entry` in place of it (a jump far back). Each is asked for once,
-   * unless `again`: a reveal asks again for a page it asked for before, which may have been let go of since.
+   * and only once the page asked for before it is in what's drawn, unless `again`: a reveal asks again for a page it
+   * asked for before, which may have been let go of since, and doesn't wait.
    */
   const loadAfter = (entry: number, again = false) => {
-    if ((askedAfter === entry && !again) || !connected) return
+    if (((askedAfter === entry || waitingFor('after')) && !again) || !connected) return
     setAskedAfter(entry)
-    send({ type: 'chat.history', chatId: chat.id, after: entry })
+    askPage('after', entry)
   }
+  // While a page is still on its way, the view lands where it is now if that page holds it, or asks again from there
+  // once it's in.
   const jumpTo = (entry: number, again = false) => {
     landing.current = entry
     following.current = false
@@ -1161,7 +1191,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
     listRef.current = list
     const content = contentRef.current
     if (!list || !content) return
+    // Rows came or went since the last report: the content is watched again, so the observer reports on it after the
+    // next layout even if its size stayed the same (a new watch always reports once).
+    let rowsChanged = false
     const resized = new ResizeObserver(() => {
+      rowsChanged = false
       if (recording()) note('resize', { top: list.scrollTop, height: list.scrollHeight, view: list.clientHeight })
       latest.current.follow()
       // A page too short to scroll can't be scrolled up to load more.
@@ -1169,7 +1203,16 @@ export const Chat = memo(function Chat(props: ChatProps) {
     })
     resized.observe(list)
     resized.observe(content)
-    const rows = new MutationObserver(() => latest.current.follow())
+    // A row coming or going is followed once the browser has laid it out, in the same frame, before it's drawn. Followed
+    // straight from here (a microtask right after React's commit), reading where rows sit made the browser style and
+    // lay out the new rows on the spot, three times over as sending's commits landed: one long task, the moment Send
+    // was pressed. Several commits in a frame are followed once.
+    const rows = new MutationObserver(() => {
+      if (rowsChanged) return
+      rowsChanged = true
+      resized.unobserve(content)
+      resized.observe(content)
+    })
     rows.observe(content, { childList: true })
     const stopRows = onRowsResized(() => {
       latest.current.keepEye()
@@ -1659,7 +1702,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
             />
           )}
           {!showEngineNote && !viewOnly && (
-            <QuoteSelection within={listRef} enabled={canAttach} quote={(quote) => quoteRef.current?.(quote)} />
+            <QuoteSelection within={listRef} enabled={canAttach} quote={quoteNow} />
           )}
           {!showEngineNote && !viewOnly && (
             <Composer

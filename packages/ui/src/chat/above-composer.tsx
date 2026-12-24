@@ -1,6 +1,6 @@
 // What shows between the transcript and the message box: the archived and engine notes, the queue, workers'
 // permission requests, extensions waiting on the user, and a worker's view-only bar.
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, Connectivity, ExtensionInfo, ModelLists, QueuedMessage } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, Hint, MOTION } from '../controls.tsx'
@@ -79,7 +79,10 @@ const holdsMessages = (offline?: Connectivity) => offline?.offline === true && o
  * Kothar is offline: one calm line above the message box. Everything on this computer keeps working; messages sent now
  * wait in the queue (whose own last line says so instead) and go once it's back.
  */
-export function OfflineNote({ chat, offline, held = false }: { chat: ChatView; offline: Connectivity; held?: boolean }) {
+type OfflineNoteProps = { chat: ChatView; offline: Connectivity; held?: boolean }
+// The chat changes on every streamed chunk; the note reads only its queue, so it draws again only when that does.
+const sameOfflineNote = (a: OfflineNoteProps, b: OfflineNoteProps) => a.chat.queue === b.chat.queue && a.offline === b.offline && a.held === b.held
+export const OfflineNote = memo(function OfflineNote({ chat, offline, held = false }: OfflineNoteProps) {
   const queued = holdsMessages(offline) && (held || chat.queue.some((q) => !q.steering))
   const shown = offline.offline && !queued
   return (
@@ -100,7 +103,7 @@ export function OfflineNote({ chat, offline, held = false }: { chat: ChatView; o
       )}
     </AnimatePresence>
   )
-}
+}, sameOfflineNote)
 
 /** A cloud with a slash: offline. Drawn in currentColor, quiet like the words beside it. */
 export function OfflineIcon() {
@@ -125,7 +128,12 @@ type QueuedProps = {
 
 /** Messages waiting for the turn to end, or steered ones for its next step, each with × while it can still be taken back.
  * offline: while the computer is offline, the last line says they go once it's back. */
-export function QueuedMessages({ chat, connected, send, offline, held = [], unhold }: QueuedProps) {
+// The chat changes on every streamed chunk; the list reads only its id, queue and status, so it draws again only when
+// one of those (or another prop) does.
+const sameQueued = (a: QueuedProps, b: QueuedProps) =>
+  a.chat.id === b.chat.id && a.chat.queue === b.chat.queue && a.chat.status === b.chat.status &&
+  a.connected === b.connected && a.send === b.send && a.offline === b.offline && a.held === b.held && a.unhold === b.unhold
+export const QueuedMessages = memo(function QueuedMessages({ chat, connected, send, offline, held = [], unhold }: QueuedProps) {
   // A held message shows as the queued row it becomes once the core has it, so nothing moves when it's sent.
   const rows = [
     ...chat.queue.map((q) => ({ ...q, remove: () => send({ type: 'chat.unqueue', chatId: chat.id, id: q.id }), canRemove: connected })),
@@ -206,7 +214,7 @@ export function QueuedMessages({ chat, connected, send, offline, held = [], unho
       )}
     </AnimatePresence>
   )
-}
+}, sameQueued)
 
 /** Permission requests and questions from the workers below this chat, answered here. */
 export function WorkerRequests({ requests, connected, send }: { requests: WorkerRequest[]; connected: boolean; send: Send }) {
@@ -315,27 +323,35 @@ function AskingWaits({ chat, waits: shown, connected, send, inbox, onClosed }: A
       {shown.map((item) => {
         const { chat: of, wait } = item
         const buttons = wait.buttons.filter((b) => inbox || !b.inbox)
-        const lands = buttons.findIndex((b) => b.primary)
+        // One primary per card. On the Inbox card an Inbox-only button marked primary (Plan's Approve) is it, and the
+        // bar's own primary (Show plan) steps down to a ghost there; in the bar above the composer nothing changes.
+        const inboxLeads = inbox && buttons.some((b) => b.inbox && b.primary)
+        const primary = (b: (typeof buttons)[number]) => !!b.primary && (!inboxLeads || !!b.inbox)
+        const lands = buttons.findIndex(primary)
         return (
           <li
             key={`${of.id}-${wait.extension}`}
             {...{ [WAITING_CARD]: '' }}
-            className="flex flex-wrap items-center gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-10 shadow-raised"
+            className={`flex flex-wrap items-center gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-14 py-10 shadow-raised ${inbox ? 'justify-end' : ''}`}
           >
-            <span className="min-w-0 flex-1 basis-240 text-body">
-              {of.id !== chat.id && (
-                <>
-                  Subagent <strong>{of.name}</strong>:{' '}
-                </>
-              )}
-              {wait.text}
-            </span>
+            {/* In the Inbox the opened row above already says what waits ("Plan ready", or the subagent and its words),
+                and names the card's region for screen readers, so the card holds only its answers. */}
+            {!inbox && (
+              <span className="min-w-0 flex-1 basis-240 text-body">
+                {of.id !== chat.id && (
+                  <>
+                    Subagent <strong>{of.name}</strong>:{' '}
+                  </>
+                )}
+                {wait.text}
+              </span>
+            )}
             {buttons.map((button, n) => (
               <Hint key={button.id} text={button.hint}>
                 <Button
                   {...(n === Math.max(lands, 0) && { [CARD_FOCUS]: '' })}
                   size="small"
-                  variant={button.primary ? 'primary' : 'default'}
+                  variant={primary(button) ? 'primary' : button.primary ? 'ghost' : 'default'}
                   disabled={!connected}
                   onClick={async () => {
                     if (button.confirm && !(await confirm(button.confirm))) return

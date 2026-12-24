@@ -183,6 +183,9 @@ test('a question that already fits leaves the held message where it is', async (
   await sendWhileIdle()
   await render({ status: 'waiting', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, ASKED] })
   expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
+  // The question's row is followed once it's laid out (the layout render() ends with): the button the glide's room
+  // showed goes then, its fade out finishing a moment later.
+  await act(async () => {})
   expect(jump()).toBeNull()
 })
 

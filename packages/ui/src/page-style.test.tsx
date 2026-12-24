@@ -120,6 +120,20 @@ test('a themed page follows a change of theme without reloading: the new tokens 
   expect(host.querySelector('iframe')!.getAttribute('srcdoc')).toBe(doc)
 })
 
+test("a themed page takes Kothar's scheme as its own color-scheme, not the computer's", async () => {
+  // The computer is dark here (matchMedia above). Chromium answers a frame's prefers-color-scheme with the computer's
+  // setting, so the page's light-dark() follows Kothar only through its root's color-scheme.
+  startAppearance()
+  chooseAppearance({ theme: 'default', scheme: 'light' })
+  show({ html: '<p>Hi</p>', label: 'Themed', theme: true })
+  const frame = host.querySelector('iframe')!
+  expect(frame.getAttribute('srcdoc')).toContain('color-scheme: light; }')
+  const post = vi.fn()
+  Object.defineProperty(frame, 'contentWindow', { value: { postMessage: post }, configurable: true })
+  act(() => chooseAppearance({ scheme: 'dark' }))
+  await vi.waitFor(() => expect(post.mock.calls.at(-1)?.[0][STYLE_KEY]).toContain('color-scheme: dark; }'))
+})
+
 test('a frame that leaves the screen stops getting tokens', async () => {
   startAppearance()
   show({ html: '<p>Hi</p>', label: 'Themed', theme: true })

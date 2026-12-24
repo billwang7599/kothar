@@ -152,29 +152,32 @@ test('Settings → Subagents: agents’ switch, the limit for every child, and t
   expect(dialog().querySelector('section[aria-label="Subagents"]')).not.toBeNull()
   expect(dialog().querySelector('#prompt-workers-instructions')).not.toBeNull()
   act(() => dialog().querySelector<HTMLButtonElement>('button[aria-label="Let agents start subagents"]')!.click())
-  const limit = dialog().querySelector<HTMLInputElement>('input[aria-label="Max running per chat"]')!
-  // The row says what more at once costs: copies on disk and usage.
+  // UI-23: one line under the name, the rest behind its ⓘ; a slider of 1 to 10 with a tick at the default (2), as
+  // Messages in full has, not a bare number box.
   const limitRow = dialog().querySelector(`[id="${settingAnchor('workers', 'limit')}"]`)!
   expect(limitRow.querySelector('[data-row-hint]')?.textContent).toBe(LIMIT_HINT)
-  type(limit, '2')
-  act(() => limit.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+  expect(limitRow.querySelector('[data-row-description]')).toBeNull()
+  expect(limitRow.querySelector('input')).toBeNull()
+  const limit = limitRow.querySelector<HTMLElement>('[role="slider"][aria-label="Max running per chat"]')!
+  expect([limit.getAttribute('aria-valuemin'), limit.getAttribute('aria-valuemax'), limit.getAttribute('aria-valuenow')]).toEqual(['1', '10', '4'])
+  expect(limitRow.querySelector('[data-slider-mark]')).not.toBeNull()
+  expect(limitRow.querySelector('[data-slider-value]')!.textContent).toBe('4')
+  const key = (el: Element, k: string) => act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })))
+  key(limit, 'ArrowLeft')
   expect(sent).toEqual([
     { type: 'workers.set', start: false },
-    { type: 'workers.set', limit: 2 },
+    { type: 'workers.set', limit: 3 },
   ])
-  // No limit is an empty box saying so, not -1; clearing the box sends -1, and 0 (no worker could run) isn't taken.
-  type(limit, '')
-  act(() => limit.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
-  expect(sent.at(-1)).toEqual({ type: 'workers.set', limit: -1 })
-  renderSettings(workFolder, [], { page: 'workers', workers: { ...workers, limit: -1 } })
-  const unlimited = dialog().querySelector<HTMLInputElement>('input[aria-label="Max running per chat"]')!
-  expect(unlimited.value).toBe('')
-  expect(unlimited.placeholder).toBe('No limit')
-  const count = sent.length
-  type(unlimited, '0')
-  act(() => unlimited.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
-  expect(sent).toHaveLength(count)
-  expect(unlimited.value).toBe('')
+  key(limit, 'Home')
+  expect(sent.at(-1)).toEqual({ type: 'workers.set', limit: 1 })
+  // An older install's No limit says so in words, at the top of the track; moving it picks a stop.
+  const older = renderSettings(workFolder, [], { page: 'workers', workers: { ...workers, limit: -1 } })
+  const unlimitedRow = dialog().querySelector(`[id="${settingAnchor('workers', 'limit')}"]`)!
+  expect(unlimitedRow.querySelector('[data-slider-value]')!.textContent).toBe('No limit')
+  const unlimited = unlimitedRow.querySelector<HTMLElement>('[role="slider"]')!
+  expect(unlimited.getAttribute('aria-valuetext')).toBe('No limit')
+  key(unlimited, 'End')
+  expect(older).toEqual([{ type: 'workers.set', limit: 10 }])
   // Agents pick models: off by default, a switch alone, its explanation in the hint; off with agents' own switch.
   const picking = renderSettings(workFolder, [], { page: 'workers', workers })
   const pickRow = dialog().querySelector(`[id="${settingAnchor('workers', 'models')}"]`)!

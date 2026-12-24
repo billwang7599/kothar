@@ -79,7 +79,7 @@ import { extensionPicture, extensionStorageDir } from './extension-files.ts'
 import { openExtensionHosts } from './extension-host.ts'
 import { openTurnChanges } from './turn-changes.ts'
 import { openTurnFiles } from './turn-files.ts'
-import { appendEntries, openSettings, saveChatFile } from './chat-store.ts'
+import { appendEntries, openSettings, saveChatFile, shareWithStep } from './chat-store.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE } from './queue-store.ts'
 import { HELD_FILE } from './held-store.ts'
@@ -96,9 +96,6 @@ import { openImportProjects } from './import-projects.ts'
 import { openImportSetup } from './import-setup.ts'
 import { openDebugNotices } from './debug-notice.ts'
 import { STREAMED_FILE } from './streamed-text.ts'
-
-// Kept here too, for code that imports them from the core.
-export { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, IN_PLACE_RULES, NO_COMMITS_RULES, WRITE_RULES } from './instructions.ts'
 
 export const STOP_GRACE_MS = 60_000
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
@@ -587,6 +584,7 @@ function assembleCore(options: {
     }
   }
   const append = (chat: Chat, entry: ChatEntry) => {
+    shareWithStep(chat.entries, entry)
     chat.entries.push(entry)
     writeLog(chat, entry)
     if (chat.infoUnsaved) saveChat(chat)
@@ -891,7 +889,7 @@ function assembleCore(options: {
     for (const extension of watchersOf(hook)) callExtension(extension, () => run(extension, contextOf(extension)))
   }
 
-  const { terminalRoots, openTerminalAt, terminalFor, reveal } = openFolderAccess({
+  const { terminalRoots, openTerminalAt, terminalFor, reveal, show } = openFolderAccess({
     garage,
     home,
     machine,
@@ -910,6 +908,7 @@ function assembleCore(options: {
     terminalRoots,
     extensionWorkDir: () => join(chosenWorkFolder(), 'home'),
     openTerminalAt,
+    show,
     editor: () => ({ choice: settings.editor, command: settings.editorCommand }),
     openWith: () => settings.openWith,
   })
@@ -1144,7 +1143,7 @@ function assembleCore(options: {
   // panels is on screen.
   const panelHolds = openPanelHolds({ extensionWithId: (id) => extensions.find((extension) => extension.id === id) })
 
-  const { loadAll, awayChats, startupProblems, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
+  const { loadAll, awayChats, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
     spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
     chats,
@@ -1638,6 +1637,7 @@ function assembleCore(options: {
     shownChats,
     createChat,
     renameChat,
+    reopenSpace,
     // Unarchived, a chat runs what waited in its queue meanwhile, such as another space's reply (space-messages.ts).
     archiveChat: (chat, archived) => {
       archiveChat(chat, archived)
@@ -1855,6 +1855,8 @@ function assembleCore(options: {
     connectivity: () => connectivity.state(),
     // What couldn't be loaded at start (a damaged chat), shown to each window that connects until it's fixed.
     startupProblems,
+    // Spaces whose files couldn't be read, for the sidebar's "Couldn't open" rows (chat.reopen tries them again).
+    damagedSpaces,
     // A window's socket closed: its online report goes with it.
     windowClosed: (client: object) => {
       connectivity.forget(client)

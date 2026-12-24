@@ -308,6 +308,32 @@ it("a new group skips incognito and popup windows, and with no window open it op
   expect(empty.fake.focused).toEqual([])
 })
 
+it("trims Kothar's own reads of a page's tree in the extension, and passes anything else on as Chrome gave it", async () => {
+  const { relay, fake } = await paired()
+  const web = await cdpClient(relay, 'web')
+  await web.send('Target.setAutoAttach', { autoAttach: true, flatten: true })
+  await web.send('Target.createTarget', { url: 'https://example.com' })
+  const session = web.events.find((e) => e.method === 'Target.attachedToTarget')!.params.sessionId
+  const tree = {
+    nodes: [
+      { nodeId: '1', ignored: false, role: { type: 'internalRole', value: 'RootWebArea' }, chromeRole: { type: 'internalRole', value: 144 }, name: { type: 'computedString', value: 'Shop', sources: [{ type: 'attribute', attribute: 'aria-label' }] }, properties: [], childIds: ['2'], backendDOMNodeId: 1 },
+      { nodeId: '2', ignored: false, role: { type: 'role', value: 'StaticText' }, chromeRole: { type: 'internalRole', value: 158 }, name: { type: 'computedString', value: 'Hi', sources: [{ type: 'contents', value: { type: 'computedString', value: 'Hi' } }] }, properties: [], parentId: '1', childIds: ['-3'], backendDOMNodeId: 2 },
+      { nodeId: '-3', ignored: false, role: { type: 'internalRole', value: 'InlineTextBox' }, chromeRole: { type: 'internalRole', value: 101 }, name: { type: 'computedString', value: 'Hi' }, properties: [], parentId: '2', childIds: [] },
+    ],
+  }
+  fake.answers.set('Accessibility.getFullAXTree', tree)
+  expect(await web.send('Accessibility.getFullAXTree', { kotharTrim: true }, session)).toEqual({
+    nodes: [
+      { nodeId: '1', role: { value: 'RootWebArea' }, name: { value: 'Shop' }, childIds: ['2'], backendDOMNodeId: 1 },
+      { nodeId: '2', role: { value: 'StaticText' }, name: { value: 'Hi', sources: [{ type: 'contents', value: true }] }, parentId: '1', backendDOMNodeId: 2 },
+    ],
+  })
+  // Chrome isn't given Kothar's own parameter.
+  expect(fake.given.get('Accessibility.getFullAXTree')).toEqual({})
+  // Asked without it (an agent's browser_cdp), the tree is Chrome's.
+  expect(await web.send('Accessibility.getFullAXTree', {}, session)).toEqual(tree)
+})
+
 it("agents can't reach tabs outside the Kothar group, nor another space's tabs in it", async () => {
   const { relay, fake, agent } = await paired()
   const userTab = fake.addTab({ url: 'https://bank.example' })

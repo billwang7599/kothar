@@ -317,11 +317,14 @@ export type Parts = { deep: string[]; shallow: string[]; own: string[] }
 // such a tree, so tools.ts runs it once the event loop is free, not on the way to the next read.
 const CONTENTS = Object.freeze({ type: 'contents', value: true })
 type Source = { type?: string; superseded?: boolean; value?: unknown; nativeSourceValue?: { relatedNodes?: { backendDOMNodeId?: number }[] }; attributeValue?: { relatedNodes?: { backendDOMNodeId?: number }[] } }
+// A text's children (its InlineTextBoxes, a quarter of a heavy page's nodes) go too: render never goes below a text,
+// whose name is its text. lean takes them off the text (childIds); withoutTextBoxes drops the nodes themselves.
 export function lean(nodes: Iterable<AXNode>, roles = new Map<unknown, AXValue>()) {
   for (const node of nodes as Iterable<AXNode & { ignoredReasons?: unknown; chromeRole?: unknown }>) {
     if (node.ignoredReasons !== undefined) node.ignoredReasons = undefined
     if (node.chromeRole !== undefined) node.chromeRole = undefined
     const role = node.role
+    if (role?.value === 'StaticText' && node.childIds !== undefined) node.childIds = undefined
     if (role !== undefined) {
       const same = roles.get(role.value)
       if (same === undefined) roles.set(role.value, role)
@@ -345,6 +348,18 @@ export function lean(nodes: Iterable<AXNode>, roles = new Map<unknown, AXValue>(
   }
 }
 
+// The nodes but those under a text (lean): a new list, the nodes themselves as they are.
+export function withoutTextBoxes(nodes: AXNode[]): AXNode[] {
+  const texts = new Set<string>()
+  for (const node of nodes) if (node.role?.value === 'StaticText') texts.add(node.nodeId)
+  return nodes.filter((node) => node.parentId === undefined || !texts.has(node.parentId))
+}
+
+// What render and AXCache read of a node, and no more, as the Kothar Chrome extension sends a tree it was asked to trim
+// (TRIM_PARAM; agent.js trimTree does the same): a heavy page's tree comes as about a third of what Chrome gives.
+// Chrome ignores a parameter it doesn't know, so the same call works on any Chrome's own endpoint, untrimmed.
+export const TRIM_PARAM = 'kotharTrim'
+
 export class AXCache {
   // Built on first use, not when the tree is read: a page opened and never read again pays nothing for it.
   private given?: AXNode[]
@@ -358,7 +373,15 @@ export class AXCache {
   }
   // Drops what reads don't use from the kept nodes (lean). Safe at any time, even mid-read: nothing a read uses changes.
   lean() {
-    lean(this.given ?? this.built?.values() ?? [], this.roles)
+    if (this.given) {
+      lean(this.given, this.roles)
+      this.given = withoutTextBoxes(this.given)
+      return
+    }
+    const nodes = this.built
+    if (!nodes) return
+    lean(nodes.values(), this.roles)
+    for (const node of nodes.values()) if (node.parentId !== undefined && nodes.get(node.parentId)?.role?.value === 'StaticText') nodes.delete(node.nodeId)
   }
   private get nodes(): Map<string, AXNode> {
     if (!this.built) {
@@ -381,6 +404,8 @@ export class AXCache {
     return this.nodes.get(id)
   }
   idOf(backendNodeId: number) {
+    // Built first: the index is made with the nodes.
+    void this.nodes
     return this.byBackend.get(backendNodeId)
   }
   private index() {
@@ -500,16 +525,23 @@ export type FrameNode = { frame: { id: string; url?: string }; childFrames?: Fra
 // Frames inside frames are read this deep, no deeper.
 const MAX_FRAME_DEPTH = 6
 
+// One document's tree: the session it's reached through, its frame (undefined: the tab's own document), and whether
+// it's that session's own root (read without a frame id). readFrames reads each with getFullAXTree unless given how.
+export type Doc = { session: string; frameId?: string; own: boolean }
+export type ReadDoc = (doc: Doc) => Promise<AXNode[]>
+
 // Reads a tab's tree and every frame's in it: a same-site iframe through the tab's own session (by its frame id), a
 // cross-site one through the session its own target was attached on (children: frame id → session). An iframe whose
 // tree can't be read is left out, and shows as not loaded. Chrome leaves a cross-site frame out of its parent's frame
 // tree, so one that isn't in it is found by its <iframe> (DOM.getFrameOwner), as Puppeteer finds it, and read beside
 // the rest rather than after.
-// known: the tab's own document's tree, already in hand (AXCache): only its frames are read.
-export async function readFrames(send: Send, sessionId: string, children: Map<string, string> = new Map(), known?: AXNode[]): Promise<FrameTree> {
+// readDoc: how each document's tree is read (tools.ts: only what changed, when its last tree was kept).
+export async function readFrames(send: Send, sessionId: string, children: Map<string, string> = new Map(), readDoc?: ReadDoc): Promise<FrameTree> {
+  const readTree: ReadDoc =
+    readDoc ?? (async ({ session, frameId, own }) => (await send('Accessibility.getFullAXTree', own ? {} : { frameId }, session)).nodes)
   const readFrame = async (node: FrameNode, session: string, own: boolean, depth: number): Promise<FrameTree> => {
     // A frame with a session of its own is that session's root: its tree is read without a frame id.
-    const { nodes } = depth === 0 && session === sessionId ? top : await send('Accessibility.getFullAXTree', own ? {} : { frameId: node.frame.id }, session)
+    const nodes = depth === 0 && session === sessionId ? await top : await readTree({ session, frameId: node.frame.id, own })
     const tree: FrameTree = { session, nodes, children: new Map() }
     if (depth >= MAX_FRAME_DEPTH) return tree
     // Every frame at once: a page with many iframes (ads, embeds) costs one round trip per level, not one per frame.
@@ -531,7 +563,10 @@ export async function readFrames(send: Send, sessionId: string, children: Map<st
     return tree
   }
   // The frames and the tab's own tree at once: the tree doesn't wait on the frames.
-  const [{ frameTree }, top] = await Promise.all([send('Page.getFrameTree', {}, sessionId), known ? { nodes: known } : send('Accessibility.getFullAXTree', {}, sessionId)])
+  const top = readTree({ session: sessionId, own: true })
+  // Not left unhandled while the frame tree is asked for: readFrame below awaits it.
+  top.catch(() => {})
+  const { frameTree } = await send('Page.getFrameTree', {}, sessionId)
   const listed = new Set<string>()
   const list = (node: FrameNode): void => void (listed.add(node.frame.id), node.childFrames?.forEach(list))
   list(frameTree)

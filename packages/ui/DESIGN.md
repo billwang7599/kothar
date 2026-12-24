@@ -164,7 +164,7 @@ Default theme (`THEMES.default` in `themes.tsx`):
 |---|---|---|---|
 | `--bg` | `#0e1016` (site `--ink`) | `#f4f3ee` | The chat pane and inputs |
 | `--panel` | `#13161d` | `#ebeae3` (≈ site `--paper`) | Sidebar, side panel, cards, dialogs, menus |
-| `--raised` | `#1b1e26` | `#e2e0d8` (site `--chip`) | User messages, inline code, buttons, half of it for a hovered row |
+| `--raised` | `#1b1e26` | `#e2e0d8` (site `--chip`) | User messages, buttons, half of it for a hovered row |
 | `--hover` | `#232731` | `#d9d7ce` | Hover on raised things |
 | `--border` | `#2c2f38` (Wiki dark hairline) | `#cfcdc4` (Wiki light hairline) | Every hairline |
 | `--text` | `#edece6` (site `--paper`) | `#0e1016` (site `--ink`) | Text |
@@ -185,6 +185,72 @@ Default theme (`THEMES.default` in `themes.tsx`):
   its blur and see-through in WebKit and Firefox. `no-build-colour-vars.test.ts` keeps them out.
 - `themes.test.tsx` checks contrast (text 4.5:1 on every surface, muted, faint and amber 4.5:1 in light, labels 3:1 on
   the accent) and that the accent stays far from amber. Run it after any change.
+
+### Light and dark
+
+The scheme picked in Settings → Appearance (Light, Dark or System) wins over the computer's. `themes.tsx` writes the
+palette for it onto the root, sets `color-scheme`, and sets `data-scheme="light"` or `"dark"` on `<html>`.
+
+- **A colour that differs between the two** (beyond the palette, which `themes.tsx` already swaps) gets its light
+  value in `styles.css`'s `:root` and its dark one in `:root[data-scheme='dark']` just below it: `--elevated`,
+  `--pane-shade`, the switch shades, `--warning-bg` and the syntax colours today. Glass's `:root[data-glass]` rule
+  comes after that block, so its see-through `--elevated` wins in both schemes.
+- **Never `light-dark()` or `@media (prefers-color-scheme)` in the window's CSS.** The build (Tailwind's and Vite's
+  CSS step) rewrites `light-dark()` into variables switched by `prefers-color-scheme`, so it follows the computer, not
+  the pick. It looked right only while the two agreed: Kothar on Light on a dark Mac showed dark syntax highlighting,
+  and on Dark on a light Mac showed light-grey cards and message box. `scheme-pick.test.ts` keeps both out of
+  `packages/ui/src`'s stylesheets, and the a11y check (`bench/a11y/scheme.ts`) compares the computed colours in
+  headless Chromium with the computer agreeing and disagreeing.
+- **A custom page** (a themed frame) gets the scheme as `color-scheme` in the tokens Kothar writes into it
+  (`page-style.ts`), so `light-dark()` there resolves to the pick: the kit's `--k-elevated`, the Memory map's bands.
+  Its text never goes through the build. Not `prefers-color-scheme`: Chromium answers it inside a frame with the
+  computer's setting, whatever the frame element's `color-scheme`. Mermaid reads the page root's `color-scheme`.
+
+### Syntax colours
+
+Code views, diffs, Markdown code blocks and the Markdown editor's code take their syntax highlighting from seven
+tokens in `styles.css`, never from palette tokens or hex values directly. Each has its light value in `:root` and its
+dark one in `:root[data-scheme='dark']` ([Light and dark](#light-and-dark)):
+
+| Token | Light | Dark | Spans (`tok-*`) |
+|---|---|---|---|
+| `--syntax-keyword` | `--accent`, lightness capped at 0.5 | `oklch(0.78 0.11 295)`, a calm lavender | keyword (control, operator and modifier keywords too) |
+| `--syntax-definition` | `--text` (semibold) | `oklch(0.8 0.1 235)`, sky (semibold) | definition: a function's, variable's or field's name where it's defined |
+| `--syntax-type` | `--text` (semibold) | `oklch(0.84 0.09 85)`, pale gold (semibold) | typeName, className, namespace |
+| `--syntax-string` | `--green`, lightness capped at 0.48 | `--green` | string, string2 (regexps, escapes), inserted |
+| `--syntax-number` | `--amber` | `--amber` | number, bool, atom, literal, meta |
+| `--syntax-comment` | `--faint` (italic) | `--faint`, lightness floored at 0.68 (italic) | comment |
+| `--syntax-punctuation` | `--muted` | `--muted`, lightness capped at 0.78 | punctuation, operator |
+
+Names in use (variables, properties, calls) stay `--text`, and tags and deletions `--red`.
+
+- **Why dark has hues of its own.** Built from the palette alone, a dark code block looked plain: the field-blue accent
+  is a grey-blue only 5.6 from the text in hue and chroma, and names and types were the text itself, set apart only by
+  weight. Keywords, definitions and types now take three hues of their own in the dark, the same in every theme, at a
+  lightness and chroma that read on any dark well and stay calm (chroma 0.09 to 0.11; neon starts near 0.2). They
+  don't follow a Marketplace theme's accent: an orange or cyan accent would collide with numbers or strings. Light
+  keeps the theme's own colours, which already read (the light accent is a strong blue).
+- **Caps and floors, not new colours.** `oklab(from var(--token) min(l, …) a b)` keeps a theme's colour and only
+  limits its lightness (OKLab, not `oklch(from …)`: Chromium drops a near-grey's hue there and paints it faintly
+  pink): the light accent and green are capped because Glass's see-through window let them fall under
+  4.5:1 (they move Default's by under two just-noticeable steps); the dark faint is floored so comments hold 4.5:1
+  on Glass and most themes; the dark muted is capped so punctuation steps back from a near-white text (Nord's).
+- **The check** (`syntax-colours.test.ts`), reading the tokens from the stylesheet for every built-in and Marketplace
+  test theme: each colour keeps **4.5:1** on the code well (`--panel` over the canvas, and the canvas, over Glass's
+  backdrops and its see-through tint); in the dark each stands at least **10** from the text in OKLab (×100, about
+  five just-noticeable steps), and each hued role (keyword, definition, type, string, number) at least **7** in hue
+  and chroma alone, or it reads as a tinted grey. Default and Glass pass everything. A Marketplace theme's limits are
+  listed in the test with why (Tokyo Night's text is itself a periwinkle; Gruvbox's a warm cream; Nord's code well is
+  lighter than its canvas). Light checks contrast only: names and types are the text there by design.
+- On a diff's added or removed line every syntax colour is pulled 30% toward the text, so it keeps 4.5:1 on the
+  line's tint. The line (`.diff-tinted`, `diff-tints.css`) sets each mixed colour once as `--dt-*`, and a `tok-*` rule
+  takes `var(--dt-keyword, var(--syntax-keyword))`. **A `tok-*` rule never declares a custom property:** a code block
+  has thousands of spans, and one on each (an earlier `--tok`) made every code row about 50% slower to style as it
+  scrolled in, which the speed check caught as scrolling slowed. The diff tints live in a file of their own because
+  Tailwind writes every `color-mix()` in `styles.css` twice (a fallback in an `@supports`), about 1 KB here.
+- `tok-*` classes come from `@lezer/highlight`'s `classHighlighter` (and `highlight-stream.ts`'s table for the older
+  modes). It gives a sub-tag its parent's class (a control keyword is `tok-keyword`), so style only the classes it
+  emits.
 
 ## Typography
 
@@ -373,6 +439,9 @@ are a document's structure, so they sit **one or two steps above the body, never
 | Inline code | 0.88em mono | 400 | |
 | Code block | 12 (`text-sm`) mono, 1.5 | 400 | padding 8 / 12; a sunken well (`--panel`, hairline, `shadow-sunken`, `rounded-lg`). One line: 6 / 12, one row |
 
+- **Inline code** (`.markdown code`) is a chip of the ink wash at 10% (`rgb(from var(--text) r g b / calc(alpha *
+  0.1))`, the same colour as a 10% `color-mix()` with transparent but with no fallback copy in the build), never
+  `--raised`, so it shows on `--bg`, `--raised` and `--elevated` alike.
 - **No raw marks while a reply streams.** The paragraph being typed hides a mark it opened and hasn't closed yet (a
   trailing `**`, an inline code tick, a `*` or `_` starting emphasis at a word): the words after it show plain, and the
   mark comes back as bold or code once its closer arrives (`withoutOpenMarks`, markdown-blocks.ts). Code and math
@@ -384,8 +453,8 @@ are a document's structure, so they sit **one or two steps above the body, never
   ticks never draw as a line of code (`withoutUndecided`). The caret is drawn out of the line's flow, so the word being
   typed never wraps with it and comes back.
 - **Syntax highlighting in code blocks.** A fenced block in a known language takes the same `tok-*` colours as code
-  views and diffs (styles.css, from `--accent`, `--green`, `--amber`, `--red`, `--muted`, `--faint` and `--text`, so
-  every theme, light and dark, gets them for free). The parsers load late (`code-colours.ts`): until they're in, the
+  views and diffs, from the `--syntax-*` tokens ([Syntax colours](#syntax-colours)), so every theme, light and dark,
+  gets them for free. The parsers load late (`code-colours.ts`): until they're in, the
   block draws plain in the same font, size and boxes, so only colours change (token spans take no line height of their
   own, since IBM Plex Mono's 600 face is taller than its 400 and would push a line 1 px down). An unknown or missing
   language, and a block over 8,000 characters (`CHAT_HIGHLIGHT_MAX_CHARS`, about 200 lines; more spans than that drop
@@ -698,8 +767,8 @@ below stays as the fallback for anything not yet moved to the shared highlight.
 | What moves | Decision | Today |
 |---|---|---|
 | Anything Motion animates, by default | Spring, `bounce: 0`, `visualDuration: 0.22` s (the same 220 ms as `--base`) | `TRANSITION`: a 0.22 s ease-out tween |
-| Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale. ⌘O and ⌘P float with no scrim, like Spotlight: their `shadow-overlay` sets them apart, so opening never flashes the window grey | `MOTION.menu`: 150 ms rise of 4 px |
-| Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | Varies |
+| Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale. ⌘O and ⌘P float with no scrim, like Spotlight: their `shadow-overlay` sets them apart, so opening never flashes the window grey | ✓ `MOTION.menu` (80 ms fade, no exit): ⌘O, ⌘P, menus |
+| Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | ✓ `MOTION.popup` (no scale, no exit): `PopupFrame`, its scrim and the confirm dialog. With an exit, an Esc pressed while one animated out was lost |
 | The composer's `/` tray | Grows up out of the box's top edge (a clip reveal from the bottom over `--base`, `--ease`) with the menus' 80 ms fade; it never rises or drops over the chat. Closing is instant. Reduce Motion: the fade only | ✓ styles.css `.slash-tray` |
 | Rows when a list's order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, a group moved, another window) | Each row slides from where it was to its new place (`SPRING.layout`), at most `REORDER_TRAVEL` (120 px); further, it slides in that far and fades in. Never a snap, never a row flying the length of the list | ✓ the sidebar's spaces and groups (`ReorderSlide`, reorder.ts) |
 | The find bar (⌘F) | Like ⌘O: `MOTION.menu`'s 80 ms fade in, no rise or scale; closing is instant | ✓ `chat/find.tsx` |
@@ -911,6 +980,15 @@ asks for**, the uses are tags (below); only those that act as the user (approves
 switches accounts) are amber, the rest muted. The trust warning is one muted line, "Runs with your
 permissions. Install only what you trust.", with the rest behind its ⓘ (`More`): reading about an extension needs
 nothing of the user, so the pane is never mostly amber. Sections keep the pane's one 14 px rhythm.
+
+- **When it can't be installed yet** (its release couldn't be read, such as while GitHub's hourly limit is used up),
+  **Install stays in place, disabled**, with why beside it in one muted line ("Available again at 1:37 AM…"): a wait
+  isn't something the user must fix, so never amber, and the pane keeps its shape.
+- **An MCP server's or skill's pane** says "by …" and nothing about its kind (the tab says it) or "Not installed" (its
+  Add box says it).
+- **Under the two-pane width (720 px)** the list fills the popup alone; a pick pushes the detail in with a ‹ back
+  button naming the list ("‹ Themes", "‹ Results"), as an extension's split view does. Backspace or ⌘↑ goes back, Esc
+  still closes the Marketplace.
 
 ## Something that moved
 

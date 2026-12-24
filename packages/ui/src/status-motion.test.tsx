@@ -90,7 +90,7 @@ test("each row's name and description carry its status in words; an idle, read r
   expect(spoken(row('stop'))).toBe('Docs, stopping')
   expect(spoken(row('new'))).toBe('Notes, unread')
   expect(spoken(row('calm'))).toBe('Quiet')
-  expect(row('ask').getAttribute('aria-description')).toMatch(/ · waiting on you$/)
+  expect(row('ask').getAttribute('aria-description')).toMatch(/ · waiting on you( · Actions: .+)?$/)
   expect(row('calm').getAttribute('aria-description')).not.toContain('·  ·')
   expect(row('run').querySelector('[data-status-words]')!.className).toContain('sr-only')
 })
@@ -207,6 +207,35 @@ test("losing Kothar floats a notice over the chat in the composer's words, and n
   expect(main).toContain('<LostConnection show={lostConnection(state, quitting)} />')
   expect(main).not.toContain('Disconnected from the core')
   expect(main.indexOf('<LostConnection')).toBeGreaterThan(main.indexOf('<EngineBanner'))
+})
+
+// UI-13: the pill sat over the first message's words. While it shows, the transcript fades out under it.
+test('while the lost-connection pill shows, the transcript fades out under it, and only then', () => {
+  const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8')
+  const rule = css.match(/\n(\[data-overlay='lost-connection'\]\[data-shown\][^{,]*\[data-transcript-scroller\]) \{([^}]*)\}/)
+  expect(rule).not.toBeNull()
+  const [, selector, body] = rule!
+  // The fade covers the pill: 8 px under the header, plus its height, then a soft edge.
+  expect(body).toMatch(/--lost-fade: 44px/)
+  expect(body).toMatch(/--lost-mask: linear-gradient\(to bottom, transparent var\(--lost-fade\)/)
+  expect(body).toMatch(/mask-image: var\(--lost-mask\)/)
+  expect(body).toMatch(/scroll-padding-top/)
+  const column = (show: boolean) => (
+    <div>
+      <LostConnection show={show} />
+      <section>
+        <header>Chat header</header>
+        <div data-transcript-scroller>words</div>
+      </section>
+    </div>
+  )
+  act(() => root.render(column(true)))
+  const scroller = host.querySelector('[data-transcript-scroller]')!
+  expect(scroller.matches(selector!)).toBe(true)
+  act(() => root.render(column(false)))
+  expect(scroller.matches(selector!)).toBe(false)
+  // The ↓ button's lane keeps its own fade at the bottom while both show.
+  expect(css).toMatch(/\[data-transcript-scroller\]\[data-jump-lane\] \{\s*mask-image: var\(--lost-mask\), var\(--jump-mask\);/)
 })
 
 test('a window still connecting at launch never says it lost Kothar; one that had it and lost it does', () => {

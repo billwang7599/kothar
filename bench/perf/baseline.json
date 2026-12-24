@@ -5,7 +5,9 @@
     "machine": "kothar-ci",
     "throttle": 4,
     "runs": 5,
-    "extensions": "added 2026-12-19 on kothar-ci under the perf lock: median of three 5-round runs (extension-process.ts)"
+    "extensions": "added 2026-12-19 on kothar-ci under the perf lock: median of three 5-round runs (extension-process.ts)",
+    "scrollBlank": "2026-12-22: scroll.blankFrames stays 46 while it is bimodal (check.ts MARGINS). With one history page at a time each way, 9 of 12 kothar-ci runs read 0 (base: 5 of 12). Runs with 0 draw rows during the flings, so their scroll.layoutMs reads ~535 ms against ~495 for blank runs; judge layout against the base's runs with no blank frames",
+    "probe": "2026-12-22: probe.js reads boxes after layout (no forced restyles); the three styleRecalcs lowered by the drop that alone caused, both probes on one build (probe-change.json)"
   },
   "metrics": {
     "scroll.frameP50": 16.7,
@@ -15,7 +17,7 @@
     "scroll.longTasks": 11,
     "scroll.longTaskMs": 1023,
     "scroll.layouts": 202,
-    "scroll.styleRecalcs": 760,
+    "scroll.styleRecalcs": 624,
     "scroll.layoutMs": 482,
     "scroll.styleMs": 1712,
     "scroll.scriptMs": 3105,
@@ -31,7 +33,7 @@
     "stream.longTasks": 4,
     "stream.longTaskMs": 275,
     "stream.layouts": 605,
-    "stream.styleRecalcs": 767,
+    "stream.styleRecalcs": 741,
     "stream.layoutMs": 752,
     "stream.styleMs": 516,
     "stream.scriptMs": 7851,
@@ -46,7 +48,7 @@
     "scrollWhileStreaming.longTasks": 12,
     "scrollWhileStreaming.longTaskMs": 855,
     "scrollWhileStreaming.layouts": 553,
-    "scrollWhileStreaming.styleRecalcs": 751,
+    "scrollWhileStreaming.styleRecalcs": 693,
     "scrollWhileStreaming.layoutMs": 948,
     "scrollWhileStreaming.styleMs": 1391,
     "scrollWhileStreaming.scriptMs": 6509,

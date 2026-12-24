@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ComponentProps, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionListItem, ExtensionMenuItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
 import { Button, Chevron, confirm, COPIED_MS, CopyButton, escapeClaimed, Hint, SECTION_LABEL, Select, Switch, useEdgeFade, useEscCancels } from './controls.tsx'
 import { useElapsed } from './elapsed.ts'
 import { useHighlightLines } from './code-colours.ts'
 import { HtmlFrame } from './html-frame.tsx'
-import { Icicle } from './extension-icicle.tsx'
+import type { Icicle as IcicleChart } from './extension-icicle.tsx'
+import { lateView } from './late.ts'
 import { Breadcrumb } from './extension-breadcrumb.tsx'
 import { SortControl } from './extension-sort.tsx'
 import { Search } from './extension-search.tsx'
@@ -53,7 +54,11 @@ const DOTS: Record<ExtensionTone, string> = {
   error: 'bg-red',
 }
 // A long badge (a branch name) is cut to the row's width, whole on hover, so it never pushes a narrow panel wider.
-const BADGE = 'min-w-0 max-w-full truncate rounded-full bg-raised px-8 py-2 text-xs font-normal'
+const BADGE = 'min-w-0 max-w-full truncate rounded-full px-8 py-2 text-xs font-normal'
+// A badge's fill, by its tone: one that shows on every surface, a lifted card's --elevated included, where --raised is
+// the card's own tone in the dark and the pill vanished (UI-08). Amber and red take their tinted fills, the rest the
+// see-through ink wash.
+const BADGE_FILLS: Partial<Record<ExtensionTone, string>> = { warning: 'bg-warning-bg', error: 'bg-error-bg' }
 // How near the end a followed log counts as at the end, in pixels.
 const FOLLOW_PX = 16
 // A stack's gap, on DESIGN.md's grid: 4 and 8 inside a group, 12 between groups in a section, 20 between sections.
@@ -64,6 +69,13 @@ const JUSTIFY = { start: 'justify-start', between: 'justify-between', end: 'just
 const MAX_CODE_LINES = 400
 // How long a search box waits after the last key before it sends.
 export { SEARCH_VIEW_MS } from './extension-search.tsx'
+
+/**
+ * The icicle chart (extension-icicle.tsx), loaded late (late.ts): only a view that draws one, such as Memory's map,
+ * needs it. Fetched once the window is idle after launch, so it's almost always in when one first shows; sooner, it
+ * draws the moment its file lands.
+ */
+export const Icicle = lateView<ComponentProps<typeof IcicleChart>>(() => import('./extension-icicle.tsx').then(({ Icicle }) => Icicle), { idle: true })
 
 type Act = (action: ExtensionAction) => void
 // Saves one of the extension's space settings, for a panel's switches and pickers.
@@ -285,7 +297,7 @@ function RowHint({ hint, children }: { hint?: string; children: ReactElement }) 
 function Badges({ badges }: { badges?: ExtensionListItem['badges'] }) {
   return badges?.map((badge, i) => (
     <Hinted key={i} hint={fresh(badge.hint, badge.text)}>
-      <span className={`${BADGE} ${TONES[badge.tone ?? 'muted']}`}>
+      <span className={`${BADGE} ${BADGE_FILLS[badge.tone ?? 'muted'] ?? 'bg-wash'} ${TONES[badge.tone ?? 'muted']}`}>
         {badge.text}
       </span>
     </Hinted>

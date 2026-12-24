@@ -24,6 +24,7 @@ beforeEach(() => {
     'ResizeObserver',
     class {
       observe() {}
+      unobserve() {}
       disconnect() {}
     },
   )
@@ -162,8 +163,9 @@ test('with a sidebar open over the chat, Settings closing puts focus back in tha
 test('the window opening into the workspace asks for the open chat’s message box (main.tsx)', () => {
   const main = readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8')
   // The intro handing off, or setup done or skipped.
-  const close = main.slice(main.indexOf('const closeSetupScreen'), main.indexOf('}, [send, setSetupScreen])'))
-  expect(close).toContain('wantComposerFocus(seenRef.current.selectedId)')
+  const close = main.slice(main.indexOf('const closeSetupScreen'), main.indexOf('}, [send, setSetupScreen, latest])'))
+  expect(close).toContain('const { selectedId } = latest()')
+  expect(close).toContain('if (selectedId) wantComposerFocus(selectedId)')
   // A window opening straight into the workspace (a reload): the first list of chats.
   const first = main.slice(main.indexOf('const knownChats'), main.indexOf('const newSpace = useCallback'))
   expect(first).toContain('if (!known && state.selectedId) wantComposerFocus(state.selectedId)')

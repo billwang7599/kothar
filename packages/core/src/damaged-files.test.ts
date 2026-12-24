@@ -134,7 +134,8 @@ describe('a cut-off log line', () => {
 
     const core = start(garage)
     expect(core.chats().map((c) => c.id)).toEqual(['bbbb0002'])
-    expect(core.startupProblems()).toEqual([expect.stringContaining(`${log} is damaged at line 1`)])
+    // Its chat.json is whole, so the sidebar's row has its name.
+    expect(core.damagedSpaces()).toEqual([expect.objectContaining({ id: 'aaaa0001', name: 'Chat aaaa0001', reason: expect.stringContaining(`${log} is damaged at line 1`) })])
     expect(readFileSync(log, 'utf8')).toBe(damaged)
   })
 })
@@ -146,19 +147,63 @@ describe('a damaged chat.json', () => {
     saveChat(garage, 'aaaa0002', { parentId: 'aaaa0001', worker: true }, [said('task'), replied('done'), ended])
     saveChat(garage, 'bbbb0002', {}, [said('fine'), ended])
     const file = join(chatDir(garage, 'aaaa0001'), 'chat.json')
-    const cut = readFileSync(file, 'utf8').slice(0, 40)
+    const cut = readFileSync(file, 'utf8').slice(0, 60)
     writeFileSync(file, cut)
     const subagentFiles = readFileSync(join(chatDir(garage, 'aaaa0002'), 'log.jsonl'), 'utf8')
 
     const core = start(garage)
     expect(core.chats().map((c) => c.id)).toEqual(['bbbb0002'])
     expect(entriesOf(core, 'bbbb0002')).toHaveLength(2)
-    const [problem] = core.startupProblems()
-    expect(problem).toContain(`${file} is damaged`)
-    expect(problem).toContain('left as it is')
+    // A space isn't a passing toast: it's listed for the sidebar, by the name its file still shows, until it opens.
+    expect(core.startupProblems()).toEqual([])
+    const [space] = core.damagedSpaces()
+    expect(space).toMatchObject({ id: 'aaaa0001', name: 'Chat aaaa0001', dir: chatDir(garage, 'aaaa0001') })
+    expect(space!.reason).toContain(`${file} is damaged`)
     expect(readFileSync(file, 'utf8')).toBe(cut)
     // Its subagent isn't taken away for having no lead: it's left with it.
     expect(readFileSync(join(chatDir(garage, 'aaaa0002'), 'log.jsonl'), 'utf8')).toBe(subagentFiles)
+  })
+
+  it('calls a space whose name was cut off "Unnamed space", and a damaged subagent alone stays a problem', () => {
+    const garage = tempDir()
+    saveChat(garage, 'aaaa0001', {}, [said('hi'), ended])
+    saveChat(garage, 'aaaa0002', { worker: true, parentId: 'aaaa0001' }, [said('task'), ended])
+    saveChat(garage, 'bbbb0002', {}, [said('fine'), ended])
+    writeFileSync(join(chatDir(garage, 'bbbb0002'), 'chat.json'), '{"id":"bbbb0002","na')
+    const subagent = join(chatDir(garage, 'aaaa0002'), 'chat.json')
+    writeFileSync(subagent, readFileSync(subagent, 'utf8').replace(/}\s*$/, ''))
+
+    const core = start(garage)
+    expect(core.damagedSpaces().map((s) => [s.id, s.name])).toEqual([['bbbb0002', 'Unnamed space']])
+    expect(core.startupProblems()).toEqual([expect.stringContaining(`${subagent} is damaged`)])
+    expect(core.chats().map((c) => c.id)).toEqual(['aaaa0001'])
+  })
+
+  it('Try again opens the space and its subagents once its file reads, and says why while it doesn’t', () => {
+    const garage = tempDir()
+    saveChat(garage, 'aaaa0001', {}, [said('hi'), replied('Hello'), ended])
+    saveChat(garage, 'aaaa0002', { parentId: 'aaaa0001', worker: true }, [said('task'), ended])
+    const file = join(chatDir(garage, 'aaaa0001'), 'chat.json')
+    const whole = readFileSync(file, 'utf8')
+    writeFileSync(file, whole.slice(0, 60))
+    const core = start(garage)
+    const sent: { type: string }[] = []
+    core.onMessage((m) => sent.push(m))
+
+    expect(() => core.handle({ type: 'chat.reopen', chatId: 'aaaa0001' }, () => {})).toThrow('Chat aaaa0001 still can’t be opened')
+    expect(core.damagedSpaces()).toHaveLength(1)
+    expect(core.chats()).toEqual([])
+    expect(readFileSync(file, 'utf8')).toBe(whole.slice(0, 60))
+
+    // The user put back a good copy.
+    writeFileSync(file, whole)
+    core.handle({ type: 'chat.reopen', chatId: 'aaaa0001' }, () => {})
+    expect(core.damagedSpaces()).toEqual([])
+    expect(core.chats().map((c) => c.id).sort()).toEqual(['aaaa0001', 'aaaa0002'])
+    expect(entriesOf(core, 'aaaa0001')).toHaveLength(3)
+    expect(sent).toContainEqual({ type: 'spaces.damaged', spaces: [] })
+    expect(sent.filter((m) => m.type === 'chat.added')).toHaveLength(2)
+    expect(() => core.handle({ type: 'chat.reopen', chatId: 'aaaa0001' }, () => {})).toThrow('already open')
   })
 })
 

@@ -120,9 +120,10 @@ test('every row names its engine as the user knows it, not its id, and subagents
   render()
   expect(row('w1').getAttribute('aria-description')).toMatch(/ · Fake \(subagent\)$/)
   expect(row('w2').getAttribute('aria-description')).toMatch(/ · Claude Code \(subagent\)$/)
-  expect(row('s').getAttribute('aria-description')).toMatch(/ · Fake$/)
+  // A space with Actions says so last, with their keys (UI-09): the ⋯ isn't a Tab stop any more.
+  expect(row('s').getAttribute('aria-description')).toMatch(/ · Fake · Actions: .+$/)
   // An engine Kothar doesn't list (gone, or not detected yet) falls back to its id.
-  expect(row('p').getAttribute('aria-description')).toMatch(/ · pi$/)
+  expect(row('p').getAttribute('aria-description')).toMatch(/ · pi · Actions: .+$/)
 })
 
 test('deep workers stop indenting after three levels', () => {

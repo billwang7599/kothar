@@ -5,6 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
+import { APPROVE_FROM_INBOX, SHOW_PLAN, WAIT_TEXT } from '../../../extensions/plan/index.ts'
 import { Waits } from './chat/above-composer.tsx'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { FOLDED_MS, InboxPopup } from './inbox-popup.tsx'
@@ -42,15 +43,8 @@ const ask = (requestId: string, outcome: Permission['outcome'] = 'pending'): Per
 })
 const waiting = (id: string, requestId: string, name = id) =>
   chat(id, { name, status: 'waiting', items: [{ kind: 'text', text: 'Listing first.' }, { kind: 'permission', ...ask(requestId) }] })
-// A space whose plan waits (Plan's wait): Show plan in the bar and the Inbox, Approve on the Inbox card only.
-const PLAN_WAIT = {
-  extension: 'plan',
-  text: 'Plan ready',
-  buttons: [
-    { id: 'show', label: 'Show plan', primary: true },
-    { id: 'approve', label: 'Approve', inbox: true, hint: 'Start the work with this plan, as Approve on its card does' },
-  ],
-}
+// A space whose plan waits (Plan's own wait): Show plan in the bar and the Inbox, Approve on the Inbox card only.
+const PLAN_WAIT = { extension: 'plan', text: WAIT_TEXT, buttons: [SHOW_PLAN, APPROVE_FROM_INBOX] }
 const planWaiting = (id: string, name = id) => chat(id, { name, status: 'waiting', items: [{ kind: 'text', text: 'Here is the plan.' }], waits: [PLAN_WAIT] })
 const answered = (c: ChatView, outcome: Permission['outcome']): ChatView => ({
   ...c,
@@ -146,11 +140,20 @@ test('a waiting plan’s Inbox card has Approve beside Show plan; Approve answer
   render([a])
   act(() => openPopup(INBOX_ID))
   const card = popup()!.querySelector<HTMLElement>('[data-inbox-entry]')!
-  expect(card.textContent).toContain('Plan ready')
+  expect(card.querySelector('[data-inbox-head]')!.textContent).toBe('Plan ready')
   expect([...card.querySelectorAll('button')].map((b) => b.textContent?.trim()).filter((t) => t === 'Show plan' || t === 'Approve')).toEqual([
     'Show plan',
     'Approve',
   ])
+  // The row says "Plan ready" once; the card under it holds only its answers, and it names the card's region.
+  const panel = card.querySelector<HTMLElement>('[data-inbox-panel]')!
+  expect(panel.getAttribute('aria-label')).toContain('Plan ready')
+  expect(panel.textContent).not.toContain('Plan ready')
+  // One primary: Approve, what the user came to do. Show plan is a quiet ghost beside it.
+  const primary = [...card.querySelectorAll('button')].filter((b) => b.className.includes('bg-accent'))
+  expect(primary.map((b) => b.textContent?.trim())).toEqual(['Approve'])
+  expect(buttonIn(card, 'Show plan')!.className).toContain('border-transparent')
+  expect(buttonIn(card, 'Show plan')!.className).not.toContain('bg-raised')
   act(() => buttonIn(card, 'Approve')!.click())
   // The same answer the plan's card gives, through Plan's own approve: one wait answer, nothing else.
   expect(sent).toEqual([{ type: 'extension.wait.answer', chatId: 'a', extension: 'plan', button: 'approve' }])
@@ -166,6 +169,9 @@ test('the bar above the composer leaves the Inbox-only Approve out', () => {
   act(() => root.render(wrap(<Waits chat={a} waits={[{ chat: a, wait: PLAN_WAIT }]} connected send={(m) => sent.push(m)} />)))
   const buttons = [...host.querySelectorAll('button')].map((b) => b.textContent?.trim())
   expect(buttons).toEqual(['Show plan'])
+  // The bar is as it was: it says what waits, and Show plan is its one primary.
+  expect(host.textContent).toContain('Plan ready')
+  expect(buttonIn(host, 'Show plan')!.className).toContain('bg-accent')
 })
 
 test('the empty state', () => {

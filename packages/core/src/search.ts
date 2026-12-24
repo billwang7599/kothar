@@ -1,4 +1,5 @@
 import type { ChatEntry, FindHit, SearchHit } from './shared.ts'
+import { escapeRegExp } from './util.ts'
 
 /** What search reads of a chat: its name and its log (as loaded from log.jsonl and appended to since). */
 export type Searchable = { id: string; name: string; entries: readonly ChatEntry[] }
@@ -7,8 +8,6 @@ const SEARCH_LIMIT = 50
 const SNIPPET_BEFORE = 40
 const SNIPPET_LENGTH = 160
 const MAX_QUERY = 200
-
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const textOf = (entry: ChatEntry): { kind: SearchHit['kind']; text: string } | undefined => {
   if (entry.type === 'user.message') return { kind: 'user', text: entry.text }
@@ -25,7 +24,7 @@ const textOf = (entry: ChatEntry): { kind: SearchHit['kind']; text: string } | u
 export function searchChats(chats: readonly Searchable[], query: string, limit = SEARCH_LIMIT): SearchHit[] {
   const needle = query.trim().slice(0, MAX_QUERY)
   if (!needle) return []
-  const pattern = new RegExp(escape(needle), 'iu')
+  const pattern = new RegExp(escapeRegExp(needle), 'iu')
   const hits: SearchHit[] = []
   for (const chat of chats) {
     let nth = 0
@@ -52,7 +51,7 @@ export const FIND_LIMIT = 2000
 export function findInChat(entries: readonly ChatEntry[], query: string, limit = FIND_LIMIT): { hits: FindHit[]; capped?: true } {
   const needle = query.trim().slice(0, MAX_QUERY)
   if (!needle) return { hits: [] }
-  const pattern = new RegExp(escape(needle), 'giu')
+  const pattern = new RegExp(escapeRegExp(needle), 'giu')
   const hits: FindHit[] = []
   for (const [entry, logged] of entries.entries()) {
     const found = textOf(logged)

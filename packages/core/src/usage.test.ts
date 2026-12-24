@@ -8,10 +8,9 @@ import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
 import { SUMMARY_MODELS } from './models.ts'
 import type { Adapter, CoreMessage } from './shared.ts'
-import { until as waitUntil } from './test-wait.ts'
+import { until } from './test-wait.ts'
 import { addUsage, cleanUsage, emptyTotals, readUsage, totalsOf, usageByModel, usedText, USAGE_FILE } from './usage.ts'
 
-const until = (check: () => boolean) => waitUntil(check, { tries: 200 })
 const dirs: string[] = []
 const cores: Core[] = []
 const tempDir = () => {

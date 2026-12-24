@@ -9,7 +9,6 @@ import { openCore } from './core.ts'
 import { until } from './test-wait.ts'
 
 // Generous: these tests share the machine with the whole suite.
-const waitUntil = (check: () => boolean) => until(check, { tries: 600 })
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -59,7 +58,7 @@ function start(extra: Partial<Extension> = {}, script: FakeStep[] = waiting) {
   const asked = (name: string) => entries().findLast((e) => e.type === 'permission.requested' && e.name === name)
   const running = async () => {
     core.handle({ type: 'chat.send', chatId: id, text: 'go' }, () => {})
-    await waitUntil(() => entries().some((e) => (e.type === 'permission.requested' && e.name === 'Bash') || e.type === 'question.asked'))
+    await until(() => entries().some((e) => (e.type === 'permission.requested' && e.name === 'Bash') || e.type === 'question.asked'))
   }
   const respond = (requestId: string, allow: boolean) =>
     core.handle({ type: 'permission.respond', chatId: id, requestId, allow }, () => {})
@@ -73,7 +72,7 @@ describe('host.requestPermission', () => {
     const t = start()
     await t.running()
     const answer = t.host().requestPermission(t.id, request)
-    await waitUntil(() => t.asked(request.name) !== undefined)
+    await until(() => t.asked(request.name) !== undefined)
     const card = t.asked(request.name)!
     expect(card).toMatchObject({ kind: 'mcp', summary: 'GitHub: create_issue', input: { title: 'Bug' } })
     if (card.type !== 'permission.requested') throw new Error('no card')
@@ -85,7 +84,7 @@ describe('host.requestPermission', () => {
     const bash = t.asked('Bash')!
     if (bash.type !== 'permission.requested') throw new Error('no card')
     t.respond(bash.requestId, true)
-    await waitUntil(() => t.core.chats()[0]!.status === 'idle')
+    await until(() => t.core.chats()[0]!.status === 'idle')
   })
 
   it('takes an extension policy’s answer without asking, with that rule', async () => {
@@ -102,7 +101,7 @@ describe('host.requestPermission', () => {
     expect(await t.host().requestPermission(t.id, request)).toEqual({ allow: false, message: 'Planning only', rule: 'Read-only turn' })
     expect(t.asked(request.name)).toBeUndefined()
     const read = t.host().requestPermission(t.id, { ...request, name: 'mcp__github__get_issue' }, { changes: false })
-    await waitUntil(() => t.asked('mcp__github__get_issue') !== undefined)
+    await until(() => t.asked('mcp__github__get_issue') !== undefined)
     t.core.handle({ type: 'chat.interrupt', chatId: t.id }, () => {})
     expect(await read).toMatchObject({ allow: false })
   })
@@ -111,7 +110,7 @@ describe('host.requestPermission', () => {
     const t = start()
     await t.running()
     const answer = t.host().requestPermission(t.id, request)
-    await waitUntil(() => t.asked(request.name) !== undefined)
+    await until(() => t.asked(request.name) !== undefined)
     t.core.handle({ type: 'chat.interrupt', chatId: t.id }, () => {})
     expect(await answer).toMatchObject({ allow: false, rule: 'The turn ended before it was answered' })
   })

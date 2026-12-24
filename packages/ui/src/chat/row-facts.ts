@@ -1,7 +1,11 @@
 // What a transcript row reads from its chat, so a row redraws only when that changes, not on every new item.
 import { createContext, type RefObject } from 'react'
 import type { ChatView, Item } from '../state.ts'
+import { kotharToolName } from '../tool-labels.ts'
 import { runningFrom } from './message-menu.tsx'
+
+/** Kothar's tools that start a subagent (spawn_worker is its old name, in older chats). */
+export const STARTS_SUBAGENT: ReadonlySet<string> = new Set(['spawn_subagent', 'spawn_worker'])
 
 /** Kinds that are messages in the feed: the user's, a subagent's report, a reply. */
 export const MESSAGE_KINDS: readonly Item['kind'][] = ['user', 'text', 'report']
@@ -51,6 +55,9 @@ type Facts = {
   replyTails: ReadonlyMap<Item, Extract<Item, { kind: 'text' }> | undefined>
   // Texts a retry repeated word for word (repeatsOf): drawn as nothing, and left out of Copy.
   repeats: ReadonlySet<Item>
+  // The subagents (chat ids) whose report is in the loaded chat: their Started subagent row stops saying the task,
+  // which the report's heading says (startedReported).
+  reported: ReadonlySet<string>
 }
 
 /** What separates replies: the user's message or a report, as the core's Delete reads a reply's ends (isInput). */
@@ -146,9 +153,26 @@ export function liveFacts(chat: ChatView): Facts {
       ? new Map([...[...replyTailsOf(chat.window.items, true).keys()].map((tail) => [tail, undefined] as const), ...replyTailsOf(items, chat.status === 'idle')])
       : replyTailsOf(items, chat.status === 'idle'),
     repeats: chat.window ? new Set([...repeatsOf(chat.window.items), ...repeatsOf(items)]) : repeatsOf(items),
+    reported: new Set(
+      [...(chat.window?.items ?? []), ...items].flatMap((i) => (i.kind === 'report' && i.from === undefined && !i.space ? [i.chatId] : [])),
+    ),
   }
   facts.set(chat, found)
   return found
+}
+
+/**
+ * Whether item is a Started subagent step whose subagent has reported in this chat. The report card's heading then
+ * names the task, so the step says only "Started subagent" rather than the same long task twice, 80 px apart. The
+ * call's output holds the new chat's id ({"chatId": …}), as reportTask reads it.
+ */
+export function startedReported(chat: ChatView, item: Item): boolean {
+  // Every row's redraw check asks this for each of its items, so the cheap tests go first.
+  if (item.kind !== 'tool') return false
+  const { reported } = liveFacts(chat)
+  if (!reported.size || !STARTS_SUBAGENT.has(kotharToolName(item.name) ?? '')) return false
+  for (const id of reported) if (item.output.includes(id)) return true
+  return false
 }
 
 /** One item's standing among the chat's items, as rows draw it. */
@@ -162,7 +186,8 @@ function standing(chat: ChatView, item: Item) {
     (entry !== undefined && entry === f.lastUser ? 8 : 0) |
     (entry !== undefined && entry >= f.runningFrom ? 16 : 0) |
     (f.replyTails.has(item) ? 32 : 0) |
-    (f.repeats.has(item) ? 64 : 0)
+    (f.repeats.has(item) ? 64 : 0) |
+    (startedReported(chat, item) ? 128 : 0)
   ) + (statusShown(chat, item) ? `:${chat.status}` : '')
 }
 

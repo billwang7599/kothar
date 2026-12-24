@@ -21,8 +21,8 @@ import { Readable } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter, FAKE_DEFAULTS, FAKE_MODELS, FAKE_THINKING, type FakeStep } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
-import { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FOLDER_RULES, NO_COMMITS_RULES, openCore, WRITE_RULES, type Core } from './core.ts'
-import { FILE_RULES, PROCESS_RULES, WORKER_END_RULES } from './instructions.ts'
+import { openCore, type Core } from './core.ts'
+import { BROWSER_LAUNCH_RULES, CHECKOUT_RULES, FILE_RULES, FOLDER_RULES, NO_COMMITS_RULES, PROCESS_RULES, WORKER_END_RULES, WRITE_RULES } from './instructions.ts'
 import { KILL_BY_NAME_MESSAGE } from './kill-by-name.ts'
 import { ALREADY_RUNNING, LOCK_FILE } from './garage-lock.ts'
 import { CUT_OFF_BY_RESTART } from './chat-lifecycle.ts'
@@ -55,7 +55,7 @@ import {
   type Upload,
 } from './shared.ts'
 import { cantPs, cantSandbox, cantWriteTmp, needs } from './test-env.ts'
-import { until as waitUntil } from './test-wait.ts'
+import { until } from './test-wait.ts'
 
 const TEST_STOP_GRACE_MS = 30
 const MAIN: ExtensionChat = { id: 'main', name: 'Main', instructions: 'MAIN ROLE', seesAll: true }
@@ -189,8 +189,6 @@ function snapshot(dir: string): Record<string, string> {
   walk(dir)
   return out
 }
-
-const until = (check: () => boolean) => waitUntil(check, { tries: 200 })
 
 const withoutRules = (instructions = '') =>
   instructions
@@ -1958,7 +1956,7 @@ describe('chat', () => {
     engine.emit({ type: 'text.delta', text: 'Twenty words ' })
     engine.emit({ type: 'text.delta', text: 'so far' })
     const saved = join(t.garage, 'chats', chat.id, STREAMED_FILE)
-    await waitUntil(() => existsSync(saved) && readFileSync(saved, 'utf8') === 'Twenty words so far', { timeoutMs: 5_000 })
+    await until(() => existsSync(saved) && readFileSync(saved, 'utf8') === 'Twenty words so far')
 
     // Killed: nothing ends the turn. The garage as the kill left it opens in a new core.
     const killed = tempDir()
@@ -1979,7 +1977,7 @@ describe('chat', () => {
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
     engine.emit({ type: 'text.delta', text: 'Hello' })
     const saved = join(t.garage, 'chats', chat.id, STREAMED_FILE)
-    await waitUntil(() => existsSync(saved), { timeoutMs: 5_000 })
+    await until(() => existsSync(saved))
     engine.emit({ type: 'text.completed', text: 'Hello there' })
     engine.emit({ type: 'turn.completed' })
     expect(existsSync(saved)).toBe(false)

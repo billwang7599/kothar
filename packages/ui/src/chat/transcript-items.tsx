@@ -37,7 +37,7 @@ import { UsageCard } from './usage-card.tsx'
 import { ChangesLine, type ChangeTargets } from './changes-line.tsx'
 import { DiffCounts, EditDiffs } from './edit-diff.tsx'
 import { showInMarketplace } from '../market-shared.tsx'
-import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, replyText, sameInfo, sameStanding } from './row-facts.ts'
+import { editKey, editing as editingMessages, LiveChat, liveFacts, MESSAGE_KINDS, replyText, sameInfo, sameStanding, STARTS_SUBAGENT, startedReported } from './row-facts.ts'
 import { showNearest } from './view-owner.ts'
 
 const INTERRUPTED = 'Interrupted'
@@ -54,9 +54,6 @@ const TOOL_STATES: Record<string, string> = {
   error: 'text-red',
 }
 const STATE_MARK = 'flex shrink-0 items-center gap-6 text-sm before:size-6 before:rounded-full before:bg-current'
-
-// Kothar's tool that starts a subagent, and its old name.
-const STARTS_SUBAGENT = new Set(['spawn_subagent', 'spawn_worker'])
 
 const MCP_TOOL = /^mcp__.+?__(.+)$/
 
@@ -413,13 +410,16 @@ export const SPACE_GONE = 'That space was deleted.'
  */
 export const spaceKicker = (item: Report) => (item.space ? (item.space.reply ? 'Reply from' : 'From') : undefined)
 
+/** A ⋯ item to another chat, there while that chat is; `gone` says why not once it isn't. */
+const openItem = (label: string, gone: string) => (open: (() => void) | undefined): MessageMenuItem => ({
+  label,
+  local: true,
+  run: () => open?.(),
+  ...(!open && { disabledReason: gone }),
+})
 /** A space message's ⋯ item to that space, there while the space is. */
-export function openSpaceItem(open: (() => void) | undefined): MessageMenuItem {
-  return { label: 'Open space', run: () => open?.(), ...(!open && { disabledReason: SPACE_GONE }) }
-}
-export function openSubagentItem(open: (() => void) | undefined): MessageMenuItem {
-  return { label: 'Open subagent chat', run: () => open?.(), ...(!open && { disabledReason: SUBAGENT_CLOSED }) }
-}
+export const openSpaceItem = openItem('Open space', SPACE_GONE)
+export const openSubagentItem = openItem('Open subagent chat', SUBAGENT_CLOSED)
 
 /**
  * A subagent's whole task, for its report's heading when its name is that task cut short (it ends in …): the one the
@@ -1076,7 +1076,10 @@ function ItemBody(props: ItemProps) {
     }
     case 'tool': {
       const mcpTitle = mcpToolTitle(item.name)
-      const label = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
+      const named = toolLabel(item.name, item.input, chatName) ?? (mcpTitle && { label: mcpTitle, detail: item.summary })
+      // Its subagent reported: the report's heading names the task, so the step doesn't say it again (opened, the call's
+      // arguments still show it whole).
+      const label = named && startedReported(chat, item) ? { label: named.label } : named
       // A running call's name carries the Working… shimmer (stepped, paused while the window is in the background).
       const running = item.state === 'running' ? 'shimmer' : ''
       // What an edit changes, while it runs or waits for a yes and once done; a failed, denied or stopped edit changed

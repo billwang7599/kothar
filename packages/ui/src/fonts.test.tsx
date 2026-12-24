@@ -21,7 +21,7 @@ import {
   weightsFor,
 } from './fonts.ts'
 import { AppearancePage } from './settings/appearance.tsx'
-import { searchSettings, settingsIndex } from './settings/search.ts'
+import { searchSettings, settingsIndex } from './settings/search-index.ts'
 import appearanceSource from './settings/appearance.tsx?raw'
 
 // The machine's fonts are never read: the core's list is this one.

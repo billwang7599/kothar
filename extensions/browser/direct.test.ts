@@ -229,6 +229,8 @@ it("a pop-up one of a space's tabs opens is that space's; a tab dragged to anoth
   chrome.addTarget({ windowId: 99, openerId: tab.targetId, url: 'https://accounts.example/' })
   await until(() => pages.list().length === 2)
   expect(await direct.tabs('sales')).toContainEqual({ url: 'https://accounts.example/', title: '', active: false, popup: true })
+  // Taken in quietly: nothing brings it (or Chrome) forward, moves or resizes its window.
+  expect(chrome.calls.filter((c) => /activateTarget|bringToFront|setWindowBounds|windows\.update/.test(c.method))).toEqual([])
   chrome.move(tab.targetId, 1)
   const left = await direct.tabs('sales')
   expect(left.map((t) => t.url)).toEqual(['https://accounts.example/'])

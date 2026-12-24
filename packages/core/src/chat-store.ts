@@ -4,7 +4,7 @@
 import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ModelSettings } from './models.ts'
-import { EARLIER_GIT_MODE, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type OpenWith, type PermissionSwitches } from './shared.ts'
+import { EARLIER_GIT_MODE, withoutBidiControls, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type OpenWith, type PermissionSwitches } from './shared.ts'
 import type { SavedEngineTools } from './engine-tools.ts'
 import { GIT_MODE_VERSION } from './git-mode-migration.ts'
 import { moveBackIn, MOVED_OUT_VERSION, moveOut } from './moved-out.ts'
@@ -183,6 +183,8 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
     ...(saved.worker && parentId !== undefined && { parentId }),
     ...(declared && { name: declared.name, extension: declared.extension, folders: [], files: [] }),
   }
+  // A name saved before Kothar took out text-direction controls shows as typed, not reversed (shared.ts).
+  if (typeof info.name === 'string') info.name = withoutBidiControls(info.name)
   const entries = readLog(join(dir, 'log.jsonl'))
   const resave = !existsSync(file) || !!declared || (parentId !== undefined && !info.parentId) || context !== undefined
   const away = !declared && typeof extension === 'string' && extension ? extension : undefined
@@ -234,7 +236,7 @@ export function readLog(file: string): ChatEntry[] {
       log = mended
     })
   }
-  if (!tail) return entries
+  if (!tail) return shareStrings(entries)
   let whole: ChatEntry
   try {
     whole = renameEntry(JSON.parse(tail))
@@ -243,11 +245,94 @@ export function readLog(file: string): ChatEntry[] {
       writeFileSync(`${file}.torn-${new Date().toISOString().replace(/[:.]/g, '-')}`, tail)
       truncateSync(file, Buffer.byteLength(log) - Buffer.byteLength(tail))
     })
-    return entries
+    return shareStrings(entries)
   }
   entries.push(whole)
   mend(() => appendFileSync(file, '\n'))
+  return shareStrings(entries)
+}
+
+// Texts longer than this are shared between a tool step and its permission request; shorter ones aren't worth it.
+const SHARED_CHARS = 64
+// How far back a permission request added while Kothar runs looks for its tool step.
+const STEP_LOOKBACK = 50
+// Entry types, one string each for every chat's log: a handful in use, so there's a cap in case a log holds odd ones.
+const TYPES = new Map<string, string>()
+const TYPES_KEPT = 200
+
+type Fields = Record<string, unknown>
+const inputOf = (entry: Fields) => {
+  const input = entry.input
+  return input !== null && typeof input === 'object' && !Array.isArray(input) ? (input as Fields) : undefined
+}
+
+// A tool step's longer texts: its own and its input's, one level down.
+const longOf = (entry: Fields) => {
+  const out: string[] = []
+  for (const holder of [entry, inputOf(entry) ?? {}]) {
+    for (const key in holder) {
+      const item = holder[key]
+      if (typeof item === 'string' && item.length > SHARED_CHARS) out.push(item)
+    }
+  }
+  return out
+}
+
+// Makes each longer text of the entry and its input the same string as an equal one in pool (or one before it in the
+// entry), adding the rest to pool. Equal texts are found by length, then compared; nothing is hashed.
+const shareLong = (entry: Fields, pool: string[]) => {
+  for (const holder of [entry, inputOf(entry) ?? {}]) {
+    for (const key in holder) {
+      const item = holder[key]
+      if (typeof item !== 'string' || item.length <= SHARED_CHARS) continue
+      const kept = pool.find((text) => text.length === item.length && text === item)
+      if (kept === undefined) pool.push(item)
+      else holder[key] = kept
+    }
+  }
+}
+
+/**
+ * Makes equal strings in freshly read entries one string, so a long log held in memory keeps each text once: each
+ * entry's type, and the longer texts an entry repeats, such as a tool step's summary that is its command, or a
+ * permission request's command and input that are its tool step's. Only which string object holds the text changes,
+ * never the text, so the entries read and save exactly as before. Longer texts are compared only within those pairs,
+ * never hashed, so reading a log stays about as fast.
+ */
+export function shareStrings<T extends object>(entries: T[]): T[] {
+  const started = new Map<string, Fields>()
+  for (const entry of entries as unknown as Fields[]) {
+    const type = entry.type
+    if (typeof type === 'string') {
+      const kept = TYPES.get(type)
+      if (kept !== undefined) entry.type = kept
+      else if (TYPES.size < TYPES_KEPT) TYPES.set(type, type)
+    }
+    if (typeof entry.toolId !== 'string') continue
+    if (type === 'tool.started') {
+      started.set(entry.toolId, entry)
+      shareLong(entry, [])
+    } else if (type === 'permission.requested') {
+      const step = started.get(entry.toolId)
+      shareLong(entry, step ? longOf(step) : [])
+    }
+  }
   return entries
+}
+
+/**
+ * The same for one entry about to be added to a chat's log while Kothar runs (entries, oldest first): a tool step's
+ * summary and command, and a permission request's texts that its tool step, among the last few entries, already holds.
+ */
+export function shareWithStep(entries: readonly object[], entry: object) {
+  const fields = entry as Fields
+  if (typeof fields.toolId !== 'string') return
+  if (fields.type === 'tool.started') return shareLong(fields, [])
+  if (fields.type !== 'permission.requested') return
+  for (let i = entries.length - 1; i >= 0 && i >= entries.length - STEP_LOOKBACK; i--) {
+    const step = entries[i] as Fields
+    if (step.type === 'tool.started' && step.toolId === fields.toolId) return shareLong(fields, longOf(step))
+  }
 }
 
 const mend = (write: () => void) => {

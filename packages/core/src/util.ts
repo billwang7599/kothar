@@ -8,6 +8,9 @@ export const within = (inner: string, outer: string) => inner === outer || inner
 // A plain object: not null and not an array (kept in shared.ts, which the window loads too).
 export { isRecord } from './shared.ts'
 
+/** Text with every regex special character escaped, so it matches itself. */
+export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 /** An error's message, or the thrown value as text. */
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 

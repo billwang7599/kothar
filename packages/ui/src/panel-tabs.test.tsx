@@ -77,6 +77,7 @@ beforeEach(() => {
         resize = () => act(() => callback())
       }
       observe() {}
+      unobserve() {}
       disconnect() {}
     },
   )

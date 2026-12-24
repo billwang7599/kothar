@@ -35,6 +35,7 @@ beforeEach(() => {
     'ResizeObserver',
     class {
       observe() {}
+      unobserve() {}
       disconnect() {}
     },
   )
@@ -227,7 +228,9 @@ test('Shift+Tab from the message box goes to the card first, but leaves a list l
 })
 
 test('the live region says a turn it saw running has ended, once, and nothing for one that ended before', () => {
-  const chat = chatOf('docs-site', 'idle', [USER, { kind: 'text', text: 'Done before this window opened.' }])
+  // A chat id no other test here runs: which chats were seen running lasts for the whole file (turn-announcement.ts),
+  // so a shared id would make "nothing for one that ended before" depend on the order the tests run in.
+  const chat = chatOf('changelog', 'idle', [USER, { kind: 'text', text: 'Done before this window opened.' }])
   render(chat)
   expect(said()).toBe('')
   // The streamed words are never spoken as they arrive; the end is, once.
@@ -247,4 +250,18 @@ test('the live region says a turn it saw running has ended, once, and nothing fo
   render({ ...ended, status: 'running', items: [...ended.items, USER, USER] })
   render({ ...ended, status: 'idle', items: [...ended.items, USER, USER, { kind: 'error', text: 'Usage limit reached' }], waits: [paused] })
   expect(said()).toBe('Paused for usage limit · resumes at 7:31 AM')
+})
+
+test('the live region says a Stop plainly, and a real error, such as Kothar quitting mid-turn, as an error', () => {
+  const chat = chatOf('docs-site', 'running', [USER, { kind: 'text', text: 'Working on it' }])
+  render(chat)
+  render({ ...chat, status: 'idle', items: [...chat.items, { kind: 'error', text: 'Interrupted', errorKind: 'interrupted' }] })
+  expect(said()).toBe('Reply stopped')
+  // A log from before the core kept errorKind says just "Interrupted".
+  render({ ...chat, status: 'running', items: [...chat.items, USER] })
+  render({ ...chat, status: 'idle', items: [...chat.items, USER, { kind: 'error', text: 'Interrupted' }] })
+  expect(said()).toBe('Reply stopped')
+  render({ ...chat, status: 'running', items: [...chat.items, USER, USER] })
+  render({ ...chat, status: 'idle', items: [...chat.items, USER, USER, { kind: 'error', text: 'Kothar quit during this turn', errorKind: 'other' }] })
+  expect(said()).toBe('Stopped with an error: Kothar quit during this turn')
 })

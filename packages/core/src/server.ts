@@ -228,6 +228,7 @@ export async function startServer(options: {
       marketplace: core.marketplace(),
       restart: core.restart(),
       connectivity: core.connectivity(),
+      damaged: core.damagedSpaces(),
     })
     for (const message of core.startupProblems()) send(socket, { type: 'error', message })
     // One reply per socket, so the core can tell windows apart (connectivity.ts keys each window's report by it).

@@ -4,7 +4,7 @@
 // which loads its page first), then marks the match itself. Matches are marked with the CSS Custom Highlight API, so
 // the transcript's own nodes are never touched; where a browser lacks it, the bar still finds and scrolls.
 import { m, useReducedMotion } from 'motion/react'
-import { useCallback, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { memo, useCallback, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import type { ClientMessage, CoreMessage, FindHit } from '@kothar/core/shared'
 import { Button, Hint, MOTION } from '../controls.tsx'
 import { Icon } from '../panel-icons.tsx'
@@ -170,7 +170,8 @@ type Props = {
 type Found = { query: string; hits: FindHit[]; total: number; capped?: boolean }
 
 /** ⌘F's find bar for the open chat, and its key. Keyed by chat with the chat view, so it starts closed in each. */
-export function FindInChat({ chatId, connected, send, listRef, contentRef }: Props) {
+// Memoized: its props stay the same while a reply streams, and the chat draws again on every chunk.
+export const FindInChat = memo(function FindInChat({ chatId, connected, send, listRef, contentRef }: Props) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Found>()
@@ -381,7 +382,7 @@ export function FindInChat({ chatId, connected, send, listRef, contentRef }: Pro
       )}
     </div>
   )
-}
+})
 
 /** An icon button on the bar: its name and keys in its tooltip. The focus stays in the field, so Enter goes on. */
 function FindButton({ label, icon, keys, disabled, onClick }: { label: string; icon: string; keys: string; disabled?: boolean; onClick: () => void }) {

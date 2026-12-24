@@ -54,6 +54,11 @@ export function pageTokens(root: HTMLElement = document.documentElement) {
     const value = (root.style.getPropertyValue(`--${name}`) || computed.getPropertyValue(`--${name}`) || FALLBACK[name] || '').trim()
     return SAFE.test(value) ? `${pageName(name)}: ${value};` : ''
   })
+  // The scheme Kothar shows (themes.tsx), as the page's own: Chromium matches a frame's prefers-color-scheme to the
+  // computer, not to the frame element, so without this light-dark() in the page (the kit's --k-elevated) followed the
+  // computer in a browser tab (DESIGN.md → Light and dark).
+  const scheme = root.getAttribute('data-scheme')
+  if (scheme === 'light' || scheme === 'dark') values.push(`color-scheme: ${scheme};`)
   return `:root { ${values.filter(Boolean).join(' ')} }`
 }
 
@@ -90,7 +95,7 @@ export function followLook(frame: HTMLIFrameElement) {
   if (!watch) {
     sent = pageTokens()
     watch = new MutationObserver(changed)
-    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-glass'] })
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-glass', 'data-scheme'] })
   }
   return () => {
     frames.delete(frame)

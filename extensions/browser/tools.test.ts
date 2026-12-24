@@ -38,7 +38,8 @@ function pageTree(title: string, extra = 0, checked = false): AXNode[] {
 
 // A cross-site iframe on the page (element 50, a frame of its own Chrome leaves out of the page's frame tree): its
 // tree, its elements' boxes in its own document, how far it's scrolled, and what waits in it find.
-type Frame = { tree: AXNode[]; boxes: Record<number, number[]>; scroll: number; waits: boolean[] }
+// changed: what TRACK says changed in the frame's document since the last read, when it's watched (as state.changed).
+type Frame = { tree: AXNode[]; boxes: Record<number, number[]>; scroll: number; waits: boolean[]; changed?: [number, number][] }
 
 // DOMSnapshot's layout of one document: each element's box, by backend node id.
 const snapshotOf = (boxes: Record<number, number[]>, scroll = 0) => {
@@ -60,7 +61,7 @@ async function frameIn(t: Awaited<ReturnType<typeof setup>>, frame: Partial<Fram
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
 async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string } = {}) {
-  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame, idleChecks: 0, changed: undefined as undefined | [number, number][] }
+  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame, idleChecks: 0, changed: undefined as undefined | [number, number][], undrawn: undefined as undefined | Promise<void> }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
     if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
@@ -70,7 +71,20 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
       if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'FR' } } }
       if (method === 'Accessibility.getFullAXTree') return { nodes: frame.tree }
       if (method === 'DOMSnapshot.captureSnapshot') return snapshotOf(frame.boxes, frame.scroll)
+      // Kothar's world in the frame's document, watched as the page's is (state.changed) once frame.changed says so.
+      if (method === 'Page.createIsolatedWorld') return { executionContextId: 8 }
+      if (method === 'Runtime.evaluate' && params.contextId === 8) {
+        const expression = String(params.expression)
+        if (expression === "kothar.track('start')" || expression === "kothar.track('base')") return { result: { value: frame.changed !== undefined } }
+        if (expression === "kothar.track('take')" && frame.changed) return { result: { type: 'object', subtype: 'array', objectId: 'changed' } }
+        return { result: { value: false } }
+      }
       if (method === 'Runtime.evaluate' && String(params.expression).includes('MutationObserver')) return { result: { value: frame.waits.shift() ?? false } }
+      if (method === 'Runtime.getProperties' && params.objectId === 'changed') {
+        return { result: (frame.changed ?? []).flatMap(([backend, how], i) => [{ name: String(2 * i), value: { objectId: `node-${backend}` } }, { name: String(2 * i + 1), value: { type: 'number', value: how } }]) }
+      }
+      if (method === 'DOM.describeNode') return { node: { backendNodeId: Number(String(params.objectId).split('-')[1]) } }
+      if (method === 'Accessibility.getPartialAXTree') return { nodes: frame.tree.filter((n) => n.backendDOMNodeId === params.backendNodeId) }
       return {}
     }
     switch (method) {
@@ -150,9 +164,13 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
       case 'Accessibility.getPartialAXTree':
         return { nodes: state.tree.filter((n) => n.backendDOMNodeId === params.backendNodeId) }
       case 'Accessibility.queryAXTree': {
-        const root = state.tree.find((n) => n.backendDOMNodeId === params.backendNodeId)
-        const under = (node: AXNode): AXNode[] => [node, ...(node.childIds ?? []).flatMap((id) => under(state.tree.find((n) => n.nodeId === id)!))]
-        return { nodes: root ? under(root) : [] }
+        // A tab in the background isn't drawn: Chrome answers once it's drawn again.
+        const answer = () => {
+          const root = state.tree.find((n) => n.backendDOMNodeId === params.backendNodeId)
+          const under = (node: AXNode): AXNode[] => [node, ...(node.childIds ?? []).flatMap((id) => under(state.tree.find((n) => n.nodeId === id)!))]
+          return { nodes: root ? under(root) : [] }
+        }
+        return state.undrawn ? state.undrawn.then(answer) : answer()
       }
       case 'Runtime.enable':
       case 'Log.enable':
@@ -472,6 +490,79 @@ describe('browser tools', () => {
     t.state.changed = [[99999, 0]]
     await t.call('browser_snapshot')
     expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole + 1)
+  })
+
+  it("doesn't wait on a page Chrome isn't drawing (a background tab): it reads it whole, until Chrome draws it again", async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    t.state.tree = pageTree('Shop', 1500)
+    t.state.changed = []
+    await t.call('browser_snapshot')
+    await t.call('browser_snapshot')
+    let draw!: () => void
+    t.state.undrawn = new Promise<void>((resolve) => (draw = resolve))
+    const whole = t.sent('Accessibility.getFullAXTree').length
+    // The checkbox's label (element 5) changed, which needs its part read whole (how 0): Chrome won't answer while the
+    // tab isn't drawn, so the page is read whole, well before the call's own 30 s.
+    t.state.tree = pageTree('Shop', 1500, true)
+    t.state.changed = [[5, 0]]
+    const began = Date.now()
+    expect(String(await t.call('browser_snapshot'))).toContain('checkbox "Remember me" [checked]')
+    expect(Date.now() - began).toBeLessThan(5000)
+    expect(t.sent('Accessibility.queryAXTree')).toHaveLength(1)
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole + 1)
+    // Still not drawn: the next such part is read whole at once, with no query left waiting on Chrome.
+    t.state.changed = [[5, 0]]
+    await t.call('browser_snapshot')
+    expect(t.sent('Accessibility.queryAXTree')).toHaveLength(1)
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole + 2)
+    // A part read alone needs no query, so it's still read on its own.
+    t.state.changed = [[5, 2]]
+    await t.call('browser_snapshot')
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole + 2)
+    // Drawn again: Chrome answers the query it held, late, so the page still counts as undrawn; the next read that
+    // needs a query reads whole at once and asks again, which is answered at once, so the read after that is in parts.
+    t.state.undrawn = undefined
+    draw()
+    await until(async () => {
+      t.state.changed = [[5, 0]]
+      const before = t.sent('Accessibility.getFullAXTree').length
+      await t.call('browser_snapshot')
+      return t.sent('Accessibility.getFullAXTree').length === before
+    })
+    expect(t.sent('Accessibility.queryAXTree').length).toBeGreaterThan(2)
+  })
+
+  it("reads a big cross-site frame again only where it changed, as the page's own document is", async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    await frameIn(t)
+    // The frame's document is big enough to keep (1,503 nodes), and watched.
+    const more = Array.from({ length: 1500 }, (_, i): AXNode => ({ nodeId: `m${i}`, parentId: '1', role: { value: 'link' }, name: { value: `Plan ${i}` }, properties: [{ name: 'focusable', value: { value: true } }], childIds: [], backendDOMNodeId: 1000 + i }))
+    const frame = t.state.frame!
+    frame.tree = [{ ...frame.tree[0]!, childIds: [...frame.tree[0]!.childIds!, ...more.map((n) => n.nodeId)] }, ...frame.tree.slice(1), ...more]
+    frame.changed = []
+    await t.call('browser_snapshot')
+    await t.call('browser_snapshot')
+    const inFrame = (method: string) => t.sent(method).filter((c) => c.sessionId === 'C1')
+    const whole = inFrame('Accessibility.getFullAXTree').length
+    // Kothar's own reads ask the extension to trim the tree.
+    expect(inFrame('Accessibility.getFullAXTree').at(-1)!.params).toMatchObject({ kotharTrim: true })
+    // Nothing changed in it: no tree from it at all.
+    expect(String(await t.call('browser_snapshot', { changes: true }))).toContain('Nothing on the page changed.')
+    expect(inFrame('Accessibility.getFullAXTree')).toHaveLength(whole)
+    // Its Pay now button (element 5) was renamed: only that node is read again (how 2, alone).
+    frame.tree = frame.tree.map((n) => (n.backendDOMNodeId === 5 ? { ...n, name: { value: 'Pay £12 now' } } : n))
+    frame.changed = [[5, 2]]
+    const changed = String(await t.call('browser_snapshot', { changes: true }))
+    expect(changed).toMatch(/\+ {2}- button "Pay £12 now" \[e\d+\]/)
+    expect(changed).toContain('1 gone')
+    expect(inFrame('Accessibility.getFullAXTree')).toHaveLength(whole)
+    expect(inFrame('Accessibility.getPartialAXTree').map((c) => c.params.backendNodeId)).toEqual([5])
+    // A node its kept tree never had: it's read whole again.
+    frame.changed = [[99999, 0]]
+    await t.call('browser_snapshot')
+    expect(inFrame('Accessibility.getFullAXTree')).toHaveLength(whole + 1)
   })
 
   it('pages a long snapshot with a cursor, and gives only what changed when asked', async () => {

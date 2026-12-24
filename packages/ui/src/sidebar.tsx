@@ -7,14 +7,17 @@ import { Button, CHAT_NOUN, Chevron, ErrorText, Hint, MOTION, NAV_LABEL, showToa
 import { foldChat, useFoldedChats } from './folded.ts'
 import { chatTree, dotStatus, familyOf, folderName, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
 import { Keys } from './shortcuts-page.tsx'
-import type { Binding } from './shortcuts.ts'
+import { actionFor, formatBinding, useBindings, type Binding } from './shortcuts.ts'
 import { showsUnread } from './unread.ts'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { ROW_GLIDE, ROW_SELECTED } from './row-states.ts'
 import { ReorderSlide, useReorderRows, type ReorderItem } from './reorder.ts'
 import { ContextMenu, MoreMenu, PickerList, type MenuItem } from './menu.tsx'
 import { NameField, renameKeys } from './name-field.tsx'
+import { DamagedSpaceRows, useDamagedSpaces } from './damaged-spaces.tsx'
 import { moveSpace, moveTargets as spaceMoveTargets, spaceMenu } from './space-menu.ts'
+import { Icon } from './panel-icons.tsx'
+import { RovingContext, stopProps, useRoving, type Roving } from './sidebar-nav.tsx'
 
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion. Idle draws nothing
 // (status by exception, DESIGN.md): its 7 px slot stays empty, so a name never moves when its chat starts or stops.
@@ -35,8 +38,12 @@ export function statusWords(status: ChatStatus, unread = false) {
 /** A folded row shows the busiest status among the workers it hides. */
 const BUSIEST: ChatStatus[] = ['waiting', 'stopping', 'running', 'idle']
 // Each level puts a worker's dot under its parent's name; deeper levels stop there, so a long chain of workers never
-// pushes the row sideways.
-const INDENTS = ['pl-8', 'pl-22', 'pl-36', 'pl-50']
+// pushes the row sideways. A top row's dot sits in the 16 px icon column the launchers, Home and New space share, and its
+// name starts where theirs do (UI-11): the column's 16 px, then the 8 px gap. Each level is that 24 px further in, less
+// the dot's 4 px inset, so the dot's left edge meets the parent's name.
+const INDENTS = ['pl-8', 'pl-28', 'pl-52', 'pl-76']
+// A space's status dot in the icon column: 4 px in and 5 px after (whole pixels, so it stays sharp), 16 px in all.
+const DOT_IN_COLUMN = 'ml-4 mr-5'
 // A row's ⋯: shown on hover, on keyboard focus, while its menu is open and always on touch screens. Its place is always
 // kept (never display: none), so nothing in the row moves when the pointer comes in: the workers chevron beside it stays
 // put under the click. Hidden, it still takes clicks (DESIGN.md, Revealed on hover): the browser doesn't always have
@@ -81,10 +88,11 @@ const MENU_PANEL = 'z-20 flex min-w-140 flex-col rounded-lg border bg-panel p-4 
  * A row's ⋯ (the shared searchable Actions list, menu.tsx), its place kept at rest and shown on hover or focus. A
  * right-click on the row (RowContext) lists the same entries in the same order.
  */
-function RowMenu({ label, items, onOpenChange }: { label: string; items: MenuItem[]; onOpenChange?: (open: boolean) => void }) {
+function RowMenu({ label, items, onOpenChange, roving }: { label: string; items: MenuItem[]; onOpenChange?: (open: boolean) => void; roving?: boolean }) {
+  // In the list's one Tab stop the ⋯ is for the mouse: the keyboard opens the same list with ⌘K on the row (UI-09).
   return (
     <div className={`mr-2 shrink-0 ${ROW_ACTION}`} data-row-action>
-      <MoreMenu label={`More for ${label}`} items={items} onOpenChange={onOpenChange} />
+      <MoreMenu label={`More for ${label}`} items={items} onOpenChange={onOpenChange} tabIndex={roving ? -1 : undefined} />
     </div>
   )
 }
@@ -132,6 +140,10 @@ type RowProps = {
   rename?: Rename
   // Shown under its folded group only while it's the open chat (INTERACTIONS.md [08]).
   peeking?: boolean
+  // Its key in the sidebar list's one Tab stop (UI-09); none in a group's popup, whose rows are tabbed as usual.
+  roving?: string
+  // The Actions list's keys as shown ("⌘K"), told to screen readers on a row with actions.
+  actionKeys?: string
 }
 
 /** A row renamed in place: whether its field is open, what opens it, and what saving or cancelling does. */
@@ -146,13 +158,15 @@ const takeFocus = (id: string) => (el: HTMLElement | null) => {
 }
 
 function ChatRow(props: RowProps) {
-  const { row, animate, title, engine, selected, status: own, unread, narrowable = true, select, menu, moveTo, fold, reorder, inGroup, rename, peeking } = props
+  const { row, animate, title, engine, selected, status: own, unread, narrowable = true, select, menu, moveTo, fold, reorder, inGroup, rename, peeking, actionKeys } = props
+  const roving = useRoving(props.roving)
   const { chat } = row
   const depth = row.depth + (inGroup ? 1 : 0)
   const status = fold?.folded ? BUSIEST.find((s) => [own, ...fold.hidden.map((c) => c.status)].includes(s))! : own
   const highlight = selected ? ROW_SELECTED : unread ? `text-text ${ROW_GLIDE}` : `text-muted hover:text-text ${ROW_GLIDE}`
   const words = statusWords(status, unread)
-  const described = `${title} · ${engine}${chat.worker ? ' (subagent)' : ''}${words ? ` · ${words}` : ''}`
+  const described = `${title} · ${engine}${chat.worker ? ' (subagent)' : ''}${words ? ` · ${words}` : ''}${menu && actionKeys ? ` · Actions: ${actionKeys}` : ''}`
+  const home = chat.extension === 'home'
   // Dragged, the space (with its subagents' rows) lifts and follows the pointer while the rows it passes slide out of
   // its way, the same as every list (reorder.ts, INTERACTIONS.md [19]). Dropped into another group (or Pinned), it's
   // drawn anew there: the old row, leaving with the lift it had when let go, goes at once and unseen, since the rows that
@@ -165,7 +179,7 @@ function ChatRow(props: RowProps) {
       {rename?.active ? (
         // The name turns into its field where it stood, the dot kept, so nothing else in the row moves.
         <span className={`flex h-control min-w-0 flex-1 items-center gap-8 pr-2 ${INDENTS[Math.min(depth, INDENTS.length - 1)]}`} data-renaming={chat.id}>
-          <span aria-hidden className={`size-7 shrink-0 rounded-full ${dotOf(status, unread)}`} />
+          {home ? <HomeMark dot={dotOf(status, unread)} /> : <span aria-hidden className={`size-7 shrink-0 rounded-full ${DOT_IN_COLUMN} ${dotOf(status, unread)}`} />}
           <NameField
             label={`Rename ${chat.name}`}
             initial={chat.name}
@@ -188,6 +202,7 @@ function ChatRow(props: RowProps) {
           aria-description={described}
           aria-keyshortcuts={[reorder?.drags && 'Alt+ArrowUp Alt+ArrowDown', rename && 'F2'].filter(Boolean).join(' ') || undefined}
           onClick={select}
+          {...roving?.props}
           data-chat-id={chat.id}
           data-movable={reorder?.drags ? '' : undefined}
           {...(reorder?.drags && reorder.mover.handlers(reorder.space))}
@@ -195,8 +210,12 @@ function ChatRow(props: RowProps) {
             ? renameKeys<HTMLButtonElement>(rename.start, reorder?.drags ? reorder.mover.onKeyDown(reorder.space) : undefined, true)
             : reorder?.drags && { onKeyDown: reorder.mover.onKeyDown(reorder.space) })}
         >
-          <span aria-hidden className={`size-7 shrink-0 rounded-full ${dotOf(status, unread)}`} data-status={status} />
-          {chat.extension === 'home' && <HouseIcon />}
+          {/* The status dot in the icon column; Home's house fills that column, so its dot sits on the house's corner. */}
+          {home ? (
+            <HomeMark dot={dotOf(status, unread)} status={status} stop={roving?.ref} />
+          ) : (
+            <span ref={roving?.ref} aria-hidden className={`size-7 shrink-0 rounded-full ${DOT_IN_COLUMN} ${dotOf(status, unread)}`} data-status={status} />
+          )}
           {/* The name takes the rest of the row and keeps a few letters. */}
           <span
             className={`min-w-[2.5em] flex-1 truncate ${unread ? 'font-semibold' : ''}`}
@@ -218,6 +237,8 @@ function ChatRow(props: RowProps) {
               aria-label={fold.folded ? 'Show subagents' : 'Hide subagents'}
               aria-expanded={!fold.folded}
               data-open={fold.folded ? undefined : ''}
+              data-fold-toggle
+              tabIndex={roving ? -1 : undefined}
               onClick={fold.toggle}
             >
               {fold.folded && <span className="tabular-nums">{fold.hidden.length}</span>}
@@ -226,7 +247,7 @@ function ChatRow(props: RowProps) {
           </Hint>
         )}
       </span>
-      {menu ? <RowMenu label={chat.name} items={menu} /> : narrowable && <span aria-hidden className={MENU_SLOT_WIDE} />}
+      {menu ? <RowMenu label={chat.name} items={menu} roving={!!roving} /> : narrowable && <span aria-hidden className={MENU_SLOT_WIDE} />}
       {moveTo && (
         <PickerList open={moveTo.open} onClose={moveTo.close} label={`Move ${chat.name} to`} items={moveTo.items} placeholder="Search groups" />
       )}
@@ -262,6 +283,7 @@ function RowShell({ className, animate, reorder, peeking, children, style, ...tr
       exit={left ? GONE : MOTION.collapse.exit}
       data-reorder-row={reorder?.space}
       data-peeking={peeking || undefined}
+      data-list-row
       {...moved}
       style={{ ...style, ...(left ? { display: 'none' } : moved?.style) }}
     >
@@ -270,11 +292,17 @@ function RowShell({ className, animate, reorder, peeking, children, style, ...tr
   )
 }
 
-function HouseIcon() {
+/**
+ * Home's mark: the shared house icon (16 px, as Inbox's beside it) in the icon column, with its status dot on the house's
+ * top-right corner, so the dot never pushes the name off the column every other row's starts at (UI-11).
+ */
+function HomeMark({ dot, status, stop }: { dot: string; status?: ChatStatus; stop?: (el: HTMLElement | null) => () => void }) {
   return (
-    <svg className="size-14 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3v-3.5h2V13h3V6.5" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
+    <span ref={stop} aria-hidden className="relative flex shrink-0" data-home-mark>
+      <Icon icon="home" />
+      {/* Kept when idle (an empty slot, as every row's), so the house never shifts when Home starts or stops. */}
+      <span className={`absolute -top-1 -right-2 size-7 shrink-0 rounded-full ${dot}`} data-status={status} />
+    </span>
   )
 }
 
@@ -316,6 +344,7 @@ export function ChatNav({
   const engineOf = (chat: ChatView) => engines.find((e) => e.id === chat.engine)?.name ?? chat.engine
   const offline = connected ? undefined : 'Lost connection to Kothar'
   const settled = useSettled(chats.length > 0)
+  const damaged = useDamagedSpaces()
   const tree = chatTree(chats, groups)
   // When the order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, another window), rows slide there.
   const reduce = !!useReducedMotionConfig()
@@ -363,6 +392,17 @@ export function ChatNav({
   const [movingSpace, setMovingSpace] = useState<string | null>(null)
   // The space whose name is a field in its row, renamed in place.
   const [renamingSpace, setRenamingSpace] = useState<string | null>(null)
+  // The list's one Tab stop (UI-09): the row last focused, until another chat opens; then the open chat's row again.
+  const [stop, setStop] = useState<string | null>(null)
+  const [stopFor, setStopFor] = useState(selectedId)
+  if (stopFor !== selectedId) {
+    setStopFor(selectedId)
+    setStop(null)
+  }
+  const [lost] = useState(() => (key: string) => setStop((was) => (was === key ? null : was)))
+  // The Archived fold's line goes once nothing is archived: then it's no longer the stop.
+  const [archivedStop] = useState(() => () => () => lost('archived'))
+  const actionKeys = formatBinding(useBindings().actions ?? null)
   const refocus = useRef<{ id: string; until: number } | null>(null)
   useEffect(() => {
     const pending = refocus.current
@@ -459,6 +499,8 @@ export function ChatNav({
         fold={below.length ? { folded: isFolded, hidden: below, toggle: () => foldChat(chat.id, !isFolded) } : undefined}
         reorder={peeking ? undefined : reorder(row)}
         peeking={peeking}
+        roving={`chat:${chat.id}`}
+        actionKeys={actionKeys}
         inGroup={!root.archived && !root.extension && placeOf(root) !== 'pinned' && placeOf(root) !== ''}
         rename={chat.extension || chat.worker || !connected ? undefined : spaceRename(chat)}
       />
@@ -558,6 +600,7 @@ export function ChatNav({
           into={into}
           slide={mover.fixed(group.id)}
           drag={connected ? { press: mover.handlers(group.id), onKeyDown: mover.onKeyDown(group.id) } : undefined}
+          actionKeys={actionKeys}
         />
         <AnimatePresence presenceAffectsLayout={false}>
           {isCollapsed
@@ -567,9 +610,16 @@ export function ChatNav({
       </div>
     )
   }
+  // The stop when none is held (or it can't take focus): the open chat's row, which is always drawn unless archived,
+  // else the list's first row. New group and New space can't take focus while offline.
+  const top = tree.active[0]
+  const fallback = selected && !selected.archived ? `chat:${selected.id}` : top ? `chat:${top.chat.id}` : 'new-space'
+  const held = stop && (connected || (stop !== 'new-space' && stop !== 'new-group')) ? stop : null
+  const roving: Roving = { stop: held ?? fallback, focus: setStop, lost }
   return (
+    <RovingContext.Provider value={roving}>
     <ReorderSlide order={order} list={list} reduce={reduce}>
-    <nav ref={list} className="@container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8" data-reorder>
+    <nav ref={list} className="@container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8" data-reorder onKeyDown={listKeys}>
       {/* One hover wash for the whole list, gliding from row to row (the launchers have their own). */}
       <HoverGlide />
       {launchers}
@@ -603,6 +653,7 @@ export function ChatNav({
             className={`mt-10 mr-2 ${LABEL_ACTION}`}
             disabled={!connected}
             onClick={() => setNaming({ kind: 'new' })}
+            {...stopProps(roving, 'new-group')}
           >
             <FolderPlusIcon />
           </Button>
@@ -615,28 +666,39 @@ export function ChatNav({
       <div role="group" aria-labelledby="spaces-label" className="flex flex-col gap-1">
         <AnimatePresence presenceAffectsLayout={false}>{rowsIn('').filter(shown).map((r) => row(r))}</AnimatePresence>
       </div>
+      <DamagedSpaceRows spaces={damaged} connected={connected} send={send} />
       <Hint text={newSpaceKeys && <Keys binding={newSpaceKeys} />} side="right">
-        {/* As wide and tall as a space row, its label under the space names: the + sits where a row's dot does
-            (pl-7 plus the button's 1px border makes the rows' pl-8). */}
+        {/* As wide and tall as a space row: its + in the icon column (pl-7 plus the button's 1px border makes the rows'
+            pl-8), its label where every name starts. */}
         <Button
           variant="ghost"
           size="none"
           className="flex h-control w-full shrink-0 items-center gap-8 pr-8 pl-7 text-left"
           disabled={!connected}
           onClick={() => askName({ kind: 'new' })}
+          {...stopProps(roving, 'new-space')}
+          data-new-space
         >
-          <span aria-hidden="true" className="flex w-7 shrink-0 justify-center">
-            +
-          </span>
+          <Icon icon="plus" />
           New {CHAT_NOUN.one}
         </Button>
       </Hint>
 
       {tree.archived.length > 0 && (
-        <details ref={archivedFold} className="group mt-auto">
-          <summary className={`list-none ${NAV_LABEL}`}>
+        <details
+          ref={archivedFold}
+          className="group mt-auto"
+          // Folded shut, the rows inside can't be the stop: Tab would find nothing to land on.
+          onToggle={(e) => {
+            if (!e.currentTarget.open && stop?.startsWith('chat:') && tree.archived.some((r) => `chat:${r.chat.id}` === stop)) setStop(null)
+          }}
+        >
+          <summary
+            className={`list-none ${NAV_LABEL}`}
+            {...stopProps(roving, 'archived')}
+          >
             <FoldChevron />
-            Archived ({tree.archived.filter((r) => r.depth === 0).length})
+            <span ref={archivedStop}>Archived ({tree.archived.filter((r) => r.depth === 0).length})</span>
           </summary>
           <AnimatePresence presenceAffectsLayout={false}>{tree.archived.filter(shown).map((r) => row(r))}</AnimatePresence>
         </details>
@@ -646,7 +708,57 @@ export function ChatNav({
       </span>
     </nav>
     </ReorderSlide>
+    </RovingContext.Provider>
   )
+}
+
+/**
+ * The sidebar list's keys (UI-09), Apple and Raycast style: ↑/↓ move between its rows (launchers, Home, groups, spaces,
+ * New space), Home and End to its ends, → and ← show and hide a row's subagents or a group's spaces, and ⌘K (the
+ * Actions keys), the context-menu key or ⇧F10 open the row's Actions, the same list its ⋯ opens. Enter opens the row,
+ * as a button does. ⌥↑ / ⌥↓ (moving a row) and F2 (renaming it) are the row's own, handled before this.
+ */
+function listKeys(e: KeyboardEvent<HTMLElement>) {
+  const list = e.currentTarget
+  const target = e.target as HTMLElement
+  // Not from a menu or popup drawn elsewhere (React passes their keys up through the portal), nor from a name field.
+  if (e.defaultPrevented || !list.contains(target) || target.closest('input, textarea, [contenteditable="true"]')) return
+  const box = target.closest<HTMLElement>('[data-list-row]')
+  const own = target.closest<HTMLElement>('[data-roving]') ?? box?.querySelector<HTMLElement>('[data-roving]') ?? null
+  if (!own) return
+  const actions = actionFor(e.nativeEvent, { actions: () => {} }) === 'actions'
+  if (actions || e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey)) {
+    const more = box?.querySelector<HTMLElement>('[data-row-action] button')
+    // A row with no Actions (Home, a launcher) leaves ⌘K to the chat's.
+    if (!more) return
+    e.preventDefault()
+    e.stopPropagation()
+    more.click()
+    return
+  }
+  if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    const fold = own.hasAttribute('aria-expanded') ? own : box?.querySelector<HTMLElement>('[data-fold-toggle]')
+    if (!fold) return
+    e.preventDefault()
+    if ((fold.getAttribute('aria-expanded') === 'true') === (e.key === 'ArrowLeft')) fold.click()
+    return
+  }
+  const rows = [...list.querySelectorAll<HTMLElement>('[data-roving]')].filter((row) => {
+    // A row folded away in the Archived fold isn't one to land on; the fold's own line is.
+    const fold = row.closest('details')
+    return !fold || fold.open || row.tagName === 'SUMMARY'
+  })
+  const at = rows.indexOf(own)
+  const to =
+    e.key === 'ArrowDown' ? Math.min(at + 1, rows.length - 1)
+    : e.key === 'ArrowUp' ? Math.max(at - 1, 0)
+    : e.key === 'Home' ? 0
+    : e.key === 'End' ? rows.length - 1
+    : -1
+  if (to < 0 || at < 0) return
+  e.preventDefault()
+  rows[to]!.focus()
 }
 
 // What a group's row needs to be dragged (reorder.ts): the press handlers and ⌥↑ / ⌥↓.
@@ -682,6 +794,8 @@ type GroupRowProps = {
   slide?: CSSProperties
   drag?: GroupDrag
   peek?: Peek
+  // The Actions list's keys as shown ("⌘K"), told to screen readers.
+  actionKeys?: string
 }
 
 const NEEDING: Record<ChatStatus, string> = { waiting: 'waiting', stopping: 'stopping', running: 'running', idle: 'unread' }
@@ -705,7 +819,8 @@ function useAlive() {
 
 /** A group's row: its chevron and name; collapsed, how many spaces it holds and a dot when one is busy or unread. */
 function GroupRow(props: GroupRowProps) {
-  const { group, animate, collapsed, count, status, unread, toggle, menu, renaming, into, slide, drag, peek } = props
+  const { group, animate, collapsed, count, status, unread, toggle, menu, renaming, into, slide, drag, peek, actionKeys } = props
+  const roving = useRoving(`group:${group.id}`)
   // Collapsed, a busy space inside shows its status here; unread with nothing busy shows a plain dot.
   const dot = collapsed && status !== 'idle' ? DOTS[status] : collapsed && unread ? 'bg-text' : undefined
   const dotLabel = props.needing > 1 ? needingLabel(props.needing, status) : statusWords(status, true)
@@ -745,6 +860,7 @@ function GroupRow(props: GroupRowProps) {
         <m.div
           className={`group/row relative flex min-w-0 shrink-0 items-center rounded text-muted transition-colors hover:text-text ${ROW_GLIDE} ${into ? 'bg-accent/15 text-text ring-1 ring-accent' : ''}`}
           {...GLIDE_ROW}
+          data-list-row
           data-reorder-fixed={group.id}
           style={slide}
           {...MOTION.collapse}
@@ -753,8 +869,10 @@ function GroupRow(props: GroupRowProps) {
           <Hint text={group.name} whenCut align="start">
             <button
               ref={button}
-              className="group flex h-control min-w-0 flex-1 items-center gap-8 pr-2 pl-6 text-left whitespace-nowrap"
+              className="group flex h-control min-w-0 flex-1 items-center gap-8 pr-2 pl-8 text-left whitespace-nowrap"
               aria-expanded={!collapsed}
+              aria-description={actionKeys ? `Actions: ${actionKeys}` : undefined}
+              {...roving?.props}
               data-open={collapsed ? undefined : ''}
               data-group-id={group.id}
               onClick={toggle}
@@ -763,8 +881,8 @@ function GroupRow(props: GroupRowProps) {
               {...drag?.press}
               {...(props.startRename ? renameKeys<HTMLButtonElement>(props.startRename, drag?.onKeyDown) : { onKeyDown: drag?.onKeyDown })}
             >
-              <FoldChevron />
-              <span className={`min-w-0 flex-1 truncate ${unread && collapsed ? 'font-semibold text-text' : ''}`}>
+              <ChevronColumn />
+              <span ref={roving?.ref} className={`min-w-0 flex-1 truncate ${unread && collapsed ? 'font-semibold text-text' : ''}`}>
                 {group.name}
               </span>
               {/* Three fixed slots: count, dot, then the ⋯ after the button. Only a folded group fills the first two. */}
@@ -789,6 +907,7 @@ function GroupRow(props: GroupRowProps) {
           <RowMenu
             label={group.name}
             items={menu}
+            roving={!!roving}
             onOpenChange={(open) => {
               setMenuOpen(open)
               if (open) setPeeking(false)
@@ -841,8 +960,8 @@ function GroupRow(props: GroupRowProps) {
 /** Names a group in place (the shared NameField), its chevron kept: Enter or clicking away saves, Esc cancels. */
 function GroupNameInput({ label, initial, done, cancel }: { label: string; initial: string; done: (name: string) => void; cancel: () => void }) {
   return (
-    <div className="flex h-control shrink-0 items-center gap-8 pr-8 pl-6" data-group-naming>
-      <FoldChevron />
+    <div className="flex h-control shrink-0 items-center gap-8 pr-8 pl-8" data-group-naming>
+      <ChevronColumn />
       <NameField label={label} initial={initial} done={done} cancel={cancel} className="-ml-4" />
     </div>
   )
@@ -856,6 +975,15 @@ function FoldChevron() {
   return (
     <span aria-hidden="true" className="contents" data-fold-chevron>
       <Chevron />
+    </span>
+  )
+}
+
+/** A group's chevron, centred in the 16 px icon column, so the group's name starts where every row's does (UI-11). */
+function ChevronColumn() {
+  return (
+    <span aria-hidden="true" className="flex w-16 shrink-0 justify-center" data-chevron-column>
+      <FoldChevron />
     </span>
   )
 }
@@ -1048,7 +1176,8 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
   )
 }
 
-const FOOTER_ROW = 'flex h-control w-full min-w-0 items-center gap-8 px-8 text-left'
+// pl-7 plus the button's 1px border puts the gear in the icon column every list row above shares (UI-11).
+const FOOTER_ROW = 'flex h-control w-full min-w-0 items-center gap-8 pr-8 pl-7 text-left'
 
 type FooterProps = { settingsKeys?: Binding | null; openSettings: () => void }
 
@@ -1057,10 +1186,8 @@ export function SidebarFooter({ settingsKeys, openSettings }: FooterProps) {
   return (
     <div className="flex flex-col gap-1 px-8 pb-10">
       <Hint text={settingsKeys && <Keys binding={settingsKeys} />} side="right">
-        <Button variant="ghost" size="none" className={FOOTER_ROW} onClick={openSettings}>
-          <span aria-hidden="true" className="flex w-7 shrink-0 justify-center">
-            ⚙
-          </span>
+        <Button variant="ghost" size="none" className={FOOTER_ROW} onClick={openSettings} data-settings-row>
+          <Icon icon="gear" />
           Settings
         </Button>
       </Hint>

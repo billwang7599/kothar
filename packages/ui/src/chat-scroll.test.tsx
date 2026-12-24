@@ -165,23 +165,32 @@ test('scrolling back down to the bottom follows the stream again', async () => {
 })
 
 test('at the bottom, a moment of shorter content between renders never leaves the view low for a frame', async () => {
-  // A reply's end trades its Working… row for its own foot: a layout read in between (Kothar's own follow, on rows
-  // coming and going) sees the transcript 26 px shorter and the browser clamps the scroll there. By the time the frame
-  // is laid out the height is back, so no resize is reported. The scroll the clamp made is: it must go back to the end
-  // right then, before the frame is drawn, and stay there frame after frame.
+  // A reply's end trades its Working… row for its own foot, the transcript 26 px shorter for a moment. Rows coming and
+  // going are followed after the next layout, never straight after React's commit, so nothing reads the layout in
+  // between and the scroll isn't clamped there (it was, when following ran on the commit). By the time the frame is
+  // laid out the height is back, so no resize is reported.
   await streamAtBottom()
   for (let i = 0; i < 3; i++) await delta()
   const end = bottom()
   for (let frame = 0; frame < 8; frame++) {
-    // The Working… row goes and comes (rows in and out) while the transcript is 26 px shorter for a moment: Kothar's
-    // follow, run on rows coming and going, reads that, and its scroll to the bottom is clamped there.
     contentPx -= 26
     await render([USER, { kind: 'text', text: words }], frame % 2 ? 'running' : 'idle', false)
     await act(async () => {})
     contentPx += 26
+    expect(list().scrollTop).toBe(end)
+    await layoutChanged()
+    expect(list().scrollTop).toBe(end)
+  }
+  // A layout laid out in that moment still sees it, and Kothar's scroll to the bottom is clamped there: the scroll that
+  // clamp makes goes back to the end right then, before the frame is drawn, and stays there frame after frame.
+  for (let frame = 0; frame < 4; frame++) {
+    contentPx -= 26
+    await layoutChanged()
+    contentPx += 26
     expect(list().scrollTop).toBe(end - 26)
     act(() => void list().dispatchEvent(new Event('scroll')))
     expect(list().scrollTop).toBe(end)
+    await layoutChanged()
   }
   // Still following: the stream keeps it at the bottom.
   for (let i = 0; i < 3; i++) await delta()

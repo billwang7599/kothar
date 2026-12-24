@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo, WorkFolder } from '@kothar/core/shared'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { BROWSER_MORE, BROWSER_TURN_ON } from './settings/parts.tsx'
-import { searchSettings, settingsIndex } from './settings/search.ts'
+import { searchSettings, settingsIndex } from './settings/search-index.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

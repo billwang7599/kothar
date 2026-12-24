@@ -348,11 +348,11 @@ test('shows no changes link without a stored tag, or without an update', () => {
   expect(seeChanges()).toBe(false)
 })
 
-test("says why an entry's release couldn't be read, and offers no install", () => {
+test("says why an entry's release couldn't be read, with its Install kept in place but disabled", () => {
   const broken = { ...nordEntry, latest: undefined, problem: `${REPO} has no published release` }
   show({ catalog: { entries: [broken] }, themes: [], installed: [], marketFailures: {} })
-  expect(row('Nord')!.textContent).toContain(`${REPO} has no published release`)
-  expect(button(row('Nord'), 'Install and use')).toBeUndefined()
+  expect(row('Nord')!.querySelector('[data-market-unavailable]')!.textContent).toBe(`${REPO} has no published release`)
+  expect(button(row('Nord'), 'Install and use')!.disabled).toBe(true)
 })
 
 test('marks a theme installed from a folder as Local, and never offers to update it', () => {
@@ -365,7 +365,7 @@ test('marks a theme installed from a folder as Local, and never offers to update
 })
 
 test('says the marketplace is unreachable or rate-limited, offers Retry, and still lists installed themes', () => {
-  const error = "GitHub only allows so many Marketplace look-ups an hour, and they're used up. Try again after 3:00 PM (in about 20 minutes)."
+  const error = "Available again at 3:00 PM (in about 20 minutes): GitHub's hourly limit on Marketplace look-ups is used up."
   const market: Market = { catalog: { error }, themes: [nord], installed: [installedNord()], marketFailures: {} }
   // Opened after a failure, it asks again at once; the answer is the same failure.
   const sent = show(market)

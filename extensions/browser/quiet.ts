@@ -7,10 +7,12 @@
 //   nothing coming forward.
 // - The native file chooser never opens (browser_act upload fills a file field without it).
 // - A script at the start of each document (QUIET_SCRIPT) answers what would otherwise show a prompt: notifications,
-//   location, camera, microphone and clipboard reads are turned down at once; a page never asks "Leave site?"; and a
-//   file the page itself makes or links for download comes to Kothar instead of Chrome's download bubble.
-// - Downloads a navigation sets off (a link to a file, Content-Disposition: attachment) are taken off the response
-//   (Fetch, Document responses only) and saved in the space's downloads folder, when the setting allows.
+//   location, camera, microphone and clipboard reads are turned down at once; a page never asks "Leave site?" (the
+//   agent is told when it would have); a sized window.open (a sign-in popup) opens as a tab, not a window; and a file the page itself makes or links for download comes to Kothar instead
+//   of Chrome's download bubble.
+// - Downloads a navigation sets off (a link to a file, Content-Disposition: attachment, a PDF the tab opens) are taken
+//   off the response (Fetch, Document responses only) and saved in the space's downloads folder, when the setting
+//   allows.
 //
 // What happened is told to the agent with the result of the tool call that set it off (notes).
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
@@ -46,8 +48,31 @@ export const QUIET_SCRIPT = `(() => {
   const send = (message) => { waiting.push(JSON.stringify(message)); flush() }
   const define = (target, name, value) => { try { Object.defineProperty(target, name, { value, configurable: true, writable: true }) } catch {} }
   const refused = (kind) => { send({ t: 'denied', kind }); return new DOMException('Permission denied', 'NotAllowedError') }
-  // Nobody is at this tab to answer "Leave site?": the first listener of all, so the page's own never run.
-  window.addEventListener('beforeunload', (event) => event.stopImmediatePropagation(), true)
+  // Nobody is at this tab to answer "Leave site?": the first listener of all, so the page's own never run on the real
+  // event. They're kept and run on a stand-in instead (what they save on the way out is still saved), and if one asked
+  // to stay, the agent is told the page was left anyway.
+  const leaving = []
+  const listen = window.addEventListener
+  let onleave = null
+  listen.call(window, 'beforeunload', (event) => {
+    event.stopImmediatePropagation()
+    let asked = false
+    const stand = { type: 'beforeunload', target: window, currentTarget: window, get defaultPrevented() { return asked }, preventDefault() { asked = true }, stopPropagation() {}, stopImmediatePropagation() {}, get returnValue() { return '' }, set returnValue(value) { if (value) asked = true } }
+    for (const listener of leaving) { try { typeof listener === 'function' ? listener.call(window, stand) : listener.handleEvent(stand) } catch {} }
+    if (typeof onleave === 'function') { try { const said = onleave.call(window, stand); if (said !== undefined && said !== null) asked = true } catch {} }
+    if (asked) send({ t: 'left' })
+  }, true)
+  define(window, 'addEventListener', function (type, listener, options) {
+    if (type !== 'beforeunload' || !listener) return listen.call(this ?? window, type, listener, options)
+    if (!leaving.includes(listener)) leaving.push(listener)
+  })
+  const unlisten = window.removeEventListener
+  define(window, 'removeEventListener', function (type, listener, options) {
+    if (type !== 'beforeunload') return unlisten.call(this ?? window, type, listener, options)
+    const at = leaving.indexOf(listener)
+    if (at >= 0) leaving.splice(at, 1)
+  })
+  try { Object.defineProperty(window, 'onbeforeunload', { get: () => onleave, set: (value) => { onleave = typeof value === 'function' ? value : null }, configurable: true }) } catch {}
   if (window.Notification) {
     define(Notification, 'requestPermission', (callback) => { send({ t: 'denied', kind: 'notifications' }); if (typeof callback === 'function') callback('denied'); return Promise.resolve('denied') })
     try { Object.defineProperty(Notification, 'permission', { get: () => 'denied', configurable: true }) } catch {}
@@ -74,6 +99,18 @@ export const QUIET_SCRIPT = `(() => {
       : query(descriptor))
   }
   if (window.print) define(window, 'print', () => send({ t: 'denied', kind: 'printing' }))
+  // A sized window.open (a "Sign in with …" popup) would open a window of its own, which Chrome shows and focuses: it
+  // opens as a tab beside this one instead, in the same window. Only noopener and noreferrer are kept (they change what
+  // it returns); size, position and popup are dropped. What it returns is the real window, so the popup's opener link
+  // works and a sign-in that posts back to this page still completes.
+  const open = window.open
+  if (typeof open === 'function') {
+    define(window, 'open', function (url, target, features) {
+      if (features === undefined || features === null || features === '') return open.call(window, ...arguments)
+      const kept = String(features).split(/[\\s,]+/).filter((part) => /^(noopener|noreferrer)(=|$)/i.test(part)).join(',')
+      return open.call(window, url === undefined ? '' : url, target === undefined ? '_blank' : target, kept)
+    })
+  }
   // A file for download the page links or makes (<a download>, a blob: or data: address): read here, sent in parts.
   let next = 0
   const take = (a) => {
@@ -120,6 +157,12 @@ export function isDownload(status: number | undefined, headers: Header[] | undef
   if (/^\s*attachment/i.test(header(headers, 'content-disposition') ?? '')) return true
   const type = (header(headers, 'content-type') ?? '').split(';')[0]!.trim()
   return !!type && !SHOWN.test(type)
+}
+
+/** Whether a document response is a PDF: Chrome would show it in its viewer, whose text an agent can't read. */
+export function isPdf(status: number | undefined, headers: Header[] | undefined): boolean {
+  if (status === undefined || status < 200 || status >= 300 || status === 204) return false
+  return /^application\/(x-)?pdf$/i.test((header(headers, 'content-type') ?? '').split(';')[0]!.trim())
 }
 
 /** A safe file name: the response's own, else the address's last part, else "download". */
@@ -202,6 +245,8 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
   const pending = new Map<string, Set<Promise<void>>>()
   // Files the page is sending, by session and id.
   const files = new Map<string, { name: string; url: string; parts: Buffer[]; done: () => void }>()
+  // Each tab's main frame (a PDF it opens is saved; one in a frame of the page isn't), from set-up and navigations.
+  const mainFrames = new Map<string, string>()
   // Kinds of prompts already told about, per tab and document, so the agent hears each once.
   const told = new Map<string, Set<string>>()
 
@@ -233,19 +278,26 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
   const offs = [
     client.on('Fetch.requestPaused', (params, sessionId) => {
       if (!sessionId || !mine.has(sessionId) || released.has(sessionId)) return
-      const { requestId, responseStatusCode, responseHeaders, request } = params as {
+      const { requestId, responseStatusCode, responseHeaders, request, frameId } = params as {
         requestId: string
         responseStatusCode?: number
         responseHeaders?: Header[]
         request: { url: string }
+        frameId?: string
       }
-      if (!isDownload(responseStatusCode, responseHeaders)) {
-        // Only responses are paused; a request stage (none asked for) goes on as it was.
+      // Only responses are paused; a request stage (none asked for) goes on as it was.
+      const goOn = () => {
         const method = responseStatusCode === undefined ? 'Fetch.continueRequest' : 'Fetch.continueResponse'
-        void client.send(method, { requestId }, sessionId).catch(() => client.send('Fetch.continueRequest', { requestId }, sessionId).catch(() => {}))
-        return
+        return client.send(method, { requestId }, sessionId).catch(() => client.send('Fetch.continueRequest', { requestId }, sessionId).catch(() => {}))
       }
-      const name = fileNameOf(responseHeaders, request.url)
+      // A PDF the tab itself opens is saved like a download (Chrome's viewer has no text to read); one in a frame of
+      // the page is left to show there.
+      // (Chrome answers no Page.getFrameTree while the response waits, so the tab's main frame is known from before.)
+      const top = !frameId || !mainFrames.has(sessionId) || mainFrames.get(sessionId) === frameId
+      const pdf = top && !isDownload(responseStatusCode, responseHeaders) && isPdf(responseStatusCode, responseHeaders)
+      if (!pdf && !isDownload(responseStatusCode, responseHeaders)) return void goOn()
+      const given = fileNameOf(responseHeaders, request.url)
+      const name = pdf && !/\.pdf$/i.test(given) ? `${given}.pdf` : given
       track(
         sessionId,
         (async () => {
@@ -271,6 +323,10 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
         return
       }
       const key = `${sessionId} ${message.id}`
+      if (message.t === 'left') {
+        note(sessionId, 'The page asked to confirm leaving (it may have had unsaved changes, such as a filled-in form); Kothar left without asking.')
+        return
+      }
       if (message.t === 'denied' && message.kind) {
         const seen = told.get(sessionId) ?? new Set()
         told.set(sessionId, seen)
@@ -317,7 +373,9 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
     client.on('Page.frameNavigated', (params, sessionId) => {
       if (!sessionId || !mine.has(sessionId)) return
       void client.send('Runtime.addBinding', { name: BINDING }, sessionId, 5000).catch(() => {})
-      if (!params?.frame?.parentId) told.delete(sessionId)
+      if (params?.frame?.parentId) return
+      told.delete(sessionId)
+      if (typeof params?.frame?.id === 'string') mainFrames.set(sessionId, params.frame.id)
     }),
     // A tab gone: what was kept for its session goes with it (a session id is never used again). Not a download
     // still being saved (files, pending), which finishes on its own.
@@ -325,6 +383,7 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
       const gone = params?.sessionId
       if (sessionId !== undefined || typeof gone !== 'string') return
       mine.delete(gone)
+      mainFrames.delete(gone)
       released.delete(gone)
       told.delete(gone)
       notes.delete(gone)
@@ -348,6 +407,11 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
           quietly('Page.addScriptToEvaluateOnNewDocument', { source: QUIET_SCRIPT, runImmediately: true }),
         ),
         intercept && quietly('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] }),
+        intercept &&
+          client
+            .send<{ frameTree?: { frame?: { id?: unknown } } }>('Page.getFrameTree', {}, sessionId, 5000)
+            .then(({ frameTree }) => typeof frameTree?.frame?.id === 'string' && !mainFrames.has(sessionId) && mainFrames.set(sessionId, frameTree.frame.id))
+            .catch(() => {}),
       ])
       // An older Chrome without runImmediately: the document already there gets it too (it runs once either way).
       await quietly('Runtime.evaluate', { expression: QUIET_SCRIPT })

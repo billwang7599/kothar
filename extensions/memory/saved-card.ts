@@ -40,22 +40,74 @@ const parseSaves = (parsed: unknown): Save[] => {
   })
 }
 
+type Card = { key: string; saves: unknown }
+
+// The whole JSON objects in text from `from`, in order, until one is cut off: braces and brackets matched, strings
+// skipped. For what's left of a card cut short.
+const wholeObjects = (text: string, from: number): unknown[] => {
+  const found: unknown[] = []
+  let depth = 0
+  let start = -1
+  let quoted = false
+  for (let i = from; i < text.length; i++) {
+    const c = text[i]
+    if (quoted) {
+      if (c === '\\') i++
+      else if (c === '"') quoted = false
+    } else if (c === '"') quoted = true
+    else if (c === '{' || c === '[') {
+      if (depth++ === 0) start = i
+    } else if (c === '}' || c === ']') {
+      if (--depth < 0) break
+      if (depth === 0) {
+        try {
+          found.push(JSON.parse(text.slice(start, i + 1)))
+        } catch {
+          break
+        }
+      }
+    }
+  }
+  return found
+}
+
+// What a damaged line still holds. A save cut short (a crash, a full disk) left the start of a card; an append after it
+// then glued the next card on, whole. Each card in the line counts, and one cut off keeps its key and the saves it got
+// to; a card whose key was cut off is gone.
+const cardsIn = (line: string): Card[] =>
+  line.split(/(?=\{"key":)/).flatMap((part): Card[] => {
+    try {
+      const card = JSON.parse(part) as { key?: unknown; saves?: unknown }
+      return typeof card.key === 'string' ? [{ key: card.key, saves: card.saves }] : []
+    } catch {
+      const key = /^\{"key":("(?:[^"\\]|\\.)*")/.exec(part)
+      if (!key) return []
+      const saves = part.indexOf('"saves":[', key[0].length)
+      return [{ key: JSON.parse(key[1]!) as string, saves: saves < 0 ? [] : wholeObjects(part, saves + '"saves":['.length) }]
+    }
+  })
+
 const cardsOf = (storage: ExtensionStorage) =>
-  (storage.read(SAVED_FILE) ?? '').split('\n').flatMap((line): { key: string; saves: unknown }[] => {
+  (storage.read(SAVED_FILE) ?? '').split('\n').flatMap((line): Card[] => {
+    if (!line) return []
     try {
       const card = JSON.parse(line) as { key?: unknown; saves?: unknown }
       return typeof card.key === 'string' ? [{ key: card.key, saves: card.saves }] : []
     } catch {
-      return []
+      return cardsIn(line)
     }
   })
 
 // Keeps a turn's saves under a new key, unique in the chat, and returns it. at: when the turn ended (host.now()).
+// The whole file is written again (storage.write, to a file beside it, then renamed over it), never appended to, so a
+// crash leaves the cards as they were or with this one, never half of it. A line already cut short is kept as it is,
+// on a line of its own, so what's left of it still reads.
 export function storeSaves(storage: ExtensionStorage, at: string, saves: Save[]): string {
+  const text = storage.read(SAVED_FILE) ?? ''
   const taken = new Set(cardsOf(storage).map((card) => card.key))
   let key = at
   for (let n = 2; taken.has(key); n++) key = `${at}-${n}`
-  storage.append(SAVED_FILE, JSON.stringify({ key, saves }) + '\n')
+  storage.write(SAVED_FILE, `${text && !text.endsWith('\n') ? `${text}\n` : text}${JSON.stringify({ key, saves })}\n`)
   return key
 }
 
@@ -101,7 +153,12 @@ const UNDO_HINT = {
 // What a row says once the save no longer stands (Undo, or a later change).
 const SINCE = { add: 'No longer kept', replace: 'Changed since', forget: 'Kept again', covered: 'Kept anyway' } as const
 
+// A card whose saves were lost from saved-cards.jsonl (cut short with its key): a quiet line instead of nothing, since
+// what it saved is still in Learned. Nothing for the user to do, so it isn't an error.
+export const LOST_CARD = 'This card couldn’t be restored. What was saved is still in Memory.'
+
 export function savedCard(saves: Save[], lines: LearnedLine[]): ExtensionView {
+  if (!saves.length) return { type: 'text', text: LOST_CARD, tone: 'muted', small: true }
   const items = saves.map((save, i): ExtensionListItem => {
     const text = save.kind === 'forget' ? save.old.text : save.line.text
     const live = stands(save, lines)
@@ -160,6 +217,7 @@ function reviseCard(storage: ExtensionStorage, revise: (saves: Save[]) => Save[]
     try {
       card = JSON.parse(raw[i]!) as typeof card
     } catch {
+      // A damaged line is left as it is: what's left of it still reads (cardsIn).
       continue
     }
     const next = typeof card.key === 'string' ? revise(parseSaves(card.saves)) : undefined

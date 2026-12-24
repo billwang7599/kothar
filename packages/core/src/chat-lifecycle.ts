@@ -2,7 +2,7 @@
 // the sidebar, and deleted with every chat below it. The core holds the chats map and passes in what these need; the
 // files themselves are read and written by chat-store.ts.
 import { randomBytes } from 'node:crypto'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ChatDetail, Extension, ExtensionContext, SpaceDetail } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
@@ -19,12 +19,14 @@ import { HELD_FILE, readHeld, saveHeld } from './held-store.ts'
 import { readQueue } from './queue-store.ts'
 import {
   bySpaceOrder,
+  withoutBidiControls,
   UNPIN_NEIGHBOURS,
   type UnpinSpot,
   type ChatEntry,
   type ChatInfo,
   type ChatState,
   type CoreMessage,
+  type DamagedSpace,
   type MemoryMessage,
   type ModelRole,
   type NewChat,
@@ -103,7 +105,7 @@ export const CUT_OFF_BY_RESTART =
   'to carry on where it stopped, or start a new subagent.'
 
 const checkName = (name: unknown) => {
-  const trimmed = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
+  const trimmed = typeof name === 'string' ? withoutBidiControls(name).trim().replace(/\s+/g, ' ') : ''
   if (!trimmed) throw new Error('A chat needs a name')
   return trimmed
 }
@@ -143,6 +145,10 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   // left as they are, never written or removed, so the user can still recover them. startupProblems says which.
   const damagedIds = new Set<string>()
   const problems: string[] = []
+  // The spaces among them (not subagents), by id: listed in the sidebar as "Couldn't open" until they open, so a space
+  // with a damaged file never just vanishes. A subagent's damage is a problem, as its space still shows.
+  const damaged = new Map<string, DamagedSpace>()
+  const damagedChanged = () => broadcast({ type: 'spaces.damaged', spaces: damagedSpaces() })
   // What a stored chat.json says ties it to something: the extension that owns it, the lead of a subagent. A chat.json
   // that can't be read ties it to nothing; loading it says what's wrong.
   const savedLinks = (id: string): { extension?: string; parentId?: string } => {
@@ -155,6 +161,26 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     } catch {
       return {}
     }
+  }
+  // What a chat.json that won't parse still shows: its name, and whether it's a subagent's. Read leniently from the
+  // text, since a cut-off file is the usual damage and its first fields are whole. A damaged log leaves chat.json whole.
+  const leftOf = (dir: string): { name?: string; subagent: boolean } => {
+    let text = ''
+    try {
+      text = readFileSync(join(dir, 'chat.json'), 'utf8')
+    } catch {
+      return { subagent: false }
+    }
+    const field = (key: string) => {
+      const found = new RegExp(`"${key}"\\s*:\\s*("(?:[^"\\\\\\n]|\\\\.)*")`).exec(text)
+      try {
+        return found ? (JSON.parse(found[1]!) as string) : undefined
+      } catch {
+        return undefined
+      }
+    }
+    const name = withoutBidiControls(field('name') ?? field('title') ?? '').trim()
+    return { ...(name && { name }), subagent: /"worker"\s*:\s*true/.test(text) || field('parentId') !== undefined }
   }
   const loadChat = (dir: string, fallback: ChatInfo) => {
     const declared = deps.extensionChats.find((chat) => chat.id === fallback.id)
@@ -229,9 +255,49 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       chats.delete(fallback.id)
       damagedIds.add(fallback.id)
       const problem = `Kothar couldn't open a chat: ${messageOf(error)}. Its folder was left as it is, so it can still be recovered.`
-      problems.push(problem)
       console.error(problem)
+      const left = leftOf(dir)
+      if (left.subagent) return void problems.push(problem)
+      const declared = deps.extensionChats.find((chat) => chat.id === fallback.id)
+      damaged.set(fallback.id, { id: fallback.id, name: declared?.name ?? left.name ?? 'Unnamed space', dir, reason: messageOf(error) })
     }
+  }
+
+  // A damaged space opens again once its files read (the user put back a copy or fixed it by hand), with the subagents
+  // left out with it. Throws, changing nothing, while they still don't.
+  const reopenSpace = (id: string) => {
+    const space = damaged.get(id)
+    if (!space) throw new Error('That space is already open')
+    const declared = deps.extensionChats.find((chat) => chat.id === id)
+    try {
+      loadChat(space.dir, freshInfo(id, declared?.name ?? id))
+    } catch (error) {
+      chats.delete(id)
+      throw new Error(`${space.name} still can’t be opened: ${messageOf(error)}`)
+    }
+    damaged.delete(id)
+    damagedIds.delete(id)
+    const opened = [id]
+    for (let more = true; more; ) {
+      more = false
+      for (const childId of storedChatIds(chatsDir)) {
+        const parentId = savedLinks(childId).parentId
+        if (!damagedIds.has(childId) || parentId === undefined || !chats.has(parentId)) continue
+        try {
+          loadChat(join(chatsDir, childId), freshInfo(childId, childId))
+          damagedIds.delete(childId)
+          opened.push(childId)
+          more = true
+        } catch {
+          chats.delete(childId)
+        }
+      }
+    }
+    for (const chatId of opened) {
+      const chat = chats.get(chatId)
+      if (chat) broadcast({ type: 'chat.added', chat: deps.shownState(chat) })
+    }
+    damagedChanged()
   }
 
   const loadAll = () => {
@@ -501,8 +567,12 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   // The chats left as they are for an extension that isn't here: their ids and folders, for counting what's stored.
   const awayChats = () => [...awayIds].map((id) => ({ info: { id }, dir: join(chatsDir, id) }))
 
-  // What couldn't be loaded at start (damaged chats), for each window that connects.
+  // What couldn't be loaded at start (damaged subagents), for each window that connects. Damaged spaces are listed
+  // apart (damagedSpaces), as sidebar rows.
   const startupProblems = () => [...problems]
+  function damagedSpaces(): DamagedSpace[] {
+    return [...damaged.values()].map((space) => ({ ...space }))
+  }
 
-  return { loadAll, awayChats, startupProblems, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat }
+  return { loadAll, awayChats, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat }
 }

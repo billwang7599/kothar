@@ -1,10 +1,10 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Extension, ExtensionView } from '@kothar/extension-api'
 import type { CoreMessage } from '@kothar/core/shared'
 import { until } from '@kothar/core/test-wait'
-import plan, { APPROVED_PROMPT, CARD, PLAN_FILE, POPUP, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
+import plan, { APPROVED_PROMPT, CARD, DAMAGED_TEXT, PLAN_FILE, POPUP, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
 import { type Agent, PLAN, TRIES, buttonsOf, start, textOf } from './plan-test-kit.ts'
 
 describe('Plan', () => {
@@ -75,10 +75,11 @@ describe('Plan', () => {
     const [wait] = t.chatOf(id).waits!
     // The bar is short: the goal, the steps and the choices are on the card.
     expect(wait!.text).toBe('Plan ready')
-    // The bar's one button goes to the card; the choices show once, on the card. Approve is the Inbox card's only.
+    // The bar's one button goes to the card; the choices show once, on the card. Approve is the Inbox card's only, and
+    // its primary there (Show plan steps down to a ghost on that card).
     expect(wait!.buttons.map((b) => [b.id, b.label, !!b.primary, !!b.closes, !!b.inbox])).toEqual([
       ['show', 'Show plan', true, false, false],
-      ['approve', 'Approve', false, false, true],
+      ['approve', 'Approve', true, false, true],
     ])
     expect(t.stored(id)).toMatchObject({ status: 'proposed', steps: [{ text: 'Add a theme setting', status: 'todo' }, {}, {}] })
     expect(t.cardKey(id)).toBe(t.stored(id)!.createdAt)
@@ -284,6 +285,36 @@ describe('Plan', () => {
     expect(t.stored(id)?.status).toBe('approved')
     expect(t.chatOf(id).waits ?? []).toEqual([])
     expect(existsSync(join(t.garage, 'chats', id, 'held.json'))).toBe(false)
+  })
+
+  // A crash or a full disk cut plan.json short while Kothar was closed: the card, the tab, the Inbox and the sidebar all
+  // agree no plan waits, the card and the tab say the file couldn't be read (not that it was cleared), and the damaged
+  // file stays as it was, copied aside before a new plan takes its place.
+  it('a damaged plan.json after a restart: no wait anywhere, a lasting note on the card and tab, and the file kept', async () => {
+    const first = await start()
+    const id = first.create('Space')
+    first.flip(id, true)
+    first.send(id, 'Add dark mode', first.submit())
+    await first.waiting(id)
+    await first.close()
+    const file = join(first.garage, 'chats', id, PLAN_FILE)
+    const cut = readFileSync(file, 'utf8').slice(0, 120)
+    writeFileSync(file, cut)
+
+    const t = await start({ garage: first.garage })
+    await until(() => (t.chatOf(id).waits ?? []).length === 0 && t.chatOf(id).status === 'idle')
+    expect(await t.card(id)).toMatchObject({ type: 'text', text: DAMAGED_TEXT, tone: 'muted' })
+    expect(textOf(await t.panel(id))).toContain('Plan couldn’t be read')
+    expect(readFileSync(file, 'utf8')).toBe(cut)
+
+    // A new plan handed in replaces it, but the damaged one is copied aside first, never lost.
+    t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
+    expect(t.stored(id)?.status).toBe('proposed')
+    const aside = readdirSync(join(t.garage, 'chats', id)).filter((name) => name.startsWith('plan.damaged-'))
+    expect(aside).toHaveLength(1)
+    expect(readFileSync(join(t.garage, 'chats', id, aside[0]!), 'utf8')).toBe(cut)
   })
 
   it('Cancel drops the plan, and the chat plans no more', async () => {

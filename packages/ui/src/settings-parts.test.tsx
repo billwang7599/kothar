@@ -8,7 +8,8 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo, WorkFolder } from '@kothar/core/shared'
 import { pageOf, SettingsDialog, type SettingsPage } from './settings.tsx'
-import { placeOf, searchSettings, settingPath, settingsIndex } from './settings/search.ts'
+import { placeOf } from './settings/search.ts'
+import { searchSettings, settingPath, settingsIndex } from './settings/search-index.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

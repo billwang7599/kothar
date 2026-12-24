@@ -1449,6 +1449,8 @@ export type ClientMessage =
   // Settings → Tools and context: what a chat's sessions get, with ≈tokens (answered with toolCost); none: the newest space.
   | { type: 'toolCost.get'; chatId?: string }
   | { type: 'chat.rename'; chatId: string; name: string }
+  // Try a damaged space's files again (DamagedSpace), after the user fixed or restored them.
+  | { type: 'chat.reopen'; chatId: string }
   | { type: 'chat.archive'; chatId: string; archived: boolean }
   // Bring a space up in every open window (kothar space in a terminal); the core answers with chat.show to all.
   | { type: 'chat.show'; chatId: string }
@@ -1643,7 +1645,9 @@ export type ClientMessage =
   // Opens a path files.checked found: with the editor in settings (at line and col where it can), with the system's
   // default app ('app', for a picture), or a terminal at its folder. Errors come back as an error toast.
   // 'viewer': the chat's file opener (FileOpenerInfo) shows it, replying file.shown; if it doesn't, the editor opens it.
-  | { type: 'file.open'; chatId: string; path: string; line?: number; col?: number; in?: 'editor' | 'app' | 'terminal' | 'viewer' }
+  // 'finder': shows it in Finder, inside the chat's places or outside them. outside: the user said yes to opening a file
+  // outside the chat's places (files.checked's outside); without it those are refused.
+  | { type: 'file.open'; chatId: string; path: string; line?: number; col?: number; in?: 'editor' | 'app' | 'terminal' | 'viewer' | 'finder'; outside?: true }
   // 'system' for the system's default app, 'custom' for command, or one of WorkFolder.editors by id.
   | { type: 'editor.set'; editor: string; command?: string }
   // Settings → General → Open files with. row: 'pdf', 'image', 'other' or an added type ('.md'); app: an .app's path or
@@ -1711,7 +1715,11 @@ export type CoreMessage =
       restart: RestartState
       // Whether Kothar can reach the internet (connectivity.ts); absent from an older core (online).
       connectivity?: Connectivity
+      // Spaces whose files couldn't be read at start, shown in the sidebar as "Couldn't open"; absent from an older core.
+      damaged?: DamagedSpace[]
     }
+  // The damaged spaces changed: one opened again (chat.reopen).
+  | { type: 'spaces.damaged'; spaces: DamagedSpace[] }
   // Kothar went offline or came back (connectivity.ts).
   | { type: 'connectivity'; connectivity: Connectivity }
   | { type: 'engine.updated'; engine: EngineInfo }
@@ -1827,8 +1835,9 @@ export type CoreMessage =
   | { type: 'terminal.result'; chatId: string; path: string; error?: string }
   // copied: how many files the last copyBack copied back.
   | { type: 'context.copyChanges'; chatId: string; path: string; changes: CopyChange[]; copied?: number; error?: string }
-  // The answer to files.check: each path asked about, to its absolute path or null if it isn't there.
-  | { type: 'files.checked'; chatId: string; paths: Record<string, string | null> }
+  // The answer to files.check: each path asked about, to its absolute path or null if it isn't there. outside: the
+  // absolute paths asked about that exist outside the chat's places (linked to Finder only).
+  | { type: 'files.checked'; chatId: string; paths: Record<string, string | null>; outside?: string[] }
   // The answer to file.open in 'viewer', to its sender: the file opener's popup now shows the file, so open it.
   | { type: 'file.shown'; chatId: string; extension: string; panel: string }
 
@@ -1975,6 +1984,19 @@ export const EXTENSION_USE_TAGS: Record<ExtensionUse, string> = {
   commands: 'Commands',
   settings: 'Settings',
 }
+
+/**
+ * A space whose files couldn't be read at start (a chat.json or log cut short by a crash or a full disk). It's left out
+ * of the chats and its folder left as it is, so it can be recovered; the sidebar lists it so it never just vanishes.
+ * name: what its chat.json still shows, else "Unnamed space". dir: its folder. reason: what's wrong, naming the file.
+ */
+export type DamagedSpace = { id: string; name: string; dir: string; reason: string }
+
+/**
+ * Text without the invisible controls that change which way it reads (U+061C, U+200E-200F, U+202A-202E,
+ * U+2066-2069), so a name can't show reversed: typed "evil" read as "live" after U+202E.
+ */
+export const withoutBidiControls = (text: string) => text.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
 
 /** A plain object: not null and not an array. Here, not in util.ts, because the window loads this file and util.ts uses node:fs. */
 export const isRecord = (value: unknown): value is Record<string, unknown> =>

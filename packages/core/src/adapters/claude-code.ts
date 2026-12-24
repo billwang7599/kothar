@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { type AccountStatus, type Adapter, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow, type EditDiff } from '../shared.ts'
+import { type AccountStatus, type Adapter, isRecord, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow, type EditDiff } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
 import { onJsonLines } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
@@ -11,6 +11,7 @@ import { withImages } from './tool-images.ts'
 import { changed, diffOfHunks, diffOfTexts, joinDiffs } from './edit-diff.ts'
 import { claudeUsageResult } from './claude-usage.ts'
 import { engineStopped } from './exit-words.ts'
+import { ANSI } from './ansi.ts'
 
 // Claude Code's own wording (2.1): "Unable to connect to API", but not its TLS and certificate errors, which waiting
 // won't fix; the service shedding load in words that would otherwise read as a usage limit; and a login that can't be
@@ -30,9 +31,6 @@ const usageOfModel = (u: any): Usage => ({
   cacheWriteTokens: u?.cacheCreationInputTokens,
   costUsd: u?.costUSD,
 })
-
-const isRecord = (value: unknown): value is Record<string, any> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /**
  * What a result's model calls used, one entry per model. Claude Code's model_usage_since_last_result covers the calls
@@ -132,16 +130,21 @@ const SUMMARY_FIELDS: Partial<Record<ToolKind, string[]>> = {
   fetch: ['url', 'query'],
 }
 
-// Claude Code has no list command, so these are the ids it accepts.
+// Full model ids Claude Code accepts. Its own list (its initialize reply, modelsOf) names only the current model of each
+// family, so these stay offered beside it: older versions still run, and users' saved picks name them. They're also
+// the whole list, with MODEL_EFFORTS and DEFAULTS, when Claude Code gives no reply.
 const MODELS = [
+  'claude-fable-5-2',
   'claude-fable-5-1',
   'claude-fable-5',
+  'claude-opus-5-6',
   'claude-opus-5-5',
   'claude-opus-5',
   'claude-opus-4-8',
   'claude-opus-4-7',
   'claude-opus-4-6',
   'claude-opus-4-5',
+  'claude-sonnet-5-6',
   'claude-sonnet-5-5',
   'claude-sonnet-5',
   'claude-sonnet-4-6',
@@ -161,8 +164,79 @@ const MODEL_EFFORTS: Record<string, ThinkingLevel[]> = {
   'claude-sonnet-4-5': [],
   'claude-haiku-4-5': [],
 }
-// What Claude Code runs with no flags on a claude.ai or API login (code.claude.com/docs/en/model-config).
-const DEFAULTS = { defaultModel: 'claude-opus-5-5', defaultThinking: 'medium' as const }
+// What Claude Code runs with no flags on a claude.ai or API login (code.claude.com/docs/en/model-config); its own
+// list's "default" row names the model when it replies.
+const DEFAULTS = { defaultModel: 'claude-opus-5-6', defaultThinking: 'medium' as const }
+
+// Claude Code's model list, from a short-lived headless claude's initialize reply. The handshake sends no prompt and
+// calls no model: Claude Code 2.1.354 answers it in ~0.1-0.3 s from what it knows, and with nonessential traffic off
+// it makes no request at all (checked against a local API stand-in, on an API-key and a claude.ai login). Nothing is
+// written to it after the reply; it's closed at once.
+const MODELS_ENV = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
+const MODELS_REQUEST_ID = 'kothar-models'
+const MODELS_TIMEOUT_MS = 15_000
+
+/** Starts claude headless, asks for its initialize reply and closes it: the reply, or undefined if none came. */
+function initializeReply(machine: Machine): Promise<any> {
+  return new Promise((resolve) => {
+    const proc = machine.spawn('claude', MODELS_ARGS, { cwd: '/', env: MODELS_ENV })
+    let done = false
+    const finish = (reply: any) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      proc.closeStdin()
+      proc.kill()
+      resolve(reply)
+    }
+    const timer = setTimeout(() => finish(undefined), MODELS_TIMEOUT_MS)
+    const lines = onJsonLines(proc, (msg) => {
+      const response = msg?.type === 'control_response' ? msg.response : undefined
+      if (response?.request_id !== MODELS_REQUEST_ID) return
+      finish(response.subtype === 'success' ? response.response : undefined)
+    })
+    proc.onExit(() => {
+      lines.flush()
+      finish(undefined)
+    })
+    proc.write(JSON.stringify({ type: 'control_request', request_id: MODELS_REQUEST_ID, request: { subtype: 'initialize' } }) + '\n')
+  })
+}
+
+/**
+ * What Claude Code offers, from its initialize reply's models: each row's full id (resolvedModel; a row with only an
+ * alias like "opus" keeps the alias), its effort levels where they differ from EFFORTS, and the "default" row's model.
+ * The fixed MODELS it doesn't name follow, as older versions it still runs. Undefined when the reply lists no models.
+ */
+export function modelsOf(reply: any) {
+  const rows: any[] = Array.isArray(reply?.models) ? reply.models.filter(isRecord) : []
+  const listed = new Map<string, ThinkingLevel[] | undefined>()
+  let defaultModel: string | undefined
+  for (const row of rows) {
+    const id = str(row.resolvedModel) || str(row.value)
+    if (!id) continue
+    if (id === 'default') continue
+    if (row.value === 'default') defaultModel ??= id
+    if (listed.has(id)) continue
+    const levels = Array.isArray(row.supportedEffortLevels) ? EFFORTS.filter((l) => row.supportedEffortLevels.includes(l)) : undefined
+    listed.set(id, row.supportsEffort === false ? [] : levels)
+  }
+  if (!listed.size) return undefined
+  const models = [...listed.keys(), ...MODELS.filter((id) => !listed.has(id))]
+  const modelThinking: Record<string, ThinkingLevel[]> = {}
+  for (const id of models) {
+    const levels = listed.has(id) ? listed.get(id) : MODEL_EFFORTS[id]
+    if (levels && levels.join() !== EFFORTS.join()) modelThinking[id] = levels
+  }
+  const fallback = models.includes(DEFAULTS.defaultModel) ? DEFAULTS.defaultModel : models[0]!
+  return {
+    models,
+    thinking: EFFORTS,
+    modelThinking,
+    defaultModel: defaultModel ?? fallback,
+    defaultThinking: DEFAULTS.defaultThinking,
+  }
+}
 
 const CLEAN_ARGS = [
   '--no-session-persistence',
@@ -171,6 +245,8 @@ const CLEAN_ARGS = [
   '--disable-slash-commands',
   '--settings', '{"autoMemoryEnabled":false,"attribution":false}',
 ]
+// The models probe (initializeReply): headless and clean, with no tools.
+const MODELS_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', ...CLEAN_ARGS, '--tools', '']
 
 const DECLINED = 'The user declined to answer.'
 // An error result that means the account is out of usage; older versions add `|<reset epoch>` to the first.
@@ -207,8 +283,6 @@ export const MAX_IMAGE_BASE64_CHARS = 5 * 1024 * 1024
 // The login prints its manual sign-in link inside an OSC 8 hyperlink, ended by BEL or ESC.
 // oxlint-disable-next-line no-control-regex -- the link ends at BEL or ESC on purpose
 const LOGIN_URL = /https:\/\/[^\s\x07\x1b]+(?=[\s\x07\x1b])/
-// oxlint-disable-next-line no-control-regex -- strips terminal escape codes on purpose
-const ANSI = /\x1b\][^\x07]*\x07|\x1b\[[0-9;]*[A-Za-z]/g
 
 // /usage on its own: no session saved, no settings, MCP servers or tools, and one turn at most (it takes none).
 const USAGE_ARGS = ['-p', '/usage', '--no-session-persistence', '--setting-sources', '', '--strict-mcp-config', '--tools', '', '--output-format', 'json', '--max-turns', '1']
@@ -387,9 +461,9 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       const options = { cwd: '/' }
       const version = await machine.run('claude', ['--version'], options).catch(() => null)
       if (version?.code !== 0) return { installed: false, signedIn: false }
-      const { signedIn } = await authStatus(machine)
+      const [{ signedIn }, reply] = await Promise.all([authStatus(machine), initializeReply(machine)])
       const detail = version.stdout.trim()
-      const offers = { models: MODELS, thinking: EFFORTS, modelThinking: MODEL_EFFORTS, ...DEFAULTS }
+      const offers = modelsOf(reply) ?? { models: MODELS, thinking: EFFORTS, modelThinking: MODEL_EFFORTS, ...DEFAULTS }
       return { installed: true, signedIn, detail, ...offers }
     },
 

@@ -341,24 +341,10 @@ wordmark, blue-and-ink palette and type.
 ## Every visual earns its place
 
 Each image or clip on the homepage has to prove the claim it sits next to, at the size a visitor sees it, within a few
-seconds. A visual that only shows a screen exists doesn't pass. The audit of 2026-11-30, at 1400 px and 420 px (when
-there were six features; the figure numbers are the old ones):
-
-| Visual | Claim beside it | What a visitor sees | Proves it? | Verdict |
-|---|---|---|---|---|
-| Hero cards, as a group | "Switch agents. Keep everything." | Five engines in the same chat, each doing something different | Every engine runs the same app; not the switching | Keep; the proof of switching goes in Fig. 01 |
-| Card CC | Claude Code | Push stops at an approval card; Approve; PR opened | Yes | Keep. Fig. 05 showed the same card, so Fig. 05 changes |
-| Card CX | Codex | Codex says it'll use the browser's timezone; the user steers mid-turn | Partly: the plan it's steered away from folds into "2 steps" within a second | Re-record: hold the plan until the steer lands |
-| Card OC | OpenCode | Reads code, edits `docs/checkout.md`, says what the section says | Yes | Keep |
-| Card PI | pi | New test fails, code fixed, test passes | Yes | Keep |
-| Card ACP | Any ACP agent | Edits 4 files; the edit outside the space is refused | Yes | Keep |
-| Cards at 420 px | | Two cards side by side, about 180 px each: the text is about 4 px | No | One card per row on phones |
-| Fig. 01 Engines | "Claude Code, Codex, OpenCode and pi, each signed in with your own account." | Settings list of three engines, Ready, with versions; no Codex | Proves "installed", not switching, and nothing on the page proves the headline | Make it a clip: one chat switches from Claude Code to Codex, and Codex picks up from the earlier messages |
-| Fig. 02 Extensions | "Write an extension once and it works with every engine." | Settings → Extensions with its sidebar; at 420 px the rows are unreadable | Proves "built in, each with its switch" | Re-shoot (2026-11-30): a clip of Plan on Claude Code, then Codex finishing the same plan |
-| Fig. 03 Spaces and memory | "…every chat remembers its whole conversation." | A long streaming reply beside the Context panel; unreadable at 420 px; no memory in it | No | Re-shoot: an agent looks back into an older part of the chat with `zoom` and builds on it |
-| Fig. 04 Workers | "Hand a task to a worker and keep talking to the lead." | A worker report with Merge, Squash, Keep and Discard | Yes | Keep |
-| Fig. 05 Approvals | "Agents work inside a sandboxed folder. Anything outside it waits for you." | The same `git push` approval card as card CC | Yes, but twice on one page | Re-shoot: the chat's permissions (sandboxed, what asks), set per space |
-| Fig. 06 Usage | "See what each chat and its workers cost…" | The usage popover, with cut-off words of the blurred chat around it | Yes; the stray words look broken | Recrop to the popover |
+seconds. A visual that only shows a screen exists doesn't pass. Today's homepage has four engine cards, each playing a
+short clip of one engine at work, and one visual per feature (Engines, Memory, Community extensions). The audit of
+2026-11-30, with its six numbered figures, was about an older page and is gone; check each new visual against this rule
+at 1400 px and 420 px before it ships.
 
 ## Motion
 

@@ -5,7 +5,7 @@
 // Picking the picked mode again, or No mode, clears it. The trigger is only an icon, with no box: the mode's own icon in
 // the accent colour while one is on, else quiet sliders. Its name is kept for screen readers and in the hover hint.
 import type { ClientMessage, ComposerToggleInfo } from '@kothar/core/shared'
-import { Menu } from '../menu.tsx'
+import { Menu, TRIGGER_IDLE } from '../menu.tsx'
 import { Icon } from '../panel-icons.tsx'
 
 // A mode's icon at the composer's size; no mode picked shows three sliders.
@@ -70,7 +70,7 @@ export function ModePicker({ modes, chatId, disabled, send, className = '' }: Pr
         className={`grid size-26 shrink-0 place-items-center rounded transition-[background-color,color] disabled:cursor-default disabled:opacity-50 ${
           picked
             ? 'bg-accent/10 text-accent'
-            : 'text-muted enabled:hover:bg-raised enabled:hover:text-text data-[state=open]:bg-raised data-[state=open]:text-text'
+            : TRIGGER_IDLE
         } ${className}`}
       >
         <ModeIcon icon={picked?.icon ?? 'none'} />

@@ -2,24 +2,35 @@
 // community extensions; and what Settings' Installed rows need: the installed extensions by name, which have an update waiting, and
 // Uninstall.
 import type { ClientMessage, ExtensionInfo } from '@kothar/core/shared'
-import { Button, confirm, GROUP, Switch } from '../controls.tsx'
+import { Button, confirm, GROUP, Switch, type Tag } from '../controls.tsx'
 import { EXTENSION_WARNING, uninstallQuestion } from '../market-shared.tsx'
 import { MovedOutNotice } from '../moved-out-notice.tsx'
 import { RestartNotice } from '../restart.tsx'
 import { SettingRow } from './rows.tsx'
 import { NO_RESTART, type PageProps } from './types.ts'
 
-const COMMUNITY_RISKS =
-  'Community extensions are code from other people, and they run inside Kothar with your permissions.\n\n' +
-  '• They can read your files and settings, and reach the network.\n' +
-  "• Kothar doesn't review them.\n" +
-  '• An update can change what an extension does.\n\n' +
-  'Each extension still stays off until you turn it on.'
+// What turning community extensions on means, as the install confirm says it (DESIGN.md → What it asks for: tags): one
+// sentence, then short tags, each with a short tooltip that never repeats it, then the one line on what stays off.
+export const COMMUNITY_RISK = 'They’re other people’s code, and they run inside Kothar with your permissions.'
+export const COMMUNITY_TAGS: readonly Tag[] = [
+  { label: 'Your files', hint: 'They can read and change them' },
+  { label: 'Settings', hint: 'They can read how Kothar is set up' },
+  { label: 'Network', hint: 'They can reach the internet' },
+  { label: 'Not reviewed', hint: 'Kothar doesn’t check what they do' },
+  { label: 'Updates can change it', hint: 'A new version may do something else' },
+]
+export const COMMUNITY_AFTER = 'Each one stays off until you turn it on.'
 
 /** Turns community extensions on (after asking) or off; whether it went ahead. Settings, Home and setup all use it. */
 export async function setCommunityExtensions(enabled: boolean, send: (m: ClientMessage) => void): Promise<boolean> {
   if (enabled) {
-    const ok = await confirm({ text: 'Turn on community extensions?', body: COMMUNITY_RISKS, ok: 'Turn on community extensions' })
+    const ok = await confirm({
+      text: 'Turn on community extensions?',
+      body: COMMUNITY_RISK,
+      tags: { label: 'What turning them on allows', items: COMMUNITY_TAGS },
+      after: COMMUNITY_AFTER,
+      ok: 'Turn on community extensions',
+    })
     if (!ok) return false
   }
   send({ type: 'communityExtensions.setEnabled', enabled })
@@ -31,13 +42,13 @@ export async function setCommunityExtensions(enabled: boolean, send: (m: ClientM
 // which runs code in Kothar). Each row says what its switch does; what Off means is under ⓘ.
 export const COMMUNITY_HINT = 'Lets extensions you install run inside Kothar. Each also has its own switch.'
 export const MARKETPLACE_SWITCH_HINT = 'Lets Kothar list and install what the Marketplace offers.'
-export const MARKETPLACE_HINT = 'Where you find themes, extensions, skills and MCP servers to install.'
 const MARKETPLACE_MORE =
   'Off: Kothar never contacts the Marketplace, so nothing new is listed or installed. What’s installed stays, and your skills and MCP servers still work.'
 
 /**
  * The Marketplace's switch, then Browse… on a row of its own: a switch's row holds only its switch, so a click meant for
- * one never lands on the other. Browse… is greyed while the switch is off.
+ * one never lands on the other. Browse… is greyed while the switch is off. Browse has no line of its own: the page's
+ * intro already says what the Marketplace is.
  */
 export function MarketplaceRow({ connected, send, marketplace = true, openMarketplace }: PageProps) {
   return (
@@ -51,7 +62,7 @@ export function MarketplaceRow({ connected, send, marketplace = true, openMarket
         />
       </SettingRow>
       {openMarketplace && (
-        <SettingRow name="Browse the Marketplace" hint={MARKETPLACE_HINT}>
+        <SettingRow name="Browse the Marketplace">
           <Button disabled={!marketplace} onClick={() => openMarketplace()}>
             Browse…
           </Button>

@@ -30,7 +30,7 @@ import {
   type SessionOptions,
   type ThinkingLevel,
 } from './shared.ts'
-import { until as waitUntil } from './test-wait.ts'
+import { until } from './test-wait.ts'
 
 const origin = 'http://localhost:4318'
 const token = 'test-token-0123456789'
@@ -75,8 +75,6 @@ function connect(url: string, headers: { origin?: string }) {
   cleanups.push(() => socket.terminate())
   return { socket, messages }
 }
-
-const until = (check: () => boolean) => waitUntil(check, { tries: 200 })
 
 it('rejects other origins', async () => {
   const { url } = await start()
@@ -332,8 +330,12 @@ it("serves a chat's attachments with the token, images and PDFs inline and anyth
 it('takes a file streamed ahead, past the WebSocket message limit, from the window only, for a message to send', async () => {
   const { base, url } = await start()
   const http = base.replace('ws:', 'http:')
-  const post = (body: BodyInit, headers: Record<string, string> = { origin }, key = token) =>
-    fetch(`${http}/uploads?token=${key}`, { method: 'POST', body, headers })
+  // `duplex: 'half'` lets a body be a stream (Node's fetch asks for it; the DOM's RequestInit type doesn't know it). A
+  // string or Blob doesn't mind it.
+  const post = (body: BodyInit, headers: Record<string, string> = { origin }, key = token) => {
+    const init: RequestInit & { duplex: 'half' } = { method: 'POST', body, headers, duplex: 'half' }
+    return fetch(`${http}/uploads?token=${key}`, init)
+  }
   const preflight = await fetch(`${http}/uploads`, { method: 'OPTIONS', headers: { origin } })
   expect(preflight.status).toBe(204)
   expect(preflight.headers.get('access-control-allow-origin')).toBe(origin)
@@ -342,9 +344,19 @@ it('takes a file streamed ahead, past the WebSocket message limit, from the wind
   expect((await post('x', {})).status).toBe(403)
   expect((await post('x', { origin }, 'wrong')).status).toBe(401)
 
-  // Over ws's 100 MiB message limit even before base64.
-  const size = 110 * 1024 * 1024
-  const response = await post(new Blob([new Uint8Array(size).fill(7)]))
+  // Over ws's 100 MiB message limit even before base64. Streamed 1 MiB at a time as it's read, never held whole: one
+  // 110 MiB array (and its Blob copy) is what failed with "fetch failed" on a machine short of memory.
+  const chunk = new Uint8Array(1024 * 1024).fill(7)
+  const size = 110 * chunk.length
+  let sent = 0
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent === size) return controller.close()
+      sent += chunk.length
+      controller.enqueue(chunk)
+    },
+  })
+  const response = await post(body)
   expect(response.status).toBe(200)
   expect(response.headers.get('access-control-allow-origin')).toBe(origin)
   const staged = (await response.json()) as { id: string; size: number }
@@ -1258,7 +1270,7 @@ it('sends an extension chat’s role from its prompt, as the user edited it', as
   session = send('main', 'again')
   expect(session.options.instructions.startsWith('MY ROLE')).toBe(true)
   expect(session.options.instructions).not.toContain('MAIN ROLE')
-  await waitUntil(() => sent.length === 2)
+  await until(() => sent.length === 2)
   expect(sent[1]!.sections[0]).toMatchObject({
     source: 'extension',
     text: 'MY ROLE',
@@ -1274,7 +1286,7 @@ it('records a message steered into a running turn against that turn', async () =
   const { core, send } = await startHeld({ extensions: [mainExtension, watcher], steering: true })
   const session = send('main', 'start')
   core.handle({ type: 'chat.send', chatId: 'main', text: 'and this', steer: true }, () => {})
-  await waitUntil(() => sent.length === 2)
+  await until(() => sent.length === 2)
   expect(sent[1]).toMatchObject({ kind: 'steer', turn: sent[0]!.turn, sections: [{ source: 'you', text: 'and this' }] })
   session.end('ok')
 })
@@ -1349,16 +1361,16 @@ it("asks the user before a forget while Allow all is off, and lets Allow all app
   const resolved = (requestId: string) => chatIn(core, id).entries.find((e) => e.type === 'permission.resolved' && e.requestId === requestId)
 
   send(id, 'the secret is 42')
-  await waitUntil(() => !!sessionOf(id))
+  await until(() => !!sessionOf(id))
   sessionOf(id).end('Noted')
-  await waitUntil(() => chatIn(core, id).status === 'idle')
+  await until(() => chatIn(core, id).status === 'idle')
 
   // Off: the card waits for the user, and Cancel keeps the message.
   send(id, 'forget the secret')
-  await waitUntil(() => sessionOf(id).prompt !== undefined && chatIn(core, id).status === 'running')
+  await until(() => sessionOf(id).prompt !== undefined && chatIn(core, id).status === 'running')
   const bearer = sessionOf(id).options.kotharMcp!.token
   const asking = tool(bearer, 'forget', { ids: [0] })
-  await waitUntil(() => cards().length === 1)
+  await until(() => cards().length === 1)
   const card = cards()[0]!
   if (card.type !== 'permission.requested') throw new Error('no card')
   // real-time: absence check: the request must still be waiting

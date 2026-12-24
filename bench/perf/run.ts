@@ -17,6 +17,7 @@ import { LONG } from './seed.ts'
 import { takeLock } from '../../scripts/ci-lock.mjs'
 import { extensionsScenario } from './extension-process.ts'
 import { pairedOrder, PAIRED_ROUNDS } from './paired.ts'
+import { forcedCounts, PROBE_URL } from './trace.ts'
 
 type Page = any
 type Metrics = Record<string, number>
@@ -38,7 +39,14 @@ const VIEWPORT = { width: 1440, height: 900 }
 // Playwright comes from bench/'s own install, or PLAYWRIGHT_FROM (a folder with node_modules/playwright).
 const require = createRequire(process.env.PLAYWRIGHT_FROM ? join(process.env.PLAYWRIGHT_FROM, '/') : new URL('../', import.meta.url))
 const { chromium } = require('playwright')
-const PROBE = readFileSync(new URL('./probe.js', import.meta.url), 'utf8')
+// PERF_PROBE: another probe file in place of probe.js, to measure the same build with an older probe (see the
+// Decisions line on the probe in CONTRIBUTING.md). The sourceURL names it in traces, so PERF_TRACE_FORCED can tell the
+// probe's forced layouts from the app's.
+const PROBE = readFileSync(process.env.PERF_PROBE ?? new URL('./probe.js', import.meta.url), 'utf8') + `\n//# sourceURL=${PROBE_URL}\n`
+// PERF_TRACE_FORCED=1: trace each recorded part and add how many style recalcs and layouts script forced early, split
+// into the probe's and the app's (forced*Probe, forced*App). For diagnosis only: tracing slows the page, so its timings
+// don't compare with the baseline; never record a baseline from such a run.
+const TRACE_FORCED = !!process.env.PERF_TRACE_FORCED
 
 // The baseline's timings are only comparable on a quiet machine: on kothar-ci other jobs (tests, builds, screenshots)
 // can take most of its cores, and under that every timed metric reads 30–200% worse. So before each scenario the suite
@@ -88,6 +96,8 @@ async function cdpMetrics(cdp: any): Promise<Metrics> {
 
 /** Records frames, long tasks and the renderer's layout/style/script counters around fn. */
 async function recorded(page: Page, cdp: any, fn: () => Promise<void>) {
+  const tracer = TRACE_FORCED ? page.context().browser() : undefined
+  if (tracer) await tracer.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline.stack'] })
   const before = await cdpMetrics(cdp)
   const t0 = Date.now()
   await page.evaluate(() => (window as any).__perf.start())
@@ -95,6 +105,7 @@ async function recorded(page: Page, cdp: any, fn: () => Promise<void>) {
   const seen = await page.evaluate(() => (window as any).__perf.stop())
   const wall = Date.now() - t0
   const after = await cdpMetrics(cdp)
+  const forced = tracer ? forcedCounts(JSON.parse(String(await tracer.stopTracing())).traceEvents) : {}
   const d = (k: string) => (after[k] ?? 0) - (before[k] ?? 0)
   const frames: number[] = seen.frames
   // A frame is dropped when it took more than 1.5 of a 60 Hz frame; long frames are over 50 ms (a visible hitch).
@@ -115,6 +126,7 @@ async function recorded(page: Page, cdp: any, fn: () => Promise<void>) {
     dotsFrames: seen.dotsFrames,
     pausedDotsFrames: seen.pausedDotsFrames,
     blankFrames: seen.blankFrames,
+    ...forced,
   }
 }
 

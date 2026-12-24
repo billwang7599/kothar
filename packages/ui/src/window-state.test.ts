@@ -25,6 +25,8 @@ const select = (state: State, chatId: string) => reduce(state, { type: 'select',
 const chat = (state: State, id = 'c1') => state.chats.find((c) => c.id === id)!
 const before = (from: number, to: number): CoreMessage => ({ type: 'chat.history', chatId: 'c1', before: to, from, entries: log.slice(from, to) })
 const after = (asked: number, from: number, to: number): CoreMessage => ({ type: 'chat.history', chatId: 'c1', before: to, from, entries: log.slice(from, to), after: asked })
+/** What's loaded of a chat: a page that changes nothing leaves all of it as it was, and only counts as come in. */
+const loaded = ({ entries, items, from, shift, window }: ChatView) => ({ entries, items, from, shift, window })
 const unload = (state: State, from: number, to: number) => reduce(state, { type: 'chat.unload', chatId: 'c1', from, to })
 /** The items a chat holding the whole log has, from entry `from` to `to`. */
 const itemsBetween = (from: number, to: number) =>
@@ -54,7 +56,10 @@ describe('a long chat held in parts', () => {
     expect(chat(state).window!.from).toBe(turnAt(140))
     expect(chat(state).window!.items).toEqual(itemsBetween(turnAt(140), turnAt(160)))
     // A page before the latest part is out of date while a window is held: it's ignored.
-    expect(chat(reduce(state, before(turnAt(180), turnAt(190))))).toBe(chat(state))
+    const stale = chat(reduce(state, before(turnAt(180), turnAt(190))))
+    expect(loaded(stale)).toEqual(loaded(chat(state)))
+    expect(stale.window).toBe(chat(state).window)
+    expect(stale.paged!.before).toBe((chat(state).paged?.before ?? 0) + 1)
 
     state = unload(state, turnAt(155), turnAt(160))
     expect(endOf(chat(state).window!)).toBe(turnAt(155))
@@ -98,7 +103,10 @@ describe('a long chat held in parts', () => {
     fresh = reduce(fresh, after(0, 0, turnAt(25)))
     expect(chat(fresh).window).toMatchObject({ from: 0 })
     // One the latest part already holds changes nothing.
-    expect(chat(reduce(fresh, after(turnAt(160), turnAt(160), turnAt(185))))).toBe(chat(fresh))
+    const held = chat(reduce(fresh, after(turnAt(160), turnAt(160), turnAt(185))))
+    expect(loaded(held)).toEqual(loaded(chat(fresh)))
+    expect(held.entries).toBe(chat(fresh).entries)
+    expect(held.paged!.after).toBe((chat(fresh).paged?.after ?? 0) + 1)
   })
 
   test('takes no part it does not hold, and never the latest part’s end', () => {

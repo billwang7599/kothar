@@ -1,0 +1,22 @@
+/* Code on an added or removed diff line (diff-view.tsx): each syntax colour pulled 30% toward the text, so it keeps
+   4.5:1 on the line's tint and on a changed word's stronger one, in every theme. The line sets them once, as --dt-*
+   (diff tint), and its words take them over their own (the tok-* rules in styles.css), so no word carries a custom
+   property: one on every word made each code row about 50% slower to style as it scrolled in. A name or heading keeps
+   the text.
+
+   Kept out of styles.css on purpose: Tailwind writes every color-mix() there a second time, as a fallback inside an
+   @supports, which cost about 1 KB of launch CSS for these. The window only runs in browsers with color-mix(). Written
+   without spaces after commas, since a custom property's value reaches the build as written. main.tsx imports it
+   right after styles.css. */
+.diff-tinted {
+  --dt-keyword: color-mix(in srgb,var(--syntax-keyword) 70%,var(--text));
+  --dt-string: color-mix(in srgb,var(--syntax-string) 70%,var(--text));
+  --dt-number: color-mix(in srgb,var(--syntax-number) 70%,var(--text));
+  --dt-red: color-mix(in srgb,var(--red) 70%,var(--text));
+  --dt-type: color-mix(in srgb,var(--syntax-type) 70%,var(--text));
+  --dt-definition: color-mix(in srgb,var(--syntax-definition) 70%,var(--text));
+  --dt-comment: color-mix(in srgb,var(--syntax-comment) 70%,var(--text));
+  --dt-punctuation: color-mix(in srgb,var(--syntax-punctuation) 70%,var(--text));
+  --dt-link: color-mix(in srgb,var(--accent) 70%,var(--text));
+  color: color-mix(in srgb,currentColor 70%,var(--text));
+}

@@ -49,7 +49,10 @@ test('0% is an empty track, a little shows a sliver, a lot fills to it', async (
 test('one height per size and one track everywhere', async () => {
   await draw(<Meter value={0.5} />)
   expect(bar().className).toContain('h-6')
-  expect(bar().className).toContain('bg-raised')
+  // The track is the wash tint, not bg-raised: in dark, bg-raised is the very tone of the lifted card a
+  // Meter sits on (Settings → Usage), so the track vanished there.
+  expect(bar().className).toContain('bg-wash')
+  expect(bar().className).not.toContain('bg-raised')
   await draw(<Meter value={0.5} size="small" className="w-120" />)
   expect(bar().className).toContain('h-4')
   expect(bar().className).toContain('w-120')

@@ -483,6 +483,11 @@ describe('the panels', () => {
     const view = (await short.map.render(short.chat, short.context)) as ExtensionView
     expect(view.type).toBe('empty')
     expect(json(view)).toContain('fits in full')
+    // An empty state: a short title and one quiet sentence, not a paragraph in a big box.
+    const empty = view as Extract<ExtensionView, { type: 'empty' }>
+    expect(empty.title).toBe('Nothing summarized yet')
+    expect(empty.text.split(/[.;:]\s/).length).toBeLessThanOrEqual(2)
+    expect(empty.text.length).toBeLessThanOrEqual(90)
   })
 
   it('shows the rolling summary and what it covers', async () => {
@@ -512,7 +517,10 @@ describe('the panels', () => {
     const html = stripHtml(map, { from: 0, to: 40 })
     expect(html).toContain('class="summary"')
     expect(html).toContain('class="full"')
-    expect(html).toContain('prefers-color-scheme:dark')
+    // Light and dark through light-dark(), which follows Kothar's scheme (the page's color-scheme, from its tokens);
+    // a frame's prefers-color-scheme is the computer's in a browser tab.
+    expect(html).toContain('--full:light-dark(#2563d9,#8a9dc4)')
+    expect(html).not.toContain('prefers-color-scheme')
   })
 
   it("writes the strip's ends in the app's text font, like the popup's times", () => {

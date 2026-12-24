@@ -6,7 +6,7 @@ import type { ActivityEvent, ActivityInput, Extension, ExtensionContext, Extensi
 import { startCore } from '@kothar/core/main'
 import type { Adapter, ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import { until as waitUntil } from '@kothar/core/test-wait'
+import { until } from '@kothar/core/test-wait'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MAX_CRASHES, openClients } from './clients.ts'
 import { createMcpExtension } from './index.ts'
@@ -14,7 +14,6 @@ import { MAX_TOOL_NAME, relayedName } from './names.ts'
 import { checkedServer, hint, masked, openStore, type ServerConfig } from './store.ts'
 
 const FAKE = fileURLToPath(new URL('./fixtures/fake-server.mjs', import.meta.url))
-const until = (check: () => boolean) => waitUntil(check, { tries: 600 })
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {

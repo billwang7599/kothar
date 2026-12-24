@@ -46,23 +46,40 @@
   --hover-in: 0ms;
   --hover-out: 150ms;
 
+  /* Every colour that differs between light and dark is set here for the light and again in :root[data-scheme='dark']
+     below, never with light-dark(): the build rewrites light-dark() to follow the computer's setting, not the scheme
+     picked in Settings → Appearance (DESIGN.md → Light and dark). */
   /* Surfaces by height (DESIGN.md → Surfaces): worked out from the theme's own tokens, so every theme gets them. The
      canvas is --bg; chrome (the sidebar) is --panel; anything lifted off the canvas (cards, the composer, menus,
      popovers, dialogs) is --elevated, nearer the light: a sheet of near-white paper in the light, a step up from the
      panel in the dark. Glass keeps its see-through panel. */
-  /* Dark: 4% of the text into the panel, the most that keeps --faint at 4.5:1 on it (themes.test.tsx). */
-  --elevated: light-dark(color-mix(in srgb, var(--bg) 45%, white), color-mix(in srgb, var(--panel) 96%, var(--text)));
+  --elevated: color-mix(in srgb, var(--bg) 45%, white);
   /* The sidebar's shade on the canvas beside it: the sidebar is a layer over the canvas, as on macOS, and its edge
      casts a soft shadow inward (pane-edge below). */
-  --pane-shade: light-dark(rgb(14 16 22 / 0.09), rgb(0 0 0 / 0.5));
+  --pane-shade: rgb(14 16 22 / 0.09);
   /* Switches (Switch in controls.tsx, DESIGN.md → Switches). The track is a shallow well (--switch-well, an inset
      shade at its top) the knob sits up out of; off it's the faint grey at 50%. On, the track is the accent and the knob
      --on-accent. The knob's own shade is stronger in the dark, where a soft one vanished into the canvas. */
   --switch-off: color-mix(in srgb, var(--faint) 50%, transparent);
-  --switch-well: light-dark(rgb(14 16 22 / 0.16), rgb(0 0 0 / 0.45));
+  --switch-well: rgb(14 16 22 / 0.16);
   --switch-knob: color-mix(in srgb, var(--text) 4%, white);
-  --switch-knob-shade: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.55));
-  --switch-knob-edge: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3));
+  --switch-knob-shade: rgb(0 0 0 / 0.28);
+  --switch-knob-edge: rgb(0 0 0 / 0.08);
+  /* The needs-you tint behind amber text (the Not sandboxed pill, warning banners): 8% in the light, where 12% darkened
+     the paper enough to pull the amber text to 4.32:1; 12% in the dark (themes.test.tsx checks both reach 4.5:1). */
+  --warning-bg: color-mix(in srgb, var(--amber) 8%, var(--bg));
+  /* Syntax highlighting (DESIGN.md → Syntax colours): light here, dark below. In the light the theme's own tokens
+     read well. In the dark the accent sat too close to the text, and names and types were the text itself, so a code
+     block looked plain: keywords, names being defined (functions, variables) and types take three calm hues of their own there (same lightness and
+     chroma whatever the theme, so they hold 4.5:1 on its code well), and comments and punctuation are kept from
+     melting into their surface or into the text. Each form here is one syntax-colours.test.ts reads and checks. */
+  --syntax-keyword: oklab(from var(--accent) min(l, 0.5) a b);
+  --syntax-definition: var(--text);
+  --syntax-type: var(--text);
+  --syntax-string: oklab(from var(--green) min(l, 0.48) a b);
+  --syntax-number: var(--amber);
+  --syntax-comment: var(--faint);
+  --syntax-punctuation: var(--muted);
 
   color-scheme: light dark;
   font: var(--text-ui) / 1.45 var(--sans);
@@ -79,6 +96,24 @@
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
+}
+
+/* The dark scheme's values, on the scheme Kothar shows (themes.tsx sets data-scheme), not the computer's. Before Glass's
+   rule below, which takes --elevated over in either scheme. */
+:root[data-scheme='dark'] {
+  /* 4% of the text into the panel, the most that keeps --faint at 4.5:1 on it (themes.test.tsx). */
+  --elevated: color-mix(in srgb, var(--panel) 96%, var(--text));
+  --pane-shade: rgb(0 0 0 / 0.5);
+  --switch-well: rgb(0 0 0 / 0.45);
+  --switch-knob-shade: rgb(0 0 0 / 0.55);
+  --switch-knob-edge: rgb(0 0 0 / 0.3);
+  --warning-bg: color-mix(in srgb, var(--amber) 12%, var(--bg));
+  --syntax-keyword: oklch(0.78 0.11 295);
+  --syntax-definition: oklch(0.8 0.1 235);
+  --syntax-type: oklch(0.84 0.09 85);
+  --syntax-string: var(--green);
+  --syntax-comment: oklab(from var(--faint) max(l, 0.68) a b);
+  --syntax-punctuation: oklab(from var(--muted) min(l, 0.78) a b);
 }
 
 :root[data-glass='blur'] :is(.bg-bg, .bg-panel, .bg-elevated) {
@@ -133,9 +168,7 @@
   --color-amber: var(--amber);
   --color-red: var(--red);
   --color-accent-hover: color-mix(in srgb, var(--accent) 88%, black);
-  /* The needs-you tint behind amber text (the Not sandboxed pill, warning banners): 8% in the light, where 12% darkened
-     the paper enough to pull the amber text to 4.32:1; 12% in the dark (themes.test.tsx checks both reach 4.5:1). */
-  --color-warning-bg: light-dark(color-mix(in srgb, var(--amber) 8%, var(--bg)), color-mix(in srgb, var(--amber) 12%, var(--bg)));
+  --color-warning-bg: var(--warning-bg);
   --color-error-bg: color-mix(in srgb, var(--red) 12%, var(--bg));
   --color-permission-border: color-mix(in srgb, var(--amber) 55%, var(--border));
   --color-permission-bg: color-mix(in srgb, var(--amber) 4%, var(--panel));
@@ -629,9 +662,14 @@
     display: inline;
   }
 
+  /* Inline code's chip is the ink wash (the text's own colour, see-through), not --raised: on a lifted card in the dark,
+     or in a user message, --raised is the surface's own tone and the chip vanished. A wash shows on every surface by
+     the same step. 10%, a little over a lit row's 7%, so in the transcript it's at least as clear as --raised was
+     (themes.test.tsx checks every theme on --bg, --raised and --elevated). A relative colour, not color-mix(), which the
+     build would write twice (a fallback and an @supports copy). */
   .markdown code {
     font: var(--weight, 400) 0.88em var(--mono);
-    background: var(--raised);
+    background: rgb(from var(--text) r g b / calc(alpha * 0.1));
     border-radius: var(--radius-sm);
     padding: 1px 4px;
     /* Inline code that wraps keeps its padding and rounded background on every line. */
@@ -1042,51 +1080,53 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   display: none;
 }
 
-/* Syntax highlighting in code views, diffs and Markdown code blocks (highlight.ts), from the theme's own tokens. */
-.tok-keyword,
-.tok-operatorKeyword,
-.tok-modifier,
-.tok-controlKeyword {
-  color: var(--accent);
+/* Syntax highlighting in code views, diffs and Markdown code blocks (highlight.ts), from the --syntax-* tokens
+   (:root above). A word only names its colour and sets no custom property of its own: one on every word made
+   each code row ~50% slower to style as it scrolled in. A diff line sets the --dt-* ones once (diff-tints.css)
+   and its words take those first. A name's span carries its kind and, when it's being defined, tok-definition too
+   (`tok-variableName tok-definition`), so the definition rule comes after the name rule and wins. */
+.tok-keyword {
+  color: var(--dt-keyword, var(--syntax-keyword));
 }
 .tok-string,
 .tok-string2,
-.tok-regexp,
 .tok-inserted {
-  color: var(--green);
+  color: var(--dt-string, var(--syntax-string));
 }
 .tok-number,
 .tok-bool,
 .tok-atom,
 .tok-literal,
-.tok-attributeName,
 .tok-meta {
-  color: var(--amber);
+  color: var(--dt-number, var(--syntax-number));
 }
 .tok-tagName,
 .tok-deleted,
 .tok-invalid {
-  color: var(--red);
-}
-.tok-typeName,
-.tok-className,
-.tok-namespace,
-.tok-definition {
-  color: var(--text);
-  font-weight: var(--weight-semibold);
+  color: var(--dt-red, var(--red));
 }
 .tok-propertyName,
 .tok-variableName,
 .tok-labelName {
   color: var(--text);
 }
+.tok-typeName,
+.tok-className,
+.tok-namespace {
+  color: var(--dt-type, var(--syntax-type));
+  font-weight: var(--weight-semibold);
+}
+.tok-definition {
+  color: var(--dt-definition, var(--syntax-definition));
+  font-weight: var(--weight-semibold);
+}
 .tok-comment {
-  color: var(--faint);
+  color: var(--dt-comment, var(--syntax-comment));
   font-style: italic;
 }
 .tok-punctuation,
 .tok-operator {
-  color: var(--muted);
+  color: var(--dt-punctuation, var(--syntax-punctuation));
 }
 /* Markdown and the older stream modes (highlight-more.ts): a heading or strong words in the text's weight, links in the
    accent. */
@@ -1100,30 +1140,7 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 }
 .tok-link,
 .tok-url {
-  color: var(--accent);
-}
-/* Code on an added or removed diff line: each colour pulled 30% toward the text, so it keeps 4.5:1 on the line's tint
-   and on a changed word's stronger one, in every theme. */
-.diff-tinted :is(.tok-keyword, .tok-operatorKeyword, .tok-modifier, .tok-controlKeyword) {
-  color: color-mix(in srgb, var(--accent) 70%, var(--text));
-}
-.diff-tinted :is(.tok-string, .tok-string2, .tok-regexp, .tok-inserted) {
-  color: color-mix(in srgb, var(--green) 70%, var(--text));
-}
-.diff-tinted :is(.tok-number, .tok-bool, .tok-atom, .tok-literal, .tok-attributeName, .tok-meta) {
-  color: color-mix(in srgb, var(--amber) 70%, var(--text));
-}
-.diff-tinted :is(.tok-tagName, .tok-deleted, .tok-invalid) {
-  color: color-mix(in srgb, var(--red) 70%, var(--text));
-}
-.diff-tinted .tok-comment {
-  color: color-mix(in srgb, var(--faint) 70%, var(--text));
-}
-.diff-tinted :is(.tok-punctuation, .tok-operator) {
-  color: color-mix(in srgb, var(--muted) 70%, var(--text));
-}
-.diff-tinted {
-  color: color-mix(in srgb, currentColor 70%, var(--text));
+  color: var(--dt-link, var(--accent));
 }
 /* The banners over the chat column show one at a time (TopBanners, banners.tsx): the first one there, in the urgency
    order main.tsx lists them in, and the rest wait their turn. Two stacked pushed the chat down 66 px. */
@@ -1370,10 +1387,18 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   inherits: false;
   initial-value: 0px;
 }
+/* Each fade's gradient is written once, in a custom property that doesn't inherit (so the transcript's rows never
+   restyle as it animates): the build repeats a mask-image's value four times over for older engines' prefixes, and the
+   lost-connection rule below joins both gradients. */
+@property --jump-mask {
+  syntax: '*';
+  inherits: false;
+}
 [data-transcript-scroller][data-jump-lane] {
   --jump-fade: var(--jump-lane);
+  --jump-mask: linear-gradient(to top, transparent var(--jump-fade), #000 calc(var(--jump-fade) + 20px));
   scroll-padding-bottom: calc(var(--jump-lane) + 20px);
-  mask-image: linear-gradient(to top, transparent var(--jump-fade), #000 calc(var(--jump-fade) + 20px));
+  mask-image: var(--jump-mask);
   animation: jump-lane-in var(--base) var(--ease);
 }
 @keyframes jump-lane-in {
@@ -1381,8 +1406,45 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
     --jump-fade: 0px;
   }
 }
+
+/* The lost-connection pill (LostConnection in banners.tsx) floats 8 px under the chat's header, over the transcript's
+   top. While it shows, the transcript fades out under it the way it does above the ↓ button, so no message's words sit
+   under the pill and nothing moves: --lost-fade covers the pill (8 px gap + its height), then 20 px of fade. Only while
+   shown, as a mask costs every frame it's on. A sibling selector from the pill's anchor, not :has(), so streaming text
+   never makes the browser re-check it. It fades in with the pill (--base) and goes with it at once. */
+@property --lost-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --lost-mask {
+  syntax: '*';
+  inherits: false;
+}
+[data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller] {
+  --lost-fade: 44px;
+  --lost-mask: linear-gradient(to bottom, transparent var(--lost-fade), #000 calc(var(--lost-fade) + 20px));
+  scroll-padding-top: calc(var(--lost-fade) + 20px);
+  mask-image: var(--lost-mask);
+  animation: lost-fade-in var(--base) var(--ease);
+}
+[data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller][data-jump-lane] {
+  mask-image: var(--lost-mask), var(--jump-mask);
+  mask-composite: intersect;
+  animation:
+    lost-fade-in var(--base) var(--ease),
+    jump-lane-in var(--base) var(--ease);
+}
+@keyframes lost-fade-in {
+  from {
+    --lost-fade: 0px;
+  }
+}
+/* Both fades, the ↓ button's above and this one, are there at once with reduced motion. */
 @media (prefers-reduced-motion: reduce) {
-  [data-transcript-scroller][data-jump-lane] {
+  [data-transcript-scroller][data-jump-lane],
+  [data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller],
+  [data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller][data-jump-lane] {
     animation: none;
   }
 }

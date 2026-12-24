@@ -38,13 +38,13 @@ const chatOf = (change: Partial<ChatView> = {}): ChatView => ({
   ...change,
 })
 
-function render(item: Item, chat: ChatView, send: (m: ClientMessage) => void) {
+function render(item: Item, chat: ChatView, send: (m: ClientMessage) => void, connected = true) {
   act(() =>
     root.render(
       <MotionConfig reducedMotion="always">
         <LazyMotion features={domAnimation}>
           <Tooltip.Provider>
-            <ItemView item={item} chat={chat} connected send={send} />
+            <ItemView item={item} chat={chat} connected={connected} send={send} />
             <ConfirmDialog />
           </Tooltip.Provider>
         </LazyMotion>
@@ -113,6 +113,44 @@ test('Delete is greyed out for the turn that runs, not for earlier messages', ()
   render(earlier, chat, () => {})
   press(container.querySelector('[aria-label="More for this message"]')!)
   expect(menuItems().find((i) => i.textContent === 'Delete')!.hasAttribute('aria-disabled')).toBe(false)
+})
+
+// UI-12: a disabled ⋯ is drawn at half opacity, which beat COPY_REVEAL's opacity-0, so with Kothar unreachable a
+// stray ⋯ showed under every message at once. Offline it's hidden until hover like Copy, and only what needs Kothar
+// is greyed out inside it.
+test('offline, the ⋯ stays hidden until hover; what needs Kothar is greyed out with why, Open still works', () => {
+  const item: Item = { kind: 'user', text: 'hello', entry: 0 }
+  render(item, chatOf({ items: [item] }), () => {}, false)
+  const more = container.querySelector<HTMLButtonElement>('[aria-label="More for this message"]')!
+  expect(more.disabled).toBe(false)
+  expect(more.className).toContain('opacity-0')
+  press(more)
+  expect(menuItems().map((i) => `${i.textContent}${i.getAttribute('aria-disabled') === 'true' ? ' (off)' : ''}`)).toEqual([
+    'Edit (off)',
+    'Undo (off)',
+    'Delete (off)',
+  ])
+  act(() => root.unmount())
+  root = createRoot(container)
+  const report: Item = { kind: 'report', chatId: 'w1', name: 'Look', text: 'done', entry: 1 }
+  let opened = 0
+  act(() =>
+    root.render(
+      <MotionConfig reducedMotion="always">
+        <LazyMotion features={domAnimation}>
+          <Tooltip.Provider>
+            <ItemView item={report} chat={chatOf({ items: [report] })} connected={false} send={() => {}} openChat={() => () => opened++} />
+          </Tooltip.Provider>
+        </LazyMotion>
+      </MotionConfig>,
+    ),
+  )
+  press(container.querySelector('[aria-label="More for this report"]')!)
+  const open = menuItems().find((i) => i.textContent === 'Open subagent chat')!
+  expect(open.hasAttribute('aria-disabled')).toBe(false)
+  expect(menuItems().find((i) => i.textContent === 'Delete')!.getAttribute('aria-disabled')).toBe('true')
+  press(open)
+  expect(opened).toBe(1)
 })
 
 test('a message the view cannot place in the log gets no menu', () => {

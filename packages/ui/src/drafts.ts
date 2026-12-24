@@ -41,8 +41,17 @@ export function saveDraft(chatId: string, text: string) {
 /** Saves `text` as the chat's draft once typing pauses. `flushDrafts` writes it sooner. */
 export function saveDraftSoon(chatId: string, text: string) {
   unsaved.set(chatId, text)
-  clearTimeout(timer)
-  timer = setTimeout(flushDrafts, DRAFT_SAVE_MS)
+  typedAt = Date.now()
+  // One timer per pause, not one per key: when it fires early (typing went on), it waits out the rest of the pause.
+  timer ??= setTimeout(flushWhenPaused, DRAFT_SAVE_MS)
+}
+
+// When saveDraftSoon last had a keystroke.
+let typedAt = 0
+function flushWhenPaused() {
+  const left = typedAt + DRAFT_SAVE_MS - Date.now()
+  if (left > 0) timer = setTimeout(flushWhenPaused, left)
+  else flushDrafts()
 }
 
 /** Writes every draft still waiting on `saveDraftSoon`. */

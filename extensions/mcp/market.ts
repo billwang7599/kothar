@@ -15,6 +15,8 @@ export const ADD_OWN = 'add-own'
 // servers that are new and the offer isn't dismissed, a line above the list says how many (offer), and its Import opens
 // Add your own server with the import list open, so the first thing ⌘⇧X shows is never the import.
 export const IMPORT = 'import'
+// The server's docs, beside its header: the same words for every server, as View on GitHub is for extensions.
+export const DOCS_LINK = 'Docs ↗'
 export const ADD_OWN_LABEL = 'Add your own server'
 export const ADD_OWN_HINT = 'Paste an address, a config snippet from a README, or a command such as npx -y some-mcp-server.'
 
@@ -159,7 +161,9 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
         views.push(addCard(entry, state.adding.auth, state))
       }
       if (entry?.sharedBy) views.unshift({ type: 'text', small: true, tone: 'muted', text: `Comes with Kothar. ${entry.sharedBy} shared the same server in the Marketplace.` })
-      if (entry?.docs) views.push({ type: 'link', text: `${entry.name}'s docs`, url: entry.docs })
+      // The docs go first, right under the header, where an extension's View on GitHub sits (the header is the
+      // Marketplace's to draw).
+      if (entry?.docs) views.unshift({ type: 'link', text: DOCS_LINK, url: entry.docs })
       if (!views.length) views.push({ type: 'empty', text: 'This server is gone.' })
       return { type: 'stack', children: views }
     },

@@ -935,7 +935,8 @@ export type ExtensionNoteView = {
 // and a second click finds nothing to answer. Without it the wait stays until the extension calls endWait.
 // confirm: asks first, as a button view's confirm does; the wait is answered only if the user confirms.
 // inbox: the button shows only on the wait's card in the Inbox, not in the bar above the chat's composer, for an answer
-// that's handy from afar but has a fuller place in the chat (Plan's Approve, beside Show plan).
+// that's handy from afar but has a fuller place in the chat (Plan's Approve, beside Show plan). An inbox button that's
+// also primary is the Inbox card's one primary; the bar's primary shows as a quiet (ghost) button beside it there.
 export type ExtensionWaitButton = {
   id: string
   label: string
@@ -1672,8 +1673,9 @@ export type ExtensionView =
   // column). errors: each runtime error the page hits (an uncaught error or a rejected promise, with its stack where
   // there is one) is sent as the action named errors with value: the error's text, at most 2000 characters and 20 per
   // page load. The page could send any text this way, so treat it as the page's, not Kothar's. theme: the page draws as
-  // part of Kothar: in its light or dark scheme (prefers-color-scheme inside matches it, and there's no white sheet
-  // behind it), with the theme's tokens as --k-* CSS variables (colours, fonts, sizes, radii, shadows, motion, spacing)
+  // part of Kothar: in its light or dark scheme (the page's color-scheme is Kothar's, so use light-dark() for colours
+  // of your own: in a browser tab, prefers-color-scheme inside a frame follows the computer instead; and there's no
+  // white sheet behind it), with the theme's tokens as --k-* CSS variables (colours, fonts, sizes, radii, shadows, motion, spacing)
   // that follow the user's theme and font live, Kothar's fonts, base styles that make plain HTML look native, and
   // ready-made pieces (k-button variants, k-switch, k-card, k-row, k-badge, k-empty, k-label, k-icon; a React page
   // imports them from 'kothar'). All of it loses to the page's own CSS. Without it a page draws on white, as in a

@@ -487,15 +487,16 @@ const rateLimited = (response: Response) =>
   (response.status === 403 || response.status === 429) && response.headers.get('x-ratelimit-remaining') === '0'
 
 /**
- * GitHub's hourly limit, in plain words: what happened and when to try again, from the reset time GitHub sends (in
- * seconds). With none, or one already past, an hour is the most it can take.
+ * GitHub's hourly limit, in plain words: when it's available again first, from the reset time GitHub sends (in
+ * seconds), then why. With none, or one already past, an hour is the most it can take. It's a wait, not something to
+ * fix, so the Marketplace shows it as a muted line beside a disabled Install, and it reads short there.
  */
 export function rateLimitMessage(response: Pick<Response, 'headers'>, now: number) {
   const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000
   const minutes = reset > now ? Math.max(1, Math.ceil((reset - now) / 60_000)) : undefined
   const at = minutes !== undefined ? new Date(reset).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : undefined
-  const when = at ? `after ${at} (in ${minutes === 1 ? 'about a minute' : `about ${minutes} minutes`})` : 'in an hour'
-  return `GitHub only allows so many Marketplace look-ups an hour, and they're used up. Try again ${when}.`
+  const when = at ? `at ${at} (in ${minutes === 1 ? 'about a minute' : `about ${minutes} minutes`})` : 'within the hour'
+  return `Available again ${when}: GitHub's hourly limit on Marketplace look-ups is used up.`
 }
 
 export const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')

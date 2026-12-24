@@ -217,7 +217,8 @@ type HtmlFrameProps = {
   onError?: (error: string) => void
   // Called with what the page asked to send (kothar.send), once the user clicks Send under the frame.
   onSend?: (text: string) => void
-  // The page draws as part of Kothar: no white sheet behind it, prefers-color-scheme inside matches, and it gets
+  // The page draws as part of Kothar: no white sheet behind it, its color-scheme is Kothar's (so light-dark() inside
+  // follows Kothar's scheme; prefers-color-scheme in a browser tab's frame is the computer's), and it gets
   // Kothar's look (tokens, fonts, base styles and pieces), kept in step as the user changes theme or font.
   theme?: boolean
   // Libraries Kothar serves itself that the page loads first, such as React.

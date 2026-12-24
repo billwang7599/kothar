@@ -43,7 +43,7 @@ describe('quitting mid-turn', () => {
     if (added?.type !== 'chat.added') throw new Error('no chat.added')
     const id = added.chat.id
     first.core.handle({ type: 'chat.send', chatId: id, text: 'hi' }, () => {})
-    await waitUntil(() => first.core.chats().find((c) => c.id === id)?.status === 'running', { tries: 200 })
+    await waitUntil(() => first.core.chats().find((c) => c.id === id)?.status === 'running')
     await first.core.close(true)
     cores.splice(cores.indexOf(first.core), 1)
 

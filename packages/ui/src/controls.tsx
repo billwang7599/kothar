@@ -41,6 +41,10 @@ export const MOTION = {
   // Menus and tooltips open dozens of times a day, so they just appear: at most a --quick (80 ms) fade, never a rise
   // (INTERACTIONS.md [07]).
   menu: { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.08, ease: EASE_OUT } },
+  // Popups and dialogs (Settings, the Marketplace, an extension's popup, a confirm) and their scrim: a 120 ms fade in, no
+  // scale, and no exit, so closing is instant (DESIGN.md → Motion). With an exit, an Esc pressed while one animated out
+  // went to the leaving dialog and was lost.
+  popup: { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.12, ease: EASE_OUT } },
   // Overflow is hidden only while animating, so focus rings and a toast's shadow aren't clipped once open. The open state
   // names overflow too: Motion paints a transitionEnd value only if it already tracks that value, and without it the box
   // stayed clipped until something else redrew it (collapse-unclips.test.tsx).
@@ -996,7 +1000,7 @@ export function Meter({ value, tone = 'accent', size = 'normal', label, valueTex
       }
     : { 'aria-hidden': true }
   return (
-    <span {...a11y} data-meter={known ? 'determinate' : 'indeterminate'} className={`relative block ${METER_HEIGHT[size]} shrink-0 overflow-hidden rounded-full bg-raised ${className}`}>
+    <span {...a11y} data-meter={known ? 'determinate' : 'indeterminate'} className={`relative block ${METER_HEIGHT[size]} shrink-0 overflow-hidden rounded-full bg-wash ${className}`}>
       {known ? (
         <m.span
           className={`absolute inset-0 origin-left rounded-full transition-colors ${METER_FILL[tone]}`}
@@ -1348,7 +1352,7 @@ export function ConfirmDialog() {
         {pending && (
           <AlertDialog.Portal forceMount>
             <AlertDialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 z-50 bg-backdrop" {...MOTION.fade} />
+              <m.div className="fixed inset-0 z-50 bg-backdrop" {...MOTION.popup} />
             </AlertDialog.Overlay>
             <AlertDialog.Content
               forceMount
@@ -1366,7 +1370,7 @@ export function ConfirmDialog() {
                 className="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] flex-col gap-16 scroll-inset overflow-y-auto rounded-xl border bg-elevated py-16 pr-2 pl-16 text-text shadow-overlay"
                 // 16 px all round: the right side's 2 px sits beside scroll-inset's 14 px scrollbar gutter.
                 data-confirm
-                {...MOTION.pop}
+                {...MOTION.popup}
               >
                 <div className="flex flex-col gap-8">
                   {/* A question in sentence case, never display capitals: a question in capitals shouts. */}

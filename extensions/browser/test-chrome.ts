@@ -13,6 +13,9 @@ export function fakeChrome({ version }: { version?: string } = {}) {
   const groups = new Map<number, { id: number; windowId: number; title?: string; color?: string; collapsed?: boolean }>()
   const attached = new Set<number>()
   const sent: { tabId: number; sessionId?: string; method: string }[] = []
+  // What a call answers, by method, when a test says; and the parameters each method was last called with.
+  const answers = new Map<string, unknown>()
+  const given = new Map<string, object | undefined>()
   const focused: number[] = []
   // The user's windows, the last one used first. Window 1 is a normal one, as when Chrome is open.
   const windows: { id: number; type: string; incognito: boolean }[] = [{ id: 1, type: 'normal', incognito: false }]
@@ -100,9 +103,11 @@ export function fakeChrome({ version }: { version?: string } = {}) {
     debugger: {
       attach: async ({ tabId }: { tabId: number }) => void attached.add(tabId),
       detach: async ({ tabId }: { tabId: number }) => void attached.delete(tabId),
-      sendCommand: async ({ tabId, sessionId }: { tabId: number; sessionId?: string }, method: string) => {
+      sendCommand: async ({ tabId, sessionId }: { tabId: number; sessionId?: string }, method: string, params?: object) => {
         sent.push({ tabId, ...(sessionId && { sessionId }), method })
+        given.set(method, params)
         const tab = tabs.get(tabId)!
+        if (answers.has(method)) return structuredClone(answers.get(method))
         if (method === 'Target.getTargetInfo') return { targetInfo: { targetId: `T${tabId}`, type: 'page', url: tab.url, title: tab.title } }
         if (method === 'Runtime.evaluate') return { result: { value: tab.url } }
         return {}
@@ -116,7 +121,7 @@ export function fakeChrome({ version }: { version?: string } = {}) {
     for (const tabId of tabIds) tabs.get(tabId)!.groupId = id
     return id
   }
-  return { chrome, tabs, groups, attached, sent, focused, addTab, addGroup, windows, created, store, runtime }
+  return { chrome, tabs, groups, attached, sent, answers, given, focused, addTab, addGroup, windows, created, store, runtime }
 }
 
 // The extension's own WebSocket, which Chrome opens with the extension's Origin.

@@ -4,7 +4,8 @@
 import { type ClientMessage, type ContextItem, type ExtensionInfo, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
 import { AboutYouEditor } from '../context-panel.tsx'
 import { Button, Hint, Switch } from '../controls.tsx'
-import { ExtensionSettingRow, promptAnchor, PromptRow } from './extensions.tsx'
+import { Slider, useSliderValue } from '../slider.tsx'
+import { promptAnchor, PromptRow } from './extensions.tsx'
 import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { PartSections } from './parts.tsx'
@@ -14,23 +15,20 @@ import type { PageProps } from './types.ts'
 export const WORKERS_INTRO = 'A subagent is a chat started below another for one task, which reports back when it ends.'
 const WORKERS_MORE = 'Agents start them, and extensions start them for their own work, such as Research’s searches.'
 
-const LIMIT = {
-  key: 'limit',
-  label: 'Max running per chat',
-  description: 'How many subagents one chat runs at once, its agent’s and its extensions’ together. More wait for a slot. Leave empty for no limit.',
-  type: 'number',
-  default: 2,
-  min: 1,
-  integer: true,
-  empty: { value: -1, placeholder: 'No limit' },
-} as const
+// Max running per chat is a slider of 1 to 10 (DESIGN.md → Sliders), its tick at what new installs start with. An
+// older install may have saved no limit (-1) or more than 10: the slider says so in words until it's moved.
+export const LIMIT_STOPS = { min: 1, max: 10, default: 2 } as const
+const LIMIT_LABEL = 'Max running per chat'
+const limitWords = (limit: number) =>
+  limit < 0 ? 'No limit' : limit > LIMIT_STOPS.max ? String(limit) : undefined
 
 /** What the switch does; what Off means goes under ⓘ, so the line never reads as the switch's state. */
 export const START_HINT = 'Agents can hand a task to a subagent and keep going while it works.'
 const START_MORE = 'Off: agents can’t start subagents and aren’t told about them. Extensions can still start subagents for their own work.'
 
-export const LIMIT_HINT = 'More at once uses more disk space and more of your usage limits. New installs start at 2.'
-const LIMIT_MORE = 'Each subagent may get its own worktree of the repo on disk, and runs its own session on your login.'
+/** One line on the row; the rest, what more at once costs and why, behind its ⓘ. */
+export const LIMIT_HINT = 'How many subagents one chat runs at once. More wait for a slot.'
+export const LIMIT_MORE = 'Its agent’s and its extensions’ together. Each may get its own worktree and runs on your login, so more at once uses more disk and usage.'
 
 /** The section's kicker already names it, so the line says only what it is. */
 export const ABOUT_YOU_HINT = 'What every agent in every chat is told first.'
@@ -84,19 +82,32 @@ function WorkersSection({ workers, connected, send }: Props) {
           onChange={(pickModels) => send({ type: 'workers.set', pickModels })}
         />
       </SettingRow>
-      <ExtensionSettingRow
-        id={settingAnchor('workers', 'limit')}
-        setting={LIMIT}
-        hint={LIMIT_HINT}
-        more={LIMIT_MORE}
-        value={workers.limit}
-        disabled={!connected}
-        save={(limit) => {
-          // 0 would let no worker run, so an extension's would wait forever: Let agents start workers is the switch.
-          if (typeof limit === 'number' && limit !== 0) send({ type: 'workers.set', limit })
+      <LimitRow limit={workers.limit} disabled={!connected} send={send} />
+    </Section>
+  )
+}
+
+function LimitRow({ limit, disabled, send }: { limit: number; disabled: boolean; send: (m: ClientMessage) => void }) {
+  const [shown, setShown] = useSliderValue(limit)
+  return (
+    <SettingRow id={settingAnchor('workers', 'limit')} name={LIMIT_LABEL} hint={LIMIT_HINT} more={LIMIT_MORE} wide>
+      <Slider
+        label={LIMIT_LABEL}
+        // No limit sits at the top stop but isn't it, so picking 10 there still saves 10.
+        value={shown < 0 ? LIMIT_STOPS.max + 0.4 : shown}
+        min={LIMIT_STOPS.min}
+        max={LIMIT_STOPS.max}
+        mark={LIMIT_STOPS.default}
+        disabled={disabled}
+        valueText={limitWords(shown)}
+        onInput={setShown}
+        onCommit={(next) => {
+          setShown(next)
+          // 0 would let no subagent run, so an extension's would wait forever: Let agents start subagents is the switch.
+          if (next !== limit && next >= LIMIT_STOPS.min) send({ type: 'workers.set', limit: next })
         }}
       />
-    </Section>
+    </SettingRow>
   )
 }
 

@@ -72,6 +72,8 @@ export type ProtocolDeps = {
   shownChats: () => Chat[]
   createChat: (spec: NewChat) => ChatInfo
   renameChat: (chat: Chat, name: unknown) => void
+  /** Opens a space whose files couldn't be read at start, once they read; throws saying why while they don't. */
+  reopenSpace: (chatId: string) => void
   archiveChat: (chat: Chat, archived: boolean) => void
   moveChat: (chat: Chat, pinned: boolean, index: unknown, group?: unknown) => void
   groups: Pick<Groups, 'rename' | 'move'>
@@ -275,6 +277,7 @@ export function openProtocol(deps: ProtocolDeps) {
       }
     },
     'chat.rename': (message) => deps.renameChat(chatFor(message.chatId), message.name),
+    'chat.reopen': (message) => deps.reopenSpace(String(message.chatId)),
     'chat.show': (message) => broadcast({ type: 'chat.show', chatId: chatFor(message.chatId).info.id }),
     'chat.archive': (message) => deps.archiveChat(chatFor(message.chatId), message.archived === true),
     'chat.move': (message) =>
@@ -719,7 +722,8 @@ export function openProtocol(deps: ProtocolDeps) {
     },
     'files.check': (message, reply) => {
       const chat = chatFor(message.chatId)
-      return reply({ type: 'files.checked', chatId: chat.info.id, paths: deps.fileLinks.checkPaths(chat, message.paths) })
+      const { paths, outside } = deps.fileLinks.check(chat, message.paths)
+      return reply({ type: 'files.checked', chatId: chat.info.id, paths, ...(outside.length > 0 && { outside }) })
     },
     'file.open': (message, reply) => {
       const chat = chatFor(message.chatId)
@@ -736,7 +740,9 @@ export function openProtocol(deps: ProtocolDeps) {
       const opened =
         message.in === 'terminal'
           ? deps.fileLinks.openTerminalAtFile(chat, message.path)
-          : deps.fileLinks.openFile(chat, message.path, message.line, message.col, message.in === 'app' ? 'default' : undefined)
+          : message.in === 'finder'
+            ? deps.fileLinks.revealFile(chat, message.path)
+            : deps.fileLinks.openFile(chat, message.path, message.line, message.col, message.in === 'app' ? 'default' : undefined, message.outside === true)
       return void opened.catch((error) => reply({ type: 'error', message: messageOf(error) }))
     },
   } satisfies Handlers

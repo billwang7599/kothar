@@ -12,3 +12,32 @@ test("no window code uses Motion's animate(): it brings ~18 kB of timeline code 
   // A one-off spring is the browser's own animation, on the same curve (springCss).
   expect(readFileSync(new URL('chat/note-view.tsx', here), 'utf8')).toContain('springCss(SPRING.layout)')
 })
+
+test("the settings search index stays out of launch code: only Settings (late) imports it, and the palette loads it late", () => {
+  const importing = sources.filter((f) => /from '(\.\.?\/)+(settings\/)?search-index\.ts'/.test(readFileSync(new URL(f, here), 'utf8')))
+  expect(importing.sort()).toEqual(['settings.tsx'])
+  expect(readFileSync(new URL('main.tsx', here), 'utf8')).toContain("late(() => import('./settings/search-index.ts'), { idle: true })")
+  // What launch code reads from settings/search.ts is anchors and places, not the index's words or what it imports.
+  expect(readFileSync(new URL('settings/search.ts', here), 'utf8')).not.toMatch(/from '\.\.\/(ssh-hosts|context-parts|shortcuts)\.tsx?'/)
+})
+
+test('Settings → Shortcuts loads with Settings: launch code reads only the Keys hint from shortcuts-page.tsx', () => {
+  const page = readFileSync(new URL('shortcuts-page.tsx', here), 'utf8')
+  expect(page).toContain('export function Keys(')
+  expect(page).not.toContain('ShortcutsPage')
+  const importing = sources.filter((f) => /from '(\.\.?\/)+settings\/shortcuts\.tsx'|from '\.\/shortcuts\.tsx'/.test(readFileSync(new URL(f, here), 'utf8')))
+  expect(importing).toEqual(['settings.tsx'])
+})
+
+test('main.tsx hands on tool costs and folder-copy answers through small stores, not the Settings views that show them', () => {
+  const main = readFileSync(new URL('main.tsx', here), 'utf8')
+  expect(main).toContain("from './settings/tool-cost-store.ts'")
+  expect(main).toContain("from './folder-copies-store.ts'")
+  expect(main).not.toMatch(/from '\.\/(settings\/tool-cost|folder-copies)\.tsx'/)
+})
+
+test("the icicle chart loads late: no window code imports extension-icicle.tsx's code statically", () => {
+  const importing = sources.filter((f) => /^import \{[^}]*\} from '(\.\.?\/)+extension-icicle\.tsx'/m.test(readFileSync(new URL(f, here), 'utf8')))
+  expect(importing).toEqual([])
+  expect(readFileSync(new URL('extension-view.tsx', here), 'utf8')).toContain("import('./extension-icicle.tsx')")
+})

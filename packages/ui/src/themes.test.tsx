@@ -110,7 +110,10 @@ function fakePage({ dark = true, desktop = false, vibrancy = false } = {}) {
 describe('theme table', () => {
   it('has a token for every color the stylesheet maps', () => {
     const theme = css.slice(css.indexOf('@theme'))
-    const mapped = [...theme.matchAll(/--color-[\w-]+: var\(--([\w-]+)\)/g)].map((m) => m[1])
+    // Colours styles.css works out itself from the palette, light and dark (--warning-bg), aren't theme tokens.
+    const own = new Set([...css.matchAll(/^:root(?:\[data-scheme='dark'\])? \{([^}]*)\}/gm)].flatMap((m) => [...m[1]!.matchAll(/(--[\w-]+):/g)].map((n) => n[1]!.slice(2))))
+    const mapped = [...theme.matchAll(/--color-[\w-]+: var\(--([\w-]+)\)/g)].map((m) => m[1]!).filter((token) => !own.has(token))
+    expect(own).toContain('warning-bg')
     expect(new Set(mapped)).toEqual(new Set(TOKENS))
   })
 
@@ -242,9 +245,8 @@ describe('theme table', () => {
   it('keeps text readable on the lifted surface and on a row lit by the wash, in every opaque theme', () => {
     // --elevated and --color-wash in styles.css: worked out from each theme's own tokens, so every Marketplace theme
     // gets them too. Read from the stylesheet, so the numbers here can't drift from it.
-    const [, lightWhite, darkPanel] = css.match(
-      /--elevated: light-dark\(color-mix\(in srgb, var\(--bg\) (\d+)%, white\), color-mix\(in srgb, var\(--panel\) (\d+)%, var\(--text\)\)\);/,
-    )!.map(Number)
+    const lightWhite = Number(css.match(/--elevated: color-mix\(in srgb, var\(--bg\) (\d+)%, white\);/)![1])
+    const darkPanel = Number(css.match(/--elevated: color-mix\(in srgb, var\(--panel\) (\d+)%, var\(--text\)\);/)![1])
     const wash = Number(css.match(/--color-wash: color-mix\(in srgb, var\(--text\) (\d+)%, transparent\);/)![1]) / 100
     expect(css).toMatch(/:root\[data-glass\] \{\s*--elevated: var\(--panel\);/)
     for (const [id, theme] of EVERY.filter(([, t]) => !t.backdrop))
@@ -258,6 +260,39 @@ describe('theme table', () => {
           expect(contrast(color, lit), `${id} ${scheme} ${name} on lit ${lit}`).toBeGreaterThanOrEqual(4.5)
         }
         if (id === 'default') expect(contrast(faint, elevated), `${scheme} faint on ${elevated}`).toBeGreaterThanOrEqual(4.5)
+      }
+  })
+
+  it("shows inline code's chip on the page, a user message and a lifted card, in every theme and scheme", () => {
+    // `.markdown code` in styles.css. Its chip was --raised, the very tone of a lifted card in the dark (a subagent's
+    // report) and of a user message, so `README.md` there read as plain mono words. The chip is now the ink wash, which
+    // stands off whatever it sits on by the same step. Read from the stylesheet, so the numbers can't drift from it.
+    const chip = css.split('.markdown code {')[1]!.split('}')[0]!.match(/background: (.+);/)![1]!
+    const by = Number(chip.match(/^rgb\(from var\(--text\) r g b \/ calc\(alpha \* (0\.\d+)\)\)$/)?.[1])
+    expect(by, `chip is ${chip}`).toBeGreaterThan(0)
+    // The light value sits on :root and the dark one on :root[data-scheme='dark'] (no light-dark(), see styles.css).
+    const lightWhite = Number(css.match(/--elevated: color-mix\(in srgb, var\(--bg\) (\d+)%, white\);/)![1])
+    const darkPanel = Number(css.match(/--elevated: color-mix\(in srgb, var\(--panel\) (\d+)%, var\(--text\)\);/)![1])
+    for (const [id, theme] of EVERY)
+      for (const scheme of SCHEMES) {
+        const { bg: page, panel, raised, text } = theme[scheme]
+        // Glass is see-through: its surfaces over the backdrop's base colour, and a lifted one is its panel.
+        const bg = theme.backdrop ? over(page, theme.backdrop[scheme].at(-1)!) : page
+        const elevated = theme.backdrop
+          ? over(panel, bg)
+          : scheme === 'light'
+            ? over(fade('#ffffff', 1 - lightWhite / 100), bg)
+            : over(fade(text, 1 - darkPanel / 100), panel)
+        const surfaces = { bg, raised: over(raised, bg), elevated }
+        for (const [name, surface] of Object.entries(surfaces)) {
+          const on = over(fade(text, by), surface)
+          expect(contrast(on, surface), `${id} ${scheme} chip on ${name} ${surface}`).toBeGreaterThanOrEqual(1.12)
+        }
+        // In the transcript (on --bg) the built-in themes' chip is at least as clear as the --raised one it replaced.
+        if (id in THEMES)
+          expect(contrast(over(fade(text, by), bg), bg), `${id} ${scheme} chip on the page`).toBeGreaterThanOrEqual(
+            contrast(over(raised, bg), bg),
+          )
       }
   })
 
@@ -284,12 +319,9 @@ describe('theme table', () => {
   })
 
   it('keeps the amber Not sandboxed pill readable on its own tint', () => {
-    // --color-warning-bg in styles.css, read from the stylesheet: the amber mixed into the page, lighter in the light.
-    const [, lightBy, darkBy] = css
-      .match(
-        /--color-warning-bg: light-dark\(color-mix\(in srgb, var\(--amber\) (\d+)%, var\(--bg\)\), color-mix\(in srgb, var\(--amber\) (\d+)%, var\(--bg\)\)\);/,
-      )!
-      .map(Number)
+    // --warning-bg in styles.css (light in :root, then dark), read from the stylesheet: the amber mixed into the page, lighter in the light.
+    expect(css).toContain('--color-warning-bg: var(--warning-bg);')
+    const [lightBy, darkBy] = [...css.matchAll(/--warning-bg: color-mix\(in srgb, var\(--amber\) (\d+)%, var\(--bg\)\);/g)].map((m) => Number(m[1]))
     for (const scheme of SCHEMES) {
       const { amber, bg } = THEMES.default[scheme]
       const tint = over(fade(amber, (scheme === 'light' ? lightBy! : darkBy!) / 100), bg)

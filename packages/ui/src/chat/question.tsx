@@ -4,7 +4,7 @@ import { Button, Hint } from '../controls.tsx'
 import type { Item } from '../state.ts'
 import { jumpHint, unansweredWords, type PromptProps } from './permission.tsx'
 import { useBindings } from '../shortcuts.ts'
-import { CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
+import { CARD_CLASS, CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
 type QuestionItem = Extract<Item, { kind: 'question' }>
 
@@ -126,7 +126,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
       data-chat={chat.id}
       data-request={item.requestId}
       {...(live && { [WAITING_CARD]: '' })}
-      className="flex flex-col gap-8 rounded-lg border border-l-3 border-permission-border border-l-amber bg-permission-bg px-12 py-12 shadow-raised outline-none focus-visible:outline-2 focus-visible:outline-accent"
+      className={CARD_CLASS}
     >
       {questions.length > 1 && (
         <div role="tablist" aria-label="Questions" className="-mx-6 -mt-2 flex flex-wrap gap-2">

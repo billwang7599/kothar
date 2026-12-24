@@ -149,7 +149,7 @@ test('Settings → General → Updates: version, status, Check now, the automati
 test('without the desktop updater there is no Updates section, notice or search entry', async () => {
   const { UpdatesSection } = await import('./settings/updates.tsx')
   const { UpdateNotice } = await import('./update-notice.tsx')
-  const { settingsIndex } = await import('./settings/search.ts')
+  const { settingsIndex } = await import('./settings/search-index.ts')
   await act(async () =>
     root.render(
       <>

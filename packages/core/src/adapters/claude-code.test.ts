@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type EngineEvent, type LoginEvent, type SessionOptions } from '../shared.ts'
 import { claudeCode, createClaudeCode, MAX_IMAGE_BASE64_CHARS, MESSAGES_CACHE_TTL, planOf } from './claude-code.ts'
 import { fakeMachine } from './test-machine.ts'
+import { nameModels, openModels, type ModelSettings } from '../models.ts'
 
 // Every claude Kothar starts marks its messages for the cache's five minutes (claude-code.ts MESSAGES_CACHE_TTL).
 const CACHE_TTL = { CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL: MESSAGES_CACHE_TTL }
@@ -24,6 +25,46 @@ function startSession(instructions = '', extra: Partial<SessionOptions> = {}, ad
 const detected = {
   'claude --version': { code: 0, stdout: '2.1.319 (Claude Code)\n', stderr: '' },
   'claude auth status': { code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai"}', stderr: '' },
+}
+
+// Claude Code 2.1.354's initialize reply, its models as it gave them (descriptions trimmed).
+const row = (value: string, resolvedModel: string | undefined, extra: object = {}) => ({
+  value,
+  ...(resolvedModel && { resolvedModel }),
+  displayName: value,
+  description: '',
+  supportsEffort: true,
+  supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+  ...extra,
+})
+const INIT_REPLY = {
+  commands: [],
+  models: [
+    row('default', 'claude-opus-5-6'),
+    row('opus', 'claude-opus-5-6'),
+    row('fable', 'claude-fable-5-2'),
+    row('sonnet', 'claude-sonnet-5-6'),
+    row('haiku', 'claude-haiku-5-5'),
+  ],
+}
+
+/**
+ * Detects on a fake machine whose claude answers the models probe with `reply` (its initialize reply), or exits
+ * without one ('exit'), or answers it with an error ('error').
+ */
+async function detectWith(reply: object | 'exit' | 'error' = INIT_REPLY, runs: Parameters<typeof fakeMachine>[0] = detected) {
+  const fake = fakeMachine(runs)
+  const status = claudeCode.detect(fake.machine)
+  await vi.waitFor(() => expect(fake.spawned).toHaveLength(1))
+  const request = fake.sent().find((m) => m.type === 'control_request')
+  if (reply === 'exit') fake.exit(1, 'boom')
+  else {
+    const response = reply === 'error'
+      ? { subtype: 'error', request_id: request.request_id, error: 'nope' }
+      : { subtype: 'success', request_id: request.request_id, response: reply }
+    fake.stdout(JSON.stringify({ type: 'control_response', response }) + '\n')
+  }
+  return { status: await status, fake }
 }
 
 describe('claudeCode adapter', () => {
@@ -144,7 +185,7 @@ describe('claudeCode adapter', () => {
   })
 
   it('passes the model and effort only when set', async () => {
-    const { models = [], thinking = [] } = await claudeCode.detect(fakeMachine(detected).machine)
+    const { models = [], thinking = [] } = (await detectWith()).status
     const model = models.at(-1)!
     const { fake } = startSession('', { model, thinking: thinking[0] })
     const args = fake.spawned[0]?.args ?? []
@@ -155,12 +196,12 @@ describe('claudeCode adapter', () => {
   })
 
   it("never offers off, which Claude Code's --effort has no value for", async () => {
-    const { thinking = [] } = await claudeCode.detect(fakeMachine(detected).machine)
+    const { thinking = [] } = (await detectWith()).status
     expect(thinking).not.toContain('off')
   })
 
   it('reports the effort levels each model takes where they differ from the full list', async () => {
-    const { models = [], thinking = [], modelThinking = {} } = await claudeCode.detect(fakeMachine(detected).machine)
+    const { models = [], thinking = [], modelThinking = {} } = (await detectWith()).status
     expect(thinking).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
     expect(modelThinking['claude-haiku-4-5']).toEqual([])
     expect(modelThinking['claude-opus-4-6']).toEqual(['low', 'medium', 'high', 'max'])
@@ -794,7 +835,7 @@ describe('claudeCode.complete', () => {
 
 describe('claudeCode.detect', () => {
   it('reports installed and signed in, with the effort levels from claude --help', async () => {
-    const status = await claudeCode.detect(fakeMachine(detected).machine)
+    const status = (await detectWith()).status
     expect(status).toMatchObject({
       installed: true,
       signedIn: true,
@@ -805,30 +846,122 @@ describe('claudeCode.detect', () => {
   })
 
   it('offers the full model ids Claude Code accepts, previous versions included', async () => {
-    const { models = [] } = await claudeCode.detect(fakeMachine(detected).machine)
+    const { models = [] } = (await detectWith()).status
     expect(models).toEqual(expect.arrayContaining(['claude-opus-5-5', 'claude-opus-4-8', 'claude-haiku-4-5']))
     expect(models.every((id) => typeof id === 'string' && id.startsWith('claude-'))).toBe(true)
   })
 
   it('names the model and effort Claude Code starts on with no flags, both of them offered', async () => {
-    const { models = [], thinking = [], defaultModel, defaultThinking } = await claudeCode.detect(
-      fakeMachine(detected).machine,
-    )
+    const { models = [], thinking = [], defaultModel, defaultThinking } = (await detectWith()).status
     expect(models).toContain(defaultModel)
     expect(thinking).toContain(defaultThinking)
   })
 
   it('reports signed out', async () => {
-    const { machine } = fakeMachine({
+    const { status } = await detectWith(INIT_REPLY, {
       'claude --version': { code: 0, stdout: '2.1.319 (Claude Code)\n', stderr: '' },
       'claude auth status': { code: 1, stdout: '{"loggedIn":false}', stderr: '' },
     })
-    expect(await claudeCode.detect(machine)).toMatchObject({ installed: true, signedIn: false })
+    expect(status).toMatchObject({ installed: true, signedIn: false })
   })
 
   it('reports not installed', async () => {
     const { machine } = fakeMachine()
     expect(await claudeCode.detect(machine)).toEqual({ installed: false, signedIn: false })
+  })
+})
+
+describe("claudeCode.detect: Claude Code's own model list", () => {
+  afterEach(() => void vi.useRealTimers())
+
+  it('asks a headless claude for its initialize reply, sends nothing else, and closes it at once', async () => {
+    const { fake } = await detectWith()
+    const probe = fake.spawned[0]!
+    expect(probe.command).toBe('claude')
+    expect(probe.args).toEqual(expect.arrayContaining(['-p', '--input-format', 'stream-json', '--no-session-persistence', '--strict-mcp-config']))
+    expect(probe.args.slice(probe.args.indexOf('--tools'), probe.args.indexOf('--tools') + 2)).toEqual(['--tools', ''])
+    expect(probe.args).not.toContain('--mcp-config')
+    expect(probe.env).toEqual({ CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
+    // One control request, initialize; never a user message, so no prompt and no model call.
+    expect(fake.sent()).toEqual([{ type: 'control_request', request_id: expect.any(String), request: { subtype: 'initialize' } }])
+    expect(fake.state).toEqual({ stdinClosed: true, killed: true })
+  })
+
+  it('offers the models the reply lists, by full id, with its default model', async () => {
+    const { status } = await detectWith()
+    expect(status.models?.slice(0, 4)).toEqual(['claude-opus-5-6', 'claude-fable-5-2', 'claude-sonnet-5-6', 'claude-haiku-5-5'])
+    expect(status.models).not.toContain('default')
+    expect(status.models).not.toContain('opus')
+    expect(status.defaultModel).toBe('claude-opus-5-6')
+    expect(status.thinking).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+  })
+
+  it("takes each model's thinking levels from the reply", async () => {
+    const reply = {
+      models: [
+        row('opus', 'claude-opus-5-6'),
+        row('sonnet', 'claude-sonnet-5-6', { supportedEffortLevels: ['low', 'medium', 'high', 'turbo'] }),
+        row('haiku', 'claude-haiku-5-5', { supportsEffort: false, supportedEffortLevels: undefined }),
+      ],
+    }
+    const { modelThinking = {} } = (await detectWith(reply)).status
+    expect(modelThinking['claude-opus-5-6']).toBeUndefined()
+    expect(modelThinking['claude-sonnet-5-6']).toEqual(['low', 'medium', 'high'])
+    expect(modelThinking['claude-haiku-5-5']).toEqual([])
+    // An older model the reply doesn't name keeps the levels Kothar knows for it.
+    expect(modelThinking['claude-opus-4-6']).toEqual(['low', 'medium', 'high', 'max'])
+  })
+
+  it('shows a model Claude Code lists that Kothar has never heard of, named like the rest', async () => {
+    const reply = { models: [row('default', 'claude-opus-6'), row('opus', 'claude-opus-6'), row('sonnet', 'claude-sonnet-5-6')] }
+    const { status } = await detectWith(reply)
+    expect(status.models).toContain('claude-opus-6')
+    expect(status.defaultModel).toBe('claude-opus-6')
+    const named = nameModels(status)
+    expect(named.models?.find((m) => m.id === 'claude-opus-6')).toEqual({ id: 'claude-opus-6', label: 'Opus 6' })
+    // Newest of its family first.
+    expect(named.models?.filter((m) => m.label.startsWith('Opus'))[0]?.id).toBe('claude-opus-6')
+    expect(named.defaultModel).toBe('claude-opus-6')
+  })
+
+  it('falls back to the fixed list, newest models included, when claude exits, refuses or never answers', async () => {
+    const fixed = ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-haiku-4-5']
+    for (const reply of ['exit', 'error', { models: [] }, { commands: [] }] as const) {
+      const { status, fake } = await detectWith(reply)
+      expect(status.models).toEqual(expect.arrayContaining(fixed))
+      expect(status).toMatchObject({ installed: true, signedIn: true, defaultModel: 'claude-opus-5-6', defaultThinking: 'medium' })
+      expect(status.modelThinking?.['claude-haiku-4-5']).toEqual([])
+      expect(fake.state.killed).toBe(true)
+    }
+
+    vi.useFakeTimers()
+    const fake = fakeMachine(detected)
+    const pending = claudeCode.detect(fake.machine)
+    await vi.waitFor(() => expect(fake.spawned).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect((await pending).models).toEqual(expect.arrayContaining(fixed))
+    expect(fake.state.killed).toBe(true)
+  })
+
+  it("keeps older models Claude Code's list leaves out, so a saved pick on one still runs", async () => {
+    const { status } = await detectWith()
+    // The old default, which the reply no longer names.
+    expect(status.models).toEqual(expect.arrayContaining(['claude-opus-5-5', 'claude-opus-4-8', 'claude-haiku-4-5']))
+    expect(new Set(status.models).size).toBe(status.models!.length)
+
+    const engines = () => [{ id: 'claude-code', name: 'Claude Code', enabled: true, ...nameModels(status) }]
+    const settings: ModelSettings = {
+      engines: { 'claude-code': true },
+      models: { chat: [{ engine: 'claude-code', model: 'claude-opus-5-5', thinking: 'high' }], plan: [{ engine: 'claude-code', model: 'claude-retired-1' }] },
+    }
+    const models = openModels({ settings, save: () => {}, engines, defaultEngine: 'claude-code', broadcast: () => {} })
+    models.settle()
+    expect(models.runOf({ engine: 'claude-code' })).toEqual({ engine: 'claude-code', model: 'claude-opus-5-5', thinking: 'high' })
+    expect(models.runOf({ engine: 'claude-code', model: 'claude-opus-5-5' })?.model).toBe('claude-opus-5-5')
+    // A model no list knows any more stays in its role list, skipped, and a chat pinned to it is told to pick again.
+    expect(models.lists().plan).toEqual([{ engine: 'claude-code', model: 'claude-retired-1' }])
+    expect(models.runOf({ engine: 'claude-code', model: 'claude-retired-1' })).toBeUndefined()
+    expect(models.whyNot({ engine: 'claude-code', model: 'claude-retired-1' })).toMatch(/no longer offers "claude-retired-1"/)
   })
 })
 

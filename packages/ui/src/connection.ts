@@ -2,6 +2,7 @@ import { startTransition, useCallback, useEffect, useRef } from 'react'
 import { BAD_TOKEN_CLOSE_CODE, type ClientMessage, type SystemFont } from '@kothar/core/shared'
 import type { Action } from './state.ts'
 import { receiveTokenCounts } from './token-counts.ts'
+import { receiveDamagedSpaces } from './damaged-spaces.tsx'
 import { isOnline, subscribeOnline } from './online.ts'
 import { outbox } from './chat/outbox.ts'
 import { idleHeld } from './idle-gate.ts'
@@ -241,6 +242,7 @@ export function useCore(dispatch: (action: Action) => void) {
       socket.onmessage = (e) => {
         const message = JSON.parse(e.data)
         receiveTokenCounts(message, (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m)))
+        receiveDamagedSpaces(message)
         batch.push(message)
       }
       socket.onclose = (e) => {

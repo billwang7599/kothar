@@ -416,7 +416,8 @@ test("the down button never sits on text: while it shows, the transcript fades o
   expect(list().style.getPropertyValue('--jump-lane')).toBe(`${JUMP_LANE_PX}px`)
   const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const rule = css.match(/\[data-transcript-scroller\]\[data-jump-lane\]\s*\{([^}]*)\}/)?.[1] ?? ''
-  expect(rule).toMatch(/mask-image:\s*linear-gradient\(to top, transparent var\(--jump-fade\)/)
+  expect(rule).toMatch(/--jump-mask:\s*linear-gradient\(to top, transparent var\(--jump-fade\)/)
+  expect(rule).toMatch(/mask-image:\s*var\(--jump-mask\)/)
   expect(rule).toMatch(/scroll-padding-bottom:\s*calc\(var\(--jump-lane\)/)
   scrollTo(bottom())
   await vi.waitFor(() => expect(jumpButton()).toBeNull())
@@ -2515,7 +2516,11 @@ describe('the usage meter in the top bar, beside the cost', () => {
     render({ items: [USER] }, () => {}, { accounts: withLimits(limits), openSettings: (p) => opened.push(p) })
     expect(meter()!.dataset.usageMeter).toBe('fine')
     expect(meter()!.getAttribute('aria-label')).toMatch(/^Current session: 30% · resets\s/)
-    expect(meter()!.textContent).toBe('')
+    // How much is used is beside the ring, not only in its hover (UI-15): the percent alone, never a token count.
+    expect(meter()!.textContent).toBe('30%')
+    expect(meter()!.querySelector('[data-usage-percent]')!.className).toContain('tabular-nums')
+    // The app's accent focus ring, as every control; not a background wash with the outline taken away.
+    expect(meter()!.className).not.toMatch(/outline-none|focus-visible:bg-/)
     expect(meter()!.querySelector('svg')!.getAttribute('class')).toContain('text-accent')
     // It's in the top bar only, not the message box, and stays at every width (the cost beside it hides when narrow).
     expect(container.querySelector('[data-composer-right] [data-usage-meter]')).toBeNull()
@@ -2539,7 +2544,9 @@ describe('the usage meter in the top bar, beside the cost', () => {
     const limits = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.3, resetsAt: hours(2) }, { kind: 'weekly' as const, usedFraction: 0.86, resetsAt: hours(50) }] }
     render({ items: [USER] }, () => {}, { accounts: withLimits(limits) })
     expect(meter()!.dataset.usageMeter).toBe('red')
-    expect(meter()!.textContent).toBe('')
+    // The percent beside the ring is the session's, in the quiet text colour: the red is the weekly limit's.
+    expect(meter()!.textContent).toBe('30%')
+    expect(meter()!.querySelector('[data-usage-percent]')!.className).not.toContain('text-red')
     expect(await hintOf(meter()!)).toMatch(/^Weekly, all models: 86% · resets\s/)
     act(() => meter()!.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true })))
   })

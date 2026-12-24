@@ -57,6 +57,11 @@ npx vitest run packages/core/src/memory.test.ts   # one file
   (Tab stays in each popup, Esc closes it from any button, focus goes back, focus shows on every Tab stop). Any new
   violation fails; known ones are listed in its `KNOWN` with why. Run `npm run a11y:check` (add `-- --shots <folder>`
   for a screenshot of each). axe is loaded into the page by the check, never bundled.
+- **Scrolling holds** in a real browser, two checks run by hand on kothar-ci (Playwright isn't a repo dependency; each
+  file's header says how to run it). `scripts/check-scroll-erratic.mjs` scrolls a long chat the way people do (flicks,
+  pauses, reversals, keys, a resize) and fails if the view moves by itself or shows loading or blank space after a
+  pause. `scripts/check-scroll-up.mjs` scrolls up every way a person can while a reply streams and fails if the line
+  being read moves. Run both after any change to the chat's scrolling.
 - **Tests never sleep for a fixed time.** Wait for the thing itself (an awaited event, a child's "ready" line,
   `until()` from `@kothar/core/test-wait`, `vi.waitFor()` in the UI) or use fake timers. `npm run check:test-waits`
   rejects new sleeps; a test that truly needs the clock (a real kill grace, "nothing happens for a while") says why
@@ -131,7 +136,8 @@ packages/
     src/core.ts          wires the core together from the modules beside it
     src/shared.ts        what core and UI share: adapter interface, UI protocol, common types
     src/machine.ts       runs processes, locally and sandboxed
-    src/adapters/        one file per engine (claude-code, codex, opencode, pi (hidden), acp-agent, fake) and helpers
+    src/adapters/        one file per engine (claude-code, codex, opencode, antigravity, pi (hidden), acp-agent,
+                         fake) and helpers
     src/kothar-mcp.ts    the MCP server every agent gets (zoom, date, search, spawn_subagent, ...)
   ui/              React app (Tailwind, Radix, Motion) over a WebSocket (@kothar/ui)
   desktop/         Electron shell: runs the core, serves the built UI (@kothar/desktop)
@@ -211,6 +217,13 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Let-go ranges never join** (`withGone` in `chat/transcript-window.ts`): each keeps its own measured height. Joined,
   their heights were averaged, so letting go of turns below the view changed the space above it and the text jumped
   hundreds of pixels against a fast flick back as a window formed.
+- **One page of history on its way each way** (`pageAsked` in chat.tsx, `paged` in state.ts): the next page before
+  or after (a jump included) is asked for only once the last one in that way is in what's drawn. Pages are drawn as a
+  transition, which a fling's scrolling puts off, so what's drawn still showed the empty space; a fast fling down asked
+  16–23 times a few rows apart, each answer put the draw off again, and ~45 frames showed no message.
+- **Chat: rows coming or going are followed after the browser's next layout** (chat.tsx): the content is watched
+  again, so the ResizeObserver reports, never straight from the MutationObserver, so a commit never forces style and
+  layout on the spot.
 - **What's core is decided by need, not size** (design rule 1, [docs/decisions.md](docs/decisions.md)): core if about
   99% of AI users want it or other extensions build on it, else a community extension. Browser stays core under it.
 - **A usage limit hides Try again until its known reset** (`useFailedTurn` in chat.tsx): before then it only meets the
@@ -388,11 +401,28 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   and new children, or its node alone, plus whatever its name comes from); the rest is reused. On kothar-ci Hacker News
   went from 569 to 45 ms a re-read and typing there from 694 to 79 ms, with 4 KB crossing instead of 930 KB; checked
   against a fresh whole read after 29 tricky changes (hover menus, focus-within, radios, labels, moved nodes, a modal).
-  It reads whole when it can't be sure: the first read, a page under 1,500 nodes, shadow DOM (the DOM's changes don't
-  reach in), a modal dialog, the text changing with nothing to show for it, half the page changing, or a result that
-  doesn't hold together. Don't drop a fallback without a page that shows it's safe. Watching costs the first read
+  It reads whole when it can't be sure: the first read, a page under 1,500 nodes, a modal dialog, the text changing
+  with nothing to show for it, half the page changing, or a result that doesn't hold together. Don't drop a fallback
+  without a page that shows it's safe. Each frame's document (same-site or cross-site) is kept and watched the same
+  way, from its second read (most frames are small ads, and a world made in each on the first read would hold it up).
+  Open shadow roots are watched like the document; a change to a host's children, a slot or a shadow tree's own
+  children reads the host whole, since slots decide where children show. Closed shadow roots can't be watched from
+  Kothar's world and aren't. `extensions/browser/bench/reads.ts` checks every re-read against a whole read on pages
+  with frames and shadow roots: run it after changing `TRACK` (`track.ts`) or `AXCache`. Watching costs the first read
   nothing: what's shown and the page's text are noted just after the tree is read (TRACK 'base'; a DOM change in
   between makes the next read whole), and the kept tree is indexed when first used, not on the open.
+- **A re-read never waits long on `Accessibility.queryAXTree`** (`QUERY_MS`, `tools.ts`). Chrome answers it only once it
+  next draws the document, which it doesn't for a tab behind another, a window out of sight or a cross-site frame off
+  screen (on kothar-ci those waited the call's full 30 s). After 200 ms the document is read whole, and parts that need
+  the query are read whole at once until Chrome answers the one it held. `getPartialAXTree` and `getFullAXTree`
+  answer at once, so parts read alone still are. No cheap call makes Chrome answer sooner (partial and depth-1 trees,
+  layout metrics: tried).
+- **The Chrome extension trims Kothar's own tree reads before sending them** (`trimTree` in `agent.js`, asked for with
+  `kotharTrim`). A heavy page's tree is 12-15 MB from Chrome, most of it name sources, Chrome's internal roles and
+  the InlineTextBoxes under every text, none of which Kothar reads; trimmed it's about a third (14.6 to 5.1 MB on a
+  37,000-node thread). It builds new objects rather than deleting from Chrome's, which made the trim cost more than it
+  saved. An agent's own browser_cdp call never sends the parameter and gets Chrome's answer as it is. Anything
+  `render` or `AXCache` starts reading must be kept by `trimTree` too; the snapshot test compares the two.
 - **The direct route's connection to Chrome isn't compressed** (`NoOriginSocket`, `direct.ts`). It never leaves the
   computer, and Chrome deflating a heavy page's tree cost 60-90 ms a whole read.
 - **browser_console and browser_network record nothing until an agent first asks on a tab** (`logs.ts`). Then Chrome
@@ -473,6 +503,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Search previews start at a word and join blocks with " · "** (`snippetStart`, `BLOCK_JOIN` in core `search.ts`),
   only in ⌘O's previews: Find in this chat still counts over plain spaces, as the transcript reads. A single word
   longer than the 40 characters kept before a match is skipped, so the match stays in view.
+- **Memory's search leaves out the turn running it** (`runningTurnStart` in `extensions/memory/search.ts`): the call
+  is saved before it runs, so the agent's own message and call matched every word and ranked first. The turn is
+  spotted from the chat ending on a search call with the same query, not from the caller, so a subagent reading its
+  parent's memory keeps the parent's last turn. A `to` reaching into the turn searches it.
+- **A user's Stop is announced as "Reply stopped", not as an error** (`turn-announcement.ts`): it goes by the error's
+  `errorKind: 'interrupted'` (bare "Interrupted" for logs from before it), the same test the transcript uses.
 - **Spaces see each other, on by default** (`reach.ts`, `space-messages.ts`, Settings → Permissions, saved only when off
   as `spacesSeeEachOther: false`): a space's lead lists, reads, searches (`search_chats`) and messages the other
   spaces, never their subagents, never Home, and never stops one. A space is a top-level chat no extension owns
@@ -522,6 +558,13 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   dots only while nothing streams: the dots went as text began and came back between steps, and the reply's foot
   jumped 21 px each time. It's `--working-row` tall (16 px by default) so that, with the feed's gap, it's the 26 px a finished reply keeps at
   its end (`--reply-end-room`). Both grow with the text size: a fixed 16 px let a larger size's words spill 5 px out.
+- **The window draws from a quiet copy of its state; only the open chat reads the live one** (`Window`, `OpenChat`,
+  main.tsx): the window gets the chats as the sidebar has them (quiet.ts) and draws only when something but messages
+  changes, and the open chat subscribes to its own chat in the state store (`useSyncExternalStore`). Handing the window
+  `state.chats` again, or reading messages in it, redraws the banners, toasts, sidebar and popups on every streamed
+  chunk (about 600 times a reply); its callbacks read messages through `latest()` instead. Don't hand the live chats
+  down in a context: a context value that changes every chunk makes React walk the whole window to find its reader,
+  which cost more than the redraws it saved (about 2.9 s of script per streaming run).
 - **A streaming reply draws nothing that changes shape with the next characters** (`withoutUndecided`,
   markdown-blocks.ts): a line that's only a block's mark waits for its first word, and a code fence shows once it
   closes or its second line begins, so a one-line block is drawn compact once rather than growing a label line.
@@ -603,6 +646,11 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **Performance is a ratchet** (`bench/perf/`, [Performance](#performance)): every metric must match or beat
   `baseline.json`, and `perf:update` only lowers it (by more than its noise margin, so a lucky run doesn't set the bar), so speed lost in one change can't be hidden by the next. Bundle
   bytes run on GitHub's runners; the timed scenarios' baseline is kothar-ci's, and a shared runner's timings don't compare.
+- **The perf probe never reads a box at a frame's start** (`bench/perf/probe.js`): its reads wait for a ResizeObserver
+  callback, after the browser's own layout. Reading in requestAnimationFrame forced 400–840 style recalcs per scenario
+  that the suite counted as the app's (`styleRecalcs` fell by 25–125 when it stopped; frame numbers didn't move). The
+  baseline's three `styleRecalcs` were lowered by that drop, both probes measured on one build
+  (`bench/perf/probe-change.json`); `PERF_TRACE_FORCED=1` shows whose script forced what.
 - **The timed perf check runs on a self-hosted runner on kothar-ci** (`.github/workflows/perf.yml`): user `gha-perf`
   (no sudo, can't read other homes), label `kothar-perf` only, one runner so one perf job at a time (no workflow-wide
   concurrency group: it would cancel queued PRs' required check). It never runs fork code: the job skips PRs from
@@ -622,6 +670,13 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   timeline code into the launch code; a one-off spring is the browser's `el.animate()` with `springCss()`.
   **Never pass a Radix namespace as a value** (`kit={DropdownMenu}`): it keeps every part of that library in the app.
   menu.tsx passes the four parts its rows use, by name, which cut ~9.8 KB from the launch code.
+- **A `tok-*` rule never declares a custom property** (`syntax-colours.test.ts`): a code block has thousands of spans,
+  and a `--tok` on each made code rows ~50% slower to style, which the speed check saw as slower scrolling. A diff
+  line sets its mixed colours once (`diff-tints.css`), kept out of `styles.css` because Tailwind writes each
+  `color-mix()` there twice.
+- **Light-or-dark colours key off `data-scheme` on `<html>`, never `light-dark()`** (`styles.css`, `themes.tsx`): the
+  build rewrites `light-dark()` to follow the computer's `prefers-color-scheme`, so Kothar's own Light or Dark lost to
+  the Mac's. Don't bring `light-dark()` back into the window's CSS (`scheme-pick.test.ts`, `bench/a11y/scheme.ts`).
 - **A popover names itself** (`aria-label` on Radix `Popover.Content`, menu.tsx, actions-list.tsx): Radix gives it
   `role="dialog"`, and an unnamed dialog is read as just "dialog". A listbox holds only options: its headings and
   empty lines are `role="presentation"`, and Settings' groups aren't `role="group"` inside the tablist (each tab names
@@ -639,6 +694,23 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   moved, by how much) in `chats/<id>/scroll-debug.jsonl`. Off, a note is one flag check and nothing is sent. Try a page
   zoom that isn't 100% (⌘+) too: at 110% the browser rounds lengths a whole-pixel screen doesn't, and a 1px shake
   seen only there came from Kothar keeping a rounded height and the browser rounding it again.
+- **Learned skipping a batch it couldn't check is Debug mode only** (`extensions/memory/learned.ts`, `failed`): it goes
+  on with new messages by itself and the user can do nothing about it, so it's reported as retrying, not as a red
+  toast. A cause the user must fix (a sign-in, a usage limit) still shows, from the first failure's own text.
+- **A prompt drawn under its setting waits behind one quiet "Edit …" line** (`BelongingTo` in settings/extensions.tsx),
+  a `<details>`, so search's reveal opens it: few people change Memory's What counts as a rule, and a big mono box in
+  the middle of the page read as something to fill in.
+- **Claude Code's models come from its own initialize reply, asked at detect time** (`initializeReply` and `modelsOf`
+  in `adapters/claude-code.ts`): a short-lived headless claude with nonessential traffic off answers it with no prompt,
+  no model call and no request at all (checked against a local API stand-in, Claude Code 2.1.354), then is closed. Its
+  list names only each family's newest, so the fixed `MODELS` stay offered beside it (older versions still run and
+  saved picks name them) and are the whole list when it gives no reply. Don't cache the list from sessions instead.
+- **A file a message names outside the chat's folders is a link to Finder, never silently opened** (`check`,
+  `revealFile` and `openFile`'s `outside` in core `file-links.ts`; `OutsideLink` in ui `file-links.tsx`): the core
+  answers an absolute path that exists elsewhere as outside (only that path, never a listing; relative paths are looked
+  for in the chat's places only), a click shows it in Finder, and Open asks first. `file.open` refuses it without
+  `outside`, so an agent's link still can't make the user's apps open something anywhere on the Mac. Don't go back to
+  answering not found: a file saved to Downloads read as plain text with no way to get to it.
 
 ## Pull requests
 
@@ -716,8 +788,8 @@ the app and DMG (`packages/desktop/scripts/signing.ts`), checks them with `spctl
 `Kothar-<version>-arm64.dmg` (the website's Download link, `kothar.sh/download`, redirects to the newest) and the
 update files: `Kothar-<version>-arm64-mac.zip`, its `.blockmap` and `latest-mac.yml`. Installed copies read
 `latest-mac.yml` from the newest release, so a release without it (or with a wrong hash) updates no one;
-`scripts/release-files.ts` checks it before anything is published. A tag with a hyphen makes a pre-release, which
-installed copies skip. **Actions → Release → Run workflow** is a dry run that publishes nothing.
+`packages/desktop/scripts/release-files.ts` checks it before anything is published. A tag with a hyphen makes a
+pre-release, which installed copies skip. **Actions → Release → Run workflow** is a dry run that publishes nothing.
 
 ### Secrets (one time)
 

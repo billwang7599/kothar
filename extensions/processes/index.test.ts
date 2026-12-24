@@ -1,15 +1,15 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatSummary, Extension, ExtensionHost, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
 import { createFakeAdapter } from '@kothar/core/fake'
 import { startCore } from '@kothar/core/main'
 import type { ClientMessage, CoreMessage, Machine, Sandbox } from '@kothar/core/shared'
 import { sandboxingMachine as localMachine } from '@kothar/core/test-machine'
 import { elapsed } from '../../packages/ui/src/elapsed.ts'
-import { addressOf, createProcessesExtension, duration, endNote, LINE_MAX_CHARS, OUTPUT, plain, portOf } from './index.ts'
-import { until as waitUntil } from '@kothar/core/test-wait'
+import { addressOf, createProcessesExtension, duration, endNote, LINE_MAX_CHARS, OUTPUT, plain, portOf, SETTLE_MS } from './index.ts'
+import { until } from '@kothar/core/test-wait'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -22,8 +22,6 @@ function tempDir() {
   return dir
 }
 
-const until = (check: () => boolean, tries = 600) => waitUntil(check, { tries, everyMs: 10 })
-
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0)
@@ -35,9 +33,16 @@ const alive = (pid: number) => {
 
 const at = '2026-01-01T00:00:00.000Z'
 
+// start_process's settle window, for tests that check what it returns. It returns the moment the process exits or opens
+// a port, so this is only how long a stalled machine may take: what it reports never hangs on how busy the computer is.
+// A test whose processes do neither keeps the short default, or each start would wait it out.
+const UNTIL_SETTLED = { settleMs: 20_000 }
+
 // A core on the fake engine with the Processes extension. Processes really run, on this computer, but unsandboxed: the
 // machine notes the sandbox each was given, so the tests run where sandbox-exec doesn't.
-async function start(options: { logMaxBytes?: number; undoMs?: number } = {}) {
+// slowStartS: every command first waits this many seconds, as a busy computer is slow to run a shell.
+async function start(options: { logMaxBytes?: number; undoMs?: number; settleMs?: number; slowStartS?: number } = {}) {
+  const { slowStartS, ...settings } = options
   const garage = tempDir()
   const work = join(garage, 'work')
   // A space and its worker, saved as if from before, so the worker exists without running a model.
@@ -58,10 +63,12 @@ async function start(options: { logMaxBytes?: number; undoMs?: number } = {}) {
     canSandbox: true,
     spawn(command, args, { sandbox, ...rest }) {
       spawned.push({ command, args, cwd: rest.cwd, ...(sandbox && { sandbox }) })
-      return localMachine.spawn(command, args, rest)
+      // real-time: stands in for a computer too busy to run the shell at once (sh -c's script is args[1]).
+      const slowed = slowStartS && args[0] === '-c' ? ['-c', `sleep ${slowStartS}\n${args[1]}`] : args
+      return localMachine.spawn(command, slowed, rest)
     },
   }
-  const made = createProcessesExtension({ settleMs: 300, stopWaitMs: 3000, refreshMs: 50, ...options })
+  const made = createProcessesExtension({ settleMs: 300, stopWaitMs: 3000, refreshMs: 50, ...settings })
   let host: ExtensionHost | undefined
   const extension: Extension = { ...made.extension, onChatCreated: (_chat, context) => void (host = context.host) }
   const env = { KOTHAR_ENGINE: 'fake', KOTHAR_GARAGE: garage, KOTHAR_WORK: work, KOTHAR_PORT: '0' }
@@ -183,7 +190,9 @@ describe('the tools', () => {
       name: 'server',
     })
     expect(started).toMatchObject({ id: 'p1', name: 'server', status: 'running', cwd: t.workDir, startedBy: 'Web' })
-    expect(started.output).toContain('oops')
+    // What it printed within the settle window depends on how busy the computer is; read_output has it once printed.
+    const [proc] = t.made.processes(t.spaceId)
+    await until(() => proc!.lines.includes('oops'))
     const listed = await t.tool('list_processes', {})
     expect(listed).toMatchObject([{ id: 'p1', status: 'running', uptime: expect.any(String) }])
     const read = await t.tool('read_output', { id: 'server', lines: 2 })
@@ -197,13 +206,22 @@ describe('the tools', () => {
   })
 
   it('report a command that fails at once, and its exit code', async () => {
-    const t = await start()
+    const t = await start(UNTIL_SETTLED)
     const started = await t.tool('start_process', { command: 'echo nope; exit 3' })
     expect(started).toMatchObject({ status: 'exited', exitCode: 3, output: 'nope', name: 'echo nope; exit 3' })
   })
 
+  it('report a command that fails at once even when the computer is slow to run it', async () => {
+    // Half a second late is past the 300 ms window these tests used to give, which a busy computer overran now and then.
+    const t = await start({ ...UNTIL_SETTLED, slowStartS: 0.5 })
+    const started = await t.tool('start_process', { command: 'echo nope; exit 3' })
+    expect(started).toMatchObject({ status: 'exited', exitCode: 3, output: 'nope' })
+    const server = await t.tool('start_process', { command: 'echo "  Local: http://localhost:5173/"; sleep 300' })
+    expect(server).toMatchObject({ status: 'running', url: 'http://localhost:5173/' })
+  })
+
   it('give the address a server opens', async () => {
-    const t = await start()
+    const t = await start(UNTIL_SETTLED)
     const started = await t.tool('start_process', { command: 'echo "  Local: http://localhost:5173/"; sleep 300' })
     expect(started).toMatchObject({ status: 'running', url: 'http://localhost:5173/' })
   })
@@ -259,6 +277,8 @@ describe('the tools', () => {
     await t.tool('start_process', { command: 'sleep 300', name: 'long', notify: 'exit' })
     await t.tool('stop_process', { id: 'long' })
     await t.tool('start_process', { command: 'exit 1', name: 'quiet' })
+    // Only once it has exited does "nothing sent" say anything.
+    await until(() => t.made.processes(t.spaceId).find((p) => p.name === 'quiet')?.status === 'exited')
     // real-time: absence check: a stopped or quiet process sends no message
     await new Promise((resolve) => setTimeout(resolve, 400))
     expect(sent()).toEqual([])
@@ -304,7 +324,9 @@ describe('logs', () => {
 describe('stopping', () => {
   const running = async (t: Awaited<ReturnType<typeof start>>) => {
     const started = await t.tool('start_process', { command: 'echo "pid $$"; exec sleep 300' })
-    return Number(/pid (\d+)/.exec(started.output)![1])
+    const proc = t.made.processes(t.spaceId).find((p) => p.id === started.id)!
+    await until(() => /pid \d+/.test(proc.lines.join('\n')))
+    return Number(/pid (\d+)/.exec(proc.lines.join('\n'))![1])
   }
 
   it('happens when the space is deleted, and its logs go', async () => {
@@ -380,7 +402,9 @@ describe('polish', () => {
 
   it('shows a process as stopping until it has gone, without a second Stop', async () => {
     const t = await start()
-    await t.tool('start_process', { command: "trap 'sleep 0.5; exit 0' TERM; while :; do sleep 0.1; done", name: 'slow' })
+    await t.tool('start_process', { command: "trap 'sleep 0.5; exit 0' TERM; echo ready; while :; do sleep 0.1; done", name: 'slow' })
+    // Stopped before its trap is set, it would go at once.
+    await until(() => t.made.processes(t.spaceId)[0]!.lines.includes('ready'))
     await t.panel()
     await t.panel({ name: 'open', value: 'p1' })
     const stopping = await t.panel({ name: 'stop', value: 'p1' })
@@ -426,6 +450,8 @@ describe('the Processes tab', () => {
     await t.tool('start_process', { command: 'echo hi', name: 'once' })
     expect(t.tabs()).toEqual(['Processes'])
     expect(t.tabs('sub001')).toEqual(['Processes'])
+    // Clear takes only ended ones, and a busy computer may not have finished echo yet.
+    await until(() => t.made.processes(t.spaceId)[0]!.status === 'exited')
     await t.panel({ name: 'clear' })
     expect(t.tabs()).toEqual(['Processes'])
     await until(() => t.tabs().length === 0)
@@ -464,7 +490,8 @@ describe('the Processes tab', () => {
   })
 
   it('lists each process with a status dot, its live uptime and its address under its name', async () => {
-    const t = await start()
+    // Both start_process calls return on what the test checks: the address, the exit.
+    const t = await start(UNTIL_SETTLED)
     const before = Date.now()
     await t.tool('start_process', { command: 'echo "Local: http://localhost:5173/"; sleep 300', name: 'web' })
     await t.tool('start_process', { command: 'exit 2', name: 'broken' })
@@ -490,7 +517,11 @@ describe('the Processes tab', () => {
 
   it('opens a row in the output popup, with its command and live output followed to the end, never under the row', async () => {
     const t = await start()
-    await t.tool('start_process', { command: 'echo first; sleep 1.5; echo second; sleep 300', name: 'web' })
+    // It prints its second line when the test says so (the gate file), not after a time a busy computer could overrun.
+    const gate = join(tempDir(), 'go')
+    const command = `echo first; until [ -e '${gate}' ]; do sleep 0.05; done; echo second; sleep 300`
+    await t.tool('start_process', { command, name: 'web' })
+    await until(() => t.made.processes(t.spaceId)[0]!.lines.includes('first'))
     const tab = await t.panel()
     expect(rows(tab)[0]).toMatchObject({ popup: OUTPUT, action: { name: 'open', value: 'p1' }, hint: 'Open its output' })
     expect(rows(tab)[0]!.button).toMatchObject({ label: 'Stop', action: { name: 'stop', value: 'p1' } })
@@ -499,11 +530,11 @@ describe('the Processes tab', () => {
     // The tab never draws the output or the command.
     expect(code(opened)).toBeUndefined()
     const out = await t.panel(undefined, undefined, OUTPUT)
-    const command = 'echo first; sleep 1.5; echo second; sleep 300'
     expect(partsOf(out)).toContainEqual(expect.objectContaining({ type: 'text', text: command }))
     expect(buttons(out)).toEqual(['Stop', 'Restart', 'Open in Terminal'])
     expect(code(out)).toMatchObject({ follow: true, fill: true, text: 'first' })
     // New output draws the popup again by itself.
+    writeFileSync(gate, '')
     await until(() => (code(t.lastView(t.spaceId, OUTPUT)) as { text?: string } | undefined)?.text === 'first\nsecond')
   })
 
@@ -540,6 +571,8 @@ describe('the Processes tab', () => {
   it('stops and restarts a process under the same id', async () => {
     const t = await start()
     await t.tool('start_process', { command: 'echo "run $$"; exec sleep 300', name: 'web' })
+    // Stopped before it printed, its first run would leave no line to count.
+    await until(() => /run \d+/.test(t.made.processes(t.spaceId)[0]!.lines.join('\n')))
     await t.panel()
     await t.panel({ name: 'open', value: 'p1' })
     // The row opened the popup, which asks for its view, as the window does.
@@ -563,6 +596,7 @@ describe('the Processes tab', () => {
   it('notes in the space when a process fails on its own', async () => {
     const t = await start()
     await t.tool('start_process', { command: 'exit 4', name: 'web' })
+    await until(() => t.made.processes(t.spaceId)[0]!.status === 'exited')
     await t.tool('start_process', { command: 'exec sleep 300', name: 'quiet' })
     await t.tool('stop_process', { id: 'quiet' })
     const notes = t.core.chats().find((c) => c.id === t.spaceId)!.entries.filter((e) => e.type === 'extension.note')
@@ -729,4 +763,60 @@ it('counts whatever ends after onStop as stopped by Kothar, with no note, until 
   exits[1]!(null, '')
   expect(processes('s1')[1]).toMatchObject({ status: 'exited' })
   expect(notes).toEqual(['sleep 2 was killed outside Kothar'])
+})
+
+it('waits out its settle window only for a process that neither exits nor opens a port, and reports an exit anywhere in it', async () => {
+  // A fake clock: where in the window things land is the test's to say, not the computer's.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  cleanups.push(() => void vi.useRealTimers())
+  const { extension } = createProcessesExtension()
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-processes-')))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  type Exit = (code: number | null, tail: string) => void
+  const procs: { output: (chunk: string) => void; exit: Exit }[] = []
+  const space = { id: 's1', name: 'S', folders: [], checkouts: [], workDir: dir }
+  const host = {
+    space: () => space,
+    spawn: async () => {
+      const proc = { output: (_chunk: string) => {}, exit: (() => {}) as Exit }
+      procs.push(proc)
+      return { stop: () => {}, onOutput: (f: (chunk: string) => void) => void (proc.output = f), onExit: (f: Exit) => void (proc.exit = f) }
+    },
+    storage: { dir: join(dir, 'store') },
+    chatStorage: (id: string) => ({ dir: join(dir, 'chats', id) }),
+    chats: () => [space],
+    chat: () => space,
+    refresh: () => {},
+    note: () => {},
+  } as unknown as ExtensionHost
+  const caller = { id: 's1', name: 'S', engine: 'fake' }
+  const run = (command: string) => {
+    const got: { result?: any } = {}
+    const result = extension.tools![0]!.run({ command }, { caller, values: {}, host } as never) as Promise<any>
+    const done = result.then((r) => (got.result = r))
+    return Object.assign(got, { done })
+  }
+
+  // A build that fails just before the window ends is still reported as failed, with what it printed.
+  const build = run('npm run build')
+  await vi.advanceTimersByTimeAsync(SETTLE_MS - 100)
+  expect(build.result).toBeUndefined()
+  procs[0]!.output('error TS2304\n')
+  procs[0]!.exit(2, '')
+  await build.done
+  expect(build.result).toMatchObject({ status: 'exited', exitCode: 2, output: 'error TS2304' })
+
+  // A server returns as soon as it prints its address, long before the window ends.
+  const server = run('npm run dev')
+  await vi.advanceTimersByTimeAsync(1)
+  procs[1]!.output('Local: http://localhost:5173/\n')
+  await vi.advanceTimersByTimeAsync(50)
+  expect(server.result).toMatchObject({ status: 'running', url: 'http://localhost:5173/' })
+
+  // One that does neither returns when the window ends, and no later.
+  const watch = run('npm run watch')
+  await vi.advanceTimersByTimeAsync(SETTLE_MS - 1)
+  expect(watch.result).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(watch.result).toMatchObject({ status: 'running' })
 })
