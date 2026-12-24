@@ -76,7 +76,8 @@ export async function checkComposer(page: Page, tag: string, expectThat: Expect,
   await page.locator('[data-transcript-scroller]').evaluate((el) => {
     const touch = (type: string, clientY: number) => {
       const e = new Event(type, { bubbles: true, cancelable: true })
-      el.dispatchEvent(Object.assign(e, { touches: [{ clientX: 100, clientY }] }))
+      const at = [{ identifier: 1, clientX: 100, clientY }]
+      el.dispatchEvent(Object.assign(e, { touches: at, changedTouches: at }))
     }
     touch('touchstart', 100)
     touch('touchmove', 140)

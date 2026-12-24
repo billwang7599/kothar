@@ -1,0 +1,23 @@
+/* Loaded only on a touch screen (touch.ts), with swipe.ts (DESIGN.md → Touch). */
+@media (pointer: coarse) {
+  /* A sideways drag here is ours to follow; the browser keeps scrolling up and down, and pinch. A wide code block, table
+     or diff is a scroller of its own, so it still scrolls sideways. */
+  #root,
+  #root .overflow-x-hidden.overflow-y-auto {
+    touch-action: pan-y pinch-zoom;
+  }
+  /* The sheet under the finger is its full width at once: its own way in grows it from nothing (SidePanel). */
+  [data-sheet][data-swiped][data-state='open'] {
+    width: auto !important;
+    overflow: visible !important;
+    will-change: translate;
+  }
+  /* Swiped away already: its own way out, and the scrim's, run unseen. */
+  [data-sheet][data-swiped][data-state='closed'],
+  [data-sheet-keep][data-swiped='gone'] {
+    visibility: hidden;
+  }
+  [data-sheet-keep][data-swiped] {
+    opacity: var(--swiped) !important;
+  }
+}
