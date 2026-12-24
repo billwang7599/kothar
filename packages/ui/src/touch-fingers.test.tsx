@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 vi.hoisted(() => {
   const PHONE = ['(pointer: coarse)', '(hover: none)', '(hover: none) and (pointer: coarse)']
-  const matchMedia = (query: string) => ({ matches: PHONE.includes(query) || query.startsWith('(pointer: coarse) and (max-width'), media: query, addEventListener() {}, removeEventListener() {} })
+  const matchMedia = (query: string) => ({ matches: PHONE.includes(query) || query.startsWith('(pointer: coarse) and ((max-width'), media: query, addEventListener() {}, removeEventListener() {} })
   Object.assign(globalThis, { matchMedia, IS_REACT_ACT_ENVIRONMENT: true })
 })
 
