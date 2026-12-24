@@ -2,7 +2,7 @@
 // move into an extension later. Everything here is conservative: anything it can't prove is a plain read returns false,
 // and the chat asks the user as before.
 import { existsSync, realpathSync } from 'node:fs'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { escapeRegExp, within } from './util.ts'
 
 // Reads change nothing, but these hold logins and keys, so reading them still asks.
@@ -54,49 +54,65 @@ const realOf = (path: string): string => {
   }
 }
 
-const envName = (name: string) => ENV_NAME.test(name) && !NOT_SECRET_NAME.test(name)
-const secretName = (name: string, context: ReadContext) => KEY_NAMES.includes(name) || (!context.envFiles && envName(name))
+// Mac disks usually ignore capitals, so names are compared folded. Upper case first: it folds letters such as ß too.
+const fold = (text: string) => text.toUpperCase().toLowerCase()
+
+const envName = (name: string) => ENV_NAME.test(fold(name)) && !NOT_SECRET_NAME.test(name)
+const secretName = (name: string, context: ReadContext) => KEY_NAMES.includes(fold(name)) || (!context.envFiles && envName(name))
+
+// Where the system finds a path: unlike resolve, it follows a link before a .. after it. Undefined if nothing is there.
+const foundAt = (path: string, cwd: string) => {
+  try {
+    return realpathSync.native(isAbsolute(path) ? path : `${cwd}/${path}`)
+  } catch {
+    return undefined
+  }
+}
+
+// Every place a path could mean: as written, with its links followed, and as the system finds it.
+const placesOf = (path: string, context: ReadContext) => {
+  const written = expandHome(path, context.home)
+  const absolute = resolve(context.cwd, written)
+  return [...new Set([absolute, realOf(absolute), foundAt(written, context.cwd) ?? absolute])]
+}
+
+// The secret paths and where their links lead, folded. A caller with many paths to check works them out once.
+const secretsIn = (context: ReadContext) => [...new Set(context.secrets.flatMap((secret) => [fold(secret), fold(realOf(secret))]))]
 
 // True if reading this file could read a login or key.
-export const isSecret = (path: string, context: ReadContext) => {
-  const absolute = resolve(context.cwd, expandHome(path, context.home))
-  const paths = [absolute, realOf(absolute)]
-  const secrets = context.secrets.flatMap((secret) => [secret, realOf(secret)])
-  return paths.some(
-    (p) => secrets.some((secret) => within(p, secret)) || p.split(sep).some((segment) => secretName(segment, context)),
+export const isSecret = (path: string, context: ReadContext, secrets = secretsIn(context)) =>
+  placesOf(path, context).some(
+    (p) => secrets.some((secret) => within(fold(p), secret)) || p.split(sep).some((segment) => secretName(segment, context)),
   )
-}
 
 // True if searching under this folder could read a login or key: it is one, or one lies inside it. A path may end in
 // a glob (a search's file filter); a wildcard part starting with a dot, which could match .env, asks.
-export const searchReachesSecret = (path: string, context: ReadContext): boolean => {
+export const searchReachesSecret = (path: string, context: ReadContext, secrets = secretsIn(context)): boolean => {
   const segments = path.split('/')
   const wild = segments.findIndex((segment) => /[*?[{]/.test(segment))
   if (wild >= 0) {
     // A dot wildcard could match a key too, unless it can only match .env files and those are let through.
     const dotted = (segment: string) => segment.startsWith('.') && !(context.envFiles && segment.startsWith('.env'))
     if (segments.slice(wild).some((segment) => dotted(segment) || secretName(segment, context))) return true
-    return searchReachesSecret(segments.slice(0, wild).join('/') || (path.startsWith('/') ? '/' : '.'), context)
+    return searchReachesSecret(segments.slice(0, wild).join('/') || (path.startsWith('/') ? '/' : '.'), context, secrets)
   }
-  if (isSecret(path, context)) return true
-  const absolute = resolve(context.cwd, expandHome(path, context.home))
-  const paths = [absolute, realOf(absolute)]
-  return context.secrets.some((secret) => paths.some((p) => within(secret, p) || within(realOf(secret), p)))
+  return isSecret(path, context, secrets) || placesOf(path, context).some((p) => secrets.some((secret) => within(secret, fold(p))))
 }
 
 export const expandHome = (path: string, home: string) => path.replace(/^~(?=$|\/)/, home)
 
 // Rough checks for commands Kothar runs without parsing (sandboxed auto-run): does the text name a secret? A key, home
 // secret or saved account always counts; a .env file counts unless context.envFiles lets it through.
-const mentionsKey = (command: string, context: ReadContext) => {
-  const names = HOME_SECRETS.map((path) => path.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
-  const home = new RegExp(`(?:~|\\$HOME|\\$\\{HOME\\}|${escapeRegExp(context.home)})/(?:${names.join('|')})(?=$|[/\\s'"])`)
+const mentionsKey = (written: string, context: ReadContext) => {
+  const command = fold(written)
+  const names = HOME_SECRETS.map((path) => escapeRegExp(fold(path)))
+  const home = new RegExp(`(?:~|\\$home|\\$\\{home\\}|${escapeRegExp(fold(context.home))})/(?:${names.join('|')})(?=$|[/\\s'"])`)
   const named = /(?:^|[\s'"=/])(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|\.credentials\.json)(?=$|[\s'"/;|&)])/
-  return home.test(command) || named.test(command) || context.secrets.some((secret) => command.includes(secret))
+  return home.test(command) || named.test(command) || context.secrets.some((secret) => command.includes(fold(secret)))
 }
 
 const mentionsEnvFile = (command: string) =>
-  /(?:^|[\s'"=/])\.env(?!\.(?:example|sample|template|dist)\b)(?:\.[\w-]+)?(?=$|[\s'"/;|&)])/.test(command)
+  /(?:^|[\s'"=/])\.[eE][nN][vV](?!\.(?:example|sample|template|dist)\b)(?:\.[\w-]+)?(?=$|[\s'"/;|&)])/.test(command)
 
 export const mentionsSecret = (command: string, context: ReadContext) =>
   mentionsKey(command, context) || (!context.envFiles && mentionsEnvFile(command))
@@ -245,8 +261,8 @@ const FILE_REDIRECT = /^\d*(?:>>?|<|&>>?|>&|<&|<>|>\|)$/
 
 // Splits tokens into simple commands joined by |, &&, || and ;. Undefined if any other operator is used. With targets,
 // any file redirect is allowed too, and its target word is added to targets, with the index of its command, for the
-// caller to check.
-export const commandsOf = (tokens: Token[], targets?: { word: Word; command: number }[]): Simple[] | undefined => {
+// caller to check. With joins, the operator after each command is added to it.
+export const commandsOf = (tokens: Token[], targets?: { word: Word; command: number }[], joins?: string[]): Simple[] | undefined => {
   const commands: Simple[] = [[]]
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]!
@@ -257,6 +273,7 @@ export const commandsOf = (tokens: Token[], targets?: { word: Word; command: num
     if (['|', '&&', '||', ';'].includes(token.op)) {
       if (!commands.at(-1)!.length) return
       commands.push([])
+      joins?.push(token.op)
       continue
     }
     const target = tokens[i + 1]
@@ -440,46 +457,105 @@ const PROGRAMS: Record<string, Check> = {
 
 const isOption = (word: string) => word.startsWith('-') && word !== '-'
 
-// True if every part of the command only reads and none of them names a secret.
+// The values that could be attached to a word of short options: -f/path, or -nf/path, where any letter could be the
+// one that takes the value. Undefined for more letters than anyone writes.
+const attachedValues = (arg: string) => {
+  const letters = /^-[A-Za-z0-9]*/.exec(arg)![0].length - 1
+  if (letters > 64) return
+  return Array.from({ length: Math.max(letters, 0) }, (_, i) => arg.slice(i + 2))
+}
+
+const either = (a: string[], b: string[]) => [...new Set([...a, ...b])]
+
+// The folders `cd to` could end in: shells drop a .. as written, or follow links first when set to.
+const inside = (folders: string[], to: string) =>
+  either(folders.map((folder) => resolve(folder, to)), folders.map((folder) => foundAt(to, folder) ?? resolve(folder, to)))
+
+// Limits far past any command someone would write, so a huge one asks instead of holding Kothar up.
+const MAX_FOLDERS = 32
+const MAX_PATH = 4096
+const MAX_PARTS = 4_000
+
+// True if every part of the command only reads and none of them names a secret. A cd may fail, or run in a pipe where
+// it changes nothing, so each command is judged from every folder the shell could be in by then: `ok` if the command
+// before it worked, `failed` if it didn't.
 export const isReadOnlyCommand = (command: string, context: ReadContext) => {
   const tokens = tokenize(command)
   if (!tokens) return false
-  const commands = commandsOf(tokens)
+  const joins: string[] = []
+  const commands = commandsOf(tokens, undefined, joins)
   if (!commands || !commands.length) return false
-  let cwd = context.cwd
-  for (const words of commands) {
+  const secrets = secretsIn(context)
+  let parts = 0
+  // Counts the parts of a path to look up from these folders: true once the command holds too many.
+  const tooMany = (path: string, folders: string[]) => (parts += path.split('/').length * folders.length) > MAX_PARTS
+  // Where the shell is if every cd so far worked.
+  let last = context.cwd
+  let from = either([context.cwd], [realOf(context.cwd)])
+  let ok = from
+  let failed: string[] = []
+  // What `ok` and `failed` keep from before the current pipeline: `a && b` also fails where a did.
+  let skipped = { ok: failed, failed }
+  for (const [index, words] of commands.entries()) {
     const [program, ...rest] = words
     if (!program || program.globbed || program.tilde || program.text.includes('/')) return false
     // FOO=bar cmd
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(program.text)) return false
     const args = rest.map((word) => (word.tilde ? expandHome(word.text, context.home) : word.text))
     if (rest.some((word) => word.tilde && !/^~(?:$|\/)/.test(word.text))) return false
-    const here = { ...context, cwd }
+    if (args.some((arg) => arg.length > MAX_PATH)) return false
+    const join = joins[index - 1]
+    // Every part of a pipeline starts in the same folder.
+    if (join !== '|') {
+      from = join === '&&' ? ok : join === '||' ? failed : either(ok, failed)
+      skipped = { ok: join === '||' ? ok : [], failed: join === '&&' ? failed : [] }
+    }
+    from = either(from, [last])
+    ok = either(skipped.ok, from)
+    failed = either(skipped.failed, from)
     if (program.text === 'cd') {
       const [to = context.home, ...more] = args
-      if (more.length || to === '-' || rest[0]?.globbed) return false
-      if (isSecret(to, here)) return false
-      cwd = resolve(cwd, to)
+      // An option, or an entry of the folder stack (-, -2, +1).
+      if (more.length || /^(?:[-+]|$)/.test(to) || rest[0]?.globbed) return false
+      if (tooMany(to, from) || from.some((cwd) => isSecret(to, { ...context, cwd }, secrets))) return false
+      // At the end of a pipe, zsh changes folder and bash doesn't.
+      ok = either(join === '|' ? ok : skipped.ok, inside(from, to))
+      if (ok.length > MAX_FOLDERS) return false
+      last = resolve(last, to)
       continue
     }
     const check = PROGRAMS[program.text]
     if (!check || !check(args)) return false
+    let folders = from
     if (program.text === 'git') {
-      const at = args.indexOf('-C')
-      if (at >= 0 && args[at + 1] !== undefined && searchReachesSecret(args[at + 1]!, here)) return false
+      // Each -C starts from the one before, and git reads the paths after it from there.
+      for (const [i, arg] of args.entries()) {
+        const to = args[i + 1]
+        if (arg !== '-C' || to === undefined) continue
+        if (tooMany(to, folders) || folders.some((cwd) => searchReachesSecret(to, { ...context, cwd }, secrets))) return false
+        folders = either(folders, inside(folders, to))
+        if (folders.length > MAX_FOLDERS) return false
+      }
     }
     for (const [i, word] of rest.entries()) {
       const arg = args[i]!
-      const values = isOption(arg) ? (arg.includes('=') ? [arg.slice(arg.indexOf('=') + 1)] : []) : [arg]
-      for (const value of values) {
+      const attached = isOption(arg) ? attachedValues(arg) : [arg]
+      if (!attached) return false
+      if (isOption(arg) && arg.includes('=')) attached.push(arg.slice(arg.indexOf('=') + 1))
+      for (const value of attached) {
         if (!value) continue
-        if (word.globbed && globReachesSecret(value, here)) return false
-        if (isSecret(value, here)) return false
+        if (tooMany(value, folders)) return false
+        for (const cwd of folders) {
+          const here = { ...context, cwd }
+          if (word.globbed && globReachesSecret(value, here, secrets)) return false
+          if (isSecret(value, here, secrets)) return false
+        }
       }
     }
     // A recursive search reads every file under its folders.
-    if (recursive(program.text, args) && searchRoots(program.text, args).some((root) => searchReachesSecret(root, here))) {
-      return false
+    if (recursive(program.text, args)) {
+      const roots = searchRoots(program.text, args)
+      if (roots.some((root) => folders.some((cwd) => searchReachesSecret(root, { ...context, cwd }, secrets)))) return false
     }
   }
   return true
@@ -492,30 +568,34 @@ const recursive = (program: string, args: string[]) => {
   return false
 }
 
-// The folders a recursive search starts from: its operands after the pattern, or the current folder.
+// The folders a recursive search could start from: its operands after the pattern, or the current folder.
 const searchRoots = (program: string, args: string[]) => {
   const valued = program === 'rg'
     ? ['-g', '--glob', '-t', '--type', '-T', '--type-not', '-m', '-A', '-B', '-C', '-e', '-f', '-j', '-M', '--max-count']
     : ['-e', '-f', '-m', '-A', '-B', '-C', '--include', '--exclude', '--exclude-dir']
   const all = operands(args, valued)
   const explicit = args.some((a) => a === '-e' || a === '-f' || a.startsWith('--regexp') || a.startsWith('--file'))
-  const roots = explicit ? all : all.slice(1)
-  return roots.length ? roots : ['.']
+  // -efoo or -f/path: the pattern is attached to its option, after options that take no value.
+  const attached = program === 'rg' ? /^-[^-ABCEMTdefgjmrt]*[ef]./ : /^-[^-ABCDdefm]*[ef]./
+  const roots = explicit || args.some((a) => attached.test(a)) ? all : all.slice(1)
+  // What looks like -e or -efoo may be another option's value, and a lone operand then the pattern, not a folder. So
+  // with fewer than two operands the search could be of the current folder too.
+  return all.length < 2 ? [...roots, '.'] : roots
 }
 
 // A glob counts as reaching a secret if a secret could match it. Only the last segment may hold wildcards, and a
 // wildcard segment starting with a dot (which could match .env or .ssh) asks. Like the shell, * skips dot files.
 // Brackets aren't modelled: shells read them differently from each other and from a regular expression, so from the
 // first [ on, anything matches. That can only ask more.
-const globReachesSecret = (value: string, context: ReadContext) => {
+const globReachesSecret = (value: string, context: ReadContext, secrets: string[]) => {
   const segments = value.split('/')
-  const last = segments.at(-1)!
+  const last = fold(segments.at(-1)!)
   if (segments.slice(0, -1).some((segment) => /[*?[]/.test(segment))) return true
   if (last.startsWith('.')) return true
   // Far longer than any file name: too long for an expression, so it asks.
   if (last.length > 1000) return true
   const prefix = segments.slice(0, -1).join('/') || (value.startsWith('/') ? '/' : '.')
-  const dir = resolve(context.cwd, prefix)
+  const dirs = placesOf(prefix, context)
   const bracket = last.indexOf('[')
   // A run of * and ? matches the same as its ?s and one *, and doesn't make the expression backtrack once per *.
   const body = (bracket < 0 ? last : last.slice(0, bracket))
@@ -525,10 +605,9 @@ const globReachesSecret = (value: string, context: ReadContext) => {
     .replaceAll('?', '[^/]')
   const pattern = new RegExp(bracket < 0 ? `^(?!\\.)${body}$` : `^${body}`)
   // A key file asks wherever it is, so look for one beside the glob.
-  if (KEY_NAMES.some((name) => pattern.test(name) && existsSync(join(dir, name)))) return true
-  const candidates = context.secrets.flatMap((secret) => [secret, realOf(secret)])
-  return [dir, realOf(dir)].some((base) =>
-    candidates.some((secret) => {
+  if (KEY_NAMES.some((name) => pattern.test(name) && dirs.some((dir) => existsSync(join(dir, name))))) return true
+  return dirs.map(fold).some((base) =>
+    secrets.some((secret) => {
       if (secret === base || !within(secret, base)) return false
       return pattern.test(secret.slice(base.replace(/\/?$/, sep).length).split(sep)[0]!)
     }),

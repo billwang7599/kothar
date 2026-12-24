@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -14,6 +14,15 @@ mkdirSync(join(garage, 'accounts'), { recursive: true })
 mkdirSync(project, { recursive: true })
 const context = { cwd: project, home, secrets: secretPathsOf(home, garage) }
 afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+// What a real shell prints for a script. spawnSync blocks the test runner, so Vitest's own timeout can't stop a stuck
+// shell: it gets a time limit here and fails by name.
+const LIMIT_MS = 45_000
+const printed = (shell: string, args: string[], cwd: string, script: string, limitMs = LIMIT_MS) => {
+  const { error, stdout } = spawnSync(shell, args, { cwd, encoding: 'utf8', input: script, timeout: limitMs, killSignal: 'SIGKILL' })
+  if (error) throw new Error(`${shell} didn't finish the test's script within ${limitMs} ms, or couldn't run: ${error.message}`)
+  return stdout
+}
 
 const READ_ONLY = [
   'ls',
@@ -71,6 +80,35 @@ const READ_ONLY = [
   'date +%Y',
   'cat src/[ab].ts',
   'ls src/[^a]*.ts',
+  // Moving between folders.
+  'cd src && cat a.ts',
+  'cd packages/core && ls && grep -rn foo src',
+  'cd packages/core; ls; cd ../ui; grep -rn foo src',
+  'cd ../other && git status && git log --oneline -5 | head -3',
+  'cd nope || cat package.json',
+  'cd src && cat ../package.json || echo missing',
+  'cd ~/code/app && grep -rn foo .',
+  'cd ~ && ls',
+  'git -C packages/core log',
+  'git -C packages/core diff -- ../ui/a.ts',
+  // Values attached to short options.
+  'head -n20 package.json',
+  'tail -c+100 log.txt',
+  'grep -A3 x package.json',
+  'grep -rnA3 x src',
+  'grep -rnE "/api/.*" src',
+  'grep -rne ".*foo" src',
+  'grep -rnefoo src',
+  'grep -rn -e foo src',
+  'cd ~ && grep -rn foo code/app',
+  'rg -g"*.ts" -tjs foo src',
+  'rg -g*.ts foo',
+  'cut -d/ -f1-3 names.txt',
+  'cut -d. -f2 names.txt',
+  'sort -t/ -k2,2 names.txt',
+  'git log -SisReadOnlyCommand -n5',
+  'find . -maxdepth 2 -newer package.json',
+  'cat README.MD src/ENV.ts',
 ]
 
 const ASKS = [
@@ -168,6 +206,70 @@ const ASKS = [
   'ls ~/L[?*i]brary',
   'ls ~/[[:upper:]]ibrary',
   'ls ~/L[unclosed',
+  // Folders the shell may still be in, or may have moved to.
+  'cd /nope || cat ../../.docker/config.json',
+  'cd /nope; cat ../../.docker/config.json',
+  'cd /nope\ncat ../../.docker/config.json',
+  'cd /nope && ls || cat ../../.docker/config.json',
+  'cd /nope && ls; cat ../../.docker/config.json',
+  'ls || cd /nope; cat ../../.docker/config.json',
+  'cd /nope | cat ../../.docker/config.json',
+  'cd /nope | ls; cat ../../.docker/config.json',
+  'ls | cd /nope; cat ../../.docker/config.json',
+  'ls | cd ~/.docker && cat config.json',
+  'cd /nope || grep -r key ../..',
+  'cd /nope || cat ../../.docker/c*',
+  'cd ~/.docker || ls; cat config.json',
+  'cd ~/.docker; ls; cd /nope; cat config.json',
+  'cd -P && cat .docker/config.json',
+  'cd -- && cat .docker/config.json',
+  'cd - && cat a',
+  // Judged as if the cd had worked, too.
+  'cd ~ || grep -r key .',
+  'cd +1 && cat a',
+  'cd "" && cat a',
+  'pushd src && cat a',
+  'popd; cat a',
+  'CDPATH=~ cd src && cat a',
+  '(cd src && cat a)',
+  '{ cd src; cat a; }',
+  'cd src & cat a',
+  'git -C ../../x diff --no-index /dev/null ../.docker/config.json',
+  'git -C . -C ../../.docker grep --no-index x',
+  // Capitals, which Mac disks usually ignore.
+  'cat ~/.DOCKER/config.json',
+  'cat ~/.docker/CONFIG.JSON',
+  'cat ~/.docKer/config.json',
+  'cat ~/.Netrc',
+  'cat ~/.DOCKER/c*',
+  'cat ~/.docker/C*',
+  'ls ~/LIB*',
+  'cat .ENV',
+  'cat .Env.Local',
+  'cat keys/ID_RSA',
+  'grep -r key ~/LIBRARY',
+  'cd ~/.DOCKER && cat config.json',
+  // Paths attached to a short option.
+  `grep -f${home}/.docker/config.json x`,
+  `grep -nf${home}/.docker/config.json x`,
+  'grep -f../../.docker/config.json x',
+  'grep -nHf../../.docker/config.json x',
+  'grep -f.env x',
+  'grep -vfid_rsa x',
+  `rg -f${home}/.netrc x`,
+  'cd ~/.docker && grep -vfconfig.json x',
+  'grep -refoo ~',
+  'grep -rf/dev/null ~',
+  'rg -efoo ~',
+  // An option's value that looks like a pattern option: the one operand is the pattern, not a folder.
+  'cd ~ && grep -r --exclude -ex key',
+  'cd ~ && grep -r --exclude-dir -fx key',
+  'cd ~ && grep -r --include -ex key',
+  'cd ~ && grep -r --exclude -e key',
+  'cd ~ && rg --hidden -g -ex key',
+  'cd ~ && rg --hidden --glob -ex key',
+  'cd ~ && rg --hidden -g -e key',
+  'cd ~ && grep -r -- -e',
 ]
 
 describe('read-only commands', () => {
@@ -207,12 +309,52 @@ describe('read-only commands', () => {
     }
     expect(isReadOnlyCommand('cat *.pub', { ...context, cwd: keys })).toBe(true)
   })
+  it('follows a link before the .. after it, as the system does', () => {
+    const place = join(root, 'links')
+    const there = { cwd: join(place, 'work'), home: place, secrets: secretPathsOf(place, join(place, 'garage')) }
+    for (const folder of ['.docker/deep', 'work', 'other']) mkdirSync(join(place, folder), { recursive: true })
+    for (const file of ['.docker/config.json', 'work/config.json']) writeFileSync(join(place, file), 'fake')
+    symlinkSync(join(place, '.docker', 'deep'), join(there.cwd, 'link'))
+    symlinkSync(join(place, 'other'), join(there.cwd, 'plain'))
+    for (const command of [
+      'cat link/../config.json',
+      'cat link/../c*',
+      'cd link && cat ../config.json',
+      'cd link/.. && cat config.json',
+      'cd link; cd ..; cat config.json',
+      'cd plain && cat ../.docker/config.json',
+    ]) {
+      expect(isReadOnlyCommand(command, there), command).toBe(false)
+    }
+    for (const command of ['cat config.json', 'cat plain/../config.json', 'cd plain && cat ../work/config.json', 'cd plain && ls ..']) {
+      expect(isReadOnlyCommand(command, there), command).toBe(true)
+    }
+    // The folder the session starts in may be a link too.
+    expect(isReadOnlyCommand('cat ../config.json', { ...there, cwd: join(there.cwd, 'link') })).toBe(false)
+  })
+  it('answers a huge command at once', () => {
+    for (const command of [
+      `cat ${'a '.repeat(500_000)}`,
+      'cd a; '.repeat(150_000),
+      `${'cd a; '.repeat(5)}cat ${'b '.repeat(400_000)}`,
+      `grep -${'n'.repeat(1_000_000)} x`,
+      `grep ${`-${'n'.repeat(60)} `.repeat(15_000)}x`,
+      `cat ${'a/'.repeat(500_000)}`,
+      `git ${'-C . '.repeat(200_000)}log`,
+      'cd .; '.repeat(150_000),
+      `cat ${`${'a/'.repeat(2000)} `.repeat(250)}`,
+    ]) {
+      const started = performance.now()
+      expect(isReadOnlyCommand(command, context), command.slice(0, 40)).toBe(false)
+      expect(performance.now() - started, command.slice(0, 40)).toBeLessThan(10_000)
+    }
+  })
   // The real shells decide what a glob matches: any that reaches a secret must ask. The files are fakes.
   const SHELLS: [string, string[]][] = [
     ['bash', ['--norc', '--noprofile']],
     ['zsh', ['-f', '-o', 'no_nomatch', '-o', 'no_bad_pattern']],
   ]
-  it.each(SHELLS.filter(([shell]) => !spawnSync(shell, ['-c', 'true']).error))('asks for every glob that %s expands to a secret', (shell, args) => {
+  it.each(SHELLS.filter(([shell]) => !spawnSync(shell, ['-c', 'true'], { timeout: LIMIT_MS }).error))('asks for every glob that %s expands to a secret', (shell, args) => {
     const place = join(root, shell)
     const files = ['.docker/config.json', '.pi/agent/auth.json', '.netrc', 'Library/Keychains/login', 'keys/id_rsa', 'keys/id_ed25519_sk']
     for (const file of files) {
@@ -238,13 +380,50 @@ describe('read-only commands', () => {
       return chars.join('')
     })
     const script = globs.map((glob) => `printf '%s ' ${glob}; echo`).join('\n')
-    const lines = spawnSync(shell, args, { cwd: place, encoding: 'utf8', input: `${script}\n` }).stdout.split('\n')
+    const lines = printed(shell, args, place, `${script}\n`).split('\n')
     expect(lines).toHaveLength(globs.length + 1)
     const there = { cwd: place, home: place, secrets: secretPathsOf(place, join(place, 'garage')) }
     const reached = globs.filter((_, i) => lines[i]!.trim().split(' ').some((path) => isSecret(path, there)))
     expect(reached.length).toBeGreaterThan(100)
     expect(reached.filter((glob) => isReadOnlyCommand(`cat ${glob}`, there))).toEqual([])
+  }, LIMIT_MS + 15_000)
+  it('stops a shell that hangs, and says so', () => {
+    // Waits on a pipe nobody writes to, as a read of one left in a shared folder does.
+    const script = 'mkfifo stuck && cat stuck\n'
+    expect(() => printed('bash', ['--norc', '--noprofile'], mkdtempSync(join(root, 'pipe-')), script, 500)).toThrow("bash didn't finish")
   })
+  it.each(SHELLS.filter(([shell]) => !spawnSync(shell, ['-c', 'true'], { timeout: LIMIT_MS }).error))('asks for every chain of folder changes that reads a secret in %s', (shell, args) => {
+    // Deeper than any chain can climb (5 steps, up to 2 folders each), so none leaves the test's own files.
+    const place = join(root, `${shell}-cd`, ...Array<string>(12).fill('deep'))
+    const work = join(place, 'work')
+    for (const folder of ['.docker/deep', 'work/a/b', 'work/b']) mkdirSync(join(place, folder), { recursive: true })
+    writeFileSync(join(place, '.docker', 'config.json'), 'fake secret')
+    writeFileSync(join(work, 'config.json'), 'plain')
+    symlinkSync(join(place, '.docker', 'deep'), join(work, 'link'))
+    let seed = 7
+    const pick = <T>(from: T[]) => {
+      seed = (seed * 48271) % 2147483647
+      return from[seed % from.length]!
+    }
+    const step = () =>
+      pick([
+        () => `cd ${pick(['a', 'b', '..', '../..', 'link', 'link/..', 'nope', '../.docker', '.docker', 'a/../b'])}`,
+        () => `cat ${pick(['', '../', '../../', '../.docker/', '.docker/', 'link/../', 'a/../../.docker/'])}${pick(['config.json', 'c*'])}`,
+        () => pick(['ls', 'true', 'ls nope']),
+      ])()
+    const chains = Array.from({ length: 1500 }, () => {
+      let chain = step()
+      for (let n = 1 + pick([0, 1, 2, 3]); n > 0; n--) chain += `${pick([' && ', ' || ', '; ', ' | '])}${step()}`
+      return chain
+    })
+    const script = chains.map((chain) => `(${chain}) 2>/dev/null </dev/null; echo; echo '=='`).join('\n')
+    const outputs = printed(shell, args, work, `${script}\n`).split('\n==\n')
+    expect(outputs).toHaveLength(chains.length + 1)
+    const there = { cwd: work, home: place, secrets: secretPathsOf(place, join(place, 'garage')) }
+    const reached = chains.filter((_, i) => outputs[i]!.includes('fake secret'))
+    expect(reached.length).toBeGreaterThan(100)
+    expect(reached.filter((chain) => isReadOnlyCommand(chain, there))).toEqual([])
+  }, LIMIT_MS + 15_000)
 })
 
 describe('secret paths', () => {
@@ -262,6 +441,10 @@ describe('secret paths', () => {
     ['src/env.ts', false],
     [join(garage, 'settings.json'), false],
     [join(home, '.config', 'other', 'x'), false],
+    [join(home, '.SSH', 'config'), true],
+    ['~/.AWS/config', true],
+    ['.ENV', true],
+    [join(project, 'keys', 'ID_RSA'), true],
   ])('%s is secret: %s', (path, secret) => {
     expect(isSecret(path, context)).toBe(secret)
   })
@@ -272,6 +455,7 @@ describe('secret paths', () => {
     expect(searchReachesSecret(garage, context)).toBe(true)
     expect(searchReachesSecret(join(project, '.env*'), context)).toBe(true)
     expect(searchReachesSecret(join(project, '**', '.env'), context)).toBe(true)
+    expect(searchReachesSecret(join(home, 'LIBRARY'), context)).toBe(true)
     expect(searchReachesSecret(project, context)).toBe(false)
     expect(searchReachesSecret(join(project, '**', '*.ts'), context)).toBe(false)
     expect(searchReachesSecret(join(home, 'code'), context)).toBe(false)
@@ -281,6 +465,10 @@ describe('secret paths', () => {
     expect(mentionsSecret('python read.py ~/.ssh/id_rsa', context)).toBe(true)
     expect(mentionsSecret('node -e "fs.readFileSync(\'.env\')"', context)).toBe(true)
     expect(mentionsSecret(`cp ${garage}/accounts/x.json /tmp`, context)).toBe(true)
+    expect(mentionsSecret('python read.py ~/.SSH/config', context)).toBe(true)
+    expect(mentionsSecret('python read.py $HOME/.Aws/credentials', context)).toBe(true)
+    expect(mentionsSecret('python read.py .ENV', context)).toBe(true)
+    expect(mentionsSecret(`cp ${garage}/ACCOUNTS/x.json /tmp`, context)).toBe(true)
     expect(mentionsSecret('npm test', context)).toBe(false)
     expect(mentionsSecret('node -e "console.log(process.env.HOME)"', context)).toBe(false)
     expect(mentionsSecret('cp .env.example .env.sample', context)).toBe(false)
