@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { until as waitUntil } from '@kothar/core/test-wait'
-import { CdpClient, CdpError, nextLoad, nextReady, type Page, Pages, settle, STREAMING } from './client.ts'
+import { CdpClient, CdpError, nextLoad, nextReady, type Page, Pages, RawResult, replyText, resultText, settle, STREAMING } from './client.ts'
 import { fakeBrowser as fake } from './test-cdp.ts'
 import { type AXNode, changes, format, paginate, readFrames, Refs, render } from './snapshot.ts'
 
@@ -31,6 +31,41 @@ describe('CdpClient', () => {
     expect(error).toBeInstanceOf(CdpError)
     expect(error).toMatchObject({ method: 'Bad.method', message: "'Bad.method' wasn't found", code: -32000 })
     await expect(client.send('Nope.never')).rejects.toThrow('Nope.never timed out')
+  })
+
+  it('passes a result on unparsed for a relay: cut from the reply as sent, or written out again from any other layout', async () => {
+    const { endpoint } = await fakeBrowser((method) => {
+      if (method === 'Big.tree') return { nodes: [{ nodeId: '1', name: { value: 'é ✓ "q" }' } }] }
+      throw new Error('nope')
+    })
+    const client = await CdpClient.connect(endpoint)
+    cleanups.push(() => client.close())
+    for (const session of [undefined, 'S1']) {
+      const raw = await client.sendRaw('Big.tree', {}, session)
+      expect(raw).toBeInstanceOf(RawResult)
+      expect(JSON.parse(raw.json)).toEqual({ nodes: [{ nodeId: '1', name: { value: 'é ✓ "q" }' } }] })
+    }
+    await expect(client.sendRaw('Bad.call')).rejects.toThrow('nope')
+    // A plain send next to it still parses.
+    expect(await client.send('Big.tree')).toEqual({ nodes: [{ nodeId: '1', name: { value: 'é ✓ "q" }' } }] })
+  })
+
+  it('cuts a result out only from the layouts it knows, and writes replies the same either way', () => {
+    expect(resultText('{"id":3,"result":{"a":1}}', 3)).toBe('{"a":1}')
+    expect(resultText('{"id":3,"result":{"a":1},"sessionId":"S"}', 3, 'S')).toBe('{"a":1}')
+    // Another id, an error, the session elsewhere or another one: parsed as usual.
+    expect(resultText('{"id":3,"result":{"a":1}}', 4)).toBeUndefined()
+    expect(resultText('{"id":3,"error":{"message":"x"}}', 3)).toBeUndefined()
+    expect(resultText('{"id":3,"sessionId":"S","result":{"a":1}}', 3, 'S')).toBeUndefined()
+    expect(resultText('{"id":3,"result":{"a":1},"sessionId":"T"}', 3, 'S')).toBeUndefined()
+    expect(resultText('{"id":3,"result":{"a":1},"sessionId":"S"}', 3)).toBeUndefined()
+    // A result that itself ends like a session is still cut whole.
+    expect(resultText('{"id":3,"result":{"sessionId":"S"}}', 3, 'S')).toBe('{"sessionId":"S"}')
+    const result = { nodes: [{ nodeId: '1' }] }
+    for (const session of [undefined, 'S1']) {
+      expect(JSON.parse(replyText(7, session, new RawResult(JSON.stringify(result))))).toEqual(JSON.parse(replyText(7, session, result)))
+    }
+    expect(replyText(7, undefined, undefined)).toBe('{"id":7,"result":{}}')
   })
 
   it('hands events to listeners, by method and all of them, and waits for one', async () => {
@@ -254,6 +289,46 @@ describe('Pages', () => {
     }
   })
 
+  it('once the network is quiet, asks the page whether it is done, and waits for a request it starts meanwhile', async () => {
+    const { client, pages, peer } = await browser()
+    const tab = pages.get('T1')!
+    let asked = 0
+    const idle = async () => {
+      // The first time, the page starts a request while it's asked (a fetch a moment after a click).
+      if (++asked === 1) {
+        peer.emit('Network.requestWillBeSent', { requestId: 'late', type: 'Fetch' }, 'S1')
+        await until(() => tab.inflight.size === 1)
+      }
+    }
+    let how: string | undefined
+    void settle(client, tab, { timeoutMs: 2000, quietMs: 0, idle }).then((h) => (how = h))
+    await until(() => asked === 1 && tab.inflight.size === 1)
+    expect(how).toBeUndefined()
+    peer.emit('Network.loadingFinished', { requestId: 'late' }, 'S1')
+    await until(() => how !== undefined)
+    expect(how).toBe('settled')
+    expect(asked).toBe(2)
+  })
+
+  it('with nothing going and the page done, an action is read at once, with no quiet timer', async () => {
+    vi.useFakeTimers()
+    try {
+      const client = { closed: false, on: () => () => {}, onClose: () => () => {} } as unknown as CdpClient
+      const tab: Page = { targetId: 'T1', sessionId: 'S1', url: '', title: '', children: new Map(), inflight: new Map(), activeAt: Date.now(), loaded: true }
+      let how: string | undefined
+      void settle(client, tab, { timeoutMs: 1500, quietMs: 0, idle: async () => {} }).then((h) => (how = h))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(how).toBe('settled')
+      // A loaded page after a navigation: no 200 ms, nor the 60 ms there was, once the page says it's done.
+      let opened: string | undefined
+      void settle(client, { ...tab, activeAt: Date.now() }, { timeoutMs: 1500, quietMs: 200, loadedQuietMs: 0, idle: async () => {} }).then((h) => (opened = h))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(opened).toBe('settled')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a page is loaded once its load event fires, and not once a new document comes', async () => {
     const { pages, peer } = await browser()
     const tab = pages.get('T1')!
@@ -338,6 +413,16 @@ describe('readFrames', () => {
     ])
     expect(refs.get('e1')).toEqual({ session: 'S1', backendNodeId: 5 })
     expect(refs.get('e2')).toEqual({ session: 'F1', backendNodeId: 5 })
+  })
+
+  it("finds a cross-site frame Chrome leaves out of the page's frame tree by its <iframe>", async () => {
+    const left = async (method: string, params: any = {}, session?: string) =>
+      method === 'Page.getFrameTree' && session !== 'F1' ? { frameTree: { frame: { id: 'MAIN' }, childFrames: [{ frame: { id: 'AD' } }, { frame: { id: 'GONE' } }] } } : send(method, params, session)
+    const lines = format(render(await readFrames(left, 'S1', new Map([['PAY', 'F1']])), { refs: new Refs() }))
+    expect(lines).toContain('- iframe "Pay"')
+    expect(lines).toContain('  - button "Pay now" [e2]')
+    // One whose <iframe> can't be found isn't read.
+    expect(format(render(await readFrames(left, 'S1', new Map([['LOST', 'F2']])), { refs: new Refs() }))).toContain('- iframe "Pay" (not loaded)')
   })
 })
 

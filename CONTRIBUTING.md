@@ -335,6 +335,12 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **A community extension's synchronous host reads block its own process's thread** (`@kothar/extension-api/node-runner`,
   up to 5 s, then a clear error) instead of a wider snapshot: one rule answers every read, never stale, with no copy of
   chats to keep fresh; only the extension's own process waits, never Kothar's.
+- **The runner's plain-JavaScript folder in /tmp is named per user, and the speed check refuses to measure the
+  TypeScript fallback** (`extension-process.ts` `makeRunnerScript`, `bench/perf/extension-process.ts`): with one
+  name per runner version, whoever ran Kothar first on a machine owned it and every other user silently started
+  extensions from TypeScript (+28 MB, +33 ms each). That's how the perf runner's user (gha-perf) read 89.6 MB against
+  kothar-ci's 61.2 MB baseline. One baseline still serves both, so don't add a per-machine baseline or loosen the
+  extension margins for this.
 - **An open panel keeps its extension's process awake, per window** (`panel-holds.ts`): asking for a panel's view holds
   it, `extension.panel.close` or the window's socket closing lets go, so a window that vanishes can't leak a hold. A
   dock hidden but still mounted counts as open: it keeps its view and scroll, and shows again at once. Held per place
@@ -345,6 +351,10 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **`background` lives in the extension's manifest, never in the Marketplace catalog** (`ExtensionManifest.background`):
   the listing reads it from the release's `manifest.json`, as it does `uses`, so the catalog stays pointers and older
   Kothars, whose catalog check refuses unknown fields, keep reading it. An older Kothar refuses a manifest that sets it.
+- **An extension decides on a subagent's changes through `host.reviewSubagent`, behind a use of its own,
+  `reviewSubagents`** (`extension-host.ts`), not `sendMessages` or `run`: it changes the user's branches, so it's a tag
+  of its own, amber. It calls the same core review as the buttons under the report, with the same guards and note, and
+  shows no card, since it follows the user's click as those buttons do; the lead's `review_subagent` keeps its card.
 - **A space that messages another always hears back** (`space-messages.ts` `UNANSWERED`): if the other space is
   deleted or archived with the message still queued, the user removes it from the queue, Spaces can see each other goes
   off, or Kothar quits mid-answer, the sender gets a reply saying why. Turned off mid-answer, the answer itself stays in
@@ -362,11 +372,29 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   (`LONG_REQUEST_MS` 500, was 1,000). A document still streaming in is read 3 s after it arrived (`READY_CAP_MS`), not
   at the 30 s timeout. Chosen on 18 December 2026 for pages with long polls and streams; the cost is that an API call
   slower than half a second can land after the snapshot. The 200 ms quiet window stays, so normal pages aren't slower.
-- **Once a page's load event has fired, 60 ms of quiet will do, not 200** (`LOADED_QUIET_MS`, `client.ts`). By then
-  all it loads at the start has come, and a script that fetches on load starts at once. Opening a plain page went from
-  about 209 ms to 68 ms on the bench (`extensions/browser/bench/speed.ts`), a click that fetches from 278 to 217 ms. After
-  an action the full 120 ms still runs from the click, for what it sets off a moment later. Undo only with a page the
-  shorter quiet reads too early.
+- **After an action, and once a loaded page's network is quiet, the page itself says when it's done; no fixed quiet**
+  (`IDLE` in `tools.ts`, settle's `idle` in `client.ts`). It answers once two turns of its own task queue in a row came
+  round at once with no change to the DOM, so a framework's render or a response's handler has run, and a request it
+  starts meanwhile goes back to waiting on the network. This replaced 120 ms of quiet after every action and 60 ms after
+  a load: on `extensions/browser/bench/speed.ts` a click went from 124 to 12 ms, typing 125 to 16, opening a plain page
+  68 to 13; in `bench/browser` every action's effect still showed (7/7) with no extra reads. Its turns are MessageChannel
+  messages, not timers: Chrome runs a background tab's timers once a second. Before the load event the 200 ms quiet
+  stays. Undo only with a page it reads too early; what a page starts on a timer later (a debounced search) was never
+  waited for, by either.
+- **A heavy page's tree is kept between reads, and only what changed is read again** (`AXCache` in `snapshot.ts`,
+  `TRACK` in `tools.ts`). Chrome's whole tree is 12-15 MB on a long thread or docs page and most of every read and every
+  action's "what changed". A watcher in Kothar's isolated world says which nodes changed (the DOM's changes, every
+  element's checkVisibility for what style shows or hides, fields' values, focus) and how to read each (whole, its node
+  and new children, or its node alone, plus whatever its name comes from); the rest is reused. On kothar-ci Hacker News
+  went from 569 to 45 ms a re-read and typing there from 694 to 79 ms, with 4 KB crossing instead of 930 KB; checked
+  against a fresh whole read after 29 tricky changes (hover menus, focus-within, radios, labels, moved nodes, a modal).
+  It reads whole when it can't be sure: the first read, a page under 1,500 nodes, shadow DOM (the DOM's changes don't
+  reach in), a modal dialog, the text changing with nothing to show for it, half the page changing, or a result that
+  doesn't hold together. Don't drop a fallback without a page that shows it's safe. Watching costs the first read
+  nothing: what's shown and the page's text are noted just after the tree is read (TRACK 'base'; a DOM change in
+  between makes the next read whole), and the kept tree is indexed when first used, not on the open.
+- **The direct route's connection to Chrome isn't compressed** (`NoOriginSocket`, `direct.ts`). It never leaves the
+  computer, and Chrome deflating a heavy page's tree cost 60-90 ms a whole read.
 - **browser_console and browser_network record nothing until an agent first asks on a tab** (`logs.ts`). Then Chrome
   hands over the console so far, the page's timing list gives the earlier requests (no method or body), and the extra
   events are passed on for that tab only (`Kothar.watchEvents`). Don't record every tab from the start: busy pages send
@@ -518,11 +546,55 @@ Choices the next contributor might otherwise undo. Add one line when you make su
 - **⌘K is one key for Actions: the popup's or dock's where focus is, else the open chat's** (`chat/chat-actions.tsx`).
   The chat's list is its sidebar row's entries (`space-menu.ts`) plus its own, so the two never disagree. Don't give
   the chat a second key, or the sidebar row its own copy of the entries.
-- **Browser reaches Chrome with no extension by default** (`extensions/browser/direct.ts`): Chrome 144's Remote
-  debugging switch on `chrome://inspect`, found through its `DevToolsActivePort` file, one connection Kothar holds (one
-  Allow per Chrome start), tabs in a Kothar window since only an extension can make a tab group. The Kothar Chrome
-  extension stays as the fallback and upgrade; a Chrome that paired it before keeps it. Kothar connects only when the
+- **The Kothar Chrome extension is Browser's main way in; no extension is the fallback** (`extensions/browser/index.ts`
+  `savedRoute`). The extension is set up once and Chrome never asks again; Chrome 144's Remote debugging switch
+  (`direct.ts`, found through its `DevToolsActivePort` file, one connection Kothar holds) asks Allow at every Chrome
+  start, so it can't be one-time. New installs start on the extension; one that connected straight before stays
+  straight, and its Settings page offers the extension open. Straight to Chrome, an agent waits 15 s for the Allow,
+  then hears why and gets on, with one notice only if Chrome is still asking after 1.5 s. Kothar connects only when the
   user clicks Connect Chrome or an agent needs Chrome, never in the background.
+- **Agents never bring Chrome forward** (measured on Chrome 159, macOS, with another app in front): no
+  `Target.activateTarget` or `Page.bringToFront` for an agent (browser_tabs switch only changes the chat's tab;
+  browser_cdp refuses `bringToFront`; both relays refuse `activateTarget`), and a hand-off puts one notice in Kothar
+  and brings the tab forward only when the user clicks **Show tab**. Straight to Chrome, each tab gets a background
+  window of its own (`Target.createTarget` with `newWindow`, `background`, `focus: false`): opening a tab from a Kothar
+  tab's page (`window.open`, even a command-click) made Chrome the front app, and CDP can't name the window a plain
+  new tab goes to. Don't go back to one shared window without measuring focus.
+- **A tab is kept quiet on its own session, never browser-wide** (`extensions/browser/quiet.ts`). The browser is the
+  user's own Chrome, so `Browser.grantPermissions` or `Browser.setDownloadBehavior` (Playwright's way, in a browser of
+  its own) would grant their own tabs too and send their own downloads to a space. Instead each agent tab gets focus
+  emulation, the file chooser intercepted, a script at document start that turns down notifications, location,
+  camera, microphone and clipboard reads and never lets a page ask "Leave site?", and `Fetch` on Document responses
+  only, so a navigation that's a download is saved off its response into the space's `downloads` folder (the page's
+  own files, `<a download>` and blob: links, come through the script). The one setting, **Allow downloads
+  automatically**, is on by default: files land in the space's folder, never the user's, and prompts never show
+  either way. The page script's binding is added again on each new page (Chrome drops it) rather than turning on the
+  tab's whole Runtime domain, which would stream its console. The extension passes the events on from 1.6.0; an older
+  copy gets no Fetch, since a paused download it can't pass on would hang the tab.
+- **Browser's new abilities are options of its tools, not tools of their own** (`extensions/browser/tools.ts`):
+  scoped reads are `browser_snapshot`'s `ref`, `selector`, `viewport` and `interactive`; batches, waits, scrolling and
+  dragging are `browser_act` actions and `steps`; only `browser_eval` is new. Every tool's schema is sent in every
+  session: the list grew from about 4,400 to 5,600 characters (Playwright MCP's is about 21,000, a tool per action).
+  Keep new browser abilities inside these.
+- **A partial snapshot never sets what `changes` counts from, and never forgets refs** (`render`'s sweep runs on
+  whole reads only): a scoped read sees too little to say what's gone. "On screen" is DOMSnapshot's layout boxes: one
+  call for the tab's document and its same-site frames (about 8 ms on a long article), and one more per cross-site
+  frame on screen, through its own session. A frame's part on screen is where its `<iframe>` and the screen overlap,
+  moved into the frame's own document by its scroll; an `<iframe>` off screen drops all in it. An element with no box,
+  or in a frame that can't be placed, is kept rather than guessed at.
+- **A cross-site frame is found by its `<iframe>`** (`readFrames` in `snapshot.ts`): Chrome leaves it out of its
+  parent's frame tree, so each attached frame session not in that tree is placed with `DOM.getFrameOwner`, as
+  Puppeteer does.
+- **Waits watch in the page, not from Kothar** (`WAIT` in `tools.ts`): one `Runtime.evaluate` that resolves on a
+  `MutationObserver`, with a 250 ms beat for what changes without a mutation (a style animating in), so a wait answers
+  within a few milliseconds of the text showing and costs one round trip. A navigation mid-wait is waited through and
+  the new page watched. The same watch runs in every frame at once (same-site ones in an isolated world, cross-site
+  ones in their own session): shown means in any frame, gone means from all. A frame added after the wait starts
+  isn't watched.
+- **Scrolling is script, not wheel events** (`SCROLL`): it lands at once with smooth scrolling off for it, says where
+  it got to, and finds the box that scrolls when the page itself doesn't. Drags with `draggable="true"` get HTML drag
+  events in the page; any other drag uses the mouse with `Input.setInterceptDrags` on, since Chrome's own drag would
+  be the computer's, under the user's pointer.
 - **The Kothar Chrome extension gets its pairing code through native messaging** (`extensions/browser/native.ts`):
   the host is a `/bin/cat` of a message Kothar writes, so it needs no Node and answers while Kothar is closed. Only
   the extension's id may call it. Paste stays as the fallback (Windows, or no browser folder found); Unpair in the
@@ -548,6 +620,8 @@ Choices the next contributor might otherwise undo. Add one line when you make su
   Tailwind skips `*.test.ts(x)`, so class names only tests mention make no CSS. The Notes editor's own styles
   (`markdown-editor.css`) load with it the same way. **No Motion `animate()` in the window**: it brings ~18 kB of
   timeline code into the launch code; a one-off spring is the browser's `el.animate()` with `springCss()`.
+  **Never pass a Radix namespace as a value** (`kit={DropdownMenu}`): it keeps every part of that library in the app.
+  menu.tsx passes the four parts its rows use, by name, which cut ~9.8 KB from the launch code.
 - **A popover names itself** (`aria-label` on Radix `Popover.Content`, menu.tsx, actions-list.tsx): Radix gives it
   `role="dialog"`, and an unnamed dialog is read as just "dialog". A listbox holds only options: its headings and
   empty lines are `role="presentation"`, and Settings' groups aren't `role="group"` inside the tablist (each tab names

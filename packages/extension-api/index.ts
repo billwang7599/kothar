@@ -224,7 +224,31 @@ export type Checkout = { folder: string; path: string; branch: string; from?: st
 // onto a branch above others still waiting for review, which aren't its work); count from `from` without it.
 // name: the subagent's short name (the one its task gave it, else its task cut at a word); about: the whole of what it
 // was named after, only when name is a cut of it.
-export type WorkerCheckoutDetail = Checkout & { worker: string; name: string; about?: string; state: 'working' | 'review' | 'kept'; countFrom?: string }
+// Where its branch lands in the stack: `from` is the space's branch it merges into (its base). head: the branch it
+// moved its worktree onto to send for review (a pull request), only when that isn't its own branch; Merge and Squash
+// don't apply then, Done does (pr: that pull request's number). under: how many other branches, not yet in `from`, its
+// work sits on top of; Merge and Squash are refused then, since they'd bring those in too. All three come from Kothar's
+// last count, so they're absent until it has counted.
+export type WorkerCheckoutDetail = Checkout & {
+  worker: string
+  name: string
+  about?: string
+  state: 'working' | 'review' | 'kept'
+  countFrom?: string
+  head?: string
+  pr?: number
+  under?: number
+}
+
+// What can be done with a finished subagent's changes (host.reviewSubagent), as the buttons under its report do:
+// merge or squash them into the space's branch, keep them for later, discard them (worktree and branch removed), or,
+// for work it sent for review on a branch of its own, done (its worktree goes, the branch stays).
+export type SubagentReviewAction = 'merge' | 'squash' | 'keep' | 'discard' | 'done'
+
+// What host.reviewSubagent did: ok with the note it left in the space's chat ("Merged … into …"), or not ok with the
+// plain-words reason nothing was done, such as the branch also holding other work, a conflict (undone), uncommitted
+// changes in the space's checkout, or the subagent still running.
+export type SubagentReviewResult = { ok: true; text: string } | { ok: false; reason: string }
 
 // The space a chat belongs to: its work folder (absent until its first message picks one), its folders (git: has a
 // .git) and its checkouts, then its subagents' own checkouts. Kothar makes and removes those; an extension's cleanup
@@ -572,6 +596,12 @@ export type ExtensionHost = {
   read(chatId: string, options?: { last?: number }): ChatEntry[]
   // The space the chat is in (the chat itself for a space).
   space(chatId: string): SpaceDetail | undefined
+  // Decides on a finished subagent's changes in chatId's space, as the user does with the buttons under its report:
+  // subagentId is a WorkerCheckoutDetail's worker. The same guards apply (a merge that would bring in others' work, or
+  // conflicts, does nothing; done refuses while anything would be lost), and the space's chat gets the same note.
+  // Never throws for a refusal: the result says why. Call it on the user's click, never on your own: it changes their
+  // branches. Optional: hosts before it don't have it.
+  reviewSubagent?(chatId: string, subagentId: string, action: SubagentReviewAction): Promise<SubagentReviewResult>
   // Asks a running turn to stop, as Stop does. For a subagent, that ends it: it reports what it has (quiet: to your
   // onTurnCompleted) and is removed, as stop_chat does.
   interrupt(chatId: string): void
@@ -1474,7 +1504,8 @@ export type ExtensionView =
   | { type: 'divider' }
   // Text fields the user fills in, such as a note to save. The UI keeps what's typed until submit, which sends the
   // action named submit.action with value { [field name]: text }; cancel sends its action as a button does. value is a
-  // field's starting text; rows above 1 make it a multi-line box. A form with a new key (or new starting values) starts
+  // field's starting text; rows above 1 make it a multi-line box, where Enter adds a line and ⌘Enter (Ctrl+Enter off a
+  // Mac) submits, as Enter does in a one-line field; say so in its hint, such as "⌘Enter saves". A form with a new key (or new starting values) starts
   // over. cancel.confirm asks first, as a button view's confirm does, but only once a field differs from its starting
   // value: with nothing typed, cancel acts at once. Esc on the form asks the same. A field's autofocus puts the cursor in
   // it when the form first shows, such as the question of a form the user just asked for; set it on one field at most.
@@ -2309,6 +2340,8 @@ export type ExtensionUse =
   | 'readChats'
   // send, report, createChat, retry, continue, interrupt, addContextFile; and modelRoles
   | 'sendMessages'
+  // host.reviewSubagent: merges, squashes, keeps or discards subagents' changes, as the buttons under a report do
+  | 'reviewSubagents'
   // accounts, useAccount, skipEngine
   | 'accounts'
   // run, spawn, openTerminal, reveal, openInEditor; and Node's child_process, worker_threads and cluster

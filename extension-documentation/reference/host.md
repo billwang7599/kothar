@@ -10,6 +10,7 @@ names the missing entry.
 |---|---|
 | `chats`, `chat`, `read`, `space`, `messages`, `reaches`, `reachable` | `readChats` |
 | `send`, `report`, `createChat`, `retry`, `continue`, `interrupt` | `sendMessages` |
+| `reviewSubagent` | `reviewSubagents` |
 | `accounts`, `useAccount`, `skipEngine` | `accounts` |
 | `run`, `spawn`, `openTerminal`, `reveal`, `openInEditor` | `run` |
 | `complete` | `models` |
@@ -170,6 +171,39 @@ function research(host: ExtensionHost, parentId: string, question: string) {
 }
 
 export { research }
+```
+
+### Decide on a subagent's changes
+
+A subagent with its own worktree leaves its changes on a branch of its own, waiting for review under its report.
+`reviewSubagent(chatId, subagentId, action)` decides on them as the buttons under that report do, so a review view of
+your own can offer the same choice. `subagentId` is a [`WorkerCheckoutDetail`](types.md#spaces)'s `worker`, from
+`host.space(chatId).workerCheckouts`; `chatId` is the space or any chat in it.
+
+| `action` | What it does |
+|---|---|
+| `merge`, `squash` | Merges or squashes the changes into the space's branch (`from`), then removes the worktree and branch. |
+| `keep` | Keeps them for later (`state` becomes `kept`). |
+| `discard` | Removes the worktree and branch, uncommitted changes too. |
+| `done` | For work the subagent sent for review on a branch of its own (`head` is set): removes its worktree and keeps that branch. |
+
+It resolves to `{ ok: true, text }`, with the note it left in the space's chat, or `{ ok: false, reason }` in plain
+words, and never throws for a refusal. The guards are the buttons': a merge that would bring in other branches' work
+(`under`), touch uncommitted changes in the space's checkout, or conflict does nothing, and `done` refuses while
+anything would be lost. Call it only when the user clicks, never on your own: it changes their branches. Optional: older
+hosts don't have it. List `reviewSubagents` in `uses`.
+
+```ts
+import type { ExtensionHost, WorkerCheckoutDetail } from '@kothar/extension-api'
+
+// The Merge button of a review view: the error line under it on a refusal.
+async function merge(host: ExtensionHost, spaceId: string, checkout: WorkerCheckoutDetail) {
+  if (!host.reviewSubagent) return 'Update Kothar to merge from here'
+  const result = await host.reviewSubagent(spaceId, checkout.worker, checkout.under ? 'keep' : 'merge')
+  return result.ok ? undefined : result.reason
+}
+
+export { merge }
 ```
 
 ## Accounts

@@ -18,6 +18,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket, WebSocketServer } from 'ws'
+import { RawResult, replyText, resultText } from './client.ts'
 
 // The Kothar Chrome extension as it ships with Kothar.
 export const EXTENSION_DIR = fileURLToPath(new URL('./chrome-extension', import.meta.url))
@@ -169,7 +170,7 @@ export type RelayOptions = {
 type TabState = { tabId: number; sessionId: string; targetInfo: Record<string, unknown>; children: Set<string> }
 type Client = { ws: WebSocket; space: string; autoAttach: boolean }
 type SpaceState = { tabs: Map<number, TabState>; attaching: Map<number, Promise<TabState>>; clients: Set<Client> }
-type Pending = { resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
+type Pending = { resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>; raw?: boolean }
 
 const readState = (file: string): { port?: number; token?: string; paired?: boolean; everPaired?: boolean } => {
   try {
@@ -229,8 +230,9 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     for (const client of space.clients) if (client.autoAttach) toClient(client, message)
   }
 
-  // A call to the extension, answered or timed out.
-  const call = <T = any>(method: string, params: Record<string, unknown>): Promise<T> => {
+  // A call to the extension, answered or timed out. raw: its result as the extension sent it, unparsed (RawResult), for
+  // a DevTools call only passed on to the space's client.
+  const call = <T = any>(method: string, params: Record<string, unknown>, raw = false): Promise<T> => {
     const ws = extension
     if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error(notConnected(state(), port)))
     const id = ++nextId
@@ -239,7 +241,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         pending.delete(id)
         reject(new Error(`Chrome didn't answer ${method} in time`))
       }, callMs)
-      pending.set(id, { resolve, reject, timer })
+      pending.set(id, { resolve, reject, timer, ...(raw && { raw }) })
       ws.send(JSON.stringify({ id, method, params }))
     })
   }
@@ -287,6 +289,17 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   }
 
   const onExtensionMessage = (data: string) => {
+    if (data.startsWith('{"id":')) {
+      const id = Number(data.slice(6, data.indexOf(',', 6)))
+      const call = pending.get(id)
+      const text = call?.raw ? resultText(data, id) : undefined
+      if (text !== undefined && call) {
+        pending.delete(id)
+        clearTimeout(call.timer)
+        call.resolve(new RawResult(text))
+        return
+      }
+    }
     let message: { id?: number; result?: unknown; error?: { message?: string }; method?: string; params?: any }
     try {
       message = JSON.parse(data)
@@ -299,7 +312,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       pending.delete(message.id)
       clearTimeout(call.timer)
       if (message.error) call.reject(new Error(message.error.message ?? 'Chrome refused'))
-      else call.resolve(message.result ?? {})
+      else call.resolve(call.raw ? new RawResult(JSON.stringify(message.result ?? {})) : (message.result ?? {}))
       return
     }
     const params = message.params ?? {}
@@ -393,19 +406,20 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
           const tab = await attach(spaceId, tabId)
           return { targetId: tab.targetInfo.targetId }
         }
-        case 'Target.closeTarget':
-        case 'Target.activateTarget': {
+        case 'Target.closeTarget': {
           const tab = [...space.tabs.values()].find((t) => t.targetInfo.targetId === params?.targetId)
           if (!tab) throw new Error('No such tab in this space')
-          if (method === 'Target.activateTarget') return await call('focus', { space: spaceId, tabId: tab.tabId })
           await call('close', { space: spaceId, tabId: tab.tabId })
           return { success: true }
         }
+        case 'Target.activateTarget':
+          // Only the user brings a tab forward (show_browser, Show tab): never an agent's call.
+          throw new Error("Agents' tabs stay behind the user's work: show_browser shows one when the user asks")
       }
       // Browser-wide, through any of the space's tabs.
       const any = space.tabs.values().next().value
       if (!any) throw new Error(`${method} needs a tab open in this space`)
-      return await call('send', { space: spaceId, tabId: any.tabId, method, params })
+      return await call('send', { space: spaceId, tabId: any.tabId, method, params }, true)
     }
     for (const tab of space.tabs.values()) {
       if (tab.sessionId === sessionId) {
@@ -416,10 +430,10 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
           const methods = Array.isArray(params?.methods) ? params.methods.filter((m: unknown) => typeof m === 'string') : []
           return await call('watch', { space: spaceId, tabId: tab.tabId, methods })
         }
-        return await call('send', { space: spaceId, tabId: tab.tabId, method, params })
+        return await call('send', { space: spaceId, tabId: tab.tabId, method, params }, true)
       }
       if (tab.children.has(sessionId)) {
-        return await call('send', { space: spaceId, tabId: tab.tabId, sessionId, method, params })
+        return await call('send', { space: spaceId, tabId: tab.tabId, sessionId, method, params }, true)
       }
     }
     throw new Error(`No tab in this space for session ${sessionId}`)
@@ -438,7 +452,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       }
       try {
         const result = await handle(client, message.method, message.params, message.sessionId)
-        toClient(client, { id: message.id, sessionId: message.sessionId, result: result ?? {} })
+        if (client.ws.readyState === WebSocket.OPEN) client.ws.send(replyText(message.id, message.sessionId, result))
       } catch (error) {
         const text = error instanceof Error ? error.message : String(error)
         toClient(client, { id: message.id, sessionId: message.sessionId, error: { code: -32000, message: text } })

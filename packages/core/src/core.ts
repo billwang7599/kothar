@@ -803,10 +803,25 @@ function assembleCore(options: {
     const { id, name, workDir, folders, worktrees = {}, workerBranches = {} } = space.info
     const workerCheckouts = Object.entries(workerBranches).flatMap(([worker, entry]) =>
       entry.repos.map(({ folder, path, branch, into }) => {
-        const countFrom = entry.changes?.find((c) => c.folder === folder)?.from
+        const counted = entry.changes?.find((c) => c.folder === folder)
+        const countFrom = counted?.from
         // Its short name, also for subagents named before names were cut at a word; the rest in about.
         const { name, cut } = subagentName(entry.name)
-        return { folder, path, branch, from: into, worker, name, ...(cut && { about: entry.name }), state: entry.state, ...(countFrom && { countFrom }) }
+        return {
+          folder,
+          path,
+          branch,
+          from: into,
+          worker,
+          name,
+          ...(cut && { about: entry.name }),
+          state: entry.state,
+          ...(countFrom && { countFrom }),
+          // Where it lands: the branch it sent for review on, and the others' branches it sits on.
+          ...(counted?.head !== undefined && { head: counted.head }),
+          ...(counted?.pr !== undefined && { pr: counted.pr }),
+          ...(counted?.under && { under: counted.under }),
+        }
       }),
     )
     return {
@@ -1067,6 +1082,12 @@ function assembleCore(options: {
     createChild: (parentId, spec) => createChild(parentId, spec),
     enqueue: (chat, message) => enqueue(chat, message),
     interrupt: (chat) => interrupt(chat, false),
+    // As the buttons under a subagent's report (protocol.ts's worker.review): no card, since the user clicked.
+    reviewSubagent: (chat, subagentId, action) => {
+      const space = chainOf(chat)[0]!
+      checkActive(space)
+      return reviewWorker(space, subagentId, action)
+    },
     retry,
     continueTurn,
     append,

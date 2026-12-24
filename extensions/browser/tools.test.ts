@@ -1,10 +1,13 @@
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ExtensionHost, ExtensionPermissionRequest, ExtensionTool } from '@kothar/extension-api'
 import { checkCdp } from './safety.ts'
 import type { AXNode } from './snapshot.ts'
 import { until } from '@kothar/core/test-wait'
 import { fakeBrowser, type Peer } from './test-cdp.ts'
-import { addressOf, CDP_RESULT_CHARS, createBrowserTools, trimmed } from './tools.ts'
+import { addressOf, CDP_RESULT_CHARS, createBrowserTools, framePart, isExpression, layoutOf, trimmed } from './tools.ts'
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
@@ -33,13 +36,46 @@ function pageTree(title: string, extra = 0, checked = false): AXNode[] {
   }))
 }
 
+// A cross-site iframe on the page (element 50, a frame of its own Chrome leaves out of the page's frame tree): its
+// tree, its elements' boxes in its own document, how far it's scrolled, and what waits in it find.
+type Frame = { tree: AXNode[]; boxes: Record<number, number[]>; scroll: number; waits: boolean[] }
+
+// DOMSnapshot's layout of one document: each element's box, by backend node id.
+const snapshotOf = (boxes: Record<number, number[]>, scroll = 0) => {
+  const ids = Object.keys(boxes).map(Number)
+  return { documents: [{ nodes: { backendNodeId: [0, ...ids] }, layout: { nodeIndex: ids.map((_, i) => i + 1), bounds: ids.map((id) => boxes[id]) }, scrollOffsetY: scroll }] }
+}
+
+// Puts a cross-site iframe ("Pay": a Pay now and a Cancel button) on the tab's page and attaches its session, as Chrome
+// does.
+async function frameIn(t: Awaited<ReturnType<typeof setup>>, frame: Partial<Frame> = {}) {
+  const [root, ...rest] = t.state.tree
+  t.state.tree = [{ ...root!, childIds: [...(root!.childIds ?? []), 'f'] }, ...rest, { nodeId: 'f', parentId: '1', role: { value: 'Iframe' }, name: { value: 'Pay' }, properties: [], childIds: [], backendDOMNodeId: 50 }]
+  const node = (nodeId: string, name: string, backend: number): AXNode => ({ nodeId, parentId: '1', role: { value: 'button' }, name: { value: name }, properties: [{ name: 'focusable', value: { value: true } }], childIds: [], backendDOMNodeId: backend })
+  const tree = [{ nodeId: '1', role: { value: 'RootWebArea' }, name: { value: 'Pay' }, properties: [], childIds: ['2', '3'], backendDOMNodeId: 1 }, node('2', 'Pay now', 5), node('3', 'Cancel', 6)]
+  t.state.frame = { tree, boxes: {}, scroll: 0, waits: [], ...frame }
+  t.peer.emit('Target.attachedToTarget', { sessionId: 'C1', targetInfo: { targetId: 'FR', type: 'iframe', url: 'https://pay.test/', title: '' } }, 'S1')
+  await until(async () => !String(await t.call('browser_snapshot')).includes('(not loaded)'))
+}
+
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
-async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number } = {}) {
-  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null }
+async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string } = {}) {
+  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame, idleChecks: 0, changed: undefined as undefined | [number, number][] }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
     if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
+    // A cross-site iframe's own session (attached by frameIn): its own tree, layout and waits.
+    const frame = state.frame
+    if (frame && sessionId === 'C1') {
+      if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'FR' } } }
+      if (method === 'Accessibility.getFullAXTree') return { nodes: frame.tree }
+      if (method === 'DOMSnapshot.captureSnapshot') return snapshotOf(frame.boxes, frame.scroll)
+      if (method === 'Runtime.evaluate' && String(params.expression).includes('MutationObserver')) return { result: { value: frame.waits.shift() ?? false } }
+      return {}
+    }
     switch (method) {
+      case 'DOM.getFrameOwner':
+        return { backendNodeId: 50 }
       case 'Target.setAutoAttach':
         if (!sessionId) peer.emit('Target.attachedToTarget', { sessionId: 'S1', targetInfo: { targetId: 'T1', type: 'page', url: 'about:blank', title: '' } })
         return {}
@@ -73,10 +109,51 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         return { frameTree: { frame: { id: 'T1' } } }
       case 'Accessibility.getFullAXTree':
         return { nodes: state.tree }
+      case 'Page.createIsolatedWorld':
+        return { executionContextId: 7 }
       case 'Runtime.evaluate':
+        // Kothar's own world (IDLE and TRACK): the page is done at once with what an action set going, and isn't
+        // watched, so it's always read whole.
+        if (params.contextId === 7) {
+          const expression = String(params.expression)
+          if (expression.startsWith('kothar.idle(')) state.idleChecks++
+          // Watched only when a test says what changes (state.changed): then what changed is a list of [node, how].
+          if (expression === "kothar.track('start')" || expression === "kothar.track('base')") return { result: { value: state.changed !== undefined } }
+          if (expression === "kothar.track('take')" && state.changed) return { result: { type: 'object', subtype: 'array', objectId: 'changed' } }
+          return { result: { value: false } }
+        }
         // The page's own timing list, for the requests from before browser_network first asked.
         if (String(params.expression).includes('performance.getEntriesByType')) return { result: { value: state.earlier } }
+        if (String(params.expression).startsWith('document.querySelector(')) {
+          const selector = JSON.parse(String(params.expression).slice('document.querySelector('.length, -1))
+          if (selector === '##') return { result: {}, exceptionDetails: { text: 'SyntaxError' } }
+          return { result: state.selectors[selector] ? { objectId: `sel-${state.selectors[selector]}` } : { subtype: 'null' } }
+        }
+        if (String(params.expression).includes('MutationObserver')) {
+          const next = state.waits.shift() ?? false
+          if (next instanceof Error) {
+            // The page went away under the watch, and the next one loads.
+            setTimeout(() => peer.emit('Page.loadEventFired', {}, sessionId), 1)
+            throw next
+          }
+          return { result: { value: next } }
+        }
+        if (String(params.expression).includes('scrollBy')) return { result: { value: state.scrolled } }
+        if (String(params.expression).includes('const el = this === globalThis')) {
+          if (state.evalThrows) return { result: {}, exceptionDetails: { exception: { description: `${state.evalThrows}\n    at <anonymous>` } } }
+          return { result: { value: state.evalResult } }
+        }
         return { result: { value: { url: state.url, title: state.title } } }
+      case 'Runtime.getProperties':
+        if (params.objectId !== 'changed') return { result: [] }
+        return { result: (state.changed ?? []).flatMap(([backend, how], i) => [{ name: String(2 * i), value: { objectId: `node-${backend}` } }, { name: String(2 * i + 1), value: { type: 'number', value: how } }]) }
+      case 'Accessibility.getPartialAXTree':
+        return { nodes: state.tree.filter((n) => n.backendDOMNodeId === params.backendNodeId) }
+      case 'Accessibility.queryAXTree': {
+        const root = state.tree.find((n) => n.backendDOMNodeId === params.backendNodeId)
+        const under = (node: AXNode): AXNode[] => [node, ...(node.childIds ?? []).flatMap((id) => under(state.tree.find((n) => n.nodeId === id)!))]
+        return { nodes: root ? under(root) : [] }
+      }
       case 'Runtime.enable':
       case 'Log.enable':
         // What the page logged before: Chrome hands it over when the domain is turned on, before it answers.
@@ -91,7 +168,15 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         return { quads: [[10, 20, 30, 20, 30, 40, 10, 40]] }
       case 'DOM.resolveNode':
         return { object: { objectId: `obj-${params.backendNodeId}` } }
+      case 'DOM.describeNode':
+        return { node: { backendNodeId: Number(String(params.objectId).split('-')[1]) } }
+      case 'DOMSnapshot.captureSnapshot':
+        return snapshotOf(state.boxes)
       case 'Runtime.callFunctionOn':
+        if (String(params.functionDeclaration).includes("closest('[draggable=true]')")) return { result: { value: state.draggable } }
+        if (String(params.functionDeclaration).includes('new DataTransfer')) return { result: { value: true } }
+        if (String(params.functionDeclaration).includes('scrollBy')) return { result: { value: params.arguments?.[0]?.value === 'into view' ? 'Brought the element into view.' : 'Scrolled the element: now 80–180 px of 1,000.' } }
+        if (String(params.functionDeclaration).includes('const el = this === globalThis')) return { result: { value: state.evalResult } }
         if (String(params.functionDeclaration).includes('elementFromPoint')) return { result: { value: state.cover } }
         if (String(params.functionDeclaration).includes('this.checked')) return { result: { value: state.checked } }
         return { result: { value: state.callResult } }
@@ -102,8 +187,20 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
           peer.emit('Page.javascriptDialogOpening', { ...state.dialog, url: state.url, hasBrowserHandler: true }, sessionId)
           return 'never'
         }
+        if (params.type === 'mouseReleased' && state.download) {
+          // A link to a file: Chrome pauses its response for Kothar, as Fetch.enable asked.
+          const { name } = state.download
+          // As in Chrome, the click's request is told of first; it ends once Kothar takes the file off it.
+          peer.emit('Network.requestWillBeSent', { requestId: 'D1', type: 'Document' }, sessionId)
+          setTimeout(() => peer.emit('Fetch.requestPaused', { requestId: 'D1', request: { url: `https://shop.test/files/${name}?sig=x` }, resourceType: 'Document', responseStatusCode: 200, responseHeaders: [{ name: 'Content-Disposition', value: `attachment; filename="${name}"` }] }, sessionId), 1)
+        }
         if (params.type === 'mouseReleased' && state.checked === false) state.tree = pageTree('Shop', 0, true)
         return {}
+      case 'Fetch.failRequest':
+        peer.emit('Network.loadingFailed', { requestId: params.requestId }, sessionId)
+        return {}
+      case 'Fetch.getResponseBody':
+        return { body: Buffer.from(state.download?.body ?? '').toString('base64'), base64Encoded: true }
       case 'Page.handleJavaScriptDialog':
         if (!state.dialogOpen) throw new Error('No dialog is showing')
         state.dialogOpen = false
@@ -117,6 +214,7 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         return {
           cssContentSize: { width: 800, height: state.pageHeight },
           cssVisualViewport: { pageX: 0, pageY: 100, clientWidth: 800, clientHeight: 600 },
+          cssLayoutViewport: { pageX: 0, pageY: 100, clientWidth: 800, clientHeight: 600 },
           visualViewport: { clientWidth: 800 * state.dpr },
         }
       case 'DOM.getBoxModel':
@@ -145,6 +243,7 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
     ready: () => true,
     settleMs: 10,
     ...(more.readyCapMs !== undefined && { readyCapMs: more.readyCapMs }),
+    downloadsDir: () => more.downloads,
   })
   cleanups.push(made.stop)
   const values = { askEachAction: false, ...more.values }
@@ -153,7 +252,7 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
     return tool.run(input, { caller: { id: chatId } as never, values, host }) as Promise<unknown>
   }
   const sent = (method: string) => browser.peer.calls.filter((c) => c.method === method)
-  return { state, peer: browser.peer as Peer, call, sent, asked, activity, tools: made.tools }
+  return { state, peer: browser.peer as Peer, call, sent, asked, activity, tools: made.tools, keptTabs: made.keptTabs }
 }
 
 describe('browser tools', () => {
@@ -349,6 +448,32 @@ describe('browser tools', () => {
     expect(Date.now() - began).toBeLessThan(5000)
   })
 
+  it('on a big page, reads again only the parts the page says changed, not the whole tree', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    // A page big enough to keep (1,506 nodes). It was too small to watch when last read whole, so it's watched from
+    // the whole read after the one that finds it big.
+    t.state.tree = pageTree('Shop', 1500)
+    t.state.changed = []
+    await t.call('browser_snapshot')
+    await t.call('browser_snapshot')
+    const whole = t.sent('Accessibility.getFullAXTree').length
+    // Nothing changed: the kept tree, with no tree from Chrome at all.
+    expect(String(await t.call('browser_snapshot', { changes: true }))).toContain('Nothing on the page changed.')
+    // The checkbox (element 5) was ticked: only its own node is read again (how 2, alone).
+    t.state.tree = pageTree('Shop', 1500, true)
+    t.state.changed = [[5, 2]]
+    const changed = String(await t.call('browser_snapshot', { changes: true }))
+    expect(changed).toContain('+- checkbox "Remember me" [checked] [e3]')
+    expect(changed).toContain('1 gone')
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole)
+    expect(t.sent('Accessibility.getPartialAXTree').map((c) => c.params.backendNodeId)).toEqual([5])
+    // A node the kept tree never had: read whole again.
+    t.state.changed = [[99999, 0]]
+    await t.call('browser_snapshot')
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole + 1)
+  })
+
   it('pages a long snapshot with a cursor, and gives only what changed when asked', async () => {
     const t = await setup()
     await t.call('browser_open', { url: 'https://shop.test/' })
@@ -509,11 +634,44 @@ describe('browser tools', () => {
     expect(list.split('\n')[1]).toMatch(/^t2: \(another chat's\) /)
     await t.call('browser_open', { url: 'https://third.test/', newTab: true })
     expect(String(await t.call('browser_tabs', { action: 'list' })).split('\n')[2]).toMatch(/^t3: \(yours\) /)
+    // Switching makes t1 this chat's tab and nothing more: it isn't brought forward in the user's Chrome.
     await t.call('browser_tabs', { action: 'switch', tab: 't1' })
-    expect(t.sent('Target.activateTarget')[0]!.params).toEqual({ targetId: 'T1' })
+    expect(t.sent('Target.activateTarget')).toHaveLength(0)
+    expect(String(await t.call('browser_tabs', { action: 'list' })).split('\n')[0]).toMatch(/^t1: \(yours\) /)
     await t.call('browser_tabs', { action: 'close', tab: 't3' })
     expect(t.sent('Target.closeTarget')[0]!.params).toEqual({ targetId: 'T3' })
     await expect(t.call('browser_tabs', { action: 'switch', tab: 't7' })).rejects.toThrow('No tab t7')
+  })
+
+  it('lets go of what it kept for a tab closed some other way (by the user, or the page)', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    await t.call('browser_open', { url: 'https://other.test/' }, 'worker')
+    await t.call('browser_snapshot', {}, 'worker')
+    expect(await t.keptTabs('space')).toBe(2)
+    // A frame's session going isn't the tab going.
+    t.peer.emit('Target.detachedFromTarget', { sessionId: 'C9' }, 'S2')
+    t.peer.emit('Target.detachedFromTarget', { sessionId: 'S2', targetId: 'T2' })
+    await until(async () => (await t.keptTabs('space')) === 1)
+    expect(String(await t.call('browser_snapshot'))).toContain('Tab: ')
+    expect(await t.keptTabs('space')).toBe(1)
+  })
+
+  it("a click that downloads a file saves it in the space's downloads folder and says where, with nothing brought forward", async () => {
+    const downloads = join(realpathSync(mkdtempSync(join(tmpdir(), 'kothar-tools-dl-'))), 'downloads')
+    cleanups.push(() => rmSync(dirname(downloads), { recursive: true, force: true }))
+    const t = await setup({ downloads })
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    // Every tab is set up quiet on its own session.
+    expect(t.sent('Emulation.setFocusEmulationEnabled')[0]).toMatchObject({ params: { enabled: true }, sessionId: 'S1' })
+    expect(t.sent('Fetch.enable')[0]).toMatchObject({ sessionId: 'S1' })
+    t.state.download = { name: 'report.pdf', body: '%PDF-1' }
+    const text = String(await t.call('browser_act', { ref: 'e1', action: 'click' }))
+    expect(readFileSync(join(downloads, 'report.pdf'), 'utf8')).toBe('%PDF-1')
+    expect(text).toContain(`Downloaded report.pdf from https://shop.test/files/report.pdf: saved to ${join(downloads, 'report.pdf')} (6 bytes).`)
+    expect(t.sent('Fetch.failRequest')).toHaveLength(1)
+    expect(t.sent('Target.activateTarget')).toHaveLength(0)
+    expect(t.sent('Page.bringToFront')).toHaveLength(0)
   })
 
   it("names tabs by ids that stay put when another chat's tab closes ahead of them", async () => {
@@ -612,8 +770,240 @@ describe('browser tools', () => {
   it('keeps the tool list short', () => {
     const { tools } = { tools: createBrowserTools({ host: () => undefined, spaceIdOf: () => 's', endpointOf: async () => '', activity: () => {}, ready: () => true }).tools }
     const listed = JSON.stringify(tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))
-    // About 1,000 tokens at 3.57 characters a token.
-    expect(listed.length).toBeLessThan(4_500)
+    // About 1,600 tokens at 3.57 characters a token (Playwright MCP's: about 5,900).
+    expect(listed.length).toBeLessThan(5_700)
+  })
+})
+
+describe('reading part of a page', () => {
+  it("reads one element by ref or selector, only what's on screen, or only the controls", async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    expect(await t.call('browser_snapshot', { ref: 'e2' })).toBe(['Tab: Shop — https://shop.test', "Only e2 and what's in it.", '- textbox "Search" [e2]'].join('\n'))
+    t.state.selectors['#go'] = 6
+    expect(await t.call('browser_snapshot', { selector: '#go' })).toBe(['Tab: Shop — https://shop.test', 'Only "#go" and what\'s in it.', '- button "Go" [e4]'].join('\n'))
+    await expect(t.call('browser_snapshot', { selector: '#gone' })).rejects.toThrow('Nothing on the page matches "#gone"')
+    // An element the page has but doesn't show (empty, or hidden) is said to be.
+    t.state.selectors['#empty'] = 77
+    expect(await t.call('browser_snapshot', { selector: '#empty' })).toBe(['Tab: Shop — https://shop.test', 'Only "#empty" and what\'s in it.', "(nothing in it: it's empty or hidden)"].join('\n'))
+    await expect(t.call('browser_snapshot', { selector: '##' })).rejects.toThrow('"##" is not a CSS selector')
+    // The view is 100–700 px down: the heading is above it and the field below; the rest is in it.
+    t.state.boxes = { 2: [0, 0, 800, 50], 3: [0, 150, 100, 20], 4: [0, 900, 100, 20], 5: [0, 300, 100, 20], 6: [0, 690, 100, 40] }
+    expect(await t.call('browser_snapshot', { viewport: true })).toBe(
+      [
+        'Tab: Shop — https://shop.test',
+        "Only what's on screen: 100–700 px of the page's 3,000.",
+        '- link "Docs" [e1] /docs',
+        '- checkbox "Remember me" [e3]',
+        '- button "Go" [e4]',
+      ].join('\n'),
+    )
+    expect(t.activity.at(-1)).toBe('browser_snapshot: on screen')
+    // Off screen, one with no box (it can't be placed) stays.
+    t.state.boxes = { 2: [0, 0, 800, 50] }
+    expect(String(await t.call('browser_snapshot', { viewport: true, interactive: true }))).toBe(
+      [
+        'Tab: Shop — https://shop.test',
+        "Only what's on screen: 100–700 px of the page's 3,000. Only what can be acted on, under its headings and landmarks.",
+        '- link "Docs" [e1] /docs',
+        '- textbox "Search" [e2]',
+        '- checkbox "Remember me" [e3]',
+        '- button "Go" [e4]',
+      ].join('\n'),
+    )
+  })
+
+  it("reads only what's on screen inside a cross-site frame, by where its <iframe> is and how far it's scrolled", async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    // The view is 100–700 px down; the frame is 500–700 of it, so its document's top 200 px show.
+    t.state.boxes = { 2: [0, 0, 800, 50], 50: [0, 500, 400, 300] }
+    await frameIn(t, { boxes: { 5: [0, 10, 100, 20], 6: [0, 400, 100, 20] } })
+    const read = () => t.call('browser_snapshot', { viewport: true, interactive: true })
+    expect(String(await read())).toContain('- iframe "Pay"\n  - button "Pay now" [e5]')
+    expect(String(await read())).not.toContain('Cancel')
+    // Scrolled 300 px down in the frame: Cancel shows and Pay now doesn't.
+    t.state.frame!.scroll = 300
+    expect(String(await read())).toMatch(/- iframe "Pay"\n {2}- button "Cancel" \[e\d+\]$/)
+    // An <iframe> off screen is left out with all in it.
+    t.state.boxes = { 2: [0, 0, 800, 50], 50: [0, 900, 400, 300] }
+    expect(String(await read())).not.toContain('Pay')
+  })
+
+  it("places each frame's document in the same layout by its <iframe> and its scroll", () => {
+    // The page (document 0) scrolled 100 px, with an <iframe> (7) at 400–600 holding document 1, scrolled 80 px.
+    const layout = layoutOf({
+      documents: [
+        { nodes: { backendNodeId: [1, 7], contentDocumentIndex: { index: [1], value: [1] } }, layout: { nodeIndex: [0, 1], bounds: [[0, 0, 800, 3000], [0, 400, 400, 200]] }, scrollOffsetY: 100 },
+        { nodes: { backendNodeId: [10, 11, 12] }, layout: { nodeIndex: [0, 1, 2], bounds: [[0, 0, 0, 0], [0, 40, 80, 18], [0, 120, 80, 18]] }, scrollOffsetY: 80 },
+      ],
+    })
+    expect(layout.frames).toEqual([[7, 1]])
+    expect(layout.scrolls).toEqual([[0, 100], [0, 80]])
+    // A box with no size isn't placed.
+    expect(layout.boxes.has(10)).toBe(false)
+    expect(layout.boxes.get(12)).toEqual({ doc: 1, box: [0, 120, 80, 18] })
+    // On screen: 100–500 of the page, so the frame's top 100 px, which is 80–180 of its document.
+    const part = framePart(layout.boxes.get(7)!.box, { x: 0, y: 100, w: 800, h: 400 }, layout.scrolls[1]!)
+    expect(part).toEqual({ x: 0, y: 80, w: 400, h: 100 })
+    expect(framePart([0, 40, 80, 18], part, [0, 0])).toBeNull()
+    expect(framePart([0, 120, 80, 18], part, [0, 0])).not.toBeNull()
+    // Touching the edge isn't on screen; a line within it is.
+    expect(framePart([0, 180, 80, 18], part, [0, 0])).toBeNull()
+    expect(framePart([10, 100, 0, 20], part, [0, 0])).not.toBeNull()
+    expect(framePart([0, 0, 1, 1], null, [0, 0])).toBeNull()
+  })
+
+  it('pages a partial read with the same view, and counts changes from the last whole read', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    t.state.tree = pageTree('Shop', 600)
+    const first = String(await t.call('browser_snapshot', { interactive: true }))
+    const cursor = Number(/cursor (\d+) and the same ref, selector, viewport and interactive\]$/.exec(first)?.[1])
+    expect(cursor).toBeGreaterThan(0)
+    const reads = t.sent('Accessibility.getFullAXTree').length
+    expect(String(await t.call('browser_snapshot', { interactive: true, cursor }))).toContain('More ')
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(reads)
+    // A cursor for another view reads the page again.
+    await t.call('browser_snapshot', { cursor })
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(reads + 1)
+    // Changes count from the last whole read (the one just taken), not the partial ones.
+    await t.call('browser_snapshot', { ref: 'e2' })
+    expect(await t.call('browser_snapshot', { changes: true })).toBe('Tab: Shop — https://shop.test\nNothing on the page changed.')
+  })
+})
+
+describe('browser_act steps, waits, scrolling and dragging', () => {
+  it('runs several steps in one call and says once what changed', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    const text = String(
+      await t.call('browser_act', {
+        steps: [
+          { action: 'type', ref: 'e2', text: 'socks' },
+          { action: 'check', ref: 'e3' },
+          { action: 'click', ref: 'e4' },
+        ],
+      }),
+    )
+    expect(text).toBe(['Did all 3 steps.', 'Tab: Shop — https://shop.test', 'Changed (+ new lines, 1 gone):', '+- checkbox "Remember me" [checked] [e3]'].join('\n'))
+    expect(t.sent('Input.insertText').map((c) => c.params.text)).toEqual(['socks'])
+    expect(t.sent('Input.dispatchMouseEvent').filter((c) => c.params.type === 'mouseReleased')).toHaveLength(2)
+    expect(t.activity.at(-1)).toBe('browser_act: 3 steps')
+  })
+
+  it('stops at the first step that fails and says which, with what changed before it', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    const text = String(await t.call('browser_act', { steps: [{ action: 'click', ref: 'e3' }, { action: 'click', ref: 'e99' }, { action: 'click', ref: 'e4' }] }))
+    expect(text).toBe(
+      [
+        "Step 2 of 3 (click e99) failed: No element e99 on this page: take a browser_snapshot for current refs. The steps after it didn't run.",
+        'Tab: Shop — https://shop.test',
+        'Changed (+ new lines, 1 gone):',
+        '+- checkbox "Remember me" [checked] [e3]',
+      ].join('\n'),
+    )
+    expect(t.sent('Input.dispatchMouseEvent').filter((c) => c.params.type === 'mouseReleased')).toHaveLength(1)
+    expect(String(await t.call('browser_act', { steps: [{ steps: [] }] }))).toContain('Step 1 of 1 (steps) failed: A step has no steps of its own')
+    await expect(t.call('browser_act', { steps: Array.from({ length: 21 }, () => ({ action: 'press', value: 'Tab' })) })).rejects.toThrow('At most 20 steps')
+    await expect(t.call('browser_act', {})).rejects.toThrow('Give an action, or steps')
+  })
+
+  it('stops the steps when one opens a dialog, and says the page is paused', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    t.state.dialog = { type: 'confirm', message: 'Delete?' }
+    const text = String(await t.call('browser_act', { steps: [{ action: 'click', ref: 'e4' }, { action: 'click', ref: 'e1' }] }))
+    expect(text).toContain("Step 1 of 2 (click e4) opened a dialog, so the steps after it didn't run.")
+    expect(text).toContain('The page opened a confirm dialog: "Delete?"')
+    expect(t.sent('Input.dispatchMouseEvent').filter((c) => c.params.type === 'mouseReleased')).toHaveLength(1)
+  })
+
+  it('waits in the page for text or an element to show or go, or for a quiet network, and through a navigation', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    t.state.waits = [true]
+    expect(String(await t.call('browser_act', { action: 'wait', text: '  Saved   to cart ' }))).toMatch(/^"Saved to cart" showed after \d+\.\d s\.\nTab: Shop/)
+    const asked = String(t.sent('Runtime.evaluate').filter((c) => String(c.params.expression).includes('const want = text === null')).at(-1)!.params.expression)
+    expect(asked).toContain('("Saved to cart", null, false, ')
+    t.state.waits = [false]
+    await expect(t.call('browser_act', { action: 'wait', selector: '.spinner', gone: true, timeout: 200 })).rejects.toThrow('An element matching ".spinner" was still on the page after 0.2 s')
+    // The page navigates mid-wait: the new one is watched once it's ready.
+    t.state.waits = [new Error('Execution context was destroyed.'), true]
+    expect(String(await t.call('browser_act', { action: 'wait', text: 'Welcome' }))).toMatch(/^"Welcome" showed after/)
+    expect(String(await t.call('browser_act', { action: 'wait', idle: true }))).toMatch(/^The network went quiet after/)
+    await expect(t.call('browser_act', { action: 'wait' })).rejects.toThrow('Say what to wait for')
+  })
+
+  it('waits for text or an element in a cross-site frame too: shown in any frame, gone from all', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    await frameIn(t, { waits: [true] })
+    t.state.waits = [false]
+    expect(String(await t.call('browser_act', { action: 'wait', text: 'Paid' }))).toMatch(/^"Paid" showed after/)
+    // Gone from the page, but still in the frame.
+    t.state.waits = [true]
+    t.state.frame!.waits = [false]
+    await expect(t.call('browser_act', { action: 'wait', text: 'Paying', gone: true, timeout: 200 })).rejects.toThrow('"Paying" was still on the page')
+    t.state.waits = [true]
+    t.state.frame!.waits = [true]
+    expect(String(await t.call('browser_act', { action: 'wait', text: 'Paying', gone: true }))).toMatch(/^"Paying" went after/)
+  })
+
+  it('scrolls the page or the box an element is in, and brings an element into view, saying where it got to', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    expect(String(await t.call('browser_act', { action: 'scroll', value: 'down' }))).toBe('Scrolled the page: now 580–1,180 px of 3,000.\nTab: Shop — https://shop.test\nNothing on the page changed.')
+    expect(t.sent('Runtime.evaluate').map((c) => String(c.params.expression)).find((e) => e.includes('scrollBy'))).toMatch(/\.apply\(null, \["down"\]\)$/)
+    expect(String(await t.call('browser_act', { action: 'scroll', ref: 'e2' }))).toMatch(/^Brought e2 into view\./)
+    expect(String(await t.call('browser_act', { action: 'scroll', ref: 'e2', value: 'down' }))).toMatch(/^Scrolled e2: now 80–180 px of 1,000\./)
+  })
+
+  it('drags HTML drag-and-drop elements in the page, and the rest with the mouse, keeping any drag in Chrome', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    t.state.selectors['#bin'] = 6
+    t.state.draggable = true
+    await t.call('browser_act', { action: 'drag', ref: 'e1', to: '#bin' })
+    const html = t.sent('Runtime.callFunctionOn').find((c) => String(c.params.functionDeclaration).includes('new DataTransfer'))!
+    expect(html.params.objectId).toBe('obj-3')
+    expect(html.params.arguments[0]).toEqual({ objectId: 'obj-6' })
+    expect(t.sent('Input.dispatchMouseEvent')).toEqual([])
+    t.state.draggable = false
+    await t.call('browser_act', { action: 'drag', ref: 'e1', to: 'e4' })
+    expect(t.sent('Input.setInterceptDrags').map((c) => c.params.enabled)).toEqual([true, false])
+    expect(t.sent('Input.dispatchMouseEvent').map((c) => c.params.type)).toEqual(['mouseMoved', 'mousePressed', ...Array(8).fill('mouseMoved'), 'mouseReleased'])
+    await expect(t.call('browser_act', { action: 'drag', ref: 'e1' })).rejects.toThrow('Give to')
+  })
+})
+
+describe('browser_eval', () => {
+  it('runs an expression or a function body in the page, on an element if named, and gives the result as JSON', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'shop.test' })
+    t.state.evalResult = { title: 'Shop', n: 2 }
+    expect(await t.call('browser_eval', { script: 'document.title' })).toBe('{"title":"Shop","n":2}')
+    const evals = () => t.sent('Runtime.evaluate').map((c) => String(c.params.expression)).filter((e) => e.includes('const el = this'))
+    expect(evals().at(-1)).toContain('return (document.title\n)')
+    await t.call('browser_eval', { script: 'const n = 2; return n' })
+    expect(evals().at(-1)).toContain('; const n = 2; return n\n}')
+    t.state.evalResult = 'Search'
+    expect(await t.call('browser_eval', { script: 'el.ariaLabel', ref: 'e2' })).toBe('"Search"')
+    expect(t.sent('Runtime.callFunctionOn').at(-1)!.params.objectId).toBe('obj-4')
+    t.state.evalResult = undefined
+    expect(await t.call('browser_eval', { script: 'void 0' })).toBe('undefined')
+    t.state.evalThrows = 'ReferenceError: nope is not defined'
+    await expect(t.call('browser_eval', { script: 'nope.x' })).rejects.toThrow('ReferenceError: nope is not defined')
+    await expect(t.call('browser_eval', { script: ' ' })).rejects.toThrow('Give the script')
+  })
+
+  it('tells an expression from a function body', () => {
+    expect(isExpression('document.title')).toBe(true)
+    expect(isExpression('await fetch("/x").then((r) => r.status)')).toBe(true)
+    expect(isExpression('({ a: 1 })')).toBe(true)
+    expect(isExpression('const a = 1; return a')).toBe(false)
+    expect(isExpression('for (const x of []) {}')).toBe(false)
   })
 })
 
@@ -665,7 +1055,7 @@ describe('browser_cdp', () => {
     await t.call('browser_cdp', { method: 'Fetch.enable', params: { patterns: ['ok'] } })
     expect(t.asked[0]).toMatchObject({ name: 'browser_cdp', summary: 'Browser: DevTools Fetch.enable', input: { method: 'Fetch.enable', params: { patterns: ['ok'] } } })
     await expect(t.call('browser_cdp', { method: 'Security.setIgnoreCertificateErrors', params: { ignore: true } })).rejects.toThrow('said no')
-    expect(t.sent('Fetch.enable')).toHaveLength(1)
+    expect(t.sent('Fetch.enable').filter((c) => JSON.stringify(c.params).includes('ok'))).toHaveLength(1)
     expect(t.sent('Security.setIgnoreCertificateErrors')).toEqual([])
   })
 })
@@ -679,7 +1069,7 @@ describe('checkCdp', () => {
         'Browser.setDownloadBehavior', 'Page.setDownloadBehavior', 'Target.getTargets', 'Target.closeTarget', 'SystemInfo.getProcessInfo',
         'Browser.getVersion', 'DOM.getDocument', 'Runtime.evaluate', 'Input.dispatchKeyEvent', 'Page.navigate', 'Page.captureScreenshot',
         'Network.getResponseBody', 'DOMStorage.getDOMStorageItems', 'Fetch.enable', 'Security.setIgnoreCertificateErrors',
-        'DOMStorage.setDOMStorageItem', 'ServiceWorker.unregister', 'Network.setExtraHTTPHeaders', 'Made.up',
+        'DOMStorage.setDOMStorageItem', 'ServiceWorker.unregister', 'Network.setExtraHTTPHeaders', 'Made.up', 'Page.bringToFront',
       ].map((m) => [m, checkCdp(m).verdict]),
     )
     expect(verdicts).toEqual({
@@ -692,6 +1082,8 @@ describe('checkCdp', () => {
       'Page.navigate': 'allow', 'Page.captureScreenshot': 'allow', 'Network.getResponseBody': 'allow', 'DOMStorage.getDOMStorageItems': 'allow',
       'Fetch.enable': 'ask', 'Security.setIgnoreCertificateErrors': 'ask', 'DOMStorage.setDOMStorageItem': 'ask',
       'ServiceWorker.unregister': 'ask', 'Network.setExtraHTTPHeaders': 'ask', 'Made.up': 'ask',
+      // Bringing Chrome in front of the user is show_browser's, which the user asks for.
+      'Page.bringToFront': 'refuse',
     })
   })
 

@@ -8,6 +8,7 @@
 // attached; that bar is Chrome's and stays.
 
 // 2: one Kothar group for every space, its tabs each a space's (1: a group per space). 3: the watch command.
+// (1.6.0 passes on what quiet.ts needs: Fetch.requestPaused, Runtime.bindingCalled, Page.fileChooserOpened.)
 export const PROTOCOL = 3
 const KEEPALIVE_MS = 20_000
 export const GROUP_TITLE = 'Kothar'
@@ -50,6 +51,10 @@ export const FORWARDED = new Set([
   'Network.loadingFailed',
   'Inspector.detached',
   'Inspector.targetCrashed',
+  // Kothar keeping the tab quiet (quiet.ts): a download taken off its response, the page's own reports, a file picker.
+  'Fetch.requestPaused',
+  'Runtime.bindingCalled',
+  'Page.fileChooserOpened',
 ])
 
 // Events a tab passes on only once Kothar asks to watch them (the watch command): its console, and what the network
@@ -104,6 +109,9 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
   let loaded
   // A create in progress: Chrome tells of its tab joining the group before the create knows the group's id.
   let creating = Promise.resolve()
+  // A connect in progress: a waking service worker connects from its first line and from the event that woke it (the
+  // minute's alarm, Chrome starting) at once; both share one try, so one socket and at most one ask of Kothar's host.
+  let connecting
 
   const save = () => chrome.storage.session.set({ group, owners: Object.fromEntries(members), popups: [...popups] })
 
@@ -151,6 +159,12 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       return await chrome.tabGroups.get(group)
     } catch {
       group = undefined
+      // Its tabs aren't Kothar's any more: the debugger lets go of them, as when a tab leaves (Chrome's bar goes, and
+      // their pages stop sending DevTools events this way).
+      for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
+      attached.clear()
+      allEvents.clear()
+      watched.clear()
       members.clear()
       popups.clear()
       await save()
@@ -175,6 +189,8 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     if (space === undefined) return
     members.delete(tabId)
     popups.delete(tabId)
+    allEvents.delete(tabId)
+    watched.delete(tabId)
     void save()
     if (attached.delete(tabId)) chrome.debugger.detach({ tabId }).catch(() => {})
     emit('tabRemoved', { space, tabId })
@@ -202,7 +218,8 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
 
   // A new tab for the space, in the one Kothar group. The group starts in the window the user last used, as a background
   // tab: no window opens, nothing takes focus and the user's own tab stays in front. With no window open, one opens
-  // unfocused. Later tabs open wherever the group is now, in the background too, unless the window holds only Kothar's.
+  // unfocused. Later tabs open wherever the group is now, always in the background: even in a window of only Kothar's
+  // tabs, the user may be looking at one of them.
   async function createTab({ space, url }) {
     const target = url || 'about:blank'
     const found = await theGroup()
@@ -219,9 +236,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       group = await chrome.tabs.group({ tabIds: [tab.id], createProperties: { windowId: tab.windowId } })
       await chrome.tabGroups.update(group, { title: GROUP_TITLE, color: 'blue' })
     } else {
-      const inWindow = await chrome.tabs.query({ windowId: found.windowId })
-      const onlyOurs = inWindow.every((t) => t.groupId === found.id)
-      tab = await chrome.tabs.create({ windowId: found.windowId, url: target, active: onlyOurs })
+      tab = await chrome.tabs.create({ windowId: found.windowId, url: target, active: false })
       members.set(tab.id, space)
       await chrome.tabs.group({ groupId: found.id, tabIds: [tab.id] })
     }
@@ -348,7 +363,11 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     }
   }
 
-  async function connect() {
+  function connect() {
+    return (connecting ??= open().finally(() => (connecting = undefined)))
+  }
+
+  async function open() {
     if (socket && socket.readyState <= 1) return
     let { pairing, unpaired } = await chrome.storage.local.get(['pairing', 'unpaired'])
     // Unpaired from the popup, it stays so until a code is pasted.
@@ -378,6 +397,8 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
       attached.clear()
       watched.clear()
+      // A browser_cdp call that turned every event on is gone with the connection, so its off never comes.
+      allEvents.clear()
       // Kothar refused this code (the user made a new one): Kothar is asked for the new one, which the next try uses;
       // without an answer it keeps trying the old one in case it's put back, saying so.
       if (event?.code === WRONG_CODE) status = 'wrongCode'
@@ -400,6 +421,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     for (const tabId of attached) chrome.debugger.detach({ tabId }).catch(() => {})
     attached.clear()
     watched.clear()
+    allEvents.clear()
     ws?.close()
   }
 
@@ -442,7 +464,10 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       attached.delete(tabId)
       allEvents.delete(tabId)
       watched.delete(tabId)
-      leave(tabId)
+      // A tab closed while the service worker slept wakes it with this, before its saved tabs are read: once they are,
+      // the tab goes from them too, so they don't keep growing with tabs long gone.
+      if (members.has(tabId)) leave(tabId)
+      else void load().then(() => leave(tabId))
     },
     onGroupRemoved(removed) {
       void load().then(() => {
@@ -471,12 +496,15 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     if (!pairing) throw new Error('That isn’t a Kothar pairing code. Copy it from Kothar’s Settings → Browser.')
     await chrome.storage.local.set({ pairing })
     await chrome.storage.local.remove('unpaired')
+    // A try already under way read the old code: it ends first, then this one starts over with the new.
+    await connecting?.catch(() => {})
     disconnect()
     await connect()
   }
   async function unpair() {
     await chrome.storage.local.remove('pairing')
     await chrome.storage.local.set({ unpaired: true })
+    await connecting?.catch(() => {})
     disconnect()
     status = 'unpaired'
   }

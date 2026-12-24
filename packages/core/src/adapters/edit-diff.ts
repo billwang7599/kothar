@@ -27,7 +27,8 @@ function compare(a: string[], b: string[]): Op[] {
     endB--
   }
   const ops: Op[] = []
-  for (let i = 0; i < start; i++) ops.push({ sign: ' ', text: a[i]!, old: i, now: i })
+  // Of the unchanged lines before and after the middle, only the CONTEXT next to it can show in a hunk.
+  for (let i = Math.max(0, start - CONTEXT); i < start; i++) ops.push({ sign: ' ', text: a[i]!, old: i, now: i })
   const midA = a.slice(start, endA)
   const midB = b.slice(start, endB)
   if (midA.length * midB.length > MAX_CELLS) {
@@ -57,26 +58,9 @@ function compare(a: string[], b: string[]): Op[] {
       }
     }
   }
-  const tail = a.length - endA
+  const tail = Math.min(a.length - endA, CONTEXT)
   for (let k = 0; k < tail; k++) ops.push({ sign: ' ', text: a[endA + k]!, old: endA + k, now: endB + k })
   return ops
-}
-
-// The changed lines with CONTEXT kept lines around each, as hunks; changes closer than twice that share one.
-function hunksOf(ops: Op[], numbered: boolean): DiffHunk[] {
-  const hunks: DiffHunk[] = []
-  const changed = ops.flatMap((op, i) => (op.sign === ' ' ? [] : [i]))
-  let k = 0
-  while (k < changed.length) {
-    const from = Math.max(0, changed[k]! - CONTEXT)
-    let to = changed[k]!
-    while (k + 1 < changed.length && changed[k + 1]! - to <= 2 * CONTEXT + 1) to = changed[++k]!
-    k++
-    const end = Math.min(ops.length, to + CONTEXT + 1)
-    const first = ops[from]!
-    hunks.push({ ...(numbered && { oldStart: first.old + 1, newStart: first.now + 1 }), lines: ops.slice(from, end).map((op) => op.sign + op.text) })
-  }
-  return hunks
 }
 
 const counted = (hunks: DiffHunk[]) => {
@@ -114,7 +98,45 @@ export function diffOfTexts(
   after: string | undefined,
   options: { numbered?: boolean; change?: EditDiff['change'] } = {},
 ): EditDiff {
-  return capped(path, hunksOf(compare(linesOf(before), linesOf(after)), options.numbered ?? false), options.change)
+  return cappedOps(path, compare(linesOf(before), linesOf(after)), options.numbered ?? false, options.change)
+}
+
+// hunksOf then capped, without making the lines capped would cut: a huge new file builds its first DIFF_MAX_LINES lines,
+// not all of them.
+function cappedOps(path: string, ops: Op[], numbered: boolean, change?: EditDiff['change']): EditDiff {
+  let added = 0
+  let removed = 0
+  const changedAt: number[] = []
+  for (let i = 0; i < ops.length; i++) {
+    const sign = ops[i]!.sign
+    if (sign === ' ') continue
+    changedAt.push(i)
+    if (sign === '+') added++
+    else removed++
+  }
+  const kept: DiffHunk[] = []
+  let left = DIFF_MAX_LINES
+  let omitted = 0
+  let k = 0
+  while (k < changedAt.length) {
+    const from = Math.max(0, changedAt[k]! - CONTEXT)
+    let to = changedAt[k]!
+    while (k + 1 < changedAt.length && changedAt[k + 1]! - to <= 2 * CONTEXT + 1) to = changedAt[++k]!
+    k++
+    const end = Math.min(ops.length, to + CONTEXT + 1)
+    const take = Math.min(end - from, Math.max(0, left))
+    omitted += end - from - take
+    left -= take
+    if (!take) continue
+    const lines: string[] = []
+    for (let i = from; i < from + take; i++) {
+      const line = ops[i]!.sign + ops[i]!.text
+      lines.push(line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line)
+    }
+    const first = ops[from]!
+    kept.push({ ...(numbered && { oldStart: first.old + 1, newStart: first.now + 1 }), lines })
+  }
+  return { path, ...(change && { change }), hunks: kept, added, removed, ...(omitted > 0 && { omitted }) }
 }
 
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/

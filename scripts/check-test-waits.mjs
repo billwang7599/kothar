@@ -27,7 +27,7 @@ const GRANDFATHERED = {
   'packages/core/src/market-kinds.test.ts': 1,
   'packages/core/src/marketplace.test.ts': 1,
   'packages/core/src/terminal.test.ts': 1,
-  'packages/ui/src/chat.test.tsx': 5,
+  'packages/ui/src/chat.test.tsx': 1,
   'packages/ui/src/composer-focus.test.tsx': 1,
   'packages/ui/src/engine-tools.test.tsx': 1,
   'packages/ui/src/extension-dock.test.tsx': 1,

@@ -3,7 +3,8 @@
 // through the Kothar extension (relay.cdpUrl, which answers /json/version as a browser's DevTools endpoint does and
 // speaks enough of the protocol for this), and works on any Chrome's own endpoint too (the tests and the browser bench
 // use one). So it only uses what the relay has: Target.setAutoAttach to learn the tabs (no Target.getTargets or
-// attachToTarget), Target.createTarget, closeTarget and activateTarget, and calls on a tab's session.
+// attachToTarget), Target.createTarget and closeTarget, and calls on a tab's session. It never brings a tab or Chrome
+// forward (no activateTarget): agents work in the background, and only the user's own ask shows a tab (index.ts).
 
 export type TargetInfo = { targetId: string; type: string; url: string; title: string; [key: string]: unknown }
 type Listener = (params: any, sessionId: string | undefined) => void
@@ -37,9 +38,40 @@ export class CdpError extends Error {
   }
 }
 
+// A call's result passed on as the browser sent it, as JSON text, never parsed: what the relays (direct.ts, relay.ts)
+// hand a space's client unchanged. A heavy page's tree is 12-15 MB of it, and parsing it only to write it out again
+// for the client (which parses it itself) cost a relay ~120 ms and ~85 MB of short-lived memory a read.
+export class RawResult {
+  readonly json: string
+  constructor(json: string) {
+    this.json = json
+  }
+}
+
+// The result's JSON text in a reply to call id, cut straight out of the message when it's laid out as Chrome and the
+// Kothar extension write one: {"id":N,"result":…} with nothing after, or with ,"sessionId":"…" (the call's session)
+// last. Undefined for anything else (an error, another layout), which is then parsed as usual.
+export function resultText(data: string, id: number, sessionId?: string): string | undefined {
+  const head = `{"id":${id},"result":`
+  if (!data.startsWith(head)) return undefined
+  // An object's result ends with }, so a message without the session ends }} and never looks like one with it.
+  const tail = sessionId !== undefined && data.endsWith(`,"sessionId":${JSON.stringify(sessionId)}}`) ? `,"sessionId":${JSON.stringify(sessionId)}}`.length : 1
+  if (!data.endsWith('}') || data.length < head.length + tail + 2) return undefined
+  const text = data.slice(head.length, data.length - tail)
+  return text.startsWith('{') && text.endsWith('}') ? text : undefined
+}
+
+// A reply to a space's client, as the relays write it: the result as given, a RawResult's text unparsed.
+export function replyText(id: number, sessionId: string | undefined, result: unknown): string {
+  if (!(result instanceof RawResult)) return JSON.stringify({ id, ...(sessionId !== undefined && { sessionId }), result: result ?? {} })
+  return `{"id":${JSON.stringify(id)},${sessionId !== undefined ? `"sessionId":${JSON.stringify(sessionId)},` : ''}"result":${result.json}}`
+}
+
+type Call = { resolve: (value: any) => void; reject: (error: Error) => void; method: string; raw?: { sessionId?: string } }
+
 export class CdpClient {
   private next = 0
-  private readonly calls = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void; method: string }>()
+  private readonly calls = new Map<number, Call>()
   private readonly listeners = new Map<string, Set<Listener>>()
   private readonly closers = new Set<(why: string) => void>()
   private gone?: string
@@ -73,6 +105,17 @@ export class CdpClient {
   }
 
   private received(data: string) {
+    // A reply to sendRaw: its result cut out as text, unparsed.
+    if (data.startsWith('{"id":')) {
+      const id = Number(data.slice(6, data.indexOf(',', 6)))
+      const call = this.calls.get(id)
+      const text = call?.raw ? resultText(data, id, call.raw.sessionId) : undefined
+      if (text !== undefined && call) {
+        this.calls.delete(id)
+        call.resolve(new RawResult(text))
+        return
+      }
+    }
     let message: { id?: number; result?: unknown; error?: { message?: string; code?: number }; method?: string; params?: unknown; sessionId?: string }
     try {
       message = JSON.parse(data)
@@ -84,7 +127,7 @@ export class CdpClient {
       if (!call) return
       this.calls.delete(message.id)
       if (message.error) call.reject(new CdpError(call.method, message.error.message ?? 'DevTools call failed', message.error.code))
-      else call.resolve(message.result ?? {})
+      else call.resolve(call.raw ? new RawResult(JSON.stringify(message.result ?? {})) : (message.result ?? {}))
       return
     }
     if (!message.method) return
@@ -110,6 +153,15 @@ export class CdpClient {
   }
 
   send<T = Record<string, any>>(method: string, params: object = {}, sessionId?: string, timeoutMs = this.callMs): Promise<T> {
+    return this.call<T>(method, params, sessionId, timeoutMs)
+  }
+
+  // As send, but the result as the browser sent it, unparsed (RawResult): for a relay that only passes it on.
+  sendRaw(method: string, params: object = {}, sessionId?: string, timeoutMs = this.callMs): Promise<RawResult> {
+    return this.call<RawResult>(method, params, sessionId, timeoutMs, { ...(sessionId !== undefined && { sessionId }) })
+  }
+
+  private call<T>(method: string, params: object, sessionId: string | undefined, timeoutMs: number, raw?: Call['raw']): Promise<T> {
     if (this.gone) return Promise.reject(new Error(this.gone))
     const id = ++this.next
     return new Promise<T>((resolve, reject) => {
@@ -119,6 +171,7 @@ export class CdpClient {
       }, timeoutMs)
       this.calls.set(id, {
         method,
+        ...(raw && { raw }),
         resolve: (value) => (clearTimeout(timer), resolve(value)),
         reject: (error) => (clearTimeout(timer), reject(error)),
       })
@@ -178,8 +231,10 @@ export type Page = {
   // network is quiet; and when one last started or ended.
   inflight: Map<string, number>
   activeAt: number
+  // How many such requests it has started, to tell whether one started while the page was checked for idle.
+  started?: number
   // Whether its document's load event has fired: everything it loads at the start (pictures too) has come, so a
-  // shorter quiet will do (settle's loadedQuietMs).
+  // shorter quiet will do (settle's loadedQuietMs) before the page itself is asked whether it's done (settle's idle).
   loaded?: boolean
   prepared?: Promise<void>
   // A JavaScript dialog (alert, confirm, prompt, or "leave this page?") open on the tab. While one is, the page runs
@@ -198,10 +253,6 @@ export const LONG_REQUEST_MS = 500
 // The most a page that has arrived waits to count as ready: a document that streams in and never finishes (so never
 // fires DOMContentLoaded) is read this long after it arrived, as it is then, not when the load times out.
 export const READY_CAP_MS = 3000
-// The quiet that will do after a page's load event (settle's loadedQuietMs), against the usual 200 ms before it. A
-// script that fetches on load starts its request within a few milliseconds; this leaves room for one that waits a
-// frame or two first.
-export const LOADED_QUIET_MS = 60
 // What nextReady gives when READY_CAP_MS ran out before the page said it was ready.
 export const STREAMING = 'streaming'
 
@@ -212,8 +263,11 @@ export class Pages {
   private started?: Promise<void>
 
   readonly client: CdpClient
-  constructor(client: CdpClient) {
+  // More to set up on each tab, once, with the rest (quiet.ts).
+  private readonly setUp?: (page: Page) => Promise<unknown>
+  constructor(client: CdpClient, setUp?: (page: Page) => Promise<unknown>) {
     this.client = client
+    if (setUp) this.setUp = setUp
   }
 
   start(): Promise<void> {
@@ -272,6 +326,7 @@ export class Pages {
         if (!page || (params.type !== undefined && !WAITED_TYPES.has(params.type))) return
         page.inflight.set(params.requestId, Date.now())
         page.activeAt = Date.now()
+        page.started = (page.started ?? 0) + 1
       }),
       c.on('Page.javascriptDialogOpening', (params, sessionId) => {
         const page = sessionId && this.bySession(sessionId)
@@ -322,6 +377,7 @@ export class Pages {
         // Chrome keeps response bodies for Network.getResponseBody; in the user's own Chrome, not without bound.
         this.client.send('Network.enable', { maxTotalBufferSize: 20_000_000, maxResourceBufferSize: 5_000_000 }, s).catch(() => {}),
         this.client.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, s).catch(() => {}),
+        this.setUp?.(page),
       ])
     })().catch((error) => {
       page.prepared = undefined
@@ -360,10 +416,6 @@ export class Pages {
     this.pages.delete(targetId)
   }
 
-  async activate(targetId: string) {
-    await this.client.send('Target.activateTarget', { targetId })
-  }
-
   // The tab's address and title as it says now, read from the page itself (the relay doesn't tell of changes).
   async describe(page: Page): Promise<{ url: string; title: string }> {
     // A dialog pauses the page: it would answer only once the dialog closes.
@@ -391,10 +443,11 @@ export class Pages {
 // (none of the requests it waits on going, none started or ended, and none since `since`), all within timeoutMs.
 // Requests going longer than LONG_REQUEST_MS don't count. capMs: the most to wait for quiet once ready; a page that
 // keeps fetching (analytics, polling) is read as it is then ('busy'). Says how it ended rather than throwing: a page
-// that never settles is still worth a look. loadedQuietMs: the quiet that will do once the page's load event has fired
-// (LOADED_QUIET_MS): by then all it loads at the start has come, and what its scripts fetch next starts at once, so a
-// long quiet only adds wait. Wakes on the page's network and load events and on a timer for the moment the answer can
-// next change, never on a fixed beat.
+// that never settles is still worth a look. loadedQuietMs: the quiet that will do once the page's load event has fired:
+// by then all it loads at the start has come. idle: once the network is quiet, asks the page itself whether it's done
+// (tools.ts IDLE: its main thread free and its DOM still), which is the real signal a quiet timer only guesses at: a
+// request it starts meanwhile goes back to waiting on the network. Wakes on the page's network and load events and on a
+// timer for the moment the answer can next change, never on a fixed beat.
 export async function settle(
   client: CdpClient,
   page: Page,
@@ -405,7 +458,8 @@ export async function settle(
     capMs,
     since = 0,
     loadedQuietMs,
-  }: { load?: Promise<unknown>; timeoutMs?: number; quietMs?: number; capMs?: number; since?: number; loadedQuietMs?: number } = {},
+    idle,
+  }: { load?: Promise<unknown>; timeoutMs?: number; quietMs?: number; capMs?: number; since?: number; loadedQuietMs?: number; idle?: () => Promise<unknown> } = {},
 ): Promise<'settled' | 'busy' | 'timeout'> {
   const start = Date.now()
   if (load) {
@@ -418,7 +472,22 @@ export async function settle(
   }
   const end = Math.min(start + timeoutMs, capMs === undefined ? Infinity : Date.now() + capMs)
   const outOfTime = capMs !== undefined && start + timeoutMs > end ? 'busy' : 'timeout'
-  return new Promise((resolve) => {
+  for (;;) {
+    const how = await quietNetwork(client, page, end, outOfTime, quietMs, since, loadedQuietMs)
+    if (how !== 'settled' || !idle) return how
+    const started = page.started ?? 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([idle().catch(() => {}), new Promise((resolve) => (timer = setTimeout(resolve, Math.max(0, end - Date.now()))))])
+    clearTimeout(timer)
+    // Nothing started while the page was asked: it's done.
+    if ((page.started ?? 0) === started) return 'settled'
+    if (Date.now() >= end || client.closed) return client.closed ? 'timeout' : outOfTime
+  }
+}
+
+// settle's wait for the network: none of the requests the page waits on going and quiet long enough, or out of time.
+function quietNetwork(client: CdpClient, page: Page, end: number, outOfTime: 'busy' | 'timeout', quietMs: number, since: number, loadedQuietMs?: number) {
+  return new Promise<'settled' | 'busy' | 'timeout'>((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const offs: (() => void)[] = []
     const done = (how: 'settled' | 'busy' | 'timeout') => {

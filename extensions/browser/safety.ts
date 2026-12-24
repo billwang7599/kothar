@@ -6,8 +6,9 @@
 // - Refused, whatever the user says: what reads or changes the whole browser rather than the page. Every cookie of
 //   every site (and the page's own, which hold logins the page itself can't read), setting or clearing them, site
 //   permissions, closing or crashing the browser, other tabs and browser contexts (the whole Target domain: tabs go
-//   through browser_tabs, which keeps to the space), the machine (SystemInfo), and downloads to a folder of the agent's
-//   choosing.
+//   through browser_tabs, which keeps to the space), the machine (SystemInfo), downloads to a folder of the agent's
+//   choosing, and bringing Chrome in front of the user (Page.bringToFront: show_browser is the way, which the user asks
+//   for).
 // - Allowed without asking: reading the page and acting on it, as a user at the keyboard could: DOM, CSS,
 //   accessibility, running script in the page, input, navigating, screenshots, and reading the tab's own traffic.
 // - Everything else asks the user, with a card showing the method and its parameters: intercepting or rewriting
@@ -30,6 +31,7 @@ const REFUSED_METHODS: Record<string, string> = {
   'Storage.clearDataForOrigin': "it deletes a site's stored data and logins",
   'Storage.clearDataForStorageKey': "it deletes a site's stored data and logins",
   'Page.setDownloadBehavior': 'it saves downloads to a folder of its choosing',
+  'Page.bringToFront': "it brings Chrome in front of the user's work; to show them the tab, call show_browser",
 }
 
 const REFUSED_DOMAINS: Record<string, string> = {
@@ -54,7 +56,7 @@ const PAGE_DOMAINS = new Set([
 const PAGE_METHODS = new Set([
   'Page.enable', 'Page.disable', 'Page.navigate', 'Page.reload', 'Page.stopLoading', 'Page.getFrameTree',
   'Page.getResourceTree', 'Page.getResourceContent', 'Page.getLayoutMetrics', 'Page.getNavigationHistory',
-  'Page.navigateToHistoryEntry', 'Page.captureScreenshot', 'Page.printToPDF', 'Page.bringToFront',
+  'Page.navigateToHistoryEntry', 'Page.captureScreenshot', 'Page.printToPDF',
   'Page.handleJavaScriptDialog', 'Page.setLifecycleEventsEnabled', 'Page.getAppManifest', 'Page.searchInResource',
   'Page.startScreencast', 'Page.stopScreencast', 'Page.screencastFrameAck', 'Page.createIsolatedWorld',
   'Page.addScriptToEvaluateOnNewDocument', 'Page.removeScriptToEvaluateOnNewDocument', 'Page.setBypassCSP',

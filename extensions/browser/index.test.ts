@@ -94,8 +94,10 @@ async function started(storage = tempDir('kothar-browser-')) {
   return { extension, cdpUrl, host, values, context, waits, notified, fake, agent, view, pair, chat, tool, openTab, storage }
 }
 
-it('runs only in your own Chrome: one setting, and saved profile and idle settings go when it migrates', () => {
-  expect(browser.settings!.map((s) => s.key)).toEqual(['askEachAction'])
+it('runs only in your own Chrome: two settings, and saved profile and idle settings go when it migrates', () => {
+  expect(browser.settings!.map((s) => s.key)).toEqual(['askEachAction', 'autoPermissions'])
+  // Downloads are allowed by default: they land in the space's own folder, and prompts never show either way.
+  expect(browser.settings!.find((s) => s.key === 'autoPermissions')).toMatchObject({ type: 'boolean', default: true, label: 'Allow downloads automatically' })
   expect(browser.settingsVersion).toBe(4)
   // Version 3's Kothar's own profile or your Chrome, and its idle close, go quietly whichever was picked.
   expect(browser.migrateSettings!({ profile: 'kothar', idleMinutes: 5, askEachAction: true }, 3, {})).toEqual({ askEachAction: true })
@@ -125,8 +127,11 @@ it('tells agents to use the tools, close tabs, and hand sign-ins to the user in 
   expect(text).toContain('Never ask them for passwords')
   expect(text).not.toMatch(/headless|Kothar's own profile|plain window/i)
   expect(browser.instructions!({ chat, tools: false }, { values: defaults, host: {} as never })).toBeUndefined()
+  expect(text).toContain("space's downloads folder")
   const handOff = browser.tools!.find((t) => t.name === HAND_OFF_TOOL)!
-  expect(handOff.description).toContain("user's own Chrome")
+  expect(handOff.description).toContain('their own Chrome')
+  // The user opens the tab when they choose: the tool never says it brings it forward.
+  expect(handOff.description).not.toMatch(/to the front/)
   expect(handOff.description).toContain('Never ask for passwords')
   expect(browser.tools!.map((t) => t.name)).toEqual([...BROWSER_TOOL_NAMES, HAND_OFF_TOOL, SHOW_TOOL])
   // No MCP server of its own: the tools are Kothar's.
@@ -157,9 +162,9 @@ it('offers the browser tools in a space and its subagents only once Chrome has c
     expect(t.offered(detail('nowhere'))).toBe(false)
   }
   expect(instructions()).toContain('browser_open')
-  // The tool list stays short: about 1,000 tokens.
+  // The tool list stays short: about 1,600 tokens (Playwright MCP's: about 5,900).
   const listed = JSON.stringify(extension.tools!.filter((t) => BROWSER_TOOL_NAMES.includes(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))
-  expect(listed.length).toBeLessThan(4_500)
+  expect(listed.length).toBeLessThan(5_700)
 })
 
 it('is part of Kothar, off until the user turns it on, and its page says to turn it on and connect Chrome', () => {
@@ -247,7 +252,7 @@ it("the browser tools get the space's endpoint on the relay, and the tab opens i
   expect(String(await tool('browser_tabs').run({ action: 'list' }, { caller: space, ...context }))).toBe('t1: https://example.com')
 })
 
-it("show_browser brings the space's tabs forward in Chrome and waits for Done, which ends the wait at once", async () => {
+it("show_browser puts one notice in Kothar, brings the tab forward only on Show tab, and waits for Done", async () => {
   const { pair, chat, tool, context, fake, waits, extension, openTab, notified } = await started()
   const space = chat('sales')
   fake.addTab({ url: 'https://mail.example', active: true })
@@ -260,13 +265,17 @@ it("show_browser brings the space's tabs forward in Chrome and waits for Done, w
   void Promise.resolve(tool(SHOW_TOOL).run({ reason: 'The chart is empty' }, { caller: space, ...context })).then((t) => (returned = String(t)))
   await until(() => waits.has('sales'))
   const group = [...fake.groups.values()][0]!
-  expect(fake.focused).toEqual([group.windowId])
+  // Nothing came forward in Chrome by itself: one notice and the waiting card.
+  expect(fake.focused).toEqual([])
+  expect(notified.filter((n) => n.chatId === 'sales')).toHaveLength(1)
   expect(notified.at(-1)).toMatchObject({ chatId: 'sales', title: 'An agent wants to show you something', body: 'The chart is empty' })
   expect(waits.get('sales')!.buttons.map((b) => b.label)).toEqual(['Show tab', 'Done'])
+  expect(waits.get('sales')!.buttons.find((b) => b.id === 'open')).toMatchObject({ primary: true })
   expect(waits.get('sales')!.buttons.find((b) => b.id === 'done')).toMatchObject({ closes: true })
-  // Show tab brings it forward again.
+  // The user asks: Show tab brings it forward.
   await extension.onWaitAction!(space, { button: 'open' }, context)
-  await until(() => fake.focused.length === 2)
+  await until(() => fake.focused.length === 1)
+  expect(fake.focused).toEqual([group.windowId])
   await extension.onWaitAction!(space, { button: 'done' }, context)
   await until(() => returned !== undefined)
   expect(returned).toContain('The user is done.')
@@ -290,9 +299,14 @@ it("ask_user_in_browser shows the asking chat's own tab, and a message or stoppi
   for (const t of fake.tabs.values()) if (t.groupId !== -1) t.active = false
 
   let returned: string | undefined
+  // Switching tabs changed only which is the chat's: nothing came forward in Chrome.
+  expect(fake.focused).toEqual([])
   void Promise.resolve(tool(HAND_OFF_TOOL).run({ reason: 'Sign in to GitHub' }, { caller: space, ...context })).then((t) => (returned = String(t)))
   await until(() => waits.has('sales'))
-  expect(mine!.active).toBe(true)
+  expect(mine!.active).toBe(false)
+  expect(fake.focused).toEqual([])
+  await extension.onWaitAction!(space, { button: 'open' }, context)
+  await until(() => mine!.active)
   expect([...fake.tabs.values()].find((t) => t.url === 'https://other.example')?.active).toBe(false)
   await extension.onWaitAction!(space, { message: 'done, signed in' }, context)
   await until(() => returned !== undefined)
@@ -406,7 +420,7 @@ it('asks an older copy that can reload itself to do so, once, and only then asks
 // The Chrome extension's files, as Kothar writes them for Load unpacked, by the manifest version they ship as. Chrome
 // keeps running an unpacked extension's old files until it's reloaded, and Kothar tells by the version, so a change to
 // the files needs a new version: bump manifest.json's and put the new pair here.
-const SHIPPED: Record<string, string> = { '1.3.0': '611c65ea4b1e6953', '1.4.0': '5cdaa0ecbb248c57', '1.5.0': '37f6aa89641e1da7' }
+const SHIPPED: Record<string, string> = { '1.3.0': '611c65ea4b1e6953', '1.4.0': '5cdaa0ecbb248c57', '1.5.0': '37f6aa89641e1da7', '1.6.0': '8b600370792773fe', '1.6.1': 'b1e54c4d9d4d972a' }
 it('the Chrome extension gets a new version whenever its files change, so Chrome is told to load them', () => {
   const names = readdirSync(EXTENSION_DIR).filter((name) => !name.endsWith('.d.ts')).sort()
   const hash = createHash('sha256')

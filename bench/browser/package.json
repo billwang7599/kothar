@@ -1,0 +1,17 @@
+{
+  "name": "kothar-browser-bench",
+  "private": true,
+  "type": "module",
+  "description": "Kothar's Browser tools against Playwright MCP, Chrome DevTools MCP and agent-browser on the same local pages, no model.",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "bench": "node run.ts"
+  },
+  "dependencies": {
+    "@playwright/mcp": "0.0.88",
+    "agent-browser": "0.45.1",
+    "chrome-devtools-mcp": "1.17.0"
+  }
+}

@@ -79,7 +79,7 @@ function start(edit?: { file: string; text: string }) {
     const session = sessions.find((s) => s.instructions?.includes('Fix the bug') || s.cwd.includes(id))
     return { id, report: report as Extract<typeof report, { type: 'worker.report' }>, session }
   }
-  return { core, garage, messages, handle, chat, space, work, sessions }
+  return { core, garage, messages, handle, chat, space, work, sessions, host: () => host! }
 }
 
 describe("subagents' own worktrees", () => {
@@ -217,5 +217,65 @@ describe("reviewing a subagent's changes", () => {
     expect(() => t.handle({ type: 'worker.review', chatId: spaceId, workerId: id, action: 'rebase' as 'merge' })).toThrow(
       'Merge, squash, discard, keep or done',
     )
+  })
+})
+
+// host.reviewSubagent: an extension's review view (the Git extension's) decides as the buttons under the report do.
+describe("an extension deciding on a subagent's changes", () => {
+  it('squashes them from the host, with the same note, after host.space shows where they land', async () => {
+    const t = start({ file: 'fix.txt', text: 'fixed\n' })
+    const repo = gitRepo()
+    const spaceId = t.space([repo])
+    const { id } = await t.work(spaceId)
+    await until(() => t.chat(spaceId)!.workerBranches?.[id]?.state === 'review')
+    const space = t.chat(spaceId)!.worktrees![repo]!
+    const [detail] = t.host().space(spaceId)!.workerCheckouts!
+    expect(detail).toMatchObject({ worker: id, name: 'Fix the bug', state: 'review', folder: repo, from: space.branch })
+    expect(detail).not.toHaveProperty('head')
+    expect(detail).not.toHaveProperty('under')
+
+    const result = await t.host().reviewSubagent!(spaceId, id, 'squash')
+    const text = `Squashed subagent "Fix the bug"'s changes into ${space.branch} (${basename(repo)}).`
+    expect(result).toEqual({ ok: true, text })
+    expect(readFileSync(join(space.path, 'fix.txt'), 'utf8')).toBe('fixed\n')
+    expect(t.chat(spaceId)!.workerBranches).toBeUndefined()
+    expect(t.chat(spaceId)!.entries.at(-1)).toMatchObject({ type: 'extension.note', text })
+  })
+
+  it('keeps, then discards; refusals come back in plain words and change nothing', async () => {
+    const t = start({ file: 'fix.txt', text: 'fixed\n' })
+    const repo = gitRepo()
+    const spaceId = t.space([repo])
+    const { id } = await t.work(spaceId)
+    await until(() => t.chat(spaceId)!.workerBranches?.[id]?.state === 'review')
+    const { branch } = t.chat(spaceId)!.workerBranches![id]!.repos[0]!
+    const space = t.chat(spaceId)!.worktrees![repo]!
+
+    // The same guard as the Merge button: the space's checkout has uncommitted changes, so nothing is merged.
+    writeFileSync(join(space.path, 'README.md'), 'edited\n')
+    const refused = await t.host().reviewSubagent!(spaceId, id, 'merge')
+    expect(refused).toEqual({ ok: false, reason: expect.stringContaining('has uncommitted changes. Commit or stash them first') })
+    expect(t.chat(spaceId)!.workerBranches?.[id]?.state).toBe('review')
+    git(space.path, 'checkout', '--', 'README.md')
+
+    expect(await t.host().reviewSubagent!(spaceId, id, 'keep')).toMatchObject({ ok: true })
+    expect(t.chat(spaceId)!.workerBranches?.[id]?.state).toBe('kept')
+    expect(await t.host().reviewSubagent!(spaceId, id, 'discard')).toMatchObject({ ok: true })
+    expect(t.chat(spaceId)!.workerBranches).toBeUndefined()
+    expect(branchesOf(repo)).not.toContain(branch)
+
+    expect(await t.host().reviewSubagent!(spaceId, id, 'merge')).toEqual({ ok: false, reason: 'That subagent has no changes waiting for review' })
+    expect(await t.host().reviewSubagent!(spaceId, id, 'rebase' as 'merge')).toEqual({ ok: false, reason: 'Merge, squash, keep, discard or done' })
+    expect(await t.host().reviewSubagent!('nope', id, 'keep')).toEqual({ ok: false, reason: 'There\'s no chat "nope"' })
+  })
+
+  it('refuses while the space is archived, as the buttons do', async () => {
+    const t = start({ file: 'fix.txt', text: 'fixed\n' })
+    const spaceId = t.space([gitRepo()])
+    const { id } = await t.work(spaceId)
+    await until(() => t.chat(spaceId)!.workerBranches?.[id]?.state === 'review')
+    t.handle({ type: 'chat.archive', chatId: spaceId, archived: true })
+    await until(() => t.chat(spaceId)?.archived === true)
+    expect(await t.host().reviewSubagent!(spaceId, id, 'keep')).toEqual({ ok: false, reason: 'This chat is archived. Unarchive it first.' })
   })
 })

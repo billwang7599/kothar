@@ -13,7 +13,7 @@
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { createServer, type Server, type Socket } from 'node:net'
-import { tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { LOAD_ERROR, RUNNER_FILE } from '@kothar/extension-api/node-runner'
@@ -27,17 +27,29 @@ import type { EngineProcess, Machine } from './shared.ts'
 export const NODE_RUNNER = RUNNER_FILE
 
 // The runner's files as plain JavaScript: a runner started from TypeScript loads Node's type stripper too, about 10 MB
-// more per extension. Made once per version of the runner in <tmp>/kothar-runner-<hash>, a folder only this user can
-// open (checked before it's used, so no one else's files run), and reused by later runs of Kothar. Falls back to the
-// TypeScript if that can't be made.
+// more per extension. Made once per user and version of the runner in <tmp>/kothar-runner-<user>-<hash>, a folder only
+// this user can open (checked before it's used, so no one else's files run), and reused by later runs of Kothar. Falls
+// back to the TypeScript if that can't be made.
+//
+// The user is in the name because /tmp is shared: with one name per version, whoever ran Kothar first owned the folder
+// and every other user on the machine fell back to the TypeScript runner for good (+28 MB and +33 ms per extension; how
+// the speed check's runner user, gha-perf on kothar-ci, read 89.6 MB where the baseline says 61.2).
 const RUNNER_FILES = ['node-runner', 'runner', 'rpc', 'protocol']
 let runnerScript: string | undefined
 export function runnerEntry(): string {
-  if (runnerScript) return runnerScript
+  runnerScript ??= makeRunnerScript()
+  return runnerScript
+}
+
+/** This user's name for the runner folder: the uid on Unix, the user name elsewhere. */
+export const runnerUser = () => (typeof process.getuid === 'function' ? String(process.getuid()) : userInfo().username.replace(/[^\w.-]/g, '_'))
+
+/** The runner as plain JavaScript in this user's folder under `base`, or the TypeScript runner if that can't be made. */
+export function makeRunnerScript(base = tmpdir()): string {
   try {
     const from = dirname(RUNNER_FILE)
     const sources = RUNNER_FILES.map((name) => readFileSync(join(from, `${name}.ts`), 'utf8'))
-    const dir = join(tmpdir(), `kothar-runner-${createHash('sha256').update(sources.join('\0')).digest('hex').slice(0, 16)}`)
+    const dir = join(base, `kothar-runner-${runnerUser()}-${createHash('sha256').update(sources.join('\0')).digest('hex').slice(0, 16)}`)
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     const made = lstatSync(dir)
     const mine = typeof process.getuid !== 'function' || made.uid === process.getuid()
@@ -52,12 +64,11 @@ export function runnerEntry(): string {
       writeFileSync(aside, js)
       renameSync(aside, file)
     })
-    runnerScript = join(dir, 'node-runner.mjs')
+    return join(dir, 'node-runner.mjs')
   } catch (error) {
     console.error(`Extensions start from TypeScript: ${error instanceof Error ? error.message : error}`)
-    runnerScript = RUNNER_FILE
+    return RUNNER_FILE
   }
-  return runnerScript
 }
 // How long a process may take to connect and say hello before its start counts as failed.
 export const EXTENSION_START_MS = 15_000

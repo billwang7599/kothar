@@ -1,0 +1,374 @@
+// Keeps an agent's tab out of the user's way: nothing it does may bring Chrome forward, open a window or a prompt on
+// the user's screen, or wait on an answer from someone who isn't there. Everything here is set on the agent's own tab
+// (its DevTools session), never browser-wide: the browser is the user's own Chrome, so a browser-wide grant or
+// download folder would change their own tabs too.
+//
+// - Focus emulation: the page acts as if it had focus (focus events, document.hasFocus(), clipboard writes), with
+//   nothing coming forward.
+// - The native file chooser never opens (browser_act upload fills a file field without it).
+// - A script at the start of each document (QUIET_SCRIPT) answers what would otherwise show a prompt: notifications,
+//   location, camera, microphone and clipboard reads are turned down at once; a page never asks "Leave site?"; and a
+//   file the page itself makes or links for download comes to Kothar instead of Chrome's download bubble.
+// - Downloads a navigation sets off (a link to a file, Content-Disposition: attachment) are taken off the response
+//   (Fetch, Document responses only) and saved in the space's downloads folder, when the setting allows.
+//
+// What happened is told to the agent with the result of the tool call that set it off (notes).
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
+import { basename, extname, join } from 'node:path'
+import type { CdpClient } from './client.ts'
+
+// The setting: downloads saved to the space's folder (on) or turned down (off). Prompts are never shown either way.
+export const AUTO_SETTING = 'autoPermissions'
+// The binding the page's script reports through. Chrome keeps a binding only on the page it was added to (unless the
+// tab's whole Runtime domain is on, which would stream its console too), so Kothar adds it again on each new page and
+// the script holds its messages until it's there.
+export const BINDING = '__kotharQuiet'
+// The most a page-made file may be (it's read in the page and sent in parts).
+export const PAGE_FILE_MAX = 100 * 1024 * 1024
+const CHUNK = 512 * 1024
+// How long a download may take before the tool call that set it off stops waiting for it (it carries on).
+export const DOWNLOAD_WAIT_MS = 15_000
+
+// Runs in the page before its own scripts (and once on the document already there).
+export const QUIET_SCRIPT = `(() => {
+  if (window.__kotharQuietOn) return
+  Object.defineProperty(window, '__kotharQuietOn', { value: true })
+  const waiting = []
+  let tries = 0
+  const flush = () => {
+    const binding = window.${BINDING}
+    if (typeof binding !== 'function') {
+      if (waiting.length && tries++ < 100) setTimeout(flush, 50)
+      return
+    }
+    while (waiting.length) { try { binding(waiting.shift()) } catch {} }
+  }
+  const send = (message) => { waiting.push(JSON.stringify(message)); flush() }
+  const define = (target, name, value) => { try { Object.defineProperty(target, name, { value, configurable: true, writable: true }) } catch {} }
+  const refused = (kind) => { send({ t: 'denied', kind }); return new DOMException('Permission denied', 'NotAllowedError') }
+  // Nobody is at this tab to answer "Leave site?": the first listener of all, so the page's own never run.
+  window.addEventListener('beforeunload', (event) => event.stopImmediatePropagation(), true)
+  if (window.Notification) {
+    define(Notification, 'requestPermission', (callback) => { send({ t: 'denied', kind: 'notifications' }); if (typeof callback === 'function') callback('denied'); return Promise.resolve('denied') })
+    try { Object.defineProperty(Notification, 'permission', { get: () => 'denied', configurable: true }) } catch {}
+  }
+  const geo = navigator.geolocation
+  if (geo) {
+    const no = (fail) => { send({ t: 'denied', kind: 'location' }); if (typeof fail === 'function') setTimeout(() => fail({ code: 1, message: 'User denied Geolocation', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }), 0) }
+    define(geo, 'getCurrentPosition', (_ok, fail) => no(fail))
+    define(geo, 'watchPosition', (_ok, fail) => (no(fail), 0))
+  }
+  if (navigator.mediaDevices) {
+    define(navigator.mediaDevices, 'getUserMedia', (wanted) => Promise.reject(refused(wanted && wanted.video ? 'camera' : 'microphone')))
+    define(navigator.mediaDevices, 'getDisplayMedia', () => Promise.reject(refused('screen sharing')))
+  }
+  if (navigator.clipboard) {
+    define(navigator.clipboard, 'read', () => Promise.reject(refused('clipboard')))
+    define(navigator.clipboard, 'readText', () => Promise.reject(refused('clipboard')))
+  }
+  if (navigator.permissions && navigator.permissions.query) {
+    const query = navigator.permissions.query.bind(navigator.permissions)
+    const denied = new Set(['notifications', 'push', 'geolocation', 'camera', 'microphone', 'clipboard-read', 'display-capture'])
+    define(navigator.permissions, 'query', (descriptor) => descriptor && denied.has(descriptor.name)
+      ? Promise.resolve({ name: descriptor.name, state: 'denied', onchange: null, addEventListener() {}, removeEventListener() {} })
+      : query(descriptor))
+  }
+  if (window.print) define(window, 'print', () => send({ t: 'denied', kind: 'printing' }))
+  // A file for download the page links or makes (<a download>, a blob: or data: address): read here, sent in parts.
+  let next = 0
+  const take = (a) => {
+    const url = a.href
+    if (!url || !a.hasAttribute('download')) return false
+    const id = 'f' + (++next)
+    send({ t: 'file', id, name: a.getAttribute('download') || '', url: url.startsWith('data:') ? 'data:' : url })
+    fetch(url).then((response) => response.arrayBuffer()).then((buffer) => {
+      const bytes = new Uint8Array(buffer)
+      if (bytes.length > ${PAGE_FILE_MAX}) throw new Error('bigger than ${PAGE_FILE_MAX / 1024 / 1024} MB')
+      for (let at = 0; at === 0 || at < bytes.length; at += ${CHUNK}) {
+        const part = bytes.subarray(at, at + ${CHUNK})
+        let text = ''
+        for (let i = 0; i < part.length; i += 0x8000) text += String.fromCharCode.apply(null, part.subarray(i, i + 0x8000))
+        send({ t: 'part', id, data: btoa(text), last: at + ${CHUNK} >= bytes.length })
+        if (!bytes.length) break
+      }
+    }).catch((error) => send({ t: 'failed', id, error: String((error && error.message) || error) }))
+    return true
+  }
+  document.addEventListener('click', (event) => {
+    const a = event.target && event.target.closest && event.target.closest('a[download]')
+    if (a && !event.defaultPrevented && take(a)) event.preventDefault()
+  }, true)
+  // A link made in script and clicked without joining the page.
+  const click = HTMLAnchorElement.prototype.click
+  define(HTMLAnchorElement.prototype, 'click', function () { if (!this.isConnected && take(this)) return; return click.call(this) })
+  const dispatch = EventTarget.prototype.dispatchEvent
+  define(HTMLAnchorElement.prototype, 'dispatchEvent', function (event) {
+    if (event && event.type === 'click' && !this.isConnected && take(this)) return false
+    return dispatch.call(this, event)
+  })
+})()`
+
+type Header = { name: string; value: string }
+const header = (headers: Header[] | undefined, name: string) => headers?.find((h) => h.name.toLowerCase() === name)?.value
+
+// Types Chrome shows in the tab rather than saving.
+const SHOWN = /^(text\/|image\/|audio\/|video\/|application\/(xhtml\+xml|xml|json|javascript|pdf|x-javascript|ld\+json|manifest\+json|wasm)|multipart\/x-mixed-replace)|\+xml$|\+json$/i
+
+/** Whether a document response is a download, as Chrome decides: an attachment, or a type it doesn't show. */
+export function isDownload(status: number | undefined, headers: Header[] | undefined): boolean {
+  if (status === undefined || status < 200 || status >= 300 || status === 204) return false
+  if (/^\s*attachment/i.test(header(headers, 'content-disposition') ?? '')) return true
+  const type = (header(headers, 'content-type') ?? '').split(';')[0]!.trim()
+  return !!type && !SHOWN.test(type)
+}
+
+/** A safe file name: the response's own, else the address's last part, else "download". */
+export function fileNameOf(headers: Header[] | undefined, url: string, given = ''): string {
+  const disposition = header(headers, 'content-disposition') ?? ''
+  let name = given
+  const star = /filename\*\s*=\s*(?:[\w-]+)?'[^']*'([^;]+)/i.exec(disposition)?.[1]
+  const plain = /filename\s*=\s*("([^"]*)"|[^;]+)/i.exec(disposition)
+  if (!name && star) {
+    try {
+      name = decodeURIComponent(star.trim())
+    } catch {}
+  }
+  if (!name && plain) name = (plain[2] ?? plain[1] ?? '').trim()
+  if (!name && /^https?:/i.test(url)) {
+    try {
+      name = decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '')
+    } catch {}
+  }
+  // No folders, no hidden files, nothing a file system takes badly.
+  name = basename(name.replace(/\\/g, '/'))
+    // eslint-disable-next-line no-control-regex -- control characters are what's being taken out
+    .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_')
+    .replace(/^\.+/, '')
+    .trim()
+    .slice(0, 180)
+  return name || 'download'
+}
+
+/** The name in dir that's free: name, then "name (1).ext" and so on. */
+export function freeName(dir: string, name: string): string {
+  const ext = extname(name)
+  const stem = ext ? name.slice(0, -ext.length) : name
+  for (let n = 0; ; n++) {
+    const candidate = n ? `${stem} (${n})${ext}` : name
+    if (!existsSync(join(dir, candidate))) return candidate
+  }
+}
+
+const size = (bytes: number) =>
+  bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+
+// An address as the agent is told it: no query string (signed links carry secrets there).
+const shown = (url: string) => {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'blob:' || u.protocol === 'data:' ? 'a file the page made' : `${u.origin}${u.pathname}`
+  } catch {
+    return url.slice(0, 80)
+  }
+}
+
+export type QuietOptions = {
+  client: CdpClient
+  // The space's downloads folder, made when the first file comes.
+  folder: () => string | undefined
+  // Whether downloads are saved now (the setting).
+  allowDownloads: () => boolean
+  // Whether navigations' downloads can be taken off the response: the connection passes Fetch's events on.
+  intercept: boolean
+}
+
+export type Quiet = {
+  // Sets up a tab; failures (an older Chrome) are left: the tab works as before.
+  prepare(sessionId: string): Promise<void>
+  // Waits for the tab's downloads in progress, up to ms.
+  settled(sessionId: string, ms?: number): Promise<void>
+  // What happened on the tab since last asked, for the agent; cleared.
+  notes(sessionId: string): string[]
+  // The agent intercepts the tab's requests itself (browser_cdp Fetch.*): its paused requests are its own to answer.
+  release(sessionId: string): void
+  stop(): void
+}
+
+export function createQuiet({ client, folder, allowDownloads, intercept }: QuietOptions): Quiet {
+  const mine = new Set<string>()
+  // Tabs whose Fetch events are the agent's own, not Kothar's.
+  const released = new Set<string>()
+  const notes = new Map<string, string[]>()
+  const pending = new Map<string, Set<Promise<void>>>()
+  // Files the page is sending, by session and id.
+  const files = new Map<string, { name: string; url: string; parts: Buffer[]; done: () => void }>()
+  // Kinds of prompts already told about, per tab and document, so the agent hears each once.
+  const told = new Map<string, Set<string>>()
+
+  const note = (sessionId: string, text: string) => {
+    const list = notes.get(sessionId) ?? []
+    list.push(text)
+    notes.set(sessionId, list)
+  }
+  const track = (sessionId: string, work: Promise<void>) => {
+    const set = pending.get(sessionId) ?? new Set()
+    pending.set(sessionId, set)
+    const running = work.catch(() => {}).finally(() => {
+      set.delete(running)
+      if (!set.size && pending.get(sessionId) === set) pending.delete(sessionId)
+    })
+    set.add(running)
+  }
+  const save = (sessionId: string, name: string, url: string, bytes: Buffer) => {
+    const dir = folder()
+    if (!dir) return note(sessionId, `A download (${name}) was turned down: this chat has no space folder to save it in.`)
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, freeName(dir, name))
+    writeFileSync(file, bytes)
+    note(sessionId, `Downloaded ${basename(file)} from ${shown(url)}: saved to ${file} (${size(bytes.length)}).`)
+  }
+  const turnedDown = (sessionId: string, name: string) =>
+    note(sessionId, `A download (${name}) was turned down: downloads are off in Kothar's Settings → Browser. Ask the user if you need it.`)
+
+  const offs = [
+    client.on('Fetch.requestPaused', (params, sessionId) => {
+      if (!sessionId || !mine.has(sessionId) || released.has(sessionId)) return
+      const { requestId, responseStatusCode, responseHeaders, request } = params as {
+        requestId: string
+        responseStatusCode?: number
+        responseHeaders?: Header[]
+        request: { url: string }
+      }
+      if (!isDownload(responseStatusCode, responseHeaders)) {
+        // Only responses are paused; a request stage (none asked for) goes on as it was.
+        const method = responseStatusCode === undefined ? 'Fetch.continueRequest' : 'Fetch.continueResponse'
+        void client.send(method, { requestId }, sessionId).catch(() => client.send('Fetch.continueRequest', { requestId }, sessionId).catch(() => {}))
+        return
+      }
+      const name = fileNameOf(responseHeaders, request.url)
+      track(
+        sessionId,
+        (async () => {
+          try {
+            if (!allowDownloads()) return turnedDown(sessionId, name)
+            const { body, base64Encoded } = await client.send<{ body: string; base64Encoded: boolean }>('Fetch.getResponseBody', { requestId }, sessionId, 120_000)
+            save(sessionId, name, request.url, Buffer.from(body, base64Encoded ? 'base64' : 'utf8'))
+          } catch (error) {
+            note(sessionId, `A download (${name}) failed: ${error instanceof Error ? error.message : String(error)}`)
+          } finally {
+            // The tab stays on its page: an aborted navigation shows no error page.
+            await client.send('Fetch.failRequest', { requestId, errorReason: 'Aborted' }, sessionId).catch(() => {})
+          }
+        })(),
+      )
+    }),
+    client.on('Runtime.bindingCalled', (params, sessionId) => {
+      if (!sessionId || !mine.has(sessionId) || params?.name !== BINDING) return
+      let message: { t?: string; id?: string; kind?: string; name?: string; url?: string; data?: string; last?: boolean; error?: string }
+      try {
+        message = JSON.parse(String(params.payload))
+      } catch {
+        return
+      }
+      const key = `${sessionId} ${message.id}`
+      if (message.t === 'denied' && message.kind) {
+        const seen = told.get(sessionId) ?? new Set()
+        told.set(sessionId, seen)
+        if (seen.has(message.kind)) return
+        seen.add(message.kind)
+        note(sessionId, `The page asked for ${message.kind}; Kothar turned it down without showing the user a prompt.`)
+        return
+      }
+      if (message.t === 'file' && message.id) {
+        const name = fileNameOf(undefined, String(message.url ?? ''), String(message.name ?? ''))
+        let done!: () => void
+        const finished = new Promise<void>((resolve) => (done = resolve))
+        const timer = setTimeout(() => {
+          files.delete(key)
+          note(sessionId, `A download (${name}) from the page never finished.`)
+          done()
+        }, DOWNLOAD_WAIT_MS * 4)
+        timer.unref?.()
+        files.set(key, { name, url: String(message.url ?? ''), parts: [], done: () => (clearTimeout(timer), done()) })
+        track(sessionId, finished)
+        return
+      }
+      const file = files.get(key)
+      if (!file) return
+      if (message.t === 'failed') {
+        files.delete(key)
+        note(sessionId, `A download (${file.name}) failed in the page: ${message.error ?? 'unknown error'}`)
+        return file.done()
+      }
+      if (message.t === 'part') {
+        file.parts.push(Buffer.from(String(message.data ?? ''), 'base64'))
+        if (!message.last) return
+        files.delete(key)
+        try {
+          if (allowDownloads()) save(sessionId, file.name, file.url, Buffer.concat(file.parts))
+          else turnedDown(sessionId, file.name)
+        } catch (error) {
+          note(sessionId, `A download (${file.name}) couldn't be saved: ${error instanceof Error ? error.message : String(error)}`)
+        }
+        file.done()
+      }
+    }),
+    // A new document: its page needs the binding again, and prompts it asks for are told about again.
+    client.on('Page.frameNavigated', (params, sessionId) => {
+      if (!sessionId || !mine.has(sessionId)) return
+      void client.send('Runtime.addBinding', { name: BINDING }, sessionId, 5000).catch(() => {})
+      if (!params?.frame?.parentId) told.delete(sessionId)
+    }),
+    // A tab gone: what was kept for its session goes with it (a session id is never used again). Not a download
+    // still being saved (files, pending), which finishes on its own.
+    client.on('Target.detachedFromTarget', (params, sessionId) => {
+      const gone = params?.sessionId
+      if (sessionId !== undefined || typeof gone !== 'string') return
+      mine.delete(gone)
+      released.delete(gone)
+      told.delete(gone)
+      notes.delete(gone)
+    }),
+    client.on('Page.fileChooserOpened', (_params, sessionId) => {
+      if (sessionId && mine.has(sessionId)) {
+        note(sessionId, "The page opened a file picker; it isn't shown. To pick files, use browser_act with action upload on the file field.")
+      }
+    }),
+  ]
+
+  return {
+    async prepare(sessionId) {
+      if (mine.has(sessionId)) return
+      mine.add(sessionId)
+      const quietly = (method: string, params: object = {}) => client.send(method, params, sessionId, 5000).catch(() => {})
+      await Promise.all([
+        quietly('Emulation.setFocusEmulationEnabled', { enabled: true }),
+        quietly('Page.setInterceptFileChooserDialog', { enabled: true, cancel: true }),
+        quietly('Runtime.addBinding', { name: BINDING }).then(() =>
+          quietly('Page.addScriptToEvaluateOnNewDocument', { source: QUIET_SCRIPT, runImmediately: true }),
+        ),
+        intercept && quietly('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] }),
+      ])
+      // An older Chrome without runImmediately: the document already there gets it too (it runs once either way).
+      await quietly('Runtime.evaluate', { expression: QUIET_SCRIPT })
+    },
+    async settled(sessionId, ms = DOWNLOAD_WAIT_MS) {
+      const set = pending.get(sessionId)
+      if (!set?.size) return
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([Promise.all([...set]), new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))])
+      clearTimeout(timer)
+    },
+    release(sessionId) {
+      released.add(sessionId)
+    },
+    notes(sessionId) {
+      const list = notes.get(sessionId) ?? []
+      notes.delete(sessionId)
+      return list
+    },
+    stop() {
+      for (const off of offs) off()
+    },
+  }
+}

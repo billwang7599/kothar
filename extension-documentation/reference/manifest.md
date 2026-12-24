@@ -50,6 +50,7 @@ extension and before you turn it on, and holds the extension to it:
 | `mcpServers` | Starts MCP servers for agents | `mcpServers` |
 | `permissions` | Approves or denies agents' requests for you, makes turns read only, and asks your leave itself | `onPermissionRequested`, `turnOptions`, `host.requestPermission` |
 | `sendMessages` | Sends messages and starts chats as you | `host.send`, `host.report`, `host.createChat`, `host.retry`, `host.continue`, `host.interrupt`, `host.addContextFile`, `host.addInstruction`; the `modelRoles` field |
+| `reviewSubagents` | Merges or discards subagents' changes for you | `host.reviewSubagent`: merge, squash, keep, discard or done, as the buttons under a subagent's report |
 | `accounts` | Sees and switches your engine accounts | `host.accounts`, `host.useAccount` |
 | `models` | Makes model calls on your accounts | `host.complete` |
 | `memory` | Decides what agents remember of each chat | `memory`, `host.globalInstructions` |

@@ -143,8 +143,9 @@ Browser gives agents a few browser tools of its own, which speak the Chrome DevT
 through a Chrome extension of Kothar's, in one Kothar tab group. Parts worth copying:
 
 - **Tools of its own instead of an MCP server.** `tools` lists `browser_open`, `browser_snapshot`, `browser_find`,
-  `browser_act`, `browser_type`, `browser_tabs`, `browser_screenshot`, `browser_console`, `browser_network` and
-  `browser_cdp`, about 1,200 tokens in all. They connect through
+  `browser_act`, `browser_type`, `browser_eval`, `browser_tabs`, `browser_screenshot`, `browser_console`,
+  `browser_network` and `browser_cdp`, about 1,600 tokens in all. Rather than a tool per action, `browser_act` takes an
+  action (or a list of `steps`) and `browser_snapshot` takes what part of the page to read, so the list stays short. They connect through
   a small local relay (`relay.ts`) that `onStart` and `onStop` start and stop, and that the Chrome extension pairs with.
   `browser_screenshot` sets `result: 'mcp'` to return a picture.
 - **Fail fast, and say why.** While the Chrome extension isn't connected, every tool call throws at once with a message

@@ -2146,8 +2146,8 @@ describe('one right-hand column at a time', () => {
     act(() => openDock('extension:artifacts/artifacts', 'c1'))
     show(true)
     expect(dock()).not.toBeNull()
-    await act(() => new Promise((done) => setTimeout(done, 300)))
-    expect(sidebar()).toBeNull()
+    // Its exit animation runs on real frames, which a busy computer slows: wait for it to go, not a guessed 300 ms.
+    await vi.waitFor(() => expect(sidebar()).toBeNull())
     act(() => openDock(null, 'c1'))
     show(true)
     expect(sidebar()!.style.width).toBe(width)
@@ -2155,8 +2155,8 @@ describe('one right-hand column at a time', () => {
     act(() => openDock('extension:artifacts/artifacts', 'c1'))
     act(() => openDock(null, 'c1'))
     show(false)
-    await act(() => new Promise((done) => setTimeout(done, 300)))
-    expect(sidebar()).toBeNull()
+    // Its exit animation runs on real frames, which a busy computer slows: wait for it to go, not a guessed 300 ms.
+    await vi.waitFor(() => expect(sidebar()).toBeNull())
   })
 
   test('toggling the sidebar swaps it with the beside view, which stays mounted with its scroll', async () => {
@@ -2174,8 +2174,8 @@ describe('one right-hand column at a time', () => {
     expect(shown.hasAttribute('inert')).toBe(true)
     act(() => panelOverDock(false, 'c1'))
     show(false)
-    await act(() => new Promise((done) => setTimeout(done, 300)))
-    expect(sidebar()).toBeNull()
+    // Its exit animation runs on real frames, which a busy computer slows: wait for it to go, not a guessed 300 ms.
+    await vi.waitFor(() => expect(sidebar()).toBeNull())
     expect(dock()).toBe(shown)
     expect(shown.dataset.hidden).toBeUndefined()
     expect(scroller.scrollTop).toBe(300)
@@ -2186,8 +2186,8 @@ describe('one right-hand column at a time', () => {
     show(true)
     expect(dock()).not.toBeNull()
     show(true, { id: 'c2' })
-    await act(() => new Promise((done) => setTimeout(done, 300)))
-    expect(dock()).toBeNull()
+    // Its exit animation runs on real frames, which a busy computer slows: wait for it to go, not a guessed 300 ms.
+    await vi.waitFor(() => expect(dock()).toBeNull())
     expect(sidebar()).not.toBeNull()
     expect(currentDock('c2').open).toBeNull()
     show(true)
