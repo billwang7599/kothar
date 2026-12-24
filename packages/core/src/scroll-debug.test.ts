@@ -1,11 +1,17 @@
-import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test } from 'vitest'
 import { MAX_BYTES, openScrollDebug, SCROLL_DEBUG_FILE } from './scroll-debug.ts'
+
+const dirs: string[] = []
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
 
 const setup = (debug: boolean) => {
   const chatsDir = mkdtempSync(join(tmpdir(), 'kothar-scroll-debug-'))
+  dirs.push(chatsDir)
   mkdirSync(join(chatsDir, 'c1'))
   let on = debug
   const record = openScrollDebug({ chatsDir, has: (id) => id === 'c1', debugMode: () => on })

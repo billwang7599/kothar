@@ -1,12 +1,13 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Extension, ExtensionContext } from '@kothar/extension-api'
-import { expect, test } from 'vitest'
+import { afterAll, expect, test } from 'vitest'
 import type { Chat } from './chat.ts'
 import { openInstructionParts } from './instruction-parts.ts'
 
 const chat = { dir: mkdtempSync(join(tmpdir(), 'kothar-parts-')), info: { id: 'c1' } } as unknown as Chat
+afterAll(() => rmSync(chat.dir, { recursive: true, force: true }))
 
 const ext = (id: string, contextInstructions: Extension['contextInstructions']): Extension => ({
   id,

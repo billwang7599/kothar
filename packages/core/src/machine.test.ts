@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createLocalMachine,
   keepFromSandbox,
@@ -526,7 +526,9 @@ describe('the sandbox profile', () => {
 
 describe.skipIf(process.platform !== 'darwin')('a sandboxed process', () => {
   beforeEach((context) => needs(context, cantSandbox))
-  const root = mkdtempSync(join(tmpdir(), 'kothar-sandbox-'))
+  // Made in a hook: this block's body runs even where its tests are skipped, and its afterAll doesn't.
+  let root: string
+  beforeAll(() => void (root = mkdtempSync(join(tmpdir(), 'kothar-sandbox-'))))
   afterAll(() => rmSync(root, { recursive: true, force: true }))
   let dirs = 0
   const newDir = () => {
