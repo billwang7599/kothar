@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useIsPresent, useReducedMotionConfig } from 'motion/react'
 import { Dialog, HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatInfo, type ChatStatus, type ClientMessage, type EngineInfo, type SpaceGroup } from '@kothar/core/shared'
@@ -18,6 +18,7 @@ import { DamagedSpaceRows, useDamagedSpaces } from './damaged-spaces.tsx'
 import { moveSpace, moveTargets as spaceMoveTargets, spaceMenu } from './space-menu.ts'
 import { Icon } from './panel-icons.tsx'
 import { RovingContext, stopProps, useRoving, type Roving } from './sidebar-nav.tsx'
+import { onServer } from './connection.ts'
 
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion. Idle draws nothing
 // (status by exception, DESIGN.md): its 7 px slot stays empty, so a name never moves when its chat starts or stops.
@@ -1181,10 +1182,27 @@ const FOOTER_ROW = 'flex h-control w-full min-w-0 items-center gap-8 pr-8 pl-7 t
 
 type FooterProps = { settingsKeys?: Binding | null; openSettings: () => void }
 
-/** The sidebar's bottom: Settings with its shortcut on hover. */
+// Computers (computers/*), only in the desktop app: one quiet This Mac row until it's opened, a server is shown, or one
+// was added (the section leaves `kothar.computers` set). Its code loads only then.
+const ComputersSection = lazy(() => import('./computers/section.tsx'))
+const COMPUTERS_KEY = 'kothar.computers'
+
+function Computers() {
+  const [open, setOpen] = useState(() => onServer() || !!localStorage.getItem(COMPUTERS_KEY))
+  const entry = (
+    <Button variant="ghost" size="none" className={FOOTER_ROW} onClick={() => setOpen(true)} data-computers-entry>
+      <Icon icon="terminal" />
+      This Mac
+    </Button>
+  )
+  return open ? <Suspense fallback={entry}><ComputersSection /></Suspense> : entry
+}
+
+/** The sidebar's bottom: Computers (desktop only), then Settings with its shortcut on hover. */
 export function SidebarFooter({ settingsKeys, openSettings }: FooterProps) {
   return (
     <div className="flex flex-col gap-1 px-8 pb-10">
+      {window.kothar?.servers && <Computers />}
       <Hint text={settingsKeys && <Keys binding={settingsKeys} />} side="right">
         <Button variant="ghost" size="none" className={FOOTER_ROW} onClick={openSettings} data-settings-row>
           <Icon icon="gear" />

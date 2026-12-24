@@ -281,7 +281,7 @@ test('⌘P lists Import from your setup… while connected, found by words a swi
   // The window routes the core's answer to the dialog and passes the desktop picker.
   expect(mainSource).toContain("if (action.type === 'projects.suggested') return receiveSuggestions(action)")
   expect(mainSource).toContain("if (action.type === 'setup.imported') return receiveImported(action)")
-  expect(mainSource).toContain('pickFolders={window.kothar?.pickFolders}')
+  expect(mainSource).toContain('pickFolders={macPickers()?.pickFolders}')
   expect(mainSource).toContain("if (action.type === 'carryover.parsed') return receiveCarryover(action)")
 })
 

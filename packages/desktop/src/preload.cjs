@@ -39,6 +39,22 @@ contextBridge.exposeInMainWorld('kothar', {
   // For a bug report's macOS field. A sandboxed preload's process still has getSystemVersion.
   macosVersion: process.platform === 'darwin' ? process.getSystemVersion() : undefined,
   setAppearance: (/** @type {unknown} */ appearance) => ipcRenderer.send('set-appearance', appearance),
+  // Computers (src/computers.ts): the servers this Mac paired with. No reply or event ever holds a device token.
+  // connect(id) reloads the window on that computer, connect(null) or disconnect() on This Mac.
+  servers: {
+    list: () => ipcRenderer.invoke('servers-list'),
+    status: () => ipcRenderer.invoke('servers-status'),
+    add: (/** @type {unknown} */ input) => ipcRenderer.invoke('servers-add', input),
+    rename: (/** @type {string} */ id, /** @type {string} */ name) => ipcRenderer.invoke('servers-rename', id, name),
+    remove: (/** @type {string} */ id) => ipcRenderer.invoke('servers-remove', id),
+    connect: (/** @type {string | null} */ id) => ipcRenderer.invoke('servers-connect', id),
+    disconnect: () => ipcRenderer.invoke('servers-disconnect'),
+    onChange: (/** @type {(state: unknown) => void} */ listener) => {
+      const handler = (/** @type {unknown} */ _event, /** @type {unknown} */ state) => listener(state)
+      ipcRenderer.on('servers-changed', handler)
+      return () => ipcRenderer.removeListener('servers-changed', handler)
+    },
+  },
   // Full Disk Access (src/full-disk-access.ts), only in the packaged Mac app: main.ts passes --kothar-full-disk-access.
   ...(process.argv.includes('--kothar-full-disk-access') && {
     fullDiskAccess: {

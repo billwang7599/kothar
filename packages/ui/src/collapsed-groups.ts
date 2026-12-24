@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
+import { computerKey } from './computer-key.ts'
 
 /**
  * Sidebar groups of spaces the user collapsed, by group id. Expanded by default; kept in localStorage like the other
  * sidebar preferences (folded workers, widths), since it's about this window's view, not the spaces themselves.
  */
-const KEY = 'kothar.collapsedGroups'
+const KEY = computerKey('kothar.collapsedGroups')
 const listeners = new Set<() => void>()
 
 function read(): ReadonlySet<string> {

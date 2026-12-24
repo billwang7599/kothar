@@ -4,7 +4,7 @@
 // The icon is never greyed out: a switch is taken any time, even mid-reply (the reply keeps its account, the next
 // message uses the new one). It used to follow the chat's Send, so it went dead, looking just the same, whenever the
 // chat was replying. While Kothar is reconnecting the menu still opens, its accounts greyed out with why.
-import { CircleUserRound } from 'lucide-react'
+import { CircleUserRoundIcon } from '../line-icons.tsx'
 import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared'
 import { Button } from '../controls.tsx'
 import { Menu } from '../menu.tsx'
@@ -51,7 +51,7 @@ export function AccountMenu({ accounts, connected, send, manage }: Props) {
       ]}
     >
       <Button variant="ghost" size="icon" className="grid shrink-0 place-items-center" aria-label={`Account: ${activeName}`} data-account-menu>
-        <CircleUserRound aria-hidden size={16} strokeWidth={1.75} />
+        <CircleUserRoundIcon size={16} strokeWidth={1.75} />
       </Button>
     </Menu>
   )

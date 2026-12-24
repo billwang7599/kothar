@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
+import { computerKey } from './computer-key.ts'
 
 /** Chats whose workers are folded away in the sidebar. Unfolded by default, kept in localStorage. */
-const KEY = 'kothar.foldedChats'
+const KEY = computerKey('kothar.foldedChats')
 const listeners = new Set<() => void>()
 
 function read(): ReadonlySet<string> {

@@ -1,3 +1,4 @@
+import { macPickers } from './connection.ts'
 import { createContext, useCallback, useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ExtensionAction, ExtensionMenuItem, ExtensionView } from '@kothar/extension-api'
 import { Popover } from 'radix-ui'
@@ -29,7 +30,7 @@ const NEEDS_DESKTOP = 'Needs the desktop app'
 
 // The same picker a menu entry's pick uses (extension-view.tsx): the desktop app's, or none in a browser tab.
 function pickerFor(kind: 'folder' | 'file'): ((title?: string) => Promise<string | null>) | undefined {
-  const desktop = typeof window === 'undefined' ? undefined : window.kothar
+  const desktop = typeof window === 'undefined' ? undefined : macPickers()
   if (!desktop) return undefined
   if (kind === 'folder') return (title) => desktop.pickFolder(title)
   return async (title) => (await desktop.pickFiles(title))[0] ?? null

@@ -19,6 +19,7 @@
 // (both reopened) answer each other, and the one with the lower load id keeps it. Nothing is sent until that's settled.
 import { useMemo, useSyncExternalStore } from 'react'
 import type { ClientMessage, Upload } from '@kothar/core/shared'
+import { computerKey } from '../computer-key.ts'
 
 export type HeldSend = Extract<ClientMessage, { type: 'chat.send' }>
 
@@ -61,6 +62,10 @@ const fresh = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 
 /** tabs: the window's other tabs, to tell a duplicated tab's copy of held messages from a reload (none: not checked). */
 export function createOutbox(storage: () => Storage | undefined = browserStorage, parked: Parked | undefined = browserParked(), tabs?: Tabs) {
+  // Held for the computer this window shows (computer-key.ts): a switch reloads the window, and another computer's held
+  // messages are never read here, so never sent here.
+  const heldKey = computerKey(OUTBOX_KEY)
+  const tabKey = computerKey(OUTBOX_TAB_KEY)
   let held: Held[] | undefined
   // This window load, and the id of what it holds (inherited from storage while its restored messages are claimed).
   const load = fresh()
@@ -78,7 +83,7 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
   const read = (): Held[] => {
     if (held) return held
     try {
-      const saved = JSON.parse(storage()?.getItem(OUTBOX_KEY) ?? '[]')
+      const saved = JSON.parse(storage()?.getItem(heldKey) ?? '[]')
       held = Array.isArray(saved) && saved.length ? saved : NONE
     } catch {
       held = NONE
@@ -92,7 +97,7 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
   // Asks the other tabs whether one holds what this window restored; if one does, this is a duplicated tab's copy,
   // which lets those messages go (anything held since stays) and takes an id of its own.
   const claim = async (restored: Held[], waiting: Held[]) => {
-    tab = storage()?.getItem(OUTBOX_TAB_KEY) ?? tab
+    tab = storage()?.getItem(tabKey) ?? tab
     const asking = (claiming = { copy: false })
     tabs!.postMessage({ kind: 'ask', tab, from: load } satisfies Claim)
     await new Promise((done) => setTimeout(done, CLAIM_MS))
@@ -136,11 +141,11 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
   const save = (next: Held[]) => {
     try {
       if (next.length) {
-        storage()?.setItem(OUTBOX_KEY, JSON.stringify(next.map(stored)))
-        storage()?.setItem(OUTBOX_TAB_KEY, tab)
+        storage()?.setItem(heldKey, JSON.stringify(next.map(stored)))
+        storage()?.setItem(tabKey, tab)
       } else {
-        storage()?.removeItem(OUTBOX_KEY)
-        storage()?.removeItem(OUTBOX_TAB_KEY)
+        storage()?.removeItem(heldKey)
+        storage()?.removeItem(tabKey)
       }
       return true
     } catch {
@@ -234,7 +239,7 @@ function browserParked(): Parked | undefined {
   let opening: Promise<IDBDatabase> | undefined
   const database = () =>
     (opening ??= new Promise((resolve, reject) => {
-      const request = indexedDB.open('kothar-outbox', 1)
+      const request = indexedDB.open(computerKey('kothar-outbox'), 1)
       request.onupgradeneeded = () => request.result.createObjectStore(STORE)
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
@@ -259,7 +264,7 @@ function browserParked(): Parked | undefined {
 
 /** The window's other tabs, where the browser has BroadcastChannel. */
 const browserTabs = (): Tabs | undefined =>
-  typeof window === 'undefined' || typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('kothar.outbox')
+  typeof window === 'undefined' || typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(computerKey('kothar.outbox'))
 
 export const outbox = createOutbox(browserStorage, browserParked(), browserTabs())
 

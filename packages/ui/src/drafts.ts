@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
+import { computerKey } from './computer-key.ts'
 
 /** Unsent composer text per chat id, kept across chat switches and reloads. */
-const KEY = 'kothar.drafts'
+const KEY = computerKey('kothar.drafts')
 /** How long typing pauses before the draft is written, so a keystroke never waits on localStorage. */
 export const DRAFT_SAVE_MS = 300
 
@@ -93,7 +94,7 @@ export function pruneDrafts(chatIds: Iterable<string>) {
 
 /* Quotes waiting in a chat's message box (chat/quote.tsx), kept beside its typed draft. They change only when one is
    added or removed, never per keystroke, so each change is written at once. */
-const QUOTES_KEY = 'kothar.draftQuotes'
+const QUOTES_KEY = computerKey('kothar.draftQuotes')
 /** A quote card in the box: its text, and the log entry of the message it came from. */
 type DraftQuote = { text: string; entry?: number }
 
@@ -136,7 +137,7 @@ export function saveDraftQuotes(chatId: string, quotes: readonly DraftQuote[]) {
 
 /* Drafts set aside with ⌘S (the stashDraft shortcut), per chat, newest last: the text and quote cards the box had. ⌘S
    on an empty box takes the newest back. Kept in this window's localStorage like the drafts, never sent anywhere. */
-const STASH_KEY = 'kothar.draftStash'
+const STASH_KEY = computerKey('kothar.draftStash')
 /** The most drafts a chat keeps set aside; stashing one more lets go of the oldest. */
 const MAX_STASHED = 20
 type StashedDraft = { text: string; quotes: DraftQuote[] }

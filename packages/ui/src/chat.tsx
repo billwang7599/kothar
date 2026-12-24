@@ -71,7 +71,7 @@ import { LiveChat } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, turnHover, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
 import { QuoteSelection, quoted, splitQuotes, type Quote } from './chat/quote.tsx'
-import { streamingNow } from './connection.ts'
+import { macPickers, streamingNow } from './connection.ts'
 import { usePassed } from './elapsed.ts'
 import { reducedMotion } from './reduced-motion.ts'
 import { editorLabel, FileLinks } from './file-links.tsx'
@@ -1658,7 +1658,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           items={props.contextStale ? undefined : props.contextItems}
           readOnly={archived}
           terminalErrors={props.terminalErrors}
-          pickers={window.kothar}
+          pickers={macPickers()}
           workFolder={workFolder}
           accounts={accounts}
           engineOff={engineOff}
@@ -1936,7 +1936,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
               extensions={props.extensions}
               panelViews={props.panelViews}
               terminalErrors={props.terminalErrors}
-              pickers={window.kothar}
+              pickers={macPickers()}
             />
           </SidePanel>
         )}
