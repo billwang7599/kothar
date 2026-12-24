@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { isReadOnlyCommand, isSecret, mentionsSecret, searchReachesSecret, secretPathsOf } from './read-only.ts'
 
@@ -68,6 +69,8 @@ const READ_ONLY = [
   'cat .env.example',
   'sort names.txt | uniq -c',
   'date +%Y',
+  'cat src/[ab].ts',
+  'ls src/[^a]*.ts',
 ]
 
 const ASKS = [
@@ -154,6 +157,17 @@ const ASKS = [
   'cat ~/Library/Application\\ Support/Kothar/accounts/x.json',
   'git -C ~/.ssh log',
   'grep -r key ~/.gnupg',
+  // Bracket globs that could match one.
+  'cat ~/.docker/[c]onfig.json',
+  'cat ~/.docker/[^x]onfig.json',
+  'cat ~/.docker/[*c]onfig.json',
+  'cat ~/.docker/c[[:alpha:]]nfig.json',
+  'cat ~/.pi/agent/[^x]uth.json',
+  'ls ~/L[i]brary',
+  'ls ~/L[*i]brary',
+  'ls ~/L[?*i]brary',
+  'ls ~/[[:upper:]]ibrary',
+  'ls ~/L[unclosed',
 ]
 
 describe('read-only commands', () => {
@@ -175,6 +189,61 @@ describe('read-only commands', () => {
       expect(performance.now() - started).toBeLessThan(2000)
     }
     expect(isReadOnlyCommand('cat ~/???*', context)).toBe(false)
+  })
+  it('asks at once for a glob far too long to be a file name', () => {
+    for (const glob of ['*a'.repeat(500_000), '[a]'.repeat(300_000)]) {
+      const started = performance.now()
+      expect(isReadOnlyCommand(`cat src/${glob}`, context)).toBe(false)
+      expect(performance.now() - started).toBeLessThan(2000)
+    }
+  })
+  it('asks before a glob that matches a key file outside the home secrets, only where there is one', () => {
+    const keys = join(root, 'keys')
+    mkdirSync(keys)
+    writeFileSync(join(keys, 'id_rsa'), 'fake')
+    for (const glob of ['id_*', 'id_rs?', 'id_rs[a]', '[^x]d_rsa', '*']) {
+      expect(isReadOnlyCommand(`cat ${glob}`, { ...context, cwd: keys }), glob).toBe(false)
+      expect(isReadOnlyCommand(`cat ${glob}`, context), glob).toBe(true)
+    }
+    expect(isReadOnlyCommand('cat *.pub', { ...context, cwd: keys })).toBe(true)
+  })
+  // The real shells decide what a glob matches: any that reaches a secret must ask. The files are fakes.
+  const SHELLS: [string, string[]][] = [
+    ['bash', ['--norc', '--noprofile']],
+    ['zsh', ['-f', '-o', 'no_nomatch', '-o', 'no_bad_pattern']],
+  ]
+  it.each(SHELLS.filter(([shell]) => !spawnSync(shell, ['-c', 'true']).error))('asks for every glob that %s expands to a secret', (shell, args) => {
+    const place = join(root, shell)
+    const files = ['.docker/config.json', '.pi/agent/auth.json', '.netrc', 'Library/Keychains/login', 'keys/id_rsa', 'keys/id_ed25519_sk']
+    for (const file of files) {
+      mkdirSync(dirname(join(place, file)), { recursive: true })
+      writeFileSync(join(place, file), 'fake')
+    }
+    let seed = 1
+    const random = (below: number) => {
+      seed = (seed * 48271) % 2147483647
+      return seed % below
+    }
+    const targets = [...files.slice(0, 3), 'Library/Keychains', ...files.slice(4)]
+    const globs = Array.from({ length: 400 }, () => {
+      const target = targets[random(targets.length)]!
+      const start = target.lastIndexOf('/') + 1
+      const chars = [...target]
+      for (let n = 1 + random(3); n > 0; n--) {
+        const at = start + random(target.length - start)
+        const c = target[at]!
+        const forms = ['?', '*', `[${c}]`, `[^%]`, `[*${c}]`, `[?*${c}]`, `[]${c}]`, `['${c}']`, `[^^]`, '[[:alpha:]]', '[[:graph:]]', `[%-${c}${c}]`, `[\\${c}]`, `[^]%]`]
+        chars[at] = forms[random(forms.length)]!
+      }
+      return chars.join('')
+    })
+    const script = globs.map((glob) => `printf '%s ' ${glob}; echo`).join('\n')
+    const lines = spawnSync(shell, args, { cwd: place, encoding: 'utf8', input: `${script}\n` }).stdout.split('\n')
+    expect(lines).toHaveLength(globs.length + 1)
+    const there = { cwd: place, home: place, secrets: secretPathsOf(place, join(place, 'garage')) }
+    const reached = globs.filter((_, i) => lines[i]!.trim().split(' ').some((path) => isSecret(path, there)))
+    expect(reached.length).toBeGreaterThan(100)
+    expect(reached.filter((glob) => isReadOnlyCommand(`cat ${glob}`, there))).toEqual([])
   })
 })
 
