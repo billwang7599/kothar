@@ -237,6 +237,9 @@ const fairFingers = async (page: Page) => {
       for (let j = i + 1; j < shown.length; j++) {
         const [A, B] = [shown[i]!, shown[j]!]
         if (A.el.contains(B.el) || B.el.contains(A.el)) continue
+        // The jump to the latest output floats over the transcript, which scrolls under it by design: whatever passes
+        // beneath it (a code block's Copy in a short window on its side) is a neighbour only for that moment.
+        if ([A, B].some((c) => c.el.getAttribute('aria-label')?.startsWith('Scroll to'))) continue
         const l = Math.max(A.f.left, B.f.left, 0), r = Math.min(A.f.right, B.f.right, innerWidth)
         const t = Math.max(A.f.top, B.f.top, 0), btm = Math.min(A.f.bottom, B.f.bottom, innerHeight)
         if (r - l < 1 || btm - t < 1) continue
@@ -343,14 +346,15 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     expectThat(await page.locator('[data-chat-header]').getByText(SPACE.name).isVisible(), `${tag}: opening a space closes the list and shows it`)
     expectThat((await sideways(page)) === '', `${tag}: wide code and a wide table scroll inside, not the page ${await sideways(page)}`)
     // Text a finger's reader can read: reading text 16 px (DESIGN.md → Touch), and no shown text under 12.
-    const reading = await page.locator('article p').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+    const reading = await page.getByText('Here is the table code').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
     expectThat(reading >= 16, `${tag}: a reply's text is 16 px (${reading})`)
     const tiny = await smallText(page)
     expectThat(!tiny.length, `${tag}: no text under 12 px ${tiny.join('; ')}`)
     const onCode = await buttonsOnCode(page)
     expectThat(!onCode.length, `${tag}: code blocks' buttons sit beside the code, not on it ${onCode.join(', ')}`)
     for (const [what, where] of [['a user message', 'button[aria-label="Copy message"]'], ['code', '.code-block'], ['a reply\'s bar', '[data-reply-bar]']] as const) {
-      await page.locator(where).last().scrollIntoViewIfNeeded()
+      // In the middle of the transcript, so the jump-to-bottom button doesn't float over it in a short window.
+      await page.locator(where).last().evaluate((el) => el.scrollIntoView({ block: 'center' }))
       await page.waitForTimeout(200)
       const fair = await fairFingers(page)
       expectThat(!fair.length, `${tag}: no finger area covers a neighbour around ${what} ${fair.join('; ')}`)
@@ -402,10 +406,15 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     await page.getByText('Built.').waitFor()
     expectThat(true, `${tag}: Approve lets the command run`)
 
-    // A photo, from Attach files… in the composer's ⋯ (a phone's box is too narrow for the paperclip beside it).
+    // A photo, from Attach files… in the composer's ⋯ (a phone's box is too narrow for the paperclip beside it), or the
+    // paperclip itself on a phone on its side.
+    const more = page.locator('[data-composer-more]')
+    const narrow = await more.isVisible()
     const chooser = page.waitForEvent('filechooser', { timeout: 5_000 })
-    await page.locator('[data-composer-more]').tap()
-    await page.getByRole('menuitem', { name: /Attach files/ }).tap()
+    if (narrow) {
+      await more.tap()
+      await page.getByRole('menuitem', { name: /Attach files/ }).tap()
+    } else await page.locator('[data-composer] button[aria-label="Attach files"]').tap()
     const picker = await chooser
     // A 1×1 PNG, as the photo library would hand one over.
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
@@ -415,9 +424,14 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     await shot('5-photo')
     await page.locator('[data-composer] button[aria-label="Remove photo.png"]').first().tap()
 
-    // A plan, from Plan first in the composer's ⋯.
-    await page.locator('[data-composer-more]').tap()
-    await page.getByRole('menuitemcheckbox', { name: /Plan first/ }).tap()
+    // A plan, from Plan first in the composer's ⋯, or its mode menu on a phone on its side.
+    if (narrow) {
+      await more.tap()
+      await page.getByRole('menuitemcheckbox', { name: /Plan first/ }).tap()
+    } else {
+      await page.locator('[data-composer] button[aria-label="Mode for your next message"]').tap()
+      await page.locator('[role=menu] [role^=menuitem], [role=listbox] [role=option]').filter({ hasText: 'Plan first' }).first().tap()
+    }
     if (await page.getByRole('menu').isVisible().catch(() => false)) await page.keyboard.press('Escape')
     next.script = 'plan'
     await box.fill('Plan the currencies')

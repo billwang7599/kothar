@@ -1789,7 +1789,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                   }
                 >
                   <m.button
-                    className={`pointer-events-auto grid size-32 place-items-center rounded-full border shadow-floating transition-colors ${
+                    className={`touch-hit pointer-events-auto grid size-32 place-items-center rounded-full border shadow-floating transition-colors ${
                       asking
                         ? 'border-amber bg-warning-bg text-amber hover:bg-raised'
                         : 'bg-panel text-muted hover:bg-raised hover:text-text'
