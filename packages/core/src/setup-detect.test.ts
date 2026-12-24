@@ -21,6 +21,18 @@ const bestOfThree = (work: () => void) =>
     }),
   )
 
+// How many times longer `work` takes on input four times as long, each length at its best of five, taken in turn: about
+// 4 when time grows with the length, 16 when it grows with its square. A ratio, so a slow machine gets the same answer.
+const growthOver4x = (work: (repeats: number) => void) => {
+  const timed = (repeats: number) => {
+    const started = performance.now()
+    work(repeats)
+    return performance.now() - started
+  }
+  const rounds = [0, 1, 2, 3, 4].map(() => ({ short: timed(5_000), long: timed(20_000) }))
+  return Math.min(...rounds.map((r) => r.long)) / Math.min(...rounds.map((r) => r.short))
+}
+
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -78,8 +90,9 @@ describe('a server’s line as Import lists it', () => {
     expect(bestOfThree(() => long.forEach((arg) => maskedParts(['server', '--header', arg, `--${arg}`, arg, `https://${arg}?${arg}`])))).toBeLessThan(500)
   })
   it('stays fast on a very long whole-command argument (spaces, quotes, flags, @, =, ;)', () => {
-    const long = [' ', '" ', "' ", ' "a b', ' --token ', ' -H ', ' a=b', ' @', ';token=', '?pwd=', '"k":"'].map((piece) => piece.repeat(20_000))
-    expect(bestOfThree(() => long.forEach((arg) => maskedParts(['sh', '-c', arg, arg])))).toBeLessThan(500)
+    const pieces = [' ', '" ', "' ", ' "a b', ' --token ', ' -H ', ' a=b', ' @', ';token=', '?pwd=', '"k":"']
+    const mask = (repeats: number) => pieces.map((piece) => piece.repeat(repeats)).forEach((arg) => maskedParts(['sh', '-c', arg, arg]))
+    expect(growthOver4x(mask)).toBeLessThan(10)
   })
   it('only changes what’s shown: the server keeps its real values', async () => {
     const server = { name: 's', file: '/f', transport: 'stdio' as const, command: 'npx', args: ['mcp-remote', 'https://x.dev/mcp', '--header', 'Authorization: Bearer abc123def456'] }

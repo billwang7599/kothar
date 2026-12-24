@@ -220,8 +220,12 @@ async function kotharWith(servers: ServerConfig[], secrets: Record<string, Recor
   }
   const env = { KOTHAR_ENGINE: 'held', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
   const kothar = await startCore({ env, adapters: [held], extensions: [mcp, watcher], machine: sandboxingMachine })
+  // A server's tools are listed in the background and saved to the main folder when they arrive, which can be after
+  // Kothar closed: cleaning up waits for that, or the save makes the folder again.
+  const listing: Promise<unknown>[] = []
   cleanups.push(async () => {
     await kothar.close(true)
+    await Promise.allSettled(listing)
   })
   const messages: CoreMessage[] = []
   kothar.core.onMessage((m) => messages.push(m))
@@ -229,7 +233,13 @@ async function kotharWith(servers: ServerConfig[], secrets: Record<string, Recor
   handle({ type: 'engine.setEnabled', engine: 'held', enabled: true })
   handle({ type: 'workFolder.set', path: join(garage, 'work') })
   await until(() => mcp.state().store !== undefined)
-  const { store } = mcp.state()
+  const { store, clients } = mcp.state()
+  const list = clients!.test
+  clients!.test = (server) => {
+    const listed = list(server)
+    listing.push(listed)
+    return listed
+  }
   for (const server of servers) store!.put(server)
   for (const [id, env] of Object.entries(secrets)) store!.setSecrets(id, { env })
   handle({ type: 'chat.create', name: 'Space' })
