@@ -670,7 +670,14 @@ describe('chats', () => {
 
   it('brings groups back after groups.json is damaged, keeping the damaged file aside', () => {
     const t = setup(textScript)
-    const [a, b, c] = ['A', 'B', 'C'].map((name) => createChat(t, { name })) as ChatState[] as [ChatState, ChatState, ChatState]
+    // Alone in its group, each space's order is 0 and the newer one comes first, so no two may share a millisecond
+    // (they did on a fast run, and the restored groups then came back in the order of their random ids).
+    const made = (name: string) => {
+      const chat = createChat(t, { name })
+      for (const at = Date.now(); Date.now() === at; );
+      return chat
+    }
+    const [a, b, c] = ['A', 'B', 'C'].map(made) as ChatState[] as [ChatState, ChatState, ChatState]
     for (const [i, x] of [a, b, c].entries()) t.handle({ type: 'chat.move', chatId: x.id, pinned: false, index: i })
     t.handle({ type: 'group.create', name: 'Work', chatId: b.id })
     t.handle({ type: 'group.create', name: 'Play', chatId: a.id })
