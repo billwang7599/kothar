@@ -25,19 +25,23 @@ export function searchChats(chats: readonly Searchable[], query: string, limit =
   const needle = query.trim().slice(0, MAX_QUERY)
   if (!needle) return []
   const pattern = new RegExp(escapeRegExp(needle), 'iu')
-  const hits: SearchHit[] = []
+  // Matches first, cheaply: a preview costs far more than the match, and a common word can match every message of a
+  // long chat, so previews are made only for the `limit` that come back. The sort is stable, so ties keep log order.
+  const matches: { chatId: string; at: string; kind: SearchHit['kind']; nth: number; entry: number; text: string; index: number; length: number }[] = []
   for (const chat of chats) {
     let nth = 0
-    for (const [index, entry] of chat.entries.entries()) {
-      const found = textOf(entry)
+    for (const [entry, logged] of chat.entries.entries()) {
+      const found = textOf(logged)
       if (!found) continue
       const match = pattern.exec(found.text)
       if (!match) continue
-      const { at, ...rest } = { at: entry.at, ...snippet(found.text, match.index, match[0].length) }
-      hits.push({ chatId: chat.id, at, kind: found.kind, nth: nth++, entry: index, ...rest })
+      matches.push({ chatId: chat.id, at: logged.at, kind: found.kind, nth: nth++, entry, text: found.text, index: match.index, length: match[0].length })
     }
   }
-  return hits.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit)
+  return matches
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, limit)
+    .map(({ chatId, at, kind, nth, entry, text, index, length }) => ({ chatId, at, kind, nth, entry, ...snippet(text, index, length) }))
 }
 
 /** At most this many messages come back from Find in this chat: far more than anyone steps through. */

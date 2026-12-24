@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
@@ -107,6 +107,51 @@ describe('searchChats', () => {
     const many = Array.from({ length: 80 }, (_, i) => user(`2026-02-01T00:00:${String(i % 60).padStart(2, '0')}Z`, `hit ${i}`))
     expect(searchChats([{ id: 'd', name: 'D', entries: many }], 'hit')).toHaveLength(50)
     expect(searchChats([{ id: 'd', name: 'D', entries: many }], 'hit', 5)).toHaveLength(5)
+  })
+
+  it('builds previews only for the hits it returns, however many messages match', () => {
+    // A preview strips Markdown with String#matchAll; matching itself doesn't use it, so its calls count the previews.
+    const work = vi.spyOn(String.prototype, 'matchAll')
+    try {
+      searchChats([{ id: 'o', name: 'O', entries: [reply('2026-03-01T00:00:00Z', 'one **hit**')] }], 'hit')
+      const perPreview = work.mock.calls.length
+      expect(perPreview).toBeGreaterThan(0)
+      work.mockClear()
+      const many = Array.from({ length: 5000 }, (_, i) => reply(new Date(Date.UTC(2026, 2, 1) + i * 1000).toISOString(), `**hit** ${i}`))
+      const hits = searchChats([{ id: 'm', name: 'M', entries: many }], 'hit', 20)
+      expect(hits.map((h) => h.nth)).toEqual(Array.from({ length: 20 }, (_, i) => 4999 - i))
+      expect(work.mock.calls.length).toBeLessThanOrEqual(20 * perPreview)
+    } finally {
+      work.mockRestore()
+    }
+  })
+
+  it('returns the same hits, in the same order, as previewing every match before cutting', () => {
+    // Mixed chats: tool calls between messages, messages that don't match, and many ties in `at`, across chats too.
+    const at = (i: number) => `2026-04-01T00:00:${String(i % 7).padStart(2, '0')}Z`
+    const tool = (i: number) => ({ at: at(i), type: 'tool.started', toolId: `t${i}`, name: 'Bash', kind: 'shell', input: 'fix' }) as ChatEntry
+    const mixed: Searchable[] = ['x', 'y', 'z'].map((id, c) => ({
+      id,
+      name: id,
+      entries: Array.from({ length: 60 }, (_, i) => {
+        const n = i + c * 60
+        if (n % 5 === 0) return tool(n)
+        if (n % 3 === 0) return user(at(n), `nothing here ${n}`)
+        return n % 2 ? user(at(n), `please FIX item ${n}`) : reply(at(n), `## Done\n\n- fixed **${n}** with \`fix()\``)
+      }),
+    }))
+    // The old way: a hit with its preview for every matching message, a stable sort by time, then the cut.
+    const old = (limit: number) => {
+      const all = mixed.flatMap((chat) => {
+        let nth = 0
+        return chat.entries.flatMap((entry, index) => {
+          const [alone] = searchChats([{ id: chat.id, name: chat.name, entries: [entry] }], 'fix')
+          return alone ? [{ ...alone, nth: nth++, entry: index }] : []
+        })
+      })
+      return all.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit)
+    }
+    for (const limit of [1, 7, 50, 1000]) expect(searchChats(mixed, 'fix', limit)).toEqual(old(limit))
   })
 })
 
