@@ -1703,6 +1703,38 @@ export type FindHit = { entry: number; count: number }
 
 export const BAD_TOKEN_CLOSE_CODE = 4401
 
+// Remote access (remote-access.ts): another computer reaching this core with a device token. Kept apart from
+// CoreMessage and ClientMessage: today's window and CLI never see them. The window's reducer has no case for an unknown
+// message type (it would throw), and the CLI takes only a snapshot as its first message, so hello goes to device
+// sockets only, and access.* replies only to the socket that asked.
+
+/** The first frame a device socket gets, before the snapshot. */
+export type HelloMessage = { type: 'hello'; app: string; protocol: number; min: number }
+/** GET /.well-known/kothar: that a Kothar core answers here, and which. No secrets. */
+export type KotharDescriptor = { app: string; protocol: number; min: number; name: string; pairing: 'code' }
+/** POST /pair's 400/429/503 body: `{ error }`. */
+export type PairError = 'expired' | 'used' | 'bad-code' | 'slow-down' | 'unavailable'
+/** A paired computer as lists show it; never its token or hash. */
+export type DeviceInfo = { id: string; name: string; createdAt: number; lastSeenAt: number | null }
+
+export type AccessRequest =
+  // A one-time pairing code (10 minutes) to type on another computer.
+  | { type: 'access.pairing.create' }
+  // A device token straight away, as pairing over SSH does.
+  | { type: 'access.device.issue'; name: string }
+  | { type: 'access.devices.list' }
+  // Signs a device out; its sockets close with BAD_TOKEN_CLOSE_CODE.
+  | { type: 'access.device.revoke'; deviceId: string }
+  // Allows (or with allowed: false, stops allowing) an exact https Origin devices may come from, such as Tailscale Serve's.
+  | { type: 'access.origin.set'; origin: string; allowed?: boolean }
+
+export type AccessReply =
+  | { type: 'access.pairing'; code: string; expiresAt: number }
+  | { type: 'access.device.issued'; token: string; deviceId: string }
+  // warning: a sign-out that couldn't be saved yet (a full disk), in words to show the user as they are.
+  | { type: 'access.devices'; devices: DeviceInfo[]; publicOrigins: string[]; warning?: string }
+  | { type: 'access.error'; request: string; message: string }
+
 export type CoreMessage =
   | {
       type: 'snapshot'
