@@ -223,7 +223,7 @@ async function pair(ask: Ask, io: Io) {
     `It works once, until ${clock(expiresAt)} (10 minutes).`,
     '',
     publicOrigins.length
-      ? `On your Mac, add this computer over Tailscale at ${publicOrigins[0]}/ and enter the code.`
+      ? `On your Mac, add this computer over Tailscale at ${publicOrigins[0]}/ and enter the code.\nOn a phone or tablet, open ${publicOrigins[0]}/ (on iPhone or iPad, add it to the Home Screen first and open it there), then enter the code.`
       : 'Codes are for Tailscale, which isn\'t set up here yet: run kothar server expose --tailscale first.',
     'Over SSH no code is needed: add this computer over SSH with your usual login.',
   ]

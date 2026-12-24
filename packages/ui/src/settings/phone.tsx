@@ -1,0 +1,158 @@
+// Settings → Phone access: one switch that lets the user's phone or tablet open Kothar from this computer over their
+// own Tailscale network (core phone-access.ts), the code to pair it with, and the devices that can open it. Off until
+// turned on; nothing is shared or sent before. Off again takes down only Kothar's own entry in Tailscale and shuts
+// every phone out at once; signing one out cuts it off for good.
+//
+// Only this computer's own window may turn it on or make codes. A window showing a server, or a phone, says where to
+// do it instead.
+import { lazy, Suspense, useSyncExternalStore } from 'react'
+import { agoSentence, type DeviceInfo } from '@kothar/core/shared'
+import { Button, confirm, CopyButton, ErrorText, Switch } from '../controls.tsx'
+import { onServer } from '../connection.ts'
+import { isPhonePage } from '../phone/page.ts'
+import { Section, SettingRow } from './rows.tsx'
+import { ANCHORS, settingAnchor } from './search.ts'
+import { newCode, pairLink, read, signOutDevice, subscribe, turn, type PhoneState } from './phone-store.ts'
+
+const QrCode = lazy(() => import('./phone-qr.tsx'))
+
+export const PHONE_PAGE_INTRO = 'Open Kothar on your phone or tablet, from this computer, over your own Tailscale network.'
+const SERVER_STEPS = 'On a server, run kothar server expose --tailscale there, then kothar server pair for a code.'
+
+export function PhonePage() {
+  // Only the computer itself turns it on (a device's token can't open the door wider), so elsewhere nothing is asked.
+  if (onServer() || isPhonePage()) {
+    return (
+      <Section id={ANCHORS.phone}>
+        <SettingRow name="Turn it on at the computer" description={isPhonePage() ? 'Open Settings → Phone access on the computer this phone pairs with.' : SERVER_STEPS} />
+      </Section>
+    )
+  }
+  return <ThisComputer />
+}
+
+function ThisComputer() {
+  const state = useSyncExternalStore(subscribe, read)
+  const on = state.busy ? state.busy === 'on' : state.on === true
+  return (
+    <>
+      <Section id={ANCHORS.phone}>
+        <SettingRow
+          id={settingAnchor('phone')}
+          name="Phone access"
+          description={state.busy === 'on' ? 'Turning on…' : state.busy === 'off' ? 'Turning off…' : statusLine(state)}
+          below={<Problems state={state} />}
+        >
+          <Switch label="Phone access" checked={on} disabled={!!state.busy || state.on === undefined} onChange={turn} />
+        </SettingRow>
+        {state.on && !state.busy && state.url && (
+          <SettingRow id={settingAnchor('phone', 'pair')} name="Pair a phone or tablet" below={<Pairing state={state} url={state.url} />} />
+        )}
+      </Section>
+      {!!state.devices?.length && <Devices devices={state.devices} />}
+    </>
+  )
+}
+
+function statusLine(state: PhoneState) {
+  if (state.on === undefined) return 'Checking…'
+  if (!state.on) return 'Needs Tailscale on this computer and your phone, signed in to the same account.'
+  return state.url ? `On at ${state.url.replace(/^https:\/\/|\/$/g, '')}` : 'On'
+}
+
+function Problems({ state }: { state: PhoneState }) {
+  const { problem, warnings, error } = state
+  if (!problem && !warnings?.length && !error) return null
+  return (
+    <div className="flex flex-col gap-6" data-phone-problem={problem?.kind}>
+      {problem && (
+        <ErrorText>
+          {/* Kothar's own sentence; a link it carries shows once, as a link. */}
+          {problem.link ? problem.message.replace(`: ${problem.link}`, '.').replace(problem.link, '') : problem.message}
+        </ErrorText>
+      )}
+      {problem?.link && (
+        <a href={problem.link} target="_blank" rel="noreferrer" className="w-fit text-sm text-accent underline-offset-2 hover:underline">
+          {problem.kind === 'https-off' ? 'Turn on HTTPS in Tailscale' : problem.kind === 'signed-out' ? 'Sign in to Tailscale' : 'Open Tailscale'}
+        </a>
+      )}
+      {problem?.command && (
+        <div className="flex items-center gap-6">
+          <code className="min-w-0 rounded bg-wash px-6 py-2 font-mono text-sm wrap-break-word">{problem.command}</code>
+          <CopyButton text={problem.command} label="Copy command" />
+        </div>
+      )}
+      {problem?.kind === 'not-installed' && (
+        <a href="https://tailscale.com/download" target="_blank" rel="noreferrer" className="w-fit text-sm text-accent underline-offset-2 hover:underline">
+          Get Tailscale
+        </a>
+      )}
+      {warnings?.map((warning) => (
+        <p key={warning} className="text-sm text-amber">
+          {warning}
+        </p>
+      ))}
+      {error && <ErrorText>{error}</ErrorText>}
+    </div>
+  )
+}
+
+function Pairing({ state, url }: { state: PhoneState; url: string }) {
+  const code = state.code && !state.expired ? state.code : undefined
+  return (
+    <div className="flex flex-col gap-12 pt-4" data-phone-pairing>
+      {code ? (
+        <Suspense fallback={<div style={{ width: 176, height: 176 }} />}>
+          <QrCode text={pairLink(url, code.code)} label="QR code to pair a phone" />
+        </Suspense>
+      ) : null}
+      <div className="flex flex-col gap-8">
+        <ol className="flex list-decimal flex-col gap-4 pl-16 text-sm text-muted">
+          <li>On your phone, turn on Tailscale with the same account.</li>
+          <li>Scan the code with its camera, or open {url.replace(/\/$/, '')}.</li>
+          <li>On iPhone or iPad, add it to your Home Screen, open it there, then enter the code.</li>
+        </ol>
+        {code ? (
+          <div className="flex flex-col gap-2">
+            <span className="font-mono text-lead" data-phone-code>
+              {code.code}
+            </span>
+            <span className="text-sm text-faint">Works once, for 10 minutes.</span>
+          </div>
+        ) : (
+          state.expired && <p className="text-sm text-muted">That code ran out.</p>
+        )}
+        <Button size="small" className="w-fit" onClick={newCode}>
+          {code ? 'New code' : 'Show a code'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function Devices({ devices }: { devices: DeviceInfo[] }) {
+  const out = async (device: DeviceInfo) => {
+    const ok = await confirm({
+      text: `Sign out ${device.name}?`,
+      body: 'It can’t open Kothar again until it’s paired again.',
+      ok: 'Sign out',
+      danger: true,
+    })
+    if (ok) signOutDevice(device.id)
+  }
+  return (
+    <Section id={settingAnchor('phone', 'devices')} title="Paired devices">
+      {devices.map((device) => (
+        <SettingRow
+          key={device.id}
+          name={device.name}
+          description={device.lastSeenAt === null ? 'Never connected' : `Last seen ${agoSentence(device.lastSeenAt)}`}
+        >
+          <Button size="small" variant="ghost" onClick={() => void out(device)} data-device={device.id}>
+            Sign out
+          </Button>
+        </SettingRow>
+      ))}
+    </Section>
+  )
+}

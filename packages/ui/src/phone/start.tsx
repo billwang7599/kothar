@@ -1,0 +1,251 @@
+// A phone's first screen (loaded only on a phone page: phone/page.ts). It asks the computer whether this browser is
+// paired (GET /device, by its cookie and its key: phone/page.ts) and then shows the app, the pairing screen, or why it can't:
+//
+// - paired: the app, as on the computer, over the same socket.
+// - not paired: one code field. On an iPhone or iPad in the browser, first the step to add Kothar to the Home Screen:
+//   iOS keeps a Home Screen web app's storage apart from Safari's, so pairing in Safari and then adding it would leave
+//   the Home Screen app unpaired and the one-time code spent. So it pairs once, in the place it'll be used.
+// - phone access off, Kothar not running, or the computer out of reach (asleep, offline): one plain line and Try again,
+//   tried again by itself when the phone comes back to it or back online.
+//
+// A code never pairs by itself: the code a QR link carries (#pair=…) only fills the field, so opening the link in the
+// wrong place never spends it. POST /pair puts one half of the phone's credential in an HttpOnly cookie and gives the
+// page the other, its key. A phone left with one half (the cookie cleared, or the key) gets 401 and pairs again.
+import { useState, type FormEvent, type ReactNode } from 'react'
+import type { Root } from 'react-dom/client'
+import { DEVICE_KEY_HEADER } from '@kothar/core/shared'
+import { Button, ErrorText } from '../controls.tsx'
+import { deviceKey, keepDeviceKey } from './page.ts'
+
+export type Gate =
+  | { kind: 'paired'; name: string }
+  | { kind: 'pair' }
+  | { kind: 'off' }
+  | { kind: 'not-running' }
+  | { kind: 'unreachable' }
+
+/** What GET /device says about this browser. */
+export async function checkDevice(fetcher: typeof fetch = fetch): Promise<Gate> {
+  let response: Response
+  try {
+    const key = deviceKey()
+    response = await fetcher('/device', { cache: 'no-store', credentials: 'same-origin', headers: key ? { [DEVICE_KEY_HEADER]: key } : {} })
+  } catch {
+    return { kind: 'unreachable' }
+  }
+  if (response.status === 200) {
+    const body = (await response.json().catch(() => ({}))) as { name?: unknown }
+    return { kind: 'paired', name: typeof body.name === 'string' ? body.name : 'your computer' }
+  }
+  // The server has cleared the cookie, if any; a key left alone is no use either.
+  if (response.status === 401) {
+    keepDeviceKey('')
+    return { kind: 'pair' }
+  }
+  if (response.status === 404) return { kind: 'off' }
+  // Tailscale answered for the computer, but nothing listens behind it: Kothar isn't running there.
+  if (response.status === 502) return { kind: 'not-running' }
+  return { kind: 'unreachable' }
+}
+
+type Platform = { userAgent: string; maxTouchPoints: number; standalone: boolean }
+
+const platformNow = (): Platform => ({
+  userAgent: navigator.userAgent,
+  maxTouchPoints: navigator.maxTouchPoints,
+  standalone: matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true,
+})
+
+/** An iPhone or iPad (iPadOS says it's a Mac, but has touch). */
+export const isApple = (p: Platform) => /iPhone|iPad|iPod/.test(p.userAgent) || (/Macintosh/.test(p.userAgent) && p.maxTouchPoints > 1)
+
+/** Whether to ask for the Home Screen first: an iPhone or iPad, in the browser rather than the Home Screen app. */
+export const addFirst = (p: Platform) => isApple(p) && !p.standalone
+
+/** A name for this device in the computer's list, which the user may change. */
+export function deviceName(p: Pick<Platform, 'userAgent' | 'maxTouchPoints'>) {
+  if (/iPhone|iPod/.test(p.userAgent)) return 'iPhone'
+  if (/iPad/.test(p.userAgent) || (/Macintosh/.test(p.userAgent) && p.maxTouchPoints > 1)) return 'iPad'
+  if (/Android/.test(p.userAgent)) return /Mobile/.test(p.userAgent) ? 'Android phone' : 'Android tablet'
+  return 'Browser'
+}
+
+/** The code a QR link carries (#pair=…), taken out of the address so it isn't kept in history. */
+export function codeFromLink(): string {
+  const code = new URLSearchParams(location.hash.slice(1)).get('pair') ?? ''
+  if (code) history.replaceState(null, '', location.pathname + location.search)
+  return code
+}
+
+const PAIR_ERRORS: Record<string, string> = {
+  'bad-code': 'That code isn’t right. Check it on your computer.',
+  used: 'That code was already used. Make a new one on your computer.',
+  expired: 'That code ran out. Make a new one on your computer.',
+  'slow-down': 'Too many tries. Wait a minute, then try again.',
+  unavailable: 'Your computer can’t pair right now. Open Settings → Phone access there.',
+}
+
+/** Trades the code for this device's cookie and key. Undefined when paired; otherwise why not, in plain words. */
+export async function pair(code: string, device: string, fetcher: typeof fetch = fetch): Promise<string | undefined> {
+  let response: Response
+  try {
+    response = await fetcher('/pair', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code, device, cookie: true }),
+    })
+  } catch {
+    return 'Can’t reach your computer. Check that it’s awake and Tailscale is on here.'
+  }
+  if (response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { key?: unknown }
+    if (typeof body.key === 'string' && body.key && keepDeviceKey(body.key)) return undefined
+    return 'This browser won’t keep Kothar’s sign-in. Turn off private browsing, then pair with a new code.'
+  }
+  if (response.status === 403) return 'Phone access is off on your computer. Turn it on in Settings → Phone access there.'
+  const body = (await response.json().catch(() => ({}))) as { error?: unknown }
+  return PAIR_ERRORS[String(body.error)] ?? 'Couldn’t pair. Try again.'
+}
+
+const FIELD = 'h-44 w-full min-w-0 rounded border bg-transparent px-12 text-title outline-none focus-visible:border-accent'
+const BIG_BUTTON = 'h-44 w-full justify-center text-title'
+
+function Screen({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <main className="flex h-full flex-col items-center overflow-y-auto px-20 pt-24 pb-24" data-phone-screen>
+      <div className="flex w-full max-w-[480px] flex-col gap-16">
+        <img src="/favicon.svg" alt="" width={44} height={44} className="rounded-lg" />
+        <h1 className="text-page font-semibold">{title}</h1>
+        {children}
+      </div>
+    </main>
+  )
+}
+
+export function PairScreen({ platform, initialCode, done }: { platform: Platform; initialCode: string; done: () => void }) {
+  const [inBrowser, setInBrowser] = useState(false)
+  const [code, setCode] = useState(initialCode)
+  const [name, setName] = useState(() => deviceName(platform))
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  if (addFirst(platform) && !inBrowser) {
+    const device = deviceName(platform)
+    return (
+      <Screen title="Add Kothar to your Home Screen">
+        <ol className="flex list-decimal flex-col gap-8 pl-20 text-body">
+          <li>Tap Share, then Add to Home Screen.</li>
+          <li>Open Kothar from your Home Screen.</li>
+          <li>Enter the code from your computer there.</li>
+        </ol>
+        <p className="text-sm text-muted">Your {device} keeps Home Screen apps apart from the browser, so pair there, once.</p>
+        <Button variant="ghost" className={BIG_BUTTON} onClick={() => setInBrowser(true)} data-pair-in-browser>
+          Use it in the browser instead
+        </Button>
+      </Screen>
+    )
+  }
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy || !code.trim()) return
+    setBusy(true)
+    setProblem(null)
+    const why = await pair(code.trim(), name.trim() || deviceName(platform))
+    setBusy(false)
+    if (why) return setProblem(why)
+    done()
+  }
+  return (
+    <Screen title="Pair with your computer">
+      <p className="text-body text-muted">On your computer, open Settings → Phone access and enter the code shown there.</p>
+      <form className="flex flex-col gap-12" onSubmit={submit} aria-label="Pair" data-pair-form>
+        <input
+          className={`${FIELD} font-mono uppercase`}
+          aria-label="Pairing code"
+          placeholder="KOTHAR-…"
+          value={code}
+          autoFocus={!initialCode}
+          spellCheck={false}
+          autoCapitalize="characters"
+          autoComplete="one-time-code"
+          onChange={(e) => setCode(e.target.value)}
+        />
+        <label className="flex flex-col gap-4 text-sm text-muted">
+          Name on your computer
+          <input className={FIELD} value={name} maxLength={100} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+        </label>
+        {problem && <ErrorText>{problem}</ErrorText>}
+        <Button type="submit" variant="primary" className={BIG_BUTTON} disabled={busy || !code.trim()}>
+          {busy ? 'Pairing…' : 'Pair'}
+        </Button>
+      </form>
+    </Screen>
+  )
+}
+
+const OUT_OF_REACH: Record<'off' | 'not-running' | 'unreachable', { title: string; text: string }> = {
+  off: { title: 'Phone access is off', text: 'Turn it on in Settings → Phone access on your computer.' },
+  'not-running': { title: 'Kothar isn’t running', text: 'Your computer answered, but Kothar isn’t open there. Open it, then try again.' },
+  unreachable: { title: 'Can’t reach your computer', text: 'It may be asleep or offline. Check that Tailscale is on here. Kothar keeps trying.' },
+}
+
+export function OutOfReach({ kind, retry }: { kind: keyof typeof OUT_OF_REACH; retry: () => void }) {
+  const { title, text } = OUT_OF_REACH[kind]
+  return (
+    <Screen title={title}>
+      <p className="text-body text-muted" role="status">
+        {text}
+      </p>
+      <Button className={BIG_BUTTON} onClick={retry}>
+        Try again
+      </Button>
+    </Screen>
+  )
+}
+
+const RETRY_MS = [2000, 4000, 8000, 15_000]
+
+/**
+ * Starts a phone page: registers the service worker that keeps the app's shell (public/sw.js), then shows the app once
+ * this browser is paired, and until then the screen for what stands in the way.
+ */
+export function startPhone(root: Root, app: ReactNode) {
+  if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
+  const platform = platformNow()
+  const initialCode = codeFromLink()
+  let tries = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let checking = false
+  const stopListening = () => {
+    clearTimeout(timer)
+    document.removeEventListener('visibilitychange', onBack)
+    window.removeEventListener('online', onBack)
+  }
+  const check = async () => {
+    if (checking) return
+    checking = true
+    clearTimeout(timer)
+    const gate = await checkDevice()
+    checking = false
+    if (gate.kind === 'paired') {
+      stopListening()
+      document.title = `Kothar · ${gate.name}`
+      return root.render(app)
+    }
+    if (gate.kind === 'pair') {
+      stopListening()
+      return root.render(<PairScreen platform={platform} initialCode={initialCode} done={() => void check()} />)
+    }
+    root.render(<OutOfReach kind={gate.kind} retry={() => void check()} />)
+    // Off stays off until the user acts at the computer, so it's only tried on Try again or when the phone is back.
+    if (gate.kind !== 'off') timer = setTimeout(() => void check(), RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)])
+  }
+  const onBack = () => {
+    if (document.hidden) return
+    tries = 0
+    void check()
+  }
+  document.addEventListener('visibilitychange', onBack)
+  window.addEventListener('online', onBack)
+  void check()
+}

@@ -692,7 +692,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   or wait for a person (so every call has a time limit). Tailscale's own output is never shown or logged (it can hold
   `tskey-` keys and sign-in links); failures are typed with Kothar's sentence, passing on only a link of the exact
   login.tailscale.com shape. Tailscale's identity headers are never trusted: pairing still guards the front door.
-- **Pairing tries are counted per tailnet address, under a cap for the whole core** (remote-access.ts `redeem`, server.ts
+- **Pairing tries are counted per tailnet address, under a cap for the whole core** (remote-access.ts `spend`, server.ts
   `pairingClient`): 5 a minute from one address, 20 a minute from all of them. With one shared count of 5, anyone on
   the same tailnet could keep pairing blocked for everyone. The address is the one Serve writes into X-Forwarded-For
   itself, replacing what the device sent (ipn/ipnlocal/serve.go `addProxyForwardedHeaders`), so a tailnet peer can't
@@ -757,6 +757,46 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     debuggers, Jupyter) and `ssh localhost` with a key in ~/.ssh. Closing the abstract ones needs Landlock's scope
     (Linux 6.12+) in a small helper; localhost needs its own network namespace, which cuts the network unless a
     user-mode proxy (pasta) carries it.
+- **A phone's credential is two halves, and neither alone acts** (server.ts `DEVICE_COOKIE`, remote-access.ts
+  `redeemPhone`/`verifyPhone`, phone/page.ts `deviceKey`). A cookie is scoped to a host, not a port: phone access
+  falls back to 8443 and up exactly when another program holds 443 on the same ts.net name, and the phone's browser
+  sends Kothar's cookie to that program (or to anything on any other port there, later). A cookie alone was the whole
+  credential, so that program could replay it from its own server with a forged Origin. Now pairing gives:
+  - `read`, in an HttpOnly cookie on the Tailscale address: `__Host-`, Secure, SameSite=Strict, about 400 days, renewed
+    on each visit (GET /device). Alone it only reads, as an `<img>` or `<a>` must (they can't carry a header): a chat's
+    pictures and files, and the font list. Never the socket, an upload or /device.
+  - `key`, which the page keeps in localStorage (scoped to the exact origin, port included) and sends in the
+    `x-kothar-device` header (uploads, /device) or as the socket's subprotocol after `kothar-device` (the core names
+    back only `kothar-device`). Never in a URL, never logged.
+
+  The socket, uploads and /device need both. A script on the page has only the key, and another port only the cookie.
+  The computer keeps sha256(read) to find the phone and sha256(read:key) to check it, compared in constant time; a
+  phone's halves never pass as a device token, nor the other way round. Signing out drops the device, so both stop at
+  once. A phone holding one half gets 401 from /device (the cookie cleared, the key dropped by the page) and pairs
+  again. What a neighbouring port still gets by replaying the cookie: a chat's pictures and files, if it knows the
+  chat's id and the file's name, which only the socket tells, and the list of installed fonts. Halves are taken only
+  from the exact allowed https Origin (or, for same-origin GETs that name none, only while phone access is on); the
+  window's and the CLI's tokens are never taken from that Origin. The Mac app and the CLI over Tailscale (Computers)
+  keep their one device token. A paired phone can still run anything an agent can on that computer, which is why
+  signing one out or turning phone access off closes its sockets at once.
+- **The app's page is never framed** (server.ts `NO_FRAMING`): `frame-ancestors 'none'` and `X-Frame-Options: DENY`
+  on index.html only, so neither another site nor another port of the Tailscale name can frame it to click for the
+  user. Nothing frames it on purpose: the desktop app loads it whole, extension and tool views are sandboxed srcdoc
+  frames, and attachments and chat files have their own routes.
+- **The phone's service worker handles only the app's page** (public/sw.js): a navigation to / or /index.html, kept
+  only when the answer is this origin's HTML (not a redirect or an error). A phone opens an attachment as a page of its
+  own, with no token in its URL; before, that picture or PDF was kept as the app's shell, private data at rest and what
+  showed offline instead of the app. Every other route goes straight to the network. The cache's name went to -2 to
+  drop any such copy.
+- **A phone pairs in the place it'll be used** (phone/start.tsx): iOS keeps a Home Screen web app's storage apart from
+  Safari's, so on an iPhone or iPad in the browser the pairing screen asks to add Kothar to the Home Screen first, and a
+  code from the QR link only fills the field; nothing pairs by itself, so the single-use code is never spent in the
+  wrong place.
+- **Settings → Phone access is the computer's own window only** (server.ts `isPhoneRequest`): a device (a phone, or
+  the Mac showing a server) can't turn it on, make codes or allow an address, as with the rest of the front door. A
+  server shares itself from its own terminal: `kothar server expose --tailscale`, then `kothar server pair`.
+- **The QR code is Kothar's own small encoder** (settings/qr.ts, after Nayuki's): byte mode, level M. A library was
+  10 KB of code for one link; the tests hold it to codes another encoder made.
 - **Agents' tool endpoint (`/mcp`) answers only requests that came straight to the core** (core `server.ts`
   `straightToCore`): Host exactly `127.0.0.1:<its port>` and no proxy header (`X-Forwarded-*`, `Forwarded`,
   `Tailscale-*`), else a bare 403 before the session key is read. Serve proxies the whole core over loopback, so the
