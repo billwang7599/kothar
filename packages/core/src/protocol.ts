@@ -92,6 +92,7 @@ export type ProtocolDeps = {
   editMessage: (chat: Chat, entry: unknown, text: unknown) => void
   undoMessage: (chat: Chat, entry: unknown) => CoreMessage
   setQueue: (chat: Chat, queue: QueuedMessage[]) => void
+  editQueued: (chat: Chat, id: string, text?: string, hold?: boolean) => void
   interrupt: (chat: Chat, force: boolean) => void
   respond: (chat: Chat, requestId: string, allow: boolean, trust?: unknown) => void
   answer: (chat: Chat, requestId: string, answers: unknown) => void
@@ -405,6 +406,19 @@ export function openProtocol(deps: ProtocolDeps) {
       }
       for (const { path } of removed.attachments ?? []) rmSync(path, { force: true })
       return deps.setQueue(chat, chat.queue.filter((q) => q !== removed))
+    },
+    // A save hears how it went: one that can't land (sent or removed meanwhile, from another window or the phone)
+    // goes back to the window that made it, which keeps what was typed. A cancel that finds it gone has nothing to do.
+    'chat.editQueued': (message, reply) => {
+      const chat = chatFor(message.chatId)
+      const id = String(message.id)
+      const text = optionalString(message.text)
+      try {
+        deps.editQueued(chat, id, text, message.hold === true)
+        if (text !== undefined) reply({ type: 'chat.queueEdited', chatId: chat.info.id, id })
+      } catch (error) {
+        if (text !== undefined || message.hold === true) reply({ type: 'chat.queueEdited', chatId: chat.info.id, id, error: messageOf(error) })
+      }
     },
     'chat.deleteMessage': (message) => deps.deleteMessage(chatFor(message.chatId), message.entry),
     'chat.editMessage': (message) => deps.editMessage(chatFor(message.chatId), message.entry, message.text),

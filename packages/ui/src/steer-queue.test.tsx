@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatStatus, ClientMessage, QueuedMessage } from '@kothar/core/shared'
-import { QueuedMessages } from './chat/above-composer.tsx'
+import { QueuedMessages } from './chat/queued-messages.tsx'
 import { Composer, composerWords, ESC_GUARD_MS, escStops, stopHint } from './chat/composer.tsx'
 import type { ChatView, modelMenu } from './state.ts'
 

@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { until } from '@kothar/core/test-wait'
 import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, resetChatForTests, roomBelow } from './chat.tsx'
 import { RECONNECTING_PLACEHOLDER, WAITS_ON_YOU_WORDS } from './chat/composer.tsx'
@@ -1767,10 +1768,22 @@ test('subagent reports fold by default from Settings, the one place that chooses
   reloadSteps()
 })
 
-test("labels a queued subagent report as the subagent's", () => {
+// The queue loads once a chat first has something queued (chat.tsx): its list shows once it has.
+const queuedList = async () => {
+  await until(
+    async () => {
+      await act(async () => {})
+      return container.querySelector('[aria-label="Queued messages"]') !== null
+    },
+    { what: 'the queue to load' },
+  )
+  return container.querySelector('[aria-label="Queued messages"]')!
+}
+
+test("labels a queued subagent report as the subagent's", async () => {
   const queue = [{ id: 'q1', text: 'Found it', report: { chatId: 's1', name: 'Docs' } }]
   render({ status: 'running', items: [USER], queue })
-  const queued = container.querySelector('[aria-label="Queued messages"]')!
+  const queued = await queuedList()
   expect(queued.textContent).toContain('Subagent Docs reported:Found it')
 })
 
@@ -1851,13 +1864,13 @@ test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; o
   ])
 })
 
-test('a steering message waits in the queue with no way to take it back, then shows in place marked as sent mid-turn', () => {
+test('a steering message waits in the queue with no way to take it back, then shows in place marked as sent mid-turn', async () => {
   const queue = [
     { id: 'q1', text: 'use y', steering: true as const },
     { id: 'q2', text: 'later' },
   ]
   render({ status: 'running', items: [USER], queue }, () => {}, { steering: true })
-  const queued = container.querySelector('[aria-label="Queued messages"]')!
+  const queued = await queuedList()
   expect(queued.textContent).toContain('Steering in at the next step:use y')
   expect(queued.textContent).toContain("can't be taken back")
   expect(queued.querySelectorAll('[aria-label="Remove queued message"]')).toHaveLength(1)

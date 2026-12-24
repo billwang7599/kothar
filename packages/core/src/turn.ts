@@ -1278,7 +1278,7 @@ export function openTurns(deps: TurnDeps) {
   const offline = () => deps.offline?.() === true
 
   // The queue and steering (turn-queue.ts).
-  const { imagesFor, canSteer, steer, landSteer, unsteer, setQueue, sendQueue, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue } = openTurnQueue({
+  const { editQueued, letGo, imagesFor, canSteer, steer, landSteer, unsteer, setQueue, sendQueue, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue } = openTurnQueue({
     chats,
     broadcast,
     append,
@@ -1295,7 +1295,8 @@ export function openTurns(deps: TurnDeps) {
     whyCantStart: (chat) => whyCantStart(chat),
   })
 
-  const sendMessage = (chat: Chat, rawText: unknown, uploads: unknown, steering = false) => {
+  // byUser: typed by the user (protocol.ts chat.send), so it can be edited while it waits; not an agent's deliver.
+  const sendMessage = (chat: Chat, rawText: unknown, uploads: unknown, steering = false, byUser = false) => {
     if (uploads !== undefined && !Array.isArray(uploads)) throw new Error('Attachments must be a list')
     // Checked in full before anything is saved, each file against the largest attachment in Settings. A file streamed
     // ahead (uploadId) is moved into place, never read.
@@ -1365,7 +1366,7 @@ export function openTurns(deps: TurnDeps) {
       setModes(toggles)
     }
     try {
-      const message = { text, ...(attachments.length && { attachments }), ...(modes.length && { modes }) }
+      const message = { text, ...(attachments.length && { attachments }), ...(modes.length && { modes }), ...(byUser && { byUser: true as const }) }
       // A chat held after its turn queues the message first, so it runs once the extension lets go.
       takeModes()
       if (chat.held) {
@@ -1510,6 +1511,8 @@ export function openTurns(deps: TurnDeps) {
     deliver,
     whyCantStart,
     setQueue,
+    editQueued,
+    letGo,
     resumeQueues,
     resumeBlocked,
     canSteer,

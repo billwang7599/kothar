@@ -1,6 +1,6 @@
 // The ⋯ beside a message's Copy: what the user can do to the message itself, such as Delete. Shown on hover or keyboard
 // focus like Copy, and kept in view while its menu is open.
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { ClientMessage } from '@kothar/core/shared'
 import { Button, confirm, COPY_REVEAL } from '../controls.tsx'
 import { MoreMenu, type MenuItem } from '../menu.tsx'
@@ -80,10 +80,21 @@ export const isLastMessage = (chat: Pick<ChatView, 'items'>, entry: number) =>
   chat.items.findLast((item): item is Extract<Item, { kind: 'user' }> => item.kind === 'user' && item.entry !== undefined)?.entry ===
   entry
 
-type EditProps = { text: string; save: (text: string) => void; cancel: () => void; canSave: (text: string) => boolean }
+type EditProps = {
+  text: string
+  save: (text: string) => void
+  cancel: () => void
+  canSave: (text: string) => boolean
+  // A queued message's box (queued-messages.tsx) says its own line and Save, and hands focus back itself.
+  // typing: hears each change, to keep it should the box go with its chat.
+  note?: ReactNode
+  saveLabel?: string
+  backTo?: () => void
+  typing?: (text: string) => void
+}
 
 /** The user's message, editable in place: Enter sends it again, Shift+Enter makes a new line, Esc cancels. */
-export function EditBox({ text: initial, save, cancel: close, canSave }: EditProps) {
+export function EditBox({ text: initial, save, cancel: close, canSave, note, saveLabel = 'Send', backTo, typing }: EditProps) {
   const [text, setText] = useState(initial)
   const ok = canSave(text)
   const box = useRef<HTMLDivElement>(null)
@@ -93,7 +104,8 @@ export function EditBox({ text: initial, save, cancel: close, canSave }: EditPro
     const node = box.current
     const message = node?.closest<HTMLElement>('article')
     close()
-    if (message) queueMicrotask(() => backToMore(message, node))
+    if (backTo) queueMicrotask(backTo)
+    else if (message) queueMicrotask(() => backToMore(message, node))
   }
   return (
     <div ref={box} className="flex w-full min-w-[min(28rem,100%)] flex-col gap-6" data-edit-box>
@@ -105,7 +117,10 @@ export function EditBox({ text: initial, save, cancel: close, canSave }: EditPro
         value={text}
         autoFocus
         onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value)
+          typing?.(e.target.value)
+        }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
           if (e.key === 'Escape') {
@@ -119,12 +134,12 @@ export function EditBox({ text: initial, save, cancel: close, canSave }: EditPro
         }}
       />
       <div className="flex items-center justify-end gap-8">
-        <span className="mr-auto text-xs text-muted">Sends again from here; later messages go. {FILES_STAY}</span>
+        <span className="mr-auto min-w-0 text-xs text-muted">{note ?? <>Sends again from here; later messages go. {FILES_STAY}</>}</span>
         <Button variant="ghost" size="small" onClick={cancel}>
           Cancel
         </Button>
         <Button variant="primary" size="small" disabled={!ok} onClick={() => save(text)}>
-          Send
+          {saveLabel}
         </Button>
       </div>
     </div>

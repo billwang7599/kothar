@@ -7,7 +7,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Connectivity, QueuedMessage } from '@kothar/core/shared'
-import { OfflineNote, QueuedMessages } from './above-composer.tsx'
+import { OfflineNote } from './above-composer.tsx'
+import { QueuedMessages } from './queued-messages.tsx'
 import type { ChatView } from '../state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

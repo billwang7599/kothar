@@ -667,6 +667,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   start; the user hears why once. The user's own send is refused instead and comes back as `chat.refused`, and Edit
   and Try again check first and change nothing when refused. Don't keep every failed send: a caller told it failed
   would send it a second time.
+- **A queued message open to edit holds the whole queue, with no time limit** (core `turn-queue.ts` `editQueued`): the
+  queue goes as one turn, so sending the rest without it would change the order, and letting go when the user opens
+  another chat would send the wording they were changing. The hold is saved with the queue, so a restart keeps it, and
+  the sidebar marks an idle chat held this way as waiting on you (`dotStatus`), so it's never silently stuck.
 - **Linux sandboxes with bubblewrap, by mounts, or not at all** (`bwrap.ts`, machine.ts `canSandbox`): the whole
   file system read-only, writable paths bound over it, read-only ones over those, a new process namespace with its own
   /proc, and the user's runtime folder (the session D-Bus, through which systemd would run anything outside) hidden.

@@ -2,13 +2,11 @@
 // permission requests, extensions waiting on the user, and a worker's view-only bar.
 import { memo, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
-import type { ClientMessage, Connectivity, ExtensionInfo, ModelLists, QueuedMessage } from '@kothar/core/shared'
+import type { ClientMessage, Connectivity, ExtensionInfo, ModelLists } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, Hint, MOTION } from '../controls.tsx'
 import { engineName, listNameOf, type ChatView, type State, type WorkerRequest } from '../state.ts'
 import type { SettingsPage } from '../settings.tsx'
-import { PaperclipIcon } from './attachments.tsx'
 import { FORCE_STOP_HINT } from './composer.tsx'
-import { LOST_IN_RELOAD, type Held } from './outbox.ts'
 import { PermissionPrompt } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import { CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
@@ -76,7 +74,7 @@ export const OFFLINE_WORDS = {
 } as const
 
 // Messages wait in the queue only while the computer says it's offline; on network errors alone they still send.
-const holdsMessages = (offline?: Connectivity) => offline?.offline === true && offline.reason === 'os'
+export const holdsMessages = (offline?: Connectivity) => offline?.offline === true && offline.reason === 'os'
 
 /**
  * Kothar is offline: one calm line above the message box. Everything on this computer keeps working; messages sent now
@@ -109,7 +107,7 @@ export const OfflineNote = memo(function OfflineNote({ chat, offline, held = fal
 }, sameOfflineNote)
 
 /** A cloud with a slash: offline. Drawn in currentColor, quiet like the words beside it. */
-function OfflineIcon() {
+export function OfflineIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
       <path d="M5.2 5.4A3.6 3.6 0 0 1 11.3 6.6 2.6 2.6 0 0 1 12.6 11.5M10 12.5H4.6a2.6 2.6 0 0 1-.6-5.1" />
@@ -117,111 +115,6 @@ function OfflineIcon() {
     </svg>
   )
 }
-
-type QueuedProps = {
-  chat: ChatView
-  connected: boolean
-  send: Send
-  offline?: Connectivity
-  /** Messages this window holds while the computer is offline (outbox.ts): queued rows like the rest, sent once it's back. */
-  held?: Held[]
-  /** Takes a held message back (its ×); it's only in this window, so this works while Kothar is out of reach too. */
-  unhold?: (id: string) => void
-}
-
-/** Messages waiting for the turn to end, or steered ones for its next step, each with × while it can still be taken back.
- * offline: while the computer is offline, the last line says they go once it's back. */
-// The chat changes on every streamed chunk; the list reads only its id, queue and status, so it draws again only when
-// one of those (or another prop) does.
-const sameQueued = (a: QueuedProps, b: QueuedProps) =>
-  a.chat.id === b.chat.id && a.chat.queue === b.chat.queue && a.chat.status === b.chat.status &&
-  a.connected === b.connected && a.send === b.send && a.offline === b.offline && a.held === b.held && a.unhold === b.unhold
-export const QueuedMessages = memo(function QueuedMessages({ chat, connected, send, offline, held = [], unhold }: QueuedProps) {
-  // A held message shows as the queued row it becomes once the core has it, so nothing moves when it's sent.
-  const rows = [
-    ...chat.queue.map((q) => ({ ...q, remove: () => send({ type: 'chat.unqueue', chatId: chat.id, id: q.id }), canRemove: connected })),
-    ...held.map((h) => ({
-      id: h.id,
-      text: h.message.text,
-      ...(h.names?.length && { attachments: h.names.map((name) => ({ name })) }),
-      held: true as const,
-      ...(h.lost && { lost: true as const }),
-      remove: () => unhold?.(h.id),
-      canRemove: !!unhold,
-    })),
-  ] as (Pick<QueuedMessage, 'id' | 'text' | 'report' | 'steering' | 'takeBack'> & {
-    attachments?: { name: string }[]
-    held?: true
-    lost?: true
-    remove: () => void
-    canRemove: boolean
-  })[]
-  return (
-    <AnimatePresence initial={false}>
-      {rows.length > 0 && (
-        <m.div key="queue" {...MOTION.collapse}>
-          <ul className="mx-auto mb-8 flex max-w-column flex-col text-sm" aria-label="Queued messages">
-            <AnimatePresence initial={false}>
-              {rows.map((q) => (
-                <m.li key={q.id} {...MOTION.collapse} data-held={q.held ? '' : undefined}>
-                  <div className="mb-4 flex items-center gap-8 rounded border border-dashed py-2 pr-4 pl-10 text-muted">
-                    <Hint text={q.text} whenCut>
-                      <span className="flex min-w-0 flex-1 items-center gap-6">
-                        {q.steering && <span className="shrink-0 text-faint">Steering in at the next step:</span>}
-                        {q.report && <span className="shrink-0 text-faint">Subagent {q.report.name} reported:</span>}
-                        {/* Its pasted files were gone after a reload: it won't send, and the row says why (outbox.ts). */}
-                        {q.lost && <span className="shrink-0 text-amber">{LOST_IN_RELOAD}</span>}
-                        {q.text && (
-                          <span className="truncate" dir="auto">
-                            {q.text}
-                          </span>
-                        )}
-                        {q.attachments && (
-                          <span className="flex min-w-0 shrink-0 items-center gap-4 text-faint last:shrink">
-                            <PaperclipIcon />
-                            <span className="truncate">{q.attachments.map((a) => a.name).join(', ')}</span>
-                          </span>
-                        )}
-                      </span>
-                    </Hint>
-                    {q.steering && !q.takeBack ? (
-                      <span className="shrink-0 text-faint">With the engine, can't be taken back</span>
-                    ) : (
-                      <Hint text={q.steering ? 'Take back' : 'Remove queued message'}>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="shrink-0"
-                          aria-label={q.steering ? 'Take back' : 'Remove queued message'}
-                          disabled={!q.canRemove}
-                          onClick={q.remove}
-                        >
-                          ×
-                        </Button>
-                      </Hint>
-                    )}
-                  </div>
-                </m.li>
-              ))}
-            </AnimatePresence>
-            {rows.some((q) => !q.steering) && (
-              <li className="flex items-center gap-6 text-sm text-faint">
-                {held.length > 0 || (holdsMessages(offline) && chat.status === 'idle') ? (
-                  <>
-                    <OfflineIcon />
-                    {OFFLINE_WORDS.queued}
-                  </>
-                ) : (
-                  'Sends when this turn ends'
-                )}
-              </li>
-            )}
-          </ul>
-        </m.div>
-      )}
-    </AnimatePresence>
-  )
-}, sameQueued)
 
 /** Permission requests and questions from the workers below this chat, answered here. */
 export function WorkerRequests({ requests, connected, send }: { requests: WorkerRequest[]; connected: boolean; send: Send }) {

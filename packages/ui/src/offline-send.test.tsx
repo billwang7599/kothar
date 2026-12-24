@@ -4,11 +4,12 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ClientMessage, Upload } from '@kothar/core/shared'
-import { Chat } from './chat.tsx'
+import { Chat, QueuedMessages as LateQueue } from './chat.tsx'
 import { useCore } from './connection.ts'
-import { OFFLINE_WORDS, OfflineNote, QueuedMessages } from './chat/above-composer.tsx'
+import { OFFLINE_WORDS, OfflineNote } from './chat/above-composer.tsx'
+import { QueuedMessages } from './chat/queued-messages.tsx'
 import { createOutbox, LOST_IN_RELOAD, NOT_KEPT, outbox, OUTBOX_KEY } from './chat/outbox.ts'
 import type { ChatView } from './state.ts'
 
@@ -33,6 +34,8 @@ let root: Root
 let host: HTMLDivElement
 let onLine = true
 
+// The queue loads late (chat.tsx): in before any test, so none leans on an earlier one having loaded it.
+beforeAll(() => LateQueue.late.start())
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()

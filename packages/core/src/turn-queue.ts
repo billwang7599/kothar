@@ -109,6 +109,11 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   // report, a reply from another space, an accepted Edit); then the reason is returned rather than thrown. Without it,
   // the caller hears the error and keeps message itself (the user's own send gives it back as chat.refused).
   const sendQueue = (chat: Chat, message?: Omit<QueuedMessage, 'id'>, keep = false): string | undefined => {
+    // A message open to edit holds the queue, which goes as one turn: what comes now waits behind it (editQueued).
+    if (chat.queue.some((q) => q.editing)) {
+      setQueue(chat, message ? [...chat.queue, { id: randomBytes(4).toString('hex'), ...message }] : chat.queue)
+      return undefined
+    }
     const queue = chat.queue
     if (queue.length) setQueue(chat, [])
     const parts = message ? [...queue, message] : queue
@@ -234,5 +239,26 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     return undefined
   }
 
-  return { imagesFor, canSteer, steer, landSteer, unsteer, setQueue, sendQueue, waitsForSlot, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue }
+  // The user editing a message they queued (protocol.ts chat.editQueued). While a window has it open the whole queue
+  // waits, even once the turn ends, so neither its old wording nor the rest without it go under the user; Save or
+  // Cancel lets go, and an idle chat sends it then. Gone already: the window keeps what was typed and says so.
+  const editQueued = (chat: Chat, id: string, text?: string, hold = false) => {
+    const found = chat.queue.find((q) => q.id === id)
+    if (!found) throw new Error('That message was already sent or removed')
+    if (!found.byUser || found.steering) throw new Error('Only messages you queued can be edited')
+    const words = text?.trim() ? text : ''
+    if (text !== undefined && !words && !found.attachments?.length) throw new Error('A message needs words or a file. To drop it, use ×')
+    const { editing: _, ...rest } = found
+    const edited: QueuedMessage = text !== undefined ? { ...rest, text: words } : hold ? { ...rest, editing: true } : rest
+    setQueue(chat, chat.queue.map((q) => (q === found ? edited : q)))
+    letGo(chat)
+  }
+
+  // An idle chat whose queue nothing holds any more (a saved or cancelled edit, or the held message removed) sends it.
+  const letGo = (chat: Chat) => {
+    if (!chat.queue.length || chat.queue.some((q) => q.editing)) return
+    if (chat.status === 'idle' && !chat.finishing && !chat.held && !chat.info.archived && !offline() && !waitsForSlot(chat)) tryQueue(chat)
+  }
+
+  return { editQueued, letGo, imagesFor, canSteer, steer, landSteer, unsteer, setQueue, sendQueue, waitsForSlot, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue }
 }
