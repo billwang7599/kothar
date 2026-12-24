@@ -56,7 +56,7 @@ const PAGES = [
   },
   {
     id: 'phone',
-    title: 'Phone access',
+    title: 'Paired devices',
     intro: PHONE_PAGE_INTRO,
     body: () => <PhonePage />,
   },

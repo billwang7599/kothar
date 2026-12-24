@@ -114,7 +114,7 @@ test('Plan, Memory, Skills, MCP servers and Browser each have a page in the nav;
     'General',
     'Appearance',
     'Shortcuts',
-    'Phone access',
+    'Paired devices',
     'Engines',
     'Usage',
     'Agents',

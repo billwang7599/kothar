@@ -51,7 +51,7 @@ export async function phoneStatus(deps: PhoneDeps): Promise<PhoneReply> {
     return reply(access, {
       on: true,
       url,
-      problem: { kind: 'not-shared', message: 'Tailscale isn’t sharing Kothar any more. Turn phone access off, then on again.' },
+      problem: { kind: 'not-shared', message: 'Tailscale isn’t sharing Kothar any more. Turn off “Let paired devices open Kothar”, then on again.' },
     })
   }
   return reply(access, { on: true, url, ...(published.warnings.length && { warnings: published.warnings }) })
@@ -80,7 +80,7 @@ export async function phoneOn(deps: PhoneDeps): Promise<PhoneReply> {
     // Not allowed, so no phone gets in; the Tailscale entry it can't use comes down again.
     await unpublishCore(deps.tailscale, { corePort, port: result.port })
     const why = error instanceof Error ? error.message : String(error)
-    return reply(access, { on: false, problem: { kind: 'save-failed', message: `Kothar couldn’t save phone access: ${why}` } })
+    return reply(access, { on: false, problem: { kind: 'save-failed', message: `Kothar couldn’t save this change: ${why}` } })
   }
   return reply(access, { on: true, url: result.url, ...(result.warnings.length && { warnings: result.warnings }) })
 }
@@ -101,7 +101,7 @@ export async function phoneOff(deps: PhoneDeps): Promise<PhoneReply> {
     try {
       access!.setPublicOrigin(origin, false)
     } catch (error) {
-      saveProblem = { kind: 'save-failed', message: `Kothar couldn’t save that phone access is off: ${error instanceof Error ? error.message : String(error)}` }
+      saveProblem = { kind: 'save-failed', message: `Kothar couldn’t save this change: ${error instanceof Error ? error.message : String(error)}` }
     }
   }
   if (saveProblem) return reply(access, { on: (access?.publicOrigins().length ?? 0) > 0, problem: saveProblem })
@@ -112,7 +112,7 @@ export async function phoneOff(deps: PhoneDeps): Promise<PhoneReply> {
   // Phones are shut out already; only Tailscale's entry may be left. tailscale.json stays, so a later off finds it.
   return reply(access, {
     on: false,
-    problem: { ...problemOf(result.failure), message: `Phones can’t get in any more, but Kothar’s entry may still be in Tailscale. ${result.failure.message}` },
+    problem: { ...problemOf(result.failure), message: `Paired devices can’t get in any more, but Kothar’s entry may still be in Tailscale. ${result.failure.message}` },
   })
 }
 

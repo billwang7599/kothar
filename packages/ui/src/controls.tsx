@@ -1422,7 +1422,7 @@ export function ConfirmDialog() {
                 <div className="flex flex-col gap-8">
                   {/* A question in sentence case, never display capitals: a question in capitals shouts. */}
                   <AlertDialog.Title
-                    className={`leading-[1.4] whitespace-pre-line ${described ? 'text-title font-bold [font-stretch:104%]' : 'text-body'}`}
+                    className={`leading-[1.4] wrap-break-word whitespace-pre-line ${described ? 'text-title font-bold [font-stretch:104%]' : 'text-body'}`}
                   >
                     {text}
                   </AlertDialog.Title>
@@ -1499,6 +1499,11 @@ export function escapeClaimed(event: KeyboardEvent) {
   const target = (event.target as Node | null) ?? document.activeElement
   // Esc in a toast over the dialog goes back to where the user was (toastKeys), not closing the dialog.
   if (inToasts(target)) {
+    event.preventDefault()
+    return true
+  }
+  // A name being typed in place (name-field.tsx) puts the old name back itself: the dialog around it stays open.
+  if (target instanceof HTMLElement && target.dataset.nameField !== undefined) {
     event.preventDefault()
     return true
   }

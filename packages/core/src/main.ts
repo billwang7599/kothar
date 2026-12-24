@@ -158,7 +158,7 @@ export async function startCore(
     uiDir,
     cliToken,
     ...(access && { access }),
-    // Settings → Phone access: opens the front door on demand, and shares on Tailscale (phone-access.ts).
+    // Settings → Paired devices: opens the front door on demand, and shares on Tailscale (phone-access.ts).
     phone: {
       open: () => openRemoteAccess({ garage, app: options.version ?? appVersion(), name: hostname() }),
       tailscale: { machine: options.tailscale ?? machine, cwd: home ?? homedir() },

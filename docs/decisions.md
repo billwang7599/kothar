@@ -802,9 +802,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   nothing for 2 minutes (a page in front asks `access.ping` when quiet; a hidden one asks nothing, so a backgrounded
   tab whose system still answers pings lets go too). The page itself replaces a socket that misses its own ping's
   deadline, only while in front (ui connection.ts). Neither can stop a lid being closed or a computer already asleep.
-- **Settings → Phone access is the computer's own window only** (server.ts `isPhoneRequest`): a device (a phone, or
+- **Settings → Paired devices is the computer's own window only** (server.ts `isPhoneRequest`): a device (a phone, or
   the Mac showing a server) can't turn it on, make codes or allow an address, as with the rest of the front door. A
   server shares itself from its own terminal: `kothar server expose --tailscale`, then `kothar server pair`.
+- **The page is called Paired devices, not Phone access**: a tablet or another computer can open Kothar the same way.
+  Its switch has words of its own ("Let paired devices open Kothar"), since off signs nothing out. Inside, everything
+  keeps its first name (`phone`, `access.phone.*`, phone-access.ts), so links and saved files need no migration.
+  Computers, in the sidebar, is the other direction: servers this Mac opens.
 - **The QR code is Kothar's own small encoder** (settings/qr.ts, after Nayuki's): byte mode, level M. A library was
   10 KB of code for one link; the tests hold it to codes another encoder made.
 - **Phones and tablets get the same app, changed only where the pointer is a finger** (`pointer: coarse` in

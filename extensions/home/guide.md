@@ -105,15 +105,16 @@ A **subagent** is a chat an agent starts to handle one task beside it, so the le
 
 ## Your phone or tablet
 
-- **Settings → Phone access** opens Kothar on your phone or tablet, from this computer, over your own Tailscale network.
-  No account and no app store. It's off until you turn it on.
+- **Settings → Paired devices** lets your phone or tablet open Kothar on this computer, over your own Tailscale network.
+  No account and no app store. It's off until you turn on **Let paired devices open Kothar** there.
 - You need Tailscale on this computer and on the phone, signed in to the same account, with HTTPS turned on in
   Tailscale. Settings says what's missing.
 - Turn it on, then scan the QR code with the phone's camera. On an iPhone or iPad, add Kothar to the Home Screen first,
   open it from there, and enter the code: Home Screen apps don't share Safari's storage. On Android, just tap Pair.
-- Each code works once, for 10 minutes. A paired phone stays paired; **Sign out** under Paired devices cuts it off at once.
-- Agents run on this computer, so the phone can reach it only while it's awake. Turning phone access off shuts every
-  phone out and removes only Kothar's own entry in Tailscale.
+- Each code works once, for 10 minutes. A paired device stays paired. Under Devices, its ⋯ renames it or signs it
+  out, which cuts it off at once.
+- Agents run on this computer, so the phone can reach it only while it's awake. Turning the switch off shuts every
+  device out and removes only Kothar's own entry in Tailscale.
 - On a server, run `kothar server expose --tailscale` there, then `kothar server pair` for a code.
 
 ## Key shortcuts
