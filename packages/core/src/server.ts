@@ -12,7 +12,7 @@ import { messageOf } from './util.ts'
 import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, IMAGE_TYPES, type AccessReply, type CoreMessage, type HelloMessage } from './shared.ts'
 import { handleAccessRequest, isAccessRequest, type Caller, type RemoteAccess } from './remote-access.ts'
 import { isPhoneRequest, phoneRequests } from './phone-access.ts'
-import { watchPhoneSocket } from './phone-presence.ts'
+import { watchDeviceSocket, watchPhoneSocket, type PresenceClock } from './phone-presence.ts'
 import type { TailscaleOptions } from './tailscale.ts'
 
 // Hashing first gives equal lengths, which timingSafeEqual needs, without leaking the token's length.
@@ -85,6 +85,13 @@ export function pairingClient(request: Pick<IncomingMessage, 'headers'>): string
 }
 // Compression on a socket from elsewhere (see the WebSocketServer below): frames of 1 KB or more, each on its own.
 const SOCKET_DEFLATE = { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true }
+// The most a device's socket (a phone, or another computer) may have waiting here before it's cut: one that stops
+// reading would otherwise keep every streamed word from every chat in this process. A cut device connects again and
+// starts from a fresh snapshot. The snapshot was about 5 MB in a phone trial, and counts at its full size while it's
+// being compressed, so this leaves it many times over; it's also the largest message the desktop app takes from a
+// server at all (desktop broker.ts), so no snapshot a Mac can read is cut. This computer's own windows and the CLI
+// have no cap.
+export const DEVICE_WAITING_BYTES = 64 * 1024 * 1024
 
 export async function startServer(options: {
   core: Core
@@ -108,6 +115,8 @@ export async function startServer(options: {
   // Phone access (phone-access.ts), asked for by the window or the CLI: how to open the front door when it's shut (the
   // desktop app with nothing paired), and where Tailscale and tailscale.json are. Without it, access.phone.* is unknown.
   phone?: { open: () => RemoteAccess; tailscale: TailscaleOptions; garage: string }
+  // The device sockets' liveness checks' clock (phone-presence.ts), for tests.
+  presenceClock?: PresenceClock
 }) {
   const { core, port, uiOrigin, token, cliToken } = options
   let access = options.access
@@ -422,8 +431,13 @@ export async function startServer(options: {
   // Sockets of signed-out devices: nothing they send is handled, and nothing more is sent to them but the reply to the
   // request that signed them out.
   const signedOut = new WeakSet<WebSocket>()
+  // Device sockets, which are cut past DEVICE_WAITING_BYTES.
+  const capped = new WeakSet<WebSocket>()
   const sendAnyway = (socket: WebSocket, message: CoreMessage | HelloMessage | AccessReply) => {
-    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
+    if (socket.readyState !== WebSocket.OPEN) return
+    socket.send(JSON.stringify(message))
+    // terminate frees what's waiting at once; the device's page or app connects again by itself.
+    if (capped.has(socket) && socket.bufferedAmount > DEVICE_WAITING_BYTES) socket.terminate()
   }
   const send = (socket: WebSocket, message: CoreMessage | HelloMessage | AccessReply) => {
     if (!signedOut.has(socket)) sendAnyway(socket, message)
@@ -512,12 +526,15 @@ export async function startServer(options: {
     if (caller.kind === 'device') {
       const sockets = deviceSockets.get(caller.deviceId) ?? new Set()
       deviceSockets.set(caller.deviceId, sockets.add(socket))
+      capped.add(socket)
+      // Cut when it stops answering (phone-presence.ts), by the bytes sent on it so far.
+      const written = () => request.socket.bytesWritten ?? 0
       if (origin && access!.isPublicOrigin(origin)) {
         socketOrigins.set(socket, origin)
-        // A phone: cut when it stops answering, and the computer kept awake while it's in use (phone-presence.ts).
+        // A phone also keeps the computer awake while it's in use.
         const key = String(++phoneSockets)
-        watchPhoneSocket(socket, (on) => core.holdAwakeForPhone?.(key, on))
-      }
+        watchPhoneSocket(socket, (on) => core.holdAwakeForPhone?.(key, on), options.presenceClock, written)
+      } else watchDeviceSocket(socket, written, options.presenceClock)
       socket.on('close', () => {
         sockets.delete(socket)
         socketOrigins.delete(socket)
