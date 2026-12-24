@@ -59,6 +59,7 @@ import { engineCommands } from './chat/slash-skills.tsx'
 import { Composer, notReadyText } from './chat/composer.tsx'
 import { FindInChat } from './chat/find.tsx'
 import { onRowsResized, ROW_SKIPS, rowStyle, watchRow } from './chat/row-heights.ts'
+import { Contained } from './contained.tsx'
 import { note, recordScroll, recording, stopRecording } from './chat/scroll-recorder.ts'
 import { glide, glideFrom, GLIDE_VIEWS, SEND_GLIDE } from './chat/glide.ts'
 import { ownView } from './chat/view-owner.ts'
@@ -258,15 +259,18 @@ const TranscriptRow = memo(function TranscriptRow({ row, rowKey, part, shift, po
       initial={kind !== 'text' && at >= 0 && enter}
       animate={MOTION.rise.animate}
     >
-      {'steps' in row ? (
-        <TurnSteps steps={row.steps} {...itemProps} />
-      ) : (
-        <InSteps.Provider value={!!row.step}>
-          {/* Its place only for an item its log entry doesn't name: a page in front moves every row's place, and
-              would draw every loaded row again. */}
-          <ItemView item={row.item} {...(entryOf(row.item).length === 0 && { at: row.at })} {...itemProps} />
-        </InSteps.Provider>
-      )}
+      {/* A message of a shape it can't draw shows a short notice in its place; every other row stays. */}
+      <Contained text="This message couldn't be shown.">
+        {'steps' in row ? (
+          <TurnSteps steps={row.steps} {...itemProps} />
+        ) : (
+          <InSteps.Provider value={!!row.step}>
+            {/* Its place only for an item its log entry doesn't name: a page in front moves every row's place, and
+                would draw every loaded row again. */}
+            <ItemView item={row.item} {...(entryOf(row.item).length === 0 && { at: row.at })} {...itemProps} />
+          </InSteps.Provider>
+        )}
+      </Contained>
     </m.div>
   )
 }, sameRow)

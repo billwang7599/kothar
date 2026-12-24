@@ -5,18 +5,20 @@
 //
 // Only this computer's own window may turn it on or make codes. A window showing a server, or a phone, says where to
 // do it instead.
-import { lazy, Suspense, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { agoSentence, type DeviceInfo } from '@kothar/core/shared'
 import { Button, confirm, CopyButton, ErrorText, Switch } from '../controls.tsx'
 import { onServer } from '../connection.ts'
 import { isPhonePage } from '../phone/page.ts'
+import { lateView } from '../late.ts'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 import { newCode, pairLink, read, signOutDevice, subscribe, turn, type PhoneState } from './phone-store.ts'
 
-const QrCode = lazy(() => import('./phone-qr.tsx'))
+// Late code, with Try again in its place if it doesn't load (late.ts).
+const QrCode = lateView(() => import('./phone-qr.tsx').then((m) => m.default), { fallback: () => <div style={{ width: 176, height: 176 }} /> })
 // Only a phone loads it: the way to its Home Screen, after it chose the browser.
-const AddLater = lazy(() => import('./add-later.tsx'))
+const AddLater = lateView(() => import('./add-later.tsx').then((m) => m.default), { fallback: () => null })
 
 export const PHONE_PAGE_INTRO = 'Open Kothar on your phone or tablet, from this computer, over your own Tailscale network.'
 const SERVER_STEPS = 'On a server, run kothar server expose --tailscale there, then kothar server pair for a code.'
@@ -28,9 +30,7 @@ export function PhonePage() {
       <Section id={ANCHORS.phone}>
         <SettingRow name="Turn it on at the computer" description={isPhonePage() ? 'Open Settings → Phone access on the computer this phone pairs with.' : SERVER_STEPS} />
         {isPhonePage() && (
-          <Suspense>
-            <AddLater />
-          </Suspense>
+          <AddLater />
         )}
       </Section>
     )
@@ -109,9 +109,7 @@ function Pairing({ state, url }: { state: PhoneState; url: string }) {
   return (
     <div className="flex flex-col gap-12 pt-4" data-phone-pairing>
       {code ? (
-        <Suspense fallback={<div style={{ width: 176, height: 176 }} />}>
-          <QrCode text={pairLink(url, code.code)} label="QR code to pair a phone" />
-        </Suspense>
+        <QrCode text={pairLink(url, code.code)} label="QR code to pair a phone" />
       ) : null}
       <div className="flex flex-col gap-8">
         <ol className="flex list-decimal flex-col gap-4 pl-16 text-sm text-muted">

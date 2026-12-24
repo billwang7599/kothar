@@ -1,4 +1,6 @@
-import { memo, useRef, useState, type ComponentType } from 'react'
+import { createElement, memo, useRef, useState, type ComponentType } from 'react'
+import { Contained } from './contained.tsx'
+import { closeOf } from './late.ts'
 import type { ChatView } from './state.ts'
 
 // A reply streaming in changes one thing many times a second: its chat's draft. Only the open chat's transcript draws
@@ -80,5 +82,9 @@ export function useSteady<T extends Record<string, (...args: any[]) => any>>(han
  * as it opens, while open, and once as it closes (its exit animation), with the props of that moment.
  */
 export function quietWhileClosed<P extends object>(Dialog: ComponentType<P>, isOpen: (props: P) => boolean) {
-  return memo(Dialog, (before, after) => !isOpen(before) && !isOpen(after))
+  // A dialog that throws as it draws shows the small sheet of a part that didn't load instead (late-failed.tsx), closed
+  // with Close or Esc, and the window stays.
+  const Safe = (props: P) =>
+    createElement(Contained, { sheet: { open: isOpen(props), close: closeOf(props) } }, createElement(Dialog, props))
+  return memo(Safe, (before, after) => !isOpen(before) && !isOpen(after))
 }

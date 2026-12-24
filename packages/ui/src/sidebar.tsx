@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useIsPresent, useReducedMotionConfig } from 'motion/react'
 import { HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatStatus, type ClientMessage, type EngineInfo, type SpaceGroup } from '@kothar/core/shared'
@@ -20,6 +20,7 @@ import { Icon } from './panel-icons.tsx'
 import { RovingContext, stopProps, useRoving, type Roving } from './sidebar-nav.tsx'
 import { onServer } from './connection.ts'
 import { BY_FINGER } from './layout.ts'
+import { lateView } from './late.ts'
 
 // Waiting is a ring, not a dot, so it reads without colour; the blinks rest under reduced motion. Idle draws nothing
 // (status by exception, DESIGN.md): its 7 px slot stays empty, so a name never moves when its chat starts or stops.
@@ -1016,18 +1017,20 @@ type FooterProps = { settingsKeys?: Binding | null; openSettings: () => void }
 
 // Computers (computers/*), only in the desktop app: one quiet This Mac row until it's opened, a server is shown, or one
 // was added (the section leaves `kothar.computers` set). Its code loads only then.
-const ComputersSection = lazy(() => import('./computers/section.tsx'))
+// If its code doesn't load, Try again shows in its place (late.ts).
+const ComputersSection = lateView(() => import('./computers/section.tsx').then((m) => m.default), { fallback: () => <ThisMac /> })
 const COMPUTERS_KEY = 'kothar.computers'
+
+const ThisMac = ({ open }: { open?: () => void }) => (
+  <Button variant="ghost" size="none" className={FOOTER_ROW} onClick={open} data-computers-entry>
+    <Icon icon="terminal" />
+    This Mac
+  </Button>
+)
 
 function Computers() {
   const [open, setOpen] = useState(() => onServer() || !!localStorage.getItem(COMPUTERS_KEY))
-  const entry = (
-    <Button variant="ghost" size="none" className={FOOTER_ROW} onClick={() => setOpen(true)} data-computers-entry>
-      <Icon icon="terminal" />
-      This Mac
-    </Button>
-  )
-  return open ? <Suspense fallback={entry}><ComputersSection /></Suspense> : entry
+  return open ? <ComputersSection /> : <ThisMac open={() => setOpen(true)} />
 }
 
 /** The sidebar's bottom: Computers (desktop only), then Settings with its shortcut on hover. */
