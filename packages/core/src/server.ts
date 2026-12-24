@@ -71,6 +71,8 @@ const SIGN_OUT_GRACE_MS = 1000
 // Headers a proxy adds on the way in: X-Forwarded-*, Forwarded, and Tailscale Serve's own Tailscale-*. Node gives
 // names in lower case; `_` counts as `-`, as some servers read them.
 const FORWARDED = /^(x[-_]forwarded[-_]|forwarded$|tailscale[-_])/
+// Compression on a socket from elsewhere (see the WebSocketServer below): frames of 1 KB or more, each on its own.
+const SOCKET_DEFLATE = { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true }
 
 export async function startServer(options: {
   core: Core
@@ -383,7 +385,13 @@ export async function startServer(options: {
     })
   }
   const wss = new WebSocketServer({
-    server: http,
+    noServer: true,
+    // A socket from elsewhere (a phone through Serve, another computer through a tunnel) may compress what it gets:
+    // the first frame alone carries every chat's latest page. Those that come straight from this machine (the desktop
+    // window, the CLI) never do: their offer is dropped below, as compressing over loopback only costs time. Small
+    // frames (a streamed word) go as they are, and no frame shares a dictionary with another, so each socket holds no
+    // zlib window between frames.
+    perMessageDeflate: SOCKET_DEFLATE,
     // A phone offers DEVICE_PROTOCOL and its half after it: only DEVICE_PROTOCOL is named back, never the half.
     // Anyone else gets ws's usual choice, the first offered.
     handleProtocols: (offered) => (offered.has(DEVICE_PROTOCOL) ? DEVICE_PROTOCOL : (offered.values().next().value ?? false)),
@@ -393,6 +401,10 @@ export async function startServer(options: {
         403,
         'Origin not allowed',
       ),
+  })
+  http.on('upgrade', (request, socket, head) => {
+    if (straightToCore(request)) delete request.headers['sec-websocket-extensions']
+    wss.handleUpgrade(request, socket, head, (client) => wss.emit('connection', client, request))
   })
   // Sockets of signed-out devices: nothing they send is handled, and nothing more is sent to them but the reply to the
   // request that signed them out.
@@ -558,8 +570,7 @@ export async function startServer(options: {
   })
 
   await new Promise<void>((resolve, reject) => {
-    // ws re-emits the http server's errors on wss, where they'd go uncaught without a listener.
-    wss.once('error', (error) => {
+    http.once('error', (error) => {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') return reject(error)
       reject(new Error(`Port ${port} is in use. Is Kothar already running? Set KOTHAR_PORT to use another port.`))
     })
