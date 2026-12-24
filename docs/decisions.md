@@ -843,6 +843,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   even a 13 saved by changing the font or weight on a phone before this. A phone on its side counts as a phone
   (`PHONE_QUERY` is wider *or* shorter than 600 px), and a tablet's panels dock only beside 560 px of chat, so an
   iPad docks its sidebar on its side and opens it over the chat upright.
+- **The build hands React over as ES exports** (`packages/ui/react-exports.ts`). React is CommonJS, so each of ~4,900
+  `jsx(…)` and hook calls was bundled as `(0,r.jsx)(…)`, a lookup through a getter; as plain names they're ~46 KB less
+  JS, ~28 KB of it at launch. Don't reach for `treeshake.propertyWriteSideEffects: false` for more: it drops writes
+  React and KaTeX need.
 - **The built UI is compressed by the core when asked, not at build time, and only for a request from elsewhere**
   (core `static-files.ts`): brotli 6 or gzip 6 by Accept-Encoding, once per file, off the main thread, kept in memory
   until the file changes. Build-time `.br`/`.gz` copies would add ~6 MB to every download of the app for what only

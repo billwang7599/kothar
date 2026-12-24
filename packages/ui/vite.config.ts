@@ -4,13 +4,14 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { frameLibraries } from './frame-libraries.ts'
+import { reactExports } from './react-exports.ts'
 
 // The app's version, for the issue forms the Help menu opens (report-issue.ts).
 const { version } = JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8')) as { version: string }
 
 export default defineConfig({
   define: { __KOTHAR_VERSION__: JSON.stringify(version) },
-  plugins: [react(), tailwindcss(), frameLibraries()],
+  plugins: [reactExports(), react(), tailwindcss(), frameLibraries()],
   // Markdown's structuredClone polyfill always defers to the browser's own one in Kothar's window: skip its copy.
   resolve: { alias: { '@ungap/structured-clone': fileURLToPath(new URL('./src/structured-clone.ts', import.meta.url)) } },
   server: { port: Number(process.env.KOTHAR_UI_PORT ?? 4318), strictPort: true },
@@ -29,7 +30,7 @@ export default defineConfig({
         // (src/late.ts), so they stay out of what the window reads at launch; React is named so it's one stable file.
         codeSplitting: {
           groups: [
-            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 1 },
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]|^\0react-exports:/, priority: 1 },
             { name: 'katex', test: /node_modules[\\/]katex[\\/]/, priority: 1 },
             // Everything the window reads at launch stays one file. Without this, code shared by launch and a late view
             // (the Marketplace, setup…) went into seven small files of its own, each loaded at launch, ~5 KB more in all.
