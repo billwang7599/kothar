@@ -156,7 +156,8 @@ test('a row ⋯ renders no list until opened; mouse and keyboard open it the sam
   act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   await act(async () => void (await new Promise((resolve) => requestAnimationFrame(resolve))))
   expect(document.querySelector('[data-menu]')).toBeNull()
-  expect(document.activeElement).toBe(more)
+  // The list hands focus back on a timer of its own (Radix's focus scope), which a frame can beat: wait for it.
+  await vi.waitFor(() => expect(document.activeElement).toBe(more))
   // By keyboard: Enter on the focused ⋯ opens it, with focus in the list.
   act(() => more.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   act(() => more.click())
