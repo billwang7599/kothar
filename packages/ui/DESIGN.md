@@ -261,7 +261,8 @@ its weight (`--weight`), so every size and weight below is a token, never a raw 
 The sizes follow macOS text styles ([HIG typography](https://developer.apple.com/design/human-interface-guidelines/typography),
 which gives Body 13/16, Callout 12/15, Subheadline 11/14, Footnote 10/13, Title 3 15/20, Title 2 17/22): the default
 is 13 and the **minimum is 10**, and macOS has no Dynamic Type, so our Appearance size setting is the only scaling.
-Each size has one job:
+A touch screen starts larger ([Touch](#touch)): every size below times 16/13 on a phone, 15/13 on a tablet. Each size
+has one job:
 
 | Size | Token | Line height | Tracking | Use |
 |---|---|---|---|---|
@@ -550,7 +551,8 @@ the pane's edge. Density is for when the user wants to see many items at once an
 - **Row actions sit on the name's first line**: their box is one line of the row's text plus its padding
   (`min-h-[calc(1lh+8px)]`), centred, so they line up at any text size, however the name wraps.
 - **Sidebars fold away before the chat gets cramped.** A sidebar docks only while the chat keeps 440 px beside it
-  (`CHAT_BESIDE_PANELS_PX` in `layout.ts`): the left one from 672 px at its default width, both from 992 px. Narrower,
+  (`CHAT_BESIDE_PANELS_PX` in `layout.ts`): the left one from 672 px at its default width, both from 992 px (on a touch
+  screen 560 px beside a 280 px sidebar: from 840 and 1160, [Touch](#touch)). Narrower,
   it slides shut (width to 0, no motion with Reduce motion on) and its header button and shortcut open it over the
   chat; widen the window and it docks again, open or closed as the user last left it.
 - **A sidebar over the chat gets out of the way of a jump.** Too narrow to dock, a sidebar opens over the chat; any jump
@@ -576,12 +578,24 @@ styles.css (the Touch block), `layout.ts` (`usePhone`, `BY_FINGER`, `typesByTouc
 the stylesheet every desktop reads at launch, so what a class or a style can say from `BY_FINGER` or `viewport.ts`
 goes there instead.
 
-- **A phone shows the list or the chat, one at a time.** A phone is a finger on a window under 600 px (`PHONE_QUERY`).
+- **Text is larger on touch.** A phone or tablet is read nearer than a computer but in CSS px that are no bigger, so
+  the default text size is 16 px on a phone (a step under iOS's 17 pt Body) and 15 on a tablet, and every token scales
+  with it: the smallest label is 12 px on a phone, 11.5 on a tablet (`TOUCH_SIZE`, fonts.ts). It's the device's
+  default, not a choice: Settings → Appearance → Font size shows it as "(default)", a size the user saved still wins,
+  and picking the default again saves nothing, so it follows the device. Which device is read once from the screen's
+  short side (`TOUCH`, layout.ts: under 600 px a phone), so an iPad in Split View keeps a tablet's size and nothing
+  changes as a window resizes or the keyboard comes up. It applies before the first render, like any saved size.
+- **A phone shows the list or the chat, one at a time.** A phone is a finger on a window under 600 px wide or tall
+  (`PHONE_QUERY`), so a phone on its side (844 × 390) is still a phone, not a cramped desktop with a sidebar beside a
+  chat 200 px tall.
   There the sidebar over the chat (see above) fills the window; opening a space, a subagent or Home closes it, and the
   chat header's left toggle becomes a ‹ named "Spaces" that goes back to it, as a phone's back button does. The list is
   the first screen, like a phone's list of chats: no sidebar toggle over it (an icon with a panel in it meant nothing
-  there); the open chat shows selected, and tapping it goes back. Tablets keep the desktop's layout: sidebars dock from
-  the same widths.
+  there); the open chat shows selected, and tapping it goes back. An iPad in a narrow Split View is a phone this way.
+- **A tablet docks like an iPad app.** The desktop's layout, with a 280 px sidebar (its larger text needs it, and a
+  finger can't drag it wider), docked only while the chat keeps 560 px beside it: on its side the sidebar docks (and the
+  right panel from 1160 px), upright it opens over the chat from the header's button, as Mail and Notes do. The chat's
+  column keeps its 560 px measure, about 69 characters at 15 px.
 - **A finger gets 44 px.** `--control` is 44 px, so rows, buttons and fields grow to it. A small control (an icon
   button, a ⋯, a Copy, an extension's message action, Send and Stop, the fold chevron) keeps its look and takes a finger
   anywhere in a 44 px square around its centre (`touch-hit`: an invisible `::after`).

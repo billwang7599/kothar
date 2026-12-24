@@ -384,7 +384,10 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const [sidebarOpen, setSidebarOpen] = useState(() => storedFlag(localStorage.getItem(SIDEBAR_OPEN_KEY), true))
   useEffect(() => localStorage.setItem(SIDEBAR_OPEN_KEY, String(sidebarOpen)), [sidebarOpen])
   const widths = usePanelWidths()
-  const docked = useSyncExternalStore(subscribeResize, () => dockedPanels(innerWidth, widths))
+  // On a phone the list fills the window over the chat: the list and the chat show one at a time (DESIGN.md → Touch).
+  // Nothing docks there, a phone on its side included.
+  const phone = usePhone()
+  const docked = useSyncExternalStore(subscribeResize, () => (phone ? 'none' : dockedPanels(innerWidth, widths)))
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [dockedBefore, setDockedBefore] = useState(docked)
   if (docked !== dockedBefore) {
@@ -394,8 +397,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const sidebarDocks = docked !== 'none'
   const contextDocks = docked === 'both'
   const sidebarShown = sidebarDocks ? sidebarOpen : overlay === 'sidebar'
-  // On a phone the list fills the window over the chat: the list and the chat show one at a time (DESIGN.md → Touch).
-  const phone = usePhone()
   const flipOverlay = (panel: Overlay) => setOverlay((open) => (open === panel ? null : panel))
   const toggleSidebar = useCallback(
     () => (sidebarDocks ? setSidebarOpen((open) => !open) : flipOverlay('sidebar')),

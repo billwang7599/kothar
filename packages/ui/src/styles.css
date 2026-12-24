@@ -1483,6 +1483,21 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
   input {
     font-size: max(16px, 1em);
   }
+  /* Icons grow with the text (16 px on a phone, 15 on a tablet: fonts.ts), so a ⋯ or a chevron isn't lost beside it. */
+  svg[width='14'] {
+    width: calc(14px * var(--text-scale));
+    height: calc(14px * var(--text-scale));
+  }
+  svg[width='16'] {
+    width: calc(16px * var(--text-scale));
+    height: calc(16px * var(--text-scale));
+  }
+  /* The chat's name may wrap to a second line at the larger text: the header grows to hold it, not clip it. */
+  [data-chat-header] {
+    height: auto;
+    min-height: var(--control);
+    padding-block: 2px;
+  }
   /* A small control (an icon button, a ⋯, Send) keeps its look but takes a finger anywhere in a 44 px square around its
      centre: an invisible box drawn past its edges. */
   .touch-hit:not(.absolute) {
@@ -1493,8 +1508,9 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
     position: absolute;
     inset: min(0px, calc(50% - 22px));
   }
-  /* A phone's pane pads 16 px, not the desktop's 24 (DESIGN.md → Whitespace): the chat and the composer. */
-  @media (max-width: 599px) {
+  /* A phone's pane pads 16 px, not the desktop's 24 (DESIGN.md → Whitespace): the chat and the composer. A phone on
+     its side too (PHONE_QUERY, layout.ts). */
+  @media (max-width: 599px), (max-height: 599px) {
     [data-pane-x] {
       padding-inline: 16px;
     }

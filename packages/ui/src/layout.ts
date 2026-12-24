@@ -1,8 +1,15 @@
 import { useSyncExternalStore } from 'react'
 // How wide the window, side panels and chat column may be, and which panels dock beside the chat at a given width.
 
+/**
+ * A touch screen: the main pointer is a finger (a phone or tablet). Read once at load, as a device doesn't swap its main
+ * pointer; for what a class can't say in styles.css's Touch block without growing the stylesheet read at launch.
+ */
+export const BY_FINGER = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+
 export const MIN_WINDOW_PX = { width: 375, height: 600 }
-export const PANEL_PX = { sidebar: 232, context: 320 }
+/** A touch screen's sidebar is 280 px: its text is larger (fonts.ts), and a finger can't drag it wider. */
+export const PANEL_PX = { sidebar: BY_FINGER ? 280 : 232, context: 320 }
 /**
  * The chat column's width, picked on Settings → Appearance → Chat width's slider: 480–960 px in steps of 20. It's a
  * most, never a fixed width (CSS caps it at the pane), so a narrow window still fills what it has. The default is 80ch
@@ -16,9 +23,10 @@ export const COLUMN_SHIFT_STEPS = 4
 /**
  * The least room the chat keeps beside docked panels. Narrower than this, a panel folds away and opens over the chat
  * instead (at 640 px a docked sidebar left the chat 408 px). Its button and shortcut still
- * open it, and it docks again as it was once the window is wide enough.
+ * open it, and it docks again as it was once the window is wide enough. A touch screen's larger text keeps 560, so a
+ * tablet docks the sidebar on its side and opens it over the chat upright, as iPad apps do (DESIGN.md → Touch).
  */
-export const CHAT_BESIDE_PANELS_PX = 440
+export const CHAT_BESIDE_PANELS_PX = BY_FINGER ? 560 : 440
 
 export function dockedPanels(windowPx: number, widths: typeof PANEL_PX = PANEL_PX) {
   const sidebar = widths.sidebar + CHAT_BESIDE_PANELS_PX
@@ -89,12 +97,13 @@ export function reloadColumnPx() {
 }
 
 /**
- * A phone: the main pointer is a finger and the window is narrower than this. There the list and the chat take the
- * window one at a time (DESIGN.md → Touch): a sidebar over the chat fills it, and the chat header's left button reads as
- * back. A narrow desktop window with a mouse is never a phone, so the desktop never changes.
+ * A phone: the main pointer is a finger and the window is narrower or shorter than this (a phone on its side is wider,
+ * but no taller). There the list and the chat take the window one at a time (DESIGN.md → Touch): a sidebar over the
+ * chat fills it, and the chat header's left button reads as back. A narrow desktop window with a mouse is never a
+ * phone, so the desktop never changes.
  */
 export const PHONE_PX = 600
-export const PHONE_QUERY = `(pointer: coarse) and (max-width: ${PHONE_PX - 1}px)`
+export const PHONE_QUERY = `(pointer: coarse) and ((max-width: ${PHONE_PX - 1}px) or (max-height: ${PHONE_PX - 1}px))`
 const phoneQuery = () => (typeof matchMedia === 'function' ? matchMedia(PHONE_QUERY) : undefined)
 const subscribePhone = (listener: () => void) => {
   const query = phoneQuery()
@@ -106,11 +115,17 @@ export function usePhone() {
   return useSyncExternalStore(subscribePhone, () => phoneQuery()?.matches ?? false, () => false)
 }
 
+
 /**
- * A touch screen: the main pointer is a finger (a phone or tablet). Read once at load, as a device doesn't swap its main
- * pointer; for what a class can't say in styles.css's Touch block without growing the stylesheet read at launch.
+ * Which touch screen this is, read once at load: a phone when the screen's short side is under PHONE_PX (upright or on
+ * its side), else a tablet; undefined with a mouse. The screen, not the window, so an iPad in Split View keeps a
+ * tablet's text size, and nothing changes as the window resizes or a keyboard comes up.
  */
-export const BY_FINGER = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+export const TOUCH: 'phone' | 'tablet' | undefined = !BY_FINGER
+  ? undefined
+  : Math.min(screen.width, screen.height) < PHONE_PX
+    ? 'phone'
+    : 'tablet'
 
 /** No hover at all (a touch screen): what a mouse reveals on hover shows at rest. Read once at load, as BY_FINGER is. */
 export const NO_HOVER = typeof matchMedia === 'function' && matchMedia('(hover: none)').matches

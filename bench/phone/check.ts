@@ -1,6 +1,6 @@
-// Kothar on a phone, by touch: the window at 390×844 and 360×800 with touch emulated, in headless Chromium and WebKit.
+// Kothar on a phone, by touch: the window at 390×844, 360×800 and 844×390 (on its side) with touch emulated, in headless Chromium and WebKit.
 // Opens a space from the list and goes back, sends, stops a running reply, approves a command, approves a plan, opens
-// Settings and the Inbox, and checks that the page never scrolls sideways, the main controls take a 44 px finger, no
+// Settings and the Inbox, and checks that the page never scrolls sideways, text is 16 px to read and never under 12, the main controls take a 44 px finger, no
 // control's finger area covers a neighbour (fairFingers), code blocks' buttons never sit on the code, and popups fill
 // the window with only their ✕. Fails (exit 1) on any miss.
 // The core runs in this process with the fake engine and a throwaway main folder; no real engine or model is called.
@@ -256,6 +256,20 @@ const fairFingers = async (page: Page) => {
   })
 }
 
+/** Shown text under 12 px, as "size: text", from the elements that hold the text themselves. */
+const smallText = (page: Page) =>
+  page.evaluate(() => {
+    const out = new Set<string>()
+    for (const el of document.querySelectorAll<HTMLElement>('#root *')) {
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())
+      if (!own || !el.offsetParent || el.closest('[aria-hidden=true]')) continue
+      const st = getComputedStyle(el)
+      const px = parseFloat(st.fontSize)
+      if (px < 11.9 && st.visibility !== 'hidden' && Number(st.opacity) > 0) out.add(`${px.toFixed(1)}: ${el.textContent!.trim().slice(0, 24)}`)
+    }
+    return [...out]
+  })
+
 /** Code blocks whose corner buttons sit over their code (a touch screen shows them all the time). */
 const buttonsOnCode = (page: Page) =>
   page.evaluate(() => {
@@ -328,6 +342,11 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     await sheet.waitFor({ state: 'detached' })
     expectThat(await page.locator('[data-chat-header]').getByText(SPACE.name).isVisible(), `${tag}: opening a space closes the list and shows it`)
     expectThat((await sideways(page)) === '', `${tag}: wide code and a wide table scroll inside, not the page ${await sideways(page)}`)
+    // Text a finger's reader can read: reading text 16 px (DESIGN.md → Touch), and no shown text under 12.
+    const reading = await page.locator('article p').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+    expectThat(reading >= 16, `${tag}: a reply's text is 16 px (${reading})`)
+    const tiny = await smallText(page)
+    expectThat(!tiny.length, `${tag}: no text under 12 px ${tiny.join('; ')}`)
     const onCode = await buttonsOnCode(page)
     expectThat(!onCode.length, `${tag}: code blocks' buttons sit beside the code, not on it ${onCode.join(', ')}`)
     for (const [what, where] of [['a user message', 'button[aria-label="Copy message"]'], ['code', '.code-block'], ['a reply\'s bar', '[data-reply-bar]']] as const) {
@@ -452,7 +471,8 @@ const lock = await browserLock()
 try {
   for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]] as const) {
     if (only && only !== name) continue
-    for (const size of [{ width: 390, height: 844 }, { width: 360, height: 800 }]) {
+    // A phone upright, a small one, and one on its side (wider than 600 px, still a phone).
+    for (const size of [{ width: 390, height: 844 }, { width: 360, height: 800 }, { width: 844, height: 390 }]) {
       const kothar = await startKothar()
       try {
         await run(engine, name, size, kothar.url)
