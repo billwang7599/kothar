@@ -21,6 +21,10 @@ const MAX_KEPT_BYTES = 50 * 1024 * 1024
 const MAX_FILES = 200
 // How long a git status may take before the turn lists only what its edit tools named.
 const GIT_TIMEOUT_MS = 5_000
+// The longest an asked-for git status waits for one already running in its folder, so that whoever asks meanwhile shares
+// the next. Short next to an engine's start: the status from a turn's start must be taken before its agent changes
+// anything, also in a big repo where each takes seconds.
+const STATUS_WAIT_MS = 50
 // Files a command changed that the line leaves out: lockfiles are noise next to what the agent meant to change.
 const LOCKFILES = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lockb', 'bun.lock', 'Cargo.lock', 'poetry.lock', 'uv.lock', 'Gemfile.lock', 'composer.lock', 'go.sum'])
 // The most text a git folder's dirty files keep in memory from the session's start, so a command's change to a file
@@ -54,7 +58,8 @@ export type FileRoot = { path: string; folder: string; git?: true }
 // A git folder's dirty files when the session opened, by path inside it: their size and time, to tell a later change,
 // and (while there's room) how they were, to count it.
 type DirtyFile = { sig: string; before?: FileState }
-type Dirty = Map<string, DirtyFile>
+type Dirty = ReadonlyMap<string, DirtyFile>
+type Status = ReadonlyMap<string, string>
 
 type Watch = {
   roots: FileRoot[]
@@ -100,6 +105,40 @@ export function parsePorcelain(out: string): Map<string, string> {
   return files
 }
 
+/**
+ * run, shared by everyone who asks for the same key at about the same time. A run is only ever shared by those who asked
+ * before it started, so nobody gets an answer older than their question: one asked for while another runs starts when
+ * that one ends, or after waitMs if it takes longer, and answers all who asked until then. With none running it starts
+ * at once.
+ */
+export function sharedRuns<T>(run: (key: string) => Promise<T>, waitMs: number) {
+  // For each key with a run going: the last one started, and the one not started yet.
+  const going = new Map<string, { last: Promise<T>; next?: Promise<T> }>()
+  const start = (key: string) => {
+    const last = run(key)
+    const entry: { last: Promise<T>; next?: Promise<T> } = { last }
+    going.set(key, entry)
+    const ended = () => {
+      if (going.get(key) === entry && !entry.next) going.delete(key)
+    }
+    last.then(ended, ended)
+    return last
+  }
+  return (key: string): Promise<T> => {
+    const entry = going.get(key)
+    if (!entry) return start(key)
+    entry.next ??= new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, waitMs)
+      const ended = () => {
+        clearTimeout(timer)
+        resolve()
+      }
+      entry.last.then(ended, ended)
+    }).then(() => start(key))
+    return entry.next
+  }
+}
+
 export function openTurnFiles(deps: TurnFilesDeps) {
   const { machine } = deps
   const watches = new WeakMap<Chat, Watch>()
@@ -109,7 +148,27 @@ export function openTurnFiles(deps: TurnFilesDeps) {
     if (code !== 0) throw new Error(`git ${args[0]} exited with code ${code}`)
     return stdout
   }
-  const statusOf = async (root: string) => parsePorcelain(await git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all']))
+  // Agents that start or end turns in one folder together share a status. Each worktree is a folder of its own.
+  const statusOf = sharedRuns(
+    async (root): Promise<Status> => parsePorcelain(await git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all'])),
+    STATUS_WAIT_MS,
+  )
+
+  // The files a status names as they are now, as much of them as room holds. known: the same files as someone who shares
+  // the status read them just now, so their text is read and kept once, not once for each agent.
+  const dirtyOf = (root: string, status: Status, room: number, known?: Dirty) => {
+    const dirty = new Map<string, DirtyFile>()
+    for (const path of status.keys()) {
+      const full = join(root, path)
+      const sig = known?.get(path)?.sig ?? sigOf(full)
+      const size = Number(sig.split(':')[0]) || 0
+      const keep = sig !== 'absent' && size <= Math.min(room, MAX_FILE_BYTES)
+      if (keep) room -= size
+      dirty.set(path, { sig, ...(keep && { before: known?.get(path)?.before ?? readState(full) }) })
+    }
+    return { dirty, room }
+  }
+  const readOf = new WeakMap<Status, Dirty>()
 
   const snapshot = async (roots: FileRoot[]) => {
     const all = new Map<string, Dirty>()
@@ -117,16 +176,10 @@ export function openTurnFiles(deps: TurnFilesDeps) {
     for (const root of roots.filter((r) => r.git)) {
       const status = await statusOf(root.path).catch(() => undefined)
       if (!status) continue
-      const dirty: Dirty = new Map()
-      for (const path of status.keys()) {
-        const full = join(root.path, path)
-        const sig = sigOf(full)
-        const size = Number(sig.split(':')[0]) || 0
-        const keep = sig !== 'absent' && size <= Math.min(room, MAX_FILE_BYTES)
-        if (keep) room -= size
-        dirty.set(path, { sig, ...(keep && { before: readState(full) }) })
-      }
-      all.set(root.path, dirty)
+      const read = dirtyOf(root.path, status, room, readOf.get(status))
+      if (!readOf.has(status)) readOf.set(status, read.dirty)
+      room = read.room
+      all.set(root.path, read.dirty)
     }
     return all
   }
