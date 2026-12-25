@@ -87,8 +87,8 @@ export const REFUSED = new Set([
 //  - off: Browser is turned off.
 //  - unpaired: Chrome was never connected.
 //  - newCode: it was, but the user made a new pairing code since, so the extension in Chrome holds the old one.
-//  - closed: it's paired, and Chrome isn't running (it reconnects on its own), or the extension in it lost its
-//    connection (reloading the extension, or Set up again in Settings → Browser, brings it back).
+//  - closed: it's paired, and Chrome isn't running or has no window, or the extension in it lost its connection. The
+//    next browser call opens Chrome (launch.ts); launchFailed says why when that didn't help.
 //  - portBusy: another app, or another copy of Kothar, holds the port Chrome connects to.
 export type RelayState = 'connected' | 'unpaired' | 'newCode' | 'closed' | 'portBusy'
 export function notConnected(state: RelayState | 'off', port = DEFAULT_PORT): string {
@@ -108,11 +108,24 @@ export function notConnected(state: RelayState | 'off', port = DEFAULT_PORT): st
         "to quit it; Chrome then reconnects on its own (Kothar's Settings → Browser says when)."
       )
     default:
-      // Chrome open with the extension stuck off its connection reads the same to Kothar as Chrome closed, so both.
+      return "Chrome isn't connected to Kothar now. Try again: Kothar opens Chrome by itself when a browser tool needs it."
+  }
+}
+// Why Chrome still isn't there after Kothar opened it for a browser call:
+//  - noChrome: none found on this computer.
+//  - notStarted: it couldn't be started.
+//  - noAnswer: it's open, but the Kothar extension in it didn't connect (turned off, removed or stuck).
+export type LaunchFailure = 'noChrome' | 'notStarted' | 'noAnswer'
+export function launchFailed(why: LaunchFailure): string {
+  switch (why) {
+    case 'noChrome':
+      return "Kothar couldn't find Chrome on this computer to open it. Ask the user to open the Chrome they connected, or to connect one in Kothar's Settings → Browser."
+    case 'notStarted':
+      return "Kothar tried to open Chrome, but it didn't start. Ask the user to open it: it then connects on its own."
+    case 'noAnswer':
       return (
-        "Chrome isn't connected to Kothar. Ask the user to open Chrome if it's closed: it reconnects on its own. If it's " +
-        "open, Kothar's extension in it lost its connection: ask them to click its reload button on chrome://extensions, " +
-        "or use Set up again in Kothar's Settings → Browser."
+        "Kothar opened Chrome, but the Kothar extension in it didn't connect. Ask the user to check that it's on at " +
+        "chrome://extensions and click its reload button there, or to use Set up again in Kothar's Settings → Browser."
       )
   }
 }

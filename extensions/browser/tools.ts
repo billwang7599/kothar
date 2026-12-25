@@ -15,8 +15,9 @@ import { AXCache, type AXNode, changes, type Doc, type Parts, format, interactiv
 export type ToolsOptions = {
   host: () => ExtensionHost | undefined
   spaceIdOf: (chatId: string) => string | undefined
-  // The space's DevTools endpoint on the relay. Throws, saying why, when the extension isn't connected.
-  endpointOf: (spaceId: string) => Promise<string>
+  // The space's DevTools endpoint on the relay, for a call from this chat. Throws, saying why, when the extension isn't
+  // connected.
+  endpointOf: (spaceId: string, chatId: string) => Promise<string>
   // Listed in the chat's Activity.
   activity: (chatId: string, title: string, detail?: string) => void
   // Whether the browser can be offered at all now (the extension started).
@@ -367,14 +368,14 @@ export function createBrowserTools(options: ToolsOptions) {
   const settleMs = options.settleMs ?? 200
   const readyCapMs = options.readyCapMs ?? READY_CAP_MS
 
-  const connect = async (spaceId: string): Promise<Connection> => {
-    const endpoint = await options.endpointOf(spaceId)
+  const connect = async (spaceId: string, chatId: string): Promise<Connection> => {
+    const endpoint = await options.endpointOf(spaceId, chatId)
     const pending = connections.get(spaceId)
     const known = await pending?.catch(() => undefined)
     if (known && !known.client.closed && known.endpoint === endpoint) return known
     // Another chat started a connection while this one waited: share it, so two chats in a space never connect twice
     // (each with its own tabs and refs).
-    if (connections.get(spaceId) !== pending) return connect(spaceId)
+    if (connections.get(spaceId) !== pending) return connect(spaceId, chatId)
     known?.client.close()
     const made = (async () => {
       const client = await CdpClient.connect(endpoint)
@@ -487,7 +488,7 @@ export function createBrowserTools(options: ToolsOptions) {
   const open = async (chatId: string, create = true) => {
     const spaceId = options.spaceIdOf(chatId)
     if (!spaceId) throw new Error('This chat has no browser')
-    const connection = await connect(spaceId)
+    const connection = await connect(spaceId, chatId)
     return { connection, page: await pageFor(chatId, connection, create) }
   }
 
@@ -1553,7 +1554,7 @@ export function createBrowserTools(options: ToolsOptions) {
       async (input, { caller }) => {
         const spaceId = options.spaceIdOf(caller.id)
         if (!spaceId) throw new Error('This chat has no browser')
-        const connection = await connect(spaceId)
+        const connection = await connect(spaceId, caller.id)
         const list = connection.pages.list()
         const action = String(input.action ?? 'list')
         if (action !== 'list') {

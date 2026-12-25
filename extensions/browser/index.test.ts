@@ -228,7 +228,7 @@ it('says Chrome is closed calmly, a new code plainly and a busy port with a way 
   const top = () => (JSON.parse(view()).children as { type: string; text?: string; title?: string }[])
   await pair()
   await agent.unpair()
-  await until(() => view().includes('Waiting for Chrome. Open it'))
+  await until(() => view().includes('Kothar opens it when an agent needs it'))
   // The steps are folded under Set up again, not shown as if it had never been set up, and nothing is amber.
   expect(top().some((c) => c.text?.startsWith('1. In Chrome'))).toBe(false)
   expect(top().find((c) => c.type === 'section')).toMatchObject({ title: 'Set up again', open: false })
@@ -563,7 +563,7 @@ it('says when the paired port is busy, with Use another port as the way out', as
   expect(view()).not.toContain(`KOTHAR:${busy}:`)
 })
 
-it('waits once for a closed Chrome, then fails at once for a while saying Chrome is closed', async () => {
+it('waits once for a closed Chrome, then fails at once for a while saying why', async () => {
   const storage = tempDir('kothar-browser-')
   const { extension } = createBrowserExtension({ route: 'extension', relay: { port: 0, origin: ORIGIN }, reconnectMs: 1500 })
   const host = { space: () => ({ id: 'sales', name: 'Sales' }), storage: { dir: storage } } as unknown as ExtensionHost
@@ -582,7 +582,7 @@ it('waits once for a closed Chrome, then fails at once for a while saying Chrome
   await expect(call()).rejects.toThrow(notConnected('closed'))
   // The next one doesn't wait again: it can't be shorter than the wait if it did.
   const began = performance.now()
-  await expect(call()).rejects.toThrow("Chrome isn't connected")
+  await expect(call()).rejects.toThrow(notConnected('closed'))
   expect(performance.now() - began).toBeLessThan(1000)
 })
 
