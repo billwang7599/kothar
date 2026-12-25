@@ -12,10 +12,18 @@ import engineSwitch from '../assets/home/engine-switch.webp'
 import engineSwitchClip from '../assets/home/engine-switch.mp4?url'
 import marketplace from '../assets/home/marketplace.webp'
 import memory from '../assets/home/memory.webp'
+import cost from '../data/memory-cost.json'
 
 const release = latestRelease()
 const facts =
   'Claude Code, Codex, OpenCode, Antigravity and any ACP agent in one Mac app. Switch engines mid-chat and keep your history. Community extensions from the Marketplace work with every one of them.'
+
+const cheaperFrom = cost.chats.flatMap((c) => c.cheaperFrom ?? [])
+const costAt = (messages: number[]) =>
+  messages.map((n) => {
+    const chat = cost.chats.find((c) => c.messages === n)!
+    return { value: `${Math.round((1 - chat.kothar.usd / chat.plain.usd) * 100)}% cheaper`, what: `at ${n.toLocaleString('en-US')} messages` }
+  })
 
 // Three features, one per part of the pitch: every engine, one memory, community extensions for all of them. Approvals and usage
 // fold into Engines, spaces and subagents into Memory. Old anchors (#spaces, #workers, #approvals, #usage) are sent to
@@ -26,8 +34,7 @@ const specs: SpecItem[] = [
     tag: 'ENG',
     n: '01',
     label: 'Engines',
-    title: 'Claude Code, Codex, OpenCode and any ACP agent, each on your own account.',
-    body: 'Switch engines mid-chat and the next one picks up where the last left off. Every engine works in the same sandboxed folder under one set of permissions, and reports what the chat costs.',
+    body: 'Claude Code, Codex, OpenCode and any ACP agent, each on your own account. Switch mid-chat and the next one picks up where the last left off, in the same sandboxed folder under one set of permissions.',
     link: { href: '/docs/engines/', label: 'How engines work' },
     img: engineSwitch,
     clip: { src: engineSwitchClip, width: 560, height: 440 },
@@ -40,21 +47,24 @@ const specs: SpecItem[] = [
     tag: 'MEM',
     n: '02',
     label: 'Memory',
-    title: 'Every chat remembers its whole conversation, whichever engine answers.',
-    body: 'Weeks in, an agent can still open any older part of it. Each project gets its own space, and subagents you hand work to start with what the chat knows.',
+    body: 'A chat keeps its whole conversation, whichever engine answers, and an agent can open any older part of it weeks later. Each project gets its own space, and subagents start with what the chat knows.',
+    // From src/data/memory-cost.json, the numbers behind the Wiki's graph.
+    stats: {
+      figures: costAt([500, 2000]),
+      note: `Estimated against plain Claude Code. Short chats cost more: on our test chats, Kothar got cheaper somewhere between message ${Math.min(...cheaperFrom)} and ${Math.max(...cheaperFrom)}.`,
+      link: { href: '/docs/memory/#what-it-costs', label: 'See the test' },
+    },
     link: { href: '/docs/memory/', label: 'How memory works' },
     img: memory,
     alt: 'The user asks “Refunds are a cent off sometimes. Round them like receipts.” The agent’s steps show Opened memory 0+2, then an edit to src/refunds/total.ts, and it replies that it used the rule settled for receipts at the start of the chat: round each line half-even, then sum.',
     where: 'Chat · memory',
-    keys: { caps: ['⌘', 'F'], what: 'Find anything in a chat’s history', spoken: 'Command F' },
   },
   {
     id: 'extensions',
     tag: 'EXT',
     n: '03',
     label: 'Community extensions',
-    title: 'Extensions from the community, written once for every engine.',
-    body: 'Kothar’s core holds what nearly everyone needs. Everything else comes from the Marketplace, and anyone can publish to it: one MIT-licensed API adds tools, panels and settings to Claude Code, Codex and the rest at once.',
+    body: 'Kothar’s core holds what nearly everyone needs, and the Marketplace has the rest. Anyone can publish to it: an extension is written once, against one MIT-licensed API, and works with every engine.',
     // Real entries in the Marketplace catalog (billwang7599/kothar-marketplace) and the servers Kothar comes with.
     shelf: [
       { name: 'Extensions', what: 'Git, Notes, Research, Second opinion, Artifacts' },

@@ -17,7 +17,9 @@ tokens, type and motion are in [`packages/ui/DESIGN.md`](../packages/ui/DESIGN.m
 | `src/layouts/Site.astro` | Head and social tags (the preview's are in `src/lib/social.mjs`), fonts, the pre-paint script (`.js`, `.motion`, `.still`), footer, star count |
 | `src/components/Nav.astro` | The homepage's sticky nav |
 | `src/components/StarlightHeader.astro` | The Wiki's header, matched to the nav |
-| `src/components/Spec.astro` | One numbered section, with its shortcut as key caps |
+| `src/components/Spec.astro` | One numbered section, with its figures or shortcut |
+| `src/lib/memory-cost.mjs` | Draws the Wiki's memory cost graph and table where `memory.md` has their comments |
+| `src/data/memory-cost.json` | Their numbers and the homepage's, from the benchmark's replay (`scripts/memory-cost.mjs`) |
 | `src/components/Particles.astro` | The motes behind the hero and the closing band (see Calm surfaces) |
 | `src/scripts/particles.ts` | Draws the motes on their canvas; pauses them off screen and while the tab is hidden |
 | `src/components/cards/` | The engine cards: `cards.ts` (clips, posters, labels), `clips.ts` (player); clips in `src/assets/cards/` |
@@ -126,7 +128,7 @@ rest by `--t`. See [Large screens](#large-screens).
 | Hero headline | `clamp(32px, 4.4vw, 64px)`, line height 0.98, capitals | 900 / 112% | `h1` in index.astro |
 | Section number | `clamp(56px, 7vw, 104px)`; 52 px on phones | 900 / 125% | `.big` in site.css |
 | Hero claim (subline) | `clamp(17px, 1.5vw, 21px)` | 700 / 104% | `.claim` in index.astro |
-| Section heading | `clamp(22px, 2.1vw, 30px)`, balanced wrap | 800 / 104% | `.copy h2` in site.css |
+| Section heading | `clamp(28px, 2.8vw, 40px)`, line height 1.06 | 800 / 104% | `.spec .copy h2` in site.css |
 | Body | 16 px / 1.5 | 400 / 100% | `body` in site.css |
 | Hero facts line | 15 px; 14 px on phones | 400 | `.facts` in index.astro |
 | Button | 13 px mono, capitals, +0.04em | 600 | `.btn` in site.css |
@@ -152,7 +154,7 @@ bands stay square.
   text never touches a line. The paired lines use the same token, so text always starts on the second one.
 - **Rhythm:** sections are `clamp(80px, 8.5vw, 128px)` above and `clamp(84px, 9vw, 136px)` below (64/68 px on
   phones), with a `--line` hairline between them and none after the last. The contents row ends in a 1.5 px ink rule.
-  Headings get more air: 14 px above and 20 px below a section heading, 28 px above the key caps, 26 px above
+  A section heading starts level with the number's tag and has 20 px below it, 28 px above the key caps, 26 px above
   "Read more". The hero spaces its lines out the same way, and stacked columns (under 1000 px) are 28 px apart.
 
 ### Large screens
@@ -190,12 +192,18 @@ and below nothing changes. Two tokens in site.css do it; both are 1 px up to 144
 in the ratio 1 : 2 : 3:
 
 1. **Number:** the tag in brackets (`[ENG]`), then the big two-digit number.
-2. **Words:** the label (`.k`), a heading (`h2`), one or two sentences, optionally a **shelf** (`.shelf`: a `dl` of
-   hairline rows, a mono-caps name and real examples after it, stacked on phones) for what a feature offers, a real
+2. **Words:** the feature's name as the heading (`h2`, one or two words, the same as in the contents row, with no label
+   above it), one or two sentences, optionally **figures** (below), optionally a **shelf** (`.shelf`: a `dl` of
+   hairline rows, a mono-caps name and real examples after it, stacked on phones) for what a feature offers, optionally a real
    shortcut as key caps (`.keys`), and a "Read more →" link (`.more`) to the Wiki page. Community extensions uses the
    shelf for the Marketplace's four categories; name only things that exist in the Marketplace catalog today.
 3. **Figure:** a glass frame (`.fig`) with a head row (`[ENG] Fig. 01` and where in the app it's from), the
    screenshot, and a caption.
+
+**Figures (`.stats`):** two measured numbers side by side between hairlines, each over what it was measured at in small
+mono, then one muted line that says what they're compared with and where Kothar does worse, linking to how they were
+tested. Only for numbers from our public benchmark, read from its data file, never typed in. Memory has the only one; it
+takes the place of a shortcut there, so the section stays short.
 
 Under 1000 px the columns stack, and the number sits on one line beside its tag. The features are one
 `<section id="features">` of these, listed at its top in a **contents row** (`.toc`) of `[NN] Label` links, which
@@ -286,6 +294,18 @@ runs when the turn ends; an ACP agent's write outside its space is refused (Deni
   sidebar, so it docks beside the chat in a 700 px window. Fig. 02 is a still from `memory-recall.mjs`.
 - Write an `alt` that says what's on screen.
 
+### The cost graph (`memory-cost.mjs`, `.cost` in theme.css)
+
+On the Wiki's Memory page: total cost by message, Kothar against plain Claude Code.
+
+- **Real points only.** `src/data/memory-cost.json` holds every tenth message of the replay, the crossover and the last
+  one. Regenerate it with `scripts/memory-cost.mjs`; its totals must match `bench/RESULTS.md`.
+- The SVG draws only lines and stretches to the plot (`preserveAspectRatio="none"`, strokes that don't scale). The words
+  are HTML over it, so they stay the same size on a phone. No client JavaScript.
+- Kothar's line is `--sl-color-accent`, the other `--sl-color-gray-3`, the grid `--sl-color-gray-5`. Each line is labelled at
+  its end with its total, so there's no legend. A dotted line marks where Kothar becomes cheaper.
+- It has one `aria-label` that says what the graph shows, totals included. The table under it has the numbers.
+
 ### The wordmark (`.word`)
 
 - One SVG `<text>` stretched to the content width with `textLength`, so it scales with the window and can't
@@ -363,7 +383,7 @@ wordmark, blue-and-ink palette and type.
   border, a 1 px lit top edge (`inset 0 1px 0 var(--highlight)`) and a soft shadow (`--lift`).
 - **Engine cards** are lit panes: the clip's own paper, a hairline, a long soft shadow, and in dark a little of the
   field's light around them.
-- **Key caps (`kbd`):** each feature names one real shortcut from the app (⌘⇧↩, ⌘F, ⌘P), drawn as glass caps with a
+- **Key caps (`kbd`):** Engines and Community extensions each name one real shortcut from the app (⌘⇧↩, ⌘⇧X), drawn as glass caps with a
   lit top and a darker foot. The `<p class="keys">` has an `aria-label` that says the keys in words; the caps
   themselves are hidden from screen readers. Only put a shortcut here that the app has today.
 - **Spacing:** sections breathe more (see Rhythm) so each feature reads alone.
