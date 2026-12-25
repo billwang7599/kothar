@@ -1,5 +1,5 @@
-// kothar.sh/download: redirects to the newest release's DMG. Everything else on the site is static files; only
-// /download runs code (`assets.run_worker_first` in wrangler.jsonc), through worker/index.ts.
+// kothar.sh/download: redirects to the newest release's DMG. It runs through
+// worker/index.ts (`assets.run_worker_first` in wrangler.jsonc).
 //
 // Each release holds one DMG, Kothar-<version>-arm64.dmg. Its name changes every release, so GitHub's
 // /releases/latest/download/<name> can't point at it. Instead this reads the version from where GitHub's
