@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createField, EXIT_MS, FORM_MS, type ExitVariant, type Shape } from './intro-field.ts'
 import { holdIdle, idleHeld, resetIdleGate, whenIdleFree } from './idle-gate.ts'
+import { introNews, resetIntroNews } from './intro-news.ts'
 
 let frames: Map<number, FrameRequestCallback>
 let nextFrame = 0
@@ -18,6 +19,7 @@ const fakeContext = () =>
 
 beforeEach(() => {
   resetIdleGate()
+  resetIntroNews()
   frames = new Map()
   clock = 0
   vi.stubGlobal('Path2D', class {})
@@ -330,4 +332,42 @@ test('idle work waits for every hold to be released, and runs once', () => {
   expect(ran).toHaveBeenCalledTimes(1)
   whenIdleFree(ran)
   expect(ran).toHaveBeenCalledTimes(2)
+})
+
+test('what the core said since its snapshot is drawn once the K stands formed, and what it says after that not before the dots have gone', () => {
+  const { field } = setUpMeasured()
+  const heard: string[] = []
+  const { push } = introNews<{ type: string }>(({ type }) => heard.push(type))
+  runFrames(200)
+  push({ type: 'snapshot' })
+  push({ type: 'first' })
+  runFrames(FORM_MS)
+  expect(heard).toEqual(['snapshot'])
+  // The Intro holds idle work of its own until the exit is over.
+  const release = holdIdle()
+  runFrames(4000)
+  expect(frames.size).toBe(0)
+  expect(heard).toEqual(['snapshot', 'first'])
+  field.exit({ variant: 'lines', words: [], targets: () => [line], reveal: () => {}, end: release })
+  runFrames(clock + 100)
+  push({ type: 'second' })
+  runFrames(clock + 200)
+  expect(heard).toEqual(['snapshot', 'first'])
+  runFrames(clock + 3000)
+  expect(heard).toEqual(['snapshot', 'first', 'second'])
+})
+
+test("measuring the app's lines, just drawn, takes nothing off the dots' flight", () => {
+  const { field } = setUpMeasured()
+  runFrames(4000)
+  const end = vi.fn()
+  // Laying the app out took 600 ms.
+  const targets = () => ((clock += 600), [line])
+  field.exit({ variant: 'lines', words: [], targets, reveal: () => {}, end })
+  const start = clock
+  runFrames(start + EXIT_MS.lines.travel[0])
+  expect(end).not.toHaveBeenCalled()
+  runFrames(start + 3000)
+  expect(end).toHaveBeenCalled()
+  expect(clock - start).toBeGreaterThan(EXIT_MS.lines.travel[1])
 })

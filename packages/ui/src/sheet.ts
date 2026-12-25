@@ -39,7 +39,13 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
  * tab, else its first control), the rest of the app is inert, and on close focus goes back to whatever opened it.
  */
 export function useSheet(ref: RefObject<HTMLElement | null>, active: boolean) {
-  const [opener] = useState(currentOpener)
+  const [opener, setOpener] = useState(currentOpener)
+  // A sheet kept while it's closed (KeptSheet) is opened from somewhere new each time.
+  const [was, setWas] = useState(active)
+  if (was !== active) {
+    setWas(active)
+    if (active) setOpener(currentOpener())
+  }
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || !active) return

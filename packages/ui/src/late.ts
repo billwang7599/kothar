@@ -1,4 +1,4 @@
-import { createElement, type ComponentType, type ReactNode, useSyncExternalStore } from 'react'
+import { createElement, type ComponentType, type ReactNode, useCallback, useState, useSyncExternalStore } from 'react'
 import { whenIdleFree } from './idle-gate.ts'
 import { LateFailed } from './late-failed.tsx'
 
@@ -42,6 +42,25 @@ export type Late<T> = {
   dismiss: () => void
 }
 
+const same = () => null
+/**
+ * What `read` says, drawn again when it changes. Kept as ordinary state, with the store hook only listening: given the
+ * value itself, that hook has React throw away a draw it was making in slices when the value changes meanwhile, and
+ * make it again in one go. Code asked for by the draw arrives just then: under the startup intro that was the whole
+ * workspace, drawn while the dots flew.
+ */
+function useRead<S>(subscribe: (listener: () => void) => () => void, read: () => S): S {
+  const [now, setNow] = useState(read)
+  const listen = useCallback(() => {
+    const again = () => setNow(() => read())
+    // It may have changed between the draw and now.
+    again()
+    return subscribe(again)
+  }, [subscribe, read])
+  useSyncExternalStore(listen, same, same)
+  return now
+}
+
 /** How long a failed load waits before its one automatic second try. */
 export const LATE_RETRY_MS = 600
 
@@ -83,7 +102,7 @@ export function late<T>(load: () => Promise<T>, { idle = false }: { idle?: boole
   }
   const get = () => state.value
   const use = (wanted = true) => {
-    const loaded = useSyncExternalStore(subscribe, get, get)
+    const loaded = useRead(subscribe, get)
     if (loaded === undefined && wanted) start().catch(() => {})
     return loaded
   }
@@ -125,7 +144,7 @@ export function lateView<P extends object>(
 ): ComponentType<P> & { late: Late<ComponentType<P>> } {
   const code = late(load, { idle })
   const View = (props: P) => {
-    const { value: Loaded, failed, trying } = useSyncExternalStore(code.subscribe, code.state, code.state)
+    const { value: Loaded, failed, trying } = useRead(code.subscribe, code.state)
     if (Loaded) return createElement(Loaded, props)
     const wanted = needed(props)
     if (wanted && failed) {

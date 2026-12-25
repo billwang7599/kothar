@@ -978,7 +978,8 @@
     opacity: 0;
   }
 }
-body:has(aside[data-hairline='right']) .pane-edge::after {
+/* The left sidebar's own mark (SidePanel), not :has() on the body: that one was looked at again for every word streamed. */
+[data-side-panel='left'] ~ * .pane-edge::after {
   opacity: 1;
 }
 
@@ -1023,8 +1024,10 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
 }
 
 @layer components {
+  /* Only a list item can hold a block of its own (which then has the caret): the rest aren't asked, since each :has()
+     is looked at again for every word streamed into it. */
   .streaming
-    :is(p, li, pre, h1, h2, h3, h4, h5, h6, th, td):last-child:not(:has(> :is(p, ul, ol, .code-block, blockquote, table))):not(
+    :is(p, li:not(:has(> :is(p, ul, ol, .code-block, blockquote, table))), pre, h1, h2, h3, h4, h5, h6, th, td):last-child:not(
       .streaming :not(:last-child) *
     )::after {
     content: '▍';
@@ -1049,7 +1052,7 @@ body:has(aside[data-hairline='right']) .pane-edge::after {
      holds still and dims instead of blinking as if words were still coming. */
   [data-disconnected]
     .streaming
-    :is(p, li, pre, h1, h2, h3, h4, h5, h6, th, td):last-child:not(:has(> :is(p, ul, ol, .code-block, blockquote, table))):not(
+    :is(p, li:not(:has(> :is(p, ul, ol, .code-block, blockquote, table))), pre, h1, h2, h3, h4, h5, h6, th, td):last-child:not(
       .streaming :not(:last-child) *
     )::after {
     animation: none;

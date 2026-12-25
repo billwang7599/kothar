@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { seed } from './seed.ts'
+import { seed, type SPACES } from './seed.ts'
 
 export const REPO = new URL('../../', import.meta.url)
 
@@ -41,9 +41,9 @@ export type Running = { url: string; token: string; garage: string; close: () =>
 
 /** A core on the fake engine. `root` is the checkout whose core and built UI to run (default this one); the speed
  *  check's same-job comparison passes a built checkout of the PR's base commit, so the harness stays the same and only
- *  the app's code differs. */
-export async function startKothar(root: URL = REPO): Promise<Running> {
-  const garage = seed(mkdtempSync(join(tmpdir(), 'kothar-perf-')))
+ *  the app's code differs. `spaces` and `script`: other spaces and another streamed reply than the suite's own. */
+export async function startKothar(root: URL = REPO, { spaces, script = streamedReply }: { spaces?: typeof SPACES; script?: () => object[] } = {}): Promise<Running> {
+  const garage = seed(mkdtempSync(join(tmpdir(), 'kothar-perf-')), spaces)
   const at = (path: string) => new URL(path, root).href
   const { startCore } = await import(at('packages/core/src/main.ts'))
   const { createFakeAdapter } = await import(at('packages/core/src/adapters/fake.ts'))
@@ -68,7 +68,7 @@ export async function startKothar(root: URL = REPO): Promise<Running> {
     env,
     home: garage,
     uiDir: new URL('packages/ui/dist', root).pathname,
-    adapters: [createFakeAdapter(streamedReply, 16)],
+    adapters: [createFakeAdapter(script, 16)],
     startProfile: 'allow-all',
   })
   return {

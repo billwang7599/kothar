@@ -1,4 +1,5 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react'
+import { BY_FINGER } from './layout.ts'
 
 /** The slowest the reveal types, in characters per second, so text that trickles in still reads as typed. */
 export const BASE_CPS = 90
@@ -52,6 +53,13 @@ const reveals = new Map<string, Reveal>()
  * chunk of text doesn't restart anything: the loop is woken if it's asleep, and otherwise just finds more to show.
  */
 let frame = 0
+/**
+ * The least time between two steps. Each step parses, lays out and paints the block being typed, which is most of a
+ * phone's 8 ms frame at 120 Hz, and all of a scroll's; at 30 steps a second three or four letters come at a time, which
+ * reads the same. Waited out on a timer, so the frames between are left alone. A computer takes a step every frame.
+ */
+const STEP_MS = BY_FINGER ? 1000 / 30 : 0
+let resting: ReturnType<typeof setTimeout> | undefined
 
 function tick(now: number) {
   frame = 0
@@ -62,14 +70,21 @@ function tick(now: number) {
     reveal.shown = advance(reveal.shown, reveal.text.length, now - reveal.last)
     reveal.last = now
     if (cut(reveal.text, reveal.shown) !== before) moved.push(reveal)
-    if (reveal.shown < reveal.text.length) frame ||= requestAnimationFrame(tick)
+    if (reveal.shown < reveal.text.length) next(STEP_MS)
   }
   for (const reveal of moved) for (const listener of reveal.listeners) listener()
 }
 
+/** The loop's next step: the next frame, or the one after `rest` ms less the frame it then waits for. */
+function next(rest = 0) {
+  if (frame || resting !== undefined) return
+  if (rest) resting = setTimeout(() => ((resting = undefined), next()), rest - 1000 / 60)
+  else frame = requestAnimationFrame(tick)
+}
+
 /** Starts the loop if it's asleep and a shown reveal is behind; idempotent, so render may call it. */
 function wake(reveal: Reveal) {
-  if (!frame && reveal.listeners.size && reveal.shown < reveal.text.length) frame = requestAnimationFrame(tick)
+  if (reveal.listeners.size && reveal.shown < reveal.text.length) next()
 }
 
 /**
@@ -87,7 +102,9 @@ export function moveReveal(from: string, to: string) {
 export function resetReveals() {
   reveals.clear()
   if (frame) cancelAnimationFrame(frame)
+  clearTimeout(resting)
   frame = 0
+  resting = undefined
 }
 
 const noSubscribe = () => () => {}

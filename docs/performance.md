@@ -26,7 +26,25 @@ cd bench && node perf/check.ts --only scroll,open   # some scenarios only
 cd bench && node perf/check.ts --base ~/kothar-base # streaming frame counts against a built checkout of the base, as CI does
 ```
 
-Run it on kothar-ci, where the baseline was recorded; another machine's timings don't compare (bytes do). Timings
+**On a phone.** `bench/phone/smooth.ts` times what a finger does (sidebars by button and swipe, scrolling, a reply
+streaming, the keyboard, opening a space, the first load) in a phone's window with the CPU slowed 4×: each frame's
+main-thread work, long tasks, style, layout and paint, and what the socket carried. It has no baseline; run it for two
+built checkouts at the same moment and compare. It can't say how many frames a real phone's screen shows.
+
+```sh
+cd bench && node phone/smooth.ts --root ~/kothar-base --only button,swipe --runs 3   # and again without --root
+```
+
+**The intro.** `bench/perf/intro.ts` times the startup intro frame by frame on a small main folder, a large one, and a
+large one whose last quit cut subagents off, with the core in a process of its own: its blocked stretches count too,
+since the desktop app runs it on the thread that puts a Mac window's frames on screen. No baseline either; give it two
+built checkouts. It needs kothar-ci's fast cores. `--trace <dir>` keeps a Chromium trace and a CPU profile of the core.
+
+```sh
+cd bench && node perf/intro.ts --root ~/kothar-base --root .. --runs 3   # ~2 min; --slow 1 for the CPU at full speed
+```
+
+Run the suite on kothar-ci, where the baseline was recorded; another machine's timings don't compare (bytes do). Timings
 only compare on a quiet machine, so before each scenario the suite waits until at least 85% of the CPU is idle
 (`PERF_QUIET_IDLE`), and after 20 minutes (`PERF_QUIET_WAIT`) stops with "machine too busy" rather than a false
 regression. The timed run also holds kothar-ci's browser lock alone (`scripts/ci-lock.mjs`): headless browser work

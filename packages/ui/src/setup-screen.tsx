@@ -31,6 +31,7 @@ import { SuggestedExtensions, type SuggestedExtensionsProps } from './chat/sugge
 import { setupCount, useDetectedSetup, useSuggested } from './setup-store.ts'
 import { markIntroPlayed, saveSetupStep } from './setup-session.ts'
 import { holdIdle } from './idle-gate.ts'
+import { introRests } from './intro-news.ts'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
 import { FILL_COLUMN, STACK_FILL } from './shared-classes.ts'
 
@@ -220,7 +221,11 @@ type StepsProps = Omit<Props, 'open' | 'start' | 'instant'> & StepState & { fiel
 function Steps(props: StepsProps) {
   const { engines, accounts, connected, send, close, field, shown: current, setStep, introDone, endIntro, heading, going, exit, setExit } = props
   const { handoff, setHandoff, openSettings, importProjects, extensions } = props
-  const endTheIntro = useCallback(() => endIntro(true), [endIntro])
+  const endTheIntro = useCallback(() => {
+    // The workspace is laid out with it if it isn't yet (intro-news.ts), before the dots set off for its lines.
+    introRests()
+    endIntro(true)
+  }, [endIntro])
   // The first step, held invisible while the dots gather on its heading and its cards' outlines: measured as it mounts.
   const held = exit === 'gathering'
   // Leaving for the app, the step can't be clicked or focused: a click or key then only jumps the hand-off to its end.
