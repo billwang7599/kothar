@@ -5,8 +5,9 @@ The landing page (`/`) and the user docs (`/docs/`), built with [Astro](https://
 and IBM Plex Mono fonts are bundled. The only request to another site is the browser asking GitHub's public API for
 the star count on the Star on GitHub buttons; if it fails, the buttons just show no count.
 
-The one piece of server code is `worker/download.ts`: `/download` (the Download buttons) asks GitHub's public API for
-the newest release and redirects to its DMG, falling back to the releases page. `run_worker_first` in
+The one piece of server code is `worker/download.ts`: `/download` (the Download buttons) redirects to the
+newest release's DMG. It reads the version from where GitHub's `/releases/latest` redirects (no API, no token) and
+keeps it for five minutes. If that fails it uses the last DMG it found, then the releases page. `run_worker_first` in
 `wrangler.jsonc` sends only that path to it; every other path is a static file. `npm run dev` doesn't run it.
 
 This folder is its own npm project. It isn't one of the repo's workspaces, so the root `npm ci` and lint don't touch
