@@ -46,20 +46,20 @@ const release = latestRelease()
     background: var(--hero-bg);
     border-bottom-color: transparent;
   }
-  /* Full width, not the page's 1360 px column, like the Wiki's header, which spans the window above its sidebar. */
+  /* Full width, not the page's --max column, like the Wiki's header, which spans the window above its sidebar. */
   .bar {
     width: calc(100% - 2 * var(--gutter));
     display: flex;
     justify-content: space-between;
     align-items: center;
     height: 100%;
-    font: 600 12px/1 var(--mono);
+    font: 600 calc(12 * var(--t))/1 var(--mono);
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
   .mark {
-    padding-left: 10px;
-    font: 900 22px/1 var(--display);
+    padding-left: calc(10 * var(--t));
+    font: 900 calc(22 * var(--t))/1 var(--display);
     font-stretch: 125%;
     letter-spacing: -0.02em;
     text-decoration: none;
@@ -82,14 +82,14 @@ const release = latestRelease()
   .links {
     display: flex;
     align-items: center;
-    gap: 24px;
-    padding-right: 10px;
+    gap: calc(24 * var(--t));
+    padding-right: calc(10 * var(--t));
   }
   .dl {
     display: inline-flex;
     align-items: center;
-    height: 30px;
-    padding: 0 12px;
+    height: calc(30 * var(--t));
+    padding: 0 calc(12 * var(--t));
     border-radius: var(--radius-s);
     background: var(--solid-bg);
     color: var(--solid-fg);
@@ -111,13 +111,13 @@ const release = latestRelease()
   }
   @media (max-width: 640px) {
     .bar {
-      font-size: 11px;
+      font-size: calc(11 * var(--t));
     }
     .mark {
       padding-left: 0;
     }
     .links {
-      gap: 16px;
+      gap: calc(16 * var(--t));
       padding-right: 0;
     }
     .dl {
