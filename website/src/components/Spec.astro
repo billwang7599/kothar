@@ -77,7 +77,7 @@ const { spec: s } = Astro.props
             <source src={s.clip.src} type="video/mp4" />
           </video>
         ) : (
-          <Image src={s.img} alt={s.alt} widths={[600, 1000, 1300]} sizes="(max-width: 1000px) 92vw, 640px" />
+          <Image src={s.img} alt={s.alt} widths={[600, 1000, 1400]} sizes="(max-width: 1000px) 92vw, clamp(640px, min(46.5vw, 88vh), 1474px)" />
         )
       }
     </div>

@@ -51,19 +51,25 @@
   --word-fade: var(--ink); /* the wordmark's foot; the same as its top in light */
 
   /* Shape */
-  --radius: 14px; /* glass surfaces: figures, engine cards */
-  --radius-s: 8px; /* buttons, the nav's Download */
-  --radius-key: 6px; /* key caps */
+  --radius: calc(14 * var(--t)); /* glass surfaces: figures, engine cards */
+  --radius-s: calc(8 * var(--t)); /* buttons, the nav's Download */
+  --radius-key: calc(6 * var(--t)); /* key caps */
 
   /* Type */
   --display: 'Archivo Variable', 'Arial Black', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
 
+  /* Scale: one design pixel, growing with the window past 1440 px wide. A size is a count of these, as in
+     calc(16 * var(--t)), so the whole page grows together. See DESIGN.md, "Large screens". */
+  --u: clamp(1px, min(100vw / 1440, 100vh / 760), 2.2px); /* layout and display type; short windows hold it back */
+  --t: calc(0.0625rem + 0.6 * (var(--u) - 1px)); /* reading type and what hugs it; grows gently, follows text size */
+
   /* Layout */
-  --max: 1360px; /* the content width; the column lines span it */
+  --max: calc(1360 * var(--u)); /* the content width; the column lines span it */
   --gutter: 20px; /* the page margin on each side */
   --cols: 6; /* column lines: 6 wide, 4 from 1000px, 2 from 640px */
-  --nav-h: 56px;
+  --inset: calc(10 * var(--t)); /* content sits this far in from a column line, and paired lines this far apart */
+  --nav-h: calc(56 * var(--t));
 
   /* Motion */
   --ease: cubic-bezier(0.16, 1, 0.3, 1); /* ease-out for anything arriving or responding */
@@ -134,7 +140,7 @@ html {
 body {
   color: var(--fg);
   background: var(--bg);
-  font: 16px/1.5 var(--display);
+  font: calc(16 * var(--t))/1.5 var(--display);
   font-stretch: 100%;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -176,7 +182,7 @@ a {
 }
 /* A mono label: section kickers, figure heads, the nav. */
 .k {
-  font: 600 11px/1.3 var(--mono);
+  font: 600 calc(11 * var(--t))/1.3 var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -198,7 +204,7 @@ a {
   background-size: calc(100% / var(--cols)) 100%;
   background-position:
     0 0,
-    10px 0;
+    var(--inset) 0;
   border-right: 1px solid var(--line);
 }
 .field {
@@ -280,8 +286,8 @@ a {
 .more {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font: 600 12px/1 var(--mono);
+  gap: calc(6 * var(--t));
+  font: 600 calc(12 * var(--t))/1 var(--mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   text-decoration: none;
@@ -300,14 +306,14 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  height: 42px;
-  padding: 0 18px;
+  gap: calc(8 * var(--t));
+  height: calc(42 * var(--t));
+  padding: 0 calc(18 * var(--t));
   border: 1.5px solid var(--fg);
   border-radius: var(--radius-s);
   background: transparent;
   color: var(--fg);
-  font: 600 13px/1 var(--mono);
+  font: 600 calc(13 * var(--t))/1 var(--mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   text-decoration: none;
@@ -331,8 +337,8 @@ a {
   transition-duration: var(--fast);
 }
 .btn svg {
-  width: 16px;
-  height: 16px;
+  width: calc(16 * var(--t));
+  height: calc(16 * var(--t));
   flex: none;
 }
 .btn.solid {
@@ -390,10 +396,10 @@ a {
 .cta {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: calc(10 * var(--t));
 }
 .fine {
-  font: 400 12px/1.5 var(--mono);
+  font: 400 calc(12 * var(--t))/1.5 var(--mono);
 }
 
 /* ── Numbered sections (Spec.astro) ── */
@@ -401,10 +407,10 @@ a {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px 32px;
-  padding: 12px 0 36px;
+  gap: calc(8 * var(--t)) calc(32 * var(--t));
+  padding: calc(12 * var(--t)) 0 calc(36 * var(--t));
   border-bottom: 1.5px solid var(--ink);
-  font: 400 13px/1.3 var(--mono);
+  font: 400 calc(13 * var(--t))/1.3 var(--mono);
 }
 .toc .k {
   margin-right: auto;
@@ -416,7 +422,7 @@ a {
   display: grid;
   grid-template-columns: 1fr 2fr 3fr;
   align-items: start;
-  padding: clamp(80px, 8.5vw, 128px) 0 clamp(84px, 9vw, 136px);
+  padding: clamp(80px, 8.5vw, calc(128 * var(--u))) 0 clamp(84px, 9vw, calc(136 * var(--u)));
   border-bottom: 1px solid var(--line);
 }
 .spec:last-of-type {
@@ -425,20 +431,20 @@ a {
 .num {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-left: 10px;
+  gap: calc(6 * var(--t));
+  padding-left: var(--inset);
 }
 .big {
-  font: 900 clamp(56px, 7vw, 104px)/0.9 var(--display);
+  font: 900 clamp(56px, 7vw, calc(104 * var(--u)))/0.9 var(--display);
   font-stretch: 125%;
   letter-spacing: -0.03em;
 }
 .copy {
-  padding: 0 clamp(16px, 2.4vw, 36px) 0 10px;
+  padding: 0 clamp(16px, 2.4vw, calc(36 * var(--u))) 0 var(--inset);
 }
 .copy h2 {
-  margin: 14px 0 20px;
-  font: 800 clamp(22px, 2.1vw, 30px)/1.14 var(--display);
+  margin: calc(14 * var(--t)) 0 calc(20 * var(--t));
+  font: 800 clamp(max(22px, 1.2rem), 2.1vw, calc(30 * var(--u)))/1.14 var(--display);
   font-stretch: 104%;
   letter-spacing: -0.01em;
   text-wrap: balance;
@@ -448,36 +454,36 @@ a {
   color: var(--fg-soft);
 }
 .copy p + p {
-  margin-top: 14px;
+  margin-top: calc(14 * var(--t));
 }
 .copy .more {
-  margin-top: 26px;
+  margin-top: calc(26 * var(--t));
 }
 
 /* A shelf: what a feature offers, one hairline row per kind, the name in mono caps and examples after it. Quiet, like
    a specimen's index, so it reads as facts rather than a second set of cards. */
 .shelf {
   max-width: 34em;
-  margin: 26px 0 0;
+  margin: calc(26 * var(--t)) 0 0;
   border-top: 1px solid var(--line);
 }
 .shelf div {
   display: grid;
   grid-template-columns: 9.5em minmax(0, 1fr);
-  gap: 12px;
-  padding: 10px 0;
+  gap: calc(12 * var(--t));
+  padding: calc(10 * var(--t)) 0;
   border-bottom: 1px solid var(--line);
 }
 .shelf dt {
   padding-top: 2px;
-  font: 600 11px/1.4 var(--mono);
+  font: 600 calc(11 * var(--t))/1.4 var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--fg-muted);
 }
 .shelf dd {
   margin: 0;
-  font-size: 14.5px;
+  font-size: calc(14.5 * var(--t));
   line-height: 1.45;
   color: var(--fg-soft);
 }
@@ -490,20 +496,20 @@ a {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 6px;
-  margin-top: 28px;
-  font: 400 12px/1.3 var(--mono);
+  gap: calc(6 * var(--t)) calc(6 * var(--t));
+  margin-top: calc(28 * var(--t));
+  font: 400 calc(12 * var(--t))/1.3 var(--mono);
   color: var(--fg-muted);
 }
 .keys .what {
-  margin-left: 6px;
+  margin-left: calc(6 * var(--t));
 }
 kbd {
   display: inline-grid;
   place-items: center;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 8px;
+  min-width: calc(28 * var(--t));
+  height: calc(28 * var(--t));
+  padding: 0 calc(8 * var(--t));
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius-key);
   background: var(--surface);
@@ -511,7 +517,7 @@ kbd {
     inset 0 1px 0 var(--highlight),
     inset 0 -2px 0 var(--hairline);
   color: var(--fg);
-  font: 600 12.5px/1 var(--mono);
+  font: 600 calc(12.5 * var(--t))/1 var(--mono);
   transition:
     transform var(--fast) var(--ease),
     box-shadow var(--fast) var(--ease);
@@ -529,7 +535,7 @@ kbd {
    little of the field's light out from under it. */
 .fig {
   min-width: 0;
-  margin-right: 10px;
+  margin-right: var(--inset);
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--hairline);
@@ -560,10 +566,10 @@ kbd {
 .fig-h {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: calc(12 * var(--t));
+  padding: calc(10 * var(--t)) calc(14 * var(--t));
   border-bottom: 1px solid var(--hairline);
-  font: 400 11px/1.3 var(--mono);
+  font: 400 calc(11 * var(--t))/1.3 var(--mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -581,19 +587,19 @@ kbd {
 }
 /* A small popover stays near its real size on a dark mat instead of being blown up. */
 .shot.narrow {
-  padding: clamp(16px, 3vw, 32px);
+  padding: clamp(16px, 3vw, calc(32 * var(--u)));
 }
 .shot.narrow img {
-  width: min(100%, 420px);
+  width: min(100%, calc(420 * var(--t)));
 }
 .fig figcaption {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  padding: 9px 14px 11px;
+  gap: calc(12 * var(--t));
+  padding: calc(9 * var(--t)) calc(14 * var(--t)) calc(11 * var(--t));
   border-top: 1px solid var(--hairline);
-  font: 400 11px/1.4 var(--mono);
+  font: 400 calc(11 * var(--t))/1.4 var(--mono);
   color: var(--fg-muted);
 }
 
@@ -610,7 +616,7 @@ kbd {
   font-family: var(--display);
   font-weight: 900;
   font-stretch: 125%;
-  font-size: 252px;
+  font-size: 252px; /* SVG units, so it scales with the drawing */
   fill: var(--fg);
 }
 /* The hero's wordmark fades towards its foot in dark (url(#word-fade) in index.astro); in light both stops are ink. */
@@ -643,15 +649,15 @@ html.motion [data-reveal].in > * {
   }
   .spec {
     grid-template-columns: 1fr;
-    gap: 28px;
+    gap: calc(28 * var(--t));
   }
   .num {
     flex-direction: row;
     align-items: baseline;
-    gap: 14px;
+    gap: calc(14 * var(--t));
   }
   .fig {
-    margin-left: 10px;
+    margin-left: var(--inset);
   }
 }
 @media (max-width: 640px) {
@@ -660,16 +666,16 @@ html.motion [data-reveal].in > * {
     --gutter: 16px;
   }
   .toc {
-    gap: 8px 18px;
+    gap: calc(8 * var(--t)) calc(18 * var(--t));
   }
   .toc .k {
     width: 100%;
   }
   .spec {
-    padding: 64px 0 68px;
+    padding: calc(64 * var(--t)) 0 calc(68 * var(--t));
   }
   .big {
-    font-size: 52px;
+    font-size: calc(52 * var(--t));
   }
   /* A shelf's name sits over its examples, so the examples keep a readable width. */
   .shelf div {
@@ -698,13 +704,13 @@ html.motion [data-reveal].in > * {
 /* The Pause/Play button under a figure's clip; it pauses and plays every clip on the page, as the hero's does. */
 .fig-toggle {
   flex: none;
-  min-height: 24px;
-  padding: 4px 8px;
+  min-height: calc(24 * var(--t));
+  padding: calc(4 * var(--t)) calc(8 * var(--t));
   border: 1px solid var(--fg);
   border-radius: var(--radius-key);
   background: none;
   color: var(--fg);
-  font: 600 10.5px/1 var(--mono);
+  font: 600 calc(10.5 * var(--t))/1 var(--mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
