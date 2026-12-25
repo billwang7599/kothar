@@ -69,6 +69,10 @@ Publish a new release with a higher `version`. You don't need another pull reque
 
 - Kothar users see **Update** on your entry once your latest release's `version` differs from theirs.
 - They update when they choose. Kothar never updates an extension by itself.
+- A new release shows up once the catalog's scheduled job has seen it and kothar.sh has passed it on: usually within
+  the hour, up to about a day when GitHub runs its scheduled jobs late.
+- Don't replace a release's files: publish a new version. Kothar checks every file against the sha256 the job recorded,
+  so a replaced one is refused until the job has run again.
 - **See changes** shows them GitHub's comparison between their release's tag and your latest one. Write clear release
   notes; the Marketplace shows the start of them.
 - Every update turns the extension off until each user turns it on again: Kothar runs only the exact files a user turned
@@ -93,6 +97,9 @@ To report a harmful extension or theme, open an issue on
 
 ## Rate limits
 
-Kothar asks GitHub for each repo's latest release at most once every 10 minutes. Without a token, GitHub allows 60
-requests an hour. If you hit the limit while testing, set `KOTHAR_GITHUB_TOKEN` to a GitHub token before starting
-Kothar.
+Kothar reads the whole Marketplace, releases included, in one request to `kothar.sh/marketplace.json`, so browsing,
+installing and updating normally use up none of GitHub's limit. When that file is missing, broken or over a day old,
+or `KOTHAR_MARKETPLACE_URL` names a catalog of your own, Kothar asks GitHub for each repo's latest release instead, at
+most once every 10 minutes. Without a token, GitHub allows 60 requests an hour. When it doesn't answer, Kothar shows the
+last listing it saved, and says how old that is. If you hit the limit while testing, set `KOTHAR_GITHUB_TOKEN` to a
+GitHub token before starting Kothar.

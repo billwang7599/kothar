@@ -25,6 +25,8 @@ export type MarketItem = {
   // The release's "Full Changelog" link, shown as a short link rather than in the notes.
   changelog?: string
   problem?: string
+  /** When asking again may help (MarketEntry.retryAt). */
+  retryAt?: number
   preview?: ThemePreview
   uses?: ExtensionUse[]
   // An extension that keeps running while it's on (ExtensionManifest.background): from the latest release's manifest,

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
-import { MARKETPLACE_URL, openMarketplace, rateLimitMessage, sha256, type Fetch } from './marketplace.ts'
+import { MARKETPLACE_URL, openMarketplace, sha256, type Fetch } from './marketplace.ts'
 import { checkCatalog, checkTheme } from './catalog-check.ts'
 import { changesUrl, previewOf, type CatalogEntry, type CoreMessage, type ThemeFile } from './shared.ts'
 import { CATALOG_URL, fakeGitHub } from './test-github.ts'
@@ -148,21 +148,43 @@ describe('the marketplace', () => {
     await expect(open(garage, old.fetch).listing()).rejects.toThrow('for another version of Kothar')
   })
 
-  it("explains GitHub's hourly limit in plain words, with when to try again", async () => {
-    // GitHub's reset time (1800000000 s) is 20 minutes away.
-    const now = () => 1_800_000_000_000 - 20 * 60_000
-    const entries = await open(tempGarage(), served([nord], 'v1', { rateLimited: true }).fetch, now).listing()
-    const at = new Date(1_800_000_000_000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    expect(entries[0]!.problem).toBe(`Available again at ${at} (in about 20 minutes): GitHub's hourly limit on Marketplace look-ups is used up.`)
+  it("explains GitHub's hourly limit in plain words, with when it may be over as a time of its own", async () => {
+    // GitHub's reset time is 1800000000 s; asked 20 minutes before, and just after it.
+    const reset = 1_800_000_000_000
+    const listed = async (at: number) => (await open(tempGarage(), served([nord], 'v1', { rateLimited: true }).fetch, () => at).listing())[0]!
+    const waiting = await listed(reset - 20 * 60_000)
+    expect(waiting).toMatchObject({ problem: "GitHub's hourly limit on Marketplace look-ups is used up. Try again later.", retryAt: reset })
     // No developer words: no token, no setting to set, no request count.
-    expect(entries[0]!.problem).not.toMatch(/TOKEN|requests|rate/i)
+    expect(waiting.problem).not.toMatch(/TOKEN|requests|rate/i)
+    // One already past says nothing about when.
+    expect((await listed(reset + 1)).retryAt).toBe(0)
   })
 
-  it('says within the hour when GitHub gives no reset time, or one already past', () => {
-    const headers = (reset?: string) => ({ headers: new Headers(reset ? { 'x-ratelimit-reset': reset } : {}) })
-    expect(rateLimitMessage(headers(), 0)).toMatch(/^Available again within the hour:/)
-    expect(rateLimitMessage(headers('100'), 200_000)).toMatch(/^Available again within the hour:/)
-    expect(rateLimitMessage(headers('100'), 70_000)).toMatch(/\(in about a minute\):/)
+  it('says a look-up may work later only when it may', async () => {
+    const [none] = await open(tempGarage(), fakeGitHub([entryOf(nord)], {}).fetch).listing()
+    expect(none!.problem).toContain('has no published release')
+    expect(none).not.toHaveProperty('retryAt')
+  })
+
+  it("asks GitHub again whenever it's asked to, before the reset time it gave too, and lists what does load", async () => {
+    const catalog = [entryOf(nord), entryOf(gruvbox, { repo: 'me/gruvbox' })]
+    const github = fakeGitHub(catalog, {
+      [REPO]: { tag: 'v1', files: { 'nord.json': JSON.stringify(nord) } },
+      'me/gruvbox': { tag: 'v1', files: { 'gruvbox.json': JSON.stringify(gruvbox) } },
+    })
+    let limited = true
+    const fetch: Fetch = async (url, init) =>
+      limited && url.includes(`/repos/${REPO}/`)
+        ? new Response('{}', { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' } })
+        : github.fetch(url, init)
+    const market = open(tempGarage(), fetch, () => 1_800_000_000_000 - 20 * 60_000)
+    const [first, second] = await market.listing()
+    expect(first!.retryAt).toBe(1_800_000_000_000)
+    expect(second!.latest).toBeDefined()
+    limited = false
+    const [again] = await market.listing()
+    expect(again!.latest).toBeDefined()
+    expect(again).not.toHaveProperty('problem')
   })
 
   it('sends the GitHub token when there is one', async () => {

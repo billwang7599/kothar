@@ -904,3 +904,15 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   It's drawn once at low priority (React's `Activity`) and kept. The right sidebar isn't: its panels run extension code.
 - **Streamed words are handed on every 64 ms, not every frame** (connection.ts): the reveal types up to 0.4 s behind
   anyway, so nothing shows later. Any other message goes with the next frame and takes the waiting words along, in order.
+- **The Marketplace is read from one prebuilt file, `kothar.sh/marketplace.json`** (`market-file.ts`), not a GitHub API
+  request per repo: signed out, those share 60 an hour with everything else at the same address. A scheduled job in
+  kothar-marketplace writes it with the job's own short-lived token, so nobody keeps a secret, onto a branch the site's
+  Worker reads, so a new listing needs no site deploy. The file carries each manifest and theme word for word and every
+  file's sha256; links are made from the entry's repo, never read from it. A mismatch is refused, not fetched another
+  way. `catalog.json` stays as it was for older Kothars and for the fallback, and a catalog set with
+  `KOTHAR_MARKETPLACE_URL` is never swapped for the file.
+- **A first install never asks for more than the Marketplace showed** (`marketplace.ts` `shown`): it installs the listing
+  it was opened with for ten minutes, and refuses a newer release that uses more until that has been listed.
+- **The last good Marketplace listing is kept on disk** (`market-saved.ts`, `marketplace.json` in the main folder), in the
+  prebuilt file's format so one check covers both. It stands in only while nothing answers, says how old it is, and is
+  ignored whole if damaged or from another catalog.

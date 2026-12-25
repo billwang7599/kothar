@@ -1983,9 +1983,14 @@ export type CatalogEntry = {
 // A catalog entry with what its repo's latest release carries, or why that couldn't be read (problem). notes: the start of
 // the release's notes, if it has any. background: an extension's manifest says it keeps running while it's on
 // (ExtensionManifest.background); read from the release's manifest.json, as uses are, never from the catalog.
+// retryAt: with a problem that passes, when asking again may help, in ms: GitHub's reset time when its hourly limit is
+// used up, 0 for any time. A problem of the release's own has none.
+// asOf: when latest was read, in ms, if it's an older one standing in while nothing answers (retryAt goes with it).
 export type MarketEntry = CatalogEntry & {
   latest?: { tag: string; version: string; notes?: string; preview?: ThemePreview; uses?: ExtensionUse[]; background?: true }
   problem?: string
+  retryAt?: number
+  asOf?: number
 }
 
 // Something installed: from the marketplace (repo and tag), from a folder on this computer (path), or by an older Kothar
