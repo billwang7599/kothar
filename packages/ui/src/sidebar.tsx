@@ -362,9 +362,12 @@ export function ChatNav({
   const split = firstSpace < 0 ? tree.active.length : firstSpace
   const folded = useFoldedChats()
   const collapsed = useCollapsedGroups()
+  // Found by id, and the rows sorted into their places once: looked up through every chat for every row, they slowed
+  // every draw of a big sidebar.
+  const byId = new Map(chats.map((c) => [c.id, c]))
   // A row is hidden while a chat above it is folded, unless it's the chat being viewed.
   const ancestors = (chat: ChatView): ChatView[] => {
-    const parent = chats.find((c) => c.id === chat.parentId)
+    const parent = chat.parentId === undefined ? undefined : byId.get(chat.parentId)
     return parent ? [parent, ...ancestors(parent)] : []
   }
   const shown = (row: TreeRow) => row.chat.id === selectedId || !ancestors(row.chat).some((c) => folded.has(c.id))
@@ -373,7 +376,14 @@ export function ChatNav({
   // Where a space sits: Pinned, a group (by id), or the ungrouped spaces ('').
   type Place = 'pinned' | string
   const placeOf = (space: ChatView): Place => (space.pinned ? 'pinned' : (groupOf(space, groups)?.id ?? ''))
-  const rowsIn = (place: Place) => spaceRows.filter((r) => placeOf(rootOf(r.chat)) === place)
+  const rowsAt = new Map<Place, TreeRow[]>()
+  for (const r of spaceRows) {
+    const place = placeOf(rootOf(r.chat))
+    const rows = rowsAt.get(place)
+    if (rows) rows.push(r)
+    else rowsAt.set(place, [r])
+  }
+  const rowsIn = (place: Place) => rowsAt.get(place) ?? []
   const spacesIn = (place: Place) =>
     rowsIn(place)
       .filter((r) => r.depth === 0)
@@ -453,6 +463,8 @@ export function ChatNav({
     return { mover, space: space.id, drags: row.depth === 0 }
   }
 
+  const pinnedRows = rowsIn('pinned')
+  const pinAt = spacesIn('pinned').length
   // The space's entries (space-menu.ts), the same ones ⌘K lists in its chat: renamed here in its row, and Move to…'s
   // list opening under the row (moveTargets).
   const chatMenu = (chat: ChatView): MenuItem[] =>
@@ -460,7 +472,7 @@ export function ChatNav({
       chats,
       send,
       offline,
-      pinAt: spacesIn('pinned').length,
+      pinAt,
       rename: () => setRenamingSpace(chat.id),
       moveTo: () => setMovingSpace(chat.id),
     })
@@ -475,7 +487,6 @@ export function ChatNav({
     },
     cancel: () => setRenamingSpace(null),
   })
-  const pinnedRows = rowsIn('pinned')
   // peeking: shown under its folded group only while it's open (revealed). It isn't dragged from there, since the
   // group draws none of the rows it would move among; unfolded, the same row (same key) stays put and becomes movable.
   const row = (row: TreeRow, peeking = false) => {

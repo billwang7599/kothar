@@ -5,7 +5,7 @@ import { receiveTokenCounts } from './token-counts.ts'
 import { receiveDamagedSpaces } from './damaged-spaces.tsx'
 import { isOnline, subscribeOnline } from './online.ts'
 import { outbox } from './chat/outbox.ts'
-import { idleHeld } from './idle-gate.ts'
+import { introNews } from './intro-news.ts'
 
 const DEV_CORE_URL = 'ws://127.0.0.1:4317'
 const MIN_RETRY_MS = 500
@@ -322,6 +322,8 @@ export function useCore(dispatch: (action: Action) => void) {
       socketRef.current = socket
       watch?.opening(socket)
       serverFrames.send = (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m))
+      // While the startup intro plays, what's said after the snapshot waits for it to stand still (intro-news.ts).
+      const news = introNews(dispatch)
       const batch = frameBatcher<Action>((messages) => {
         for (const message of messages) {
           if (message.type === 'chat.delta') streamedAt = performance.now()
@@ -329,10 +331,7 @@ export function useCore(dispatch: (action: Action) => void) {
           // scroll isn't held up while it lands. Not while replies stream, though: each frame's words would interrupt
           // it, and the page wouldn't land for seconds.
           if (message.type === 'chat.history' && !streamingNow()) startTransition(() => dispatch(message))
-          // The workspace's first draw is a big one, and it lands while the startup intro's dots fly (idle-gate.ts):
-          // as a transition, React draws it in slices between their frames instead of holding them up.
-          else if (message.type === 'snapshot' && idleHeld()) startTransition(() => dispatch(message))
-          else dispatch(message)
+          else news.push(message)
         }
       }, browserFrames, isWords)
       socket.onopen = () => {
@@ -361,6 +360,7 @@ export function useCore(dispatch: (action: Action) => void) {
       socket.onclose = (e) => {
         watch?.closed()
         batch.flush()
+        news.end()
         const rejected = e.code === BAD_TOKEN_CLOSE_CODE
         // A phone signed out, or phone access turned off: the page starts again, and says which (phone/start.tsx).
         if (rejected && phone) return location.reload()

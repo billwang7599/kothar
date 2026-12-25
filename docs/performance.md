@@ -35,6 +35,15 @@ built checkouts at the same moment and compare. It can't say how many frames a r
 cd bench && node phone/smooth.ts --root ~/kothar-base --only button,swipe --runs 3   # and again without --root
 ```
 
+**The intro.** `bench/perf/intro.ts` times the startup intro frame by frame on a small main folder, a large one, and a
+large one whose last quit cut subagents off, with the core in a process of its own: its blocked stretches count too,
+since the desktop app runs it on the thread that puts a Mac window's frames on screen. No baseline either; give it two
+built checkouts. It needs kothar-ci's fast cores. `--trace <dir>` keeps a Chromium trace and a CPU profile of the core.
+
+```sh
+cd bench && node perf/intro.ts --root ~/kothar-base --root .. --runs 3   # ~2 min; --slow 1 for the CPU at full speed
+```
+
 Run the suite on kothar-ci, where the baseline was recorded; another machine's timings don't compare (bytes do). Timings
 only compare on a quiet machine, so before each scenario the suite waits until at least 85% of the CPU is idle
 (`PERF_QUIET_IDLE`), and after 20 minutes (`PERF_QUIET_WAIT`) stops with "machine too busy" rather than a false

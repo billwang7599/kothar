@@ -499,9 +499,18 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   the wait, so setup never starts before they've read the welcome. Reduced motion follows the same rule.
 - **The intro's frames come first while it moves** (`idle-gate.ts`, `intro-field.ts`): a frame reads no sizes, boxes or
   styles (measured once, again on a resize), the travelling dots are a dozen fills (one per step of faintness), the
-  light fills only the K's box, and the window's idle loads (Settings, the Markdown editor, syntax highlighting) and the
-  workspace's first draw (as a transition) wait or slice around it. On a CPU slowed 4x the light's pass went from ~20
-  to ~55–60 frames a second. Don't read layout in `drawForming` or fill the whole canvas per frame.
+  light fills only the K's box, and the window's idle loads (Settings, the Markdown editor, syntax highlighting) wait.
+  On a CPU slowed 4x the light's pass went from ~20 to ~55–60 frames a second. Don't read layout in `drawForming` or
+  fill the whole canvas per frame.
+- **The workspace is laid out while the K stands still** (`intro-news.ts`): under the flying dots it's only made ready,
+  in a hidden `Activity` (main.tsx), which React does between frames; laying it out, and all the core says after its
+  first snapshot, wait for the half second between the light's pass and the hand-off, then for the hand-off's end. As a
+  transition alone, the first message after the snapshot made React draw it all at once under the dots, and subagents
+  starting again after a quit sent dozens. Only the window waits: the core starts them at once. At most 5 s
+  (`INTRO_NEWS_MS`), and not at all in a hidden window or with Reduce Motion. `bench/perf/intro.ts` measures it.
+- **Late code is read as ordinary state, not through `useSyncExternalStore`** (`late.ts` `useRead`): that hook makes
+  React throw away a draw made in slices when its value changes meanwhile, and make it again in one go. Code the draw
+  itself asks for (syntax highlighting, math) arrives just then, so the hidden workspace was drawn whole under the dots.
 - **Empty chats are the message box and little else** (`chat/empty-chat.tsx`, PATTERNS.md → Empty chats): Home is a
   greeting, a few quiet starters and, for a new user, one faint line of extensions to try; a space is one line and the
   palette's key. Don't add an Add a folder or New space button back: the header's folder button and the sidebar have

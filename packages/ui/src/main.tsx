@@ -1,5 +1,5 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
+import { Activity, createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-links.ts'
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
@@ -26,6 +26,7 @@ import { SETTINGS_PAGE_LIST as SETTINGS_PAGES } from './settings/page-list.ts'
 import { aboutYouOf } from './context-parts.tsx'
 import type { PaletteCommand } from './command-palette.tsx'
 import { CommandPalette, SearchPalette } from './palette-views.tsx'
+import { useUnderIntro } from './intro-news.ts'
 import { late, lateView } from './late.ts'
 import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder-dialog.tsx'
@@ -629,6 +630,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   useEffect(() => window.kothar?.onQuitting(() => setQuitting(true)), [])
   const updates = useUpdates()
   const reduceMotion = useReducedMotion()
+  const underIntro = useUnderIntro()
   const { scheme } = useAppearance()
   // Built only while the palette is open: it reads the open chat's panels and commands as they are then.
   const paletteCommands = commanding
@@ -745,6 +747,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               />
             )}
           </AnimatePresence>
+          {/* Under the startup intro's flying dots it's made ready but not laid out (intro-news.ts). */}
+          <Activity mode={underIntro ? 'hidden' : 'visible'}>
           {/* On a phone the list is kept, drawn, while it's away (KeptSheet). presenceAffectsLayout off: on, every draw of
               App (about 50 a second while a reply streams) handed the sidebar a new presence value, redrawing every
               row; nothing beside it uses Motion's layout animations. */}
@@ -889,6 +893,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               </>
             )}
           </div>
+          </Activity>
           <Toasts toasts={state.toasts} dismiss={dismissToast} />
           {/* ⌘K in the open chat: its Actions under its name (chat/chat-actions.tsx). */}
           {selected && !settingsOpen && !marketplace && (
