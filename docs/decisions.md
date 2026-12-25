@@ -556,6 +556,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   straight, and its Settings page offers the extension open. Straight to Chrome, an agent waits 15 s for the Allow,
   then hears why and gets on, with one notice only if Chrome is still asking after 1.5 s. Kothar connects only when the
   user clicks Connect Chrome or an agent needs Chrome, never in the background.
+- **A browser call opens a closed Chrome, with no window** (`extensions/browser/launch.ts`, measured on Chrome 159,
+  macOS). `open -g`, with or without `-j`, still put Chrome in front for one to four seconds; `open -n -g … --args
+  --no-startup-window` never did, connected in under half a second, and also reloads the profile of a Chrome left
+  running with no window (without `-n`, `open` drops the arguments and opens a window). Not the "background" extension
+  permission: Chrome shows no warning for it, but then starts at login and stays after its last window closes. Only a
+  call opens Chrome, never Kothar starting, a timer or a view; one opening serves every call waiting, and after one in
+  vain there's none for five minutes. Straight to Chrome, Kothar doesn't open it: with no window Chrome refuses the
+  connection at once, and its Allow prompt brings it to the front.
 - **Agents never bring Chrome forward** (measured on Chrome 159, macOS, with another app in front): no
   `Target.activateTarget` or `Page.bringToFront` for an agent (browser_tabs switch only changes the chat's tab;
   browser_cdp refuses `bringToFront`; both relays refuse `activateTarget`), and a hand-off puts one notice in Kothar

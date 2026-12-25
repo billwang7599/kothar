@@ -2,9 +2,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { ChatDetail, Extension, ExtensionHost, ExtensionSetting, ExtensionTool, ExtensionView } from '@kothar/extension-api'
-import { chromeExtensionDir, EXTENSION_DIR, extensionId, notConnected, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
+import { chromeExtensionDir, EXTENSION_DIR, extensionId, launchFailed, type LaunchFailure, notConnected, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
 import { type NativeHost, type NativeHostOptions, registerNativeHost, unregisterNativeHost } from './native.ts'
 import { chromeInstalls, type Direct, type DirectOptions, directWhyNot, findChrome, INSPECT_URL, MIN_CHROME, openInChrome, startDirect } from './direct.ts'
+import { chromeToOpen, type ChromeToOpen, isRunning, launchChrome } from './launch.ts'
 import { AUTO_SETTING } from './quiet.ts'
 import { createBrowserTools } from './tools.ts'
 
@@ -104,6 +105,12 @@ const ROUTE_FILE = 'route.json'
 // Kept once turning Browser on has opened Chrome's switch by itself, so it happens on the first turn-on only.
 const OPENED_FILE = 'opened-chrome-switch'
 
+export type Launcher = {
+  find: () => ChromeToOpen | undefined
+  running: (chrome: ChromeToOpen) => boolean
+  open: (chrome: ChromeToOpen) => Promise<boolean>
+}
+
 export type BrowserExtensionOptions = {
   // Tests start the relay on a spare port, with the fake extension's Origin.
   relay?: Partial<RelayOptions>
@@ -115,6 +122,10 @@ export type BrowserExtensionOptions = {
   settleMs?: number
   // How long a call waits for an extension that connected before to come back (RECONNECT_WAIT_MS).
   reconnectMs?: number
+  // Finds and opens the paired Chrome for a call that finds it closed (launch.ts), and how long it has to connect. Tests
+  // give a fake one; without it they open nothing, so they never touch the real Chrome.
+  launcher?: Launcher
+  launchMs?: number
   // How long a call waits for the user to Allow Kothar in Chrome (ALLOW_WAIT_MS).
   allowMs?: number
   // Tests point the native messaging host at a fake home. Tests that don't register none, so they never touch the
@@ -154,6 +165,15 @@ const RECONNECT_WAIT_MS = 6000
 // After a wait for Chrome that came to nothing, calls fail at once for this long rather than each waiting again: an
 // agent that tries again shouldn't spend the wait on every call while Chrome stays closed.
 const FAIL_FAST_MS = 30_000
+
+// A Chrome that wasn't running has this long to start and connect: a second or two, more with a big profile on a busy
+// computer.
+const LAUNCH_WAIT_MS = 20_000
+// After opening Chrome didn't get it connected, it isn't opened again for this long: calls only wait for it to connect.
+const NO_RELAUNCH_MS = 5 * 60_000
+// A Chrome that's running may only be between tries to connect (Kothar just started): it gets this long before Kothar
+// opens it.
+const RECONNECT_FIRST_MS = 1000
 
 type HowEnded = 'done' | 'message' | 'stopped'
 
@@ -198,6 +218,10 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       onChange: () => {
         // A new code (New code, another port): the host hands Chrome that one now.
         if (relay) native?.setCode(relay.code)
+        if (relay?.connected) {
+          launchFailure = undefined
+          launchFailedAt = gaveUpAt = -Infinity
+        }
         reloadIfOld()
         host?.refresh?.()
       },
@@ -345,6 +369,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     route = next
     mkdirSync(host.storage.dir, { recursive: true })
     writeFileSync(join(host.storage.dir, ROUTE_FILE), `${JSON.stringify({ route })}\n`)
+    stopWaiting("Browser's way to Chrome was changed in Settings: try again")
     await browserTools.stop()
     if (route === 'direct') {
       await stopTheRelay()
@@ -358,19 +383,100 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     host.refresh?.()
   }
 
-  // Why there's no browser now, for an agent or the user.
-  const whyNot = () => (route === 'direct' ? directWhyNot(direct?.state ?? 'off') : notConnected(relay?.state ?? 'off', relay?.port))
+  // Why there's no browser now, for an agent or the user: after Kothar opened Chrome in vain, what went wrong then.
+  const whyNot = () => {
+    if (route === 'direct') return directWhyNot(direct?.state ?? 'off')
+    if (relay?.state === 'closed' && launchFailure) return launchFailed(launchFailure)
+    return notConnected(relay?.state ?? 'off', relay?.port)
+  }
   const isConnected = () => (route === 'direct' ? !!direct?.connected : !!relay?.connected)
   // Whether Chrome has connected at least once on this route: agents get the browser from then on.
   const everConnected = () => (route === 'direct' ? !!direct?.everConnected : !!relay?.everPaired)
   // Chrome has connected at some time, by either route: then setting up the other one isn't a first start.
   const everConnectedAnyRoute = () => connectedBefore || everConnected()
-  // The space's DevTools endpoint. Straight to Chrome, it connects when needed: Chrome asks the user Allow once per
-  // start, and this waits for them. Through the extension it fails at once, saying why, unless it has connected before:
-  // then it's likely reconnecting (Kothar or Chrome just started), so it waits a few seconds for it first, once: after
-  // a wait that came to nothing, calls fail at once for a while.
   let gaveUpAt = -Infinity
-  const cdpUrl = async (spaceId: string) => {
+  // Chrome being opened (or waited for) for the calls that need it now: one time for all of them. The calls that wait, by
+  // how to end each.
+  let reaching: { to: Relay; done: Promise<void> } | undefined
+  let opening = false
+  const callers = new Map<string, Set<(error: Error) => void>>()
+  // Why the last opening didn't get Chrome connected, until it connects, and when that was.
+  let launchFailure: LaunchFailure | undefined
+  let launchFailedAt = -Infinity
+  const launcher: Launcher | undefined =
+    options.launcher ??
+    (process.env.VITEST ? undefined : { find: () => chromeToOpen(extensionId()), running: (chrome) => isRunning(chrome.install.dir), open: (chrome) => launchChrome(chrome) })
+
+  // Waits for the paired Chrome to connect, opening it if it doesn't by itself. Only a browser call comes here, never a
+  // timer or a view, and Chrome is opened only in state 'closed': paired with this code, and Kothar listening.
+  const reach = async (to: Relay) => {
+    const wanted = () => relay === to && to.state === 'closed' && callers.size > 0
+    const reconnectMs = options.reconnectMs ?? RECONNECT_WAIT_MS
+    const failed = (why: LaunchFailure) => {
+      launchFailure = why
+      launchFailedAt = gaveUpAt = Date.now()
+      host?.refresh?.()
+    }
+    if (!launcher || to.state !== 'closed' || Date.now() - launchFailedAt < NO_RELAUNCH_MS) {
+      if (!(await to.connection(reconnectMs))) gaveUpAt = Date.now()
+      return
+    }
+    const chrome = launcher.find()
+    const running = !!chrome && launcher.running(chrome)
+    // With no Chrome to open, one elsewhere (another computer's, a browser Kothar doesn't know) may still connect.
+    if ((!chrome || running) && (await to.connection(chrome ? Math.min(RECONNECT_FIRST_MS, reconnectMs) : reconnectMs))) return
+    // Stopped, turned off or given a new code meanwhile: nothing needs Chrome any more.
+    if (!wanted()) return
+    if (!chrome) return failed('noChrome')
+    opening = true
+    launchFailure = undefined
+    host?.refresh?.()
+    try {
+      if (!(await launcher.open(chrome))) return failed('notStarted')
+      if (await to.connection(running ? reconnectMs : (options.launchMs ?? LAUNCH_WAIT_MS))) return
+      if (relay === to && to.state === 'closed') failed('noAnswer')
+      else gaveUpAt = Date.now()
+    } finally {
+      opening = false
+      host?.refresh?.()
+    }
+  }
+  // Ends every wait of a chat that stopped, or all of them, saying why. Chrome goes on opening for the chats still waiting.
+  const stopWaiting = (why: string, chatId?: string) => {
+    for (const [id, ends] of [...callers]) if (chatId === undefined || id === chatId) for (const end of [...ends]) end(new Error(why))
+  }
+  const waitForChrome = (to: Relay, chatId: string) =>
+    new Promise<void>((resolve, reject) => {
+      const ends = callers.get(chatId) ?? new Set()
+      callers.set(chatId, ends)
+      const leave = () => {
+        ends.delete(end)
+        if (!ends.size && callers.get(chatId) === ends) callers.delete(chatId)
+      }
+      const end = (error: Error) => {
+        leave()
+        reject(error)
+      }
+      ends.add(end)
+      if (reaching?.to !== to) {
+        const mine = { to, done: reach(to).finally(() => void (reaching === mine && (reaching = undefined))) }
+        reaching = mine
+      }
+      reaching.done.then(
+        () => {
+          leave()
+          resolve()
+        },
+        end,
+      )
+    })
+
+  // The space's DevTools endpoint, for a call from this chat. Straight to Chrome, it connects when needed: Chrome asks
+  // the user Allow once per start, and this waits for them. A closed Chrome isn't opened that way: Chrome shows Allow
+  // only over a window of its own, which comes to the front. Through the extension it fails at once, saying why, unless
+  // it has connected before with this code: then Chrome is opened, quietly, and the call goes on once it connects. After
+  // a wait that came to nothing, calls fail at once for a while.
+  const cdpUrl = async (spaceId: string, chatId = spaceId) => {
     if (route === 'direct') {
       if (direct && !direct.connected && Date.now() - gaveUpAt > FAIL_FAST_MS) {
         callsWaiting++
@@ -383,9 +489,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       if (!direct?.connected) throw new Error(whyNot())
       return direct.cdpUrl(spaceId)
     }
-    if (relay && !relay.connected && relay.paired && Date.now() - gaveUpAt > FAIL_FAST_MS) {
-      if (!(await relay.connection(options.reconnectMs ?? RECONNECT_WAIT_MS))) gaveUpAt = Date.now()
-    }
+    if (relay && !relay.connected && relay.paired && Date.now() - gaveUpAt > FAIL_FAST_MS) await waitForChrome(relay, chatId)
     if (!relay?.connected) throw new Error(whyNot())
     return relay.cdpUrl(spaceId)
   }
@@ -506,7 +610,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       const reason = typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim() : 'Your turn'
       const spaceId = spaceIdOf(caller.id)
       if (!spaceId) throw new Error('This chat has no browser')
-      if (!isConnected()) await cdpUrl(spaceId)
+      if (!isConnected()) await cdpUrl(spaceId, caller.id)
       // One hand-off at a time per space: a chat that asks while another waits on the user waits its turn. Stopping
       // the chat meanwhile drops it from the line.
       const before = handOffs.get(spaceId) ?? Promise.resolve()
@@ -764,7 +868,13 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       case 'closed':
         return stack([
           heading,
-          { type: 'notice', tone: 'info', busy: true, text: 'Waiting for Chrome. Open it and it connects on its own.', hint: 'Or its Kothar extension is off.' },
+          opening
+            ? { type: 'notice', tone: 'info', busy: true, text: 'Opening Chrome…' }
+            : launchFailure === 'noAnswer'
+              ? { type: 'notice', tone: 'warning', text: 'Chrome is open, but its Kothar extension didn’t connect.', hint: 'Turn it on or reload it at chrome://extensions.' }
+              : launchFailure
+                ? { type: 'notice', tone: 'warning', text: launchFailure === 'noChrome' ? 'Kothar can’t find Chrome to open it.' : 'Chrome didn’t start.', hint: 'Open it and it connects on its own.' }
+                : { type: 'notice', tone: 'info', text: 'Chrome isn’t connected now. Kothar opens it when an agent needs it.' },
           { type: 'section', title: 'Set up again', open: false, children: [...steps(relay.code), newCode()] },
           otherRoute(),
         ])
@@ -939,6 +1049,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
         }
       } catch {}
       host?.refresh?.()
+      stopWaiting(notConnected('off'))
       await browserTools.stop()
       for (const end of chromeWaits.values()) end('stopped')
       for (const chatId of [...queued.keys()]) dropQueued(chatId)
@@ -978,6 +1089,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       if (status === 'stopping' || status === 'idle') {
         chromeWaits.get(chat.id)?.('stopped')
         dropQueued(chat.id)
+        stopWaiting('The chat was stopped while waiting for Chrome', chat.id)
       }
     },
 
