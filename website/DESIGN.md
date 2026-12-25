@@ -116,7 +116,9 @@ Both fonts are **self-hosted**. They're npm packages, imported in `src/layouts/S
 `astro.config.mjs`. Astro copies the `.woff2` files into `dist/_astro/`, and the site serves them itself. Never add a
 Google Fonts link or any other font CDN. The site makes no requests to Google.
 
-Scale (sizes in px; `clamp` ranges go from 430 px to 1440 px wide):
+Scale (sizes in px, as drawn in windows up to 1440 px wide; `clamp` ranges go from 430 px to 1440 px). Past that every
+size grows with the window: display type (the headline, the claim, section numbers and headings, the ask) by `--u`, the
+rest by `--t`. See [Large screens](#large-screens).
 
 | Element | Size | Weight / width | Where |
 |---|---|---|---|
@@ -134,24 +136,53 @@ Scale (sizes in px; `clamp` ranges go from 430 px to 1440 px wide):
 
 Labels in square brackets (`[ENG]`, `[01]`) are part of the look. They're always mono capitals.
 
-Shape: glass surfaces (figures, engine cards) are rounded `--radius` (14 px), buttons and the nav's Download
+Shape (these grow by `--t` too): glass surfaces (figures, engine cards) are rounded `--radius` (14 px), buttons and the nav's Download
 `--radius-s` (8 px), key caps and the small Pause buttons `--radius-key` (6 px). The wordmark, the column lines and the
 bands stay square.
 
 ## Grid and spacing
 
-- **Content width:** `--max` (1360 px), with a `--gutter` margin on each side (20 px; 16 px under 640 px). Every band
+- **Content width:** `--max` (1360 px, growing by `--u` past 1440 px), with a `--gutter` margin on each side (20 px; 16 px under 640 px). Every band
   uses `.w` for its content.
-- **Column lines:** `.lines` draws thin paired vertical lines (1 px each, 10 px apart) across the content width,
+- **Column lines:** `.lines` draws thin paired vertical lines (1 px each, `--inset` apart: 10 px) across the content width,
   plus a right edge. There are `--cols` columns: 6 wide, 4 under 1000 px, 2 under 640 px. Each band has its own lines
   in the same rhythm, so they line up from band to band. On ink, `--line` gets lighter automatically (`.inked`).
 - **Bands:** `.field` (blue), paper (the default), and `.inked` (ink). A page goes field → paper → ink.
-- **Insets:** content inside a band sits 10 px in from a column line (`padding-left: 10px` on `.num` and `.copy`), so
-  text never touches a line.
+- **Insets:** content inside a band sits `--inset` (10 px) in from a column line (`padding-left` on `.num` and `.copy`), so
+  text never touches a line. The paired lines use the same token, so text always starts on the second one.
 - **Rhythm:** sections are `clamp(80px, 8.5vw, 128px)` above and `clamp(84px, 9vw, 136px)` below (64/68 px on
   phones), with a `--line` hairline between them and none after the last. The contents row ends in a 1.5 px ink rule.
   Headings get more air: 14 px above and 20 px below a section heading, 28 px above the key caps, 26 px above
   "Read more". The hero spaces its lines out the same way, and stacked columns (under 1000 px) are 28 px apart.
+
+### Large screens
+
+Past 1440 px wide the whole page grows with the window, so it fills a big monitor the way it fills a laptop. At 1440 px
+and below nothing changes. Two tokens in site.css do it; both are 1 px up to 1440 px, and a size is a count of them
+(`calc(16 * var(--t))`):
+
+| Token | Value | Use |
+|---|---|---|
+| `--u` | `clamp(1px, min(100vw / 1440, 100vh / 760), 2.2px)` | Layout and display type: `--max`, the headline, claim, headings, section spacing. As the top of a `clamp`: `clamp(32px, 4.4vw, calc(64 * var(--u)))` |
+| `--t` | `calc(0.0625rem + 0.6 * (var(--u) - 1px))` | Reading type and what hugs it: body, labels, buttons, the nav, insets, radii |
+
+| Window | `--u` | Content width | Headline | Body |
+|---|---|---|---|---|
+| 1440 × 900 | 1 | 1360 | 63 | 16 |
+| 1920 × 1080 | 1.33 | 1813 | 84 | 19 |
+| 2560 × 1440 | 1.78 | 2418 | 113 | 23 |
+| 3440 × 1440 | 1.89 | 2577 | 121 | 25 |
+| 3840 × 2160 | 2.2 (the most) | 2992 | 141 | 28 |
+
+- **Height counts.** The `100vh / 760` limit keeps the headline, the buttons and the tops of the cards on screen in short,
+  wide windows; ultrawide windows get wider margins instead of a hero that doesn't fit.
+- **Reading type grows more slowly** than the layout, so lines run to about 60–65 characters, and browser zoom still
+  enlarges it. `--t` starts from `rem`, so a larger default text size enlarges it at every width.
+- **New sizes** use one of the two tokens, never a bare `px` (hairlines, shadows and hover lifts of 1–3 px excepted) and
+  never a new media query for wide windows.
+- The figures' `sizes` in `Spec.astro` follow `--max`; change them together. The engine-card clips are 704 px wide and the
+  figures 1120–1400 px, so on a 2x screen wider than about 1800 px they're drawn above their own size. Record new ones larger.
+- The Wiki's header and reading layout don't grow, so past 1440 px the homepage's nav is a little larger than the Wiki's.
 
 ## Numbered sections
 
@@ -182,7 +213,7 @@ corrects the address.
 
 ### Nav (`Nav.astro`)
 
-- Sticky, 56 px high (`--nav-h`).
+- Sticky, 56 px high (`--nav-h`, growing by `--t`).
 - Over the blue field at the top of the page (`.top`, under 8 px scrolled), it is the field colour. Once the page
   scrolls, it turns paper with a `--line` hairline, over 220 ms.
 - Layout: the `(K)` mark on the left; Wiki, GitHub and an ink Download button on the right. There are no page tabs:
@@ -198,7 +229,7 @@ corrects the address.
 ### Buttons (`.btn` in site.css)
 
 - Square corners and a 1.5 px border.
-- 42 px high, with 13 px mono capitals.
+- 42 px high, with 13 px mono capitals (both by `--t`). On phones a label wraps if large default text needs it.
 - Variants:
   - `.solid`: ink, for the main action
   - `.line`: outline, on the field

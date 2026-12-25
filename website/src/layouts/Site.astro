@@ -137,22 +137,22 @@ const url = new URL(Astro.url.pathname, Astro.site)
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 10px 24px;
-    padding: 18px 10px 24px;
+    gap: calc(10 * var(--t)) calc(24 * var(--t));
+    padding: calc(18 * var(--t)) calc(10 * var(--t)) calc(24 * var(--t));
     border-top: 1px solid rgb(237 236 230 / 0.18);
-    font: 400 11.5px/1.5 var(--mono);
+    font: 400 calc(11.5 * var(--t))/1.5 var(--mono);
     color: var(--on-ink-muted);
   }
   /* The licence, then where the name comes from, one per line. */
   .foot-notes {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: calc(4 * var(--t));
   }
   .foot-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 16px;
+    gap: calc(4 * var(--t)) calc(16 * var(--t));
   }
   .foot a {
     color: var(--paper);
