@@ -3,13 +3,19 @@
 // Finder; right-click offers the editor, a terminal at its folder, Finder and copying the path. A file the core finds
 // outside the chat's folders is a link too, but a click only shows it in Finder; opening it in its app asks first
 // (⌘-click or the menu's Open…). The core does the checking and the opening, so this works the same in the desktop
-// app and a browser tab.
-import { createContext, memo, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react'
-import type { ClientMessage, CoreMessage, WorkFolder } from '@kothar/core/shared'
-import { confirm, Hint } from './controls.tsx'
-import { ContextMenu } from './menu.tsx'
+// app and a browser tab. On a paired device (paired-device.ts) nothing opens on the computer: a click shows a picture
+// here, or the file in the chat's file opener, else copies its path.
+import { createContext, memo, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import type { ClientMessage, ContextItem, CoreMessage, WorkFolder } from '@kothar/core/shared'
+import { ImageLightbox } from './chat-image.tsx'
+import { windowChatImageUrl } from './connection.ts'
+import { confirm, Hint, showToast } from './controls.tsx'
+import { guessSection } from './context-parts.tsx'
+import { ContextMenu, type MenuItem } from './menu.tsx'
 import { splitByRefs, type FileRef } from './file-refs.ts'
+import { onPairedDevice } from './paired-device.ts'
 import { isMac } from './shortcuts.ts'
+import type { ChatView } from './state.ts'
 
 /* The answers to files.check, kept for the window: a path found stays a link; one not found is asked about again
  * after a while, since agents create files as they work. Each link subscribes to its own answer, so an answer
@@ -74,6 +80,9 @@ type FileLinkScope = {
   editor: string
   // What a plain click does when an extension shows the chat's files (FileOpenerInfo.label), such as Open in Changes.
   viewer?: string
+  // On a paired device: the git folders whose files the viewer shows itself (repoPaths). It hands any other file to the
+  // editor, on the computer.
+  repos?: readonly string[]
 }
 export const FileLinks = createContext<FileLinkScope | undefined>(undefined)
 
@@ -81,6 +90,12 @@ export const FileLinks = createContext<FileLinkScope | undefined>(undefined)
 export function NoFileLinks({ children }: { children: ReactNode }) {
   return <FileLinks.Provider value={undefined}>{children}</FileLinks.Provider>
 }
+
+/** The git folders a chat works in, and its worktrees of them. */
+export const repoPaths = (items: readonly ContextItem[] | undefined, line: readonly ChatView[]) => [
+  ...(items ?? []).filter((item) => item.section === 'folders' && (item.git || item.gitMode) && !item.missing).map((item) => item.path),
+  ...line.flatMap((chat) => Object.values(chat.worktrees ?? {}).map((worktree) => worktree.path)),
+]
 
 /** What a click does, for the menu and the hint: Open in Zed, Open with the default app. */
 export function editorLabel(workFolder: Pick<WorkFolder, 'editor' | 'editors'>) {
@@ -116,6 +131,7 @@ export function FileLink({ path, line, col, children }: LinkProps) {
   const answer = useAnswer(scope, path)
   const found = answer?.path
   if (!scope || !found) return <>{children}</>
+  if (onPairedDevice()) return <DeviceFileLink scope={scope} found={found} outside={answer.outside} line={line}>{children}</DeviceFileLink>
   const { chatId, send, connected, viewer } = scope
   const outside = answer.outside
   const open = (where?: 'editor' | 'terminal' | 'viewer' | 'finder') =>
@@ -134,8 +150,11 @@ export function FileLink({ path, line, col, children }: LinkProps) {
   const finder = isMac() ? 'Show in Finder' : 'Show in folder'
   const mod = isMac() ? '⌘' : 'Ctrl+'
   return (
-    <ContextMenu
-      disabled={!connected}
+    <DrawnLink
+      path={found}
+      outside={outside}
+      connected={connected}
+      click={click}
       items={[
         ...(outside
           ? [
@@ -150,20 +169,72 @@ export function FileLink({ path, line, col, children }: LinkProps) {
             ]),
         { label: 'Copy path', run: () => void navigator.clipboard?.writeText(found) },
       ]}
+      hint={
+        outside
+          ? `${finder}: ${found}. Outside this chat's folders. ${mod}click: Open…`
+          : `${viewer ?? scope.editor}: ${at}. ${mod}click: ${finder}. Right-click for more.`
+      }
     >
-      <Hint
-        text={
-          <span className="wrap-break-word">
-            {outside
-              ? `${finder}: ${found}. Outside this chat's folders. ${mod}click: Open…`
-              : `${viewer ?? scope.editor}: ${at}. ${mod}click: ${finder}. Right-click for more.`}
-          </span>
-        }
-      >
+      {children}
+    </DrawnLink>
+  )
+}
+
+// The pictures the core serves to a chat (core file-links.ts CHAT_IMAGE_TYPES).
+const PICTURE = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i
+
+/** A file link on a paired device: a click shows the file here, a picture or in the viewer, else copies its path. */
+function DeviceFileLink({ scope, found, outside, line, children }: {
+  scope: FileLinkScope
+  found: string
+  outside?: true
+  line?: number
+  children: ReactNode
+}) {
+  const [shown, setShown] = useState(false)
+  const { chatId, send, connected, viewer, repos = [] } = scope
+  const copy = {
+    label: 'Copy path',
+    run: () =>
+      void navigator.clipboard.writeText(found).then(
+        () => showToast({ message: 'Copied the path' }),
+        () => showToast({ message: 'Couldn’t copy the path', kind: 'error' }),
+      ),
+  }
+  const picture = !outside && PICTURE.test(found)
+  // A folder isn't a file to view, so a path with no extension is copied.
+  const views = !outside && viewer && guessSection(found) === 'files' && repos.some((repo) => found.startsWith(`${repo}/`))
+  const items = [
+    ...(picture ? [{ label: 'Show picture', run: () => setShown(true) }] : []),
+    ...(views ? [{ label: viewer, run: () => send({ type: 'file.open', chatId, path: found, ...(line && { line }), in: 'viewer' }) }] : []),
+    copy,
+  ]
+  return (
+    <>
+      <DrawnLink path={found} outside={outside} connected={connected} click={() => connected && items[0]!.run()} items={items} hint={`${items[0]!.label}: ${found}`}>
+        {children}
+      </DrawnLink>
+      {picture && <ImageLightbox open={shown} onOpenChange={setShown} url={windowChatImageUrl(chatId, found)} title={found.split('/').pop()!} />}
+    </>
+  )
+}
+
+function DrawnLink({ path, outside, connected, click, items, hint, children }: {
+  path: string
+  outside?: true
+  connected: boolean
+  click: (e: { metaKey: boolean; ctrlKey: boolean }) => void
+  items: MenuItem[]
+  hint: string
+  children: ReactNode
+}) {
+  return (
+    <ContextMenu disabled={!connected} items={items}>
+      <Hint text={<span className="wrap-break-word">{hint}</span>}>
         <span
           role="link"
           tabIndex={0}
-          data-file-link={found}
+          data-file-link={path}
           data-outside={outside}
           aria-disabled={!connected || undefined}
           className="cursor-pointer rounded-sm underline decoration-faint decoration-dotted underline-offset-2 hover:decoration-current focus-visible:outline-2 aria-disabled:cursor-default"

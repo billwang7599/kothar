@@ -1,5 +1,6 @@
 import { EmptyState } from '../empty-state.tsx'
 import { KeyHints } from '../key-hints.tsx'
+import { onPairedDevice } from '../paired-device.ts'
 import { usePathsShown } from '../paths.ts'
 import { folderName } from '../state.ts'
 import { HOME_STARTERS, StarterChips } from './starters.tsx'
@@ -27,6 +28,8 @@ type EmptyChatProps = {
 export const EMPTY_WORDS = {
   home: (name: string) => `Ask ${name} anything.`,
   scratch: 'Agents work in a scratch folder. Pick your own with the folder button above.',
+  // On a paired device, which can't add a folder.
+  scratchOnly: 'Agents work in a scratch folder.',
 } as const
 
 /**
@@ -57,7 +60,7 @@ export function EmptyChat({ chatId, name, home, folder, connected, ask, cantRun 
           </>
         ) : (
           // The folder button in the top bar is the one way to add a folder; this only points at it.
-          EMPTY_WORDS.scratch
+          onPairedDevice() ? EMPTY_WORDS.scratchOnly : EMPTY_WORDS.scratch
         )
       }
     >

@@ -27,6 +27,7 @@ import { ProfilesSection } from './profiles.tsx'
 import { DIALOG_PAD } from './pad.ts'
 import { OpenWithSection } from './open-with.tsx'
 import { GIT_MODE_UI } from '../context-panel.tsx'
+import { onPairedDevice } from '../paired-device.ts'
 
 const WORK_FOLDER_TITLE = 'Choose a work folder'
 const WORK_FOLDER_HINT = `Agents and subagents do all their work here, each ${CHAT_NOUN.one} in a folder of its own.`
@@ -47,12 +48,14 @@ const DEBUG_MODE_MORE =
 
 export const PERMISSIONS_INTRO = `What agents may do without asking. A ${CHAT_NOUN.one} picks its profile from the shield in its message box.`
 
-// Settings → General.
+// Settings → General. On a paired device, without what's the computer's own: its work folder, terminal and apps
+// (ON_COMPUTER in search-index.ts leaves the same out of search).
 export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: PageProps) {
+  const away = onPairedDevice()
   return (
     <>
-      <Section title="Work folder">
-        <SettingRow
+      <Section title={away ? undefined : 'Work folder'}>
+        {!away && <SettingRow
           id={ANCHORS.workFolder}
           name="Work folder"
           hint={WORK_FOLDER_HINT}
@@ -62,7 +65,7 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
           <Button disabled={!connected} onClick={chooseWorkFolder}>
             Change…
           </Button>
-        </SettingRow>
+        </SettingRow>}
         <SettingRow id={ANCHORS.gitMode} name="Where agents edit" hint={GIT_MODE_SETTING_HINT}>
           <Select
             label="Where agents edit"
@@ -72,7 +75,7 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
             onChange={(mode) => send({ type: 'gitMode.set', mode: mode as GitMode })}
           />
         </SettingRow>
-        {workFolder.terminals && (
+        {!away && workFolder.terminals && (
           <SettingRow id={ANCHORS.terminal} name="Terminal" hint={TERMINAL_ABOUT} more={TERMINAL_MORE}>
             <Select
               label="Terminal"
@@ -87,7 +90,7 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
           </SettingRow>
         )}
       </Section>
-      <OpenWithSection workFolder={workFolder} connected={connected} send={send} />
+      {!away && <OpenWithSection workFolder={workFolder} connected={connected} send={send} />}
       <NotificationsSection />
       <UpdatesSection />
       <FullDiskAccessSection />

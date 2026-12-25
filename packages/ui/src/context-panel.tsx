@@ -38,6 +38,7 @@ export {
   type DropFailure,
   type Pickers,
 } from './context-parts.tsx'
+import { onPairedDevice } from './paired-device.ts'
 
 /** What a space's folders panel says before any folder or file is added. */
 export const NO_PATHS = 'No folders or files yet. Agents read what you add here.'
@@ -99,7 +100,7 @@ function TerminalIcon() {
   )
 }
 
-/** Opens the user's terminal app at a folder; the core does it, so it works in a browser tab too. */
+/** Opens the user's terminal app at a folder; the core does it, so it works in a browser tab too. Not on a paired device. */
 function TerminalButton({ chatId, path, what, disabled, send }: {
   chatId: string
   path: string
@@ -107,6 +108,7 @@ function TerminalButton({ chatId, path, what, disabled, send }: {
   disabled?: boolean
   send: (m: ClientMessage) => void
 }) {
+  if (onPairedDevice()) return null
   return (
     <Hint text="Open in Terminal">
       <Button
@@ -347,7 +349,8 @@ export const readFiles = (item: ContextItem) => (item.instructions ?? []).filter
 
 /**
  * A folder's quiet line naming the instruction files agents read from it (its AGENTS.md, CLAUDE.md, GEMINI.md): read
- * silently with every message, as they're the project's own. Each name opens the file in the editor.
+ * silently with every message, as they're the project's own. Each name opens the file in the editor, except on a
+ * paired device, where it's just the name.
  */
 function ReadFiles({ item, chatId, connected, send }: { item: ContextItem; chatId: string; connected: boolean; send: (m: ClientMessage) => void }) {
   const files = readFiles(item)
@@ -358,7 +361,7 @@ function ReadFiles({ item, chatId, connected, send }: { item: ContextItem; chatI
       {files.map((file, i) => (
         <Fragment key={file.name}>
           {i > 0 && ', '}
-          <button
+          {onPairedDevice() ? <span className="font-mono">{file.name}</span> : <button
             type="button"
             className="relative font-mono text-muted underline-offset-2 hover:text-text hover:underline disabled:hover:text-muted disabled:hover:no-underline"
             aria-label={`Open ${file.name} from ${folderName(item.path)}`}
@@ -366,7 +369,7 @@ function ReadFiles({ item, chatId, connected, send }: { item: ContextItem; chatI
             onClick={() => send({ type: 'file.open', chatId, path: file.path, in: 'editor' })}
           >
             {file.name}
-          </button>
+          </button>}
         </Fragment>
       ))}
     </p>
@@ -492,7 +495,7 @@ export function PathRow({
             )}
           </div>
         )}
-        {(folder && !item.missing) || own ? (
+        {(folder && !item.missing && !onPairedDevice()) || own ? (
           <div className="flex items-center justify-end gap-4">
             {folder && !item.missing && <TerminalButton chatId={chatId} path={item.path} what={item.path} disabled={!connected} send={send} />}
             {own && (
@@ -570,13 +573,23 @@ export function GitModeRow({ item, mode, chatId, disabled, send }: {
 /**
  * The folders panel's one Add row, under its folders and files. In the desktop app the system pickers come first (Add
  * folder…, Add files…) and Type a path opens a box for a copied path; a browser tab can only type, so its box shows.
+ * A paired device has neither the computer's pickers nor its paths, so one line says where to add them.
  */
-export function AddRow({ chatId, disabled, send, pickers }: {
+export function AddRow(props: AddRowProps) {
+  if (onPairedDevice()) return <p className="px-8 pt-4 text-sm text-faint" data-add-elsewhere>{ADD_ON_COMPUTER}</p>
+  return <AddPaths {...props} />
+}
+
+export const ADD_ON_COMPUTER = 'Add folders and files on the computer.'
+
+type AddRowProps = {
   chatId: string
   disabled: boolean
   send: (m: ClientMessage) => void
   pickers?: Pickers
-}) {
+}
+
+function AddPaths({ chatId, disabled, send, pickers }: AddRowProps) {
   const [path, setPath] = useState('')
   const [typing, setTyping] = useState(!pickers)
   const [error, setError] = useState<string>()
@@ -686,6 +699,7 @@ export function AddRow({ chatId, disabled, send, pickers }: {
 /**
  * Where this space's agents work: a quiet row at the end of Folders, with Show in Finder and Open in Terminal. Its path
  * is Kothar's own (a folder named by the space's id), so it shows only when Settings shows paths in the folders panel.
+ * On a paired device there's nothing to open, so the row is there only for its path.
  */
 export function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   chatId: string
@@ -695,11 +709,13 @@ export function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   errors?: TerminalErrors
 }) {
   const paths = usePathsShown()
+  const away = onPairedDevice()
+  if (away && !paths.context) return null
   return (
     <section className="flex flex-col px-8" aria-label="Work folder" data-quiet-row>
       <div className="flex min-h-24 min-w-0 items-center gap-4 text-sm text-muted">
         <span className="min-w-0 flex-1">Work folder</span>
-        <Hint text="Show in Finder">
+        {!away && <Hint text="Show in Finder">
           <Button
             variant="ghost"
             size="icon"
@@ -710,7 +726,7 @@ export function WorkFolderRow({ chatId, path, disabled, send, errors }: {
           >
             <FolderIcon />
           </Button>
-        </Hint>
+        </Hint>}
         <TerminalButton chatId={chatId} path={path} what="the work folder" disabled={disabled} send={send} />
       </div>
       {paths.context && <span className="font-mono text-xs leading-[1.45] break-all text-faint">{path}</span>}

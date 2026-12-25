@@ -11,7 +11,7 @@ import { Button, confirm, CopyButton, ErrorText, Hint, Switch } from '../control
 import { MoreMenu } from '../menu.tsx'
 import { NameField, renameKeys } from '../name-field.tsx'
 import { onServer } from '../connection.ts'
-import { isPhonePage } from '../phone/page.ts'
+import { onPairedDevice } from '../paired-device.ts'
 import { lateView } from '../late.ts'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
@@ -30,11 +30,11 @@ const SERVER_STEPS = 'On a server, run kothar server expose --tailscale there, t
 
 export function PhonePage() {
   // Only the computer itself turns it on (a device's token can't open the door wider), so elsewhere nothing is asked.
-  if (onServer() || isPhonePage()) {
+  if (onServer() || onPairedDevice()) {
     return (
       <Section id={ANCHORS.phone}>
-        <SettingRow name="Change this on the computer" description={isPhonePage() ? 'Open Settings → Paired devices on the computer this device is paired with.' : SERVER_STEPS} />
-        {isPhonePage() && (
+        <SettingRow name="Change this on the computer" description={onPairedDevice() ? 'Open Settings → Paired devices on the computer this device is paired with.' : SERVER_STEPS} />
+        {onPairedDevice() && (
           <AddLater />
         )}
       </Section>

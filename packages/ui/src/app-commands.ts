@@ -6,6 +6,7 @@ import type { PaletteCommand } from './command-palette.tsx'
 import { openFromLauncher } from './extension-popups.tsx'
 import { extensionTabId, showPanelTab } from './panel-tab.ts'
 import { openFoldersPanel } from './chat/space-folders.tsx'
+import { commandsHere } from './paired-device.ts'
 import { marketplaceName } from './shortcuts.ts'
 import { stashInOpenBox } from './drafts.ts'
 
@@ -124,7 +125,7 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
     : []
   const extensionCommands: PaletteCommand[] =
     chatOpen && c.connected
-      ? c.commands.map((command) => ({
+      ? commandsHere(c.commands).map((command) => ({
           id: `command:${command.extension}/${command.id}`,
           label: command.label,
           group: 'Extensions',

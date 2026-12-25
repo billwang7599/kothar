@@ -21,6 +21,7 @@ import type { BuiltinIcon } from '@kothar/core/shared'
 import type { PanelView } from '../state.ts'
 import { NoteView } from './note-view.tsx'
 import { CHANGES_CARD, FAINT_TRUNCATE, MONO_COUNT } from '../shared-classes.ts'
+import { onPairedDevice } from '../paired-device.ts'
 
 /**
  * The diff view (diff-view.tsx), loaded late (late.ts): the changes line opens a file's diff only on a click, or for one
@@ -284,7 +285,7 @@ function FileDiff(props: Props & { item: ChangeItem }) {
   const { item, chatId, changeKey } = props
   const cacheKey = `${chatId}/${changeKey}/${item.diff}`
   const got = usePatch(cacheKey)
-  const openFile = item.path && props.connected
+  const openFile = item.path && props.connected && !onPairedDevice()
     ? () => props.send({ type: 'file.open', chatId, path: item.path!, in: 'editor' })
     : undefined
   const why =

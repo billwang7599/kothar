@@ -36,6 +36,10 @@
   ) {
     min-height: var(--control);
   }
+  /* An empty chat's shortcut is a button too: a finger taps its name, and has no keys to press. */
+  [data-key-hint] kbd {
+    display: none;
+  }
   /* Taller than its words, it centres them. */
   button.items-baseline {
     align-items: center;

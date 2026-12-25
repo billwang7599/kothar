@@ -8,6 +8,7 @@ import type { ClientMessage, CommandInfo, SpaceGroup } from '@kothar/core/shared
 import { wantComposerFocus } from '../composer-focus.ts'
 import { useReturnFocus } from '../controls.tsx'
 import { LIST_PANEL, MoreList, useKeptFocus, type MenuItem } from '../menu.tsx'
+import { commandsHere } from '../paired-device.ts'
 import { runShortcut, useBindings, useShortcuts } from '../shortcuts.ts'
 import { moveTargets, spaceMenu } from '../space-menu.ts'
 import type { ChatView } from '../state.ts'
@@ -76,7 +77,7 @@ export function chatActions(chat: ChatView, p: Props & { rename: () => void; mov
     { label: 'Find in this chat', run: () => runShortcut('findInChat'), focuses: true },
     ...(chat.extension ? [] : [{ label: 'Show folders and files', run: openFoldersPanel }]),
     ...placing.filter((item) => !item.danger),
-    ...p.commands.map((command) => ({
+    ...commandsHere(p.commands).map((command) => ({
       label: command.label,
       ...(command.hint && { hint: command.hint }),
       disabled: offline,

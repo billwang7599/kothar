@@ -467,6 +467,21 @@ Checked at 1400, 900, 650 and 450 px ([Width](DESIGN.md#width)).
 - A pane's padding steps from 16 to 12 under 360 px and never lower; text never touches an edge
   ([Narrow widths](DESIGN.md#narrow-widths)). Sizes don't shrink.
 
+## On a paired device
+
+A phone, tablet or other computer that opened Kothar over Tailscale shows what works from there, and nothing that only
+works at the computer Kothar runs on.
+
+- **Left out:** what opens something on the computer's screen (Show in Finder, Open in Terminal, an editor), needs its
+  file picker or a path typed by hand, or sets something only it can. Gone entirely, with any heading, menu or separator
+  it leaves empty; never greyed out. Settings' search and ⌘K leave out the same.
+- **A tap still does something:** a file link shows its picture, opens in the viewer or copies its path.
+- **One short line** says it's done on the computer, only where someone would look for it (a space's folders, Settings →
+  Browser).
+- **Keys to press** next to a button go by touch, not device (`touch.css`): a paired laptop has a keyboard.
+- **By device, never width:** ask `onPairedDevice()` (`paired-device.ts`); a narrow window on the computer keeps
+  everything. Extensions' views go through `deviceView` (`phone/device-view.ts`).
+
 ## Setup steps
 
 ```
@@ -517,6 +532,7 @@ Run it on every PR that changes what the user sees, and say in the PR which item
 - [ ] Shared pieces used: `Button`, `Switch`, `Select`, `Meter`, `SortControl`, `Hint`, `Chevron`, `PathLabel`, row states,
       `PopupFrame`. No new one-off control where one exists.
 - [ ] Toggle rows: row opens, only the switch toggles.
+- [ ] A control that only works at the computer is left out [on a paired device](#on-a-paired-device).
 - [ ] Spacing on the scale (2, 4, 6, 8, 12, 16, 20, 32, 48); 20 between sections; pane padding 16, never under 12
       ([Whitespace](DESIGN.md#whitespace)).
 - [ ] Grouped by space first; no hairline or box where space already groups, no box in a box.
