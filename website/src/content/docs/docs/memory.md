@@ -46,6 +46,69 @@ With Memory off, a fresh session sees only the latest messages that fit.
 
 The **Memory** tab shows what a chat's next session gets of its memory: see below.
 
+## What it costs
+
+Kothar costs less than plain Claude Code on long chats and more on short ones. This is our benchmark's longest chat,
+2,000 messages of scripted coding work:
+
+<!-- memory cost graph -->
+
+And all four chats it covers:
+
+<!-- memory cost table -->
+
+**Why long chats cost less.** A plain agent re-reads the whole growing conversation on every message. Kothar's view stays
+about the same size, so each message costs about the same however long the chat gets.
+
+**Why short chats cost more.** Every Kothar message starts a fresh session, which pays again to store its setup and its view in
+the prompt cache. It takes a long chat to earn that back.
+
+**Why far fewer tokens isn't a far smaller bill.** On the two longest chats Kothar sent 3.6 to 3.7 times fewer tokens,
+but most of what plain Claude Code sends is read back from the cache, at about a twentieth of the normal price. More of what
+Kothar sends is written to the cache, which costs more than normal input.
+
+### How the test is run
+
+- **The chats** are scripted coding sessions, recorded once. Both sides replay the same messages, tool calls and replies,
+  and no model runs during a replay.
+- **The price** of each message follows how Anthropic's prompt cache works, at Claude Sonnet 5.5's API prices.
+- **Memory's own work is included:** Kothar's background summaries, and plain Claude Code's compaction at its real
+  threshold, 167k tokens.
+- **Recall came out about even.** Asked for 26 detailed facts at the end of the 500-message chat, Kothar got 25 and 24
+  exactly right in two runs, and plain Claude Code 25 in one.
+
+These are early numbers, so read them with this in mind:
+
+- **They're estimates.** The chats are scripted, only Claude Sonnet 5.5 through Claude Code was measured, and tokens are
+  counted with an approximate tokenizer.
+- **The replies aren't in the totals.** They cost the same on both sides. With them, the savings on the two longest chats
+  are about 27% and 29%.
+- **Looking things up isn't either.** When an agent opens or searches older messages, that message costs more. One answer
+  that needed many old details cost more on Kothar than on plain Claude Code, once plain's history was cached.
+- **Compacting sooner can be cheaper.** Set to compact at 40k tokens, plain Claude Code cost $2.01 on the 278-message
+  chat, less than Kothar.
+- **No long pauses.** The test assumes the cache is still warm at every message. Pauses cost both sides more.
+- **On a subscription,** these dollars may not match how your usage limits are counted.
+
+You can rerun it for free, without a Claude account. It needs Node 26, and the second checkout is the memory code these
+numbers were measured with; memory has changed a little since, so newer code gives slightly different totals.
+
+```sh
+git clone https://github.com/billwang7599/kothar && cd kothar
+git worktree add ../kothar-measured b16a5e38
+(cd ../kothar-measured && npm ci)
+npm ci && cd bench && npm ci
+export KOTHAR_DIR=../../kothar-measured
+# 38, 278 and 500 messages
+npm run replay -- --hardrecall
+# 2,000 messages (a few minutes)
+npm run replay -- --marathon --only marathon --out results/marathon
+```
+
+The full method is in the [benchmark's README](https://github.com/billwang7599/kothar/blob/main/bench/README.md), and
+every result, including where Kothar loses, in
+[RESULTS.md](https://github.com/billwang7599/kothar/blob/main/bench/RESULTS.md).
+
 ## See a chat's memory
 
 The **Memory** tab in the right sidebar shows what the next session will get of the open chat, in two groups:

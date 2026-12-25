@@ -30,6 +30,8 @@ npm run preview   # serve dist/
   `/features/` address to `/#features`.
 - Docs: `src/content/docs/docs/*.md`, one page per file. Add a new page to `sidebar` in `astro.config.mjs`.
 - Design: the look, tokens, motion and copy rules are in [DESIGN.md](DESIGN.md). Read it before changing a page.
+- Memory's cost numbers (homepage and Wiki): `src/data/memory-cost.json`, written by `scripts/memory-cost.mjs` from the
+  replay in `bench/`. Never edit it by hand.
 - Styles: `src/styles/site.css` for the homepage, `src/styles/theme.css` for the docs.
 - Write only what's true on `main`. Words: Kothar, space, chat, subagent, extension, engine.
 

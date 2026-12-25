@@ -449,6 +449,12 @@ a {
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
+/* A feature's heading is only its name, so it's larger and starts level with the number's tag. */
+.spec .copy h2 {
+  margin-top: 0;
+  font-size: clamp(max(28px, 1.5rem), 2.8vw, calc(40 * var(--u)));
+  line-height: 1.06;
+}
 .copy p {
   max-width: 34em;
   color: var(--fg-soft);
@@ -486,6 +492,44 @@ a {
   font-size: calc(14.5 * var(--t));
   line-height: 1.45;
   color: var(--fg-soft);
+}
+
+/* Measured figures: two numbers side by side between hairlines, and the honest line under them. */
+.stats {
+  max-width: 34em;
+  margin-top: calc(26 * var(--t));
+}
+.stats dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(16 * var(--t));
+  margin: 0 0 calc(12 * var(--t));
+  padding: calc(14 * var(--t)) 0;
+  border-block: 1px solid var(--line);
+}
+.stats dl div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: calc(4 * var(--t));
+}
+.stats dt {
+  font: 400 calc(12 * var(--t))/1.4 var(--mono);
+  color: var(--fg-muted);
+}
+.stats dd {
+  margin: 0;
+  font: 800 clamp(calc(22 * var(--t)), 1.9vw, calc(27 * var(--u)))/1.1 var(--display);
+  font-stretch: 104%;
+  letter-spacing: -0.01em;
+}
+.stats a {
+  white-space: nowrap;
+}
+.stats p {
+  font-size: calc(14 * var(--t));
+  line-height: 1.5;
+  color: var(--fg-muted);
 }
 
 /* ── Key caps ── */

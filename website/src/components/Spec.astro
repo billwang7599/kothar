@@ -9,8 +9,8 @@ export interface SpecItem {
   id: string
   tag: string
   n: string
+  /** The section's heading, one or two words, and its name in the contents row. */
   label: string
-  title: string
   body: string
   link: { href: string; label: string }
   img: ImageMetadata
@@ -22,6 +22,8 @@ export interface SpecItem {
   clip?: { src: string; width: number; height: number }
   /** A short shelf of what the feature offers, as name and examples, under the words. */
   shelf?: { name: string; what: string }[]
+  /** Two measured figures with an honest line under them, and where the test is explained. */
+  stats?: { figures: { value: string; what: string }[]; note: string; link: { href: string; label: string } }
   /** A real shortcut in the app, drawn as key caps under the words: the keys, what they do, and how to say them. */
   keys?: { caps: string[]; what: string; spoken: string }
 }
@@ -38,8 +40,7 @@ const { spec: s } = Astro.props
     <span class="big" aria-hidden="true">{s.n}</span>
   </div>
   <div class="copy" style="--i: 1">
-    <span class="k">{s.label}</span>
-    <h2 id={`${s.id}-h`}>{s.title}</h2>
+    <h2 id={`${s.id}-h`}>{s.label}</h2>
     <p>{s.body}</p>
     {
       s.shelf && (
@@ -51,6 +52,23 @@ const { spec: s } = Astro.props
             </div>
           ))}
         </dl>
+      )
+    }
+    {
+      s.stats && (
+        <div class="stats">
+          <dl>
+            {s.stats.figures.map((f) => (
+              <div>
+                <dt>{f.what}</dt>
+                <dd>{f.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>
+            {s.stats.note} <a href={s.stats.link.href}>{s.stats.link.label}</a>
+          </p>
+        </div>
       )
     }
     {

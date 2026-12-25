@@ -4,6 +4,7 @@ import starlight from '@astrojs/starlight'
 import starlightLinksValidator from 'starlight-links-validator'
 import { satteri } from '@astrojs/markdown-satteri'
 import { buildSidebar, newTabPlugin, repoPagesPlugin } from './src/lib/build-docs.mjs'
+import { memoryCostPlugin } from './src/lib/memory-cost.mjs'
 import { imageTags } from './src/lib/social.mjs'
 
 export default defineConfig({
@@ -14,7 +15,7 @@ export default defineConfig({
   trailingSlash: 'ignore',
   // No dev toolbar over the pages while working on them.
   devToolbar: { enabled: false },
-  markdown: { processor: satteri({ mdastPlugins: [repoPagesPlugin], hastPlugins: [newTabPlugin] }) },
+  markdown: { processor: satteri({ mdastPlugins: [repoPagesPlugin, memoryCostPlugin], hastPlugins: [newTabPlugin] }) },
   integrations: [
     starlight({
       title: 'Kothar',
