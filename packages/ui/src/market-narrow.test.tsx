@@ -124,8 +124,10 @@ test('wide, both panes show (the drill-in classes apply only under 720 px) and a
 })
 
 test("with GitHub's hourly limit used up, Install stays in place, disabled, with when it's back in a muted line", () => {
-  const limited = "Available again at 1:37 AM (in about 38 minutes): GitHub's hourly limit on Marketplace look-ups is used up."
-  const ext: MarketEntry = { id: 'timer', kind: 'extension', name: 'Timer', author: 'Ana', description: 'A timer', repo: 'ana/timer', problem: limited }
+  const retryAt = Math.ceil(Date.now() / 60_000 + 38) * 60_000
+  const at = new Date(retryAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const limited = `Should be available again at ${at}: GitHub's hourly limit on Marketplace look-ups is used up.`
+  const ext: MarketEntry = { id: 'timer', kind: 'extension', name: 'Timer', author: 'Ana', description: 'A timer', repo: 'ana/timer', problem: 'Limit', retryAt }
   narrow = false
   render(<MarketplaceDialog open close={() => {}} market={{ catalog: { entries: [ext] }, marketFailures: {} }} connected send={() => {}} startKind="extension" />)
   const pane = document.querySelector<HTMLElement>('article[aria-label="Timer"]')!

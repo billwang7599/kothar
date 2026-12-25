@@ -162,7 +162,7 @@ export function openMarketplace(options: {
       const reason = error instanceof Error && error.name === 'TimeoutError' ? 'it took too long' : messageOf(error)
       throw new NoAnswer(`Couldn't reach ${what}: ${reason}`)
     }
-    if (from.startsWith(GITHUB_API) && rateLimited(response)) throw new NoAnswer(rateLimitMessage(response, now()))
+    if (from.startsWith(GITHUB_API) && rateLimited(response)) throw new LimitUsedUp(response, now())
     if (!response.ok) throw new HttpError(response.status, `${what} answered ${response.status}`)
     const length = Number(response.headers.get('content-length'))
     if (length > max) throw new Error(`${what} is over ${max} bytes`)
@@ -356,7 +356,7 @@ export function openMarketplace(options: {
           const notes = release.notes && { notes: release.notes }
           return { ...entry, latest: { tag: release.tag, version: theme.version, ...notes, preview: previewOf(theme) } }
         } catch (error) {
-          return { ...entry, problem: messageOf(error) }
+          return { ...entry, problem: messageOf(error), ...(error instanceof NoAnswer && { retryAt: error.retryAt }) }
         }
       }),
     )
@@ -614,7 +614,10 @@ function itemOf(kind: MarketKind, about: { id: string; name: string; version: st
 }
 
 // GitHub or kothar.sh didn't say: no connection, too slow, an error, or the hourly limit. Another source may still know.
-class NoAnswer extends Error {}
+class NoAnswer extends Error {
+  // When asking again may help, in ms; 0 for any time.
+  readonly retryAt: number = 0
+}
 
 class HttpError extends NoAnswer {
   readonly status: number
@@ -627,15 +630,14 @@ class HttpError extends NoAnswer {
 const rateLimited = (response: Response) =>
   (response.status === 403 || response.status === 429) && response.headers.get('x-ratelimit-remaining') === '0'
 
-/**
- * GitHub's hourly limit, in plain words: when it's available again first, from the reset time GitHub sends (in
- * seconds), then why. With none, or one already past, an hour is the most it can take. It's a wait, not something to
- * fix, so the Marketplace shows it as a muted line beside a disabled Install, and it reads short there.
- */
-export function rateLimitMessage(response: Pick<Response, 'headers'>, now: number) {
-  const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000
-  const minutes = reset > now ? Math.max(1, Math.ceil((reset - now) / 60_000)) : undefined
-  const at = minutes !== undefined ? new Date(reset).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : undefined
-  const when = at ? `at ${at} (in ${minutes === 1 ? 'about a minute' : `about ${minutes} minutes`})` : 'within the hour'
-  return `Available again ${when}: GitHub's hourly limit on Marketplace look-ups is used up.`
+// GitHub's hourly limit. Its reset time (sent in seconds) goes along as a number, up to the next whole minute, never in
+// the words: they'd outlive it. It's a guess, not a promise: GitHub seems to keep more than one count for an address, so
+// Kothar never holds back a look-up the user asks for until then.
+class LimitUsedUp extends NoAnswer {
+  override readonly retryAt: number
+  constructor(response: Pick<Response, 'headers'>, now: number) {
+    super("GitHub's hourly limit on Marketplace look-ups is used up. Try again later.")
+    const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000
+    this.retryAt = reset > now ? Math.ceil(reset / 60_000) * 60_000 : 0
+  }
 }

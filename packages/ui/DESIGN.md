@@ -1065,8 +1065,9 @@ permissions. Install only what you trust.", with the rest behind its ⓘ (`More`
 nothing of the user, so the pane is never mostly amber. Sections keep the pane's one 14 px rhythm.
 
 - **When it can't be installed yet** (its release couldn't be read, such as while GitHub's hourly limit is used up),
-  **Install stays in place, disabled**, with why beside it in one muted line ("Available again at 1:37 AM…"): a wait
-  isn't something the user must fix, so never amber, and the pane keeps its shape.
+  **Install stays in place, disabled**, with why beside it in one muted line ("Should be available again at 1:37 AM…"): a
+  wait isn't something the user must fix, so never amber, and the pane keeps its shape. Once that time has come the line
+  says to press Refresh instead: never show a time already past.
 - **An MCP server's or skill's pane** says "by …" and nothing about its kind (the tab says it) or "Not installed" (its
   Add box says it).
 - **Under the two-pane width (720 px)** the list fills the popup alone; a pick pushes the detail in with a ‹ back
