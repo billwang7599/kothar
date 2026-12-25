@@ -63,7 +63,8 @@ needs no other extension. It counts toward the user's limit in Settings → Agen
 
 ## GitHub says the request limit is used up
 
-Kothar asks GitHub about releases without a token, which allows 60 requests an hour. Set `KOTHAR_GITHUB_TOKEN` to a
+Kothar normally reads the Marketplace from kothar.sh. When it can't, or `KOTHAR_MARKETPLACE_URL` is set, it asks GitHub
+about releases without a token, which allows 60 requests an hour. Set `KOTHAR_GITHUB_TOKEN` to a
 GitHub token before starting Kothar to lift it.
 
 ## Is my extension safe to install?

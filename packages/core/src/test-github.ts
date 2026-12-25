@@ -1,23 +1,47 @@
 // A fake GitHub and marketplace catalog for tests: no network. Serves the catalog at CATALOG_URL, each repo's latest
-// release from the API, and its assets from both the download link and the API.
+// release from the API, and its assets from both the download link and the API. options.file is what kothar.sh answers for
+// the prebuilt Marketplace file (marketFileOf makes one); without it, a 404.
 import { vi } from 'vitest'
-import { GITHUB_API, type Fetch } from './marketplace.ts'
+import { describedBy, MARKET_FILE_URL } from './market-file.ts'
+import { sha256 } from './market-release.ts'
+import { GITHUB_API, MARKETPLACE_URL, type Fetch } from './marketplace.ts'
 import type { CatalogEntry } from './shared.ts'
 
 export const CATALOG_URL = 'https://example.test/catalog.json'
 
-// notes: the release's notes (GitHub's body).
-export type FakeRepo = { tag: string; files: Record<string, string | Uint8Array<ArrayBuffer>>; notes?: string } | undefined
+// notes: the release's notes (GitHub's body). digests: GitHub says each file's sha256, as it does for newer uploads.
+export type FakeRepo =
+  | { tag: string; files: Record<string, string | Uint8Array<ArrayBuffer>>; notes?: string; digests?: boolean }
+  | undefined
+
+/** The prebuilt file kothar-marketplace's job would write for these repos at that time. */
+export function marketFileOf(catalog: CatalogEntry[], repos: Record<string, FakeRepo>, at: number) {
+  const entries = catalog.map((entry) => {
+    if (entry.kind === 'skill' || entry.server) return { entry }
+    const repo = repos[entry.repo]
+    const { name } = describedBy(entry)
+    if (repo?.files[name] === undefined) return { entry, problem: `${entry.repo} has no published release` }
+    const assets = [name, ...(entry.kind === 'extension' ? ['main.mjs'] : [])].map((file) => {
+      const bytes = Buffer.from(repo.files[file]!)
+      return { name: file, size: bytes.length, sha256: sha256(bytes), id: Object.keys(repo.files).indexOf(file) }
+    })
+    return { entry, release: { tag: repo.tag, text: String(repo.files[name]), assets, ...(repo.notes !== undefined && { notes: repo.notes }) } }
+  })
+  return { version: 1, generatedAt: new Date(at).toISOString(), entries }
+}
 
 export function fakeGitHub(
   catalog: CatalogEntry[] | string,
   repos: Record<string, FakeRepo>,
-  options: { downloadsFail?: boolean; rateLimited?: boolean } = {},
+  options: { downloadsFail?: boolean; rateLimited?: boolean; file?: unknown } = {},
 ) {
   const calls: string[] = []
   const fetch: Fetch = async (url, init) => {
     calls.push(url)
-    if (url === CATALOG_URL) {
+    if (url === MARKET_FILE_URL && options.file !== undefined) {
+      return new Response(typeof options.file === 'string' ? options.file : JSON.stringify(options.file))
+    }
+    if (url === CATALOG_URL || url === MARKETPLACE_URL) {
       return new Response(typeof catalog === 'string' ? catalog : JSON.stringify({ version: 2, entries: catalog }))
     }
     if (url.startsWith(GITHUB_API) && options.rateLimited) {
@@ -34,6 +58,7 @@ export function fakeGitHub(
         size: typeof body === 'string' ? Buffer.byteLength(body) : body.length,
         browser_download_url: `https://github.com/${latest[1]}/releases/download/${tag}/${name}`,
         url: `${GITHUB_API}/repos/${latest[1]}/releases/assets/${i}`,
+        ...(repo.digests && { digest: `sha256:${sha256(Buffer.from(body))}` }),
       }))
       return new Response(JSON.stringify({ tag_name: tag, assets, ...(repo.notes !== undefined && { body: repo.notes }) }))
     }
