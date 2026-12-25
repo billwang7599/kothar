@@ -287,6 +287,45 @@ const SMOKE = {
   },
 }
 
+// Computers, in the sidebar's footer, shows only in the desktop app: a stand-in for its bridge, on a page of its own.
+// The sidebar at its narrowest, its default and its widest (panel-width.tsx PANEL_LIMITS), and the larger text sizes.
+async function computersFit(browser, url) {
+  const problems = []
+  const { page, errors, close } = await openPage(browser, url)
+  try {
+    await page.addInitScript(() => {
+      const computer = { id: 's1', name: 'Build machine in the office', kind: 'ssh', address: 'me@build-machine.office.example.com', deviceId: 'd1', addedAt: 1 }
+      const state = { computers: [computer], current: 's1', connection: 'failed', error: { kind: 'signed-out', message: 'Signed out of Build machine in the office. Pair it again.' } }
+      const none = () => () => {}
+      window.kothar = { setAppearance: none, onQuitting: none, servers: { list: async () => state, status: async () => state, onChange: none } }
+      try { localStorage.setItem('kothar.computers', '1') } catch {}
+    })
+    for (const size of ['13', '20'])
+      for (const width of ['180', '232', '420']) {
+        await page.evaluate(([w, s]) => (localStorage.setItem('kothar.sidebarWidth', w), localStorage.setItem('kothar.fontSize', s)), [width, size])
+        await page.reload()
+        // Sent to the button itself, so one past the edge is reported below and not as a click that never landed.
+        await page.locator('[data-computers]').getByRole('button', { name: 'Pair again' }).dispatchEvent('click', {}, { timeout: 10000 })
+        for (const choice of ['SSH', 'Tailscale']) {
+          await page.getByRole('radio', { name: choice }).dispatchEvent('click', {}, { timeout: 5000 })
+          const out = await page.locator('[data-computers]').evaluate((section) => {
+            const { left, right } = section.getBoundingClientRect()
+            return [...section.querySelectorAll('button, input, p')].filter((el) => {
+              const box = el.getBoundingClientRect()
+              return box.right > right + 0.5 || box.left < left - 0.5
+            }).map((el) => el.textContent || el.getAttribute('aria-label'))
+          })
+          if (out.length) problems.push(`${out.join(', ')} past the edge of a ${width} px sidebar (text ${size}, ${choice})`)
+        }
+      }
+  } catch (e) {
+    problems.push(String(e.message ?? e).split('\n')[0])
+  } finally {
+    await close()
+  }
+  return [...new Set([...problems, ...errors])]
+}
+
 async function smoke(browserName, browser, workspace, setup) {
   const failures = []
   const { page, errors, close } = await openPage(browser, workspace.url)
@@ -299,6 +338,9 @@ async function smoke(browserName, browser, workspace, setup) {
   } finally {
     await close()
   }
+  const unfit = await computersFit(browser, workspace.url)
+  console.log(`${unfit.length ? 'FAIL' : 'ok  '} ${browserName}: Computers fits the sidebar${unfit.length ? `: ${unfit.join('; ')}` : ''}`)
+  failures.push(...unfit.map((problem) => `${browserName}: Computers fits the sidebar: ${problem}`))
   // First run: the intro asks for a key, then setup asks for an engine.
   const first = await openPage(browser, setup.url, { intro: true })
   try {
