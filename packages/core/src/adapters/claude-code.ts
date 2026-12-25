@@ -619,25 +619,31 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       let cancelCount = 0
       // The session's usage so far by model (modelUsage), for Claude Code versions whose results carry only totals.
       const usageSeen = new Map<string, Usage>()
-      // Steers cancelled mid-turn, by uuid: if Claude Code took one in before the cancel reached it, it still lands.
-      const cancelled = new Map<string, string>()
-      const land = (uuid: unknown) => {
-        const id = typeof uuid === 'string' ? (steers.get(uuid) ?? cancelled.get(uuid)) : undefined
+      // Steers asked back mid-turn (unsteer), by the cancel's request id: returned only once Claude Code answers that it
+      // withdrew the message. Told no (cancelled: false), or by a version that can't, it stays a steer: it was taken in,
+      // and lands, or comes back at the turn's end.
+      const asked = new Map<string, string>()
+      const settle = (uuid: unknown, type: 'steer.landed' | 'steer.returned') => {
+        const id = typeof uuid === 'string' ? steers.get(uuid) : undefined
         if (id === undefined) return
         steers.delete(uuid as string)
-        cancelled.delete(uuid as string)
-        emit({ type: 'steer.landed', id })
+        emit({ type, id })
       }
-      const cancel = (uuid: string, id: string) => {
-        const request = { subtype: 'cancel_async_message', message_uuid: uuid }
-        send({ type: 'control_request', request_id: `cancel-${++cancelCount}`, request })
-        steers.delete(uuid)
-        emit({ type: 'steer.returned', id })
+      const cancel = (uuid: string) => {
+        const request_id = `cancel-${++cancelCount}`
+        send({ type: 'control_request', request_id, request: { subtype: 'cancel_async_message', message_uuid: uuid } })
+        return request_id
       }
       // A turn that ends with steers still waiting would run them as a turn of their own; Kothar queues them instead.
+      // One steered while they're handed back (over) comes straight back too.
+      let over = false
       const returnSteers = () => {
-        for (const [uuid, id] of steers) cancel(uuid, id)
-        cancelled.clear()
+        over = true
+        asked.clear()
+        for (const uuid of [...steers.keys()]) {
+          cancel(uuid)
+          settle(uuid, 'steer.returned')
+        }
       }
       const limit = (message: string, resetsAt?: string) => {
         if (limited) return
@@ -695,10 +701,10 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
             }
             return
           case 'command_lifecycle':
-            if (msg.state === 'started') land(msg.command_uuid)
+            if (msg.state === 'started') settle(msg.command_uuid, 'steer.landed')
             return
           case 'user':
-            if (msg.isReplay === true) return land(msg.uuid)
+            if (msg.isReplay === true) return settle(msg.uuid, 'steer.landed')
             if (!Array.isArray(msg.message?.content)) return
             const results = msg.message.content.filter((block: any) => block.type === 'tool_result')
             for (const block of msg.message.content) {
@@ -742,6 +748,13 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
             })
             return
           }
+          case 'control_response': {
+            const { request_id, response } = msg.response ?? {}
+            const uuid = asked.get(request_id)
+            asked.delete(request_id)
+            if (response?.cancelled === true) settle(uuid, 'steer.returned')
+            return
+          }
           case 'result': {
             const failure = msg.is_error ? String(msg.result || msg.errors?.join('\n') || '') : ''
             if (!interrupted && LIMIT_ERROR.test(failure)) {
@@ -779,20 +792,21 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       return {
         prompt(text, images = []) {
           limited = false
+          over = false
           send({ type: 'user', message: { role: 'user', content: contentOf(text, images) } })
           emit({ type: 'turn.started' })
         },
         // Written mid-turn, Claude Code takes it in after the turn's next tool step (priority "next", its default).
         steer(id, text, images = []) {
+          if (over) return emit({ type: 'steer.returned', id })
           const uuid = randomUUID()
           steers.set(uuid, id)
           send({ type: 'user', uuid, message: { role: 'user', content: contentOf(text, images) } })
         },
         unsteer(id) {
           const uuid = [...steers].find(([, steered]) => steered === id)?.[0]
-          if (uuid === undefined) return
-          cancelled.set(uuid, id)
-          cancel(uuid, id)
+          if (uuid === undefined || [...asked.values()].includes(uuid)) return
+          asked.set(cancel(uuid), uuid)
         },
         interrupt() {
           interrupted = true

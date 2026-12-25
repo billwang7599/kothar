@@ -676,6 +676,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   queue goes as one turn, so sending the rest without it would change the order, and letting go when the user opens
   another chat would send the wording they were changing. The hold is saved with the queue, so a restart keeps it, and
   the sidebar marks an idle chat held this way as waiting on you (`dotStatus`), so it's never silently stuck.
+- **A steered message is edited only once the engine gave it back** (core `turn-queue.ts` `editQueued`, `steerAgain`):
+  `Session.unsteer` answers `steer.returned` after the engine confirms, never on asking, because the message goes in
+  again, edited, and an early answer would let the agent read both. The steers after it are taken back too and follow
+  it in, to keep their order. Codex has no way to withdraw a `turn/steer`, so its messages can't be edited. Don't
+  interrupt or restart the turn to fake it.
 - **Linux sandboxes with bubblewrap, by mounts, or not at all** (`bwrap.ts`, machine.ts `canSandbox`): the whole
   file system read-only, writable paths bound over it, read-only ones over those, a new process namespace with its own
   /proc, and the user's runtime folder (the session D-Bus, through which systemd would run anything outside) hidden.

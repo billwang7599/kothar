@@ -650,18 +650,59 @@ describe('claudeCode adapter', () => {
     })
   })
 
-  it('takes back a waiting steer by cancelling it, and still reports it landed if Claude Code took it in first', () => {
+  const cancelAnswer = (request_id: string, cancelled: boolean) =>
+    JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id, response: { cancelled } } }) + '\n'
+
+  it('takes back a waiting steer by cancelling it, once Claude Code says it withdrew it', () => {
     const { fake, events, session } = startSession()
     session.prompt('Fix it')
     session.steer!('s1', 'Use y instead')
     const uuid = fake.sent()[1].uuid
     session.unsteer!('s1')
-    expect(fake.sent().at(-1)).toMatchObject({ request: { subtype: 'cancel_async_message', message_uuid: uuid } })
-    expect(events.at(-1)).toEqual({ type: 'steer.returned', id: 's1' })
+    // Asked again before the answer: one request is enough.
     session.unsteer!('s1')
-    expect(events.filter((e) => e.type === 'steer.returned')).toHaveLength(1)
+    expect(fake.sent()).toHaveLength(3)
+    const cancel = fake.sent()[2]
+    expect(cancel).toMatchObject({ request: { subtype: 'cancel_async_message', message_uuid: uuid } })
+    expect(events.some((e) => e.type === 'steer.returned')).toBe(false)
+    fake.stdout(cancelAnswer(cancel.request_id, true))
+    expect(events.at(-1)).toEqual({ type: 'steer.returned', id: 's1' })
+    // The same message steered again, edited, is one of its own to Claude Code.
+    session.steer!('s1', 'Use z instead')
+    expect(fake.sent()[3].uuid).not.toBe(uuid)
+    fake.stdout(JSON.stringify({ type: 'command_lifecycle', command_uuid: fake.sent()[3].uuid, state: 'started' }) + '\n')
+    expect(events.at(-1)).toEqual({ type: 'steer.landed', id: 's1' })
+  })
+
+  it('a steer Claude Code took in before the cancel reached it is never returned, only landed', () => {
+    const { fake, events, session } = startSession()
+    session.prompt('Fix it')
+    session.steer!('s1', 'Use y instead')
+    const uuid = fake.sent()[1].uuid
+    session.unsteer!('s1')
+    fake.stdout(cancelAnswer(fake.sent()[2].request_id, false))
+    expect(events.at(-1)).toEqual({ type: 'turn.started' })
     fake.stdout(JSON.stringify({ type: 'command_lifecycle', command_uuid: uuid, state: 'started' }) + '\n')
     expect(events.at(-1)).toEqual({ type: 'steer.landed', id: 's1' })
+    expect(events.some((e) => e.type === 'steer.returned')).toBe(false)
+  })
+
+  it('a cancel the turn ends before answering returns the steer once, and one steered as it ends comes straight back', () => {
+    const { fake, events, session } = startSession()
+    const push = events.push.bind(events)
+    events.push = (event) => {
+      const length = push(event)
+      if (event.type === 'steer.returned' && event.id === 's1') session.steer!('s2', 'Too late')
+      return length
+    }
+    session.prompt('Fix it')
+    session.steer!('s1', 'Use y instead')
+    session.unsteer!('s1')
+    const { request_id } = fake.sent()[2]
+    fake.stdout(fixture('text'))
+    fake.stdout(cancelAnswer(request_id, true))
+    expect(events.filter((e) => e.type === 'steer.returned')).toEqual([{ type: 'steer.returned', id: 's1' }, { type: 'steer.returned', id: 's2' }])
+    expect(fake.sent().filter((m) => m.type === 'user')).toHaveLength(2)
   })
 
   it('says its sessions can steer', () => {

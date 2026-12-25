@@ -5,7 +5,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, QueuedMessage } from '@kothar/core/shared'
 import { until } from '@kothar/core/test-wait'
 import { QUEUE_EDIT_WORDS as ROW_WORDS, queueEdits, QueuedMessages } from './chat/queued-messages.tsx'
@@ -24,6 +24,8 @@ afterEach(() => {
   container.remove()
   document.body.innerHTML = ''
   queueEdits.clear()
+  localStorage.clear()
+  sessionStorage.clear()
 })
 
 const viewOf = (chat: Partial<ChatView>): ChatView => ({
@@ -341,4 +343,134 @@ test('the connection drops before a save is answered: the box keeps the text, an
   draw({ queue: heldQueue }, false)
   draw({ queue: QUEUE.map((q) => (q.id === 'q1' ? { ...q, text: 'one, better' } : q)) })
   expect(box()).toBeNull()
+})
+
+const STEER: QueuedMessage = { id: 's1', text: 'use x', byUser: true, steering: true, takeBack: true, attachments: [file] }
+const taking = { ...STEER, editing: true as const, resteer: true as const }
+const { steering: _, takeBack: __, ...back } = taking
+
+test('the pencil: on steered and queued rows alike, named by kind, its room kept; none where the engine can’t give it back', () => {
+  renderQueue({ queue: [STEER, QUEUE[0]!, { id: 's2', text: 'with codex', byUser: true, steering: true }, { ...STEER, id: 's3', byUser: undefined }] })
+  expect(editButton('s1')!.getAttribute('aria-label')).toBe('Edit steered message')
+  expect(editButton('q1')!.getAttribute('aria-label')).toBe('Edit queued message')
+  for (const id of ['s1', 'q1']) {
+    const pencil = editButton(id)!
+    expect(pencil.querySelector('svg')).not.toBeNull()
+    for (const name of ['opacity-0', 'group-hover/row:opacity-100', 'group-has-[:focus-visible]/row:opacity-100', '[@media(hover:none)]:opacity-100']) expect(pencil.classList).toContain(name)
+    expect(pencil.closest('.group\\/row')).not.toBeNull()
+  }
+  expect(editButton('s2')).toBeNull()
+  expect(container.textContent).toContain("With the engine, can't be taken back")
+  expect(editButton('s3')).toBeNull()
+})
+
+test('a steered message opens at once, but saves only once the engine gave it back; then it closes as it goes in again', async () => {
+  const { sent, draw } = renderQueue({ queue: [STEER] })
+  act(() => editButton('s1')!.click())
+  await opened()
+  expect(sent).toEqual([{ type: 'chat.editQueued', chatId: 'c1', id: 's1', hold: true }])
+  draw({ queue: [taking] })
+  expect(container.textContent).toContain(ROW_WORDS.taking)
+  expect(box()!.closest('li')!.textContent).toContain('two.txt')
+  type('use y')
+  expect(button('Save').disabled).toBe(true)
+  key('Enter')
+  expect(sent).toHaveLength(1)
+  draw({ queue: [back] })
+  expect(container.textContent).toContain(ROW_WORDS.steer)
+  // Nothing else is queued, so no line speaks of the queue.
+  expect(container.textContent).not.toContain(ROW_WORDS.waits)
+  expect(container.textContent).not.toContain('Sends when')
+  key('Enter')
+  expect(sent.at(-1)).toEqual({ type: 'chat.editQueued', chatId: 'c1', id: 's1', text: 'use y' })
+  draw({ queue: [{ ...STEER, text: 'use y' }], queueEdited: { id: 's1', nonce: 1 } })
+  expect(box()).toBeNull()
+  expect(container.textContent).toContain('Steering in at the next step:')
+  expect(document.activeElement).toBe(editButton('s1'))
+})
+
+test('Esc puts a steered message back, and the turn ending mid-edit says the queue waits', async () => {
+  const { sent, draw } = renderQueue({ queue: [STEER] })
+  act(() => editButton('s1')!.click())
+  await opened()
+  draw({ queue: [back] })
+  type('half')
+  draw({ status: 'idle', queue: [{ id: 's1', text: 'use x', byUser: true, editing: true }] })
+  expect(box()!.value).toBe('half')
+  expect(container.textContent).toContain(ROW_WORDS.note)
+  key('Escape')
+  expect(sent.at(-1)).toEqual({ type: 'chat.editQueued', chatId: 'c1', id: 's1' })
+  expect(box()).toBeNull()
+})
+
+test('the engine took it in first: the box keeps the words, says so and sends them as new, once', async () => {
+  const { sent, draw } = renderQueue({ queue: [STEER] })
+  act(() => editButton('s1')!.click())
+  await opened()
+  draw({ queue: [taking] })
+  type('use y')
+  draw({ queue: [] })
+  expect(box()!.value).toBe('use y')
+  expect(container.textContent).toContain(ROW_WORDS.gone)
+  act(() => button('Send as new').click())
+  expect(sent.filter((m) => m.type === 'chat.send')).toEqual([{ type: 'chat.send', chatId: 'c1', text: 'use y', draft: true }])
+  await closed()
+})
+
+test('the connection drops before the take-back got through: Save asks for it again first', async () => {
+  const { sent, draw } = renderQueue({ queue: [STEER] })
+  act(() => editButton('s1')!.click())
+  await opened()
+  type('use y')
+  draw({ queue: [STEER] }, false)
+  expect(button('Save').disabled).toBe(true)
+  draw({ queue: [STEER] })
+  key('Enter')
+  expect(sent.at(-1)).toEqual({ type: 'chat.editQueued', chatId: 'c1', id: 's1', hold: true })
+  expect(box()!.value).toBe('use y')
+  draw({ queue: [back] })
+  key('Enter')
+  expect(sent.at(-1)).toEqual({ type: 'chat.editQueued', chatId: 'c1', id: 's1', text: 'use y' })
+})
+
+test('a save whose answer was lost, and that the agent has since read, is never offered to send again', async () => {
+  const { draw } = renderQueue({ queue: [back] })
+  act(() => editButton('s1')!.click())
+  await opened()
+  type('use y')
+  key('Enter')
+  draw({ queue: [back] }, false)
+  draw({ queue: [], entries: [{ at: '2026-01-01T00:00:00.000Z', type: 'user.message', text: 'use y', midTurn: true }] })
+  expect(container.textContent).not.toContain(ROW_WORDS.gone)
+  await closed()
+})
+
+test('after a reload the box is open again with what was typed', async () => {
+  const { draw } = renderQueue({ queue: [STEER] })
+  act(() => editButton('s1')!.click())
+  await opened()
+  type('use y instead')
+  draw({ id: 'c2' })
+  // A fresh load of the window's code reads what the last one kept.
+  vi.resetModules()
+  const reloaded = await import('./chat/queued-messages.tsx')
+  expect(reloaded.queueEdits.get('c1')).toMatchObject({ id: 's1', original: 'use x', typed: 'use y instead' })
+})
+
+test('after the app quit mid-edit, the row’s pencil always shows and opens what was typed; closed, it’s forgotten', async () => {
+  const { draw } = renderQueue({ queue: [STEER] })
+  act(() => editButton('s1')!.click())
+  await opened()
+  type('use y instead')
+  // A quit takes the window's own memory; the core kept the message held.
+  draw({ id: 'c2' })
+  queueEdits.clear()
+  sessionStorage.clear()
+  draw({ status: 'idle', queue: [{ id: 's1', text: 'use x', byUser: true, editing: true }] })
+  expect(editButton('s1')!.classList).not.toContain('opacity-0')
+  act(() => editButton('s1')!.click())
+  await opened()
+  expect(box()!.value).toBe('use y instead')
+  key('Escape')
+  expect(localStorage).toHaveLength(0)
 })
