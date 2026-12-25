@@ -467,7 +467,8 @@ export function splitView(messages: MemoryMessage[], summaries: Summaries, stora
   const text = memoryView(messages, summaries, { full, tailMaxChars: STABLE_TAIL_CHARS })
   const frozen: Frozen = { upTo: messages.length, at: messages.at(-1)!.at, zoom: true, text, full }
   try {
-    storage.write(FROZEN_FILE, JSON.stringify(frozen) + '\n')
+    // Every message may come here, for many chats at once; losing it only means building it again.
+    storage.write(FROZEN_FILE, JSON.stringify(frozen) + '\n', { later: true })
   } catch {
     // Not saved: the next message rebuilds it, as this one did.
   }

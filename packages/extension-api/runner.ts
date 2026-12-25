@@ -165,7 +165,7 @@ export function serveExtension(extension: Extension, options: RunnerOptions): Ru
   const storageOn = (method: string, dir: string, first: RpcParams = {}): ExtensionStorage => ({
     dir,
     read: (name) => readSync(`${method}.read`, { ...first, name }) as string | undefined,
-    write: (name, text) => void readSync(`${method}.write`, { ...first, name, text }),
+    write: (name, text, options) => void readSync(`${method}.write`, { ...first, name, text, ...(options && { options }) }),
     append: (name, text) => void readSync(`${method}.append`, { ...first, name, text }),
     remove: (name) => void readSync(`${method}.remove`, { ...first, name }),
     list: (folder) => readSync(`${method}.list`, { ...first, ...(folder !== undefined && { folder }) }) as ReturnType<ExtensionStorage['list']>,

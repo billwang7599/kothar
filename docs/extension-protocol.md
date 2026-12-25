@@ -106,7 +106,7 @@ Members that aren't plain calls:
 
 | Member | On the wire |
 |---|---|
-| `storage` | `host.storage.read { name }`, `.write { name, text }`, `.append`, `.remove`, `.list { folder }`. `dir` comes in the hello. |
+| `storage` | `host.storage.read { name }`, `.write { name, text, options }`, `.append`, `.remove`, `.list { folder }`. `dir` comes in the hello. |
 | `chatStorage(chatId)` | The same methods under `host.chatStorage.*` with `chatId` first, plus `host.chatStorage.dir { chatId }`. |
 | `everyChatStorage()` | `host.everyChatStorage` answers `[{ chatId, dir }]`; the runner builds each storage on `host.chatStorage.*`. |
 | `home` | A value: `HelloResult.home`, present only when `files` is granted. |

@@ -80,6 +80,7 @@ import { openExtensionHosts } from './extension-host.ts'
 import { openTurnChanges } from './turn-changes.ts'
 import { openTurnFiles } from './turn-files.ts'
 import { appendEntries, openSettings, saveChatFile, shareWithStep } from './chat-store.ts'
+import { landSaves } from './safe-save.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { QUEUE_FILE, saveQueue } from './queue-store.ts'
 import { HELD_FILE } from './held-store.ts'
@@ -573,14 +574,30 @@ function assembleCore(options: {
   const saved = (chat: Chat) => {
     chat.saveTold = undefined
   }
-  const saveChat = (chat: Chat) => {
+  // later: the disk is flushed without holding up everything else (writeFileLater), only for a change that costs nothing
+  // if Kothar crashes a moment after it.
+  const saveChat = (chat: Chat, { later = false } = {}) => {
+    const failed = (error: unknown) => {
+      chat.infoUnsaved = true
+      couldntSave(chat, error)
+    }
     try {
+      if (later) {
+        return saveChatFile(chat.dir, chat.info, {
+          landed: () => {
+            if (!chat.infoUnsaved) saved(chat)
+          },
+          failed: (error) => {
+            // Its folder is gone: the chat was removed, or its next log entry stops the turn (lostChat).
+            if (existsSync(chat.dir)) failed(error)
+          },
+        })
+      }
       saveChatFile(chat.dir, chat.info)
       chat.infoUnsaved = undefined
       saved(chat)
     } catch (error) {
-      chat.infoUnsaved = true
-      couldntSave(chat, error)
+      failed(error)
     }
   }
   // Writes what's still waiting (Chat.unwritten, then entry), oldest first, in one append.
@@ -1043,7 +1060,7 @@ function assembleCore(options: {
     familyOf,
     switchesOf,
     checkActive: (chat) => checkActive(chat),
-    updateChat: (chat, change) => updateChat(chat, change),
+    updateChat: (chat, change, options) => updateChat(chat, change, options),
     removeChats: (family) => removeChats(family),
     extensions,
     isOn,
@@ -1268,10 +1285,10 @@ function assembleCore(options: {
   }
   if (switchless.length) saveSettings()
 
-  const updateChat = (chat: Chat, change: Partial<ChatInfo>) => {
+  const updateChat = (chat: Chat, change: Partial<ChatInfo>, options?: { later?: boolean }) => {
     const merged = Object.entries({ ...chat.info, ...change }).filter(([, value]) => value !== undefined)
     chat.info = Object.fromEntries(merged) as ChatInfo
-    saveChat(chat)
+    saveChat(chat, options)
     broadcast({ type: 'chat.updated', chat: withRun(chat) })
   }
   // A chat on an engine Kothar no longer offers moves to the one that replaces it, with one quiet note.
@@ -1943,6 +1960,8 @@ function assembleCore(options: {
     extensionSecrets: () => extensionSecrets(extensions, garage),
     async close(force = false) {
       quitting = true
+      // Before anything is waited on: running turns may take a minute to end, and Kothar may be killed meanwhile.
+      landSaves()
       for (const extension of extensions) stopExtension(extension)
       // Extensions in processes of their own end with Kothar, whether or not they have a stop step.
       const extensionProcesses = Promise.all(extensions.map((extension) => connectionOf(extension)?.close()))
@@ -1956,7 +1975,9 @@ function assembleCore(options: {
       } finally {
         keepAwake.close()
       }
-      // One last try at what couldn't be saved; whatever still can't be is lost with this run, as the user was told.
+      // What was saved since, then one last try at what couldn't be saved; whatever still can't be is lost with this
+      // run, as the user was told.
+      landSaves()
       for (const chat of chats.values()) saveBehind(chat)
       await extensionProcesses
       await machine.stopAll()

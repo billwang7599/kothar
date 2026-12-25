@@ -10,6 +10,9 @@
 //   node perf/gate.ts verdict   after: the PR's Perf / perf-timing check. Fails only on a measured slowdown or on a run
 //                               that broke on its own; a run the machine dropped mid-way passes as skipped.
 //
+// It also decides which PRs of a stack are measured at all (plan, run by stack.ts on the test server): when the top
+// passes against main, the PRs below it are covered.
+//
 // Reading the runner list needs a token with the repo's Administration: read permission, which GitHub's job token
 // can't have: the PERF_RUNNER_TOKEN secret. Without it the gate can't tell, so the timed job runs as it always did
 // (and waits in the queue while kothar-ci is down), with a warning saying what to add.
@@ -68,19 +71,74 @@ export async function probe(env: Env = process.env, timeoutMs = Number(env.PERF_
   }
 }
 
+// ── Stacks: when the top passes, the PRs below it needn't be measured ─────────────────────────────────────────────
+
+/** An open PR of this repo (never a fork's: its code would run on the test server). */
+export type Pr = { number: number; head: string; branch: string; base: string }
+/** What a measured PR read, kept on the test server by head and base commit. `partial`: the window passed, but the
+ *  server's cost couldn't be measured. `broke`: a build or check failed to run. */
+export type Outcome = 'ok' | 'slower' | 'busy' | 'partial' | 'docs' | 'broke'
+export type Plan =
+  | { do: 'covered'; by: number }
+  /** Measure the PR above first, against main: if it passes, it covers this one; if not, this one is measured itself. */
+  | { do: 'top-first'; top: Pr }
+  /** Against the merge-base with main when it's the top of its stack, else against the PR below it. */
+  | { do: 'measure'; against: 'main' | 'below'; why: string }
+
+/** Every open PR stacked on this one, nearest first, following base branches up. */
+export function above(pr: Pr, open: Pr[]): Pr[] {
+  const found: Pr[] = []
+  for (let from = [pr]; from.length; ) {
+    from = open.filter((p) => p.number !== pr.number && !found.includes(p) && from.some((below) => p.base === below.branch))
+    found.push(...from)
+  }
+  return found
+}
+
+/**
+ * What a PR's timed job does, decided on the test server when its turn comes, so results that came in while it waited
+ * count. `contains(a, b)`: commit a has commit b in its history. `outcomeOf(pr)`: what the PR's current head read
+ * against the merge-base with main, if it was measured.
+ *
+ * Only a full pass against main covers: measured against the PR right below, a passing top says nothing about the rest.
+ * There's one runner and no way to reorder its queue, so instead of waiting for the top's own job, whichever job of the
+ * stack comes first measures the top; its result counts for all of them.
+ */
+export function plan(pr: Pr, open: Pr[], contains: (a: Pr, b: Pr) => boolean, outcomeOf: (pr: Pr) => Outcome | undefined): Plan {
+  const higher = above(pr, open)
+  if (!higher.length) return { do: 'measure', against: 'main', why: 'the top of its stack' }
+  const holding = higher.filter((p) => contains(p, pr))
+  const passed = holding.findLast((p) => outcomeOf(p) === 'ok')
+  if (passed) return { do: 'covered', by: passed.number }
+  // The highest that hold this one: a stack can fork, and one above may be behind.
+  const tops = holding.filter((p) => !holding.some((q) => q.base === p.branch))
+  const waiting = tops.find((p) => outcomeOf(p) === undefined)
+  if (waiting) return { do: 'top-first', top: waiting }
+  if (tops.length) return { do: 'measure', against: 'below', why: `#${tops[0]!.number} at the top of the stack didn't pass (${outcomeOf(tops[0]!)})` }
+  return { do: 'measure', against: 'below', why: "no PR above has this PR's newest commit" }
+}
+
+/** Whether a top's own job can take the result another job of its stack read, rather than measuring again. */
+export const settled = (read: Outcome | undefined) => read === 'ok' || read === 'slower' || read === 'docs'
+
+export const coveredNote = (by: string) => `Not measured: covered by #${by} at the top of the stack`
+export const coveredMarkdown = (by: string) =>
+  `### ✓ ${coveredNote(by)}\n\n#${by} has every commit of this PR and passed the speed check against main, so the stack as a whole is no slower. A slowdown here that another PR in the stack makes up for doesn't show.\n`
+
 export type Step = { name: string; conclusion: string | null }
 export type Verdict = { pass: boolean; summary: string }
 
 /**
- * The PR check's result from the timed job. `measured` is what the timed job's last step wrote: `slower`, `ok`, `busy`
- * or `docs`; it's empty when the job never got that far. Then the job either broke on its own (a step failed: fail,
+ * The PR check's result from the timed job. `measured` is what the timed job's last step wrote: `slower`, `ok`, `busy`,
+ * `docs` or `covered` (by #coveredBy, plan()); it's empty when the job never got that far. Then the job either broke on its own (a step failed: fail,
  * as before) or lost its machine (no step failed, GitHub says the runner lost contact, or the runner is offline now:
  * skipped, never a fail). Only a measured slowdown or a real breakage fails.
  */
-export function verdict(input: { gateRun: string; result: string; measured: string; steps?: Step[]; annotations?: string[]; runnerOnline?: boolean }): Verdict {
+export function verdict(input: { gateRun: string; result: string; measured: string; coveredBy?: string; steps?: Step[]; annotations?: string[]; runnerOnline?: boolean }): Verdict {
   const { gateRun, result, measured } = input
   if (gateRun !== 'true') return { pass: true, summary: '' }
   if (measured === 'slower') return { pass: false, summary: '' }
+  if (measured === 'covered') return { pass: true, summary: coveredMarkdown(input.coveredBy ?? '?') }
   if (measured || result === 'success') return { pass: true, summary: '' }
   if (result === 'skipped') return { pass: true, summary: '' }
   const lost = (input.annotations ?? []).some((a) => /lost communication|received a shutdown signal/i.test(a))
@@ -118,7 +176,7 @@ async function main() {
   }
   if (mode === 'verdict') {
     const repo = env.GITHUB_REPOSITORY
-    const input = { gateRun: env.GATE_RUN ?? '', result: env.MEASURE_RESULT ?? '', measured: env.MEASURE_VERDICT ?? '' } as Parameters<typeof verdict>[0]
+    const input = { gateRun: env.GATE_RUN ?? '', result: env.MEASURE_RESULT ?? '', measured: env.MEASURE_VERDICT ?? '', coveredBy: env.COVERED_BY } as Parameters<typeof verdict>[0]
     // Only look closer when the timed job ended without a verdict of its own.
     if (input.gateRun === 'true' && !input.measured && input.result !== 'success' && input.result !== 'skipped') {
       const jobs = (await gh(`/repos/${repo}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${env.GITHUB_RUN_ATTEMPT ?? 1}/jobs?per_page=100`, env.GITHUB_TOKEN, env))?.jobs as { id: number; name: string; steps?: Step[] }[] | undefined
@@ -134,7 +192,7 @@ async function main() {
       console.log(input.measured === 'slower' ? '::error title=Slower than the baseline::See the perf-run job summary for which numbers got worse.' : '::error title=Speed check broke::A step of the timed job failed; see its log.')
       process.exit(1)
     }
-    console.log(v.summary ? DROPPED_NOTE : input.gateRun === 'true' ? 'Speed check passed.' : 'Not run: see the gate job.')
+    console.log(input.measured === 'covered' ? coveredNote(input.coveredBy ?? '?') : v.summary ? DROPPED_NOTE : input.gateRun === 'true' ? 'Speed check passed.' : 'Not run: see the gate job.')
     return
   }
   console.error('usage: node perf/gate.ts probe|verdict')

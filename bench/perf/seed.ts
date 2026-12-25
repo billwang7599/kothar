@@ -61,7 +61,7 @@ function diff(next: () => number, turn: number) {
   return [{ path: `src/file${turn % 40}.ts`, hunks: [{ oldStart: 10 + turn, newStart: 10 + turn, lines }], added, removed }]
 }
 
-function turns(count: number, seed: number) {
+export function turns(count: number, seed: number) {
   const next = random(seed)
   const start = Date.parse('2026-12-01T00:00:00.000Z')
   const entries: object[] = []

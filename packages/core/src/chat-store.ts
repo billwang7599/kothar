@@ -9,6 +9,7 @@ import type { SavedEngineTools } from './engine-tools.ts'
 import { GIT_MODE_VERSION } from './git-mode-migration.ts'
 import { moveBackIn, MOVED_OUT_VERSION, moveOut } from './moved-out.ts'
 import { NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
+import { writeFileLater } from './safe-save.ts'
 import { isRecord, messageOf, readJsonFile, writeFileAtomic } from './util.ts'
 import { doing } from './freeze-log.ts'
 
@@ -116,11 +117,17 @@ export function seedNewInstall(garage: string, profile: string, extensions: read
   writeFileAtomic(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, gitMode: NEW_INSTALL_GIT_MODE, gitModeVersion: GIT_MODE_VERSION, movedOutVersion: MOVED_OUT_VERSION, ...extensionVersions }, null, 2) + '\n')
 }
 
-/** Writes a chat's chat.json: its info, safely (writeFileAtomic), as it's written again at the end of every turn. */
-export const saveChatFile = (dir: string, info: ChatInfo) => {
+/**
+ * Writes a chat's chat.json: its info, safely (safe-save.ts). later: without waiting for the disk, for what changes at
+ * every turn and may be lost in a crash a moment later; it says how that went, as writeFileLater does.
+ */
+export const saveChatFile = (dir: string, info: ChatInfo, later?: { landed: () => void; failed: (error: unknown) => void }) => {
   const done = doing('saving a chat', info.id)
   try {
-    writeFileAtomic(join(dir, 'chat.json'), JSON.stringify(info, null, 2) + '\n')
+    const file = join(dir, 'chat.json')
+    const text = JSON.stringify(info, null, 2) + '\n'
+    if (later) writeFileLater(file, text, later)
+    else writeFileAtomic(file, text)
   } finally {
     done()
   }

@@ -485,7 +485,10 @@ export type ExtensionSpawnOptions = { cwd?: string; env?: Record<string, string>
 export type ExtensionStorage = {
   dir: string
   read(name: string): string | undefined
-  write(name: string, text: string): void
+  // Writes the whole file: a crash or power cut leaves the old text or the new, never half. Returns once it's on disk.
+  // later: returns before that, so Kothar never waits for the disk. read, list and append see the new text at once, but
+  // a crash within moments can bring the old text back. For what's written often and can be made again, such as a cache.
+  write(name: string, text: string, options?: { later?: boolean }): void
   // Adds to the end of the file, making it if it's missing.
   append(name: string, text: string): void
   remove(name: string): void
