@@ -1102,6 +1102,7 @@ function assembleCore(options: {
     attachmentLimit: () => attachmentLimitOf(settings),
     checkoutOf: (space, folder, workDir, sandboxed, chat) => checkoutOf(space, folder, workDir, sandboxed, chat),
     workerChanges: (chat) => workerChanges(chat),
+    settleIdle: (chat) => settleIdle(chat),
     spaceTurnEnded: (chat, error) => spaceMessages.turnEnded(chat, error),
     // Every chat in a space keeps the pictures its replies link in the space's own folder; Home in chats/main.
     keepPictures: (chat, text) =>
@@ -1442,7 +1443,7 @@ function assembleCore(options: {
   })
 
   // Subagent review (subagent-review.ts): subagents' own checkouts, and the review of their changes once they're gone.
-  const { checkoutOf, removeWorkDir, workerChanges, reviewWorker, reviewWorkerFor, settleLeftovers, recountWaiting } = openSubagentReview({
+  const { checkoutOf, removeWorkDir, workerChanges, reviewWorker, reviewWorkerFor, settleIdle, settleLeftovers, recountWaiting } = openSubagentReview({
     machine,
     now,
     chats,
@@ -1541,6 +1542,10 @@ function assembleCore(options: {
       return idle ? 'sent' : steers ? 'steered' : 'queued'
     },
     stop: (chatId) => interrupt(chatFor(chatId), false),
+    clearIdle: (chatId) => {
+      interrupt(chatFor(chatId), false)
+      return !chats.has(chatId)
+    },
     roles: () => modelRoles.for(isOn),
     subagentModels: () => (workers.pickModels() ? subagentModels(engineInfos()) : undefined),
     forget: (chatId, ids) => forget(chatFor(chatId), ids),

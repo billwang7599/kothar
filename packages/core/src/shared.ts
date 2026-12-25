@@ -740,7 +740,8 @@ export function reviewedWords({ action, into = [] }: WorkerReviewed) {
 }
 
 // A worker's branches, kept on its space (ChatInfo.workerBranches) since the worker goes once it reports. working: the
-// worker runs; review: it's gone and its changes wait for Merge, Squash, Discard or Keep; kept: the user left them.
+// worker runs; review: it's gone (or a restart cut it off) and its changes wait for Merge, Squash, Discard or Keep;
+// kept: the user left them.
 export type WorkerBranchState = 'working' | 'review' | 'kept'
 export type WorkerBranch = {
   name: string

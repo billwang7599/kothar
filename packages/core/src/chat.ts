@@ -26,6 +26,9 @@ export type Chat = {
   // A worker whose turn ended while subagents it started were still there: it stays, idle, until they've all reported
   // (each report wakes it for a turn of its own, whose reply goes to its lead) and then goes (turn.ts finishWith).
   awaitingChildren?: boolean
+  // A worker from before Kothar's last start that hasn't run since: cut off, its lead told, kept so it can be carried
+  // on. Stop clears it (turn.ts interrupt).
+  cutOff?: boolean
   // Stop was asked for this chat's turn (the user, its lead's stop_chat, an extension): a worker then takes its
   // subagents down with it as it ends, rather than waiting on them. Not set by Kothar's own stops (a usage limit).
   stopAsked?: boolean
