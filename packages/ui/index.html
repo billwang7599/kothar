@@ -17,10 +17,22 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f3ee" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1016" />
+    <!-- The page and the phone's own bars start in the colour Kothar last showed, not the device's light or dark
+         (themes.tsx saves it, and takes over from here). Only on https, so never in the desktop app or npm run dev. -->
+    <script>
+      if (location.protocol === 'https:') try {
+        const pick = localStorage.getItem('kothar.scheme')
+        const dark = pick === 'dark' || (pick !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        const color = (localStorage.getItem('kothar.bars') || '#f4f3ee #0e1016').split(' ')[+dark]
+        document.documentElement.dataset.scheme = dark ? 'dark' : 'light'
+        document.documentElement.style.background = color
+        for (const meta of document.querySelectorAll('meta[name=theme-color]')) meta.content = color
+      } catch {}
+    </script>
     <!-- A phone on a slow link waits seconds for the app's code: one quiet line meanwhile, drawn from this page alone
          (#boot below). Out of sight for its first half second, as the app's loading dots are (DESIGN.md), so a fast
          load never flashes it; React's first draw into #root replaces it. Only on https (a phone over Tailscale), so
-         never in the desktop app or npm run dev. Colours are the default theme's, by the device's light or dark. -->
+         never in the desktop app or npm run dev. The script above gives the page its colour and the scheme. -->
     <style>
       #boot {
         position: absolute;
@@ -30,17 +42,13 @@
         justify-content: center;
         font: 400 15px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         color: #4a4f5c;
-        background: #f4f3ee;
         animation: boot-in 150ms cubic-bezier(0.2, 0, 0, 1) 500ms both;
       }
       #boot[hidden] {
         display: none;
       }
-      @media (prefers-color-scheme: dark) {
-        #boot {
-          color: #a9a8a2;
-          background: #0e1016;
-        }
+      [data-scheme='dark'] #boot {
+        color: #a9a8a2;
       }
       @media (prefers-reduced-motion: reduce) {
         #boot {

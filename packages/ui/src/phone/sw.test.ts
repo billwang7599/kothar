@@ -136,6 +136,12 @@ describe('the phone’s service worker', () => {
     expect(shell()).toBeUndefined()
   })
 
+  test('never answers with a kept manifest, so an installed app hears of a new one', async () => {
+    caches = fakeCaches({ 'kothar-shell-2': { '/manifest.webmanifest': answer('{}', { type: 'application/manifest+json' }) } })
+    load()
+    expect(await visit('/manifest.webmanifest', 'cors')).toBeUndefined()
+  })
+
   test('drops a copy an older version may have kept (an attachment under /)', async () => {
     caches = fakeCaches({ 'kothar-shell-1': { '/': answer('PNG…', { type: 'image/png' }) } })
     load()

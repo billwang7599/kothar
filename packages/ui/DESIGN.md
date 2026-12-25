@@ -675,6 +675,13 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
   sight above it. The home bar's room goes while the keyboard covers it. Measure the keyboard against the page's height
   (`pageHeight`), never `innerHeight`, which on an iPhone shrinks with it. The inline inset replaces the style's, never adds to it, so the safe area counts once; the screens
   before the app ([A phone's first screen](#a-phones-first-screen)) sit in the same #root.
+- **The device's own bars take Kothar's colour.** The status bar, and the strip behind Android's home gesture, match what
+  Kothar shows beside them in every scheme and theme: `themes.tsx` writes `theme-color` with each change and saves the
+  colour, so index.html paints the next load in it from the start. Where the browser draws the page edge to edge, `--bg`
+  runs under the strip. In an installed Android app the browser paints the strip itself, in the manifest's one
+  `theme_color`: with System the manifest names none, so the strip follows the device; with Light or Dark picked it's
+  that colour (`/manifest.webmanifest?color=`), which an installed app picks up within a day or so. The service worker
+  never keeps the manifest. Not `display: fullscreen`: it hides the clock and battery too.
 - **Nothing you type in sits under the keyboard.** What opens over the window (search, the command palette, dialogs, a
   tablet's popups) lies outside #root, against the window's full height, which doesn't shrink with the keyboard. So
   `keyboard.css`, loaded only on touch, keeps every such layer between `--shown-top` and `--shown-bottom` (what

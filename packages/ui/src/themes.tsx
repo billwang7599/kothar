@@ -135,6 +135,8 @@ const THEME_KEY = 'kothar.theme'
 const SCHEME_KEY = 'kothar.scheme'
 // The picked marketplace theme's file, so it shows at once on the next start, before the core connects.
 const THEME_FILE_KEY = 'kothar.themeFile'
+// The colour at the window's edge in light and in dark, for index.html to start the next load in.
+const BARS_KEY = 'kothar.bars'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 // Themes that were built in before they moved to the marketplace, under the ids they had then.
 const MOVED: Record<string, string> = { tokyoNight: 'tokyo-night', rosePine: 'rose-pine' }
@@ -155,6 +157,9 @@ function themeOf(id: string): Theme | undefined {
 const backdropOf = (stops: readonly string[]) =>
   `radial-gradient(at 12% 8%, ${stops[0]}, transparent 50%), radial-gradient(at 88% 18%, ${stops[1]}, transparent 45%), ` +
   `radial-gradient(at 60% 100%, ${stops[2]}, transparent 55%) ${stops[3]}`
+
+/** The colour a theme shows at the window's edge, solid: the phone's own bars are painted with it. */
+const edgeOf = (theme: Theme, scheme: 'dark' | 'light') => (theme.backdrop?.[scheme].at(-1) ?? theme[scheme].bg).slice(0, 7)
 
 function update(change: Partial<Pick<Appearance, 'wanted' | 'scheme'>>) {
   const next = { ...current, ...change }
@@ -188,6 +193,9 @@ function update(change: Partial<Pick<Appearance, 'wanted' | 'scheme'>>) {
   const dialog = theme.dialog?.[scheme]
   if (vibrancy && dialog) root.style.setProperty('--glass-dialog', dialog)
   else root.style.removeProperty('--glass-dialog')
+  // The status bar, and wherever a browser colours it by the page, the strip behind the home gesture.
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')) meta.content = edgeOf(theme, scheme)
+  localStorage.setItem(BARS_KEY, `${edgeOf(theme, 'light')} ${edgeOf(theme, 'dark')}`)
   window.kothar?.setAppearance({
     scheme: current.scheme,
     vibrancy,
@@ -213,6 +221,13 @@ export function startAppearance() {
   installed = cached && new Map([[cached.id, cached]])
   // Until the core says what's installed, the cached file stands in for it.
   update({ wanted, scheme: Object.hasOwn(SCHEMES, scheme) ? (scheme as Scheme) : 'system' })
+  // An app installed on Android has its bottom strip painted by the browser in one colour, the manifest's. With System
+  // the manifest names none, so the strip follows the device as Kothar does; a picked Light or Dark asks for its own
+  // (static-files.ts). Only here: a new manifest mid-visit would have the browser offer to install again.
+  if (current.scheme !== 'system') {
+    const color = edgeOf(themeOf(current.theme)!, current.scheme).slice(1)
+    document.querySelector('link[rel=manifest]')?.setAttribute('href', `/manifest.webmanifest?color=${color}`)
+  }
   matchMedia(DARK_QUERY).addEventListener('change', () => current.scheme === 'system' && update({}))
 }
 

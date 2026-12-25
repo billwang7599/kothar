@@ -136,7 +136,7 @@ describe('never in an app or on a computer', () => {
 
   test('index.html keeps an early offer only on https, never in the desktop app or npm run dev', () => {
     const html = readFileSync(join(import.meta.dirname, '../../index.html'), 'utf8')
-    const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!
+    const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!).find((s) => s.includes('beforeinstallprompt'))!
     for (const protocol of ['https:', 'http:']) {
       const target = new EventTarget()
       const win = { kotharInstall: undefined as unknown }

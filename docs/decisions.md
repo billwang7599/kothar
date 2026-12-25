@@ -920,3 +920,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **The last good Marketplace listing is kept on disk** (`market-saved.ts`, `marketplace.json` in the main folder), in the
   prebuilt file's format so one check covers both. It stands in only while nothing answers, says how old it is, and is
   ignored whole if damaged or from another catalog.
+- **The app's manifest names no theme colour, and Light or Dark picked asks for one** (`/manifest.webmanifest?color=`,
+  static-files.ts, themes.tsx): Chrome on Android (153 on) paints an installed app's bottom strip with the manifest's
+  one `theme_color`, light and dark alike, and lets no page draw or colour it; with none it follows the device. The link
+  changes only as the page loads, since a new manifest mid-visit restarts the browser's install offer. The service
+  worker no longer keeps the manifest: a kept one hid every later change from installed apps.
