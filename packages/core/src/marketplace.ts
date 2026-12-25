@@ -13,6 +13,7 @@ import {
 } from './catalog-check.ts'
 import { checkMarketFile, entryKey, MARKET_FILE_FRESH_MS, MARKET_FILE_URL, type MarketFile, MAX_MARKET_FILE_BYTES } from './market-file.ts'
 import { EXTENSION_MAIN, GITHUB_API, MANIFEST, type Release, releaseOf, sha256 } from './market-release.ts'
+import { openSavedListing } from './market-saved.ts'
 import { checkServerFile, listingServerOf, MAX_SERVER_FILE_BYTES, SERVER_FILE } from './server-file.ts'
 import { type CatalogEntry, type InstalledItem, type LocalItem, type MarketEntry, type MarketKind, previewOf, type ThemeFile } from './shared.ts'
 import { messageOf } from './util.ts'
@@ -37,7 +38,9 @@ const FILE_HELD_MS = 10 * 60_000
 export type Fetch = (url: string, init?: { signal?: AbortSignal; headers?: Record<string, string> }) => Promise<Response>
 
 // The catalog's entries and where each one's latest release comes from: the prebuilt file or GitHub.
-type Source = { entries: CatalogEntry[]; release: (entry: CatalogEntry) => Promise<Release> }
+type Source = { entries: CatalogEntry[]; release: (entry: CatalogEntry) => Promise<Found> }
+// old: it's from an old file or the saved listing, standing in while nothing answers.
+type Found = Release & { old?: { asOf: number; retryAt: number } }
 
 // installed.json, beside what it describes: where it came from and the sha256 of each file as installed. installedAt is
 // when these files were written (its last update); firstInstalledAt, kept across updates, when it was first installed
@@ -149,6 +152,8 @@ export function openMarketplace(options: {
   // The prebuilt file as last read, and when. Only for Kothar's own catalog: another one is never swapped for it.
   const fileUrl = url === MARKETPLACE_URL ? MARKET_FILE_URL : undefined
   let held: { file: MarketFile; readAt: number } | undefined
+  // The last good listing, on disk, for when neither kothar.sh nor GitHub answers.
+  const saved = openSavedListing(options.garage, url, now)
   // What each extension asked for when it was last listed: what the user goes by when they confirm installing it.
   const shown = new Map<string, Pick<ExtensionManifest, 'uses' | 'background'>>()
   // The tools and skills the catalog listed when last read, for the extensions that fill those tabs.
@@ -205,33 +210,48 @@ export function openMarketplace(options: {
     }
   }
 
-  // The prebuilt file while it's fresh; otherwise the catalog and GitHub, where an old file still stands in for whatever
-  // doesn't answer (its hourly limit, say).
+  // The prebuilt file while it's fresh; otherwise the catalog and GitHub, where an old file or the saved listing,
+  // whichever is newer, stands in for whatever doesn't answer (its hourly limit, say).
   async function source(again: boolean): Promise<Source> {
     const file = await marketFile(again)
-    const fromFile = (from: MarketFile): Source => ({
-      entries: from.entries,
-      release: async (entry) => {
-        const release = from.releases.get(entryKey(entry))
-        if (!release) throw new Error(from.problems.get(entryKey(entry)) ?? `${entry.repo}'s latest release hasn't been read yet`)
-        return release
-      },
-    })
+    const none = (from: MarketFile, entry: CatalogEntry) =>
+      new Error(from.problems.get(entryKey(entry)) ?? `${entry.repo}'s latest release hasn't been read yet`)
     // Either way round, for a clock that's a little off.
-    if (file && Math.abs(now() - file.at) <= MARKET_FILE_FRESH_MS) return fromFile(file)
+    if (file && Math.abs(now() - file.at) <= MARKET_FILE_FRESH_MS) {
+      const release = async (entry: CatalogEntry) => {
+        const found = file.releases.get(entryKey(entry))
+        if (!found) throw none(file, entry)
+        return found
+      }
+      return { entries: file.entries, release }
+    }
+    const olds = [file, saved.read()].filter((old) => old !== undefined)
+    const standIn = (entry: CatalogEntry, { retryAt }: NoAnswer): Found | undefined => {
+      const releases = olds.flatMap((old) => {
+        const same = old.entries.some((e) => entryKey(e) === entryKey(entry) && e.repo === entry.repo)
+        return (same && old.releases.get(entryKey(entry))) || []
+      })
+      const [newest] = releases.sort((a, b) => b.readAt! - a.readAt!)
+      return newest && { ...newest, old: { asOf: newest.readAt!, retryAt } }
+    }
     let entries: CatalogEntry[]
     try {
       entries = await catalog()
     } catch (error) {
-      if (file && error instanceof NoAnswer) return fromFile(file)
-      throw error
+      const [newest] = olds.sort((a, b) => b.at - a.at)
+      if (!newest || !(error instanceof NoAnswer)) throw error
+      const release = async (entry: CatalogEntry) => {
+        const old = standIn(entry, error)
+        if (!old) throw none(newest, entry)
+        return old
+      }
+      return { entries: newest.entries, release }
     }
     const release = async (entry: CatalogEntry) => {
       try {
         return await latestRelease(entry.repo)
       } catch (error) {
-        const same = file?.entries.some((e) => entryKey(e) === entryKey(entry) && e.repo === entry.repo)
-        const old = same && error instanceof NoAnswer ? file?.releases.get(entryKey(entry)) : undefined
+        const old = error instanceof NoAnswer && standIn(entry, error)
         if (old) return old
         throw error
       }
@@ -251,7 +271,7 @@ export function openMarketplace(options: {
         if (error instanceof HttpError && error.status === 404) throw new Error(`${repo} has no published release`)
         throw error
       }
-      return releaseOf(JSON.parse(bytes.toString('utf8')), repo)
+      return { ...releaseOf(JSON.parse(bytes.toString('utf8')), repo), readAt: now() }
     })()
     releases.set(repo, { at: now(), release })
     // A failure isn't kept, so Try again asks again.
@@ -331,10 +351,17 @@ export function openMarketplace(options: {
     return { release, file }
   }
 
+  // Saves what was just read, for when nothing answers; an older one standing in is there already.
+  const keep = (entries: CatalogEntry[], found: Map<string, Found>) => {
+    const fresh = new Map([...found].filter(([, release]) => !release.old))
+    if (fresh.size) saved.keep(entries, fresh, (asset) => asset.bytes ?? assets.get(asset.download))
+  }
+
   // The catalog with each entry's latest release, read in parallel; an entry that can't be read says why.
   async function listing(): Promise<MarketEntry[]> {
     const from = await source(true)
     const entries = from.entries.filter((entry) => !(entry.kind === 'extension' && options.builtIn?.has(entry.id)))
+    const found = new Map<string, Found>()
     const listed = await Promise.all(
       entries.map(async (entry): Promise<MarketEntry> => {
         // A skill, or a tool whose server the catalog spells out, has no release to read: the extension that fills its
@@ -343,23 +370,27 @@ export function openMarketplace(options: {
         try {
           if (entry.kind === 'tool') {
             const { release, file } = await latestServer(entry, from)
-            return { ...entry, server: listingServerOf(file), latest: { tag: release.tag, version: file.version } }
+            found.set(entryKey(entry), release)
+            return { ...entry, server: listingServerOf(file), latest: { tag: release.tag, version: file.version }, ...release.old }
           }
           if (entry.kind === 'extension') {
             const { release, manifest } = await latestExtension(entry, from)
             shown.set(entry.id, manifest)
+            found.set(entryKey(entry), release)
             const notes = release.notes && { notes: release.notes }
             const background = manifest.background === true && { background: true as const }
-            return { ...entry, latest: { tag: release.tag, version: manifest.version, ...notes, uses: manifest.uses, ...background } }
+            return { ...entry, latest: { tag: release.tag, version: manifest.version, ...notes, uses: manifest.uses, ...background }, ...release.old }
           }
           const { release, theme } = await latestTheme(entry, from)
+          found.set(entryKey(entry), release)
           const notes = release.notes && { notes: release.notes }
-          return { ...entry, latest: { tag: release.tag, version: theme.version, ...notes, preview: previewOf(theme) } }
+          return { ...entry, latest: { tag: release.tag, version: theme.version, ...notes, preview: previewOf(theme) }, ...release.old }
         } catch (error) {
           return { ...entry, problem: messageOf(error), ...(error instanceof NoAnswer && { retryAt: error.retryAt }) }
         }
       }),
     )
+    keep(from.entries, found)
     // A server whose server.json can't be read isn't offered: there'd be nothing to add.
     listedForExtensions = listed.filter((entry) => entry.kind === 'skill' || (entry.kind === 'tool' && entry.server && !entry.problem))
     return listed
@@ -461,6 +492,7 @@ export function openMarketplace(options: {
         sha256: { [THEME_FILE]: sha256(bytes) },
       })
       rmSync(join(themesDir, `${id}.json`), { force: true })
+      keep(from.entries, new Map([[entryKey(entry), release]]))
       return { added: [] }
     }
     const { release, bytes, manifest } = await latestExtension(entry, from)
@@ -480,6 +512,8 @@ export function openMarketplace(options: {
       installedAt,
       sha256: { [MANIFEST]: sha256(bytes), [EXTENSION_MAIN]: sha256(main) },
     })
+    // So a saved listing never offers an older version than the one just installed.
+    keep(from.entries, new Map([[entryKey(entry), release]]))
     return { added: before ? manifest.uses.filter((use) => !before.includes(use)) : [] }
   }
 

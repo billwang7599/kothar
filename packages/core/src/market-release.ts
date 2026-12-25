@@ -11,7 +11,8 @@ const MAX_NOTES_CHARS = 600
 // sha256: what the file must be. GitHub gives it for everything uploaded since mid-2025; the prebuilt file always does.
 // bytes: the file itself, when the prebuilt file carries it (already checked against sha256).
 export type Asset = { name: string; size: number; download: string; api: string; sha256?: string; bytes?: Buffer }
-export type Release = { tag: string; assets: Asset[]; notes?: string }
+// readAt: when it was looked up, in ms.
+export type Release = { tag: string; assets: Asset[]; notes?: string; readAt?: number }
 
 export const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 

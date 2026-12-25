@@ -188,6 +188,21 @@ test("never shows a time already past for GitHub's limit, also while it stays op
   }
 })
 
+test('says how old the list is while older versions stand in, and asks again on the next opening', () => {
+  const old = (e: MarketEntry, hours: number): MarketEntry => ({ ...e, asOf: Date.now() - hours * 3_600_000 - 1000, retryAt: 0 })
+  const market: Market = { catalog: { entries: [old(nordEntry, 3), old(entries[1]!, 1)] }, themes: [], installed: [], marketFailures: {} }
+  const sent = show(market)
+  // Opened on it: asked again, and the note waits for that answer.
+  expect(lists(sent)).toBe(1)
+  expect(document.querySelector('[data-market-saved]')).toBeNull()
+  show({ ...market, catalog: { entries: market.catalog!.entries } }, sent)
+  expect(document.querySelector('[data-market-saved]')!.textContent).toBe("Can't check for new versions right now. This list was saved 3h ago.")
+  expect(button(row('Nord'), 'Install and use')!.disabled).toBe(false)
+  show({ ...market, catalog: { entries } }, sent)
+  expect(document.querySelector('[data-market-saved]')).toBeNull()
+  expect(lists(sent)).toBe(1)
+})
+
 test('lists each theme with its author and description, and shows the picked one in detail with its colours', () => {
   show({ catalog: { entries }, themes: [], marketFailures: {} })
   expect(options()).toEqual(['Catppuccin', 'Gruvbox', 'Nord'])

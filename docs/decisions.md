@@ -909,3 +909,6 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   `KOTHAR_MARKETPLACE_URL` is never swapped for the file.
 - **A first install never asks for more than the Marketplace showed** (`marketplace.ts` `shown`): it installs the listing
   it was opened with for ten minutes, and refuses a newer release that uses more until that has been listed.
+- **The last good Marketplace listing is kept on disk** (`market-saved.ts`, `marketplace.json` in the main folder), in the
+  prebuilt file's format so one check covers both. It stands in only while nothing answers, says how old it is, and is
+  ignored whole if damaged or from another catalog.

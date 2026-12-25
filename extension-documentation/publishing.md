@@ -100,5 +100,6 @@ To report a harmful extension or theme, open an issue on
 Kothar reads the whole Marketplace, releases included, in one request to `kothar.sh/marketplace.json`, so browsing,
 installing and updating normally use up none of GitHub's limit. When that file is missing, broken or over a day old,
 or `KOTHAR_MARKETPLACE_URL` names a catalog of your own, Kothar asks GitHub for each repo's latest release instead, at
-most once every 10 minutes. Without a token, GitHub allows 60 requests an hour. If you hit the limit while testing, set `KOTHAR_GITHUB_TOKEN` to a GitHub token before starting
-Kothar.
+most once every 10 minutes. Without a token, GitHub allows 60 requests an hour. When it doesn't answer, Kothar shows the
+last listing it saved, and says how old that is. If you hit the limit while testing, set `KOTHAR_GITHUB_TOKEN` to a
+GitHub token before starting Kothar.

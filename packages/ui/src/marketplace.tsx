@@ -28,6 +28,7 @@ import { WithMore } from './settings/rows.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 import { useOnline } from './online.ts'
+import { agoSentence } from '@kothar/core/shared'
 import { marketplaceName } from './shortcuts.ts'
 import { mediaMatches } from './reduced-motion.ts'
 
@@ -725,6 +726,17 @@ function CatalogFailed({ error, listed, connected, retry }: {
   )
 }
 
+/** While nothing answers and older versions stand in for the latest ones: how old the oldest of them is. */
+function SavedNote({ entries = [] }: { entries?: MarketEntry[] }) {
+  const times = entries.flatMap(({ asOf }) => asOf ?? [])
+  if (!times.length) return null
+  return (
+    <p className="border-b px-14 py-8 text-sm text-muted" role="status" data-market-saved>
+      Can't check for new versions right now. This list was saved {agoSentence(Math.min(...times))}.
+    </p>
+  )
+}
+
 type DialogProps = Props & {
   open: boolean
   /** The category it opens on, such as Skills from the / picker's Browse skills…; else the one picked last, or the first. */
@@ -1060,6 +1072,7 @@ export function MarketplaceDialog(props: DialogProps) {
                     {catalog?.error && !loading && (
                       <CatalogFailed error={catalog.error} listed={rows.length > 0} connected={connected} retry={list} />
                     )}
+                    {!loading && <SavedNote entries={catalog?.entries} />}
                     {add && (
                       <AddAction
                         add={add}

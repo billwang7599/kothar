@@ -58,8 +58,12 @@ export function checkMarketFile(value: unknown): MarketFile {
   const releases = new Map<string, Release>()
   const problems = new Map<string, string>()
   for (const [i, entry] of entries.entries()) {
-    const { release, problem } = rows[i]!
-    if (release !== undefined) releases.set(entryKey(entry), checkRelease(release, entry))
+    const { release, problem, readAt } = rows[i]!
+    if (release !== undefined) {
+      // A saved listing (market-saved.ts) says when each one was read; the job reads them all at once.
+      const read = typeof readAt === 'string' ? Date.parse(readAt) : NaN
+      releases.set(entryKey(entry), { ...checkRelease(release, entry), readAt: Number.isNaN(read) ? at : Math.min(read, at) })
+    }
     else if (problem !== undefined) problems.set(entryKey(entry), text(problem, `"${entry.id}" problem`, 300))
   }
   return { at, entries, releases, problems }
