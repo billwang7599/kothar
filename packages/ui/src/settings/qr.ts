@@ -1,4 +1,4 @@
-// A small QR code encoder for Settings → Phone access's pairing link: byte mode, error correction level M, any version
+// A small QR code encoder for the pairing link in Settings → Paired devices: byte mode, error correction level M, any version
 // that fits, the mask chosen by the standard's penalty rules. It follows Project Nayuki's QR Code generator (MIT,
 // https://www.nayuki.io/page/qr-code-generator-library); a library was 10 KB of the app's code for one small link.
 // phone.test.tsx checks it against fixed codes made by another encoder.

@@ -82,6 +82,8 @@ function fakePage({ dark = true, desktop = false, vibrancy = false } = {}) {
   const media = { matches: dark, addEventListener: (_: string, fn: () => void) => mediaListeners.push(fn) }
   const bridge = { vibrancy, setAppearance: vi.fn() }
   vi.stubGlobal('document', {
+    querySelector: () => null,
+    querySelectorAll: () => [],
     documentElement: {
       style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k) },
       setAttribute: (name: string, value: string) => attrs.set(name, value),

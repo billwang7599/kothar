@@ -11,8 +11,8 @@
 //   and isn't expected to lose its data (webkit.org/blog/10218, "7-Day Cap on All Script-Writable Storage"). The cookie
 //   is set by the server, not a script, so that cap doesn't take it; either half lost means pairing again with a new
 //   code. An Android app shares the browser's storage (phone/install.ts), so there the order doesn't matter.
-// - phone access off, Kothar not running, or the computer out of reach (asleep, offline): one plain line and Try again,
-//   tried again by itself when the phone comes back to it or back online.
+// - the computer not letting devices in, Kothar not running, or the computer out of reach (asleep, offline): one plain
+//   line and Try again, tried again by itself when the phone comes back to it or back online.
 //
 // A code never pairs by itself: the code a QR link carries (#pair=…) only fills the field, so opening the link in the
 // wrong place never spends it. POST /pair puts one half of the phone's credential in an HttpOnly cookie and gives the
@@ -120,7 +120,7 @@ const PAIR_ERRORS: Record<string, string> = {
   used: 'That code was already used. Make a new one on your computer.',
   expired: 'That code ran out. Make a new one on your computer.',
   'slow-down': 'Too many tries. Wait a minute, then try again.',
-  unavailable: 'Your computer can’t pair right now. Open Settings → Phone access there.',
+  unavailable: 'Your computer can’t pair right now. Open Settings → Paired devices there.',
 }
 
 /** Trades the code for this device's cookie and key. Undefined when paired; otherwise why not, in plain words. */
@@ -146,7 +146,7 @@ export async function pair(code: string, device: string, fetcher: typeof fetch =
     }
     return 'This browser won’t keep Kothar’s sign-in. Turn off private browsing, then pair with a new code.'
   }
-  if (response.status === 403) return 'Phone access is off on your computer. Turn it on in Settings → Phone access there.'
+  if (response.status === 403) return `${OUT_OF_REACH.off.title}. ${OUT_OF_REACH.off.text}`
   const body = (await response.json().catch(() => ({}))) as { error?: unknown }
   return PAIR_ERRORS[String(body.error)] ?? 'Couldn’t pair. Try again.'
 }
@@ -198,7 +198,7 @@ export function PairScreen({ platform, initialCode, done }: { platform: Platform
   }
   return (
     <Screen title="Pair with your computer">
-      <p className="text-body text-muted">On your computer, open Settings → Phone access and enter the code shown there.</p>
+      <p className="text-body text-muted">On your computer, open Settings → Paired devices and enter the code shown there.</p>
       {addFirst(platform) && (
         <p className="text-sm text-muted" data-pair-browser-note>
           Safari may forget this pairing if you don’t use Kothar here for a week. The Home Screen app keeps it.
@@ -230,7 +230,8 @@ export function PairScreen({ platform, initialCode, done }: { platform: Platform
 }
 
 const OUT_OF_REACH: Record<'off' | 'not-running' | 'unreachable' | 'old', { title: string; text: string }> = {
-  off: { title: 'Phone access is off', text: 'Turn it on in Settings → Phone access on your computer.' },
+  // A no-break space, so a phone's width never leaves "in" on a line of its own.
+  off: { title: 'Your computer isn’t letting devices\u00a0in', text: 'On your computer, open Settings → Paired devices and turn on “Let paired devices open Kothar”.' },
   'not-running': {
     title: 'Kothar isn’t open',
     text: 'Your computer is awake, but Kothar isn’t open there. Open Kothar on it. This page keeps trying.',

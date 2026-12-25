@@ -829,9 +829,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   nothing for 2 minutes (a page in front asks `access.ping` when quiet; a hidden one asks nothing, so a backgrounded
   tab whose system still answers pings lets go too). The page itself replaces a socket that misses its own ping's
   deadline, only while in front (ui connection.ts). Neither can stop a lid being closed or a computer already asleep.
-- **Settings → Phone access is the computer's own window only** (server.ts `isPhoneRequest`): a device (a phone, or
+- **Settings → Paired devices is the computer's own window only** (server.ts `isPhoneRequest`): a device (a phone, or
   the Mac showing a server) can't turn it on, make codes or allow an address, as with the rest of the front door. A
   server shares itself from its own terminal: `kothar server expose --tailscale`, then `kothar server pair`.
+- **The page is called Paired devices, not Phone access**: a tablet or another computer can open Kothar the same way.
+  Its switch has words of its own ("Let paired devices open Kothar"), since off signs nothing out. Inside, everything
+  keeps its first name (`phone`, `access.phone.*`, phone-access.ts), so links and saved files need no migration.
+  Computers, in the sidebar, is the other direction: servers this Mac opens.
 - **The QR code is Kothar's own small encoder** (settings/qr.ts, after Nayuki's): byte mode, level M. A library was
   10 KB of code for one link; the tests hold it to codes another encoder made.
 - **Phones and tablets get the same app, changed only where the pointer is a finger** (`pointer: coarse` in
@@ -916,3 +920,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **The last good Marketplace listing is kept on disk** (`market-saved.ts`, `marketplace.json` in the main folder), in the
   prebuilt file's format so one check covers both. It stands in only while nothing answers, says how old it is, and is
   ignored whole if damaged or from another catalog.
+- **The app's manifest names no theme colour, and Light or Dark picked asks for one** (`/manifest.webmanifest?color=`,
+  static-files.ts, themes.tsx): Chrome on Android (153 on) paints an installed app's bottom strip with the manifest's
+  one `theme_color`, light and dark alike, and lets no page draw or colour it; with none it follows the device. The link
+  changes only as the page loads, since a new manifest mid-visit restarts the browser's install offer. The service
+  worker no longer keeps the manifest: a kept one hid every later change from installed apps.

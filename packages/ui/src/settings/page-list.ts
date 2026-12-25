@@ -7,7 +7,7 @@ export const SETTINGS_PAGE_LIST: readonly { id: string; title: string }[] = [
   { id: 'general', title: 'General' },
   { id: 'appearance', title: 'Appearance' },
   { id: 'shortcuts', title: 'Shortcuts' },
-  { id: 'phone', title: 'Phone access' },
+  { id: 'phone', title: 'Paired devices' },
   { id: 'engines', title: 'Engines' },
   { id: 'usage', title: 'Usage' },
   { id: 'agents', title: 'Agents' },

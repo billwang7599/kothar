@@ -95,7 +95,7 @@ const typeSearch = (text: string) => {
 
 test('Settings has ten pages of its own, Browser among them, then Marketplace first under Installed', () => {
   render('general')
-  expect(tabs()).toEqual(['General', 'Appearance', 'Shortcuts', 'Phone access', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Browser', 'Marketplace'])
+  expect(tabs()).toEqual(['General', 'Appearance', 'Shortcuts', 'Paired devices', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Browser', 'Marketplace'])
 })
 
 test('search finds a setting by its name, its explanation or its section, the best match first', () => {
@@ -108,6 +108,8 @@ test('search finds a setting by its name, its explanation or its section, the be
   expect(labels('worktree branch')).toEqual(['Where agents edit', 'Own worktree per subagent'])
   expect(labels('Claude')).toEqual(expect.arrayContaining(['Claude Code', 'Claude Code accounts']))
   expect(labels('headless window')).toEqual(['Hide the browser window'])
+  // Paired devices, by the name it had and what people call it.
+  for (const words of ['phone access', 'remote access', 'phone', 'tablet', 'mobile', 'paired']) expect(labels(words)[0], words).toBe('Paired devices')
   expect(labels('no such setting')).toEqual([])
   expect(labels('   ')).toEqual([])
 })

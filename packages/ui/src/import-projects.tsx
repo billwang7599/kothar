@@ -16,6 +16,7 @@ import { ROW_HOVER } from './row-states.ts'
 import { nameTaken } from './name-dialog.tsx'
 import { engineName, folderName } from './state.ts'
 import { forgetImported, useDetectedSetup, useImported, useSuggested } from './setup-store.ts'
+import { onPairedDevice } from './paired-device.ts'
 
 // The core's answers live in setup-store.ts, read at launch and by the setup screen without this dialog's code.
 export { receiveImported, receiveSuggestions, resetSuggestions } from './setup-store.ts'
@@ -279,7 +280,7 @@ type Props = {
   engines: Pick<EngineInfo, 'id' | 'name'>[]
   connected: boolean
   send: (m: ClientMessage) => void
-  /** The desktop app's picker, several folders at once; a browser types a path instead. */
+  /** The desktop app's picker, several folders at once; a browser types a path instead, and a paired device has neither. */
   pickFolders?: (title?: string) => Promise<string[]>
   /** Opens a space Import made. */
   openChat?: (chatId: string) => void
@@ -393,11 +394,11 @@ export function ImportSetupDialog({ open, close, chats, engines, connected, send
                       {looking ? (
                         <p className="text-sm text-muted">Looking at your setup…</p>
                       ) : !projects.rows.length ? (
-                        <p className="text-sm text-muted">No recent projects found. Add a folder instead.</p>
+                        <p className="text-sm text-muted">No recent projects found.{!onPairedDevice() && ' Add a folder instead.'}</p>
                       ) : (
                         <ProjectList rows={projects.rows} chosen={projects.chosen} toggle={projects.toggle} chats={chats} engines={engines} />
                       )}
-                      {!pickFolders && (
+                      {!pickFolders && !onPairedDevice() && (
                         <form className="flex gap-6" onSubmit={addTyped}>
                           <label htmlFor={pathId} className="sr-only">
                             Folder path

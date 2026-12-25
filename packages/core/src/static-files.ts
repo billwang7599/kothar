@@ -49,6 +49,10 @@ const FILES_ONLY = /^(assets|frame)\//
 // Tailscale name. Sandboxed pages are drawn from srcdoc and files come from their own routes, so nothing frames it.
 const NO_FRAMING = { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' }
 
+// ?color= on the manifest: the colour an installed app's bars and splash take, while Kothar is set to Light or Dark
+// (ui/src/themes.tsx).
+const BAR_COLOR = /^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
+
 export type Encoding = 'br' | 'gzip'
 
 /** Which encoding to send for an Accept-Encoding header: brotli before gzip, and neither when refused with q=0. */
@@ -125,6 +129,14 @@ export function staticFiles(uiDir: string) {
     if (!stats) return response.writeHead(404).end(`No UI build in ${uiDir}`)
     const name = file.slice(uiDir.length + 1)
     const ext = extname(file)
+    const color = url.searchParams.get('color') ?? ''
+    if (name === 'manifest.webmanifest' && BAR_COLOR.test(color)) {
+      const manifest = await readFile(file, 'utf8').then(JSON.parse).catch(() => undefined)
+      if (!manifest) return response.writeHead(404).end()
+      const body = JSON.stringify({ ...manifest, theme_color: `#${color}`, background_color: `#${color}` })
+      response.writeHead(200, { 'content-type': CONTENT_TYPES[ext], 'cache-control': 'no-store', 'content-length': String(Buffer.byteLength(body)) })
+      return void response.end(request.method === 'HEAD' ? undefined : body)
+    }
     const withToken = url.searchParams.has('token')
     const canCompress = COMPRESSIBLE.has(ext) && stats.size >= MIN_COMPRESS_BYTES && stats.size <= MAX_COMPRESS_BYTES
     const encoding = remote && canCompress && !withToken ? chooseEncoding(request.headers['accept-encoding']) : undefined

@@ -15,6 +15,7 @@ import {
   PAIR_ATTEMPTS_PER_MINUTE,
   PAIR_ATTEMPTS_PER_MINUTE_ALL,
   PAIRING_CODE_MS,
+  handleAccessRequest,
   normalizeCode,
   openRemoteAccess,
   publicOrigin,
@@ -113,6 +114,45 @@ describe('device tokens', () => {
     expect(access.verify(a.token)).toBeUndefined()
     expect(access.verify(b.token)).toBe(b.deviceId)
     expect(access.devices().map((d) => d.id)).toEqual([b.deviceId])
+  })
+
+  it('renames a device, which stays signed in, and keeps the name in a new core', () => {
+    const { garage, access } = open()
+    const { code } = access.createPairingCode()
+    const phone = access.redeemPhone(code, 'iPhone') as { deviceId: string; read: string; key: string }
+    const mac = access.issue('Mac')
+    const signedOut = vi.fn()
+    access.onRevoke(signedOut)
+    expect(access.verifyPhone(phone.read, phone.key)).toBe(phone.deviceId)
+    const before = access.devices()
+    expect(access.rename(phone.deviceId, '  Kitchen\niPad ')).toBe(true)
+    expect(access.devices()).toEqual([{ ...before[0], name: 'Kitchen iPad' }, before[1]])
+    expect(access.verifyPhone(phone.read, phone.key)).toBe(phone.deviceId)
+    expect(access.verify(mac.token)).toBe(mac.deviceId)
+    expect(signedOut).not.toHaveBeenCalled()
+    const again = openRemoteAccess({ garage, app: '0.6.0', name: 'box' })
+    expect(again.devices().map((d) => d.name)).toEqual(['Kitchen iPad', 'Mac'])
+    expect(again.verifyPhone(phone.read, phone.key)).toBe(phone.deviceId)
+  })
+
+  it('keeps the old name for an empty one, cuts a long one, and refuses what it can’t read', () => {
+    const { access } = open()
+    const { deviceId } = access.issue('Mac')
+    const rename = (id: unknown, name: unknown) =>
+      handleAccessRequest(access, { kind: 'cli' }, { type: 'access.device.rename', deviceId: id, name } as Parameters<typeof handleAccessRequest>[2])
+    const heard = vi.fn()
+    access.onChange(heard)
+    for (const empty of ['', '   ', '\n\t']) {
+      expect(rename(deviceId, empty)).toMatchObject({ type: 'access.devices', renamed: deviceId, devices: [{ name: 'Mac' }] })
+    }
+    for (const [id, name] of [['nope', 'x'], [undefined, 'x'], [7, 'x'], [{}, 'x'], [deviceId, undefined], [deviceId, 7], [deviceId, null], [deviceId, {}]]) {
+      expect(rename(id, name)).toMatchObject({ type: 'access.error', request: 'access.device.rename', message: expect.any(String) })
+    }
+    expect(access.devices()[0]!.name).toBe('Mac')
+    expect(heard).not.toHaveBeenCalled()
+    rename(deviceId, 'x'.repeat(500))
+    expect(access.devices()[0]!.name).toBe('x'.repeat(100))
+    expect(heard).toHaveBeenCalledTimes(1)
   })
 
   it('marks a device seen in its own file, writing at most once a minute, never rewriting devices.json', () => {
@@ -648,8 +688,8 @@ describe('the server with remote access', () => {
     // A device may list and sign out, nothing more.
     const device = socketTo(port, issued.token as string, PUBLIC)
     await firstTypes(device, 2)
-    for (const type of ['access.pairing.create', 'access.device.issue', 'access.origin.set']) {
-      expect(await ask(device, { type, name: 'x', origin: 'https://evil.example' }), type).toMatchObject({ type: 'access.error', request: type })
+    for (const type of ['access.pairing.create', 'access.device.issue', 'access.device.rename', 'access.origin.set']) {
+      expect(await ask(device, { type, name: 'x', deviceId: issued.deviceId, origin: 'https://evil.example' }), type).toMatchObject({ type: 'access.error', request: type })
     }
     expect(access.isPublicOrigin('https://evil.example')).toBe(false)
     expect(await ask(device, { type: 'access.devices.list' })).toMatchObject({ type: 'access.devices', devices: [expect.objectContaining({ name: 'Mac' })] })
@@ -666,6 +706,25 @@ describe('the server with remote access', () => {
     const own = await ask(device, { type: 'access.device.revoke', deviceId: issued.deviceId })
     expect(own).toMatchObject({ type: 'access.devices', devices: [] })
     expect(await device.closed).toBe(BAD_TOKEN_CLOSE_CODE)
+  })
+
+  it('a rename reaches every window of this computer, and the device stays connected', async () => {
+    const { access, port } = await serve()
+    const { token, deviceId } = access.issue('iPhone')
+    const windows = [socketTo(port, WINDOW_TOKEN, UI), socketTo(port, WINDOW_TOKEN, UI)]
+    for (const one of windows) await firstTypes(one, 1)
+    const device = socketTo(port, token, PUBLIC)
+    await firstTypes(device, 2)
+    windows[0]!.socket.send(JSON.stringify({ type: 'access.device.rename', deviceId, name: 'Kitchen iPad' }))
+    const lists = (one: Opened) => (one.messages as { type: string; renamed?: string; devices?: { name: string }[] }[]).filter((m) => m.type === 'access.devices' && m.devices?.[0]?.name === 'Kitchen iPad')
+    for (const one of windows) await until(() => lists(one).length > 0, { what: 'the new name' })
+    // Only the window that asked is told its rename was answered.
+    await until(() => lists(windows[0]!).some((m) => m.renamed === deviceId), { what: 'the answer' })
+    expect(lists(windows[1]!).some((m) => m.renamed)).toBe(false)
+    // The device's own socket still answers, and hears nothing of it.
+    device.socket.send(JSON.stringify({ type: 'access.ping' }))
+    await until(() => device.messages.some((m) => m.type === 'access.pong'), { what: 'the device still connected' })
+    expect(device.messages.some((m) => m.type === 'access.devices')).toBe(false)
   })
 
   it('ignores Tailscale identity headers completely', async () => {

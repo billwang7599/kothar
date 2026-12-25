@@ -75,7 +75,8 @@ import { QuoteSelection, quoted, splitQuotes, type Quote } from './chat/quote.ts
 import { macPickers, streamingNow } from './connection.ts'
 import { usePassed } from './elapsed.ts'
 import { reducedMotion } from './reduced-motion.ts'
-import { editorLabel, FileLinks } from './file-links.tsx'
+import { editorLabel, FileLinks, repoPaths } from './file-links.tsx'
+import { onPairedDevice } from './paired-device.ts'
 import { ChatImages } from './chat-image.tsx'
 import { errorReason } from './chat/error-words.ts'
 import { needsSignIn } from './sign-in-again.tsx'
@@ -661,7 +662,12 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const reportsShown = useReportsShown(chat.id, ...line.slice(1).map((c) => c.id))
   const editor = editorLabel(workFolder)
   const viewer = props.extensionUi?.chatId === chat.id ? props.extensionUi.fileOpener?.label : undefined
-  const fileLinks = useMemo(() => ({ chatId: chat.id, send, connected, editor, ...(viewer && { viewer }) }), [chat.id, send, connected, editor, viewer])
+  // A paired device can't fall back to the editor, so there the viewer only gets files it shows: a git folder's.
+  const repos = useMemo(() => (onPairedDevice() ? repoPaths(props.contextItems, line) : undefined), [props.contextItems, line])
+  const fileLinks = useMemo(
+    () => ({ chatId: chat.id, send, connected, editor, ...(viewer && { viewer }), ...(repos && { repos }) }),
+    [chat.id, send, connected, editor, viewer, repos],
+  )
   // Kept apart from file links, which a reply still streaming turns off: a picture shows once its ![..](..) closes.
   const images = useMemo(() => ({ chatId: chat.id, send, connected }), [chat.id, send, connected])
   const viewOnly = !!chat.worker

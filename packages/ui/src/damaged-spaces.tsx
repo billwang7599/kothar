@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { ClientMessage, CoreMessage, DamagedSpace } from '@kothar/core/shared'
 import { Menu, type MenuItem } from './menu.tsx'
 import { GLIDE_ROW } from './hover-glide.tsx'
+import { onPairedDevice } from './paired-device.ts'
 import { isMac } from './shortcuts.ts'
 
 /**
@@ -50,11 +51,13 @@ export function DamagedSpaceRows({ spaces, connected, send }: { spaces: readonly
             disabled: offline,
             run: () => send({ type: 'chat.reopen', chatId: space.id }),
           },
-          {
-            label: isMac() ? 'Show in Finder' : 'Show in folder',
-            disabled: offline,
-            run: () => send({ type: 'reveal', path: space.dir }),
-          },
+          ...(onPairedDevice()
+            ? []
+            : [{
+                label: isMac() ? 'Show in Finder' : 'Show in folder',
+                disabled: offline,
+                run: () => send({ type: 'reveal', path: space.dir }),
+              }]),
         ]
         return (
           <Menu key={space.id} items={items} hint="Its saved files are damaged. Nothing was deleted.">

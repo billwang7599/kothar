@@ -1732,6 +1732,8 @@ export type KotharDescriptor = { app: string; protocol: number; min: number; nam
 export type PairError = 'expired' | 'used' | 'bad-code' | 'slow-down' | 'unavailable'
 /** A paired computer as lists show it; never its token or hash. */
 export type DeviceInfo = { id: string; name: string; createdAt: number; lastSeenAt: number | null }
+/** The longest name a paired device keeps. */
+export const DEVICE_NAME_MAX = 100
 
 export type AccessRequest =
   // A one-time pairing code (10 minutes) to type on another computer.
@@ -1741,6 +1743,8 @@ export type AccessRequest =
   | { type: 'access.devices.list' }
   // Signs a device out; its sockets close with BAD_TOKEN_CLOSE_CODE.
   | { type: 'access.device.revoke'; deviceId: string }
+  // Renames a device in the lists; it stays signed in. An empty name keeps the old one. The window and the CLI only.
+  | { type: 'access.device.rename'; deviceId: string; name: string }
   // Allows (or with allowed: false, stops allowing) an exact https Origin devices may come from, such as Tailscale Serve's.
   | { type: 'access.origin.set'; origin: string; allowed?: boolean }
   // Phone access (phone-access.ts): whether phones may open Kothar here over Tailscale, and turning it on or off. The
@@ -1756,8 +1760,10 @@ export type AccessReply =
   | { type: 'access.pairing'; code: string; expiresAt: number }
   | { type: 'access.device.issued'; token: string; deviceId: string }
   // warning: a sign-out that couldn't be saved yet (a full disk), in words to show the user as they are.
-  | { type: 'access.devices'; devices: DeviceInfo[]; publicOrigins: string[]; warning?: string }
-  | { type: 'access.error'; request: string; message: string }
+  // renamed: the device whose rename this answers, so the window that asked can tell it from any other list.
+  | { type: 'access.devices'; devices: DeviceInfo[]; publicOrigins: string[]; warning?: string; renamed?: string }
+  // deviceId: the device a refused rename was for.
+  | { type: 'access.error'; request: string; message: string; deviceId?: string }
   // on: phones may come in, at url. problem: why it couldn't be turned on, or what's wrong now, with the next step.
   | { type: 'access.phone'; on: boolean; url?: string; problem?: PhoneProblem; warnings?: string[]; devices: DeviceInfo[] }
 

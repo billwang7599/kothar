@@ -168,11 +168,13 @@ type ExtensionPageProps = SetupProps & {
    * Then a quiet Cancel stands where the turnOn button was, turning it back off, and the page's own view says the rest.
    */
   waiting?: string
+  /** On a paired device: the row that stands in for its settings view, saying where to do what the view is for. */
+  elsewhere?: { name: string; description: string }
   /** The master switch, for a community extension: turning one on while it's off asks first and turns both on. */
   communityExtensions?: boolean
 }
 
-export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn, waiting, communityExtensions = false }: ExtensionPageProps) {
+export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn, waiting, elsewhere, communityExtensions = false }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
   // Turned on but the first step isn't done: Cancel backs out, in the same place (and the same button, so focus stays).
   const cancels = !!turnOn && enabled && waiting !== undefined && extension.needs === waiting
@@ -198,7 +200,11 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
   const foldedSettings = enabled ? settings.filter(folded) : []
   const viewFolded = !section && !!extension.settingsView?.advanced
   const marketShown = enabled && !!extension.market && !!openMarketplace
-  const view = extension.settingsView && <ExtensionSettingsView extension={extension} connected={connected} send={send} />
+  const view = elsewhere ? (
+    <SettingRow name={elsewhere.name} description={elsewhere.description} />
+  ) : (
+    extension.settingsView && <ExtensionSettingsView extension={extension} connected={connected} send={send} />
+  )
   const prompts = !section && !!extension.prompts?.some((prompt) => !promptUnder(extension, prompt))
   const settingRow = (setting: ExtensionSetting) => {
     const save = (key: string) => (value: string | number | boolean) =>

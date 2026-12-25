@@ -413,7 +413,7 @@ These come from the [signature ideas](DESIGN.md#signature-ideas): moments only K
 | **Timing** | At once: the name and the field swap in place, with no fade or slide |
 | **How** | `NameField` and `renameKeys` in name-field.tsx; one length limit, `NAME_MAX` (200). Extension headings: `heading.rename` and a menu entry's `rename`, through `HeadingRenameContext` |
 | **Avoid** | A dialog or a form with a Rename button; a field that shifts the row; a second rename field with its own keys or limits |
-| **Today** | ✓ Spaces and groups in the sidebar, Bookmarks, Notes and Artifacts list rows, any extension list with `rename`, the open note's and artifact's name in their popups, any extension heading with `rename`. ✗ A permission profile's name is a Settings field; a note's one-line description is edited in a small form of its own |
+| **Today** | ✓ Spaces and groups in the sidebar, Bookmarks, Notes and Artifacts list rows, any extension list with `rename`, the open note's and artifact's name in their popups, any extension heading with `rename`, a paired device in Settings. In a popup, Esc in the field never closes the popup (`escapeClaimed`). ✗ A permission profile's name is a Settings field; a note's one-line description is edited in a small form of its own |
 
 ## Audit and backlog
 

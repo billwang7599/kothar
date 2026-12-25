@@ -2,7 +2,7 @@
 // headless Chromium and WebKit. Opens a space from the list and goes back, sends, stops a running reply, approves a
 // command, approves a plan, opens Settings and the Inbox, and checks that the page never scrolls sideways, reading text
 // is 16 px and no text is under 12, the main controls take a 44 px finger, no control's finger area covers a neighbour
-// (fairFingers), code blocks' buttons never sit on the code, and popups fill the window with only their ✕. Fails
+// (fairFingers), every control on every screen takes 44 px with none overlapping (sizes.ts), code blocks' buttons never sit on the code, and popups fill the window with only their ✕. Fails
 // (exit 1) on any miss.
 // The core runs in this process with the fake engine and a throwaway main folder; no real engine or model is called.
 // WebKit here is Playwright's build, not Safari on an iPhone: it catches layout and event differences, nothing more.
@@ -11,7 +11,10 @@
 //   node phone/check.ts --shots <folder>     also saves a screenshot of each step
 //   node phone/check.ts --only chromium      one browser
 //   node phone/check.ts --size 390           one window width, so the sizes can run side by side
-//   node phone/check.ts --part keyboard      one part: main, keyboard or swipe
+//   node phone/check.ts --part keyboard      one part: main, keyboard, swipe or sizes
+//   node phone/check.ts --part sizes --dark         the sizes part's screenshots in the dark
+//   node phone/check.ts --part sizes --text 22      the sizes part at that Font size
+//   node phone/check.ts --part sizes --sizes-out <file>   also writes every control's size, as JSON
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -20,6 +23,7 @@ import { chromium, webkit, type BrowserType, type Locator, type Page } from 'pla
 import { browserLock } from '../../scripts/ci-lock.mjs'
 import { checkComposer } from './composer.ts'
 import { FAKE_KEYBOARD, keyboardPass } from './keyboard.ts'
+import { SIZES_GROUPS, sizesPass, smallIcon, tooSmall, type SizesGroup } from './sizes.ts'
 import { swipePass } from './swipes.ts'
 
 const REPO = new URL('../../', import.meta.url)
@@ -28,6 +32,9 @@ const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : und
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : undefined
 const width = args.includes('--size') ? Number(args[args.indexOf('--size') + 1]) : undefined
 const part = args.includes('--part') ? args[args.indexOf('--part') + 1] : undefined
+const dark = args.includes('--dark')
+const textSize = args.includes('--text') ? args[args.indexOf('--text') + 1] : undefined
+const sizesOut = args.includes('--sizes-out') ? args[args.indexOf('--sizes-out') + 1] : undefined
 if (shots) mkdirSync(shots, { recursive: true })
 
 const SPACE = { id: 'phonespace', name: 'Invoices' }
@@ -66,9 +73,16 @@ const freePort = () =>
     })
   })
 
-async function startKothar() {
+/** accounts: two on the engine, one with its usage limits known, so the header shows the ring and the account's button. */
+async function startKothar({ accounts = false } = {}) {
   const garage = mkdtempSync(join(tmpdir(), 'kothar-phone-'))
   mkdirSync(join(garage, 'work'), { recursive: true })
+  if (accounts) {
+    mkdirSync(join(garage, 'accounts/fake/default'), { recursive: true })
+    mkdirSync(join(garage, 'accounts/fake/second'), { recursive: true })
+    writeFileSync(join(garage, 'accounts/fake.json'), JSON.stringify({ active: 'default', accounts: [{ id: 'second', kind: 'login', label: 'second@fake.test' }] }))
+    writeFileSync(join(garage, 'accounts/fake/default/usage.json'), JSON.stringify({ at: new Date().toISOString(), windows: [{ kind: 'short', usedFraction: 0.4, resetsAt: new Date(Date.now() + 3 * 3_600_000).toISOString() }] }))
+  }
   const at = (n: number) => new Date(Date.parse('2026-12-01T00:00:00.000Z') + n * 1000).toISOString()
   ;[SPACE, OTHER].forEach((space, i) => {
     const dir = join(garage, 'chats', space.id)
@@ -97,14 +111,16 @@ async function startKothar() {
   seedNewInstall(garage, 'always-ask')
   const settings = JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))
   writeFileSync(join(garage, 'settings.json'), JSON.stringify({ ...settings, gitMode: 'folder', setup: { done: true } }))
-  const port = await freePort()
-  const env = { PATH: process.env.PATH, HOME: garage, KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_ENGINE: 'fake', KOTHAR_TOKEN: 'phone', KOTHAR_PORT: String(port) }
+  const env = { PATH: process.env.PATH, HOME: garage, KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_ENGINE: 'fake', KOTHAR_TOKEN: 'phone' }
   const script = () => {
     const name = next.script
     next.script = 'reply'
     return SCRIPTS[name]!()
   }
-  const kothar = await startCore({ env, home: garage, uiDir: new URL('packages/ui/dist', REPO).pathname, machine: sandboxingMachine, adapters: [createFakeAdapter(script, 15, { kotharMcp: true })], startProfile: 'always-ask' })
+  const start = async () => startCore({ env: { ...env, KOTHAR_PORT: String(await freePort()) }, home: garage, uiDir: new URL('packages/ui/dist', REPO).pathname, machine: sandboxingMachine, adapters: [createFakeAdapter(script, 15, { kotharMcp: true })], startProfile: 'always-ask' })
+  // Several start at once, here and in other runs: one may take the port just found free.
+  const again = (error: unknown) => (String(error).includes('is in use') ? start() : Promise.reject(error))
+  const kothar = await start().catch(again).catch(again)
   return {
     url: `${kothar.uiUrl}/#token=phone`,
     close: async () => {
@@ -344,8 +360,8 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     await back.tap()
     const sheet = page.locator('[role="dialog"][aria-label="Left sidebar"]')
     await sheet.waitFor()
-    await page.waitForTimeout(400)
-    const fills = await sheet.evaluate((el) => Math.round(el.getBoundingClientRect().width) >= innerWidth - 1)
+    // It slides open, however long a busy machine takes over it.
+    const fills = await page.waitForFunction(() => Math.round(document.querySelector('[role="dialog"][aria-label="Left sidebar"]')!.getBoundingClientRect().width) >= innerWidth - 1).then(() => true, () => false)
     expectThat(fills, `${tag}: the list fills the window`)
     const row = page.locator(`[data-chat-id="${SPACE.id}"]`)
     expectThat(((await row.boundingBox())?.height ?? 0) >= 43, `${tag}: a space's row is 44 px tall`)
@@ -544,6 +560,43 @@ async function swipeRun(engine: BrowserType, name: string, size: { width: number
   await browser.close()
 }
 
+/** Every control on every screen (sizes.ts): a finger's 44 px, none over a neighbour, no icon too small to read. */
+async function sizesRun(engine: BrowserType, name: string, size: { width: number; height: number }, group: SizesGroup) {
+  const kothar = await startKothar({ accounts: true })
+  const browser = await engine.launch()
+  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light' })
+  const page = await context.newPage()
+  await page.addInitScript(FAKE_KEYBOARD)
+  if (textSize) await page.addInitScript((px) => localStorage.setItem('kothar.fontSize', px), textSize)
+  page.setDefaultTimeout(8000)
+  const tag = `${name} ${size.width}×${size.height} sizes, ${group}`
+  try {
+    // Four of these load at once, on a machine that may be busy.
+    await page.goto(kothar.url, { timeout: 30_000 })
+    await page.locator('[data-composer] textarea').waitFor({ timeout: 30_000 })
+    await page.waitForFunction(() => !document.querySelector('[data-setup-screen]'), undefined, { timeout: 20_000 })
+    await page.locator(LIST_BUTTON).tap()
+    await page.locator(`[data-chat-id="${SPACE.id}"]`).tap()
+    await page.locator('[data-sheet]').waitFor({ state: 'detached' })
+    const { seen, missed } = await sizesPass(page, group, size, (script) => (next.script = script), (step) => (shots ? page.screenshot({ path: join(shots, `${name}-${size.width}${dark ? '-dark' : ''}${textSize ? `-text${textSize}` : ''}-${step}.png`) }) : undefined))
+    if (sizesOut) writeFileSync(sizesOut.replace('.json', `-${name}-${size.width}-${group}.json`), JSON.stringify(seen))
+    const line = (c: (typeof seen)[number]) => `${c.screen}: ${c.name} (${c.box.join('×')}, icon ${c.icon}, finger ${c.tap.join('×')})`
+    for (const m of missed) expectThat(false, `${tag}: ${m}`)
+    if (Math.min(size.width, size.height) < 600) {
+      const low = seen.filter((c) => c.menuRow && c.box[1] < 51)
+      expectThat(!low.length, `${tag}: a menu's rows are 52 px on a phone${low.map((c) => `\n       ${line(c)}`).join('')}`)
+    }
+    expectThat(seen.length > (group === 'menus' ? 5 : 30), `${tag}: measured ${seen.length} controls`)
+    for (const [what, bad] of [['a finger under 44 px', seen.filter(tooSmall)], ['an icon too small', seen.filter(smallIcon)]] as const) expectThat(!bad.length, `${tag}: ${bad.length} with ${what}${bad.map((c) => `\n       ${line(c)}`).join('')}`)
+    const over = seen.filter((c) => c.overlaps.length)
+    expectThat(!over.length, `${tag}: ${over.length} whose finger area meets a neighbour's${over.map((c) => `\n       ${line(c)} | ${c.overlaps.slice(0, 3).join(', ')}`).join('')}`)
+  } catch (e) {
+    expectThat(false, `${tag}: ${String(e).split('\n')[0]}`)
+  }
+  await browser.close()
+  await kothar.close()
+}
+
 const lock = await browserLock()
 try {
   for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]] as const) {
@@ -556,6 +609,7 @@ try {
       try {
         if ((!part || part === 'main') && size.width !== 820) await run(engine, name, size, kothar.url)
         if (!part || part === 'keyboard') await keyboardRun(engine, name, size, kothar.url)
+        if (!part || part === 'sizes') await Promise.all(SIZES_GROUPS.map((group) => sizesRun(engine, name, size, group)))
         if (!part || part === 'swipe') await swipeRun(engine, name, size, kothar.url)
       } finally {
         await kothar.close()

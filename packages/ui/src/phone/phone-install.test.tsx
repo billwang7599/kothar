@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A phone's choice before pairing: add Kothar to the Home Screen or continue in the browser, on iPhone, iPad and
 // Android; the browser's install offer (a synthetic beforeinstallprompt: jsdom has none), used once; the choice and a
-// QR link's code kept through a reload; and the quiet way back to it in Settings → Phone access.
+// QR link's code kept through a reload; and the quiet way back to it in Settings → Paired devices.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { act } from 'react'
@@ -136,7 +136,7 @@ describe('never in an app or on a computer', () => {
 
   test('index.html keeps an early offer only on https, never in the desktop app or npm run dev', () => {
     const html = readFileSync(join(import.meta.dirname, '../../index.html'), 'utf8')
-    const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!
+    const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!).find((s) => s.includes('beforeinstallprompt'))!
     for (const protocol of ['https:', 'http:']) {
       const target = new EventTarget()
       const win = { kotharInstall: undefined as unknown }
@@ -189,7 +189,7 @@ describe('a reload before pairing', () => {
   })
 })
 
-describe('Settings → Phone access, later', () => {
+describe('Settings → Paired devices, later', () => {
   test('iPhone: how, and that the Home Screen app needs its own code', () => {
     render(<AddLater platform={iphone} />)
     expect(text()).toContain('Add to Home Screen')

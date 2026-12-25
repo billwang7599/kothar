@@ -44,6 +44,7 @@ export {
   UsesList,
   type MarketKindFilter,
 } from './market-shared.tsx'
+import { onPairedDevice } from './paired-device.ts'
 
 export type Market = Pick<State, 'catalog' | 'themes' | 'installed' | 'marketFailures'> &
   Partial<Pick<State, 'extensions' | 'localInstall' | 'communityExtensions' | 'marketViews'>>
@@ -426,7 +427,8 @@ export type FolderMode = 'pick' | 'type'
 
 // The ⋯ in the Marketplace's header: what the list shows and how it draws it (set once, rarely changed, so kept out of
 // the filter row), then Install from folder. In the desktop app the system picker comes first and typing is the
-// fallback, as in a space's folders panel; a browser tab can only type. Install from folder needs the catalog's switch.
+// fallback, as in a space's folders panel; a browser tab can only type, and a paired device has neither. Install from
+// folder needs the catalog's switch.
 function MoreActions({ connected, pickFolder, open, catalogOn, show, setShow, updates, view, setView }: {
   connected: boolean
   pickFolder?: Props['pickFolder']
@@ -447,7 +449,7 @@ function MoreActions({ connected, pickFolder, open, catalogOn, show, setShow, up
       run: () => setShow(f.value),
     })),
     ...VIEWS.map((v) => ({ label: `${v.label} view`, checked: view === v.value, run: () => setView(v.value) })),
-    ...(catalogOn
+    ...(catalogOn && !onPairedDevice()
       ? [
           { label: 'Install from folder…', disabled: offline, run: () => open(pickFolder ? 'pick' : 'type') },
           ...(pickFolder ? [{ label: 'Install from a folder path…', disabled: offline, run: () => open('type') }] : []),

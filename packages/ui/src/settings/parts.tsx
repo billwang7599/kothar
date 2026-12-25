@@ -3,6 +3,7 @@
 // lists only what's installed from the Marketplace.
 import type { ExtensionInfo } from '@kothar/core/shared'
 import { DocsLink, ExtensionPage, summaryOf } from './extensions.tsx'
+import { onPairedDevice } from '../paired-device.ts'
 import { Section } from './rows.tsx'
 import { hasRowsOf, OWN_PAGE_ANCHORS, PARTS_PAGE, placeOf, type OwnPage } from './search.ts'
 import type { PageProps } from './types.ts'
@@ -25,13 +26,18 @@ export const BROWSER_TURN_ON = 'Connect Chrome'
 export const BROWSER_WAITING = 'Connect Chrome to start'
 const TURN_ON: Partial<Record<OwnPage, { label: string; waiting: string }>> = { browser: { label: BROWSER_TURN_ON, waiting: BROWSER_WAITING } }
 
+export const CHROME_ON_COMPUTER = { name: 'Your Chrome', description: 'Connect it or change how on the computer, in Settings → Browser.' }
+
 /** A page of its own, such as Settings → Browser: the part's whole page, as a community extension's sub-page has. */
 export function PartPage({ page, extensions, connected, send, openMarketplace }: PageProps & { page: OwnPage }) {
   const part = partOf(extensions, page)
+  // Chrome is connected where it runs: a paired device keeps the page's switch and settings, and says where to do it.
+  const elsewhere = page === 'browser' && onPairedDevice() ? CHROME_ON_COMPUTER : undefined
+  const turnOn = elsewhere ? undefined : TURN_ON[page]
   return (
     <section id={OWN_PAGE_ANCHORS[page]} aria-label={part?.name ?? page} className="flex scroll-mt-12 flex-col rounded transition-colors">
       {part ? (
-        <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="own" more={MORE[page]} turnOn={TURN_ON[page]?.label} waiting={TURN_ON[page]?.waiting} />
+        <ExtensionPage extension={part} connected={connected} send={send} openMarketplace={openMarketplace} as="own" more={MORE[page]} turnOn={turnOn?.label} waiting={turnOn?.waiting} elsewhere={elsewhere} />
       ) : (
         <p className="text-sm text-muted">{connected ? 'This part of Kothar isn’t loaded.' : 'Connecting to Kothar…'}</p>
       )}

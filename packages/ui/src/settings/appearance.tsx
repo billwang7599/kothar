@@ -33,6 +33,7 @@ import { showReportsByDefault, showStepsByDefault, useReportsDefault, useStepsDe
 import { Appearance } from '../themes.tsx'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
+import { onPairedDevice } from '../paired-device.ts'
 
 /** What the steps switch does: one plain sentence (the old line ended in a leftover fragment). */
 export const STEPS_HINT = `Each turn’s steps show open instead of folded into one line that sums them up, in every ${CHAT_NOUN.one}.`
@@ -66,6 +67,7 @@ function Display() {
 // The interface font, text size and weight (fonts.ts), for every chat and panel. Code keeps its monospace font.
 function FontRows() {
   const { font, size, weight } = useFonts()
+  const away = onPairedDevice()
   const installed = useInstalledFonts()
   // Which one has its Custom… box open.
   const [typing, setTyping] = useState<'font' | 'size' | null>(null)
@@ -81,7 +83,8 @@ function FontRows() {
       ? [{ value: font, label: installed ? `${family} (not installed)` : family, style: installed ? undefined : { fontFamily: fontStack(font) } }]
       : []),
     { value: CUSTOM, label: 'Custom…' },
-    ...(installed
+    // The list is of the computer's fonts, which a paired device doesn't have.
+    ...(away ? [] : installed
       ? installed.map((f) => ({ value: familyValue(f.family), label: f.family, group: INSTALLED, style: { fontFamily: fontStack(familyValue(f.family)) } }))
       : [{ value: 'listing', label: 'Listing…', group: INSTALLED, disabled: true }]),
   ]
@@ -91,7 +94,7 @@ function FontRows() {
       <SettingRow
         id={settingAnchor('font')}
         name="Font"
-        hint="For the whole app: a bundled font, or any font on this computer"
+        hint={away ? 'For the whole app' : 'For the whole app: a bundled font, or any font on this computer'}
         more="Code keeps its monospace font."
       >
         {typing === 'font' && (
@@ -111,7 +114,7 @@ function FontRows() {
           value={font}
           options={fontOptions}
           search={{ label: 'Search fonts', empty: 'No fonts match' }}
-          onOpen={listFonts}
+          onOpen={away ? undefined : listFonts}
           onChange={(value) => (value === CUSTOM ? setTyping('font') : pickFont(value))}
         />
       </SettingRow>
