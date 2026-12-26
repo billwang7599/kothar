@@ -238,7 +238,7 @@ type HintProps = Omit<ComponentProps<typeof Tooltip.Trigger>, 'asChild'> & {
  * Whether el, or an element inside it that clips its overflow, has more text than it shows. Text only for screen
  * readers (sr-only, clipped to a pixel on purpose) isn't cut.
  */
-function isCut(el: Element | null) {
+export function isCut(el: Element | null) {
   if (!el) return false
   return [el, ...el.querySelectorAll('*')].some(
     (e) =>
