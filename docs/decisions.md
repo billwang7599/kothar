@@ -775,8 +775,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     each back costs more the more there are), and the file a kept symlink leads to.
   - A session's own key folder is bound back writable, as on macOS. Before, it was read-only on Linux, where Codex makes
     its `CODEX_HOME` in it.
-- **Signing out another computer changes memory first, then the file** (`remote-access.ts` `revoke`, server.ts
-  `signedOut`). The token stops working and the device's sockets stop being heard at once, before devices.json is
+- **Signing out another computer changes memory first, then the file** (`remote-access.ts` `revoke`,
+  device-sockets.ts `signedOut`). The token stops working and the device's sockets stop being heard at once, before devices.json is
   written, so a full disk can't keep a stolen device connected. If the save fails, the reply's `warning` says the
   device is out until a restart and must be signed out again if one comes first; the save is tried again as devices
   are seen, and every later write carries it. A signed-out socket is cut 1 s after its close frame rather than ws's
@@ -792,8 +792,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   or wait for a person (so every call has a time limit). Tailscale's own output is never shown or logged (it can hold
   `tskey-` keys and sign-in links); failures are typed with Kothar's sentence, passing on only a link of the exact
   login.tailscale.com shape. Tailscale's identity headers are never trusted: pairing still guards the front door.
-- **Pairing tries are counted per tailnet address, under a cap for the whole core** (remote-access.ts `spend`, server.ts
-  `pairingClient`): 5 a minute from one address, 20 a minute from all of them. With one shared count of 5, anyone on
+- **Pairing tries are counted per tailnet address, under a cap for the whole core** (remote-access.ts `spend`,
+  pair-route.ts `pairingClient`): 5 a minute from one address, 20 a minute from all of them. With one shared count of 5, anyone on
   the same tailnet could keep pairing blocked for everyone. The address is the one Serve writes into X-Forwarded-For
   itself, replacing what the device sent (ipn/ipnlocal/serve.go `addProxyForwardedHeaders`), so a tailnet peer can't
   pose as another; a program on this computer can, but the shared cap still holds it, so it can't do more than it could
@@ -857,7 +857,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     debuggers, Jupyter) and `ssh localhost` with a key in ~/.ssh. Closing the abstract ones needs Landlock's scope
     (Linux 6.12+) in a small helper; localhost needs its own network namespace, which cuts the network unless a
     user-mode proxy (pasta) carries it.
-- **A phone's credential is two halves, and neither alone acts** (server.ts `DEVICE_COOKIE`, remote-access.ts
+- **A phone's credential is two halves, and neither alone acts** (request-access.ts `DEVICE_COOKIE`, remote-access.ts
   `redeemPhone`/`verifyPhone`, phone/page.ts `deviceKey`). A cookie is scoped to a host, not a port: phone access
   falls back to 8443 and up exactly when another program holds 443 on the same ts.net name, and the phone's browser
   sends Kothar's cookie to that program (or to anything on any other port there, later). A cookie alone was the whole
@@ -879,7 +879,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   window's and the CLI's tokens are never taken from that Origin. The Mac app and the CLI over Tailscale (Computers)
   keep their one device token. A paired phone can still run anything an agent can on that computer, which is why
   signing one out or turning phone access off closes its sockets at once.
-- **The app's page is never framed** (server.ts `NO_FRAMING`): `frame-ancestors 'none'` and `X-Frame-Options: DENY`
+- **The app's page is never framed** (static-files.ts `NO_FRAMING`): `frame-ancestors 'none'` and `X-Frame-Options: DENY`
   on index.html only, so neither another site nor another port of the Tailscale name can frame it to click for the
   user. Nothing frames it on purpose: the desktop app loads it whole, extension and tool views are sandboxed srcdoc
   frames, and attachments and chat files have their own routes.
@@ -924,8 +924,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **On a phone the list has no sidebar toggle** (left-sidebar.tsx): the list is the first screen, as a phone's list of
     chats is. The desktop's panel icon there went to the chat, which a phone user doesn't read from that icon; the open
     chat shows selected and a tap on it goes back.
-- **Agents' tool endpoint (`/mcp`) answers only requests that came straight to the core** (core `server.ts`
-  `straightToCore`): Host exactly `127.0.0.1:<its port>` and no proxy header (`X-Forwarded-*`, `Forwarded`,
+- **Agents' tool endpoint (`/mcp`) answers only requests that came straight to the core** (core
+  `request-access.ts` `straightToCore`): Host exactly `127.0.0.1:<its port>` and no proxy header (`X-Forwarded-*`, `Forwarded`,
   `Tailscale-*`), else a bare 403 before the session key is read. Serve proxies the whole core over loopback, so the
   socket's address tells nothing, and Serve passes the caller's Host on unchanged; but it always sets
   `X-Forwarded-Host`, after Go's proxy has dropped the headers a caller names in `Connection` (Tailscale v1.106.8,
@@ -957,7 +957,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   Frames under 1 KB (streamed words) go plain, and no context takeover, so a socket holds no zlib window between
   frames. A socket straight from this machine has its offer dropped before ws sees it.
 - **A device's socket (a phone, or a Mac through an SSH tunnel) is cut when it stops answering pings or has more than
-  64 MB waiting** (core `phone-presence.ts` `watchDeviceSocket`, `server.ts` `DEVICE_WAITING_BYTES`), so one asleep
+  64 MB waiting** (core `phone-presence.ts` `watchDeviceSocket`, `device-sockets.ts` `DEVICE_WAITING_BYTES`), so one asleep
   behind Serve or sshd, which keep their side open, can't hold every streamed word in memory; it connects again to a
   fresh snapshot. A ping waits behind what was sent before it, so its answer may take as long as those bytes need at
   16 KB/s: a phone on a weak signal taking in the first frame isn't cut and sent the same frame again in a loop.
@@ -1002,3 +1002,6 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **A socket takes messages up to 100 MiB** (core `server.ts` `SOCKET_MESSAGE_BYTES`, `ws`'s default): a message's inline
   files alone may be 67 MB of base64, and an extension's view may send any amount, so nothing smaller is sure not to cut
   off real use.
+- **Who may do what on the core's door is decided in one file** (core `request-access.ts`), and `request-access.test.ts`
+  states the whole rule as a table against the real server: a new way in is a new row. The window's token reads
+  pictures and files from any Origin, a foreign one too, on purpose: an `<img>` sends none, and the token is the secret.

@@ -1,5 +1,5 @@
 // A device's socket (a phone through Tailscale Serve, or another computer through an SSH tunnel) that stops reading
-// can't make the core's memory grow without limit (server.ts, phone-presence.ts): it's cut once too much waits for it,
+// can't make the core's memory grow without limit (device-sockets.ts, phone-presence.ts): it's cut once too much waits for it,
 // or once it stops answering pings, and it connects again to a fresh snapshot. A slow one still taking in a big first
 // frame isn't cut, and this computer's own windows never are. A stand-in core, so each broadcast is exactly what the
 // test sends; no engine, no Tailscale.
@@ -13,7 +13,8 @@ import WebSocket from 'ws'
 import type { Core } from './core.ts'
 import { PRESENCE_EVERY_MS, type PresenceClock } from './phone-presence.ts'
 import { openRemoteAccess } from './remote-access.ts'
-import { DEVICE_WAITING_BYTES, startServer } from './server.ts'
+import { DEVICE_WAITING_BYTES } from './device-sockets.ts'
+import { startServer } from './server.ts'
 import type { CoreMessage } from './shared.ts'
 import { until } from './test-wait.ts'
 

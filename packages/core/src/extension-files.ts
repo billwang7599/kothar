@@ -4,7 +4,7 @@ import { within } from './util.ts'
 
 /**
  * Pictures an extension keeps in its own folders, served to the window (GET /extensions/<id>/files?path=…, token-checked
- * in server.ts) so an extension view can show them, such as a picture pasted into a note. Only plain pictures (no SVG,
+ * in file-routes.ts) so an extension view can show them, such as a picture pasted into a note. Only plain pictures (no SVG,
  * which can carry script), only regular files, and only inside the extension's folders: its own storage folder
  * (<garage>/extensions/<id>/), and the chat folders its chatStorage writes to, outside the core's own files there
  * (chat.json, log.jsonl, AGENTS.md, attachments/…). Paths are resolved through symlinks before they're checked, so a link
