@@ -24,16 +24,17 @@ Run Claude Code, Codex, OpenCode and Antigravity in one place, with memory and e
 Kothar is a work in progress, so expect rough edges. [Open an
 issue](https://github.com/billwang7599/kothar/issues/new/choose) for a bug or an idea.
 
-## Why
+## Philosophy
 
-Every coding agent has its own app, settings and plugins, and none of them work in the others. Kothar puts the agents
-you already use and pay for in one window.
+- **Any provider.** Use the agents you already pay for: Claude Code, Codex, OpenCode, Antigravity or any ACP agent.
+  Switch halfway through a chat and it keeps its history, because Kothar holds the conversation, not the agent.
+- **Everything in one place.** Every coding agent has its own app, settings and plugins, and none of them work in the
+  others. In Kothar, your projects, chats, memory and tools share one window, and an extension you add once works with
+  every agent.
+- **Source-available.** Read the code, change it and share it. Each version becomes Apache 2.0 after two years. See the
+  [licence](#licence) for the one limit.
 
-- **Switch agents mid-chat.** Go from Claude Code to Codex halfway through, and the chat keeps its history.
-- **Add an extension once.** It works with every agent.
-- **Keep one chat going for months.** Kothar holds the conversation, not the agent.
-
-### Cost-effective over long chats
+## Cost-effective over long chats
 
 A plain agent carries the whole conversation, so each message costs more than the last until the history is cut down to
 a summary. Kothar sends a view that stays about the same size: recent messages in full, older ones as summaries the
