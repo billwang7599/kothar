@@ -93,7 +93,7 @@ test('opens on the intro: the heading once the K has settled, the prompt a beat 
   expect(prompt()?.getAttribute('aria-hidden')).toBe('true')
   await act(async () => vi.advanceTimersByTime(INTRO_TIMES.prompt - INTRO_TIMES.title))
   expect(phase()).toBe('ready')
-  expect(prompt()?.textContent).toBe(WELCOME.prompt)
+  expect(prompt()?.textContent).toBe('Press any key to continue')
   expect(prompt()?.getAttribute('aria-hidden')).toBe('false')
   // No timer moves it on: it waits for a key.
   await act(async () => vi.advanceTimersByTime(60_000))

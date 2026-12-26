@@ -483,6 +483,10 @@ works at the computer Kothar runs on.
 - **A tap still does something:** a file link shows its picture, opens in the viewer or copies its path.
 - **One short line** says it's done on the computer, only where someone would look for it (a space's folders, Settings →
   Browser).
+- **A sign-in that needs a browser on the computer** (its page goes back to localhost, `localSignIn` on the engine's
+  accounts) is the words **Sign in on your computer** where its button would be (`signsInElsewhere`, sign-in-again.tsx),
+  and the message box says the same. One that takes a code keeps its button. **Add account…** offers what's left: a code
+  or an API key, with the words under the key's field, or alone when nothing is left.
 - **Keys to press** next to a button go by touch, not device (`touch.css`): a paired laptop has a keyboard.
 - **By device, never width:** ask `onPairedDevice()` (`paired-device.ts`); a narrow window on the computer keeps
   everything. Extensions' views go through `deviceView` (`phone/device-view.ts`).

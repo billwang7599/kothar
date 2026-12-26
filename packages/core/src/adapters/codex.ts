@@ -488,6 +488,7 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
         // The redirect finishes the sign-in; there's no code to paste.
         return { submitCode: () => {}, cancel: () => proc.kill() }
       },
+      localSignIn: true,
 
       async logout(machine, accountDir) {
         await machine.run('codex', ['logout'], { cwd: '/', env: { CODEX_HOME: accountDir } })

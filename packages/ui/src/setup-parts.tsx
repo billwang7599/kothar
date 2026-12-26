@@ -6,6 +6,7 @@ import { Button, CARD } from './controls.tsx'
 import { EngineStatus, InstallCommand, readiness, type EngineReadiness } from './engine-state.tsx'
 import { engineName } from './state.ts'
 import { MUTED_WRAP } from './shared-classes.ts'
+import { SIGN_IN_ON_COMPUTER } from './sign-in-again.tsx'
 
 // Setup's own state lives in the main folder's settings.json (WorkFolder.setup, changed with setup.note), never in the
 // window's storage: an empty main folder is never set up, whichever browser opens it. Keys this window kept before
@@ -56,6 +57,8 @@ type EngineCardProps = {
   engine: EngineInfo
   state: EngineReadiness
   canSignIn: boolean
+  /** It signs in only on the computer, and this is a paired device: words in place of the button. */
+  signInElsewhere?: boolean
   connected: boolean
   /** Its action is the next thing to do. */
   primary: boolean
@@ -73,7 +76,7 @@ export const INSTALL_WORDS = {
 } as const
 
 /** One engine as a card: its name, where it stands, and the one thing to do next. A ready one has a green edge. */
-export function EngineCard({ engine, state, canSignIn, connected, primary, signIn, turnOn, openEngine }: EngineCardProps) {
+export function EngineCard({ engine, state, canSignIn, signInElsewhere = false, connected, primary, signIn, turnOn, openEngine }: EngineCardProps) {
   const name = engineName(engine)
   const missing = state === 'missing'
   const install = missing && !!engine.install
@@ -97,7 +100,8 @@ export function EngineCard({ engine, state, canSignIn, connected, primary, signI
         )}
       </div>
       <EngineStatus state={state} />
-      {state === 'signedOut' && canSignIn && (
+      {state === 'signedOut' && signInElsewhere && <span className={MUTED_WRAP}>{SIGN_IN_ON_COMPUTER}</span>}
+      {state === 'signedOut' && canSignIn && !signInElsewhere && (
         <Button size="small" className="w-fit" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={signIn}>
           Sign in…
         </Button>

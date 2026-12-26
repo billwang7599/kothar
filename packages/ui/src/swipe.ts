@@ -67,7 +67,10 @@ function scrollsSideways(from: Element, root: Element) {
 
 const openSheet = () => document.querySelector<HTMLElement>('[data-sheet][data-state="open"]')
 const sideOf = (sheet: HTMLElement): Side => (sheet.getAttribute('aria-label') === 'Right sidebar' ? 'right' : 'left')
-const scrim = () => document.querySelector<HTMLElement>('.bg-backdrop[data-sheet-keep]')
+const SCRIM = '.bg-backdrop[data-sheet-keep]'
+const scrim = () => document.querySelector<HTMLElement>(SCRIM)
+/** What a tap there presses. A field isn't one: it's focused by the browser, not by a click. */
+const pressable = (at: EventTarget | null) => (at instanceof Element ? at.closest<HTMLElement>(`button, a[href], [role="button"], ${SCRIM}`) : null)
 
 /** The button that opens a sidebar over the chat, or none while it would dock (or has no room of its own). */
 function opener(side: Side) {
@@ -85,6 +88,9 @@ function once(ready: () => boolean, then: () => void) {
   look()
 }
 
+// How many times a sheet was moved: one still settling leaves its marks to a newer move.
+let moves = 0
+
 /** An open sheet that's being moved, or is landing. x: how far it is from its open place, towards its own side. */
 class Moved {
   readonly sheet: HTMLElement
@@ -93,6 +99,9 @@ class Moved {
   private away = 0
   private landing: Animation | undefined
   private landed: (() => void) | undefined
+  /** Which way it was last let go. */
+  goesOpen = false
+  private readonly nth = ++moves
   constructor(sheet: HTMLElement) {
     this.sheet = sheet
     this.side = sideOf(sheet)
@@ -135,8 +144,18 @@ class Moved {
     this.put(shown)
     return true
   }
+  /** What a tap at x, y is meant for once it's open, leaving it open there; if nothing, it stays where it is. */
+  under(x: number, y: number) {
+    const at = this.away
+    this.put(0)
+    const control = pressable(document.elementFromPoint(x, y))
+    if (control && this.sheet.contains(control)) return control
+    this.put(at)
+    return null
+  }
   /** Slides on to open or closed from the finger's own speed (landingOf). */
   land(open: boolean, speed: number, done: () => void) {
+    this.goesOpen = open
     const from = this.away
     const to = open ? 0 : this.width
     const px = Math.abs(to - from)
@@ -159,7 +178,9 @@ class Moved {
   /** Open and at rest: back to its own styles, once its own way in has run its course under ours. */
   settleOpen() {
     this.sheet.style.removeProperty('translate')
-    once(() => !this.sheet.isConnected || ['', 'none'].includes(this.sheet.style.transform), () => clear(this.sheet, scrim()))
+    // Closed meanwhile (a tap opened a space), it slides away as ever, without the marks that would hide it.
+    const settled = () => !this.sheet.isConnected || this.sheet.dataset.state !== 'open' || ['', 'none'].includes(this.sheet.style.transform)
+    once(() => moves !== this.nth || settled(), () => void (moves === this.nth && clear(this.sheet, scrim())))
   }
   /** Off the screen: closes it as a tap on the scrim does. Its marks hide it until it's gone or put away, or opened again. */
   close() {
@@ -180,11 +201,14 @@ function clear(sheet: HTMLElement, back: HTMLElement | null) {
 }
 
 type Begun = { moved?: Moved; side: Side; opens: boolean; from: number; x: number }
-type Touching = { target: EventTarget | null; id: number; x: number; y: number; t: number; samples: Sample[]; begun?: Begun; stop: AbortController }
+type Touching = { target: EventTarget | null; id: number; x: number; y: number; t: number; samples: Sample[]; begun?: Begun; stop: AbortController; moved?: true; first: boolean }
 
 let touching: Touching | undefined
 // Still landing: a finger put down meanwhile catches it.
 let landing: Moved | undefined
+// The next touch is the first since a swipe. A browser may take it for one that stops its own fling, and send no click for
+// a tap (Chromium, for a second or so), so that tap is pressed here instead.
+let swiped = false
 
 /** Whether a touch that started here may become a swipe: asked once it goes sideways, so a scroll never waits on it. */
 export function maySwipe(target: EventTarget | null, x: number) {
@@ -248,7 +272,8 @@ function start(e: TouchEvent) {
   const caught = landing?.grab() ? landing : undefined
   landing = undefined
   const stop = new AbortController()
-  touching = { target: e.target, id: touch.identifier, x, y, t: e.timeStamp, samples: [{ x, t: e.timeStamp }], stop, ...(caught && { begun: { moved: caught, side: caught.side, opens: false, from: caught.at, x } }) }
+  touching = { target: e.target, id: touch.identifier, x, y, t: e.timeStamp, samples: [{ x, t: e.timeStamp }], stop, first: swiped, ...(caught && { begun: { moved: caught, side: caught.side, opens: false, from: caught.at, x } }) }
+  swiped = false
   // The listeners go on the touch's own target: a row redrawn away mid-swipe would no longer reach the document.
   const listen = (type: string, fn: (e: TouchEvent) => void) => e.target!.addEventListener(type, fn as EventListener, { signal: stop.signal, passive: type === 'touchmove' })
   listen('touchmove', move)
@@ -263,6 +288,7 @@ function move(e: TouchEvent) {
   const touch = [...e.changedTouches].find((c) => c.identifier === t.id)
   if (!touch) return
   const dx = touch.clientX - t.x
+  if (Math.hypot(dx, touch.clientY - t.y) >= SLOP_PX) t.moved = true
   if (!t.begun) {
     const way = direction(dx, touch.clientY - t.y)
     if (!way) return
@@ -289,6 +315,7 @@ function finish(t: Touching, now: number, letGo: boolean) {
   const { moved, side, opens, x } = t.begun!
   const towardsOpen = side === 'left' ? 1 : -1
   const speed = letGo ? speedOf(t.samples, now) * towardsOpen : 0
+  if (letGo) swiped = true
   if (!moved) {
     // Reduce Motion: nothing followed the finger; far or fast enough, it switches.
     const gone = ((t.samples.at(-1)!.x - x) * towardsOpen) / innerWidth
@@ -301,8 +328,11 @@ function finish(t: Touching, now: number, letGo: boolean) {
     return
   }
   if (!moved.sheet.isConnected || moved.sheet.dataset.state !== 'open') return clear(moved.sheet, scrim())
+  // Caught by a finger that then stayed put: a tap on what was sliding in, or it goes on where it was going.
+  const still = letGo && !t.moved
+  const tapped = still && moved.goesOpen && now - t.t < PRESS_MS ? moved.under(t.x, t.y) : null
   // A touch the browser took back (a call, a second finger) puts it where it was.
-  const open = letGo ? endsOpen(moved.open, speed) : !opens
+  const open = still ? moved.goesOpen : letGo ? endsOpen(moved.open, speed) : !opens
   landing = moved
   moved.land(open, speed, () => {
     if (landing === moved) landing = undefined
@@ -310,13 +340,21 @@ function finish(t: Touching, now: number, letGo: boolean) {
     if (open) moved.settleOpen()
     else moved.close()
   })
+  tapped?.click()
 }
 
 function end(e: TouchEvent) {
   const t = touching
   if (!t || ![...e.changedTouches].some((c) => c.identifier === t.id)) return
   forget()
-  if (!t.begun) return
+  if (!t.begun) {
+    // It never moved: a tap, or a press.
+    const control = t.first && e.timeStamp - t.t < PRESS_MS ? pressable(t.target) : null
+    if (!control || !e.cancelable) return
+    // Not the browser's click too, where it does send one.
+    e.preventDefault()
+    return control.click()
+  }
   // The sheet caught or dragged takes no tap from this finger.
   if (e.cancelable) e.preventDefault()
   finish(t, e.timeStamp, true)

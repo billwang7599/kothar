@@ -5,11 +5,28 @@ import { useRef, useState, type FormEvent } from 'react'
 import { m, useReducedMotionConfig } from 'motion/react'
 import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared'
 import { Button, ErrorText, MOTION, motionTransition, useEscCancels } from './controls.tsx'
+import { onPairedDevice } from './paired-device.ts'
 import { WRAP_ROW } from './shared-classes.ts'
 
 /** An account the user can sign in again from Kothar: a login (not a key) Kothar's sign-in reaches, now signed out. */
 export function needsSignIn(accounts: EngineAccounts | undefined, account: Account | undefined): account is Account {
   return !!accounts && !accounts.keysOnly && !!account && account.kind === 'login' && account.signedIn === false
+}
+
+/** What stands in for a sign-in button on a paired device that can't finish that sign-in. */
+export const SIGN_IN_ON_COMPUTER = 'Sign in on your computer'
+
+/**
+ * Whether this way to sign in (an engine's own, or one of a provider's) has to happen on the computer Kothar runs on, and
+ * this window is on a paired device: the sign-in page sends the browser back to localhost, which there is the device.
+ */
+export const wayIsElsewhere = (way: { localSignIn?: true }) => way.localSignIn === true && onPairedDevice()
+
+/** The same for an account: by the way its own provider signs in, when the engine has several. */
+export function signsInElsewhere(accounts: EngineAccounts | undefined, account?: Account): boolean {
+  if (!accounts) return false
+  const way = accounts.providers?.find((p) => p.id === account?.provider)?.methods.find((m) => m.kind === 'login')
+  return wayIsElsewhere(way ?? accounts)
 }
 
 type Props = {
@@ -22,7 +39,7 @@ type Props = {
   label?: string
 }
 
-/** Sign in again, or the sign-in it started while it runs. */
+/** Sign in again, or the sign-in it started while it runs; only words where it can't be done from here. */
 export function SignInAgain({ accounts, account, connected, send, size = 'small', label = 'Sign in again' }: Props) {
   const reduced = useReducedMotionConfig()
   const engine = accounts.engine
@@ -51,6 +68,7 @@ export function SignInAgain({ accounts, account, connected, send, size = 'small'
     send({ type: 'account.code', engine, code: code.trim() })
     setCode('')
   }
+  if (signsInElsewhere(accounts, account)) return <span className="text-sm text-muted">{SIGN_IN_ON_COMPUTER}</span>
   // Each step fades in over the last, keyed, so the swap is smooth without waiting for the old one to leave.
   const motionProps = { initial: MOTION.fade.initial, animate: MOTION.fade.animate, transition: motionTransition(reduced) }
   return (

@@ -87,7 +87,8 @@ export function openAccounts(options: {
     })
     const active = accounts.some((a) => a.id === saved.active) ? saved.active : DEFAULT_ID
     const keysOnly = !adapter.accounts.login && { keysOnly: true as const }
-    const state = { engine: adapter.id, active, apiKeys: adapter.accounts.apiKeys === true, ...keysOnly, accounts }
+    const localSignIn = adapter.accounts.localSignIn && { localSignIn: true as const }
+    const state = { engine: adapter.id, active, apiKeys: adapter.accounts.apiKeys === true, ...keysOnly, ...localSignIn, accounts }
     engines.set(adapter.id, { adapter: { ...adapter, accounts: adapter.accounts }, state })
   }
 

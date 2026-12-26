@@ -7,8 +7,9 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
-import type { ClientMessage, CommandInfo, ContextItem, ExtensionInfo } from '@kothar/core/shared'
+import type { ClientMessage, CommandInfo, ContextItem, EngineAccounts, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
 import { appCommands, type AppCommandsContext } from './app-commands.ts'
+import { EngineBanner } from './banners.tsx'
 import { ChatImages } from './chat-image.tsx'
 import { ChangesLine, resetChangesLine } from './chat/changes-line.tsx'
 import { EMPTY_WORDS, EmptyChat } from './chat/empty-chat.tsx'
@@ -18,6 +19,7 @@ import { NO_FOLDER_AWAY, NO_FOLDER_LABEL } from './chat/space-folders.tsx'
 import { ADD_ON_COMPUTER } from './context-panel.tsx'
 import { ConfirmDialog } from './controls.tsx'
 import { receiveDamagedSpaces, resetDamagedSpaces } from './damaged-spaces-store.ts'
+import { blockedWords, engineBlockOf } from './engine-state.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
 import { FileLinks, fileLinksChecked, forgetFileLinks, repoPaths } from './file-links.tsx'
 import { ImportSetupDialog, receiveSuggestions, resetSuggestions } from './import-projects.tsx'
@@ -28,6 +30,9 @@ import { actsOnComputer, commandsHere } from './paired-device.ts'
 import { deviceView } from './phone/device-view.ts'
 import { settingsIndex } from './settings/search-index.ts'
 import { ANCHORS } from './settings/search.ts'
+import { EngineCard } from './setup-parts.tsx'
+import { EngineAccountsSection } from './settings/accounts.tsx'
+import { SIGN_IN_ON_COMPUTER, SignInAgain, signsInElsewhere } from './sign-in-again.tsx'
 import { CHROME_ON_COMPUTER } from './settings/parts.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { ChatNav } from './sidebar.tsx'
@@ -105,6 +110,159 @@ const chat: ChatView = {
 }
 const folder: ContextItem = { section: 'folders', path: '/p/api', from: 'c1', text: '', instructions: [{ name: 'AGENTS.md', path: '/p/api/AGENTS.md', text: 'Rules' }] }
 const market = { marketFailures: {}, themes: [], installed: [] }
+
+describe('an engine whose sign-in goes back to localhost', () => {
+  const engine: EngineInfo = { id: 'codex', name: 'Codex', enabled: true, installed: true, signedIn: false }
+  const account = { id: 'default', kind: 'login' as const, signedIn: false }
+  const local: EngineAccounts = { engine: 'codex', active: 'default', apiKeys: true, localSignIn: true, accounts: [account] }
+  const coded: EngineAccounts = { ...local, localSignIn: undefined }
+  const again = (accounts: EngineAccounts) => <SignInAgain accounts={accounts} account={account} connected send={send} />
+  const banner = (accounts: EngineAccounts) => <EngineBanner engine={engine} accounts={accounts} account={account} send={send} openEngines={() => {}} />
+  const card = (accounts: EngineAccounts) => (
+    <EngineCard engine={engine} state="signedOut" canSignIn signInElsewhere={signsInElsewhere(accounts)} connected primary signIn={() => {}} turnOn={() => {}} />
+  )
+
+  test.each([['the failed message and Settings', again], ['the banner', banner], ['setup', card]])('%s say where to sign in, with no button', async (_, node) => {
+    page.paired = true
+    await as(true, node(local))
+    expect(words()).toContain(SIGN_IN_ON_COMPUTER)
+    expect(buttons().filter((b) => /^Sign in/.test(b!))).toEqual([])
+  })
+  test.each([['the failed message and Settings', again], ['the banner', banner], ['setup', card]])('%s keep the button on the computer, and for a sign-in that takes a code', async (_, node) => {
+    for (const [paired, accounts] of [[false, local], [true, coded]] as const) {
+      page.paired = paired
+      await as(paired, node(accounts))
+      expect(words()).not.toContain(SIGN_IN_ON_COMPUTER)
+      expect(buttons().filter((b) => /^Sign in/.test(b!))).toHaveLength(1)
+    }
+  })
+  test('one already started on the computer, or failed there, offers no link here either', async () => {
+    for (const login of [{ accountId: 'default', url: 'https://example.test/', noCode: true }, { accountId: 'default', error: 'Timed out' }]) {
+      await as(true, again({ ...local, login }))
+      expect(container.textContent).toBe(SIGN_IN_ON_COMPUTER)
+    }
+  })
+  test('goes by the way the account’s own provider signs in, when the engine has several', () => {
+    page.paired = true
+    const method = (id: string, more = {}) => ({ id, name: id, methods: [{ id: 'm', label: 'M', kind: 'login' as const, ...more }] })
+    const accounts = { ...local, providers: [method('code'), method('browser', { localSignIn: true })] }
+    expect(signsInElsewhere(accounts, { ...account, provider: 'code' })).toBe(false)
+    expect(signsInElsewhere(accounts, { ...account, provider: 'browser' })).toBe(true)
+  })
+  test('the message box says the same as the banner', () => {
+    page.paired = true
+    const away = blockedWords(engineBlockOf([engine], [local], 'codex')!)
+    expect(away.hint).toBe(`Codex isn't signed in · ${SIGN_IN_ON_COMPUTER}`)
+    expect(away.toast).toContain(`${SIGN_IN_ON_COMPUTER};`)
+    expect(blockedWords(engineBlockOf([engine], [coded], 'codex')!).hint).toContain('Sign in above')
+    page.paired = false
+    expect(blockedWords(engineBlockOf([engine], [local], 'codex')!).toast).toContain('Sign in above;')
+  })
+})
+
+describe('Add account… in Settings', () => {
+  const codex: EngineAccounts = { engine: 'codex', active: 'default', apiKeys: true, localSignIn: true, accounts: [{ id: 'default', kind: 'login', signedIn: true, label: 'me@home.test' }] }
+  const key = { id: 'key', label: 'API key', kind: 'apiKey' as const }
+  const browser = { id: 'browser', label: 'In the browser', kind: 'login' as const, localSignIn: true as const }
+  const code = { id: 'code', label: 'With a code', kind: 'login' as const }
+  const opencode: EngineAccounts = {
+    ...codex,
+    engine: 'opencode',
+    providers: [
+      { id: 'openai', name: 'OpenAI', methods: [browser, code, key] },
+      { id: 'poe', name: 'Poe', methods: [browser, key] },
+      { id: 'elsewhere', name: 'Elsewhere', methods: [browser] },
+    ],
+  }
+  const section = (accounts: EngineAccounts) => <EngineAccountsSection accounts={accounts} connected send={send} />
+  const add = () => container.querySelector<HTMLElement>('[data-account-add]')
+  const press = (el: Element, key: string) => act(async () => void el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
+  const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"], [role="menuitem"]')]
+  const labels = () => options().map((o) => o.textContent)
+  const openMenu = (el: Element) => press(el, 'Enter')
+  const pick = async (label: string, option: string) => {
+    await openMenu(container.querySelector(`[aria-label="${label}"]`)!)
+    await press(options().find((o) => o.textContent === option)!, 'Enter')
+  }
+  const keyBox = () => container.querySelector('input[aria-label="API key"]')
+  beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView = () => {}
+    HTMLElement.prototype.hasPointerCapture = () => false
+  })
+
+  test('Codex: only an API key on a paired device, with where to sign in under it', async () => {
+    await as(true, section(codex))
+    await click(add())
+    expect(labels()).toEqual([])
+    expect(keyBox()).not.toBeNull()
+    expect(words()).toContain(SIGN_IN_ON_COMPUTER)
+    expect(buttons().filter((b) => /^Sign in/.test(b!))).toEqual([])
+    expect(sent).toEqual([])
+  })
+  test('the words stand alone when a sign-in was all there was to add', async () => {
+    await as(true, section({ ...codex, apiKeys: false }))
+    expect(add()).toBeNull()
+    expect(container.querySelector('[data-sign-in-elsewhere]')!.textContent).toBe(SIGN_IN_ON_COMPUTER)
+  })
+  test('OpenCode: a provider offers its code and key, and only the words when it has neither', async () => {
+    await as(true, section(opencode))
+    await click(add())
+    await pick('Provider', 'OpenAI')
+    expect(words()).not.toContain(SIGN_IN_ON_COMPUTER)
+    await openMenu(container.querySelector('[aria-label="Sign-in method"]')!)
+    expect(labels()).toEqual(['With a code', 'API key'])
+    await press(options()[0]!, 'Enter')
+    await act(async () => container.querySelector<HTMLFormElement>('[data-account-provider]')!.requestSubmit())
+    expect(sent).toEqual([{ type: 'account.login', engine: 'opencode', provider: 'openai', method: 'code' }])
+
+    await click(add())
+    await pick('Provider', 'Poe')
+    expect(keyBox()).not.toBeNull()
+    expect(words()).toContain(SIGN_IN_ON_COMPUTER)
+    await pick('Provider', 'Elsewhere')
+    expect(keyBox()).toBeNull()
+    expect(words()).toContain(SIGN_IN_ON_COMPUTER)
+    expect(buttons().filter((b) => /^(Sign in|Add$)/.test(b!))).toEqual([])
+  })
+  test('Claude Code, whose sign-in takes a code, and an engine with keys only are as on the computer', async () => {
+    const claude: EngineAccounts = { ...codex, engine: 'claude-code', localSignIn: undefined }
+    const keys: EngineAccounts = { ...claude, engine: 'keys', keysOnly: true }
+    for (const paired of [true, false]) {
+      await as(paired, section(claude))
+      await openMenu(add()!)
+      expect(labels()).toEqual(['Sign in with Claude', 'Use an API key'])
+      await as(paired, section(keys))
+      await click(add())
+      expect(keyBox()).not.toBeNull()
+      expect(words()).not.toContain(SIGN_IN_ON_COMPUTER)
+    }
+  })
+  test('the computer offers every way', async () => {
+    await as(false, section(codex))
+    await openMenu(add()!)
+    expect(labels()).toEqual(['Sign in with ChatGPT', 'Use an API key'])
+    await as(false, section(opencode))
+    await click(add())
+    await pick('Provider', 'OpenAI')
+    await openMenu(container.querySelector('[aria-label="Sign-in method"]')!)
+    expect(labels()).toEqual(['In the browser', 'With a code', 'API key'])
+    expect(words()).not.toContain(SIGN_IN_ON_COMPUTER)
+  })
+  test('one started on the computer offers no link here, unless its page only takes a code', async () => {
+    const url = 'https://example.test/'
+    const link = () => container.querySelector('[data-account-login] a')
+    for (const accounts of [codex, opencode]) {
+      await as(true, section({ ...accounts, login: { url, noCode: true } }))
+      expect(link()).toBeNull()
+      expect(words()).toContain(SIGN_IN_ON_COMPUTER)
+      await as(false, section({ ...accounts, login: { url, noCode: true } }))
+      expect(link()).not.toBeNull()
+    }
+    await as(true, section({ ...opencode, login: { url, noCode: true, instructions: 'Enter code: AB12' } }))
+    expect(link()).not.toBeNull()
+    expect(words()).toContain('enter code: AB12')
+  })
+})
 
 describe('a space’s folders', () => {
   const body = <FoldersBody chat={chat} chats={[chat]} items={[folder]} readOnly={false} connected send={(m) => send(m)} failures={[]} dismiss={() => {}} />
