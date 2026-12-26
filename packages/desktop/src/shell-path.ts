@@ -22,21 +22,25 @@ export function mergePaths(...paths: (string | undefined)[]) {
 }
 
 // The PATH an interactive login shell sets up, which is where nvm, Homebrew and npm put engines. Rc files may print
-// banners, so the value sits between markers. Undefined when the shell fails or takes too long.
+// banners, so the value sits between markers. Undefined when the shell fails, takes too long or is stopped by signal.
 export function loginShellPath(
   shell = process.env.SHELL || '/bin/zsh',
   run: typeof execFile = execFile,
+  signal?: AbortSignal,
 ): Promise<string | undefined> {
   return new Promise((resolve) => {
-    run(
+    const child = run(
       shell,
       ['-ilc', `printf '%s' "${MARK}\${PATH}${MARK}"`],
-      { timeout: SHELL_TIMEOUT_MS, encoding: 'utf8', env: { ...process.env, TERM: 'dumb' } },
+      // SIGKILL: an interactive shell ignores SIGTERM, so one stuck in its rc file would hold the start for good.
+      { timeout: SHELL_TIMEOUT_MS, killSignal: 'SIGKILL', encoding: 'utf8', env: { ...process.env, TERM: 'dumb' } },
       (error, stdout) => {
         const found = !error && String(stdout).split(MARK)
         resolve(found && found.length >= 3 ? found[1] : undefined)
       },
     )
+    // execFile's own signal option would send the SIGTERM.
+    signal?.addEventListener('abort', () => child.kill('SIGKILL'), { once: true })
   })
 }
 

@@ -102,6 +102,8 @@ export async function startCore(
     version?: string
     // Runs tailscale on a server whose port changed since it was shared (retireOldTailscale); tests pass a fake.
     tailscale?: Pick<Machine, 'run'>
+    // Aborted when the host is told to quit before the core is up: what has started stops, and startCore rejects.
+    signal?: AbortSignal
     // Tells a community extension's uncaught error from Kothar's own, for the host's stopOnUnexpectedErrors.
     extensionErrors?: ExtensionErrors
   } = {},
@@ -159,7 +161,13 @@ export async function startCore(
   if (engine) core.setEngineEnabled(engine, true)
   const work = envVar(env, 'WORK')
   if (work) core.setWorkFolder(work)
-  await core.refreshEngines()
+  const { signal } = options
+  // Asking every engine can take seconds: a quit meanwhile doesn't wait for the answers.
+  await (signal ? Promise.race([core.refreshEngines(), aborted(signal)]) : core.refreshEngines())
+  if (signal?.aborted) {
+    await core.close(true)
+    signal.throwIfAborted()
+  }
   const cliToken = newCliToken()
   const access = openAccess(garage, options.server || envVar(env, 'SERVER') === '1', options.version)
   const server = await startServer({
@@ -176,6 +184,10 @@ export async function startCore(
       tailscale: { machine: options.tailscale ?? machine, cwd: home ?? homedir() },
       garage,
     },
+  }).catch(async (error: unknown) => {
+    // Its port is taken: what the core started stops, and the main folder is free again.
+    await core.close(true)
+    throw error
   })
   // No agent may read the core's private folder: the CLI's token in it drives the core with no Origin, so a sandboxed one
   // could turn its own chat to Allow all (private-folder.ts). Nor what the host names, nor what extensions keep
@@ -191,7 +203,7 @@ export async function startCore(
       )
     : Promise.resolve()
   // Sessions need the server's MCP address, so what was queued before the last quit runs only now.
-  core.resume()
+  if (!signal?.aborted) core.resume()
   return {
     core,
     garage,
@@ -212,6 +224,12 @@ export async function startCore(
     },
   }
 }
+
+const aborted = (signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) resolve()
+    else signal.addEventListener('abort', () => resolve(), { once: true })
+  })
 
 /**
  * The front door for other computers (remote-access.ts), opened only on a server or once a device has been paired with

@@ -1,6 +1,7 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { until } from '@kothar/core/test-wait'
 import { afterEach, expect, it } from 'vitest'
 import { fallbackDirs, fixPath, loginShellPath, mergePaths } from './shell-path.ts'
 
@@ -17,6 +18,15 @@ function fakeShell(body: string) {
   return shell
 }
 
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
 it('merges PATHs in order, each folder once', () => {
   expect(mergePaths('/a:/b', undefined, '/b:/c::/a')).toBe('/a:/b:/c')
 })
@@ -29,6 +39,17 @@ it("reads the login shell's PATH past anything its rc files print", async () => 
 it('gives up on a shell that fails', async () => {
   expect(await loginShellPath(fakeShell('exit 3'))).toBeUndefined()
   expect(await loginShellPath('/no/such/shell')).toBeUndefined()
+})
+
+it('ends a shell stuck in its rc file, which ignores a plain kill, when the app quits', async () => {
+  const shell = fakeShell(`trap '' TERM\necho $$ > "$0.pid"\nwhile :; do sleep 0.1; done`)
+  const quitting = new AbortController()
+  const path = loginShellPath(shell, undefined, quitting.signal)
+  await until(() => existsSync(`${shell}.pid`) && readFileSync(`${shell}.pid`, 'utf8') !== '')
+  quitting.abort()
+  expect(await path).toBeUndefined()
+  const pid = Number(readFileSync(`${shell}.pid`, 'utf8'))
+  await until(() => !alive(pid), { what: 'the shell to end' })
 })
 
 it("puts the login shell's PATH ahead of the one a Finder launch gets", async () => {

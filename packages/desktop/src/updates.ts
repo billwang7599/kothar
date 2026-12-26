@@ -15,7 +15,8 @@
 //
 // Only the packaged, signed app updates: Squirrel.Mac refuses an update not signed like the running app, and an
 // unpackaged run (npm run desktop) has no app-update.yml to read. main.ts doesn't start any of this when unpackaged.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { writeFileAtomic } from '@kothar/core/safe-save'
 
 /** What the UI shows. Mirrored in packages/ui/src/updates.ts. */
 export type UpdateState =
@@ -104,8 +105,9 @@ export function readPrefs(file: string): UpdatePrefs {
   }
 }
 
+/** Whole or not at all: half a file reads as none, which forgets Not now and turns automatic checks off. */
 export function writePrefs(file: string, prefs: UpdatePrefs) {
-  writeFileSync(file, `${JSON.stringify(prefs, null, 2)}\n`)
+  writeFileAtomic(file, `${JSON.stringify(prefs, null, 2)}\n`)
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))

@@ -615,6 +615,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   and the welcome, and ~0.5 s after the light has passed (`INTRO_TIMES.go`) it goes into the workspace by itself, with
   no "Press any key to continue". A key goes on sooner. A new user (or engines not known yet) still gets the prompt and
   the wait, so setup never starts before they've read the welcome. Reduced motion follows the same rule.
+- **The app's window opens before its core** (desktop `main.ts`, `start-page.ts`, `appearance.ts`): blank, in the colour
+  it had last, which is the surface the intro draws on; "Opening Kothar…" only after 2 s, so a usual start never shows a
+  line that's gone at once. The core waits up to 0.3 s for that page, since opening it holds the process and would hold
+  the page back with it. Shown once the page is drawn, not sooner, or it flashes the system's grey. A quit meanwhile
+  doesn't ask: nothing is at work yet.
 - **The intro's frames come first while it moves** (`idle-gate.ts`, `intro-field.ts`): a frame reads no sizes, boxes or
   styles (measured once, again on a resize), the travelling dots are a dozen fills (one per step of faintness), the
   light fills only the K's box, and the window's idle loads (Settings, the Markdown editor, syntax highlighting) wait.
@@ -1098,8 +1103,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   neither check.
 - **An error nothing caught stops Kothar; a stray promise doesn't** (core `unexpected-errors.ts`): what the error left
   half done is unknown, so the engines are stopped as on a force quit, the chats are saved and the process ends with a
-  failure, within 10 s whatever hangs. The app then says so and offers Open Again, rather than reopening by itself: an
-  error that comes back at every start would loop. A closed terminal or pipe isn't such an error. The log gets the kind,
+  failure, within 10 s whatever hangs. The app then says so and offers Open Again. If it had run for 10 minutes and nobody
+  answers within one, it opens again by itself, so an overnight run goes on; sooner than that it waits, as an error that
+  comes back at every start would loop. A closed terminal or pipe isn't such an error. The log gets the kind,
   message (keys masked) and stack, never the error's other fields.
 - **A community extension's own error doesn't stop Kothar** (core `extension-errors.ts`): they run in Kothar's process, so
   one bad timer would end every agent's work. A stack frame in the extension's folder says whose error it is, even when

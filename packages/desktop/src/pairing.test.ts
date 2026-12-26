@@ -2,7 +2,7 @@ import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'nod
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ComputerError } from './computer-errors.ts'
-import { pairOverHttps } from './pairing.ts'
+import { pairOverHttps, protocolGap } from './pairing.ts'
 
 const TOKEN = 'paired-device-token-0123456789abcdef'
 type Handler = (path: string, body: string, res: ServerResponse) => void
@@ -98,6 +98,34 @@ describe('pairing over https', () => {
     })
     const older = await fakeServer(kothar(() => {}, { app: '0.5.0', protocol: 0, name: 'box' }))
     expect((await failure(pairOverHttps({ address: older, code: 'KOTHAR-1', device: 'Mac' }))).kind).toBe('server-older')
+  })
+
+  it('pairs with a newer server that still takes this protocol', async () => {
+    const address = await fakeServer(kothar((_body, res) => json(res, 200, { token: TOKEN, deviceId: 'abc123' }), { app: '2.0.0', protocol: 2, min: 1, name: 'box' }))
+    expect((await pairOverHttps({ address, code: 'KOTHAR-1', device: 'Mac' })).token).toBe(TOKEN)
+  })
+
+  it('refuses a newer server that no longer takes this protocol', async () => {
+    const address = await fakeServer(kothar(() => {}, { app: '3.0.0', protocol: 3, min: 2, name: 'box' }))
+    expect((await failure(pairOverHttps({ address, code: 'KOTHAR-1', device: 'Mac' }))).kind).toBe('server-newer')
+    expect(seen.map((s) => s.path)).toEqual(['/.well-known/kothar'])
+  })
+
+  it.each([
+    // An app two changes on, which still speaks the first of them.
+    [{ protocol: 1, min: 1 }, 'server-older'],
+    [{ protocol: 1 }, 'server-older'],
+    [{ protocol: 2, min: 1 }, undefined],
+    [{ protocol: 3, min: 3 }, undefined],
+    [{ protocol: 4, min: 3 }, undefined],
+    [{ protocol: 4, min: 4 }, 'server-newer'],
+    // No min, or one that makes no sense: only its own protocol.
+    [{ protocol: 2 }, undefined],
+    [{ protocol: 4 }, 'server-newer'],
+    [{ protocol: 4, min: '1' }, 'server-newer'],
+    [{ protocol: 2, min: 9 }, undefined],
+  ])('with an app that speaks 2 and 3, a server that says %j: %s', (server, gap) => {
+    expect(protocolGap(server, { protocol: 3, min: 2 })).toBe(gap)
   })
 
   it('refuses a token that isn’t one', async () => {
