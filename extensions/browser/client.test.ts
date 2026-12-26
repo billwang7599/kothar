@@ -293,16 +293,18 @@ describe('Pages', () => {
     const { client, pages, peer } = await browser()
     const tab = pages.get('T1')!
     let asked = 0
+    let seen = false
     const idle = async () => {
       // The first time, the page starts a request while it's asked (a fetch a moment after a click).
       if (++asked === 1) {
         peer.emit('Network.requestWillBeSent', { requestId: 'late', type: 'Fetch' }, 'S1')
         await until(() => tab.inflight.size === 1)
+        seen = true
       }
     }
     let how: string | undefined
     void settle(client, tab, { timeoutMs: 2000, quietMs: 0, idle }).then((h) => (how = h))
-    await until(() => asked === 1 && tab.inflight.size === 1)
+    await until(() => seen)
     expect(how).toBeUndefined()
     peer.emit('Network.loadingFinished', { requestId: 'late' }, 'S1')
     await until(() => how !== undefined)

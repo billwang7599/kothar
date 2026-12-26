@@ -34,7 +34,7 @@ import { currentDock, currentPopup, openDock, openPopup, panelOverDock, resetDoc
 import { showPaths } from './paths.ts'
 import { bindings, formatBinding, isMac, parseBinding } from './shortcuts.ts'
 import { resetReveals } from './smooth.ts'
-import { stubResizeObserver } from './test-layout.ts'
+import { stubResizeObserver, fakeClock } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
 import { ChatNav } from './sidebar.tsx'
 import { openSpaceItem, openSubagentItem, SPACE_GONE, SUBAGENT_CLOSED } from './chat/transcript-items.tsx'
@@ -1830,7 +1830,7 @@ test('an unsent message stays in its chat across a switch and a reload, and is c
 
 test('a draft is saved once typing pauses, and a message queued during a turn clears it', () => {
   localStorage.clear()
-  vi.useFakeTimers()
+  fakeClock()
   const box = () => container.querySelector('textarea')!
   render({ status: 'running' })
   act(() => {
@@ -2540,7 +2540,7 @@ describe('Try again', () => {
   })
 
   test('a usage limit with a known reset offers Try again only once it has reset, or after Switch account', () => {
-    vi.useFakeTimers({ now: Date.parse('2026-11-28T10:00:00.000Z'), toFake: ['Date', 'setInterval', 'clearInterval'] })
+    fakeClock({ now: Date.parse('2026-11-28T10:00:00.000Z'), toFake: ['Date', 'setInterval', 'clearInterval'] })
     try {
       const resetsAt = '2026-11-28T10:00:05.000Z'
       const account = (id: string) => ({ id, kind: 'login' }) as EngineAccounts['accounts'][number]
