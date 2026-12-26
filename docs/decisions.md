@@ -528,6 +528,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   and nothing starts; a damaged one turns them off, and each is turned on again. An update installed meanwhile, confirmed
   or not, leaves the switch on too, and its new files wait: the version that runs goes on, and one in a process of its
   own refuses to start again from files that changed (`launchOf`, community-import.ts).
+- **Stop reaches the tools at once, not when the engine has wound down** (`tool-calls.ts`): a tool's `signal` aborts as
+  the chat goes to stopping, since an engine can take up to a minute to end and a call sent meanwhile does what the user
+  no longer wants. A call the engine gave up on stops too, so allowing its card later sends nothing. Over the extension
+  protocol the signal isn't passed on yet.
 - **A global AGENTS.md that can't be read never counts as empty** (`context.ts`): every write to it is refused, Settings
   says so instead of showing an empty box, and agents get one line saying they work without it. Extensions still get `''`
   from `host.globalInstructions()`: Memory only leaves out what the instructions already say, so without them it keeps a

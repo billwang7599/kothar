@@ -90,6 +90,19 @@ const httpMessage = (error: unknown) => {
   return status && !text.includes(String(status)) ? `${text} (HTTP ${status})` : text
 }
 
+// What the work gives, or the signal's reason as soon as it's aborted; the work itself goes on.
+async function unlessStopped<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return work
+  const stopped = Promise.withResolvers<never>()
+  const stop = () => stopped.reject(signal.reason)
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    return await Promise.race([work, stopped.promise])
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
+}
+
 export function openClients(deps: ClientsDeps) {
   const { store } = deps
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
@@ -372,16 +385,20 @@ export function openClients(deps: ClientsDeps) {
     tools: (id: string) => store.tools(id)?.tools ?? [],
     describe,
     // Calls a tool, starting the server first if it isn't running. Recorded in the Activity with its input, result
-    // (cut to RESULT_RECORDED_CHARS) and time, secrets masked.
-    async call(server: ServerConfig, tool: string, input: Record<string, unknown>, chatId: string): Promise<McpToolResult> {
+    // (cut to RESULT_RECORDED_CHARS) and time, secrets masked. signal: once it's aborted (ExtensionTool.run), a call not
+    // sent yet isn't, and one under way is cancelled at the server, which goes on running for the next call.
+    async call(server: ServerConfig, tool: string, input: Record<string, unknown>, chatId: string, signal?: AbortSignal): Promise<McpToolResult> {
       const started = deps.now()
       const sections = [{ label: 'Input', text: JSON.stringify(input, null, 2) }]
       const title = `Called ${tool} on MCP server ${server.name}`
       let entry: Live | undefined
       try {
-        entry = await ensure(server, chatId)
+        signal?.throwIfAborted()
+        const ready = await unlessStopped(ensure(server, chatId), signal)
+        signal?.throwIfAborted()
+        entry = ready
         entry.calls++
-        const result = (await entry.client.callTool({ name: tool, arguments: input }, { timeout: CALL_TIMEOUT_MS, resetTimeoutOnProgress: true })) as McpToolResult
+        const result = (await entry.client.callTool({ name: tool, arguments: input }, { timeout: CALL_TIMEOUT_MS, resetTimeoutOnProgress: true, ...(signal && { signal }) })) as McpToolResult
         // A call that worked shows the server is healthy again.
         setStatus(server.id, { crashes: 0 })
         const text = result.content.map((block) => (block.type === 'text' ? String(block.text) : `[${block.type}]`)).join('\n')
@@ -395,6 +412,11 @@ export function openClients(deps: ClientsDeps) {
         })
         return result
       } catch (error) {
+        if (signal?.aborted) {
+          const detail = entry ? `Stopped after ${deps.now() - started} ms, and the server was told to stop it too` : 'Stopped before it was sent to the server'
+          record({ kind: 'tool', chatId, title: `Stopped ${tool} on MCP server ${server.name}`, detail, sections })
+          throw signal.reason
+        }
         const why = failure(server, messageOf(error))
         record({ kind: 'tool', chatId, title, detail: `${deps.now() - started} ms`, sections, error: why })
         throw new Error(why, { cause: error })

@@ -390,7 +390,8 @@ type ExtensionCallback = Callbacks<Extension, 'extension', false>
 
 export type HookEntry<F, InArray extends boolean> = {
   // Wire params, named in argument order. An ExtensionContext travels as { values } (the runner adds its host), a
-  // tool's call as { caller, values } (plus approved for a frame's request). Params named in local don't travel.
+  // tool's call as { caller, values } (plus approved for a frame's request; its signal stays
+  // with the core). Params named in local don't travel.
   params: ParamNames<F>
   returns: Returns<F>
   // The use the manifest must list for the field this lives in.

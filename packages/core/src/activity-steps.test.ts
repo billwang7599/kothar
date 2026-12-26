@@ -32,6 +32,7 @@ async function start() {
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-activity-steps-')))
   cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
   const events: ActivityEvent[] = []
+  const signals: (AbortSignal | undefined)[] = []
   let readerHost: ExtensionHost | undefined
   const pages: Extension = {
     id: 'pages',
@@ -40,7 +41,7 @@ async function start() {
     enabledByDefault: true,
     tools: [
       { name: 'page_open', description: 'Opens', inputSchema: { type: 'object' }, offered: () => true, run: (input) => `opened ${input.url}` },
-      { name: 'page_eval', description: 'Runs', inputSchema: { type: 'object' }, offered: () => true, run: () => ({ title: 'Bike' }) },
+      { name: 'page_eval', description: 'Runs', inputSchema: { type: 'object' }, offered: () => true, run: (_input, { signal }) => (signals.push(signal), { title: 'Bike' }) },
       {
         name: 'page_close',
         description: 'Closes',
@@ -112,7 +113,7 @@ async function start() {
     return (await response.json()).result as { isError?: boolean }
   }
   const tools = () => events.filter((event) => event.kind === 'tool')
-  return { id, call, tools, readerHost: () => readerHost! }
+  return { id, call, tools, signals, readerHost: () => readerHost! }
 }
 
 describe('Activity for tools an extension calls', () => {
@@ -143,6 +144,13 @@ describe('Activity for tools an extension calls', () => {
     expect((await t.call('read_page', { url: 'https://bad.example' })).isError).toBe(true)
     expect(t.tools()).toHaveLength(1)
     expect(t.tools()[0]).toMatchObject({ error: 'sign in to bad.example' })
+  })
+
+  it('passes the agent call’s stop signal to the tools it runs on the way, and none to a call outside one', async () => {
+    const t = await start()
+    await t.call('read_page', { url: 'https://shop.example/bike' })
+    await t.readerHost().callTool(t.id, 'page_eval', {})
+    expect(t.signals).toEqual([expect.any(AbortSignal), undefined])
   })
 
   it('lists a call made outside any agent call on its own, its input readable and its label short', async () => {
