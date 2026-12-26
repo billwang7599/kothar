@@ -60,10 +60,11 @@ function writeEntries(dir: string, entries: readonly ChatEntry[]) {
 /**
  * Writes a chat's whole log.jsonl again, as after the user deletes messages: to a file beside it first, then renamed
  * over it, so a crash leaves the old log or the new one, never half of one. Appends are synchronous too, so none lands
- * in between.
+ * in between. changes: entries to write in place of the ones at those indexes; entries itself stays as it is, so a
+ * write that fails changes nothing.
  */
-export const rewriteLog = (dir: string, entries: ChatEntry[]) =>
-  writeFileAtomic(join(dir, 'log.jsonl'), entries.map((entry) => JSON.stringify(entry) + '\n').join(''))
+export const rewriteLog = (dir: string, entries: readonly ChatEntry[], changes: ReadonlyMap<number, ChatEntry> = new Map()) =>
+  writeFileAtomic(join(dir, 'log.jsonl'), entries.map((entry, i) => JSON.stringify(changes.get(i) ?? entry) + '\n').join(''))
 
 /** The ids of the chats stored under chatsDir: each folder with a chat.json. */
 export const storedChatIds = (chatsDir: string) =>

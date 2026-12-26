@@ -32,6 +32,42 @@ export function writeFileAtomic(file: string, text: string, options: { followLin
   dropSaves(target)
 }
 
+/**
+ * A big file written as safely as writeFileAtomic, a piece at a time, so its writer can let other work run in between:
+ * add each piece, flush (on another thread), then land puts it in the file's place, flushing again only what was added
+ * since. Nobody sees the new file before that. After an error, or to give up, drop removes it; not while it's flushing.
+ */
+export function openPieces(file: string) {
+  const { fd, temp } = writeTemp(file, '')
+  let open = true
+  let flushed = false
+  const close = () => {
+    if (!open) return
+    open = false
+    closeSync(fd)
+  }
+  return {
+    add(text: string) {
+      flushed = false
+      writeFileSync(fd, text)
+    },
+    flush: () =>
+      new Promise<void>((resolve, reject) => {
+        flushed = true
+        fsync(fd, (error) => (error ? reject(error) : resolve()))
+      }),
+    land() {
+      if (!flushed) fsyncSync(fd)
+      close()
+      renameSync(temp, file)
+    },
+    drop() {
+      close()
+      removeTemp(temp)
+    },
+  }
+}
+
 // The text in a file beside target, still open and not flushed yet; removed again if it can't be written whole.
 function writeTemp(target: string, text: string) {
   const mode = modeOf(target)

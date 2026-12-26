@@ -73,7 +73,9 @@ before any answer was recorded. Kothar answers with its real memory tools (zoom,
 descriptions and input schemas taken from Kothar's memory extension, run by Kothar's own code) and the instructions
 Kothar sends with them; a one-shot call has no tools, so they're offered by text (`src/answer.ts`). It's opt-in:
 `npm run replay -- --hardrecall`. Its summaries were recorded against Kothar `2cc7f1d5` (the shorter frozen tail), so
-any Kothar with the same summarizer replays them (this repo's does today); other memory code needs new calls. `--answer-run N` (Kothar) and `--plain-run N` (plain Claude Code) pick a repeat of the answer, to see the
+any Kothar with the same summarizer and answer instructions replays them, `b16a5e38` for one, which the published
+numbers were measured with ([how to set it up](RESULTS.md#replay-it-yourself)); this repo's memory has changed since, and
+other memory code needs new calls. `--answer-run N` (Kothar) and `--plain-run N` (plain Claude Code) pick a repeat of the answer, to see the
 spread: 0 is the first, and each other number is its own recording. To record only answers, never a summary, set
 `RECORD_ANSWERS_ONLY=1`. An answer call is killed after
 10 minutes (`RECORD_ANSWER_TIMEOUT_MS`), a summary call after 2 (`RECORD_CALL_TIMEOUT_MS`); rerun the replay and it

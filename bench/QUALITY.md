@@ -11,8 +11,9 @@ npm run quality -- --verify                  # checks the rebuilt chat state mat
 ```
 
 `KOTHAR_DIR` picks the Kothar checkout, as for the replay. The hard-recall chat's summaries were recorded against
-Kothar `2cc7f1d5`; any Kothar with the same summarizer replays them (`34be6546` does: it only changed the zoom
-instructions and the note on zoomed summaries; so does the Kothar this folder is in, when this was written).
+Kothar `2cc7f1d5`; the answers replay with `b16a5e38`, which the published results were measured with
+([how to set it up](RESULTS.md#replay-it-yourself)). This repo's memory has changed since, so without `KOTHAR_DIR` the
+run stops with "A model call isn't recorded".
 
 ## What it measures
 

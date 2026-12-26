@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { failures, judge, markdown, RULES, ruleOf } from '../perf/server-check.ts'
+import { alphaFor, failures, judge, markdown, RULES, ruleOf } from '../perf/server-check.ts'
 import { fit, growth } from '../perf/server-cost.ts'
 import { cpuList, differences, fastCores, foreignUse, overMemory, pinned, type Environment } from '../perf/server-env.ts'
 import { engineScript, loadOf, messageFor } from '../perf/server-load.ts'
@@ -39,6 +39,20 @@ test('CPU fails only when the PR is over the base by its margin in every round',
   assert.equal(status(name, { [name]: 6 }, rounds([9, 9, 9, 9, 9])), 'shown')
   // Over what was recorded but no slower than the base commit: said, not failed.
   assert.equal(status(name, { [name]: 3 }, base, base), 'crept')
+})
+
+test('each core process counts once: three a side fail only when all of the PR\'s cost more than all of the base\'s, by the margin', () => {
+  const name = 'words.cpuMsPer1000'
+  const of = (values: number[]) => values.map((v) => ({ [name]: v }))
+  const base = of([6.0, 6.3, 6.1])
+  assert.equal(status(name, {}, of([7.0, 7.1, 6.9]), base), 'worse')
+  // One process no dearer than the base's dearest: luck can't be told from code.
+  assert.equal(status(name, {}, of([7.0, 7.1, 6.2]), base), 'ok')
+  // All dearer, but inside the margin.
+  assert.equal(status(name, {}, of([6.4, 6.45, 6.35]), base), 'ok')
+  // Two a side can't tell, however far apart.
+  assert.equal(status(name, {}, of([12, 13]), of([6, 6.1])), 'ok')
+  assert.deepEqual([alphaFor(3, 3), alphaFor(6, 6)], [0.05, 0.01])
 })
 
 test('counts and kept memory fail against the recorded baseline; growth and freezes against a fixed limit', () => {
