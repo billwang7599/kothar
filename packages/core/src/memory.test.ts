@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   continuationPrompt,
   memoryInstructionsPart,
+  messageEntries,
   messagesOf,
+  numberedLog,
   RECENT_VIEW_HEAD,
   reportText,
   seededPrompt,
@@ -20,6 +22,17 @@ const chat = (count: number, textOf = (id: number) => `message ${id}`): MemoryMe
 const shownIds = (view: string) => [...view.matchAll(/^<message id="(\d+)"/gm)].map(([, id]) => Number(id))
 
 describe('messagesOf', () => {
+  it('numbers a log again only from the first entry an edit changed', () => {
+    const entries: ChatEntry[] = ['one', 'two', 'three', 'four'].map((text, i) => ({ at: at(i), type: 'user.message', text }))
+    const before = messagesOf(entries)
+    entries[2] = { at: at(2), type: 'entry.removed' }
+    const after = messagesOf(entries)
+    expect(after.map(({ id, text }) => [id, text])).toEqual([[0, 'one'], [1, 'two'], [2, 'four']])
+    // The same objects: their text wasn't made again.
+    expect(after[0]).toBe(before[0])
+    expect(after[1]).toBe(before[1])
+  })
+
   it('numbers only what a growing log added, and starts over when an entry is replaced in place', () => {
     const say = (id: number): ChatEntry => ({ at: at(id), type: 'text.completed', text: `reply ${id}` })
     const entries: ChatEntry[] = [{ at: at(0), type: 'user.message', text: 'go' }, { at: at(1), type: 'turn.started' }, say(2)]
@@ -39,6 +52,22 @@ describe('messagesOf', () => {
       ;(got[0] as { text: string }).text = 'changed'
     }).toThrow()
     expect(messagesOf(entries)).toEqual(fresh())
+  })
+
+  it('gives a turn its messages and where they are from one pass over the log', () => {
+    const log = Array.from({ length: 50 }, (_, id): ChatEntry => ({ at: at(id), type: 'text.completed', text: `reply ${id}` }))
+    let reads = 0
+    const entries = new Proxy(log, { get: (target, key, self) => (typeof key === 'string' && /^\d+$/.test(key) && reads++, Reflect.get(target, key, self)) })
+    const messages = messagesOf(entries)
+    const places = messageEntries(entries)
+    reads = 0
+    const both = numberedLog(entries)
+    expect(both).toEqual({ messages, at: places })
+    expect(reads).toBe(log.length)
+    // Copies, so a caller can't change what's kept.
+    both.messages.pop()
+    both.at.pop()
+    expect(numberedLog(entries)).toEqual({ messages, at: places })
   })
 
   it('numbers the counted log entries from 0 in log order', () => {

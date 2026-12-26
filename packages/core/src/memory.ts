@@ -47,32 +47,42 @@ export function withAttachments(text: string, attachments: Attachment[] = []) {
 }
 
 export function messagesOf(entries: ChatEntry[]): MemoryMessage[] {
-  return numbered(entries).messages
+  return numbered(entries).messages.slice()
 }
 
 // Where each message is in the log: message id → entry index (forget reads ids the agent saw this way).
 export function messageEntries(entries: ChatEntry[]): number[] {
-  return numbered(entries).at
+  return numbered(entries).at.slice()
+}
+
+// Both at once: each call checks the whole log, so a turn, which needs both, asks once.
+export function numberedLog(entries: ChatEntry[]) {
+  const { messages, at } = numbered(entries)
+  return { messages: messages.slice(), at: at.slice() }
 }
 
 // Numbering a log builds every message's text (tool inputs as JSON, reports, attachments), and a long chat's log is
 // numbered on every new entry (the Memory status line, its view, each turn). A log only grows between edits, so what was
 // numbered is kept per log array and only new entries are numbered. An edit replaces entries in place (a removed
-// message's becomes entry.removed), so the kept entries are checked one by one, by identity, before they're trusted.
+// message's becomes entry.removed), so the kept entries are checked one by one, by identity, before they're trusted,
+// and numbered again only from the first that changed.
 const numberedLogs = new WeakMap<ChatEntry[], { entries: ChatEntry[]; messages: MemoryMessage[]; at: number[] }>()
 
 function numbered(entries: ChatEntry[]) {
   let kept = numberedLogs.get(entries)
-  if (!kept || kept.entries.length > entries.length || kept.entries.some((entry, i) => entry !== entries[i])) {
-    kept = { entries: [], messages: [], at: [] }
-    numberedLogs.set(entries, kept)
+  if (!kept) numberedLogs.set(entries, (kept = { entries: [], messages: [], at: [] }))
+  const changed = kept.entries.findIndex((entry, i) => entry !== entries[i])
+  if (changed >= 0) {
+    const messages = kept.at.findIndex((index) => index >= changed)
+    kept.entries.length = changed
+    if (messages >= 0) kept.messages.length = kept.at.length = messages
   }
   const added = numberedFrom(entries, kept.entries.length, kept.messages.length)
   for (let i = kept.entries.length; i < entries.length; i++) kept.entries.push(entries[i]!)
-  // Frozen, and the lists copied, so a caller can't change what's kept.
+  // Frozen, and the lists copied by every caller, so what's kept can't be changed.
   for (const message of added.messages) kept.messages.push(Object.freeze(message))
   for (const index of added.at) kept.at.push(index)
-  return { messages: kept.messages.slice(), at: kept.at.slice() }
+  return kept
 }
 
 // The messages in entries from start on, numbered from firstId.

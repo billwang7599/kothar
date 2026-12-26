@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Extension, MessagesRemoved } from '@kothar/extension-api'
@@ -273,6 +273,35 @@ describe('deleting a message', () => {
     expect(JSON.stringify(shown.entries)).not.toContain('forget me')
     expect(JSON.stringify(shown.entries)).toContain('keep me')
     expect(shown.status).toBe('idle')
+  })
+})
+
+describe("a chat's folder that can't be written", () => {
+  it('leaves the message and its files as they were, and it can be deleted once the folder can be written', async () => {
+    const garage = tempGarage()
+    const t = open(garage)
+    cleanups.push(() => t.core.close(true))
+    await t.send('my secret', [upload('notes.txt', 'private')])
+    await t.send('hello')
+    const entry = t.entryOf(userAt('my secret'))
+    const [attachment] = (t.entries()[entry] as Extract<ChatEntry, { type: 'user.message' }>).attachments!
+    const dir = join(garage, 'chats', t.chatId)
+    const before = t.log()
+    const told = t.broadcasts.length
+
+    chmodSync(dir, 0o555)
+    cleanups.push(() => chmodSync(dir, 0o755))
+    const remove = () => t.handle({ type: 'chat.deleteMessage', chatId: t.chatId, entry })
+    expect(remove).toThrow(`Nothing was changed. Kothar doesn't have permission to use ${dir}.`)
+    expect(t.log()).toBe(before)
+    expect(t.state().entries[entry]).toMatchObject({ type: 'user.message', text: 'my secret' })
+    expect(existsSync(attachment!.path)).toBe(true)
+    expect(t.broadcasts.slice(told).filter((m) => m.type === 'chat.log')).toEqual([])
+
+    chmodSync(dir, 0o755)
+    remove()
+    expect(t.log()).not.toContain('my secret')
+    expect(existsSync(attachment!.path)).toBe(false)
   })
 })
 

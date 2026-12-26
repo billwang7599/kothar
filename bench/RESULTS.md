@@ -2,7 +2,8 @@
 
 What the benchmark found so far, comparing Kothar's memory with plain Claude Code. The method is in
 [README.md](README.md) and [QUALITY.md](QUALITY.md). Every number on this page comes from recordings in `fixtures/`,
-so anyone can replay it for free with no Claude account (commands under each section). Where Kothar loses, it says so.
+so anyone can replay it for free with no Claude account ([set up once](#replay-it-yourself), then the commands under
+each section). Where Kothar loses, it says so.
 
 **In short:**
 
@@ -21,7 +22,7 @@ Totals for the whole chat, at Claude Sonnet 5.5's prices:
 | Short coding session | 38 | $0.27 (1.6M tokens) | $0.41 (1.2M tokens) | **about 50% more** | never |
 | Same session, longer | 278 | $4.00 (35.3M) | $3.12 (9.4M) | 22% less | message 167 |
 | Hard-recall chat | 500 | $10.68 (96.8M) | $7.60 (26.8M) | 29% less | message 136 |
-| Marathon | 2,000 | $41.69 (394.6M) | $28.82 (104.5M) | 31% less | message 240 |
+| Marathon | 2,000 | $41.69 (394.6M) | $28.82 (107.9M) | 31% less | message 240 |
 
 Each message is priced the way Anthropic's prompt cache works ([the cache model](README.md#the-cache-model)). Totals
 include memory upkeep: Kothar's background summaries, and plain Claude Code's compaction at its real threshold (167k
@@ -44,10 +45,26 @@ which costs more than normal input. In a long chat, sending so much less outweig
 setting it doesn't really use. It then costs $2.01 at 278 messages, less than Kothar, because it throws its history
 away early. It still recalled the 10 easy facts there; it wasn't tested on detailed ones.
 
+### Replay it yourself
+
+It needs Node 26. The second checkout is the memory code these numbers were measured with. Kothar's memory has changed a
+little since, so replaying today's code gives slightly different totals, and stops with "A model call isn't recorded"
+where it asks its models something new. From the repo's folder:
+
 ```sh
-npm run replay                          # 38 and 278 messages
-npm run replay -- --hardrecall          # 500 messages, with recall graded on recorded answers
-npm run replay -- --marathon            # 2,000 messages (a few minutes)
+git worktree add ../kothar-measured b16a5e38
+(cd ../kothar-measured && npm ci)
+npm ci && cd bench && npm ci
+export KOTHAR_DIR=../../kothar-measured
+```
+
+Every command on this page runs in `bench/` with that `KOTHAR_DIR`:
+
+```sh
+# 38, 278 and 500 messages, with recall graded on recorded answers
+npm run replay -- --hardrecall
+# 2,000 messages (a few minutes)
+npm run replay -- --marathon --only marathon --out results/marathon
 ```
 
 ## Recall
@@ -78,7 +95,7 @@ model answered once from what that side sends, graded with a rubric written befo
 - **Cost per answer:** Kothar 80–90k tokens now that it looks things up, against plain Claude Code's 108k.
 
 The first test's answers and the "before the change" run came from earlier versions of the test and of Kothar
-(`2cc7f1d5`); the two runs with the change replay from this repo:
+(`2cc7f1d5`); the two runs with the change [replay](#replay-it-yourself) from the recordings:
 
 ```sh
 npm run replay -- --hardrecall                    # Kothar's run 1
@@ -191,7 +208,7 @@ What this result can't tell you:
 - **Small numbers.** With 11 tickets, a gap of one or two would be noise. Here there's no gap at all, which means the
   test is too easy at this length rather than that the two are equal everywhere.
 
-Grade it yourself, with no Claude account (the grader runs code the model wrote, so use a throwaway machine):
+Grade it yourself, with no Claude account and the [same set-up](#replay-it-yourself) (the grader runs code the model wrote, so use a throwaway machine):
 
 ```sh
 npm run quality -- --runs 3 --layout all

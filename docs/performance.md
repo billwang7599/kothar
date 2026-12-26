@@ -110,7 +110,7 @@ memory. What it guards is the cost of each unit:
 
 | Numbers | What they measure | Fails when |
 |---|---|---|
-| `words.*`, `tools.*`, `agents.*`, `send.*`, `summary.*` CPU | CPU for 1,000 more streamed words, one more tool call, one more agent running at once, one message in a short and in a very long chat, summing up one chat | over the base commit's by its margin, in a rank test of rounds run alternately in the same job |
+| `words.*`, `tools.*`, `agents.*`, `send.*`, `summary.*` CPU | CPU for 1,000 more streamed words, one more tool call, one more agent running at once, one message in a short and in a very long chat, summing up one chat | over the base commit's by its margin, in a rank test of core processes run alternately in the same job |
 | The same scenarios' counts (`writes`, `reads`, `flushes`, `processes`, `frames`, `sentKB`, `writtenKB`) | Files written and read, waits for the disk (`fsync`, which stops everything else), programs started, messages and bytes sent, per unit | over `server-baseline.json` by its margin |
 | `memory.*`, `agents.heapKBEach`, `finished.keptKBEach` | Heap after a collection: per chat, per 1,000 messages, per running agent, and what a finished agent leaves behind | over `server-baseline.json` by its margin |
 | `*.growth` | A unit's cost at the largest size over its cost at the smallest: 1 is linear | over a fixed limit |
@@ -129,7 +129,13 @@ node perf/server-check.ts [--full] --record             # record that version's 
 
 Run the full version at the top of a stack, or when the short one leaves you unsure.
 
-**What the short version can tell.** With the same code on both sides, its medians differed by up to 1.5% for streamed
+**Each process counts once.** The same code costs up to about 10% more or less in one core process than in another, for
+as long as that process lives. So the short version starts three processes a side, each measured twice, and the rank
+test compares processes, not rounds: a number fails when all three of the PR's are above all three of the base's (by
+chance, at most 1 time in 20) and their median is over the margin too. With one process a side and six rounds in it,
+that luck looked like a real difference.
+
+**What the short version can tell.** These were read with one process a side. With the same code on both sides, its medians differed by up to 1.5% for streamed
 words, 2% for agents and 7% for tool calls and messages in four runs, and nothing failed. It failed on +19% CPU per streamed word, on
 2.5 ms more per message for every 5,000 messages in the chat, and on 8 KB kept per finished agent, each put in on
 purpose; twice the agents passed. It can miss a rise smaller than a margin (`RULES` in `server-check.ts`: 8% for words,

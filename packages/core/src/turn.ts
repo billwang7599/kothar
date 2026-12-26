@@ -23,7 +23,7 @@ import { placeAccess, placesOf, type FolderPlace } from './folder-modes.ts'
 import { summaryOf } from './kothar-mcp.ts'
 import { instructionSections, type InstructionParts, type InstructionSection } from './instructions.ts'
 import { scrubForgetCall } from './message-edits.ts'
-import { continuationParts, memoryInstructionsPart, messageEntries, messagesOf, seededParts, withAttachments, type MemoryView, type PromptPart, type Report } from './memory.ts'
+import { continuationParts, memoryInstructionsPart, numberedLog, seededParts, withAttachments, type MemoryView, type PromptPart, type Report } from './memory.ts'
 import { attachmentsHere } from './attachment-paths.ts'
 import type { openModels } from './models.ts'
 import type { Uploads } from './uploads.ts'
@@ -955,8 +955,9 @@ export function openTurns(deps: TurnDeps) {
     const rewrite = text ? transformed('transformMessage', chat, withModePrefixes(chat, text)) : text
     const message = withAttachments(rewrite, attachments)
     const zoomable = takesMcp(adapter.id)
-    const view = viewOf(chat, messagesOf(chat.entries), zoomable)
-    chat.seen = messageEntries(chat.entries)
+    const { messages: logged, at: seen } = numberedLog(chat.entries)
+    const view = viewOf(chat, logged, zoomable)
+    chat.seen = seen
     const parts = continuation ? continuationParts(view, withModePrefixes(chat, continuation)) : seededParts(view, message, reports)
     const prompt = parts.map((part) => part.text).join('\n\n')
     const memoryPart = memoryInstructionsPart(view)
