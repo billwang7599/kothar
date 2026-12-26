@@ -7,6 +7,7 @@ import { CARD_LIFT, Hint, type ConfirmRequest, type Tag } from './controls.tsx'
 import { GLIDE_ROW } from './hover-glide.tsx'
 import { ROW_ARIA_SELECTED } from './row-states.ts'
 import { drawsIcon, Icon as Glyph, useExtensionIcon } from './panel-icons.tsx'
+import { outdated } from './market-rows.ts'
 import { asksFor, BACKGROUND_TAG, extensionTags } from './market-tags.ts'
 
 export type ItemType = CatalogKind
@@ -21,6 +22,10 @@ export type MarketItem = {
   // The version the author's latest release carries, its tag and notes, and why it couldn't be read.
   latest?: string
   latestTag?: string
+  // An extension's: the sha256 of the code that release carries (MarketEntry.latest.main).
+  main?: string
+  // GitHub's compare view from the installed release to the latest.
+  changes?: string
   notes?: string
   // The release's "Full Changelog" link, shown as a short link rather than in the notes.
   changelog?: string
@@ -68,10 +73,6 @@ export const ITEM_TYPES: Record<ItemType, TypeParts> = {
 }
 
 export const isInstalled = (item: MarketItem) => !!item.installed || !!item.section?.installed
-
-// An installed item the marketplace has a different version of. Local installs follow their folder, not a release.
-export const outdated = (item: MarketItem) =>
-  item.installed !== undefined && item.installed.source !== 'local' && item.latest !== undefined && item.latest !== item.installed.version
 
 /** An item's own uses (a Marketplace tab's row may say them, as tags or, from an older extension, one line), else its type's. */
 function usesOf(item: Pick<MarketItem, 'type' | 'uses' | 'background' | 'section'>): { tags: Tag[]; line?: string } {

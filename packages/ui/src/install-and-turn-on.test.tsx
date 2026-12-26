@@ -133,7 +133,7 @@ test('after Install, the detail offers Turn on…, whose confirm names the sourc
   expect(text).toContain('It runs code on your computer with your permissions.')
   expect([...document.querySelectorAll('[role="alertdialog"] ul[aria-label="What Counter asks for"] > li')].map((li) => li.textContent)).toEqual(['Programs', 'Panels'])
   expect(text).not.toContain('•')
-  expect(text).toContain('Kothar runs exactly these files. Any update turns it off again until you turn it on.')
+  expect(text).toContain('Kothar runs exactly these files. An update runs only once you confirm it.')
   expect(text).toContain('Community extensions are off, so this turns them on too.')
   // Turning on never promises or asks for a restart; the status after says so if this run can't start it.
   expect(text).not.toMatch(/restart/i)

@@ -80,7 +80,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: settingAnchor('tokens', 'shown'), section: 'Token counts', label: 'Show token counts', text: 'tokens estimate context cost size' },
   // Marketplace, first under Installed: what guards every installed extension (each has a page of its own below it).
   { page: 'marketplace', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run other people code installed' },
-  { page: 'marketplace', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes skills mcp servers install an extension plugins store download from folder catalog network' },
+  { page: 'marketplace', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable update updates update all new version marketplace browse themes skills mcp servers install an extension plugins store download from folder catalog network' },
 ]
 
 // What Settings leaves out on a paired device (work-folder.tsx): the computer's own folder, terminal and apps.

@@ -18,6 +18,7 @@ const counter = (version: string, uses: string[] = ['panels'], more = {}): FakeR
   tag: `v${version}`,
   files: { 'manifest.json': manifest(version, uses, more), 'main.mjs': `export default ${JSON.stringify(version)}` },
   notes: 'What changed.',
+  digests: true,
 })
 const server = { id: 'weather', name: 'weather', version: '1.0.0', author: 'Me', description: 'D', server: { url: 'https://mcp.example.test' }, signIn: { kind: 'none' } }
 
@@ -60,7 +61,7 @@ describe('the prebuilt file', () => {
     // One request fills the whole list.
     expect(first.calls).toEqual([MARKET_FILE_URL])
     expect(listed.map((e) => e.problem)).toEqual([undefined, undefined, undefined])
-    expect(byId(listed, 'counter').latest).toEqual({ tag: 'v1.0.0', version: '1.0.0', notes: 'What changed.', uses: ['panels'] })
+    expect(byId(listed, 'counter').latest).toEqual({ tag: 'v1.0.0', version: '1.0.0', notes: 'What changed.', uses: ['panels'], main: expect.stringMatching(/^[0-9a-f]{64}$/) })
     expect(byId(listed, 'nord').latest?.preview?.dark.bg).toBe(nord.dark.bg)
     expect(byId(listed, 'weather')).toMatchObject({ latest: { version: '1.0.0' }, server: { url: 'https://mcp.example.test' } })
     expect(market.listedFor('tool').map((e) => e.id)).toEqual(['weather'])

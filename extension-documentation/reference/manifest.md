@@ -38,8 +38,8 @@ extension and before you turn it on, and holds the extension to it:
 
 - An extension that sets a field it didn't list doesn't start.
 - A host call it didn't list throws an error.
-- An update is turned off until you turn it on again, and the popup names what it lists that the version you turned on
-  didn't.
+- An update's confirmation names what it lists that the version you turned on didn't. If what arrives lists anything
+  more, the extension is turned off until you turn it on again.
 
 | Value | Shown to you as | Covers |
 |---|---|---|

@@ -155,3 +155,22 @@ it("sends the token the user set (KOTHAR_GITHUB_TOKEN) to GitHub's API only, and
   expect(new Set(withToken)).toEqual(new Set(['api.github.com']))
   expect(readFileSync(savedListingFile(garage), 'utf8')).not.toContain('secret-token')
 })
+
+it('says when everything was last checked, after a restart too; an install or an unanswered check is not one', async () => {
+  const garage = tempGarage()
+  expect(await open(garage, offline).savedListing()).toBeUndefined()
+  expect(open(garage, offline).checkedAt()).toBeUndefined()
+  const first = open(garage, fakeGitHub(CATALOG, REPOS()).fetch)
+  await first.listing()
+  expect(first.checkedAt()).toBe(NOW)
+  await open(garage, fakeGitHub(CATALOG, REPOS('1.1.0')).fetch, NOW + HOUR).install('extension', 'counter')
+  const away = open(garage, offline, NOW + 2 * HOUR)
+  await away.listing()
+  expect(away.checkedAt()).toBe(NOW)
+  // From disk alone: a fetch would throw.
+  const listed = await open(garage, offline, NOW + 3 * HOUR).savedListing()
+  expect(listed!.map((e) => [e.id, e.latest?.version, e.asOf, e.retryAt])).toEqual([['nord', nord.version, NOW, 0], ['counter', '1.1.0', NOW + HOUR, 0]])
+  const again = open(garage, fakeGitHub(CATALOG, REPOS('1.1.0')).fetch, NOW + 4 * HOUR)
+  await again.listing()
+  expect(open(garage, offline).checkedAt()).toBe(NOW + 4 * HOUR)
+})

@@ -212,8 +212,9 @@ export type State = {
   // Everything installed from the marketplace or a folder; absent until the core's snapshot arrives.
   installed?: InstalledItem[]
   // The marketplace's catalog, absent until asked for and answered; and the last failed install of each item (by
-  // marketKey), counted so the same error twice still reads as a new answer.
-  catalog?: { entries?: MarketEntry[]; error?: string }
+  // marketKey), counted so the same error twice still reads as a new answer. checkedAt: when it was last looked up, in ms;
+  // saved: read from disk, with nothing asked of the network; last: the list there was before one that failed.
+  catalog?: Catalog & { error?: string; saved?: true; last?: Catalog }
   marketFailures: Record<string, { error: string; count: number }>
   // The pane of each row in an extension's Marketplace tab, as last drawn, by `${extension id}:${item}`.
   marketViews: Record<string, { view?: ExtensionView; error?: string }>
@@ -1096,18 +1097,23 @@ function reduceAll(state: State, action: Action): State {
     case 'themes.updated':
       return { ...state, themes: action.themes }
     case 'market.installed': {
-      const installed = new Set(action.items.map((item) => marketKey(item.kind, item.id)))
-      const marketFailures = Object.fromEntries(
-        Object.entries(state.marketFailures).filter(([key]) => !installed.has(key)),
-      )
-      return { ...state, installed: action.items, marketFailures }
+      // Only what was just written drops its failure: another item's update still failed.
+      const before = new Map(state.installed?.map((item) => [marketKey(item.kind, item.id), item]))
+      const written = new Map(action.items.map((item) => [marketKey(item.kind, item.id), item] as const).filter(([key, item]) => !sameInstall(before.get(key), item)))
+      const marketFailures = Object.fromEntries(Object.entries(state.marketFailures).filter(([key]) => !written.has(key)))
+      return { ...state, installed: action.items, marketFailures, catalog: withNewer(state.catalog, written) }
     }
     case 'extension.marketView': {
       const { extensionId, item, view, error } = action
       return { ...state, marketViews: { ...state.marketViews, [`${extensionId}:${item}`]: { view, error } } }
     }
-    case 'marketplace.catalog':
-      return { ...state, catalog: { entries: action.entries, error: action.error } }
+    case 'marketplace.catalog': {
+      const { type: _, ...catalog } = action
+      // One read from disk only fills an empty list; it never replaces what was looked up since.
+      if (catalog.saved && state.catalog) return state
+      const last = state.catalog?.entries ? { entries: state.catalog.entries, checkedAt: state.catalog.checkedAt } : state.catalog?.last
+      return { ...state, catalog: { ...catalog, ...(catalog.error && last && { last }) } }
+    }
     case 'market.localInstalled':
     case 'market.localFailed': {
       const { type: _, ...answer } = action
@@ -1417,6 +1423,27 @@ export function pinState(chat: ChatView, items: ContextItem[] | undefined, path:
 
 export const previewText = (bytes: Uint8Array) =>
   looksBinary(bytes) ? undefined : new TextDecoder().decode(bytes.subarray(0, MAX_PREVIEW_BYTES), { stream: true })
+
+type Catalog = { entries?: MarketEntry[]; checkedAt?: number }
+
+const sameInstall = (a: InstalledItem | undefined, b: InstalledItem) => a?.version === b.version && a.updatedAt === b.updatedAt
+
+// The catalog once these were installed. One from a newer release than it lists was published since: it learns of that
+// release, so it never offers the older one as an update. The same object when there's nothing to learn.
+function withNewer(catalog: State['catalog'], written: ReadonlyMap<string, InstalledItem>): State['catalog'] {
+  const newer = ({ kind, id, latest }: MarketEntry) => {
+    const item = written.get(marketKey(kind, id))
+    return item?.source === 'marketplace' && item.tag && latest && latest.tag !== item.tag ? { tag: item.tag, version: item.version } : undefined
+  }
+  const learn = <T extends Catalog>(list: T): T =>
+    list.entries?.some(newer)
+      ? { ...list, entries: list.entries.map((e) => (newer(e) ? { ...e, latest: { ...e.latest, ...newer(e)!, notes: undefined, main: undefined } } : e)) }
+      : list
+  if (!catalog) return catalog
+  const { last } = catalog
+  const learned = last && learn(last)
+  return learned === last ? learn(catalog) : { ...learn(catalog), last: learned }
+}
 
 // One key per installable thing: a theme and an extension may share an id.
 export const marketKey = (kind: CatalogKind, id: string) => `${kind}:${id}`

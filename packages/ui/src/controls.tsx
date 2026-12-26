@@ -1415,10 +1415,10 @@ function moveBetweenTags(e: ReactKeyboardEvent<HTMLElement>) {
   all[e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1]?.focus()
 }
 
-// text: the question, as the dialog's title; body: what follows it, such as what goes; tags: what it asks to use, as
+// text: the question, as the dialog's title; body: what follows it, such as what goes (words, or a list of its own); tags: what it asks to use, as
 // tags after the body; after: the words after the tags; ok: the confirming button's label. danger: a red confirming
 // button, with focus starting on Cancel.
-export type ConfirmRequest = { text: string; body?: string; tags?: { label: string; items: readonly Tag[] }; after?: string; ok?: string; danger?: boolean }
+export type ConfirmRequest = { text: string; body?: ReactNode; tags?: { label: string; items: readonly Tag[] }; after?: string; ok?: string; danger?: boolean }
 type PendingConfirm = ConfirmRequest & { resolve: (ok: boolean) => void }
 let pendingConfirm: PendingConfirm | null = null
 const confirmListeners = new Set<() => void>()
@@ -1494,7 +1494,7 @@ export function ConfirmDialog() {
                   {described && (
                     <AlertDialog.Description asChild>
                       <div className="flex flex-col gap-12 text-ui leading-[1.5] whitespace-pre-line text-muted">
-                        {body && <p>{body}</p>}
+                        {typeof body === 'string' ? body && <p>{body}</p> : body}
                         {tags && <Tags label={tags.label} tags={tags.items} />}
                         {after && <p>{after}</p>}
                       </div>

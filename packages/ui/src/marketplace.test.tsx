@@ -380,7 +380,7 @@ test('shows why an install failed, inline, leaves the theme in use alone, and le
   expect(localStorage.getItem('kothar.theme')).not.toBe('nord')
 })
 
-test("offers an update when the author's latest release has another version, with its release notes", () => {
+test("offers an update when the author's latest release has another version, with its release notes", async () => {
   const old = installedNord({ version: '0.9.0' })
   const notes = { ...nordEntry, latest: { ...nordEntry.latest!, notes: 'Warmer greens.\nFixed contrast.' } }
   const sent = show({ catalog: { entries: [notes] }, themes: [{ ...nord, version: '0.9.0' }], installed: [old], marketFailures: {} })
@@ -389,7 +389,10 @@ test("offers an update when the author's latest release has another version, wit
   expect(row('Nord')!.textContent).not.toContain('Latest')
   expect(row('Nord')!.textContent).toContain(`Release notes, ${nord.version}`)
   expect(row('Nord')!.textContent).toContain('Warmer greens.')
-  act(() => button(row('Nord'), `Update to ${nord.version}`)!.click())
+  await act(async () => button(row('Nord'), `Update to ${nord.version}`)!.click())
+  const ask = document.querySelector('[role="alertdialog"]')!
+  expect(ask.textContent).toContain(`Update Nord to ${nord.version}?0.9.0 → ${nord.version}`)
+  await act(async () => button(ask as HTMLElement, 'Update')!.click())
   expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'theme', id: 'nord' })
   expect(button(row('Nord'), 'Updating…')).toBeTruthy()
 })

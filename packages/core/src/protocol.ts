@@ -18,10 +18,12 @@ import {
   MAX_SETUP_SCRIPT,
   type ChatInfo,
   type ClientMessage,
+  type ConfirmedUpdate,
   type ContextItem,
   type ContextRestore,
   type CopyChange,
   type CoreMessage,
+  type MarketEntry,
   type MarketKind,
   type NewChat,
   type QueuedMessage,
@@ -34,6 +36,7 @@ import {
   type UpgradeAction,
   SUGGESTED_EXTENSIONS,
   isExample,
+  isRecord,
   UPGRADE_ACTIONS,
   PANEL_PLACES,
 } from './shared.ts'
@@ -180,9 +183,9 @@ export type ProtocolDeps = {
   setMarketplace: (enabled: boolean) => void
 
   // Marketplace
-  marketplace: Pick<Marketplace, 'listing' | 'install' | 'installLocal' | 'checkLocal' | 'uninstall'>
+  marketplace: Pick<Marketplace, 'listing' | 'savedListing' | 'checkedAt' | 'installed' | 'install' | 'installLocal' | 'checkLocal' | 'uninstall'>
   builtInIds: ReadonlySet<string>
-  communityChanged: (id: string, added: ExtensionUse[]) => void
+  communityChanged: (id: string, added: ExtensionUse[], confirmed?: ConfirmedUpdate) => void
   marketChanged: (kind: MarketKind) => void
   uninstallExtension: (id: string) => void
 
@@ -215,6 +218,10 @@ export type ProtocolDeps = {
 type Handlers = {
   [T in ClientMessage['type']]: (message: Extract<ClientMessage, { type: T }>, reply: Reply) => unknown
 }
+
+// What a window says the user confirmed, or undefined when it isn't whole: then an update confirms nothing.
+const confirmedUpdate = (value: unknown): ConfirmedUpdate | undefined =>
+  isRecord(value) && typeof value.main === 'string' && Array.isArray(value.added) ? (value as ConfirmedUpdate) : undefined
 
 export function openProtocol(deps: ProtocolDeps) {
   const { broadcast, chatFor, marketplace, accounts } = deps
@@ -650,12 +657,20 @@ export function openProtocol(deps: ProtocolDeps) {
 
     // Marketplace
     // While the Marketplace is off it can't be browsed or installed from; uninstalling still works.
-    'marketplace.list': (_message, reply) => {
+    'marketplace.list': (message, reply) => {
+      const shown = (entries: MarketEntry[]) => (deps.debugMode() ? entries : entries.filter((entry) => !isExample(entry)))
+      const checkedAt = () => ({ checkedAt: marketplace.checkedAt() })
+      if (message.saved === true) {
+        if (!deps.marketplaceOn()) return
+        return void marketplace.savedListing().then(
+          (entries) => entries && reply({ type: 'marketplace.catalog', entries: shown(entries), ...checkedAt(), saved: true }),
+          (error) => console.error(`Couldn't read the saved Marketplace listing: ${messageOf(error)}`),
+        )
+      }
       if (!deps.marketplaceOn()) return reply({ type: 'marketplace.catalog', error: MARKETPLACE_OFF })
       return void marketplace.listing().then(
         (entries) => {
-          const shown = deps.debugMode() ? entries : entries.filter((entry) => !isExample(entry))
-          reply({ type: 'marketplace.catalog', entries: shown })
+          reply({ type: 'marketplace.catalog', entries: shown(entries), ...checkedAt() })
           deps.marketListedChanged?.()
         },
         (error) => reply({ type: 'marketplace.catalog', error: messageOf(error) }),
@@ -668,16 +683,21 @@ export function openProtocol(deps: ProtocolDeps) {
       if (kind === 'extension' && deps.builtInIds.has(id)) {
         return reply({ type: 'market.installFailed', kind, id, error: `A built-in extension is already called "${id}"` })
       }
-      // The Marketplace's Install, after the user confirmed: installs it and turns it on, as setup's suggestions do. An
-      // update never sends turnOn, so an update still waits for the user to turn it on again.
-      if (kind === 'extension' && message.turnOn === true) return installAndTurnOn(id, reply)
-      return void marketplace.install(kind, id).then(
-        ({ added }) => {
-          if (kind === 'extension') deps.communityChanged(id, added)
-          deps.marketChanged(kind)
-        },
-        (error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }),
-      )
+      // The Marketplace's Install, after the user confirmed: installs it and turns it on, as setup's suggestions do. For
+      // one that's installed it counts for nothing: an update stays on only as what the user confirmed (confirmed).
+      const update = marketplace.installed().some((item) => item.kind === kind && item.id === id)
+      if (kind === 'extension' && message.turnOn === true && !update) return installAndTurnOn(id, reply)
+      return void marketplace
+        .install(kind, id)
+        .then(({ added }) => {
+          try {
+            if (kind === 'extension') deps.communityChanged(id, added, confirmedUpdate(message.confirmed))
+          } finally {
+            // Its files are in, even if it couldn't be turned off just now (one of its chats is running).
+            deps.marketChanged(kind)
+          }
+        })
+        .catch((error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }))
     },
     // Install on the notice that an extension is now in the Marketplace (moved-out.ts), after the user confirmed it:
     // installs it and turns it on, community extensions too, as the Marketplace's Install and Turn on would. It runs
