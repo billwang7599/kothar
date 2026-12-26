@@ -10,6 +10,7 @@ import { searchChats } from './search.ts'
 import type { ModelPick } from './models.ts'
 import { MAX_SPACE_HOPS } from './space-messages.ts'
 import { subagentName, type Answers, type ChatInfo, type ChatState, type ModelRole, type Question } from './shared.ts'
+import { type SessionCalls, sessionCalls } from './tool-calls.ts'
 import { toolInputSchema } from './tool-schema.ts'
 import { isRecord, messageOf } from './util.ts'
 
@@ -343,6 +344,16 @@ const callsUnderNewNames = (transport: { onmessage?: ((message: any, extra?: any
   if (deliver) transport.onmessage = (message, extra) => deliver(underNewName(message), extra)
 }
 
+// Hears the engine cancel a request. Each message is served on its own, so the SDK can't match one to the call it's about.
+const hearCancels = (transport: { onmessage?: ((message: any, extra?: any) => void) | undefined }, calls: SessionCalls) => {
+  const deliver = transport.onmessage
+  if (!deliver) return
+  transport.onmessage = (message, extra) => {
+    if (message?.method === 'notifications/cancelled') calls.cancel(message.params?.requestId)
+    deliver(message, extra)
+  }
+}
+
 export const CORE_TOOL_NAMES = [...Object.keys(TOOLS), ...Object.keys(TOOL_ALIASES)]
 
 // A relayed tool's result (ExtensionTool.result 'mcp'), checked: content blocks pass as they are, anything else is
@@ -363,6 +374,8 @@ function mcpResultOf(result: unknown) {
 
 export function openKotharMcp(hub: Hub) {
   const callers = new Map<string, string>()
+  // Each session's running tool calls, by its token (tool-calls.ts).
+  const sessions = new Map<string, SessionCalls>()
 
   const offers = (caller: ChatState, tool: Tool) => {
     const spawns = !caller.worker && hub.workers(caller.id).enabled
@@ -379,7 +392,7 @@ export function openKotharMcp(hub: Hub) {
   const inputOf = (tool: Tool, caller: ChatState) => (typeof tool.input === 'function' ? tool.input(hub, caller) : tool.input)
   const describe = (tool: Tool, caller: ChatState) => (typeof tool.description === 'function' ? tool.description(hub, caller) : tool.description)
 
-  const serverFor = (callerId: string) => {
+  const serverFor = (callerId: string, calls: SessionCalls, response: ServerResponse) => {
     const server = new McpServer({ name: 'kothar', version: '0.0.0' })
     const caller = hub.chat(callerId)
     if (!caller) return server
@@ -419,9 +432,9 @@ export function openKotharMcp(hub: Hub) {
       }
       try {
         const inputSchema = toolInputSchema(tool.inputSchema)
-        server.registerTool(tool.name, { description: tool.description, inputSchema }, (input) =>
+        server.registerTool(tool.name, { description: tool.description, inputSchema }, (input, request) =>
           answer(async (caller) => {
-            const result = await tool.run(input, { caller: summaryOf(caller), values, host })
+            const result = await calls.run(request.mcpReq.id, response, async (signal) => tool.run(input, { caller: summaryOf(caller), values, host, signal }))
             if (tool.frame && extension) await hub.frameMade?.(caller.id, { tool, values, host, extension }, input, result)
             return result
           }, tool.result === 'mcp'),
@@ -441,9 +454,19 @@ export function openKotharMcp(hub: Hub) {
       if (!offered) return undefined
       const token = randomBytes(32).toString('base64url')
       callers.set(token, chatId)
+      sessions.set(token, sessionCalls())
       return token
     },
-    revoke: (token: string) => callers.delete(token),
+    // The session is over, and so is every call it has running.
+    revoke(token: string) {
+      callers.delete(token)
+      sessions.get(token)?.stop()
+      sessions.delete(token)
+    },
+    // Stop was pressed: the chat's running calls hear it now, not once its engine has wound down.
+    stopCalls(chatId: string) {
+      for (const [token, caller] of callers) if (caller === chatId) sessions.get(token)?.stop()
+    },
     // The tools the chat's session is offered, as it sees them, with the extension each is from (none: Kothar's own).
     // Old names (TOOL_ALIASES) aren't offered, only answered.
     // listing: only counting them (Settings → Tools and context), so extensions start nothing to list theirs.
@@ -466,7 +489,8 @@ export function openKotharMcp(hub: Hub) {
     async handle(request: IncomingMessage, response: ServerResponse) {
       const token = request.headers.authorization?.match(/^Bearer (.+)$/)?.[1]
       const callerId = token === undefined ? undefined : callers.get(token)
-      if (callerId === undefined) return response.writeHead(401).end()
+      const calls = token === undefined ? undefined : sessions.get(token)
+      if (callerId === undefined || !calls) return response.writeHead(401).end()
       await hub.extensionsReady?.(callerId, () => {
         const caller = hub.chat(callerId)
         if (caller) extensionToolsFor(caller)
@@ -475,8 +499,9 @@ export function openKotharMcp(hub: Hub) {
         sessionIdGenerator: undefined,
         enableJsonResponse: true,
       })
-      await serverFor(callerId).connect(transport)
+      await serverFor(callerId, calls, response).connect(transport)
       callsUnderNewNames(transport)
+      hearCancels(transport, calls)
       await transport.handleRequest(request, response)
     },
   }

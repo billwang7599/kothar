@@ -1118,7 +1118,12 @@ export type ExtensionTool = {
   inputSchema: { type: 'object'; properties?: Record<string, object>; required?: string[]; [keyword: string]: unknown }
   offered(caller: ChatSummary): boolean
   // caller: the chat whose agent called the tool. host.reaches(caller.id, …) says which chats it may act on.
-  run(input: Record<string, unknown>, call: { caller: ChatSummary; values: ExtensionValues; host: ExtensionHost }): unknown
+  // signal: aborted once nobody waits for the answer: the user stopped the turn, it ended, or the engine gave up on the
+  // call. Hand it to what takes one (fetch) or check signal.aborted before each step that changes something, for a tool
+  // that may take long or shouldn't act after Stop. What run returns or throws after that goes nowhere. For a tool run
+  // through host.callTool, it's that of the agent's call the calling extension is answering. Missing when no agent's call
+  // is behind it, in an older Kothar, and for an extension that runs in a process of its own: write signal?.aborted.
+  run(input: Record<string, unknown>, call: { caller: ChatSummary; values: ExtensionValues; host: ExtensionHost; signal?: AbortSignal }): unknown
   // 'mcp': run returns an McpToolResult, passed to the agent as it is (pictures and all) instead of as text. For an
   // extension that relays another MCP server's tools.
   result?: 'mcp'

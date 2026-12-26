@@ -680,7 +680,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           }))
         const found = tool
         try {
-          const result = await found.run(input, { caller, values: deps.valuesOf(owner), host: hostFor(owner) })
+          const result = await found.run(input, { caller, values: deps.valuesOf(owner), host: hostFor(owner), ...(step && { signal: step.signal }) })
           record({ result })
           return result
         } catch (error) {
@@ -783,7 +783,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
   // The agent's call to one of the extension's own tools, so what that call runs through host.callTool reads as one step.
   const runTool = (extension: Extension, chatId: string, tool: ExtensionTool): ExtensionTool => ({
     ...tool,
-    run: (input, call) => toolSteps.run(extension, chatId, tool.name, input, () => tool.run(input, call)),
+    run: (input, call) => toolSteps.run(extension, chatId, tool.name, input, () => tool.run(input, call), call.signal),
   })
   return { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided, runTool }
 }

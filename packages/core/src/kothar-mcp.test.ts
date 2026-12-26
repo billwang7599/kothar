@@ -8,6 +8,7 @@ import type { ExtensionHost, ExtensionTool, ExtensionValues } from '@kothar/exte
 import { openKotharMcp } from './kothar-mcp.ts'
 import type { ModelPick } from './models.ts'
 import type { ChatEntry, ChatState, NewChat } from './shared.ts'
+import { until } from './test-wait.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -134,7 +135,7 @@ async function start(workers = { enabled: false, limit: 4 }) {
   }
   const names = async (chatId: string) =>
     (await rpc(grant(chatId), 'tools/list')).body.result.tools.map((t: { name: string }) => t.name).sort()
-  return { mcp, chats, calls, extensionTools, rpc, tool, json, grant, names, workers, roles, picks }
+  return { mcp, url, chats, calls, extensionTools, rpc, tool, json, grant, names, workers, roles, picks }
 }
 
 describe('Kothar MCP server', () => {
@@ -305,6 +306,75 @@ describe('Kothar MCP server', () => {
         ['createChat', { name: 'Docs', folders: ['/tmp/x'] }],
         ['send', 'dddd0001', 'Go'],
       ])
+    })
+
+    describe('told when nobody waits for its answer', () => {
+      // A tool that runs until it's stopped, and gives back why.
+      const waits = async () => {
+        const t = await start()
+        const started: AbortSignal[] = []
+        const why: string[] = []
+        const wait: ExtensionTool = {
+          name: 'wait',
+          description: 'Waits',
+          inputSchema: { type: 'object' },
+          offered: () => true,
+          run: (_input, { signal }) =>
+            new Promise((resolve) => {
+              const stop = () => (why.push(String(signal!.reason)), resolve('stopped'))
+              if (signal!.aborted) stop()
+              else signal!.addEventListener('abort', stop, { once: true })
+              started.push(signal!)
+            }),
+        }
+        t.extensionTools.push({ tool: wait, values: {} })
+        const token = t.grant('aaaa0001')
+        const post = (message: object, signal?: AbortSignal) =>
+          fetch(t.url, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+            body: JSON.stringify({ jsonrpc: '2.0', ...message }),
+            ...(signal && { signal }),
+          })
+        const call = (id: number, signal?: AbortSignal) => post({ id, method: 'tools/call', params: { name: 'wait', arguments: {} } }, signal)
+        return { ...t, token, started, why, post, call }
+      }
+
+      it('when the engine hangs up', async () => {
+        const t = await waits()
+        const engine = new AbortController()
+        const call = t.call(1, engine.signal).catch(() => 'hung up')
+        await until(() => t.started.length === 1)
+        engine.abort()
+        await call
+        await until(() => t.why.length === 1)
+        expect(t.why).toEqual(['AbortError: The engine stopped waiting for this call'])
+      })
+
+      it('when the engine cancels it, and not the call beside it', async () => {
+        const t = await waits()
+        const calls = [t.call(1), t.call(2)]
+        await until(() => t.started.length === 2)
+        await t.post({ method: 'notifications/cancelled', params: { requestId: 2 } })
+        await calls[1]
+        expect(t.why).toEqual(['AbortError: The engine stopped waiting for this call'])
+        t.mcp.revoke(t.token)
+        await calls[0]
+        expect(t.why[1]).toBe('AbortError: The turn was stopped')
+      })
+
+      it('when its chat is stopped, and so is a call the engine makes after that', async () => {
+        const t = await waits()
+        const call = t.call(1)
+        await until(() => t.started.length === 1)
+        t.mcp.stopCalls('bbbb0001')
+        expect(t.why).toEqual([])
+        t.mcp.stopCalls('aaaa0001')
+        expect(t.why).toEqual(['AbortError: The turn was stopped'])
+        await call
+        await t.call(2)
+        expect(t.started[1]!.aborted).toBe(true)
+      })
     })
 
     it('answers a thrown error or input its schema rules out as a tool error', async () => {

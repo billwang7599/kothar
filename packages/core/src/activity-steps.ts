@@ -45,7 +45,8 @@ export function readableInput(input: Record<string, unknown>): string {
 type Step = { owner: string; name: string; input: Record<string, unknown>; result?: unknown; error?: string; done: boolean }
 // The agent's calls to one extension's tools in one chat that run now, and the steps they took. Two at once (the agent
 // ran two reads side by side) share one: which step was whose can't be told, so the event says it covers both.
-type Batch = { calls: { tool: string; input: Record<string, unknown>; result?: unknown; error?: string }[]; open: number; steps: Step[] }
+// stop: tells the steps when nobody waits for any of its calls any more. over: the call has ended, or was stopped.
+type Batch = { calls: { tool: string; input: Record<string, unknown>; result?: unknown; error?: string; over?: true }[]; open: number; steps: Step[]; stop: AbortController }
 
 export function openToolSteps(activity: Activity) {
   const batches = new Map<string, Batch>()
@@ -81,13 +82,22 @@ export function openToolSteps(activity: Activity) {
 
   return {
     // Runs the agent's call to one of the extension's own tools, gathering what it calls through host.callTool.
-    async run<T>(extension: Extension, chatId: string, tool: string, input: Record<string, unknown>, go: () => T | Promise<T>): Promise<T> {
+    // signal: the call's own (ExtensionTool.run); its steps stop with it.
+    async run<T>(extension: Extension, chatId: string, tool: string, input: Record<string, unknown>, go: () => T | Promise<T>, signal?: AbortSignal): Promise<T> {
       const key = keyOf(extension, chatId)
-      const batch = batches.get(key) ?? { calls: [], open: 0, steps: [] }
+      const batch = batches.get(key) ?? { calls: [], open: 0, steps: [], stop: new AbortController() }
       batches.set(key, batch)
       const call: Batch['calls'][number] = { tool, input }
       batch.calls.push(call)
       batch.open++
+      // The calls before it were all stopped, but not this one: its steps run.
+      if (batch.stop.signal.aborted) batch.stop = new AbortController()
+      const stopped = () => {
+        call.over = true
+        if (batch.calls.every((one) => one.over)) batch.stop.abort(signal!.reason)
+      }
+      if (signal?.aborted) stopped()
+      else signal?.addEventListener('abort', stopped, { once: true })
       try {
         const result = await go()
         call.result = result
@@ -96,6 +106,8 @@ export function openToolSteps(activity: Activity) {
         call.error = messageOf(error)
         throw error
       } finally {
+        call.over = true
+        signal?.removeEventListener('abort', stopped)
         if (--batch.open === 0) {
           batches.delete(key)
           emit(extension, chatId, batch)
@@ -110,6 +122,7 @@ export function openToolSteps(activity: Activity) {
       const step: Step = { owner: owner.name, name, input, done: false }
       batch.steps.push(step)
       return {
+        signal: batch.stop.signal,
         done(outcome: { result?: unknown; error?: unknown }) {
           step.done = true
           if ('error' in outcome) step.error = messageOf(outcome.error)

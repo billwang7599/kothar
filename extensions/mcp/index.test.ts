@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events'
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -271,6 +272,62 @@ describe('clients', () => {
   })
 })
 
+describe('a call stopped by the user', () => {
+  const LATE = 'too late'
+  const open = (change: Partial<Parameters<typeof openClients>[0]> = {}) => {
+    const store = openStore(tempDir('kothar-mcp-stopped-'))
+    const [log, starts] = [join(store.dir, 'wait.log'), join(store.dir, 'starts.log')]
+    const server = fakeServer({ env: { FAKE_WAIT: log, FAKE_STARTS: starts } })
+    store.put(server)
+    const events: ActivityInput[] = []
+    const clients = openClients({ store, home: tmpdir(), now: () => Date.now(), record: (event) => events.push(event), idleMs: () => 60_000, ...change })
+    cleanups.push(() => clients.stopAll())
+    const lines = (file: string) => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : [])
+    const calls = () => events.filter((event) => event.kind === 'tool')
+    return { server, clients, events, calls, heard: () => lines(log), starts: () => lines(starts).length }
+  }
+
+  it('is cancelled at the server, which goes on running; its late answer is dropped, and it counts as stopped, not failed', async () => {
+    const t = open()
+    const stop = new AbortController()
+    const call = t.clients.call(t.server, 'wait', {}, 'c', stop.signal)
+    await until(() => t.heard().includes('called'))
+    stop.abort()
+    await expect(call).rejects.toThrow('aborted')
+    await until(() => t.heard().includes('cancelled'))
+    expect(t.calls()).toEqual([expect.objectContaining({ title: 'Stopped wait on MCP server Fake', detail: expect.stringContaining('the server was told to stop it too') })])
+    expect(t.calls()[0]).not.toHaveProperty('error')
+    // The next call is answered, by the same process, with its own answer.
+    expect((await t.clients.call(t.server, 'echo', { text: 'next' }, 'c')).content).toEqual([{ type: 'text', text: 'next' }])
+    expect(JSON.stringify(t.events)).not.toContain(LATE)
+    expect(t.starts()).toBe(1)
+    expect(t.clients.status('fake')).toMatchObject({ state: 'connected', crashes: 0 })
+  })
+
+  it('isn’t sent when it was still waiting for its server to start, which goes on starting', async () => {
+    const gate = Promise.withResolvers<void>()
+    const t = open({ beforeLocalStart: () => gate.promise })
+    const stop = new AbortController()
+    const call = t.clients.call(t.server, 'wait', {}, 'c', stop.signal)
+    stop.abort()
+    await expect(call).rejects.toThrow('aborted')
+    expect(t.calls()).toEqual([expect.objectContaining({ title: 'Stopped wait on MCP server Fake', detail: 'Stopped before it was sent to the server' })])
+    gate.resolve()
+    expect((await t.clients.call(t.server, 'echo', { text: 'next' }, 'c')).content).toEqual([{ type: 'text', text: 'next' }])
+    expect(t.heard()).toEqual([])
+    expect(t.starts()).toBe(1)
+  })
+
+  it('starts nothing when it was stopped already, and leaves no listener after calls that worked', async () => {
+    const t = open()
+    await expect(t.clients.call(t.server, 'echo', { text: 'a' }, 'c', AbortSignal.abort())).rejects.toThrow('aborted')
+    expect(t.starts()).toBe(0)
+    const { signal } = new AbortController()
+    for (let i = 0; i < 20; i++) await t.clients.call(t.server, 'echo', { text: 'a' }, 'c', signal)
+    expect(getEventListeners(signal, 'abort')).toEqual([])
+  })
+})
+
 describe('a server changed, stopped or deleted while it starts', () => {
   // One that doesn't answer while the file is there: caught starting for as long as the test needs.
   const starting = async () => {
@@ -358,7 +415,8 @@ describe('a server changed, stopped or deleted while it starts', () => {
 
 // Kothar with the extension and a fake engine that holds its turn open, so a test can call Kothar's MCP server as
 // the engine would, with the session's token.
-async function kotharWith(servers: ServerConfig[], secrets: Record<string, Record<string, string>> = {}) {
+// windsDown: Stop doesn't end the turn at once, as an engine finishing what it's on.
+async function kotharWith(servers: ServerConfig[], secrets: Record<string, Record<string, string>> = {}, { windsDown = false } = {}) {
   const garage = tempDir('kothar-mcp-core-')
   const sessions: { options: SessionOptions }[] = []
   const held: Adapter = {
@@ -369,7 +427,7 @@ async function kotharWith(servers: ServerConfig[], secrets: Record<string, Recor
       sessions.push({ options })
       return {
         prompt: () => emit({ type: 'turn.started' }),
-        interrupt: () => emit({ type: 'turn.completed', error: 'Interrupted' }),
+        interrupt: () => void (windsDown || emit({ type: 'turn.completed', error: 'Interrupted' })),
         respond() {},
         close() {},
       }
@@ -498,6 +556,65 @@ describe('relayed through Kothar’s MCP server', () => {
     if (card.type !== 'permission.requested') throw new Error('no card')
     t.handle({ type: 'permission.respond', chatId: t.chatId, requestId: card.requestId, allow: false })
     expect(await call).toMatchObject({ isError: true, content: [{ type: 'text', text: expect.stringContaining("didn't allow") }] })
+  })
+
+  const waitServer = (approval: ServerConfig['approval']) => {
+    const log = join(tempDir('kothar-mcp-wait-'), 'wait.log')
+    return { server: fakeServer({ approval, env: { FAKE_WAIT: log } }), heard: () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []) }
+  }
+
+  it.each([['at once', false], ['while the engine still winds down', true]])('Stop cancels a call under way at its server, %s', async (_, windsDown) => {
+    const { server, heard } = waitServer('all')
+    const t = await kotharWith([server], {}, { windsDown })
+    await t.mcp.state().clients!.test(server)
+    await t.turn()
+    const call = t.rpc('tools/call', { name: 'fake__wait', arguments: {} })
+    await until(() => heard().includes('called'))
+    t.handle({ type: 'chat.interrupt', chatId: t.chatId })
+    await until(() => heard().includes('cancelled'))
+    expect(t.chat().status).toBe(windsDown ? 'stopping' : 'idle')
+    expect(await call).toMatchObject({ isError: true, content: [{ type: 'text', text: 'The turn was stopped' }] })
+    const recorded = t.activity.filter((e) => e.title.includes('wait on MCP server Fake'))
+    expect(recorded).toEqual([expect.objectContaining({ title: 'Stopped wait on MCP server Fake' })])
+    expect(recorded[0]).not.toHaveProperty('error')
+  })
+
+  it('Stop takes the card of a call waiting for the user with it, and nothing is sent', async () => {
+    const { server, heard } = waitServer('ask')
+    const t = await kotharWith([server])
+    await t.mcp.state().clients!.test(server)
+    await t.turn()
+    const call = t.rpc('tools/call', { name: 'fake__wait', arguments: {} })
+    await until(() => t.card('MCP fake/wait') !== undefined)
+    t.handle({ type: 'chat.interrupt', chatId: t.chatId })
+    await until(() => t.chat().status === 'idle')
+    expect(await call).toMatchObject({ isError: true })
+    // The card is gone: answering it now is refused.
+    const card = t.card('MCP fake/wait')!
+    if (card.type !== 'permission.requested') throw new Error('no card')
+    expect(() => t.handle({ type: 'permission.respond', chatId: t.chatId, requestId: card.requestId, allow: true })).toThrow("isn't waiting")
+    expect(heard()).toEqual([])
+  })
+
+  it('sends nothing when the user allows it after pressing Stop, while the engine winds down', async () => {
+    const { server, heard } = waitServer('ask')
+    const t = await kotharWith([server], {}, { windsDown: true })
+    await t.mcp.state().clients!.test(server)
+    await t.turn()
+    const call = t.rpc('tools/call', { name: 'fake__wait', arguments: {} })
+    await until(() => t.card('MCP fake/wait') !== undefined)
+    t.handle({ type: 'chat.interrupt', chatId: t.chatId })
+    const card = t.card('MCP fake/wait')!
+    if (card.type !== 'permission.requested') throw new Error('no card')
+    t.handle({ type: 'permission.respond', chatId: t.chatId, requestId: card.requestId, allow: true })
+    expect(await call).toMatchObject({ isError: true })
+    expect(t.activity.find((e) => e.title === 'Stopped wait on MCP server Fake')).toMatchObject({ detail: 'Stopped before it was sent to the server' })
+    // A new one gets no card at all.
+    const cards = () => t.chat().entries.filter((e) => e.type === 'permission.requested').length
+    const before = cards()
+    expect(await t.rpc('tools/call', { name: 'fake__wait', arguments: {} })).toMatchObject({ isError: true })
+    expect(cards()).toBe(before)
+    expect(heard()).toEqual([])
   })
 
   it('lets the server’s setting allow its read-only tools, or all of them, recorded with that rule', async () => {

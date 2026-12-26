@@ -50,7 +50,7 @@ export default extension
 | `description` | What it does and when to call it, as the agent reads it. The user can edit it in Settings, on the extension's page under **Prompts** (its id is `tool:<name>`); agents get their edit. |
 | `inputSchema` | A JSON Schema of an object: `type`, `properties`, `required` and the usual keywords. A schema Kothar can't read leaves the tool out, with a line in Kothar's log. |
 | `offered(caller)` | Whether the chat `caller` gets the tool. Return `true` to offer it everywhere. Asked as each session starts. |
-| `run(input, { caller, values, host })` | Does the work. `caller` is the chat whose agent called it. Return text, or anything else, which is sent as JSON. Throw to send the agent an error with your message. It may be async. |
+| `run(input, { caller, values, host, signal })` | Does the work. `caller` is the chat whose agent called it. Return text, or anything else, which is sent as JSON. Throw to send the agent an error with your message. It may be async. `signal` says when to stop: see below. |
 | `result` | Optional. `'mcp'`: `run` returns an `McpToolResult` (`{ content, isError? }`, as the MCP spec's tool result), passed to the agent as it is, pictures and all, instead of as text. For an extension that relays another MCP server's tools. A value that isn't one is sent as text. |
 | `frame` | Optional. A page shown under each call's row in the chat, such as an MCP App's chart or form. See [Pages under a tool call](#pages-under-a-tool-call). |
 | `group` | Optional. A heading it's listed under, below your extension, where Kothar lists the tools with their token counts, such as the MCP server a relayed tool comes from. |
@@ -59,6 +59,10 @@ export default extension
   something the user should approve, ask with [`host.requestPermission`](host.md#asking-the-users-leave-requestpermission) first.
 - `caller` can be any chat: a space's chat, a subagent or another extension's chat. Before acting on another chat, check
   [`host.reaches(caller.id, …)`](host.md).
+- `signal` is an `AbortSignal`, aborted once nobody waits for the answer: the user stopped the turn, it ended, or the
+  engine gave up on the call. Pass it to `fetch`, or check `signal?.aborted` before a step that changes something, so your
+  tool does nothing the user no longer wants. It's missing when no agent's call is behind the run, in older versions of
+  Kothar, and for an extension that runs in a process of its own.
 - A tool that waits for the user, such as for a button, can hold the chat with [`host.wait`](host.md).
 - Another extension can call your tool with [`host.callTool`](host.md#calling-another-extensions-tool), and you can
   call theirs.

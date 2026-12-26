@@ -167,6 +167,30 @@ describe('an extension behind the protocol', () => {
     expect(connectionOf(proxy)?.state).toBe('running')
   })
 
+  it('runs a tool without the call’s stop signal, which can’t be sent as data: missing, not a broken one', async () => {
+    const real: Extension = {
+      id: 'plain',
+      name: 'Plain',
+      description: '',
+      enabledByDefault: true,
+      tools: [
+        {
+          name: 'plain',
+          description: '',
+          inputSchema: { type: 'object' },
+          offered: () => true,
+          run: async (_input, { signal, ...call }) => {
+            signal?.throwIfAborted()
+            return { signal: signal === undefined, caller: call.caller.id }
+          },
+        },
+      ],
+    }
+    const { signal } = new AbortController()
+    const host = fakeHost([])
+    expect(await behind(real, ['tools']).tools![0]!.run({}, { caller: chat, values: {}, host, signal })).toEqual({ signal: true, caller: chat.id })
+  })
+
   it('reads its own writes: a chat it just made is in the chats it reads next', async () => {
     const chats = [{ id: 'a', name: 'A' }]
     const host = fakeHost([], {

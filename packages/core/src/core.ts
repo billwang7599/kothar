@@ -801,7 +801,10 @@ function assembleCore(options: {
     previewSections,
   } = openTurns({
     frameOf: (chat, toolId) => toolFrames.take(chat.info.id, toolId),
-    onStatus: (chat, status) => keepAwake.set(`chat:${chat.info.id}`, status === 'running' || status === 'stopping'),
+    onStatus: (chat, status) => {
+      keepAwake.set(`chat:${chat.info.id}`, status === 'running' || status === 'stopping')
+      if (status === 'stopping') mcp.stopCalls(chat.info.id)
+    },
     liveRole: modelRoles.live,
     garage,
     home,
