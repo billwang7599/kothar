@@ -4,9 +4,11 @@
 //   shown in full, and never passed to an engine: Kothar is the only MCP client, so they go to the server alone;
 // - tools/<id>.json: the tools each server listed when Kothar last connected, so a session's tool list is ready at
 //   once without starting every server.
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+// A servers or keys file that's damaged is moved aside and the user told, never written over (saved-files.ts).
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { oauthSecretValues } from './oauth.ts'
+import { moveAside, openDamagedNotes, savedFile, writeWhole } from './saved-files.ts'
 import { isRecord, readJson } from './util.ts'
 
 export type Transport = 'stdio' | 'http' | 'sse'
@@ -57,14 +59,7 @@ export type CachedTool = {
 
 export const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,19}$/
 
-// Written whole, then moved into place, so a crash leaves the old file rather than half a new one.
-const writeJson = (file: string, value: unknown, mode?: number) => {
-  mkdirSync(join(file, '..'), { recursive: true })
-  const fresh = `${file}.tmp`
-  writeFileSync(fresh, `${JSON.stringify(value, null, 2)}\n`, mode === undefined ? undefined : { mode })
-  if (mode !== undefined) chmodSync(fresh, mode)
-  renameSync(fresh, file)
-}
+const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`
 
 const strings = (value: unknown) =>
   isRecord(value) ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : undefined
@@ -116,14 +111,58 @@ export function pickedSpaces(server: ServerConfig): ServerConfig {
   return server.spaces === 'all' ? { ...rest, spaces: picked ?? [] } : rest
 }
 
+// Every secret value in the keys file.
+const valuesIn = (saved: Record<string, unknown>) =>
+  Object.values(saved)
+    .filter(isRecord)
+    .flatMap((one) => [
+      ...Object.values(strings(one.env) ?? {}),
+      // A Bearer token on its own too: a server may repeat it without the word.
+      ...Object.values(strings(one.headers) ?? {}).flatMap((value) => [value, value.replace(/^Bearer\s+/i, '')]),
+      ...oauthSecretValues(one.oauth),
+    ])
+
 export function openStore(dir: string) {
   const serversFile = join(dir, 'servers.json')
   const secretsFile = join(dir, 'secrets.json')
   const toolsFile = (id: string) => join(dir, 'tools', `${id}.json`)
 
-  const servers = (): ServerConfig[] => {
-    const saved = readJson(serversFile)
-    const list = isRecord(saved) && Array.isArray(saved.servers) ? saved.servers : []
+  const notes = openDamagedNotes(dir)
+  // The secrets of a keys file moved aside: a server already running may still say them, so they stay masked.
+  const oldSecrets: string[] = []
+
+  const serversSaved = savedFile(
+    serversFile,
+    'your MCP servers',
+    (saved) => Array.isArray(saved.servers) || !Object.keys(saved).length,
+    () => {
+      // The keys go with their servers: they're no use without them, and a new server that got an old one's id would
+      // be sent its keys.
+      oldSecrets.push(...secretValues())
+      const aside = moveAside(serversFile)
+      if (!aside) return false
+      const keys = existsSync(secretsFile) ? moveAside(secretsFile) : undefined
+      notes.add(
+        `Your list of MCP servers was damaged, so it's empty now. Add them again in Settings → MCP servers. The old list is kept as ${aside}${keys ? `, and its keys as ${keys}` : ''}.`,
+      )
+      return true
+    },
+  )
+  const secretsSaved = savedFile(
+    secretsFile,
+    'your MCP servers’ keys',
+    () => true,
+    () => {
+      oldSecrets.push(...valuesIn(secretsSaved.held()))
+      const aside = moveAside(secretsFile)
+      if (!aside) return false
+      notes.add(`Your MCP servers’ keys and sign-ins were damaged, so your servers need them again, in Settings → MCP servers. The old file is kept as ${aside}, readable only by you.`)
+      return true
+    },
+  )
+
+  const serversIn = (saved: Record<string, unknown>): ServerConfig[] => {
+    const list = Array.isArray(saved.servers) ? saved.servers : []
     const seen = new Set<string>()
     return list.flatMap((value) => {
       const server = checkedServer(value)
@@ -132,14 +171,11 @@ export function openStore(dir: string) {
       return [server]
     })
   }
-  const saveServers = (list: ServerConfig[]) => writeJson(serversFile, { servers: list })
+  const servers = () => serversIn(serversSaved.read())
+  const saveServers = (list: ServerConfig[]) => writeWhole(serversFile, json({ servers: list }), { flush: true })
 
-  const allSecrets = (): Record<string, ServerSecrets> => {
-    const saved = readJson(secretsFile)
-    return isRecord(saved) ? (saved as Record<string, ServerSecrets>) : {}
-  }
   const secrets = (id: string): ServerSecrets => {
-    const saved = allSecrets()[id]
+    const saved = secretsSaved.read()[id]
     if (!isRecord(saved)) return {}
     return {
       ...(strings(saved.env) && { env: strings(saved.env) }),
@@ -147,12 +183,30 @@ export function openStore(dir: string) {
       ...(isRecord(saved.oauth) && { oauth: saved.oauth }),
     }
   }
-  const setSecrets = (id: string, change: ServerSecrets | undefined) => {
-    const all = allSecrets()
-    if (change === undefined) delete all[id]
-    else all[id] = { ...all[id], ...change }
-    writeJson(secretsFile, all, 0o600)
+  const saveSecrets = (all: Record<string, unknown>) => writeWhole(secretsFile, json(all), { mode: 0o600, flush: true })
+  const setSecrets = (id: string, change: ServerSecrets) => {
+    const all = secretsSaved.change()
+    saveSecrets({ ...all, [id]: { ...(isRecord(all[id]) && all[id]), ...change } })
   }
+  // Saves the list and the one server's keys it goes with, all of them (none: any it had go), or neither. The keys go
+  // first, so no server is ever in the list without its own; if the list can't be saved after them, the old ones go back.
+  const saveWithKeys = (list: ServerConfig[], id: string, keys?: ServerSecrets) => {
+    const before = secretsSaved.change()
+    const { [id]: old, ...others } = before
+    const changes = old !== undefined || keys !== undefined
+    if (changes) saveSecrets(keys ? { ...others, [id]: keys } : others)
+    try {
+      saveServers(list)
+    } catch (error) {
+      try {
+        if (changes) saveSecrets(before)
+      } catch {
+        // The disk takes nothing now. Keys left without a server are never used: add replaces them.
+      }
+      throw error
+    }
+  }
+  const secretValues = () => [...valuesIn(secretsSaved.read()), ...oldSecrets]
 
   return {
     dir,
@@ -160,32 +214,35 @@ export function openStore(dir: string) {
     server: (id: string) => servers().find((server) => server.id === id),
     // Adds the server, or replaces the one with its id.
     put(server: ServerConfig) {
-      const list = servers()
+      const list = serversIn(serversSaved.change())
       const at = list.findIndex((s) => s.id === server.id)
       if (at === -1) list.push(server)
       else list[at] = server
       saveServers(list)
     },
+    // Adds a new server with its keys, and only those: any left under its id were another server's.
+    add(server: ServerConfig, keys?: ServerSecrets) {
+      const list = serversIn(serversSaved.change())
+      if (list.some((s) => s.id === server.id)) throw new Error(`There's already a server with the id ${server.id}, so nothing was changed. Try again.`)
+      saveWithKeys([...list, server], server.id, keys)
+    },
     remove(id: string) {
-      saveServers(servers().filter((server) => server.id !== id))
-      setSecrets(id, undefined)
+      saveWithKeys(serversIn(serversSaved.change()).filter((server) => server.id !== id), id)
     },
     secrets,
     setSecrets,
     // Every secret value, for masking anything shown or recorded.
-    secretValues: () =>
-      Object.values(allSecrets()).flatMap((saved) => [
-        ...Object.values(strings(saved?.env) ?? {}),
-        // A Bearer token on its own too: a server may repeat it without the word.
-        ...Object.values(strings(saved?.headers) ?? {}).flatMap((value) => [value, value.replace(/^Bearer\s+/i, '')]),
-        ...oauthSecretValues(saved?.oauth),
-      ]),
+    secretValues,
+    // What to tell the user about files moved aside.
+    damaged: notes,
+    // Reads both files, so a damaged one is found; whether either can't be read just now.
+    unreadable: () => [serversSaved, secretsSaved].map((saved) => saved.unreadable()).some(Boolean),
     tools(id: string): { at: string; tools: CachedTool[] } | undefined {
       const saved = readJson(toolsFile(id))
       if (!isRecord(saved) || !Array.isArray(saved.tools) || typeof saved.at !== 'string') return undefined
       return { at: saved.at, tools: saved.tools.filter(isTool) }
     },
-    setTools: (id: string, tools: CachedTool[], at: string) => writeJson(toolsFile(id), { at, tools }),
+    setTools: (id: string, tools: CachedTool[], at: string) => writeWhole(toolsFile(id), json({ at, tools }), { flush: false }),
   }
 }
 

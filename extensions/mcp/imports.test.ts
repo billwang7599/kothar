@@ -7,7 +7,8 @@ import { BUNDLED } from './catalog.ts'
 import { openClients } from './clients.ts'
 import { appsOf, findImports, openImportChoice } from './imports.ts'
 import { marketSection } from './market.ts'
-import { pageAction, renderPage, type PageDeps, type PageState } from './settings-view.ts'
+import { pageAction } from './settings-actions.ts'
+import { renderPage, type PageDeps, type PageState } from './settings-view.ts'
 import { openStore } from './store.ts'
 
 const now = new Date('2026-11-30T00:00:00.000Z')

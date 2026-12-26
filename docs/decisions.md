@@ -448,6 +448,17 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   it shows, records and shares, and once in the core (`setup-detect.ts`), since an extension can't import it.
   `masked-line-cases.ts` holds the two equal: add a new shape's case there first. `npm_`, `hf_`, `lin_api_` and `sk_`,
   `pk_`, `rk_` need a long unbroken run after them, or `npm_config_registry` would be masked; Share leaves out more.
+- **A damaged MCP servers or keys file is moved aside, never written over** (`saved-files.ts` in extensions/mcp), and the
+  user is told where in the chat of their next message and in Settings. A damaged servers file takes the keys file with
+  it, so a new server that gets an old one's id is never sent its keys. A file Kothar isn't allowed to read right now
+  counts as unread, not damaged: the last good copy is used and saving is refused. What the JSON parser says is never
+  shown, since it quotes the file.
+- **An MCP server and its keys are saved together or not at all** (`saveWithKeys` in extensions/mcp/store.ts): the list must
+  be readable first, then the keys go, then the list, and the old keys go back if the list can't be saved. A new server's
+  keys replace any left under its id, never join them: those were another server's.
+- **A remote MCP server's sign-in is refreshed once at a time** (`refresh` in extensions/mcp/oauth.ts), so its
+  connections get `RemoteAuth`, not the SDK's `OAuthClientProvider`: with that, each refused call refreshes by itself,
+  and where a refresh token works once the second refresh signs the user out.
 - **Updates are offered, never installed without asking:** electron-updater with GitHub Releases
   (`packages/desktop/src/updates.ts`), packaged app only, `autoDownload` and `autoInstallOnAppQuit` off until the user
   clicks Update. Nothing checks by itself unless the user turns on Check for updates automatically (off by default).

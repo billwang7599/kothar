@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ActivityEvent, ActivityInput, Extension, ExtensionContext, ExtensionView, SentTurn } from '@kothar/extension-api'
+import type { ActivityEvent, ActivityInput, Extension, ExtensionContext, ExtensionHost, ExtensionView, SentTurn } from '@kothar/extension-api'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { MAX_CRASHES, openClients } from './clients.ts'
 import { createMcpExtension } from './index.ts'
 import { MAX_TOOL_NAME, relayedName } from './names.ts'
+import { pageAction } from './settings-actions.ts'
 import { checkedServer, hint, masked, openStore, type ServerConfig } from './store.ts'
 
 const FAKE = fileURLToPath(new URL('./fixtures/fake-server.mjs', import.meta.url))
@@ -80,6 +81,96 @@ describe('store', () => {
     expect(masked('token=abcd1234 and abcd1234 again, short=ab', ['abcd1234', 'ab'])).toBe('token=[secret] and [secret] again, short=ab')
     expect(hint('ghp_supersecret123')).toBe('••••t123')
     expect(hint('short')).toBe('••••')
+  })
+})
+
+// The user's only copy of their servers and keys: nothing Kothar does may write over one it couldn't read.
+describe('a servers or keys file that can’t be read', () => {
+  const KEY = 'ghp_supersecret123'
+  const saved = () => {
+    const store = openStore(tempDir('kothar-mcp-damaged-'))
+    store.put(fakeServer())
+    store.setSecrets('fake', { env: { FAKE_TOKEN: KEY } })
+    const file = (name: string) => join(store.dir, name)
+    // Cut short, as a disk that filled up or a power cut leaves it.
+    const damage = (name: string) => {
+      const cut = readFileSync(file(name), 'utf8').slice(0, -5)
+      writeFileSync(file(name), cut)
+      return cut
+    }
+    const aside = (name: string) => readdirSync(store.dir).filter((one) => one.startsWith(`${name}.damaged-`)).map(file)
+    return { store, file, damage, aside }
+  }
+
+  it('moves a damaged keys file aside, still private, and says where without saying a key', () => {
+    const { store, file, damage, aside } = saved()
+    store.secretValues()
+    chmodSync(file('secrets.json'), 0o644)
+    const cut = damage('secrets.json')
+    store.setSecrets('other', { env: { OTHER: 'new-key-1' } })
+    const [kept] = aside('secrets.json')
+    expect(readFileSync(kept!, 'utf8')).toBe(cut)
+    expect(statSync(kept!).mode & 0o777).toBe(0o600)
+    expect(statSync(file('secrets.json')).mode & 0o777).toBe(0o600)
+    expect(store.secrets('other')).toEqual({ env: { OTHER: 'new-key-1' } })
+    expect(store.servers().map((s) => s.id)).toEqual(['fake'])
+    expect(store.damaged.all().map((note) => note.text)).toEqual([expect.stringContaining(kept!)])
+    expect(readFileSync(file('damaged.json'), 'utf8')).not.toContain(KEY)
+    // A server still running with the old key may say it.
+    expect(store.secretValues()).toContain(KEY)
+  })
+
+  it('moves a damaged servers file aside with its keys, so a new server can’t be given an old one’s', () => {
+    const { store, damage, aside } = saved()
+    const cut = damage('servers.json')
+    store.put(fakeServer({ command: 'another' }))
+    expect(readFileSync(aside('servers.json')[0]!, 'utf8')).toBe(cut)
+    expect(readFileSync(aside('secrets.json')[0]!, 'utf8')).toContain(KEY)
+    expect(store.secrets('fake')).toEqual({})
+    const [note] = store.damaged.all()
+    expect(note!.text).toContain(aside('servers.json')[0]!)
+    expect(note!.text).toContain(aside('secrets.json')[0]!)
+  })
+
+  it.each(['[]', '{"mcpServers":{}}', ''])('counts a servers file holding %j as damaged', (text) => {
+    const { store, file, aside } = saved()
+    writeFileSync(file('servers.json'), text)
+    expect(store.servers()).toEqual([])
+    expect(readFileSync(aside('servers.json')[0]!, 'utf8')).toBe(text)
+  })
+
+  it.skipIf(process.getuid?.() === 0)('leaves files it isn’t allowed to read as they are, uses what they last held, and refuses to change them', () => {
+    const { store, file } = saved()
+    const names = ['servers.json', 'secrets.json']
+    const before = names.map((name) => readFileSync(file(name), 'utf8'))
+    store.secretValues()
+    store.servers()
+    for (const name of names) chmodSync(file(name), 0o000)
+    expect(store.unreadable()).toBe(true)
+    expect(store.servers().map((s) => s.id)).toEqual(['fake'])
+    expect(store.secretValues()).toContain(KEY)
+    expect(() => store.put(fakeServer({ id: 'b' }))).toThrow(/can't read your MCP servers just now.*nothing was changed/)
+    expect(() => store.setSecrets('b', { env: { B: 'bbbb' } })).toThrow(/nothing was changed/)
+    expect(() => store.remove('fake')).toThrow(/nothing was changed/)
+    for (const name of names) chmodSync(file(name), 0o600)
+    expect(names.map((name) => readFileSync(file(name), 'utf8'))).toEqual(before)
+    expect(store.unreadable()).toBe(false)
+    expect(store.damaged.all()).toEqual([])
+    expect(readdirSync(store.dir).sort()).toEqual(['secrets.json', 'servers.json'])
+  })
+
+  it.skipIf(process.getuid?.() === 0)('doesn’t take files in a folder it can’t look in for missing ones', () => {
+    const { store } = saved()
+    store.servers()
+    chmodSync(store.dir, 0o000)
+    try {
+      expect(store.unreadable()).toBe(true)
+      expect(store.servers().map((s) => s.id)).toEqual(['fake'])
+      expect(() => store.put(fakeServer({ id: 'b' }))).toThrow(/nothing was changed/)
+    } finally {
+      chmodSync(store.dir, 0o700)
+    }
+    expect(store.unreadable()).toBe(false)
   })
 })
 
@@ -177,6 +268,91 @@ describe('clients', () => {
     await expect(clients.test(broken)).rejects.toThrow('missing API key [secret]')
     expect(clients.status('broken').state).toBe('failed')
     expect(JSON.stringify(events)).not.toContain('sk-live-0123456789')
+  })
+})
+
+describe('a server changed, stopped or deleted while it starts', () => {
+  // One that doesn't answer while the file is there: caught starting for as long as the test needs.
+  const starting = async () => {
+    const store = openStore(tempDir('kothar-mcp-starting-'))
+    const hold = join(store.dir, 'hold')
+    const log = join(store.dir, 'starts.log')
+    const server = fakeServer({ env: { FAKE_STARTS: log, FAKE_HOLD: hold } })
+    store.put(server)
+    store.setSecrets('fake', { env: { FAKE_TOKEN: 'old-key-000' } })
+    writeFileSync(hold, '')
+    const events: ActivityInput[] = []
+    const clients = openClients({ store, home: tmpdir(), now: () => Date.now(), record: (event) => events.push(event), idleMs: () => 60_000 })
+    cleanups.push(() => clients.stopAll())
+    const act = (name: string, value: unknown) =>
+      pageAction({ name, value: value as never }, {}, { store, clients, catalog: () => [], host: { now: () => new Date(), refresh() {}, chats: () => [] } as unknown as ExtensionHost })
+    const pids = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => Number(line.split(' ')[1])) : [])
+    const alive = () =>
+      pids().filter((pid) => {
+        try {
+          return process.kill(pid, 0)
+        } catch {
+          return false
+        }
+      })
+    const call = () => clients.call(server, 'echo', { text: 'a' }, 'c').then((result) => JSON.stringify(result.content), String)
+    const first = call()
+    await until(() => pids().length === 1)
+    return { store, clients, events, act, pids, alive, call, first, answer: () => rmSync(hold) }
+  }
+
+  it('starts over with a key saved meanwhile, so the call waiting for it uses the new one', async () => {
+    const t = await starting()
+    t.answer()
+    await t.act('secrets:fake', { FAKE_TOKEN: 'new-key-111' })
+    expect(await t.first).toContain('new-key-111')
+    expect(await t.call()).toContain('new-key-111')
+    expect(t.pids()).toHaveLength(2)
+    expect(t.alive()).toEqual([t.pids()[1]])
+    expect(t.clients.status('fake')).toMatchObject({ state: 'connected', crashes: 0 })
+  })
+
+  it('leaves nothing running once it’s deleted, and lets the call go', async () => {
+    const t = await starting()
+    const deleted = t.act('remove', 'fake')
+    // One more call as it's being deleted.
+    const late = t.call()
+    await deleted
+    expect(await t.first).toContain('Fake was removed')
+    expect(await late).toContain('Fake was removed')
+    expect(t.pids()).toHaveLength(1)
+    expect(t.alive()).toEqual([])
+    expect(t.clients.active('fake')).toBe(false)
+    expect(t.store.servers()).toEqual([])
+    expect(t.events.map((e) => e.title)).not.toContain('Couldn\'t start MCP server Fake')
+  })
+
+  it('ends one deleted behind its back as soon as it has started', async () => {
+    const t = await starting()
+    t.answer()
+    await t.clients.reset('fake')
+    t.store.remove('fake')
+    expect(await t.first).toContain('Fake was removed')
+    await until(() => !t.alive().length)
+    expect(t.clients.running('fake')).toBe(false)
+  })
+
+  it('ends a test of it too, and stops when the user presses Stop', async () => {
+    const t = await starting()
+    const tested = t.clients.test(t.store.server('fake')!).catch(String)
+    await until(() => t.pids().length === 2)
+    await t.clients.stop('fake')
+    expect(await tested).toContain('Fake was stopped while it was starting')
+    expect(await t.first).toContain('Fake was stopped while it was starting')
+    expect(t.alive()).toEqual([])
+    expect(t.clients.status('fake').state).toBe('stopped')
+  })
+
+  it('leaves nothing running when Kothar quits', async () => {
+    const t = await starting()
+    await t.clients.stopAll()
+    await t.first
+    expect(t.alive()).toEqual([])
   })
 })
 
@@ -296,6 +472,20 @@ describe('relayed through Kothar’s MCP server', () => {
     expect(tools.map((s) => s.label)).toContain('MCP servers tool: fake__echo')
     expect(tools.find((s) => s.label.endsWith('fake__echo'))!.text).toContain('[Fake] Echo the text back')
     expect(JSON.stringify(t.sent)).not.toContain('sk-live-0123456789')
+  })
+
+  it('tells the user once, in the chat of their next message, that their keys were damaged and where they are', async () => {
+    const t = await kotharWith([fakeServer()], { fake: { FAKE_TOKEN: 'sk-live-0123456789' } })
+    const file = join(t.store.dir, 'secrets.json')
+    writeFileSync(file, readFileSync(file, 'utf8').slice(0, -5))
+    const said = () => t.chat().entries.filter((e) => JSON.stringify(e).includes('secrets.json.damaged-'))
+    await t.turn()
+    await until(() => said().length === 1)
+    await t.turn('again')
+    expect(said()).toHaveLength(1)
+    expect(JSON.stringify(said())).not.toContain('sk-live')
+    expect(existsSync(file)).toBe(false)
+    expect(JSON.stringify(t.settingsPage())).toContain('secrets.json.damaged-')
   })
 
   it('tells the agent when the user says no', async () => {

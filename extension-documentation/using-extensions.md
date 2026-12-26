@@ -288,7 +288,8 @@ with their status, and opens each one's card.
   it's turned on.
 - **Keys** (API keys and tokens) are kept in `extensions/mcp/secrets.json` in Kothar's main folder, readable by you only. They're
   never written to settings, never shown in full (only their last four characters) and never put in the Activity or the
-  Inspector: anything that holds one shows `[secret]`.
+  Inspector: anything that holds one shows `[secret]`. If that file or the list of servers is ever damaged, Kothar keeps
+  it beside the new one, readable by you only, and tells you where.
 - **Signing in.** A remote server that uses sign-in (Notion, Sentry, Figma and Vercel, or Linear, Atlassian, Stripe and
   Supabase when you pick **Sign in** over a token) has a **Sign in** button on its card. Your browser opens the server's
   own sign-in page, and Kothar waits on `127.0.0.1` for the answer, once, for up to 5 minutes. It follows the MCP
