@@ -9,26 +9,19 @@ import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from './index.ts'
 import { LEARNED_ABOUT } from './learned-panel.ts'
+import { LEARNED_FILE, LEARNED_SOFT_CHARS, LEARNED_STATE_FILE, parseLines } from './learned.ts'
+import { migrateLearned, migrateSpaceInstructions, SPACE_INSTRUCTIONS_KEPT } from './learned-migrate.ts'
 import {
-  EXTRACT_INSTRUCTIONS,
   extractInstructions,
-  migrateLearned,
-  migrateSpaceInstructions,
-  SPACE_INSTRUCTIONS_KEPT,
-  LEARNED_FILE,
-  LEARNED_SOFT_CHARS,
-  LEARNED_STATE_FILE,
   MERGE_GLOBAL_INSTRUCTIONS,
   MERGE_INSTRUCTIONS,
   SORT_INSTRUCTIONS,
-  TIDY_BACKUP_FILE,
-  TIDY_FILE,
   TIDY_INSTRUCTIONS,
-  PIN_DESCRIPTION,
-  PIN_RULE,
-  PIN_TOOL_INSTRUCTIONS,
-  parseLines,
-} from './learned.ts'
+  LEARN_DESCRIPTION,
+  LEARNED_RULE,
+  LEARN_INSTRUCTIONS,
+} from './learned-prompts.ts'
+import { TIDY_BACKUP_FILE, TIDY_FILE } from './learned-tidy.ts'
 
 const SUMMARY_MODEL = 'claude-haiku-5-5'
 const SECRET = 'sk-SECRET-123456'
@@ -352,22 +345,22 @@ describe('what gets learned', () => {
   const TEST = "would a session that doesn't know this get something wrong, even though the user never mentions it?"
 
   it('the background pass and the learn tool share one rule: the test, what to leave in memory, and examples', () => {
-    expect(PIN_RULE).toContain(TEST)
-    expect(PIN_RULE).toContain('Never merge PRs')
-    expect(PIN_RULE).toContain('The project is a TypeScript desktop app')
-    expect(PIN_RULE).toMatch(/not "Started a Spotify\sFamily plan/)
+    expect(LEARNED_RULE).toContain(TEST)
+    expect(LEARNED_RULE).toContain('Never merge PRs')
+    expect(LEARNED_RULE).toContain('The project is a TypeScript desktop app')
+    expect(LEARNED_RULE).toMatch(/not "Started a Spotify\sFamily plan/)
     for (const word of ['events', 'purchases', 'plans', 'dates', 'one-time personal details', 'status', 'secrets']) {
-      expect(PIN_RULE).toContain(word)
+      expect(LEARNED_RULE).toContain(word)
     }
-    expect(EXTRACT_INSTRUCTIONS).toContain(PIN_RULE)
-    expect(PIN_TOOL_INSTRUCTIONS).toContain(PIN_RULE)
-    expect(PIN_DESCRIPTION).toContain("doesn't know it would get something wrong")
-    expect(`${EXTRACT_INSTRUCTIONS}\n${PIN_TOOL_INSTRUCTIONS}\n${PIN_DESCRIPTION}`).not.toMatch(/lasting facts? about the user/)
+    expect(extractInstructions()).toContain(LEARNED_RULE)
+    expect(LEARN_INSTRUCTIONS).toContain(LEARNED_RULE)
+    expect(LEARN_DESCRIPTION).toContain("doesn't know it would get something wrong")
+    expect(`${extractInstructions()}\n${LEARN_INSTRUCTIONS}\n${LEARN_DESCRIPTION}`).not.toMatch(/lasting facts? about the user/)
   })
 
   it('stays compact, since the rule goes into every session', () => {
-    expect(PIN_TOOL_INSTRUCTIONS.length).toBeLessThan(1200)
-    expect(PIN_DESCRIPTION.length).toBeLessThan(450)
+    expect(LEARN_INSTRUCTIONS.length).toBeLessThan(1200)
+    expect(LEARN_DESCRIPTION.length).toBeLessThan(450)
   })
 
   it('every session gets the rule, and the background pass sends it as its system prompt', async () => {
@@ -896,7 +889,7 @@ describe('Notice rules (Settings → Memory)', () => {
     await until(() => t.learnCalls.length === 1)
     const system = t.learnCalls[0]!.system!
     expect(system).toContain('Pin only rules about git.')
-    expect(system).not.toContain(PIN_RULE)
+    expect(system).not.toContain(LEARNED_RULE)
     expect(system).toContain('Reply with JSON only')
   })
 
@@ -916,9 +909,8 @@ describe('Notice rules (Settings → Memory)', () => {
   })
 
   it('builds the default prompt with every kind, and keeps the format when the rule is blank', () => {
-    expect(extractInstructions()).toBe(EXTRACT_INSTRUCTIONS)
-    expect(EXTRACT_INSTRUCTIONS).not.toContain('Add only these kinds')
-    expect(extractInstructions('  ')).toContain(PIN_RULE)
+    expect(extractInstructions()).not.toContain('Add only these kinds')
+    expect(extractInstructions('  ')).toContain(LEARNED_RULE)
     expect(extractInstructions('Mine', ['noticeCorrections'])).toMatch(/^[\s\S]*Mine\n\nAdd only these kinds of line: corrections[\s\S]*Reply with JSON only/)
   })
 })

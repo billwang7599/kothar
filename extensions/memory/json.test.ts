@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { escapeStrayQuotes, parseLooseJson, scanSummaries } from './json.ts'
-import { parseReply } from './tree.ts'
+import { parseReply } from './compactor.ts'
 
 // The reply that paused a real chat's summaries: the model left the quotes in ["abc","ab"] and "" unescaped.
 const LEETCODE =

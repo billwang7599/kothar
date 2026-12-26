@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CompletionRequest, MemoryMessage } from '@kothar/extension-api'
-import { openCompactor, openPendingScan, openSummaries, pendingOf, type Summaries } from './tree.ts'
+import { openSummaries, type Summaries } from './tree.ts'
+import { openCompactor, openPendingScan, pendingOf } from './compactor.ts'
 
 // The compactor scans only past what's already summarized (openPendingScan), so a turn costs the same however long
 // the chat. These check it finds exactly what a whole scan finds, through growth, new and dropped summaries, and

@@ -75,7 +75,12 @@ export type KotharMemory = {
 export async function loadMemory(): Promise<KotharMemory> {
   // The extension's search and tool definitions: Kothar from before search had neither.
   const optional = (path: string) => (existsSync(join(kotharDir, path)) ? load(path).catch(() => ({})) : Promise.resolve({}))
-  const [searchCode, extension] = await Promise.all([optional('extensions/memory/search.ts'), optional('extensions/memory/index.ts')])
+  const [searchCode, extension, compactor] = await Promise.all([
+    optional('extensions/memory/search.ts'),
+    optional('extensions/memory/index.ts'),
+    // Where openCompactor is; Kothar from before it was split off has it in tree.ts.
+    optional('extensions/memory/compactor.ts'),
+  ])
   const MEMORY_TOOLS = ['zoom', 'search', 'date']
   const tools = (extension.createMemoryExtension?.().tools ?? [])
     .filter((tool: { name: string }) => MEMORY_TOOLS.includes(tool.name))
@@ -90,5 +95,5 @@ export async function loadMemory(): Promise<KotharMemory> {
     ? (messages, summaries, storage) => tree.splitView(messages, summaries, storage, { zoom: true })
     : (messages, summaries) => tree.memoryView(messages, summaries, { zoom: true })
   const instructionsPart: KotharMemory['instructionsPart'] = core.memoryInstructionsPart ?? (() => '')
-  return { ...core, ...tree, search: searchCode.search, SEARCH_INSTRUCTIONS: searchCode.SEARCH_INSTRUCTIONS, tools, sessionView, instructionsPart, SUMMARY_MODELS: shared.SUMMARY_MODELS, MESSAGES_CACHE_TTL: adapter.MESSAGES_CACHE_TTL }
+  return { ...core, ...tree, ...compactor, search: searchCode.search, SEARCH_INSTRUCTIONS: searchCode.SEARCH_INSTRUCTIONS, tools, sessionView, instructionsPart, SUMMARY_MODELS: shared.SUMMARY_MODELS, MESSAGES_CACHE_TTL: adapter.MESSAGES_CACHE_TTL }
 }

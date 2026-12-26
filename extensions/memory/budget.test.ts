@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CompletionRequest, MemoryMessage, MessageKind } from '@kothar/extension-api'
-import { memoryView, openCompactor, openSummaries, splitView, viewItems, zoom } from './tree.ts'
+import { memoryView, openSummaries, splitView, viewItems, zoom } from './tree.ts'
+import { openCompactor } from './compactor.ts'
 
 // Memory's regression check: one fixed coding chat, a fake summarizer, no model. Per turn, what the memory view sends
 // must stay under a budget, tool output must never be in it, and every early fact must still be in the view or one
