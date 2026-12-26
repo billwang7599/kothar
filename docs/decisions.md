@@ -605,7 +605,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   page action. A page in the space's own folders opens without asking (agents open what they just built), judged by where
   the file really is and by its type, so a `.env` there still asks. That's safe only because `quiet.ts` has Chrome pause
   every `file:` request of the tab: a local page may load any file on the disk (measured on Chrome 159: a frame of one
-  showed a file outside the folder), and an agent reads what the tab shows. Where Kothar can't pause them (an older Chrome
+  showed a file outside the folder), and an agent reads what the tab shows. A pop-up runs before Kothar can pause
+  anything (the relays never hold one), so a local one is loaded again before it's read; a blank one a local page can
+  write to asks. Where Kothar can't pause them (an older Chrome
   extension, a tab whose requests the agent intercepts, a frame of a web page), every file asks.
 - **Browser's new abilities are options of its tools, not tools of their own** (`extensions/browser/tools.ts`):
   scoped reads are `browser_snapshot`'s `ref`, `selector`, `viewport` and `interactive`; batches, waits, scrolling and

@@ -235,6 +235,9 @@ const PATTERNS = [
   { urlPattern: 'file:*', requestStage: 'Request' },
 ]
 
+// An address without its #part, which a request leaves out.
+const bare = (url: string) => url.split('#')[0]!
+
 type Paused = { requestId: string; responseStatusCode?: number; responseHeaders?: Header[]; request: { url: string }; frameId?: string; resourceType?: string }
 
 export type Quiet = {
@@ -250,6 +253,11 @@ export type Quiet = {
   release(sessionId: string): (worked: boolean) => void
   // Whether Kothar holds the tab's local pages to the files they may load (a new tab, with none given).
   guards(sessionId?: string): boolean
+  // Whether it has held the local page the tab shows from the page's own start: not one that was there before Kothar set
+  // the tab up (a pop-up), which may show files it loaded meanwhile.
+  held(sessionId: string): boolean
+  // Tells the agent something with its next result.
+  note(sessionId: string, text: string): void
   stop(): void
 }
 
@@ -263,6 +271,9 @@ export function createQuiet({ client, folder, allowDownloads, intercept, mayLoad
   const files = new Map<string, { name: string; url: string; parts: Buffer[]; done: () => void }>()
   // Each tab's main frame (a PDF it opens is saved; one in a frame of the page isn't), from set-up and navigations.
   const mainFrames = new Map<string, string>()
+  // The local page each tab's main frame asked for under Kothar's hold, and the tabs that show the one they asked for.
+  const asking = new Map<string, string>()
+  const held = new Set<string>()
   // Kinds of prompts, and local files, already told about, per tab and document, so the agent hears each once.
   const told = new Map<string, Set<string>>()
 
@@ -310,6 +321,7 @@ export function createQuiet({ client, folder, allowDownloads, intercept, mayLoad
       noteOnce(sessionId, request.url, `The page tried to load the local file ${pathIn(request.url)}; Kothar stopped it. To open it, use browser_open: the user is asked.`)
       return void client.send('Fetch.failRequest', { requestId, errorReason: 'Aborted' }, sessionId).catch(() => {})
     }
+    if (responseStatusCode === undefined && resourceType === 'Document' && frameId && frameId === mainFrames.get(sessionId)) asking.set(sessionId, bare(request.url))
     // A PDF the tab itself opens is saved like a download (Chrome's viewer has no text to read); one in a frame of
     // the page is left to show there.
     // (Chrome answers no Page.getFrameTree while the response waits, so the tab's main frame is known from before.)
@@ -334,6 +346,8 @@ export function createQuiet({ client, folder, allowDownloads, intercept, mayLoad
       })(),
     )
   }
+
+  const guards = (sessionId?: string) => intercept && (sessionId === undefined || (mine.has(sessionId) && !released.has(sessionId)))
 
   const offs = [
     client.on('Fetch.requestPaused', (params, sessionId) => {
@@ -399,6 +413,13 @@ export function createQuiet({ client, folder, allowDownloads, intercept, mayLoad
       void client.send('Runtime.addBinding', { name: BINDING }, sessionId, 5000).catch(() => {})
       if (params?.frame?.parentId) return
       told.delete(sessionId)
+      // Not when Chrome brings a page back as it was (back, forward): it asks for nothing again.
+      const url = bare(String(params?.frame?.url ?? ''))
+      if (/^file:/i.test(url)) {
+        if (asking.get(sessionId) === url && params.type !== 'BackForwardCacheRestore') held.add(sessionId)
+        else held.delete(sessionId)
+      }
+      asking.delete(sessionId)
       if (typeof params?.frame?.id === 'string') mainFrames.set(sessionId, params.frame.id)
     }),
     // A tab gone: what was kept for its session goes with it (a session id is never used again). Not a download
@@ -408,6 +429,8 @@ export function createQuiet({ client, folder, allowDownloads, intercept, mayLoad
       if (sessionId !== undefined || typeof gone !== 'string') return
       mine.delete(gone)
       mainFrames.delete(gone)
+      asking.delete(gone)
+      held.delete(gone)
       released.delete(gone)
       told.delete(gone)
       notes.delete(gone)
@@ -460,7 +483,9 @@ export function createQuiet({ client, folder, allowDownloads, intercept, mayLoad
         for (const paused of held) answer(sessionId, paused)
       }
     },
-    guards: (sessionId) => intercept && (sessionId === undefined || (mine.has(sessionId) && !released.has(sessionId))),
+    guards,
+    held: (sessionId) => guards(sessionId) && held.has(sessionId),
+    note,
     notes(sessionId) {
       const list = notes.get(sessionId) ?? []
       notes.delete(sessionId)

@@ -61,7 +61,11 @@ async function frameIn(t: Awaited<ReturnType<typeof setup>>, frame: Partial<Fram
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
 async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string; folders?: string[]; intercept?: boolean; fail?: string } = {}) {
-  const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame, idleChecks: 0, changed: undefined as undefined | [number, number][], undrawn: undefined as undefined | Promise<void> }
+  const state = { reloads: false, stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame, idleChecks: 0, changed: undefined as undefined | [number, number][], undrawn: undefined as undefined | Promise<void> }
+  // Chrome pauses a local page's own request before it reads the file, where Kothar asked it to.
+  const pauseFile = (url: string, sessionId: string | undefined, peer: Peer) => {
+    if (/^file:/.test(url) && more.intercept !== false) peer.emit('Fetch.requestPaused', { requestId: 'own', request: { url: url.split('#')[0] }, frameId: 'T1', resourceType: 'Document' }, sessionId)
+  }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
     if (method === more.fail) throw new Error('Chrome said no')
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
@@ -109,6 +113,7 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
         state.tree = pageTree('Shop')
         setTimeout(() => {
           if (state.noLoad) return
+          pauseFile(params.url, sessionId, peer)
           peer.emit('Page.frameStartedLoading', { frameId: 'T1' }, sessionId)
           peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: params.url, loaderId: `L${state.history.length}` } }, sessionId)
           // A document that streams in and never finishes: no DOMContentLoaded, no load.
@@ -118,6 +123,14 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
           peer.emit('Page.loadEventFired', {}, sessionId)
         }, 5)
         return { frameId: 'T1', ...(!params.url.includes('#') && { loaderId: `L${state.history.length}` }) }
+      case 'Page.reload':
+        if (!state.reloads) return {}
+        setTimeout(() => {
+          pauseFile(state.url, sessionId, peer)
+          peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: state.url, loaderId: 'again' } }, sessionId)
+          peer.emit('Page.loadEventFired', {}, sessionId)
+        }, 1)
+        return {}
       case 'Page.getNavigationHistory':
         return { currentIndex: state.history.length - 1, entries: state.history.map((url, id) => ({ id, url })) }
       case 'Page.getFrameTree':
@@ -1231,6 +1244,11 @@ describe('what needs the user', () => {
     const dir = folder()
     const t = await setup({ ask: () => false, folders: [dir], intercept: false })
     await expect(t.call('browser_open', { url: `file://${dir}/app/index.html` })).rejects.toThrow('said no')
+    // A yes is one question, not another as the page is read.
+    const said = await setup({ folders: [dir], intercept: false })
+    await said.call('browser_open', { url: `file://${dir}/app/index.html` })
+    await said.call('browser_snapshot')
+    expect(said.asked).toHaveLength(1)
   })
 
   it('keeps a local page from loading other files, and says how to ask for them', async () => {
@@ -1242,7 +1260,7 @@ describe('what needs the user', () => {
     load('style', 'app/style.css', 'Stylesheet')
     load('frame', 'secret.html', 'Document')
     load('env', 'app/.env', 'Script')
-    await until(() => t.sent('Fetch.failRequest').length === 2 && t.sent('Fetch.continueRequest').length === 2)
+    await until(() => t.sent('Fetch.failRequest').length === 2 && t.sent('Fetch.continueRequest').some((c) => c.params.requestId === 'style'))
     expect(t.sent('Fetch.failRequest').map((c) => c.params.requestId)).toEqual(['frame', 'env'])
     expect(String(await t.call('browser_snapshot'))).toContain(`The page tried to load the local file ${dir}/secret.html; Kothar stopped it.`)
     // One the user says yes to loads, with the styles beside it.
@@ -1265,6 +1283,74 @@ describe('what needs the user', () => {
     t.peer.emit('Page.loadEventFired', {}, 'S1')
     await reload
     await t.call('browser_open', { url: 'https://shop.test/' })
+  })
+
+  // A pop-up as relay.ts and direct.ts tell of one: already running, so its page may have loaded before Kothar set it up.
+  const popUp = async (t: Awaited<ReturnType<typeof setup>>, openerId: string, url: string) => {
+    t.peer.emit('Target.attachedToTarget', { sessionId: 'P1', targetInfo: { targetId: 'P1', type: 'page', url: '', title: '', openerId }, waitingForDebugger: false })
+    t.state.url = url
+    await until(async () => String(await t.call('browser_tabs', { action: 'list' })).includes('t2'))
+  }
+
+  it("loads a local page's pop-up again before it's read, as it may show files from before Kothar held it to the folders", async () => {
+    const dir = folder()
+    const t = await setup({ ask: () => false, folders: [join(dir, 'app')] })
+    await t.call('browser_open', { url: `file://${dir}/app/index.html` })
+    await popUp(t, 'T1', `file://${dir}/app/index.html?pop`)
+    t.state.reloads = true
+    expect(String(await t.call('browser_tabs', { action: 'switch', tab: 't2' }))).toContain('Kothar loaded this page again')
+    expect(t.sent('Page.reload').map((c) => c.sessionId)).toEqual(['P1'])
+    // Once: from then on Kothar holds it.
+    await t.call('browser_snapshot')
+    expect(t.sent('Page.reload')).toHaveLength(1)
+    expect(t.asked).toEqual([])
+  })
+
+  it("asks when loading a local page again doesn't put it under Kothar's hold", async () => {
+    const dir = folder()
+    const t = await setup({ ask: () => false, folders: [join(dir, 'app')], readyCapMs: 1 })
+    await t.call('browser_open', { url: `file://${dir}/app/index.html` })
+    await popUp(t, 'T1', `file://${dir}/app/index.html?pop`)
+    const switched = expect(t.call('browser_tabs', { action: 'switch', tab: 't2' })).rejects.toThrow('said no')
+    await until(() => t.sent('Page.reload').length === 1)
+    t.peer.emit('Page.loadEventFired', {}, 'P1')
+    await switched
+    expect(t.asked[0]).toMatchObject({ summary: `Browser: use its tab, which shows the local file ${dir}/app/index.html and may show any other` })
+  })
+
+  it("asks before using a blank pop-up a local page can write to, but not one of a web page's", async () => {
+    const dir = folder()
+    const t = await setup({ ask: () => false, folders: [join(dir, 'app')] })
+    await t.call('browser_open', { url: `file://${dir}/app/index.html` })
+    await popUp(t, 'T1', 'about:blank')
+    await expect(t.call('browser_tabs', { action: 'switch', tab: 't2' })).rejects.toThrow('said no')
+    expect(t.asked[0]).toMatchObject({ summary: 'Browser: use its tab, which a local page opened and may show any local file' })
+    const web = await setup({ ask: () => false })
+    await web.call('browser_open', { url: 'https://shop.test/' })
+    await popUp(web, 'T1', 'about:blank')
+    await web.call('browser_tabs', { action: 'switch', tab: 't2' })
+    expect(web.asked).toEqual([])
+    expect(web.sent('Page.reload')).toEqual([])
+  })
+
+  it('asks once before a tab showing a local page is used after the agent took over its requests', async () => {
+    const dir = folder()
+    let yes = true
+    const t = await setup({ ask: () => yes, folders: [join(dir, 'app')] })
+    await t.call('browser_open', { url: `file://${dir}/app/index.html` })
+    await t.call('browser_cdp', { method: 'Fetch.disable' })
+    yes = false
+    await expect(t.call('browser_snapshot')).rejects.toThrow('said no')
+    expect(t.asked.at(-1)).toMatchObject({ summary: `Browser: use its tab, which shows the local file ${dir}/app/index.html and may show any other` })
+    yes = true
+    await t.call('browser_snapshot')
+    const asked = t.asked.length
+    await t.call('browser_snapshot')
+    expect(t.asked).toHaveLength(asked)
+    // A page of the web asks nothing.
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    await t.call('browser_snapshot')
+    expect(t.asked).toHaveLength(asked)
   })
 
   it("goes on answering the tab's paused pages after a no to a Fetch command, or one that fails", async () => {

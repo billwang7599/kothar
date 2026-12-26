@@ -7,8 +7,8 @@ import { CdpClient, CdpError, nextReady, type Page, Pages, READY_CAP_MS, settle,
 import { ConsoleLog, EARLIER_REQUESTS, LOG_MAX, NetworkLog } from './logs.ts'
 import { ALL_EVENTS, WATCH_EVENTS } from './relay.ts'
 import { createQuiet, type Quiet } from './quiet.ts'
-import { createLocalFiles, type LocalFiles } from './local-files.ts'
-import { checkAddress, checkCdp, checkShown, checkUpload, type Verdict, type Where } from './safety.ts'
+import { createLocalFiles, type LocalFiles, pathIn } from './local-files.ts'
+import { checkAddress, checkCdp, checkLoose, checkShown, checkUpload, type Verdict, type Where } from './safety.ts'
 import { READ_DEEP, READ_SHALLOW, TRACK } from './track.ts'
 import { AXCache, type AXNode, changes, type Doc, type Parts, format, interactive, paginate, type FrameNode, type FrameTree, readFrames, type RefTarget, Refs, render, SNAPSHOT_CHARS, TRIM_PARAM } from './snapshot.ts'
 
@@ -175,7 +175,8 @@ const LIST_DEFAULT = 50
 const FIND_MAX = 50
 // ids: each tab's short id (t3) by its target id, for browser_tabs. A tab keeps its id while it's open and no id is
 // given twice, so another chat opening or closing a tab never makes an agent's id point somewhere else.
-type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; nextId: number; quiet: Quiet; files: LocalFiles }
+// loose: the tabs (by session) the user said may be used though Kothar doesn't hold their local pages to the folders.
+type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; nextId: number; quiet: Quiet; files: LocalFiles; loose: Set<string> }
 
 // Addresses on this computer or the local network: dev servers, mostly, which speak plain http.
 const LOCAL_HOST = /^(localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|[\w-]+(?:\.[\w-]+)*\.(?:local|localhost))(:\d+)?(?:[/?#]|$)/i
@@ -451,7 +452,7 @@ export function createBrowserTools(options: ToolsOptions) {
       onNetwork('Network.webSocketCreated', (log, params) => log.socketOpened(params))
       onNetwork('Network.webSocketClosed', (log, params) => log.socketClosed(params))
       await pages.start()
-      return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1, quiet, files }
+      return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1, quiet, files, loose: new Set<string>() }
     })()
     connections.set(spaceId, made)
     made.catch(() => connections.delete(spaceId))
@@ -513,8 +514,33 @@ export function createBrowserTools(options: ToolsOptions) {
     await permit(host, chatId, verdict)
     if (verdict.verdict === 'ask') connection.files.give(url)
   }
-  // Before a tab's page is read or acted on: it may show a local file nobody was asked about.
-  const mayShow = (host: ExtensionHost, chatId: string, connection: Connection, page: Page) => mayOpen(host, chatId, connection, page.url, checkShown(page.url, connection.files))
+  // The user said yes to a local file a tab opens. Where Kothar can't hold it, that's a yes to the tab too, not asked again.
+  const knownLoose = (connection: Connection, page: Page, url: string) => {
+    if (pathIn(url) !== undefined && !connection.quiet.guards(page.sessionId)) connection.loose.add(page.sessionId)
+  }
+  // Before a tab's page is read or acted on: it may show a local file nobody was asked about, in the page or in a frame
+  // of it. Nothing to do for a page of the web, which can't show one.
+  const mayShow = async (host: ExtensionHost, chatId: string, connection: Connection, page: Page) => {
+    const { client, pages, quiet, files, loose } = connection
+    if (!pages.isLocal(page) || loose.has(page.sessionId)) return
+    if (quiet.held(page.sessionId)) return mayOpen(host, chatId, connection, page.url, checkShown(page.url, files))
+    // A page that was there before Kothar held it: loaded again, now held to its files.
+    if (quiet.guards(page.sessionId) && !page.dialog) {
+      const { url } = await pages.describe(page)
+      if (/^https?:/i.test(url)) return
+      if (/^file:/i.test(url)) {
+        await mayOpen(host, chatId, connection, url, checkShown(url, files))
+        await unlessDialog(client, page, async () => {
+          const ready = nextReady(client, page, 10_000, readyCapMs)
+          await client.send('Page.reload', {}, page.sessionId)
+          await ready
+        })
+        if (quiet.held(page.sessionId)) return quiet.note(page.sessionId, 'Kothar loaded this page again, to keep it from showing local files outside the folders.')
+      }
+    }
+    await permit(host, chatId, checkLoose(page.url))
+    loose.add(page.sessionId)
+  }
 
   // The tab's snapshot as lines, refs kept from earlier ones; with a view, only that part of it.
   const lines = async (connection: Connection, page: Page, view: View = {}) => {
@@ -1438,13 +1464,15 @@ export function createBrowserTools(options: ToolsOptions) {
         const { connection, page: mine } = await open(host, caller.id, { create: true, leaving: true })
         if (mine.dialog && !input.newTab) return dialogText(mine)
         const address = ['reload', 'back', 'forward'].includes(url) ? undefined : addressOf(url)
-        if (address !== undefined) await mayOpen(host, caller.id, connection, address, checkAddress(address, where(connection, mine, input.newTab ? undefined : mine.sessionId)))
+        const verdict = address === undefined ? undefined : checkAddress(address, where(connection, mine, input.newTab ? undefined : mine.sessionId))
+        if (address !== undefined && verdict) await mayOpen(host, caller.id, connection, address, verdict)
         let page = mine
         if (input.newTab) {
           page = await connection.pages.create('about:blank')
           current.set(caller.id, page.targetId)
           await connection.pages.prepare(page)
         }
+        if (verdict?.verdict === 'ask') knownLoose(connection, page, address!)
         const client = connection.client
         if (page.dialog) return dialogText(page)
         const at = page
@@ -1764,8 +1792,10 @@ export function createBrowserTools(options: ToolsOptions) {
         // Page.navigate goes where browser_open would: localhost over http and so on.
         if (method === 'Page.navigate' && typeof params.url === 'string') params.url = addressOf(params.url.trim())
         const verdict = checkCdp(method, params, where(connection, page, session))
-        if (method === 'Page.navigate') await mayOpen(host, caller.id, connection, String(params.url ?? ''), verdict)
-        else await permit(host, caller.id, verdict)
+        if (method === 'Page.navigate') {
+          await mayOpen(host, caller.id, connection, String(params.url ?? ''), verdict)
+          if (verdict.verdict === 'ask' && !params.frameId) knownLoose(connection, page, String(params.url))
+        } else await permit(host, caller.id, verdict)
         // Its own request interception replaces Kothar's on the tab, and its paused requests are its own, once it works.
         const taken = method.startsWith('Fetch.') ? connection.quiet.release(session) : undefined
         const events: { method: string; params: unknown }[] = []
