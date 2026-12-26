@@ -8,9 +8,10 @@
 // writes the message again and the extension picks it up on its next try.
 //
 // macOS and Linux only: Windows registers hosts in the registry, and there the extension still takes a pasted code.
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { writeWhole } from './saved.ts'
 
 export const NATIVE_HOST = 'sh.kothar.browser'
 
@@ -64,6 +65,18 @@ export function frame(message: object): Buffer {
   return Buffer.concat([length, body])
 }
 
+const messageFileIn = (storageDir: string) => join(storageDir, 'native-host', 'pairing.msg')
+
+/** The code the host was last given, for a relay whose own file is damaged; undefined when there's none. */
+export function codeGiven(storageDir: string): string | undefined {
+  try {
+    const { code } = JSON.parse(readFileSync(messageFileIn(storageDir)).subarray(4).toString()) as { code?: unknown }
+    return typeof code === 'string' ? code : undefined
+  } catch {
+    return undefined
+  }
+}
+
 // A path quoted for sh: Kothar's folder has a space in it.
 const quoted = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`
 
@@ -72,9 +85,9 @@ export function nativeHostManifestDirs(home = homedir(), platform: NodeJS.Platfo
 }
 
 export function registerNativeHost(options: NativeHostOptions): NativeHost {
-  const folder = join(options.storageDir, 'native-host')
+  const messageFile = messageFileIn(options.storageDir)
+  const folder = dirname(messageFile)
   const script = join(folder, 'kothar-pairing')
-  const messageFile = join(folder, 'pairing.msg')
   const manifestName = `${NATIVE_HOST}.json`
   const dirs = nativeHostManifestDirs(options.home, options.platform)
   let written: string | undefined
@@ -84,8 +97,8 @@ export function registerNativeHost(options: NativeHostOptions): NativeHost {
     try {
       now = readFileSync(file)
     } catch {}
-    if (!now || !now.equals(Buffer.from(text))) writeFileSync(file, text, { mode })
-    chmodSync(file, mode)
+    if (!now || !now.equals(Buffer.from(text))) writeWhole(file, text, { mode })
+    else chmodSync(file, mode)
   }
 
   let registered = false

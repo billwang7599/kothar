@@ -15,11 +15,12 @@
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, STATUS_CODES, type IncomingMessage, type Server } from 'node:http'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket, WebSocketServer } from 'ws'
 import { RawResult, replyText, resultText } from './client.ts'
 import { endpointRefuses } from './safety.ts'
+import { readSaved, save as saveFile } from './saved.ts'
 
 // The Kothar Chrome extension as it ships with Kothar.
 export const EXTENSION_DIR = fileURLToPath(new URL('./chrome-extension', import.meta.url))
@@ -154,6 +155,10 @@ export type Relay = {
 export type RelayOptions = {
   // Where the port and token are kept, so pairing survives restarts.
   stateFile: string
+  // The pairing code kept elsewhere (native.ts codeGiven), for when the file can't be used: Chrome still holds that code,
+  // so it's as if nothing happened. onLost: the file was damaged and there was none, so there's a new code to pair with.
+  otherCopy?: () => string | undefined
+  onLost?: () => void
   port?: number
   // The Origin the extension's connection must have; its chrome-extension:// address by default.
   origin?: string
@@ -169,12 +174,22 @@ type Client = { ws: WebSocket; space: string; autoAttach: boolean }
 type SpaceState = { tabs: Map<number, TabState>; attaching: Map<number, Promise<TabState>>; clients: Set<Client> }
 type Pending = { resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>; raw?: boolean }
 
-const readState = (file: string): { port?: number; token?: string; paired?: boolean; everPaired?: boolean } => {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'))
-  } catch {
-    return {}
-  }
+type RelaySaved = { port?: number; token?: string; paired?: boolean; everPaired?: boolean }
+const isWhole = ({ port, token }: Record<string, unknown>) => typeof token === 'string' && token !== '' && (port === undefined || typeof port === 'number')
+/** The relay's own file, as it's kept. */
+export const readRelaySaved = (file: string) => readSaved<RelaySaved>(file, isWhole)
+
+// The pairing to start with. A file that can't be read just now, with no other copy, throws: starting without its token
+// would turn the paired Chrome away and make it forget its code.
+const startingState = ({ stateFile, otherCopy, onLost }: RelayOptions): RelaySaved => {
+  const saved = readRelaySaved(stateFile)
+  if (saved.is === 'read') return saved.value
+  if (saved.is === 'missing') return {}
+  const [, port, token] = /^KOTHAR:(\d+):([\w-]+)$/.exec(otherCopy?.() ?? '') ?? []
+  if (token) return { port: Number(port), token, paired: true, everPaired: true }
+  if (saved.is === 'unreadable') throw new Error(`Kothar can't read ${stateFile} just now`)
+  onLost?.()
+  return {}
 }
 
 const same = (a: string, b: string) => {
@@ -194,7 +209,7 @@ export function requestParts(request: IncomingMessage) {
 }
 
 export async function startRelay(options: RelayOptions): Promise<Relay> {
-  const saved = readState(options.stateFile)
+  const saved = startingState(options)
   let token = saved.token ?? randomBytes(24).toString('base64url')
   const origin = options.origin ?? `chrome-extension://${extensionId()}`
   const cdpToken = randomBytes(18).toString('base64url')
@@ -520,7 +535,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         ws.on('error', () => {})
         if (!paired || !everPaired) {
           paired = everPaired = true
-          save()
+          saveIfItCan()
         }
         for (const wake of [...waiting]) wake()
         options.onChange?.()
@@ -577,11 +592,15 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       tryAgain()
     } else port = await listen(0)
   }
-  const save = () => {
-    mkdirSync(dirname(options.stateFile), { recursive: true })
-    writeFileSync(options.stateFile, `${JSON.stringify({ port, token, ...(paired && { paired }), ...(everPaired && { everPaired }) })}\n`, { mode: 0o600 })
+  const save = (as = { port, token, paired }) =>
+    saveFile(options.stateFile, { port: as.port, token: as.token, ...(as.paired && { paired: true }), ...(everPaired && { everPaired }) }, isWhole, { flush: true })
+  // Where a failed save changes nothing now: this pairing works until Kothar quits, and the file stays as it was.
+  const saveIfItCan = () => {
+    try {
+      save()
+    } catch {}
   }
-  if (saved.port !== port || saved.token !== token) save()
+  if (saved.port !== port || saved.token !== token || readRelaySaved(options.stateFile).is !== 'read') saveIfItCan()
   // Listening on a port of Kothar's choosing now, for this pairing.
   const movePort = async () => {
     if (!portBusy) return
@@ -595,7 +614,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       throw error
     }
     paired = false
-    save()
+    saveIfItCan()
     options.onChange?.()
   }
 
@@ -644,10 +663,12 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       return `KOTHAR:${port}:${token}`
     },
     repair() {
-      token = randomBytes(24).toString('base64url')
+      const next = randomBytes(24).toString('base64url')
+      // Saved first: a new code that can't be kept would be gone at the next start, with Chrome holding it.
+      save({ port, token: next, paired: false })
+      token = next
       // The extension needs the new code: it won't come back on its own.
       paired = false
-      save()
       const old = extension
       if (old) {
         extensionGone(old)

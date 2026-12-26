@@ -1,5 +1,5 @@
-// TRACK, run in the page by the browser tools (tools.ts) to re-read only what changed. Apart from tools.ts so a test can
-// run it in jsdom: plain text, imported by nothing in the page.
+// TRACK, run in the page by the browser tools (page-reader.ts) to re-read only what changed. In a file of its own so a
+// test can run it in jsdom: plain text, imported by nothing in the page.
 
 // The most changed nodes a read takes one by one before it reads the whole tree instead.
 const PARTS_MAX = 200
