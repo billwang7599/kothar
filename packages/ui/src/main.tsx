@@ -52,7 +52,7 @@ import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
 import { inboxEntries, openNotice, setWaiting, toggleInbox } from './inbox.ts'
 import { PermissionViewContext, waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
-import { InboxPopup } from './inbox-popup.tsx'
+import { Inbox } from './inbox-late.tsx'
 import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, pruneSpaceTabs, selectDockChat, selectTabSpace, setSideOpener, spaceOf, showPanelTab, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
 import type { ClientMessage, CommandInfo, PanelTab } from '@kothar/core/shared'
@@ -81,7 +81,7 @@ import { useUpdates, type UpdatesBridge } from './updates.ts'
 import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
 import { UpdateNotice } from './update-notice.tsx'
 import { GitModeNotice } from './git-mode-notice.tsx'
-import { MovedOutNotice } from './moved-out-notice.tsx'
+import { MovedOutNotice } from './moved-out-late.tsx'
 import { Contained } from './contained.tsx'
 import { quietWhileClosed, sameChatsButDrafts, sameChatsForChrome, sameFields, useQuiet } from './quiet.ts'
 import { useOffline } from './online.ts'
@@ -956,7 +956,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               send={send}
             />
           )}
-          <InboxPopup chats={chrome} selectedId={state.selectedId} connected={connected} send={send} select={select} />
+          <Inbox chats={chrome} selectedId={state.selectedId} connected={connected} send={send} select={select} />
           <Search
             open={searching}
             close={() => setSearching(false)}

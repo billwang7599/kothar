@@ -252,7 +252,7 @@ heavier weight or more room, not a new size. Values marked *ours* are our taste,
 | Role | Font | Variable | Where it comes from |
 |---|---|---|---|
 | Everything | **Archivo** (variable weight and width) | `--sans` (styles.css), `font-sans` | `@fontsource-variable/archivo/wdth.css` |
-| Code, paths, ids, keys, and the `label-k` kicker | **IBM Plex Mono** 400, 500, 600 | `--mono`, `font-mono` | `@fontsource/ibm-plex-mono` |
+| Code, paths, ids, keys, and the `label-k` kicker | **IBM Plex Mono** 400, 500, 600 | `--mono`, `font-mono` | `@fontsource/ibm-plex-mono` (Latin in `fonts-mono.css`, the rest in `fonts-late.css`) |
 
 Both are SIL OFL 1.1, npm packages imported at the top of `styles.css`. Vite bundles the `.woff2` files, so the app
 serves them itself. Never add a font CDN. Settings → Appearance can swap the sans font, its size (`--text-scale`) and

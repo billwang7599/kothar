@@ -109,10 +109,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   the folders panel's rows load the same way, and so do extension panels (`extension-viewer.tsx`) and the changes
   line's diff view; what the launch path needs from them lives in small files beside them (`market-shared.tsx`,
   `setup-store.ts`, `setup-session.ts`, `context-parts.tsx`, `extension-links.ts`, `diff-paint.ts`), so import from those, never the
-  late file, or it comes back into launch code. The setup screen stays in launch code: it holds the intro, which plays
-  on every launch, and loading it as its own file added a long task to the intro. Motion's engine (`domAnimation`)
-  stays too: waiting for it as its own file held the first frame back into the intro the same way, and Motion's async
-  form lets an early animation jump. Anything the first frame needs stays in launch code.
+  late file, or it comes back into launch code. So do an MCP app's page in a chat (`tool-frame-late.tsx`: its label
+  holds its place) and the Inbox's popup (`inbox-late.tsx`; what it says to a screen reader stays in launch code). The
+  moved-out notice (`moved-out-late.tsx`) loads only for an install that has one to show, never while idle.
+  The setup screen stays in launch code: it holds the intro, which plays on every launch, and loading it as its own file
+  added a long task to the intro. Motion's engine (`domAnimation`) stays too: waiting for it as its own file held the
+  first frame back into the intro the same way, and Motion's async form lets an early animation jump. Anything the
+  first frame needs stays in launch code.
 - **Syntax highlighting loads late too.** The Lezer parsers behind code and diff views (`highlight.ts`, ~260 kB) load once the
   window is idle after launch, or at once when a code view first needs them (`code-colours.ts`, which also holds the
   language names, so knowing whether a file colours costs nothing). Until then a view draws its text plain in the same
@@ -766,6 +769,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   timeline code into the launch code; a one-off spring is the browser's `el.animate()` with `springCss()`.
   **Never pass a Radix namespace as a value** (`kit={DropdownMenu}`): it keeps every part of that library in the app.
   menu.tsx passes the four parts its rows use, by name, which cut ~9.8 KB from the launch code.
+- **The build gives Markdown a table of two SVG attribute names, not all of them** (`svg-names.ts`): the whole one is
+  ~10 kB of launch code, and the only SVGs in Kothar's Markdown are KaTeX's, whose names are right as written but for
+  those two. `svg-names.test.ts` draws every kind of KaTeX SVG with both and compares. If Markdown ever draws other SVGs
+  (raw HTML), add the names they need or drop it.
+- **Font rules launch doesn't need load once the window is idle** (`fonts-late.css`, `fonts.ts`): Inter's, Atkinson's and
+  IBM Plex Mono's beyond Latin, ~7 kB of launch CSS. A saved Inter or Atkinson asks for them before the first draw. The
+  Plex rules are written out in `fonts-mono.css` and `fonts-late.css` because the package has them only all together or,
+  one alphabet at a time, without the ranges that keep a file from loading until its letters show.
 - **A `tok-*` rule never declares a custom property** (`syntax-colours.test.ts`): a code block has thousands of spans,
   and a `--tok` on each made code rows ~50% slower to style, which the speed check saw as slower scrolling. A diff
   line sets its mixed colours once (`diff-tints.css`), kept out of `styles.css` because Tailwind writes each

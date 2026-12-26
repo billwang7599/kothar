@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { SystemFont } from '@kothar/core/shared'
+import { late } from './late.ts'
 import { TOUCH } from './layout.ts'
 // The interface font, text size and weight, set in Settings → Appearance and kept in this window like the theme. All
 // three apply to <html> (styles.css reads them): the font through --sans (code keeps --mono), the size through
@@ -87,6 +88,9 @@ export function weightsFor(font: string, installed: SystemFont[] | undefined): n
 export const nearestWeight = (weight: number, offered: number[]) =>
   offered.reduce((best, w) => (Math.abs(w - weight) < Math.abs(best - weight) ? w : best), offered[0] ?? weight)
 
+/** The font rules launch does without (fonts-late.css): in once the window is idle, or at once for a font they hold. */
+const lateRules = late(() => import('./fonts-late.css'), { idle: true })
+
 const listeners = new Set<() => void>()
 let now: Fonts = DEFAULT_FONTS
 
@@ -100,6 +104,7 @@ function apply() {
   if (now.weight === DEFAULT_FONTS.weight) root.style.removeProperty('--weight')
   else root.style.setProperty('--weight', String(now.weight))
   root.dataset.font = familyOf(now.font) ? 'family' : now.font
+  if (now.font === 'inter' || now.font === 'atkinson') lateRules.start().catch(() => {})
 }
 
 /**

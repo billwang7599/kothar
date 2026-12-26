@@ -13,7 +13,6 @@ import {
   answeredWords,
   fromInSpace,
   INBOX_ID,
-  inboxAnnouncement,
   inboxEntries,
   inboxGroups,
   INBOX_FILLS,
@@ -147,7 +146,6 @@ export const InboxPopup = memo(function InboxPopup({ chats, selectedId, connecte
   }
   return (
     <>
-      <InboxAnnouncer count={entries.length} />
       {/* Empty, it's a small sheet sized to what it says; with a few rows, only as tall as they are. */}
       <PopupFrame id={open ? INBOX_ID : undefined} title="Inbox" chatId={selectedId} focusTaken={() => handedOff.current} firstFocus={firstRow} compact={groups.length === 0} fit>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-16" data-inbox>
@@ -284,22 +282,6 @@ function InboxCard({ entry, connected, send }: { entry: InboxEntry; connected: b
     // The bar's list keeps the chat column's width and margins; here it fills the card's width like the others.
     <div className="[&>ul]:mx-0 [&>ul]:mb-0 [&>ul]:max-w-none">
       <Waits chat={entry.chat} waits={[{ chat: entry.chat, wait: entry.wait }]} connected={connected} send={send} inbox />
-    </div>
-  )
-}
-
-/** A polite live region that says so when more cards need the user; it stays quiet when the count goes down. */
-function InboxAnnouncer({ count }: { count: number }) {
-  const [said, setSaid] = useState('')
-  const last = useRef(count)
-  useEffect(() => {
-    const words = inboxAnnouncement(last.current, count)
-    last.current = count
-    if (words) setSaid(words)
-  }, [count])
-  return (
-    <div className="sr-only" role="status" aria-live="polite" data-inbox-announcer>
-      {said}
     </div>
   )
 }
