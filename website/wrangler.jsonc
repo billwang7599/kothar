@@ -1,6 +1,7 @@
 // Cloudflare Workers Builds deploys the site with this file (root directory: website).
-// The site is static: Astro builds it into dist/, and the Worker serves those files. Only /download runs code
-// (worker/index.ts, then worker/download.ts): it redirects to the newest release's DMG.
+// The site is static: Astro builds it into dist/, and the Worker serves those files. Only two
+// paths run code (worker/index.ts): /download redirects to the newest release's DMG (worker/download.ts), and
+// /marketplace.json hands the app its Marketplace catalog (worker/marketplace.ts).
 {
   "name": "kothar",
   "main": "./worker/index.ts",
@@ -8,7 +9,7 @@
   "assets": {
     "directory": "./dist",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/download"]
+    "run_worker_first": ["/download", "/marketplace.json"]
   },
   // Branches other than main run `npx wrangler preview`, which needs this block (it can be empty).
   "previews": {}

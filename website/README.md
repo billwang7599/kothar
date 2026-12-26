@@ -5,10 +5,18 @@ The landing page (`/`) and the user docs (`/docs/`), built with [Astro](https://
 and IBM Plex Mono fonts are bundled. The only request to another site is the browser asking GitHub's public API for
 the star count on the Star on GitHub buttons; if it fails, the buttons just show no count.
 
-The one piece of server code is `worker/download.ts`: `/download` (the Download buttons) redirects to the
+Two paths run server code (`worker/index.ts`); every other path is a static file, and `npm run dev` runs neither.
+`run_worker_first` in `wrangler.jsonc` sends them to it.
+
+`worker/download.ts`: `/download` (the Download buttons) redirects to the
 newest release's DMG. It reads the version from where GitHub's `/releases/latest` redirects (no API, no token) and
-keeps it for five minutes. If that fails it uses the last DMG it found, then the releases page. `run_worker_first` in
-`wrangler.jsonc` sends only that path to it; every other path is a static file. `npm run dev` doesn't run it.
+keeps it for five minutes. If that fails it uses the last DMG it found, then the releases page.
+
+`worker/marketplace.ts`: `/marketplace.json` hands the Kothar app its Marketplace catalog, with every release already
+looked up. A scheduled job in [kothar-marketplace](https://github.com/billwang7599/kothar-marketplace) writes that file
+to its `marketplace-file` branch, and this passes it on from there (no API, no token), kept for five minutes. If the
+branch can't be read it gives the last good file, then a 503, and the app asks GitHub itself. A new listing never needs
+a deploy.
 
 This folder is its own npm project. It isn't one of the repo's workspaces, so the root `npm ci` and lint don't touch
 it. The root typecheck and `npm test` do check `worker/` (it has its own `tsconfig.json`).
@@ -30,6 +38,8 @@ npm run preview   # serve dist/
   `/features/` address to `/#features`.
 - Docs: `src/content/docs/docs/*.md`, one page per file. Add a new page to `sidebar` in `astro.config.mjs`.
 - Design: the look, tokens, motion and copy rules are in [DESIGN.md](DESIGN.md). Read it before changing a page.
+- Memory's cost numbers (homepage and Wiki): `src/data/memory-cost.json`, written by `scripts/memory-cost.mjs` from the
+  replay in `bench/`. Never edit it by hand.
 - Styles: `src/styles/site.css` for the homepage, `src/styles/theme.css` for the docs.
 - Write only what's true on `main`. Words: Kothar, space, chat, subagent, extension, engine.
 
