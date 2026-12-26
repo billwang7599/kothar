@@ -97,7 +97,7 @@ describe('/usage', () => {
     await until(() => t.reports().length === 1)
     expect(basename(t.asked[0]!)).toBe(other.id)
     const account = (id: string) => t.accounts().accounts.find((a) => a.id === id)!
-    expect(account(other.id).limits?.windows).toEqual([REPORT.limits[0]!.window])
+    expect(account(other.id).limits?.windows).toEqual([{ ...REPORT.limits[0]!.window, at: expect.any(String) }])
     expect(account('default').limits).toBeUndefined()
     expect(t.reports()[0]).toMatchObject({ account: other.id })
   })
@@ -197,26 +197,45 @@ describe('/usage', () => {
 })
 
 describe('merging what the engines said about an account’s limits', () => {
-  it('keeps /usage’s percent while a session’s status says the same window, and each model’s weekly apart', () => {
-    const resetsAt = '2099-01-01T00:00:00.000Z'
-    const fromUsage = [
-      { kind: 'short' as const, usedFraction: 0.3, resetsAt },
-      { kind: 'weeklyModel' as const, label: 'Weekly, Fable', usedFraction: 0.1 },
-    ]
-    const merged = mergeWindows(fromUsage, [
-      { kind: 'short', status: 'ok', resetsAt },
+  const NOW = '2026-12-26T16:00:00.000Z'
+  const EARLIER = '2026-12-24T16:00:00.000Z'
+  const week = '2026-12-30T06:00:00.000Z'
+
+  it('never keeps an old percent on a newer report that has none', () => {
+    const old = [{ kind: 'weekly' as const, usedFraction: 0.03, resetsAt: week, at: EARLIER }]
+    expect(mergeWindows(old, [{ kind: 'weekly', status: 'warning', resetsAt: week }], NOW)).toEqual([{ kind: 'weekly', status: 'warning', resetsAt: week, at: NOW }])
+  })
+
+  it('replaces only the windows reported, each keeping when it was', () => {
+    const fable = { kind: 'weeklyModel' as const, label: 'Weekly, Fable', usedFraction: 0.1, at: EARLIER }
+    const merged = mergeWindows([{ kind: 'short', usedFraction: 0.3, at: EARLIER }, fable], [
+      { kind: 'short', usedFraction: 0.04 },
       { kind: 'weeklyModel', label: 'Weekly, Other', usedFraction: 0.5 },
-    ])
-    expect(merged).toEqual([
-      { kind: 'weeklyModel', label: 'Weekly, Fable', usedFraction: 0.1 },
-      { kind: 'short', status: 'ok', resetsAt, usedFraction: 0.3 },
-      { kind: 'weeklyModel', label: 'Weekly, Other', usedFraction: 0.5 },
-    ])
-    // A new period (another reset) drops the old percent.
-    expect(mergeWindows(fromUsage, [{ kind: 'short', status: 'ok', resetsAt: '2099-01-02T00:00:00.000Z' }])[1]).toEqual({
-      kind: 'short',
-      status: 'ok',
-      resetsAt: '2099-01-02T00:00:00.000Z',
-    })
+    ], NOW)
+    expect(merged).toEqual([fable, { kind: 'short', usedFraction: 0.04, at: NOW }, { kind: 'weeklyModel', label: 'Weekly, Other', usedFraction: 0.5, at: NOW }])
+  })
+
+  it('takes a model’s limit the engine didn’t name as the one it named before, and once named drops the unnamed one', () => {
+    const fable = { kind: 'weeklyModel' as const, label: 'Weekly, Fable', usedFraction: 0.1 }
+    const unnamed = { kind: 'weeklyModel' as const, usedFraction: 0.2 }
+    expect(mergeWindows([{ ...fable, at: EARLIER }], [unnamed], NOW)).toEqual([{ ...fable, usedFraction: 0.2, at: NOW }])
+    expect(mergeWindows([{ ...unnamed, at: EARLIER }], [fable], NOW)).toEqual([{ ...fable, at: NOW }])
+    expect(mergeWindows([], [unnamed], NOW)).toEqual([{ ...unnamed, at: NOW }])
+  })
+
+  it('ignores a late report about a period that’s over, but takes a lower percent for the one that runs', () => {
+    const now = [{ kind: 'short' as const, usedFraction: 0.04, resetsAt: '2026-12-26T21:00:00.000Z', at: EARLIER }]
+    expect(mergeWindows(now, [{ kind: 'short', usedFraction: 0.97, resetsAt: '2026-12-26T15:59:00.000Z' }], NOW)).toEqual(now)
+    expect(mergeWindows(now, [{ kind: 'short', usedFraction: 0.01, resetsAt: '2026-12-26T21:00:00.000Z' }], NOW)[0]).toMatchObject({ usedFraction: 0.01, at: NOW })
+  })
+
+  it('keeps a percent a chat reported while /usage was being checked', () => {
+    const heard = [{ kind: 'weekly' as const, usedFraction: 0.93, resetsAt: week, at: '2026-12-26T15:59:58.000Z' }]
+    const answer = [{ kind: 'weekly' as const, usedFraction: 0.92, resetsAt: week }]
+    expect(mergeWindows(heard, answer, NOW, '2026-12-26T15:59:55.000Z')).toEqual(heard)
+    expect(mergeWindows(heard, answer, NOW, '2026-12-26T15:59:59.000Z')[0]).toMatchObject({ usedFraction: 0.92 })
+    // Only words were heard meanwhile: the answer's percent says more.
+    const words = [{ kind: 'weekly' as const, status: 'warning' as const, at: '2026-12-26T15:59:58.000Z' }]
+    expect(mergeWindows(words, answer, NOW, '2026-12-26T15:59:55.000Z')[0]).toMatchObject({ usedFraction: 0.92 })
   })
 })

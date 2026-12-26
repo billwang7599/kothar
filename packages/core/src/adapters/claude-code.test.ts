@@ -558,6 +558,55 @@ describe('claudeCode adapter', () => {
       expect(events.filter((e) => e.type === 'limit.reached')).toHaveLength(1)
     })
 
+    const usageOf = (...infos: Record<string, unknown>[]) => {
+      const { fake, events, session } = startSession()
+      session.prompt('hi')
+      for (const info of infos) fake.stdout(rateLimit(info))
+      return events.flatMap((e) => (e.type === 'usage.updated' ? [e.windows] : []))
+    }
+
+    it('reads how much of every window is used, as 2.1.354 reports them, while the turn runs', () => {
+      const { fake, events, session } = startSession()
+      session.prompt('hi')
+      fake.stdout(fixture('rate-limits-percent'))
+      expect(events).toEqual([
+        { type: 'turn.started' },
+        {
+          type: 'usage.updated',
+          windows: [
+            { kind: 'short', usedFraction: 0.04, status: 'ok', resetsAt: '2026-12-26T21:20:00.000Z' },
+            { kind: 'weekly', usedFraction: 0.92, status: 'warning', resetsAt: '2026-12-30T06:00:00.000Z' },
+          ],
+        },
+      ])
+    })
+
+    it('reads the percentage on the event itself when it lists no windows, and ignores one that is no number', () => {
+      expect(usageOf({ status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.81 })).toEqual([[{ kind: 'weekly', usedFraction: 0.81, status: 'warning' }]])
+      expect(usageOf({ status: 'allowed', rateLimitType: 'five_hour', utilization: null, unifiedWindows: null })).toEqual([[{ kind: 'short', status: 'ok' }]])
+    })
+
+    it('takes use past the cap as all used, a model’s own weekly limit, and leaves out windows that say nothing or it doesn’t know', () => {
+      const unifiedWindows = {
+        five_hour: { utilization: 1.07, status: 'rejected' },
+        seven_day: {},
+        seven_day_overage_included: { utilization: 0.5 },
+        something_new: { utilization: 0.4 },
+        constructor: { utilization: 0.4 },
+      }
+      expect(usageOf({ status: 'allowed', rateLimitType: 'overage', unifiedWindows })).toEqual([
+        [
+          { kind: 'short', usedFraction: 1, status: 'reached' },
+          { kind: 'weeklyModel', usedFraction: 0.5 },
+        ],
+      ])
+    })
+
+    it('counts a refused limit as reached even where its window reads as close', () => {
+      const unifiedWindows = { five_hour: { utilization: 0.99, status: 'allowed_warning' } }
+      expect(usageOf({ status: 'rejected', rateLimitType: 'five_hour', unifiedWindows })).toEqual([[{ kind: 'short', usedFraction: 0.99, status: 'reached' }]])
+    })
+
     it('reads a limit from the error result alone, with the reset older versions add after a bar', () => {
       const { fake, events, session } = startSession()
       session.prompt('hi')

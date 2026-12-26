@@ -1,8 +1,8 @@
 // Usage limits as the UI reads them: each window's name, how close it is, and which one binds an account first. What
 // the engines report (Account.limits) is in accounts/<engine>/<id>/usage.json; Settings → Usage and the meter and cost
 // card in a chat's top bar all draw from here.
-import type { Account, AccountLimits, UsageWindow } from '@kothar/core/shared'
-import { resetWords } from '@kothar/core/shared'
+import type { Account, AccountLimits, AccountWindow, UsageWindow } from '@kothar/core/shared'
+import { agoSentence, resetWords } from '@kothar/core/shared'
 import { confirm, type MeterTone } from './controls.tsx'
 
 /** Each kind's name, as Claude's own usage page names them, in the order Settings → Usage lists them. */
@@ -52,7 +52,7 @@ export const LEVEL_WORDS: Record<Level, string> = {
 }
 
 /** The account's windows in the order Settings lists them. */
-export const sortedWindows = (windows: readonly UsageWindow[]) =>
+export const sortedWindows = (windows: readonly AccountWindow[]) =>
   windows.toSorted((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))
 
 /** How used a window is now: the engine's fraction, none once it has reset (Kothar can't know until it says again). */
@@ -66,7 +66,7 @@ const RANK: Record<Level, number> = { reset: 0, fine: 1, close: 2, reached: 3 }
  * used; among reached ones, the one that lifts last, since the account waits for it. Windows that have reset bind
  * nothing. Undefined when the account has no limits that still hold.
  */
-export function bindingWindow(limits: AccountLimits | undefined, now: Date): UsageWindow | undefined {
+export function bindingWindow(limits: AccountLimits | undefined, now: Date): AccountWindow | undefined {
   const live = (limits?.windows ?? []).filter((w) => levelOf(w, now) !== 'reset')
   const resetOf = (w: UsageWindow) => (w.resetsAt ? Date.parse(w.resetsAt) : 0)
   return live.toSorted((a, b) => {
@@ -84,11 +84,11 @@ const WARNS: ReadonlySet<UsageWindow['kind']> = new Set(['short', 'weekly', 'wee
 
 type MeterState = {
   /** The window the ring fills for: the current session, or with none that still holds, whatever binds first. */
-  window: UsageWindow
+  window: AccountWindow
   /** Whether the session or a weekly window is getting close or reached. */
   red: boolean
   /** Those windows, in the order Settings lists them: what the hover names as the reason for the red. */
-  reasons: UsageWindow[]
+  reasons: AccountWindow[]
 }
 
 /**
@@ -105,18 +105,26 @@ export function meterState(limits: AccountLimits | undefined, now: Date): MeterS
   return { window, red: reasons.length > 0, reasons }
 }
 
+// Older than this, what an engine said about a window is shown with when it said it.
+const OLD_MS = 3600_000
+
+/** When the engine last reported on a window, once that's a while ago: "updated 3h ago". None while it's recent. */
+export const oldWords = (window: AccountWindow, now: Date) =>
+  window.at && now.getTime() - Date.parse(window.at) >= OLD_MS ? `updated ${agoSentence(window.at, now)}` : undefined
+
 /**
  * One window as a short line for the meter's hover: "Weekly, all models: 86% · resets Fri 3:00 PM", "Current session:
- * reached · resets 4:10 PM". The amount is the percent when the engine says one, else how close in words. The reset
- * keeps together (no-break spaces), so a wrapped line never splits "3:00 / PM".
+ * reached · resets 4:10 PM". The amount is the percent when the engine says one, else how close in words. One the engine
+ * hasn't spoken of for a while ends with when it did ("updated 3h ago"). The reset and that keep together (no-break
+ * spaces), so a wrapped line never splits "3:00 / PM".
  */
-export function meterLine(window: UsageWindow, now: Date): string {
+export function meterLine(window: AccountWindow, now: Date): string {
   const fraction = fractionOf(window, now)
   const level = levelOf(window, now)
   const amount = fraction !== undefined ? percentOf(fraction) : level === 'fine' ? undefined : LEVEL_WORDS[level].toLowerCase()
   const reset = shortReset(window, now)
   const name = window.label ?? WINDOW_NAMES[window.kind]
-  return [`${name}${amount ? `: ${amount}` : ''}`, reset?.replace(/^Resets (on )?/, 'resets ').replace(/ /g, '\u00a0')].filter(Boolean).join(' · ')
+  return [`${name}${amount ? `: ${amount}` : ''}`, ...[reset?.replace(/^Resets (on )?/, 'resets '), oldWords(window, now)].map((part) => part?.replace(/ /g, '\u00a0'))].filter(Boolean).join(' · ')
 }
 
 /** When a window resets, as a sentence: "Resets at 3:40 PM", "Resets tomorrow at 9:00 AM" (the shared time-words.ts); none if unknown or past. */

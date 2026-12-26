@@ -94,7 +94,7 @@ export type Usage = {
 // - kind: short (a few hours, such as 5-hour), weekly, weeklyOpus and weeklySonnet (weekly caps on one model family),
 //   weeklyModel (a weekly cap on another model, named by label; one window per label), or spend (a cap on paid extra
 //   usage).
-// - usedFraction: how much of the window is used, 0 to 1, when the engine says (Codex does; Claude Code doesn't).
+// - usedFraction: how much of the window is used, 0 to 1, when the engine says (older versions of Claude Code do not).
 // - status: ok, warning (close to the limit) or reached, when the engine says.
 // - resetsAt (ISO): when the window starts over.
 // - label: the engine's own name for it, when the kind alone doesn't say.

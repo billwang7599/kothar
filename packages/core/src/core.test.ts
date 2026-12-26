@@ -3798,6 +3798,8 @@ describe('accounts', () => {
   describe('usage limits', () => {
     const short = { kind: 'short' as const, status: 'warning' as const, resetsAt: '2030-01-01T05:00:00.000Z' }
     const weekly = { kind: 'weekly' as const, usedFraction: 0.4, resetsAt: '2030-01-05T00:00:00.000Z' }
+    // As kept: each window with when it was reported.
+    const dated = (...windows: object[]) => windows.map((w) => ({ ...w, at: expect.any(String) }))
     const limitsScript: FakeStep[] = [
       { type: 'turn.started' },
       { type: 'usage.updated', windows: [weekly] },
@@ -3818,7 +3820,7 @@ describe('accounts', () => {
       const read = () => JSON.parse(readFileSync(file, 'utf8'))
       await until(() => existsSync(file) && read().windows.some((w: { status?: string }) => w.status === 'warning'))
       const saved = read()
-      expect(saved).toEqual({ windows: [weekly, short], at: expect.any(String) })
+      expect(saved).toEqual({ windows: dated(weekly, short), at: expect.any(String) })
       const sent = t.messages.filter((m) => m.type === 'accounts.updated').at(-1) as any
       expect(sent.accounts.accounts[0].limits).toEqual(saved)
       expect(accountsOf(t.core).accounts[0]!.limits).toEqual(saved)
@@ -3832,9 +3834,48 @@ describe('accounts', () => {
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, 'usage.json'), JSON.stringify({ windows: [weekly, { kind: 'nonsense' }], at: '2030-01-01T00:00:00.000Z' }))
       const t = setupAccounts(textScript, garage)
-      expect(accountsOf(t.core).accounts[0]!.limits).toEqual({ windows: [weekly], at: '2030-01-01T00:00:00.000Z' })
+      expect(accountsOf(t.core).accounts[0]!.limits).toEqual({ windows: [{ ...weekly, at: '2030-01-01T00:00:00.000Z' }], at: '2030-01-01T00:00:00.000Z' })
       writeFileSync(join(dir, 'usage.json'), '{not json')
       expect(accountsOf(setupAccounts(textScript, garage).core).accounts[0]!.limits).toBeUndefined()
+    })
+
+    const savedBefore = (windows: object[], at = '2030-01-01T00:00:00.000Z') => {
+      const garage = tempDir()
+      const dir = accountDir(garage, 'default')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'usage.json'), JSON.stringify({ windows, at }))
+      return accountsOf(setupAccounts(textScript, garage).core).accounts[0]!.limits
+    }
+
+    it('drops a percent 0.6.1 kept past a newer status, and ones it can’t date beside it', () => {
+      const at = '2030-01-01T00:00:00.000Z'
+      const { usedFraction: _, ...bare } = weekly
+      expect(savedBefore([{ ...weekly, usedFraction: 0.03, status: 'warning' }, { kind: 'short', usedFraction: 0.5 }])).toEqual({ windows: [{ ...bare, status: 'warning', at }], at })
+      expect(savedBefore([{ ...bare, status: 'warning' }, { kind: 'short', usedFraction: 0.5 }])).toEqual({ windows: [{ ...bare, status: 'warning', at }], at })
+      expect(savedBefore([{ ...weekly, usedFraction: 0.03, status: 'reached' }])?.windows).toEqual([{ ...bare, status: 'reached', at }])
+    })
+
+    it('keeps percents saved by an engine that always says them, and any with a time of their own', () => {
+      const at = '2030-01-01T00:00:00.000Z'
+      const full = { kind: 'short', usedFraction: 1, status: 'reached' }
+      expect(savedBefore([full, weekly])?.windows).toEqual([{ ...full, at }, { ...weekly, at }])
+      const own = { ...weekly, status: 'warning', at: '2029-12-31T00:00:00.000Z' }
+      expect(savedBefore([own, { ...full, at }])?.windows).toEqual([own, { ...full, at }])
+    })
+
+    it('sends a changed percent on while the turn still runs, and the same one again not at all', async () => {
+      const percent = (usedFraction: number): FakeStep => ({ type: 'usage.updated', windows: [{ ...weekly, usedFraction }] })
+      const t = setupAccounts([{ type: 'turn.started' }, percent(0.4), percent(0.4), percent(0.41), { type: 'text.completed', text: 'Done.' }, { type: 'turn.completed' }])
+      const chat = createChat(t)
+      t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })
+      await until(() => settled(t.core, chat.id) && entriesOf(t.core, chat.id).some((e) => e.type === 'turn.completed'))
+      const said = t.messages.flatMap((m, i) => {
+        const limits = m.type === 'accounts.updated' ? m.accounts.accounts[0]!.limits : undefined
+        return limits ? [{ i, used: limits.windows[0]!.usedFraction }] : []
+      })
+      expect(said.map((s) => s.used)).toEqual([0.4, 0.41])
+      const ended = t.messages.findIndex((m) => m.type === 'chat.entry' && m.entry.type === 'turn.completed')
+      expect(said.at(-1)!.i).toBeLessThan(ended)
     })
 
     it('puts them on the account the turn ran on', async () => {
@@ -3846,7 +3887,7 @@ describe('accounts', () => {
       await until(() => accountsOf(t.core).accounts.some((a) => a.limits?.windows.some((w) => w.status === 'warning')))
       const [first, work] = accountsOf(t.core).accounts
       expect(first!.limits).toBeUndefined()
-      expect(work!.limits?.windows).toEqual([weekly, short])
+      expect(work!.limits?.windows).toEqual(dated(weekly, short))
       await until(() => existsSync(join(accountDir(t.garage, 'account'), 'usage.json')))
     })
   })

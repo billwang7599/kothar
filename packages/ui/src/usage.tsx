@@ -6,7 +6,7 @@ import { HEADER_GIVES_WAY } from './chat/header-gives-way.ts'
 import { Hint } from './controls.tsx'
 import { useTokenCountsShown } from './token-counts.ts'
 import type { ChatView } from './state.ts'
-import { fractionOf, LEVEL_WORDS, levelOf, percentOf, shortReset, sortedWindows, WINDOW_NAMES } from './usage-limits.ts'
+import { fractionOf, LEVEL_WORDS, levelOf, oldWords, percentOf, shortReset, sortedWindows, WINDOW_NAMES } from './usage-limits.ts'
 
 const FIELDS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'costUsd', 'turns', 'calls', 'unpriced'] as const
 
@@ -130,7 +130,8 @@ export function limitLines(limits: AccountLimits | undefined, now: Date) {
     const fraction = fractionOf(window, now)
     const said = fraction !== undefined ? `${percentOf(fraction)} used` : LEVEL_WORDS[level].toLowerCase()
     const reset = shortReset(window, now)
-    return [`${window.label ?? WINDOW_NAMES[window.kind]}: ${said}${reset ? ` · ${reset.replace(/^Resets/, 'resets')}` : ''}`]
+    const old = oldWords(window, now)
+    return [`${window.label ?? WINDOW_NAMES[window.kind]}: ${said}${reset ? ` · ${reset.replace(/^Resets/, 'resets')}` : ''}${old ? ` · ${old}` : ''}`]
   })
 }
 
