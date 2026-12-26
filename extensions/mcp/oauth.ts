@@ -28,6 +28,7 @@ import {
   type StoredOAuthClientInformation,
   type StoredOAuthTokens,
 } from '@modelcontextprotocol/client'
+import { maskedParts, maskedText } from './masking.ts'
 import type { ServerConfig, Store } from './store.ts'
 import { isRecord, messageOf } from './util.ts'
 
@@ -244,12 +245,12 @@ export function openOAuth(deps: OAuthDeps) {
     const fail = (error: unknown) => {
       const text = registrationRefused(error)
         ? `${server.name} doesn't allow sign-in from other apps. Use a token instead, if it takes one.`
-        : messageOf(error)
+        : maskedText(messageOf(error))
       deps.record({ kind: 'other', title: `Sign-in to MCP server ${server.name} failed`, error: text })
       return registrationRefused(error) ? new RegistrationNotAllowed(text, { cause: error }) : new Error(text, { cause: error })
     }
 
-    deps.record({ kind: 'other', title: `Started signing in to MCP server ${server.name}`, detail: server.url })
+    deps.record({ kind: 'other', title: `Started signing in to MCP server ${server.name}`, detail: maskedParts([server.url]) })
     const challenge = await probe(server.url)
     const options = { serverUrl: server.url, fetchFn: doFetch, ...(challenge.resourceMetadataUrl && { resourceMetadataUrl: challenge.resourceMetadataUrl }), ...(challenge.scope && { scope: challenge.scope }) }
     try {

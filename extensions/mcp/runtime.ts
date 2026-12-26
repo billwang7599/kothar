@@ -4,6 +4,7 @@
 // row: with Homebrew if the Mac has it, else the official installer. Docker (and anything else) only links to its download.
 import { join } from 'node:path'
 import type { ExtensionRun } from '@kothar/extension-api'
+import { maskedParts } from './masking.ts'
 import type { ServerConfig } from './store.ts'
 
 export type RuntimeInfo = {
@@ -32,7 +33,7 @@ const KNOWN: Record<string, RuntimeInfo> = {
 }
 
 // What a command needs: a known runtime, or the command itself ("/opt/bin/x").
-export const runtimeOf = (command: string): RuntimeInfo => KNOWN[command.split('/').at(-1)!] ?? { label: command, download: '' }
+export const runtimeOf = (command: string): RuntimeInfo => KNOWN[command.split('/').at(-1)!] ?? { label: maskedParts([command]), download: '' }
 
 export type RuntimeState = {
   state: 'checking' | 'present' | 'missing' | 'installing'
@@ -163,7 +164,7 @@ export function openRuntimes(deps: RuntimesDeps) {
           ? `${info.label} is still installing for ${server.name}`
           : info.download
             ? `${server.name} needs ${info.label}, which isn’t installed on this Mac. Install it in Settings → MCP servers.`
-            : `${server.name} runs ${server.command}, which isn’t on this Mac`,
+            : `${server.name} runs ${maskedParts([server.command!])}, which isn’t on this Mac`,
       )
     },
   }
