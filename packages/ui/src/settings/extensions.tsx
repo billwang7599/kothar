@@ -19,6 +19,7 @@ import { extensionStatus, turnOnExtension } from '../market-shared.tsx'
 import { RestartNotice } from '../restart.tsx'
 import { installedExtensions, uninstallExtension } from './community.tsx'
 import { marketKey } from '../state.ts'
+import { Steady } from '../steady.tsx'
 
 /**
  * The one short line a row shows under an extension's name: its summary, or else the first part of its description, up
@@ -48,7 +49,6 @@ function SetupStatus({ extension }: { extension: ExtensionInfo }) {
           <span className="text-sm text-muted">{setup.progressText ?? 'Installing…'}</span>
         </div>
       )}
-      {setup.status === 'checking' && <span className="text-sm text-muted">Checking…</span>}
       {setup.error && <ErrorText>{setup.error}</ErrorText>}
     </>
   )
@@ -60,9 +60,15 @@ function ExtensionSetupRow({ extension, connected, send }: SetupProps) {
     <SettingRow
       name={<span className={status === 'ready' ? '' : 'text-amber'}>{setupTitle(extension)}</span>}
       description={linked(extension.setup!.description)}
-      below={(status === 'installing' || status === 'checking' || extension.setup!.error) && <SetupStatus extension={extension} />}
+      below={(status === 'installing' || extension.setup!.error) && <SetupStatus extension={extension} />}
     >
       {status === 'ready' && <span className="rounded-full bg-green/14 px-8 py-2 text-xs text-green">Ready</span>}
+      {/* In the button's place, so the row keeps its height. */}
+      {status === 'checking' && (
+        <span className="flex h-control items-center text-sm text-muted" role="status">
+          Checking…
+        </span>
+      )}
       {status === 'missing' && (
         <Button variant="primary" disabled={!connected} onClick={() => send({ type: 'extension.install', extensionId: extension.id })}>
           Install
@@ -504,10 +510,20 @@ export function PromptRow({ prompt, anchor, disabled, save, titled = true }: Pro
       else setDraft(prompt.default)
     } else if (draft !== prompt.text) save(draft)
   }
+  // Its room is kept while there's nothing to reset, so typing the first letter moves nothing.
   const resettable = prompt.edited || draft !== prompt.default
+  const resetButton = (
+    <Steady button room="Reset to default" className="ml-auto shrink-0">
+      {resettable && (
+        <Button size="small" disabled={disabled} onClick={() => reset(draft.trim() ? draft : prompt.text)}>
+          Reset to default
+        </Button>
+      )}
+    </Steady>
+  )
   return (
     <div id={anchor} className={`flex scroll-mt-12 flex-col gap-6 ${titled ? 'py-12' : 'pt-6 pb-4'}`}>
-      {(titled || prompt.updatedDefault || resettable) && (
+      {(titled || prompt.updatedDefault) && (
         <div className="flex items-center gap-8">
           {titled && <span className="text-sm font-medium">{prompt.label}</span>}
           {titled && prompt.edited && EDITED}
@@ -516,30 +532,24 @@ export function PromptRow({ prompt, anchor, disabled, save, titled = true }: Pro
               Updated default
             </span>
           )}
-          {resettable && (
-            <Button
-              className="ml-auto"
-              size="small"
-              disabled={disabled}
-              onClick={() => reset(draft.trim() ? draft : prompt.text)}
-            >
-              Reset to default
-            </Button>
-          )}
+          {titled && resetButton}
         </div>
       )}
-      <span className="text-sm text-muted">{prompt.description ? linked(prompt.description) : WHERE[prompt.where]}</span>
+      <div className="flex items-start gap-8">
+        <span className="min-w-0 flex-1 text-sm text-muted">{prompt.description ? linked(prompt.description) : WHERE[prompt.where]}</span>
+        {!titled && resetButton}
+      </div>
       <textarea
         className="block w-full resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent disabled:text-muted"
         aria-label={prompt.label}
         rows={Math.min(12, Math.max(3, Math.ceil(draft.length / 90)))}
         spellCheck={false}
+        placeholder="Empty: the default is used once you leave the box."
         value={draft}
         disabled={disabled}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
       />
-      {!draft.trim() && <span className="text-sm text-muted">Empty: the default is used once you leave the box.</span>}
     </div>
   )
 }
@@ -679,11 +689,13 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hin
       else if (draft !== value) save(draft)
     }
     return row(
-      draft !== setting.default && (
-        <Button size="small" disabled={disabled} onClick={reset}>
-          Reset to default
-        </Button>
-      ),
+      <Steady button room="Reset to default">
+        {draft !== setting.default && (
+          <Button size="small" disabled={disabled} onClick={reset}>
+            Reset to default
+          </Button>
+        )}
+      </Steady>,
       setting.rows === 1 ? (
         <input
           className="block w-full px-8 py-6 font-mono text-sm focus:border-accent disabled:text-muted"

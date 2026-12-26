@@ -14,6 +14,7 @@ import { onServer } from '../connection.ts'
 import { onPairedDevice } from '../paired-device.ts'
 import { lateView } from '../late.ts'
 import { Section, SettingRow } from './rows.tsx'
+import { Steady } from '../steady.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 import { newCode, pairLink, read, renameDevice, signOutDevice, subscribe, turn, type PhoneState } from './phone-store.ts'
 
@@ -52,7 +53,11 @@ function ThisComputer() {
         <SettingRow
           id={settingAnchor('phone')}
           name={SWITCH}
-          description={state.busy === 'on' ? 'Turning on…' : state.busy === 'off' ? 'Turning off…' : statusLine(state)}
+          description={
+            <Steady status room={state.busy || state.on === undefined ? NEEDS : undefined}>
+              {state.busy === 'on' ? 'Turning on…' : state.busy === 'off' ? 'Turning off…' : statusLine(state)}
+            </Steady>
+          }
           below={<Problems state={state} />}
         >
           <Switch label={SWITCH} checked={on} disabled={!!state.busy || state.on === undefined} onChange={turn} />
@@ -66,9 +71,11 @@ function ThisComputer() {
   )
 }
 
+const NEEDS = 'Needs Tailscale on this computer and the device, signed in to the same account.'
+
 function statusLine(state: PhoneState) {
   if (state.on === undefined) return 'Checking…'
-  if (!state.on) return 'Needs Tailscale on this computer and the device, signed in to the same account.'
+  if (!state.on) return NEEDS
   return state.url ? `On at ${state.url.replace(/^https:\/\/|\/$/g, '')}` : 'On'
 }
 
