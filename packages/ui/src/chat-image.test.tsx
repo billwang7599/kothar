@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage } from '@kothar/core/shared'
-import { ChatImages, imageSource, ToolImages } from './chat-image.tsx'
+import { ChatImages, forgetPictureSizes, imageSource, ToolImages } from './chat-image.tsx'
 import { fileLinksChecked, forgetFileLinks } from './file-links.tsx'
 import { Markdown } from './markdown.tsx'
 
@@ -27,6 +27,7 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
   forgetFileLinks()
+  forgetPictureSizes()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -78,6 +79,25 @@ test('shows a local image from the core, with its caption and space kept while i
   act(() => img!.dispatchEvent(new Event('load')))
   expect(img!.className).toContain('max-h-480')
   expect(host.querySelector('[class*="animate-blink"]')).toBeNull()
+})
+
+test('a picture seen before keeps its own room while it loads again, so a chat opened again ends where it did', () => {
+  const show = () => render('Here:\n\n![Tall](/work/space/tall.png)')
+  const space = () => host.querySelector<SVGElement>('[data-picture-space]')
+  show()
+  expect(space()).toBeNull()
+  const img = images()[0]!
+  Object.defineProperties(img, { naturalWidth: { value: 600 }, naturalHeight: { value: 956 } })
+  act(() => img.dispatchEvent(new Event('load')))
+  // Another space, then back.
+  act(() => root.unmount())
+  root = createRoot(host)
+  show()
+  expect(space()!.getAttribute('viewBox')).toBe('0 0 600 956')
+  // 480 px tall at most, 478 inside its border: 300 px wide, and the border.
+  expect(space()!.style.width).toBe('302px')
+  act(() => images()[0]!.dispatchEvent(new Event('load')))
+  expect(space()).toBeNull()
 })
 
 test('a relative path and a file:// URL go to the core as written, for it to find in the chat’s places', () => {
@@ -173,4 +193,29 @@ test("a tool result's pictures show as thumbnails that open full size", async ()
   expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('a-t1-1.png')
   await act(async () => void images()[0]!.dispatchEvent(new Event('error')))
   expect(host.textContent).toContain('Image not found: a-t1-0.png')
+})
+
+test('a thumbnail seen before has the width of its picture at 64 px tall, a small one scaled up as it was', () => {
+  const sizes = { 'icon.png': [16, 16], 'wide.png': [400, 200], 'tall.png': [300, 600] }
+  const paths = Object.keys(sizes)
+  const show = () =>
+    act(() =>
+      root.render(
+        <ChatImages.Provider value={{ chatId: 'space', send: (m) => sent.push(m), connected: true }}>
+          <ToolImages paths={paths} />
+        </ChatImages.Provider>,
+      ),
+    )
+  show()
+  expect(images().map((img) => img.style.width)).toEqual(['', '', ''])
+  Object.values(sizes).forEach(([width, height], i) => {
+    const img = images()[i]!
+    Object.defineProperties(img, { naturalWidth: { value: width }, naturalHeight: { value: height } })
+    act(() => img.dispatchEvent(new Event('load')))
+  })
+  act(() => root.unmount())
+  root = createRoot(host)
+  show()
+  // 62 px tall inside the border.
+  expect(images().map((img) => img.style.width)).toEqual(['64px', '126px', '33px'])
 })
