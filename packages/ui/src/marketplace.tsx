@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import type { ExtensionAction, ExtensionMarketKind, ExtensionUse } from '@kothar/extension-api'
 import {
@@ -28,6 +28,7 @@ import { WithMore } from './settings/rows.tsx'
 import { marketKey, type State } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 import { useOnline } from './online.ts'
+import { agoSentence } from '@kothar/core/shared'
 import { marketplaceName } from './shortcuts.ts'
 import { mediaMatches } from './reduced-motion.ts'
 
@@ -97,7 +98,7 @@ function rowsOf({ catalog, themes = [], installed = [], extensions = [] }: Marke
   const listed = (catalog?.entries ?? [])
     .filter((entry) => entry.kind === kind)
     .map((entry: MarketEntry): Row => {
-      const { id, name, author, description, repo, latest, problem } = entry
+      const { id, name, author, description, repo, latest, problem, retryAt } = entry
       return {
         type: kind,
         id,
@@ -115,7 +116,7 @@ function rowsOf({ catalog, themes = [], installed = [], extensions = [] }: Marke
           ...(latest.background && { background: true as const }),
         }),
         ...(!latest && installedOwn(id)),
-        ...(problem && { problem }),
+        ...(problem && { problem, retryAt }),
         listed: true,
         installed: items.get(id),
         theme: themeFiles.get(id),
@@ -725,6 +726,17 @@ function CatalogFailed({ error, listed, connected, retry }: {
   )
 }
 
+/** While nothing answers and older versions stand in for the latest ones: how old the oldest of them is. */
+function SavedNote({ entries = [] }: { entries?: MarketEntry[] }) {
+  const times = entries.flatMap(({ asOf }) => asOf ?? [])
+  if (!times.length) return null
+  return (
+    <p className="border-b px-14 py-8 text-sm text-muted" role="status" data-market-saved>
+      Can't check for new versions right now. This list was saved {agoSentence(Math.min(...times))}.
+    </p>
+  )
+}
+
 type DialogProps = Props & {
   open: boolean
   /** The category it opens on, such as Skills from the / picker's Browse skills…; else the one picked last, or the first. */
@@ -856,10 +868,10 @@ export function MarketplaceDialog(props: DialogProps) {
     for (const id of ids) send({ type: 'extension.settingsView.get', extensionId: id, place: 'market' })
     return () => ids.forEach((id) => send({ type: 'extension.settingsView.close', extensionId: id, place: 'market' }))
   }, [open, connected, sectionIds, send])
-  // Each time it opens: asked once, and again after a failure.
+  // Each time it opens: asked once, and again after a failure, of the catalog or of an entry that may load by now.
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- asking marks the shown catalog as being replaced, once per open or reconnect
-    if (open && connected && catalogOn && (catalog === undefined || catalog.error)) list()
+    if (open && connected && catalogOn && (catalog === undefined || catalog.error || mayLoadNow(catalog.entries))) list()
     // oxlint-disable-next-line react/exhaustive-deps -- with catalog or list as deps, each failed answer would ask again, in a loop
   }, [open, connected, catalogOn])
 
@@ -1060,6 +1072,7 @@ export function MarketplaceDialog(props: DialogProps) {
                     {catalog?.error && !loading && (
                       <CatalogFailed error={catalog.error} listed={rows.length > 0} connected={connected} retry={list} />
                     )}
+                    {!loading && <SavedNote entries={catalog?.entries} />}
                     {add && (
                       <AddAction
                         add={add}
@@ -1392,6 +1405,33 @@ type DetailProps = {
   running: number
 }
 
+// An entry's problem that a fresh answer may clear by now. One of the release's own isn't: asking each time would only
+// use up GitHub's hourly limit.
+const mayLoadNow = (entries: MarketEntry[] = []) => entries.some(({ retryAt }) => retryAt !== undefined && retryAt <= Date.now())
+
+/** Whether that time has come; it draws again by itself when it does, and asks GitHub nothing. */
+function useReached(at: number) {
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const wait = at - Date.now()
+      // A little over, as a timer may end just before its time.
+      const timer = wait > 0 ? setTimeout(changed, wait + 50) : undefined
+      return () => clearTimeout(timer)
+    },
+    [at],
+  )
+  return useSyncExternalStore(subscribe, () => Date.now() >= at)
+}
+
+/** Why an entry's latest release couldn't be read. With GitHub's reset time, it says that only until it's reached. */
+function Problem({ problem, retryAt = 0 }: { problem: string; retryAt?: number }) {
+  const reached = useReached(retryAt)
+  if (!retryAt) return problem
+  if (reached) return "GitHub's hourly limit on Marketplace look-ups was used up. Press Refresh to check again."
+  const at = new Date(retryAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  return `Should be available again at ${at}: GitHub's hourly limit on Marketplace look-ups is used up.`
+}
+
 function Detail({ row, busy, market, connected, send, install, restart, running }: DetailProps) {
   const { theme: inUse } = useAppearance()
   const failure = market.marketFailures[marketKey(row.type, row.id)]
@@ -1455,7 +1495,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
               {row.type === 'theme' ? 'Install and use' : 'Install'}
             </Button>
             <span className="min-w-[min(24ch,100%)] flex-1 basis-0 text-sm text-muted" data-market-unavailable>
-              {unavailable}
+              <Problem problem={unavailable} retryAt={row.retryAt} />
             </span>
           </>
         )}
@@ -1487,7 +1527,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
       {/* Installed and on, but its code failed as Kothar started it: said here as on its Settings page, so a Restart that
           seemed to do nothing isn't a mystery. */}
       {community && !off && community.loadError !== undefined && <ErrorText>Couldn't start: {community.loadError}</ErrorText>}
-      {row.problem && !unavailable && <p className="text-sm text-muted" data-market-problem>{row.problem}</p>}
+      {row.problem && !unavailable && <p className="text-sm text-muted" data-market-problem><Problem problem={row.problem} retryAt={row.retryAt} /></p>}
       {!row.listed && row.installed?.source === 'marketplace' && market.catalog?.entries && (
         <p className="text-sm text-faint">No longer in the marketplace</p>
       )}

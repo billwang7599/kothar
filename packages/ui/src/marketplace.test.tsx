@@ -135,6 +135,74 @@ test('asks again when reopened after a failure, but not when it already has the 
   expect(sent).toEqual([{ type: 'marketplace.list' }])
 })
 
+const limitedEntry = (retryAt: number): MarketEntry => ({ ...nordEntry, latest: undefined, problem: 'Limit', retryAt })
+const lists = (sent: ClientMessage[]) => sent.filter((m) => m.type === 'marketplace.list').length
+const reopen = (market: Market, sent: ClientMessage[]) =>
+  [false, true].forEach((open) => render(<MarketplaceDialog open={open} close={() => {}} market={market} connected send={(m) => sent.push(m)} startKind="theme" />))
+
+test("reopened after GitHub's reset time, it asks once more for entries that didn't load, and never in a loop", () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 })
+  try {
+    const waiting: Market = { catalog: { entries: [limitedEntry(Date.now() + 5 * 60_000), entries[1]!] }, marketFailures: {} }
+    const sent = show(waiting)
+    // Not over yet, so opening doesn't use up more of it; Refresh always may ask.
+    expect(lists(sent)).toBe(0)
+    act(() => (document.querySelector('[aria-label="Refresh"]') as HTMLElement).click())
+    expect(lists(sent)).toBe(1)
+    act(() => void vi.advanceTimersByTime(6 * 60_000))
+    // Time passing asks nothing by itself.
+    expect(lists(sent)).toBe(1)
+    reopen(waiting, sent)
+    expect(lists(sent)).toBe(2)
+    // The answer fails again: shown, not asked for again until the next opening.
+    const failed: Market = { catalog: { entries: [limitedEntry(0), entries[1]!] }, marketFailures: {} }
+    show(failed, sent)
+    act(() => void vi.advanceTimersByTime(60 * 60_000))
+    expect(lists(sent)).toBe(2)
+    reopen(failed, sent)
+    expect(lists(sent)).toBe(3)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("doesn't ask again on opening for a problem of the release's own", () => {
+  const { retryAt: _, ...none } = limitedEntry(0)
+  expect(show({ catalog: { entries: [none] }, marketFailures: {} })).toEqual([])
+})
+
+test("never shows a time already past for GitHub's limit, also while it stays open, and what loaded stays installable", () => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 })
+  try {
+    const retryAt = Date.now() + 5 * 60_000
+    const sent = show({ catalog: { entries: [limitedEntry(retryAt), entries[1]!] }, themes: [], installed: [], marketFailures: {} })
+    const at = new Date(retryAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    const why = () => row('Nord')!.querySelector('[data-market-unavailable]')!.textContent
+    expect(why()).toBe(`Should be available again at ${at}: GitHub's hourly limit on Marketplace look-ups is used up.`)
+    act(() => void vi.advanceTimersByTime(5 * 60_000 + 100))
+    expect(why()).toBe("GitHub's hourly limit on Marketplace look-ups was used up. Press Refresh to check again.")
+    expect(sent).toEqual([])
+    expect(button(row('Gruvbox'), 'Install and use')!.disabled).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('says how old the list is while older versions stand in, and asks again on the next opening', () => {
+  const old = (e: MarketEntry, hours: number): MarketEntry => ({ ...e, asOf: Date.now() - hours * 3_600_000 - 1000, retryAt: 0 })
+  const market: Market = { catalog: { entries: [old(nordEntry, 3), old(entries[1]!, 1)] }, themes: [], installed: [], marketFailures: {} }
+  const sent = show(market)
+  // Opened on it: asked again, and the note waits for that answer.
+  expect(lists(sent)).toBe(1)
+  expect(document.querySelector('[data-market-saved]')).toBeNull()
+  show({ ...market, catalog: { entries: market.catalog!.entries } }, sent)
+  expect(document.querySelector('[data-market-saved]')!.textContent).toBe("Can't check for new versions right now. This list was saved 3h ago.")
+  expect(button(row('Nord'), 'Install and use')!.disabled).toBe(false)
+  show({ ...market, catalog: { entries } }, sent)
+  expect(document.querySelector('[data-market-saved]')).toBeNull()
+  expect(lists(sent)).toBe(1)
+})
+
 test('lists each theme with its author and description, and shows the picked one in detail with its colours', () => {
   show({ catalog: { entries }, themes: [], marketFailures: {} })
   expect(options()).toEqual(['Catppuccin', 'Gruvbox', 'Nord'])
@@ -366,8 +434,8 @@ test('marks a theme installed from a folder as Local, and never offers to update
   expect(button(row('Nord'), 'Uninstall')).toBeTruthy()
 })
 
-test('says the marketplace is unreachable or rate-limited, offers Retry, and still lists installed themes', () => {
-  const error = "Available again at 3:00 PM (in about 20 minutes): GitHub's hourly limit on Marketplace look-ups is used up."
+test('says the marketplace is unreachable, offers Retry, and still lists installed themes', () => {
+  const error = "The marketplace answered 503"
   const market: Market = { catalog: { error }, themes: [nord], installed: [installedNord()], marketFailures: {} }
   // Opened after a failure, it asks again at once; the answer is the same failure.
   const sent = show(market)
@@ -577,7 +645,7 @@ test('a failed install or update says why in plain words: offline, too slow, or 
   onLine.mockReturnValue(true)
   show(failed("Couldn't reach manifest.json in someone/nord: it took too long"), sent)
   expect(row('Nord')!.textContent).toContain('The Marketplace took too long. Try again.')
-  const limit = "Available again at 1:33 AM (in about 5 minutes): GitHub's hourly limit on Marketplace look-ups is used up."
+  const limit = "GitHub's hourly limit on Marketplace look-ups is used up. Try again later."
   show(failed(limit), sent)
   expect(row('Nord')!.textContent).toContain(limit)
   onLine.mockRestore()
