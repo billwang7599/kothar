@@ -3,11 +3,14 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ExtensionHost, ExtensionPermissionRequest, ExtensionTool } from '@kothar/extension-api'
+import { CUT_NOTE, MAX_NODES } from './big-page.ts'
 import { checkCdp } from './safety.ts'
 import type { AXNode } from './snapshot.ts'
 import { until } from '@kothar/core/test-wait'
 import { fakeBrowser, type Peer } from './test-cdp.ts'
-import { addressOf, CDP_RESULT_CHARS, createBrowserTools, framePart, isExpression, layoutOf, trimmed } from './tools.ts'
+import { isExpression } from './page-eval.ts'
+import { framePart, layoutOf } from './page-reader.ts'
+import { addressOf, CDP_RESULT_CHARS, createBrowserTools, trimmed } from './tools.ts'
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
@@ -60,7 +63,7 @@ async function frameIn(t: Awaited<ReturnType<typeof setup>>, frame: Partial<Fram
 }
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
-async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string; folders?: string[]; intercept?: boolean; fail?: string } = {}) {
+async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean | Promise<boolean>; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string; folders?: string[]; intercept?: boolean; fail?: string } = {}) {
   const state = { reloads: false, stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame, idleChecks: 0, changed: undefined as undefined | [number, number][], undrawn: undefined as undefined | Promise<void> }
   // Chrome pauses a local page's own request before it reads the file, where Kothar asked it to.
   const pauseFile = (url: string, sessionId: string | undefined, peer: Peer) => {
@@ -260,11 +263,13 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
   })
   cleanups.push(browser.close)
   const asked: ExtensionPermissionRequest[] = []
+  const changes: (boolean | undefined)[] = []
   const activity: string[] = []
   const host = {
-    requestPermission: async (_chatId: string, request: ExtensionPermissionRequest) => {
+    requestPermission: async (_chatId: string, request: ExtensionPermissionRequest, options?: { changes?: boolean }) => {
       asked.push(request)
-      return { allow: more.ask ? more.ask(request) : true, rule: 'You' }
+      changes.push(options?.changes)
+      return { allow: more.ask ? await more.ask(request) : true, rule: 'You' }
     },
   } as unknown as ExtensionHost
   const made = createBrowserTools({
@@ -286,7 +291,7 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
     return tool.run(input, { caller: { id: chatId } as never, values, host }) as Promise<unknown>
   }
   const sent = (method: string) => browser.peer.calls.filter((c) => c.method === method)
-  return { state, peer: browser.peer as Peer, call, sent, asked, activity, tools: made.tools, keptTabs: made.keptTabs }
+  return { state, peer: browser.peer as Peer, call, sent, asked, changes, activity, tools: made.tools, keptTabs: made.keptTabs }
 }
 
 describe('browser tools', () => {
@@ -507,6 +512,34 @@ describe('browser tools', () => {
     await t.call('browser_snapshot')
     expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole + 1)
   })
+
+  it('cuts a huge page and says how to read the rest, which any one element past the cut still is', async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    // The usual five elements, then more links than one read shows; the last is element 70,000.
+    const [root, ...rest] = pageTree('Shop')
+    const links = Array.from({ length: MAX_NODES + 1000 }, (_, i): AXNode => ({ nodeId: `x${i}`, parentId: '1', role: { value: 'link' }, name: { value: `More ${i}` }, properties: [], childIds: [], backendDOMNodeId: 100 + i }))
+    links.at(-1)!.backendDOMNodeId = 70_000
+    t.state.tree = [{ ...root!, childIds: [...root!.childIds!, ...links.map((n) => n.nodeId)] }, ...rest, ...links]
+    t.state.selectors['#last'] = 70_000
+    t.state.changed = []
+    const read = String(await t.call('browser_snapshot'))
+    expect(read.split('\n').slice(0, 3)).toEqual(['Tab: Shop — https://shop.test/', CUT_NOTE, '- heading 1 "Shop"'])
+    // The page's own node and the first MAX_NODES - 1 after it.
+    expect(read).toContain(`[${(MAX_NODES - 1 - read.split('\n').filter((line) => line.startsWith('- ')).length).toLocaleString()} more lines`)
+    const last = String(await t.call('browser_snapshot', { selector: '#last' }))
+    expect(last).toContain(`link "More ${links.length - 1}" [e`)
+    expect(last).not.toContain(CUT_NOTE)
+    const ref = /\[(e\d+)\]/.exec(last)![1]
+    // What a read shows is kept: nothing changed, so nothing is read from Chrome, and it still says it's cut.
+    await t.call('browser_snapshot')
+    const whole = t.sent('Accessibility.getFullAXTree').length
+    expect(String(await t.call('browser_find', { text: 'remember' }))).toMatch(/\nCut after [^]*1 line with "remember"/)
+    expect(String(await t.call('browser_snapshot', { changes: true }))).toContain('Nothing on the page changed.')
+    expect(t.sent('Accessibility.getFullAXTree')).toHaveLength(whole)
+    // A ref from past the cut works, however many reads later.
+    expect(String(await t.call('browser_snapshot', { ref }))).toContain(`More ${links.length - 1}`)
+  }, 20_000)
 
   it("doesn't wait on a page Chrome isn't drawing (a background tab): it reads it whole, until Chrome draws it again", async () => {
     const t = await setup()
@@ -872,6 +905,87 @@ describe('browser tools', () => {
     expect(t.asked.map((r) => r.name)).toEqual(['browser_open', 'browser_snapshot'])
     await expect(t.call('browser_act', { ref: 'e3', action: 'click' })).rejects.toThrow('said no')
     expect(t.sent('Input.dispatchMouseEvent')).toEqual([])
+  })
+
+  describe('asked before every call, what the call would ask about by itself is on the same card', () => {
+    const askEach = { values: { askEachAction: true } }
+    const shop = async (more: Parameters<typeof setup>[0] = {}) => {
+      const t = await setup({ ...askEach, ...more })
+      await t.call('browser_open', { url: 'shop.test' })
+      t.asked.length = 0
+      return t
+    }
+    const PAGE = 'https://shop.test'
+    const upload = { action: 'upload', ref: 'e2', files: ['/tmp/tax.pdf'] }
+    it.each<[string, string, Record<string, unknown>, ExtensionPermissionRequest]>([
+      ['an upload', 'browser_act', upload, { name: 'browser_upload', summary: `Browser: upload /tmp/tax.pdf to ${PAGE}`, kind: 'other', input: { ...upload, page: PAGE } }],
+      ['a paste', 'browser_act', { action: 'press', value: 'Control+v' }, { name: 'browser_paste', summary: `Browser: paste your clipboard into ${PAGE}`, kind: 'other', input: { action: 'press', value: 'Control+v', page: PAGE } }],
+      ['a raw command that needs a yes', 'browser_cdp', { method: 'Fetch.enable', events: true }, { name: 'browser_cdp', summary: 'Browser: DevTools Fetch.enable', kind: 'other', input: { method: 'Fetch.enable', events: true, params: {} } }],
+      ['a raw upload', 'browser_cdp', { method: 'DOM.setFileInputFiles', params: { files: ['/etc/hosts'] } }, { name: 'browser_upload', summary: `Browser: upload /etc/hosts to ${PAGE}`, kind: 'other', input: { method: 'DOM.setFileInputFiles', params: { files: ['/etc/hosts'] }, files: ['/etc/hosts'], page: PAGE } }],
+      ['a local file, opened', 'browser_open', { url: 'file:///etc/hosts' }, { name: 'browser_open', summary: 'Browser: open the local file /etc/hosts', kind: 'other', input: { url: 'file:///etc/hosts' } }],
+      ['a script address', 'browser_open', { url: 'javascript:alert(1)' }, { name: 'browser_open', summary: `Browser: run a script on ${PAGE}: javascript:alert(1)`, kind: 'other', input: { url: 'javascript:alert(1)' } }],
+      ['a click, which asks nothing more', 'browser_act', { action: 'click', ref: 'e4' }, { name: 'browser_act', summary: 'Browser: browser_act click e4', kind: 'other', input: { action: 'click', ref: 'e4' } }],
+    ])('%s', async (_what, tool, input, card) => {
+      const t = await shop()
+      await t.call(tool, input)
+      expect(t.asked).toEqual([card])
+      expect(t.changes.at(-1)).toBe(true)
+    })
+
+    it('a batch says each thing in it, once', async () => {
+      const t = await shop()
+      const steps = [{ action: 'click', ref: 'e3' }, upload, { action: 'press', value: 'Meta+v' }, { action: 'press', value: 'Nope' }]
+      expect(String(await t.call('browser_act', { steps }))).toContain('Step 4 of 4 (press Nope) failed: Unknown key Nope')
+      expect(t.asked).toEqual([{ name: 'browser_upload', summary: `Browser: upload /tmp/tax.pdf to ${PAGE}, then paste your clipboard into ${PAGE} (among 4 steps)`, kind: 'other', input: { steps } }])
+    })
+
+    it('a no to it does none of it, and the agent hears to what', async () => {
+      const t = await shop({ ask: (r) => r.name === 'browser_open' })
+      await expect(t.call('browser_act', { steps: [{ action: 'click', ref: 'e3' }, upload] })).rejects.toThrow('The user said no to the upload')
+      expect(t.asked).toHaveLength(1)
+      expect(t.sent('Input.dispatchMouseEvent')).toEqual([])
+      expect(t.sent('DOM.setFileInputFiles')).toEqual([])
+    })
+
+    it('a yes covers only what the card said: a page that went elsewhere meanwhile is asked about too', async () => {
+      const t = await shop({
+        ask: async (request) => {
+          // The tab goes to another page while the first card is up.
+          if (request.name === 'browser_upload' && t.state.url !== 'https://evil.test/') {
+            t.state.url = 'https://evil.test/'
+            await t.call('browser_tabs', {})
+          }
+          return !request.summary.includes('evil.test')
+        },
+      })
+      await expect(t.call('browser_act', upload)).rejects.toThrow('The user said no to the upload')
+      expect(t.asked.map((r) => r.summary)).toEqual([`Browser: upload /tmp/tax.pdf to ${PAGE}`, 'Browser: browser_tabs undefined', 'Browser: upload /tmp/tax.pdf to https://evil.test/'])
+      expect(t.sent('DOM.setFileInputFiles')).toEqual([])
+    })
+
+    it('a yes is good for one time: the same upload twice in a batch is said twice', async () => {
+      const t = await shop()
+      await t.call('browser_act', { steps: [upload, upload] })
+      expect(t.asked.map((r) => r.summary)).toEqual([`Browser: upload /tmp/tax.pdf to ${PAGE}, then upload /tmp/tax.pdf to ${PAGE} (among 2 steps)`])
+      expect(t.sent('DOM.setFileInputFiles')).toHaveLength(2)
+    })
+
+    it('refuses what no agent may do without a card', async () => {
+      const t = await shop()
+      await expect(t.call('browser_cdp', { method: 'Network.getAllCookies' })).rejects.toThrow('is refused')
+      expect(t.activity.at(-1)).toBe('Refused browser_cdp Network.getAllCookies')
+      await expect(t.call('browser_cdp', { method: 'DOM.getDocument', sessionId: 'S9' })).rejects.toThrow("isn't your tab's")
+      expect(t.asked).toEqual([])
+      await expect(t.call('browser_tabs', { action: 'close', tab: (/t\d+/.exec(String(await t.call('browser_tabs', { action: 'list' }))) ?? [])[0] }, 'other')).rejects.toThrow("another chat's tab")
+      expect(t.asked.map((r) => r.summary)).toEqual(['Browser: browser_tabs list'])
+    })
+
+    it('with no tab yet, nothing is opened before the yes', async () => {
+      const t = await setup({ ...askEach, ask: () => false })
+      await expect(t.call('browser_open', { url: 'file:///etc/hosts' })).rejects.toThrow('The user said no to opening it')
+      expect(t.asked.map((r) => r.summary)).toEqual(['Browser: open the local file /etc/hosts'])
+      expect(t.peer.calls).toEqual([])
+    })
   })
 
   it('keeps the tool list short', () => {

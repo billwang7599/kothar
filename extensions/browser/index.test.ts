@@ -22,7 +22,6 @@ import browser, {
 } from './index.ts'
 import { chromeExtensionDir, EXTENSION_DIR, extensionId, notConnected } from './relay.ts'
 import { fakeChrome, socketWith } from './test-chrome.ts'
-import { BROWSER_TOOL_NAMES } from './tools.ts'
 
 const dirs: string[] = []
 const tempDir = (prefix: string) => {
@@ -163,7 +162,10 @@ it('tells agents to use the tools, close tabs, and hand sign-ins to the user in 
   // The user opens the tab when they choose: the tool never says it brings it forward.
   expect(handOff.description).not.toMatch(/to the front/)
   expect(handOff.description).toContain('Never ask for passwords')
-  expect(browser.tools!.map((t) => t.name)).toEqual([...BROWSER_TOOL_NAMES, HAND_OFF_TOOL, SHOW_TOOL])
+  expect(browser.tools!.map((t) => t.name)).toEqual([
+    'browser_open', 'browser_snapshot', 'browser_find', 'browser_act', 'browser_type', 'browser_eval', 'browser_tabs', 'browser_screenshot',
+    'browser_console', 'browser_network', 'browser_cdp', HAND_OFF_TOOL, SHOW_TOOL,
+  ])
   // No MCP server of its own: the tools are Kothar's.
   expect(browser.mcpServers).toBeUndefined()
 })
@@ -198,7 +200,7 @@ it('offers the browser tools in a space and its subagents only once Chrome has c
   expect(instructions()).toContain('browser_open')
   expect(instructions()).not.toContain(NOT_CONNECTED_NOTE)
   // The tool list stays short: about 1,600 tokens (Playwright MCP's: about 5,900).
-  const listed = JSON.stringify(extension.tools!.filter((t) => BROWSER_TOOL_NAMES.includes(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))
+  const listed = JSON.stringify(extension.tools!.filter((t) => ![HAND_OFF_TOOL, SHOW_TOOL].includes(t.name)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))
   expect(listed.length).toBeLessThan(5_700)
 })
 

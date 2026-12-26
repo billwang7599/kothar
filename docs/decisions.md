@@ -355,7 +355,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   at the 30 s timeout. Chosen on 18 December 2026 for pages with long polls and streams; the cost is that an API call
   slower than half a second can land after the snapshot. The 200 ms quiet window stays, so normal pages aren't slower.
 - **After an action, and once a loaded page's network is quiet, the page itself says when it's done; no fixed quiet**
-  (`IDLE` in `tools.ts`, settle's `idle` in `client.ts`). It answers once two turns of its own task queue in a row came
+  (`IDLE` in `page-scripts.ts`, settle's `idle` in `client.ts`). It answers once two turns of its own task queue in a row came
   round at once with no change to the DOM, so a framework's render or a response's handler has run, and a request it
   starts meanwhile goes back to waiting on the network. This replaced 120 ms of quiet after every action and 60 ms after
   a load: on `extensions/browser/bench/speed.ts` a click went from 124 to 12 ms, typing 125 to 16, opening a plain page
@@ -364,7 +364,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   stays. Undo only with a page it reads too early; what a page starts on a timer later (a debounced search) was never
   waited for, by either.
 - **A heavy page's tree is kept between reads, and only what changed is read again** (`AXCache` in `snapshot.ts`,
-  `TRACK` in `tools.ts`). Chrome's whole tree is 12-15 MB on a long thread or docs page and most of every read and every
+  `TRACK` in `track.ts`). Chrome's whole tree is 12-15 MB on a long thread or docs page and most of every read and every
   action's "what changed". A watcher in Kothar's isolated world says which nodes changed (the DOM's changes, every
   element's checkVisibility for what style shows or hides, fields' values, focus) and how to read each (whole, its node
   and new children, or its node alone, plus whatever its name comes from); the rest is reused. On kothar-ci Hacker News
@@ -380,7 +380,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   with frames and shadow roots: run it after changing `TRACK` (`track.ts`) or `AXCache`. Watching costs the first read
   nothing: what's shown and the page's text are noted just after the tree is read (TRACK 'base'; a DOM change in
   between makes the next read whole), and the kept tree is indexed when first used, not on the open.
-- **A re-read never waits long on `Accessibility.queryAXTree`** (`QUERY_MS`, `tools.ts`). Chrome answers it only once it
+- **A read shows at most 60,000 nodes, and Chrome's long answers are parsed in slices** (`big-page.ts`). The core's one
+  event loop is every chat's, and one read of a made-up page held it for 470 ms of CPU at 100,000 nodes and 1,400 at
+  300,000 (through the relay, kothar-ci): parsing and rendering about half each. Parsed 1 MB at a time with other work let
+  in between, and rendered up to the cap, that's 130 and 190 ms, and 173 to 89 at 37,000. The cap is above the heaviest
+  real pages measured (36,000 to 44,000), which read as before. A cut read says so in its header; an element by `ref` or
+  `selector`, and `viewport`, read the whole tree and cut after, so they reach any part. Only the first nodes are kept
+  between reads, and a change to a part with children past the cut reads the page whole again.
+- **A re-read never waits long on `Accessibility.queryAXTree`** (`QUERY_MS`, `page-reader.ts`). Chrome answers it only once it
   next draws the document, which it doesn't for a tab behind another, a window out of sight or a cross-site frame off
   screen (on kothar-ci those waited the call's full 30 s). After 200 ms the document is read whole, and parts that need
   the query are read whole at once until Chrome answers the one it held. `getPartialAXTree` and `getFullAXTree`
@@ -626,6 +633,17 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   extension, a tab whose requests the agent intercepts, a frame of a web page), every file asks. Both ways to Chrome
   (`relay.ts`, `direct.ts`) refuse by the same lists (`endpointRefuses`); the tests' fake browser turns down what they
   would, so a wider refusal can't break a call Kothar makes itself.
+- **"Ask before each browser action" gives one card a call, with what the call would ask about by itself on it**
+  (`checkCall` in `safety.ts`, `createAsks` in `permission.ts`). An upload used to ask as "browser_act upload e5" and then
+  again as the upload. What a call carries is worked out before it starts, connecting to nothing and opening nothing, and
+  the card takes the more serious wording with the whole call as its detail; a batch's card names each such thing in it.
+  A yes covers exactly those cards, each once: if the page went elsewhere while the card was up, or the tab turns out to
+  show a local file, that's a card of its own. What no agent may do is refused before any card. Don't widen the match.
+- **Browser's files are saved whole, and a damaged one never reads as "not paired"** (`saved.ts`): a save goes beside
+  the file and is moved into place, a damaged file is moved aside first, and one that can't be read just now is never
+  written over. The native host's message is a second copy of the pairing code, so a damaged `chrome-extension.json`
+  takes it from there and Chrome reconnects as before. With the file unreadable and no copy, the relay waits rather than
+  start with a new token: Chrome, refused with its old code, forgets it.
 - **Browser's new abilities are options of its tools, not tools of their own** (`extensions/browser/tools.ts`):
   scoped reads are `browser_snapshot`'s `ref`, `selector`, `viewport` and `interactive`; batches, waits, scrolling and
   dragging are `browser_act` actions and `steps`; only `browser_eval` is new. Every tool's schema is sent in every
@@ -640,7 +658,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **A cross-site frame is found by its `<iframe>`** (`readFrames` in `snapshot.ts`): Chrome leaves it out of its
   parent's frame tree, so each attached frame session not in that tree is placed with `DOM.getFrameOwner`, as
   Puppeteer does.
-- **Waits watch in the page, not from Kothar** (`WAIT` in `tools.ts`): one `Runtime.evaluate` that resolves on a
+- **Waits watch in the page, not from Kothar** (`WAIT` in `page-scripts.ts`): one `Runtime.evaluate` that resolves on a
   `MutationObserver`, with a 250 ms beat for what changes without a mutation (a style animating in), so a wait answers
   within a few milliseconds of the text showing and costs one round trip. A navigation mid-wait is waited through and
   the new page watched. The same watch runs in every frame at once (same-site ones in an isolated world, cross-site

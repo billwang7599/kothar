@@ -12,13 +12,17 @@
 // box ticked, something hidden by its class, a slot's child added or moved, a new shadow root, focus inside one), and
 // after each step the tools read it again; that read must match a whole read by a second, fresh connection, refs aside
 // (each connection numbers its own). It counts the trees read whole and the bytes Chrome sent for each re-read.
-import { performance } from 'node:perf_hooks'
+//
+// A huge page (HUGE rows, 8 tree nodes each; 0 for none): how long each read takes, and the longest it holds the event
+// loop, which is every chat's (big-page.ts).
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
 import WebSocket from 'ws'
 import { CdpClient } from '../client.ts'
 import { AXCache, type AXNode, format, render, Refs } from '../snapshot.ts'
 import { newTools as toolsAt, run, serve, startChrome } from './harness.ts'
 
 const RUNS = Number(process.env.RUNS ?? 5)
+const HUGE = Number(process.env.HUGE ?? 12_000)
 // The extension's trim, where it has one (code from before 22 December 2026 doesn't).
 const trimTree = ((await import('../chrome-extension/agent.js')) as { trimTree?: (result: unknown) => unknown }).trimTree
 
@@ -30,12 +34,13 @@ const countOf = (client: object) => {
   if (!count) counts.set(client, (count = { calls: new Map(), bytes: 0 }))
   return count
 }
-const proto = CdpClient.prototype as unknown as { send: (...args: unknown[]) => Promise<unknown>; received: (data: string) => void }
-const { send, received } = proto
-proto.send = function (this: object, method: unknown, ...rest: unknown[]) {
+// call is under both send and sendRaw.
+const proto = CdpClient.prototype as unknown as { call: (...args: unknown[]) => Promise<unknown>; received: (data: string) => void }
+const { call, received } = proto
+proto.call = function (this: object, method: unknown, ...rest: unknown[]) {
   const calls = countOf(this).calls
   calls.set(String(method), (calls.get(String(method)) ?? 0) + 1)
-  return send.call(this, method, ...rest)
+  return call.call(this, method, ...rest)
 }
 proto.received = function (this: object, data: string) {
   countOf(this).bytes += data.length
@@ -71,6 +76,7 @@ const SHADOW_SCRIPT = `for (const el of document.querySelectorAll('x-card')) el.
 const { base, close } = await serve({
   '/hn': html('HN', `<table>${Array.from({ length: 600 }, (_, i) => comment(i)).join('')}</table>`),
   '/inner': html('Inner', LIST('Inner')),
+  '/huge': html('Huge', `<h1>Huge</h1><ul>${Array.from({ length: HUGE }, (_, i) => `<li><a href="/i/${i}">Item ${i}</a> <span>note ${i}</span> <button id="b${i}">Buy ${i}</button></li>`).join('')}</ul><p id="end">The end</p>`),
   '/shadow': html('Shadow', SHADOW, SHADOW_SCRIPT),
 })
 const port = new URL(base).port
@@ -152,6 +158,30 @@ const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(li
     await t.stop()
   }
   console.log(`  whole read (snapshot)       ${median(reads).toFixed(0)} ms`)
+}
+
+// ---- A huge page.
+if (HUGE) {
+  const t = tools()
+  const delay = monitorEventLoopDelay({ resolution: 1 })
+  delay.enable()
+  console.log(`Huge page (${HUGE.toLocaleString()} rows):`)
+  const step = async (what: string, name: string, input: Record<string, unknown>) => {
+    delay.reset()
+    const start = performance.now()
+    const text = await run(t, name, input).catch((error) => `failed: ${error}`)
+    const took = performance.now() - start
+    // One turn more, so a hold at the very end is counted.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    console.log(`  ${what.padEnd(27)} ${took.toFixed(0)} ms, held ${(delay.max / 1e6).toFixed(0)} ms${/Cut after/.test(String(text)) ? ', cut' : ''}${/^failed/.test(String(text)) ? `, ${text}` : ''}`)
+  }
+  await step('open', 'browser_open', { url: `${base}/huge` })
+  await step('snapshot', 'browser_snapshot', {})
+  await step('click a button, changes', 'browser_act', { action: 'click', selector: '#b3' })
+  await step('snapshot, on screen', 'browser_snapshot', { viewport: true })
+  await step('snapshot, the last element', 'browser_snapshot', { selector: '#end' })
+  await step('find', 'browser_find', { text: 'Item 30' })
+  await t.stop()
 }
 
 // ---- Reads again, against whole reads.

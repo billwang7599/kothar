@@ -2,11 +2,12 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { ChatDetail, Extension, ExtensionHost, ExtensionSetting, ExtensionTool, ExtensionView } from '@kothar/extension-api'
-import { chromeExtensionDir, EXTENSION_DIR, extensionId, launchFailed, type LaunchFailure, notConnected, writeChromeExtension, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
-import { type NativeHost, type NativeHostOptions, registerNativeHost, unregisterNativeHost } from './native.ts'
-import { chromeInstalls, type Direct, type DirectOptions, directWhyNot, findChrome, INSPECT_URL, MIN_CHROME, openInChrome, startDirect } from './direct.ts'
+import { chromeExtensionDir, EXTENSION_DIR, extensionId, launchFailed, type LaunchFailure, notConnected, writeChromeExtension, readRelaySaved, type Relay, type RelayOptions, type RelayTab, startRelay } from './relay.ts'
+import { codeGiven, type NativeHost, type NativeHostOptions, registerNativeHost, unregisterNativeHost } from './native.ts'
+import { chromeInstalls, type Direct, type DirectOptions, directWhyNot, findChrome, INSPECT_URL, MIN_CHROME, openInChrome, readDirectSaved, startDirect } from './direct.ts'
 import { chromeToOpen, type ChromeToOpen, isRunning, launchChrome } from './launch.ts'
 import { AUTO_SETTING } from './quiet.ts'
+import { readSaved, save } from './saved.ts'
 import { createBrowserTools } from './tools.ts'
 
 // Part of Kothar, off until the user turns it on and connects their Chrome once (Settings → Browser);
@@ -102,6 +103,11 @@ export const OLD_PROFILE_FOLDERS = ['chrome-profiles', 'edge-profiles', 'brave-p
 // starts). Kept in Browser's folder (ROUTE_FILE); with none saved, one that connected straight before keeps that.
 export type Route = 'direct' | 'extension'
 const ROUTE_FILE = 'route.json'
+const isRoute = (value: unknown): value is Route => value === 'direct' || value === 'extension'
+const RELAY_FILE = 'chrome-extension.json'
+const DIRECT_FILE = 'chrome-direct.json'
+// How often a relay that couldn't start (its file can't be read just now) is tried again.
+const RELAY_RETRY_MS = 3000
 // Kept once turning Browser on has opened Chrome's switch by itself, so it happens on the first turn-on only.
 const OPENED_FILE = 'opened-chrome-switch'
 
@@ -126,6 +132,8 @@ export type BrowserExtensionOptions = {
   // give a fake one; without it they open nothing, so they never touch the real Chrome.
   launcher?: Launcher
   launchMs?: number
+  // How often a relay that couldn't start is tried again (RELAY_RETRY_MS).
+  relayRetryMs?: number
   // How long a call waits for the user to Allow Kothar in Chrome (ALLOW_WAIT_MS).
   allowMs?: number
   // Tests point the native messaging host at a fake home. Tests that don't register none, so they never touch the
@@ -205,6 +213,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   // The relay to the Kothar Chrome extension, from start to stop, and the native host that hands it the pairing code.
   let relay: Relay | undefined
   let relayStarting: Promise<Relay | undefined> | undefined
+  let relayRetry: ReturnType<typeof setTimeout> | undefined
   let native: NativeHost | undefined
   // Whether the extension pairs by itself (a browser has the host), so the user has no code to paste.
   const pairsItself = () => !!native?.registered
@@ -212,8 +221,16 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     if (!host) return
     const at = nativeAt()
     if (at && !native) native = registerNativeHost({ storageDir: host.storage.dir, extensionId: extensionId(), ...at })
+    const { dir } = host.storage
+    clearTimeout(relayRetry)
     relayStarting ??= startRelay({
-      stateFile: join(host.storage.dir, 'chrome-extension.json'),
+      stateFile: join(dir, RELAY_FILE),
+      otherCopy: () => codeGiven(dir),
+      onLost: () => {
+        try {
+          host?.notify?.({ title: 'Connect Chrome to Kothar again', body: 'The file with its pairing code was damaged, so there’s a new code in Settings → Browser.' })
+        } catch {}
+      },
       nameOf: (spaceId) => host?.space(spaceId)?.name,
       onChange: () => {
         // A new code (New code, another port): the host hands Chrome that one now.
@@ -233,7 +250,13 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
         host?.refresh?.()
         return made
       })
-      .catch(() => (relayStarting = undefined))
+      .catch(() => {
+        // Stopped meanwhile: not started again.
+        if (!relayStarting) return undefined
+        relayRetry = setTimeout(() => void startTheRelay(), options.relayRetryMs ?? RELAY_RETRY_MS)
+        relayRetry.unref?.()
+        return (relayStarting = undefined)
+      })
     await relayStarting
   }
 
@@ -285,7 +308,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
   const startTheDirect = async () => {
     if (!host) return
     directStarting ??= startDirect({
-      stateFile: join(host.storage.dir, 'chrome-direct.json'),
+      stateFile: join(host.storage.dir, DIRECT_FILE),
       nameOf: (spaceId) => host?.space(spaceId)?.name,
       onChange: () => {
         // Chrome is asking "Allow?" for an agent's call: the user may be in Kothar, not looking at Chrome. One calm
@@ -326,49 +349,37 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     await (await closing)?.close()
   }
   const stopTheRelay = async () => {
+    clearTimeout(relayRetry)
     const closing = relayStarting
     relayStarting = undefined
     relay = undefined
     await (await closing)?.close()
   }
 
+  // Whether Chrome has connected through the extension, by its file or, when that's no use, by the code it was given.
+  const connectedByExtension = (dir: string) => {
+    const saved = readRelaySaved(join(dir, RELAY_FILE))
+    if (saved.is === 'read') return saved.value.everPaired === true || saved.value.paired === true
+    return saved.is !== 'missing' && codeGiven(dir) !== undefined
+  }
+  const connectedDirectly = (dir: string) => readDirectSaved(join(dir, DIRECT_FILE)).value.everConnected === true
   // The route saved in Browser's folder, else direct for a Chrome that connected straight before, else the extension.
   const savedRoute = (dir: string): Route => {
-    try {
-      const { route: saved } = JSON.parse(readFileSync(join(dir, ROUTE_FILE), 'utf8')) as { route?: unknown }
-      if (saved === 'direct' || saved === 'extension') return saved
-    } catch {}
-    try {
-      const relayState = JSON.parse(readFileSync(join(dir, 'chrome-extension.json'), 'utf8')) as { everPaired?: unknown; paired?: unknown }
-      if (relayState.everPaired === true || relayState.paired === true) return 'extension'
-    } catch {}
-    try {
-      const directState = JSON.parse(readFileSync(join(dir, 'chrome-direct.json'), 'utf8')) as { everConnected?: unknown }
-      if (directState.everConnected === true) return 'direct'
-    } catch {}
-    return 'extension'
+    const saved = readSaved<{ route: Route }>(join(dir, ROUTE_FILE), ({ route }) => isRoute(route))
+    if (saved.is === 'read') return saved.value.route
+    return !connectedByExtension(dir) && connectedDirectly(dir) ? 'direct' : 'extension'
   }
   // Whether Chrome has connected by either route, read from both routes' files on start and on a route change. Only for
   // what the page and its line say: agents get the browser once the current route has connected (everConnected).
   let connectedBefore = false
-  const connectedByEitherRoute = (dir: string) => {
-    const read = (file: string) => {
-      try {
-        return JSON.parse(readFileSync(join(dir, file), 'utf8')) as Record<string, unknown>
-      } catch {
-        return {}
-      }
-    }
-    const relayState = read('chrome-extension.json')
-    return relayState.everPaired === true || relayState.paired === true || read('chrome-direct.json').everConnected === true
-  }
+  const connectedByEitherRoute = (dir: string) => connectedByExtension(dir) || connectedDirectly(dir)
   // Moves to the other route: the old one's connection closes, its tools' connections with it.
   const useRoute = async (next: Route) => {
     if (!host || next === route) return
     connectedBefore = connectedBefore || everConnected() || connectedByEitherRoute(host.storage.dir)
+    // Kept first: a switch that can't be would be undone at the next start.
+    save(join(host.storage.dir, ROUTE_FILE), { route: next }, ({ route }) => isRoute(route), { flush: true })
     route = next
-    mkdirSync(host.storage.dir, { recursive: true })
-    writeFileSync(join(host.storage.dir, ROUTE_FILE), `${JSON.stringify({ route })}\n`)
     stopWaiting("Browser's way to Chrome was changed in Settings: try again")
     await browserTools.stop()
     if (route === 'direct') {

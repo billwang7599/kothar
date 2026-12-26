@@ -61,8 +61,11 @@ export class RawResult {
 
 // The result's JSON text in a reply to call id, cut straight out of the message when it's laid out as Chrome and the
 // Kothar extension write one: {"id":N,"result":…} with nothing after, or with ,"sessionId":"…" (the call's session)
-// last. Undefined for anything else (an error, another layout), which is then parsed as usual.
+// last; or as the relays do (replyText), with the session before the result. Undefined for anything else (an error,
+// another layout), which is then parsed as usual.
 export function resultText(data: string, id: number, sessionId?: string): string | undefined {
+  const relayed = sessionId === undefined ? undefined : `{"id":${id},"sessionId":${JSON.stringify(sessionId)},"result":`
+  if (relayed && data.startsWith(`${relayed}{`) && data.endsWith('}}')) return data.slice(relayed.length, -1)
   const head = `{"id":${id},"result":`
   if (!data.startsWith(head)) return undefined
   // An object's result ends with }, so a message without the session ends }} and never looks like one with it.
@@ -168,7 +171,8 @@ export class CdpClient {
     return this.call<T>(method, params, sessionId, timeoutMs)
   }
 
-  // As send, but the result as the browser sent it, unparsed (RawResult): for a relay that only passes it on.
+  // As send, but the result as the browser sent it, unparsed (RawResult): for a relay that only passes it on, and
+  // for a page's tree, which is parsed a slice at a time (big-page.ts).
   sendRaw(method: string, params: object = {}, sessionId?: string, timeoutMs = this.callMs): Promise<RawResult> {
     return this.call<RawResult>(method, params, sessionId, timeoutMs, { ...(sessionId !== undefined && { sessionId }) })
   }
@@ -494,7 +498,7 @@ export class Pages {
 // keeps fetching (analytics, polling) is read as it is then ('busy'). Says how it ended rather than throwing: a page
 // that never settles is still worth a look. loadedQuietMs: the quiet that will do once the page's load event has fired:
 // by then all it loads at the start has come. idle: once the network is quiet, asks the page itself whether it's done
-// (tools.ts IDLE: its main thread free and its DOM still), which is the real signal a quiet timer only guesses at: a
+// (page-scripts.ts IDLE: its main thread free and its DOM still), which is the real signal a quiet timer only guesses at: a
 // request it starts meanwhile goes back to waiting on the network. Wakes on the page's network and load events and on a
 // timer for the moment the answer can next change, never on a fixed beat.
 export async function settle(

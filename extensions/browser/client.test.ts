@@ -53,10 +53,12 @@ describe('CdpClient', () => {
   it('cuts a result out only from the layouts it knows, and writes replies the same either way', () => {
     expect(resultText('{"id":3,"result":{"a":1}}', 3)).toBe('{"a":1}')
     expect(resultText('{"id":3,"result":{"a":1},"sessionId":"S"}', 3, 'S')).toBe('{"a":1}')
-    // Another id, an error, the session elsewhere or another one: parsed as usual.
+    // As the relays write one, the session first.
+    expect(resultText(replyText(3, 'S', { a: 1 }), 3, 'S')).toBe('{"a":1}')
+    expect(resultText(replyText(3, 'T', { a: 1 }), 3, 'S')).toBeUndefined()
+    // Another id, an error, or another session: parsed as usual.
     expect(resultText('{"id":3,"result":{"a":1}}', 4)).toBeUndefined()
     expect(resultText('{"id":3,"error":{"message":"x"}}', 3)).toBeUndefined()
-    expect(resultText('{"id":3,"sessionId":"S","result":{"a":1}}', 3, 'S')).toBeUndefined()
     expect(resultText('{"id":3,"result":{"a":1},"sessionId":"T"}', 3, 'S')).toBeUndefined()
     expect(resultText('{"id":3,"result":{"a":1},"sessionId":"S"}', 3)).toBeUndefined()
     // A result that itself ends like a session is still cut whole.

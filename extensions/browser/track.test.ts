@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// TRACK, the watcher a read runs in Kothar's isolated world (tools.ts), on a page with open shadow roots: what it says
+// TRACK, the watcher a read runs in Kothar's isolated world (page-reader.ts), on a page with open shadow roots: what it says
 // to read again. Run in jsdom, which has shadow roots and MutationObserver but no layout: every element counts as shown
 // unless it or what holds it is hidden, and nothing is modal.
 import { describe, expect, it } from 'vitest'
