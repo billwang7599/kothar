@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
-import { CLI_FILE, newCliToken, writeCliAccess } from '@kothar/core/cli-access'
+import { CLI_FILE, newCliToken, readCliAccess, writeCliAccess } from '@kothar/core/cli-access'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
 // The core's own modules, which it doesn't export: tests only.
@@ -207,4 +207,15 @@ it("removes its file on close, but not a newer core's", async () => {
   writeCliAccess(garage, { port: 3, token: 'c', pid: 3 })
   older()
   expect(existsSync(join(garage, CLI_FILE))).toBe(true)
+})
+
+it("leaves the plain file an older Kothar's core put in the link's place, and takes its own away", () => {
+  const garage = mkdtempSync(join(tmpdir(), 'kothar-cli-'))
+  cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
+  const remove = writeCliAccess(garage, { port: 1, token: 'a', pid: 1 })
+  writeFileSync(join(garage, 'older'), JSON.stringify({ port: 2, token: 'b', pid: 2 }))
+  renameSync(join(garage, 'older'), join(garage, CLI_FILE))
+  remove()
+  expect(readCliAccess(garage)?.port).toBe(2)
+  expect(readdirSync(join(garage, 'private'))).toEqual([])
 })

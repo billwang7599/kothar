@@ -5,8 +5,6 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createLocalMachine,
-  keepFromSandbox,
-  keepListFromSandbox,
   NO_DIALOG_RULES,
   NO_DIALOG_SERVICES,
   realPath,
@@ -20,6 +18,7 @@ import {
   watchedCall,
   watchSleep,
 } from './machine.ts'
+import { keepFromSandbox, keepListFromSandbox } from './kept-paths.ts'
 import { cantPs, cantSandbox, needs } from './test-env.ts'
 import { onStreamError } from './stream-errors.ts'
 import { until } from './test-wait.ts'
@@ -502,13 +501,13 @@ describe('the sandbox profile', () => {
   it("asks a kept list again at each sandbox's start (what extensions keep), and a path kept twice is denied once", () => {
     const dir = mkdtempSync(join(tmpdir(), 'kothar-keep-'))
     const [first, second] = [join(dir, 'pairing.msg'), join(dir, 'state.json')]
-    let now = [first]
+    let now = [{ path: first }]
     const kept = () => sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args.filter((arg) => /^H\d+=/.test(arg))
     const forgetList = keepListFromSandbox(() => now)
     const forgetOne = keepFromSandbox(first)
     try {
       expect(kept()).toEqual([`H0=${realPath(first)}`])
-      now = [first, second]
+      now = [{ path: first }, { path: second }]
       expect(kept()).toEqual([`H0=${realPath(first)}`, `H1=${realPath(second)}`])
     } finally {
       forgetList()

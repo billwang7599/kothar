@@ -692,7 +692,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   `outside`, so an agent's link still can't make the user's apps open something anywhere on the Mac. Don't go back to
   answering not found: a file saved to Downloads read as plain text with no way to get to it.
 - **An extension hides only files in its own folder from agents** (`Extension.keepFromAgents`, core
-  `extension-secrets.ts`, machine.ts `keepListFromSandbox`): it names them relative to `host.storage.dir`, and a name
+  `extension-secrets.ts`, kept-paths.ts `keepListFromSandbox`): it names them relative to `host.storage.dir`, and a name
   that leaves the folder is dropped, so no extension can hide what agents work on. The list is read again each time a
   sandbox starts, so it covers an extension that's off (a key still valid once it's turned on) and one installed since.
 - **A message with nowhere else to go waits in its chat's queue when a turn can't start** (`keep` in core
@@ -719,6 +719,23 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   pinned read-only: new files with other names can appear there, existing ones can't change. A folder holding a symlink
   isn't opened (a symlink can't be pinned). Each such gap is printed once. Not `--die-with-parent`: it SIGKILLs the
   engine as soon as bwrap gets SIGTERM.
+- **What Kothar keeps from sandboxed agents is one list, read once for every platform** (`kept-paths.ts`, machine.ts
+  `sandboxed`): 0.6.0 read it in the macOS branch only, so on Linux it did nothing. Both planners now take it as an
+  argument they can't leave out. Tested with a real bwrap: a mount over a file goes as soon as that file is replaced
+  outside, and one over a folder when it's deleted, and the running sandbox reads what comes next. So Linux never relies
+  on a mount over something replaceable:
+  - The core's own secrets live in `private/` in the main folder (`private-folder.ts`: the CLI's token, the freeze log),
+    which is never deleted, nor is `session-keys/` (emptied instead). An empty tmpfs over each hides whatever comes later.
+    `cli.json` in the main folder is a link into it, so 0.6.0's `kothar` command still finds it and going back to 0.6.0
+    works. Don't move it out again, and don't delete either folder.
+  - What an extension names inside its folder may be replaced any time, so the folder around it is covered and every other
+    entry bound back. The cost: beside a kept file, a running agent sees other files as they were when its turn started,
+    and can't write there. Folders beside it are live, so an extension with files agents read keeps its secrets in a
+    folder of their own.
+  - Said as a gap, with what's there now hidden: a kept file directly in home, one beside more than 300 others (binding
+    each back costs more the more there are), and the file a kept symlink leads to.
+  - A session's own key folder is bound back writable, as on macOS. Before, it was read-only on Linux, where Codex makes
+    its `CODEX_HOME` in it.
 - **Signing out another computer changes memory first, then the file** (`remote-access.ts` `revoke`, server.ts
   `signedOut`). The token stops working and the device's sockets stop being heard at once, before devices.json is
   written, so a full disk can't keep a stolen device connected. If the save fails, the reply's `warning` says the
@@ -910,8 +927,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   and the largest message the desktop broker takes. Only phones keep the computer awake; windows and the CLI have
   neither check.
 - **Freezes are logged from a worker thread, while they last** (core `freeze-log.ts`): the main thread ticks a heartbeat
-  into shared memory once a second and writes the step it starts there, so a worker can write `freezes.log` (main
-  folder, mode 600, 256 KB, kept from every sandbox with the `freezes.log.tmp` it's trimmed through) mid-freeze, before
+  into shared memory once a second and writes the step it starts there, so a worker can write `private/freezes.log`
+  (main folder, mode 600, 256 KB, in the folder kept from every sandbox) mid-freeze, before
   the user force-quits. A worker tick that came late by more than three ticks means the whole process was held (sleep,
   SIGSTOP): not a freeze. The stuck stack comes from a one-off debugger pause through
   `inspector.Session.connectToMainThread()`; only function names and file basenames are kept. Never commands, messages

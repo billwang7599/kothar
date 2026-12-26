@@ -46,9 +46,22 @@
 // over nothing), or, for a name ending in `*`, to a folder (anyone can make one in /tmp).
 // A socket gone between the plan and bwrap's start makes bwrap stop before the engine runs; the machine then plans
 // again and starts once more (machine.ts).
+//
+// What Kothar keeps from every sandbox (kept-paths.ts) is hidden last, over everything above. Tested on a real kernel:
+// a mount over a file, or over a folder, goes when that file is replaced or that folder deleted outside, even by another
+// namespace, and the running sandbox then reads the new one. So nothing that can be replaced is mounted over itself:
+// - a folder that is never deleted (Kept.folder) gets an empty tmpfs: whatever is written there later stays hidden;
+// - for anything else, there yet or not, the folder it's in gets one, with every other entry bound back. In that folder
+//   itself a running sandbox sees other files as they were when it started, not ones added or replaced since, and can't
+//   add any (an error, not a lost write); folders in it are live. When that folder is missing too, the nearest one there is.
+// - where that can't be done (home or above, a folder that can't be listed or holds too many entries, and a file a kept
+//   symlink leads to), what's there now is mounted over itself, and the plan lists the gap.
+// The session's own key folder (Sandbox.own) is then bound back, writable, on its own. Undoing a cover from inside needs
+// a new user namespace, where the kernel locks these mounts (tested).
 import { execFileSync } from 'node:child_process'
 import { type Dirent, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, statSync } from 'node:fs'
 import { basename, delimiter, dirname, isAbsolute, join, sep } from 'node:path'
+import type { Kept } from './kept-paths.ts'
 import type { Sandbox } from './shared.ts'
 import { within } from './util.ts'
 
@@ -107,9 +120,96 @@ export type ShieldOptions = {
   installed?: (program: string) => boolean
 }
 
+// One mount: the path it's at and bwrap's arguments for it.
+type Mount = { path: string; args: string[] }
+
+// Binding a folder's entries back one by one costs more the more there are (299 took 230 ms against 20, on a busy
+// computer).
+const MAX_BOUND_BACK = 300
+
+// An empty tmpfs over a folder, mode 700: tmux, screen and Emacs refuse a socket folder others can read, and the
+// runtime folder must be 700.
+const cover = (path: string) => ['--perms', '0700', '--tmpfs', path]
+
 /**
- * The bwrap arguments that run command in sandbox. realPath resolves symlinks of a path that may not exist (machine.ts).
- * home: a folder that is home or holds it is never opened for a name that doesn't exist yet (that would let every new
+ * The mounts that hide what's kept (see the top of this file), to go after `before`, everything mounted so far. Those of
+ * before that a cover buries are made again on top of it. mayWrite: whether the sandbox may write a path so far; canCover:
+ * whether a folder may be covered with its entries bound back; unseen: already out of sight.
+ */
+function keptMounts(
+  kept: Kept[],
+  own: string | undefined,
+  before: Mount[],
+  {
+    realPath,
+    mayWrite,
+    canCover,
+    unseen,
+  }: {
+    realPath: (path: string) => string
+    mayWrite: (path: string) => boolean
+    canCover: (folder: string) => boolean
+    unseen: (path: string) => boolean
+  },
+): BwrapPlan {
+  const gaps: string[] = []
+  const whole = new Set<string>()
+  // Folders covered with their entries bound back, except these names.
+  const around = new Map<string, Set<string>>()
+  const inPlace = new Set<string>()
+  for (const { path, folder } of kept) {
+    if (folder && isDir(path)) {
+      whole.add(realPath(path))
+      continue
+    }
+    // As named: a symlink itself is hidden with its folder, and what it leads to after.
+    let at = join(realPath(dirname(path)), basename(path))
+    if (lstatOf(at)?.isSymbolicLink()) inPlace.add(realPath(at))
+    while (!isDir(dirname(at))) at = dirname(at)
+    if (canCover(dirname(at))) around.set(dirname(at), (around.get(dirname(at)) ?? new Set()).add(basename(at)))
+    else inPlace.add(at)
+  }
+  const isHidden = (path: string) =>
+    unseen(path) || [...whole].some((folder) => within(path, folder)) || [...around].some(([folder, names]) => [...names].some((name) => within(path, join(folder, name))))
+  const args: string[] = []
+  const covered: string[] = []
+  // Outer folders first, so an inner one's cover lands on what the outer one bound back.
+  for (const folder of [...new Set([...whole, ...around.keys()])].sort((a, b) => depth(a) - depth(b))) {
+    if (unseen(folder)) continue
+    const names = whole.has(folder) ? undefined : around.get(folder)
+    // Inside something hidden already.
+    if (names && isHidden(folder)) continue
+    args.push(...cover(folder))
+    covered.push(folder)
+    if (!names) continue
+    for (const entry of listFolder(folder) ?? []) {
+      if (names.has(entry.name)) continue
+      const at = join(folder, entry.name)
+      if (!entry.isSymbolicLink()) args.push(mayWrite(at) ? '--bind-try' : '--ro-bind-try', at, at)
+      else {
+        try {
+          args.push('--symlink', readlinkSync(at), at)
+        } catch {}
+      }
+    }
+    for (const mount of before) if (mount.path !== folder && within(mount.path, folder) && !isHidden(mount.path)) args.push(...mount.args)
+  }
+  for (const path of inPlace) {
+    if (isHidden(path)) continue
+    if (isDir(path)) {
+      args.push(...cover(path))
+      covered.push(path)
+    } else if (exists(path)) args.push('--ro-bind', '/dev/null', path)
+    gaps.push(`${path} is kept from agents, but one already working can read it if it's ${exists(path) ? 'replaced' : 'made'} meanwhile`)
+  }
+  if (own) args.push('--bind', realPath(own), realPath(own))
+  // A write to a cover fails instead of vanishing with the sandbox. Not what's mounted inside it, own included.
+  return { args: [...args, ...covered.flatMap((folder) => ['--remount-ro', folder])], gaps }
+}
+
+/**
+ * The bwrap arguments that run command in sandbox, with what's kept (kept-paths.ts) hidden. realPath resolves symlinks
+ * of a path that may not exist (machine.ts). home: a folder that is home or holds it is never opened for a name that doesn't exist yet (that would let every new
  * file in it through), and runtimeDir is hidden when it exists.
  */
 export function bwrapPlan(
@@ -120,15 +220,13 @@ export function bwrapPlan(
     home,
     runtimeDir,
     realPath,
+    kept,
     shields = [],
     fresh = [],
     installed: isInstalled = () => false,
-  }: { home: string; runtimeDir?: string; realPath: (path: string) => string } & ShieldOptions,
+  }: { home: string; runtimeDir?: string; realPath: (path: string) => string; kept: Kept[] } & ShieldOptions,
 ): BwrapPlan {
   const gaps: string[] = []
-  // An empty tmpfs over a folder, mode 700: tmux, screen and Emacs refuse a socket folder others can read, and the
-  // runtime folder must be 700.
-  const cover = (path: string) => ['--perms', '0700', '--tmpfs', path]
   const gapOnce = (text: string) => gaps.includes(text) || gaps.push(text)
   // The folders the sandbox uses: none is ever covered whole.
   const used = [home]
@@ -281,26 +379,40 @@ export function bwrapPlan(
     gaps.push(`${shield.path} doesn't exist yet, so ${shield.program} could make a socket there that this sandbox reaches`)
   }
   hides.sort((a, b) => depth(a) - depth(b))
-  const hideArgs: string[] = []
+  const hideMounts: Mount[] = []
+  const nothingAt = (path: string) => hideMounts.push({ path, args: ['--ro-bind', '/dev/null', path] })
   for (const path of hides) {
     if (!isDir(path)) {
       // In a writable path, only a real socket: /dev/null over an ordinary file would swallow the agent's writes to it.
-      if (!writableNow(path) || statOf(path)?.isSocket()) hideArgs.push('--ro-bind', '/dev/null', path)
-    } else if (!inUse(path) || (tmuxOwn.has(path) && !holdsUsed(path))) hideArgs.push(...cover(path))
+      if (!writableNow(path) || statOf(path)?.isSocket()) nothingAt(path)
+    } else if (!inUse(path) || (tmuxOwn.has(path) && !holdsUsed(path))) hideMounts.push({ path, args: cover(path) })
     else {
       gapOnce(`${path} isn't hidden whole, as the sandbox uses it: a socket made there later is reached`)
-      for (const entry of list(path) ?? []) if (entry.isSocket()) hideArgs.push('--ro-bind', '/dev/null', join(path, entry.name))
+      for (const entry of list(path) ?? []) if (entry.isSocket()) nothingAt(join(path, entry.name))
     }
   }
+
+  const all: Mount[] = [
+    ...(runtimeDir && isDir(runtimeDir) && !unseen(runtimeDir) ? [{ path: runtimeDir, args: cover(runtimeDir) }] : []),
+    ...mounts.map(({ path, writable }) => ({ path, args: [writable ? '--bind' : '--ro-bind', path, path] })),
+    ...readOnly.map((path) => ({ path, args: ['--ro-bind', path, path] })),
+    ...hideMounts,
+  ]
+  const hidden = keptMounts(kept, sandbox.own, all, {
+    realPath,
+    unseen,
+    mayWrite: (path) => writableNow(path) && !readOnly.some((locked) => within(path, locked)),
+    canCover: (folder) =>
+      folder !== sep && !within(home, folder) && !freshFolders.some((made) => within(made, folder)) && (listFolder(folder)?.length ?? Infinity) <= MAX_BOUND_BACK,
+  })
+  gaps.push(...hidden.gaps)
 
   return {
     args: [
       ...BASE,
       ...freshArgs,
-      ...(runtimeDir && isDir(runtimeDir) && !unseen(runtimeDir) ? cover(runtimeDir) : []),
-      ...mounts.flatMap(({ path, writable }) => [writable ? '--bind' : '--ro-bind', path, path]),
-      ...readOnly.flatMap((path) => ['--ro-bind', path, path]),
-      ...hideArgs,
+      ...all.flatMap((mount) => mount.args),
+      ...hidden.args,
       ...freshFolders.toReversed().flatMap((folder) => ['--remount-ro', folder]),
       '--',
       command,

@@ -343,15 +343,41 @@ it('on a single SIGTERM with a wait set (a Linux service), stops a turn that wil
 // Returns as soon as the check passes; a busy computer can take seconds to deliver a signal or reap a process.
 const waitFor = (check: () => boolean, timeoutMs = 20_000) => until(check, { timeoutMs, everyMs: 20 })
 
-it("keeps the CLI's token, the file it's written through first, sessions' keys, the freeze log and the file it's trimmed through, the host's secrets and Browser's folder (its pairing code) from every sandbox while it runs", async () => {
+it("keeps the private folder (the CLI's token, the freeze log), sessions' keys, the host's secrets and Browser's folder (its pairing code) from every sandbox while it runs", async () => {
   const garage = tempDir()
   const secret = tempDir()
   const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters, secrets: [secret] })
   const params = () => sandboxed('/bin/echo', ['hi'], { writable: [] }, 'darwin').args.filter((arg) => /^H\d+=/.test(arg))
-  const kept = [join(garage, 'cli.json'), join(garage, `cli.json.${process.pid}.tmp`), join(garage, 'session-keys'), join(garage, 'freezes.log'), join(garage, 'freezes.log.tmp'), secret, join(garage, 'extensions', 'browser')].map(realPath)
+  const kept = [join(garage, 'private'), join(garage, 'session-keys'), secret, join(garage, 'extensions', 'browser')].map(realPath)
   expect(params().map((param) => param.replace(/^H\d+=/, '')).sort()).toEqual(kept.sort())
+  // The token is only in there: the file commands look for is a link to it.
+  expect(realpathSync(join(garage, 'cli.json'))).toBe(realPath(join(garage, 'private', 'cli.json')))
   await kothar.close()
   expect(params()).toEqual([])
+})
+
+it('takes over a main folder Kothar 0.6.0 used, and the same again after going back to it', async () => {
+  const garage = tempDir()
+  // What a 0.6.0 core that crashed leaves: its CLI file as a plain file, a session's key, and its freeze log.
+  const usedBy060 = (entry: string) => {
+    rmSync(join(garage, 'cli.json'), { force: true })
+    writeFileSync(join(garage, 'cli.json'), JSON.stringify({ port: 1, token: 'old', pid: 1 }))
+    rmSync(join(garage, 'session-keys'), { recursive: true, force: true })
+    mkdirSync(join(garage, 'session-keys', 'dead'), { recursive: true })
+    writeFileSync(join(garage, 'freezes.log'), entry)
+  }
+  for (const [entry, log] of [['first\n', 'first\n'], ['second\n', 'first\nsecond\n']] as const) {
+    usedBy060(entry)
+    const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters })
+    // As the 0.6.0 command reads it: <main folder>/cli.json.
+    expect(JSON.parse(readFileSync(join(garage, 'cli.json'), 'utf8'))).toMatchObject({ port: kothar.port, pid: process.pid })
+    expect(readdirSync(join(garage, 'session-keys'))).toEqual([])
+    expect(readFileSync(join(garage, 'private', 'freezes.log'), 'utf8')).toBe(log)
+    expect(existsSync(join(garage, 'freezes.log'))).toBe(false)
+    await kothar.close()
+    expect(readdirSync(garage).filter((name) => name.startsWith('cli.json'))).toEqual([])
+    expect(readdirSync(join(garage, 'private'))).toEqual(['freezes.log'])
+  }
 })
 
 it("keeps what an extension names in its own folder from every sandbox while it runs, on or off (Extension.keepFromAgents)", async () => {

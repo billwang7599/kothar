@@ -23,7 +23,7 @@ const listening = (path: string) => new Promise<{ close(): void }>((resolve) => 
   server.listen(path, () => resolve(server))
 })
 const plan = (sandbox: Parameters<typeof bwrapPlan>[2], runtimeDir?: string) =>
-  bwrapPlan('/bin/true', [], sandbox, { home, realPath, ...(runtimeDir && { runtimeDir }) })
+  bwrapPlan('/bin/true', [], sandbox, { home, realPath, kept: [], ...(runtimeDir && { runtimeDir }) })
 // The mounts, as [flag, path] pairs, after the base ones and before the command (where it lands, for a two-path flag).
 // A mode (--perms) is left out.
 const mounts = (args: string[]) => {
@@ -109,8 +109,8 @@ describe('the bwrap plan', () => {
   })
 
   describe('sockets of programs outside', () => {
-    const shielded = (sandbox: Parameters<typeof bwrapPlan>[2], options: Omit<Parameters<typeof bwrapPlan>[3], 'home' | 'realPath'>) =>
-      bwrapPlan('/bin/true', [], sandbox, { home, realPath, ...options })
+    const shielded = (sandbox: Parameters<typeof bwrapPlan>[2], options: Omit<Parameters<typeof bwrapPlan>[3], 'home' | 'realPath' | 'kept'>) =>
+      bwrapPlan('/bin/true', [], sandbox, { home, realPath, kept: [], ...options })
 
     it('covers a socket folder with an empty tmpfs and a socket with /dev/null, after everything else', () => {
       const dir = newDir()
@@ -266,7 +266,7 @@ describe('the bwrap plan', () => {
       const socket = await listening(join(src, 'screen.sock'))
       try {
         const shields = [{ path: src }, { path: join(tmp, 'tmux-1000'), folder: true as const }, { path: screens }]
-        const { args, gaps } = bwrapPlan('/bin/true', [], { writable: [work] }, { home: outer, realPath, shields })
+        const { args, gaps } = bwrapPlan('/bin/true', [], { writable: [work] }, { home: outer, realPath, kept: [], shields })
         expect(mounts(args).filter(([flag]) => flag === '--tmpfs')).toEqual([['--tmpfs', screens]])
         expect(mounts(args)).toContainEqual(['--ro-bind', join(src, 'screen.sock')])
         expect(mounts(args).map(([, path]) => path)).not.toContain(join(src, 'code.txt'))

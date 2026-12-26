@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import electronUpdater from 'electron-updater'
 import { ALREADY_RUNNING, envVar, startCore } from '@kothar/core/main'
-import { FREEZE_LOG_FILE, type FreezeWatch, watchFreezes } from '@kothar/core/freeze-log'
+import { freezeLogFile, type FreezeWatch, watchFreezes } from '@kothar/core/freeze-log'
 import { fixPath } from './shell-path.ts'
 import { powerSaveHold } from './keep-awake.ts'
 import { fromAppWindow, leavesSrcdoc } from './frame-guard.ts'
@@ -90,7 +90,7 @@ async function start() {
     version: app.getVersion(),
   })
   // The freeze log (freeze-log.ts): this process stopping for seconds, or the window freezing or crashing, is written to
-  // the main folder's freezes.log, on this Mac only. Its worker starts once the window shows, off the launch's path.
+  // the main folder's private/freezes.log, on this Mac only. Its worker starts once the window shows, off the launch's path.
   let freezes: FreezeWatch | undefined
 
   const window = new BrowserWindow({
@@ -125,7 +125,7 @@ async function start() {
   })
   window.once('ready-to-show', () => {
     window.show()
-    freezes = watchFreezes({ file: join(kothar.garage, FREEZE_LOG_FILE), version: app.getVersion() })
+    freezes = watchFreezes({ file: freezeLogFile(kothar.garage), version: app.getVersion() })
   })
   // macOS checks with the system's own speller and languages. Elsewhere, if Electron picked none, use the system's.
   const spelling = window.webContents.session
