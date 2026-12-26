@@ -4,7 +4,8 @@
 // needs no permission prompt (Chromium's queryLocalFonts asks, and Safari and Firefox lack it).
 //
 // macOS: `system_profiler SPFontsDataType -json` (about 10 s, so it runs once and is kept). Linux: `fc-list`. Elsewhere,
-// or if the command fails, the list is empty and the menu offers only the bundled fonts and Custom….
+// or where the command doesn't exist, the list is empty and the menu offers only the bundled fonts and Custom…. A command
+// that fails (too slow on a busy machine, a garbled answer) is an error, and the next window that asks tries again.
 import { execFile } from 'node:child_process'
 import type { SystemFont } from './shared.ts'
 
@@ -73,13 +74,24 @@ const run: Run = (command, args) =>
     execFile(command, args, { maxBuffer: 64 * 1024 * 1024, timeout: 60_000 }, (error, stdout) => (error ? reject(error) : resolve(stdout))),
   )
 
-/** Lists the installed fonts once per platform; later calls get the same answer. `exec` is for tests. */
+// No such command on this machine: it has no fonts to list. Any other failure is passed on.
+const noneWithoutCommand = (error: NodeJS.ErrnoException): SystemFont[] => {
+  if (error.code === 'ENOENT') return []
+  throw error
+}
+
+/** Lists the installed fonts; rejects when the listing fails. `exec` is for tests. */
 export function systemFonts(platform: NodeJS.Platform = process.platform, exec: Run = run): Promise<SystemFont[]> {
-  if (platform === 'darwin') return exec('system_profiler', ['SPFontsDataType', '-json']).then(parseSystemProfiler, () => [])
-  if (platform === 'linux') return exec('fc-list', ['--format', '%{family[0]}\t%{style[0]}\n']).then(parseFcList, () => [])
+  if (platform === 'darwin') return exec('system_profiler', ['SPFontsDataType', '-json']).then(parseSystemProfiler, noneWithoutCommand)
+  if (platform === 'linux') return exec('fc-list', ['--format', '%{family[0]}\t%{style[0]}\n']).then(parseFcList, noneWithoutCommand)
   return Promise.resolve([])
 }
 
 let listed: Promise<SystemFont[]> | undefined
-/** The installed fonts, listed on the first call and kept for the life of the core. */
-export const cachedSystemFonts = () => (listed ??= systemFonts())
+/** The installed fonts, listed on the first call and kept for the life of the core; a failed listing isn't kept. */
+export function cachedSystemFonts(list: () => Promise<SystemFont[]> = systemFonts): Promise<SystemFont[]> {
+  return (listed ??= list().catch((error) => {
+    listed = undefined
+    throw error
+  }))
+}

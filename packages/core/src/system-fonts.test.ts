@@ -7,8 +7,9 @@ import { parseFcList, parseSystemProfiler, styleWeight, systemFonts } from './sy
 // The route serves whatever the listing gives; the machine's own fonts are never read in tests.
 vi.mock('./system-fonts.ts', async (original) => ({
   ...(await original<typeof import('./system-fonts.ts')>()),
-  cachedSystemFonts: () => Promise.resolve([{ family: 'Helvetica Neue', weights: [300, 400, 700] }]),
+  cachedSystemFonts: () => listFonts(),
 }))
+const listFonts = vi.fn(async () => [{ family: 'Helvetica Neue', weights: [300, 400, 700] }])
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -54,14 +55,26 @@ it('lists Linux families from fc-list', () => {
   ])
 })
 
-it('asks the right command per platform, and gives an empty list when it fails or the platform has none', async () => {
+it('asks the right command per platform, and gives an empty list where there is none', async () => {
   const exec = vi.fn(async (command: string) => (command === 'fc-list' ? 'Ubuntu\tRegular\n' : JSON.stringify({ SPFontsDataType: [] })))
   expect(await systemFonts('linux', exec)).toEqual([{ family: 'Ubuntu', weights: [400] }])
   expect(exec).toHaveBeenLastCalledWith('fc-list', ['--format', '%{family[0]}\t%{style[0]}\n'])
   expect(await systemFonts('darwin', exec)).toEqual([])
   expect(exec).toHaveBeenLastCalledWith('system_profiler', ['SPFontsDataType', '-json'])
-  expect(await systemFonts('linux', () => Promise.reject(new Error('no fc-list')))).toEqual([])
+  expect(await systemFonts('linux', () => Promise.reject(Object.assign(new Error('no fc-list'), { code: 'ENOENT' })))).toEqual([])
   expect(await systemFonts('win32', exec)).toEqual([])
+})
+
+it('passes a failed listing on, and lists again next time; a listing that worked is kept', async () => {
+  await expect(systemFonts('darwin', () => Promise.reject(new Error('timed out')))).rejects.toThrow('timed out')
+  await expect(systemFonts('darwin', () => Promise.resolve('half an ans'))).rejects.toThrow()
+  const { cachedSystemFonts } = await vi.importActual<typeof import('./system-fonts.ts')>('./system-fonts.ts')
+  const fonts = [{ family: 'Ubuntu', weights: [400] }]
+  const list = vi.fn(async () => fonts).mockRejectedValueOnce(new Error('timed out'))
+  await expect(cachedSystemFonts(list)).rejects.toThrow('timed out')
+  expect(await cachedSystemFonts(list)).toEqual(fonts)
+  expect(await cachedSystemFonts(list)).toEqual(fonts)
+  expect(list).toHaveBeenCalledTimes(2)
 })
 
 it('GET /fonts serves the list to the UI with its token, and only with it', async () => {
@@ -83,4 +96,10 @@ it('GET /fonts serves the list to the UI with its token, and only with it', asyn
   expect(response.status).toBe(200)
   expect(response.headers.get('access-control-allow-origin')).toBe('http://localhost:4318')
   expect(await response.json()).toEqual([{ family: 'Helvetica Neue', weights: [300, 400, 700] }])
+  // A failed listing is answered, not left hanging, so the window can go on without the list.
+  listFonts.mockRejectedValueOnce(new Error('timed out'))
+  const failed = await fetch(`${base}?token=test-token-0123456789`)
+  expect(failed.status).toBe(500)
+  expect(failed.headers.get('access-control-allow-origin')).toBe('http://localhost:4318')
+  expect((await fetch(`${base}?token=test-token-0123456789`)).status).toBe(200)
 })

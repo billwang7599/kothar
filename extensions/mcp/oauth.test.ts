@@ -2,7 +2,7 @@
 // No real accounts or third-party servers.
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ActivityInput } from '@kothar/extension-api'
@@ -258,6 +258,23 @@ describe('MCP OAuth sign-in', () => {
     expect(k.oauth.signedIn('remote')).toBe(false)
     await closed(redirectOf(k.opened[0]!))
     expect(k.events.map((e) => e.title)).toContain('Sign-in to MCP server Remote failed')
+  })
+
+  it('refuses a return address it can’t read, and still waits for the real one', async () => {
+    const fake = await fakeServers()
+    const k = kothar(() => {})
+    const started = await k.oauth.signIn(remoteServer(fake.url))
+    const { port } = new URL(redirectOf(k.opened[0]!))
+    const status = await new Promise((resolve, reject) => {
+      const req = httpRequest({ host: '127.0.0.1', port, path: '//', timeout: 5000 }, (res) => resolve((res.resume(), res.statusCode)))
+      req.on('timeout', () => req.destroy(new Error('no answer')))
+      req.on('error', reject)
+      req.end()
+    })
+    expect(status).toBe(400)
+    await fetch(k.opened[0]!)
+    await started.done
+    expect(k.oauth.signedIn('remote')).toBe(true)
   })
 
   it('gives up and closes the loopback server when nobody comes back', async () => {

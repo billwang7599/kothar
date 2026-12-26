@@ -14,7 +14,7 @@
 // (each tab a space's) and pairing of Kothar's own.
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { createServer, STATUS_CODES, type IncomingMessage, type Server } from 'node:http'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket, WebSocketServer } from 'ws'
@@ -203,6 +203,16 @@ const same = (a: string, b: string) => {
   const x = Buffer.from(a)
   const y = Buffer.from(b)
   return x.length === y.length && timingSafeEqual(x, y)
+}
+
+/** What a request to this server or direct.ts's asks for, or undefined for an address that can't be read (`//`, `/%`). */
+export function requestParts(request: IncomingMessage) {
+  try {
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+    return { url, segments: url.pathname.split('/').filter(Boolean).map(decodeURIComponent) }
+  } catch {
+    return undefined
+  }
 }
 
 export async function startRelay(options: RelayOptions): Promise<Relay> {
@@ -478,18 +488,16 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       }
     })
     ws.on('close', () => space.clients.delete(client))
-  }
-
-  // /<cdpToken>/<space>/json/version etc., as a browser's DevTools endpoint answers them.
-  const parts = (request: IncomingMessage) => {
-    const url = new URL(request.url ?? '/', 'http://127.0.0.1')
-    return { url, segments: url.pathname.split('/').filter(Boolean).map(decodeURIComponent) }
+    // A broken frame: ws closes this socket itself. Unheard, its error would end the core.
+    ws.on('error', () => {})
   }
 
   let port = 0
   const server: Server = createServer((request, response) => {
-    const { segments } = parts(request)
-    const [given, spaceId, ...rest] = segments
+    // /<cdpToken>/<space>/json/version etc., as a browser's DevTools endpoint answers them.
+    const asked = requestParts(request)
+    if (!asked) return void response.writeHead(400).end()
+    const [given, spaceId, ...rest] = asked.segments
     const path = rest.join('/')
     if (!given || !same(given, cdpToken) || !spaceId || !/^json(\/(version|list))?$/.test(path)) {
       return void response.writeHead(404).end()
@@ -510,15 +518,20 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
 
   const wss = new WebSocketServer({ noServer: true })
   server.on('upgrade', (request, socket, head) => {
-    const { url, segments } = parts(request)
     const refuse = (status: number) => {
-      socket.write(`HTTP/1.1 ${status} ${status === 401 ? 'Unauthorized' : status === 403 ? 'Forbidden' : 'Not Found'}\r\n\r\n`)
+      socket.write(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\n\r\n`)
       socket.destroy()
     }
+    const asked = requestParts(request)
+    if (!asked) return refuse(400)
+    const { url, segments } = asked
     if (segments.length === 1 && segments[0] === 'extension') {
       if (request.headers.origin !== origin) return refuse(403)
       if (!same(url.searchParams.get('token') ?? '', token)) {
-        return wss.handleUpgrade(request, socket, head, (ws) => ws.close(WRONG_CODE, 'Wrong pairing code'))
+        return wss.handleUpgrade(request, socket, head, (ws) => {
+          ws.on('error', () => {})
+          ws.close(WRONG_CODE, 'Wrong pairing code')
+        })
       }
       return wss.handleUpgrade(request, socket, head, (ws) => {
         const old = extension
