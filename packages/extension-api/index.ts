@@ -275,7 +275,9 @@ export type SpaceMessage = { hops: number; reply?: true }
 export type ChatEntry = { at: string } & (
   // midTurn: sent while a turn ran, and taken in by it at this point (steering).
   // from: sent by an extension (ExtensionHost.send), by that extension's id, not typed by the user.
-  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true; from?: string }
+  // modes: the composer modes it was sent with, each "<extension id>\n<toggle id>"; for a midTurn one, those on for the
+  // turn it joined.
+  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true; from?: string; modes?: string[] }
   // quiet: a quiet child's report, logged for the user (NewChatSpec.showReport); it didn't start a turn.
   // from: an extension's report (ExtensionHost.report), by that extension's id; chatId is then the extension's id too.
   // changes: a subagent with its own checkouts changed something there, one line per repo; it waits for review.
@@ -411,8 +413,10 @@ export type ExtensionMessageDetail = {
 // applies to the next message the user sends. Any extension can add modes, built in or installed, the same way; the
 // picker lists them all. Only one mode is picked at a time, across extensions: picking one turns any other off. It's
 // one-shot: the message the user sends next takes it, and the picker goes back to no mode. For the turn that message
-// starts (or is steered into), host.toggled is true, then off once the turn ends. Modes are told apart by extension
-// id and mode id together, so two extensions may use the same id. What a mode does to its message: `prefix` (text
+// starts, host.toggled is true, then off once the turn ends. Sent while a turn runs, it goes into that turn only if the
+// turn started in the same mode; otherwise it waits and starts its own. Whatever carries that message on
+// (host.continue, host.retry, the user's Try again or Edit, its subagents' reports) is a turn in the same modes, also after a restart, until
+// host.setToggle turns the mode off. Modes are told apart by extension id and mode id together, so two extensions may use the same id. What a mode does to its message: `prefix` (text
 // put before it), and/or the extension's own hooks reading host.toggled (transformMessage, turnOptions, instructions,
 // a tool). The picked mode is saved with the chat until a message takes it (so it outlives a restart), starting at
 // `default` (none without it). onChange runs when the user picks or clears it, after the new state is saved. While
@@ -754,11 +758,15 @@ export type ExtensionHost = {
   // folded under that call, rather than one row each.
   callTool(chatId: string, name: string, input: Record<string, unknown>): Promise<unknown>
   // Whether one of this extension's composerToggles is on for the chat (its default if the chat never set it). Throws
-  // for a toggle the extension doesn't have.
-  toggled(chatId: string, toggle: string): boolean
+  // for a toggle the extension doesn't have. lastMessage: whether the chat's latest message was sent with it instead,
+  // also between the turns that carry that message on, until setToggle ends it or a new message replaces it; what's
+  // picked for the next message doesn't count. For a subagent, ask about the chat at the top (its lead's lead).
+  toggled(chatId: string, toggle: string, options?: { lastMessage?: boolean }): boolean
   // Turns one of this extension's composerToggles on or off for the chat, as the user flipping it does, but without
-  // calling onChange; the chip redraws.
-  setToggle(chatId: string, toggle: string, on: boolean): void
+  // calling onChange; the chip redraws. Off also ends it for the chat's latest message: a turn that carries it on
+  // (continue, retry) no longer has the mode, as when the user approves a plan. lastMessage, with
+  // off: ends it for that message alone, leaving what's picked for the next one.
+  setToggle(chatId: string, toggle: string, on: boolean, options?: { lastMessage?: boolean }): void
   // One of this extension's prompts (Extension.prompts) as it's sent now: the user's edit from Settings, else its
   // default text. Throws for a prompt the extension doesn't declare.
   prompt(id: string): string

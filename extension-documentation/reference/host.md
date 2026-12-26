@@ -809,8 +809,8 @@ export const release: ExtensionTool = {
 | Call | What it does |
 |---|---|
 | `prompt(id)` | One of this extension's [prompts](settings.md#prompts) as it's sent now: the user's edit from Settings, else its default. Throws for a prompt the extension doesn't declare. Needs nothing in `uses`. |
-| `toggled(chatId, id)` | Whether one of this extension's [composer modes](panels.md#composer-modes) is on in the chat: picked for the next message (its `default` if the chat never set it), or sent with the turn that's running. Throws for a mode the extension doesn't have. |
-| `setToggle(chatId, id, on)` | Picks or clears it in the chat, as the user does, without calling `onChange`. Picking it turns any other mode off; clearing it also ends it for the running turn. The picker redraws. |
+| `toggled(chatId, id, options?)` | Whether one of this extension's [composer modes](panels.md#composer-modes) is on in the chat: picked for the next message (its `default` if the chat never set it), or sent with the turn that's running. With `{ lastMessage: true }`: whether the chat's latest message was sent with it and still has it, also between the turns that carry it on; a pick for the next message doesn't count. Throws for a mode the extension doesn't have. |
+| `setToggle(chatId, id, on, options?)` | Picks or clears it in the chat, as the user does, without calling `onChange`. Picking it turns any other mode off; clearing it also ends it for the running turn and for anything that carries that turn on. Clearing with `{ lastMessage: true }` does only that, and leaves a pick for the next message. The picker redraws. |
 
 ## Processes rows
 

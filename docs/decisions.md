@@ -173,6 +173,21 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   Reconnect's Resume now stays, since it's how a used reset or a switched account carries the paused turn on.
 - **A plan written back to still waits.** Writing back ends Plan's wait so the message goes to the agent, but if that turn
   ends with the plan still proposed, the wait comes back: the card, the Inbox and the sidebar must agree it waits.
+- **A message keeps its composer modes until an extension turns them off.** A mode used to end with its turn, so a Plan
+  first message that Reconnect, a usage limit or an account switch carried on, or that the user tried again or edited,
+  ran with no read-only rule and no plan. Now the modes are saved with the chat (`ChatInfo.turnModes`) and in the
+  message's log entry (`modes`, for Edit), and what carries the message on runs in them, also after a restart. The core
+  knows modes, not Plan: Plan's approve already calls `host.setToggle` off, which ends the mode for the message, so the
+  work it starts can make changes. A new message replaces the saved modes with its own. One sent while a turn runs goes
+  into it only if that turn started in its mode; otherwise it waits for a turn of its own (`turn-queue.ts` `takesIn`),
+  since read only is settled as a session starts and can't be added to a running one.
+- **What carries a message on includes its subagents and their reports.** A Plan first turn often hands its reading to
+  subagents and ends; the turn that took their reports in had no mode and could edit, and so could a subagent carried on
+  after its lead's turn. Now a turn of only reports runs in the saved modes (`turn-queue.ts` `modesFor`), a new message
+  that goes with a report decides for both, and Plan asks about the top chat's latest message for every subagent below
+  it (`host.toggled`'s `lastMessage`), rather than each subagent keeping a copy that would outlive the approval.
+  Approving or cancelling the plan, or a new message without the mode, frees them all from their next turn. A question
+  from another space isn't the message carried on: its turn has no mode and leaves the saved ones; a reply to one is.
 - **Extensions combine through the agent, not code.** Shared building blocks (chats, subagents, memory, permissions) go
   in the core. Otherwise give each extension clear tools and let the agent combine them. Use code dependencies
   (`optionalDependencies`, `requires`, `provides`/`host.use`, `host.callTool` with a fallback) only when one extension

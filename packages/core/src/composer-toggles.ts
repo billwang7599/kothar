@@ -2,8 +2,9 @@
 // kept in its chat.json by extension id, then toggle id.
 // A mode is one-shot and one at a time: picking one turns any other off (across extensions), and the user's next
 // message takes it: the composer goes back to no mode, and the mode stays on (host.toggled) for the turn that message
-// starts or is steered into, then ends with it (Chat.modes). Modes are told apart by extension id and toggle id
-// together, so two extensions may use the same toggle id.
+// starts, then ends with it (Chat.modes). They're saved with the chat (ChatInfo.turnModes) for what
+// carries that message on: Reconnect, Try again, its subagents' reports. Its log entry keeps them too, for Edit. Modes
+// are told apart by extension id and toggle id together, so two extensions may use the same toggle id.
 import type { Extension, ExtensionComposerToggle } from '@kothar/extension-api'
 import { iconRef } from './icons.ts'
 import type { ChatInfo, ComposerToggleInfo } from './shared.ts'
@@ -28,6 +29,10 @@ export const modeKey = (extension: string, toggle: string) => `${extension}\n${t
 export function isLive(chat: { info: Pick<ChatInfo, 'toggles'>; modes?: ReadonlySet<string> }, extension: Extension, toggle: ExtensionComposerToggle) {
   return isToggled(chat.info, extension, toggle) || chat.modes?.has(modeKey(extension.id, toggle.id)) === true
 }
+
+/** Whether the chat's latest message was sent with the toggle and still has it, its turn over or not. */
+export const keepsMode = (info: Pick<ChatInfo, 'turnModes'>, extension: Extension, toggle: ExtensionComposerToggle) =>
+  info.turnModes?.includes(modeKey(extension.id, toggle.id)) === true
 
 /** The modes picked in the chat for its next message, from these extensions. */
 export function pickedModes(info: Pick<ChatInfo, 'toggles'>, extensions: readonly Extension[]) {

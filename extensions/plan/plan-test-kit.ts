@@ -50,6 +50,8 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
   const env = { KOTHAR_ENGINE: 'alpha', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
   const sessions: { engine: string; chatId: string; options: SessionOptions; prompt: string }[] = []
   const agents: Agent[] = []
+  const early: (() => void)[] = []
+  let opened: Awaited<ReturnType<typeof startCore>>['core'] | undefined
   let steps = options.steps ?? REPLY
   const engine = (id: string) => {
     const base = { ...createFakeAdapter(() => steps, 0), id }
@@ -61,11 +63,16 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
         return {
           ...session,
           prompt: (text, images) => {
-            const running = core.chats().filter((c) => c.status === 'running')
-            const chatId = running.at(-1)?.id ?? ''
-            sessions.push({ engine: id, chatId, options: sessionOptions, prompt: text })
-            const agent = agents.shift()
-            void Promise.resolve(agent?.(chatId, host!)).finally(() => session.prompt(text, images))
+            const run = () => {
+              const running = opened!.chats().filter((c) => c.status === 'running')
+              const chatId = running.at(-1)?.id ?? ''
+              sessions.push({ engine: id, chatId, options: sessionOptions, prompt: text })
+              const agent = agents.shift()
+              void Promise.resolve(agent?.(chatId, host!)).finally(() => session.prompt(text, images))
+            }
+            // What a restart carries on starts before startCore gives its core back.
+            if (opened) run()
+            else early.push(run)
           },
         }
       },
@@ -91,6 +98,8 @@ export async function start(options: { extensions?: Extension[]; steps?: FakeSte
   cleanups.push(close)
   if (!options.garage) cleanups.unshift(() => rmSync(garage, { recursive: true, force: true }))
   const { core } = kothar
+  opened = core
+  for (const run of early.splice(0)) run()
   const replies: CoreMessage[] = []
   const handle = (message: ClientMessage) => core.handle(message, (r) => replies.push(r))
   core.onMessage((m) => replies.push(m))

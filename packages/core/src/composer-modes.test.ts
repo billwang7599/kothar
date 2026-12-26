@@ -173,6 +173,67 @@ describe('composer modes', () => {
     expect(t.listed(id)).toEqual(['a/research on', 'b/plan'])
   })
 
+  it('are on again for what carries their message on, until the extension turns them off', async () => {
+    const a = stock('a', 'research', 'RESEARCH', { composerToggles: [{ id: 'research', label: 'Research', prefix: 'Dig deep.' }] })
+    const t = start([a])
+    const id = t.create()
+    const during: boolean[] = []
+    t.whenPrompted(() => void during.push(a.host!.toggled(id, 'research')))
+    const settled = () => until(() => t.chat(id).status === 'idle')
+    await t.pick(id, 'a', 'research')
+    await t.send(id, 'Hello')
+    a.host!.continue(id, 'Go on')
+    await settled()
+    expect(t.prompts.at(-1)).toContain('Dig deep.\n\nGo on')
+    a.host!.retry(id)
+    await settled()
+    expect(during).toEqual([true, true, true])
+    // Between turns it's off, as before.
+    expect(a.host!.toggled(id, 'research')).toBe(false)
+    a.host!.setToggle(id, 'research', false)
+    a.host!.continue(id, 'Go on')
+    await settled()
+    expect(during.at(-1)).toBe(false)
+    expect(t.prompts.at(-1)).not.toContain('Dig deep.\n\nGo on')
+  })
+
+  it('are on again for a turn of only reports, and a new message that goes with one decides for both', async () => {
+    const a = stock('a', 'research', 'RESEARCH')
+    const t = start([a])
+    const id = t.create()
+    const during: boolean[] = []
+    t.whenPrompted(() => void during.push(a.host!.toggled(id, 'research')))
+    const settled = () => until(() => t.chat(id).status === 'idle' && !t.chat(id).queue.length)
+    await t.pick(id, 'a', 'research')
+    await t.send(id, 'Hello')
+    a.host!.report(id, { name: 'Check', text: 'All good' })
+    await settled()
+    a.host!.report(id, { name: 'Check', text: 'Still good' })
+    await settled()
+    expect(during).toEqual([true, true, true])
+    // The report's turn runs; the next report and the user's message wait and go together.
+    a.host!.report(id, { name: 'Check', text: 'One' })
+    a.host!.report(id, { name: 'Check', text: 'Two' })
+    t.handle({ type: 'chat.send', chatId: id, text: 'Thanks' })
+    await settled()
+    expect(during).toEqual([true, true, true, true, false])
+  })
+
+  it('can be read and ended for the last message alone, apart from the pick for the next one', async () => {
+    const a = stock('a', 'research', 'RESEARCH')
+    const t = start([a])
+    const id = t.create()
+    const last = () => a.host!.toggled(id, 'research', { lastMessage: true })
+    await t.pick(id, 'a', 'research')
+    expect(last()).toBe(false)
+    await t.send(id, 'Hello')
+    expect([last(), a.host!.toggled(id, 'research')]).toEqual([true, false])
+    await t.pick(id, 'a', 'research')
+    a.host!.setToggle(id, 'research', false, { lastMessage: true })
+    expect([last(), a.host!.toggled(id, 'research')]).toEqual([false, true])
+    expect(() => a.host!.setToggle(id, 'research', true, { lastMessage: true })).toThrow('only be ended')
+  })
+
   it('come from an installed extension through the same public API, and change the message sent with them', async () => {
     const garage = tempDir()
     const dir = join(communityDir(garage), 'shouty')

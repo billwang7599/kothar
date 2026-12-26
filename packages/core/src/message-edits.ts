@@ -322,7 +322,8 @@ export function openMessageEdits(deps: MessageEditsDeps) {
 
     /**
      * Replaces the user's message at entry with text and runs it again, after removing it and everything after it. A
-     * message sent in one turn with others before it (a queue) runs again with them, as that turn did. Refused, with
+     * message sent in one turn with others before it (a queue) runs again with them, as that turn did, and each in the
+     * modes it was sent with. Refused, with
      * nothing changed, while messages wait in the queue (they'd go ahead of it) or while the chat can't start a turn.
      */
     editMessage(chat: Chat, raw: unknown, rawText: unknown) {
@@ -342,11 +343,11 @@ export function openMessageEdits(deps: MessageEditsDeps) {
         }
         if (e.type !== 'user.message') return []
         const files = attachmentsHere(here, e.attachments)
-        return [{ text: e.text, ...(files && { attachments: files }), ...(e.from !== undefined && { from: e.from }) }]
+        return [{ text: e.text, ...(files && { attachments: files }), ...(e.from !== undefined && { from: e.from }), ...(e.modes && { modes: e.modes }) }]
       })
       const kept = [...attachments, ...before.flatMap((m) => m.attachments ?? [])].map((a) => a.path)
       remove(chat, entriesFrom(chat.entries, start), kept)
-      const waits = deps.enqueue(chat, { text, ...(attachments.length && { attachments }) }, before, true)
+      const waits = deps.enqueue(chat, { text, ...(attachments.length && { attachments }), ...(message.modes && { modes: message.modes }) }, before, true)
       if (waits) deps.broadcast({ type: 'error', message: `Your edit waits in the queue and goes once the chat can run. ${waits}` })
     },
 

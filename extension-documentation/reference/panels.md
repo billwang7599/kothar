@@ -1203,8 +1203,16 @@ How modes behave:
 - **One-shot.** The next message the user sends takes the mode, and the picker goes back to no mode. If the message
   is queued behind a running turn, the mode waits with it. If it can't be sent, the mode stays picked.
 - **On for that message's turn.** `host.toggled(chatId, id)` is true while the mode is picked and throughout the turn
-  its message starts or is steered into, including in your tools, `turnOptions` and `instructions`. When that turn
-  ends, it's off.
+  its message starts, including in your tools, `turnOptions` and `instructions`. When that turn ends, it's off. Sent
+  while a turn runs, the message goes into that turn only if the turn started in the same mode; otherwise it waits and
+  starts its own.
+- **On again for what carries that message on.** `host.continue`, `host.retry`, and the user's **Try again** or **Edit**
+  start a turn in the modes the message was sent with, also after Kothar restarts. So does a turn that only takes in
+  reports, such as its subagents'. If your extension is done with the mode for that message (Plan, once the user
+  approves the plan), turn it off with `host.setToggle` first.
+- **Subagents don't get the mode themselves.** To follow it in them too, as Plan does, ask about the chat at the top
+  (up through `chat.parentId`) with `host.toggled(chatId, id, { lastMessage: true })`: true from when the message is
+  sent until the mode is ended or a new message replaces it, also between turns.
 - **Namespaced by extension.** A mode is identified by your extension's id plus its own id, so two extensions can
   both have a mode called `go` without clashing.
 
@@ -1251,7 +1259,7 @@ const terse: Extension = {
 | `onChange(on, chat, context)` | Optional. Runs after the user picks or clears it, and when picking another mode turns it off. It doesn't run when a message takes it. A throw shows as an error; the new state stays. |
 
 `host.setToggle(chatId, id, on)` picks or clears it from the extension, also turning any other mode off, without
-calling `onChange`. Clearing it also ends it for the running turn. While the extension is off, the mode isn't
+calling `onChange`. Clearing it also ends it for the running turn and for anything that carries that turn on. While the extension is off, the mode isn't
 listed, and a picked one waits for it to come back: messages sent in the meantime don't take it.
 
 List `commands` in the manifest's `uses` for `composerToggles`, `host.toggled` and `host.setToggle`. A hook such as
