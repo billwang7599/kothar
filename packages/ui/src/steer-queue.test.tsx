@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ChatStatus, ClientMessage, QueuedMessage } from '@kothar/core/shared'
+import type { ChatStatus, ClientMessage, ComposerToggleInfo, QueuedMessage } from '@kothar/core/shared'
 import { QueuedMessages } from './chat/queued-messages.tsx'
 import { Composer, composerWords, ESC_GUARD_MS, escStops, stopHint } from './chat/composer.tsx'
 import type { ChatView, modelMenu } from './state.ts'
@@ -43,9 +43,9 @@ const viewOf = (chat: Partial<ChatView>): ChatView => ({
   ...chat,
 })
 
-type Options = { status?: ChatStatus; steers?: boolean; questionWaits?: boolean; queue?: QueuedMessage[] }
+type Options = { status?: ChatStatus; steers?: boolean; questionWaits?: boolean; queue?: QueuedMessage[]; toggles?: ComposerToggleInfo[]; togglesStale?: boolean; turnModes?: string[] }
 
-function renderComposer({ status = 'idle', steers = false, questionWaits = false, queue = [] }: Options = {}) {
+function renderComposer({ status = 'idle', steers = false, questionWaits = false, queue = [], toggles, togglesStale, turnModes }: Options = {}) {
   const submit = vi.fn((_text: string, _steer?: boolean) => true)
   const interrupt = vi.fn()
   const stop = vi.fn()
@@ -56,7 +56,9 @@ function renderComposer({ status = 'idle', steers = false, questionWaits = false
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider>
             <Composer
-              chat={viewOf({ status, queue })}
+              chat={viewOf({ status, queue, turnModes })}
+              toggles={toggles}
+              togglesStale={togglesStale}
               connected
               pending={[]}
               unattach={() => {}}
@@ -258,6 +260,25 @@ describe('the composer', () => {
       ['then z', false],
       ['and w', true],
     ])
+  })
+
+  test('with Plan first picked, says it goes after this turn, unless the turn is in it too; ⌘Enter sends it now', () => {
+    const plan = (on: boolean): ComposerToggleInfo[] => [{ extension: 'plan', id: 'plan', label: 'Plan first', on }]
+    const after = 'Working… Enter sends it after this turn'
+    const into = 'Working… Type to add to this turn'
+    renderComposer({ status: 'running', steers: true, toggles: plan(false) })
+    expect(placeholder()).toBe(into)
+    renderComposer({ status: 'running', steers: true, toggles: plan(true), turnModes: ['plan\nplan'] })
+    expect(placeholder()).toBe(into)
+    // The last chat's modes, until this one's arrive.
+    renderComposer({ status: 'running', steers: true, toggles: plan(true), togglesStale: true })
+    expect(placeholder()).toBe(into)
+    const { submit, interrupt } = renderComposer({ status: 'running', steers: true, toggles: plan(true) })
+    expect(placeholder()).toBe(after)
+    type('plan it')
+    press({ metaKey: true })
+    expect(submit.mock.calls).toEqual([['plan it', false]])
+    expect(interrupt).toHaveBeenCalledOnce()
   })
 
   test('running on an engine that cannot steer: Send queues, like Enter', () => {

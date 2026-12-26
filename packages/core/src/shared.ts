@@ -613,6 +613,8 @@ export type ChatInfo = PermissionSwitches & {
   // The composer modes the latest message's turn runs in (modeKey, composer-toggles.ts), kept once it ends for whatever
   // carries that message on; an extension that turns one off (host.setToggle) takes it out.
   turnModes?: string[]
+  // turnModes isn't the latest turn's: it runs only another space's question, and hasn't ended well (turn-queue.ts).
+  asideTurn?: true
 }
 
 /** A named folder of spaces in the sidebar (`<garage>/groups.json`, in order). Purely visual. */

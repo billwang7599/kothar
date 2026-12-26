@@ -86,7 +86,7 @@ async function offline() {
   const chatId = core.chats().at(-1)!.id
   send({ type: 'context.get', chatId })
   await until(() => extensionUi !== undefined)
-  const draw = (stale = false) =>
+  const draw = ({ stale = false, connected = true } = {}) =>
     act(() => {
       const chat = { id: chatId, name: 'Space', folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-01-01T00:00:00.000Z', status: 'idle' as const, items: [], draft: '', queue: [] }
       root.render(
@@ -97,7 +97,7 @@ async function offline() {
                 chat={chat}
                 chats={[chat]}
                 engines={[{ id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true }]}
-                connected
+                connected={connected}
                 send={send}
                 openSettings={() => {}}
                 sidebarOpen
@@ -122,12 +122,16 @@ async function offline() {
     draw()
   }
   const picked = () => host.querySelector('[data-mode-picker]')!.getAttribute('data-mode-picker')
-  const type = async (text: string, left = false) => {
+  const write = (text: string) => {
     const box = host.querySelector<HTMLTextAreaElement>('[data-composer] textarea')!
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, text)
       box.dispatchEvent(new Event('input', { bubbles: true }))
     })
+    return box
+  }
+  const type = async (text: string, left = false) => {
+    const box = write(text)
     act(() => void box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
     await says(left)
     draw()
@@ -144,7 +148,7 @@ async function offline() {
     return { readOnly, logged: entries.flatMap((e) => (e.type === 'user.message' ? [[e.text, e.modes]] : [])) }
   }
   draw()
-  return { draw, pick, picked, type, ran }
+  return { draw, pick, picked, says, write, type, ran }
 }
 
 test('Plan first picked for both: both are read only, and sending each turns it off in the picker', async () => {
@@ -183,20 +187,39 @@ test('the mode is still with it after a reload', async () => {
   expect((await t.ran(1, createOutbox(() => sessionStorage, undefined))).readOnly).toEqual([true])
 })
 
-test('× takes it back: a plain message typed over it goes in no mode', async () => {
+const takeBack = () => host.querySelector<HTMLButtonElement>('button[aria-label="Take back"]')!
+const box = () => host.querySelector<HTMLTextAreaElement>('[data-composer] textarea')!.value
+
+test('× puts it back in the box with its mode on again, once the core can hear of it', async () => {
   const t = await offline()
   await t.pick()
   await t.type('planned')
-  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Take back"]')!.click())
+  t.draw({ connected: false })
+  expect(takeBack().disabled).toBe(true)
+  t.draw()
+  await act(async () => takeBack().click())
+  await t.says(true)
+  t.draw()
+  expect([box(), t.picked()]).toEqual(['planned', PLAN])
   expect(outbox.all()).toEqual([])
-  await t.type('plain')
-  expect(await t.ran(1)).toEqual({ readOnly: [false], logged: [['plain', undefined]] })
+})
+
+test('taken back while the box holds something, it is set aside with its mode, and the next message goes in none', async () => {
+  const t = await offline()
+  await t.pick()
+  await t.type('planned')
+  t.write('typed since')
+  await act(async () => takeBack().click())
+  t.draw()
+  expect([box(), t.picked()]).toEqual(['typed since', ''])
+  await t.type('typed since')
+  expect(await t.ran(1)).toEqual({ readOnly: [false], logged: [['typed since', undefined]] })
 })
 
 test('while the picker still shows another chat’s modes, none of those are held with the message', async () => {
   const t = await offline()
   await t.pick()
-  t.draw(true)
+  t.draw({ stale: true })
   await t.type('soon', true)
   expect(outbox.all().map((h) => 'modes' in h.message)).toEqual([false])
 })

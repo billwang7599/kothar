@@ -52,7 +52,8 @@ export type Chat = {
   limit?: { message: string; resetsAt?: string }
   // The engine wrote, thought or called a tool since the chat's last message; a continuation doesn't reset it.
   produced?: boolean
-  // The composer modes the running turn was sent with (modeKey), on for it until it ends (composer-toggles.ts).
+  // The composer modes the running turn started in (modeKey), on for it until it ends or an extension turns one off;
+  // none is added while it runs (turn-queue.ts takesIn).
   modes?: Set<string>
   // True while a turn starts on what the user sent: it's in those messages' modes only, not one picked since for a later
   // message (isLive).
