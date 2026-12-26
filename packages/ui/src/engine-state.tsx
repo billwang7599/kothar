@@ -30,11 +30,17 @@ export function engineBlockOf(engines: EngineInfo[], accounts: EngineAccounts[],
 // The app's engines, for the message box to ask about its chat's engine without the chat passing them down.
 export const EngineBlockContext = createContext<(engine: string | undefined) => EngineBlock | undefined>(() => undefined)
 
+/**
+ * What the message box's model picker says beyond its models: the installed engines that are off, by name, and whether a
+ * reply is running (it can't switch then). From the app too, as above.
+ */
+export const ModelPickerContext = createContext<{ off: string[]; replying: boolean }>({ off: [], replying: false })
+
 /** What the message box says while its engine can't run: the placeholder, Send's hint, and the toast on Enter. */
 export function blockedWords({ name, state }: EngineBlock) {
   return state === 'missing'
     ? { placeholder: `Install ${name} to send`, hint: `${name} isn't installed · Install it from the banner above`, toast: `${name} isn't installed, so this can't be sent yet. Install it from the banner above; your message stays in the box.` }
-    : { placeholder: `Sign in to ${name} to send`, hint: `${name} isn't signed in · Sign in from the banner above`, toast: `${name} isn't signed in, so this can't be sent yet. Sign in from the banner above; your message stays in the box.` }
+    : { placeholder: `Sign in to ${name} to send`, hint: `${name} isn't signed in · Sign in above`, toast: `${name} isn't signed in, so this can't be sent yet. Sign in above; your message stays in the box.` }
 }
 
 /** The words and colour for each state, the same in Settings → Engines and on the setup screen. */

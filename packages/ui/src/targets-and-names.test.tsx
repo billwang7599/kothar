@@ -123,7 +123,7 @@ const QUESTION: Item = {
   ],
 }
 
-test('a question says Pick one or Pick any, names answered tabs, and gives each choice its key', () => {
+test('a question says how many to pick, names answered tabs, and gives each choice its key', () => {
   render({ items: [ITEMS[0]!, QUESTION], status: 'waiting' })
   const card = container.querySelector<HTMLElement>('[data-question]')!
   const pick = () => card.querySelector('[data-pick]')!
@@ -138,7 +138,7 @@ test('a question says Pick one or Pick any, names answered tabs, and gives each 
   act(() => choices[0]!.click())
   expect(tabs()[0]!.getAttribute('aria-label')).toBe('Range (answered)')
   expect(tabs()[1]!.getAttribute('aria-label')).toBeNull()
-  expect(pick().textContent).toBe('Pick any')
+  expect(pick().textContent).toBe('Pick one or more')
   expect(card.querySelector('[role="group"][aria-describedby]')).not.toBeNull()
 })
 
@@ -304,4 +304,17 @@ test('Tab comes back to the message you moved to, and walks the step rows that f
   // Back in from below: the message focus was last on, since it's still in view.
   expect(tab(true)).toBe(list[0])
   vi.restoreAllMocks()
+})
+
+test('Submit waits for a pick, so it never does nothing', () => {
+  const pickAny = { ...QUESTION, questions: QUESTION.questions.slice(1) }
+  render({ items: [ITEMS[0]!, pickAny], status: 'waiting' })
+  const card = container.querySelector<HTMLElement>('[data-question]')!
+  const submit = () => [...card.querySelectorAll('button')].find((b) => b.textContent === 'Submit')!
+  expect(submit().disabled).toBe(true)
+  act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+  expect(submit().disabled).toBe(true)
+  act(() => card.querySelector<HTMLElement>('[role="checkbox"]')!.click())
+  act(() => submit().click())
+  expect(sent.filter((m) => m.type === 'question.respond')).toHaveLength(1)
 })

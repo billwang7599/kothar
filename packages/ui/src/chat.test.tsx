@@ -104,9 +104,11 @@ beforeEach(() => {
   root = createRoot(container)
 })
 
-afterEach(() => {
+afterEach(async () => {
   act(() => root.unmount())
   container.remove()
+  // A menu still open hands the cursor back a tick later: now, with no message box there, not in the next test's.
+  await new Promise((resolve) => setTimeout(resolve, 0))
   forgetFolds()
   prunePending([])
   // Each test starts as a fresh window would: no draft typed into c1 by an earlier test (a draft changes the box's
@@ -137,6 +139,7 @@ afterEach(() => {
 })
 
 type RenderOptions = {
+  lost?: boolean
   workFolder?: Partial<WorkFolder>
   contextOpen?: boolean
   contextItems?: ContextItem[]
@@ -190,6 +193,7 @@ function render(chat: Partial<ChatView>, send: (m: ClientMessage) => void = () =
               extensionUi={options.extensionUi}
               detailViews={options.detailViews}
               connected={options.connected ?? true}
+              lost={options.lost}
               connectivity={options.connectivity}
               send={send}
               accounts={options.accounts}
@@ -1121,7 +1125,7 @@ test('Submit with an earlier question open shows that question, and Skip decline
 test('one question shows no tabs, and keys typed elsewhere never pick an option', () => {
   render({ status: 'waiting', items: [USER, question({ questions: QUESTIONS.slice(0, 1) })] })
   expect(card()!.querySelector('[role="tab"]')).toBeNull()
-  expect(buttonNamed('Submit').disabled).toBe(false)
+  expect(buttonNamed('Submit').disabled).toBe(true)
   expect(buttonNamed('Next')).toBeUndefined()
   expect(buttonNamed('Back')).toBeUndefined()
   const composer = container.querySelector('textarea')!
@@ -2438,6 +2442,23 @@ test('a forget card asks in its own words, lists what goes, and answers with For
   expect(sent.at(-1)).toEqual({ type: 'permission.respond', chatId: 'c1', requestId: 'f1', allow: true })
 })
 
+test('the lost-connection pill sits in the chat’s own pane, so it’s centred over the chat, not the chat and a sidebar', () => {
+  render({}, () => {}, { connected: false, lost: true, contextOpen: true })
+  const anchor = container.querySelector('[data-overlay="lost-connection"]')!
+  expect(anchor.textContent).toContain('Lost connection to Kothar')
+  const pane = container.querySelector('[data-chat-pane]')!
+  expect(anchor.parentElement).toBe(pane)
+  expect(pane.querySelector('aside[aria-label="Right sidebar"]')).toBeNull()
+  expect(container.querySelector('aside[aria-label="Right sidebar"]')).not.toBeNull()
+  // Right before the header it floats under, and beside the transcript, which fades out under it (styles.css).
+  expect(anchor.nextElementSibling!.matches('[data-chat-header]')).toBe(true)
+  const fades = "[data-overlay='lost-connection'][data-shown] ~ [data-transcript-scroller]"
+  expect(readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8')).toContain(`\n${fades} {`)
+  expect(container.querySelector(fades)).not.toBeNull()
+  render({}, () => {}, { contextOpen: true })
+  expect(container.querySelector(fades)).toBeNull()
+})
+
 describe('Try again', () => {
   const at = '2026-11-28T10:00:00.000Z'
   const failedChat = (error: string, change: { errorKind?: TurnErrorKind; resetsAt?: string } = {}): Partial<ChatView> => {
@@ -2466,6 +2487,24 @@ describe('Try again', () => {
     expect(button('Try again')).toBeUndefined()
     act(() => button('Try again')?.click())
     expect(sent.filter((m) => m.type === 'chat.retry')).toEqual([{ type: 'chat.retry', chatId: 'c1', entry: 2 }])
+  })
+
+  test.each([
+    ['network', 'fetch failed', 'Kothar lost the connection to the engine’s service.', 'Check your connection and try again.'],
+    ['overloaded', '529 Overloaded', 'The engine’s service is having trouble right now.', 'Try again in a moment.'],
+  ] as const)('a %s error says to try again only when nothing carries the turn on by itself', (errorKind, error, what, advice) => {
+    const chat = failedChat(error, { errorKind })
+    const red = () => container.querySelector('[data-item-kind="error"]')!.textContent
+    render({ ...chat, status: 'waiting', waits: [{ extension: 'reconnect', text: 'Trying again in 40s', buttons: [{ id: 'now', label: 'Try now' }] }] })
+    expect(red()).toContain(what)
+    expect(red()).not.toMatch(/try again/i)
+    // It gave up, or there was nothing to carry it on: the user's to do.
+    render(chat)
+    expect(red()).toContain(`${what} ${advice}`)
+    // Carried on: the old error doesn't ask for it again.
+    render({ entries: [...chat.entries!, { at, type: 'turn.started' }], items: chat.items!, status: 'running' })
+    expect(red()).toContain(what)
+    expect(red()).not.toMatch(/try again/i)
   })
 
   test('says Send again after a Stop', () => {

@@ -454,7 +454,8 @@ with paths and ids. Hidden by default, never unreachable.
   must always move focus.
 - One line per fact. When the window loses Kothar, only the top banner says it; the message box stays typeable, keeps
   its draft and says it sends once Kothar is back. A turn waiting out a dropped connection shows only Reconnect's bar
-  above the box, and doesn't badge the Inbox: nothing waits for the user.
+  above the box, and doesn't badge the Inbox: nothing waits for the user. The red error over it says what happened and
+  leaves out "try again" (`errorWords`' `goesOn`), and the box names what it waits for, the connection or the service.
 - A problem that lasts (summaries failing) is a status line in its own place (the Memory tab, the sidebar row), not a
   toast that comes back.
 

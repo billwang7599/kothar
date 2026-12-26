@@ -117,3 +117,49 @@ test('the message box never talks about keys on a touch screen: only what the ch
   expect(draw({ status: 'waiting' }, { waitsOn: 'paused' })).toBe('Paused.')
   expect(draw({ status: 'idle' }, { connected: false })).toBe('Reconnecting to Kothar…')
 })
+
+test('by touch Stop stays beside Send while a reply runs and a draft is typed, as there’s no Esc to stop with', () => {
+  const stop = vi.fn()
+  const draw = (chat: object, props: object = {}) => {
+    const all = {
+      chat: { id: 'beside', name: 'demo', folders: [], files: [], engine: 'fake', archived: false, items: [], draft: '', queue: [], ...chat },
+      connected: true, pending: [], canSend: false, canQueue: true, canChange: false, steers: false, questionWaits: false,
+      menu: { value: undefined, choices: [], levels: [], runnable: true },
+      unattach() {}, attach: async () => {}, setModel() {}, stop, submit: () => true, interrupt() {}, ...props,
+    }
+    render(<Composer {...(all as unknown as React.ComponentProps<typeof Composer>)} />)
+  }
+  const type = (text: string) =>
+    act(() => {
+      const box = container.querySelector('textarea')!
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, text)
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const round = () => [...container.querySelectorAll<HTMLButtonElement>('[data-send-or-stop]')]
+  const names = () => round().map((b) => b.textContent)
+  localStorage.clear()
+  draw({ status: 'running' })
+  // Nothing typed: one button, Stop, as with a mouse.
+  expect(names()).toEqual(['Stop'])
+  type('and the tests')
+  expect(names()).toEqual(['Stop', 'Send'])
+  expect(round().every((b) => b.classList.contains('touch-hit') && !b.disabled)).toBe(true)
+  act(() => round()[0]!.click())
+  expect(stop).toHaveBeenCalledOnce()
+  // Sent: Send stays greyed for its moment, with Stop still where it was, so a second tap on Send never stops.
+  act(() => round()[1]!.click())
+  expect(names()).toEqual(['Stop', 'Send'])
+  expect(round()[1]!.disabled).toBe(true)
+  expect(stop).toHaveBeenCalledOnce()
+  // While stopping it's the force stop, by its own name.
+  draw({ status: 'stopping' })
+  type('more')
+  expect(names()).toEqual(['Stopping…', 'Send'])
+  // Nothing runs, nothing to stop, or the window can't reach Kothar: Send alone.
+  draw({ status: 'idle' }, { canSend: true })
+  expect(names()).toEqual(['Send'])
+  draw({ status: 'waiting' }, { waitsOn: 'you' })
+  expect(names()).toEqual(['Send'])
+  draw({ status: 'running' }, { connected: false })
+  expect(names()).toEqual(['Send'])
+})

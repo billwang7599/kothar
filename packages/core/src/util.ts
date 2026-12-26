@@ -1,7 +1,7 @@
 // Small helpers the core's modules share, kept in one place.
 import { readFileSync } from 'node:fs'
 import { sep } from 'node:path'
-import { isRecord } from './shared.ts'
+import { DISK_FULL_WORDS, isRecord, saysDiskFull } from './shared.ts'
 
 /** Whether inner is outer or inside it. Both are absolute paths. */
 export const within = (inner: string, outer: string) => inner === outer || inner.startsWith(outer.replace(/\/?$/, sep))
@@ -20,8 +20,11 @@ export const isoOf = (epoch: unknown) => {
   return new Date(seconds < 1e12 ? seconds * 1000 : seconds).toISOString()
 }
 
-/** An error's message, or the thrown value as text. */
-export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+/** An error's message, or the thrown value as text. A full disk is said in plain words: Node's name no path to go by. */
+export const messageOf = (error: unknown) => {
+  if (!(error instanceof Error)) return String(error)
+  return 'code' in error && saysDiskFull(error.message) ? DISK_FULL_WORDS : error.message
+}
 
 /** A file's bytes, or none if it can't be read. */
 export const readBytes = (file: string) => {
