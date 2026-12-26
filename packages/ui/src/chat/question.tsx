@@ -184,7 +184,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
               data-label={other ? 'Other' : choice.label}
               disabled={!live}
               {...(n === 0 && live && !canGoOn && { [CARD_FOCUS]: '' })}
-              className="flex w-full items-start gap-10 border-t px-10 py-8 text-left transition-colors first:border-t-0 enabled:hover:bg-raised aria-checked:bg-accent/8 disabled:text-muted"
+              className="flex w-full items-start gap-10 border-t px-10 py-8 text-left transition-colors first:border-t-0 focus-visible:-outline-offset-2 enabled:hover:bg-raised aria-checked:bg-accent/8 disabled:text-muted"
               onClick={() => choose(n)}
             >
               <ChoiceMark multi={question.multiSelect} on={on} />

@@ -33,13 +33,14 @@ await loadMath()
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-// The HTML with each element's attributes in one order: the order depends on which was set first, and says nothing.
+// The HTML with each element's attributes in one order: the order depends on which was set first, and says nothing. Nor
+// does an empty style, left on an element drawn again without the style it had.
 const markup = (host: HTMLElement) => {
   const copy = host.cloneNode(true) as HTMLElement
   for (const el of copy.querySelectorAll('*')) {
     const attributes = [...el.attributes].map(({ name, value }) => [name, value] as const).sort(([a], [b]) => (a < b ? -1 : 1))
     for (const [name] of attributes) el.removeAttribute(name)
-    for (const [name, value] of attributes) el.setAttribute(name, value)
+    for (const [name, value] of attributes) if (name !== 'style' || value) el.setAttribute(name, value)
   }
   return copy.innerHTML
 }

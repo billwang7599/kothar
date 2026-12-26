@@ -668,6 +668,11 @@
     margin-top: 4px;
   }
 
+  /* A nested list ends as its last item does: the next item's own gap follows, not a paragraph's. */
+  .markdown li > :is(ul, ol):last-child {
+    margin-bottom: 0;
+  }
+
   .markdown a {
     color: var(--accent);
     text-decoration: underline;
@@ -752,14 +757,10 @@
   }
 
   /* One line of code is one compact row (CodeBlock's oneLine): 6 px above and below, and its language at the row's end,
-     where the corner buttons show on hover, instead of a 28 px line of its own over it. The code keeps clear of the
-     label; a line too long for the row scrolls under it, fading out (edge-fade). */
+     where the corner buttons show on hover, instead of a 28 px line of its own over it. CodeBlock keeps room for
+     them after the code. */
   .markdown .code-block[data-one-line] pre {
     padding-block: 6px;
-  }
-
-  .markdown .code-block[data-one-line][data-labelled] pre {
-    padding-inline-end: 56px;
   }
 
   .markdown .code-block[data-one-line] .code-label {

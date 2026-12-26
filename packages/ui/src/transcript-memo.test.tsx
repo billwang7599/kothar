@@ -12,7 +12,18 @@ import { stubResizeObserver } from './test-layout.ts'
 
 // Every reply and report with a log entry builds its ⋯ menu's Delete as it renders, so its calls count row renders (a
 // message of yours builds its menu as it opens, from the chat as it is then).
-const rendered = vi.hoisted(() => ({ rows: 0 }))
+// steps counts draws of a thought's or tool call's row.
+const rendered = vi.hoisted(() => ({ rows: 0, steps: 0 }))
+vi.mock('./chat/parts.tsx', async (original) => {
+  const actual = await original<typeof import('./chat/parts.tsx')>()
+  return {
+    ...actual,
+    Row: (props: Parameters<typeof actual.Row>[0]) => {
+      rendered.steps++
+      return actual.Row(props)
+    },
+  }
+})
 vi.mock('./chat/message-menu.tsx', async (original) => {
   const actual = await original<typeof import('./chat/message-menu.tsx')>()
   return {
@@ -108,6 +119,38 @@ test('a streamed chunk redraws no transcript row', () => {
   for (const draft of ['The reply', 'The reply grows', 'The reply grows word by word']) render({ draft })
   expect(rendered.rows).toBe(0)
   expect(container.textContent).toContain('Answer 39')
+})
+
+test('a thought is over once the reply after it begins, which redraws it once and no other row', () => {
+  const thought: Item = { kind: 'thinking', text: 'Weighing it up' }
+  const steps = () => [...container.querySelectorAll('button[aria-expanded]')].map((b) => b.textContent!).filter((text) => text.startsWith('Th'))
+  const shimmers = () => [...container.querySelectorAll('.shimmer')].filter((s) => s.textContent === 'Thinking…').length
+  render({ items: [...history, thought] })
+  expect(steps()).toEqual(['Thinking…Weighing it up'])
+  expect(shimmers()).toBe(1)
+
+  rendered.rows = rendered.steps = 0
+  // Blank text shows nothing yet, so the thought isn't over.
+  render({ items: [...history, thought], draft: '\n' })
+  expect(steps()).toEqual(['Thinking…Weighing it up'])
+  expect(rendered.steps).toBe(0)
+  render({ items: [...history, thought], draft: '\nThe' })
+  expect(steps()).toEqual(['Thought'])
+  expect(shimmers()).toBe(0)
+  expect(rendered.steps).toBe(1)
+  for (const draft of ['\nThe reply', '\nThe reply grows', '\nThe reply grows word by word']) render({ items: [...history, thought], draft })
+  expect(rendered).toEqual({ rows: 0, steps: 1 })
+
+  // The reply is logged, and the turn thinks again: only the new thought is arriving, until the next words.
+  const said: Item[] = [...history, thought, { kind: 'text', text: 'The reply', entry: 80 }]
+  const again: Item[] = [...said, { kind: 'thinking', text: 'One more check' }]
+  render({ items: said })
+  render({ items: again })
+  expect(steps()).toEqual(['Thought', 'Thinking…One more check'])
+  rendered.steps = 0
+  for (const draft of ['And', 'And this', 'And this too']) render({ items: again, draft })
+  expect(steps()).toEqual(['Thought', 'Thought'])
+  expect(rendered.steps).toBe(1)
 })
 
 test('a new item, or a change to the chats a row can name, still redraws the rows', () => {
