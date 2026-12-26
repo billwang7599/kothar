@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Settings → Usage: each engine that reports limits, each account's windows with a bar (Codex, which says how much is
-// used) or a word (Claude Code, which says only how close), when each resets, and a plain empty state. And the logic
+// used) or a word (an engine that says only how close), when each resets, and a plain empty state. And the logic
 // the meter shares: which window binds an account first, and what the top bar's meter shows.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -156,6 +156,24 @@ test('an engine that only says its limits when asked (/usage) is listed too', ()
   expect(container.textContent).not.toContain(NO_LIMIT_ENGINES)
 })
 
+test('a limit last spoken of before the others says when, and two models’ limits each get a row', () => {
+  const windows = [
+    { kind: 'short' as const, usedFraction: 0.04, resetsAt: at(3), at: at(-0.1) },
+    { kind: 'weekly' as const, usedFraction: 0.92, resetsAt: at(60), at: at(-0.1) },
+    { kind: 'weeklyModel' as const, label: 'Weekly, Fable', usedFraction: 0, resetsAt: at(60), at: at(-50) },
+    { kind: 'weeklyModel' as const, label: 'Weekly, Other', usedFraction: 0.2, at: at(-50) },
+  ]
+  render(ENGINES, [{ engine: 'claude-code', active: 'default', apiKeys: true, accounts: [{ id: 'default', kind: 'login', signedIn: true, limits: { at: at(-0.1), windows } }] }])
+  const rows = [...card('claude-code', 'default').querySelectorAll('[data-usage-window]')].map((r) => r.textContent!)
+  expect(rows).toHaveLength(4)
+  expect(rows[0]).toMatch(/4%$/)
+  expect(rows[1]).toMatch(/92%$/)
+  expect(rows[1]).not.toMatch(/updated/i)
+  expect(rows[2]).toMatch(/^Weekly, FableResets on .+ · updated 2d ago0%$/)
+  expect(rows[3]).toBe('Weekly, OtherUpdated 2d ago20%')
+  expect(container.querySelector('#usage-claude-code')!.textContent).not.toContain('not how much is used')
+})
+
 describe('which window binds first', () => {
   test('reached beats close beats fine, then the most used; a reset window binds nothing', () => {
     const fine = { kind: 'short' as const, usedFraction: 0.5, resetsAt: at(2) }
@@ -224,6 +242,9 @@ describe("what the top bar's meter shows", () => {
     expect(meterLine({ kind: 'short', status: 'reached', resetsAt: at(3) }, NOW)).toMatch(/^Current session: reached · resets\s3:00\s?pm$/i)
     expect(meterLine({ kind: 'weekly', status: 'warning', resetsAt: at(72) }, NOW)).toMatch(/^Weekly, all models: getting close · resets\s\w+day\s12:00\s?pm$/i)
     expect(meterLine({ kind: 'short', status: 'ok' }, NOW)).toBe('Current session')
+    // When it's from, once that's a while ago.
+    expect(meterLine({ kind: 'weekly', usedFraction: 0.5, at: at(-0.9) }, NOW)).toBe('Weekly, all models: 50%')
+    expect(meterLine({ kind: 'weekly', usedFraction: 0.5, at: at(-3) }, NOW)).toMatch(/^Weekly, all models: 50% · updated\s3h\sago$/)
   })
 })
 

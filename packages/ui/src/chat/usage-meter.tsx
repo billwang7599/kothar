@@ -1,9 +1,10 @@
 // The usage meter in the chat's top bar, beside what the chat cost: a small ring that always fills for the account's
-// current session (meterState). With a percentage (Codex) it fills to it; with only a status (Claude Code) it fills as
-// a gauge would for that status. It turns red when the session or a weekly limit is getting close or reached; the
+// current session (meterState). With a percentage it fills to it; with only a status (older versions of Claude Code) it fills
+// as a gauge would for that status. It turns red when the session or a weekly limit is getting close or reached; the
 // hover then names each limit that did, one short line each ("Weekly, all models: 86% · resets Fri 3:00 pm"), and
-// otherwise says the session's use and reset. When the session itself is close or reached, when it resets is also said
-// beside the ring, in words. A click opens Settings → Usage, which lists every limit. The limits are only the account
+// otherwise says the session's use and reset, and when the engine said so once that's a while ago. When the session
+// itself is close or reached, when it resets is also said beside the ring, in words. A click opens Settings → Usage,
+// which lists every limit. The limits are only the account
 // the chat runs on now (header.tsx picks it), so another account's weekly warning never colours it. Nothing shows until
 // an engine has said where the account stands. It stays at every width (the cost beside it hides in a narrow window).
 // How much of the session is used is never only in the hover: when the engine gives a percentage it's beside the ring,
@@ -17,7 +18,7 @@ import { activeAccount, fractionOf, levelOf, meterLine, meterState, percentOf, s
 
 const R = 5.25
 
-// With only a status to go on (Claude Code), the ring stands for it as a gauge would: empty while fine, three quarters
+// With only a status to go on, the ring stands for it as a gauge would: empty while fine, three quarters
 // round when close, full once reached. The words beside it and in Settings say which.
 const STATUS_FILL: Record<Level, number> = { fine: 0, close: 0.75, reached: 1, reset: 0 }
 

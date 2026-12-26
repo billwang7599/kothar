@@ -1,13 +1,14 @@
 // Settings → Usage: for each engine that reports usage limits, each of its accounts and where every limit stands: how
 // much is used (a bar, where the engine says) or how close it is, and when it resets. Engines say this only while a
-// chat runs, so an account shows what was true the last time one ran on it.
-import type { Account, EngineAccounts, EngineInfo, UsageWindow } from '@kothar/core/shared'
+// chat runs, so an account shows what was true the last time one ran on it, and a limit the engine last spoke of before
+// the others says when that was.
+import type { Account, AccountWindow, EngineAccounts, EngineInfo, UsageWindow } from '@kothar/core/shared'
 import { agoSentence } from '@kothar/core/shared'
 import { GROUP, Meter } from '../controls.tsx'
 import { accountName, listedAccounts } from '../accounts.ts'
 import { useNow } from '../elapsed.ts'
 import { engineName } from '../state.ts'
-import { fractionOf, LEVEL_TEXT, LEVEL_TONE, LEVEL_WORDS, levelOf, percentOf, resetSentence, sortedWindows, WINDOW_NAMES, type Level } from '../usage-limits.ts'
+import { fractionOf, LEVEL_TEXT, LEVEL_TONE, LEVEL_WORDS, levelOf, oldWords, percentOf, resetSentence, sortedWindows, WINDOW_NAMES, type Level } from '../usage-limits.ts'
 import { Section } from './rows.tsx'
 
 export const USAGE_PAGE_INTRO = 'How much of each account’s usage limits is used, and when each one resets.'
@@ -25,16 +26,19 @@ export function UsageBar({ fraction, level, label }: { fraction: number; level: 
   )
 }
 
-function WindowRow({ window, now }: { window: UsageWindow; now: Date }) {
+function WindowRow({ window, cardAt, now }: { window: AccountWindow; cardAt: string; now: Date }) {
   const level = levelOf(window, now)
   const fraction = fractionOf(window, now)
   const name = window.label ?? windowName(window)
+  // Its own time only when it's old and not the card's "Updated …" already.
+  const old = window.at && agoSentence(window.at, now) !== agoSentence(cardAt, now) ? oldWords(window, now) : undefined
   const reset = resetSentence(window, now)
+  const about = reset && old ? `${reset} · ${old}` : (reset ?? old?.replace(/^u/, 'U'))
   return (
     <div className="flex flex-wrap items-center gap-x-16 gap-y-6 py-12 not-first:border-t" data-usage-window={window.kind}>
       <div className="flex min-w-[min(180px,100%)] flex-1 flex-col gap-2">
         <span>{name}</span>
-        {reset && <span className="text-sm text-muted">{reset}</span>}
+        {about && <span className="text-sm text-muted">{about}</span>}
       </div>
       {fraction !== undefined ? (
         <UsageBar fraction={fraction} level={level} label={name} />
@@ -61,7 +65,7 @@ function AccountCard({ account, active, showActive, now }: { account: Account; a
         {limits && <span className="ml-auto text-sm text-faint tabular-nums">Updated {agoSentence(limits.at, now)}</span>}
       </div>
       {limits ? (
-        sortedWindows(limits.windows).map((w) => <WindowRow key={w.kind} window={w} now={now} />)
+        sortedWindows(limits.windows).map((w) => <WindowRow key={`${w.kind} ${w.label ?? ''}`} window={w} cardAt={limits.at} now={now} />)
       ) : (
         <p className="border-t py-12 text-sm text-muted">{USAGE_EMPTY}</p>
       )}
@@ -85,12 +89,12 @@ function ResetsLink({ resets }: { resets: { url: string; name: string } }) {
 function EngineUsage({ engine, accounts, now }: { engine: EngineInfo; accounts: EngineAccounts; now: Date }) {
   const listed = listedAccounts(accounts)
   const ordered = listed.accounts.toSorted((a, b) => Number(b.id === listed.active) - Number(a.id === listed.active))
-  // Said once per engine that never gives a percentage, so its words (not bars) don't look like something missing.
+  // Said once per engine that has given no percentage yet, so its words (not bars) don't look like something missing.
   const anyFraction = ordered.some((a) => a.limits?.windows.some((w) => w.usedFraction !== undefined))
   const anyLimits = ordered.some((a) => a.limits)
   const name = engineName(engine)
   const resets = engine.limitResets
-  const hint = anyLimits && !anyFraction ? `${name} says whether each limit is fine, close or reached, not how much is used.` : undefined
+  const hint = anyLimits && !anyFraction ? `So far ${name} has said whether each limit is fine, close or reached, not how much is used.` : undefined
   return (
     <Section id={`usage-${engine.id}`} title={name} hint={hint} action={resets && <ResetsLink resets={resets} />} plain>
       <div className="flex flex-col gap-12">

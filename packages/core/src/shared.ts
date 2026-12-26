@@ -440,8 +440,10 @@ export type Account = {
   expired?: true
 }
 
-// An account's usage-limit windows, one per kind, and when the engine last reported on any of them (ISO).
-export type AccountLimits = { windows: UsageWindow[]; at: string }
+// An account's usage-limit windows, one per kind, each with when the engine last reported on it (ISO), and when it last
+// reported on any of them. An engine can go on about one window and say nothing of another, so each has its own time.
+export type AccountWindow = UsageWindow & { at?: string }
+export type AccountLimits = { windows: AccountWindow[]; at: string }
 
 /** What an account is called everywhere: the email it's signed in as, or "API key ending 1234". */
 export function accountName(account: Account): string {
