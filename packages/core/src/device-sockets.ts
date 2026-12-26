@@ -42,15 +42,15 @@ export function openDeviceSockets({ holdAwake, clock }: {
   // This computer's own windows, which hear when the paired devices change (a phone just paired).
   const windows = new Set<WebSocket>()
 
+  // Whether it was sent: false once the socket is closed.
   const sendAnyway = (socket: WebSocket, message: Message) => {
-    if (socket.readyState !== WebSocket.OPEN) return
+    if (socket.readyState !== WebSocket.OPEN) return false
     socket.send(JSON.stringify(message))
     // terminate frees what's waiting at once; the device's page or app connects again by itself.
     if (capped.has(socket) && socket.bufferedAmount > DEVICE_WAITING_BYTES) socket.terminate()
+    return true
   }
-  const send = (socket: WebSocket, message: Message) => {
-    if (!signedOut.has(socket)) sendAnyway(socket, message)
-  }
+  const send = (socket: WebSocket, message: Message) => !signedOut.has(socket) && sendAnyway(socket, message)
   // Unheard at once, since ws hands on messages until the other side answers the close, which a client may never do; the
   // close itself after the current message's reply, so a device signing itself out still hears it.
   const cutOff = (socket: WebSocket, reason: string) => {
@@ -68,7 +68,7 @@ export function openDeviceSockets({ holdAwake, clock }: {
   }
 
   return {
-    /** Sends a message, unless the socket's device has been signed out. */
+    /** Sends a message, unless the socket's device has been signed out. Whether it was sent. */
     send,
     /** Sends a reply even to a device just signed out: the one to the request that did it. */
     sendAnyway,

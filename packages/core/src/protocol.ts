@@ -1,11 +1,10 @@
 // The UI's messages (ClientMessage), one handler each: a handler checks what came in, calls the core through deps and
 // replies. Nothing here keeps state; the core passes in what the handlers reach as plain functions. They're grouped by
 // what they act on, each group beside the deps it takes; openProtocol puts them in one table.
-import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Extension, ExtensionAction, ExtensionFileSpot, ExtensionWaitAnswer } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
-import type { Chat } from './chat.ts'
+import type { Chat, TakenBackSteer } from './chat.ts'
 import { type Asks, asksOf } from './extension-asks.ts'
 import { withTokens } from './instructions.ts'
 import { readJson } from './chat-store.ts'
@@ -46,6 +45,7 @@ import {
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
 import { checkSwitch } from './settings.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
+import { deleteCopies, giveBack } from './take-back.ts'
 import { WITH_ENGINE } from './turn-queue.ts'
 import { messageOf } from './util.ts'
 import { AgentsChanged } from './context.ts'
@@ -57,7 +57,8 @@ import type { GroupActions, Groups } from './groups.ts'
 import type { EngineTools } from './engine-tools.ts'
 import type { CorePrompts } from './core-prompts.ts'
 
-export type Reply = (message: CoreMessage) => void
+// Answers false when the window that asked is gone, so nothing reached it.
+export type Reply = (message: CoreMessage) => unknown
 
 type Marketplace = ReturnType<typeof openMarketplace>
 type Accounts = ReturnType<typeof openAccounts>
@@ -228,6 +229,7 @@ type TurnDeps = Pick<SharedDeps, 'chatFor'> & {
   sendMessage: (chat: Chat, text: unknown, uploads: unknown, steering?: boolean, modes?: unknown) => void
   /** Whether a streamed file is still staged (uploads.ts), so a refused message can hand it back. */
   uploadStaged: (id: string) => boolean
+  stageUpload: (path: string) => { id: string; size: number }
   retryFailed: (chat: Chat, entry: number) => void
   deleteMessage: (chat: Chat, entry: unknown) => void
   editMessage: (chat: Chat, entry: unknown, text: unknown) => void
@@ -263,16 +265,20 @@ function turnHandlers(deps: TurnDeps) {
         })
       }
     },
-    'chat.unqueue': (message) => {
+    'chat.unqueue': (message, reply) => {
       const chat = chatFor(message.chatId)
       const removed = chat.queue.find((q) => q.id === message.id)
       if (!removed) return
+      // The user's own words go back to the window that asked, only once they're out of the queue (take-back.ts).
+      // The files that may go then: the window has them, or nobody typed the message.
+      const letGo = () => (removed.byUser ? giveBack(chat.info.id, removed, deps.stageUpload, reply) : (removed.attachments ?? []).map((a) => a.path))
       if (removed.steering) {
         if (!removed.takeBack || !chat.session?.unsteer) throw new Error(WITH_ENGINE)
-        ;(chat.takenBack ??= new Map()).set(removed.id, removed)
+        const back: TakenBackSteer = { ...removed, returned: () => void (back.given = letGo()) }
+        ;(chat.takenBack ??= new Map()).set(removed.id, back)
         return chat.session.unsteer(removed.id)
       }
-      for (const { path } of removed.attachments ?? []) rmSync(path, { force: true })
+      deleteCopies(letGo())
       return deps.setQueue(chat, chat.queue.filter((q) => q !== removed))
     },
     // A save hears how it went: one that can't land (sent or removed meanwhile, from another window or the phone)
