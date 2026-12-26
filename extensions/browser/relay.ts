@@ -116,6 +116,9 @@ export const ALL_EVENTS = 'Kothar.allEvents'
 // Another, on a tab's session: { methods } adds these events to the ones passed on for the tab, for as long as it's
 // attached (browser_console and browser_network, once an agent asks for them).
 export const WATCH_EVENTS = 'Kothar.watchEvents'
+// And two more: the tab is detached from, and attached to again (let-go.ts).
+export const LET_GO = 'Kothar.letGo'
+export const TAKE_UP = 'Kothar.takeUp'
 
 // popup: a pop-up window's tab (a sign-in), which Chrome keeps outside the tab group.
 export type RelayTab = { url: string; title: string; active: boolean; popup?: boolean }
@@ -169,7 +172,8 @@ export type RelayOptions = {
   portRetryMs?: number
 }
 
-type TabState = { tabId: number; sessionId: string; targetInfo: Record<string, unknown>; children: Set<string> }
+// away: Kothar let go of the tab (let-go.ts): it's the space's as before, but nothing is attached to it.
+type TabState = { tabId: number; sessionId: string; targetInfo: Record<string, unknown>; children: Set<string>; away?: boolean }
 type SpaceState = { tabs: Map<number, TabState>; attaching: Map<number, Promise<TabState>> }
 type Pending = { resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>; raw?: boolean }
 
@@ -245,10 +249,19 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
 
   const attachedFor = (tab: TabState) => ({
     method: 'Target.attachedToTarget',
-    params: { sessionId: tab.sessionId, targetInfo: { ...tab.targetInfo, attached: true }, waitingForDebugger: false },
+    params: { sessionId: tab.sessionId, targetInfo: { ...tab.targetInfo, attached: true, ...(tab.away && { kotharAway: true }) }, waitingForDebugger: false },
   })
 
-  // opener: the space's tab that opened it, if one did.
+  // The space's tab from now on, its clients told. opener: the space's tab that opened it, if one did.
+  const add = (spaceId: string, tabId: number, targetInfo: Record<string, unknown>, opener?: number, away = false): TabState => {
+    const space = spaceOf(spaceId)
+    const kotharOpener = space.tabs.get(opener ?? -1)?.targetInfo.targetId
+    const tab: TabState = { tabId, sessionId: `kothar-tab-${tabId}`, targetInfo: { ...targetInfo, ...(kotharOpener !== undefined && { kotharOpener }) }, children: new Set(), away }
+    space.tabs.set(tabId, tab)
+    endpoint.sendToSpace(spaceId, attachedFor(tab))
+    return tab
+  }
+
   const attach = (spaceId: string, tabId: number, opener?: number): Promise<TabState> => {
     const space = spaceOf(spaceId)
     const known = space.tabs.get(tabId)
@@ -256,13 +269,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     let attaching = space.attaching.get(tabId)
     if (attaching) return attaching
     attaching = call<{ targetInfo: Record<string, unknown> }>('attach', { space: spaceId, tabId })
-      .then(({ targetInfo }) => {
-        const kotharOpener = space.tabs.get(opener ?? -1)?.targetInfo.targetId
-        const tab: TabState = { tabId, sessionId: `kothar-tab-${tabId}`, targetInfo: { ...targetInfo, ...(kotharOpener !== undefined && { kotharOpener }) }, children: new Set() }
-        space.tabs.set(tabId, tab)
-        endpoint.sendToSpace(spaceId, attachedFor(tab))
-        return tab
-      })
+      .then(({ targetInfo }) => add(spaceId, tabId, targetInfo, opener))
       .finally(() => space.attaching.delete(tabId))
     space.attaching.set(tabId, attaching)
     return attaching
@@ -341,7 +348,10 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         return
       }
       case 'tabAdded': {
-        if (endpoint.isWatched(params.space)) void attach(params.space, params.tabId, params.opener).catch(() => {})
+        if (!endpoint.isWatched(params.space)) return
+        // Opened from a tab that's let go of: known without attaching, until an agent uses it.
+        if (params.targetInfo && !spaceOf(params.space).tabs.has(params.tabId)) add(params.space, params.tabId, params.targetInfo, params.opener, true)
+        else void attach(params.space, params.tabId, params.opener).catch(() => {})
         return
       }
       case 'tabRemoved':
@@ -427,7 +437,22 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     }
     for (const tab of space.tabs.values()) {
       if (tab.sessionId === sessionId) {
-        if (method === 'Target.getTargetInfo') return { targetInfo: tab.targetInfo }
+        if (method === 'Target.getTargetInfo') {
+          // The page can't be asked while nothing is attached: Chrome says where the tab is.
+          const now = tab.away ? (await call<(RelayTab & { tabId: number })[]>('tabs', { space: spaceId })).find((t) => t.tabId === tab.tabId) : undefined
+          return { targetInfo: { ...tab.targetInfo, ...(now && { url: now.url, title: now.title }) } }
+        }
+        if (method === LET_GO) {
+          await call('letGo', { space: spaceId, tabId: tab.tabId })
+          tab.away = true
+          tab.children.clear()
+          return {}
+        }
+        if (method === TAKE_UP) {
+          await call('attach', { space: spaceId, tabId: tab.tabId })
+          tab.away = false
+          return {}
+        }
         // Kothar's own: every event of the tab while on, not only those the tools use (agent.js FORWARDED).
         if (method === ALL_EVENTS) return await call('events', { space: spaceId, tabId: tab.tabId, all: params?.on === true })
         if (method === WATCH_EVENTS) {

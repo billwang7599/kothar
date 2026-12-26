@@ -129,6 +129,8 @@ export type BrowserExtensionOptions = {
   route?: Route
   // How long the browser tools wait for a quiet network after an action.
   settleMs?: number
+  // How long after its last use a tab is let go of (LET_GO_MS).
+  letGoMs?: number
   // How long a call waits for an extension that connected before to come back (RECONNECT_WAIT_MS).
   reconnectMs?: number
   // Finds and opens the paired Chrome for a call that finds it closed (launch.ts), and how long it has to connect. Tests
@@ -160,10 +162,12 @@ const ALLOW_WAIT_MS = 15_000
 const ALLOW_NOTICE_MS = 1500
 // The first Kothar Chrome extension that passes on what quiet.ts needs (Fetch.requestPaused and the rest). An older
 // copy would leave a paused download waiting forever, so a tab it drives isn't intercepted until it reloads itself.
-const QUIET_EXTENSION = [1, 6, 0]
-export function passesQuietEvents(version: string | undefined): boolean {
+export const passesQuietEvents = (version: string | undefined) => isAtLeast(version, [1, 6, 0])
+// The first that can let go of a tab and keep it (let-go.ts). An older copy stays attached until it reloads itself.
+export const canLetGo = (version: string | undefined) => isAtLeast(version, [1, 6, 5])
+function isAtLeast(version: string | undefined, wanted: number[]): boolean {
   const have = (version ?? '0').split('.').map((n) => Number(n) || 0)
-  for (let i = 0; i < QUIET_EXTENSION.length; i++) if ((have[i] ?? 0) !== QUIET_EXTENSION[i]) return (have[i] ?? 0) > QUIET_EXTENSION[i]!
+  for (const [i, part] of wanted.entries()) if ((have[i] ?? 0) !== part) return (have[i] ?? 0) > part
   return true
 }
 
@@ -552,6 +556,9 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     },
     // Straight to Chrome every event comes; through the extension, only from the version that passes Fetch's on.
     intercept: () => route === 'direct' || passesQuietEvents(relay?.version),
+    // Straight to Chrome, its bar is there for as long as Kothar is connected, whatever it's attached to.
+    letsGo: () => route === 'extension' && canLetGo(relay?.version),
+    ...(options.letGoMs !== undefined && { letGoMs: options.letGoMs }),
     ...(options.settleMs !== undefined && { settleMs: options.settleMs }),
   })
 

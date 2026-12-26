@@ -113,7 +113,7 @@ export function createTidy(options: TidyOptions) {
 
   // Closes one tab, if it still may be: whether to look at it again later.
   const closeOne = async (connection: Connection, targetId: string, held: Held): Promise<boolean> => {
-    const { client, pages, quiet } = connection
+    const { client, pages, quiet, letGo } = connection
     const page = pages.get(targetId)
     // Closed some other way, or Chrome's own bar was cancelled on it: the user's to deal with.
     if (!page) {
@@ -136,6 +136,7 @@ export function createTidy(options: TidyOptions) {
     // From here it closes: the page is emptied, so no chat may have it back.
     closing.add(targetId)
     try {
+      if (page.away) await letGo?.ready(page).catch(() => {})
       // A page paused by a dialog answers nothing, and closes without asking.
       if (!page.dialog) await client.send('Runtime.evaluate', { expression: LEAVE_SCRIPT }, page.sessionId, LEAVE_MS).catch(() => {})
       await pages.close(targetId)

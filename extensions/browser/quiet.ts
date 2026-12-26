@@ -35,11 +35,18 @@ export const DOWNLOAD_WAIT_MS = 15_000
 
 // Runs in the page before its own scripts (and once on the document already there).
 export const QUIET_SCRIPT = `(() => {
-  if (window.__kotharQuietOn) return
-  Object.defineProperty(window, '__kotharQuietOn', { value: true })
+  if (window.__kotharQuietOn) {
+    if (typeof window.__kotharQuietOn === 'function') window.__kotharQuietOn(true)
+    return
+  }
+  // Whether Kothar is attached. While it isn't (let-go.ts), what there is to tell waits for it, and a download is left
+  // to Chrome, as nobody would take it.
+  let here = true
+  Object.defineProperty(window, '__kotharQuietOn', { value: (on) => { here = on; tries = 0; flush() } })
   const waiting = []
   let tries = 0
   const flush = () => {
+    if (!here) return
     const binding = window.${BINDING}
     if (typeof binding !== 'function') {
       if (waiting.length && tries++ < 100) setTimeout(flush, 50)
@@ -47,7 +54,7 @@ export const QUIET_SCRIPT = `(() => {
     }
     while (waiting.length) { try { binding(waiting.shift()) } catch {} }
   }
-  const send = (message) => { waiting.push(JSON.stringify(message)); flush() }
+  const send = (message) => { if (here || waiting.length < 50) waiting.push(JSON.stringify(message)); flush() }
   const define = (target, name, value) => { try { Object.defineProperty(target, name, { value, configurable: true, writable: true }) } catch {} }
   const refused = (kind) => { send({ t: 'denied', kind }); return new DOMException('Permission denied', 'NotAllowedError') }
   // Nobody is at this tab to answer "Leave site?": the first listener of all, so the page's own never run on the real
@@ -117,7 +124,7 @@ export const QUIET_SCRIPT = `(() => {
   let next = 0
   const take = (a) => {
     const url = a.href
-    if (!url || !a.hasAttribute('download')) return false
+    if (!here || !url || !a.hasAttribute('download')) return false
     const id = 'f' + (++next)
     send({ t: 'file', id, name: a.getAttribute('download') || '', url: url.startsWith('data:') ? 'data:' : url })
     fetch(url).then((response) => response.arrayBuffer()).then((buffer) => {
@@ -146,6 +153,9 @@ export const QUIET_SCRIPT = `(() => {
     return dispatch.call(this, event)
   })
 })()`
+
+// Run in every document of the tab as Kothar lets go of it; QUIET_SCRIPT, run again, takes it back.
+export const AWAY_SCRIPT = `typeof window.__kotharQuietOn === 'function' && window.__kotharQuietOn(false)`
 
 type Header = { name: string; value: string }
 const header = (headers: Header[] | undefined, name: string) => headers?.find((h) => h.name.toLowerCase() === name)?.value
@@ -243,6 +253,8 @@ type Paused = { requestId: string; responseStatusCode?: number; responseHeaders?
 export type Quiet = {
   // Sets up a tab; failures (an older Chrome) are left: the tab works as before.
   prepare(sessionId: string): Promise<void>
+  // Kothar is about to let go of the tab: its pages do without it, until prepare sets the tab up again.
+  away(sessionId: string): Promise<void>
   // Waits for the tab's downloads in progress, up to ms.
   settled(sessionId: string, ms?: number): Promise<void>
   // The tab's downloads in progress, however long they take; undefined when there are none.
@@ -453,7 +465,11 @@ export function createQuiet({ client, folder, allowDownloads, intercept, mayLoad
         quietly('Emulation.setFocusEmulationEnabled', { enabled: true }),
         quietly('Page.setInterceptFileChooserDialog', { enabled: true, cancel: true }),
         quietly('Runtime.addBinding', { name: BINDING }).then(() =>
-          quietly('Page.addScriptToEvaluateOnNewDocument', { source: QUIET_SCRIPT, runImmediately: true }),
+          Promise.all([
+            quietly('Page.addScriptToEvaluateOnNewDocument', { source: QUIET_SCRIPT, runImmediately: true }),
+            // An older Chrome without runImmediately: the document already there gets it too (it runs once either way).
+            quietly('Runtime.evaluate', { expression: QUIET_SCRIPT }),
+          ]),
         ),
         intercept && quietly('Fetch.enable', { patterns: PATTERNS }),
         intercept &&
@@ -462,8 +478,15 @@ export function createQuiet({ client, folder, allowDownloads, intercept, mayLoad
             .then(({ frameTree }) => typeof frameTree?.frame?.id === 'string' && !mainFrames.has(sessionId) && mainFrames.set(sessionId, frameTree.frame.id))
             .catch(() => {}),
       ])
-      // An older Chrome without runImmediately: the document already there gets it too (it runs once either way).
-      await quietly('Runtime.evaluate', { expression: QUIET_SCRIPT })
+    },
+    async away(sessionId) {
+      await client.send('Page.addScriptToEvaluateOnNewDocument', { source: AWAY_SCRIPT, runImmediately: true }, sessionId, 5000).catch(() => {})
+      mine.delete(sessionId)
+      mainFrames.delete(sessionId)
+      asking.delete(sessionId)
+      held.delete(sessionId)
+      released.delete(sessionId)
+      told.delete(sessionId)
     },
     async settled(sessionId, ms = DOWNLOAD_WAIT_MS) {
       const set = pending.get(sessionId)
