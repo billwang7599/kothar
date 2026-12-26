@@ -10,6 +10,9 @@ description: Agents browse in your own Chrome, with your logins, in the backgrou
 
 - Agents work **in the background**. Chrome never comes to the front, takes your keyboard or switches the tab you're
   on because of them.
+- **Chrome doesn't have to be open.** When an agent needs it and it's closed, or running with no window, Kothar opens
+  it in the background and carries on. Kothar never opens it otherwise, such as when Kothar itself starts. On Windows
+  it opens minimized; on Linux it opens a window, and your desktop decides where that goes.
 - Agents' tabs sit in one blue **Kothar** tab group (or, without the Kothar extension, in **Kothar** windows behind
   your work), each tab its space's: a space's agents use only their own, and never see or touch your other tabs. Drag
   a tab out to take it back.
@@ -72,8 +75,12 @@ extension's icon in Chrome and paste the code shown there.
 
 **Settings → Browser** says what's going on, and agents hear the same:
 
-- **Waiting for Chrome:** Chrome is closed, or the Kothar extension in it is off. Open Chrome and it reconnects on
-  its own.
+- **Chrome isn't connected now:** Chrome is closed or has no window. Nothing to do: Kothar opens it when an agent
+  needs it.
+- **Chrome is open, but its Kothar extension didn't connect:** Kothar opened Chrome, but the extension there is off,
+  removed or stuck. Turn it on or click its reload button at `chrome://extensions`. Kothar doesn't open Chrome again
+  for five minutes, or until it connects.
+- **Kothar can't find Chrome to open it**, or **Chrome didn't start:** open it yourself and it connects on its own.
 - **Chrome is picking up the new pairing code:** you clicked **New code**. Chrome reconnects with it by itself. (If
   it can't pair by itself, the page says to paste the new code into the Kothar extension.)
 - **Another app is using port …:** often a second copy of Kothar. Quit it and Chrome reconnects, or click **Use
@@ -92,6 +99,9 @@ Browser**. The catch: Chrome asks **Allow?** once **each time it starts**, so it
 1. Click **Connect Chrome**. Kothar opens `chrome://inspect/#remote-debugging` in Chrome.
 2. Turn on **Allow remote debugging** there. Kothar finds it on its own.
 3. Click **Allow** when Chrome asks. **Settings → Browser** turns **Connected**.
+
+Kothar doesn't open Chrome by itself this way: Chrome would come to the front to ask **Allow?**. Open it yourself
+when an agent asks.
 
 Each agent tab then opens in a **Kothar** window of its own, behind your work. After Chrome restarts, the first agent
 that needs it waits a few seconds for your **Allow**, and you get one notice if Chrome is still asking; then the

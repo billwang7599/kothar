@@ -9,7 +9,7 @@ import { until as waitUntil } from '@kothar/core/test-wait'
 import { createAgent, parseCode } from './chrome-extension/agent.js'
 import { fakeChrome, socketWith } from './test-chrome.ts'
 import { CdpClient, Pages } from './client.ts'
-import { extensionId, EXTENSION_DIR, notConnected, type Relay, startRelay, WRONG_CODE } from './relay.ts'
+import { extensionId, EXTENSION_DIR, launchFailed, notConnected, type Relay, startRelay, WRONG_CODE } from './relay.ts'
 
 const dirs: string[] = []
 const cleanups: (() => unknown)[] = []
@@ -163,16 +163,21 @@ it('says why Chrome is not there, and what the user does about it, never the old
   expect(relay.state).toBe('unpaired')
   for (const state of ['off', 'unpaired', 'newCode', 'closed', 'portBusy'] as const) {
     const text = notConnected(state, 41751)
-    expect(text, state).toMatch(/Ask the user to/)
+    // Closed, there's nothing for the user to do: the next browser call opens Chrome.
+    if (state === 'closed') expect(text).not.toMatch(/Ask the user/)
+    else expect(text, state).toMatch(/Ask the user to/)
     expect(text, state).not.toContain('Extensions → Browser')
   }
   expect(new Set(['off', 'unpaired', 'newCode', 'closed', 'portBusy'].map((s) => notConnected(s as never))).size).toBe(5)
   expect(notConnected('unpaired')).toContain('Settings → Browser')
   expect(notConnected('portBusy', 41751)).toContain('port 41751')
-  // Chrome open with its extension cut off reads the same as Chrome closed: the text names both, and the fix for each.
-  expect(notConnected('closed')).not.toContain("Chrome isn't open")
-  expect(notConnected('closed')).toContain('chrome://extensions')
-  expect(notConnected('closed')).toContain('Settings → Browser')
+  expect(notConnected('closed')).toContain('Kothar opens Chrome by itself')
+  // Opened in vain, each says what went wrong and never asks for what Kothar just did.
+  expect(launchFailed('noAnswer')).toContain('Kothar opened Chrome')
+  expect(launchFailed('noAnswer')).toContain('chrome://extensions')
+  expect(launchFailed('noAnswer')).not.toMatch(/to open (Chrome|it)/)
+  expect(launchFailed('notStarted')).toContain("didn't start")
+  expect(launchFailed('noChrome')).toContain("couldn't find Chrome")
   await agent.pair(relay.code)
   await until(() => relay.state === 'connected')
 })
