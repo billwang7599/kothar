@@ -54,7 +54,7 @@ import { goToReplyActions } from './chat/reply-actions.tsx'
 import { InboxPopup } from './inbox-popup.tsx'
 import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, pruneSpaceTabs, selectDockChat, selectTabSpace, setSideOpener, spaceOf, showPanelTab, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
-import type { CommandInfo, PanelTab } from '@kothar/core/shared'
+import type { ClientMessage, CommandInfo, PanelTab } from '@kothar/core/shared'
 import { RestartButton, restartText } from './restart.tsx'
 import { lastChat, visit } from './recent-chats.ts'
 import { nameMarketplaceAction, panelShortcuts, runShortcut, useBindings, useShortcuts, type ShortcutHandlers } from './shortcuts.ts'
@@ -249,6 +249,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const openRef = useRef((_chatId: string) => {})
   // oxlint-disable-next-line react/refs -- read when a notification is clicked, never during render
   const [notifier] = useState(() => createNotifier((shown) => deliver(shown, (chatId) => openRef.current(chatId))))
+  const sendRef = useRef((_message: ClientMessage) => {})
   const receive = useCallback(
     (action: Action) => {
       if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast' && action.type !== 'chat.unload') {
@@ -312,11 +313,13 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         return
       }
       dispatch(action)
-      if (action.type === 'chat.undone' || action.type === 'chat.refused') comeBack(action)
+      if (action.type === 'chat.undone' || action.type === 'chat.refused') comeBack(action, sendRef.current)
     },
     [notifier, dispatch, latest],
   )
   const send = useCore(receive)
+  // oxlint-disable-next-line react/refs -- read when a message comes back, never during render
+  sendRef.current = send
   const dismissToast = useCallback((id: number) => dispatch({ type: 'toast.dismiss', id }), [dispatch])
   // What a toast's "Allow all…" opens (allow-all-request.ts): the shield's confirm for that chat as it is now.
   const allowAllRef = useRef({ workFolder: state.workFolder, send })

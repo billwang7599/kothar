@@ -166,7 +166,7 @@ const NOTIFY_TITLE_CHARS = 120
 const NOTIFY_BODY_CHARS = 400
 
 /** What a host needs of a chat. */
-export type HostChat = { info: ChatInfo; dir: string; entries: ChatEntry[]; status: ChatStatus; ending?: boolean; modes?: Set<string> }
+export type HostChat = { info: ChatInfo; dir: string; entries: ChatEntry[]; status: ChatStatus; ending?: boolean; modes?: Set<string>; startingOwn?: boolean }
 
 type Accounts = ReturnType<typeof openAccounts>
 type CreateSpec = Parameters<ExtensionHost['createChat']>[0]

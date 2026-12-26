@@ -60,7 +60,7 @@ async function running(first: { plan?: boolean } = {}) {
   const open = () => openCore({ garage, adapters: [adapter], defaultEngine: adapter.id, machine: sandboxingMachine, extensions: [plan] })
   let core = open()
   cleanups.push(() => core.close(true))
-  const handle = (m: ClientMessage) => core.handle(m, () => {})
+  const handle = (m: ClientMessage, said: CoreMessage[] = []) => core.handle(m, (reply) => said.push(reply))
   handle({ type: 'engine.setEnabled', engine: adapter.id, enabled: true })
   handle({ type: 'workFolder.set', path: join(garage, 'work') })
   handle({ type: 'chat.create', name: 'Space' })
@@ -121,7 +121,7 @@ async function running(first: { plan?: boolean } = {}) {
   const logged = () => Object.fromEntries(chat().entries.flatMap((e) => (e.type === 'user.message' ? [[e.text, e.modes]] : [])))
   send('first', { ...first, steer: false })
   await until(() => readOnly.length === 1)
-  return { chat, chatId, queued, send, restart, stop, rename, hear, land, takeBack, end, tryAgain, edit, logged, steered, readOnly, emit: (event: EngineEvent) => emit(event) }
+  return { handle, chat, chatId, queued, send, restart, stop, rename, hear, land, takeBack, end, tryAgain, edit, logged, steered, readOnly, emit: (event: EngineEvent) => emit(event) }
 }
 
 describe('a message in a mode the running turn did not start in waits', () => {
@@ -197,5 +197,65 @@ describe('a turn that started in the mode', () => {
     t.land()
     expect(t.logged()).toEqual({ first: [PLAN], plain: [PLAN] })
     expect(await t.tryAgain()).toBe(true)
+  })
+})
+
+describe('a message sent with modes of its own, as one held while offline is', () => {
+  const picked = (t: Awaited<ReturnType<typeof running>>) => t.chat().toggles?.plan?.plan === true
+  const pick = (t: Awaited<ReturnType<typeof running>>, on = true) =>
+    t.handle({ type: 'extension.toggle', chatId: t.chatId, extension: 'plan', toggle: 'plan', on })
+
+  it('goes in those, whatever is picked when it arrives, which stays picked', async () => {
+    const t = await running()
+    await t.end()
+    pick(t)
+    t.handle({ type: 'chat.send', chatId: t.chatId, text: 'plain', draft: true, modes: [] })
+    await until(() => t.readOnly.length === 2)
+    expect(picked(t)).toBe(true)
+    await t.end()
+    pick(t, false)
+    t.handle({ type: 'chat.send', chatId: t.chatId, text: 'planned', draft: true, modes: [PLAN] })
+    await until(() => t.readOnly.length === 3)
+    expect(picked(t)).toBe(false)
+    expect(t.readOnly).toEqual([false, false, true])
+    expect(t.logged()).toEqual({ first: undefined, plain: undefined, planned: [PLAN] })
+  })
+
+  it('and one that waited goes in none, whatever is picked by the time its turn starts', async () => {
+    const t = await running()
+    t.send('waits', { steer: false })
+    pick(t)
+    await t.end()
+    expect(t.readOnly).toEqual([false, false])
+    expect(picked(t)).toBe(true)
+  })
+
+  it('waits when it steers into a turn that did not start in them', async () => {
+    const t = await running()
+    t.handle({ type: 'chat.send', chatId: t.chatId, text: 'planned', steer: true, draft: true, modes: [PLAN] })
+    expect(t.steered).toEqual([])
+    expect(t.queued('planned')).toMatchObject({ modes: [PLAN] })
+    await t.end()
+    expect(t.readOnly).toEqual([false, true])
+  })
+
+  it('comes back with them when it is refused, and what is picked is left alone', async () => {
+    const t = await running()
+    await t.end()
+    t.handle({ type: 'engine.setEnabled', engine: 'steer', enabled: false })
+    const said: CoreMessage[] = []
+    t.handle({ type: 'chat.send', chatId: t.chatId, text: 'planned', draft: true, modes: [PLAN] }, said)
+    expect(said).toMatchObject([{ type: 'chat.refused', text: 'planned', modes: [PLAN] }])
+    expect(picked(t)).toBe(false)
+  })
+
+  it('never runs without one that is off or gone: it comes back instead', async () => {
+    const t = await running()
+    await t.end()
+    const said: CoreMessage[] = []
+    t.handle({ type: 'chat.send', chatId: t.chatId, text: 'planned', draft: true, modes: ['gone\nplan'] }, said)
+    expect(said).toMatchObject([{ type: 'chat.refused', text: 'planned', error: expect.stringContaining('Not sent') }])
+    expect(t.readOnly).toEqual([false])
+    expect(t.chat().queue).toEqual([])
   })
 })

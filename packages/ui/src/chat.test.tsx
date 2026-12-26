@@ -2350,7 +2350,7 @@ test('an undone message comes back to the composer once, before what was typed, 
   localStorage.clear()
   localStorage.setItem('kothar.drafts', JSON.stringify({ c1: 'typed meanwhile' }))
   render({})
-  act(() => comeBack({ type: 'chat.undone', chatId: 'c1', text: 'oops, wrong chat', attachments: [{ name: 'a.txt', mimeType: 'text/plain', base64: btoa('contents') }] }))
+  act(() => comeBack({ type: 'chat.undone', chatId: 'c1', text: 'oops, wrong chat', attachments: [{ name: 'a.txt', mimeType: 'text/plain', base64: btoa('contents') }] }, () => {}))
   const area = () => container.querySelector('textarea')!
   expect(area().value).toBe('oops, wrong chat\n\ntyped meanwhile')
   expect(container.querySelector('[aria-label="Attachments"]')!.textContent).toContain('a.txt')
@@ -2371,7 +2371,7 @@ test('the composer sends its message as a draft, clears the box, and takes a ref
   expect(area().value).toBe('')
   // The core refused it: it's back, with its file.
   const file = { name: 'a.txt', mimeType: 'text/plain', base64: btoa('contents') }
-  act(() => comeBack({ type: 'chat.refused', chatId: 'c1', text: 'my long message', attachments: [file], error: 'No engine' }))
+  act(() => comeBack({ type: 'chat.refused', chatId: 'c1', text: 'my long message', attachments: [file], error: 'No engine' }, () => {}))
   expect(area().value).toBe('my long message')
   expect(container.querySelector('[aria-label="Attachments"]')!.textContent).toContain('a.txt')
   localStorage.clear()
@@ -2388,7 +2388,7 @@ test('waiting files show their sizes, their total, and inline warnings when larg
     ],
   }
   render({}, (m) => sent.push(m))
-  act(() => comeBack({ type: 'chat.undone', chatId: 'c1', ...undone }))
+  act(() => comeBack({ type: 'chat.undone', chatId: 'c1', ...undone }, () => {}))
   const list = container.querySelector('[aria-label="Attachments"]')!
   const sizes = [...list.querySelectorAll('[data-size]')].map((e) => [e.textContent, e.className.includes('text-amber')])
   expect(sizes).toEqual([['8 B', false], ['140 MB', true]])

@@ -370,7 +370,7 @@ export function openMessageEdits(deps: MessageEditsDeps) {
         }
       })
       remove(chat, entriesFrom(chat.entries, entry))
-      return { type: 'chat.undone', chatId: chat.info.id, text: message.text, attachments }
+      return { type: 'chat.undone', chatId: chat.info.id, text: message.text, attachments, ...(message.modes && { modes: message.modes }) }
     },
   }
 }

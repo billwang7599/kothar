@@ -512,13 +512,13 @@ export function openPanels(deps: PanelDeps) {
   }
   // The user picked (or cleared) one of an extension's composer modes in the chat: saved, with any other mode turned
   // off, as only one is on at a time; then onChange, for each mode that changed; then the picker redraws.
-  const flipToggle = async (chat: Chat, extensionId: unknown, toggleId: unknown, on: unknown) => {
+  const flipToggle = async (chat: Chat, extensionId: unknown, toggleId: unknown, on: unknown, also = false) => {
     const extension = extensionFor(String(extensionId))
     if (!isOn(extension)) throw new Error(`${extension.name} is off`)
     const toggle = toggleOf(extension, toggleId)
     if (!offeredBy(extension, toggle, chat)) throw new Error(`${extension.name} has no composer toggle "${toggleId}" here`)
     if (typeof on !== 'boolean') throw new Error('A composer toggle is on or off')
-    const { toggles, others } = withOnly(chat.info, extensions, extension, toggle, on)
+    const { toggles, others } = withOnly(chat.info, also ? [] : extensions, extension, toggle, on)
     updateChat(chat, { toggles })
     for (const changed of [...others.map((o) => ({ ...o, on: false })), { extension, toggle, on }]) {
       if (!isOn(changed.extension)) continue

@@ -1521,7 +1521,9 @@ export type ClientMessage =
   // steer: hand it to the running turn if its engine can steer; otherwise, or without it, it waits for the turn to end.
   // draft: the composer's own message. If the core refuses it, the sender hears chat.refused with the message back,
   // instead of a thrown error, so nothing typed is lost.
-  | { type: 'chat.send'; chatId: string; text: string; attachments?: Upload[]; steer?: boolean; draft?: boolean }
+  // modes: the composer modes picked when it was sent, as QueuedMessage.modes, [] for none: for a message the window held
+  // while offline, which arrives late. Without it, the modes picked as it arrives go with it.
+  | { type: 'chat.send'; chatId: string; text: string; attachments?: Upload[]; steer?: boolean; draft?: boolean; modes?: string[] }
   | { type: 'chat.unqueue'; chatId: string; id: string }
   // The user's queued message (QueuedMessage.byUser), edited where it waits. text: saved in place, keeping its files,
   // modes and place, and the queue lets go; the sender hears chat.queueEdited. Without it, hold: the edit opens (the
@@ -1566,8 +1568,9 @@ export type ClientMessage =
   | { type: 'toolFrame.request'; chatId: string; frame: string; requestId: string; method: string; params?: unknown; approved?: boolean }
   | { type: 'extension.noteView.get'; chatId: string; extension: string; noteView: string; key: string }
   | { type: 'extension.noteView.action'; chatId: string; extension: string; noteView: string; key: string; action: ExtensionAction }
-  // One of an extension's composer toggles, turned on or off in the chat.
-  | { type: 'extension.toggle'; chatId: string; extension: string; toggle: string; on: boolean }
+  // One of an extension's composer toggles, turned on or off in the chat. also: on beside the mode that's on, not in its
+  // place, for a message handed back that ran in more than one.
+  | { type: 'extension.toggle'; chatId: string; extension: string; toggle: string; on: boolean; also?: true }
   | { type: 'extension.wait.answer'; chatId: string; extension: string; button: string }
   // requestId: answered with context.reply.
   | { type: 'context.add'; chatId: string; section: 'folders' | 'files'; path: string; requestId?: string; restore?: ContextRestore }
@@ -1837,9 +1840,11 @@ export type CoreMessage =
   // The chat's log changed in place (messages deleted): the latest page, to show instead of what the UI had.
   | { type: 'chat.log'; chatId: string; from: number; entries: ChatEntry[] }
   // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer.
-  | { type: 'chat.undone'; chatId: string; text: string; attachments: Upload[] }
+  // modes: those it ran in, to turn on again.
+  | { type: 'chat.undone'; chatId: string; text: string; attachments: Upload[]; modes?: string[] }
   // The answer to a chat.send with draft the core refused, to its sender: why, and the message to put back in the composer.
-  | { type: 'chat.refused'; chatId: string; text: string; attachments: Upload[]; error: string; detail?: string }
+  // modes: those the send came with, to turn on again.
+  | { type: 'chat.refused'; chatId: string; text: string; attachments: Upload[]; error: string; detail?: string; modes?: string[] }
   | { type: 'chat.delta'; chatId: string; text: string }
   | { type: 'chat.thinking'; chatId: string; text: string }
   // steers: see ChatState. Sent again when the turn's session opens or closes.

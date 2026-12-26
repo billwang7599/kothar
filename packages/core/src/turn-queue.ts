@@ -183,6 +183,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     // leaves the saved ones to the message they're for.
     if (!parts.every(isQuestion)) saveModes(chat, modes)
     chat.modes = modes.length ? new Set(modes) : undefined
+    chat.startingOwn = parts.some((part) => !part.report && part.from === undefined)
     try {
       const text = typed.flatMap((part) => (part.text ? [part.text] : [])).join('\n\n')
       const each = typed.map(({ text, attachments, from, modes }) => ({ text, ...(attachments && { attachments }), ...(from !== undefined && { from }), ...(modes?.length && { modes }) }))
@@ -201,6 +202,8 @@ export function openTurnQueue(deps: TurnQueueDeps) {
       const why = messageOf(error)
       told.set(chat.info.id, why)
       return why
+    } finally {
+      chat.startingOwn = false
     }
   }
 

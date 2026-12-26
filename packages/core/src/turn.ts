@@ -32,7 +32,7 @@ import type { Uploads } from './uploads.ts'
 import { ALLOW_ALL_RULE, decide, READ_ONLY_REASON, trustableSshHost, type RuledVerdict, type verdictOf } from './permissions.ts'
 import type { Activity } from './activity.ts'
 import { openTurnQueue } from './turn-queue.ts'
-import { isLive, modeKey, pickedModes, withToggle } from './composer-toggles.ts'
+import { isLive, modeKey, pickedModes, sentModes, withToggle } from './composer-toggles.ts'
 import {
   allowsAll,
   editsAnywhere,
@@ -1330,8 +1330,11 @@ export function openTurns(deps: TurnDeps) {
   })
 
   // byUser: typed by the user (protocol.ts chat.send), so it can be edited while it waits; not an agent's deliver.
+  // sent: the modes it was sent with, for one that arrives late (chat.send's modes); the picked ones are left alone then.
   // Returns whether it was steered into the running turn.
-  const sendMessage = (chat: Chat, rawText: unknown, uploads: unknown, steering = false, byUser = false): boolean => {
+  const sendMessage = (chat: Chat, rawText: unknown, uploads: unknown, steering = false, byUser = false, sent?: unknown): boolean => {
+    const withModes = deps.extensions.filter((e) => e.composerToggles?.length && deps.isOn(e))
+    const own = sent === undefined ? undefined : sentModes(sent, withModes)
     if (uploads !== undefined && !Array.isArray(uploads)) throw new Error('Attachments must be a list')
     // Checked in full before anything is saved, each file against the largest attachment in Settings. A file streamed
     // ahead (uploadId) is moved into place, never read.
@@ -1382,11 +1385,8 @@ export function openTurns(deps: TurnDeps) {
     // The mode picked in the composer goes with this message, and only this one: once it's taken, the composer is back
     // to no mode. The extensions it's taken from are those on for the chat, so a mode left waiting while its extension
     // is off stays picked.
-    const picked = pickedModes(
-      chat.info,
-      deps.extensions.filter((e) => e.composerToggles?.length && deps.isOn(e)),
-    )
-    const modes = picked.map(({ extension, toggle }) => modeKey(extension.id, toggle.id))
+    const picked = own ? [] : pickedModes(chat.info, withModes)
+    const modes = own ?? picked.map(({ extension, toggle }) => modeKey(extension.id, toggle.id))
     // Taken before the turn starts, so the composer is already back to no mode while it runs; put back if the message
     // couldn't be sent.
     const before = chat.info.toggles
