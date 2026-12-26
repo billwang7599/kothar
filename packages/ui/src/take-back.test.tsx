@@ -6,8 +6,9 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatEntry, ClientMessage, ComposerToggleInfo, CoreMessage, QueuedMessage } from '@kothar/core/shared'
-import { Chat, QueuedMessages as LateQueue } from './chat.tsx'
-import { missingFiles, NOT_SAVED, SET_ASIDE } from './chat/take-back.ts'
+import { Chat, QueuedMessages as LateQueue, resetChatForTests } from './chat.tsx'
+import { comeBack } from './chat/come-back.ts'
+import { missingFiles, NOT_SAVED, SET_ASIDE, unreadFiles } from './chat/take-back.ts'
 import { outbox } from './chat/outbox.ts'
 import { useCore } from './connection.ts'
 import { setToastSink } from './controls.tsx'
@@ -52,6 +53,7 @@ afterEach(() => {
   host.remove()
   act(() => outbox.flush(() => {}))
   resetDraftsForTests()
+  resetChatForTests()
   setPendingOf('space', () => [])
   setToastSink(undefined)
   vi.restoreAllMocks()
@@ -365,6 +367,48 @@ test('a message held while offline comes back with its files; ones lost in a rel
   press('Take back')
   expect(box().value).toBe('see this')
   expect(toasts).toEqual([{ kind: 'info', ...missingFiles(['shot.png']) }])
+})
+
+test('an undone message’s files that didn’t come back are named, with where Kothar’s copy is', () => {
+  const unread = [{ name: 'shot.png', path: '/chats/1/attachments/shot.png' }]
+  hear({ type: 'chat.undone', chatId: 'space', text: 'look', attachments: [file], missing: ['b.txt'], unread })
+  expect(toasts).toEqual([{ kind: 'info', ...missingFiles(['b.txt']) }, unreadFiles(unread)])
+  hear({ type: 'chat.undone', chatId: 'space', text: 'look', attachments: [file] })
+  expect(toasts).toHaveLength(2)
+})
+
+const undone = (change: { modes?: string[] } = {}) =>
+  act(() => comeBack({ type: 'chat.undone', chatId: 'space', text: 'fix the header', attachments: [], ...change }, (m) => sent.push(m)))
+
+test.each(['', 'and the footer'])('an undone Plan first message is back with Plan first on (typed meanwhile: "%s")', (typed) => {
+  saveDraft('space', typed)
+  show([], { status: 'idle' }, [planFirst])
+  undone({ modes: ['plan\nfirst'] })
+  expect(box().value).toBe(typed ? `fix the header\n\n${typed}` : 'fix the header')
+  expect(turnedOn()).toEqual([PLAN_ON])
+  // Once: the user may turn it off.
+  show([], { status: 'idle', draft: 'x' }, [planFirst])
+  expect(turnedOn()).toHaveLength(1)
+})
+
+test('an undone message that ran in two modes gets both back, whichever came first: either may be what made it read only', () => {
+  const both = ['plan\nfirst', 'research\ndeep']
+  for (const modes of [both, both.toReversed()]) {
+    sent.length = 0
+    undone({ modes })
+    const [first, second] = modes.map((mode) => mode.split('\n'))
+    expect(turnedOn()).toEqual([
+      { ...PLAN_ON, extension: first![0], toggle: first![1] },
+      { ...PLAN_ON, extension: second![0], toggle: second![1], also: true },
+    ])
+  }
+})
+
+test('an undone message sent in no mode leaves the box’s own as it is', () => {
+  show([], { status: 'idle' }, [{ ...planFirst, on: true }])
+  undone()
+  expect(box().value).toBe('fix the header')
+  expect(sent.filter((m) => m.type === 'extension.toggle')).toEqual([])
 })
 
 const noRoom = () =>

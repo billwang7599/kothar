@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Extension, MessagesRemoved } from '@kothar/extension-api'
@@ -432,5 +432,64 @@ describe('undoing a message', () => {
     expect(existsSync(attachment!.path)).toBe(false)
     expect(t.prompts).toHaveLength(prompts)
     expect(t.state().status).toBe('idle')
+  })
+  /** A message sent with these files, about to be undone; undo answers the window, or nobody once it's closed. */
+  async function sentWith(...files: { name: string; mimeType: string; base64: string }[]) {
+    const garage = tempGarage()
+    const t = open(garage)
+    cleanups.push(() => t.core.close(true))
+    await t.send('look at this', files)
+    const entry = t.entryOf(userAt('look at this'))
+    const paths = (t.entries()[entry] as Extract<ChatEntry, { type: 'user.message' }>).attachments!.map((a) => a.path)
+    const undo = (open = true) => t.core.handle({ type: 'chat.undoMessage', chatId: t.chatId, entry }, (r) => (open ? t.replies.push(r) : false))
+    return { ...t, garage, paths, undo, undone: () => t.replies.filter((r) => r.type === 'chat.undone') }
+  }
+  const big = { name: 'big.bin', mimeType: 'application/octet-stream', base64: Buffer.alloc(INLINE_ATTACHMENT_BYTES + 1).toString('base64') }
+
+  it('keeps a file that can’t be staged just now, and says where it is; the one that came back goes', async () => {
+    const t = await sentWith(big, upload('a.txt', 'contents'))
+    rmSync(join(t.garage, 'uploads'), { recursive: true, force: true })
+    writeFileSync(join(t.garage, 'uploads'), 'in the way')
+
+    t.undo()
+
+    expect(t.undone()).toEqual([
+      { type: 'chat.undone', chatId: t.chatId, text: 'look at this', attachments: [upload('a.txt', 'contents')], unread: [{ name: 'big.bin', path: t.paths[0] }] },
+    ])
+    expect(t.paths.map((path) => existsSync(path))).toEqual([true, false])
+    expect(t.log()).not.toContain('look at this')
+  })
+
+  // Root reads everything.
+  it.skipIf(process.getuid?.() === 0)('keeps a file that can’t be read just now, whole', async () => {
+    const t = await sentWith(upload('a.txt', 'contents'))
+    const [path] = t.paths
+    chmodSync(path!, 0)
+    t.undo()
+    expect(t.undone()).toMatchObject([{ attachments: [], unread: [{ name: 'a.txt', path }] }])
+    chmodSync(path!, 0o600)
+    expect(readFileSync(path!, 'utf8')).toBe('contents')
+  })
+
+  it('names a file that is gone', async () => {
+    const t = await sentWith(upload('a.txt', 'contents'))
+    rmSync(t.paths[0]!)
+    t.undo()
+    expect(t.undone()).toMatchObject([{ text: 'look at this', attachments: [], missing: ['a.txt'] }])
+  })
+
+  it('keeps its files when the window closed before the answer', async () => {
+    const t = await sentWith(upload('a.txt', 'contents'))
+    t.undo(false)
+    expect(existsSync(t.paths[0]!)).toBe(true)
+  })
+
+  it.skipIf(process.getuid?.() === 0)('gives the text and file back even when its copy can’t be deleted', async () => {
+    const t = await sentWith(upload('a.txt', 'contents'))
+    const dir = dirname(t.paths[0]!)
+    chmodSync(dir, 0o555)
+    cleanups.push(() => chmodSync(dir, 0o755))
+    t.undo()
+    expect(t.undone()).toMatchObject([{ text: 'look at this', attachments: [upload('a.txt', 'contents')] }])
   })
 })

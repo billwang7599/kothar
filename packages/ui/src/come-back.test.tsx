@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
 import type { Action } from './state.ts'
 
-const core = vi.hoisted(() => ({ receive: undefined as undefined | ((action: Action) => void), roots: [] as { unmount(): void }[], sent: [] as ClientMessage[] }))
+const core = vi.hoisted(() => ({ sent: [] as ClientMessage[], receive: undefined as undefined | ((action: Action) => void), roots: [] as { unmount(): void }[] }))
 vi.mock('react-dom/client', async (original) => {
   const real = await original<typeof import('react-dom/client')>()
   return { ...real, createRoot: (...args: Parameters<typeof createRoot>) => {
@@ -21,7 +21,7 @@ vi.mock('./connection.ts', async (original) => ({
   ...(await original<typeof import('./connection.ts')>()),
   useCore: (receive: (action: Action) => void) => {
     core.receive = receive
-    return (m: ClientMessage) => void core.sent.push(m)
+    return (message: ClientMessage) => void core.sent.push(message)
   },
 }))
 vi.mock('./setup-views.tsx', async (original) => ({ ...(await original<typeof import('./setup-views.tsx')>()), SetupScreen: () => null }))
@@ -151,28 +151,25 @@ test('one that comes back while another chat is open is in its own box, also aft
   expect([box(), files()]).toEqual(['for other', 1])
 })
 
-test.each(['chat.refused', 'chat.undone'])('one back by %s turns the modes it was sent with on again, and one sent without changes none', async (type) => {
-  const toggled = () => core.sent.filter((m) => m.type === 'extension.toggle')
-  core.sent = []
-  const back = (text: string, modes?: string[]) => ({ type, chatId: 'space', text, attachments: [], ...(type === 'chat.refused' && { error: 'No engine' }), ...(modes && { modes }) }) as CoreMessage
-  await receive(back('plain'))
-  expect(toggled()).toEqual([])
-  await receive(back('planned', ['plan\nplan', 'other\nmode']))
-  const on = { type: 'extension.toggle', chatId: 'space', on: true }
-  expect(toggled()).toEqual([{ ...on, extension: 'plan', toggle: 'plan' }, { ...on, extension: 'other', toggle: 'mode', also: true }])
-})
-
-test('with no room left to save, what comes back is still in the box, words, quotes and files', async () => {
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+test.each([undone('words'), refused('words')])('with no room left to save it ($type), it’s in the box all the same, and the window says it isn’t saved', async (message) => {
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
     throw new DOMException('full', 'QuotaExceededError')
   })
-  await receive(undone('> quoted\n\nfirst'))
-  await receive(refused('second'))
-  expect([box(), files()]).toEqual(['first\n\nsecond', 1])
-  expect(document.querySelector('[data-composer]')!.textContent).toContain('quoted')
-  // Room again: the next change saves it all.
-  vi.restoreAllMocks()
-  await receive(refused('third'))
-  await start()
-  expect(box()).toBe('first\n\nsecond\n\nthird')
+  await receive(message)
+  expect(box()).toBe('words')
+  expect(document.body.textContent).toContain('Your message is back, but couldn’t be saved')
+  full.mockRestore()
+  await put('')
+  await receive(undone('saved'))
+  expect(box()).toBe('saved')
+  expect(document.body.textContent!.split('couldn’t be saved')).toHaveLength(2)
+})
+
+test('a refused message turns the mode it was sent with on again, and one sent without changes none', async () => {
+  const toggled = () => core.sent.filter((m) => m.type === 'extension.toggle')
+  core.sent.length = 0
+  await receive(refused('plain'))
+  expect(toggled()).toEqual([])
+  await receive({ ...refused('planned'), modes: ['plan\nplan'] } as CoreMessage)
+  expect(toggled()).toEqual([{ type: 'extension.toggle', chatId: 'space', extension: 'plan', toggle: 'plan', on: true }])
 })

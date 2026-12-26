@@ -213,12 +213,16 @@ export function stashDraft(chatId: string, draft: Omit<StashedDraft, 'files'>, w
 
 /**
  * Turns on the modes a message was sent in (Plan first) for the chat's next one. offered: the chat's modes, to leave out
- * any whose extension is off or gone; undefined when the core hasn't said yet, and then it's asked for each.
+ * any whose extension is off or gone; undefined when the core hasn't said yet, and then it's asked for each. One that ran
+ * in several gets them all back: the core can't tell which made it read only, so leaving any out might let it edit.
  */
 export function turnOnModes(chatId: string, modes: readonly string[] | undefined, send?: (m: ClientMessage) => void, offered?: readonly ComposerToggleInfo[]) {
+  let also = false
   for (const mode of modes ?? []) {
     const [extension, toggle] = mode.split('\n')
-    if (extension && toggle && (!offered || offered.some((o) => o.extension === extension && o.id === toggle))) send?.({ type: 'extension.toggle', chatId, extension, toggle, on: true })
+    if (!extension || !toggle || (offered && !offered.some((o) => o.extension === extension && o.id === toggle))) continue
+    send?.({ type: 'extension.toggle', chatId, extension, toggle, on: true, ...(also && { also }) })
+    also = true
   }
 }
 
@@ -290,7 +294,7 @@ export function useDraftOffers(chatId: string) {
 
 /**
  * What the core says, for a message being taken back (chat/take-back.ts, which loads late and sets this): the answer, and
- * what became of the message when the connection dropped first. missed: hears the snapshot that came before it loaded.
+ * what became of the message when the connection dropped first. An undone one's too, for the files it lost. missed: hears the snapshot that came before it loaded.
  */
 export const takeBacks: { on?: (message: CoreMessage, send: (m: ClientMessage) => void) => void; missed?: () => void } = {}
 
