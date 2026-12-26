@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { isReadOnlyCommand, isSecret, mentionsSecret, searchReachesSecret, secretPathsOf } from './read-only.ts'
+import { isReadOnlyCommand, isSecret, mentionsSecret, searchReachesSecret } from './read-only.ts'
+import { secretPathsOf } from './secret-names.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-read-')))
 const home = join(root, 'home')

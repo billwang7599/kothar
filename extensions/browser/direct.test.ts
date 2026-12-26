@@ -9,6 +9,8 @@ import { chromeInstalls, type ChromeInstall, type Direct, directWhyNot, findChro
 import { createBrowserExtension, NOT_CONNECTED_NOTE } from './index.ts'
 import { statusesOf } from './test-bad-requests.ts'
 import { fakeDevtools } from './test-devtools.ts'
+import { REFUSED_CALLS, REFUSED_ON_TAB } from './test-refused.ts'
+import { ENDPOINT_ANSWERS } from './safety.ts'
 
 const dirs: string[] = []
 const tempDir = (prefix = 'kothar-direct-') => {
@@ -217,6 +219,20 @@ it("keeps each space to its own tabs: never another space's, nor the user's own"
   await expect(sales.client.send('Network.getAllCookies', {}, tab.sessionId)).rejects.toThrow("isn't allowed")
   await expect(sales.client.send('Browser.close')).rejects.toThrow("isn't allowed")
   expect(sales.pages.list().map((p) => p.targetId)).toEqual([tab.targetId])
+})
+
+it("refuses what no agent may send, on a tab or none, before it reaches Chrome", async () => {
+  const { chrome, start } = await setup()
+  chrome.allowEveryone()
+  await chrome.switchOn()
+  const direct = await start()
+  await direct.connection(2000)
+  const { pages, client } = await spaceClient(direct, 'sales')
+  const { sessionId } = await pages.create('about:blank')
+  const before = chrome.calls.length
+  for (const method of REFUSED_ON_TAB) await expect(client.send(method, {}, sessionId), method).rejects.toThrow("isn't allowed")
+  for (const method of [...REFUSED_CALLS.filter((m) => !ENDPOINT_ANSWERS.has(m)), 'Runtime.evaluate']) await expect(client.send(method), method).rejects.toThrow("isn't allowed")
+  expect(chrome.calls.slice(before)).toEqual([])
 })
 
 it("a pop-up one of a space's tabs opens is that space's; a tab dragged to another window is the user's again", async () => {

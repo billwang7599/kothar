@@ -623,7 +623,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   showed a file outside the folder), and an agent reads what the tab shows. A pop-up runs before Kothar can pause
   anything (the relays never hold one), so a local one is loaded again before it's read; a blank one a local page can
   write to asks. Where Kothar can't pause them (an older Chrome
-  extension, a tab whose requests the agent intercepts, a frame of a web page), every file asks.
+  extension, a tab whose requests the agent intercepts, a frame of a web page), every file asks. Both ways to Chrome
+  (`relay.ts`, `direct.ts`) refuse by the same lists (`endpointRefuses`); the tests' fake browser turns down what they
+  would, so a wider refusal can't break a call Kothar makes itself.
 - **Browser's new abilities are options of its tools, not tools of their own** (`extensions/browser/tools.ts`):
   scoped reads are `browser_snapshot`'s `ref`, `selector`, `viewport` and `interactive`; batches, waits, scrolling and
   dragging are `browser_act` actions and `steps`; only `browser_eval` is new. Every tool's schema is sent in every
@@ -748,6 +750,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   pinned read-only: new files with other names can appear there, existing ones can't change. A folder holding a symlink
   isn't opened (a symlink can't be pinned). Each such gap is printed once. Not `--die-with-parent`: it SIGKILLs the
   engine as soon as bwrap gets SIGTERM.
+- **What counts as a login or key is written once** (`secret-names.ts`): the check of a path (`isSecret`) and the check
+  of a command's text (`mentionsSecret`) had a list each and disagreed (`.env.production.local`, Codex's and OpenCode's
+  logins). A new name goes there, and `secret-names.test.ts` runs every one through both. A name with a wildcard
+  asks by the text before it (`globNamesSecret`: `.env*`, `id_rsa*`, not `id*`), whether or not such a file is there, and
+  so does one in a login's own path from its last name's first letter (`globStartsSecret`: `~/.codex/a*`, `~/.s*`, not
+  `~/.codex/*` or `~/.*`); a quoted one given to `find` still counts as only reading, since find just lists names. Codex's, OpenCode's and Gemini
+  CLI's logins ask but aren't made read only when their folder is edited in place (`lockedPathsOf`), nor are sessions'
+  keys: the engine writes there in the same sandbox, and a refreshed login that can't be saved signs the user out.
 - **What Kothar keeps from sandboxed agents is one list, read once for every platform** (`kept-paths.ts`, machine.ts
   `sandboxed`): 0.6.0 read it in the macOS branch only, so on Linux it did nothing. Both planners now take it as an
   argument they can't leave out. Tested with a real bwrap: a mount over a file goes as soon as that file is replaced
