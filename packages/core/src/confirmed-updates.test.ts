@@ -10,9 +10,10 @@ import { sandboxingMachine } from './adapters/test-machine.ts'
 import { approvalsFile, historyFile } from './approvals.ts'
 import { openCore, type Core } from './core.ts'
 import { extensionsOverRpc } from './extension-rpc.ts'
-import { loadCommunityExtensions } from './extensions.ts'
+import { loadCommunityExtensions } from './community-import.ts'
 import { savedOn, savedSwitch } from './main.ts'
-import { communityDir, sha256 } from './marketplace.ts'
+import { communityDir } from './installed-items.ts'
+import { sha256 } from './market-release.ts'
 import type { CatalogEntry, ClientMessage, ConfirmedUpdate, CoreMessage } from './shared.ts'
 import { CATALOG_URL, type FakeRepo, fakeGitHub } from './test-github.ts'
 
@@ -52,14 +53,14 @@ const shownAs = (id: string, version: string, change: Partial<ConfirmedUpdate> =
 })
 
 // Kothar with these installed at 1.0.0 (on unless named in off), and the releases their repos have now.
-async function start(repos: Record<string, FakeRepo>, { off = [] as string[], community = true, repoOf = (id: string) => `someone/${id}`, extensionProcesses = extensionsOverRpc(process.env) } = {}) {
+async function start(repos: Record<string, FakeRepo>, { off = [] as string[], installed = {} as Partial<ExtensionManifest>, community = true, repoOf = (id: string) => `someone/${id}`, extensionProcesses = extensionsOverRpc(process.env) } = {}) {
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-updates-')))
   dirs.push(garage)
   const ids = Object.keys(repos)
   for (const id of ids) {
     const dir = join(communityDir(garage), id)
     mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifestOf(id)))
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifestOf(id, installed)))
     writeFileSync(join(dir, 'main.mjs'), code(id, '1.0.0'))
     writeFileSync(join(dir, 'installed.json'), JSON.stringify({ source: 'marketplace', repo: `someone/${id}`, tag: 'v1.0.0', version: '1.0.0', installedAt: '2026-12-01T00:00:00.000Z', sha256: {} }))
   }
@@ -131,6 +132,29 @@ describe('an extension that is on, updated', () => {
     expect(t.info('counter')).toMatchObject({ enabled: false, community: { approved: { version: '1.0.0' } } })
     expect(t.errors()).toEqual([expect.stringMatching(/^Extension counter was turned off: .*[Tt]urn it on again/)])
     expect(JSON.parse(readFileSync(approvalsFile(t.garage), 'utf8')).counter.version).toBe('1.0.0')
+  })
+
+  it('says it now runs in the background when that is what the update newly asks for', async () => {
+    const t = await start({ counter: release('counter', '1.1.0', { background: true }) })
+    await t.update({ id: 'counter' })
+    expect(t.errors()).toEqual(["Extension counter was turned off: its update also keeps running while it's on. Turn it on again in Settings → Extension counter to allow that."])
+  })
+
+  it('says what it asks for beyond what the user turned on, not beyond the files it replaced', async () => {
+    const wider: Partial<ExtensionManifest> = { uses: ['commands', 'run'] }
+    const t = await start({ counter: release('counter', '1.1.0', wider) })
+    // The files on disk changed since the user turned them on, and ask for more than they saw.
+    writeFileSync(join(communityDir(t.garage), 'counter', 'manifest.json'), JSON.stringify(manifestOf('counter', wider)))
+    await t.update({ id: 'counter' })
+    expect(t.info('counter').enabled).toBe(false)
+    expect(t.errors()).toEqual([expect.stringContaining('its update also runs programs on your computer')])
+  })
+
+  it('stays on when it only names the chat files that came with the memory the user approved', async () => {
+    const t = await start({ counter: release('counter', '1.1.0', { uses: ['memory', 'chatFiles'] }) }, { installed: { uses: ['memory'] } })
+    await t.update({ id: 'counter', confirmed: shownAs('counter', '1.1.0') })
+    expect(t.info('counter')).toMatchObject({ enabled: true, community: { approved: { version: '1.1.0', uses: ['memory', 'chatFiles'] } } })
+    expect(t.errors()).toEqual([])
   })
 
   it("turns off when it now comes from another repo than the one the user turned on", async () => {

@@ -1330,7 +1330,7 @@ describe('one-off upgrades (Extension.upgrades)', () => {
   })
 
   it('a community extension lists them under settings', async () => {
-    const { usesOf } = await import('./extensions.ts')
+    const { usesOf } = await import('./extension-uses.ts')
     expect(usesOf({ id: 'x', name: 'X', description: '', enabledByDefault: true, upgrades: [{ version: 1, title: 'A', done: 'B', run: () => undefined }] })).toContain('settings')
   })
 })

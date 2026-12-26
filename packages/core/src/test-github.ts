@@ -3,8 +3,8 @@
 // the prebuilt Marketplace file (marketFileOf makes one); without it, a 404.
 import { vi } from 'vitest'
 import { describedBy, MARKET_FILE_URL } from './market-file.ts'
-import { sha256 } from './market-release.ts'
-import { GITHUB_API, MARKETPLACE_URL, type Fetch } from './marketplace.ts'
+import { GITHUB_API, sha256 } from './market-release.ts'
+import { MARKETPLACE_URL, type Fetch } from './market-source.ts'
 import type { CatalogEntry } from './shared.ts'
 
 export const CATALOG_URL = 'https://example.test/catalog.json'

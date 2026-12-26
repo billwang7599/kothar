@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
-import { usesOf } from './extensions.ts'
+import { usesOf } from './extension-uses.ts'
 import type { ClientMessage, CoreMessage } from './shared.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []

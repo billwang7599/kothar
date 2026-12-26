@@ -3,6 +3,7 @@
 // (marketplace-dialog.tsx); everything here is small and drawn at launch (Home's suggested extensions, a transcript's
 // links) or by Settings.
 import type { ExtensionUse } from '@kothar/extension-api'
+import { type Asks, asksBeyond, asksOf } from '@kothar/core/extension-asks'
 import type { CatalogKind, ClientMessage, ExtensionInfo } from '@kothar/core/shared'
 import { confirm, Tags, type ConfirmRequest } from './controls.tsx'
 import { asksFor, BACKGROUND_TAG, extensionTags, useTag } from './market-tags.ts'
@@ -12,12 +13,18 @@ import { runShortcut } from './shortcuts.ts'
 export const fromRepo = (repo: string) =>
   `From github.com/${repo}. Like every community extension, it runs code on your computer with your permissions.`
 
+/** The tags of an install question: what's asked for, under label for a screen reader. */
+export function asksPart(label: string, asks: Asks): Pick<ConfirmRequest, 'tags'> {
+  const items = extensionTags(asks)
+  return items.length ? { tags: { label, items } } : {}
+}
+
 // The Marketplace has no All: it's split by category, and a search looks through every one of them.
 export type MarketKindFilter = CatalogKind
 
 /**
  * A Marketplace failure (the list, an install or an update) in plain words, never an exception (DESIGN.md → Never an
- * exception message). The core's network failures read "Couldn't reach <what>: <reason>" (marketplace.ts), the reason
+ * exception message). The core's network failures read "Couldn't reach <what>: <reason>" (market-source.ts), the reason
  * being Node's own words: those say what to do, from whether the computer says it's online. Any other reason (GitHub's
  * hourly limit, say) is already a sentence and stays. Only the list shows the raw reason, under Details
  * (CatalogFailed). Kept small: it's in launch code, through the moved-out notice and Home's suggestions.
@@ -69,25 +76,27 @@ export function extensionStatus(info: ExtensionInfo | undefined, communityExtens
 }
 
 // What changed since the version the user last turned on, for the popup that turns it on again: a few words, and the
-// uses it adds (its tags get a dot). Undefined when it's the same version or was never on.
+// uses it adds (its tags get a dot). Undefined when nothing it says changed (the same version, asking for the same) or it
+// was never on.
 export function changesSinceApproved(info: ExtensionInfo): { text: string; added: ExtensionUse[]; backgroundAdded?: true } | undefined {
   const { version, uses, approved, repo, tag, held, background } = info.community ?? {}
   if (!approved || !version || !uses) return undefined
-  if (approved.version === version && !held) return undefined
-  const added = uses.filter((use) => !approved.uses.includes(use))
-  const dropped = approved.uses.filter((use) => !uses.includes(use))
   // Runs in background counts as an ask here: the version turned on stopped when idle, this one keeps running.
-  const backgroundAdded = !!background && !approved.background
+  const { added, background: backgroundAdded } = asksBeyond({ uses, background }, approved)
+  const { added: dropped, background: backgroundDropped } = asksBeyond(approved, { uses, background })
+  const asksTheSame = !added.length && !backgroundAdded && !dropped.length && !backgroundDropped
+  // A folder installed again, or a release replaced, can ask for more under the version number it had.
+  if (approved.version === version && !held && asksTheSame) return undefined
   const lines = [
     approved.version === version
       ? `Its files changed since you turned on ${version}.`
       : `Changed since you turned it on: ${approved.version} → ${version}.`,
   ]
   const addedWords = [...added.map((use) => useTag(use).label), ...(backgroundAdded ? [BACKGROUND_TAG.label] : [])]
-  const droppedWords = [...dropped.map((use) => useTag(use).label), ...(!background && approved.background ? [BACKGROUND_TAG.label] : [])]
+  const droppedWords = [...dropped.map((use) => useTag(use).label), ...(backgroundDropped ? [BACKGROUND_TAG.label] : [])]
   if (addedWords.length) lines.push(`It now also asks for ${listWords(addedWords)} (marked with a dot).`)
   if (droppedWords.length) lines.push(`It no longer asks for ${listWords(droppedWords)}.`)
-  if (!addedWords.length && !droppedWords.length) lines.push('It asks for the same as before.')
+  if (asksTheSame) lines.push('It asks for the same as before.')
   if (repo && approved.tag && tag && approved.tag !== tag) {
     const compare = `${encodeURIComponent(approved.tag)}...${encodeURIComponent(tag)}`
     lines.push(`Read the changes:\nhttps://github.com/${repo}/compare/${compare}`)
@@ -141,7 +150,7 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
 export async function turnOnExtension(info: ExtensionInfo, communityExtensions: boolean, send: (m: ClientMessage) => void) {
   if (!(await confirm(turnOnQuestion(info, communityExtensions)))) return false
   if (!communityExtensions) send({ type: 'communityExtensions.setEnabled', enabled: true })
-  if (!info.enabled) send({ type: 'extension.setEnabled', extensionId: info.id, enabled: true })
+  if (!info.enabled) send({ type: 'extension.setEnabled', extensionId: info.id, enabled: true, asks: asksOf(info.community!) })
   return true
 }
 

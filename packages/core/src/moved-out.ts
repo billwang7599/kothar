@@ -11,7 +11,7 @@
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Settings } from './settings-type.ts'
-import { communityDir } from './marketplace.ts'
+import { communityDir } from './installed-items.ts'
 
 type Saved = NonNullable<Settings['extensions']>[string] | undefined
 

@@ -32,7 +32,7 @@ import type {
 import type { openAccounts } from './accounts.ts'
 import { isLive, keepsMode, modeKey, toggleOf, withOnly } from './composer-toggles.ts'
 import { connectionOf } from './extension-rpc.ts'
-import { guardHost, refusalOf, TOOL_USES } from './extensions.ts'
+import { guardHost, refusalOf, TOOL_USES } from './extension-uses.ts'
 import { iconRef } from './icons.ts'
 import { summaryOf, workerName } from './kothar-mcp.ts'
 import { messagesOf } from './memory.ts'

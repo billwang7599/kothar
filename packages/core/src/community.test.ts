@@ -9,8 +9,12 @@ import { createFakeAdapter, type FakeStep } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
 import { extensionsOverRpc } from './extension-rpc.ts'
-import { communityDir, openMarketplace, type Fetch } from './marketplace.ts'
-import { FREE_HOST_CALLS, guardHost, hostCallsOf, hostUsesOf, HOST_USES, loadCommunityExtensions, nodeUsesOf, usesOf } from './extensions.ts'
+import { communityDir } from './installed-items.ts'
+import type { Fetch } from './market-source.ts'
+import { openMarketplace } from './marketplace.ts'
+import { loadCommunityExtensions } from './community-import.ts'
+import { FREE_HOST_CALLS, guardHost, HOST_USES, usesOf } from './extension-uses.ts'
+import { hostCallsOf, hostUsesOf, nodeUsesOf } from './main-scan.ts'
 import { approvalsFile, historyFile } from './approvals.ts'
 import { checkExtensionManifest } from './catalog-check.ts'
 import type { CatalogEntry, CoreMessage, SessionOptions } from './shared.ts'
@@ -538,10 +542,56 @@ describe('the core', () => {
     const entry: CatalogEntry = { id: 'counter', kind: 'extension', name: 'Counter', author: 'Someone', description: 'Counts.', repo: 'someone/counter' }
     const files = { 'manifest.json': JSON.stringify(manifestOf('counter')), 'main.mjs': source('counter') }
     const t = start({ fetch: fakeGitHub([entry], { 'someone/counter': { tag: 'v1.0.0', files } }).fetch })
-    t.handle({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true })
+    t.handle({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true, asks: { uses: ['commands'] } })
     await vi.waitFor(() => expect(t.core.extensions().find((m) => m.id === 'counter')?.enabled).toBe(true))
     expect(settingsOf(t.garage)).toMatchObject({ communityExtensions: true, extensions: { counter: { enabled: true } } })
     expect(t.replies.filter((r) => r.type === 'market.installFailed')).toEqual([])
+  })
+
+  it('installs nothing to turn on without what the user was shown, nor when it asks for more than that', async () => {
+    const entry: CatalogEntry = { id: 'counter', kind: 'extension', name: 'Counter', author: 'Someone', description: 'Counts.', repo: 'someone/counter' }
+    const files = { 'manifest.json': JSON.stringify(manifestOf('counter', { uses: ['commands', 'run'], background: true })), 'main.mjs': source('counter') }
+    const t = start({ fetch: fakeGitHub([entry], { 'someone/counter': { tag: 'v1.0.0', files } }).fetch })
+    const failure = async (asks: unknown) => {
+      t.replies.length = 0
+      t.handle({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true, asks } as Parameters<Core['handle']>[0])
+      await vi.waitFor(() => expect(t.replies).toEqual([expect.objectContaining({ type: 'market.installFailed', id: 'counter' })]))
+      return (t.replies[0] as { error: string }).error
+    }
+    // Nothing was listed in this run, so only what the window sends says what the user saw.
+    expect(await failure(undefined)).toContain('didn’t say what it asks for')
+    expect(await failure({ uses: 'commands' })).toContain('didn’t say what it asks for')
+    expect(await failure({ uses: ['commands'], background: true })).toContain('asks for more')
+    expect(await failure({ uses: ['commands', 'run'] })).toContain('asks for more')
+    expect(existsSync(join(communityDir(t.garage), 'counter'))).toBe(false)
+    expect(t.core.communityExtensions()).toBe(false)
+  })
+
+  it('is not turned on for more than the user was shown, and the window hears what it asks for now', async () => {
+    const garage = tempGarage()
+    install(garage, 'counter')
+    const t = start({ garage, community: await load(garage, () => false) })
+    t.handle({ type: 'communityExtensions.setEnabled', enabled: true })
+    const info = () => t.core.extensions().find((m) => m.id === 'counter')!
+    // Its files change while the question is open.
+    writeFileSync(join(communityDir(garage), 'counter', 'manifest.json'), JSON.stringify(manifestOf('counter', { uses: ['commands', 'run'], background: true })))
+    expect(() => t.handle({ type: 'extension.setEnabled', extensionId: 'counter', enabled: true, asks: { uses: ['commands'] } })).toThrow('now asks for more than you were shown')
+    expect(info()).toMatchObject({ enabled: false, community: { uses: ['run', 'commands'], background: true } })
+    expect(info().community).not.toHaveProperty('approved')
+    // Shown all of it, the user's yes turns it on.
+    t.handle({ type: 'extension.setEnabled', extensionId: 'counter', enabled: true, asks: { uses: ['commands', 'run'], background: true } })
+    expect(info()).toMatchObject({ enabled: true, community: { approved: { uses: ['run', 'commands'], background: true } } })
+  })
+
+  it('says so when an extension was installed but could not be turned on', async () => {
+    const entry: CatalogEntry = { id: 'counter', kind: 'extension', name: 'Counter', author: 'Someone', description: 'Counts.', repo: 'someone/counter' }
+    const files = { 'manifest.json': JSON.stringify(manifestOf('counter')), 'main.mjs': source('counter') }
+    const t = start({ fetch: fakeGitHub([entry], { 'someone/counter': { tag: 'v1.0.0', files } }).fetch })
+    // The approval can't be written.
+    mkdirSync(`${approvalsFile(t.garage)}.tmp`, { recursive: true })
+    t.handle({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true, asks: { uses: ['commands'] } })
+    await vi.waitFor(() => expect(t.replies).toEqual([{ type: 'error', message: expect.stringMatching(/^Extension counter is installed, but couldn't be turned on: ./) }]))
+    expect(t.core.extensions().find((m) => m.id === 'counter')).toMatchObject({ enabled: false, community: { version: '1.0.0' } })
   })
 
   it('lists the catalog\'s developer examples (Hello) only in Debug mode', async () => {

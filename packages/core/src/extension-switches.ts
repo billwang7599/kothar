@@ -2,13 +2,15 @@
 // switch, what a restart
 // would change, and a community extension installed, updated or uninstalled. Turning a community extension on approves
 // its exact files (approvals.ts); those approvals are kept here. The core passes in its extensions, chats and the rest.
-import type { Extension, ExtensionContext, ExtensionUse } from '@kothar/extension-api'
+import type { Extension, ExtensionContext } from '@kothar/extension-api'
 import { type Approval, approve, coversUpdate, forget, logHistory, logInstall, reviewOf } from './approvals.ts'
 import type { Chat } from './chat.ts'
+import { type Asks, asksBeyond, asksForMore } from './extension-asks.ts'
 import type { Settings } from './settings-type.ts'
-import { type CommunityEntry, stubOf } from './extensions.ts'
+import { type CommunityEntry, stubOf } from './community-import.ts'
 import { openHotSwap } from './extension-hot-swap.ts'
-import { installedExtensions, type openMarketplace } from './marketplace.ts'
+import { installedExtensions } from './installed-items.ts'
+import type { openMarketplace } from './marketplace.ts'
 import { EXTENSION_USES, type ChatState, type ConfirmedUpdate, type CoreMessage, type ExtensionInfo, type RestartChange, type RestartState } from './shared.ts'
 
 export type ExtensionSwitchDeps = {
@@ -139,7 +141,8 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       })
     : undefined
 
-  const setExtensionEnabled = (extension: Extension, enabled: boolean) => {
+  // confirmed: what the user was just shown a community extension to ask for, which its files may not go beyond.
+  const setExtensionEnabled = (extension: Extension, enabled: boolean, confirmed?: Asks) => {
     if (extension.alwaysOn && !community.has(extension.id)) {
       if (enabled) return
       throw new Error(`${extension.name} is part of Kothar and can't be turned off`)
@@ -163,6 +166,12 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     if (from && enabled) {
       // Turning it on approves these exact files; the loader runs nothing else.
       const install = installedExtensions(garage).find((m) => m.manifest.id === extension.id)
+      if (install && confirmed && asksForMore(install.manifest, confirmed)) {
+        // It was updated or edited since the question was drawn: the window hears what it asks for now, to ask again.
+        community.set(extension.id, { ...from, manifest: install.manifest, item: install.item })
+        broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
+        throw new Error(`${extension.name} changed and now asks for more than you were shown. Turn it on again to see what.`)
+      }
       if (install) approvals = { ...approvals, [extension.id]: approve(garage, now, install) }
       delete from.held
     }
@@ -285,7 +294,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
   // A community extension was installed or updated. It runs from the next start, and only as the files the user turned
   // on: an update (any change to its files) turns it off until they review it and turn it on again, unless it's exactly
   // the update they confirmed (coversUpdate), which counts as turning it on. One that was off stays off either way.
-  const communityChanged = (id: string, added: ExtensionUse[], confirmed?: ConfirmedUpdate) => {
+  const communityChanged = (id: string, confirmed?: ConfirmedUpdate) => {
     const install = installedExtensions(garage).find((m) => m.manifest.id === id)
     if (!install) return
     const known = community.get(id)
@@ -304,10 +313,11 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     }
     if (ownSwitch(extension) && reviewOf(approvals[id], install)) {
       setExtensionEnabled(extension, false)
-      const more = added.map((use) => EXTENSION_USES[use].toLowerCase()).join('; ')
+      const { added, background } = asksBeyond(install.manifest, approvals[id])
+      const more = [...added.map((use) => EXTENSION_USES[use].toLowerCase()), ...(background ? ["keeps running while it's on"] : [])].join('; ')
       broadcast({
         type: 'error',
-        message: added.length
+        message: more
           ? `${extension.name} was turned off: its update also ${more}. Turn it on again in Settings → ${extension.name} to allow that.`
           : `${extension.name} was turned off: ${install.manifest.version} isn't the version you turned on. ` +
             `Read the changes, then turn it on again in Settings → ${extension.name}.`,

@@ -140,7 +140,7 @@ test('after Install, the detail offers Turn on…, whose confirm names the sourc
   await answer(true)
   expect(sent).toEqual([
     { type: 'communityExtensions.setEnabled', enabled: true },
-    { type: 'extension.setEnabled', extensionId: 'counter', enabled: true },
+    { type: 'extension.setEnabled', extensionId: 'counter', enabled: true, asks: { uses: ['run', 'panels'] } },
   ])
 })
 
@@ -158,7 +158,7 @@ test('with community extensions on, Turn on… turns on only the extension and s
   await act(async () => buttons('Turn on…')[0]!.click())
   expect(confirmText()).not.toContain('Community extensions are off')
   await answer(true)
-  expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'counter', enabled: true }])
+  expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'counter', enabled: true, asks: { uses: ['run', 'panels'] } }])
 })
 
 test('an extension that is on while community extensions are off offers Turn on… for the master switch', async () => {

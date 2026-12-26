@@ -173,7 +173,7 @@ test('turning an extension on asks first, naming its repo and what it uses; the 
 
   await act(async () => extensionSwitch().click())
   await answer(true)
-  expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'counter', enabled: true }])
+  expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'counter', enabled: true, asks: { uses: ['run', 'panels'] } }])
 
   settings([counter({ enabled: true })], sent, { communityExtensions: true }, PAGE)
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Starts when Kothar restarts.')
@@ -198,7 +198,7 @@ test('the master switch is off by default: every installed row is muted, and tur
   await answer(true)
   expect(sent).toEqual([
     { type: 'communityExtensions.setEnabled', enabled: true },
-    { type: 'extension.setEnabled', extensionId: 'counter', enabled: true },
+    { type: 'extension.setEnabled', extensionId: 'counter', enabled: true, asks: { uses: ['run', 'panels'] } },
   ])
 })
 
@@ -345,7 +345,7 @@ test('the Marketplace lists extensions with what they use and the warning, and a
   // Installing never asks for a restart, so the confirm doesn't say it starts on one.
   expect(confirmText()).not.toMatch(/restart/i)
   await answer(true)
-  expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true })
+  expect(sent.at(-1)).toEqual({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true, asks: { uses: ['run', 'panels'] } })
 })
 
 test('the Marketplace says an installed extension is off, and offers its update', () => {
@@ -563,6 +563,17 @@ test('an update that starts running in the background marks the tag as new when 
   settings([calmer], [], { communityExtensions: true }, 'extension:counter' as SettingsPage)
   act(() => extensionSwitch().click())
   expect(confirmText()).toContain('It no longer asks for Runs in background.')
+  await answer(false)
+})
+
+test('a folder installed again under the same version still marks what it newly asks for', async () => {
+  const again = counter({}, { version: '1.0.0', background: true, approved: { version: '1.0.0', uses: ['panels'] } })
+  settings([again], [], { communityExtensions: true }, 'extension:counter' as SettingsPage)
+  act(() => extensionSwitch().click())
+  expect(confirmText()).toContain('Its files changed since you turned on 1.0.0.')
+  expect(confirmText()).toContain('It now also asks for Programs and Runs in background (marked with a dot).')
+  const marked = [...document.querySelectorAll('[data-confirm] [data-tag]')].filter((t) => t.querySelector('[data-tag-added]'))
+  expect(marked).toHaveLength(2)
   await answer(false)
 })
 
