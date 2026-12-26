@@ -3,14 +3,17 @@
 //
 //   You are currently using your subscription to power your Claude Code usage
 //
-//   Current session: 30% used · resets Dec 8 at 2:40am (America/Toronto)
-//   Current week (all models): 9% used · resets Dec 9 at 1am (America/Toronto)
-//   Current week (Fable): 0% used · resets Dec 9 at 1am (America/Toronto)
+//   Current session: 4% used · 15m of 5h · resets Dec 26 at 4:20pm (America/Toronto)
+//   Current week (all models): 92% used · day 4 of 7 · resets Dec 30 at 1am (America/Toronto)
+//   Current week (Fable): 0% used · resets Dec 30 at 1am (America/Toronto)
 //
-// Each "<name>: <n>% used" line is a limit; any other line is kept in the text only.
+// Each "<name>: <n>% used" line is a limit; any other line is kept in the text only. The parts after it are told apart by
+// their own words, not their place: older versions had only the reset, 2.1.354 says how far in the window is too.
 import type { UsageLimit, LimitsReport, UsageWindow } from '../shared.ts'
 
-const LIMIT_LINE = /^\s*(.+?):\s*(\d+(?:\.\d+)?)\s*%\s*used\b\s*(?:[·•|,-]\s*)?(?:resets?\s+(.+?))?\s*$/i
+// The name, the percent, and the parts after it, when nothing but parts follows ("30% used by one chat" isn't a limit).
+const LIMIT_LINE = /^\s*(.+?):\s*(\d+(?:\.\d+)?)\s*%\s*used\b(?=\s*(?:$|[·•|,-]|resets?\b))(.*)$/i
+const RESET_PART = /(?:^|[·•|,-])\s*resets?\s+([^·•|]+)/i
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 // "Dec 8 at 2:40am (America/Toronto)", "Dec 9, 2026 at 1am", "2:40am (UTC)", "at 1 pm".
 const RESET = /^(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?\s+)?(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:\(([^)]+)\))?$/i
@@ -91,7 +94,8 @@ export function claudeUsageReport(text: string, now: Date): LimitsReport {
   for (const line of text.split('\n')) {
     const match = LIMIT_LINE.exec(line)
     if (!match) continue
-    const [, label, percent, resets] = match
+    const [, label, percent, parts] = match
+    const resets = RESET_PART.exec(parts!)?.[1]!.trim()
     const usedFraction = Math.max(0, Number(percent)) / 100
     const resetsAt = resets ? resetTimeOf(resets, now) : undefined
     const kind = windowKindOf(label!.trim())
@@ -99,7 +103,7 @@ export function claudeUsageReport(text: string, now: Date): LimitsReport {
     limits.push({
       label: label!.trim(),
       usedFraction,
-      ...(resets && { resets: resets.trim() }),
+      ...(resets && { resets }),
       ...(resetsAt && { resetsAt }),
       ...(window && { window }),
     })

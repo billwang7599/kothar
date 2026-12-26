@@ -4,39 +4,96 @@ import { isUnread, readSavedJson } from './damaged-file.ts'
 import { writeFileLater } from './safe-save.ts'
 import { accountName } from './shared.ts'
 import { isRecord, messageOf, readSaved, writeFileAtomic } from './util.ts'
-import type { Account, AccountChoice, AccountStatus, AccountLimits, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
+import type { Account, AccountChoice, AccountStatus, AccountLimits, AccountWindow, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
 
 const DEFAULT_ID = 'default'
 const LIMITS_FILE = 'usage.json'
 
 const WINDOW_KINDS = new Set<UsageWindow['kind']>(['short', 'weekly', 'weeklyOpus', 'weeklySonnet', 'weeklyModel', 'spend'])
 
+/**
+ * A saved window whose percent may not be its own: 0.6.1 and before kept an old percent when the engine then said only
+ * how close the limit was ("3%" beside a fresh "warning"). Those files don't date each window, and only a window that's
+ * all used came with both a percent and a status.
+ */
+const isMixed = (w: AccountWindow) => !w.at && w.usedFraction !== undefined && w.status !== undefined && !(w.status === 'reached' && w.usedFraction >= 1)
+
+/**
+ * Saved windows, with only what still can be stood behind. One with its own time is kept as it is. In a file from before
+ * windows had one, a mixed window keeps its status alone, and where a status came separately from the percents, a percent
+ * with none beside it could be from any day, so it's left out: the engine says it again with its next reply.
+ */
+const trusted = (windows: AccountWindow[], at: string): AccountWindow[] => {
+  const separately = windows.some((w) => !w.at && w.status !== undefined && (w.usedFraction === undefined || isMixed(w)))
+  return windows.flatMap((w) => {
+    if (w.at) return [w]
+    if (separately && w.usedFraction !== undefined && w.status === undefined) return []
+    const { usedFraction, ...said } = w
+    return [{ ...said, ...(usedFraction !== undefined && !isMixed(w) && { usedFraction }), at }]
+  })
+}
+
 // A saved usage.json, kept to what it should hold. A damaged one is moved aside without a word: the engine says where
 // the limits stand again with its next reply.
 const readLimits = (file: string): AccountLimits | undefined => {
   const saved = readSavedJson(file, (value) => (isRecord(value) && typeof value.at === 'string' && Array.isArray(value.windows) ? { at: value.at, windows: value.windows } : undefined))
   if (saved.is !== 'read') return undefined
-  const windows = saved.value.windows.filter((w: any) => WINDOW_KINDS.has(w?.kind))
+  const windows = trusted(saved.value.windows.filter((w: any) => WINDOW_KINDS.has(w?.kind)), saved.value.at)
   return windows.length ? { windows, at: saved.value.at } : undefined
 }
 
 // Which window a report is about: its kind, and for a weekly cap on another model, which model (its label).
 const windowKey = (w: UsageWindow) => (w.kind === 'weeklyModel' ? `${w.kind}:${w.label ?? ''}` : w.kind)
 
+// The reported windows, one for a model the engine didn't name taken as the only named one there is: Claude Code's
+// sessions report that limit without the model, and its /usage with it.
+const named = (old: readonly AccountWindow[], fresh: readonly UsageWindow[]) => {
+  const models = old.filter((w) => w.kind === 'weeklyModel' && w.label)
+  const label = models.length === 1 ? models[0]!.label : undefined
+  return label ? fresh.map((w) => (w.kind === 'weeklyModel' && !w.label ? { ...w, label } : w)) : fresh
+}
+
 /**
- * The windows an engine just reported, each in place of the one it's about; the others stay as they were. A report
- * with no percent for a window whose period hasn't changed (the same reset) keeps the percent it had: a session's
- * status says only how close it is, while /usage said how much.
+ * The windows an engine just reported (at), each in place of the one it's about; the others stay as they were, with
+ * their own times. A report replaces the whole window, so its percent is never older than its status: one that says only
+ * "close" leaves no percent, as the one from before may be what it contradicts (3% used, then a warning at 92%).
+ *
+ * Reports come in the order the engine makes them, whichever chat they're from, so the last one is the newest, except:
+ * - one about a period that's already over never replaces one about a later period.
+ * - an answer the user asked for (asked: when) never replaces a percent reported while it was being fetched.
+ * A lower percent for the same period is taken: a limit reset or a bigger plan lowers it, and refusing it would leave
+ * the old number up until the period ends.
  */
-export function mergeWindows(old: readonly UsageWindow[], fresh: readonly UsageWindow[]): UsageWindow[] {
+export function mergeWindows(old: readonly AccountWindow[], reported: readonly UsageWindow[], at: string, asked = at): AccountWindow[] {
   const before = new Map(old.map((w) => [windowKey(w), w]))
-  const keys = new Set(fresh.map(windowKey))
-  const kept = (w: UsageWindow): UsageWindow => {
+  const fresh = named(old, reported).filter((w) => {
     const was = before.get(windowKey(w))
-    const same = was?.usedFraction !== undefined && w.usedFraction === undefined && w.resetsAt && was.resetsAt === w.resetsAt
-    return same ? { ...w, usedFraction: was.usedFraction } : w
-  }
-  return [...old.filter((w) => !keys.has(windowKey(w))), ...fresh.map(kept)]
+    if (!was) return true
+    const over = !!w.resetsAt && !!was.resetsAt && Date.parse(w.resetsAt) <= Date.parse(at) && Date.parse(was.resetsAt) > Date.parse(w.resetsAt)
+    const overtaken = was.usedFraction !== undefined && !!was.at && was.at > asked && was.at <= at
+    return !over && !overtaken
+  })
+  const keys = new Set(fresh.map(windowKey))
+  // Once a model's own limit is named, the unnamed one is that one.
+  if (fresh.some((w) => w.kind === 'weeklyModel')) keys.add(windowKey({ kind: 'weeklyModel' }))
+  return [...old.filter((w) => !keys.has(windowKey(w))), ...fresh.map((w) => ({ ...w, at }))]
+}
+
+// Engines repeat themselves within a turn; the same windows again this soon change nothing anyone sees.
+const REPEAT_MS = 60_000
+
+/** Whether a report only repeats what's known, from moments ago. */
+function isRepeat(old: readonly AccountWindow[], next: readonly AccountWindow[]) {
+  const before = new Map(old.map((w) => [windowKey(w), w]))
+  return (
+    old.length === next.length &&
+    next.every((w) => {
+      const was = before.get(windowKey(w))
+      const since = Date.parse(w.at ?? '') - Date.parse(was?.at ?? '')
+      const same = was?.usedFraction === w.usedFraction && was?.status === w.status && was?.resetsAt === w.resetsAt && was?.label === w.label
+      return w === was || (same && since >= 0 && since < REPEAT_MS)
+    })
+  )
 }
 
 // What a saved account keeps in <engine>.json. Accounts once had names of their own (an alias such as "Work"); a name
@@ -311,12 +368,16 @@ export function openAccounts(options: {
       })
   }
 
-  // The engine said where an account's limits stand (usage.updated): kept in the account's folder, and sent on.
-  const recordLimits = (engineId: string, id: string | undefined, windows: readonly UsageWindow[], at: string) => {
+  // The engine said where an account's limits stand (usage.updated, or its answer to /usage, asked for at `asked`): kept
+  // in the account's folder, and sent on at once, mid-turn too.
+  const recordLimits = (engineId: string, id: string | undefined, reported: readonly UsageWindow[], at: string, asked?: string) => {
     const engine = engines.get(engineId)
     const account = engine?.state.accounts.find((a) => a.id === (id ?? engine.state.active))
-    if (!engine || !account || !windows.length) return
-    const limits: AccountLimits = { windows: mergeWindows(account.limits?.windows ?? [], windows), at }
+    if (!engine || !account || !reported.length) return
+    const known = account.limits?.windows ?? []
+    const windows = mergeWindows(known, reported, at, asked)
+    if (isRepeat(known, windows)) return
+    const limits: AccountLimits = { windows, at }
     const dir = dirOf(engineId, account.id)
     const file = join(dir, LIMITS_FILE)
     const failed = (error: unknown) => console.error('Kothar could not save usage limits:', error)

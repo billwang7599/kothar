@@ -41,9 +41,9 @@ Extensions read usage with the `onUsage` hook and `host.usage`. See the
 Claude Code and Codex also say where your account stands against its usage limits: the current session (a few hours)
 and the weekly limits. Antigravity CLI says it when you ask with `/usage` (below). Kothar keeps the latest for each account and shows it in two places:
 
-- **Settings → Usage** lists each account of those engines with every limit and when it resets. Codex says how much is
-  used, so its limits get a bar with a percentage. Claude Code's sessions only say whether a limit is **Fine**,
-  **Getting close** or **Reached**, so its limits show that word, until you ask with `/usage` (below).
+- **Settings → Usage** lists each account of those engines with every limit, how much of it is used, and when it resets.
+  Older versions of Claude Code only say whether a limit is **Fine**, **Getting close** or **Reached**
+  while a chat runs, so its limits show that word, until you ask with `/usage` (below).
 - **A chat's top bar** has a small ring beside what the chat cost. It always fills for the current session. It turns
   red when the session or a weekly limit is getting close or reached; hover it to see which, such as *Weekly, all
   models: 86% · resets Fri 3:00 pm*. When it's the session, it also says when it resets beside the ring, such as
@@ -52,8 +52,8 @@ and the weekly limits. Antigravity CLI says it when you ask with `/usage` (below
   The ring stays in a narrow window, where the cost hides. Hover over the cost to see every limit, such as *Weekly, all models: getting
   close · resets Fri 3:00 pm*. A limit covers everything on the account, not just that chat.
 
-Engines say this while a chat runs. So an account shows what was true the last time a chat ran on it, or you last asked
-(below), with **Updated …** beside it, and an account no chat has run on or asked about yet shows nothing.
+Engines say this while a chat runs, and the numbers move during a turn. Kothar never checks by itself. So an account shows what was true the last time a chat ran on it, or you last asked
+(below), with **Updated …** beside it, and an account no chat has run on or asked about yet shows nothing. A limit the engine hasn't mentioned for a while says when it last did, such as *updated 3h ago*.
 
 ### Ask with /usage
 
@@ -71,8 +71,7 @@ chat runs on, and shows the answer as a card in the chat: each limit with how mu
 - It isn't a turn: no model is called, it costs nothing, and the agent never sees it. Memory leaves the card out.
 - Sent while the agent is working, the card shows where it arrived, between the turn's steps, and stays in view when
   those steps fold.
-- The numbers also update that account's limits, so the ring and Settings → Usage get real percentages, not just
-  *Fine* or *Getting close*.
+- The numbers also update that account's limits, so the ring and Settings → Usage show them too.
 - It only runs when you send it. Kothar never checks on its own.
 - If the engine can't say (signed out or offline), the card says why in its words.
 - An API key has no plan limits to report, so on an API key account the card says so, with what the chat has used:
