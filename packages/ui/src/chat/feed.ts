@@ -18,16 +18,22 @@ function scrolls(from: Element, feed: Element) {
   return false
 }
 
+/** Whether a key goes to what it's pressed in (typing, a menu, something that scrolls) or was handled there, not to the transcript. */
+export const keepsKey = (e: KeyboardEvent<HTMLElement>) => {
+  const target = e.target as Element
+  return e.defaultPrevented || !!target.closest(KEEPS_KEYS) || scrolls(target, e.currentTarget)
+}
+
 /**
  * The transcript as a feed: ↑ and ↓ move between messages and Home and End go to the first and the last, from the
  * message, anything in it, or a row between messages. Tab still walks the controls inside the message.
  */
 export function moveInFeed(e: KeyboardEvent<HTMLElement>) {
-  if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.nativeEvent.isComposing) return
+  if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.nativeEvent.isComposing) return
   if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return
   const feed = e.currentTarget
   const target = e.target as Element
-  if (target.closest(KEEPS_KEYS) || (target !== feed && scrolls(target, feed))) return
+  if (keepsKey(e)) return
   const articles = [...feed.querySelectorAll<HTMLElement>(`[${FEED_ARTICLE}]`)]
   if (!articles.length) return
   const here = target.closest<HTMLElement>(`[${FEED_ARTICLE}]`)
