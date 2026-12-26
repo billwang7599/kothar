@@ -378,6 +378,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   often didn't, and 25 piled up. It closes only tabs whose chat it recorded, by DevTools target id, which Chrome never
   gives twice; when unsure, the tab stays. Through the extension, a tab in front in any window counts as being looked
   at; straight to Chrome only the page with the keyboard focus does, since DevTools doesn't say more.
+- **Kothar lets go of a tab 20 seconds after its last use** (`let-go.ts` in `extensions/browser`), since Chrome shows its
+  "started debugging this browser" bar while an extension is attached to any tab. Element ids and the page's scripts
+  outlive a detach, so refs still work after it. What a detach would lose for good keeps the tab attached: an open
+  dialog, a download, a setting an agent made with a raw DevTools call. Straight to Chrome the bar is there for as long
+  as Kothar is connected, and connecting again asks **Allow?** again, so tabs aren't let go of there.
 - **The browser tools are Kothar's own, not Playwright MCP.** Measured on 13 November 2026 (Playwright MCP 0.0.84,
   Chrome 157, tokens as characters / 3.57): Playwright's tool list cost ~5,899 tokens per session (25 tools), Kothar's
   ~813 (7 tools). A page's snapshot was 36–69% of Playwright's size (an article 69%, a form 36%, a 50-row list 56%, a

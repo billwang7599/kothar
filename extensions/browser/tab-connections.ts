@@ -1,5 +1,6 @@
 // Each space's connection to its browser, its tabs as the tools know them, and which tab is each chat's.
 import { CdpClient, type Page, Pages } from './client.ts'
+import { createLetGo, type LetGo } from './let-go.ts'
 import { createLocalFiles, type LocalFiles } from './local-files.ts'
 import { ConsoleLog, NetworkLog } from './logs.ts'
 import { evaluate } from './page-eval.ts'
@@ -20,6 +21,9 @@ export type ConnectionOptions = {
   // Whether the space's connection passes Fetch's events on, so a navigation's download can be taken off its response
   // (an older Kothar Chrome extension doesn't).
   intercept?: (spaceId: string) => boolean
+  // Whether the space's connection can let go of tabs nobody is using (let-go.ts), and after how long (tests: shorter).
+  letsGo?: (spaceId: string) => boolean
+  letGoMs?: number
   // The space's endpoint if Chrome is connected now, never opening it or waiting: for closing tabs.
   endpointNow?: (spaceId: string) => string | undefined
   // Where whose tab is whose is kept, and whether a chat is still there (tab-tidy.ts).
@@ -57,9 +61,9 @@ export const docKey = (session: string, frameId: string) => `${session} ${frameI
 // ids: each tab's short id (t3) by its target id, for browser_tabs. A tab keeps its id while it's open and no id is
 // given twice, so another chat opening or closing a tab never makes an agent's id point somewhere else.
 // loose: the tabs (by session) the user said may be used though Kothar doesn't hold their local pages to the folders.
-export type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; nextId: number; quiet: Quiet; files: LocalFiles; loose: Set<string> }
+export type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; nextId: number; quiet: Quiet; files: LocalFiles; loose: Set<string>; letGo?: LetGo }
 
-export const tabOf = (connection: Connection, page: Page) => {
+export const tabOf = (connection: Pick<Connection, 'tabs'>, page: Page) => {
   let tab = connection.tabs.get(page.targetId)
   if (!tab) connection.tabs.set(page.targetId, (tab = { refs: new Refs() }))
   return tab
@@ -90,6 +94,21 @@ export const worldOf = (connection: Connection, page: Page) => {
   const tab = tabOf(connection, page)
   tab.world ??= makeWorld(connection.client, page.sessionId, page.targetId)
   return tab.world
+}
+
+// A new document in a tab: its elements are all new, so its refs and last snapshot go.
+export const newDocument = (client: CdpClient, page: Page, tab: Tab, loaderId?: string) => {
+  tab.refs.clear()
+  tab.last = undefined
+  tab.paged = undefined
+  tab.tree = undefined
+  tab.small = undefined
+  tab.docs = undefined
+  // Made now, while the new document loads, so it's there when the page is next asked anything.
+  tab.world = makeWorld(client, page.sessionId, page.targetId)
+  // As DevTools' panels do: the console starts over, and the requests keep the new document's own.
+  tab.console?.newDocument()
+  tab.network?.newDocument(loaderId)
 }
 
 // What a chat whose tab was closed while it was away hears.
@@ -133,26 +152,13 @@ export function createTabConnections(options: ConnectionOptions) {
       client.onClose(() => quiet.stop())
       const pages = new Pages(client, (page) => quiet.prepare(page.sessionId))
       const tabs = new Map<string, Tab>()
-      // A new document in a tab: its elements are all new, so its refs and last snapshot go.
       client.on('Page.frameNavigated', (params, sessionId) => {
         // A frame's new document: what was kept of its old one goes.
         if (sessionId && typeof params.frame?.id === 'string') for (const tab of tabs.values()) tab.docs?.delete(docKey(sessionId, params.frame.id))
         if (params.frame?.parentId || !sessionId) return
         const page = pages.bySession(sessionId)
         const tab = page && tabs.get(page.targetId)
-        if (tab) {
-          tab.refs.clear()
-          tab.last = undefined
-          tab.paged = undefined
-          tab.tree = undefined
-          tab.small = undefined
-          tab.docs = undefined
-          // Made now, while the new document loads, so it's there when the page is next asked anything.
-          tab.world = makeWorld(client, page!.sessionId, page!.targetId)
-          // As DevTools' panels do: the console starts over, and the requests keep the new document's own.
-          tab.console?.clear()
-          tab.network?.newDocument(params.frame?.loaderId)
-        }
+        if (tab) newDocument(client, page!, tab, params.frame?.loaderId)
       })
       // A tab gone some other way than browser_tabs (the user closed it, the page did, Chrome detached it): what was
       // kept for it goes too (its kept tree is 13-16 MB on a heavy page, its refs, logs and last read), once Pages has
@@ -196,11 +202,30 @@ export function createTabConnections(options: ConnectionOptions) {
       onNetwork('Network.webSocketClosed', (log, params) => log.socketClosed(params))
       await pages.start()
       tidy.keepOnly(spaceId, (targetId) => !!pages.get(targetId))
-      return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1, quiet, files, loose: new Set<string>() }
+      const letGo = options.letsGo?.(spaceId) ? createLetGo({ client, pages, quiet, tabs, ...(options.letGoMs !== undefined && { ms: options.letGoMs }) }) : undefined
+      return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1, quiet, files, loose: new Set<string>(), ...(letGo && { letGo }) }
     })()
     connections.set(spaceId, made)
     made.catch(() => connections.delete(spaceId))
     return made
+  }
+
+  // A call of the chat's is on the tab, set up for it: it isn't let go of until release.
+  const using = new Map<string, Set<LetGo>>()
+  const use = async (chatId: string, { letGo, pages }: Connection, page: Page) => {
+    if (!letGo) return pages.prepare(page)
+    const on = using.get(chatId) ?? new Set()
+    using.set(chatId, on.add(letGo))
+    await letGo.use(chatId, page)
+  }
+  // The chat has no call going any more.
+  const release = (chatId: string) => {
+    for (const letGo of using.get(chatId) ?? []) letGo.done(chatId)
+    using.delete(chatId)
+  }
+  // The chat's turn ended, or the chat did.
+  const turnEnded = (chatId: string) => {
+    for (const connection of connections.values()) void connection.then(({ letGo }) => letGo?.turnEnded(chatId), () => {})
   }
 
   // The chat's tab: the one it last used, else a blank one no other chat has or another of its own; with none, a new one.
@@ -221,9 +246,9 @@ export function createTabConnections(options: ConnectionOptions) {
       page = await pages.create('about:blank')
     }
     tidy.claim(chatId, spaceId, page.targetId)
-    await pages.prepare(page)
+    await use(chatId, connection, page)
     return page
   }
 
-  return { connections, current, connect, pageFor, tidy }
+  return { connections, current, connect, pageFor, use, release, turnEnded, tidy }
 }
