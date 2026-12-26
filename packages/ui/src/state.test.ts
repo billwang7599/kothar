@@ -113,17 +113,22 @@ describe('deleted messages', () => {
     expect(JSON.stringify(state)).not.toContain('secret')
   })
 
-  it('keeps an undone message for the composer, a new nonce each time', () => {
-    const undone: Action = { type: 'chat.undone', chatId: 'a', text: 'oops', attachments: [] }
-    const state = run(snapshot([chat('a', [])]), undone, undone)
-    expect(state.chats.find((c) => c.id === 'a')!.restored).toEqual({ text: 'oops', attachments: [], nonce: 2 })
+  it('still knows the running turn takes messages, and how a queued edit went, after a change to the chat', () => {
+    const { status: _s, entries: _e, draft: _d, queue: _q, ...info } = chat('a')
+    const changed: Action = { type: 'chat.updated', chat: { ...info, thinking: 'high' } }
+    const edited: Action = { type: 'chat.queueEdited', chatId: 'a', id: 'q1', error: 'no' }
+    const during = run(snapshot([chat('a')]), { type: 'chat.status', chatId: 'a', status: 'running', steers: true }, edited, changed)
+    const a = (state: State) => state.chats.find((c) => c.id === 'a')!
+    expect(a(during)).toMatchObject({ status: 'running', steers: true, thinking: 'high', queueEdited: { id: 'q1', nonce: 1 } })
+    // The next edit's answer still reads as a new one.
+    expect(a(reduce(during, edited)).queueEdited!.nonce).toBe(2)
+    // Only a status says it takes them no more.
+    expect(a([{ type: 'chat.status', chatId: 'a', status: 'idle' } as Action, changed].reduce(reduce, during))).not.toHaveProperty('steers')
   })
 
-  it('puts a refused message back for the composer and says why in a toast', () => {
-    const file = { name: 'a.txt', mimeType: 'text/plain', base64: 'eA==' }
-    const refused: Action = { type: 'chat.refused', chatId: 'a', text: 'hello', attachments: [file], error: "Kothar can't sandbox engines" }
+  it('says why a message was refused in a toast', () => {
+    const refused: Action = { type: 'chat.refused', chatId: 'a', text: 'hello', attachments: [], error: "Kothar can't sandbox engines" }
     const state = run(snapshot([chat('a', [])]), refused)
-    expect(state.chats.find((c) => c.id === 'a')!.restored).toEqual({ text: 'hello', attachments: [file], nonce: 1 })
     expect(state.toasts.map((t) => [t.message, t.kind])).toEqual([["Kothar can't sandbox engines", 'error']])
   })
 
