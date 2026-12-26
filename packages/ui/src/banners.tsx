@@ -7,7 +7,7 @@ import { Dots } from './chat/parts.tsx'
 import { onServer } from './connection.ts'
 import { useCoreBusy } from './core-busy.ts'
 import { CheckAgainButton, ENGINE_STATUS, useCheckAgain } from './engine-state.tsx'
-import { needsSignIn, SignInAgain } from './sign-in-again.tsx'
+import { needsSignIn, SIGN_IN_ON_COMPUTER, SignInAgain, signsInElsewhere } from './sign-in-again.tsx'
 import { engineName } from './state.ts'
 
 // One notice, two shapes: a Banner across the top of a pane, and a Callout boxed in with what it's about. Each tone has
@@ -152,6 +152,8 @@ const VERSION = /^(?:[\w-]+ )?v?\d+(?:\.\d+)+\S*(?: \([^)]*\))?$/
 export function EngineBanner({ engine, accounts, account, connected = true, send, openEngines, signInBelow }: EngineBannerProps) {
   const named = engine.installed && account && account.id !== 'default' ? ` as ${accountName(account)}` : ''
   const signIn = engine.installed && send && needsSignIn(accounts, account) ? account : undefined
+  // Where it can't be done from here, the sentence says where, so it doesn't read as a second button by Check again.
+  const elsewhere = !!signIn && signsInElsewhere(accounts, signIn)
   const install = !engine.installed ? engine.install : undefined
   return (
     <Banner
@@ -160,7 +162,7 @@ export function EngineBanner({ engine, accounts, account, connected = true, send
       action={
         <>
           {signIn && accounts && send ? (
-            !signInBelow && <SignInAgain accounts={accounts} account={signIn} connected={connected} send={send} label="Sign in…" />
+            !signInBelow && !elsewhere && <SignInAgain accounts={accounts} account={signIn} connected={connected} send={send} label="Sign in…" />
           ) : install ? (
             <span className="flex min-w-0 items-center gap-2 rounded border bg-bg py-1 pr-1 pl-8" data-install-command>
               <code className="min-w-0 truncate font-mono text-xs" title={install}>
@@ -179,6 +181,7 @@ export function EngineBanner({ engine, accounts, account, connected = true, send
     >
       {engineName(engine)} · {ENGINE_STATUS[engine.installed ? 'signedOut' : 'missing'].text}
       {named}.{engine.detail && !VERSION.test(engine.detail) && ` ${engine.detail}`}
+      {elsewhere && !signInBelow && ` ${SIGN_IN_ON_COMPUTER}.`}
       {install && ' Run this in a terminal, then Check again.'}
     </Banner>
   )

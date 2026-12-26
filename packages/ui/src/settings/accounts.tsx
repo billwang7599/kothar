@@ -10,7 +10,7 @@ import { ContextMenu, Menu, MoreMenu, type MenuEntry } from '../menu.tsx'
 import { GLIDE_ROW, HoverGlide } from '../hover-glide.tsx'
 import { ROW_GLIDE } from '../row-states.ts'
 import { accountDetail, accountName, listedAccounts } from '../accounts.ts'
-import { needsSignIn, SignInAgain } from '../sign-in-again.tsx'
+import { needsSignIn, SIGN_IN_ON_COMPUTER, SignInAgain, wayIsElsewhere } from '../sign-in-again.tsx'
 
 type EngineAccountsProps = { accounts: EngineAccounts; connected: boolean; send: (m: ClientMessage) => void }
 
@@ -148,18 +148,22 @@ function AccountRow({ account, inUse, detail, connected, use, remove, children }
   )
 }
 
+// A form's Cancel and Add wrap together, to the right on a narrow window.
+const FORM_BUTTONS = 'flex shrink-0 items-center gap-8 max-[480px]:ml-auto'
 const ADD_ROW = 'flex min-h-36 min-w-0 items-center gap-8 rounded-md py-6 pl-8 pr-6'
 
 /**
  * The last row: "Add account…", which offers a sign-in and an API key (or goes straight to the only one there is), then
- * the sign-in's progress or the key's field in its place.
+ * the sign-in's progress or the key's field in its place. A sign-in that can't finish on this device isn't offered: the
+ * key's field says where to do it, or the row does when there's nothing else to add.
  */
 function AddAccount({ accounts, engineName, connected, send }: EngineAccountsProps & { engineName: string }) {
   const id = accounts.engine
   // A new account's sign-in; one signing in again shows on its own row.
   const login = accounts.login?.accountId ? undefined : accounts.login
   const [adding, setAdding] = useState<'key' | 'provider'>()
-  const canSignIn = !accounts.keysOnly
+  const elsewhere = !accounts.keysOnly && wayIsElsewhere(accounts)
+  const canSignIn = !accounts.keysOnly && !elsewhere
   const canKey = accounts.apiKeys
   const cancelLogin = (
     <Button size="small" disabled={!connected} onClick={() => send({ type: 'account.cancelLogin', engine: id })}>
@@ -169,10 +173,16 @@ function AddAccount({ accounts, engineName, connected, send }: EngineAccountsPro
   const signIn = () => send({ type: 'account.login', engine: id })
 
   if (login) return <LoginProgress accounts={accounts} login={login} connected={connected} send={send} cancel={cancelLogin} />
-  if (adding === 'key') return <KeyField engine={id} connected={connected} send={send} done={() => setAdding(undefined)} />
+  if (adding === 'key') return <KeyField engine={id} elsewhere={elsewhere} connected={connected} send={send} done={() => setAdding(undefined)} />
   if (adding === 'provider')
     return <ProviderAccountForm accounts={accounts} connected={connected} send={send} done={() => setAdding(undefined)} />
-  if (!accounts.providers && !canSignIn && !canKey) return null
+  if (!accounts.providers && !canSignIn && !canKey)
+    return elsewhere ? (
+      <div className={ADD_ROW}>
+        <span className="w-14 shrink-0" aria-hidden />
+        <SignInOnComputer />
+      </div>
+    ) : null
 
   const face = (
     <>
@@ -205,8 +215,25 @@ function AddAccount({ accounts, engineName, connected, send }: EngineAccountsPro
   )
 }
 
+/** Where a sign-in would be, on a paired device that can't finish it. */
+const SignInOnComputer = () => (
+  <span className="text-sm text-muted" data-sign-in-elsewhere>
+    {SIGN_IN_ON_COMPUTER}
+  </span>
+)
+
+/** The same on a line of its own under a form's fields, lined up with them. */
+const ElsewhereLine = () => (
+  <span className="flex w-full gap-8">
+    <span className="w-14 shrink-0" aria-hidden />
+    <SignInOnComputer />
+  </span>
+)
+
+type KeyFieldProps = { engine: string; elsewhere: boolean; connected: boolean; send: (m: ClientMessage) => void; done: () => void }
+
 /** Pasting a new API key in the Add account row: Add saves it, Cancel or Esc puts the row back. */
-function KeyField({ engine, connected, send, done }: { engine: string; connected: boolean; send: (m: ClientMessage) => void; done: () => void }) {
+function KeyField({ engine, elsewhere, connected, send, done }: KeyFieldProps) {
   const [key, setKey] = useState('')
   const ref = useEscCancels<HTMLFormElement>(done, { dirty: key.trim() !== '', ask: 'Discard this API key?' })
   const add = (e: FormEvent) => {
@@ -229,12 +256,15 @@ function KeyField({ engine, connected, send, done }: { engine: string; connected
         autoFocus
         onChange={(e) => setKey(e.target.value)}
       />
-      <Button size="small" type="button" onClick={done}>
-        Cancel
-      </Button>
-      <Button size="small" variant="primary" disabled={!connected || !key.trim()}>
-        Add
-      </Button>
+      <span className={FORM_BUTTONS}>
+        <Button size="small" type="button" onClick={done}>
+          Cancel
+        </Button>
+        <Button size="small" variant="primary" disabled={!connected || !key.trim()}>
+          Add
+        </Button>
+      </span>
+      {elsewhere && <ElsewhereLine />}
     </form>
   )
 }
@@ -277,6 +307,9 @@ function LoginProgress({ accounts, login, connected, send, cancel }: EngineAccou
       </Button>,
     )
   if (login.adding) return step('Adding the API key…', undefined, cancel)
+  // Started on the computer, its page is no use here. A provider's own way isn't known, but one with a code to type in
+  // says so (instructions) along with its page.
+  if (wayIsElsewhere(accounts) && !login.instructions && (login.url || !accounts.providers)) return step('Signing in…', SIGN_IN_ON_COMPUTER, cancel)
   if (accounts.providers)
     return step(
       'Signing in…',
@@ -322,7 +355,10 @@ function ProviderAccountForm({ accounts, connected, send, done }: EngineAccounts
   const [methodId, setMethodId] = useState('')
   const [key, setKey] = useState('')
   const provider = providers.find((p) => p.id === providerId)
-  const methods = provider?.methods ?? []
+  // Only the ways that can finish on this device; where that leaves no sign-in, the words say where there is one.
+  const offered = provider?.methods ?? []
+  const methods = offered.filter((m) => !wayIsElsewhere(m))
+  const elsewhere = methods.length < offered.length && !methods.some((m) => m.kind === 'login')
   const method = methods.length === 1 ? methods[0] : methods.find((m) => m.id === methodId)
   const pickProvider = (value: string) => {
     setProviderId(value)
@@ -374,12 +410,17 @@ function ProviderAccountForm({ accounts, connected, send, done }: EngineAccounts
           onChange={(e) => setKey(e.target.value)}
         />
       )}
-      <Button size="small" type="button" onClick={done}>
-        Cancel
-      </Button>
-      <Button size="small" variant="primary" disabled={!ready || (method.kind === 'apiKey' && !key.trim())}>
-        {method?.kind === 'apiKey' ? 'Add' : 'Sign in…'}
-      </Button>
+      <span className={FORM_BUTTONS}>
+        <Button size="small" type="button" onClick={done}>
+          Cancel
+        </Button>
+        {(!elsewhere || method) && (
+          <Button size="small" variant="primary" disabled={!ready || (method.kind === 'apiKey' && !key.trim())}>
+            {method?.kind === 'apiKey' ? 'Add' : 'Sign in…'}
+          </Button>
+        )}
+      </span>
+      {elsewhere && <ElsewhereLine />}
     </form>
   )
 }

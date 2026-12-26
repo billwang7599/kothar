@@ -1,6 +1,7 @@
 import { createContext, useCallback, useEffect, useRef, useState } from 'react'
 import type { ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { Button, CopyButton, useEdgeFade } from './controls.tsx'
+import { SIGN_IN_ON_COMPUTER, signsInElsewhere } from './sign-in-again.tsx'
 import { engineName } from './state.ts'
 
 // How long Check again waits for the core before it lets the user press it again.
@@ -16,15 +17,21 @@ export function readiness(engine: EngineInfo, accounts?: EngineAccounts): Engine
   return engine.enabled ? 'ready' : 'off'
 }
 
-/** An engine that's on but can't run a message: not installed, or its active account isn't signed in. */
-type EngineBlock = { name: string; state: 'missing' | 'signedOut' }
+/**
+ * An engine that's on but can't run a message: not installed, or its active account isn't signed in. elsewhere: it signs
+ * in only on the computer, and this is a paired device.
+ */
+type EngineBlock = { name: string; state: 'missing' | 'signedOut'; elsewhere?: true }
 
 /** The engine with this id can't take a message now, and why; undefined when it can (or it's off: EngineNote says so). */
 export function engineBlockOf(engines: EngineInfo[], accounts: EngineAccounts[], id: string | undefined): EngineBlock | undefined {
   const engine = engines.find((e) => e.id === id)
   if (!engine?.enabled) return undefined
-  const state = readiness(engine, accounts.find((a) => a.engine === engine.id))
-  return state === 'missing' || state === 'signedOut' ? { name: engineName(engine), state } : undefined
+  const own = accounts.find((a) => a.engine === engine.id)
+  const state = readiness(engine, own)
+  if (state !== 'missing' && state !== 'signedOut') return undefined
+  const elsewhere = state === 'signedOut' && signsInElsewhere(own, own?.accounts.find((a) => a.id === own.active))
+  return { name: engineName(engine), state, ...(elsewhere && { elsewhere }) }
 }
 
 // The app's engines, for the message box to ask about its chat's engine without the chat passing them down.
@@ -37,10 +44,11 @@ export const EngineBlockContext = createContext<(engine: string | undefined) => 
 export const ModelPickerContext = createContext<{ off: string[]; replying: boolean }>({ off: [], replying: false })
 
 /** What the message box says while its engine can't run: the placeholder, Send's hint, and the toast on Enter. */
-export function blockedWords({ name, state }: EngineBlock) {
+export function blockedWords({ name, state, elsewhere }: EngineBlock) {
+  const signIn = elsewhere ? SIGN_IN_ON_COMPUTER : 'Sign in above'
   return state === 'missing'
     ? { placeholder: `Install ${name} to send`, hint: `${name} isn't installed · Install it from the banner above`, toast: `${name} isn't installed, so this can't be sent yet. Install it from the banner above; your message stays in the box.` }
-    : { placeholder: `Sign in to ${name} to send`, hint: `${name} isn't signed in · Sign in above`, toast: `${name} isn't signed in, so this can't be sent yet. Sign in above; your message stays in the box.` }
+    : { placeholder: `Sign in to ${name} to send`, hint: `${name} isn't signed in · ${signIn}`, toast: `${name} isn't signed in, so this can't be sent yet. ${signIn}; your message stays in the box.` }
 }
 
 /** The words and colour for each state, the same in Settings → Engines and on the setup screen. */

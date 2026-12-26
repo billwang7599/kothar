@@ -606,6 +606,9 @@ describe('OpenCode accounts', () => {
       ['ChatGPT Pro/Plus (headless)', 'login'],
       ['Manually enter API Key', 'apiKey'],
     ])
+    // Which ones a browser away from this computer can't finish: those that go back to localhost, not those with a code.
+    expect(providers.find((p) => p.id === 'openai')?.methods.map((m) => m.localSignIn)).toEqual([true, undefined, undefined])
+    expect(providers.find((p) => p.id === 'github-copilot')?.methods.map((m) => m.localSignIn)).toEqual([undefined])
     expect(parseProviders('not json').map((p) => p.group)).toEqual(Array(10).fill('Popular'))
 
     const fake = fakeMachine({ '/bin/sh': ok(cache) })

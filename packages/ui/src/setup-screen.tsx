@@ -34,7 +34,9 @@ import { earlyKeysLapse, forgetEarlyKeys, introUsed, keepEarlyKeys } from './ear
 import { holdIdle } from './idle-gate.ts'
 import { introRests } from './intro-news.ts'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
+import { BY_FINGER } from './layout.ts'
 import { FILL_COLUMN, STACK_FILL } from './shared-classes.ts'
+import { signsInElsewhere } from './sign-in-again.tsx'
 
 export type SetupStep = 'intro' | 'ai' | 'start'
 /** The steps shown: Where to start only when there's something to import (or it's already showing). */
@@ -384,10 +386,10 @@ function StepDots({ steps, step }: { steps: SetupStep[]; step: SetupStep }) {
 
 export { introPlayed } from './setup-session.ts'
 
-/** The welcome, in Kothar's voice, and the one quiet line under it that says how to go on. */
+/** The welcome, in Kothar's voice, and the one quiet line under it that says how to go on (by a tap where there are no keys). */
 export const WELCOME = {
   title: 'Welcome to Kothar',
-  prompt: 'Press any key to continue',
+  prompt: BY_FINGER ? 'Tap to continue' : 'Press any key to continue',
   /** The same line once a key was pressed but the engines aren't known yet. */
   looking: 'Looking for your agents…',
 }
@@ -592,7 +594,7 @@ function AiStep({ engines, accounts, connected, send, openSettings, next, extens
     ? undefined
     : engines.find((e) => {
         const state = readiness(e, accountsOf(e))
-        return state === 'off' || (state === 'signedOut' && !!accountsOf(e))
+        return state === 'off' || (state === 'signedOut' && !!accountsOf(e) && !signsInElsewhere(accountsOf(e)))
       })?.id
   const check = useCheckAgain(engines, send)
   const { checking, checkAgain } = check
@@ -617,6 +619,7 @@ function AiStep({ engines, accounts, connected, send, openSettings, next, extens
             engine={engine}
             state={readiness(engine, accountsOf(engine))}
             canSignIn={!!accountsOf(engine)}
+            signInElsewhere={signsInElsewhere(accountsOf(engine))}
             connected={connected}
             primary={engine.id === primary}
             signIn={() => {

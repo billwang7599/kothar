@@ -2,7 +2,8 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { CLAUDE_ERRORS } from './adapters/claude-code.ts'
+import { CLAUDE_ERRORS, claudeCode } from './adapters/claude-code.ts'
+import { createCodex } from './adapters/codex.ts'
 import { errorKindOf } from './adapters/error-kind.ts'
 import { createFakeAdapter, type FakeStep } from './adapters/fake.ts'
 import { PI_ERRORS } from './adapters/pi.ts'
@@ -74,6 +75,16 @@ function start(garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-signin-'
   }
   return { garage, core, handle, accounts, account, signIn, failTurn, logins }
 }
+
+describe('a sign-in only a browser on this computer can finish', () => {
+  it('is said with the engine’s accounts: Codex’s, which goes back to localhost, and not Claude Code’s, which takes a code', () => {
+    const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-signin-')))
+    dirs.push(garage)
+    const core = openCore({ garage, adapters: [createCodex(), claudeCode], defaultEngine: 'codex', machine: sandboxingMachine })
+    cores.push(core)
+    expect(core.accounts().map((a) => [a.engine, a.localSignIn])).toEqual([['codex', true], ['claude-code', undefined]])
+  })
+})
 
 describe('signing an expired account in again', () => {
   it('marks the account the turn ran on as signed out, and only that one, without switching', async () => {

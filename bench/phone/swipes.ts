@@ -55,7 +55,7 @@ export async function swipePass(page: Page, name: string, { width, height }: { w
     }
   })
   // A height where both ends of the swipe are on plain text or space, not on code or a table that scrolls sideways.
-  const y = await page.evaluate(
+  const place = () => page.evaluate(
     ([near, far]) => {
       const wide = 'pre, table, .code-block, [data-table-scroll], [data-edge-fade]'
       const plain = (x: number, y: number) => {
@@ -69,6 +69,7 @@ export async function swipePass(page: Page, name: string, { width, height }: { w
     },
     [near, far],
   )
+  const y = await place()
   expectThat(y > 0, 'there is a place to swipe from')
   const at = (l: typeof left) => l.evaluate((el) => Math.round(el.getBoundingClientRect().left))
 
@@ -139,6 +140,34 @@ export async function swipePass(page: Page, name: string, { width, height }: { w
   await left.waitFor()
   await rest()
   expectThat((await at(left)) === 0, 'the ‹ still opens the list after a swipe')
+  const spaces = await left.locator('[data-chat-id]').evaluateAll((all) => all.map((el) => ({ name: (el as HTMLElement).innerText.trim().split('\n')[0]!, box: el.getBoundingClientRect().toJSON() as DOMRect })))
+  const title = async () => (await page.locator('[data-chat-header]').innerText()).split('\n')[0]!.trim()
+  const start = await title()
+  const pair = [spaces.find((s) => s.name === start)!, spaces.at(-1)!]
   await drag([far, y], [near, y])
   await rest()
+
+  // The first tap after a swipe opens the space it hit, while the list still slides in and once it's there: a browser may
+  // take it for one that stops a fling, and send no click. An even number of them, so it ends where it began.
+  let now = start
+  const missed: number[] = []
+  const waits = [0, 60, 120, 180, 250, 350, 500, 900]
+  for (const wait of waits) {
+    // A chat with nothing in it has the strip under its header.
+    const from = (await place()) || 75
+    let opens = false
+    await drag([near, from], [far, from], { ms: 200, hold: async () => (opens = (await left.count()) === 1) })
+    if (!opens) expectThat(false, `the swipe before a tap opens the list, in ${now}`)
+    await page.waitForTimeout(wait)
+    const { name: to, box } = pair.find((s) => s.name !== now)!
+    await touch.down([box.x + box.width * 0.4, box.y + box.height / 2])
+    await page.waitForTimeout(50)
+    await touch.up()
+    const went = await page.waitForFunction((to) => document.querySelector('[data-chat-header]')?.textContent?.includes(to), to, { timeout: 1500 }).then(() => true, () => false)
+    if (went) now = to
+    else missed.push(wait)
+    if (await left.count()) await drag([far, from], [near, from])
+    await rest()
+  }
+  expectThat(!missed.length, `the first tap after a swipe opens the space it hit${missed.length ? `; missed ${missed.join(', ')} ms after` : ''}`)
 }
