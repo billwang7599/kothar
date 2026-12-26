@@ -1058,8 +1058,8 @@ Installing anything (an extension, a theme, an MCP server, a skill) first shows 
 (`installConfirm`): **Install {name}?**, then `{Type} · by {publisher}`, then what it asks for as **tags** (below), with
 **Install** and **Cancel**. Install has focus, so Enter installs; Esc and Cancel install nothing. An extension adds one line on how it
 runs (with your permissions, and that community extensions turn on with it when they're off), because Install turns
-it on too. It never says it starts on a restart: installing asks for none, and if this run can't start it, its status
-says so afterwards from what really happened. Release notes in the pane show only the change lines: GitHub's "What's
+it on too, and a last line, **Starts when Kothar restarts.**, since its code loads only as Kothar starts (`STARTS_LATER`; Turn on…
+says it too, but not for one still loaded, and an update says it of its new version). Release notes in the pane show only the change lines: GitHub's "What's
 Changed" and "New Contributors" boilerplate, @handles and pull-request links are dropped (`releaseNotes`). A section's item (an MCP server, a skill) names the action in its pane that installs
 it (`install.action`), and the Marketplace asks before sending it, so the question is the same wherever the button is.
 
@@ -1096,6 +1096,10 @@ It isn't an API ask, so one with no other uses still says it asks for nothing th
 dot when the version turned on before stopped when idle.
 
 ### The detail pane
+
+Every type's pane is one page (`ItemPage`, market-page.tsx): name, links, state, buttons with Install first, then the rest.
+A skill's or MCP server's links and install button are lifted out of what its extension draws (`partsOf`). A server that
+needs a key, a sign-in or folders keeps its Add in the form that asks for them, at the same full size (`FormSize`).
 
 It says what the entry is once: its name as the title (the tab already names its kind, so no kind label),
 "by Kothar", a plain **View on GitHub ↗** link that opens the repo in a new tab (its address only in the link's hint)

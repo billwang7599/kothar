@@ -33,6 +33,7 @@ import { focusOpenComposer } from './composer-focus.ts'
 import { BY_FINGER } from './layout.ts'
 import type { ClientMessage, PanelPlace } from '@kothar/core/shared'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-links.ts'
+import { FormSize } from './form-size.ts'
 import { onPairedDevice } from './paired-device.ts'
 import { deviceView } from './phone/device-view.ts'
 
@@ -1327,7 +1328,10 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
     leave()
   }
   const id = useId()
-  const size = buttonSize(useContext(InChatCardContext))
+  // Full size in a chat card, and where the form is the page's one thing to do (FormSize).
+  const inCard = useContext(InChatCardContext)
+  const pageSize = useContext(FormSize)
+  const size = inCard ? buttonSize(true) : pageSize
   return (
     <form ref={ref} className="flex min-w-0 flex-col gap-8" onSubmit={submit} onKeyDown={onKeyDown} noValidate>
       {node.fields.map((field) => {

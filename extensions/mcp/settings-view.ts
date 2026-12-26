@@ -639,9 +639,13 @@ function pickers(server: ServerConfig, deps: PageDeps, hasApps: boolean): Extens
 export const authChoice = (kind: AuthKind, entry: Pick<CatalogEntry, 'auth'>) =>
   kind === 'oauth' ? 'Sign in' : kind === 'none' ? 'No key' : /\bkey\b/i.test(entry.auth.token?.label ?? '') ? 'API key' : 'Access token'
 
-// The Add box. Its pane's header names the server and who makes it, so the box doesn't again: what it does, what it
-// runs, how it signs in (a choice, when there are several), and Add, the box's one primary button.
-export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): ExtensionView {
+// Whether adding it asks for nothing: no key, no sign-in, no choice between them, and no folders.
+const addsAsIs = (entry: CatalogEntry) => entry.auth.kinds.every((kind) => kind === 'none') && !entry.folders
+
+// How to add a server. Its pane's header names it and who makes it, so this doesn't again: what it does, what it runs,
+// how it signs in (a choice, when there are several), and Add, the one primary button. One with nothing to fill in has
+// a plain Add button, which the Marketplace puts at the top of the page, as every other type's Install.
+export function addViews(entry: CatalogEntry, auth: AuthKind, state: PageState): ExtensionView[] {
   const children: ExtensionView[] = [
     // Official is what most are, so it goes unsaid; one the maker didn't publish says so.
     ...(entry.official ? [] : [{ type: 'row' as const, children: [{ type: 'badge' as const, text: 'Community', tone: 'warning' as const, hint: `Shared by ${entry.publisher}, not its maker` }] }]),
@@ -670,14 +674,18 @@ export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): 
       : []),
     ...(entry.folders ? [{ name: 'folders', label: 'Folders it may use (one path a line)', rows: 3, mono: true, placeholder: '/Users/you/Documents/notes' }] : []),
   ]
+  const error = errorAt(state, 'add')
+  const note: ExtensionView = { type: 'text', text: OFF_NOTE, small: true, tone: 'muted' }
+  if (addsAsIs(entry)) {
+    return [{ type: 'button', label: 'Add', variant: 'primary', action: act('add') }, ...(error ? [{ type: 'notice' as const, tone: 'error' as const, text: error }] : []), ...children, note]
+  }
   children.push({
     type: 'form',
     key: `add-${entry.id}-${auth}`,
     fields,
     submit: { label: 'Add', action: 'add' },
     cancel: { label: 'Cancel', action: act('cancelAdd') },
-    ...(errorAt(state, 'add') && { error: errorAt(state, 'add') }),
+    ...(error && { error }),
   })
-  children.push({ type: 'text', text: OFF_NOTE, small: true, tone: 'muted' })
-  return { type: 'card', title: `Add ${entry.name}`, open: true, children }
+  return [{ type: 'card', title: `Add ${entry.name}`, open: true, children: [...children, note] }]
 }

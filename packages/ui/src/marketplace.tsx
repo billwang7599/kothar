@@ -15,9 +15,11 @@ import { HoverGlide } from './hover-glide.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon as Glyph, PanelIcon } from './panel-icons.tsx'
 import { installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, type ItemView, type MarketItem } from './market-item.tsx'
+import { FormSize } from './form-size.ts'
+import { ItemPage, PageLink, partsOf } from './market-page.tsx'
 import { type Market, outdated, rowsOf } from './market-rows.ts'
 import { confirmedUpdate, SeeChanges, updateQuestion, usePending } from './market-updates.tsx'
-import { askedPick, clearAskedPick, extensionStatus, marketFailure, turnOnExtension, uninstallQuestion, UsesList, type MarketKindFilter } from './market-shared.tsx'
+import { askedPick, clearAskedPick, extensionStatus, marketFailure, STARTS_LATER, turnOnExtension, uninstallQuestion, UsesList, type MarketKindFilter } from './market-shared.tsx'
 import { checkLocal } from './local-install.ts'
 import { SortControl } from './extension-sort.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
@@ -163,51 +165,16 @@ export const TRUST_MORE =
   'Kothar holds a community extension to what it lists, but its code could still read your files or reach the network ' +
   "on its own. Kothar doesn't review community extensions."
 
-/** The author's repo as one plain link that opens it in a new tab; the address itself is its hint, not its text. */
-function GitHubLink({ repo }: { repo: string }) {
-  return (
-    <Hint text={`github.com/${repo}`}>
-      <a
-        className="-my-3 inline-flex min-h-24 items-center whitespace-nowrap text-faint underline-offset-2 transition-colors duration-(--fast) hover:text-text hover:underline"
-        href={`https://github.com/${repo}`}
-        target="_blank"
-        rel="noreferrer"
-        data-market-repo
-      >
-        View on GitHub ↗
-      </a>
-    </Hint>
-  )
-}
-
-/** A release's Full Changelog as a short link beside View on GitHub, never its raw address in the notes. */
-function ChangelogLink({ href }: { href: string }) {
-  return (
-    <Hint text={href.replace(/^https:\/\//, '')}>
-      <a
-        className="-my-3 inline-flex min-h-24 items-center whitespace-nowrap text-faint underline-offset-2 transition-colors duration-(--fast) hover:text-text hover:underline"
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        data-market-changelog
-      >
-        Full changelog ↗
-      </a>
-    </Hint>
-  )
-}
-
-
 /**
  * The Marketplace's install confirmation for an extension: the shared one (installConfirm), plus one line on how it
- * runs, as Install turns it on too, and, while community extensions are off, that they turn on with it.
+ * runs, as Install turns it on too, and, while community extensions are off, that they turn on with it; then that a new
+ * one starts with Kothar's next start.
  */
 export function installQuestion(
   item: { name: string; author?: string; uses?: readonly ExtensionUse[]; background?: boolean },
   communityExtensions: boolean,
 ): ConfirmRequest {
-  // No word on when it starts: it never asks for a restart; if this run can't start it, its status says so after.
-  const runs = `Runs with your permissions.${communityExtensions ? '' : ' Turns community extensions on too.'}`
+  const runs = `Runs with your permissions.${communityExtensions ? '' : ' Turns community extensions on too.'}\n\n${STARTS_LATER}`
   const background = item.background === true && { background: true as const }
   return installConfirm({ type: 'extension', name: item.name, author: item.author, uses: item.uses ? [...item.uses] : [], ...background }, runs)
 }
@@ -598,7 +565,7 @@ export function MarketplaceDialog(props: DialogProps) {
   const asked = props.startKind ?? savedKind()
   const startKind = asked && kinds.includes(asked) ? asked : kinds[0]!
   const { catalog } = market
-  const { pending, start } = usePending(market, connected)
+  const { pending, start } = usePending(market)
   const applyOnceInstalled = useThenApply(market)
   // The theme showing now: what Install and use's Undo goes back to.
   const { theme: showing } = useAppearance()
@@ -834,11 +801,13 @@ export function MarketplaceDialog(props: DialogProps) {
                 key={f.value}
                 type="button"
                 aria-pressed={!found && kind === f.value}
-                className="flex h-24 items-baseline gap-6 rounded-sm px-10 text-sm whitespace-nowrap text-muted transition-[background-color,color,box-shadow] duration-(--fast) hover:text-text aria-pressed:bg-elevated aria-pressed:text-text aria-pressed:shadow-raised"
+                className="grid h-24 place-items-center rounded-sm px-10 text-sm whitespace-nowrap text-muted transition-[background-color,color,box-shadow] duration-(--fast) hover:text-text aria-pressed:bg-elevated aria-pressed:text-text aria-pressed:shadow-raised"
                 onClick={() => pickKind(f.value)}
               >
-                {f.label}
-                {found && <span className="text-xs text-faint tabular-nums">{matched}</span>}
+                <span className="flex items-baseline gap-6">
+                  {f.label}
+                  {found && <span className="text-xs text-faint tabular-nums">{matched}</span>}
+                </span>
               </button>
             )
           })}
@@ -1094,33 +1063,42 @@ function SectionDetail({ row, market, connected, send }: { row: Row; market: Mar
       send({ type: 'extension.market.uninstall', extensionId: extension, item: row.id })
     }
   }
+  const { links, button, view } = partsOf(shown?.view, installed ? undefined : row.section!.install?.action)
   return (
-    <article className="flex max-w-[64ch] flex-col gap-14" aria-label={row.name}>
-      <div className="flex flex-col gap-4">
-        <h3 className="text-page font-bold [font-stretch:104%]">{row.name}</h3>
-        {/* Said once: the tab already names its kind, and its pane's Add box says when it isn't added yet. */}
-        {row.author && <span className="text-sm text-muted">by {row.author}</span>}
-        {(row.section!.error || installed) && (
-          <span className="flex flex-wrap items-center gap-x-8 text-sm" data-market-section-state>
-            {row.section!.error ? <span className="text-xs text-red">Can't be used</span> : <span className="text-xs text-green">Installed</span>}
-            {installed && rows?.uninstall && row.section!.removable !== false && (
-              <Button variant="ghost" size="small" disabled={!connected} onClick={() => void uninstall()}>
-                Uninstall
-              </Button>
-            )}
-          </span>
-        )}
-      </div>
+    <ItemPage
+      name={row.name}
+      author={row.author}
+      links={links.map(({ url, text }) => <PageLink key={url} href={url}>{text}</PageLink>)}
+      // Said once: the tab already names its kind, and its Install or Add says when it isn't added yet.
+      state={row.section!.error ? <span className="text-xs text-red">Can't be used</span> : installed && <span className="text-xs text-green">Installed</span>}
+      actions={
+        <>
+          {button && (
+            <Button variant="primary" disabled={!connected || !!button.disabled} onClick={() => void act(button.action)}>
+              {button.label}
+            </Button>
+          )}
+          {installed && rows?.uninstall && row.section!.removable !== false && (
+            <Button variant="ghost" disabled={!connected} onClick={() => void uninstall()}>
+              Uninstall
+            </Button>
+          )}
+        </>
+      }
+    >
       {row.section!.error && <ErrorText>{row.section!.error}</ErrorText>}
-      <ExtensionViewer
-        view={shown?.view}
-        error={shown?.error}
-        name={row.name}
-        extension={extension}
-        act={(action) => void act(action)}
-        reveal={(path) => connected && send({ type: 'reveal', path })}
-      />
-    </article>
+      {/* Not added yet, a form's Add is the page's Install, so it's as big as one. */}
+      <FormSize value={installed ? 'small' : 'normal'}>
+        <ExtensionViewer
+          view={view}
+          error={shown?.error}
+          name={row.name}
+          extension={extension}
+          act={(action) => void act(action)}
+          reveal={(path) => connected && send({ type: 'reveal', path })}
+        />
+      </FormSize>
+    </ItemPage>
   )
 }
 
@@ -1140,10 +1118,7 @@ function AddDetail({ add, market, connected, send, acted }: {
     if (connected) send({ type: 'extension.market.view', extensionId: extension, item })
   }, [connected, extension, item, rows, send])
   return (
-    <article className="flex max-w-[64ch] flex-col gap-14" aria-label={add.label} data-market-add-pane>
-      <div className="flex flex-col gap-4">
-        <h3 className="text-page font-bold [font-stretch:104%]">{add.label}</h3>
-      </div>
+    <ItemPage name={add.label} data-market-add-pane>
       <ExtensionViewer
         view={shown?.view}
         error={shown?.error}
@@ -1156,7 +1131,7 @@ function AddDetail({ add, market, connected, send, acted }: {
         }}
         reveal={(path) => connected && send({ type: 'reveal', path })}
       />
-    </article>
+    </ItemPage>
   )
 }
 
@@ -1267,80 +1242,85 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
   const status = community && extensionStatus(community, communityExtensions)
   const waitsForRestart = community && !off && !community.community!.starting && community.community!.running !== community.community!.version
   return (
-    <article className="flex max-w-[64ch] flex-col gap-14" aria-label={row.name}>
-      <div className="flex flex-col gap-4">
-        {/* The tab already says what kind it is, so the title is just its name. */}
-        <h3 className="text-page font-bold [font-stretch:104%]">{row.name}</h3>
-        <span className="flex flex-wrap items-baseline gap-x-10 text-sm text-muted">
-          {row.author && <span>by {row.author}</span>}
-          {row.repo && <GitHubLink repo={row.repo} />}
-          {row.changelog && <ChangelogLink href={row.changelog} />}
-        </span>
-        <span className="flex flex-wrap items-baseline gap-x-8 text-sm">
+    <ItemPage
+      name={row.name}
+      author={row.author}
+      links={
+        <>
+          {row.repo && <PageLink href={`https://github.com/${row.repo}`} data-market-repo>View on GitHub ↗</PageLink>}
+          {/* A release's Full Changelog, never its raw address in the notes. */}
+          {row.changelog && <PageLink href={row.changelog} data-market-changelog>Full changelog ↗</PageLink>}
+        </>
+      }
+      state={
+        <>
           {row.installed ? <Source item={row.installed} /> : row.latest && <span className="text-muted">Version {row.latest}</span>}
           {update && <span className="text-muted">· {row.latest} available</span>}
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-6 empty:hidden">
-        {row.type === 'theme' && row.theme && (
-          <Button
-            variant={inUse === row.id ? 'default' : 'primary'}
-            disabled={inUse === row.id}
-            onClick={() => putThemeInUse(row, inUse)}
-          >
-            {inUse === row.id ? 'In use' : 'Use'}
-          </Button>
-        )}
-        {canInstall && (!row.installed || update) && (
-          <Button
-            variant={row.installed ? 'default' : 'primary'}
-            disabled={!connected || busy}
-            onClick={() => void install(row, { use: row.type === 'theme' && !row.installed })}
-          >
-            {busy
-              ? row.installed
-                ? 'Updating…'
-                : 'Installing…'
-              : row.installed
-                ? `Update to ${row.latest}`
-                : row.type === 'theme'
-                  ? 'Install and use'
-                  : 'Install'}
-          </Button>
-        )}
-        {unavailable && (
-          <>
-            <Button variant="primary" disabled>
-              {row.type === 'theme' ? 'Install and use' : 'Install'}
+        </>
+      }
+      actions={
+        <>
+          {row.type === 'theme' && row.theme && (
+            <Button
+              variant={inUse === row.id ? 'default' : 'primary'}
+              disabled={inUse === row.id}
+              onClick={() => putThemeInUse(row, inUse)}
+            >
+              {inUse === row.id ? 'In use' : 'Use'}
             </Button>
-            <span className="min-w-[min(24ch,100%)] flex-1 basis-0 text-sm text-muted" data-market-unavailable>
-              <Problem problem={unavailable} retryAt={row.retryAt} />
-            </span>
-          </>
-        )}
-        {off && (
-          <Button variant="primary" disabled={!connected || busy} onClick={() => void turnOnExtension(community, communityExtensions, send)}>
-            Turn on…
-          </Button>
-        )}
-        {canInstall && update && row.changes && <SeeChanges row={row} />}
-        {row.installed?.source === 'local' && row.installed.path && (
-          <Button disabled={!connected} onClick={() => send({ type: 'market.installLocal', path: row.installed!.path! })}>
-            Reinstall
-          </Button>
-        )}
-        {row.installed && (
-          <Button
-            variant="ghost"
-            disabled={!connected || busy}
-            onClick={async () => {
-              if (await confirm(uninstallQuestion({ kind: row.type, name: row.name, local: row.installed?.source === 'local', inUse: inUse === row.id }))) send({ type: 'market.uninstall', kind: row.type as MarketKind, id: row.id })
-            }}
-          >
-            Uninstall
-          </Button>
-        )}
-      </div>
+          )}
+          {canInstall && (!row.installed || update) && (
+            <Button
+              variant={row.installed ? 'default' : 'primary'}
+              disabled={!connected || busy}
+              onClick={() => void install(row, { use: row.type === 'theme' && !row.installed })}
+            >
+              {busy
+                ? row.installed
+                  ? 'Updating…'
+                  : 'Installing…'
+                : row.installed
+                  ? `Update to ${row.latest}`
+                  : row.type === 'theme'
+                    ? 'Install and use'
+                    : 'Install'}
+            </Button>
+          )}
+          {unavailable && (
+            <>
+              <Button variant="primary" disabled>
+                {row.type === 'theme' ? 'Install and use' : 'Install'}
+              </Button>
+              <span className="min-w-[min(24ch,100%)] flex-1 basis-0 text-sm text-muted" data-market-unavailable>
+                <Problem problem={unavailable} retryAt={row.retryAt} />
+              </span>
+            </>
+          )}
+          {off && (
+            <Button variant="primary" disabled={!connected || busy} onClick={() => void turnOnExtension(community, communityExtensions, send)}>
+              Turn on…
+            </Button>
+          )}
+          {canInstall && update && row.changes && <SeeChanges row={row} />}
+          {row.installed?.source === 'local' && row.installed.path && (
+            <Button disabled={!connected} onClick={() => send({ type: 'market.installLocal', path: row.installed!.path! })}>
+              Reinstall
+            </Button>
+          )}
+          {row.installed && (
+            <Button
+              variant="ghost"
+              disabled={!connected || busy}
+              onClick={async () => {
+                if (await confirm(uninstallQuestion({ kind: row.type, name: row.name, local: row.installed?.source === 'local', inUse: inUse === row.id }))) send({ type: 'market.uninstall', kind: row.type as MarketKind, id: row.id })
+              }}
+            >
+              Uninstall
+            </Button>
+          )}
+        </>
+      }
+    >
       {busy && <Progress label={row.installed ? `Updating ${row.name}` : `Installing ${row.name}`} />}
       {failure && !busy && <ErrorText>{marketFailure(failure.error, online)}</ErrorText>}
       {/* Installed and on, but its code failed as Kothar started it: said here as on its Settings page, so a Restart that
@@ -1373,7 +1353,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
           <Markdown text={row.notes} className="text-sm leading-[1.5] text-muted" />
         </section>
       )}
-    </article>
+    </ItemPage>
   )
 }
 

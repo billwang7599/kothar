@@ -60,6 +60,9 @@ export function UsesList({ name, uses, background }: { name: string; uses: reado
   return <Tags label={asksFor(name)} tags={extensionTags({ uses: [...uses], ...(background && { background: true }) })} />
 }
 
+/** What a confirm and a status say when an extension's files aren't loaded yet: Kothar loads them only as it starts. */
+export const STARTS_LATER = 'Starts when Kothar restarts.'
+
 // communityExtensions: the master switch; an extension runs only while it and the extension's own switch are on.
 export function extensionStatus(info: ExtensionInfo | undefined, communityExtensions: boolean) {
   if (!info?.community) return undefined
@@ -70,7 +73,7 @@ export function extensionStatus(info: ExtensionInfo | undefined, communityExtens
   if (!communityExtensions) return `Off while community extensions are off.${stays}`
   if (info.loadError) return undefined
   if (starting) return 'Starting…'
-  if (!running) return 'Starts when Kothar restarts.'
+  if (!running) return STARTS_LATER
   if (running !== version) return `Running ${running}. Restart Kothar to run ${version}.`
   return undefined
 }
@@ -129,8 +132,8 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
       ? undefined
       : "Community extensions are off, so this turns them on too. Kothar doesn't review community extensions, and " +
         'each one still stays off until you turn it on.',
-    // Nothing about when it starts: no restart is asked for here, and if this run can't start it, its status and the
-    // restart notice say so from what actually happened.
+    // One turned off and on again in the same run is still loaded, so it starts at once.
+    info.community!.running === version ? undefined : STARTS_LATER,
   ]
   const tags = [
     ...uses.map((use) => ({ ...useTag(use), ...(changes?.added.includes(use) && { added: true }) })),

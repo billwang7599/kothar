@@ -3,6 +3,7 @@
 // Marketplace's own answer (marketplace.catalog) serves whoever waits.
 import { type Asks, asksOf } from '@kothar/core/extension-asks'
 import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
+import { forgetSent } from './market-sent.ts'
 
 type Listed = Extract<CoreMessage, { type: 'marketplace.catalog' }>
 
@@ -29,8 +30,11 @@ export function catalogAnswered(answer: Listed) {
   if (!answer.saved) answerAll(answer)
 }
 
-/** The connection dropped: no answer will come. */
-export const dropLookUps = () => answerAll({ error: 'Not connected to Kothar' })
+/** The connection dropped: no answer will come, nor to an update sent. */
+export const dropLookUps = () => {
+  forgetSent()
+  answerAll({ error: 'Not connected to Kothar' })
+}
 
 function answerAll(answer: Pick<Listed, 'entries' | 'error'>) {
   const asked = waiting
