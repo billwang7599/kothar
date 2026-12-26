@@ -10,6 +10,7 @@ import { marketFailure } from '../market-shared.tsx'
 import { askAndUpdate, SeeChanges, Versions } from '../market-updates.tsx'
 import { useOnline } from '../online.ts'
 import { marketKey } from '../state.ts'
+import { Steady } from '../steady.tsx'
 import { Section, SettingRow, WithMore } from './rows.tsx'
 import type { PageProps } from './types.ts'
 
@@ -68,10 +69,10 @@ export function UpdateRow({ row, market, busy, disabled, primary, connected, upd
         aria-label={busy ? `Updating ${row.name}…` : failure ? `Try again: ${row.name}` : `Update ${row.name}`}
         onClick={update}
       >
-        {busy ? 'Updating…' : failure ? 'Try again' : 'Update'}
+        <Steady room={['Updating…', 'Try again']}>{busy ? 'Updating…' : failure ? 'Try again' : 'Update'}</Steady>
       </Button>
-      {notNow && !busy && (
-        <Button variant="ghost" onClick={notNow}>
+      {notNow && (
+        <Button variant="ghost" disabled={busy} onClick={notNow}>
           Not now
         </Button>
       )}
@@ -127,17 +128,16 @@ export function ItemUpdates({ market = NO_MARKET, marketplace = true, connected,
         ? 'No updates found'
         : 'Everything is up to date'
   const ago = known?.checkedAt === undefined ? '' : agoSentence(known.checkedAt)
-  const status = checking
-    ? 'Checking…'
-    : [
-        resultOf(batch, updating.outcome),
-        catalog?.error && marketFailure(catalog.error, online),
-        stale && 'Can’t check right now.',
-        !catalog?.error && unread.length > 0 && `Couldn’t check ${unread.join(', ')}.`,
-        ago && `${catalog?.error || stale ? 'Last checked' : 'Checked'} ${ago}.`,
-      ]
-        .filter(Boolean)
-        .join(' ')
+  const found = [
+    resultOf(batch, updating.outcome),
+    catalog?.error && marketFailure(catalog.error, online),
+    stale && 'Can’t check right now.',
+    !catalog?.error && unread.length > 0 && `Couldn’t check ${unread.join(', ')}.`,
+    ago && `${catalog?.error || stale ? 'Last checked' : 'Checked'} ${ago}.`,
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const status = checking ? 'Checking…' : found
   return (
     <Section
       id={UPDATES_ANCHOR}
@@ -145,7 +145,7 @@ export function ItemUpdates({ market = NO_MARKET, marketplace = true, connected,
       action={
         rows.length > 1 && (
           <Button variant="primary" disabled={!connected || checking || !ready.length} onClick={() => void update(ready)}>
-            {ready.length ? 'Update all' : 'Updating…'}
+            <Steady room={['Update all', 'Updating…']}>{ready.length ? 'Update all' : 'Updating…'}</Steady>
           </Button>
         )
       }
@@ -154,9 +154,10 @@ export function ItemUpdates({ market = NO_MARKET, marketplace = true, connected,
         name={name}
         description={
           // With nothing to say yet, the line says when Kothar checks; after that it's under ⓘ.
-          <span role="status">
+          // Checking… keeps the room of what it stands in for.
+          <Steady status room={checking ? found || CHECKS_ONLY : undefined}>
             {status ? <WithMore text={status} more={CHECKS_ONLY} /> : CHECKS_ONLY}
-          </span>
+          </Steady>
         }
       >
         <Button disabled={!connected || checking} onClick={check}>

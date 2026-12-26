@@ -997,6 +997,22 @@
   text-transform: uppercase;
 }
 
+/* The room Steady (steady.tsx) keeps: the texts that could stand there, unseen, in the cell of what does. */
+@utility steady-room {
+  &::before,
+  &::after {
+    grid-area: 1 / 1;
+    visibility: hidden;
+    /* Through Tailwind's own variable: a before: class beside this one sets content from it. */
+    --tw-content: attr(data-room);
+    content: var(--tw-content);
+  }
+
+  &::after {
+    --tw-content: attr(data-room-too);
+  }
+}
+
 /* The website's display type: Archivo, heavy and a little wide, in capitals. Page and dialog titles. */
 @utility display {
   font-weight: var(--weight-heavy);
