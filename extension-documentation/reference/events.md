@@ -74,10 +74,26 @@ A turn is one message and the agent's work on it. Each message runs its own engi
 
 | Hook | Called when |
 |---|---|
-| `onTurnStarted(turn, context)` | A turn starts. `turn` is `{ chat, text, continued }`: the message as sent, before any transform, and whether it's a [continuation](host.md#sending-messages). |
+| `onTurnStarted(turn, context)` | A turn starts. `turn` is `{ chat, text, continued }`: the message as sent, before any transform, and whether it's a [continuation](host.md#sending-messages). Return a promise to look at the files before the agent changes any: see below. |
 | `onTurnCompleted(turn, context)` | A turn ends. See below. |
 | `onSessionEnded({ chat, error? }, context)` | The engine session ends, after every turn. `error` is set if the engine quit early. |
 | `onLimitReached(limit, context)` | A turn ran into its account's usage limit. See below. |
+
+### Looking before the agent starts
+
+By the time `onTurnStarted` is called, the message shows in the chat and the chat reads as running. If it returns a
+promise, the agent's session starts once every extension's promise has settled, or after half a second, whichever is
+first. That's time to note how the files are, such as with `git status`, to compare in `onTurnCompleted`.
+
+- Do that first and await only that. Start anything slower without awaiting it, so the user's message isn't held up.
+- Don't count on the time: past half a second the agent works while you still look. A promise that rejects shows as an
+  error and holds nothing up.
+- If the user stops the turn meanwhile, the agent never starts, and `onTurnCompleted` still runs, with `errorKind`
+  `interrupted`.
+- In a space whose agents work in worktrees, the first turn's worktree may still be on its way.
+
+A hook that returns nothing costs the turn no time. In an extension that runs in its own process, the turn waits for the
+process to answer, under the same limit.
 
 `onTurnCompleted` gets a `TurnSummary`:
 

@@ -3,7 +3,7 @@ import { act, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ExtensionAction, ExtensionSetting, ExtensionView } from '@kothar/extension-api'
 import { ConfirmDialog } from './controls.tsx'
 import { ExtensionViewer, SettingsLinkContext } from './extension-view.tsx'
@@ -195,6 +195,24 @@ describe('Esc in a form outside a dialog', () => {
     expect(acted).toEqual([{ name: 'stopEditing' }])
     await act(() => new Promise((r) => setTimeout(r, 300)))
     expect(document.activeElement).toBe(container.querySelector('aside'))
+  })
+
+  test('a window that goes right after a cancel is left alone', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const acted: ExtensionAction[] = []
+      show(<Dock acted={acted} narrowed={[]} />)
+      const box = container.querySelector('textarea')!
+      box.focus()
+      key(box, 'Escape')
+      expect(acted).toEqual([{ name: 'stopEditing' }])
+      act(() => root.render(null))
+      vi.stubGlobal('document', undefined)
+      expect(() => vi.runAllTimers()).not.toThrow()
+    } finally {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
   })
 
   test('does nothing in a form without cancel', () => {

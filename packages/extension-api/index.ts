@@ -1254,7 +1254,9 @@ export type ExtensionSetup = {
 // field's hint is the exception: it's a line under the field.
 export type ExtensionTone = 'normal' | 'muted' | 'faint' | 'accent' | 'success' | 'warning' | 'error'
 
-export type ExtensionAction = { name: string; value?: ExtensionJson }
+// key: set by Kothar on an editor's change, keep and paste: the key of the editor the text was typed in. By the time the
+// action comes, another text can be open, so save by it. An older Kothar doesn't send it.
+export type ExtensionAction = { name: string; value?: ExtensionJson; key?: string }
 
 export type ExtensionJson = string | number | boolean | null | ExtensionJson[] | { [key: string]: ExtensionJson }
 
@@ -1643,9 +1645,10 @@ export type ExtensionView =
     }
   // A Markdown editor with live preview, as in Obsidian: the text stays plain Markdown, but outside the line being
   // edited its marks are hidden and it's drawn as it reads (headings, bold, italics, code, quotes, lists, links). It
-  // sends the action named change with value: the whole text, a moment after the user stops typing and when the
-  // editor loses focus or closes. key: a new key starts over at text. With the same key, a new text from the extension
-  // (say, the file changed on disk) replaces the editor's only while the user has nothing unsent.
+  // sends the action named change with value: the whole text, a moment after the user stops typing and when the editor
+  // loses focus or closes. The action's key says which text it is. key: a new key starts over at text. With the same
+  // key, a new text from the extension (say, the file changed on disk) replaces the editor's only while the user has
+  // nothing unsent.
   // links: clicking a [[wikilink]] sends this action with value: its target (before any | or #). tags: clicking a
   // #tag sends this action with value: the tag without its #. Without them, they're drawn but don't act.
   | {
@@ -2237,6 +2240,10 @@ export type Extension = {
   // them, such as cached pull requests of a checkout.
   onSpaceRemoved?(space: SpaceDetail, context: ExtensionContext): void | Promise<void>
   onStatusChanged?(chat: ChatDetail, status: ChatStatus, context: ExtensionContext): void | Promise<void>
+  // The message is logged and the chat runs. Return a promise to look at the files as they are before the agent changes
+  // any: its session starts once every extension's has settled, or after half a second, whichever is first. So do that
+  // first, keep it quick, and don't count on it: past the limit the agent works while you still look. A turn's first
+  // worktree may still be on its way. Return nothing and the turn doesn't wait.
   onTurnStarted?(turn: TurnStart, context: ExtensionContext): void | Promise<void>
   onTurnCompleted?(turn: TurnSummary, context: ExtensionContext): void | Promise<void>
   // Each message runs its own engine session, so this follows every turn; error is set if the engine quit early.

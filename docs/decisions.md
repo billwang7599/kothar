@@ -560,6 +560,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   It's kept across a reload: in sessionStorage, and when a pasted picture makes it too big for that (about 5 MB), its
   inline files in IndexedDB. If neither can keep it, the user is told at once (`NOT_KEPT`), and a file gone after a
   reload leaves its message held and marked lost, never sent without it. Nothing held is ever dropped without a word.
+- **A turn's agent waits for extensions still busy in `onTurnStarted`, for half a second at most** (`turn-start-wait.ts`):
+  Git counts a turn's files against how they were at its start, and an agent quicker than git made the count wrong. The
+  wait runs beside the worktrees' making, and only a returned promise starts it: with none, the session still opens in
+  the same step as the send. A message sent meanwhile queues, as it does while a worktree is made. Don't make it longer
+  to fit a slow extension, or count a turn as started only after it.
 - **An extension waiting on the user shows Send, not Stop** (`composer.tsx` `yourTurn`). Nothing is working while a
   plan waits for approval, so a red Stop and "…after this turn" read wrong. Esc still stops, and the hint says so.
 - **A subagent's report keeps its whole task** (`WorkerReport.task`, only when its name cuts the task short), because

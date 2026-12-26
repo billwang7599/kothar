@@ -31,6 +31,7 @@ import type { verdictOf } from './permissions.ts'
 import type { Activity } from './activity.ts'
 import { openTurnAsks } from './turn-asks.ts'
 import { openTurnQueue } from './turn-queue.ts'
+import { settledWithin, TURN_START_WAIT_MS } from './turn-start-wait.ts'
 import { isLive, modeKey, pickedModes, sentModes, withToggle } from './composer-toggles.ts'
 import {
   editsAnywhere,
@@ -87,6 +88,7 @@ export type TurnDeps = {
   now: () => Date
   machine: Machine
   stopGraceMs: number
+  turnStartWaitMs?: number
   /** How often a reply's streamed text is saved to its chat's folder at most (streamed-text.ts); tests pass a short one. */
   streamSaveMs?: number
   isQuitting: () => boolean
@@ -109,7 +111,8 @@ export type TurnDeps = {
   isOn: (extension: Extension) => boolean
   contextOf: (extension: Extension) => ExtensionContext
   callExtension: (extension: Extension, run: () => unknown) => void
-  callExtensions: (hook: ExtensionHook, run: (extension: Extension, context: ExtensionContext) => unknown) => void
+  /** Gives back the hooks still running, as promises that never reject. */
+  callExtensions: (hook: ExtensionHook, run: (extension: Extension, context: ExtensionContext) => unknown) => Promise<unknown>[]
   watchersOf: (hook: ExtensionHook) => Extension[]
   extensionError: (extension: Extension, error: unknown) => void
   answerWait: (chat: Chat, extensionId: string, answer: ExtensionWaitAnswer) => void
@@ -309,6 +312,7 @@ export function openTurns(deps: TurnDeps) {
     now,
     machine,
     stopGraceMs,
+    turnStartWaitMs = TURN_START_WAIT_MS,
     streamSaveMs,
     isQuitting,
     chats,
@@ -846,7 +850,8 @@ export function openTurns(deps: TurnDeps) {
   }
 
   // A turn starts in four steps: send checks the chat can run, logs the message, works out what the session is told,
-  // then checks out the space's git folders and opens the turn's session (openSession).
+  // then checks out the space's git folders, while extensions look at the files as they are (onTurnStarted), and opens
+  // the turn's session (openSession).
   // A continuation is a prompt from Kothar, not the user: it isn't logged, and the turn it starts carries on the last.
   const send = (
     chat: Chat,
@@ -860,7 +865,7 @@ export function openTurns(deps: TurnDeps) {
     const { run, adapter, editAnywhere, roleUsed } = checkCanStart(chat, role)
     const workDir = workDirOf(chat)
     mkdirSync(workDir, { recursive: true })
-    const { prompt, zoomable, parts, memoryPart, rewritten } = logTurn(chat, adapter, { text, attachments, reports, continuation, typed })
+    const { prompt, zoomable, parts, memoryPart, rewritten, looking } = logTurn(chat, adapter, { text, attachments, reports, continuation, typed })
     const session = planSession(chat, workDir, { zoomable, editAnywhere })
     deps.refreshMissing?.(chat)
     const sent = {
@@ -876,12 +881,13 @@ export function openTurns(deps: TurnDeps) {
     const copied = places.filter((place) => place.mode === 'copy').map((place) => place.path)
 
     const turn = ++chat.turns
-    if (!repos.length && !copied.length) return start([])
+    if (!repos.length && !copied.length && !looking.length) return start([])
     const space = chainOf(chat)[0]!
-    const stillStarting = () => chat.turns === turn && chat.status === 'running' && !chat.session && !isQuitting()
     const preparing = new AbortController()
     chat.preparing = preparing
     const { signal } = preparing
+    // Aborted by every way a turn ends (stopSession).
+    const stillStarting = () => !signal.aborted && chat.turns === turn && chat.status === 'running' && !chat.session && !isQuitting()
     // Checkouts and copies are made once, before the first session that needs them, and kept.
     const prepare = async () => {
       const checkouts: Checkout[] = []
@@ -893,8 +899,8 @@ export function openTurns(deps: TurnDeps) {
       for (const folder of copied) copies[folder] = (await copyOf(space, folder, workDir)).path
       return { checkouts, copies }
     }
-    prepare().then(
-      ({ checkouts, copies }) => {
+    Promise.all([prepare(), settledWithin(looking, turnStartWaitMs, signal)]).then(
+      ([{ checkouts, copies }]) => {
         if (!stillStarting()) return
         chat.preparing = undefined
         start(checkouts, copies)
@@ -975,8 +981,8 @@ export function openTurns(deps: TurnDeps) {
     chat.cutOff = undefined
     setStatus(chat, 'running')
     const started = { chat: detailOf(chat), text: continuation ?? text, continued: continuation !== undefined }
-    callExtensions('onTurnStarted', (extension, context) => extension.onTurnStarted!(started, context))
-    return { prompt, zoomable, parts, memoryPart, rewritten: !continuation && rewrite !== text }
+    const looking = callExtensions('onTurnStarted', (extension, context) => extension.onTurnStarted!(started, context))
+    return { prompt, zoomable, parts, memoryPart, rewritten: !continuation && rewrite !== text, looking }
   }
 
   // What the session is told, and the folders it reaches.
