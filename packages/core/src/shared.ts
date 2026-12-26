@@ -340,8 +340,8 @@ export interface Session {
   // Steering: hands the running turn a message to take in at its next tool boundary. The session later emits
   // steer.landed (where it entered the turn) or steer.returned (not taken in) for the id. Only engines that can.
   steer?(id: string, text: string, images?: ImageInput[]): void
-  // Asks the engine to drop a steered message it hasn't taken in: it answers steer.returned if it did, or steer.landed
-  // if the turn took the message in first.
+  // Asks the engine to drop a steered message it hasn't taken in: steer.returned once the engine says it did, never
+  // before (the message may be sent again, edited), or steer.landed if the turn took it in first. May be asked again.
   unsteer?(id: string): void
   close(): void
 }
@@ -1316,7 +1316,8 @@ export const MAX_SPACE_HOPS = 3
 export type WorkerReport = { chatId: string; name: string; task?: string; error?: string; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage; upTo?: number }
 
 // steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
-// drop it (Session.unsteer), so chat.unqueue takes it back.
+// drop it (Session.unsteer), so chat.unqueue takes it back and chat.editQueued can open it. resteer: taken back to edit
+// (or being taken back, while steering is still set), so it goes into the same turn again once the edit closes.
 export type QueuedMessage = {
   id: string
   text: string
@@ -1326,6 +1327,7 @@ export type QueuedMessage = {
   from?: string
   steering?: true
   takeBack?: true
+  resteer?: true
   // The composer mode the user sent it with (extension id and toggle id, as composer-toggles.ts's modeKey).
   modes?: string[]
   // Typed by the user (chat.send), so it can be edited while it waits (chat.editQueued). Not a report, an extension's or
@@ -1514,7 +1516,7 @@ export type ClientMessage =
   | { type: 'chat.unqueue'; chatId: string; id: string }
   // The user's queued message (QueuedMessage.byUser), edited where it waits. text: saved in place, keeping its files,
   // modes and place, and the queue lets go; the sender hears chat.queueEdited. Without it, hold: the edit opens (the
-  // queue waits) or is cancelled.
+  // queue waits) or is cancelled. A steered one is asked back from the engine first (QueuedMessage.resteer).
   | { type: 'chat.editQueued'; chatId: string; id: string; text?: string; hold?: boolean }
   // Deletes the message at entry in the chat's log: the user's, a worker's report, or the agent's reply with the tool
   // calls and thinking around it. Not while its turn runs.

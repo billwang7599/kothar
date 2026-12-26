@@ -27,6 +27,12 @@ export type TurnQueueDeps = Pick<
   whyCantStart: (chat: Chat) => string | undefined
 }
 
+/** Why a steered message can't be taken back or edited. */
+export const WITH_ENGINE = 'That message is already with the engine, so it can no longer be taken back'
+
+// A queued message without its marks as a steered one.
+const plain = ({ steering, takeBack, resteer, ...message }: QueuedMessage): QueuedMessage => message
+
 export function openTurnQueue(deps: TurnQueueDeps) {
   const { chats, broadcast, append, adapterFor, isQuitting, checkActive, turnSent, activity, workerLimit } = deps
   const { offline, send, transformed, withModePrefixes, whyCantStart } = deps
@@ -48,23 +54,47 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   // Steering: the message waits in the queue, marked, until the turn takes it in at its next tool boundary.
   const canSteer = (chat: Chat) => chat.session?.steer !== undefined && ['running', 'waiting'].includes(chat.status)
 
+  // Steered ones stand together at the front, in the order they were sent: that's where they go if the turn ends first.
   const steer = (chat: Chat, message: Omit<QueuedMessage, 'id'>) => {
+    const steered = { id: randomBytes(4).toString('hex'), ...message }
+    const at = chat.queue.findLastIndex((q) => q.steering || q.resteer) + 1
+    handOver(chat, steered, chat.queue.toSpliced(at, 0, steered))
+  }
+
+  // Hands the engine a message in its place in queue. It throws (a picture gone from the disk) before anything changes.
+  const handOver = (chat: Chat, steered: QueuedMessage, queue: QueuedMessage[]) => {
     const session = chat.session!
     const adapter = adapterFor(chat.runEngine ?? chat.info.engine)!
-    const { text, attachments = [] } = message
-    const id = randomBytes(4).toString('hex')
+    const message = plain(steered)
+    const { id, text, attachments = [] } = message
     // A mode sent with it is on for the rest of the turn it joins.
     for (const mode of message.modes ?? []) (chat.modes ??= new Set()).add(mode)
     const sent = withAttachments(text ? transformed('transformMessage', chat, withModePrefixes(chat, text)) : text, attachments)
     const images = imagesFor(adapter, attachments)
-    setQueue(chat, [...chat.queue, { id, ...message, steering: true, ...(session.unsteer && { takeBack: true as const }) }])
+    setQueue(chat, queue.map((q) => (q === steered ? { ...message, steering: true, ...(session.unsteer && { takeBack: true as const }) } : q)))
     session.steer!(id, sent, images)
     if (turnSent && chat.sentTurn) turnSent(chat, { kind: 'steer', turn: chat.sentTurn, text: sent, engine: adapter.id })
   }
 
+  // One taken back to edit goes into the turn again, or waits in the queue if the turn can't take it any more. The
+  // steers after it are taken back too and follow it in, so they reach the agent in the order they stand.
+  const steerAgain = (chat: Chat, message: QueuedMessage, queue: QueuedMessage[]) => {
+    try {
+      if (!canSteer(chat)) throw new Error('The turn takes no more messages')
+      handOver(chat, message, queue)
+    } catch {
+      setQueue(chat, queue.map((q) => (q === message ? plain(q) : q)))
+      return letGo(chat)
+    }
+    const after = chat.queue.slice(chat.queue.findIndex((q) => q.id === message.id) + 1).filter((q) => q.steering && q.takeBack && !q.resteer)
+    if (!after.length) return
+    setQueue(chat, chat.queue.map((q) => (after.includes(q) ? { ...q, resteer: true as const } : q)))
+    for (const { id } of after) chat.session?.unsteer?.(id)
+  }
+
   // Logged where the engine took it in, between a tool's result and the rest of the turn.
   const landSteer = (chat: Chat, id: string, at: string) => {
-    const landed = chat.queue.find((q) => q.id === id && q.steering) ?? chat.takenBack?.get(id)
+    const landed = chat.queue.find((q) => q.id === id && (q.steering || q.resteer)) ?? chat.takenBack?.get(id)
     if (!landed) return
     chat.takenBack?.delete(id)
     setQueue(chat, chat.queue.filter((q) => q !== landed))
@@ -72,18 +102,23 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     append(chat, { at, type: 'user.message', text, ...(attachments && { attachments }), midTurn: true })
   }
 
-  // A steered message the turn didn't take in goes back to the front of the queue, as typed, unless the user took it
-  // back. Without an id, every one.
+  // A steered message the turn didn't take in waits in its place in the queue, as typed, unless the user took it back.
+  // One taken back to edit stays held, or goes in again if its edit is already closed. Without an id, every one: the
+  // turn is over.
   const unsteer = (chat: Chat, id?: string) => {
-    const returned = chat.queue.filter((q) => q.steering && (id === undefined || q.id === id))
+    const returned = chat.queue.filter((q) => (id === undefined ? q.steering || q.resteer : q.steering && q.id === id))
     const dropped = returned.filter((q) => chat.takenBack?.has(q.id))
     if (id === undefined) {
       for (const { path } of [...(chat.takenBack?.values() ?? [])].flatMap((q) => q.attachments ?? [])) rmSync(path, { force: true })
       chat.takenBack = undefined
     }
     if (!returned.length) return
-    const plain = returned.filter((q) => !dropped.includes(q)).map(({ steering, takeBack, ...q }) => q)
-    setQueue(chat, [...plain, ...chat.queue.filter((q) => !returned.includes(q))])
+    const [one] = returned
+    if (id !== undefined && one?.resteer && !dropped.length) {
+      if (!one.editing) return steerAgain(chat, one, chat.queue)
+      return setQueue(chat, chat.queue.map((q) => (q === one ? { ...plain(q), resteer: true as const } : q)))
+    }
+    setQueue(chat, chat.queue.flatMap((q) => (dropped.includes(q) ? [] : returned.includes(q) ? [plain(q)] : [q])))
   }
 
   // Kept on disk too (queue-store.ts), so a quit or a crash doesn't lose it. A chat whose folder is gone keeps it in
@@ -245,12 +280,24 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   const editQueued = (chat: Chat, id: string, text?: string, hold = false) => {
     const found = chat.queue.find((q) => q.id === id)
     if (!found) throw new Error('That message was already sent or removed')
-    if (!found.byUser || found.steering) throw new Error('Only messages you queued can be edited')
+    if (!found.byUser) throw new Error('Only messages you queued can be edited')
+    if (found.steering) {
+      // With the engine: opening it asks for it back, and it's held only once the engine says so (steer.returned). Taken
+      // in first, it leaves the queue (landSteer) and the window says it was sent. Cancelled before the engine answers,
+      // it goes in again when it does.
+      if (text !== undefined || !found.takeBack || !chat.session?.unsteer) throw new Error(WITH_ENGINE)
+      const { editing: _, ...rest } = found
+      setQueue(chat, chat.queue.map((q) => (q === found ? (hold ? { ...rest, editing: true, resteer: true } : rest) : q)))
+      if (hold) chat.session.unsteer(id)
+      return
+    }
     const words = text?.trim() ? text : ''
     if (text !== undefined && !words && !found.attachments?.length) throw new Error('A message needs words or a file. To drop it, use ×')
     const { editing: _, ...rest } = found
     const edited: QueuedMessage = text !== undefined ? { ...rest, text: words } : hold ? { ...rest, editing: true } : rest
-    setQueue(chat, chat.queue.map((q) => (q === found ? edited : q)))
+    const queue = chat.queue.map((q) => (q === found ? edited : q))
+    if (edited.resteer && !edited.editing) return steerAgain(chat, edited, queue)
+    setQueue(chat, queue)
     letGo(chat)
   }
 
