@@ -7,6 +7,7 @@ import { createFakeAdapter } from '@kothar/core/fake'
 import { startCore } from '@kothar/core/main'
 import type { ClientMessage, CoreMessage, Machine, Sandbox } from '@kothar/core/shared'
 import { sandboxingMachine as localMachine } from '@kothar/core/test-machine'
+import { storageAt } from '../../packages/core/src/extension-host.ts'
 import { elapsed } from '../../packages/ui/src/elapsed.ts'
 import { addressOf, createProcessesExtension, duration, endNote, LINE_MAX_CHARS, OUTPUT, plain, portOf, SETTLE_MS } from './index.ts'
 import { until } from '@kothar/core/test-wait'
@@ -723,7 +724,7 @@ it('stops a process its space lost while it was still starting, and lets the spa
     space: () => space,
     spawn: () => new Promise((resolve) => (spawned = resolve)),
     storage: { dir: join(dir, 'store') },
-    chatStorage: (id: string) => ({ dir: join(dir, 'chats', id) }),
+    chatStorage: (id: string) => storageAt(join(dir, 'chats', id), 'the chat'),
     chats: () => [],
     chat: () => undefined,
     refresh: () => {},
@@ -754,7 +755,7 @@ it('counts whatever ends after onStop as stopped by Kothar, with no note, until 
     space: () => space,
     spawn: async () => handle(),
     storage: { dir: join(dir, 'store') },
-    chatStorage: (id: string) => ({ dir: join(dir, 'chats', id) }),
+    chatStorage: (id: string) => storageAt(join(dir, 'chats', id), 'the chat'),
     chats: () => [space],
     chat: () => space,
     refresh: () => {},
@@ -795,7 +796,7 @@ it('waits out its settle window only for a process that neither exits nor opens 
       return { stop: () => {}, onOutput: (f: (chunk: string) => void) => void (proc.output = f), onExit: (f: Exit) => void (proc.exit = f) }
     },
     storage: { dir: join(dir, 'store') },
-    chatStorage: (id: string) => ({ dir: join(dir, 'chats', id) }),
+    chatStorage: (id: string) => storageAt(join(dir, 'chats', id), 'the chat'),
     chats: () => [space],
     chat: () => space,
     refresh: () => {},
