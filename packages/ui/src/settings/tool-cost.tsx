@@ -4,6 +4,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { formatTokens, type ClientMessage, type ExtensionInfo, type ToolCost, type ToolCostItem } from '@kothar/core/shared'
 import { Hint } from '../controls.tsx'
+import { PathText, Text, TextRow } from '../text-row.tsx'
 import { useTokenCountsShown } from '../token-counts.ts'
 import { subscribeToolCost, toolCostOf } from './tool-cost-store.ts'
 
@@ -40,6 +41,29 @@ export function Tokens({ tokens, unit = false, hint = ESTIMATE_HINT, tone = 'fai
   )
 }
 
+/** An instruction part made from a file is named for it ("Instructions file: /p/AGENTS.md"): what it is, and its path. */
+export const filePart = (name: string) => {
+  const [, what, path] = name.match(/^([^:]+): (\/.*)$/) ?? []
+  return what && path ? { what, path } : undefined
+}
+
+// An instruction part (it has a source) has a name in words; a tool's name is what an agent types, so it's mono.
+function ItemName({ item }: { item: ToolCostItem }) {
+  const file = item.source && filePart(item.name)
+  if (file)
+    return (
+      <>
+        <Text kind="name" className="text-sm">{file.what}</Text>
+        <PathText path={file.path} />
+      </>
+    )
+  return item.source ? (
+    <Text kind="name" className="text-sm">{item.name}</Text>
+  ) : (
+    <Text kind="mono" className="text-[length:calc(12.5px*var(--text-scale))]">{item.name}</Text>
+  )
+}
+
 /** Tools, under their group's name (an MCP server's) when they have one, each with its first line and ≈tokens. */
 export function ToolItems({ items, pending, uncounted }: { items: ToolCostItem[]; pending?: string[]; uncounted?: string }) {
   const groups = [...new Set(items.map((item) => item.group ?? ''))]
@@ -47,35 +71,51 @@ export function ToolItems({ items, pending, uncounted }: { items: ToolCostItem[]
     <div className="flex flex-col">
       {groups.map((group) => (
         <div key={group} className="flex flex-col">
-          {group && <p className="pt-8 pb-2 text-xs font-medium text-muted">{group}</p>}
+          {group && (
+            <Text kind="name" as="p" className="pt-8 pb-2 text-xs font-medium text-muted">
+              {group}
+            </Text>
+          )}
           <ul className="flex flex-col">
             {items
               .filter((item) => (item.group ?? '') === group)
               .map((item) => (
-                <li key={item.name} className="flex min-h-30 items-center gap-8 py-2 not-first:border-t not-first:border-border/50">
-                  <span className="shrink-0 font-mono text-[length:calc(12.5px*var(--text-scale))]">{item.name}</span>
-                  <span className="min-w-0 flex-1 truncate text-xs text-muted">{item.description}</span>
-                  {item.tokens === undefined ? (
-                    uncounted && (
-                      <Hint text={uncounted}>
-                        <span tabIndex={0} className="shrink-0 text-xs text-faint">not counted</span>
-                      </Hint>
+                <TextRow
+                  as="li"
+                  key={item.name}
+                  className="min-h-30 py-4 not-first:border-t not-first:border-border/50"
+                  after={
+                    item.tokens === undefined ? (
+                      uncounted && (
+                        <Hint text={uncounted}>
+                          <span tabIndex={0} className="shrink-0 text-xs text-faint">not counted</span>
+                        </Hint>
+                      )
+                    ) : (
+                      <Tokens tokens={item.tokens} />
                     )
-                  ) : (
-                    <Tokens tokens={item.tokens} />
-                  )}
-                </li>
+                  }
+                >
+                  <ItemName item={item} />
+                  {item.description && <Text kind="preview" className="text-xs text-muted">{item.description}</Text>}
+                </TextRow>
               ))}
           </ul>
         </div>
       ))}
       {pending?.map((name) => (
-        <p key={name} className="flex min-h-30 items-center gap-8 py-2 text-xs text-muted">
-          <span className="min-w-0 flex-1 truncate">{name}</span>
-          <Hint text="Counted after its first use">
-            <span tabIndex={0} className="shrink-0 text-faint">not counted yet</span>
-          </Hint>
-        </p>
+        <TextRow
+          as="p"
+          key={name}
+          className="min-h-30 py-4 text-xs text-muted"
+          after={
+            <Hint text="Counted after its first use">
+              <span tabIndex={0} className="shrink-0 text-faint">not counted yet</span>
+            </Hint>
+          }
+        >
+          <Text kind="name">{name}</Text>
+        </TextRow>
       ))}
     </div>
   )

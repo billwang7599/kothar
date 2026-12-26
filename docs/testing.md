@@ -56,6 +56,19 @@ listed in its `KNOWN` with why. axe is loaded into the page by the check, never 
 npm run a11y:check                     # add -- --shots <folder> for a screenshot of each surface
 ```
 
+## Text that fits
+
+UI text goes through parts that can't overflow ([packages/ui/DESIGN.md](../packages/ui/DESIGN.md#text-that-always-fits)).
+`text-fit.test.ts`, in `npm test`, rejects new hand-written `truncate`, `whitespace-nowrap` and `min-w-0` on text; older
+ones are counted per file. `scripts/check-squeeze.mjs` looks at the result in a real browser, and CI's **a11y** job runs its
+Settings part: every Settings page with long names at four widths, token counts on and off, folds shut and open, and About
+you's save status, which may not move the page.
+
+```sh
+npm run build -w @kothar/ui
+node scripts/check-squeeze.mjs packages/ui/dist /tmp/shots --only settings,status   # or views; --browser webkit
+```
+
 ## Scrolling
 
 Two checks run by hand on kothar-ci in a real browser; Playwright isn't a repo dependency, so each file's header says

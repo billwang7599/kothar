@@ -3,10 +3,10 @@
 // above it by default, and Kothar's own prompts with what chats that may start workers are told.
 import { type ClientMessage, type ContextItem, type ExtensionInfo, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
 import { AboutYouEditor, UnreadNote } from '../context-panel.tsx'
-import { Button, Hint, Switch } from '../controls.tsx'
+import { Button, Switch } from '../controls.tsx'
 import { Slider, useSliderValue } from '../slider.tsx'
 import { promptAnchor, PromptRow } from './extensions.tsx'
-import { homeName } from '../path-label.tsx'
+import { PathText, TextRow } from '../text-row.tsx'
 import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { PartSections } from './parts.tsx'
@@ -166,15 +166,19 @@ function LinkedFiles({ files, disabled, send }: { files: ContextItem[]; disabled
       <ul className="flex flex-col">
         {files.map((file) => (
           <li key={file.path} className="flex min-w-0 flex-col" data-linked-file>
-            <div className="flex min-h-26 min-w-0 items-center gap-8">
-              <Hint text={file.path} whenCut>
-                <span className="min-w-0 flex-1 truncate font-mono text-sm">{homeName(file.path)}</span>
-              </Hint>
-              {file.missing && <span className="shrink-0 rounded-full bg-amber/10 px-8 py-2 text-xs text-amber">Not found</span>}
-              <Button size="small" variant="ghost" disabled={disabled} onClick={() => send({ type: 'instructions.unlink', path: file.path })}>
-                Unlink
-              </Button>
-            </div>
+            <TextRow
+              className="min-h-26"
+              after={
+                <>
+                  {file.missing && <span className="shrink-0 rounded-full bg-amber/10 px-8 py-2 text-xs text-amber">Not found</span>}
+                  <Button size="small" variant="ghost" disabled={disabled} onClick={() => send({ type: 'instructions.unlink', path: file.path })}>
+                    Unlink
+                  </Button>
+                </>
+              }
+            >
+              <PathText path={file.path} />
+            </TextRow>
             <UnreadNote item={file} className="pb-4" />
           </li>
         ))}

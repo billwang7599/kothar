@@ -6,10 +6,10 @@
 import type { ReactNode } from 'react'
 import type { ToolCost, ToolCostItem } from '@kothar/core/shared'
 import { Hint } from '../controls.tsx'
-import { homeName } from '../path-label.tsx'
 import { folderName } from '../state.ts'
 import { useTokenCountsShown } from '../token-counts.ts'
-import { Tokens } from './tool-cost.tsx'
+import { PathText, Text, TextRow } from '../text-row.tsx'
+import { filePart, Tokens } from './tool-cost.tsx'
 
 /** An MCP server whose tools add this much to every message gets a line of its own, in amber. */
 export const HEAVY_TOOLS = 5000
@@ -20,8 +20,8 @@ export const RULES_HINT = 'Kothar’s own instructions and its extensions’, se
 const HEAVY_HINT = 'An MCP server whose tools add a lot to every message. Turn it off in the space’s MCP tab if it doesn’t need it.'
 export const ABOUT_YOU_LINE = 'About you'
 
-// A user item's path, from its instruction part's name ("Instructions file: /p/AGENTS.md", "File: /p/a.md").
-const pathOf = (item: ToolCostItem) => item.name.match(/^[^:]+: (\/.*)$/)?.[1]
+// A user item's path, from its instruction part's name.
+const pathOf = (item: ToolCostItem) => filePart(item.name)?.path
 const sum = (list: { tokens?: number }[]) => list.reduce((total, item) => total + (item.tokens ?? 0), 0)
 
 /**
@@ -54,7 +54,7 @@ export function messageParts(cost: ToolCost, folders: readonly string[], aboutYo
   const about = own.find((item) => aboutYou !== undefined && pathOf(item) === aboutYou)
   const others = own.filter((item) => item !== about).map((item) => {
     const path = pathOf(item)
-    return { name: path ? homeName(path) : item.name, tokens: item.tokens ?? 0 }
+    return { name: path ?? item.name, ...(path && { path }), tokens: item.tokens ?? 0 }
   })
   const blocks = [...new Set(items.filter((i) => i.block).map((i) => i.block!.title))].map((title) => {
     const parts = items.filter((item) => item.block?.title === title)
@@ -80,24 +80,34 @@ export function messageParts(cost: ToolCost, folders: readonly string[], aboutYo
   }
 }
 
-/** One quiet line: its name, then its ≈tokens at the end while Show token counts is on. */
+/** One quiet line: its name (words, or a path's PathText), then its ≈tokens at the end while Show token counts is on. */
 function Line({ name, tokens, hint, amber, children }: { name: ReactNode; tokens: number; hint?: string; amber?: boolean; children?: ReactNode }) {
   const tokensShown = useTokenCountsShown()
   const label = typeof name === 'string' ? name : undefined
   return (
-    <li className={`flex min-h-24 min-w-0 items-center gap-8 text-sm ${amber ? 'text-amber' : 'text-muted'}`} data-every-line={label}>
-      <span className="min-w-[min(16ch,100%)] flex-1 wrap-break-word">
-        <Hint text={hint} align="start">
-          <span tabIndex={hint ? 0 : undefined}>{name}</span>
-        </Hint>
-        {children}
-      </span>
-      {tokensShown && (
-        <span className="flex w-44 shrink-0 justify-end">
-          <Tokens tokens={tokens} tone="muted" className={amber ? 'text-amber!' : ''} />
-        </span>
+    <TextRow
+      as="li"
+      className={`min-h-24 text-sm ${amber ? 'text-amber' : 'text-muted'}`}
+      data-every-line={label}
+      after={
+        tokensShown && (
+          <span className="flex w-44 shrink-0 justify-end">
+            <Tokens tokens={tokens} tone="muted" className={amber ? 'text-amber!' : ''} />
+          </span>
+        )
+      }
+    >
+      {label === undefined ? (
+        name
+      ) : (
+        <Text kind="name">
+          <Hint text={hint} align="start">
+            <span tabIndex={hint ? 0 : undefined}>{label}</span>
+          </Hint>
+          {children}
+        </Text>
       )}
-    </li>
+    </TextRow>
   )
 }
 
@@ -119,7 +129,6 @@ export function EveryMessage({ cost, folders, aboutYou, editAboutYou }: {
   const parts = messageParts(cost, folders, aboutYou)
   const yours = parts.heavy.length + parts.others.length + parts.read.length + parts.blocks.length > 0 || parts.aboutYou !== undefined || !!parts.attached
   if (!tokensShown && !yours) return <p className="text-sm text-muted">{ONLY_KOTHARS}</p>
-  const link = 'text-accent hover:underline whitespace-nowrap'
   return (
     <ul className="flex flex-col" aria-label="In every message">
       {tokensShown && <Line name="Kothar’s rules" tokens={parts.rules} hint={RULES_HINT} />}
@@ -133,15 +142,15 @@ export function EveryMessage({ cost, folders, aboutYou, editAboutYou }: {
             <>
               {' · '}
               {/* One unit that never splits: "Edit →" moves to the next line whole, if at all. */}
-              <button type="button" className={link} aria-label="Edit About you" onClick={editAboutYou}>
-                Edit →
+              <button type="button" className="text-accent hover:underline" aria-label="Edit About you" onClick={editAboutYou}>
+                <Text kind="value">Edit →</Text>
               </button>
             </>
           )}
         </Line>
       )}
       {parts.others.map((other) => (
-        <Line key={other.name} name={<span className="font-mono text-xs">{other.name}</span>} tokens={other.tokens} />
+        <Line key={other.name} name={other.path ? <PathText path={other.path} /> : other.name} tokens={other.tokens} />
       ))}
       {parts.read.map((entry) => (
         // The project's own instruction files, read silently with every message: named here so you can see them.

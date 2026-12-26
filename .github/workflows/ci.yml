@@ -113,6 +113,8 @@ jobs:
       - run: npm run build -w @kothar/ui
       - run: node a11y/check.ts
         working-directory: bench
+      # Text that runs out of its box, or a status that moves the page, anywhere in Settings (docs/testing.md, Text that fits).
+      - run: node scripts/check-squeeze.mjs packages/ui/dist --only settings,status
   # The website (website/, deployed by Cloudflare Workers Builds) is its own npm project. Builds only when it or the pages it
   # loads (extension-documentation/, CONTRIBUTING.md) changed;
   # the build fails on a broken internal link (starlight-links-validator).

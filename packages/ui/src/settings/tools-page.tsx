@@ -6,8 +6,9 @@ import { useState } from 'react'
 import { formatTokens, type ToolCostSection } from '@kothar/core/shared'
 import { Chevron, GROUP, Hint, Select } from '../controls.tsx'
 import { EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
-import { Section } from './rows.tsx'
+import { FOLD_FOCUS, Section } from './rows.tsx'
 import { ANCHORS } from './search.ts'
+import { Text, TextRow } from '../text-row.tsx'
 import { ESTIMATE_HINT, ToolItems, Tokens, useToolCost } from './tool-cost.tsx'
 import { EveryMessage } from './every-message.tsx'
 import { Steady } from '../steady.tsx'
@@ -55,7 +56,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
         <div className="flex flex-wrap items-center gap-x-12 gap-y-8">
           <div className="grid flex-1 basis-240 items-center *:[grid-area:1/1]" data-testid="tools-total">
             {cost && (
-              <p {...shown('text-ui')}>
+              <Text kind="name" as="p" {...shown('text-ui')}>
                 {!cost.chat ? (
                   <span className="text-muted">Make a space to see what its sessions get.</span>
                 ) : tokensShown ? (
@@ -70,17 +71,18 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
                 ) : (
                   <span className="text-muted">What a space’s sessions get before your first message.</span>
                 )}
-              </p>
+              </Text>
             )}
             {!counted && (
-              <p className="text-ui text-muted" role="status">
+              <Text kind="name" as="p" className="text-ui text-muted" role="status">
                 {connected ? 'Counting…' : 'Can’t be counted right now: Kothar isn’t connected.'}
-              </p>
+              </Text>
             )}
           </div>
           {spaces.length > 0 && (
             <Select
               label="Space"
+              className="max-w-[min(320px,100%)]"
               value={chatId}
               onChange={setChatId}
               options={[
@@ -163,16 +165,19 @@ function CostSection({ section, open }: { section: ToolCostSection; open: boolea
       open={open || shown}
       onToggle={(e) => !open && setShown(e.currentTarget.open)}
     >
-      <summary className="flex min-h-40 cursor-pointer list-none items-center gap-8">
-        <Chevron />
-        <span className="min-w-0 truncate text-ui font-medium">{section.label}</span>
-        <span className="min-w-0 flex-1 truncate text-sm text-muted">
+      <TextRow
+        as="summary"
+        className={`-mx-12 min-h-40 cursor-pointer list-none px-12 py-6 ${FOLD_FOCUS}`}
+        before={<Chevron />}
+        after={<Tokens tokens={section.tokens} unit hint={hint ? `${hint} ${ESTIMATE_HINT}` : ESTIMATE_HINT} className="text-sm text-muted" />}
+      >
+        <Text kind="name" className="text-ui font-medium">{section.label}</Text>
+        <Text kind="value" className="text-sm text-muted">
           {count} {noun}
           {tokensShown && section.pending?.length ? ` · ${section.pending.length} not counted yet` : ''}
-        </span>
-        <Tokens tokens={section.tokens} unit hint={hint ? `${hint} ${ESTIMATE_HINT}` : ESTIMATE_HINT} className="text-sm text-muted" />
-      </summary>
-      <div className="pb-8">
+        </Text>
+      </TextRow>
+      <div className="pt-2 pb-8">
         <ToolItems items={section.items} {...(section.pending && { pending: section.pending })} />
       </div>
     </details>

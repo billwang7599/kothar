@@ -10,6 +10,7 @@ import { ContextMenu, Menu, MoreMenu, type MenuEntry } from '../menu.tsx'
 import { GLIDE_ROW, HoverGlide } from '../hover-glide.tsx'
 import { ROW_GLIDE } from '../row-states.ts'
 import { accountDetail, accountName, listedAccounts } from '../accounts.ts'
+import { Text } from '../text-row.tsx'
 import { needsSignIn, SIGN_IN_ON_COMPUTER, SignInAgain, wayIsElsewhere } from '../sign-in-again.tsx'
 
 type EngineAccountsProps = { accounts: EngineAccounts; connected: boolean; send: (m: ClientMessage) => void }
@@ -124,9 +125,9 @@ function AccountRow({ account, inUse, detail, connected, use, remove, children }
               {name}
             </span>
           </Hint>
-          <span className="truncate text-sm text-muted" data-account-detail>
+          <Text kind="preview" className="text-sm text-muted" data-account-detail>
             {detail}
-          </span>
+          </Text>
         </span>
       </button>
       {children && <span className="flex shrink-0 items-center">{children}</span>}
@@ -189,7 +190,7 @@ function AddAccount({ accounts, engineName, connected, send }: EngineAccountsPro
       <span className="grid w-14 shrink-0 place-items-center text-muted" aria-hidden>
         <Plus size={14} strokeWidth={2} />
       </span>
-      <span className="min-w-0 flex-1 truncate">Add account…</span>
+      <span>Add account…</span>
     </>
   )
   const plain = (run: () => void) => (
