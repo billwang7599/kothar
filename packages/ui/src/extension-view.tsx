@@ -1288,6 +1288,8 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
       if (!how || !outer) return
       const lost = () => !document.activeElement || document.activeElement === document.body
       const restore = (always: boolean) => {
+        // The window can be gone before the later look comes.
+        if (typeof document === 'undefined') return
         if (!always && !lost()) return
         const again = (opener?.isConnected ? opener : undefined) ??
           (label ? [...(holders.find((el) => el.isConnected)?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? [])].find((b) => b.textContent === label) : undefined)
@@ -1900,9 +1902,9 @@ function Editor({ node, act }: { node: Extract<ExtensionView, { type: 'editor' }
       completions={node.completions}
       jump={node.jump}
       files={files}
-      onPaste={files && node.paste ? (picture) => act({ name: node.paste!, value: picture }) : undefined}
-      onKeep={node.keep ? (theirs) => act({ name: node.keep!, value: theirs }) : undefined}
-      onChange={(text) => act({ name: node.change, value: text })}
+      onPaste={files && node.paste ? (picture) => act({ name: node.paste!, key: node.key, value: picture }) : undefined}
+      onKeep={node.keep ? (theirs) => act({ name: node.keep!, key: node.key, value: theirs }) : undefined}
+      onChange={(text) => act({ name: node.change, key: node.key, value: text })}
       onLink={node.links ? (target) => act({ name: node.links!, value: target }) : undefined}
       onTag={node.tags ? (tag) => act({ name: node.tags!, value: tag }) : undefined}
       width={node.width}

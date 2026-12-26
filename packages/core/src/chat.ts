@@ -13,7 +13,8 @@ export type Chat = {
   entries: ChatEntry[]
   status: ChatStatus
   session?: Session
-  // Stops what gets a turn ready before its session opens: its checkouts, a subagent's setup script (turn.ts send).
+  // Stops what gets a turn ready before its session opens: its checkouts, a subagent's setup script, the wait for
+  // extensions (turn.ts send).
   preparing?: AbortController
   unsavedText: string
   stopTimer?: ReturnType<typeof setTimeout>

@@ -17,7 +17,7 @@ show you what the extension is and what it does without running any of its code.
 
 ## Fields
 
-Every field is required. Kothar refuses a manifest with any other field.
+Every field is required except `background`. Kothar refuses a manifest with any other field.
 
 | Field | Rule |
 |---|---|
@@ -28,6 +28,7 @@ Every field is required. Kothar refuses a manifest with any other field.
 | `description` | One line, 1 to 200 characters. |
 | `api` | The extension API version the extension is written for. Today that's `1`. |
 | `uses` | Everything the extension does through the extension API. See below. |
+| `background` | Optional. `true` keeps the extension running while it's on, such as a watcher; otherwise Kothar may stop it after a minute with nothing to do, and start it again when it's needed. People see it as **Runs in background** before they install it or turn it on. |
 
 The manifest may be up to 64 KB.
 

@@ -122,6 +122,20 @@ describe('an extension behind the protocol', () => {
     expect(connectionOf(real)).toBeUndefined()
   })
 
+  it("hands a panel's action over whole, an editor's key with it", async () => {
+    const got: unknown[] = []
+    const real: Extension = {
+      id: 'pages',
+      name: 'Pages',
+      description: '',
+      enabledByDefault: true,
+      panels: [{ id: 'pages', title: 'Pages', render: () => ({ type: 'text', text: '' }), onAction: (action) => void got.push(action) }],
+    }
+    const typed = { name: 'save', key: 'a.md', value: 'Typed' }
+    await behind(real, ['panels']).panels![0]!.onAction!(typed, chat, contextOf(fakeHost([])))
+    expect(got).toEqual([typed])
+  })
+
   it('runs a tool in the runner and answers its host calls both ways: snapshot, synchronous and async', async () => {
     const calls: string[] = []
     const host = fakeHost(calls)

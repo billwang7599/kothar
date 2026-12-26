@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { EditorView } from '@codemirror/view'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
 import { MarkdownEditor } from './markdown-editor.tsx'
-import type { ExtensionView } from '@kothar/extension-api'
+import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { RightSidebar } from './right-sidebar.tsx'
 import { ExtensionViewer, SEARCH_VIEW_MS } from './extension-view.tsx'
@@ -257,6 +258,65 @@ test("an editor view sends its text as the extension's change action, and links 
     { name: 'open', value: 'Plan' },
     { name: 'tag', value: 'idea' },
   ])
+})
+
+// The editor on screen, and typing at its end.
+const editorShown = () => EditorView.findFromDOM(host.querySelector<HTMLElement>('.cm-editor')!)!
+const typeAtEnd = (insert: string) =>
+  act(() => editorShown().dispatch({ changes: { from: editorShown().state.doc.length, insert }, userEvent: 'input.type' }))
+
+test("an editor's last typing goes out by its own key and action when another text opens before it's saved", () => {
+  vi.useFakeTimers()
+  const acted: unknown[] = []
+  const draw = (key: string, text: string, change: string) =>
+    act(() => root.render(wrap(<ExtensionViewer view={{ type: 'editor', key, text, change }} act={(a) => acted.push(a)} />)))
+  draw('a', 'First', 'save-a')
+  typeAtEnd(' note')
+  expect(acted).toEqual([])
+  draw('b', 'Second', 'save-b')
+  expect(acted).toEqual([{ name: 'save-a', key: 'a', value: 'First note' }])
+  typeAtEnd(' one')
+  act(() => vi.runAllTimers())
+  expect(acted.slice(1)).toEqual([{ name: 'save-b', key: 'b', value: 'Second one' }])
+})
+
+test('Keep mine sends the other text, then the editor\'s, each with the key', () => {
+  vi.useFakeTimers()
+  const acted: unknown[] = []
+  const draw = (text: string) =>
+    act(() => root.render(wrap(<ExtensionViewer view={{ type: 'editor', key: 'a', text, change: 'save', keep: 'keep' }} act={(a) => acted.push(a)} />)))
+  draw('One')
+  typeAtEnd(' mine')
+  draw('One theirs')
+  act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Keep mine')!.click())
+  expect(acted).toEqual([
+    { name: 'keep', key: 'a', value: 'One theirs' },
+    { name: 'save', key: 'a', value: 'One mine' },
+  ])
+})
+
+test('a picture still being read when another text opens goes to the text it was pasted in', async () => {
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:0')
+  const acted: ExtensionAction[] = []
+  const draw = (key: string) =>
+    act(() =>
+      root.render(
+        wrap(
+          <ExtensionViewer
+            extension="notes"
+            view={{ type: 'editor', key, text: key, change: 'save', files: '/g/notes', paste: `paste-${key}` }}
+            act={(a) => acted.push(a)}
+          />,
+        ),
+      ),
+    )
+  draw('a')
+  const paste = new Event('paste', { bubbles: true, cancelable: true })
+  Object.assign(paste, { clipboardData: { files: [new File(['x'], 'x.png', { type: 'image/png' })], getData: () => '' } })
+  act(() => void host.querySelector('.cm-content')!.dispatchEvent(paste))
+  draw('b')
+  await vi.waitFor(() => expect(acted).toHaveLength(1))
+  expect(acted[0]).toMatchObject({ name: 'paste-a', key: 'a', value: { mimeType: 'image/png' } })
 })
 
 test("a popup button's confirm opens above the popup, so its own buttons take the click", async () => {

@@ -1044,6 +1044,11 @@ describe('panels and commands', () => {
     t.handle({ type: 'extension.panel.action', chatId: id, extension: 'test', panel: 'count', action: { name: 'open', value: 'a.ts' } })
     await until(() => t.views().length === 1)
     expect(t.actions).toEqual([{ name: 'open', value: 'a.ts' }])
+    // An editor's action, with the key its text was typed under.
+    const typed = { name: 'save', key: 'a.md', value: 'Typed' }
+    t.handle({ type: 'extension.panel.action', chatId: id, extension: 'test', panel: 'count', action: typed })
+    await until(() => t.actions.length === 2)
+    expect(t.actions[1]).toEqual(typed)
     expect(() =>
       t.handle({ type: 'extension.panel.action', chatId: id, extension: 'test', panel: 'nope', action: { name: 'x' } }),
     ).toThrow('Test extension has no panel "nope"')

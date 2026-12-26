@@ -817,9 +817,12 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
   // What the extension and the editor last agreed the text is: the last text sent or taken in.
   const agreed = useRef(text)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const handlers = useRef({ onChange, onLink, onTag, onKeep, completions, files, onPaste })
+  // The open editor's key and its latest handlers. A new key's come in with its editor (below), so the old one's last
+  // typing still goes out by its own.
+  const given = { docKey, onChange, onLink, onTag, onKeep, completions, files, onPaste }
+  const handlers = useRef(given)
   // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
-  handlers.current = { onChange, onLink, onTag, onKeep, completions, files, onPaste }
+  if (handlers.current.docKey === docKey) handlers.current = given
   // A text that came from the extension (changed on disk) while the user had unsent typing: until they pick one, the
   // editor keeps theirs and saves nothing but on close.
   const [conflict, setConflict] = useState<string>()
@@ -887,7 +890,9 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
   // Each picture: shown at once from its own bytes, written into the text as ![](attachments/<name>), and sent to the
   // extension to save. Too big or not a picture: left out.
   const insertPictures = async (editor: EditorView, pictures: File[], from: number, to: number) => {
-    const own = handlers.current.files!
+    // Reading a picture takes a moment: it goes to the text it was pasted in, even if another is open by then.
+    const { files, onPaste } = handlers.current
+    const own = files!
     const used = new Set<string>()
     const lines: string[] = []
     for (const picture of pictures) {
@@ -897,7 +902,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
       const path = `attachments/${name}`
       const data = await base64Of(picture)
       pasted.set(picturePath(own.folder, path)!, URL.createObjectURL(picture))
-      handlers.current.onPaste!({ path, mimeType: picture.type, data })
+      onPaste!({ path, mimeType: picture.type, data })
       lines.push(`![](${path})`)
     }
     if (!lines.length || view.current !== editor) return
@@ -909,6 +914,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
   useEffect(() => {
     const parent = host.current
     if (!parent) return
+    handlers.current = given
     agreed.current = text
     setConflict(undefined)
     const follow = (e: MouseEvent, editing: boolean) => {
