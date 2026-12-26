@@ -1,14 +1,17 @@
 // The right sidebar: the open chat's extension tabs (Memory, Git, Plan, MCP and the rest), one shown at a time, under
 // an icon row the user can arrange (panel-sides.ts). It held the Context tab once; what that showed moved to the
 // space's folders panel (chat/space-folders.tsx), Settings → Agents (About you) and Settings → Tools and context.
-import { useCallback, useEffect, useMemo } from 'react'
+import { use, useCallback, useEffect, useMemo } from 'react'
 import type { ClientMessage, ContextItem, ExtensionInfo, PanelTab as ExtensionTab, WorkFolder } from '@kothar/core/shared'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
+import { TopBanners } from './banners.tsx'
 import { Contained } from './contained.tsx'
 import { PanelToggle } from './controls.tsx'
 import type { Pickers } from './context-parts.tsx'
 import { ExtensionViewer } from './extension-viewer.tsx'
 import { whileStale } from './extension-links.ts'
+import { late } from './late.ts'
+import { MarketContext } from './market-context.ts'
 import { sideEntries } from './extension-popups.tsx'
 import { iconShown, rowEntries, useIconChoices, useRowItems } from './icon-visibility.ts'
 import { arrange, movePanel, sideItems, useSides } from './panel-sides.ts'
@@ -21,6 +24,9 @@ import { UpgradeNotice } from './upgrade-notice.tsx'
 import { SidebarTabBar, useNavStyle, useTabBarShown } from './sidebar-nav.tsx'
 import { panelKey, type ChatView, type State } from './state.ts'
 import { FILL_COLUMN } from './shared-classes.ts'
+
+// An extension's waiting new version, over its tab (tab-update.tsx): most tabs have none, so it isn't launch code.
+const tabUpdate = late(() => import('./tab-update.tsx'))
 
 /** What the right sidebar says when the chat has no extension tab to show. */
 export const NO_TABS = 'No panels here. Extensions that add one, such as Git or Memory, show it here.'
@@ -185,11 +191,24 @@ function TabPanel({ chatId, connected, send, hide, extensions, tab: extensionTab
   const act = (action: ExtensionAction) =>
     send({ type: 'extension.panel.action', chatId, extension: extensionTab.extension, panel: extensionTab.id, action })
   const set = (key: string, value: string | number | boolean) => send({ type: 'extension.space.set', chatId, extension: extensionTab.extension, key, value })
-  // Its one-off update, offered at the top of the tab (upgrade-notice.tsx).
+  // Its one-off update, offered at the top of the tab (upgrade-notice.tsx), then its new version (tab-update.tsx): one
+  // notice at a time. The second is contained apart, so one that can't be drawn leaves the tab as it is.
   const owner = extensions?.find((e) => e.id === extensionTab.extension)
+  const market = use(MarketContext)
+  const updates = !!market && !!owner?.community && owner.community.source !== 'local'
+  const TabUpdate = tabUpdate.use(updates)?.TabUpdate
   return (
     <div ref={closeOnJump} className={FILL_COLUMN}>
-      {owner && <UpgradeNotice extension={owner} connected={connected} send={send} />}
+      {owner && (
+        <TopBanners>
+          <UpgradeNotice extension={owner} connected={connected} send={send} />
+          {TabUpdate && updates && (
+            <Contained text="Its update couldn't be shown." from={[owner.id, market]}>
+              <TabUpdate key={owner.id} id={owner.id} connected={connected} send={send} />
+            </Contained>
+          )}
+        </TopBanners>
+      )}
       <div
         // Padded on the right too: a scrollbar gutter is no padding, as overlay scrollbars (macOS) take no room, so the
         // switches and buttons at a row's end would touch the edge and be cut by the overflow clip.

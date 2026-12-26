@@ -10,12 +10,15 @@ import { ExtensionViewer } from '../extension-view.tsx'
 import { Advanced, linked, SettingRow, WithMore } from './rows.tsx'
 import { placeOf, promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
+import { UpdateRow } from './item-updates.tsx'
+import { askAndUpdate } from '../market-updates.tsx'
 import { ExtensionTools, useToolCost } from './tool-cost.tsx'
 import { UpgradeSection } from '../upgrade-notice.tsx'
 import { Slider, SliderWarning, useSliderValue } from '../slider.tsx'
 import { extensionStatus, turnOnExtension } from '../market-shared.tsx'
 import { RestartNotice } from '../restart.tsx'
 import { installedExtensions, uninstallExtension } from './community.tsx'
+import { marketKey } from '../state.ts'
 
 /**
  * The one short line a row shows under an extension's name: its summary, or else the first part of its description, up
@@ -118,14 +121,34 @@ export const extensionPages = (extensions: ExtensionInfo[]): Page[] =>
       id: `extension:${extension.id}`,
       title: extension.name,
       extension,
-      body: ({ connected, send, openMarketplace, communityExtensions = false, restart, running }: PageProps) => (
-        <>
-          {restart && <RestartNotice restart={restart} running={running ?? 0} connected={connected} send={send} />}
-          {/* Its row under Installed opens it and the page's title names it, so its first row leads with what it does. */}
-          <ExtensionPage as="own" extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} communityExtensions={communityExtensions} />
-        </>
-      ),
+      body: (props: PageProps) => {
+        const { connected, send, openMarketplace, communityExtensions = false, restart, running } = props
+        return (
+          <>
+            {restart && <RestartNotice restart={restart} running={running ?? 0} connected={connected} send={send} />}
+            {/* Its row under Installed opens it and the page's title names it, so its first row leads with what it does. */}
+            <ExtensionPage as="own" extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} communityExtensions={communityExtensions} newVersion={newVersionOf(extension, props)} />
+          </>
+        )
+      },
     }))
+
+/** The row of an extension's new version, as Settings → Marketplace lists it, with Not now until it's said. */
+function newVersionOf({ id }: ExtensionInfo, { market, updating, updates, mutedUpdates, connected, send }: PageProps) {
+  const row = updates?.find((one) => one.type === 'extension' && one.id === id)
+  if (!row || !market || !updating) return undefined
+  return (
+    <UpdateRow
+      row={row}
+      market={market}
+      busy={marketKey(row.type, row.id) in updating.pending}
+      primary
+      connected={connected}
+      update={() => void askAndUpdate([row], market, updating, send)}
+      {...(mutedUpdates && !mutedUpdates.has(row) && { notNow: () => mutedUpdates.add(row) })}
+    />
+  )
+}
 
 // The row for a part's own MCP servers or skills: its name (MCP stays capitalised), and its button, which opens the
 // Marketplace on that list, the one place either is added.
@@ -172,9 +195,11 @@ type ExtensionPageProps = SetupProps & {
   elsewhere?: { name: string; description: string }
   /** The master switch, for a community extension: turning one on while it's off asks first and turns both on. */
   communityExtensions?: boolean
+  /** Its new version's row, first under Updates, whether it's on or off. */
+  newVersion?: ReactNode
 }
 
-export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn, waiting, elsewhere, communityExtensions = false }: ExtensionPageProps) {
+export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn, waiting, elsewhere, communityExtensions = false, newVersion }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
   // Turned on but the first step isn't done: Cancel backs out, in the same place (and the same button, so focus stays).
   const cancels = !!turnOn && enabled && waiting !== undefined && extension.needs === waiting
@@ -312,7 +337,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
         <p className="py-12 text-sm text-faint">Turn {extension.name} on to change its settings.</p>
       )}
     </div>
-    {enabled && upgradeShown && <UpgradeSection extension={extension} connected={connected} send={send} />}
+    {(newVersion || (enabled && upgradeShown)) && <UpgradeSection extension={extension} connected={connected} send={send} newVersion={newVersion} />}
     {community && <ExtensionTools extension={extension} cost={cost} />}
     {community && (
       <div className={`${GROUP} mt-20`}>

@@ -16,6 +16,8 @@ import {
   type ThemeFile,
 } from '@kothar/core/shared'
 import { ConfirmDialog, setToastSink, type ToastRequest } from './controls.tsx'
+import { dropLookUps } from './market-lookup.ts'
+import { installAnswered } from './market-sent.ts'
 import { MarketplaceDialog, shownRows, type Market } from './marketplace.tsx'
 import { reduce, initialState } from './state.ts'
 import { SettingsDialog } from './settings.tsx'
@@ -54,6 +56,8 @@ let root: Root
 let container: HTMLElement
 
 beforeEach(() => {
+  // An update one test sent and never answered isn't the next one's (market-sent.ts).
+  dropLookUps()
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: !query.includes('max-width'), addEventListener: () => {} }))
   localStorage.clear()
   container = document.body.appendChild(document.createElement('div'))
@@ -307,6 +311,7 @@ test('installs a theme with Install and use, shows its progress, then puts it in
   expect(row('Nord')!.querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('Installing Nord')
   expect(option('Nord')!.textContent).toContain('Installing…')
 
+  act(() => installAnswered({ type: 'market.installed', items: [installedNord()] }))
   show({ catalog: { entries }, themes: [nord], installed: [installedNord()], marketFailures: {} }, sent)
   expect(row('Nord')!.textContent).toContain(`Installed ${nord.version}`)
   expect(row('Nord')!.querySelector('[role="progressbar"]')).toBeNull()
@@ -364,7 +369,11 @@ test('shows why an install failed, inline, leaves the theme in use alone, and le
     await act(async () => button(document.querySelector('[role="alertdialog"]')!, 'Install')!.click())
   }
   await confirmed(() => install.click())
-  const failed = (count: number) => ({ 'theme:nord': { error: "Couldn't reach GitHub: fetch failed", count } })
+  const failed = (count: number) => {
+    const error = "Couldn't reach GitHub: fetch failed"
+    act(() => installAnswered({ type: 'market.installFailed', kind: 'theme', id: 'nord', error }))
+    return { 'theme:nord': { error, count } }
+  }
   show({ catalog: { entries }, themes: [], installed: [], marketFailures: failed(1) }, sent)
   // Node's own words stay out: the sentence says what to do (DESIGN.md → Never an exception message).
   expect(row('Nord')!.textContent).toContain("Couldn't reach the Marketplace. Check your connection and try again.")

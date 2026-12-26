@@ -1,13 +1,14 @@
-// Updating what's installed, the same way from the Marketplace's window and Settings → Marketplace: the one question
+// Updating what's installed, the same way from the Marketplace's window, Settings and an extension's tab: the one question
 // asked first (for one item or many), what's sent once it's answered, and which updates are still under way.
-import { useState } from 'react'
 import { asksBeyond } from '@kothar/core/extension-asks'
-import type { ConfirmedUpdate, ExtensionInfo, InstalledItem } from '@kothar/core/shared'
-import { Hint, Tags, type ConfirmRequest, type Tag } from './controls.tsx'
+import type { ClientMessage, ConfirmedUpdate, ExtensionInfo, InstalledItem, MarketKind } from '@kothar/core/shared'
+import { confirm, Hint, Tags, type ConfirmRequest, type Tag } from './controls.tsx'
 import type { MarketItem } from './market-item.tsx'
 import type { Market } from './market-rows.ts'
+import { addSent, type Sent, useSent } from './market-sent.ts'
 import { listWords } from './market-shared.tsx'
 import { asksFor, BACKGROUND_TAG, useTag } from './market-tags.ts'
+import { savedStore } from './saved-store.ts'
 import { marketKey } from './state.ts'
 
 /** Beside Update: GitHub's view of what changed since the installed release, or the release's own page when there's nothing to compare. */
@@ -75,6 +76,7 @@ export function updateQuestion(rows: readonly MarketItem[], market: Market): Con
       (one
         ? `${one.name} stays on with ${one.latest}. If any other version arrives, or it asks for more than you see here, it turns off until you turn it on again.`
         : 'Extensions that are on stay on with their new version. If any other version arrives, or one asks for more than you see here, that one turns off until you turn it on again.'),
+    stay.length > 0 && !paused && `${one ? one.latest : 'Each new version'} starts when Kothar restarts.`,
     stop.length > 0 && `${listWords(stop)} ${stop.length === 1 ? 'turns off until you turn it' : 'turn off until you turn them'} on again.`,
     on.length < extensions.length && (one ? `${one.name} stays off.` : 'Extensions that are off stay off.'),
     paused && 'Community extensions are off, so none of them runs until you turn those on.',
@@ -113,34 +115,54 @@ export function updateQuestion(rows: readonly MarketItem[], market: Market): Con
   }
 }
 
-type Sent = { failures: number; was?: string }
-const stampOf = (item: InstalledItem | undefined) => item && `${item.version} ${item.updatedAt}`
+const stampOf = (installed: readonly InstalledItem[] | undefined, key: string) => {
+  const item = installed?.find(({ kind, id }) => marketKey(kind, id) === key)
+  return item && `${item.version} ${item.updatedAt}`
+}
 
-/**
- * Installs and updates sent and not yet answered, by marketKey: one is answered once its installed files changed, or it
- * failed again. Worked out from what was sent, so nothing has to be cleared; losing Kothar forgets them, as no answer
- * will come. outcome: how one sent from here went.
- */
-export function usePending(market: Pick<Market, 'installed' | 'marketFailures'> = { marketFailures: {} }, connected = true) {
-  const { installed, marketFailures } = market
-  const [sent, setSent] = useState<Record<string, Sent>>({})
-  if (!connected && Object.keys(sent).length) setSent({})
-  const now = (key: string): Sent => ({
-    failures: marketFailures[key]?.count ?? 0,
-    was: stampOf(installed?.find((item) => marketKey(item.kind, item.id) === key)),
-  })
-  const outcome = (key: string) => {
-    const before = sent[key]
-    const { failures, was } = now(key)
-    return !before ? undefined : was !== before.was ? ('done' as const) : failures !== before.failures ? ('failed' as const) : ('pending' as const)
-  }
+/** One sent now, with this installed: done once its installed files changed. */
+function sentNow(key: string, installed: readonly InstalledItem[] | undefined): Sent {
+  const was = stampOf(installed, key)
   return {
-    pending: Object.fromEntries(Object.keys(sent).filter((key) => outcome(key) === 'pending').map((key) => [key, true])) as Record<string, true>,
-    outcome,
-    start: (rows: readonly Pick<MarketItem, 'type' | 'id'>[]) => {
-      const keys = rows.map((row) => marketKey(row.type, row.id))
-      setSent((was) => ({ ...was, ...Object.fromEntries(keys.map((key) => [key, now(key)])) }))
+    wentBy: (answer) => {
+      if (answer.type === 'market.installed') return stampOf(answer.items, key) !== was ? 'done' : undefined
+      return marketKey(answer.kind, answer.id) === key ? 'failed' : undefined
     },
   }
 }
+
+/**
+ * Installs and updates sent and not yet answered (market-sent.ts), by marketKey. outcome: how the last one sent from this
+ * window went, until the next is sent; losing Kothar forgets them all, as no answer will come.
+ */
+export function usePending({ installed }: Pick<Market, 'installed'> = {}) {
+  const sent = useSent()
+  const outcome = (key: string) => sent[key] && (sent[key].went ?? ('pending' as const))
+  return {
+    pending: Object.fromEntries(Object.keys(sent).filter((key) => outcome(key) === 'pending').map((key) => [key, true])) as Record<string, true>,
+    outcome,
+    start: (rows: readonly Pick<MarketItem, 'type' | 'id'>[]) =>
+      addSent(Object.fromEntries(rows.map((row) => marketKey(row.type, row.id)).map((key) => [key, sentNow(key, installed)]))),
+  }
+}
 export type Pending = ReturnType<typeof usePending>
+
+/** Asks once for these updates, then sends them; whether it went ahead. */
+export async function askAndUpdate(rows: readonly MarketItem[], market: Market, updating: Pending, send: (m: ClientMessage) => void) {
+  if (!(await confirm(updateQuestion(rows, market)))) return false
+  updating.start(rows)
+  for (const row of rows) send({ type: 'market.install', kind: row.type as MarketKind, id: row.id, ...confirmedUpdate(row, market) })
+  return true
+}
+
+/** Not now, by item: the version it was said to, so the next one is offered again. */
+export const mutedUpdates = savedStore('kothar.mutedUpdates', (saved) => (saved && typeof saved === 'object' ? (saved as Record<string, string>) : {}))
+
+export function useMutedUpdates() {
+  const muted = mutedUpdates.useValue()
+  return {
+    has: (row: MarketItem) => muted[marketKey(row.type, row.id)] === row.latest,
+    add: (row: MarketItem) => mutedUpdates.write({ ...mutedUpdates.get(), [marketKey(row.type, row.id)]: row.latest! }),
+  }
+}
+export type MutedUpdates = ReturnType<typeof useMutedUpdates>

@@ -919,7 +919,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           type: 'stack',
           children: [
             { type: 'text', text: listing.description },
-            { type: 'link', text: `github.com/${listing.repo}${listing.path ? `/${listing.path}` : ''}`, url: gitHubUrl(listing) },
+            { type: 'link', text: 'View on GitHub ↗', url: gitHubUrl(listing) },
             ...(listing.licence || listing.checked
               ? [{ type: 'text' as const, tone: 'faint' as const, small: true, text: provenance(listing) }]
               : []),
