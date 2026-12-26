@@ -17,6 +17,7 @@ import type {
   ExtensionView,
   TurnOptions,
 } from '@kothar/extension-api'
+import { stepList, stepRows, withoutCodeMarks } from './steps-view.ts'
 
 export const PLAN_FILE = 'plan.json'
 export const TOGGLE = 'plan'
@@ -123,10 +124,12 @@ const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: str
 
 const STATUSES: StepStatus[] = ['todo', 'done', 'skipped']
 const isText = (value: unknown): value is string => typeof value === 'string'
+const oneLine = (text: string) => text.trim().replace(/\s*\n\s*/g, ' ')
+// A list's entries: each one of an array, on one line since the edit form shows one per line, or a text's lines.
 const lines = (value: unknown): string[] =>
   (Array.isArray(value) ? value : isText(value) ? value.split('\n') : [])
     .filter(isText)
-    .map((line) => line.trim().replace(/^(?:[-*]\s+|\d+[.)]\s+|\[[ x]\]\s+)/i, '').trim())
+    .map((line) => oneLine(line).replace(/^(?:[-*]\s+|\d+[.)]\s+|\[[ x]\]\s+)/i, '').trim())
     .filter(Boolean)
 
 /** The plan in a plan.json, or undefined for a missing or broken one. */
@@ -137,7 +140,7 @@ export function parsePlan(text: string | undefined): Plan | undefined {
     if (!isText(raw.goal) || !Array.isArray(raw.steps) || !isText(raw.createdAt)) return undefined
     const steps = raw.steps.flatMap((step): PlanStep[] =>
       step && isText(step.text)
-        ? [{ text: step.text, status: STATUSES.includes(step.status) ? step.status : 'todo', ...(isText(step.note) && step.note && { note: step.note }) }]
+        ? [{ text: oneLine(step.text), status: STATUSES.includes(step.status) ? step.status : 'todo', ...(isText(step.note) && step.note && { note: step.note }) }]
         : [],
     )
     const status: PlanStatus = raw.status === 'approved' || raw.status === 'cancelled' ? raw.status : 'proposed'
@@ -158,7 +161,7 @@ export function parsePlan(text: string | undefined): Plan | undefined {
 
 /**
  * A plan from submit_plan's input (or the edit form's), or why it isn't one. Steps keep the status of a step with the
- * same text in `before`, so editing a plan doesn't untick what's done.
+ * same text in `before`, repeated ones in order, so editing a plan doesn't untick what's done.
  */
 export function planFrom(
   input: Record<string, unknown>,
@@ -175,9 +178,10 @@ export function planFrom(
       field: 'tests',
     }
   }
-  const kept = new Map(options.before?.steps.map((step) => [step.text, step]))
+  const kept = [...(options.before?.steps ?? [])]
   const steps = texts.map((text): PlanStep => {
-    const old = kept.get(text)
+    const at = kept.findIndex((step) => step.text === text)
+    const [old] = at < 0 ? [] : kept.splice(at, 1)
     return old ? { ...old } : { text, status: 'todo' }
   })
   const before = options.before
@@ -204,9 +208,12 @@ export function progressText(plan: Plan): string {
   return [`${done} done`, ...(skipped ? [`${skipped} skipped`] : []), ...(todo ? [`${todo} to go`] : [])].join(', ')
 }
 
-/** A plan's short title for the tab: its goal's first line, cut at a word to about max characters, with … when more follows. */
+/**
+ * A plan's short title: its goal's first line, cut at a word to about max characters, with … when more follows. Titles
+ * are plain words, so code in one loses its backticks.
+ */
 export function titleOf(goal: string, max = 56): string {
-  const all = goal.trim()
+  const all = withoutCodeMarks(goal.trim())
   const first = all.split('\n').find((line) => line.trim())?.trim() ?? ''
   const more = first.length < all.length
   if (first.length <= max) return more ? `${first} …` : first
@@ -249,28 +256,27 @@ const PLAN_BADGES = (plan: Plan): { text: string; tone: 'accent' | 'warning' | '
         ? { text: 'Done', tone: 'success' }
         : { text: 'Approved', tone: 'accent' }
 
-/** The plan's goal: a short one is a heading; a long one is shown whole as text, not cut and then repeated. */
-const goalView = (plan: Plan): ExtensionView =>
-  titleOf(plan.goal) === plan.goal.trim() ? { type: 'heading', text: plan.goal.trim() } : { type: 'markdown', text: plan.goal }
+/**
+ * The plan's goal: a short one is a heading, before the plan is approved and after; a long one is text, whole while the
+ * plan shows in full (not cut and then repeated), and cut to max characters where only its progress does.
+ */
+const goalView = (plan: Plan, max?: number): ExtensionView => {
+  const title = titleOf(plan.goal)
+  if (title === withoutCodeMarks(plan.goal.trim())) return { type: 'heading', text: title }
+  return max === undefined ? { type: 'markdown', text: plan.goal } : { type: 'text', text: titleOf(plan.goal, max) }
+}
 
 /**
  * The numbered steps; once the work starts, each with its status and the next one marked. The number is a step's one
  * marker: its status is the word beside it, not a second glyph before the number.
  */
 function stepsView(plan: Plan): ExtensionView {
-  const started = plan.status === 'approved'
-  const next = started ? plan.steps.findIndex((step) => step.status === 'todo') : -1
-  return {
-    type: 'list',
-    label: 'Steps',
-    items: plan.steps.map((step, i) => ({
-      key: `${i}`,
-      label: `${i + 1}. ${step.text}`,
-      wrap: true,
-      ...(started && { badges: [i === next ? { text: 'Next', tone: 'accent' as const } : { text: WORDS[step.status], tone: TONES[step.status] }] }),
-      ...(step.note && { detail: step.note }),
-    })),
-  }
+  if (plan.status !== 'approved') return stepList(plan.steps)
+  const next = plan.steps.findIndex((step) => step.status === 'todo')
+  return stepRows(plan.steps, (i) => {
+    const { status } = plan.steps[i]!
+    return [i === next ? { type: 'badge', text: 'Next', tone: 'accent' } : { type: 'badge', text: WORDS[status], tone: TONES[status] }]
+  })
 }
 
 /**
@@ -462,15 +468,16 @@ export function createPlanExtension(): Extension {
     const plan = plans.read()
     if (!plan && plans.damaged()) return { type: 'empty', title: 'Plan couldn’t be read', text: DAMAGED_TEXT }
     if (!plan) {
-      if (chat.worker) return { type: 'empty', title: 'No plan yet', text: 'The chat that started this subagent has no plan.' }
-      return host.toggled(chat.id, TOGGLE)
-        ? { type: 'empty', title: 'No plan yet', text: 'Plan first is on: ask for a change, and the agent proposes a plan for you to approve.' }
-        : {
-            type: 'empty',
-            title: 'No plan yet',
-            // The Mode menu is the one switch for a mode: the empty state points to it instead of being a second one.
-            text: 'Pick Plan first in the message box’s Mode menu, then ask for a change: the agent proposes a plan for you to approve.',
-          }
+      // The Mode menu is the one switch for a mode: this points to it instead of being a second one.
+      const how = chat.worker
+        ? 'The chat that started this subagent has no plan.'
+        : host.toggled(chat.id, TOGGLE)
+          ? 'Plan first is on: ask for a change to get one.'
+          : 'Pick Plan first in the Mode menu, then ask for a change.'
+      // The tab says so in one line, with how to get one on hover; the popup has the room to say both.
+      return where === 'tab'
+        ? { type: 'text', text: 'No plan yet', tone: 'muted', small: true, hint: how }
+        : { type: 'empty', title: 'No plan yet', text: how }
     }
     const back = choosing.get(owner)
     if (back && plan.status === 'proposed' && !chat.worker) {
@@ -480,26 +487,19 @@ export function createPlanExtension(): Extension {
         children: [
           { type: 'heading', text: 'Choose steps' },
           { type: 'text', text: 'Turn a step off to send it back. The agent does only the approved ones.', tone: 'muted', small: true },
-          {
-            type: 'list',
-            label: 'Steps',
-            // Each step's switch says whether it's approved and is the one thing that changes it, reached with Tab and
-            // flipped with Space; its hint says what flipping it does. Only a step sent back gets a word too, as the
-            // exception: an "Approved" beside every on switch only repeated it (and crowded a narrow row).
-            items: plan.steps.map((step, i) => ({
-              key: `${i}`,
-              label: `${i + 1}. ${step.text}`,
-              wrap: true,
-              ...(back.has(i) && { detail: 'Sent back' }),
-              button: {
-                label: `Approve step ${i + 1}`,
-                action: { name: 'toggleStep', value: i },
-                switch: true,
-                pressed: !back.has(i),
-                hint: back.has(i) ? 'Turn on to approve it again' : 'Turn off to send it back',
-              },
-            })),
-          },
+          // Each step's switch says whether it's approved and is the one thing that changes it, reached with Tab and
+          // flipped with Space; its hint says what flipping it does. Only a step sent back gets a word too, as the
+          // exception: an "Approved" beside every on switch only repeated it (and crowded a narrow row).
+          stepRows(plan.steps.map(({ text }, i) => ({ text, ...(back.has(i) && { note: 'Sent back' }) })), (i) => [
+            {
+              type: 'button',
+              label: `Approve step ${i + 1}`,
+              action: { name: 'toggleStep', value: i },
+              switch: true,
+              pressed: !back.has(i),
+              hint: back.has(i) ? 'Turn on to approve it again' : 'Turn off to send it back',
+            },
+          ]),
           {
             type: 'form',
             key: `choose-${plan.createdAt}`,
@@ -688,12 +688,15 @@ export function createPlanExtension(): Extension {
       type: 'stack',
       children: [
         header,
-        { type: 'text', text: titleOf(plan.goal, 120) },
+        goalView(plan, 120),
         ...(plan.status === 'approved' && plan.steps.length <= CARD_STEPS ? [stepsView(plan)] : []),
         { type: 'row', children: [open] },
       ],
     }
   }
+
+  // The plan last read for a search, until that search is done (the card's searchText).
+  let searched: { id: string; plan: Plan | undefined } | undefined
 
   // The popup, as every library popup: a side list (All › this space, one row per chat that has a plan; a chat keeps
   // one plan, so there's no history) and the picked plan beside it. Per viewer: where the list is and which plan shows.
@@ -1030,6 +1033,16 @@ export function createPlanExtension(): Extension {
       {
         id: CARD,
         render: (key, chat, context) => cardView(chat, key, context),
+        // The plan as it stands, edits included; a card whose plan was cleared or replaced shows none of it, so has none.
+        // One search asks for every card of a chat in turn, so its plan.json is read once for them all.
+        searchText(key, chat, context) {
+          if (searched?.id !== chat.id) {
+            searched = { id: chat.id, plan: store(context.host, chat.id).read() }
+            queueMicrotask(() => (searched = undefined))
+          }
+          const { plan } = searched
+          return plan?.createdAt === key ? [plan.goal, ...plan.steps.map((step, i) => `${i + 1}. ${step.text}`)].join('\n') : undefined
+        },
         onAction(action, key, chat, context) {
           const plan = store(context.host, chat.id).read()
           // A card for a plan that's gone or was handed in again has no choices left.

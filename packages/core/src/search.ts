@@ -1,8 +1,11 @@
 import type { ChatEntry, FindHit, SearchHit } from './shared.ts'
 import { escapeRegExp } from './util.ts'
 
-/** What search reads of a chat: its name and its log (as loaded from log.jsonl and appended to since). */
-export type Searchable = { id: string; name: string; entries: readonly ChatEntry[] }
+/**
+ * What search reads of a chat: its name and its log (as loaded from log.jsonl and appended to since). cardText: the words
+ * of an extension's live card, for the user's own search; without it only messages are searched.
+ */
+export type Searchable = { id: string; name: string; entries: readonly ChatEntry[]; cardText?: (entry: ChatEntry) => string | undefined }
 
 const SEARCH_LIMIT = 50
 const SNIPPET_BEFORE = 40
@@ -17,7 +20,7 @@ const textOf = (entry: ChatEntry): { kind: SearchHit['kind']; text: string } | u
 }
 
 /**
- * Message text matching `query`, case-insensitively: newest first, one hit per message, at most `limit`. Each hit
+ * Message (and card) text matching `query`, case-insensitively: newest first, one hit per message, at most `limit`. Each hit
  * carries a one-line snippet around the match, where the match sits in it, and `nth`: how many earlier messages in
  * the same chat also match, so the UI can find that message on screen.
  */
@@ -31,11 +34,12 @@ export function searchChats(chats: readonly Searchable[], query: string, limit =
   for (const chat of chats) {
     let nth = 0
     for (const [entry, logged] of chat.entries.entries()) {
-      const found = textOf(logged)
+      const card = logged.type === 'extension.note' && logged.view ? chat.cardText?.(logged) : undefined
+      const found = card === undefined ? textOf(logged) : { kind: 'card' as const, text: card }
       if (!found) continue
       const match = pattern.exec(found.text)
       if (!match) continue
-      matches.push({ chatId: chat.id, at: logged.at, kind: found.kind, nth: nth++, entry, text: found.text, index: match.index, length: match[0].length })
+      matches.push({ chatId: chat.id, at: logged.at, kind: found.kind, nth: card === undefined ? nth++ : nth, entry, text: found.text, index: match.index, length: match[0].length })
     }
   }
   return matches

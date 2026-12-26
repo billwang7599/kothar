@@ -15,6 +15,7 @@ import type { openFileLinks } from './file-links.ts'
 import type { openModels } from './models.ts'
 import { findInChat, searchChats } from './search.ts'
 import {
+  type ChatEntry,
   isUnread,
   MAX_SETUP_SCRIPT,
   type ChatInfo,
@@ -103,6 +104,8 @@ type ChatDeps = Pick<SharedDeps, 'broadcast' | 'chatFor'> & {
   groupActions: Pick<GroupActions, 'create' | 'remove'>
   deleteChat: (chat: Chat) => void
   updateChat: (chat: Chat, change: Partial<ChatInfo>, options?: { later?: boolean }) => void
+  /** The words of an extension's live card in the chat, for Search. */
+  cardText: (chat: Chat, entry: ChatEntry) => string | undefined
   checkActive: (chat: Chat) => void
   setModel: (chat: Chat, engine?: string, model?: string, thinking?: string) => void
   profiles: {
@@ -205,7 +208,7 @@ function chatHandlers(deps: ChatDeps) {
     search: (message, reply) => {
       const spaces = deps.shownChats().filter((c) => !c.info.worker)
       const hits = searchChats(
-        spaces.map((c) => ({ id: c.info.id, name: c.info.name, entries: c.entries })),
+        spaces.map((c) => ({ id: c.info.id, name: c.info.name, entries: c.entries, cardText: (entry) => deps.cardText(c, entry) })),
         String(message.query ?? ''),
       )
       return reply({ type: 'search.results', id: Number(message.id), query: String(message.query ?? ''), hits })

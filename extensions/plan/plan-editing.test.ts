@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CoreMessage } from '@kothar/core/shared'
 import { until } from '@kothar/core/test-wait'
 import { POPUP, planFrom, progressText, type Plan } from './index.ts'
-import { type Agent, PLAN, start, textOf } from './plan-test-kit.ts'
+import { type Agent, PLAN, start, stepsOf, textOf } from './plan-test-kit.ts'
 
 const EDITED = { goal: 'Dark mode, toggled in Settings', steps: 'Add a theme setting\nDraw the switch', files: 'src/settings.tsx', risks: '', tests: 'A settings test' }
 
@@ -143,9 +143,8 @@ describe('Plan steps', () => {
     t.answer(id, 'approve')
     await until(() => t.sessions.length > before)
     await t.settled(id)
-    const list = ((await t.panel(id, POPUP)) as { main: unknown }).main as { children: { type: string; items?: { label: string; badges?: { text: string }[] }[] }[] }
-    const items = list.children.find((child) => child.type === 'list')!.items!
-    expect(items.map((item) => [item.label, item.badges?.map((b) => b.text)])).toEqual([
+    const list = await t.panel(id, POPUP)
+    expect(stepsOf(list).map((step) => [step.text, step.badges])).toEqual([
       ['1. Add a theme setting', ['Skipped']],
       ['2. Draw the switch', ['Done']],
       ['3. Apply the theme on load', ['Next']],
@@ -157,7 +156,7 @@ describe('Plan steps', () => {
   it('a waiting plan’s steps are all to do, with no Next mark', async () => {
     const { t, id } = await waitingPlan()
     const view = JSON.stringify(await t.panel(id, POPUP))
-    expect(view).toContain('"label":"1. Add a theme setting"')
+    expect(view).toContain('1. Add a theme setting\\n2. Draw the switch')
     expect(view).not.toContain('"text":"Next"')
     expect(textOf(await t.panel(id, POPUP))).toContain('3 steps')
     expect(textOf(await t.panel(id))).toContain('3 steps')

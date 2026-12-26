@@ -937,10 +937,14 @@ export type ExtensionChange = {
 // that key whenever it shows, and again whenever the chat's extensions draw (host.refresh(chatId)), so it updates
 // live; buttons in it come back to onAction with the same key, then it draws again. Keep render quick: every card of
 // this view in the open chat draws each time.
+// searchText: the card's words as Search (⌘O) finds them, one block per line; nothing when the card has none to find (the
+// thing it showed is gone). Without it the card can't be found. Called for each of its cards on every search, so keep it
+// quick and synchronous.
 export type ExtensionNoteView = {
   id: string
   render(key: string, chat: ChatDetail, context: ExtensionContext): ExtensionView | Promise<ExtensionView>
   onAction?(action: ExtensionAction, key: string, chat: ChatDetail, context: ExtensionContext): void | Promise<void>
+  searchText?(key: string, chat: ChatDetail, context: ExtensionContext): string | undefined
 }
 
 // What waits for the user on a chat: a short line saying what's needed, and its buttons.
@@ -1365,6 +1369,8 @@ export type ExtensionView =
       group?: string
       header?: (Extract<ExtensionView, { type: 'button' }> | Extract<ExtensionView, { type: 'menu' }>)[]
     }
+  // With justify 'between' and markdown first, the text wraps in the room the rest leaves, and the rest (a badge, a switch)
+  // stays on its first line.
   | { type: 'row'; children: ExtensionView[]; justify?: 'start' | 'between' | 'end' }
   // rename: the heading names the thing the panel shows (a popup's open note or artifact), and the user can rename it in
   // place, as Finder does: F2 on it, a double-click on it, or a menu entry with this rename (ExtensionMenuItem) turns

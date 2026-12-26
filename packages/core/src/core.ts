@@ -967,7 +967,7 @@ function assembleCore(options: {
   })
 
   // Extension panels and commands: which a chat gets, and the views of panels the UI has asked for.
-  const { extensionsOf, panelOf, openPanel, openFileIn, panelAction, refreshExtension, answerWait, checkWait, runCommand, runMessageAction, nameMessage, renderDetail, renderNoteView, noteViewAction, flipToggle, forgetChat, panelClosed } =
+  const { extensionsOf, panelOf, openPanel, openFileIn, panelAction, refreshExtension, answerWait, checkWait, runCommand, runMessageAction, nameMessage, renderDetail, renderNoteView, cardText, noteViewAction, flipToggle, forgetChat, panelClosed } =
     openPanels({
       extensions,
       extensionFor,
@@ -1584,6 +1584,7 @@ function assembleCore(options: {
     renderDetail,
     toolFrames,
     renderNoteView,
+    cardText,
     noteViewAction,
     flipToggle,
     answerWait,

@@ -23,7 +23,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const show = (props: { view?: ExtensionView; error?: string; name?: string; retry?: () => void }) =>
+const show = (props: { view?: ExtensionView; error?: string; name?: string; retry?: () => void; chatCard?: boolean }) =>
   act(() =>
     root.render(
       <Tooltip.Provider>
@@ -225,4 +225,31 @@ test("a stack's gap is 4, 8, 12 or 20 px, normal when unset or unknown", () => {
   expect(classOf('loose')).not.toContain('gap-18')
   expect(classOf('undefined')).toContain('gap-8')
   expect(classOf('roomy')).toContain('gap-8')
+})
+
+test('prose with a status at the row’s end keeps it beside the first line, however long the prose', () => {
+  show({ view: { type: 'row', justify: 'between', children: [{ type: 'markdown', text: '3. Draw `Switch` in Settings' }, { type: 'badge', text: 'Next' }] } })
+  const row = host.querySelector('[data-prose-row]')!
+  expect(row.className).not.toContain('flex-wrap')
+  expect(row.querySelector('ol')!.getAttribute('start')).toBe('3')
+  expect(row.querySelector('code')!.textContent).toBe('Switch')
+  expect(row.lastElementChild!.textContent).toBe('Next')
+})
+
+test('the buttons that answer a card in the chat are an approval card’s size; every other one stays small', () => {
+  const answers: ExtensionView = {
+    type: 'row',
+    children: [
+      { type: 'button', label: 'Approve', variant: 'primary', action: { name: 'approve' } },
+      { type: 'button', label: 'Edit', action: { name: 'edit' } },
+    ],
+  }
+  const open: ExtensionView = { type: 'row', children: [{ type: 'button', label: 'Open plan', variant: 'ghost', action: { name: 'open' } }] }
+  const form: ExtensionView = { type: 'form', key: 'f', fields: [], submit: { label: 'Save', action: 'save' } }
+  const view: ExtensionView = { type: 'stack', children: [answers, open, form] }
+  const big = () => ['Approve', 'Edit', 'Open plan', 'Save'].filter((label) => button(label).className.includes('h-control'))
+  show({ view, chatCard: true })
+  expect(big()).toEqual(['Approve', 'Edit', 'Save'])
+  show({ view })
+  expect(big()).toEqual([])
 })

@@ -181,6 +181,18 @@ test('typing searches the core once, after a pause, and shows its hits with the 
   expect(takeReveal('api')).toBeNull()
 })
 
+test('a plan’s card is opened by its place in the chat, not by words it may not draw', () => {
+  const sent: ClientMessage[] = []
+  const selected: string[] = []
+  render({}, sent, selected, [])
+  type('deploy')
+  act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS))
+  render({ search: { id: 1, query: 'deploy', hits: [{ ...hit('api', 0), kind: 'card', entry: 9 }] } }, sent, selected, [])
+  key('Enter')
+  expect(selected).toEqual(['api'])
+  expect(takeReveal('api')).toEqual({ chatId: 'api', entry: 9 })
+})
+
 test('each chat’s matches sit under its name, a heading the arrows pass over, and ↑↓ still walk every match in order', () => {
   const sent: ClientMessage[] = []
   const selected: string[] = []

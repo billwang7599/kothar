@@ -77,6 +77,10 @@ const GAPS: Record<string, string> = { tight: 'gap-4', normal: 'gap-8', relaxed:
 const gapOf = (gap: string | undefined) => GAPS[gap ?? 'normal'] ?? GAPS.normal
 const JUSTIFY = { start: 'justify-start', between: 'justify-between', end: 'justify-end' }
 const ROW_WRAP_FINGER = { rowGap: 20 }
+// A prose row's controls on touch: with a stack's 8 px between rows, one a line tall still sits 44 px from the next.
+const PROSE_ROW_FINGER = { minHeight: 'calc(var(--control) - 8px)' }
+// As tall as one line of Markdown (its 1.6 line height), so what's at the row's end is centred on the first line.
+const PROSE_FIRST_LINE = { minHeight: '1.6em' }
 const MAX_CODE_LINES = 400
 // How long a search box waits after the last key before it sends.
 export { SEARCH_VIEW_MS } from './extension-search.tsx'
@@ -135,6 +139,11 @@ function Link({ text, url, small = false }: { text: string; url: string; small?:
 }
 // Inside a stack with a group name: its sections draw as soft filled cards, set apart by space, not by a line above.
 const InGroupContext = createContext(false)
+/** Drawn as a card in the chat, where the buttons that answer it are an approval card's size (AnswerRowContext). */
+const InChatCardContext = createContext(false)
+/** In a chat card's row of answers: one with a primary button, such as a plan's Approve. */
+const AnswerRowContext = createContext(false)
+const buttonSize = (answers: boolean) => (answers ? 'normal' : 'small')
 // A grouped section's card: a faint fill that deepens under the pointer, rounded, with no line of its own.
 const GROUPED_CARD = 'rounded-lg bg-raised/40 hover:bg-raised/80'
 // A card's and a section's title line: the title, then its badges, wrapping as a whole.
@@ -802,6 +811,7 @@ function handFocusOnIfGone(button: HTMLElement) {
 // variant: overrides the node's own.
 function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { type: 'button' }>; act: Act; variant?: 'ghost' }) {
   const extension = useContext(ExtensionIdContext)
+  const size = buttonSize(useContext(AnswerRowContext))
   const pick = node.pick && pickerFor(node.pick.kind)
   if (node.switch)
     return (
@@ -812,7 +822,7 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
     return (
       <Hint text={NEEDS_DESKTOP}>
         <span className="inline-flex w-fit" tabIndex={0} data-needs-desktop>
-          <Button variant={variant ?? (node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default')} size="small" disabled>
+          <Button variant={variant ?? (node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default')} size={size} disabled>
             {node.label}
           </Button>
         </span>
@@ -849,7 +859,7 @@ function ViewButton({ node, act, variant }: { node: Extract<ExtensionView, { typ
   const button = (
     <Button
       variant={variant ?? (node.variant === 'primary' ? 'primary' : node.variant === 'ghost' ? 'ghost' : 'default')}
-      size="small"
+      size={size}
       disabled={node.disabled}
       {...(glyph && { className: 'min-w-24', ...(node.hint && { 'aria-label': node.hint }) })}
       onClick={async (e) => {
@@ -1317,6 +1327,7 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
     leave()
   }
   const id = useId()
+  const size = buttonSize(useContext(InChatCardContext))
   return (
     <form ref={ref} className="flex min-w-0 flex-col gap-8" onSubmit={submit} onKeyDown={onKeyDown} noValidate>
       {node.fields.map((field) => {
@@ -1367,11 +1378,11 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
         </p>
       )}
       <div className="flex items-center gap-8">
-        <Button size="small" variant="primary">
+        <Button size={size} variant="primary">
           {node.submit.label}
         </Button>
         {cancel && (
-          <Button type="button" size="small" variant="ghost" onClick={() => void back()}>
+          <Button type="button" size={size} variant="ghost" onClick={() => void back()}>
             {cancel.label}
           </Button>
         )}
@@ -1664,6 +1675,31 @@ function FileView({ node }: { node: Extract<ExtensionView, { type: 'file' }> }) 
   return <iframe src={windowChatFileUrl(node.chat, node.path)} title={node.label} className="min-h-320 w-full flex-1 rounded border bg-[white]" />
 }
 
+function Row({ node, act }: { node: Extract<ExtensionView, { type: 'row' }>; act: Act }) {
+  const answers = useContext(InChatCardContext) && node.children.some((child) => child.type === 'button' && child.variant === 'primary')
+  const [first, ...rest] = node.children
+  // Prose with something at the row's end (a plan's step and its status): the prose wraps in the room that's left, and
+  // the rest stays on its first line. Wrapping the row instead put the status on a line of its own under a long step.
+  if (node.justify === 'between' && first?.type === 'markdown' && rest.length)
+    return (
+      <div className="flex min-w-0 items-start gap-8" style={BY_FINGER && rest.some((child) => child.type === 'button') ? PROSE_ROW_FINGER : undefined} data-prose-row>
+        <div className="min-w-0 flex-1">
+          <Node node={first} act={act} />
+        </div>
+        <div className="flex shrink-0 items-center gap-8" style={PROSE_FIRST_LINE}>
+          {nodes(rest, act)}
+        </div>
+      </div>
+    )
+  return (
+    // A search box in a row (beside a sort) takes the room the rest leave.
+    // On touch, lines that wrap sit 44 px apart centre to centre, so a 24 px button's finger square stays its own.
+    <div style={BY_FINGER ? ROW_WRAP_FINGER : undefined} className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']} [&>[data-search]]:min-w-160 [&>[data-search]]:flex-1`}>
+      <AnswerRowContext.Provider value={answers}>{nodes(node.children, act)}</AnswerRowContext.Provider>
+    </div>
+  )
+}
+
 function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
   switch (node.type) {
     case 'stack':
@@ -1675,13 +1711,7 @@ function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {
         </div>
       )
     case 'row':
-      return (
-        // A search box in a row (beside a sort) takes the room the rest leave.
-        // On touch, lines that wrap sit 44 px apart centre to centre, so a 24 px button's finger square stays its own.
-        <div style={BY_FINGER ? ROW_WRAP_FINGER : undefined} className={`flex min-w-0 flex-wrap items-center gap-8 ${JUSTIFY[node.justify ?? 'start']} [&>[data-search]]:min-w-160 [&>[data-search]]:flex-1`}>
-          {nodes(node.children, act)}
-        </div>
-      )
+      return <Row node={node} act={act} />
     case 'heading':
       return <Heading node={node} act={act} />
     case 'text': {
@@ -1917,6 +1947,7 @@ function Editor({ node, act }: { node: Extract<ExtensionView, { type: 'editor' }
 // extension: whose view it is, for pictures read from its folders (an editor's files); without it they stay text.
 // showMessage: scrolls the chat the panel belongs to, for a quoted message; without it, a quote doesn't jump.
 // name: the panel's, for "Couldn't show <name>." retry: asks the core to draw it again.
+// chatCard: it's a card in the chat, so the buttons that answer it are as big as an approval card's.
 type ViewerProps = {
   view?: ExtensionView
   error?: string
@@ -1927,6 +1958,7 @@ type ViewerProps = {
   showMessage?: ShowMessage
   name?: string
   retry?: () => void
+  chatCard?: boolean
   /** A panel's view: retry, act, set, reveal and showMessage go to the core for it, unless given. */
   panel?: { chatId: string; id: string; place: PanelPlace; send: (m: ClientMessage) => void }
 }
@@ -1972,7 +2004,7 @@ function Failed({ name, error, retry }: { name?: string; error: string; retry?: 
 }
 
 
-export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage, name, retry, panel }: ViewerProps) {
+export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage, name, retry, panel, chatCard = false }: ViewerProps) {
   if (panel && extension) {
     const { chatId, id, place, send } = panel
     retry ??= () => send({ type: 'extension.panel.get', chatId, extension, panel: id, place })
@@ -1993,7 +2025,9 @@ export function ExtensionViewer({ view, error, act, set, reveal, extension, show
       <RevealContext.Provider value={reveal}>
         <ExtensionIdContext.Provider value={extension}>
           <ShowMessageContext.Provider value={showMessage}>
-            <Node node={shown} act={act} />
+            <InChatCardContext.Provider value={chatCard}>
+              <Node node={shown} act={act} />
+            </InChatCardContext.Provider>
           </ShowMessageContext.Provider>
         </ExtensionIdContext.Provider>
       </RevealContext.Provider>

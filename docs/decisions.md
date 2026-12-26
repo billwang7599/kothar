@@ -608,7 +608,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   other for ever.
 - **A list row's switch stays at the row's end in a narrow list** (`List` in `extension-view.tsx`): only a prose row's
   buttons and links go under its text there. A switch alone on a line read as a row of its own and tripled every
-  plan step in Choose steps. Its state is the switch; a word ("Sent back") is for the exception only.
+  plan step in Choose steps. Its state is the switch; a word ("Sent back") is for the exception only. Plan's steps are
+  now rows of Markdown (`extensions/plan/steps-view.ts`), which keep what's at their end on the first line at any width.
 - **An edit step's diff comes from the engine's own events** (`EditDiff` on `tool.started` and `tool.completed`, built in
   each adapter with `adapters/edit-diff.ts`), never from reading the file or running git: the step shows what the agent
   sent, even for a file since changed again, and nothing on disk is touched to draw a chat. The result's diff replaces

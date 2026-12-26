@@ -151,6 +151,7 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
           error={shown?.error}
           act={act}
           extension={extension}
+          chatCard={!bare}
           retry={() => send({ type: 'extension.noteView.get', chatId, extension, noteView: id, key })}
         />
       </div>

@@ -84,7 +84,7 @@ export function paletteResults(
   // its messages' matches have come yet; they follow under it, which already names them.
   const rowsOf = (chat: ChatView, named: boolean): Result[] => {
     const own = groups.get(chat.id) ?? []
-    const hitRows = own.map((hit, i) => ({ key: `${hit.chatId}/${hit.at}/${hit.nth}`, chat, hit, ...(i === 0 && !named && { heads: true as const }) }))
+    const hitRows = own.map((hit, i) => ({ key: `${hit.chatId}/${hit.at}/${hit.entry}`, chat, hit, ...(i === 0 && !named && { heads: true as const }) }))
     return named ? [{ key: chat.id, chat }, ...hitRows] : hitRows
   }
   return [...names.flatMap((c) => rowsOf(c, true)), ...rest.flatMap((id) => rowsOf(byId.get(id)!, false))]
@@ -165,7 +165,9 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
 
   const choose = (result: Result | undefined) => {
     if (!result) return
-    if (result.hit) revealLater({ chatId: result.chat.id, query: trimmed, nth: result.hit.nth, entry: result.hit.entry })
+    const { hit } = result
+    // A card is found by its place in the log: what it draws may leave out the words that matched (a long plan, folded).
+    if (hit) revealLater({ chatId: result.chat.id, entry: hit.entry, ...(hit.kind !== 'card' && { query: trimmed, nth: hit.nth }) })
     select(result.chat.id)
     close()
   }
