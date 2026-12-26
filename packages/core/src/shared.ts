@@ -1819,6 +1819,10 @@ export type ShareChange = { allow: string } | { forgetExcept: string[]; entriesG
 /** What stands in the way of phone access, in Kothar's own words: a page to open or a command to run, never Tailscale's output. */
 export type PhoneProblem = { kind: string; message: string; link?: string; command?: string }
 
+// The files of a message that goes back in the message box (take-back.ts). missing: ones that were gone. unread: ones that
+// couldn't be read or staged just now, which stay where they are.
+export type FilesBack = { attachments: Upload[]; missing?: string[]; unread?: { name: string; path: string }[] }
+
 export type CoreMessage =
   | {
       type: 'snapshot'
@@ -1874,9 +1878,9 @@ export type CoreMessage =
   | { type: 'toolCost'; cost: ToolCost; for?: string }
   // The chat's log changed in place (messages deleted): the latest page, to show instead of what the UI had.
   | { type: 'chat.log'; chatId: string; from: number; entries: ChatEntry[] }
-  // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer.
-  // modes: those it ran in, to turn on again.
-  | { type: 'chat.undone'; chatId: string; text: string; attachments: Upload[]; modes?: string[] }
+  // The answer to chat.undoMessage, to its sender: what the message said and carried, to put back in the composer,
+  // and the modes it was sent in (QueuedMessage.modes), to turn on again.
+  | ({ type: 'chat.undone'; chatId: string; text: string; modes?: string[] } & FilesBack)
   // The answer to a chat.send with draft the core refused, to its sender: why, and the message to put back in the composer.
   // modes: those the send came with, to turn on again.
   | { type: 'chat.refused'; chatId: string; text: string; attachments: Upload[]; error: string; detail?: string; modes?: string[] }
@@ -1886,9 +1890,8 @@ export type CoreMessage =
   | { type: 'chat.status'; chatId: string; status: ChatStatus; steers?: true }
   | { type: 'chat.queue'; chatId: string; queue: QueuedMessage[] }
   // The answer to chat.unqueue for the user's own message, to its sender, sent just before the chat.queue without it: what
-  // it said and carried, to put back in the message box. missing: files that were gone. unread:
-  // ones that couldn't be read or staged just now, which stay where they are. No answer: it was sent first.
-  | { type: 'chat.takenBack'; chatId: string; id: string; text: string; attachments: Upload[]; missing?: string[]; unread?: { name: string; path: string }[] }
+  // it said and carried, to put back in the message box. No answer: it was sent first.
+  | ({ type: 'chat.takenBack'; chatId: string; id: string; text: string } & FilesBack)
   // How a saved chat.editQueued went, to the window that sent it. error: it couldn't land (sent or removed meanwhile, from
   // another window or the phone); the window keeps the typed text and says so.
   | { type: 'chat.queueEdited'; chatId: string; id: string; error?: string }

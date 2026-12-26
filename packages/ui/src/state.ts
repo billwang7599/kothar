@@ -984,9 +984,6 @@ function reduceAll(state: State, action: Action): State {
         from: action.from,
         shift: 0,
       }))
-    // Straight into its chat's message box (chat/come-back.ts).
-    case 'chat.undone':
-      return state
     // A message the core refused goes back to the composer (chat/come-back.ts), and a toast says why. Refused because the
     // system can't sandbox: the toast offers the shield's Allow all confirm for that chat (only opens it), and says why
     // below when the core knows (detail).
@@ -1189,6 +1186,8 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, toasts: state.toasts.filter((t) => t.id !== action.id) }
     // Kept apart, for the sidebar's "Couldn't open" rows (damaged-spaces-store.ts).
     case 'spaces.damaged':
+    // Straight into its chat's message box (chat/come-back.ts).
+    case 'chat.undone':
       return state
     // A message from a newer Kothar than this window.
     default:

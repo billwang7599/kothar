@@ -41,11 +41,18 @@ export const unreadFiles = (files: readonly { name: string; path: string }[]) =>
   detail: `Kothar couldn’t read or copy ${files.length > 1 ? 'them' : 'it'} just now. Attach again from ${files.map((f) => f.path).join(', ')}`,
 })
 
-type PutBack = { text: string; attachments?: readonly Upload[]; missing?: readonly string[]; at?: readonly string[]; unread?: readonly { name: string; path: string }[]; modes?: string[] }
+type LeftBehind = { missing?: readonly string[]; at?: readonly string[]; unread?: readonly { name: string; path: string }[] }
+/** Says which of a message's files didn't come back with it: one taken back, or undone. */
+function sayLeftBehind({ missing = [], at, unread = [] }: LeftBehind) {
+  if (missing.length) showToast(missingFiles(missing, at))
+  if (unread.length) showToast(unreadFiles(unread))
+}
+
+type PutBack = LeftBehind & { text: string; attachments?: readonly Upload[]; modes?: string[] }
 
 /** Puts a message back in its chat's box, or sets it aside with its modes when the box holds something. Whether it's in
  * the box; its modes are then the caller's to turn on. */
-export function putBack(chatId: string, { text, attachments = [], missing = [], at, unread = [], modes }: PutBack) {
+export function putBack(chatId: string, { text, attachments = [], modes, ...left }: PutBack) {
   const { quotes, rest } = splitQuotes(text)
   const cards = quotes.map((quote) => ({ text: quote }))
   const files = pendingFrom(attachments)
@@ -58,8 +65,7 @@ export function putBack(chatId: string, { text, attachments = [], missing = [], 
     stashDraft(chatId, { text: rest, quotes: cards, modes }, files)
     showToast(SET_ASIDE)
   }
-  if (missing.length) showToast(missingFiles(missing, at))
-  if (unread.length) showToast(unreadFiles(unread))
+  sayLeftBehind(left)
   if (!draftsKept()) showToast(NOT_SAVED)
   // Not on a touch screen, where it would open the keyboard (composer-focus.ts).
   wantComposerFocus(chatId)
@@ -116,6 +122,8 @@ function returned(ask: Asked, back: Back, send: Send) {
 }
 
 takeBacks.on = (message, send) => {
+  // An undone message goes back in the box in chat.tsx; only what didn't come with it is said here, as this loads late.
+  if (message.type === 'chat.undone') return sayLeftBehind(message)
   if (!asked.size) return
   if (message.type === 'chat.takenBack') {
     const ask = asked.get(message.id)

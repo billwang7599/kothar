@@ -234,7 +234,7 @@ type TurnDeps = Pick<SharedDeps, 'chatFor'> & {
   // A long chat's take a moment and give a promise (message-edits.ts); undefined when the chat was deleted meanwhile.
   deleteMessage: (chat: Chat, entry: unknown) => unknown
   editMessage: (chat: Chat, entry: unknown, text: unknown) => unknown
-  undoMessage: (chat: Chat, entry: unknown) => CoreMessage | Promise<CoreMessage | undefined>
+  undoMessage: (chat: Chat, entry: unknown, reply: Reply) => unknown
   setQueue: (chat: Chat, queue: QueuedMessage[]) => void
   editQueued: (chat: Chat, id: string, text?: string, hold?: boolean) => void
   interrupt: (chat: Chat, force: boolean) => void
@@ -272,7 +272,7 @@ function turnHandlers(deps: TurnDeps) {
       if (!removed) return
       // The user's own words go back to the window that asked, only once they're out of the queue (take-back.ts).
       // The files that may go then: the window has them, or nobody typed the message.
-      const letGo = () => (removed.byUser ? giveBack(chat.info.id, removed, deps.stageUpload, reply) : (removed.attachments ?? []).map((a) => a.path))
+      const letGo = () => (removed.byUser ? giveBack(removed.attachments, deps.stageUpload, (files) => reply({ type: 'chat.takenBack', chatId: chat.info.id, id: removed.id, text: removed.text, ...files })) : (removed.attachments ?? []).map((a) => a.path))
       if (removed.steering) {
         if (!removed.takeBack || !chat.session?.unsteer) throw new Error(WITH_ENGINE)
         const back: TakenBackSteer = { ...removed, returned: () => void (back.given = letGo()) }
@@ -297,10 +297,7 @@ function turnHandlers(deps: TurnDeps) {
     },
     'chat.deleteMessage': (message) => deps.deleteMessage(chatFor(message.chatId), message.entry),
     'chat.editMessage': (message) => deps.editMessage(chatFor(message.chatId), message.entry, message.text),
-    'chat.undoMessage': (message, reply) => {
-      const undone = deps.undoMessage(chatFor(message.chatId), message.entry)
-      return undone instanceof Promise ? undone.then((answer) => answer && reply(answer)) : reply(undone)
-    },
+    'chat.undoMessage': (message, reply) => deps.undoMessage(chatFor(message.chatId), message.entry, reply),
     'chat.interrupt': (message) => deps.interrupt(chatFor(message.chatId), message.force === true),
     'chat.retry': (message) => deps.retryFailed(chatFor(message.chatId), Number(message.entry)),
     // A card another window answered first: this window's click is a step behind, so it hears that, only it, and

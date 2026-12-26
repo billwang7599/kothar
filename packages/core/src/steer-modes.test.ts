@@ -111,13 +111,19 @@ async function running(first: { plan?: boolean } = {}) {
     core.resume()
   }
   const stop = () => handle({ type: 'chat.interrupt', chatId })
+  const rename = (name: string) => handle({ type: 'chat.rename', chatId, name })
+  const hear = () => {
+    const heard: CoreMessage[] = []
+    core.onMessage((m) => heard.push(m))
+    return heard
+  }
   const planOff = () => host!.setToggle(chatId, 'plan', false)
   const edit = (id: string, more: { text?: string; hold?: boolean }) => handle({ type: 'chat.editQueued', chatId, id, ...more })
   // The modes each message was logged with.
   const logged = () => Object.fromEntries(chat().entries.flatMap((e) => (e.type === 'user.message' ? [[e.text, e.modes]] : [])))
   send('first', { ...first, steer: false })
   await until(() => readOnly.length === 1)
-  return { handle, chat, chatId, queued, send, restart, stop, planOff, land, giveBack, askBack, takeBack, end, tryAgain, edit, logged, steered, readOnly, emit: (event: EngineEvent) => emit(event) }
+  return { handle, chat, chatId, queued, send, restart, stop, rename, hear, planOff, land, giveBack, askBack, takeBack, end, tryAgain, edit, logged, steered, readOnly, emit: (event: EngineEvent) => emit(event) }
 }
 
 describe('a message in a mode the running turn did not start in waits', () => {
@@ -134,6 +140,20 @@ describe('a message in a mode the running turn did not start in waits', () => {
     expect(t.readOnly).toEqual([false, true])
     expect(t.logged()).toEqual({ first: undefined, planned: [PLAN] })
     expect(await t.tryAgain()).toBe(true)
+  })
+
+  it('also in a window told of a change to the chat during the turn, which still knows the turn takes messages', async () => {
+    const t = await running()
+    const heard = t.hear()
+    t.rename('Renamed')
+    expect(heard).toContainEqual(expect.objectContaining({ type: 'chat.updated' }))
+    t.send('plain')
+    t.send('planned', { plan: true })
+    expect(t.steered).toEqual(['plain'])
+    expect(t.queued('planned')).toMatchObject({ modes: [PLAN] })
+    t.land()
+    await t.end()
+    expect(t.readOnly).toEqual([false, true])
   })
 
   it('while plain ones sent after it still go into the turn, out of the mode', async () => {

@@ -53,8 +53,9 @@ const at = '2026-01-01T00:00:00.000Z'
 const PAD = 'x'.repeat(4000)
 const ID = 'aaaa0001'
 
-// A chat over AT_ONCE_BYTES: rounds of the user's "ask n" and the reply "answer n", all finished.
-function longChat({ rounds = Math.ceil((AT_ONCE_BYTES * 2.5) / PAD.length), steps = [{ type: 'text.completed', text: 'new reply' }] as FakeStep[] } = {}) {
+// A chat over AT_ONCE_BYTES: rounds of the user's "ask n" and the reply "answer n", all finished. sharedBy: how many
+// messages, from "ask 1", carry the one file.
+function longChat({ rounds = Math.ceil((AT_ONCE_BYTES * 2.5) / PAD.length), steps = [{ type: 'text.completed', text: 'new reply' }] as FakeStep[], sharedBy = 1 } = {}) {
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-long-')))
   cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
   const dir = join(garage, 'chats', ID)
@@ -63,7 +64,7 @@ function longChat({ rounds = Math.ceil((AT_ONCE_BYTES * 2.5) / PAD.length), step
   writeFileSync(file, 'private')
   writeFileSync(join(dir, 'chat.json'), JSON.stringify({ id: ID, name: 'Long', folders: [], files: [], engine: 'fake', archived: false, createdAt: at }))
   const entries = Array.from({ length: rounds }, (_, n): ChatEntry[] => [
-    { at, type: 'user.message', text: `ask ${n}.`, ...(n === 1 && { attachments: [{ name: 'notes.txt', mimeType: 'text/plain', size: 7, path: file }] }) },
+    { at, type: 'user.message', text: `ask ${n}.`, ...(n >= 1 && n <= sharedBy && { attachments: [{ name: 'notes.txt', mimeType: 'text/plain', size: 7, path: file }] }) },
     { at, type: 'turn.started' },
     { at, type: 'text.completed', text: `answer ${n}. ${PAD}` },
     { at, type: 'turn.completed' },
@@ -288,6 +289,36 @@ describe('editing and undoing in a long chat', () => {
     await undone
     expect(t.replies).toEqual([{ type: 'chat.undone', chatId: ID, text: t.text(t.entries[entry]), attachments: [] }])
     expect(t.onDisk().slice(entry).every((e) => e.type === 'entry.removed')).toBe(true)
+  })
+
+  it.each([true, false])('undo deletes the file only once the window has it (window still open: %s)', async (open) => {
+    const t = longChat()
+    disk.held = true
+    const heard: CoreMessage[] = []
+    const undone = t.core.handle({ type: 'chat.undoMessage', chatId: ID, entry: 4 }, (answer) => (open ? heard.push(answer) : false))
+    await flushing()
+    expect(existsSync(t.file)).toBe(true)
+    letGo()
+    await undone
+    expect(heard).toMatchObject(open ? [{ text: 'ask 1.', attachments: [{ name: 'notes.txt', base64: Buffer.from('private').toString('base64') }] }] : [])
+    expect(existsSync(t.file)).toBe(!open)
+  })
+
+  it('undo leaves a file an earlier message still uses', async () => {
+    const t = longChat({ sharedBy: 2 })
+    await t.undo(8)
+    expect(t.replies).toMatchObject([{ text: 'ask 2.', attachments: [{ name: 'notes.txt' }] }])
+    expect(existsSync(t.file)).toBe(true)
+  })
+
+  it('undo asked for twice while it’s on its way answers once', async () => {
+    const t = longChat()
+    disk.held = true
+    const both = [t.undo(4), t.undo(4)]
+    await flushing()
+    letGo()
+    await Promise.all(both)
+    expect(t.replies).toHaveLength(1)
   })
 
   it('keeps the message when Kothar quits before an edit of it landed', async () => {
