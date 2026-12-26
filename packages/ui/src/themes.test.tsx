@@ -20,7 +20,7 @@ import { Switch } from './controls.tsx'
 // Vitest loads CSS imports as empty strings, so the stylesheet is read from disk.
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
 const SCHEMES = ['dark', 'light'] as const
-// Marketplace themes (copies of three from billwang7599/kothar-themes), held to the same tests as the built-in ones.
+// Marketplace themes (copies of all eight in billwang7599/kothar-themes, version 1.1.0), held to the same tests as the built-in ones.
 const catalogDir = new URL('../../core/src/test-themes/', import.meta.url)
 const CATALOG: Record<string, ThemeFile> = Object.fromEntries(
   readdirSync(catalogDir).map((name) => {
@@ -56,6 +56,9 @@ const fade = (color: string, by: number) => {
 }
 
 const declarations = (selector: string) => css.split(`${selector} {`)[1]?.split('}')[0] ?? ''
+
+// Where --raised and --hover are worked out from the lifted surface they sit on.
+const LIFTED_DARK = `:root[data-scheme='dark']:not([data-glass]) :is(.bg-elevated, .material)`
 
 // The app under an open dialog, unless that dialog is ⌘O or ⌘P (its own child is its listbox): those float over a sharp
 // window (palette-glass.test.tsx).
@@ -133,7 +136,8 @@ describe('theme table', () => {
   })
 
   it('leaves the palette out of the stylesheet, so the table is its only source', () => {
-    const root = css.slice(0, css.indexOf('@theme'))
+    // But for a lifted surface in the dark, whose raised fills are worked out from it, not set to a colour of their own.
+    const root = css.slice(0, css.indexOf('@theme')).replace(declarations(LIFTED_DARK), '')
     for (const token of TOKENS) expect(root).not.toMatch(new RegExp(`--${token}:`))
   })
 
@@ -270,6 +274,30 @@ describe('theme table', () => {
       }
   })
 
+  it('shows a raised fill on a lifted surface in the dark, and an empty radio or checkbox on any, in every opaque theme', () => {
+    const lightWhite = Number(css.match(/--elevated: color-mix\(in srgb, var\(--bg\) (\d+)%, white\);/)![1])
+    const darkPanel = Number(css.match(/--elevated: color-mix\(in srgb, var\(--panel\) (\d+)%, var\(--text\)\);/)![1])
+    const lifted = declarations(LIFTED_DARK)
+    const step = (name: string) => Number(lifted.match(new RegExp(`--${name}: rgb\\(from var\\(--elevated\\) calc\\(r \\+ (\\d+)\\) calc\\(g \\+ \\1\\) calc\\(b \\+ \\1\\)\\);`))?.[1])
+    const up = (color: string, by: number) =>
+      `#${[1, 3, 5].map((i) => Math.min(255, parseInt(color.slice(i, i + 2), 16) + by).toString(16).padStart(2, '0')).join('')}`
+    for (const [id, theme] of EVERY.filter(([, t]) => !t.backdrop))
+      for (const scheme of SCHEMES) {
+        const { bg, panel, text, muted } = theme[scheme]
+        const elevated =
+          scheme === 'light' ? over(fade('#ffffff', 1 - lightWhite / 100), bg) : over(fade(text, 1 - darkPanel / 100), panel)
+        for (const surface of [bg, panel, elevated])
+          expect(contrast(muted, surface), `${id} ${scheme} empty mark on ${surface}`).toBeGreaterThanOrEqual(3)
+        if (scheme === 'light') continue
+        const raised = up(elevated, step('raised'))
+        const hover = up(elevated, step('hover'))
+        expect(contrast(raised, elevated), `${id} raised ${raised} on ${elevated}`).toBeGreaterThanOrEqual(1.12)
+        expect(contrast(hover, raised), `${id} hover ${hover} on ${raised}`).toBeGreaterThanOrEqual(1.08)
+        for (const color of [text, muted]) expect(contrast(color, raised), `${id} ${color} on ${raised}`).toBeGreaterThanOrEqual(4.5)
+      }
+    expect(declarations('.markdown .task-check')).toContain('border: 1px solid var(--muted);')
+  })
+
   it("shows inline code's chip on the page, a user message and a lifted card, in every theme and scheme", () => {
     // `.markdown code` in styles.css. Its chip was --raised, the very tone of a lifted card in the dark (a subagent's
     // report) and of a user message, so `README.md` there read as plain mono words. The chip is now the ink wash, which
@@ -336,10 +364,10 @@ describe('theme table', () => {
     }
   })
 
-  it('keeps button labels readable on the built-in accents', () => {
-    for (const id of ['default', 'glass'] as const)
+  it("keeps button labels readable on every theme's accent", () => {
+    for (const [id, theme] of EVERY)
       for (const scheme of SCHEMES) {
-        const { accent, 'on-accent': onAccent } = THEMES[id][scheme]
+        const { accent, 'on-accent': onAccent } = theme[scheme]
         expect(contrast(onAccent, accent), `${id} ${scheme}`).toBeGreaterThanOrEqual(3)
       }
   })

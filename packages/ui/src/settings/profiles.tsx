@@ -214,7 +214,7 @@ function ProfileRow({ entry, picked, isDefault, pick }: RowProps) {
       onClick={pick}
       className={`flex scroll-mt-12 items-start gap-8 rounded-sm px-8 py-8 text-left transition-[background-color,box-shadow] not-first:mt-2 hover:bg-hover ${picked ? 'bg-raised shadow-raised' : ''}`}
     >
-      <span className={`mt-4 flex size-12 shrink-0 items-center justify-center rounded-full border ${picked ? 'border-accent' : ''}`} aria-hidden="true">
+      <span className={`mt-4 flex size-12 shrink-0 items-center justify-center rounded-full border ${picked ? 'border-accent' : 'border-muted'}`} aria-hidden="true">
         {picked && <span className="size-6 rounded-full bg-accent" />}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-2">

@@ -1,7 +1,7 @@
 {
   "id": "catppuccin",
   "name": "Catppuccin",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Kothar",
   "description": "The Catppuccin palette, in its Mocha and Latte flavors.",
   "variants": {
@@ -16,7 +16,7 @@
     "border": "#313244",
     "text": "#cdd6f4",
     "muted": "#a6adc8",
-    "faint": "#7f849c",
+    "faint": "#82879f",
     "accent": "#cba6f7",
     "on-accent": "#11111b",
     "green": "#a6e3a1",
@@ -27,15 +27,15 @@
     "bg": "#eff1f5",
     "panel": "#e6e9ef",
     "raised": "#ccd0da",
-    "hover": "#bcc0cc",
+    "hover": "#bfc3cf",
     "border": "#ccd0da",
     "text": "#4c4f69",
-    "muted": "#5e6075",
+    "muted": "#57586d",
     "faint": "#646678",
-    "accent": "#8839ef",
+    "accent": "#8738ee",
     "on-accent": "#eff1f5",
-    "green": "#40a02b",
-    "amber": "#df8e1d",
-    "red": "#d20f39"
+    "green": "#1d7500",
+    "amber": "#935a02",
+    "red": "#c10131"
   }
 }

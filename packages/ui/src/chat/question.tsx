@@ -14,7 +14,7 @@ function ChoiceMark({ multi, on }: { multi: boolean; on: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`mt-2 grid size-14 shrink-0 place-items-center border transition-colors ${multi ? 'rounded-sm' : 'rounded-full'} ${on ? 'border-accent bg-accent text-on-accent' : 'bg-panel shadow-sunken'}`}
+      className={`mt-2 grid size-14 shrink-0 place-items-center border transition-colors ${multi ? 'rounded-sm' : 'rounded-full'} ${on ? 'border-accent bg-accent text-on-accent' : 'border-muted bg-panel shadow-sunken'}`}
     >
       {on &&
         (multi ? (
