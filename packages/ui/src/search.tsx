@@ -325,14 +325,14 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
                     onKeyDown={onKeyDown}
                   />
                 </div>
-                <ul ref={fade} id={listId} role="listbox" aria-label="Results" className="edge-fade-y relative isolate min-h-0 flex-1 scroll-inset overflow-y-auto py-6 pl-6" data-palette-list>
+                <ul ref={fade} id={listId} role="listbox" aria-label="Results" className="edge-fade-y relative isolate min-h-0 flex-1 scroll-inset scroll-inset-tight overflow-y-auto py-6 pl-6" data-palette-list>
                   {/* The active row's highlight, which glides as arrows or the pointer move it. */}
                   <HoverGlide follow='[aria-selected="true"]' className="bg-wash" />
                   {children}
                 </ul>
                 {/* The same right edge as the rows' keys: the list's scrollbar gutter (scroll-inset, kept here though nothing
                     scrolls) plus a row's 8 px, so the opener's keys sit in the rows' key column in every browser. */}
-                <div className={`flex items-center gap-8 border-t py-6 pl-14 ${ROW_END}`} data-palette-footer>
+                <div className={`flex shrink-0 items-center gap-8 border-t py-6 pl-14 ${ROW_END}`} data-palette-footer>
                   <ListKeyHints keys={keys} />
                   {binding && (
                     <span className="ml-auto flex shrink-0 items-center gap-4 text-xs whitespace-nowrap text-faint select-none" data-palette-opener>
@@ -353,7 +353,7 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
 // A palette row's right padding, and the footer's matching end (the list's scrollbar gutter plus that padding), so the
 // keys the rows show and the keys that open the palette line up in one column (DESIGN.md → Key caps).
 const ROW_PAD_END = 'pr-8'
-const ROW_END = `scroll-inset overflow-y-hidden ${ROW_PAD_END}`
+const ROW_END = `scroll-inset scroll-inset-tight overflow-y-hidden ${ROW_PAD_END}`
 
 /**
  * A group's name above its rows in a palette's list. Presentation, like the ⌘O chat headings: a listbox may hold only

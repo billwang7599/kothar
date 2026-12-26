@@ -81,9 +81,6 @@ const quietlyAllowed = (chat: ChatView, permission: NonNullable<Extract<Item, { 
 /** Whether a tool's summary names a path, which its unfolded row then shows as a link. */
 const namesPath = (summary: string) => splitByRefs(summary).some((part) => typeof part !== 'string')
 
-/** Whether this thinking is still arriving: the newest item of a running turn. */
-const thinkingNow = (chat: ChatView, item: Item) => liveFacts(chat).last === item && chat.status === 'running'
-
 /**
  * When each thought was seen arriving, by chat: its text so far, its first and its latest chunk. A thought grows into a
  * new item with every chunk, so it's found by its text: the one the new text goes on from. Only the window's own view:
@@ -124,7 +121,7 @@ function toolSince(chatId: string, item: Extract<Item, { kind: 'tool' }>): numbe
  * under a second (often a single chunk, whose length the window can't tell).
  */
 function thoughtFor(chatId: string, text: string): string {
-  const seen = thoughts.get(chatId)?.findLast((t) => t.text === text)
+  const seen = thoughts.get(chatId)?.findLast((t) => text.startsWith(t.text))
   const s = seen ? Math.round((seen.to - seen.from) / 1000) : 0
   if (s < 1) return 'Thought'
   return `Thought for ${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}`}`
@@ -1114,7 +1111,7 @@ function ItemBody(props: ItemProps) {
       )
     }
     case 'thinking': {
-      const now = thinkingNow(chat, item)
+      const now = liveFacts(chat).thinking === item
       // A cache of when it arrived, not state: the row draws again with every chunk while it's the newest.
       if (now) noteThinking(chat.id, item.text)
       return (
@@ -1158,6 +1155,8 @@ function ItemBody(props: ItemProps) {
       // What an edit changes, while it runs or waits for a yes and once done; a failed, denied or stopped edit changed
       // nothing, so it shows none.
       const diffs = item.diffs?.length && (item.state === 'running' || item.state === 'waiting' || item.state === 'done') ? item.diffs : undefined
+      // An edit's own word that it's done ("Edited") says nothing its diff below doesn't; a longer output still shows.
+      const saidByDiff = !!diffs && item.state === 'done' && namesPath(item.summary) && !item.output.trim().includes('\n')
       const row = (
         <Row
           // Starting a subagent is a step like any other, not a filled bar between the reply and its report card.
@@ -1212,20 +1211,22 @@ function ItemBody(props: ItemProps) {
               </pre>
             </CopyBlock>
           )}
-          <CopyBlock label="Copy output" text={item.output}>
-            <pre className={`${BODY} border-t pl-26`}>
-              {(item.output && <LinkedText text={item.output} />) ||
-                (item.state === 'running' ? (
-                  <Dots label="running" />
-                ) : item.state === 'waiting' ? (
-                  'Waiting for approval…'
-                ) : item.images?.length ? (
-                  'No text output'
-                ) : (
-                  'No output'
-                ))}
-            </pre>
-          </CopyBlock>
+          {!saidByDiff && (
+            <CopyBlock label="Copy output" text={item.output}>
+              <pre className={`${BODY} border-t pl-26`}>
+                {(item.output && <LinkedText text={item.output} />) ||
+                  (item.state === 'running' ? (
+                    <Dots label="running" />
+                  ) : item.state === 'waiting' ? (
+                    'Waiting for approval…'
+                  ) : item.images?.length ? (
+                    'No text output'
+                  ) : (
+                    'No output'
+                  ))}
+              </pre>
+            </CopyBlock>
+          )}
         </Row>
       )
       const shown =

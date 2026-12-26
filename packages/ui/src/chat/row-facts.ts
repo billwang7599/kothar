@@ -11,8 +11,8 @@ export const STARTS_SUBAGENT: ReadonlySet<string> = new Set(['spawn_subagent', '
 export const MESSAGE_KINDS: readonly Item['kind'][] = ['user', 'text', 'report']
 
 /**
- * The chat's fields that change as it runs and that a row never reads itself: the streamed draft, the loaded log and
- * its items (a row reads only the facts below of them), which part is loaded, usage, and its status, which only the
+ * The chat's fields that change as it runs and that a row never reads itself: the streamed draft (a thought reads only
+ * whether it has begun, facts.thinking), the loaded log and its items (a row reads only the facts below of them), which part is loaded, usage, and its status, which only the
  * items in statusShown draw (a reply's buttons read it as they're clicked, from LiveChat).
  */
 const LIVE = new Set<keyof ChatView>(['draft', 'items', 'entries', 'from', 'shift', 'window', 'usage', 'workersUsage', 'status'])
@@ -35,13 +35,18 @@ const statusShown = (chat: ChatView, item: Item) =>
   (item.kind === 'user' && item.entry !== undefined && editing.has(editKey(chat.id, item.entry))) ||
   item.kind === 'permission' ||
   item.kind === 'question' ||
-  item.kind === 'thinking' ||
   item.kind === 'error' ||
   (item.kind === 'tool' && (item.frame !== undefined || item.permission !== undefined || item.state === 'waiting'))
 
+/** Whether the chat's reply is being written: its streamed draft has a word to show. */
+export const writing = (chat: Pick<ChatView, 'draft'>) => /\S/.test(chat.draft)
+
 type Facts = {
-  // The newest item, still arriving while the turn runs (thinking, an error).
+  // The newest item, still arriving while the turn runs (an error).
   last?: Item
+  // The thought still arriving: the running turn's newest item, until the reply after it begins. The reply isn't an
+  // item while it's written (chat.draft), so without that the thought looked like it went on under it.
+  thinking?: Item
   // The newest message, which gets the reply-actions key.
   newest?: Item
   // The chat's last word: its newest reply, with nothing sent after it and its turn over.
@@ -139,9 +144,11 @@ export function liveFacts(chat: ChatView): Facts {
   const known = facts.get(chat)
   if (known) return known
   const { items } = chat
+  const last = items.at(-1)
   const reply = items.findLastIndex((i) => i.kind === 'text')
   const found: Facts = {
-    last: items.at(-1),
+    last,
+    ...(last?.kind === 'thinking' && chat.status === 'running' && !writing(chat) && { thinking: last }),
     newest: items.findLast((i) => MESSAGE_KINDS.includes(i.kind)),
     ...(chat.status === 'idle' && reply >= 0 && !items.slice(reply + 1).some((i) => i.kind === 'user') && { latestReply: items[reply] }),
     lastUser: items.findLast((i): i is Extract<Item, { kind: 'user' }> => i.kind === 'user' && i.entry !== undefined)?.entry,
@@ -189,7 +196,8 @@ function standing(chat: ChatView, item: Item) {
     (entry !== undefined && entry >= f.runningFrom ? 16 : 0) |
     (f.replyTails.has(item) ? 32 : 0) |
     (f.repeats.has(item) ? 64 : 0) |
-    (startedReported(chat, item) ? 128 : 0)
+    (startedReported(chat, item) ? 128 : 0) |
+    (item === f.thinking ? 256 : 0)
   ) + (statusShown(chat, item) ? `:${chat.status}` : '')
 }
 

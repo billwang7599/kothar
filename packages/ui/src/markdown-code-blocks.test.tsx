@@ -3,9 +3,10 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { domAnimation, LazyMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { highlights, loadColours } from './code-colours.ts'
 import { FOLD_LINES, Markdown } from './markdown.tsx'
+import { stubResizeObserver } from './test-layout.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -119,6 +120,27 @@ test('a one-line block is one compact row, its language at the row’s end; a lo
   expect(two!.hasAttribute('data-one-line')).toBe(false)
   expect(two!.querySelector('button[aria-label="Copy code"]')!.className).toContain('top-2')
   expect(plain!.hasAttribute('data-one-line')).toBe(true)
+})
+
+test('a one-line command too long for its row has no language over it, and scrolls clear of its buttons', async () => {
+  const layout = stubResizeObserver()
+  const wide = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.textContent!.length * 8
+  })
+  const room = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400)
+  const long = 'npx vitest run src/invoices/render-table.test.ts --coverage --reporter=verbose'
+  const { host } = draw([fence('sh', 'npm test'), fence('sh', long)].join('\n\n'))
+  await act(layout)
+  const [short, cut] = [...host.querySelectorAll<HTMLElement>('.code-block')]
+  expect(short!.querySelector('[data-code-label]')!.textContent).toBe('sh')
+  expect(cut!.querySelector('[data-code-label]')).toBeNull()
+  expect(cut!.querySelector('pre')!.textContent!.trim()).toBe(long)
+  // Copy code and Wrap lines take the last 62 px.
+  expect(parseInt(cut!.querySelector('pre')!.style.paddingInlineEnd)).toBeGreaterThanOrEqual(62)
+  expect(cut!.querySelector('button[aria-label="Copy code"]')).not.toBeNull()
+  wide.mockRestore()
+  room.mockRestore()
+  vi.unstubAllGlobals()
 })
 
 test('a code block streaming in takes its final shape once, with its language, and never changes it', () => {

@@ -73,5 +73,5 @@ test('Allow all is said once: by the message box’s shield, and by the header o
 test('the chat passes the header whether its box (and so its shield) is on screen', () => {
   const chat = readFileSync(join(import.meta.dirname, 'chat.tsx'), 'utf8')
   expect(chat).toContain('shieldShown={!showEngineNote && !viewOnly}')
-  expect(chat).toContain('{!showEngineNote && !viewOnly && (\n            <Composer')
+  expect(chat).toMatch(/\{!showEngineNote && !viewOnly && \(\s*<Composer/)
 })
