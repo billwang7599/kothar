@@ -3,9 +3,12 @@
 // queue to wait in. A scripted model only; no real model is called.
 import type { CompletionRequest, ExtensionContext, ExtensionStorage, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
-import { LEARNED_FILE, openLearnedQueue, queueMerge, readLines, readState, runTidy } from './learned.ts'
+import { LEARNED_FILE, queueMerge, readLines, readState } from './learned.ts'
+import { openLearnedQueue } from './learned-queue.ts'
+import { runTidy } from './learned-tidy.ts'
 import { openRollingCompactor, readRolling, ROLLING_STEP_CHARS } from './rolling.ts'
-import { MESSAGE_MAX_CHARS, openCompactor, openSummaries, summaryFileOf, TAIL_MAX_CHARS } from './tree.ts'
+import { MESSAGE_MAX_CHARS, openSummaries, summaryFileOf, TAIL_MAX_CHARS } from './tree.ts'
+import { openCompactor } from './compactor.ts'
 import { learnedUpgrade } from './upgrade.ts'
 
 const at = '2026-12-25T00:00:00.000Z'
@@ -76,7 +79,7 @@ const jobs: Record<string, { answer(request: CompletionRequest): string; open(m:
       const messages: MemoryMessage[] = [{ id: 0, at, kind: 'user', text: 'Always use tabs' }]
       const storage = memoryStorage()
       return {
-        job: openLearnedQueue({ ...options, chat: () => ({ messages, storage, notices: true }), complete: m.complete, whenOnline: m.whenOnline, changed() {} }),
+        job: openLearnedQueue({ ...options, chat: () => ({ messages, storage, notices: true }), complete: m.complete, whenOnline: m.whenOnline, noticeInstructions: () => '', changed() {} }),
         waits: () => !readLines(storage).length && readState(storage).cursor === undefined,
       }
     },
@@ -92,6 +95,7 @@ const jobs: Record<string, { answer(request: CompletionRequest): string; open(m:
         chat: () => ({ messages: [], storage, notices: false }),
         complete: m.complete,
         whenOnline: m.whenOnline,
+        noticeInstructions: () => '',
         changed() {},
       })
       return {

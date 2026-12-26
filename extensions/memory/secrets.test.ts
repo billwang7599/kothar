@@ -2,7 +2,8 @@
 // leaves of them, and more ordinary sentences, since a false match loses something the user said.
 import { describe, expect, it } from 'vitest'
 import { NOT_SECRET_CASES, SECRET_CASES } from '@kothar/core/secret-cases'
-import { cleanLine, looksSecret, redact } from './learned.ts'
+import { cleanLine } from './learned.ts'
+import { looksSecret, redact } from './secrets.ts'
 
 // Stricter than the core's copy, which only drops lines of a pasted answer: words after "bearer", and types in JSON.
 const SENTENCES = [

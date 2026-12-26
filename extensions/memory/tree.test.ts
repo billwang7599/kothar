@@ -4,15 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { until as waitUntil } from '@kothar/core/test-wait'
 import {
-  BATCH_MAX_INPUT_CHARS,
-  BATCH_MAX_ITEMS,
-  COMPACT_MIN_CHARS,
-  ITEM_MAX_ATTEMPTS,
   LINE_MAX_CHARS,
   LINES_PER_LEVEL,
   MEMORY_INSTRUCTIONS,
   MESSAGE_MAX_CHARS,
-  SUMMARY_CLIP_FACTOR,
   TAIL_MAX_CHARS,
   VIEW_MAX_CHARS,
   ZOOM_INSTRUCTIONS,
@@ -21,13 +16,20 @@ import {
   dateOf,
   lineMaxChars,
   memoryView,
-  openCompactor,
   openSummaries,
-  pendingOf,
   zoom,
   type Summaries,
   type TailOptions,
 } from './tree.ts'
+import {
+  BATCH_MAX_INPUT_CHARS,
+  BATCH_MAX_ITEMS,
+  COMPACT_MIN_CHARS,
+  ITEM_MAX_ATTEMPTS,
+  SUMMARY_CLIP_FACTOR,
+  openCompactor,
+  pendingOf,
+} from './compactor.ts'
 import type { CompletionRequest, MemoryMessage, MessageKind } from '@kothar/extension-api'
 
 const fileAt = (path: string) => ({

@@ -1,6 +1,7 @@
 import type { ChatDetail, ExtensionContext, ExtensionValues, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
-import { createMemoryExtension, statusLineOf } from './index.ts'
+import { createMemoryExtension } from './index.ts'
+import { statusLineOf } from './summaries-service.ts'
 import { ROLLING_FILE } from './rolling.ts'
 import { SUMMARIES_FILE } from './tree.ts'
 

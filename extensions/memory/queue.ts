@@ -3,8 +3,6 @@
 // work (one per chat first, then more for a chat only up to `perChat`), backs a chat off exponentially when its job
 // fails, and tells waiters when nothing is left to do.
 
-import type { CompletionErrorKind } from '@kothar/extension-api'
-
 // What a job's commit step reports. 'done': it worked (the chat's backoff is cleared). 'drop': give up on this chat
 // until it's touched again (e.g. its storage couldn't be written). 'again': nothing went wrong that waiting would fix
 // (the computer slept through the call, or a batch was too big and was split), so the chat's next job runs at once:
@@ -14,13 +12,6 @@ import type { CompletionErrorKind } from '@kothar/extension-api'
 // quiet is still reported. 'offline': Kothar is offline (the call's error has kind 'offline'): nothing failed, the
 // chat's standing is left as it was, and the whole queue pauses until whenOnline resolves, then carries on.
 export type JobOutcome = 'done' | 'drop' | 'again' | 'offline' | { failed: string; quiet?: boolean }
-
-// What host.complete's error says about why it failed (CompletionErrorKind): the computer slept through the call, or
-// it ran its whole time with the computer awake.
-const kindOf = (error: unknown) => (error !== null && typeof error === 'object' ? (error as { kind?: unknown }).kind : undefined)
-export const sleptThrough = (error: unknown) => kindOf(error) === ('slept' satisfies CompletionErrorKind)
-export const timedOutAwake = (error: unknown) => kindOf(error) === ('timeout' satisfies CompletionErrorKind)
-export const offlineFor = (error: unknown) => kindOf(error) === ('offline' satisfies CompletionErrorKind)
 
 export type Timers = {
   set(run: () => void, delayMs: number): unknown

@@ -3,7 +3,8 @@
 // mode and never as a red toast otherwise. A scripted model only; no real model is called.
 import type { ExtensionStorage, MemoryMessage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
-import { GAVE_UP, openLearnedQueue } from './learned.ts'
+import { extractInstructions } from './learned-prompts.ts'
+import { GAVE_UP, openLearnedQueue } from './learned-queue.ts'
 
 const at = '2026-12-16T00:00:00.000Z'
 
@@ -31,6 +32,7 @@ describe('Learned background pass failures', () => {
       chat: () => ({ messages, storage, notices: true }),
       complete: async () => 'not json',
       changed() {},
+      noticeInstructions: () => extractInstructions(),
       onFailure: (message, retrying) => void reports.push([message, retrying]),
       debounceMs: 0,
       retryBaseMs: 0,
@@ -52,6 +54,7 @@ describe('Learned background pass failures', () => {
       chat: () => ({ messages, storage, notices: true }),
       complete: async () => '{"rules": "not a list"}',
       changed() {},
+      noticeInstructions: () => extractInstructions(),
       onFailure: (message) => void (message === GAVE_UP && reports.push(message)),
       debounceMs: 0,
       retryBaseMs: 0,
