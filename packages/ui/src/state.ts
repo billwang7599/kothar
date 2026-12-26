@@ -322,7 +322,20 @@ const NO_REPLY = '(No reply)'
 type Report = Extract<Item, { kind: 'report' }>
 const doneOf = ({ worker: _, ...done }: { worker: string } & WorkerReviewed): WorkerReviewed => done
 
+/**
+ * The items with one more entry shown. An entry that can't be read (a known type of an odd shape) is logged and shows
+ * nothing, so it never takes the rest of its chat, or the whole snapshot, with it.
+ */
 function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
+  try {
+    return withEntry(items, entry, logged)
+  } catch (error) {
+    console.error(`Kothar: a ${entry?.type} entry couldn't be shown`, error)
+    return items
+  }
+}
+
+function withEntry(items: Item[], entry: Shown, logged?: number): Item[] {
   const at = logged === undefined ? {} : { entry: logged }
   switch (entry.type) {
     case 'thinking.shown': {
@@ -504,6 +517,10 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
       return items
     case 'turn.changes':
       return [...items, { kind: 'changes', key: entry.key, items: entry.items, ...at }]
+    // A type from a newer Kothar than this window. It keeps its place in the log, which counts every entry.
+    default:
+      entry satisfies never
+      return items
   }
 }
 
@@ -1167,8 +1184,12 @@ function reduceAll(state: State, action: Action): State {
       return { ...updateChat(state, state.selectedId, (c) => trimmed(c)), selectedId: action.chatId }
     case 'toast.dismiss':
       return { ...state, toasts: state.toasts.filter((t) => t.id !== action.id) }
-    // Kept apart, for the sidebar's "Couldn't open" rows (damaged-spaces.tsx).
+    // Kept apart, for the sidebar's "Couldn't open" rows (damaged-spaces-store.ts).
     case 'spaces.damaged':
+      return state
+    // A message from a newer Kothar than this window.
+    default:
+      action satisfies never
       return state
   }
 }
