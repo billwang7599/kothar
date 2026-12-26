@@ -283,8 +283,12 @@ const detailsView = (plan: Plan, open?: boolean): ExtensionView[] => [
   ...(plan.tests ? [{ type: 'section' as const, title: 'Tests', ...(open !== undefined && { open }), children: [{ type: 'markdown' as const, text: plan.tests }] }] : []),
 ]
 
-// A worker works on its lead's plan; everyone else on their own.
-const ownerOf = (chat: Pick<ChatSummary, 'id' | 'parentId'>) => chat.parentId ?? chat.id
+// A worker works on the plan of the chat at the top, its lead's or its lead's lead's; everyone else on their own.
+const ownerOf = (host: ExtensionHost, chat: Pick<ChatSummary, 'id' | 'parentId'>): string => {
+  if (chat.parentId === undefined) return chat.id
+  const lead = host.chat(chat.parentId)
+  return lead ? ownerOf(host, lead) : chat.parentId
+}
 
 /** A plan.json that's there but doesn't read as a plan: cut short by a crash or a full disk, or edited by hand. */
 export const isDamagedPlan = (text: string | undefined) => text !== undefined && parsePlan(text) === undefined
@@ -316,13 +320,15 @@ function store(host: ExtensionHost, chatId: string) {
 
 // Planning: the mode was sent with the running turn's message, or a plan it handed in still waits for the user (so a
 // message written back about it plans again, as the mode is one-shot and went off once that first message took it).
-const planOn = (host: ExtensionHost, chatId: string) => {
+// A worker plans for as long as the message it works for does, though the lead's own turn may be over.
+const planOn = (host: ExtensionHost, chat: Pick<ChatSummary, 'id' | 'parentId'>) => {
+  const owner = ownerOf(host, chat)
   try {
-    if (host.toggled(chatId, TOGGLE)) return true
+    if (host.toggled(owner, TOGGLE, { lastMessage: owner !== chat.id })) return true
   } catch {
     return false
   }
-  return store(host, chatId).read()?.status === 'proposed'
+  return store(host, owner).read()?.status === 'proposed'
 }
 
 // Chats with a space to plan changes in, that the user types in: not one that keeps no context (Home), not workers.
@@ -440,6 +446,8 @@ export function createPlanExtension(): Extension {
     const plans = store(host, chatId)
     const plan = plans.read()
     if (plan?.status === 'proposed') plans.write({ ...plan, status: 'cancelled' })
+    // What carries the planned message on is free again, unless the user wrote a newer one, whose own mode counts.
+    if (!wroteBack.has(chatId) || handedIn.has(chatId)) host.setToggle(chatId, TOGGLE, false, { lastMessage: true })
     editing.delete(chatId)
     choosing.delete(chatId)
     host.endWait(chatId)
@@ -449,7 +457,7 @@ export function createPlanExtension(): Extension {
   // The tab (where 'tab') or the popup. Both show the edit and Choose steps forms while one is open, as the plan's card
   // in the chat does; otherwise the tab is one row that opens the popup, plus Approve while the plan waits.
   const view = (chat: ChatDetail, { host, values }: ExtensionContext, where: 'tab' | 'popup'): ExtensionView => {
-    const owner = ownerOf(chat)
+    const owner = ownerOf(host, chat)
     const plans = store(host, owner)
     const plan = plans.read()
     if (!plan && plans.damaged()) return { type: 'empty', title: 'Plan couldn’t be read', text: DAMAGED_TEXT }
@@ -708,7 +716,7 @@ export function createPlanExtension(): Extension {
   })
   const popupView = (chat: ChatDetail, context: ExtensionContext): ExtensionView => {
     const { host } = context
-    const own = ownerOf(chat)
+    const own = ownerOf(host, chat)
     const state = browseOf(chat.id)
     const owners = host
       .chats()
@@ -755,7 +763,7 @@ export function createPlanExtension(): Extension {
       state.picked = String(action.value)
       return context.host.refresh(chat.id)
     }
-    const target = state.picked && state.picked !== ownerOf(chat) ? context.host.chat(state.picked) : undefined
+    const target = state.picked && state.picked !== ownerOf(context.host, chat) ? context.host.chat(state.picked) : undefined
     const done = onAction(action, target ?? chat, context)
     if (target) context.host.refresh(chat.id)
     return done
@@ -863,14 +871,14 @@ export function createPlanExtension(): Extension {
     ],
 
     turnOptions(chat, { host }): TurnOptions | undefined {
-      // A worker started while its lead plans is read only too.
-      if (!planOn(host, ownerOf(chat))) return undefined
+      // A worker of a planning message is read only too, started or carried on.
+      if (!planOn(host, chat)) return undefined
       return { readOnly: true, reason: promptOf(host, 'read-only-reason'), role: 'planning' }
     },
 
     instructions({ chat, tools }, { host }) {
-      const owner = ownerOf(chat)
-      if (planOn(host, owner)) {
+      const owner = ownerOf(host, chat)
+      if (planOn(host, chat)) {
         if (chat.worker) return promptOf(host, 'planning-worker')
         const text = promptOf(host, 'planning')
         return tools ? text : text.replace(SUBMIT_WORDS, '')
@@ -901,7 +909,7 @@ export function createPlanExtension(): Extension {
         },
         offered: (caller) => !caller.worker,
         run(input, { caller, values, host }) {
-          if (!planOn(host, caller.id)) {
+          if (!planOn(host, caller)) {
             throw new Error('Plan first is off in this chat, so there is nothing to hand a plan in to. Carry on with the work.')
           }
           const plans = store(host, caller.id)
@@ -933,7 +941,7 @@ export function createPlanExtension(): Extension {
         },
         offered: () => true,
         run(input, { caller, host }) {
-          const owner = ownerOf(caller)
+          const owner = ownerOf(host, caller)
           const plans = store(host, owner)
           const plan = plans.read()
           if (!plan) throw new Error('This chat has no plan.')
@@ -959,7 +967,7 @@ export function createPlanExtension(): Extension {
         inputSchema: { type: 'object', properties: {} },
         offered: () => true,
         run(_input, { caller, host }) {
-          const plan = store(host, ownerOf(caller)).read()
+          const plan = store(host, ownerOf(host, caller)).read()
           return plan ? planMarkdown(plan) : 'This chat has no plan.'
         },
       },
