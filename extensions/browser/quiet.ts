@@ -245,6 +245,8 @@ export type Quiet = {
   prepare(sessionId: string): Promise<void>
   // Waits for the tab's downloads in progress, up to ms.
   settled(sessionId: string, ms?: number): Promise<void>
+  // The tab's downloads in progress, however long they take; undefined when there are none.
+  saving(sessionId: string): Promise<unknown> | undefined
   // What happened on the tab since last asked, for the agent; cleared.
   notes(sessionId: string): string[]
   // The agent is about to intercept the tab's requests itself (browser_cdp Fetch.*): from then on its paused requests are
@@ -469,6 +471,10 @@ export function createQuiet({ client, folder, allowDownloads, intercept, mayLoad
       let timer: ReturnType<typeof setTimeout> | undefined
       await Promise.race([Promise.all([...set]), new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))])
       clearTimeout(timer)
+    },
+    saving(sessionId) {
+      const set = pending.get(sessionId)
+      return set?.size ? Promise.all([...set]) : undefined
     },
     release(sessionId) {
       if (!mine.has(sessionId) || released.has(sessionId)) return () => {}

@@ -20,6 +20,7 @@ import { WebSocket } from 'ws'
 import { type Client, createCdpEndpoint, type OtherConnection, same } from './cdp-endpoint.ts'
 import { RawResult, resultText } from './client.ts'
 import { readSaved, save as saveFile } from './saved.ts'
+import { UNSEEN } from './tab-tidy.ts'
 
 // The Kothar Chrome extension as it ships with Kothar.
 export const EXTENSION_DIR = fileURLToPath(new URL('./chrome-extension', import.meta.url))
@@ -247,7 +248,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     params: { sessionId: tab.sessionId, targetInfo: { ...tab.targetInfo, attached: true }, waitingForDebugger: false },
   })
 
-  const attach = (spaceId: string, tabId: number): Promise<TabState> => {
+  // opener: the space's tab that opened it, if one did.
+  const attach = (spaceId: string, tabId: number, opener?: number): Promise<TabState> => {
     const space = spaceOf(spaceId)
     const known = space.tabs.get(tabId)
     if (known) return Promise.resolve(known)
@@ -255,7 +257,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     if (attaching) return attaching
     attaching = call<{ targetInfo: Record<string, unknown> }>('attach', { space: spaceId, tabId })
       .then(({ targetInfo }) => {
-        const tab: TabState = { tabId, sessionId: `kothar-tab-${tabId}`, targetInfo, children: new Set() }
+        const kotharOpener = space.tabs.get(opener ?? -1)?.targetInfo.targetId
+        const tab: TabState = { tabId, sessionId: `kothar-tab-${tabId}`, targetInfo: { ...targetInfo, ...(kotharOpener !== undefined && { kotharOpener }) }, children: new Set() }
         space.tabs.set(tabId, tab)
         endpoint.sendToSpace(spaceId, attachedFor(tab))
         return tab
@@ -275,6 +278,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       params: { sessionId: tab.sessionId, targetId: tab.targetInfo.targetId },
     })
   }
+
+  const tabNamed = (space: SpaceState, targetId: unknown) => [...space.tabs.values()].find((t) => t.targetInfo.targetId === targetId)
 
   const findTab = (tabId: number): [string, TabState] | undefined => {
     for (const [id, space] of spaces) {
@@ -336,7 +341,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         return
       }
       case 'tabAdded': {
-        if (endpoint.isWatched(params.space)) void attach(params.space, params.tabId).catch(() => {})
+        if (endpoint.isWatched(params.space)) void attach(params.space, params.tabId, params.opener).catch(() => {})
         return
       }
       case 'tabRemoved':
@@ -400,8 +405,16 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
           const tab = await attach(spaceId, tabId)
           return { targetId: tab.targetInfo.targetId }
         }
+        case UNSEEN: {
+          const tab = tabNamed(space, params?.targetId)
+          const shown = tab && (await call<(RelayTab & { tabId: number; front?: boolean })[]>('tabs', { space: spaceId })).find((t) => t.tabId === tab.tabId)
+          if (!shown) return { gone: true }
+          // The one in front in its window, whichever window the user is in: it may be on another screen. A pop-up
+          // window has only the one, so it's theirs while they're in it (an older extension doesn't say: it stays).
+          return { unseen: shown.popup ? shown.front === false : !shown.active }
+        }
         case 'Target.closeTarget': {
-          const tab = [...space.tabs.values()].find((t) => t.targetInfo.targetId === params?.targetId)
+          const tab = tabNamed(space, params?.targetId)
           if (!tab) throw new Error('No such tab in this space')
           await call('close', { space: spaceId, tabId: tab.tabId })
           return { success: true }

@@ -13,7 +13,7 @@ import { changesText, dialogText, find, header, snapshotText, type View } from '
 import { type Asks, createAsks, knownLoose, mayOpen, mayShow, unlessRefused, where } from './permission.ts'
 import { ALL_EVENTS, WATCH_EVENTS } from './relay.ts'
 import { checkAction, checkAddress, checkCdp, checkSession, checkTaken, type Verdict, type Where } from './safety.ts'
-import { type Connection, type ConnectionOptions, createTabConnections, idOf, tabOf } from './tab-connections.ts'
+import { CLOSED_NOTE, type Connection, type ConnectionOptions, createTabConnections, idOf, tabOf } from './tab-connections.ts'
 
 // What the tools need from the extension, besides what a space's connection does.
 export type ToolsOptions = ConnectionOptions & {
@@ -67,7 +67,7 @@ const clip = (text: string, max = 80) => {
 export function createBrowserTools(options: ToolsOptions) {
   const settleMs = options.settleMs ?? 200
   const readyCapMs = options.readyCapMs ?? READY_CAP_MS
-  const { connections, current, connect, pageFor } = createTabConnections(options)
+  const { connections, current, connect, pageFor, tidy } = createTabConnections(options)
   const { afterAction, actOnce, runSteps } = createPageActions({ settleMs, readyCapMs })
 
   // The space's browser and this chat's tab, or why there's none. leaving: the call only sends the tab to another page.
@@ -75,9 +75,9 @@ export function createBrowserTools(options: ToolsOptions) {
     const spaceId = options.spaceIdOf(chatId)
     if (!spaceId) throw new Error('This chat has no browser')
     const connection = await connect(spaceId, chatId)
-    const page = await pageFor(chatId, connection, create)
+    const page = await pageFor(chatId, spaceId, connection, create)
     if (!leaving) await mayShow(asks, connection, page, readyCapMs)
-    return { connection, page }
+    return { connection, page, spaceId }
   }
 
   // The chat's tab as it is now, connecting to nothing and opening nothing; undefined when it has none yet.
@@ -91,6 +91,11 @@ export function createBrowserTools(options: ToolsOptions) {
     const now = await tabNow(chatId)
     return now?.page ? at(now.connection, now.page) : { page: "the agent's tab" }
   }
+
+  // Each chat's calls going on, and how a chat ended with some still going: a tab one of them opens after that is closed
+  // too, as the call ends.
+  const calls = new Map<string, number>()
+  const late = new Map<string, 'turn' | 'gone'>()
 
   type Run = (input: Record<string, any>, call: { caller: { id: string }; asks: Asks }) => Promise<unknown>
   // What a call asks about by itself (safety.ts), or is refused, as far as that's known before it starts; steps: of a
@@ -119,11 +124,23 @@ export function createBrowserTools(options: ToolsOptions) {
         const { verdicts, steps } = (await carries?.(input, caller.id)) ?? { verdicts: [] }
         await asks.begin(checkAction(name, said, input, { askEach: true, reads }), verdicts, steps)
       }
+      calls.set(caller.id, (calls.get(caller.id) ?? 0) + 1)
       try {
-        return withNotes(await run(input, { caller, asks }), await notesOf(caller.id))
+        const result = await run(input, { caller, asks })
+        const opened = !!current.get(caller.id) && tidy.wasClosed(caller.id)
+        return withNotes(result, [...(opened ? [`${CLOSED_NOTE}: this is another.`] : []), ...(await notesOf(caller.id))])
       } catch (error) {
         if (error instanceof CdpError) throw new Error(`${error.method}: ${error.message}`)
         throw error
+      } finally {
+        const left = calls.get(caller.id)! - 1
+        if (left) calls.set(caller.id, left)
+        else {
+          calls.delete(caller.id)
+          const how = late.get(caller.id)
+          late.delete(caller.id)
+          if (how) tidy.ended(caller.id, how)
+        }
       }
     },
   })
@@ -207,7 +224,7 @@ export function createBrowserTools(options: ToolsOptions) {
   // A tab by its id from the list (t3, or 3 for it), and the other chats using it.
   const tabNamed = (connection: Connection, chatId: string, tab: unknown) => {
     const wanted = `t${String(tab ?? '').trim().replace(/^t/i, '')}`
-    const page = connection.pages.list().find((p) => idOf(connection, p.targetId) === wanted)
+    const page = connection.pages.list().find((p) => idOf(connection, p.targetId) === wanted && !tidy.closing.has(p.targetId))
     return page && { page, holders: [...current].filter(([chat, id]) => id === page.targetId && chat !== chatId).map(([chat]) => chat) }
   }
 
@@ -221,7 +238,7 @@ export function createBrowserTools(options: ToolsOptions) {
       async (input, { caller, asks }) => {
         const url = String(input.url ?? '').trim()
         if (!url) throw new Error('Give a URL')
-        const { connection, page: mine } = await open(asks, caller.id, { create: true, leaving: true })
+        const { connection, page: mine, spaceId } = await open(asks, caller.id, { create: true, leaving: true })
         if (mine.dialog && !input.newTab) return dialogText(mine)
         const address = goingTo(url)
         const verdict = address === undefined ? undefined : checkAddress(address, opening(input.newTab)(connection, mine))
@@ -229,7 +246,7 @@ export function createBrowserTools(options: ToolsOptions) {
         let page = mine
         if (input.newTab) {
           page = await connection.pages.create('about:blank')
-          current.set(caller.id, page.targetId)
+          tidy.claim(caller.id, spaceId, page.targetId)
           await connection.pages.prepare(page)
         }
         if (verdict?.verdict === 'ask') knownLoose(connection, page, address!)
@@ -393,7 +410,7 @@ export function createBrowserTools(options: ToolsOptions) {
           for (const chat of holders) current.delete(chat)
           if (action === 'switch') {
             // Only which tab is this chat's changes: nothing comes forward in the user's Chrome.
-            current.set(caller.id, page.targetId)
+            tidy.claim(caller.id, spaceId, page.targetId)
             await connection.pages.prepare(page)
             await mayShow(asks, connection, page, readyCapMs)
             return snapshotText(connection, page)
@@ -602,8 +619,18 @@ export function createBrowserTools(options: ToolsOptions) {
 
   return {
     tools,
-    // Forgets a chat's tab (the chat went), or closes every connection (the extension stopped).
-    forget: (chatId: string) => void current.delete(chatId),
+    // Whose each tab is, and closing those done with (tab-tidy.ts).
+    tidy,
+    // The chat's turn ended, or the chat did: the tabs it's done with close.
+    ended(chatId: string, how: 'turn' | 'gone') {
+      if (calls.has(chatId) && late.get(chatId) !== 'gone') late.set(chatId, how)
+      tidy.ended(chatId, how)
+    },
+    working(chatId: string) {
+      if (late.get(chatId) === 'turn') late.delete(chatId)
+      tidy.working(chatId)
+    },
+    // Closes every connection (the extension stopped). Tabs stay as they are.
     // The chat's own tab (its target id), if it has one, so a hand-off shows the user that one.
     tabOf: (chatId: string) => current.get(chatId),
     // How many tabs the space's connection keeps state for (tests).
@@ -611,7 +638,7 @@ export function createBrowserTools(options: ToolsOptions) {
     async stop() {
       for (const connection of connections.values()) (await connection.catch(() => undefined))?.client.close()
       connections.clear()
-      current.clear()
+      tidy.stop()
     },
   }
 }
