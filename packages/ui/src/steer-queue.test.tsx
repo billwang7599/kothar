@@ -321,7 +321,7 @@ describe('pending rows', () => {
 
   test('a queued message and a steer the engine can drop each have a named 24 px ×', () => {
     const sent = renderQueue([
-      { id: 's1', text: 'use y', steering: true, takeBack: true },
+      { id: 's1', text: 'use y', steering: true, takeBack: true, byUser: true },
       { id: 'q1', text: 'later' },
     ])
     const takeBack = container.querySelector<HTMLButtonElement>('[aria-label="Take back"]')!

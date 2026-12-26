@@ -98,11 +98,15 @@ export function forgetLocal(key: string) {
   lists.delete(key)
 }
 
+/** Where a set-aside draft's files wait (drafts.ts stashDraft): a key of their own, gone with the chat. */
+export const stashKey = (chatId: string) => `stash:${chatId}:${crypto.randomUUID()}`
+const ownerOf = (key: string) => (key.startsWith('stash:') ? key.split(':')[1]! : key)
+
 /** Drops the waiting files of chats that no longer exist and returns them, to be let go. */
 export function prunePending(chatIds: Iterable<string>): Pending[] {
   const kept = new Set(chatIds)
   const stored = readAll()
-  const gone = new Set([...lists.keys(), ...Object.keys(stored)].filter((id) => !id.startsWith('local:') && !kept.has(id)))
+  const gone = new Set([...lists.keys(), ...Object.keys(stored)].filter((id) => !id.startsWith('local:') && !kept.has(ownerOf(id))))
   const removed: Pending[] = []
   for (const id of gone) {
     removed.push(...pendingOf(id))

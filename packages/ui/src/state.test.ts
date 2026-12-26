@@ -748,13 +748,13 @@ describe('reduce', () => {
         { type: 'chat.extensions', chatId: 'b', panels: [], commands: [] },
         { type: 'select', chatId: 'a' },
       )
-      expect(back.extensionUi).toEqual({ chatId: 'a', panels, commands: [] })
+      expect(back.extensionUi).toEqual({ chatId: 'a', panels, commands: [], toggles: [] })
       expect(back.panelViews[panelKey('a', 'notes', 'notes')]).toEqual({ view: view('A notes') })
     })
 
     it("lends a chat not seen yet the last chat's panels and views, marked stale, until its own arrive", () => {
       const next = reduce(opened, { type: 'select', chatId: 'b' })
-      expect(next.extensionUi).toEqual({ chatId: 'b', panels, commands: [], stale: true })
+      expect(next.extensionUi).toEqual({ chatId: 'b', panels, commands: [], toggles: [], stale: true })
       expect(next.context).toEqual({ chatId: 'b', items: [], stale: true })
       expect(next.panelViews[panelKey('b', 'notes', 'notes')]).toEqual({ view: view('A notes'), stale: true })
       // The last chat's own view stays for coming back.

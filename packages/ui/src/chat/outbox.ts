@@ -50,7 +50,7 @@ type Claim = { kind: 'ask'; tab: string; from: string } | { kind: 'have'; tab: s
 /** Told when a message sent offline can't be kept if the window reloads (no room for it). */
 export const NOT_KEPT = "This message is too big to keep if the window reloads. Keep it open, and it sends when you're back online."
 /** On a held message's row whose files were lost in a reload. */
-export const LOST_IN_RELOAD = "Lost in a reload, so it won't send. Remove it and attach again:"
+export const LOST_IN_RELOAD = "Lost in a reload, so it won't send. Take it back and attach again:"
 const NONE: Held[] = []
 
 const browserStorage = (): Storage | undefined => (typeof sessionStorage === 'undefined' ? undefined : sessionStorage)
@@ -216,11 +216,12 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
       if (write([...read(), { id, message, ...(names?.length && { names }) }])) return Promise.resolve(true)
       return park()
     },
-    /** Takes a held message back before it's sent (its row's ×). */
+    /** Takes a held message back before it's sent (its row's ×); false when it's gone already. */
     drop(id: string) {
-      if (!read().some((h) => h.id === id)) return
+      if (!read().some((h) => h.id === id)) return false
       write(read().filter((h) => h.id !== id))
       letGo([id])
+      return true
     },
     /**
      * Sends every held message, every chat's, in the order they were sent, and forgets them. send returns false when

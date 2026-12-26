@@ -2,10 +2,11 @@
 // queue-store.ts), a steered one waits there marked until the engine takes it in mid-turn, and the queue goes out as
 // one turn once the chat is idle. Subagents over Settings → Agents › Subagents' limit wait here for a slot too.
 import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import type { Chat } from './chat.ts'
 import { withAttachments, type Report } from './memory.ts'
 import { saveQueue } from './queue-store.ts'
+import { deleteCopies } from './take-back.ts'
 import { plainFsError } from './fs-errors.ts'
 import { IMAGE_TYPES, LARGE_ATTACHMENT_BYTES, type Adapter, type Attachment, type QueuedMessage } from './shared.ts'
 import type { TurnDeps, Typed } from './turn.ts'
@@ -131,8 +132,9 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   const unsteer = (chat: Chat, id?: string) => {
     const returned = chat.queue.filter((q) => (id === undefined ? q.steering || q.resteer : q.steering && q.id === id))
     const dropped = returned.filter((q) => chat.takenBack?.has(q.id))
+    for (const { id } of dropped) chat.takenBack?.get(id)?.returned()
     if (id === undefined) {
-      for (const { path } of [...(chat.takenBack?.values() ?? [])].flatMap((q) => q.attachments ?? [])) rmSync(path, { force: true })
+      for (const { given } of chat.takenBack?.values() ?? []) deleteCopies(given ?? [])
       chat.takenBack = undefined
     }
     if (!returned.length) return

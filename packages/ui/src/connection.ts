@@ -5,6 +5,7 @@ import { receiveTokenCounts } from './token-counts.ts'
 import { receiveDamagedSpaces } from './damaged-spaces-store.ts'
 import { isOnline, subscribeOnline } from './online.ts'
 import { outbox } from './chat/outbox.ts'
+import { takeBacks } from './drafts.ts'
 import { introNews } from './intro-news.ts'
 import { watchCore } from './core-busy.ts'
 
@@ -323,7 +324,7 @@ export function useCore(dispatch: (action: Action) => void) {
       const socket = new WebSocket(coreUrl(ENV, location, token, core), key ? [DEVICE_PROTOCOL, key] : undefined)
       socketRef.current = socket
       watch?.opening(socket)
-      serverFrames.send = (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m))
+      const say = (serverFrames.send = (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m)))
       // A message the window can't take in is logged, and the rest of its frame still arrives.
       const take = (message: Action) => {
         try {
@@ -363,8 +364,18 @@ export function useCore(dispatch: (action: Action) => void) {
           return serverFrames.on?.(message)
         }
         if (stopped) return
-        receiveTokenCounts(message, (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m)))
+        receiveTokenCounts(message, say)
         receiveDamagedSpaces(message)
+        // A message being taken back never keeps the rest of what the core said from the window.
+        const hear = () => {
+          try {
+            takeBacks.on?.(message, say)
+          } catch (error) {
+            console.error("Kothar: a taken back message couldn't be put back yet", error)
+          }
+        }
+        if (takeBacks.on) hear()
+        else if (message.type === 'snapshot') takeBacks.missed = hear
         batch.push(message)
       }
       socket.onclose = (e) => {

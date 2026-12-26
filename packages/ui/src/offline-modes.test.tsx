@@ -183,11 +183,12 @@ test('the mode is still with it after a reload', async () => {
   expect((await t.ran(1, createOutbox(() => sessionStorage, undefined))).readOnly).toEqual([true])
 })
 
-test('× removes it with its mode: the next message goes in none', async () => {
+test('× takes it back: a plain message typed over it goes in no mode', async () => {
   const t = await offline()
   await t.pick()
   await t.type('planned')
-  act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Remove queued message"]')!.click())
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Take back"]')!.click())
+  expect(outbox.all()).toEqual([])
   await t.type('plain')
   expect(await t.ran(1)).toEqual({ readOnly: [false], logged: [['plain', undefined]] })
 })
