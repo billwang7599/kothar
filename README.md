@@ -36,19 +36,18 @@ issue](https://github.com/billwang7599/kothar/issues/new/choose) for a bug or an
 
 ## Cost-effective over long chats
 
-A plain agent carries the whole conversation, so each message costs more than the last until the history is cut down to
-a summary. Kothar sends a view that stays about the same size: recent messages in full, older ones as summaries the
-agent can open back up to the originals. The cost per message stays roughly flat, no message is lost, and it works the
-same on every agent.
+Plain Claude Code re-reads the whole conversation on every message, so each one costs more as the chat grows. Kothar
+sends the latest messages in full and the older ones as summaries, so a message costs about the same however long the
+chat gets. Nothing is lost: the agent can open any summary back up to the original messages.
 
-| Total cost | Kothar | Plain Claude Code |
-|---|---|---|
-| 500 messages | $7.60 (about 30% less) | $10.68 |
-| 2,000 messages | $28.82 (about 31% less) | $41.69 |
+| Chat length | Plain Claude Code | Kothar | |
+|---|---|---|---|
+| 38 messages | $0.27 | $0.41 | about 50% more |
+| 500 messages | $10.68 | $7.60 | **about 30% less** |
+| 2,000 messages | $41.69 | $28.82 | **about 30% less** |
 
-**Short chats cost more on Kothar.** It becomes cheaper from about message 136 to 240, depending on the test. These are
-early numbers: one or two runs per test, with plain Claude Code's summary step approximated. See the
-[full results](bench/RESULTS.md), or rerun them from [bench/](bench/).
+In our tests Kothar became the cheaper one somewhere between message 136 and 240. These are early estimates from
+scripted chats; the [full results](bench/RESULTS.md) cover the method, the limits and how to rerun them.
 
 ## Get started
 
