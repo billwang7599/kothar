@@ -448,7 +448,8 @@ are a document's structure, so they sit **one or two steps above the body, never
   code) sit in that line, so they never cover the code's first line. An unknown or missing language gets no label.
 - **One line is one row.** A block of a single line (a command, a path) is a compact row, 6 px above and below, about
   30 px tall in all: its language sits at the row's end in the same quiet style, giving way to the corner buttons on
-  hover or focus, and the code keeps clear of it. A 28 px label line over one line of code made a one-liner three
+  hover or focus. A line too long for the row has no language over it, and scrolls until its end is clear of the
+  buttons. A 28 px label line over one line of code made a one-liner three
   lines tall. Longer blocks keep the label line.
 - **Long blocks fold.** Past 30 lines (`FOLD_LINES`) a block shows its first 30, fading into the well's colour over its
   last 40 px, above a full-width **Show all N lines** (`text-sm`, `--muted`, the ink wash on hover). It opens and closes

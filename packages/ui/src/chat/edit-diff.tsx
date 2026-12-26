@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import type { EditDiff } from '@kothar/extension-api'
 import { languageOfPath, useColours } from '../code-colours.ts'
 import { paintDiff, type DiffLine, type Painted } from '../diff-paint.ts'
+import { useEdgeFade } from '../controls.tsx'
 import { PathLabel } from '../path-label.tsx'
 import { foldKey, useFold } from './folds.ts'
 import { MONO_COUNT } from '../shared-classes.ts'
@@ -105,6 +106,8 @@ function Code({ line, painted }: { line: DiffLine; painted?: Painted }) {
 function FileDiff({ diff, named, fold }: { diff: EditDiff; named: boolean; fold?: string }) {
   const { lines, body } = shapeOf(diff)
   const [chosen, setOpen] = useFold(fold)
+  // A line wider than the well fades out at its edge, as in a code block.
+  const [edge] = useEdgeFade<HTMLDivElement>()
   const folds = body > DIFF_PREVIEW_LINES + FOLD_SLACK
   const open = !folds || !!chosen
   const drawn = Math.min(body, open ? DIFF_DRAW_LINES : DIFF_PREVIEW_LINES)
@@ -129,7 +132,7 @@ function FileDiff({ diff, named, fold }: { diff: EditDiff; named: boolean; fold?
         </div>
       )}
       <div className="relative min-w-0 overflow-hidden rounded-lg border bg-panel shadow-sunken">
-        <div className="overflow-x-auto py-4 font-mono text-xs leading-[1.5]" role="list" aria-label={`Changes to ${diff.path}`} data-diff-lines>
+        <div ref={edge} className="edge-fade overflow-x-auto py-4 font-mono text-xs leading-[1.5]" role="list" aria-label={`Changes to ${diff.path}`} data-diff-lines>
           {/* As wide as the longest line, at least the well's width, so a tinted line spans the whole well as it scrolls. */}
           <div className="w-max min-w-full whitespace-pre" data-diff-body>
             {lines.slice(0, end).map((line, i) => {

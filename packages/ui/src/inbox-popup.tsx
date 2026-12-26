@@ -248,7 +248,8 @@ function InboxRow({ entry, open, toggle, goTo, connected, send }: RowProps) {
               {context && <p className={MUTED_WRAP}>{context}</p>}
               <InboxCard entry={entry} connected={connected} send={send} />
               <div>
-                <Button size="small" variant="ghost" onClick={goTo}>
+                {/* Its words, not its unseen edge, line up with the card's. */}
+                <Button size="small" variant="ghost" className="-ml-8" onClick={goTo}>
                   Open chat
                 </Button>
               </div>

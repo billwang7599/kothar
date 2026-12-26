@@ -757,7 +757,7 @@ const PendingFiles = memo(function PendingFiles({ pending, unattach, retry }: Pe
   const { total, warnings } = attachmentNotes(pending)
   const [fade, overflows] = useEdgeFade<HTMLUListElement>('y')
   return (
-    <div className="flex flex-col gap-6 px-4 pt-4">
+    <div className="flex flex-col gap-6 px-8 pt-4">
       <ul
         ref={fade}
         className="edge-fade-y flex max-h-[calc(2*48px+6px+4px)] flex-wrap gap-6 overflow-y-auto overscroll-contain rounded-lg px-4 pt-4 [--fade-size:16px] focus-visible:outline-2 focus-visible:-outline-offset-2"

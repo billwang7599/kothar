@@ -387,6 +387,9 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
   const keys = useBindings().replyActions
   const command = run && shellCommandOf(language, text)
   const outcome = command && ran?.command === command ? ran.outcome : undefined
+  // A one-line block's buttons sit over its end, so scrolled there the code is clear of them: Copy code and Wrap lines
+  // take 62 px, Run 28 more.
+  const endRoom = oneLine ? (command ? 94 : 66) : undefined
   const runs = useHighlight(text, language)
   const code = props.children
   const body = runs && isValidElement(code) ? cloneElement(code as ReactElement<{ children?: ReactNode }>, undefined, runNodes(runs)) : code
@@ -399,7 +402,8 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
       data-one-line={oneLine || undefined}
       data-folded={folded || undefined}
     >
-      {topLine && (
+      {/* A one-line block too long for its row has no label: the code would run under it, its last words unreadable. */}
+      {topLine && !(oneLine && overflows) && (
         <div className="code-label" data-code-label>
           {label}
         </div>
@@ -447,7 +451,7 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
         ref={ref}
         className="edge-fade"
         data-wrap={wrap || undefined}
-        style={height ? { maxHeight: height } : undefined}
+        style={{ maxHeight: height, paddingInlineEnd: endRoom }}
         tabIndex={overflows && !wrap ? 0 : undefined}
       >
         {body}

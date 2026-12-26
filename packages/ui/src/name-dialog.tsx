@@ -164,7 +164,7 @@ export function NameDialog({ request, chats = [], refused, pickFolder, connected
                 <div className="flex flex-wrap justify-end gap-8">
                   {importProjects && (
                     <Hint text="Folders, MCP servers, skills and instructions">
-                      <Button type="button" variant="ghost" className="mr-auto" disabled={!connected} onClick={importProjects}>
+                      <Button type="button" variant="ghost" className="mr-auto -ml-12" disabled={!connected} onClick={importProjects}>
                         Import from your setup…
                       </Button>
                     </Hint>

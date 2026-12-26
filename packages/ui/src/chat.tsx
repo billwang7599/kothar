@@ -69,7 +69,7 @@ import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
 import { WorkingRow } from './chat/working-row.tsx'
 import { BY_FINGER, useColumnLive } from './layout.ts'
-import { LiveChat } from './chat/row-facts.ts'
+import { LiveChat, writing } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, turnHover, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
 import { QuoteSelection, type Quote } from './chat/quote.tsx'
@@ -460,8 +460,15 @@ function transcriptRow(
 }
 
 /**
+ * As wide as a scrollbar here: nothing where scrollbars float over the content (most Macs, phones). One on each side of
+ * the message box matches the transcript's gutters above it, so the box is exactly as wide as the messages.
+ */
+const ScrollbarRoom = () => <div className="h-0 shrink-0" style={{ overflow: 'hidden', scrollbarGutter: 'stable' }} aria-hidden="true" />
+
+/**
  * The chat as the transcript's rows are given it: the same object while only its streaming draft grows, which no row
- * reads, so a streamed chunk doesn't build the rows' list again.
+ * reads, so a streamed chunk doesn't build the rows' list again. It changes once as the draft begins: the thought
+ * before it is over then (row-facts.ts, thinking).
  */
 function useRowChat(chat: ChatView) {
   const kept = useRef(chat)
@@ -470,9 +477,10 @@ function useRowChat(chat: ChatView) {
   // oxlint-disable-next-line react/refs -- see above
   return kept.current
 }
-/** Whether after is before with only more of its draft streamed. */
+/** Whether after is before with only more of its draft streamed, a draft that had begun in both or in neither. */
 function draftOnly(before: ChatView, after: ChatView) {
   if (before === after) return true
+  if (writing(before) !== writing(after)) return false
   const keys = Object.keys(after) as (keyof ChatView)[]
   return keys.length === Object.keys(before).length && keys.every((key) => key === 'draft' || Object.is(before[key], after[key]))
 }
@@ -1846,7 +1854,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           </div>
           <div ref={roomRef} className="shrink-0" aria-hidden="true" data-room />
         </div>
-        <div ref={bottomRef} className="relative shrink-0 px-24 pb-16" data-pane-x="" onKeyDown={backToCard} data-toasts-above="">
+        <div ref={bottomRef} className="relative flex shrink-0 px-24 pb-16" data-pane-x="" onKeyDown={backToCard} data-toasts-above="">
           <div className="pointer-events-none absolute inset-x-24 bottom-full mx-auto flex max-w-column justify-end pb-12">
             <AnimatePresence>
               {jumpShown && (
@@ -1917,68 +1925,72 @@ export const Chat = memo(function Chat(props: ChatProps) {
               )}
             </AnimatePresence>
           </div>
-          {archived && <ArchivedNote connected={connected} unarchive={unarchive} />}
-          {showEngineNote && (
-            <EngineNote
-              chat={chat}
-              offers={offers}
-              noEngineOn={noEngineOn}
-              modelLists={props.modelLists}
-              extensions={props.extensions}
-              connected={connected}
-              send={send}
-              openSettings={openSettings}
-            />
-          )}
-          {/* Not while the window has lost Kothar (what it knew of the network is stale, and the top says so), nor
-              while Reconnect's own bar above the box says the turn waits for the connection: one line, not two. */}
-          {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
-          {!archived && !viewOnly && <MissingFolders chatId={chat.id} items={contextItems} connected={connected} send={send} />}
-          <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={outbox.drop} />
-          {heldSends.length > 0 && <HeldLine />}
-          {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}
-          {waits.length > 0 && <Waits chat={chat} waits={waits} connected={connected} send={send} />}
-          {viewOnly && !archived && (
-            <WorkerBar
-              chat={chat}
-              parentName={props.chats.find((c) => c.id === chat.parentId)?.name ?? 'another chat'}
-              model={runName(engines, chat.run)}
-              busy={busy}
-              connected={connected}
-              stop={stop}
-            />
-          )}
-          {!showEngineNote && !viewOnly && (
-            <QuoteSelection within={listRef} enabled={canAttach} quote={quoteNow} />
-          )}
-          {!showEngineNote && !viewOnly && (
-            <Composer
-              quoteRef={quoteRef}
-              key={`${chat.id}:${offered}`}
-              chat={quiet}
-              connected={connected}
-              pending={pending}
-              unattach={steady.unattach}
-              attach={steady.attach}
-              retry={steady.retry}
-              canSend={canSend}
-              canQueue={canQueue}
-              canChange={canChange}
-              steers={steers}
-              questionWaits={questionWaits}
-              waitsOn={waitsOn}
-              menu={menu}
-              setModel={steady.setModel}
-              stop={steady.stop}
-              submit={steady.submit}
-              interrupt={steady.interrupt}
-              toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
-              togglesStale={props.extensionUi?.stale}
-              permissions={permissions}
-              send={send}
-              commands={engineCommands(engines.find((e) => e.id === (chat.run?.engine ?? chat.engine)))}
-            />
-          )}
+          <ScrollbarRoom />
+          <div className="min-w-0 flex-1">
+            {archived && <ArchivedNote connected={connected} unarchive={unarchive} />}
+            {showEngineNote && (
+              <EngineNote
+                chat={chat}
+                offers={offers}
+                noEngineOn={noEngineOn}
+                modelLists={props.modelLists}
+                extensions={props.extensions}
+                connected={connected}
+                send={send}
+                openSettings={openSettings}
+              />
+            )}
+            {/* Not while the window has lost Kothar (what it knew of the network is stale, and the top says so), nor
+                while Reconnect's own bar above the box says the turn waits for the connection: one line, not two. */}
+            {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
+            {!archived && !viewOnly && <MissingFolders chatId={chat.id} items={contextItems} connected={connected} send={send} />}
+            <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={outbox.drop} />
+            {heldSends.length > 0 && <HeldLine />}
+            {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}
+            {waits.length > 0 && <Waits chat={chat} waits={waits} connected={connected} send={send} />}
+            {viewOnly && !archived && (
+              <WorkerBar
+                chat={chat}
+                parentName={props.chats.find((c) => c.id === chat.parentId)?.name ?? 'another chat'}
+                model={runName(engines, chat.run)}
+                busy={busy}
+                connected={connected}
+                stop={stop}
+              />
+            )}
+            {!showEngineNote && !viewOnly && (
+              <QuoteSelection within={listRef} enabled={canAttach} quote={quoteNow} />
+            )}
+            {!showEngineNote && !viewOnly && (
+              <Composer
+                quoteRef={quoteRef}
+                key={`${chat.id}:${offered}`}
+                chat={quiet}
+                connected={connected}
+                pending={pending}
+                unattach={steady.unattach}
+                attach={steady.attach}
+                retry={steady.retry}
+                canSend={canSend}
+                canQueue={canQueue}
+                canChange={canChange}
+                steers={steers}
+                questionWaits={questionWaits}
+                waitsOn={waitsOn}
+                menu={menu}
+                setModel={steady.setModel}
+                stop={steady.stop}
+                submit={steady.submit}
+                interrupt={steady.interrupt}
+                toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
+                togglesStale={props.extensionUi?.stale}
+                permissions={permissions}
+                send={send}
+                commands={engineCommands(engines.find((e) => e.id === (chat.run?.engine ?? chat.engine)))}
+              />
+            )}
+          </div>
+          <ScrollbarRoom />
         </div>
       </main>
       <AnimatePresence initial={false}>

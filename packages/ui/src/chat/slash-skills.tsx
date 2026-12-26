@@ -101,6 +101,8 @@ export function SlashPicker({ shown, active, pick, browse, setActive, listId }: 
       role="listbox"
       aria-label="Skills"
       data-slash-tray
+      // No room kept for a scrollbar while every skill fits, so a lit row ends as far from the right edge as from the left.
+      style={{ scrollbarGutter: 'auto' }}
       className="slash-tray surface-over absolute inset-x-0 bottom-full z-0 -mb-12 max-h-[min(292px,40vh)] scroll-inset overflow-y-auto rounded-t-xl border border-b-0 bg-elevated px-4 pt-4 pb-16"
       onMouseDown={(e) => e.preventDefault()}
     >
