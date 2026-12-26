@@ -1740,7 +1740,8 @@ export type ClientMessage =
 export type SearchHit = {
   chatId: string
   at: string
-  kind: 'user' | 'text' | 'report'
+  // card: an extension's live card in the transcript (a plan's). It isn't a message, so nth doesn't count it.
+  kind: 'user' | 'text' | 'report' | 'card'
   snippet: string
   match: { start: number; length: number }
   nth: number

@@ -747,6 +747,9 @@ keeps four:
 - **An extension's card in the chat** (`NoteView`, the plan card among them) takes the column's full width and left edge,
   as the tool rows above it do, and its body starts at the card's left padding. Its extension's icon sits small and
   `--faint` in the top right corner (the body keeps 28 px clear there), not as a 24 px tile the body is indented past.
+  The buttons that answer it (a row with a primary button, a form's Save) are full size, as an approval card's are; the
+  rest stay small. Prose with something at its row's end (a plan's step and its status) wraps beside it, never pushes it
+  to a line of its own.
 
 ## Switches
 

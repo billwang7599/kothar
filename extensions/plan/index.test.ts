@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Extension, ExtensionView } from '@kothar/extension-api'
 import type { CoreMessage } from '@kothar/core/shared'
 import { until } from '@kothar/core/test-wait'
-import plan, { APPROVED_PROMPT, CARD, DAMAGED_TEXT, PLAN_FILE, POPUP, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
+import plan, { APPROVED_PROMPT, CARD, DAMAGED_TEXT, PLAN_FILE, POPUP, parsePlan, type Plan, planFrom, planMarkdown, READ_ONLY_REASON } from './index.ts'
 import { type Agent, PLAN, TRIES, buttonsOf, start, textOf } from './plan-test-kit.ts'
 
 describe('Plan', () => {
@@ -352,22 +352,26 @@ describe('Plan', () => {
     expect(t.stored(id)?.status).toBe('proposed')
   })
 
-  it('with no plan, the tab points to the Mode menu, the one switch for Plan first, with no button of its own', async () => {
+  it('with no plan, the tab says so in one line, with the Mode menu, the one switch for Plan first, on hover', async () => {
     const t = await start()
     const id = t.create('Space')
     const empty = await t.panel(id)
-    expect(empty).toMatchObject({ type: 'empty', title: 'No plan yet', text: expect.stringContaining('Mode menu') })
-    expect(empty).not.toHaveProperty('action')
+    expect(empty).toEqual({ type: 'text', text: 'No plan yet', tone: 'muted', small: true, hint: expect.stringContaining('Mode menu') })
   })
 
-  it('a plan’s steps wrap instead of being cut', async () => {
+  it('a title keeps its weight when the plan is approved, and shows code without its backticks', async () => {
     const t = await start()
     const id = t.create('Space')
     t.flip(id, true)
-    t.send(id, 'Add dark mode', t.submit())
+    t.send(id, 'Add dark mode', t.submit({ ...PLAN, goal: 'Draw `Switch` in Settings' }))
     await t.waiting(id)
-    const list = JSON.stringify(await t.panel(id, POPUP))
-    expect(list).toMatch(/"label":"1\. [^"]*","wrap":true/)
+    const title = { type: 'heading', text: 'Draw Switch in Settings' }
+    expect((await t.card(id)) as { children: unknown[] }).toMatchObject({ children: expect.arrayContaining([title]) })
+    const before = t.sessions.length
+    t.answer(id, 'approve')
+    await until(() => t.sessions.length > before)
+    await t.settled(id)
+    expect((await t.card(id)) as { children: unknown[] }).toMatchObject({ children: expect.arrayContaining([title]) })
   })
 
   it('turns away a plan without a tests step, unless that setting is off', async () => {
@@ -483,5 +487,28 @@ describe('planFrom', () => {
     before.steps[0] = { text: 'one', status: 'done', note: 'ok' }
     const after = planFrom({ goal: 'g', steps: 'zero\none', tests: 'x' }, { requireTests: true, now, before })
     expect('error' in after ? [] : after.steps).toEqual([{ text: 'zero', status: 'todo' }, { text: 'one', status: 'done', note: 'ok' }])
+  })
+
+  // What Save sends when nothing was changed in the form: its steps, one per line.
+  const saved = (before: Plan) => {
+    const after = planFrom({ ...before, steps: before.steps.map((step) => step.text).join('\n') }, { requireTests: true, now, before })
+    if ('error' in after) throw new Error(after.error)
+    return after.steps
+  }
+
+  it('keeps each tick of steps with the same words, in order', () => {
+    const before = planFrom({ goal: 'g', steps: ['test', 'change', 'test'], tests: 'x' }, { requireTests: true, now })
+    if ('error' in before) throw new Error(before.error)
+    before.steps[0]!.status = 'done'
+    expect(saved(before)).toEqual(before.steps)
+  })
+
+  it('puts a step of several lines on one, so it stays one step with its tick, also in a plan saved before', () => {
+    const made = planFrom({ goal: 'g', steps: ['Change the page\n  and its test', 'Ship'], tests: 'x' }, { requireTests: true, now })
+    if ('error' in made) throw new Error(made.error)
+    expect(made.steps.map((step) => step.text)).toEqual(['Change the page and its test', 'Ship'])
+    const older = { ...made, steps: [{ text: 'Change the page\nand its test', status: 'done' }, { text: 'Ship', status: 'todo' }] }
+    const before = parsePlan(JSON.stringify(older))!
+    expect(saved(before)).toEqual([{ text: 'Change the page and its test', status: 'done' }, { text: 'Ship', status: 'todo' }])
   })
 })

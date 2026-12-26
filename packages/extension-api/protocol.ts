@@ -458,6 +458,7 @@ export const EXTENSION_METHODS: { readonly [C in ExtensionCallback as C['path']]
   'extension.messageDetails.render': { params: ['message', 'chat', 'context'], returns: 'either', use: 'panels', item: 'id' },
   'extension.noteViews.render': { params: ['key', 'chat', 'context'], returns: 'either', use: 'panels', item: 'id' },
   'extension.noteViews.onAction': { params: ['action', 'key', 'chat', 'context'], returns: 'either', use: 'panels', item: 'id' },
+  'extension.noteViews.searchText': { params: ['key', 'chat', 'context'], returns: 'sync', use: 'panels', item: 'id' },
   'extension.onWaitAction': { params: ['chat', 'answer', 'context'], returns: 'either', use: 'panels', item: null },
   'extension.processes': { params: ['spaceId', 'context'], returns: 'sync', use: 'panels', item: null },
   'extension.onProcessAction': { params: ['spaceId', 'key', 'action', 'context'], returns: 'either', use: 'panels', item: null },
