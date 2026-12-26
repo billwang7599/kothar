@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ToolFramePage } from '@kothar/core/shared'
 import { appCsp, appOrigins } from '../html-frame.tsx'
 import { foldSteps, type Item } from '../state.ts'
-import { fromPage, messageTextOf, ToolFrameView } from './tool-frame.tsx'
+import { FILL_MS, fromPage, messageTextOf, ToolFrameView } from './tool-frame.tsx'
 import { ToolFrameView as LateFrame } from './tool-frame-late.tsx'
 import { dropToolFrameRequests, toolFrameReplied } from './tool-frame-requests.ts'
 
@@ -39,8 +40,7 @@ const PAGE: ToolFramePage = {
 }
 let frameNo = 0
 
-async function shown(running = false, page: ToolFramePage | string = PAGE) {
-  const id = `f${frameNo++}-000000000000`
+async function shown(running = false, page: ToolFramePage | string = PAGE, id = `f${frameNo++}-000000000000`) {
   await act(async () =>
     root.render(
       <Tooltip.Provider>
@@ -121,6 +121,62 @@ test('grows with the page up to its limit, and refuses methods Kothar lacks', as
   expect(iframe!.style.height).toBe('600px')
   await fromPageRpc({ id: 7, method: 'ui/update-model-context', params: {} })
   expect(posted.at(-1)).toMatchObject({ id: 7, error: { code: -32601 } })
+})
+
+test('a page seen before keeps its room while it loads and fills again, so a chat opened again ends where it did', async () => {
+  const size = (height: number) => ({ method: 'ui/notifications/size-changed', params: { height } })
+  const first = await shown()
+  expect(first.iframe!.style.height).toBe('160px')
+  await first.fromPageRpc(size(420))
+  // Another space, then back.
+  const back = async () => {
+    act(() => root.unmount())
+    root = createRoot(host)
+    return shown(false, PAGE, first.id)
+  }
+  vi.useFakeTimers()
+  try {
+    const second = await back()
+    expect(second.iframe!.style.height).toBe('420px')
+    // It starts out empty, then its result is in.
+    await second.fromPageRpc(size(60))
+    expect(second.iframe!.style.height).toBe('420px')
+    await second.fromPageRpc(size(420))
+    act(() => void vi.advanceTimersByTime(FILL_MS))
+    expect(second.iframe!.style.height).toBe('420px')
+    // Filled: from here it's as short as it says, at once.
+    await second.fromPageRpc(size(300))
+    expect(second.iframe!.style.height).toBe('300px')
+    // One that stays shorter gives its room up.
+    const third = await back()
+    await third.fromPageRpc(size(100))
+    expect(third.iframe!.style.height).toBe('300px')
+    act(() => void vi.advanceTimersByTime(FILL_MS))
+    expect(third.iframe!.style.height).toBe('100px')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a page seen before keeps its room before it’s even in', async () => {
+  const { id, fromPageRpc } = await shown()
+  await fromPageRpc({ method: 'ui/notifications/size-changed', params: { height: 420 } })
+  act(() => root.unmount())
+  root = createRoot(host)
+  // Drawn, with nothing after the draw run yet, which act() would run.
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: false })
+  flushSync(() =>
+    root.render(
+      <Tooltip.Provider>
+        <ToolFrameView chatId="c1" frame={{ id, extension: 'mcp', label: PAGE.label }} send={(m) => sent.push(m)} connected running={false} />
+      </Tooltip.Provider>,
+    ),
+  )
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  expect(host.querySelector<HTMLElement>('[data-tool-frame-space]')!.style.height).toBe('420px')
+  await act(async () => {})
+  expect(host.querySelector('[data-tool-frame-space]')).toBeNull()
+  expect(host.querySelector('iframe')!.style.height).toBe('420px')
 })
 
 test('a page’s tool call goes to the core, and one that needs leave waits for Allow', async () => {
