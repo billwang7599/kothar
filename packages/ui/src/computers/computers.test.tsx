@@ -169,7 +169,7 @@ test('Add a computer over Tailscale needs the address and a code; success closes
   const { bridge } = fakeServers({ computers: [], current: null, connection: 'here' })
   await draw(<ComputersSection />)
   await act(async () => button('Add a computer')!.click())
-  await act(async () => button('Over Tailscale')!.click())
+  await act(async () => button('Tailscale')!.click())
   expect(button('Pair')!.disabled).toBe(true)
   const type = async (label: string, value: string) => {
     const input = container.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!

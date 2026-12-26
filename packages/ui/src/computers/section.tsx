@@ -18,7 +18,7 @@ const ROW = 'flex h-control w-full min-w-0 items-center gap-8 pr-8 pl-7 text-lef
 const ROW_ACTION =
   'transition-opacity duration-120 ease-out motion-reduce:transition-none opacity-0 group-hover/row:opacity-100 ' +
   'group-has-[:focus-visible]/row:opacity-100 has-data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100'
-const NOTE = 'pr-8 pl-32 text-xs text-muted'
+const NOTE = 'pr-8 pl-32 text-xs wrap-break-word text-muted'
 
 const servers = () => window.kothar?.servers
 
@@ -148,8 +148,8 @@ export default function ComputersSection() {
               {text && (
                 <div className="flex flex-col gap-4 pb-6" role="status" data-computer-state>
                   <p className={NOTE}>{text}</p>
-                  <div className="flex gap-6 pl-24">
-                    <Button size="small" variant="ghost" onClick={() => connect(null)}>
+                  <div className="flex flex-wrap gap-x-6 pl-24">
+                    <Button size="small" variant="ghost" className="max-w-full truncate" onClick={() => connect(null)}>
                       Back to This Mac
                     </Button>
                     {retries(snapshot) && (
@@ -180,7 +180,7 @@ export default function ComputersSection() {
       ) : (
         <Button variant="ghost" size="none" className={`${ROW} text-muted`} onClick={() => setAdding('ssh')} data-add-computer>
           <Icon icon="plug" />
-          Add a computer
+          <span className="min-w-0 truncate">Add a computer</span>
         </Button>
       )}
     </section>
@@ -236,22 +236,22 @@ export function AddComputer({ kind, setKind, close, again }: { kind: AddInput['k
   const field = 'h-control w-full min-w-0 rounded border bg-transparent px-8 text-sm outline-none'
   return (
     <form className="flex flex-col gap-6 pt-4 pr-8 pb-8 pl-7" onSubmit={submit} aria-label="Add a computer" data-add-form>
-      <div className="flex gap-4" role="radiogroup" aria-label="How to reach it">
+      {/* The two share the fields' width. Text too large for that puts one under the other, never past the sidebar's edge. */}
+      <div className="flex flex-wrap rounded border bg-bg p-1 shadow-sunken" role="radiogroup" aria-label="How to reach it">
         {(['ssh', 'tailscale'] as const).map((choice) => (
-          <Button
+          <button
             key={choice}
             type="button"
-            size="small"
-            variant={kind === choice ? 'default' : 'ghost'}
             role="radio"
             aria-checked={kind === choice}
+            className="h-24 flex-1 rounded-sm px-8 text-sm text-muted transition-[background-color,color] hover:text-text aria-checked:bg-raised aria-checked:text-text aria-checked:shadow-raised"
             onClick={() => {
               setKind(choice)
               setProblem(null)
             }}
           >
-            {choice === 'ssh' ? 'Over SSH' : 'Over Tailscale'}
-          </Button>
+            {choice === 'ssh' ? 'SSH' : 'Tailscale'}
+          </button>
         ))}
       </div>
       {kind === 'ssh' ? (
@@ -262,7 +262,7 @@ export function AddComputer({ kind, setKind, close, again }: { kind: AddInput['k
         </>
       ) : (
         <>
-          <input className={field} aria-label="Server address" placeholder="https://box.example.ts.net" value={address} autoFocus spellCheck={false} autoCapitalize="off" autoComplete="off" onChange={(e) => setAddress(e.target.value)} />
+          <input className={field} aria-label="Server address" placeholder="box.example.ts.net" value={address} autoFocus spellCheck={false} autoCapitalize="off" autoComplete="off" onChange={(e) => setAddress(e.target.value)} />
           <input className={`${field} font-mono`} aria-label="Pairing code" placeholder="KOTHAR-…" value={code} spellCheck={false} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCode(e.target.value)} />
           <p className="text-xs text-muted">Run kothar server pair on the server for a code.</p>
         </>
@@ -273,7 +273,7 @@ export function AddComputer({ kind, setKind, close, again }: { kind: AddInput['k
           {problem.next && ` ${problem.next}`}
         </ErrorText>
       )}
-      <div className="flex justify-end gap-6">
+      <div className="flex flex-wrap justify-end gap-6">
         <Button type="button" size="small" variant="ghost" onClick={close}>
           Cancel
         </Button>
@@ -295,22 +295,23 @@ function PairedComputers({ snapshot, shown, close }: { snapshot: ComputersSnapsh
   }
   return (
     <div className="flex flex-col gap-4 pt-2 pr-8 pb-8 pl-32" aria-label={`Paired with ${shown.name}`} role="group" data-paired>
-      <div className="flex items-center justify-between text-xs text-faint">
+      <div className="flex flex-wrap items-center text-xs text-faint">
         Paired computers
-        <Button size="small" variant="ghost" onClick={close}>
+        <Button size="small" variant="ghost" className="ml-auto" onClick={close}>
           Done
         </Button>
       </div>
       {warning && <p className="text-xs text-amber">{warning}</p>}
       {error && <ErrorText>{error}</ErrorText>}
       {!rows && !error && <p className="text-xs text-muted">Loading…</p>}
+      {/* In a narrow sidebar Sign out goes under the name, so it's plain which computer it's for. */}
       {rows?.map((row) => (
-        <div key={row.id} className="flex items-center gap-6 text-sm" data-device={row.id}>
-          <span className="min-w-0 flex-1 truncate">
+        <div key={row.id} className="flex flex-wrap items-center gap-x-6 text-sm" data-device={row.id}>
+          <span className="min-w-[8ch] flex-1 truncate">
             {row.name}
             {row.id === shown.deviceId && <span className="text-faint"> · this Mac</span>}
           </span>
-          <Button size="small" variant="ghost" onClick={() => void out(row.id)}>
+          <Button size="small" variant="ghost" className="ml-auto" onClick={() => void out(row.id)}>
             Sign out
           </Button>
         </div>
