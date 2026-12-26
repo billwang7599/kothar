@@ -198,15 +198,24 @@ export const PIN_DESCRIPTION =
   'replaces: an earlier line (its number or words) this one replaces. topic: its Learned heading, or a new short one.'
 
 // Text that looks like a credential. Learned never keeps one, and the background pass never sends one to the model.
+// The core has a check of its own (carryover.ts), which an extension can't import: both pass the same cases
+// (packages/core/src/secret-cases.ts). A match loses what the user said, so ordinary words must never be one.
 const SECRET_PATTERNS: RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{6,}/g,
   /\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{10,}/g,
   /\bAKIA[0-9A-Z]{12,}/g,
   /\bxox[abposr]-[A-Za-z0-9-]{8,}/g,
   /\bAIza[0-9A-Za-z_-]{20,}/g,
+  /\bglpat-[A-Za-z0-9_-]{16,}/g,
+  /\bnpm_[A-Za-z0-9]{30,}/g,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?/g,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?/g,
+  // A Bearer value: with a digit, so "bearer authentication/authorization" stays. Before the names below, which would
+  // take "token: Bearer" and leave the value.
+  /\bBearer\s+(?=[A-Za-z._~+/=-]*\d)[A-Za-z0-9._~+/=-]{16,}/gi,
   /\b(?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key)\s*(?:is\s*)?[:=]\s*\S{4,}/gi,
+  // The same as JSON writes it, the name in quotes; a type there ({"token": string}) is no secret.
+  /\b(?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key)["']\s*[:=]\s*["']?(?!(?:string|number|boolean|undefined)\b)[^\s"'<>]{6,}/gi,
   // A long run of mixed letters and digits, as random keys are.
   /\b(?=[A-Za-z0-9+/_-]*\d)(?=[A-Za-z0-9+/_-]*[a-z])(?=[A-Za-z0-9+/_-]*[A-Z])[A-Za-z0-9+/_-]{32,}\b/g,
 ]
@@ -445,7 +454,8 @@ export type LearnedStoreDeps = {
   // the pass giving up on a batch, since it goes on with new messages by itself. A reason that needs the user (a
   // sign-in, a usage limit) still shows outside Debug mode: the host reads that from the first failure's text.
   onFailure?(message: string, retrying: boolean): void
-  // Resolves once Kothar is back online (host.whenOnline): the background pass waits for it, with no warning.
+  // Resolves once Kothar is back online (host.whenOnline): the background pass and the merge check wait for it, with no
+  // warning.
   whenOnline?(): Promise<void>
   // A rule the agent learned took the place of these lines (its check found it repeats or changes them).
   merged?(chatId: string, line: LearnedLine, old: LearnedLine[]): void
@@ -551,7 +561,8 @@ export const MERGE_DEBOUNCE_MS = 1_000
  * The background pass: after a turn (touch), the chat's user messages since its cursor go to the summary model, which
  * returns the updated list. A call that fails is retried up to PIN_MAX_ATTEMPTS times, then that batch is skipped (the
  * cursor moves on). Beside it, each rule the learn tool added is checked against its topic (merge), once: if that
- * call fails the rule just stays as it was added, with no warning. Neither ever shortens the list to fit a size.
+ * call fails the rule just stays as it was added, with no warning; offline, it waits until Kothar is back online.
+ * Neither ever shortens the list to fit a size.
  */
 export function openLearnedQueue(deps: LearnedStoreDeps) {
   const attempts = new Map<string, number>()
@@ -656,14 +667,15 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
     return 'done'
   }
 
-  // The merge check, one rule at a time per chat, oldest first. Every outcome takes the rule off the waiting list:
-  // a failed call leaves it as it was added, silently.
+  // The merge check, one rule at a time per chat, oldest first. Every outcome takes the rule off the waiting list (a
+  // failed call leaves it as it was added, silently), but for a call slept through or made offline, which runs again.
   const merges = openJobQueue<{ text: string }>({
     debounceMs: deps.mergeDebounceMs ?? MERGE_DEBOUNCE_MS,
     retryBaseMs: deps.retryBaseMs ?? PIN_RETRY_BASE_MS,
     retryMaxMs: 600_000,
     now: deps.now,
     timers,
+    whenOnline: deps.whenOnline,
     find(chatId) {
       const chat = deps.chat(chatId)
       const text = chat && readState(chat.storage).merging?.[0]
@@ -678,6 +690,7 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
       const global = globalText(deps.global?.())
       let reply: Record<string, unknown> | undefined
       let slept = false
+      let offline = false
       // The user's instructions say it word for word: it goes with no call.
       if (line && saidIn(global, line.text)) reply = { covered: true }
       // Nothing to compare with (neither rules of its topic nor the user's instructions) and a topic already: no call.
@@ -694,11 +707,14 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
         } catch (error) {
           reply = undefined
           slept = sleptThrough(error)
+          offline = offlineFor(error)
         }
       }
       return (): JobOutcome => {
         // The computer slept through the call: the rule stays waiting, and its check runs again at once.
         if (slept) return 'again'
+        // Offline: it stays waiting too, and is checked once Kothar is back online.
+        if (offline) return 'offline'
         unqueueMerge(chat.storage, text)
         if (!reply) return 'done'
         // Read again; the lines it named are matched by their words, so a list that changed meanwhile is safe.

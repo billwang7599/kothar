@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { checkCarryoverPick, looksSecret, parseCarryover } from './carryover.ts'
+import { NOT_SECRET_CASES, SECRET_CASES } from './secret-cases.ts'
 import { startCore } from './main.ts'
 import { CARRYOVER_PROMPT, carryoverBlock, type Adapter, type ClientMessage, type CoreMessage } from './shared.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
@@ -109,6 +110,10 @@ it('drops lines that look like keys or tokens and counts them', () => {
   expect(looksSecret('Use the token from the keychain')).toBe(false)
   expect(looksSecret('AKIAABCDEFGHIJKLMNOP')).toBe(true)
 })
+
+// Memory's own copy of the check passes the same cases (extensions/memory/secrets.test.ts).
+it.each(SECRET_CASES)('sees the key in: %s', (line) => expect(looksSecret(line)).toBe(true))
+it.each(NOT_SECRET_CASES)('sees no key in: %s', (line) => expect(looksSecret(line)).toBe(false))
 
 it('keeps only folders that exist; others are named as missing', () => {
   const read = parseCarryover('## Projects\n- /a\n- ~/b\n- relative/c\n- /a\n', exists('/a'))
