@@ -1765,6 +1765,10 @@ export type AccessRequest =
   // window and the CLI only; answered with access.phone.
   | { type: 'access.phone.status' }
   | { type: 'access.phone.set'; on: boolean }
+  // What's saved about sharing on Tailscale, and a change to it (share-state.ts), for the CLI, which runs tailscale
+  // itself. The window and the CLI only; answered with access.sharing.
+  | { type: 'access.sharing.get' }
+  | { type: 'access.sharing.set'; since: string; change: ShareChange }
   // A phone page in front asks now and then whether its socket still reaches the core (ui connection.ts); any socket
   // may ask. Answered at once with access.pong, to that socket only.
   | { type: 'access.ping' }
@@ -1780,6 +1784,19 @@ export type AccessReply =
   | { type: 'access.error'; request: string; message: string; deviceId?: string }
   // on: phones may come in, at url. problem: why it couldn't be turned on, or what's wrong now, with the next step.
   | { type: 'access.phone'; on: boolean; url?: string; problem?: PhoneProblem; warnings?: string[]; devices: DeviceInfo[] }
+  // changed: false when the state named in `since` was no longer the current one, so nothing was saved.
+  | { type: 'access.sharing'; changed: boolean; state: SharingState }
+
+/**
+ * What the core has saved about sharing on Tailscale: the core ports it was shared with, the addresses devices may come
+ * from, and why devices.json can't be read, if so. `revision` names this state, for a change made from it.
+ */
+export type SharingState = { revision: string; corePort: number; corePorts: number[]; origins: string[]; damaged?: string }
+/**
+ * Sharing went up at an address (allow it, and save the core port), or came down (forget every address but those
+ * still live; entriesGone: and the saved port, since no entry of Kothar's is left).
+ */
+export type ShareChange = { allow: string } | { forgetExcept: string[]; entriesGone: boolean }
 
 /** What stands in the way of phone access, in Kothar's own words: a page to open or a command to run, never Tailscale's output. */
 export type PhoneProblem = { kind: string; message: string; link?: string; command?: string }

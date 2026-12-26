@@ -10,6 +10,7 @@
     "./cli-access": "./src/cli-access.ts",
     "./garage-path": "./src/garage-path.ts",
     "./tailscale": "./src/tailscale.ts",
+    "./share-on-tailscale": "./src/share-on-tailscale.ts",
     "./main": "./src/main.ts",
     "./fake": "./src/adapters/fake.ts",
     "./test-machine": "./src/adapters/test-machine.ts",

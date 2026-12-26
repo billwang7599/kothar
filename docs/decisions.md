@@ -792,6 +792,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   or wait for a person (so every call has a time limit). Tailscale's own output is never shown or logged (it can hold
   `tskey-` keys and sign-in links); failures are typed with Kothar's sentence, passing on only a link of the exact
   login.tailscale.com shape. Tailscale's identity headers are never trusted: pairing still guards the front door.
+- **Sharing on Tailscale is one policy for the window and the CLI** (core `share-on-tailscale.ts`): each runs
+  `tailscale` in its own process, and the core saves the result. A failed share takes down only the entry that attempt
+  put up. There's no lock between the two, since a CLI killed halfway would hold it: a change names the state it
+  started from, and the core refuses it when another landed in between, so the steps run again from the new state.
 - **Pairing tries are counted per tailnet address, under a cap for the whole core** (remote-access.ts `spend`,
   pair-route.ts `pairingClient`): 5 a minute from one address, 20 a minute from all of them. With one shared count of 5, anyone on
   the same tailnet could keep pairing blocked for everyone. The address is the one Serve writes into X-Forwarded-For
@@ -805,10 +809,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   running core for codes, tokens, devices and addresses, never writing devices.json itself. No token is printed: the
   window's link isn't shown on a server or under a service manager (systemd's journal keeps output), and a device token
   goes out only on stdout of `pair --issue --json`, for the Mac's SSH pipe. Tailscale is run by the CLI (`expose
-  --tailscale`), which then tells the core the address; the core port it published with is kept in tailscale.json, so a
-  changed KOTHAR_PORT takes the old Serve entry down (at the next server start, or at expose) rather than leaving it to
-  send device tokens to whatever listens there next. The server ships as a bundle of the CLI and core like the desktop's
-  (`npm run package:server`), needs Node.js 26, and installs to ~/.local as a user service with no sudo.
+  --tailscale`), which then tells the core the address; the core port it published with is kept in tailscale.json
+  (written by the core alone, share-state.ts), so a changed KOTHAR_PORT takes the old Serve entry down (at the next
+  server start, or at expose) rather than leaving it to send device tokens to whatever listens there next. The server
+  ships as a bundle of the CLI and core like the desktop's (`npm run package:server`), needs Node.js 26, and installs to
+  ~/.local as a user service with no sudo.
 
   - **Sockets of programs that act for whoever asks are out of sight** (`socketShields`): a read-only mount doesn't
     stop connect(), and a helper outside listening on a socket wrote files for the sandbox (bwrap.test.ts). Hidden:
