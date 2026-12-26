@@ -9,6 +9,7 @@ import { Menu, MoreButton } from '../menu.tsx'
 import { Icon } from '../panel-icons.tsx'
 import { bindingOf, formatBinding, useBindings, useShortcuts } from '../shortcuts.ts'
 import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon, setStashInBox, stashFromBox, takeStashedDraft, useStashedCount } from '../drafts.ts'
+import { ESC_TAKERS, escStops, plainEsc } from '../esc-stops.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
 import { type ChatView, type modelMenu } from '../state.ts'
 import { FILE_CHIP, FileName, PaperclipIcon, type Pending } from './attachments.tsx'
@@ -291,7 +292,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   latestQuote.current = addQuote
   // The box, and how the chat's Quote adds a card to it, handed over once as the box mounts.
   const { quoteRef } = props
-  // When an Esc last went to something other than the box, such as a popup it closed (escStops).
+  // When an Esc last went to something other than the box, such as a popup it closed (esc-stops.ts).
   const escElsewhereAt = useRef(-Infinity)
   const attachBox = useCallback(
     (node: HTMLTextAreaElement | null) => {
@@ -489,7 +490,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
               // Esc stops the turn, since Stop gives its place to Send while something is typed. Not while stopping (a
               // second Stop force-stops, which takes a click) or when a menu, dialog or sheet should take the key. Nor
               // just after an Esc closed a popup and put the cursor back here: a quick double Esc only closes it.
-              if (e.key === 'Escape' && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+              if (plainEsc(e)) {
                 if (!canStop || chat.status === 'stopping' || document.querySelector(ESC_TAKERS)) return
                 if (!escStops(escElsewhereAt.current, performance.now())) return
                 e.preventDefault()
@@ -588,15 +589,6 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     </div>
   )
 })
-
-/** What Esc in the box leaves alone: an open menu, list, dialog or sheet closes on it instead. */
-const ESC_TAKERS = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], [data-sheet]'
-
-/** How long after an Esc elsewhere (one that closed a popup) Esc in the box still doesn't stop the turn. */
-export const ESC_GUARD_MS = 500
-
-/** Esc in the box stops the turn unless another Esc, outside the box, came less than ESC_GUARD_MS before it. */
-export const escStops = (escElsewhereAt: number, now: number) => now - escElsewhereAt >= ESC_GUARD_MS
 
 type SendOrStopProps = {
   /** Stop, rather than Send, has the slot. */

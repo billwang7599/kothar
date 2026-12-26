@@ -34,7 +34,7 @@ const openAsked = () => openAsks
 const NO_GAP = '@max-[560px]/header:-ml-6'
 /** The button's words for a space with no folder yet. */
 export const NO_FOLDER_LABEL = 'Add a folder'
-/** The same on a paired device, which can't add one. */
+/** The same where one can't be added: on a paired device, and in a subagent's view-only chat. */
 export const NO_FOLDER_AWAY = 'No folders'
 
 /**
@@ -68,7 +68,8 @@ export type SpaceFoldersProps = {
 
 /**
  * The folder button in a space's top bar, and its panel. It names the space's first folder (+N for more), or says Add
- * a folder; a subagent's shows its space's. A drop on it or its panel adds what's dropped.
+ * a folder; a subagent's shows its space's and adds none, as its one session, already running, would never be told.
+ * A drop on a space's button or its panel adds what's dropped.
  */
 export function SpaceFolders(props: SpaceFoldersProps) {
   const { chat, chats, items, readOnly, connected, send, pickers } = props
@@ -84,9 +85,9 @@ export function SpaceFolders(props: SpaceFoldersProps) {
   // Before the items arrive, the chats' own lists: the space's first, down to this chat.
   const folders = items ? items.filter((i) => i.section === 'folders').map((i) => i.path) : [...line].reverse().flatMap((c) => c.folders)
   const first = folders[0]
-  const none = onPairedDevice() ? NO_FOLDER_AWAY : NO_FOLDER_LABEL
+  const none = chat.worker || onPairedDevice() ? NO_FOLDER_AWAY : NO_FOLDER_LABEL
   const label = first ? (paths.header ? first : folderName(first)) : none
-  const drop = useFolderDrop({ chatId: chat.id, canAdd: !readOnly && connected, send, pickers, open })
+  const drop = useFolderDrop({ chatId: chat.id, canAdd: !readOnly && !chat.worker && connected, send, pickers, open })
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Hint text={first ?? none} whenCut side="bottom" align="start">

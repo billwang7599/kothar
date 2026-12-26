@@ -51,8 +51,9 @@ export function FoldersBody(props: SpaceFoldersProps & { failures?: DropFailure[
             </div>
           )
         })}
-        {items && !pathItems.length && <p className="px-8 text-sm text-faint">{NO_PATHS}</p>}
-        <AddRow chatId={chat.id} disabled={locked} send={send} pickers={pickers} />
+        {items && !pathItems.length && <p className="px-8 text-sm text-faint">{chat.worker ? 'No folders or files.' : NO_PATHS}</p>}
+        {/* A subagent works for one session, which has its folders from the start: one added now would never reach it. */}
+        {!chat.worker && <AddRow chatId={chat.id} disabled={locked} send={send} pickers={pickers} />}
       </div>
       {(workDir || !chat.parentId) && (
         <div className="flex flex-col gap-2 pr-12">

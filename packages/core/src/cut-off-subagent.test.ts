@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter, type FakeStep } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { CUT_OFF_BY_RESTART } from './chat-lifecycle.ts'
+import { CUT_OFF_BY_RESTART_START } from './shared.ts'
 import { openCore } from './core.ts'
 import type { Adapter, ChatEntry, ClientMessage, CoreMessage, SessionOptions, WorkerBranch } from './shared.ts'
 import { until } from './test-wait.ts'
@@ -234,6 +235,9 @@ describe('a subagent cut off by a restart', () => {
     const { garage, spaceId, id } = await cutOff(uncommitted)
     const first = await start(garage)
     expect(first.queued(spaceId, id)).toMatchObject([{ report: { error: CUT_OFF_BY_RESTART } }])
+    // Its lead gets all of it; the window knows it by its start, and says it in the user's words (chat.test.tsx).
+    expect(CUT_OFF_BY_RESTART).toMatch(/send_message .*stop_chat/)
+    expect(CUT_OFF_BY_RESTART.startsWith(CUT_OFF_BY_RESTART_START)).toBe(true)
     await until(() => first.entry(spaceId, id)?.state === 'review')
     await first.quit()
 

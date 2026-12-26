@@ -2,7 +2,7 @@
 import type { ExtensionAction, ExtensionNoteCard, ExtensionNoteCardButton } from '@kothar/extension-api'
 import { createContext, Fragment, memo, useContext, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
-import { reviewedWords, type ClientMessage, type ContextItem, type MessageActionInfo, type MessageDetailInfo, type NoteViewInfo } from '@kothar/core/shared'
+import { CUT_OFF_BY_RESTART_START, reviewedWords, type ClientMessage, type ContextItem, type MessageActionInfo, type MessageDetailInfo, type NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
 import { WorkerReview } from './worker-review.tsx'
 import { Button, CARD, Chevron, CopyBlock, CopyButton, ErrorText, Hint, MOTION, motionTransition } from '../controls.tsx'
@@ -450,6 +450,14 @@ export function reportTask(item: Report, items: readonly Item[] = [], chatName?:
   return whole((started?.input as { task?: unknown } | undefined)?.task)
 }
 
+/** Why a report ended early, for the user: a restart's is written for the lead, whose tools it names. */
+const endedWhy = (error: string) =>
+  error.startsWith(CUT_OFF_BY_RESTART_START) ? 'Kothar closed while it was working. Its work is kept.' : error
+
+/** How a subagent's report heads its card: only one that ran to its end reported; "Interrupted" is the user's Stop. */
+const endedHow = (error: string | undefined) =>
+  !error ? 'reported' : error === INTERRUPTED || error.startsWith(CUT_OFF_BY_RESTART_START) ? 'stopped' : 'failed'
+
 /** A worker's report: unfolded or folded by the chat's setting until the user opens or closes it. */
 // review: a worker's changes waiting on its own branch (WorkerReview), shown folded or not.
 // id: what its open or closed choice is kept under: its log entry, else its place in the items.
@@ -519,7 +527,7 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
           {subagent && (
             <>
               {' '}
-              <span className="shrink-0 whitespace-nowrap">· reported</span>
+              <span className="shrink-0 whitespace-nowrap">· {endedHow(item.error)}</span>
             </>
           )}
         </span>
@@ -535,7 +543,7 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
       {item.error && (
         <div className="text-sm text-muted" data-report-error>
           {/* A space's reply with nothing said: why no answer came, which reads on its own. */}
-          {item.space?.reply && !item.text ? 'No reply' : item.from === undefined ? 'Ended early' : 'Failed'}: {item.error}
+          {item.space?.reply && !item.text ? 'No reply' : item.from === undefined ? 'Ended early' : 'Failed'}: {endedWhy(item.error)}
         </div>
       )}
       {review}

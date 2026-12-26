@@ -21,6 +21,7 @@ import { readQueue } from './queue-store.ts'
 import { readHandedBack, type HandBacks } from './hand-backs.ts'
 import {
   bySpaceOrder,
+  CUT_OFF_BY_RESTART_START,
   withoutBidiControls,
   UNPIN_NEIGHBOURS,
   type UnpinSpot,
@@ -105,9 +106,8 @@ export type ChatLifecycleDeps = {
 
 // Why a worker Kothar's quit or crash cut off reported early, in its report to its lead.
 export const CUT_OFF_BY_RESTART =
-  'Kothar quit or restarted while it worked, so it was cut off. Its chat is kept: send it a message with send_message ' +
-  'to carry on where it stopped, clear it with stop_chat, or start a new subagent. Any changes in a worktree of its own ' +
-  'wait for review.'
+  `${CUT_OFF_BY_RESTART_START} Its chat is kept: send it a message with send_message to carry on where it stopped, ` +
+  'clear it with stop_chat, or start a new subagent. Any changes in a worktree of its own wait for review.'
 
 const checkName = (name: unknown) => {
   const trimmed = typeof name === 'string' ? withoutBidiControls(name).trim().replace(/\s+/g, ' ') : ''
