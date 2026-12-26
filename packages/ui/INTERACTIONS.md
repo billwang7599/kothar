@@ -278,11 +278,11 @@ function HoverGlide({ children }: { children: ReactNode }) {
 
 | | |
 |---|---|
-| **Behaviour** | Send and Stop share one round slot and are never shown together. Idle: Send, a round arrow, grey while the box is empty and accent once there's something to send. While a turn runs and the box is empty: Stop, a red square. Typing or attaching turns it into Send (steer or queue, as Enter does; its hint says which and that Esc stops); clearing the box turns it back. **Esc** in the box stops the turn either way, unless a menu, dialog or sheet is open, and not while stopping (force stop takes a click). While stopping, Stop dims and blinks "Stopping…" until the turn ends |
+| **Behaviour** | Send and Stop share one round slot and, with a mouse, are never shown together. Idle: Send, a round arrow, grey while the box is empty and accent once there's something to send. While a turn runs and the box is empty: Stop, a red square. Typing or attaching turns it into Send (steer or queue, as Enter does; its hint says which and that Esc stops; Stop's says it ends this reply only, and that a waiting message goes next); clearing the box turns it back. **Esc** in the box stops the turn either way, unless a menu, dialog or sheet is open, and not while stopping (force stop takes a click). While stopping, Stop dims and blinks "Stopping…" until the turn ends. **By touch** there's no Esc, so while a turn runs and something is typed Stop sits to Send's left, 12 px clear of it |
 | **Timing** | The two faces crossfade with a scale from 60% (`--base`, `--ease`); background and colour `--base`; stopping blink 1.4 s |
 | **How** | One `<button>` (`SendOrStop` in composer.tsx) with both icons stacked inside, so focus stays, the slot never changes width and its accessible name always matches what a click does. After a click on Send the slot holds Send, greyed, until the pointer leaves or 1 s passes, so the Stop that follows never takes a second click meant for Send |
 | **Reduced motion** | The faces swap at once; no blink, "Stopping…" says it |
-| **Avoid** | Stop and Send side by side (two round buttons that read as one choice); a Stop that appears under a pointer that just clicked Send; a smooth endless blink |
+| **Avoid** | Stop and Send side by side with a mouse (two round buttons that read as one choice; by touch, losing Stop is worse); a Stop that appears under a pointer that just clicked Send; a smooth endless blink |
 | **Today** | ✓ one slot, crossfade, Esc, the hold after Send; the stopping blink is stepped (`steps(28)` over 1.4 s) |
 
 #### [18] Jump to a message

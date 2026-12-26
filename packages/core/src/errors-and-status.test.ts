@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { openContext } from './context.ts'
 import { plainFsError } from './fs-errors.ts'
+import { messageOf } from './util.ts'
 import { placesOf } from './folder-modes.ts'
 import { openProtocol, type ProtocolDeps } from './protocol.ts'
 import type { Chat } from './chat.ts'
@@ -75,6 +76,15 @@ describe('file-system errors in plain words', () => {
     expect(plainFsError(failure('EACCES'), '/typed')).toBe("Kothar doesn't have permission to use /typed.")
     expect(plainFsError(new Error('The path must be absolute: x'), '/typed')).toBeUndefined()
     expect(plainFsError(failure('EWHATEVER', '/a'))).toBeUndefined()
+  })
+
+  it('a full disk says what to do, even when the error names no path', () => {
+    const full = Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })
+    expect(messageOf(full)).toBe('Your disk is full. Free some space, then try again.')
+    // Linux gives the same code when it's out of file watchers, and an engine's own text stays as it came.
+    const watchers = 'ENOSPC: System limit for number of file watchers reached, watch'
+    expect(messageOf(Object.assign(new Error(watchers), { code: 'ENOSPC' }))).toBe(watchers)
+    expect(messageOf(new Error('claude exited with code 1: Error: spawn ENOSPC'))).toBe('claude exited with code 1: Error: spawn ENOSPC')
   })
 
   it('the work-folder dialog gets a plain sentence for a folder Kothar can’t create', () => {

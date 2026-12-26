@@ -483,6 +483,13 @@
       &:has([data-loose]) {
         --box-end: 104px;
       }
+      /* Stop beside Send, while a reply runs. */
+      &:has([data-stop-beside]) {
+        --box-end: 100px;
+      }
+      &:has([data-loose]):has([data-stop-beside]) {
+        --box-end: 148px;
+      }
       textarea {
         width: calc(100% - 52px - var(--box-end));
         margin-left: 52px;
@@ -515,6 +522,12 @@
         > [data-composer-right] > :not([data-loose], :has([data-send-or-stop])) {
           display: none;
         }
+      }
+    }
+    /* The narrowest phones have no room for the model beside Stop and Send: it can't change while a reply runs anyway. */
+    @media (max-width: 359px) {
+      [data-composer-right]:has(> [data-stop-beside]) > :first-child {
+        display: none;
       }
     }
     [data-composer]:has(textarea:focus) [data-composer-right] > :not(:has([data-send-or-stop])) {

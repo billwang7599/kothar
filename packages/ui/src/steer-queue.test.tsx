@@ -123,9 +123,13 @@ describe('composerWords', () => {
     })
   })
 
-  test("Stop's hint says Enter in an empty box sends what's queued, only when it would", () => {
-    expect(stopHint(true)).toBe("Stops the turn · Esc · Enter sends what's queued")
-    expect(stopHint()).toBe('Stops the turn · Esc')
+  test("Stop's hint says it stops this reply only, and that what waits goes next, unless an open edit holds it", () => {
+    expect(stopHint()).toBe('Stops this reply · Esc')
+    expect(stopHint([{ byUser: true }])).toBe('Stops this reply · Esc. Your waiting message goes next')
+    expect(stopHint([{ byUser: true }, {}, { byUser: true }])).toBe('Stops this reply · Esc. What’s waiting goes next')
+    // Only a subagent's report or another space's message.
+    expect(stopHint([{}])).toBe('Stops this reply · Esc. What’s waiting goes next')
+    expect(stopHint([{ byUser: true, editing: true }])).toBe('Stops this reply · Esc')
   })
 })
 
@@ -135,6 +139,22 @@ const buttons = () =>
 const disabled = (name: string) => buttonNamed(name)!.disabled
 
 describe('the composer', () => {
+  test('a click on Send leaves no timer behind once the box has gone', () => {
+    vi.useFakeTimers()
+    try {
+      renderComposer()
+      type('hi')
+      act(() => buttonNamed('Send')!.click())
+      // Past the box's other, shorter waits: only the second Send is held for is still running.
+      act(() => vi.advanceTimersByTime(900))
+      expect(vi.getTimerCount()).toBe(1)
+      act(() => root.render(null))
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('idle: Send, a plain placeholder and no extra line of text', () => {
     renderComposer()
     expect(placeholder()).toBe('Message')

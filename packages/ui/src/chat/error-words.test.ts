@@ -41,3 +41,7 @@ test('a plain 500 from the engine reads as a sentence, with the raw text under D
   // A number that merely contains 500 isn't one.
   expect(errorReason('Read 1500 lines, then stopped')).toBe('other')
 })
+
+test.each(['ENOSPC: no space left on device, write', 'claude exited with code 1: Error: spawn ENOSPC', 'Error: database or disk is full'])('a full disk reads in plain words: %s', (raw) => {
+  expect(errorWords(raw)).toEqual({ sentence: 'Your disk is full. Free some space, then try again.', details: raw })
+})

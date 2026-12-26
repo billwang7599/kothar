@@ -1337,6 +1337,11 @@ export const MAX_SPACE_HOPS = 3
 // without comparing clock times (a clock set back would make an old report look newer, or a new one older).
 export type WorkerReport = { chatId: string; name: string; task?: string; error?: string; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage; upTo?: number }
 
+export const DISK_FULL_WORDS = 'Your disk is full. Free some space, then try again.'
+/** Whether an error says a disk is full, as Node, a shell or SQLite puts it. Linux says ENOSPC for file watchers too. */
+export const saysDiskFull = (text: string) =>
+  /\bENOSPC\b|\bEDQUOT\b|no space left on device|disk quota exceeded|database or disk is full/i.test(text) && !/file watchers/i.test(text)
+
 // steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
 // drop it (Session.unsteer), so chat.unqueue takes it back and chat.editQueued can open it. resteer: taken back to edit
 // (or being taken back, while steering is still set), so it goes into the same turn again once the edit closes.

@@ -504,7 +504,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   with the same Developer ID and carry the zip and `latest-mac.yml`; Squirrel.Mac refuses anything else.
 - **Losing Kothar floats, it doesn't push.** "Lost connection to Kothar. Reconnecting…" is a pill over the transcript
   (`LostConnection`), not a banner in the flow: a dropped connection can come and go many times, and each one used to
-  shift the whole chat 32 px.
+  shift the whole chat 32 px. It's drawn in the chat's own pane (`chat.tsx`), not over the column that holds the pane and
+  the right sidebar: that centres it over the chat while a sidebar opens, closes or is dragged, with nothing measured.
 - **A stuck Kothar says "Kothar is busy…" in the same place, calmly** (ui `core-busy.ts`): the socket stays open, so
   nothing else would. A window in front that has heard nothing for 20 s sends one `access.ping`; 8 s without an answer
   shows it, and anything the core says takes it away. It asks once, not again while waiting, and never while hidden.
