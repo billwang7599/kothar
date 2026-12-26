@@ -61,6 +61,21 @@ export const PROCESS_RULES =
   'narrow one. Stop only processes you started yourself, by the PID you noted when you started them, or with ' +
   "stop_process for ones started through start_process. If you don't know the PID, leave the process running and say so."
 
+// Attached folders that aren't on disk. The session starts in the work folder instead, which agents took for the
+// project. An external drive that isn't connected looks the same, so it never says deleted.
+export const missingFolderRules = (folders: Pick<ContextItem, 'path' | 'worktree'>[]) => {
+  const one = folders.length === 1
+  const paths = folders.map((f) => f.path).join(', ')
+  const worktrees = folders.flatMap((f) => (f.worktree ? [f.worktree] : []))
+  return (
+    `${one ? `The attached folder ${paths} isn't` : `These attached folders aren't`} where Kothar last found ${one ? 'it' : `them: ${paths}`} ` +
+    `(moved, renamed, or on a drive that isn't connected), so you can't read or change ${one ? 'it' : 'them'} now. Don't take ` +
+    `an empty folder, such as your work folder, for the project, and don't create ${one ? 'it' : 'them'} again there. If the ` +
+    "task needs it, tell the user, who can fix it in the space's Folders and files panel." +
+    (worktrees.length ? ` Leave ${worktrees.join(', ')} as it is: git works there again once the folder is back.` : '')
+  )
+}
+
 // own: a worker's own worktree (worker-checkouts.ts), not the space's.
 type InstructionCheckout = { folder: string; path: string; branch: string; own?: boolean }
 
@@ -99,6 +114,8 @@ export type InstructionParts = {
   worker?: boolean
   // The chat's context items, in order.
   items: ContextItem[]
+  // The attached folders that aren't on disk now.
+  missingFolders?: Pick<ContextItem, 'path' | 'worktree'>[]
   // Whose text each part is, for the Inspector: the extension id of each of extensions (in order), of memory, and of
   // role (the extension whose chat this is).
   sources?: { extensions: string[]; memory?: string; role?: string }
@@ -179,6 +196,7 @@ export const instructionSections = (parts: InstructionParts): InstructionSection
       ? [core('Git folders edited in place', [IN_PLACE_RULES, ...folders.flatMap((f) => (f.repo && !f.blocked ? [`- ${f.path}`] : []))].join('\n'))]
       : []),
     ...(plainFolders.length ? [core('Folder modes', [FOLDER_RULES, ...folderLines(plainFolders)].join('\n'))] : []),
+    ...(parts.missingFolders?.length ? [core('Folders not found', missingFolderRules(parts.missingFolders))] : []),
     // Every engine's replies are read in Kothar, which links files and shows images from the chat's folders.
     core('Showing files', FILE_RULES),
     core('Stopping processes', PROCESS_RULES),

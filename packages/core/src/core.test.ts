@@ -365,6 +365,17 @@ describe('chats', () => {
     expect(byId(setup(textScript, t.garage).core.chats())).toEqual(byId(t.core.chats()))
   })
 
+  it('answers a chat.create that carries a request with why it was refused, to the window that asked alone', () => {
+    const t = setup(textScript)
+    const replies: CoreMessage[] = []
+    const before = t.messages.length
+    t.core.handle({ type: 'chat.create', name: 'App', folders: ['/nowhere/at/all'], request: 7 }, (m) => replies.push(m))
+    expect(replies).toEqual([{ type: 'error', message: expect.stringContaining('/nowhere/at/all'), request: 7 }])
+    expect(t.messages.length).toBe(before)
+    // Without one, it's an error like any other.
+    expect(() => t.core.handle({ type: 'chat.create', name: 'App', folders: ['/nowhere/at/all'] }, () => {})).toThrow('/nowhere/at/all')
+  })
+
   it('moves named chats saved below another chat to the top, while subagents keep their parent', () => {
     const garage = tempDir()
     const save = (info: { id: string } & Record<string, unknown>) => {

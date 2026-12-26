@@ -1093,6 +1093,9 @@ export type ContextItem = {
   copy?: string
   // Folders and files, and linked files: gone from disk, or no longer the kind it was added as, so agents don't get it.
   missing?: true
+  // A missing folder only: its path with ~ for the user's home, and its worktree in the work folder, if it has one.
+  was?: string
+  worktree?: string
   // An instructions file of another app's (~/.claude/CLAUDE.md), linked for every chat by Import from your setup: read
   // live and read-only (Settings.linkedInstructions).
   linked?: true
@@ -1459,7 +1462,8 @@ export type ClientMessage =
   // Adds an ACP agent (no id) or edits one (its id); the core answers with engines.updated.
   | { type: 'acpAgent.save'; agent: Omit<AcpAgent, 'id'> & { id?: string } }
   | { type: 'acpAgent.remove'; engine: string }
-  | ({ type: 'chat.create' } & NewChat)
+  // request: why it couldn't be made comes back with this number (error's request), for the dialog that asked to show.
+  | ({ type: 'chat.create'; request?: number } & NewChat)
   // Import projects: the folders the engines worked in lately that aren't spaces yet (answered with projects.suggested).
   | { type: 'projects.suggest' }
   // Import from your setup: make a space of each folder, hand the servers and skill folders to the extensions that take
@@ -1945,7 +1949,8 @@ export type CoreMessage =
   // when its copies are no longer kept.
   | { type: 'changes.diffed'; id: number; chatId: string; key: string; diff: number; patch?: string; gone?: true }
   // settings: where the user fixes it, as a kothar:settings/<page>#<anchor> link, for the toast's button (debug-notice.ts).
-  | { type: 'error'; message: string; settings?: string }
+  // request: the chat.create it answers, to the window that sent it; that window's dialog shows it, not a toast.
+  | { type: 'error'; message: string; settings?: string; request?: number }
   // To the one window whose click on a permission or question card came after another window had answered it.
   | { type: 'request.answered'; chatId: string; requestId: string }
   // An extension's notification (host.notify); chatId: clicking it opens that chat.

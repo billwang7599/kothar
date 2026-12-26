@@ -188,6 +188,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   it (`host.toggled`'s `lastMessage`), rather than each subagent keeping a copy that would outlive the approval.
   Approving or cancelling the plan, or a new message without the mode, frees them all from their next turn. A question
   from another space isn't the message carried on: its turn has no mode and leaves the saved ones; a reply to one is.
+- **A missing project folder is said, not blocked.** With its folder moved, a space's agent started in the empty work
+  folder and nobody was told. Now the window says so above the message box, and the agent's instructions name the folder
+  and tell it not to take an empty one for the project. Sending still works, since much needs no folder and a drive may
+  only be unplugged. Nothing watches the disk: a chat's folders are looked for as it opens, as the window gets focus and
+  as a turn starts (`context.ts` `refreshMissing`). A worktree already made of the folder is left alone, never pruned:
+  git works in it again once the folder is back.
 - **Extensions combine through the agent, not code.** Shared building blocks (chats, subagents, memory, permissions) go
   in the core. Otherwise give each extension clear tools and let the agent combine them. Use code dependencies
   (`optionalDependencies`, `requires`, `provides`/`host.use`, `host.callTool` with a fallback) only when one extension

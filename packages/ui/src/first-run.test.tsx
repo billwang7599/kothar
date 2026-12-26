@@ -7,7 +7,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatInfo, ClientMessage, WorkFolder } from '@kothar/core/shared'
 import chatSource from './chat.tsx?raw'
 import { EmptyChat } from './chat/empty-chat.tsx'
-import type { ToastItem } from './controls.tsx'
 import mainSource from './main.tsx?raw'
 import { WorkFolderDialog } from './settings/work-folder.tsx'
 import { shortcutActions, useShortcuts } from './shortcuts.ts'
@@ -125,7 +124,7 @@ test("the sidebar's New space opens the New space dialog, and Home's empty chat 
   act(() => button('Cancel', dialog()!)!.click())
 })
 
-function nameDialog(request: NameRequest, more: { chats?: ChatInfo[]; toasts?: ToastItem[]; pickFolder?: () => Promise<string | null> } = {}) {
+function nameDialog(request: NameRequest, more: { chats?: ChatInfo[]; refused?: { request: number; message: string }; pickFolder?: () => Promise<string | null> } = {}) {
   const sent: ClientMessage[] = []
   const close = vi.fn()
   render(<NameDialog request={request} connected send={(m) => sent.push(m)} close={close} {...more} />)
@@ -157,22 +156,32 @@ test('a typed folder fills in the name, the space is made with it, and the dialo
   type(fieldOf('Folder'), '~/code/billing-api/')
   expect(fieldOf('Name').value).toBe('billing-api')
   submit()
-  expect(t.sent).toEqual([{ type: 'chat.create', name: 'billing-api', folders: ['~/code/billing-api/'] }])
+  expect(t.sent).toEqual([{ type: 'chat.create', name: 'billing-api', folders: ['~/code/billing-api/'], request: expect.any(Number) }])
   expect(button('Creating…', dialog()!)!.disabled).toBe(true)
   expect(t.close).not.toHaveBeenCalled()
   t.rerender({ chats: [madeSpace] })
   expect(t.close).toHaveBeenCalled()
 })
 
-test('a folder the core refuses stays in the dialog with the reason', () => {
-  const t = nameDialog({ kind: 'new' }, { toasts: [{ id: 3, kind: 'error', message: 'an old error' }] })
+test('a folder the core refuses stays in the dialog with the reason, which goes once the folder changes', () => {
+  const t = nameDialog({ kind: 'new' })
   type(fieldOf('Folder'), '/nowhere')
   submit()
-  t.rerender({ toasts: [{ id: 3, kind: 'error', message: 'an old error' }, { id: 4, kind: 'error', message: "/nowhere doesn't exist." }] })
-  expect(dialog()!.textContent).toContain("/nowhere doesn't exist.")
+  const { request } = t.sent[0] as { request: number }
+  // Only the answer to this try counts, never an earlier one's.
+  t.rerender({ refused: { request: request - 1, message: 'an old error' } })
   expect(dialog()!.textContent).not.toContain('an old error')
+  expect(button('Creating…', dialog()!)).toBeTruthy()
+  t.rerender({ refused: { request, message: "/nowhere doesn't exist." } })
+  expect(dialog()!.textContent).toContain("/nowhere doesn't exist.")
   expect(t.close).not.toHaveBeenCalled()
   expect(button('Create', dialog()!)!.disabled).toBe(false)
+  type(fieldOf('Folder'), '/somewhere')
+  expect(dialog()!.textContent).not.toContain("doesn't exist.")
+  // Tried again, the old answer isn't taken for the new one's.
+  submit()
+  expect(dialog()!.textContent).not.toContain("doesn't exist.")
+  expect((t.sent[1] as { request: number }).request).not.toBe(request)
 })
 
 test("picking a folder fills in the name, but never over a name the user typed", async () => {
@@ -185,7 +194,7 @@ test("picking a folder fills in the name, but never over a name the user typed",
   await act(async () => button('Choose…', dialog()!)!.click())
   expect(fieldOf('Name').value).toBe('Docs')
   submit()
-  expect(t.sent).toEqual([{ type: 'chat.create', name: 'Docs', folders: ['/Users/me/code/docs-site'] }])
+  expect(t.sent).toEqual([{ type: 'chat.create', name: 'Docs', folders: ['/Users/me/code/docs-site'], request: expect.any(Number) }])
 })
 
 test('without a folder, the space is made with its name alone and the dialog closes at once', () => {
