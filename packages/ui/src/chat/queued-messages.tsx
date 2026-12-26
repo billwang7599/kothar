@@ -12,6 +12,7 @@ import { holdsMessages, OFFLINE_WORDS, OfflineIcon } from './above-composer.tsx'
 import { PaperclipIcon } from './attachments.tsx'
 import { EditBox } from './message-menu.tsx'
 import { LOST_IN_RELOAD, type Held } from './outbox.ts'
+import { putBack, stored, takeBack, typedKey } from './take-back.ts'
 
 type Send = (m: ClientMessage) => void
 
@@ -22,8 +23,9 @@ type QueuedProps = {
   offline?: Connectivity
   /** Messages this window holds while the computer is offline (outbox.ts): queued rows like the rest, sent once it's back. */
   held?: Held[]
-  /** Takes a held message back (its ×); it's only in this window, so this works while Kothar is out of reach too. */
-  unhold?: (id: string) => void
+  /** Takes a held message back (its ×); it's only in this window, so this works while Kothar is out of reach too. False
+   * when it's gone already. */
+  unhold?: (id: string) => boolean
 }
 
 // The queued message this window edits. original: its text when Edit was picked (the row keeps it once it has left the
@@ -35,14 +37,6 @@ const LOST = -1
 // What's typed is kept twice: this window's open edits (sessionStorage), so a reload finds the box as it was, and each
 // message's words (localStorage), for whoever opens it next after the app quit or the window closed.
 const EDITS_KEY = computerKey('kothar.queueEdits')
-const typedKey = (id: string) => computerKey(`kothar.queueEdit.${id}`)
-const stored = <T,>(use: () => T) => {
-  try {
-    return use()
-  } catch {
-    return undefined // No storage, or no room: the box still works, only a reload loses it.
-  }
-}
 
 /** The open edits by chat id, kept in this window while another chat is open: coming back finds the box as it was. */
 export const queueEdits = new Map<string, QueueEdit>(
@@ -74,8 +68,8 @@ const PENCIL =
   'transition-opacity duration-120 ease-out motion-reduce:transition-none opacity-0 group-hover/row:opacity-100 ' +
   'group-has-[:focus-visible]/row:opacity-100 [@media(hover:none)]:opacity-100'
 
-/** Messages waiting for the turn to end, or steered ones for its next step, each with × while it can still be taken back.
- * The user's own can be edited in place (the pencil), and the queue waits while one is open; a steered one is taken back
+/** Messages waiting for the turn to end, or steered ones for its next step, each with × while it can still be taken back:
+ * the user's own go back in the message box (take-back.ts), the rest are only removed. The user's own can be edited in place (the pencil), and the queue waits while one is open; a steered one is taken back
  * from the engine first, and goes into the turn again when the box closes. offline: while the computer is
  * offline, the last line says they go once it's back. */
 // The chat changes on every streamed chunk; the list reads only its id, queue, status and its last save's answer, so it
@@ -128,7 +122,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
     ...(edit && !inQueue ? [{ id: edit.id, text: edit.original, remove: () => {}, canRemove: false }] : []),
     ...chat.queue.map((q) => ({
       ...q,
-      remove: () => send({ type: 'chat.unqueue', chatId: chat.id, id: q.id }),
+      remove: () => (q.byUser ? takeBack(chat, q, send) : send({ type: 'chat.unqueue', chatId: chat.id, id: q.id })),
       canRemove: connected,
       ...(q.byUser && (!q.steering || q.takeBack) && { edit: () => open(q) }),
     })),
@@ -138,10 +132,15 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
       ...(h.names?.length && { attachments: h.names.map((name) => ({ name })) }),
       held: true as const,
       ...(h.lost && { lost: true as const }),
-      remove: () => unhold?.(h.id),
+      byUser: true as const,
+      remove: () => {
+        if (!unhold?.(h.id)) return
+        const { text, attachments } = h.message
+        putBack(chat.id, { text, attachments, missing: attachments ? [] : h.names })
+      },
       canRemove: !!unhold,
     })),
-  ] as (Pick<QueuedMessage, 'id' | 'text' | 'report' | 'steering' | 'takeBack' | 'resteer' | 'editing'> & {
+  ] as (Pick<QueuedMessage, 'id' | 'text' | 'byUser' | 'report' | 'steering' | 'takeBack' | 'resteer' | 'editing'> & {
     attachments?: { name: string }[]
     held?: true
     lost?: true
@@ -245,12 +244,12 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                       {q.steering && !q.takeBack ? (
                         <span className="shrink-0 text-faint">With the engine, can't be taken back</span>
                       ) : (
-                        <Hint text={q.steering ? 'Take back' : 'Remove queued message'}>
+                        <Hint text={q.byUser ? 'Take back' : 'Remove queued message'}>
                           <Button
                             variant="ghost"
                             size="icon"
                             className="shrink-0"
-                            aria-label={q.steering ? 'Take back' : 'Remove queued message'}
+                            aria-label={q.byUser ? 'Take back' : 'Remove queued message'}
                             disabled={!q.canRemove}
                             onClick={q.remove}
                           >

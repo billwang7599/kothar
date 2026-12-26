@@ -837,6 +837,15 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   queue goes as one turn, so sending the rest without it would change the order, and letting go when the user opens
   another chat would send the wording they were changing. The hold is saved with the queue, so a restart keeps it, and
   the sidebar marks an idle chat held this way as waiting on you (`dotStatus`), so it's never silently stuck.
+- **× gives the user's own waiting message back, never deletes it** (core `take-back.ts`, ui `chat/take-back.ts`): the
+  core answers `chat.takenBack` to the window that asked, once the message is really out of the queue, so a steer the
+  engine took in first is never both sent and in the box. The answer carries the files, since the core deletes its
+  copies. Don't fill the box as × is pressed, and don't merge into what's typed as Undo does: it's set aside instead,
+  with its modes, which are on again once it's back in the box, so a Plan first message is never sent without it. If the
+  connection drops before the answer, only an entry logged after × was pressed, with the same words and files, means it
+  was sent. When that can't be told, the words come back: said twice is better than lost. The window saves what it asked
+  for until the answer, so that holds after a quit too. A file is deleted only once its contents were sent to an open
+  window or staged; one that can't be read just now stays, and the window says where (only ENOENT and ENOTDIR mean gone).
 - **A steered message is edited only once the engine gave it back** (core `turn-queue.ts` `editQueued`, `steerAgain`):
   `Session.unsteer` answers `steer.returned` after the engine confirms, never on asking, because the message goes in
   again, edited, and an early answer would let the agent read both. The steers after it are taken back too and follow

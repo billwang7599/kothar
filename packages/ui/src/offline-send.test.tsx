@@ -206,13 +206,14 @@ describe('a message sent while the computer is offline', () => {
     showChat(view(), send)
     onLine = false
     typeAndSend('Never mind')
-    const remove = queueList()!.querySelector<HTMLButtonElement>('button[aria-label="Remove queued message"]')!
+    const remove = queueList()!.querySelector<HTMLButtonElement>('button[aria-label="Take back"]')!
     expect(remove.disabled).toBe(false)
     act(() => remove.click())
     await gone(queueList)
     expect(outbox.all()).toEqual([])
     goOnline()
     expect(sends(send)).toEqual([])
+    expect(box().value).toBe('Never mind')
   })
 
   test('online, a message goes straight to Kothar as before', () => {
@@ -346,7 +347,7 @@ describe('outbox', () => {
 
 test('a held message’s row reads like a queued one, with its attachments named', () => {
   const held = [{ id: 'h1', message: { type: 'chat.send' as const, chatId: 'space', text: 'Look at this' }, names: ['shot.png'] }]
-  const unhold = vi.fn()
+  const unhold = vi.fn(() => true)
   show(
     <>
       <OfflineNote chat={view()} offline={{ offline: true, reason: 'os' }} held />
@@ -360,7 +361,7 @@ test('a held message’s row reads like a queued one, with its attachments named
 
 test('a held message whose picture was lost in a reload says so plainly on its row', () => {
   const held = [{ id: 'h1', message: { type: 'chat.send' as const, chatId: 'space', text: 'Look at this' }, names: ['shot.png'], lost: true as const }]
-  show(<QueuedMessages chat={view()} connected={false} send={() => {}} offline={{ offline: true, reason: 'os' }} held={held} unhold={() => {}} />)
+  show(<QueuedMessages chat={view()} connected={false} send={() => {}} offline={{ offline: true, reason: 'os' }} held={held} unhold={() => true} />)
   expect(host.textContent).toContain(LOST_IN_RELOAD)
   expect(host.textContent).toContain('shot.png')
 })

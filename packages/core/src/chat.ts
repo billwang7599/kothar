@@ -3,6 +3,9 @@
 import type { ExtensionWait, TurnSummary, UsageTotals } from '@kothar/extension-api'
 import type { ChatEntry, ChatInfo, ChatStatus, QueuedMessage, Session } from './shared.ts'
 
+// returned: answers the window that took it back, once. given: the files that may be deleted since (take-back.ts).
+export type TakenBackSteer = QueuedMessage & { returned: () => void; given?: string[] }
+
 export type Chat = {
   info: ChatInfo
   dir: string
@@ -38,7 +41,7 @@ export type Chat = {
   mcpToken?: string
   queue: QueuedMessage[]
   // Steers the user took back during the running turn, by id: logged after all if the engine says the turn took one in.
-  takenBack?: Map<string, QueuedMessage>
+  takenBack?: Map<string, TakenBackSteer>
   turns: number
   // The account, engine and model the running turn started on, and the limit it ran into, if any.
   account?: string

@@ -1,5 +1,8 @@
 import { useSyncExternalStore } from 'react'
+import type { ClientMessage, ComposerToggleInfo, CoreMessage } from '@kothar/core/shared'
+import type { Pending } from './chat/attachments.tsx'
 import { computerKey } from './computer-key.ts'
+import { pendingOf, setPendingOf, stashKey } from './pending-attachments.ts'
 
 /** Unsent composer text per chat id, kept across chat switches and reloads. */
 const KEY = computerKey('kothar.drafts')
@@ -23,6 +26,8 @@ function save(key: string, all: object) {
     unkept.set(key, json)
   }
 }
+/** Whether every draft, quote and stash is saved, not only in this window's memory. */
+export const draftsKept = () => !unkept.size
 
 function read(): Record<string, string> {
   try {
@@ -144,11 +149,13 @@ export function saveDraftQuotes(chatId: string, quotes: readonly DraftQuote[]) {
 }
 
 /* Drafts set aside with ⌘S (the stashDraft shortcut), per chat, newest last: the text and quote cards the box had. ⌘S
-   on an empty box takes the newest back. Kept in this window's localStorage like the drafts, never sent anywhere. */
+   on an empty box takes the newest back. So is a waiting message taken back while the box holds something
+   (chat/take-back.ts), with its files (files: their key in pending-attachments.ts) and the modes it was sent in (modes:
+   QueuedMessage.modes; absent from an older Kothar's). Kept in this window's localStorage like the drafts, never sent anywhere. */
 const STASH_KEY = computerKey('kothar.draftStash')
 /** The most drafts a chat keeps set aside; stashing one more lets go of the oldest. */
 const MAX_STASHED = 20
-type StashedDraft = { text: string; quotes: DraftQuote[] }
+type StashedDraft = { text: string; quotes: DraftQuote[]; files?: string; modes?: string[] }
 
 function readStash(): Record<string, StashedDraft[]> {
   try {
@@ -157,7 +164,7 @@ function readStash(): Record<string, StashedDraft[]> {
     return Object.fromEntries(
       Object.entries(saved).flatMap(([id, list]) => {
         const kept = Array.isArray(list)
-          ? list.filter((s): s is StashedDraft => !!s && typeof s.text === 'string' && Array.isArray(s.quotes)).map((s) => ({ text: s.text, quotes: s.quotes.filter(isQuote) }))
+          ? list.filter((s): s is StashedDraft => !!s && typeof s.text === 'string' && Array.isArray(s.quotes)).map((s) => ({ text: s.text, quotes: s.quotes.filter(isQuote), ...(typeof s.files === 'string' && { files: s.files }), ...(Array.isArray(s.modes) && { modes: s.modes.filter((m) => typeof m === 'string') }) }))
           : []
         return kept.length ? [[id, kept]] : []
       }),
@@ -167,22 +174,52 @@ function readStash(): Record<string, StashedDraft[]> {
   }
 }
 
-const writeStash = (all: Record<string, StashedDraft[]>) => save(STASH_KEY, all)
+function writeStash(all: Record<string, StashedDraft[]>) {
+  save(STASH_KEY, all)
+  stashCounts.clear()
+  stashListeners.forEach((listener) => listener())
+}
 
+// Counted once per change, since the message box reads its chat's on every keystroke.
+const stashCounts = new Map<string, number>()
+const stashListeners = new Set<() => void>()
+const subscribeStash = (listener: () => void) => {
+  stashListeners.add(listener)
+  return () => stashListeners.delete(listener)
+}
 /** How many drafts the chat has set aside. */
-export const stashedCount = (chatId: string) => readStash()[chatId]?.length ?? 0
+export function stashedCount(chatId: string) {
+  let count = stashCounts.get(chatId)
+  if (count === undefined) stashCounts.set(chatId, (count = readStash()[chatId]?.length ?? 0))
+  return count
+}
+export const useStashedCount = (chatId: string) => useSyncExternalStore(subscribeStash, () => stashedCount(chatId))
 
-/** Sets a draft aside for the chat; returns how many it has set aside now. */
-export function stashDraft(chatId: string, draft: StashedDraft) {
+/** Sets a draft aside for the chat, with its files if any; returns how many it has set aside now. */
+export function stashDraft(chatId: string, draft: Omit<StashedDraft, 'files'>, waiting: Pending[] = []) {
+  const files = waiting.length ? stashKey(chatId) : undefined
+  if (files) setPendingOf(files, () => waiting)
   const all = readStash()
-  const list = [...(all[chatId] ?? []), { text: draft.text, quotes: draft.quotes.map((q) => ({ text: q.text, ...(q.entry !== undefined && { entry: q.entry }) })) }]
+  const list = [...(all[chatId] ?? []), { text: draft.text, quotes: draft.quotes.map((q) => ({ text: q.text, ...(q.entry !== undefined && { entry: q.entry }) })), ...(files && { files }), ...(draft.modes?.length && { modes: draft.modes }) }]
+  for (const old of list.slice(0, -MAX_STASHED)) if (old.files) setPendingOf(old.files, () => [])
   all[chatId] = list.slice(-MAX_STASHED)
   writeStash(all)
   return all[chatId].length
 }
 
-/** Takes back the chat's newest stashed draft, if it has one. */
-export function takeStashedDraft(chatId: string): StashedDraft | undefined {
+/**
+ * Turns on the modes a message was sent in (Plan first) for the chat's next one. offered: the chat's modes, to leave out
+ * any whose extension is off or gone; undefined when the core hasn't said yet, and then it's asked for each.
+ */
+export function turnOnModes(chatId: string, modes: readonly string[] | undefined, send?: (m: ClientMessage) => void, offered?: readonly ComposerToggleInfo[]) {
+  for (const mode of modes ?? []) {
+    const [extension, toggle] = mode.split('\n')
+    if (extension && toggle && (!offered || offered.some((o) => o.extension === extension && o.id === toggle))) send?.({ type: 'extension.toggle', chatId, extension, toggle, on: true })
+  }
+}
+
+/** Takes back the chat's newest stashed draft, if it has one; its files join the box's, and its modes are on again. */
+export function takeStashedDraft(chatId: string, { send, toggles }: { send?: (m: ClientMessage) => void; toggles?: readonly ComposerToggleInfo[] } = {}): StashedDraft | undefined {
   const all = readStash()
   const list = all[chatId]
   const taken = list?.pop()
@@ -190,6 +227,12 @@ export function takeStashedDraft(chatId: string): StashedDraft | undefined {
   if (list!.length) all[chatId] = list!
   else delete all[chatId]
   writeStash(all)
+  turnOnModes(chatId, taken.modes, send, toggles)
+  if (taken.files) {
+    const files = pendingOf(taken.files)
+    setPendingOf(taken.files, () => [])
+    setPendingOf(chatId, (list) => [...list, ...files])
+  }
   return taken
 }
 
@@ -231,6 +274,12 @@ export function useDraftOffers(chatId: string) {
   return useSyncExternalStore(subscribeOffers, () => offers.get(chatId) ?? 0)
 }
 
+/**
+ * What the core says, for a message being taken back (chat/take-back.ts, which loads late and sets this): the answer, and
+ * what became of the message when the connection dropped first. missed: hears the snapshot that came before it loaded.
+ */
+export const takeBacks: { on?: (message: CoreMessage, send: (m: ClientMessage) => void) => void; missed?: () => void } = {}
+
 /** Tests: drops every draft, quote, stash and offer, kept or still waiting on its timer, so no test sees another's text. */
 export function resetDraftsForTests() {
   clearTimeout(timer)
@@ -238,6 +287,7 @@ export function resetDraftsForTests() {
   unsaved.clear()
   unkept.clear()
   offers.clear()
+  stashCounts.clear()
   stashInBox = undefined
   for (const key of [KEY, QUOTES_KEY, STASH_KEY]) localStorage.removeItem(key)
 }

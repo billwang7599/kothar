@@ -1536,6 +1536,7 @@ export type ClientMessage =
   // modes: the composer modes picked when it was sent, as QueuedMessage.modes, [] for none: for a message the window held
   // while offline, which arrives late. Without it, the modes picked as it arrives go with it.
   | { type: 'chat.send'; chatId: string; text: string; attachments?: Upload[]; steer?: boolean; draft?: boolean; modes?: string[] }
+  // The user's own message (QueuedMessage.byUser) comes back as chat.takenBack; anything else is only removed.
   | { type: 'chat.unqueue'; chatId: string; id: string }
   // The user's queued message (QueuedMessage.byUser), edited where it waits. text: saved in place, keeping its files,
   // modes and place, and the queue lets go; the sender hears chat.queueEdited. Without it, hold: the edit opens (the
@@ -1882,6 +1883,10 @@ export type CoreMessage =
   // steers: see ChatState. Sent again when the turn's session opens or closes.
   | { type: 'chat.status'; chatId: string; status: ChatStatus; steers?: true }
   | { type: 'chat.queue'; chatId: string; queue: QueuedMessage[] }
+  // The answer to chat.unqueue for the user's own message, to its sender, sent just before the chat.queue without it: what
+  // it said and carried, to put back in the message box. missing: files that were gone. unread:
+  // ones that couldn't be read or staged just now, which stay where they are. No answer: it was sent first.
+  | { type: 'chat.takenBack'; chatId: string; id: string; text: string; attachments: Upload[]; missing?: string[]; unread?: { name: string; path: string }[] }
   // How a saved chat.editQueued went, to the window that sent it. error: it couldn't land (sent or removed meanwhile, from
   // another window or the phone); the window keeps the typed text and says so.
   | { type: 'chat.queueEdited'; chatId: string; id: string; error?: string }

@@ -8,7 +8,7 @@ import { blockedWords, EngineBlockContext } from '../engine-state.tsx'
 import { Menu, MoreButton } from '../menu.tsx'
 import { Icon } from '../panel-icons.tsx'
 import { bindingOf, formatBinding, useBindings, useShortcuts } from '../shortcuts.ts'
-import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon, setStashInBox, stashDraft, stashedCount, takeStashedDraft } from '../drafts.ts'
+import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon, setStashInBox, stashDraft, takeStashedDraft, useStashedCount } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
 import { type ChatView, type modelMenu } from '../state.ts'
 import { FILE_CHIP, FileName, PaperclipIcon, type Pending } from './attachments.tsx'
@@ -239,8 +239,8 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     return true
   }
   const pastedFileShown = !!bigPaste && pending.some((p) => p.name === bigPaste.name)
-  // Drafts set aside with ⌘S (drafts.ts): how many this chat has, read as the box mounts; only the box changes them.
-  const [stashed, setStashed] = useState(() => stashedCount(chat.id))
+  // Drafts set aside (drafts.ts), with ⌘S or by taking back a waiting message while the box holds something.
+  const stashed = useStashedCount(chat.id)
   /** ⌘S: sets what's typed and its quote cards aside and empties the box; on an empty box, takes the newest back. */
   const toggleStash = (fromKeys = false) => {
     const node = box.current
@@ -248,9 +248,9 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     const at = document.activeElement
     if (fromKeys && at !== node && at instanceof HTMLElement && (at.isContentEditable || at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement)) return
     const stashing = text.trim() !== '' || quotes.length > 0
-    const back = stashing ? { text: '', quotes: [] } : takeStashedDraft(chat.id)
+    const back = stashing ? { text: '', quotes: [] } : takeStashedDraft(chat.id, props)
     if (!back) return
-    setStashed(stashing ? stashDraft(chat.id, { text, quotes }) : stashedCount(chat.id))
+    if (stashing) stashDraft(chat.id, { text, quotes })
     browsing.current = undefined
     setBigPaste(undefined)
     flushSync(() => {

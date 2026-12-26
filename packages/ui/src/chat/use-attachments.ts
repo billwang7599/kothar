@@ -43,7 +43,7 @@ export function uploadOf(p: Pending): Upload | undefined {
   return undefined
 }
 
-/** Files given back by the core (an undone message's), as waiting ones: small ones read in, big ones staged uploads. */
+/** Files given back (an undone or taken back message's), as waiting ones: small ones read in, big ones staged uploads. */
 export const pendingFrom = (uploads: readonly Upload[]) =>
   uploads.map((upload): Pending => {
     if (!('base64' in upload)) return { ...upload, id: crypto.randomUUID() }

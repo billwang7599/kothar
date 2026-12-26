@@ -1039,7 +1039,8 @@ function reduceAll(state: State, action: Action): State {
         ...(statusLines && { statusLines }),
         ...(messageActions && { messageActions }),
         ...(messageDetails && { messageDetails }),
-        ...(toggles && { toggles }),
+        // None, rather than not told yet (drafts.ts turnOnModes).
+        toggles: toggles ?? [],
         ...(noteViews && { noteViews }),
         ...(fileOpener && { fileOpener }),
       }
@@ -1164,6 +1165,8 @@ function reduceAll(state: State, action: Action): State {
     case 'find.results':
     // Routed to the changes line that asked (chat/changes-line.tsx).
     case 'changes.diffed':
+    // Routed to the message box it goes back to (chat/take-back.ts).
+    case 'chat.takenBack':
     // Routed to Install from folder, which asks before installing (local-install.ts).
     case 'market.localChecked':
       return state

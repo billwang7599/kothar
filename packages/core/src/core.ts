@@ -1502,6 +1502,7 @@ function assembleCore(options: {
       if (!usageCommand.run(chat, text, uploads)) sendMessage(chat, text, uploads, steering, true, modes)
     },
     uploadStaged: (id) => uploads.sizeOf(id) !== undefined,
+    stageUpload: uploads.stage,
     retryFailed,
     deleteMessage,
     editMessage,

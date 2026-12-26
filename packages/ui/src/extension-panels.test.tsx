@@ -240,10 +240,10 @@ test("the state keeps each chat's extension tabs and panel views, and shows the 
   let state = reduce({ ...initialState, chats: [space], selectedId: 'space' }, { type: 'chat.extensions', ...extensionUi! })
   state = reduce(state, { type: 'extension.panel', chatId: 'space', extension: 'git', panel: 'changes', view })
   state = reduce(state, { type: 'chat.extensions', chatId: 'other', panels: [], commands: [] })
-  expect(state.extensionUi).toEqual(extensionUi)
+  expect(state.extensionUi).toEqual({ ...extensionUi, toggles: [] })
   expect(state.panelViews).toEqual({ [panelKey('space', 'git', 'changes')]: { view } })
   state = reduce(state, { type: 'select', chatId: 'other' })
-  expect(state.extensionUi).toEqual({ chatId: 'other', panels: [], commands: [] })
+  expect(state.extensionUi).toEqual({ chatId: 'other', panels: [], commands: [], toggles: [] })
   expect(state.panelViews[panelKey('space', 'git', 'changes')]).toEqual({ view })
 })
 
