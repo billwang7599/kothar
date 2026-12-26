@@ -118,7 +118,8 @@ export interface EngineProcess {
   pid?: number
   write(data: string): void
   closeStdin(): void
-  kill(): void
+  // why: Kothar's own reason for stopping it, in plain words: its exit listeners get that in place of what it printed.
+  kill(why?: string): void
   onStdout(listener: (chunk: string) => void): void
   onExit(listener: (code: number | null, stderrTail: string) => void): void
 }

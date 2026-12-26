@@ -68,6 +68,8 @@ test('the line counts kinds in order and totals the lines', () => {
   expect(summaryOf([{ kind: 'entry', plural: 'entries', label: 'x', count: 2 }])).toBe('2 entries changed')
   expect(totalsOf(items)).toEqual({ added: 31, removed: 1 })
   expect(totalsOf([note])).toBeUndefined()
+  // A file whose lines weren't counted (a turn that changed a great deal): no total, as it would be too low.
+  expect(totalsOf([file('a.ts'), { kind: 'file', label: 'b.ts', path: '/repo/b.ts', diff: 1 }])).toBeUndefined()
   expect(wholeOf(file('src/pager.ts'))).toBe('Edited pager.ts')
   expect(wholeOf(file('n.ts', { state: 'new' }))).toBe('New file n.ts')
   expect(wholeOf(note)).toBe('New note: Release checklist')

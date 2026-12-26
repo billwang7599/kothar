@@ -5,6 +5,7 @@
 // working on that copy, as a pick for that folder, until the user switches it. Its worktree and branch stay on disk
 // either way. Picks the user set stay as they were. The user is told once (settings.gitModeNotice), until dismissed.
 import { existsSync } from 'node:fs'
+import { READING_GIT } from './git.ts'
 import type { Settings } from './settings-type.ts'
 import type { ChatInfo, Machine } from './shared.ts'
 
@@ -53,7 +54,7 @@ export function migrateToInPlace<S extends Space>(deps: GitModeMigrationDeps<S>)
   if (!held.length) return undefined
 
   const git = async (cwd: string, ...args: string[]) => {
-    const { code, stdout } = await machine.run('git', ['-C', cwd, ...args], { cwd, timeoutMs: GIT_TIMEOUT_MS })
+    const { code, stdout } = await machine.run('git', ['-C', cwd, ...args], { cwd, timeoutMs: GIT_TIMEOUT_MS, env: READING_GIT })
     if (code !== 0) throw new Error(`git ${args[0]} failed`)
     return stdout.trim()
   }

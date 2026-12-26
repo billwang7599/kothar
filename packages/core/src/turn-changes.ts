@@ -48,8 +48,8 @@ export function openTurnChanges(deps: TurnChangesDeps) {
     },
     // The turn ended and extensions heard of it: everything it changed goes in one entry, its files first. What
     // extensions reported is taken at once, so a next turn's reports never join it. When the turn ran a command in a
-    // git folder its files take a moment (a git status), so it's a promise the core waits on before queued messages
-    // run; otherwise it's logged at once.
+    // git folder (a git status) or changed a lot (turn-files.ts rowsOf), its files take a moment, so it's a promise the
+    // core waits on before queued messages run; otherwise it's logged at once.
     ended(chat: Chat): Promise<void> | undefined {
       const items = reported.get(chat) ?? []
       reported.delete(chat)
