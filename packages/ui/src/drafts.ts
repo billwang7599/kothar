@@ -10,9 +10,23 @@ export const DRAFT_SAVE_MS = 300
 const unsaved = new Map<string, string>()
 let timer: ReturnType<typeof setTimeout> | undefined
 
+// What localStorage had no room for, by key: read instead of what it has, so words are lost only if the window goes.
+const unkept = new Map<string, string>()
+const load = (key: string): unknown => JSON.parse(unkept.get(key) ?? localStorage.getItem(key) ?? '{}')
+function save(key: string, all: object) {
+  const json = JSON.stringify(all)
+  try {
+    if (json === '{}') localStorage.removeItem(key)
+    else localStorage.setItem(key, json)
+    unkept.delete(key)
+  } catch {
+    unkept.set(key, json)
+  }
+}
+
 function read(): Record<string, string> {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+    const saved = load(KEY)
     if (!saved || typeof saved !== 'object') return {}
     return Object.fromEntries(Object.entries(saved).filter(([, text]) => typeof text === 'string' && text !== ''))
   } catch {
@@ -20,10 +34,7 @@ function read(): Record<string, string> {
   }
 }
 
-function write(drafts: Record<string, string>) {
-  if (Object.keys(drafts).length) localStorage.setItem(KEY, JSON.stringify(drafts))
-  else localStorage.removeItem(KEY)
-}
+const write = (drafts: Record<string, string>) => save(KEY, drafts)
 
 export function draftOf(chatId: string): string {
   return unsaved.get(chatId) ?? read()[chatId] ?? ''
@@ -103,7 +114,7 @@ const isQuote = (q: unknown): q is DraftQuote =>
 
 function readQuotes(): Record<string, DraftQuote[]> {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(QUOTES_KEY) ?? '{}')
+    const saved = load(QUOTES_KEY)
     if (!saved || typeof saved !== 'object') return {}
     return Object.fromEntries(
       Object.entries(saved).flatMap(([id, quotes]) => {
@@ -116,10 +127,7 @@ function readQuotes(): Record<string, DraftQuote[]> {
   }
 }
 
-function writeQuotes(quotes: Record<string, DraftQuote[]>) {
-  if (Object.keys(quotes).length) localStorage.setItem(QUOTES_KEY, JSON.stringify(quotes))
-  else localStorage.removeItem(QUOTES_KEY)
-}
+const writeQuotes = (quotes: Record<string, DraftQuote[]>) => save(QUOTES_KEY, quotes)
 
 /** The quotes waiting in the chat's message box, oldest first. */
 export function draftQuotesOf(chatId: string): DraftQuote[] {
@@ -144,7 +152,7 @@ type StashedDraft = { text: string; quotes: DraftQuote[] }
 
 function readStash(): Record<string, StashedDraft[]> {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(STASH_KEY) ?? '{}')
+    const saved = load(STASH_KEY)
     if (!saved || typeof saved !== 'object') return {}
     return Object.fromEntries(
       Object.entries(saved).flatMap(([id, list]) => {
@@ -159,10 +167,7 @@ function readStash(): Record<string, StashedDraft[]> {
   }
 }
 
-function writeStash(all: Record<string, StashedDraft[]>) {
-  if (Object.keys(all).length) localStorage.setItem(STASH_KEY, JSON.stringify(all))
-  else localStorage.removeItem(STASH_KEY)
-}
+const writeStash = (all: Record<string, StashedDraft[]>) => save(STASH_KEY, all)
 
 /** How many drafts the chat has set aside. */
 export const stashedCount = (chatId: string) => readStash()[chatId]?.length ?? 0
@@ -231,6 +236,7 @@ export function resetDraftsForTests() {
   clearTimeout(timer)
   timer = undefined
   unsaved.clear()
+  unkept.clear()
   offers.clear()
   stashInBox = undefined
   for (const key of [KEY, QUOTES_KEY, STASH_KEY]) localStorage.removeItem(key)
