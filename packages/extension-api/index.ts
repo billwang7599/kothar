@@ -1004,10 +1004,11 @@ export type SetupImportServer = {
   headers?: Record<string, string>
 }
 
-// A Claude Code slash command (a Markdown prompt in a commands folder), brought over as a skill. name: its file name
-// without .md; description: its front matter's, or its first line; argumentHint: its front matter's argument-hint;
-// body: the prompt after the front matter, with $ARGUMENTS, $1, $2… where the user's words went.
-export type SetupImportCommand = { name: string; file: string; description: string; body: string; argumentHint?: string }
+// A slash command another app keeps as a Markdown prompt in a commands folder (Claude Code's, Codex's prompts,
+// Cursor's), brought over as a skill. name: its file name without .md; description: its front matter's, or its first
+// line; argumentHint: its front matter's argument-hint; body: the prompt after the front matter, with $ARGUMENTS, $1,
+// $2… where the user's words went; app: the app's name, absent for Claude Code's.
+export type SetupImportCommand = { name: string; file: string; description: string; body: string; argumentHint?: string; app?: string }
 
 // What Import from your setup hands extensions: the servers, skill folders (to link live) and commands (to copy as
 // skills) the user picked. projectFolders: the picked project folders whose own servers the user ticked to bring too
@@ -1018,13 +1019,17 @@ export type SetupImport = { mcpServers: SetupImportServer[]; skillFolders: strin
 // Import from your setup to offer beside what the engines found. source: the app's name, shown on each row ("Cursor");
 // mcpServers: its servers; skills: its skill folders and how many skills each holds now; projectServers: the file a
 // project folder may keep its own servers in (".cursor/mcp.json"), which the dialog offers to read from the folders the
-// user imports, on Import. Read only config files under the home folder's own config folders (~/.cursor), never
-// Documents, Desktop or Downloads, which macOS guards with a prompt.
+// user imports, on Import; folders: the project folders it opened lately (absolute paths) and when (ISO), offered as
+// spaces; commands: its slash commands, offered as skills. Read only config files under the home folder's own config
+// folders (~/.cursor, the app's Application Support folder), never Documents, Desktop or Downloads, which macOS guards
+// with a prompt.
 export type SetupFound = {
   source: string
   mcpServers?: SetupImportServer[]
   skills?: { path: string; count: number }[]
   projectServers?: string
+  folders?: { path: string; at: string }[]
+  commands?: SetupImportCommand[]
 }
 
 // What an extension did with an import: what it took, and what it left and why, one short line each.

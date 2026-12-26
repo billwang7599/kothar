@@ -430,7 +430,8 @@ apps into Kothar in one click. Engines report their own app's setup. An extensio
 
 - `findSetup` offers what it finds in an app that isn't one of Kothar's engines, before the user picks. Return a
   `SetupFound`: `source`, the app's name shown on each row (such as `'Cursor'`), its `mcpServers`, its `skills` folders
-  (each with how many skills it holds), and `projectServers`, a file a project folder may keep more servers in (such as
+  (each with how many skills it holds), its recent project `folders` (each a `path` and when, `at`), its slash
+  `commands` (offered as skills), and `projectServers`, a file a project folder may keep more servers in (such as
   `'.cursor/mcp.json'`). For `projectServers` the dialog shows an unticked **Also the servers in the projects you
   import** row, so project folders are read only on Import, and only the ones picked. Return nothing when the app
   isn't there. It's asked each time the dialog opens, so keep it read-only and quick. Read only config files under the

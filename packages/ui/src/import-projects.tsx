@@ -145,7 +145,7 @@ const ATTENTION_HINT: Record<SetupAttention['kind'], string> = {
 const SKILLS_ABOUT = 'Linked, not copied. Kothar never changes the folder.'
 const INSTRUCTIONS_ABOUT = 'Linked, not copied. Every space reads them fresh.'
 const SERVERS_ABOUT = 'Copied and turned on. Keys stay readable only by you.'
-const COMMANDS_ABOUT = 'Copied in as skills. Later edits in Claude Code don’t follow.'
+const COMMANDS_ABOUT = 'Copied in as skills. Later edits to the originals don’t follow.'
 // What Import leaves in each app (DetectedSetup.left), counted on one line, and why on hover.
 const LEFT_WORDS: Record<SetupLeft['kind'], [string, string]> = {
   permissions: ['permission rule', 'permission rules'],

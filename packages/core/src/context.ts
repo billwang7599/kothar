@@ -1,9 +1,10 @@
 // A chat's context items: the global AGENTS.md (and instruction files linked from other apps), then each chat's
-// folders (with their AGENTS.md, CLAUDE.md and GEMINI.md) and files from its space down. Every item is always on: a
+// folders (with their AGENTS.md, CLAUDE.md and other rule files) and files from its space down. Every item is always on: a
 // space keeps no instructions of its own (its memory keeps what the user said there), and nothing is switched off per
 // chat. The core passes in the chats' tree and how to save them.
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
+import { frontMatterOf } from './adapters/setup.ts'
 import type { Chat } from './chat.ts'
 import { hasNoCommits } from './checkouts.ts'
 import { checkNotUnread, readSavedText } from './damaged-file.ts'
@@ -13,6 +14,7 @@ import type { openFolderCopies } from './folder-copies.ts'
 import { saysMissing } from './fs-errors.ts'
 import { blockedWhy, checkGitMode, checkMode, gitModeOf, modeOf } from './folder-modes.ts'
 import {
+  CURSOR_RULES_DIR,
   FOLDER_INSTRUCTION_FILES,
   GLOBAL_CONTEXT,
   looksBinary,
@@ -110,21 +112,26 @@ export function openContext(deps: ContextDeps) {
     })
   }
 
-  // A folder's instruction files (AGENTS.md, CLAUDE.md, GEMINI.md at its root): the project's own, read silently into
-  // every session. A link to, or a copy of, an earlier one is listed with sameAs and not read twice. One that can't be read
-  // is never a copy: what it holds isn't known.
+  // A folder's instruction files (AGENTS.md, CLAUDE.md, CLAUDE.local.md, GEMINI.md, .cursorrules at its root, then
+  // Cursor's rules that apply always): the project's own, read silently into every session, so someone coming from
+  // another agent keeps its rules. A link to, or a copy of, an earlier one is listed with sameAs and not read twice.
+  // A Cursor rule that applies only to some files or when asked for isn't read: Kothar can't tell when it would.
+  // One that can't be read is never a copy: what it holds isn't known.
   const instructionsOf = (folder: Pick<ContextItem, 'path'>): FolderInstruction[] => {
     const read: { name: string; real: string; bytes?: Buffer }[] = []
-    return FOLDER_INSTRUCTION_FILES.flatMap((name): FolderInstruction[] => {
+    const one = (name: string, textOf = (bytes: Buffer): string | undefined => bytes.toString('utf8')): FolderInstruction[] => {
       const path = join(folder.path, name)
       const real = realOf(path)
       if (!real) return []
       const bytes = bytesOf(path)
+      const text = bytes && textOf(bytes)
+      if (bytes && text === undefined) return []
       const same = read.find((r) => r.real === real || (bytes && r.bytes?.equals(bytes)))
       if (same) return [{ name, path, text: '', sameAs: same.name }]
       read.push({ name, real, ...(bytes && { bytes }) })
-      return [bytes ? { name, path, text: bytes.toString('utf8') } : { name, path, text: '', unreadable: true }]
-    })
+      return [text !== undefined ? { name, path, text } : { name, path, text: '', unreadable: true }]
+    }
+    return [...FOLDER_INSTRUCTION_FILES.flatMap((name) => one(name)), ...cursorRulesIn(folder.path).flatMap((name) => one(name, alwaysApplied))]
   }
 
   // A folder's place: a git repo checked out (worktree), or its mode and why Kothar refuses it, if it does. A git repo
@@ -365,4 +372,25 @@ export const checkPath = (rawPath: unknown, section: 'folders' | 'files', home: 
   if (section === 'folders' && !stat.isDirectory()) throw new Error(`${rawPath} is a file, not a folder.`)
   if (section === 'files' && !stat.isFile()) throw new Error(`${rawPath} is a folder, not a file.`)
   return realpathSync(path)
+}
+
+/** The .mdc files in a folder's Cursor rules folder, as paths in the folder, in name order; none without one. */
+function cursorRulesIn(folder: string): string[] {
+  const rules = join(folder, CURSOR_RULES_DIR)
+  try {
+    // Most folders have none, and this runs for every message: look before listing.
+    if (!statSync(rules, { throwIfNoEntry: false })?.isDirectory()) return []
+    return readdirSync(rules, { withFileTypes: true })
+      .filter((entry) => (entry.isFile() || entry.isSymbolicLink()) && entry.name.endsWith('.mdc'))
+      .map((entry) => `${CURSOR_RULES_DIR}/${entry.name}`)
+      .sort()
+  } catch {
+    return []
+  }
+}
+
+/** A Cursor rule's text without its front matter, when that says it applies always; else undefined. */
+function alwaysApplied(bytes: Buffer): string | undefined {
+  const { fields, body } = frontMatterOf(bytes.toString('utf8'))
+  return /^true\b/i.test(fields.alwaysapply ?? '') ? body.trim() : undefined
 }

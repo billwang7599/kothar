@@ -129,6 +129,23 @@ describe('joining engines’ setups', () => {
     ])
   })
 
+  it('suggests the folders an app an extension knows opened, under its name, beside the engines’', async () => {
+    const home = newHome()
+    const project = join(home, 'dev', 'webapp')
+    mkdirSync(project, { recursive: true })
+    const { scan } = openImportProjects({
+      adapters: () => [],
+      machine: localMachine,
+      home,
+      platform: 'linux',
+      kothar: () => [],
+      spaceFolders: () => [],
+      temporary: [],
+      found: () => [() => ({ source: 'Cursor', folders: [{ path: project, at: '2026-12-20T10:00:00.000Z' }, { path: 'relative/x', at: '2026-12-21T10:00:00.000Z' }] })],
+    })
+    expect((await scan()).folders).toEqual([{ path: realpathSync(project), name: 'webapp', engines: ['Cursor'], at: '2026-12-20T10:00:00.000Z', git: false }])
+  })
+
   it('reads each engine’s setup once for projects and setup together', async () => {
     const home = newHome()
     let calls = 0

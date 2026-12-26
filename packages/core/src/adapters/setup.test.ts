@@ -149,6 +149,15 @@ describe('Codex setup', () => {
     ])
   })
 
+  it('offers its custom prompts as commands, named for Codex', async () => {
+    const home = newHome()
+    put(join(home, '.codex', 'prompts', 'review-pr.md'), '---\ndescription: Review a PR\nargument-hint: <number>\n---\nReview PR $1\n')
+    const setup = await createCodex({ home, env: {} }).userSetup!(localMachine)
+    expect(setup.commands).toEqual([
+      { name: 'review-pr', file: join(home, '.codex', 'prompts', 'review-pr.md'), description: 'Review a PR', body: 'Review PR $1', argumentHint: '<number>', app: 'Codex' },
+    ])
+  })
+
   it('prefers AGENTS.override.md, as Codex does', async () => {
     const home = newHome()
     put(join(home, '.codex', 'AGENTS.md'), 'a')
@@ -231,6 +240,22 @@ describe('Claude Code commands', () => {
     expect((await adapter.userSetup!(localMachine)).commands).toEqual([])
     expect(await adapter.commandsIn!(localMachine, [project, join(home, 'none')])).toEqual([
       { name: 'deploy', file: join(project, '.claude', 'commands', 'deploy.md'), description: 'Deploy the shop.', body: 'Deploy the shop.' },
+    ])
+  })
+
+  it('names .mcp.json as a project’s own servers, and reads it only when asked, for the folders given', async () => {
+    const home = newHome()
+    const project = join(home, 'shop')
+    put(join(project, '.mcp.json'), JSON.stringify({ mcpServers: { sentry: { command: 'npx', args: ['-y', 'sentry-mcp'] }, off: { command: 'x', disabled: true } } }))
+    const adapter = createClaudeCode({ home, env: {} })
+    // Not offered to someone who hasn't used Claude Code here.
+    expect((await adapter.userSetup!(localMachine)).projectServers).toBeUndefined()
+    put(join(home, '.claude', 'projects', '-shop', 'a.jsonl'), JSON.stringify({ cwd: project }))
+    const setup = await adapter.userSetup!(localMachine)
+    expect(setup.projectServers).toBe('.mcp.json')
+    expect(setup.mcpServers).toEqual([])
+    expect(await adapter.serversIn!(localMachine, [project, join(home, 'none')])).toEqual([
+      { name: 'sentry', file: join(project, '.mcp.json'), transport: 'stdio', command: 'npx', args: ['-y', 'sentry-mcp'] },
     ])
   })
 

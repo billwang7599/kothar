@@ -62,21 +62,22 @@ doesn't show:
 
 - **Projects**: the folders those apps worked in lately, newest first, with the apps that worked there. Git repos are
   ticked. Each becomes a space named after its folder. **Add folder…** adds others. Kothar reads only which folder
-  each past session ran in and when, never what was said. A folder in Documents, Desktop or Downloads is only listed,
-  not looked inside, until you import it, so macOS doesn't ask for access just to show the list.
+  each past session ran in and when, never what was said; for Cursor, only which folders it opened lately. A folder
+  in Documents, Desktop or Downloads is only listed, not looked inside, until you import it, so macOS doesn't ask for
+  access just to show the list.
 - **MCP servers**: copied into Kothar and turned on. A server that still needs you says so in amber on its row:
   **Needs GITHUB_TOKEN** (a key it took from your shell, which you set in Settings → MCP servers), **May ask you to
   sign in**, or **npx isn't installed**. It imports anyway. Cursor's servers (`~/.cursor/mcp.json`) are here too,
   labelled **Cursor**. **Also the servers in the projects you import** (unticked) adds each imported project's
-  `.cursor/mcp.json`, read only when you click Import.
+  `.mcp.json` (Claude Code) and `.cursor/mcp.json`, read only when you click Import.
 - **Skills**: each skills folder (including Cursor's `~/.cursor/skills`) is linked, not copied, so agents on every engine see its skills and edits made there
   show up on the next message.
 - **Instructions**: your global instruction files (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`)
   are linked for every space, after Kothar's own global `AGENTS.md`. They're read fresh each message and never
   changed by Kothar. Each is listed in **Settings → Agents**, under About you, where you can **Unlink** it.
-- **Commands**: Claude Code's slash commands (`~/.claude/commands`), ticked like the rest. Each becomes a skill
-  of Kothar's own with the same name, so agents on every engine can use it and it shows in the message box's **/**
-  menu. Because a command is one file, not a skill folder, it's a copy: later edits in Claude Code don't follow. Where a
+- **Commands**: Claude Code's slash commands (`~/.claude/commands`), Codex's custom prompts (`~/.codex/prompts`) and
+  Cursor's commands (`~/.cursor/commands`), ticked like the rest. Each becomes a skill of Kothar's own with the same
+  name, so agents on every engine can use it and it shows in the message box's **/** menu. Because a command is one file, not a skill folder, it's a copy: later edits to the original don't follow. Where a
   command says `$ARGUMENTS` (or `$1`, `$2`), the agent uses the details you give when you ask for it, and asks if
   you gave none. **Also the commands in the projects you import** (unticked) adds each imported project's
   `.claude/commands`, read only when you click Import. It starts unticked because those commands become skills in

@@ -361,7 +361,7 @@ function removeItem(send: (m: ClientMessage) => void, chatId: string, item: Cont
 export const readFiles = (item: ContextItem) => (item.instructions ?? []).filter((file) => !file.sameAs && file.text.trim())
 
 /**
- * A folder's quiet line naming the instruction files agents read from it (its AGENTS.md, CLAUDE.md, GEMINI.md): read
+ * A folder's quiet line naming the instruction files agents read from it (its AGENTS.md, CLAUDE.md, GEMINI.md, …): read
  * silently with every message, as they're the project's own. Each name opens the file in the editor, except on a
  * paired device, where it's just the name.
  */
