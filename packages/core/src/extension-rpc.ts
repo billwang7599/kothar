@@ -115,7 +115,7 @@ export type RpcExtensionOptions = {
   allows(use: ExtensionUse): boolean
   // The extension as data, until a hello says otherwise: what the core lists without starting it.
   described: Described<Extension>
-  // Starts a runner.
+  // Starts a runner, or throws why it mustn't start.
   launch(): Launch
   // host.storage.dir: <garage>/extensions/<id>.
   storageDir: string
@@ -211,6 +211,8 @@ function connect(options: RpcExtensionOptions) {
   // When it stopped without being asked to, lately; and, once that's too often, why it isn't started again.
   let crashes: number[] = []
   let broken: string | undefined
+  // Why the last start was refused (options.launch threw), until one isn't.
+  let refused: unknown
 
   // ---------------------------------------------------------------------------------------------------------------
   // Host calls from the runner
@@ -402,9 +404,19 @@ function connect(options: RpcExtensionOptions) {
 
   const start = () => {
     clearIdle()
+    let own: Launch
+    try {
+      own = options.launch()
+    } catch (error) {
+      // It mustn't start: what waits, and each call until it may, hears why (callNow).
+      state = 'stopped'
+      refused = error
+      for (const call of held.splice(0)) call.reject(error)
+      return
+    }
+    refused = undefined
     state = 'starting'
-    launch = options.launch()
-    const own = launch
+    launch = own
     peer = rpcPeer(
       own.transport,
       {
@@ -548,6 +560,11 @@ function connect(options: RpcExtensionOptions) {
     }
     clearIdle()
     ensureStarted()
+    if (state === 'stopped' && refused !== undefined) {
+      const promise = Promise.reject(refused)
+      promise.catch(() => {})
+      return { now: false, promise }
+    }
     if (state !== 'running' || !peer) {
       const promise = new Promise((resolve, reject) => held.push({ method, params, ...(onProgress && { onProgress }), resolve, reject }))
       return { now: false, promise }

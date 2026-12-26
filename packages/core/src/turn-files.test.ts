@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { EngineEvent } from '@kothar/extension-api'
@@ -221,6 +221,78 @@ describe('files on the changes line', () => {
     expect((await t.diff(entry!.key, 0))?.gone).toBe(true)
   })
 
+  it.skipIf(process.getuid?.() === 0)('lists a file that can’t be read as changed, never as deleted or new', async () => {
+    const repo = tempDir('kothar-files-repo-')
+    const at = (name: string) => join(repo, name)
+    git(repo, 'init', '-q', '-b', 'main')
+    for (const name of ['locked.txt', 'opened.txt', 'command.txt', 'untouched.txt']) writeFileSync(at(name), 'a\n')
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-qm', 'start')
+    chmodSync(at('opened.txt'), 0)
+    chmodSync(at('untouched.txt'), 0)
+    const t = await start(repo)
+    const entry = await t.turn((tool) => {
+      tool('edit', at('locked.txt'))
+      writeFileSync(at('locked.txt'), 'b\n')
+      chmodSync(at('locked.txt'), 0)
+      tool('edit', at('opened.txt'))
+      chmodSync(at('opened.txt'), 0o600)
+      writeFileSync(at('opened.txt'), 'b\nc\n')
+      tool('edit', at('untouched.txt'))
+      tool('shell')
+      writeFileSync(at('command.txt'), 'b\n')
+      chmodSync(at('command.txt'), 0)
+    })
+    expect(files(entry?.items).map((i) => [i.label, i.state, i.added, i.diff])).toEqual([
+      ['locked.txt', undefined, undefined, undefined],
+      ['opened.txt', undefined, undefined, undefined],
+      ['command.txt', undefined, undefined, undefined],
+    ])
+  })
+
+  it('lists a file a command changed as changed, with no counts, when git can’t say in time how it was', async () => {
+    const repo = tempDir('kothar-files-repo-')
+    const at = (name: string) => join(repo, name)
+    // A repo inside the repo: a folder, so never a file of its own.
+    const inner = tempDir('kothar-files-inner-')
+    for (const dir of [repo, inner]) git(dir, 'init', '-q', '-b', 'main')
+    writeFileSync(join(inner, 'lib.ts'), 'v1\n')
+    git(inner, 'add', '-A')
+    git(inner, 'commit', '-qm', 'start')
+    git(repo, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', inner, 'lib')
+    for (const name of ['slow.ts', 'gone.ts', 'old-name.ts', 'quick.ts']) writeFileSync(at(name), `${name}\n`)
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-qm', 'start')
+    // Every look into HEAD runs out of time, but quick.ts's.
+    const machine: Machine = {
+      ...sandboxingMachine,
+      run: async (command, args, options) =>
+        args.some((arg) => arg.startsWith('HEAD:') && arg !== 'HEAD:quick.ts')
+          ? { code: null, stdout: '', stderr: 'git timed out after 5000ms' }
+          : sandboxingMachine.run(command, args, options),
+    }
+    const t = await start(repo, machine)
+    const entry = await t.turn((tool) => {
+      tool('shell')
+      writeFileSync(at('slow.ts'), 'b\nc\n')
+      writeFileSync(at('quick.ts'), 'b\nc\n')
+      unlinkSync(at('gone.ts'))
+      git(repo, 'mv', 'old-name.ts', 'new-name.ts')
+      writeFileSync(at('made.ts'), 'a\n')
+      writeFileSync(at('staged.ts'), 'a\n')
+      git(repo, 'add', 'staged.ts')
+      writeFileSync(at('lib/lib.ts'), 'v2\n')
+    })
+    expect(files(entry?.items).map((i) => [i.label, i.state, i.added, i.removed, i.diff !== undefined]).sort()).toEqual([
+      ['gone.ts', 'deleted', undefined, undefined, false],
+      ['made.ts', 'new', 1, 0, true],
+      ['new-name.ts', 'new', 1, 0, true],
+      ['quick.ts', undefined, 2, 1, true],
+      ['slow.ts', undefined, undefined, undefined, false],
+      ['staged.ts', 'new', 1, 0, true],
+    ])
+  })
+
   it('logs no line for a turn that changed nothing, and keeps the line out of what agents see', async () => {
     const folder = tempDir()
     const file = join(folder, 'a.txt')
@@ -262,6 +334,33 @@ describe('files on the changes line', () => {
     // A turn that ran no command: a file changed meanwhile (a subagent, the user) isn't this turn's.
     const quiet = await t.turn(() => writeFileSync(join(repo, 'style.ts'), 'let a = 2\n'), false)
     expect(quiet).toBeUndefined()
+  })
+
+  it('lists a file deleted before the turn and brought back by a command as new, with its diff; one still gone isn’t listed', async () => {
+    const repo = tempDir('kothar-files-repo-')
+    const at = (name: string) => join(repo, name)
+    git(repo, 'init', '-q', '-b', 'main')
+    for (const name of ['as-it-was.ts', 'other.ts', 'gone.ts', 'big.ts']) writeFileSync(at(name), 'a\n')
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-qm', 'start')
+    for (const name of ['as-it-was.ts', 'other.ts', 'gone.ts']) unlinkSync(at(name))
+    // Already changed, and too big to be remembered: how it was isn't known.
+    writeFileSync(at('big.ts'), 'x'.repeat(MAX_FILE_BYTES + 1))
+    const t = await start(repo)
+    const entry = await t.turn((tool) => {
+      tool('shell')
+      git(repo, 'checkout', '--', 'as-it-was.ts')
+      writeFileSync(at('other.ts'), 'b\nc\n')
+      writeFileSync(at('big.ts'), 'small\n')
+    })
+    const items = files(entry?.items)
+    expect(items.map((i) => [i.label, i.state, i.big, i.added, i.removed]).sort()).toEqual([
+      ['as-it-was.ts', 'new', undefined, 1, 0],
+      ['big.ts', undefined, true, undefined, undefined],
+      ['other.ts', 'new', undefined, 2, 0],
+    ])
+    const back = items.find((i) => i.label === 'as-it-was.ts')!
+    expect((await t.diff(entry!.key, back.diff!, 'as-it-was.ts'))?.patch).toContain('+a')
   })
 
   it('keeps copies in the chat folder, and a later turn’s line has its own', async () => {

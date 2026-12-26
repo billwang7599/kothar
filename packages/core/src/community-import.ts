@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Extension, ExtensionManifest } from '@kothar/extension-api'
 import type { Described } from '@kothar/extension-api/protocol'
-import { approvalsFor, logHistory, reviewOf } from './approvals.ts'
+import { approvalsFor, approvalsUnread, logHistory, readApprovals, reviewOf } from './approvals.ts'
 import { allowedBy } from './extension-asks.ts'
 import { describeInProcess, processLaunch } from './extension-process.ts'
 import { inProcessExtension, processBlocker, rpcExtension } from './extension-rpc.ts'
@@ -25,6 +25,8 @@ import { EXTENSION_USES, type InstalledItem, type Machine } from './shared.ts'
 // that's on wasn't imported at all: its files aren't the ones the user turned on.
 export type CommunityExtension = CommunityInstall & { extension?: Extension; loadError?: string; held?: string }
 
+const UNREAD_LIST = "Kothar can't read its list of the extensions you turned on just now. Restart Kothar to try again."
+
 // Loads <garage>/community/<id>/main.mjs for each extension that's on, and only while its files are the ones the user
 // turned on (see approvals.ts). An extension that's off is never imported, so installing one runs none of its code.
 // switchedOn is the extension's own switch alone (isOn also needs the Community extensions switch); it decides which
@@ -40,13 +42,21 @@ export async function loadCommunityExtensions(
   const loaded: CommunityExtension[] = []
   const installs = installedExtensions(garage)
   const approvals = approvalsFor(garage, now, installs, switchedOn)
+  const unread = approvalsUnread(garage)
   for (const install of installs) {
     const { manifest, dir } = install
     if (!isOn(manifest.id)) {
       loaded.push(install)
       continue
     }
-    const held = reviewOf(approvals[manifest.id], install)
+    const held = reviewOf(garage, approvals[manifest.id], install)
+    if (held && unread) {
+      // It may well be on the list, so its switch stays on (a held one's goes off) and the next start looks again.
+      console.error(`Didn't start the community extension in ${dir}: ${UNREAD_LIST}`)
+      logHistory(garage, now, { id: manifest.id, event: 'held', version: manifest.version, reason: UNREAD_LIST })
+      loaded.push({ ...install, loadError: UNREAD_LIST })
+      continue
+    }
     if (held) {
       console.error(`Didn't start the community extension in ${dir}: ${held}`)
       logHistory(garage, now, { id: manifest.id, event: 'held', version: manifest.version, reason: held })
@@ -96,7 +106,13 @@ export async function importCommunityExtension(
   // none of its code runs in Kothar's: what it is comes from its hello, heard once per version (describedOf).
   if (extensionProcesses) {
     const wire = { id: manifest.id, version: manifest.version, api: 1 as const, uses: manifest.uses, ...(manifest.background === true && { background: true }) }
-    const launchOf = () => processLaunch({ machine, id: manifest.id, main: join(dir, EXTENSION_MAIN), manifest: wire, cwd: storageDir })
+    // Its process ends when idle and starts again from the file on disk, which may be an update nobody approved by then.
+    const launchOf = () => {
+      if (!sameMain(dir, source) && reviewOf(garage, readApprovals(garage)?.[manifest.id], install)) {
+        throw new Error(`${manifest.name}'s files changed since you turned it on, so it can't start. Restart Kothar, then turn it on again in Settings → ${manifest.name}`)
+      }
+      return processLaunch({ machine, id: manifest.id, main: join(dir, EXTENSION_MAIN), manifest: wire, cwd: storageDir })
+    }
     const described = await describedOf(garage, manifest.id, at, () => {
       mkdirSync(storageDir, { recursive: true })
       return describeInProcess({ machine, id: manifest.id, main: join(dir, EXTENSION_MAIN), manifest: wire, cwd: storageDir })
@@ -127,6 +143,15 @@ export async function importCommunityExtension(
         refusal: (call, use) => refusalOf(manifest.name, call, use),
       })
     : extension
+}
+
+// Whether the main.mjs in dir is still the one that was read.
+function sameMain(dir: string, source: string) {
+  try {
+    return readFileSync(join(dir, EXTENSION_MAIN), 'utf8') === source
+  } catch {
+    return false
+  }
 }
 
 // The checks a loaded extension passes before it runs: on its default export, or on its hello's description of it.

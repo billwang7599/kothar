@@ -2,13 +2,15 @@
 // folders (with their AGENTS.md, CLAUDE.md and GEMINI.md) and files from its space down. Every item is always on: a
 // space keeps no instructions of its own (its memory keeps what the user said there), and nothing is switched off per
 // chat. The core passes in the chats' tree and how to save them.
-import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import type { Chat } from './chat.ts'
 import { hasNoCommits } from './checkouts.ts'
+import { checkNotUnread, readSavedText } from './damaged-file.ts'
 import { withTokens } from './instructions.ts'
 import type { Settings } from './settings-type.ts'
 import type { openFolderCopies } from './folder-copies.ts'
+import { saysMissing } from './fs-errors.ts'
 import { blockedWhy, checkGitMode, checkMode, gitModeOf, modeOf } from './folder-modes.ts'
 import {
   FOLDER_INSTRUCTION_FILES,
@@ -59,7 +61,7 @@ export function openContext(deps: ContextDeps) {
   const { garage, home, settings, saveSettings, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
   const globalAgentsFile = join(garage, 'AGENTS.md')
 
-  // Chats a folder or file was last seen missing in, for refreshMissing.
+  // Chats a folder or file was last seen missing in, or a file (an instructions one too) unreadable, for refreshMissing.
   const sawMissing = new WeakSet<Chat>()
 
   const contextItems = (chat: Chat): ContextItem[] => {
@@ -80,34 +82,48 @@ export function openContext(deps: ContextDeps) {
       // Another app's instruction file, read live and read-only; gone from disk, agents don't get it.
       if ('linked' in item) {
         const linked = { section: 'agents' as const, path: item.path, from: GLOBAL_CONTEXT, linked: true as const }
-        return [realOf(item.path) ? { ...linked, text: readBytes(item.path).toString('utf8') } : { ...linked, text: '', missing: true as const }]
+        return [onDisk(item.path, 'files') ? { ...linked, ...instructionsIn(item.path) } : { ...linked, text: '', missing: true as const }]
       }
-      if (item.section !== 'agents' && !onDisk(item.path, item.section)) {
+      if (item.section === 'agents') {
+        const read = instructionsIn(item.path)
+        if (read.unreadable) sawMissing.add(chat)
+        return [{ ...item, ...read }]
+      }
+      if (!onDisk(item.path, item.section)) {
         sawMissing.add(chat)
         const worktree = item.section === 'folders' ? chainOf(chat)[0]!.info.worktrees?.[item.path]?.path : undefined
         return [{ ...item, text: '', missing: true, ...(item.section === 'folders' && { was: withTilde(item.path, home) }), ...(worktree && { worktree }) }]
       }
-      const bytes = readBytes(item.section === 'folders' ? join(item.path, 'AGENTS.md') : item.path)
-      const binary = item.section === 'files' && looksBinary(bytes)
-      const text = binary ? '' : bytes.toString('utf8')
-      const folder = item.section === 'folders' ? { ...folderOf(chat, item.path), instructions: instructionsOf(item) } : {}
-      return [{ ...item, text, ...(binary && { binary }), ...folder }]
+      if (item.section === 'folders') {
+        const text = readBytes(join(item.path, 'AGENTS.md')).toString('utf8')
+        const instructions = instructionsOf(item)
+        if (instructions.some((file) => file.unreadable)) sawMissing.add(chat)
+        return [{ ...item, text, ...folderOf(chat, item.path), instructions }]
+      }
+      const bytes = bytesOf(item.path)
+      if (!bytes) {
+        sawMissing.add(chat)
+        return [{ ...item, text: '', unreadable: true }]
+      }
+      const binary = looksBinary(bytes)
+      return [{ ...item, text: binary ? '' : bytes.toString('utf8'), ...(binary && { binary }) }]
     })
   }
 
   // A folder's instruction files (AGENTS.md, CLAUDE.md, GEMINI.md at its root): the project's own, read silently into
-  // every session. A link to, or a copy of, an earlier one is listed with sameAs and not read twice.
+  // every session. A link to, or a copy of, an earlier one is listed with sameAs and not read twice. One that can't be read
+  // is never a copy: what it holds isn't known.
   const instructionsOf = (folder: Pick<ContextItem, 'path'>): FolderInstruction[] => {
-    const read: { name: string; real: string; bytes: Buffer }[] = []
+    const read: { name: string; real: string; bytes?: Buffer }[] = []
     return FOLDER_INSTRUCTION_FILES.flatMap((name): FolderInstruction[] => {
       const path = join(folder.path, name)
       const real = realOf(path)
       if (!real) return []
-      const bytes = readBytes(path)
-      const same = read.find((r) => r.real === real || r.bytes.equals(bytes))
+      const bytes = bytesOf(path)
+      const same = read.find((r) => r.real === real || (bytes && r.bytes?.equals(bytes)))
       if (same) return [{ name, path, text: '', sameAs: same.name }]
-      read.push({ name, real, bytes })
-      return [{ name, path, text: bytes.toString('utf8') }]
+      read.push({ name, real, ...(bytes && { bytes }) })
+      return [bytes ? { name, path, text: bytes.toString('utf8') } : { name, path, text: '', unreadable: true }]
     })
   }
 
@@ -172,12 +188,12 @@ export function openContext(deps: ContextDeps) {
       broadcast(extensionsOf(c))
     })
 
-  // A turn starts, its items just read: with a folder or file gone or just back, the windows hear it, since nothing
-  // watches the disk. Costs nothing for a chat with none.
+  // A turn starts, its items just read: with a folder or file gone (or unread) or just back, the windows hear it, since
+  // nothing watches the disk. Costs nothing for a chat with none.
   const refreshMissing = (chat: Chat) => {
     if (!sawMissing.has(chat)) return
     const items = contextItems(chat)
-    if (!items.some((item) => item.missing && item.section !== 'agents')) sawMissing.delete(chat)
+    if (!items.some(isAway)) sawMissing.delete(chat)
     broadcast({ type: 'chat.context', chatId: chat.info.id, items: withTokens(items) })
   }
 
@@ -220,11 +236,14 @@ export function openContext(deps: ContextDeps) {
   }
 
   // base: the text the edit started from; a file that no longer says it was changed elsewhere and isn't written over.
-  const writeAgentsFile = (path: string, text: string, base?: string) => {
-    if (base !== undefined) {
-      const current = readBytes(path).toString('utf8')
-      if (current !== base) throw new AgentsChanged(current)
-    }
+  // One that's there but can't be read is never written over: it may hold all the user's instructions.
+  const writeAgentsFile = (change: (current: string) => string, base?: string) => {
+    const path = globalAgentsFile
+    const saved = readSavedText(path)
+    checkNotUnread(path)
+    const current = saved.is === 'read' ? saved.text : ''
+    if (base !== undefined && current !== base) throw new AgentsChanged(current)
+    const text = change(current)
     mkdirSync(dirname(path), { recursive: true })
     // Safely, through a symlink to the real file (dotfiles), keeping its permissions: a full disk leaves the old text.
     writeFileAtomic(path, text, { followLink: true })
@@ -236,10 +255,8 @@ export function openContext(deps: ContextDeps) {
   const addInstruction = (rawText: unknown) => {
     const text = String(rawText ?? '').replace(/\s+/g, ' ').trim()
     if (!text) throw new Error('There is nothing to add')
-    const path = globalAgentsFile
-    const current = readBytes(path).toString('utf8')
     const line = text.startsWith('- ') ? text : `- ${text}`
-    writeAgentsFile(path, `${current}${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`)
+    writeAgentsFile((current) => `${current}${current && !current.endsWith('\n') ? '\n' : ''}${line}\n`)
   }
 
   // Import from your setup: other apps' global instruction files, linked for every chat (read live, never written).
@@ -271,25 +288,58 @@ export function openContext(deps: ContextDeps) {
     addInstruction,
     linkInstructions,
     unlinkInstructions,
-    writeInstructions: (text: string, base?: string) => writeAgentsFile(globalAgentsFile, text, base),
+    writeInstructions: (text: string, base?: string) => writeAgentsFile(() => text, base),
     // The global AGENTS.md (Settings → Agents → About you), for the snapshot: Settings edits it with no chat open.
-    globalInstructions: () => ({ path: globalAgentsFile, text: readBytes(globalAgentsFile).toString('utf8') }),
+    // Undefined while it can't be read, never '': an empty box would invite saving over it.
+    globalInstructions: () => {
+      const { text, unreadable } = instructionsIn(globalAgentsFile)
+      return unreadable ? undefined : { path: globalAgentsFile, text }
+    },
     // Import → Bring what your old agent knows: a block at the end of the global AGENTS.md, after a blank line; what
     // was there stays.
-    appendInstructions: (block: string) => {
-      const current = readBytes(globalAgentsFile).toString('utf8')
-      const gap = !current ? '' : current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n'
-      writeAgentsFile(globalAgentsFile, `${current}${gap}${block.trimEnd()}\n`, current)
-    },
+    appendInstructions: (block: string) =>
+      writeAgentsFile((current) => {
+        const gap = !current ? '' : current.endsWith('\n\n') ? '' : current.endsWith('\n') ? '\n' : '\n\n'
+        return `${current}${gap}${block.trimEnd()}\n`
+      }),
   }
 }
 
-// A file's real path, or none when it isn't a file Kothar can read.
+// Whether an item, or an instruction file of a folder's, is gone or can't be read just now, so windows are told once it's
+// back. A linked file isn't watched for.
+const isAway = (item: ContextItem) =>
+  !item.linked && (item.missing || item.unreadable || item.instructions?.some((file) => file.unreadable))
+
+// An instructions file's text; unreadable when it's there but can't be read just now, which agents and Settings are told.
+const instructionsIn = (path: string): { text: string; unreadable?: true } => {
+  const saved = readSavedText(path)
+  if (saved.is === 'unreadable') return { text: '', unreadable: true }
+  return { text: saved.is === 'read' ? saved.text : '' }
+}
+
+// A file's bytes, none when it isn't there; undefined when it is but can't be read just now.
+const bytesOf = (path: string) => {
+  try {
+    return readFileSync(path)
+  } catch (error) {
+    return saysMissing(error) ? Buffer.alloc(0) : undefined
+  }
+}
+
+// A file's real path, or none when there's no file. A link Kothar can't follow (into a folder it can't look in) is its own.
 const realOf = (path: string) => {
   try {
     return statSync(path, { throwIfNoEntry: false })?.isFile() ? realpathSync(path) : undefined
   } catch {
-    return undefined
+    return isLink(path) ? path : undefined
+  }
+}
+
+const isLink = (path: string) => {
+  try {
+    return lstatSync(path).isSymbolicLink()
+  } catch {
+    return false
   }
 }
 

@@ -1,12 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { COPIES_FILE, openFolderCopies } from './folder-copies.ts'
+import { copiesDamaged, COPIES_FILE, openFolderCopies } from './folder-copies.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-copies-')))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 let n = 0
+const notes: string[] = []
 
 function fixture() {
   const base = join(root, `case-${++n}`)
@@ -22,7 +23,7 @@ function fixture() {
   writeFileSync(join(folder, 'node_modules', 'x', 'index.js'), 'dep')
   writeFileSync(join(folder, '.git', 'HEAD'), 'ref')
   symlinkSync('/etc/hosts', join(folder, 'link'))
-  const copies = openFolderCopies<typeof space>({ now: () => new Date('2026-11-11T00:00:00.000Z') })
+  const copies = openFolderCopies<typeof space>({ now: () => new Date('2026-11-11T00:00:00.000Z'), note: (_, text) => notes.push(text) })
   return { folder, work, space, copies }
 }
 
@@ -40,6 +41,35 @@ describe('a folder set to Work on a copy', () => {
     const again = await copies.copyOf(space, folder, work)
     expect(again.path).toBe(copy.path)
     expect(readFileSync(join(copy.path, 'a.md'), 'utf8')).toBe('edited')
+  })
+
+  it('sets a damaged list aside, says so once, and leaves the old copy and its changes where they are', async () => {
+    const { folder, work, space, copies } = fixture()
+    const old = await copies.copyOf(space, folder, work)
+    writeFileSync(join(old.path, 'a.md'), 'edited')
+    notes.length = 0
+    writeFileSync(join(space.dir, COPIES_FILE), '{"cut')
+    expect(copies.savedCopy(space, folder)).toBeUndefined()
+    expect((await copies.copyOf(space, folder, work)).path).toBe(join(work, 'notes-2'))
+    expect(readFileSync(join(old.path, 'a.md'), 'utf8')).toBe('edited')
+    const [aside] = readdirSync(space.dir).filter((name) => name.includes('.damaged-'))
+    expect(readFileSync(join(space.dir, aside!), 'utf8')).toBe('{"cut')
+    expect(notes).toEqual([copiesDamaged(join(space.dir, aside!))])
+  })
+
+  it('makes no second copy while the list can’t be read, and leaves it alone', async (t) => {
+    if (process.getuid?.() === 0) return t.skip()
+    const { folder, work, space, copies } = fixture()
+    await copies.copyOf(space, folder, work)
+    const file = join(space.dir, COPIES_FILE)
+    const was = readFileSync(file, 'utf8')
+    chmodSync(file, 0)
+    await expect(copies.copyOf(space, folder, work)).rejects.toThrow("can't read")
+    await expect(copies.changesOf(space, folder)).rejects.toThrow("can't read")
+    expect(existsSync(join(work, 'notes-2'))).toBe(false)
+    chmodSync(file, 0o600)
+    expect(readFileSync(file, 'utf8')).toBe(was)
+    expect((await copies.copyOf(space, folder, work)).path).toBe(join(work, 'notes'))
   })
 
   it('takes a free name beside a checkout or folder already there', async () => {

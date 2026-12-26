@@ -266,6 +266,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   the state saved in `workerBranches`, which a quit leaves at `working`. Queues (`queue.json`) run after
   startup. Leftover processes from an earlier core are stopped only when pid start time and command match
   (`process-records.ts`), so a reused pid is never killed.
+- **A damaged list of running processes is read for what's still whole in it** (`process-records.ts`), unlike other
+  damaged files, because a record is only a hint: pid, start time and command must still match before anything is
+  stopped. One that can't be read just now is checked when the next process starts or ends, not on a timer. It's saved
+  without the flush `saveJson` does: it's written at every process start and end, and a power cut, the one thing a flush
+  guards against, leaves nothing running.
 - **A reply's streamed text is saved as it comes** (`streamed-text.ts`, `streaming.txt` in the chat's folder): only the
   new text is appended, at most every 500 ms, and the file goes once the text is logged. A start after a crash logs it
   as the cut-off turn's partial reply, before "Kothar quit during this turn". Don't log deltas instead: the log would
@@ -492,6 +497,31 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   accounts files go to a file beside them, flushed, then renamed over, because a crash mid-write once left Kothar
   unable to start. A damaged chat is left out and left as it is; a damaged settings.json or accounts file stops the
   core with an error naming it, never falls back to defaults that the next save would write over it.
+- **A damaged small file is moved aside, one that can't be read is left alone** (core `damaged-file.ts`): a chat's queue,
+  hold and space replies, a space's folder copies, tailscale.json, devices-seen.json and saved usage limits. They used to
+  read as empty and be written over by the next save. The chat says so only where the user would miss something (queued
+  messages, a pause, copies with changes in them). "Can't be read just now" is not damage: the file may be whole, so it's
+  never written over while Kothar runs. An extension's `upgrades.json` is one of them: with what's done unknown, an
+  upgrade is offered again only if its own `pending` says there's something to do, since nothing makes a second run safe
+  (its backup would be written over, and Undo with it). A new store of this kind reads with `readSavedJson`, never its
+  own try and catch.
+- **A lost list of approved extensions approves nothing** (`readApprovals`): a missing `community/approvals.json` means a
+  first start, which approves whatever is on, so a damaged one moved aside mustn't look like that. The old file beside it
+  is the proof, not a separate note, so a crash can't fall between the two. While the list can't be read, switches stay on
+  and nothing starts; a damaged one turns them off, and each is turned on again. An update installed meanwhile, confirmed
+  or not, leaves the switch on too, and its new files wait: the version that runs goes on, and one in a process of its
+  own refuses to start again from files that changed (`launchOf`, community-import.ts).
+- **A global AGENTS.md that can't be read never counts as empty** (`context.ts`): every write to it is refused, Settings
+  says so instead of showing an empty box, and agents get one line saying they work without it. Extensions still get `''`
+  from `host.globalInstructions()`: Memory only leaves out what the instructions already say, so without them it keeps a
+  few repeats and loses nothing. A project's own instruction file and an attached file get such a line too, but only
+  when the file is known to be there: in a folder Kothar can't look in, nothing says one exists.
+- **Only git's status code says a file a command changed is new** (`turn-files.ts`): git failing to show how it was (a
+  timeout) says nothing about it, so it's listed as changed, with no counts, not as new with every line added.
+- **What only Kothar writes is moved, not left, when it can't be read and its place is about to be reused or deleted**: a
+  cut-off reply's text goes to `streaming.txt.unread-<time>`, and the chat says where (added later it would land after
+  other messages), and a removed subagent's usage goes to its lead's `usage-kept/`, counted once it reads. An unreadable
+  `groups.json` stays put: its spaces are grouped under "Restored group" in memory only until a start that can read it.
 - **Sidebar row names truncate, with the full name on hover** (`Hint whenCut`), instead of wrapping like other names:
   the sidebar's reorder slide, fold and drag all assume one-line rows. Revisit only with those animations.
 - **An animation that unclips when done names `overflow: 'hidden'` in its open state too** (`MOTION.collapse`,

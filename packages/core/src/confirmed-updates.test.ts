@@ -1,6 +1,6 @@
 // Updates the user confirmed: an extension that was on stays on only when exactly what they were shown is what arrived
 // (coversUpdate in approvals.ts). Everything else turns it off, as an unconfirmed update always does.
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ExtensionManifest } from '@kothar/extension-api'
@@ -52,8 +52,18 @@ const shownAs = (id: string, version: string, change: Partial<ConfirmedUpdate> =
   ...change,
 })
 
+// A folder in the list's place can't be read, whoever runs this.
+const hideApprovals = (garage: string) => {
+  renameSync(approvalsFile(garage), `${approvalsFile(garage)}.kept`)
+  mkdirSync(approvalsFile(garage))
+}
+const showApprovals = (garage: string) => {
+  rmSync(approvalsFile(garage), { recursive: true })
+  renameSync(`${approvalsFile(garage)}.kept`, approvalsFile(garage))
+}
+
 // Kothar with these installed at 1.0.0 (on unless named in off), and the releases their repos have now.
-async function start(repos: Record<string, FakeRepo>, { off = [] as string[], installed = {} as Partial<ExtensionManifest>, community = true, repoOf = (id: string) => `someone/${id}`, extensionProcesses = extensionsOverRpc(process.env) } = {}) {
+async function start(repos: Record<string, FakeRepo>, { off = [] as string[], installed = {} as Partial<ExtensionManifest>, main = code, unread = false, community = true, repoOf = (id: string) => `someone/${id}`, extensionProcesses = extensionsOverRpc(process.env) } = {}) {
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-updates-')))
   dirs.push(garage)
   const ids = Object.keys(repos)
@@ -61,7 +71,7 @@ async function start(repos: Record<string, FakeRepo>, { off = [] as string[], in
     const dir = join(communityDir(garage), id)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifestOf(id, installed)))
-    writeFileSync(join(dir, 'main.mjs'), code(id, '1.0.0'))
+    writeFileSync(join(dir, 'main.mjs'), main(id, '1.0.0'))
     writeFileSync(join(dir, 'installed.json'), JSON.stringify({ source: 'marketplace', repo: `someone/${id}`, tag: 'v1.0.0', version: '1.0.0', installedAt: '2026-12-01T00:00:00.000Z', sha256: {} }))
   }
   const extensions = Object.fromEntries(ids.map((id) => [id, { enabled: !off.includes(id) }]))
@@ -69,6 +79,11 @@ async function start(repos: Record<string, FakeRepo>, { off = [] as string[], in
   const catalog = ids.map((id): CatalogEntry => ({ id, kind: 'extension', name: id, author: 'Someone', description: 'D', repo: repoOf(id) }))
   const github = fakeGitHub(catalog, Object.fromEntries(ids.map((id) => [repoOf(id), repos[id]])))
   const adapter = createFakeAdapter([], 0)
+  // They were turned on in an earlier run, whose list this one can't read.
+  if (unread) {
+    await loadCommunityExtensions(garage, (id) => savedOn(garage, id), (id) => savedSwitch(garage, id))
+    hideApprovals(garage)
+  }
   const core = openCore({
     garage,
     adapters: [adapter],
@@ -177,6 +192,75 @@ describe('an extension that is on, updated', () => {
     await t.core.extensionSwapsDone()
     expect(t.info('counter')).toMatchObject({ enabled: true, community: { running: '1.1.0' } })
     expect(t.core.restart().changes).toEqual([])
+  })
+})
+
+describe('updated while the list of approved extensions can’t be read', () => {
+  const WAITS = /^Extension counter 1\.1\.0 is installed, but Kothar can't read its list of the extensions you turned on just now, so the new version won't run yet\. Restart Kothar, then turn it on again in Settings → Extension counter\.$/
+  // Says its version in globalThis when its code is run, so a test sees any run of the new files.
+  const noting = (id: string, version: string) => `globalThis.kotharRan = [...(globalThis.kotharRan ?? []), '${version}']\n${code(id, version)}`
+  const ran = () => (globalThis as { kotharRan?: string[] }).kotharRan ?? []
+  const update = release('counter', '1.1.0', { uses: ['commands', 'run'] }, noting('counter', '1.1.0'))
+  const confirmed = shownAs('counter', '1.1.0', { main: hash(noting('counter', '1.1.0')), added: ['run'] })
+  afterEach(() => delete (globalThis as { kotharRan?: string[] }).kotharRan)
+
+  it.each([
+    ['since before Kothar started', true, false, confirmed],
+    ['since before Kothar started, with extensions that start live', true, true, confirmed],
+    ['since then', false, false, confirmed],
+    ['since then, with extensions that start live', false, true, confirmed],
+    ['since then, and nothing was confirmed', false, true, undefined],
+  ])('%s: its switch stays on, it says why, and the new files wait to be turned on', async (_, unread, extensionProcesses, yes) => {
+    const t = await start({ counter: update }, { main: noting, unread, extensionProcesses })
+    if (!unread) hideApprovals(t.garage)
+    await t.update({ id: 'counter', confirmed: yes })
+    await t.core.extensionSwapsDone()
+    expect(t.replies.filter((m) => m.type === 'market.installFailed')).toEqual([])
+    expect(t.info('counter').enabled).toBe(true)
+    expect(t.errors()).toEqual([expect.stringMatching(WAITS)])
+    // Nor when something else would start it: the switch for all of them.
+    t.handle({ type: 'communityExtensions.setEnabled', enabled: false })
+    t.handle({ type: 'communityExtensions.setEnabled', enabled: true })
+    await t.core.extensionSwapsDone()
+    expect(ran()).not.toContain('1.1.0')
+    expect(t.info('counter').community?.running).not.toBe('1.1.0')
+
+    // The next start, still unread: on, and not run. Then readable: held until it's turned on.
+    const again = () => loadCommunityExtensions(t.garage, (id) => savedOn(t.garage, id), (id) => savedSwitch(t.garage, id), { extensionProcesses })
+    const [still] = await again()
+    expect(still).toMatchObject({ loadError: expect.stringContaining("can't read its list") })
+    expect(still!.extension).toBeUndefined()
+    showApprovals(t.garage)
+    const [held] = await again()
+    expect(held).toMatchObject({ held: 'it changed from 1.0.0, which you turned on, to 1.1.0' })
+    expect(held!.extension).toBeUndefined()
+    expect(ran()).not.toContain('1.1.0')
+  })
+
+  it('runs once it’s turned on, after the list is back', async () => {
+    const t = await start({ counter: update }, { main: noting, unread: true, extensionProcesses: true })
+    await t.update({ id: 'counter', confirmed })
+    showApprovals(t.garage)
+    t.handle({ type: 'extension.setEnabled', extensionId: 'counter', enabled: false })
+    t.handle({ type: 'extension.setEnabled', extensionId: 'counter', enabled: true })
+    await t.core.extensionSwapsDone()
+    expect(t.info('counter')).toMatchObject({ enabled: true, community: { version: '1.1.0', running: '1.1.0', approved: { version: '1.1.0' } } })
+  })
+
+  it('stays on as any confirmed update once the list is back, though Kothar started without it', async () => {
+    const t = await start({ counter: update }, { main: noting, unread: true })
+    showApprovals(t.garage)
+    await t.update({ id: 'counter', confirmed })
+    expect(t.errors()).toEqual([])
+    expect(t.info('counter')).toMatchObject({ enabled: true, community: { approved: { version: '1.1.0' } } })
+  })
+
+  it('one that was off stays off, with nothing said', async () => {
+    const t = await start({ counter: update }, { main: noting, off: ['counter'] })
+    hideApprovals(t.garage)
+    await t.update({ id: 'counter', confirmed })
+    expect(t.errors()).toEqual([])
+    expect(t.info('counter').enabled).toBe(false)
   })
 })
 

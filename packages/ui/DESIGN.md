@@ -1262,10 +1262,11 @@ names it.
   says the kind (`file`, `note`, `layers` for artifacts, `brain` for rules, `sparkle` for skills, `pencil` otherwise).
   One `HoverGlide` per group. ↑/↓ move between rows, Esc folds and puts focus back on the line.
 - **Rows:** a file is its name in mono, its folder faint, "· new" or "· deleted", and its counts on the right ("changed"
-  when there are none: binary, or over 1 MB). It opens its diff in place with the shared `DiffView` (20 lines, then
-  more), showing the file before the reply against how it was when the reply ended, with **Open file** above. An
-  extension's row says its label, then its kind and detail faint ("Note · new"), and opens where it lives. A row with a
-  live view (a rule and its **Undo**) is drawn by its extension, bare.
+  when there are none: binary, over 1 MB, or not readable just now). A file whose lines couldn't be counted leaves the
+  line itself without a total, which would be too low. A row opens its diff in place with the shared `DiffView` (20
+  lines, then more), showing the file before the reply against how it was when the reply ended, with **Open file** above.
+  An extension's row says its label, then its kind and detail faint ("Note · new"), and opens where it lives. A row with
+  a live view (a rule and its **Undo**) is drawn by its extension, bare.
 - **Just one change:** the line says it whole, with no count ("Edited pager.ts +3 −2", "New note: Trip ideas"), and
   opens straight to it; a lone rule is its own row on the line, Undo in reach.
 - **Extension off or gone:** the row still shows what was saved, faint and not clickable, with "Notes is off" (or "isn't
