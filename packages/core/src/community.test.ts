@@ -19,7 +19,8 @@ import { approvalsFile, historyFile } from './approvals.ts'
 import { checkExtensionManifest } from './catalog-check.ts'
 import type { CatalogEntry, CoreMessage, SessionOptions } from './shared.ts'
 import { CATALOG_URL, fakeGitHub } from './test-github.ts'
-import { runRestartable, savedOn, savedSwitch } from './main.ts'
+import { runRestartable } from './core-process.ts'
+import { savedOn, savedSwitch } from './main.ts'
 import { until } from './test-wait.ts'
 
 // Run with KOTHAR_EXTENSION_RPC=1, these tests load their extensions behind the extension protocol, as Kothar would.

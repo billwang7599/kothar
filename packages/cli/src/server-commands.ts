@@ -161,7 +161,7 @@ const EXPOSE_CHOICES = `Kothar stays on this computer only (127.0.0.1). Two ways
 `
 
 async function defaultRunCore() {
-  const { runCoreProcess } = await import('@kothar/core/main')
+  const { runCoreProcess } = await import('@kothar/core/core-process')
   await runCoreProcess({ server: true })
   // The core keeps the process alive until a signal stops it (closeOnSignals exits).
   await new Promise(() => {})

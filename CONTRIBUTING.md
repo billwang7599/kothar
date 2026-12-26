@@ -61,6 +61,7 @@ The rules behind them, with how to replay a failure, are in [docs/testing.md](do
 packages/
   core/            one Node process that drives engines and owns chats (@kothar/core)
     src/main.ts          startup: environment, main folder, adapters, extensions
+    src/core-process.ts  the core as its own process: start-up lines, signals, restart in place
     src/core.ts          wires the core together from the modules beside it
     src/shared.ts        what core and UI share: adapter interface, UI protocol, common types
     src/machine.ts       runs processes, locally and sandboxed

@@ -36,7 +36,7 @@ await build({
   input: join(cli, 'src', 'main.ts'),
   platform: 'node',
   external: [/^node:/],
-  // Bundled, the core's `if (import.meta.main)` start (node main.ts) would run a second core inside every command.
+  // Bundled, the core's `if (import.meta.main)` start (node core-process.ts) would run a second core inside every command.
   transform: { define: { 'import.meta.main': 'false' } },
   output: { dir: join(out, 'lib'), entryFileNames: 'kothar.mjs', chunkFileNames: '[name]-[hash].mjs', format: 'esm', sourcemap: true },
   logLevel: 'warn',
@@ -71,7 +71,7 @@ for (const id of readdirSync(extensionsSrc).sort()) {
   if (existsSync(pkg)) Object.assign(runtimeDeps, read(pkg).dependencies)
 }
 // The built UI, for phones that open Kothar from this server (Settings → Paired devices): served from ui/ beside
-// extensions/ (serverUiDir in the core's main.ts). Built first when it isn't.
+// extensions/ (serverUiDir in the core's core-process.ts). Built first when it isn't.
 const uiDist = join(repo, 'packages', 'ui', 'dist')
 if (!existsSync(join(uiDist, 'index.html'))) {
   const built = spawnSync('npm', ['run', 'build', '-w', '@kothar/ui'], { cwd: repo, stdio: 'inherit' })

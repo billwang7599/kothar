@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import electronUpdater from 'electron-updater'
 import { ALREADY_RUNNING, envVar, startCore } from '@kothar/core/main'
+import { openExtensionErrors } from '@kothar/core/extension-errors'
+import { stopOnUnexpectedErrors } from '@kothar/core/unexpected-errors'
 import { freezeLogFile, type FreezeWatch, watchFreezes } from '@kothar/core/freeze-log'
 import { fixPath } from './shell-path.ts'
 import { powerSaveHold } from './keep-awake.ts'
@@ -14,6 +16,7 @@ import { FULL_DISK_ACCESS_URL, fullDiskAccess } from './full-disk-access.ts'
 import { quitGate } from './quit-confirm.ts'
 import { tokenForRequest } from './core-token.ts'
 import { keptFromAgents } from './kept-from-agents.ts'
+import { stoppedByError } from './stopped-by-error.ts'
 import { createComputers, type AddInput } from './computers.ts'
 
 // The packaged app is one bundled main.mjs with the UI, preload, icon and built-in extensions beside it (see
@@ -65,13 +68,41 @@ else
   })
 
 async function start() {
+  let running: Awaited<ReturnType<typeof startCore>> | undefined
+  let closing: Promise<void> | undefined
+  let closed = false
+  // Set by the update notice's Restart: once the engines have stopped, install the downloaded update and relaunch.
+  let installUpdate = false
+  // An error nothing caught: the engines stop and the chats are saved, then the user is told and can open Kothar again.
+  // During a quit there's nothing to ask, and an update being installed goes on.
+  const secrets = () => running?.secrets ?? []
+  // A community extension's own error doesn't stop Kothar.
+  const extensionErrors = openExtensionErrors({ secrets })
+  stopOnUnexpectedErrors({
+    secrets,
+    carriesOn: extensionErrors.carriesOn,
+    stop: () => (closed ? undefined : running?.close(true)),
+    end: async (error) => {
+      if (closed && installUpdate) return
+      const quitting = closing !== undefined
+      closed = true
+      try {
+        await app.whenReady()
+        const again = !quitting && (await dialog.showMessageBox(stoppedByError(error, running?.secrets))).response === 0
+        if (again) app.relaunch()
+      } finally {
+        app.exit(1)
+      }
+    },
+  })
   // Opened from Finder, the app has launchd's bare PATH and would find no engine.
   if (packaged) await fixPath()
   await app.whenReady()
   if (process.platform === 'darwin') app.dock?.setIcon(icon)
   // Restart (Settings, after community extension changes) quits as usual, stopping every chat and process, then
   // relaunches. The user already chose it, so it doesn't ask "Quit Kothar?".
-  const kothar = await startCore({
+  const kothar = (running = await startCore({
+    extensionErrors,
     uiDir,
     ...(extensionsDir && { extensionsDir }),
     restart: () => {
@@ -88,7 +119,7 @@ async function start() {
     secrets: keptFromAgents(app.getPath('userData'), app.getPath('home')),
     // What other computers are told (hello, /.well-known/kothar): the bundled app can't read the desktop package.json.
     version: app.getVersion(),
-  })
+  }))
   // The freeze log (freeze-log.ts): this process stopping for seconds, or the window freezing or crashing, is written to
   // the main folder's private/freezes.log, on this Mac only. Its worker starts once the window shows, off the launch's path.
   let freezes: FreezeWatch | undefined
@@ -151,9 +182,6 @@ async function start() {
     window.reload()
   })
 
-  let closing: Promise<void> | undefined
-  // Set by the update notice's Restart: once the engines have stopped, install the downloaded update and relaunch.
-  let installUpdate = false
   const installAndQuit = () => {
     // Squirrel.Mac may still be unpacking the update; if it never finishes, quit anyway (it installs next time).
     setTimeout(() => app.quit(), 60_000).unref()
@@ -187,7 +215,6 @@ async function start() {
     },
     quit: () => app.quit(),
   })
-  let closed = false
   let confirming = false
   let forcing = false
   const forceQuit = () => {
