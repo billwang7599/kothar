@@ -227,3 +227,20 @@ test("a card's SSH server is there only while its request is pending", () => {
   asks.respond(chat, 'r1', true)
   expect(asks.sshHostAsked(chat, 'r1')).toBeUndefined()
 })
+
+// Engines number their requests from the start in each session, so ids come back.
+test("a request's SSH server is its own chat's and turn's, though another's has the same id", () => {
+  const { asks, chat, emit, running } = setup({ switches: { autoRunCommands: true } })
+  const other = running('Other')
+  const ssh = (host: string) => ({ ...fromEngine('r1'), name: 'Bash', kind: 'shell' as const, summary: `ssh ${host} ls`, command: `ssh ${host} ls` })
+  emit(ssh('box'))
+  other.emit(ssh('elsewhere'))
+  expect(asks.sshHostAsked(chat, 'r1')).toMatchObject({ host: 'box' })
+  expect(asks.sshHostAsked(other.chat, 'r1')).toMatchObject({ host: 'elsewhere' })
+  // Left unanswered as its turn ended: nothing of it is kept, and the other chat's stays.
+  asks.drop(chat, 'The turn ended')
+  emit(fromEngine('r1'))
+  expect(chat.pendingRequests.get('r1')).toBe('permission')
+  expect(asks.sshHostAsked(chat, 'r1')).toBeUndefined()
+  expect(asks.sshHostAsked(other.chat, 'r1')).toMatchObject({ host: 'elsewhere' })
+})
