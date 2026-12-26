@@ -16,6 +16,7 @@
     "./test-machine": "./src/adapters/test-machine.ts",
     "./test-wait": "./src/test-wait.ts",
     "./masked-line-cases": "./src/masked-line-cases.ts",
+    "./secret-cases": "./src/secret-cases.ts",
     "./freeze-log": "./src/freeze-log.ts"
   },
   "scripts": {
