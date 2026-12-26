@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { CHECK_EVERY_MS, compareVersions, createUpdates, FIRST_CHECK_MS, readPrefs, type UpdateInfo, type Updater } from './updates.ts'
+import { CHECK_EVERY_MS, compareVersions, createUpdates, FIRST_CHECK_MS, readPrefs, type UpdateInfo, type Updater, writePrefs } from './updates.ts'
 
 const dirs: string[] = []
 afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })))
@@ -11,6 +11,21 @@ const tempFile = () => {
   dirs.push(dir)
   return join(dir, 'updates.json')
 }
+
+it('never touches the saved preferences until the new ones are whole, so a crash mid-save keeps them', () => {
+  const file = tempFile()
+  writePrefs(file, { declined: '0.2.0', auto: true })
+  const before = openSync(file, 'r')
+  try {
+    writePrefs(file, { declined: '0.3.0' })
+    // The file that was there still holds all it did: the new one took its place, rather than being written over it.
+    expect(JSON.parse(readFileSync(before, 'utf8'))).toEqual({ declined: '0.2.0', auto: true })
+  } finally {
+    closeSync(before)
+  }
+  expect(readPrefs(file)).toEqual({ declined: '0.3.0' })
+  expect(readdirSync(dirname(file))).toEqual(['updates.json'])
+})
 
 // A stand-in for electron-updater: tests emit its events by hand.
 function fakeUpdater() {

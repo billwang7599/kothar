@@ -120,6 +120,32 @@ it('starts the core from the environment and stops it', async () => {
   expect(again.token.length).toBeGreaterThanOrEqual(32)
 })
 
+it('stops where it is when its host quits while it starts, and leaves the main folder free', async () => {
+  const garage = tempDir()
+  const quitting = new AbortController()
+  let asked = () => {}
+  const asking = new Promise<void>((resolve) => (asked = resolve))
+  // An engine that never answers whether it's installed.
+  const silent: Adapter = { ...createFakeAdapter(), id: 'silent', detect: () => (asked(), new Promise(() => {})) }
+  const env = { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }
+  const starting = startCore({ env, adapters: [silent], signal: quitting.signal })
+  await asking
+  quitting.abort()
+  await expect(starting).rejects.toMatchObject({ name: 'AbortError' })
+  expect(readdirSync(garage).filter((name) => /kothar\.lock|cli\.json/.test(name))).toEqual([])
+  const again = await startCore({ env, adapters })
+  await again.close()
+})
+
+it('leaves the main folder free when its port is taken', async () => {
+  const garage = tempDir()
+  const other = createServer()
+  await new Promise<void>((resolve) => other.listen(port, '127.0.0.1', resolve))
+  cleanups.push(() => new Promise<void>((resolve) => other.close(() => resolve())))
+  await expect(startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters })).rejects.toThrow(`Port ${port} is in use`)
+  expect(existsSync(join(garage, 'kothar.lock'))).toBe(false)
+})
+
 it('turns no engine on without KOTHAR_ENGINE', async () => {
   const kothar = await startCore({ env: { KOTHAR_GARAGE: tempDir(), KOTHAR_PORT: String(port) }, adapters })
   cleanups.push(() => kothar.close())

@@ -20,6 +20,7 @@
     "./masked-line-cases": "./src/masked-line-cases.ts",
     "./secret-cases": "./src/secret-cases.ts",
     "./freeze-log": "./src/freeze-log.ts",
+    "./safe-save": "./src/safe-save.ts",
     "./extension-errors": "./src/extension-errors.ts",
     "./unexpected-errors": "./src/unexpected-errors.ts"
   },
