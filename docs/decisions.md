@@ -374,6 +374,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **The CLI's token is taken only on sockets with no `Origin`** (`cli-access.ts`), which browsers always send.
 - **The browser is the user's own Chrome**, through the Kothar Chrome extension. A separate Chrome failed Google
   sign-in and meant signing in twice. Don't bring back a second browser mode.
+- **Kothar closes agents' tabs, not agents** (`tab-tidy.ts` in `extensions/browser`). Told to close their tabs, agents
+  often didn't, and 25 piled up. It closes only tabs whose chat it recorded, by DevTools target id, which Chrome never
+  gives twice; when unsure, the tab stays. Through the extension, a tab in front in any window counts as being looked
+  at; straight to Chrome only the page with the keyboard focus does, since DevTools doesn't say more.
 - **The browser tools are Kothar's own, not Playwright MCP.** Measured on 13 November 2026 (Playwright MCP 0.0.84,
   Chrome 157, tokens as characters / 3.57): Playwright's tool list cost ~5,899 tokens per session (25 tools), Kothar's
   ~813 (7 tools). A page's snapshot was 36–69% of Playwright's size (an article 69%, a form 36%, a 50-row list 56%, a

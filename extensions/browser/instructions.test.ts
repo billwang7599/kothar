@@ -11,7 +11,7 @@ it('keeps the sign-in, password, tab and speed rules', () => {
     'rather than taking snapshots until it shows',
     'take a screenshot only when how it looks matters',
     "leave tabs browser_tabs marks as another chat's alone",
-    'close the tabs you opened when you are done',
+    'Kothar closes the tabs you are done with',
     'call ask_user_in_browser: they do it themselves in their own Chrome',
     'Never ask them for passwords or codes, in the chat or anywhere else.',
     'call show_browser',

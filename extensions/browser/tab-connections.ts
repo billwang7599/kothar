@@ -6,6 +6,7 @@ import { evaluate } from './page-eval.ts'
 import { HELPERS } from './page-scripts.ts'
 import { createQuiet, type Quiet } from './quiet.ts'
 import { type AXCache, Refs } from './snapshot.ts'
+import { createTidy, type TidyOptions } from './tab-tidy.ts'
 
 export type ConnectionOptions = {
   // The space's DevTools endpoint on the relay, for a call from this chat. Throws, saying why, when the extension isn't
@@ -19,6 +20,12 @@ export type ConnectionOptions = {
   // Whether the space's connection passes Fetch's events on, so a navigation's download can be taken off its response
   // (an older Kothar Chrome extension doesn't).
   intercept?: (spaceId: string) => boolean
+  // The space's endpoint if Chrome is connected now, never opening it or waiting: for closing tabs.
+  endpointNow?: (spaceId: string) => string | undefined
+  // Where whose tab is whose is kept, and whether a chat is still there (tab-tidy.ts).
+  tabsFile?: TidyOptions['file']
+  chatIs?: TidyOptions['chatIs']
+  now?: TidyOptions['now']
 }
 
 // A document's read state: Kothar's world in it, its last tree while TRACK watches it, and whether it's too small to
@@ -85,19 +92,32 @@ export const worldOf = (connection: Connection, page: Page) => {
   return tab.world
 }
 
+// What a chat whose tab was closed while it was away hears.
+export const CLOSED_NOTE = 'Kothar closed your earlier tab when you were done with it'
+
 export function createTabConnections(options: ConnectionOptions) {
   const connections = new Map<string, Promise<Connection>>()
-  // Each chat's tab (its target id), so chats in one space each keep to their own.
-  const current = new Map<string, string>()
+  // Each chat's tab (its target id), so chats in one space each keep to their own; and whose the others are, to close
+  // them once done with.
+  const tidy = createTidy({
+    connected: async (spaceId) => {
+      const endpoint = options.endpointNow?.(spaceId)
+      return endpoint === undefined ? undefined : join(spaceId, endpoint)
+    },
+    ...(options.tabsFile && { file: options.tabsFile }),
+    ...(options.chatIs && { chatIs: options.chatIs }),
+    ...(options.now && { now: options.now }),
+  })
+  const { current } = tidy
 
-  const connect = async (spaceId: string, chatId: string): Promise<Connection> => {
-    const endpoint = await options.endpointOf(spaceId, chatId)
+  const connect = async (spaceId: string, chatId: string): Promise<Connection> => join(spaceId, await options.endpointOf(spaceId, chatId))
+  const join = async (spaceId: string, endpoint: string): Promise<Connection> => {
     const pending = connections.get(spaceId)
     const known = await pending?.catch(() => undefined)
     if (known && !known.client.closed && known.endpoint === endpoint) return known
     // Another chat started a connection while this one waited: share it, so two chats in a space never connect twice
     // (each with its own tabs and refs).
-    if (connections.get(spaceId) !== pending) return connect(spaceId, chatId)
+    if (connections.get(spaceId) !== pending) return join(spaceId, endpoint)
     known?.client.close()
     const made = (async () => {
       const client = await CdpClient.connect(endpoint)
@@ -143,6 +163,11 @@ export function createTabConnections(options: ConnectionOptions) {
           for (const targetId of tabs.keys()) if (!pages.get(targetId)) tabs.delete(targetId)
         })
       })
+      // A tab one of the space's pages opened. kotharOpener: the relay's, for one Chrome names no opener of (a link's).
+      client.on('Target.attachedToTarget', (params, sessionId) => {
+        const opener = params.targetInfo?.kotharOpener ?? params.targetInfo?.openerId
+        if (sessionId === undefined && typeof opener === 'string') tidy.adopt(params.targetInfo.targetId, opener)
+      })
       // A tab's console and requests, once an agent has asked for them there; only the tab's own page, not its
       // cross-site frames' sessions.
       const recorded = (sessionId: string | undefined) => {
@@ -170,6 +195,7 @@ export function createTabConnections(options: ConnectionOptions) {
       onNetwork('Network.webSocketCreated', (log, params) => log.socketOpened(params))
       onNetwork('Network.webSocketClosed', (log, params) => log.socketClosed(params))
       await pages.start()
+      tidy.keepOnly(spaceId, (targetId) => !!pages.get(targetId))
       return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1, quiet, files, loose: new Set<string>() }
     })()
     connections.set(spaceId, made)
@@ -177,23 +203,27 @@ export function createTabConnections(options: ConnectionOptions) {
     return made
   }
 
-  // The chat's tab: the one it last used, else a blank or the first one there is; with none, a new one.
-  const pageFor = async (chatId: string, connection: Connection, create = true): Promise<Page> => {
+  // The chat's tab: the one it last used, else a blank one no other chat has or another of its own; with none, a new one.
+  // A page nobody is known to have opened may be the user's (a link opened from an agent's tab): it's never taken.
+  const pageFor = async (chatId: string, spaceId: string, connection: Connection, create = true): Promise<Page> => {
     const pages = connection.pages
-    let page = pages.get(current.get(chatId) ?? '')
+    const at = current.get(chatId) ?? ''
+    let page = tidy.closing.has(at) ? undefined : pages.get(at)
     if (!page) {
       const taken = new Set(current.values())
-      const free = pages.list().filter((p) => !taken.has(p.targetId))
-      page = free.find((p) => p.url === 'about:blank') ?? free[0]
+      const free = pages.list().filter((p) => !taken.has(p.targetId) && !tidy.closing.has(p.targetId))
+      const mine = free.filter((p) => tidy.ownerOf(p.targetId) === chatId)
+      const blank = (p: Page) => p.url === 'about:blank'
+      page = mine.find(blank) ?? free.find((p) => blank(p) && !tidy.ownerOf(p.targetId)) ?? mine[0]
     }
     if (!page) {
-      if (!create) throw new Error('No tab is open: open a page with browser_open first')
+      if (!create) throw new Error(tidy.wasClosed(chatId) ? `${CLOSED_NOTE}: open the page again with browser_open` : 'No tab is open: open a page with browser_open first')
       page = await pages.create('about:blank')
     }
-    current.set(chatId, page.targetId)
+    tidy.claim(chatId, spaceId, page.targetId)
     await pages.prepare(page)
     return page
   }
 
-  return { connections, current, connect, pageFor }
+  return { connections, current, connect, pageFor, tidy }
 }

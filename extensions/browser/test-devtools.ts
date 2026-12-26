@@ -25,6 +25,8 @@ export async function fakeDevtools(dir: string, { version = 159 }: { version?: n
   const asking: ((allow: boolean) => void)[] = []
   let allowAll = false
   const origins: (string | undefined)[] = []
+  // The tab the user is typing at.
+  const focus: { targetId?: string } = {}
   // Methods whose answers wait until the test lets them go.
   const held = new Map<string, { reached: () => void; gate: Promise<void> }>()
   // The user's own tab, in their own window, before Kothar came.
@@ -51,13 +53,17 @@ export async function fakeDevtools(dir: string, { version = 159 }: { version?: n
           addTarget({ windowId: t.windowId, openerId: t.targetId })
           return { result: { type: 'undefined' } }
         }
+        if (params.expression === 'document.hasFocus()') return { result: { value: focus.targetId === t.targetId } }
         if (/location\.href/.test(params.expression)) return { result: { value: { url: t.url, title: t.title } } }
         return { result: { type: 'undefined' } }
       }
       if (method === 'Page.navigate') {
         t.url = params.url
+        setTimeout(() => emit('Page.loadEventFired', {}, sessionId), 0)
         return { frameId: targetId, loaderId: 'L1' }
       }
+      if (method === 'Accessibility.getFullAXTree') return { nodes: [] }
+      if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: targetId } } }
       return {}
     }
     switch (method) {
@@ -153,6 +159,7 @@ export async function fakeDevtools(dir: string, { version = 159 }: { version?: n
   }
   return {
     install,
+    focus,
     targets,
     sessions,
     calls,
