@@ -14,6 +14,7 @@ import {
 } from '@kothar/core/shared'
 import type { ReactNode } from 'react'
 import { Button, GROUP, Select } from '../controls.tsx'
+import { Icon } from '../panel-icons.tsx'
 import { engineName, engineProblem, MODEL_SEARCH, modelChoices, modelKey, fromModelKey, modelRolesOf } from '../state.ts'
 import { SettingRow } from './rows.tsx'
 import { settingAnchor } from './search.ts'
@@ -65,50 +66,60 @@ export function ModelListsSection({ engines, lists, extensions, connected, send,
             // The Chat list always keeps one model, so what a chat runs is always on show.
             const removable = role !== 'chat' || list.length > 1
             return (
-              <li key={modelKey(row)} className="-mx-8 flex h-28 items-center gap-6 rounded px-8 hover:bg-raised">
+              // Too narrow for both, the controls go under the name, which wraps and is never cut.
+              <li key={modelKey(row)} className="-mx-8 flex min-h-28 flex-wrap items-center gap-x-6 rounded px-8 hover:bg-raised" data-model-row>
                 <span className="w-16 text-sm text-faint">{i + 1}</span>
-                <span className={`min-w-0 flex-1 truncate ${choice ? '' : 'text-muted'}`}>
+                <span className={`min-w-[min(16ch,100%)] flex-1 wrap-break-word ${choice ? '' : 'text-muted'}`}>
                   {model} <span className="text-faint">· {on}</span>
                   {!choice && " (can't run, skipped)"}
                 </span>
-                {levels.length > 0 && (
-                  <Select
-                    variant="chip"
-                    label={`Thinking for ${label} in ${name}`}
-                    value={row.thinking && levels.includes(row.thinking) ? row.thinking : ''}
-                    placeholder="Thinking"
-                    disabled={!connected}
-                    options={levels.map((level) => ({ value: level, label: THINKING_LABELS[level] }))}
-                    onChange={setThinking}
-                  />
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Move ${label} up`}
-                  disabled={!connected || i === 0}
-                  onClick={() => move(i, i - 1)}
-                >
-                  ↑
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Move ${label} down`}
-                  disabled={!connected || i === list.length - 1}
-                  onClick={() => move(i, i + 1)}
-                >
-                  ↓
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Remove ${label}`}
-                  disabled={!connected || !removable}
-                  onClick={() => setList(list.filter((_, j) => j !== i))}
-                >
-                  ×
-                </Button>
+                <span className="ml-auto flex shrink-0 items-center gap-6">
+                  {levels.length > 0 && (
+                    <Select
+                      variant="chip"
+                      label={`Thinking for ${label} in ${name}`}
+                      value={row.thinking && levels.includes(row.thinking) ? row.thinking : ''}
+                      placeholder="Thinking"
+                      disabled={!connected}
+                      options={levels.map((level) => ({ value: level, label: THINKING_LABELS[level] }))}
+                      onChange={setThinking}
+                    />
+                  )}
+                  {/* One model has no order to change. */}
+                  {list.length > 1 && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Move ${label} up`}
+                        disabled={!connected || i === 0}
+                        onClick={() => move(i, i - 1)}
+                      >
+                        <Icon icon="chevronUp" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Move ${label} down`}
+                        disabled={!connected || i === list.length - 1}
+                        onClick={() => move(i, i + 1)}
+                      >
+                        <Icon icon="chevronDown" />
+                      </Button>
+                    </>
+                  )}
+                  {removable && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove ${label}`}
+                      disabled={!connected}
+                      onClick={() => setList(list.filter((_, j) => j !== i))}
+                    >
+                      <Icon icon="close" />
+                    </Button>
+                  )}
+                </span>
               </li>
             )
           })

@@ -123,7 +123,7 @@ They aren't counted in its token total: the engine describes them to its model i
 Kothar** group, which Kothar has its own version of (subagents, background shells, skills, plan modes), and tools in
 **Outside Kothar**, which act out of its sight (schedules, notifications, publishing), start off. Commands, edits, reads and searches stay on.
 
-The **Engine tools** master switch, and one per engine, turn every engine tool off, so the agent has only Kothar's
+The **Let engines use their own tools** switch, and one per engine, turn every engine tool off, so the agent has only Kothar's
 tools. Your per-tool choices come back when you turn it on again.
 
 ## Add an ACP agent

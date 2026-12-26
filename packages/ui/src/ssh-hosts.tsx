@@ -3,13 +3,13 @@
 import { useRef, useState, type FormEvent } from 'react'
 import type { SshHost } from '@kothar/core/shared'
 import { Button, showToast } from './controls.tsx'
+import { WithMore } from './settings/rows.tsx'
 
 const SSH_HOSTS_LABEL = 'Allowed SSH hosts'
-export const SSH_HOSTS_ABOUT =
-  'ssh, scp, sftp and rsync run without asking when every server they reach is listed here, even while network ' +
-  'commands ask, and may read the key listed with it (no other file in ~/.ssh). Write a host as host.example.com, ' +
-  'user@host.example.com, or *.example.com for its subdomains. Without a key, no -i key is allowed for it. Only while ' +
-  'Run commands without asking is on and the chat is sandboxed. A space\'s list adds to the one in Settings.'
+export const SSH_HOSTS_HINT = 'Servers that ssh, scp, sftp and rsync may reach without asking.'
+export const SSH_HOSTS_MORE =
+  'Works while Run commands without asking is on and the chat is sandboxed, even if network commands ask. *.example.com ' +
+  'covers its subdomains. Agents may use the key listed with a host, and no other file in ~/.ssh.'
 
 type SshHostsProps = {
   // This place's own list: the one Add and × change.
@@ -19,8 +19,8 @@ type SshHostsProps = {
   // In a chat: the hosts it also trusts from above (its space, Settings), each with where it's set. They're listed
   // read only, since a chat's list adds to them and can't take one away; they're changed where they're set.
   inherited?: { entry: SshHost; from: string }[]
-  // Shown under the label in Settings, where the editor stands alone.
-  about?: string
+  // One line under the label saying what the list is for, the rest behind its ⓘ: in Settings, where the editor stands alone.
+  explained?: boolean
 }
 
 const sameHost = (a: SshHost, b: SshHost) => a.host === b.host && a.key === b.key
@@ -34,7 +34,7 @@ function HostText({ entry }: { entry: SshHost }) {
   )
 }
 
-export function SshHostsEditor({ hosts, disabled, onChange, inherited = [], about }: SshHostsProps) {
+export function SshHostsEditor({ hosts, disabled, onChange, inherited = [], explained }: SshHostsProps) {
   const [host, setHost] = useState('')
   const [key, setKey] = useState('')
   const latest = useRef({ hosts, onChange })
@@ -67,7 +67,13 @@ export function SshHostsEditor({ hosts, disabled, onChange, inherited = [], abou
   return (
     <div className="flex flex-col gap-6" aria-label={SSH_HOSTS_LABEL} role="group">
       <span>{SSH_HOSTS_LABEL}</span>
-      {about && <p className="text-sm text-muted">{about}</p>}
+      {explained && (
+        <p className="text-sm text-muted">
+          <span data-row-hint>
+            <WithMore text={SSH_HOSTS_HINT} more={SSH_HOSTS_MORE} />
+          </span>
+        </p>
+      )}
       {above.length > 0 || hosts.length > 0 ? (
         <ul className="flex flex-col gap-4">
           {above.map(({ entry, from }) => (

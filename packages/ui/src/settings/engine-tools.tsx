@@ -1,5 +1,5 @@
 // Settings → Engines → Advanced → Engine tools: every built-in tool of each engine that's on, each with a switch, under
-// two master switches: Engine tools for every engine (at the top) and one per engine, in its header. A master off turns
+// two master switches: Let engines use their own tools (every engine, at the top) and one per engine, in its header. A master off turns
 // every tool off, core ones too; the per-tool choices stay saved, shown greyed out, and come back as they were. All on
 // and All off are different: they change those per-tool choices, for an engine, one of its groups, or what a filter
 // shows.
@@ -57,13 +57,13 @@ export function EngineToolsMaster({ settings, connected, send }: Omit<Props, 'en
   return (
     <div className={`${GROUP} mb-16`}>
       <SettingRow
-        name="Engine tools"
-        hint="Each engine's own built-in tools. Your choices per tool are kept."
+        name="Let engines use their own tools"
+        hint="Your choices per tool are kept while it's off."
         more="Off, every engine runs with none of them, leaving the agent only Kothar's tools."
         description={!settings.enabled && <span className="text-amber">{ENGINE_TOOLS_OFF}</span>}
       >
         <Switch
-          label="Engine tools"
+          label="Let engines use their own tools"
           checked={settings.enabled}
           disabled={!connected}
           onChange={(enabled) => send({ type: 'engineTools.setEnabled', enabled })}

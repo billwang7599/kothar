@@ -12,6 +12,7 @@ import { ticked, type Found } from './imports.ts'
 import type { OAuth } from './oauth.ts'
 import { counted } from './names.ts'
 import { maskedParts, secretName } from './masking.ts'
+import { NO_SERVERS } from './panel.ts'
 import { kindOf, linesOf, type Draft } from './paste.ts'
 import { runtimeOf, type Runtimes } from './runtime.ts'
 import { onAnywhere } from './server-scope.ts'
@@ -102,7 +103,7 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   // servers reach agents follows it, quietly, rather than standing between the row and its list.
   children.push({
     type: 'list',
-    empty: 'None yet.',
+    empty: NO_SERVERS,
     // One row a server: its name, a line under it saying where it's on and what it has (or what it needs first), and
     // one switch, On in every space. Clicking the row opens its options, where each space can be switched apart.
     items: servers.map((server): ExtensionListItem => {

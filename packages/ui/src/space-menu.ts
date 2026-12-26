@@ -1,8 +1,10 @@
 // A space's actions, one list wherever they're offered: its sidebar row's ⋯ and right-click (sidebar.tsx), and ⌘K in
 // the open chat (chat/chat-actions.tsx). Each place says how it renames and where Move to…'s list opens; what the
 // entries are, their order and their words live here, so the two never drift apart.
+import { createElement } from 'react'
 import { type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { CHAT_NOUN, confirm, showToast } from './controls.tsx'
+import { DeleteSpaceBody } from './delete-space-body.tsx'
 import type { MenuItem } from './menu.tsx'
 import { familyOf, groupOf, type ChatView } from './state.ts'
 
@@ -43,13 +45,7 @@ export function spaceMenu(chat: ChatView, c: SpaceMenuContext): MenuItem[] {
   const family = familyOf(chats, chat.id)
   const busy = offline ?? (family.some((f) => f.status !== 'idle') ? CHAT_BUSY : undefined)
   const remove = async () => {
-    const workers = family.length - 1
-    const whose = workers ? `Its messages and memory, and its ${workers} ${workers === 1 ? 'subagent' : 'subagents'},` : 'Its messages and memory'
-    const body = [
-      `${whose} are deleted from Kothar. This can't be undone.`,
-      ...(chat.workDir ? [`Its work folder goes too (${chat.workDir}). Uncommitted work in its git worktrees is saved on a git branch first. Files git ignores, and anything else in that folder, are deleted.`] : []),
-      'Your folders and files stay on disk.',
-    ].join('\n')
+    const body = createElement(DeleteSpaceBody, { workers: family.length - 1, workDir: chat.workDir })
     const ok = await confirm({ text: `Delete “${chat.name}”?`, body, ok: 'Delete', danger: true })
     if (ok) send({ type: 'chat.delete', chatId: chat.id })
   }

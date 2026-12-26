@@ -171,9 +171,9 @@ test('every ⓘ after a hint shares a no-wrap span with its last word', () => {
 
 test("Appearance: the ⓘ after 'a row of icons' travels with 'icons'", () => {
   settings('appearance' as SettingsPage)
-  const hint = [...document.querySelectorAll('[data-row-hint]')].find((el) => el.textContent?.includes('How the launchers under Home show'))!
+  const hint = [...document.querySelectorAll('[data-row-hint]')].find((el) => el.textContent?.includes('How the launchers above Home show'))!
   const join = hint.querySelector('[data-more-join]')!
   expect(join.textContent).toBe('icons')
   expect(join.querySelector('[data-row-more]')).not.toBeNull()
-  expect(hint.textContent).toBe('How the launchers under Home show: named rows, or a row of icons')
+  expect(hint.textContent).toBe('How the launchers above Home show: named rows, or a row of icons')
 })

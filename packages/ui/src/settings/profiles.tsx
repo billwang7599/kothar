@@ -19,7 +19,7 @@ import {
 } from '@kothar/core/shared'
 import { ALLOW_ALL_ON, FOLDED_SWITCHES, PERMISSIONS, setAllowAll } from '../context-panel.tsx'
 import { Button, CHAT_NOUN, confirm, Hint, Switch } from '../controls.tsx'
-import { SSH_HOSTS_ABOUT, SshHostsEditor } from '../ssh-hosts.tsx'
+import { SshHostsEditor } from '../ssh-hosts.tsx'
 import { switchesSummary } from '../chat/permission-chip.tsx'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, REVEAL_EVENT, settingAnchor } from './search.ts'
@@ -161,7 +161,7 @@ export function ProfilesSection({ workFolder, connected, send }: Props) {
         hint={PROFILES_HINT}
         more={PROFILES_MORE}
         action={
-          <Button variant="ghost" size="small" disabled={!connected} onClick={() => saveCopy({ ...entries[0]!, id: '' }, 'New profile')}>
+          <Button variant="ghost" size="small" className="-mx-8" disabled={!connected} onClick={() => saveCopy({ ...entries[0]!, id: '' }, 'New profile')}>
             New profile
           </Button>
         }
@@ -191,7 +191,7 @@ export function ProfilesSection({ workFolder, connected, send }: Props) {
 
 type RowProps = { entry: Entry; picked: boolean; isDefault: boolean; pick: () => void }
 
-/** One profile in the list: its name, Preset or Default, and what it allows in a line. Search and links reveal it picked. */
+/** One profile in the list: its name, whether it's the default, and what it allows in a line. Search and links reveal it picked. */
 function ProfileRow({ entry, picked, isDefault, pick }: RowProps) {
   const ref = useRef<HTMLButtonElement>(null)
   const latest = useRef(pick)
@@ -220,7 +220,6 @@ function ProfileRow({ entry, picked, isDefault, pick }: RowProps) {
       <span className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="flex flex-wrap items-center gap-8">
           <span className={entry.switches.allowAll ? 'text-amber' : ''}>{entry.name}</span>
-          {entry.builtIn && <span className={PILL}>Preset</span>}
           {isDefault && <span className={`${PILL} border-accent text-accent`}>Default</span>}
         </span>
         <span className="text-sm text-muted">{entry.about}</span>
@@ -286,7 +285,7 @@ function ProfileDetail({ entry, custom, isDefault, connected, setSwitch, setHost
       id={settingAnchor('profile-detail')}
       title={title}
       action={
-        <span className="flex flex-wrap gap-6">
+        <span className="-mx-8 flex flex-wrap gap-6">
           <Button variant="ghost" size="small" disabled={!connected} onClick={duplicate} aria-label={entry.id === CURRENT ? 'Save as profile' : `Duplicate ${entry.name}`}>
             {entry.id === CURRENT ? 'Save as profile' : 'Duplicate'}
           </Button>
@@ -317,7 +316,7 @@ function ProfileDetail({ entry, custom, isDefault, connected, setSwitch, setHost
         <p className="border-t py-12 text-sm text-muted">{FOLDED_SWITCHES}</p>
       ) : (
         <div id={ANCHORS.sshHosts} className="scroll-mt-12 rounded-sm border-t py-12 transition-[background-color,box-shadow]">
-          <SshHostsEditor hosts={entry.sshHosts ?? []} about={SSH_HOSTS_ABOUT} disabled={!connected} onChange={setHosts} />
+          <SshHostsEditor hosts={entry.sshHosts ?? []} explained disabled={!connected} onChange={setHosts} />
         </div>
       )}
     </Section>
