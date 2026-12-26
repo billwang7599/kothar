@@ -70,7 +70,7 @@ for (const id of readdirSync(extensionsSrc).sort()) {
   const pkg = join(dir, 'package.json')
   if (existsSync(pkg)) Object.assign(runtimeDeps, read(pkg).dependencies)
 }
-// The built UI, for phones that open Kothar from this server (Settings → Phone access): served from ui/ beside
+// The built UI, for phones that open Kothar from this server (Settings → Paired devices): served from ui/ beside
 // extensions/ (serverUiDir in the core's main.ts). Built first when it isn't.
 const uiDist = join(repo, 'packages', 'ui', 'dist')
 if (!existsSync(join(uiDist, 'index.html'))) {

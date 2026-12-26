@@ -159,6 +159,17 @@ describe('the built UI', () => {
     expect((await get(port, `/${HASHED}`)).headers['x-frame-options']).toBeUndefined()
   })
 
+  it('gives the manifest the bars’ colour asked for, and only a colour', async () => {
+    const { port } = await serve()
+    const reply = await get(port, '/manifest.webmanifest?color=0e1016', { remote: true, headers: { 'accept-encoding': 'br' } })
+    expect(reply.headers['content-type']).toBe('application/manifest+json')
+    expect(JSON.parse(reply.body.toString())).toMatchObject({ name: 'Kothar', theme_color: '#0e1016', background_color: '#0e1016' })
+    for (const color of ['', 'red', '0e10161', '%22%7D']) {
+      const plain = await get(port, `/manifest.webmanifest?color=${color}`)
+      expect(JSON.parse(plain.body.toString()), color).not.toHaveProperty('theme_color')
+    }
+  })
+
   it('answers 304 to a copy that is still current, plain or compressed, and the new file once it changes', async () => {
     const { port, uiDir } = await serve()
     for (const encoding of ['br', 'gzip', undefined]) {

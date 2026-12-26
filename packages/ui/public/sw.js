@@ -6,7 +6,8 @@
 // the app's HTML; plus the built files under /assets/ (hashed names, so a kept one never goes stale) and the icons.
 // Everything else goes straight to the network, untouched and never kept: a chat's attachment, picture or file
 // (/chats/…, which a phone opens as a page of its own), /device, /pair, /uploads, /extensions/, /mcp, /fonts,
-// /.well-known/, and anything with a query. The page is asked of the computer first and the kept copy used only when
+// /.well-known/, the manifest (a browser compares it with the installed app's, so a kept one would hide every change),
+// and anything with a query. The page is asked of the computer first and the kept copy used only when
 // it can't be reached.
 //
 // Notifications come next, here: a 'push' listener that shows one, and 'notificationclick' that opens its chat.
@@ -14,7 +15,7 @@
 const SHELL = 'kothar-shell-2'
 const KEEP = 400
 const PAGES = new Set(['/', '/index.html'])
-const STATIC = new Set(['/manifest.webmanifest', '/favicon.svg', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png'])
+const STATIC = new Set(['/favicon.svg', '/favicon.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png'])
 
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => {

@@ -6,24 +6,39 @@
 // the window reads at launch small. Started once at load, only where the main pointer is a finger; with a mouse nothing
 // listens and nothing is set.
 
-type View = Pick<VisualViewport, 'height' | 'offsetTop' | 'addEventListener'>
+type View = Pick<VisualViewport, 'height' | 'offsetTop' | 'addEventListener'> & { scale?: number }
 
-/** The keyboard's cover and the page's pan, in whole px, from the window's height and its visual viewport. */
-export function keyboardInsets(windowHeight: number, view: Pick<VisualViewport, 'height' | 'offsetTop'>) {
+type Win = { innerHeight: number; visualViewport?: View | null; matchMedia?: (q: string) => { matches: boolean }; document?: Document }
+type Insets = ReturnType<typeof keyboardInsets>
+
+/** The page's full height. Not innerHeight: on an iPhone that shrinks with the keyboard, as if there were none. */
+export const pageHeight = (win: Pick<Win, 'innerHeight' | 'document'>) => win.document?.documentElement.clientHeight || win.innerHeight
+
+/**
+ * In whole px, from the page's height and its visual viewport: how much of the screen's end is `hidden` (0 with no
+ * keyboard; a page pinched larger hides nothing), how far the page is panned (`top`), and the `keyboard`'s cover of the
+ * page's end, which is what's hidden less the pan. An iPhone pans by all of it, so there the keyboard covers 0.
+ */
+export function keyboardInsets(page: number, view: Pick<VisualViewport, 'height' | 'offsetTop'> & { scale?: number }) {
+  const hidden = Math.max(0, Math.round(page - view.height * (view.scale ?? 1)))
   const top = Math.max(0, Math.round(view.offsetTop))
-  return { keyboard: Math.max(0, Math.round(windowHeight - view.height - view.offsetTop)), top }
+  return { keyboard: Math.max(0, hidden - Math.round(view.offsetTop)), top, hidden }
 }
 
+// The home bar's room is at the screen's end, so a keyboard over it leaves none to keep: 34 px of nothing sat between
+// the message box and the keyboard in a Home Screen app.
+const bottom = ({ keyboard, hidden }: Insets) => `max(env(safe-area-inset-bottom) - ${hidden}px, ${keyboard}px)`
+
 /** #root's inset: the safe area, the page's pan at the top and the keyboard's cover at the bottom. */
-export function rootInset({ keyboard, top }: { keyboard: number; top: number }) {
-  return `calc(env(safe-area-inset-top) + ${top}px) env(safe-area-inset-right) max(env(safe-area-inset-bottom), ${keyboard}px) env(safe-area-inset-left)`
+export function rootInset(insets: Insets) {
+  return `calc(env(safe-area-inset-top) + ${insets.top}px) env(safe-area-inset-right) ${bottom(insets)} env(safe-area-inset-left)`
 }
 
 /** What a layer outside #root keeps to (keyboard.css): how much is covered at each end, and the height still showing. */
-export function shownArea({ keyboard, top }: { keyboard: number; top: number }, height: number) {
+export function shownArea(insets: Insets, height: number) {
   return {
-    '--shown-top': `calc(env(safe-area-inset-top) + ${top}px)`,
-    '--shown-bottom': `max(env(safe-area-inset-bottom), ${keyboard}px)`,
+    '--shown-top': `calc(env(safe-area-inset-top) + ${insets.top}px)`,
+    '--shown-bottom': bottom(insets),
     '--shown-height': `${Math.round(height)}px`,
   }
 }
@@ -35,13 +50,13 @@ type Styled = { style: Pick<CSSStyleDeclaration, 'setProperty'> }
  * takes too (PopupFrame): popups sit outside #root, over the whole window; so do dialogs and search, which take shownArea.
  * `shrank` runs after what shows got shorter (the keyboard came up). Returns whether it started.
  */
-export function followKeyboard(win: { innerHeight: number; visualViewport?: View | null; matchMedia?: (q: string) => { matches: boolean } }, root: Styled, page?: Styled, shrank?: () => void) {
+export function followKeyboard(win: Win, root: Styled, page?: Styled, shrank?: () => void) {
   const view = win.visualViewport
   if (!view || !win.matchMedia?.('(pointer: coarse)').matches) return false
   let was = ''
   let height = view.height
   const update = () => {
-    const insets = keyboardInsets(win.innerHeight, view)
+    const insets = keyboardInsets(pageHeight(win), view)
     const now = rootInset(insets)
     const shorter = view.height < height
     height = view.height
@@ -122,7 +137,7 @@ if (app && followKeyboard(window, app, coarse ? layerRule() : undefined, showFie
   document.addEventListener('focusout', markField)
   // From one field to the next with the keyboard already up.
   document.addEventListener('focusin', () => {
-    const { visualViewport: view, innerHeight } = window
-    if (view && keyboardInsets(innerHeight, view).keyboard > 0) showFocusedField()
+    const { visualViewport: view } = window
+    if (view && keyboardInsets(pageHeight(window), view).hidden > 0) showFocusedField()
   })
 }

@@ -9,6 +9,7 @@ import { Button, Hint, MOTION, showToast } from '../controls.tsx'
 import { dropFailureText, FolderIcon, useDropPaths, type DropFailure, type droppedPaths, type Pickers } from '../context-parts.tsx'
 import { lateView } from '../late.ts'
 import { ask } from '../context-saves.ts'
+import { onPairedDevice } from '../paired-device.ts'
 import { usePathsShown } from '../paths.ts'
 import { folderName, lineOf, type ChatView, type State } from '../state.ts'
 import type { FoldersBody as Body } from './folders-body.tsx'
@@ -33,6 +34,8 @@ const openAsked = () => openAsks
 const NO_GAP = '@max-[560px]/header:-ml-6'
 /** The button's words for a space with no folder yet. */
 export const NO_FOLDER_LABEL = 'Add a folder'
+/** The same on a paired device, which can't add one. */
+export const NO_FOLDER_AWAY = 'No folders'
 
 /**
  * The panel's body (folders-body.tsx, with the folder rows of context-panel.tsx), loaded late (late.ts): fetched once
@@ -81,11 +84,12 @@ export function SpaceFolders(props: SpaceFoldersProps) {
   // Before the items arrive, the chats' own lists: the space's first, down to this chat.
   const folders = items ? items.filter((i) => i.section === 'folders').map((i) => i.path) : [...line].reverse().flatMap((c) => c.folders)
   const first = folders[0]
-  const label = first ? (paths.header ? first : folderName(first)) : NO_FOLDER_LABEL
+  const none = onPairedDevice() ? NO_FOLDER_AWAY : NO_FOLDER_LABEL
+  const label = first ? (paths.header ? first : folderName(first)) : none
   const drop = useFolderDrop({ chatId: chat.id, canAdd: !readOnly && connected, send, pickers, open })
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Hint text={first ?? NO_FOLDER_LABEL} whenCut side="bottom" align="start">
+      <Hint text={first ?? none} whenCut side="bottom" align="start">
         <Popover.Trigger asChild>
           <Button
             variant="ghost"

@@ -213,7 +213,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Appearance', 'Shortcuts', 'Phone access', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Marketplace', 'Git', 'Pins', 'Viewer']
+const tabsWide = ['General', 'Appearance', 'Shortcuts', 'Paired devices', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Marketplace', 'Git', 'Pins', 'Viewer']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')

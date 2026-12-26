@@ -8,6 +8,7 @@ import type { ClientMessage } from '@kothar/core/shared'
 import { windowChatImageUrl } from './connection.ts'
 import { Button, Hint, MOTION } from './controls.tsx'
 import { useFound } from './file-links.tsx'
+import { onPairedDevice } from './paired-device.ts'
 import { isMac } from './shortcuts.ts'
 import { TITLE_TRUNCATE, VIEWER_HEAD, ZOOM_FULL, ZOOM_THUMB } from './shared-classes.ts'
 
@@ -346,11 +347,12 @@ export function ImageLightbox(props: {
   )
 }
 
-// Open with the default app, and Show in Finder, on the path the core found for this chat (as a file link's are).
+// Open with the default app, and Show in Finder, on the path the core found for this chat (as a file link's are). Both
+// happen on the computer's screen, so a paired device has neither.
 function FileButtons({ path }: { path: string }) {
   const scope = useContext(ChatImages)
   const found = useFound(scope, path)
-  if (!scope || !found) return null
+  if (!scope || !found || onPairedDevice()) return null
   const { chatId, send, connected } = scope
   return (
     <>

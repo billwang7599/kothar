@@ -1,5 +1,5 @@
 // The Home Screen step a phone sees before pairing (phone/start.tsx); the same offer later, quietly, is Settings →
-// Phone access (settings/add-later.tsx). Loaded only on a phone page. What each phone can do is in phone/install.ts.
+// Paired devices (settings/add-later.tsx). Loaded only on a phone page. What each phone can do is in phone/install.ts.
 //
 // - iPhone, iPad: Apple's own steps (support.apple.com/guide/iphone/iph42ab2f3a7: "Tap the More button, then tap Share.
 //   If your Tabs layout is Bottom or Top, tap the Share button instead", then "Scroll down the list of options, then tap

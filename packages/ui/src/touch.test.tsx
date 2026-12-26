@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Composer } from './chat/composer.tsx'
 import { PanelToggle, KeptSheet, SidePanel } from './controls.tsx'
 import { PHONE_QUERY, POPUP_INSET, typesByTouch, usePhone } from './layout.ts'
-import { followKeyboard, keyboardInsets, rootInset, shownArea, showFocusedField } from './viewport.ts'
+import { followKeyboard, keyboardInsets, pageHeight, rootInset, shownArea, showFocusedField } from './viewport.ts'
 import type { ChatView, modelMenu } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -159,18 +159,28 @@ test('the chat header’s left toggle is a ‹ named for the list it goes back t
 
 test('the keyboard’s cover and the page’s pan come from the visual viewport', () => {
   // An 844 px phone with a 336 px keyboard, the page not panned; then panned 100 px to show a field.
-  expect(keyboardInsets(844, { height: 508, offsetTop: 0 })).toEqual({ keyboard: 336, top: 0 })
-  expect(keyboardInsets(844, { height: 508, offsetTop: 100 })).toEqual({ keyboard: 236, top: 100 })
+  expect(keyboardInsets(844, { height: 508, offsetTop: 0 })).toEqual({ keyboard: 336, top: 0, hidden: 336 })
+  expect(keyboardInsets(844, { height: 508, offsetTop: 100 })).toEqual({ keyboard: 236, top: 100, hidden: 336 })
+  // An iPhone's Home Screen app (iOS 26.1): the page pans by all the keyboard hides, so its end is right above it.
+  expect(keyboardInsets(812, { height: 399, offsetTop: 413 })).toEqual({ keyboard: 0, top: 413, hidden: 413 })
   // Closed: nothing covered. Rubber-banding past the top never makes a negative pan.
-  expect(keyboardInsets(844, { height: 844, offsetTop: -3 })).toEqual({ keyboard: 3, top: 0 })
+  expect(keyboardInsets(844, { height: 844, offsetTop: -3 })).toEqual({ keyboard: 3, top: 0, hidden: 0 })
+  // Pinched to twice the size, half the page shows; no keyboard is up.
+  expect(keyboardInsets(844, { height: 422, offsetTop: 0, scale: 2 })).toEqual({ keyboard: 0, top: 0, hidden: 0 })
 })
 
-test('#root keeps to the safe area, below the page\'s pan and above the keyboard', () => {
-  expect(rootInset({ keyboard: 336, top: 100 })).toBe(
-    'calc(env(safe-area-inset-top) + 100px) env(safe-area-inset-right) max(env(safe-area-inset-bottom), 336px) env(safe-area-inset-left)',
+test('the page’s height is its layout’s, since an iPhone’s innerHeight shrinks with the keyboard', () => {
+  const page = { documentElement: { clientHeight: 812 } } as Document
+  expect(pageHeight({ innerHeight: 399, document: page })).toBe(812)
+})
+
+test('#root keeps to the safe area, below the page\'s pan and above the keyboard, which covers the home bar\'s room', () => {
+  expect(rootInset({ keyboard: 0, top: 413, hidden: 413 })).toBe(
+    'calc(env(safe-area-inset-top) + 413px) env(safe-area-inset-right) max(env(safe-area-inset-bottom) - 413px, 0px) env(safe-area-inset-left)',
   )
   // A popup on a phone pads by the same inset, or the safe area alone before it's known (layout.ts, not viewport.ts).
-  expect(POPUP_INSET).toBe(`var(--root-inset, ${rootInset({ keyboard: 0, top: 0 })})`)
+  expect(rootInset(keyboardInsets(844, { height: 844, offsetTop: 0 }))).toContain('max(env(safe-area-inset-bottom) - 0px, 0px)')
+  expect(POPUP_INSET).toContain('max(env(safe-area-inset-bottom), 0px)')
 })
 
 test('the keyboard is followed only where the pointer is a finger, and only changes are written', () => {
@@ -181,18 +191,18 @@ test('the keyboard is followed only where the pointer is a finger, and only chan
   expect(followKeyboard({ innerHeight: 844, visualViewport: view as unknown as VisualViewport, matchMedia: () => ({ matches: false }) }, root)).toBe(false)
   expect(set).not.toHaveBeenCalled()
   expect(followKeyboard({ innerHeight: 844, visualViewport: view as unknown as VisualViewport, matchMedia: () => ({ matches: true }) }, root)).toBe(true)
-  expect(set).toHaveBeenCalledWith('inset', rootInset({ keyboard: 0, top: 0 }))
+  expect(set).toHaveBeenCalledWith('inset', rootInset({ keyboard: 0, top: 0, hidden: 0 }))
   set.mockClear()
   view.height = 508
   listeners.resize!()
-  expect(set).toHaveBeenCalledWith('inset', rootInset({ keyboard: 336, top: 0 }))
+  expect(set).toHaveBeenCalledWith('inset', rootInset({ keyboard: 336, top: 0, hidden: 336 }))
   set.mockClear()
   listeners.scroll!()
   expect(set).not.toHaveBeenCalled()
 })
 
 test('layers over the window are told what still shows (keyboard.css), and the focused field is brought back in when it shrinks', () => {
-  expect(shownArea({ keyboard: 336, top: 10 }, 498)).toEqual({ '--shown-top': 'calc(env(safe-area-inset-top) + 10px)', '--shown-bottom': 'max(env(safe-area-inset-bottom), 336px)', '--shown-height': '498px' })
+  expect(shownArea({ keyboard: 336, top: 10, hidden: 346 }, 498)).toEqual({ '--shown-top': 'calc(env(safe-area-inset-top) + 10px)', '--shown-bottom': 'max(env(safe-area-inset-bottom) - 346px, 336px)', '--shown-height': '498px' })
   const listeners: Record<string, () => void> = {}
   const view = { height: 844, offsetTop: 0, addEventListener: (type: string, fn: () => void) => void (listeners[type] = fn) }
   const set = vi.fn()

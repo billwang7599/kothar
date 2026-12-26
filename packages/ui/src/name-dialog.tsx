@@ -7,6 +7,7 @@ import type { ChatInfo, ClientMessage } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, ErrorText, Hint, MOTION, useReturnFocus, type ToastItem } from './controls.tsx'
 import { folderName } from './state.ts'
 import type { NameRequest } from './sidebar.tsx'
+import { onPairedDevice } from './paired-device.ts'
 
 type NameDialogProps = {
   request: NameRequest | null
@@ -28,7 +29,7 @@ export const nameTaken = (chats: NonNullable<NameDialogProps['chats']>, name: st
   return !!wanted && chats.some((c) => !c.parentId && !c.extension && c.name.trim().toLowerCase() === wanted)
 }
 
-/** New space: its name, then an optional folder that can fill the name in. Spaces are renamed in place, not here. */
+/** New space: its name, then an optional folder that can fill the name in (not on a paired device: it's the computer's). Spaces are renamed in place, not here. */
 export function NameDialog({ request, chats = [], toasts = [], pickFolder, connected, send, close, importProjects }: NameDialogProps) {
   const [shown, setShown] = useState<NameRequest | null>(null)
   const [name, setName] = useState('')
@@ -124,7 +125,7 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                     </p>
                   )}
                 </div>
-                <div className="flex flex-col gap-4">
+                {!onPairedDevice() && <div className="flex flex-col gap-4">
                   <label className="flex flex-col gap-4">
                     <span className="flex items-baseline gap-8">
                       <span className="text-muted">Folder</span>
@@ -152,7 +153,7 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
                       <ErrorText>{error}</ErrorText>
                     </div>
                   )}
-                </div>
+                </div>}
                 <div className="flex flex-wrap justify-end gap-8">
                   {importProjects && (
                     <Hint text="Folders, MCP servers, skills and instructions">

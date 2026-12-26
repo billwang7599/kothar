@@ -349,6 +349,8 @@ function HintBubble({ children, ref, ...radix }: HintBubbleProps) {
       box.current = el
       if (typeof ref === 'function') ref(el)
       else if (ref) ref.current = el
+      // Radix's box around ours lets the pointer through too (see its style below).
+      if (el?.parentElement) el.parentElement.style.pointerEvents = 'none'
     },
     [ref],
   )
@@ -401,6 +403,8 @@ function HintBubble({ children, ref, ...radix }: HintBubbleProps) {
     <m.div
       {...radix}
       ref={setBox}
+      // Over an open menu Radix gives a tooltip pointer events back, and it took the tap meant for the menu's row.
+      style={{ ...radix.style, pointerEvents: 'none' }}
       data-glide={gliding ? '' : undefined}
       className="pointer-events-none relative z-50 max-w-280 px-8 py-4 text-sm leading-[1.4] text-text"
       initial={gliding || (from && reduce) ? false : MOTION.menu.initial}
@@ -1483,7 +1487,7 @@ export function ConfirmDialog() {
                 <div className="flex flex-col gap-8">
                   {/* A question in sentence case, never display capitals: a question in capitals shouts. */}
                   <AlertDialog.Title
-                    className={`leading-[1.4] whitespace-pre-line ${described ? 'text-title font-bold [font-stretch:104%]' : 'text-body'}`}
+                    className={`leading-[1.4] wrap-break-word whitespace-pre-line ${described ? 'text-title font-bold [font-stretch:104%]' : 'text-body'}`}
                   >
                     {text}
                   </AlertDialog.Title>
@@ -1560,6 +1564,11 @@ export function escapeClaimed(event: KeyboardEvent) {
   const target = (event.target as Node | null) ?? document.activeElement
   // Esc in a toast over the dialog goes back to where the user was (toastKeys), not closing the dialog.
   if (inToasts(target)) {
+    event.preventDefault()
+    return true
+  }
+  // A name being typed in place (name-field.tsx) puts the old name back itself: the dialog around it stays open.
+  if (target instanceof HTMLElement && target.dataset.nameField !== undefined) {
     event.preventDefault()
     return true
   }

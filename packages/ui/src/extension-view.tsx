@@ -33,6 +33,8 @@ import { focusOpenComposer } from './composer-focus.ts'
 import { BY_FINGER } from './layout.ts'
 import type { ClientMessage, PanelPlace } from '@kothar/core/shared'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-links.ts'
+import { onPairedDevice } from './paired-device.ts'
+import { deviceView } from './phone/device-view.ts'
 
 // Still here for the files that load this one anyway (tests, Marketplace, Settings); launch code imports them from
 // extension-links.ts.
@@ -1982,13 +1984,14 @@ export function ExtensionViewer({ view, error, act, set, reveal, extension, show
   const [renaming, setRenaming] = useState<string | undefined>(undefined)
   if (error) return <Failed name={name} error={error} retry={retry} />
   if (!view) return <Loading />
+  const shown = onPairedDevice() ? deviceView(view) : view
   return (
     <HeadingRenameContext.Provider value={{ open: renaming, start: setRenaming, stop: () => setRenaming(undefined) }}>
     <SetValueContext.Provider value={set}>
       <RevealContext.Provider value={reveal}>
         <ExtensionIdContext.Provider value={extension}>
           <ShowMessageContext.Provider value={showMessage}>
-            <Node node={view} act={act} />
+            <Node node={shown} act={act} />
           </ShowMessageContext.Provider>
         </ExtensionIdContext.Provider>
       </RevealContext.Provider>

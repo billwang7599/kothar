@@ -1,6 +1,7 @@
 // The settings search index and its matching (settings/search.ts has the anchors and placing every page uses). Kept
 // out of launch code: only Settings' own search and the ⌘K palette read it, and the palette loads it late (main.tsx).
 import { PERMISSION_SWITCHES, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
+import { onPairedDevice } from '../paired-device.ts'
 import { shortcutActions } from '../shortcuts.ts'
 import { engineName, modelRolesOf } from '../state.ts'
 import { SSH_HOSTS_ABOUT } from '../ssh-hosts.tsx'
@@ -12,7 +13,7 @@ import type { PageProps } from './types.ts'
 const fixedEntries = (): SettingEntry[] => [
   // General
   { page: 'general', anchor: ANCHORS.workFolder, section: 'Work folder', label: 'Work folder', text: 'where agents and subagents work folder path' },
-  { page: 'general', anchor: ANCHORS.gitMode, section: 'Work folder', label: 'Where agents edit', aliases: ['Worktrees', 'Edit in place'], text: 'git folder in the folder separate branch worktree checkout in place' },
+  { page: 'general', anchor: ANCHORS.gitMode, ...(!onPairedDevice() && { section: 'Work folder' }), label: 'Where agents edit', aliases: ['Worktrees', 'Edit in place'], text: 'git folder in the folder separate branch worktree checkout in place' },
   { page: 'general', anchor: ANCHORS.editor, section: 'Open files with', label: 'Code and text', aliases: ['Open files with', 'Editor'], text: 'code and text files editor file links click vscode cursor zed terminal command default app' },
   { page: 'general', anchor: ANCHORS.openPdfs, section: 'Open files with', label: 'PDFs', text: 'open pdf files with preview skim acrobat default app' },
   { page: 'general', anchor: ANCHORS.openPictures, section: 'Open files with', label: 'Pictures', aliases: ['Images'], text: 'open pictures images photos png jpg with preview default app' },
@@ -29,7 +30,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'general', anchor: ANCHORS.debugMode, section: 'Advanced', label: 'Debug mode', aliases: ['Show background errors'], text: 'debug errors retries memory summaries paused log troubleshoot', advanced: true },
   { page: 'shortcuts', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', aliases: ['Keyboard shortcuts', 'Keys'], text: 'keyboard keys bindings hotkeys' },
   { page: 'shortcuts', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
-  { page: 'phone', anchor: settingAnchor('phone'), section: 'Phone access', label: 'Phone access', aliases: ['Phone', 'Tablet', 'iPhone', 'Android', 'Mobile'], text: 'open kothar on your phone tablet ipad remote tailscale pair qr code home screen' },
+  { page: 'phone', anchor: settingAnchor('phone'), section: 'Paired devices', label: 'Paired devices', aliases: ['Phone access', 'Remote access', 'Phone', 'Tablet', 'iPhone', 'Android', 'Mobile'], text: 'let devices open kothar ipad tailscale pair qr code home screen rename sign out' },
   // Engines
   { page: 'engines', anchor: ANCHORS.setup, label: 'Setup', text: 'get started install sign in pick your ai first run onboarding welcome' },
   { page: 'usage', anchor: ANCHORS.usage, label: 'Usage', aliases: ['Usage limits', 'Rate limits', 'Limit resets'], text: 'how much used left remaining reset resets weekly session 5-hour five hour quota plan claude codex' },
@@ -82,6 +83,9 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'marketplace', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable marketplace browse themes skills mcp servers install an extension plugins store download from folder catalog network' },
 ]
 
+// What Settings leaves out on a paired device (work-folder.tsx): the computer's own folder, terminal and apps.
+const ON_COMPUTER = new Set<string>([ANCHORS.workFolder, ANCHORS.terminal, ANCHORS.editor, ANCHORS.openPdfs, ANCHORS.openPictures, ANCHORS.openOther, ANCHORS.openWithAdd])
+
 const promptEntry = (page: string, anchor: string, prompt: PromptInfo, section = 'Prompts'): SettingEntry => ({
   page,
   anchor,
@@ -99,9 +103,11 @@ type IndexProps = Pick<PageProps, 'engines' | 'extensions' | 'corePrompts' | 'co
 
 /** Every setting there is right now: the fixed ones, then those of the engines, models, prompts and extensions there are. */
 export function settingsIndex({ engines, extensions, corePrompts = [], workFolder, engineTools, setUp = false }: IndexProps): SettingEntry[] {
+  const away = onPairedDevice()
   // Terminal shows only where there's one to pick (macOS).
   const entries = fixedEntries().filter(
     (e) =>
+      !(away && ON_COMPUTER.has(e.anchor)) &&
       (e.anchor !== ANCHORS.terminal || !!workFolder?.terminals) &&
       // Updates show only in the packaged desktop app.
       (e.anchor !== settingAnchor('updates') || !!window.kothar?.updates) &&
