@@ -21,6 +21,8 @@ const { EmptyKey } = await import('./empty-state.tsx')
 const { PANEL_HEAD } = await import('./shared-classes.ts')
 const { followKeyboard } = await import('./viewport.ts')
 const { Composer } = await import('./chat/composer.tsx')
+const { ExtensionViewer } = await import('./extension-view.tsx')
+const { WELCOME } = await import('./setup-screen.tsx')
 
 let root: Root
 let container: HTMLElement
@@ -59,6 +61,17 @@ test('a code block’s corner buttons sit in its top line, one or many lines, na
   const copy = block.querySelector<HTMLElement>('button[aria-label="Copy code"]')!
   expect(copy.classList).toContain('top-2')
   expect(copy.style.right).toBe('6px')
+})
+
+test('an Actions button shows no keys: there are none to press', () => {
+  render(<ExtensionViewer view={{ type: 'actions', items: [{ label: 'Copy', action: { name: 'copy' } }] }} act={() => {}} />)
+  const button = container.querySelector('[data-actions-button]')!
+  expect(button.textContent).toBe('Actions')
+  expect(button.querySelector('kbd')).toBeNull()
+})
+
+test('the opening screen says to tap: there is no key to press', () => {
+  expect(WELCOME.prompt).toBe('Tap to continue')
 })
 
 test('a header’s icon buttons sit 44 px apart on a touch screen (24 px buttons, gap-20)', () => {

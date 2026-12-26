@@ -190,3 +190,75 @@ test('caught while it lands it follows the finger again; all but landed, a tap i
     delete (HTMLElement.prototype as { animate?: unknown }).animate
   }
 })
+
+/** A finger down and up again on the same spot, `held` ms later; whether the browser was told not to click. */
+function tap(target: Element, held = 40) {
+  touch('touchstart', target, 200, 300)
+  clock += held - 40
+  const up = new Event('touchend', { bubbles: true, cancelable: true })
+  Object.defineProperties(up, { changedTouches: { value: [{ identifier: 1, clientX: 201, clientY: 300 }] }, touches: { value: [] }, timeStamp: { value: (clock += 40) } })
+  target.dispatchEvent(up)
+  return up.defaultPrevented
+}
+/** A space's row in the open list, and how often it was pressed. */
+function row() {
+  const pressed = vi.fn()
+  const button = sheet()!.appendChild(document.createElement('button'))
+  button.innerHTML = '<span>Invoices</span>'
+  button.addEventListener('click', pressed)
+  return { name: button.firstElementChild!, pressed }
+}
+const openList = () => swipe(p(), [100, 300], [120, 300], [220, 300], [360, 300])
+
+test('the first tap after a swipe presses what it hit, as the browser may send no click for it', () => {
+  clock += 5000
+  openList()
+  const { name, pressed } = row()
+  // Once: the browser is told not to click too.
+  expect(tap(name)).toBe(true)
+  expect(pressed).toHaveBeenCalledTimes(1)
+  // The next one is the browser's.
+  expect(tap(name)).toBe(false)
+  expect(pressed).toHaveBeenCalledTimes(1)
+})
+
+test.each([
+  ['held', () => row().name, 500],
+  ['on no control', () => sheet()!, 40],
+])('%s, the first touch after a swipe is the browser’s', (_, target, held) => {
+  clock += 5000
+  openList()
+  expect(tap(target(), held)).toBe(false)
+})
+
+test('after the list was scrolled, a tap is the browser’s: it may be one to stop the scroll', () => {
+  clock += 5000
+  openList()
+  const { name, pressed } = row()
+  swipe(name, [200, 300], [200, 280], [200, 200])
+  expect(tap(name)).toBe(false)
+  expect(pressed).not.toHaveBeenCalled()
+})
+
+test('a tap while the list still slides in presses the row there once it is open; on no row, it slides on', () => {
+  clock += 5000
+  const animate = vi.fn(() => ({ onfinish: null, cancel: vi.fn() }))
+  HTMLElement.prototype.animate = animate as never
+  // Most of it still to come: by distance alone, it would go back.
+  vi.stubGlobal('getComputedStyle', () => ({ translate: '-300px', overflowX: 'visible' }))
+  try {
+    openList()
+    const { name, pressed } = row()
+    document.elementFromPoint = () => sheet()
+    expect(tap(p())).toBe(true)
+    expect(animate).toHaveBeenLastCalledWith([{ translate: '-300px' }, { translate: '0px' }], expect.anything())
+    expect(pressed).not.toHaveBeenCalled()
+    document.elementFromPoint = () => name
+    expect(tap(p())).toBe(true)
+    expect(pressed).toHaveBeenCalledTimes(1)
+    expect(sheet()!.style.translate).toBe('')
+  } finally {
+    delete (HTMLElement.prototype as { animate?: unknown }).animate
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint
+  }
+})

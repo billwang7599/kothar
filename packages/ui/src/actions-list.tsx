@@ -7,6 +7,7 @@ import { Button, confirm, Hint } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { ExtensionIdContext } from './extension-id.ts'
 import { ListKeyHints } from './key-hints.tsx'
+import { BY_FINGER } from './layout.ts'
 import { HeadingRenameContext, type HeadingRename } from './name-field.tsx'
 import { extensionTabId, openPopup } from './panel-tab.ts'
 import { Keys } from './shortcuts-page.tsx'
@@ -189,7 +190,7 @@ export function focusList(content: EventTarget | null) {
 
 type ButtonProps = { label?: string; ref?: (el: HTMLButtonElement | null) => void } & React.ComponentProps<'button'>
 
-/** A ghost button reading Actions, with ⌘K (as remapped in Settings → Shortcuts) after it. */
+/** A ghost button reading Actions, with ⌘K (as remapped in Settings → Shortcuts) after it, but not on a touch screen. */
 function ActionsButton({ label, ref, ...props }: ButtonProps) {
   const keys = useBindings()[ACTIONS_SHORTCUT] ?? null
   return (
@@ -203,7 +204,7 @@ function ActionsButton({ label, ref, ...props }: ButtonProps) {
       {...props}
     >
       Actions
-      {keys && <Keys binding={keys} className="text-faint" />}
+      {keys && !BY_FINGER && <Keys binding={keys} className="text-faint" />}
     </Button>
   )
 }

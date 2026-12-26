@@ -362,7 +362,8 @@ export type LoginEvent =
 
 // How an engine that signs in to more than one provider (model vendor) adds an account: per provider, each way it
 // takes, a browser sign-in or an API key. Engines with one provider offer none.
-export type AccountMethod = { id: string; label: string; kind: 'login' | 'apiKey' }
+// localSignIn: as Adapter.accounts.localSignIn, for this way alone.
+export type AccountMethod = { id: string; label: string; kind: 'login' | 'apiKey'; localSignIn?: true }
 export type AccountProvider = { id: string; name: string; group?: string; methods: AccountMethod[] }
 export type AccountChoice = { provider: string; method: string }
 
@@ -408,6 +409,8 @@ export interface Adapter {
     // Without it, new accounts can only be API keys (an engine whose sign-in Kothar can't run, such as Antigravity CLI's).
     // No accountDir: the engine's own login (the Default account), signed in again where the engine keeps it.
     login?(machine: Machine, accountDir: string | undefined, emit: (event: LoginEvent) => void, choice?: AccountChoice): LoginFlow
+    // Its sign-in page sends the browser back to localhost, so only a browser on this computer can finish it.
+    localSignIn?: true
     logout(machine: Machine, accountDir: string): Promise<void>
     apiKeys?: boolean
     // The providers an account can be for. Adding one then takes a provider and one of its methods.
@@ -455,6 +458,8 @@ export type EngineAccounts = {
   apiKeys: boolean
   // New accounts can't sign in through Kothar, only add API keys (Adapter.accounts without login).
   keysOnly?: true
+  // A paired device says to sign in on the computer instead (Adapter.accounts.localSignIn).
+  localSignIn?: true
   accounts: Account[]
   // instructions: what the sign-in page asks for, such as a device code. adding: a key being saved, with no link.
   // accountId: an account already saved being signed in again, rather than a new one.

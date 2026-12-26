@@ -269,23 +269,25 @@ const strip = (text: string) => text.replace(ANSI, '').replace(/\r/g, '')
 // The key OpenCode takes for any provider without a sign-in of its own; its prompt needs no method.
 const API_KEY: AccountMethod = { id: 'api', label: 'API key', kind: 'apiKey' }
 const login = (id: string, label: string): AccountMethod => ({ id, label, kind: 'login' })
+// One whose page sends the browser back to localhost, where OpenCode waits, rather than taking a code.
+const browserLogin = (id: string, label: string): AccountMethod => ({ ...login(id, label), localSignIn: true })
 const key = (id: string): AccountMethod => ({ id, label: 'API key', kind: 'apiKey' })
 
 // The providers with sign-ins built into OpenCode (1.17), by the method labels `-m` takes.
 const PROVIDER_METHODS: Record<string, AccountMethod[]> = {
   openai: [
-    login('ChatGPT Pro/Plus (browser)', 'ChatGPT Plus or Pro'),
+    browserLogin('ChatGPT Pro/Plus (browser)', 'ChatGPT Plus or Pro'),
     login('ChatGPT Pro/Plus (headless)', 'ChatGPT Plus or Pro, with a code'),
     key('Manually enter API Key'),
   ],
   'github-copilot': [login('Login with GitHub Copilot', 'GitHub Copilot, with a code')],
-  poe: [login('Login with Poe (browser)', 'Poe'), key('Manually enter API Key')],
+  poe: [browserLogin('Login with Poe (browser)', 'Poe'), key('Manually enter API Key')],
   xai: [
-    login('xAI Grok OAuth (SuperGrok Subscription)', 'SuperGrok'),
+    browserLogin('xAI Grok OAuth (SuperGrok Subscription)', 'SuperGrok'),
     login('xAI Grok OAuth (Headless / Remote / VPS)', 'SuperGrok, with a code'),
     key('Manually enter API Key'),
   ],
-  digitalocean: [login('Login with DigitalOcean', 'DigitalOcean'), key('Paste Model Access Key')],
+  digitalocean: [browserLogin('Login with DigitalOcean', 'DigitalOcean'), key('Paste Model Access Key')],
 }
 
 // Providers whose sign-in asks for more than a key (an account, resource or instance id), or that take only cloud
@@ -463,6 +465,9 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
         })
         return { submitCode: (code) => proc.write(code.trim() + '\r'), cancel: () => proc.kill() }
       },
+
+      // Without a provider picked, it's ChatGPT's browser sign-in (login above).
+      localSignIn: true,
 
       // The account's auth.json goes with its folder.
       logout: async () => {},
