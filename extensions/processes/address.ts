@@ -2,7 +2,7 @@
 
 // oxlint-disable-next-line no-control-regex -- strips terminal escape codes on purpose
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
-export const plain = (text: string) => text.replace(ANSI, '').replace(/\r(?!\n)/g, '\n')
+export const plain = (text: string) => text.replace(ANSI, '').replace(/\r\n?/g, '\n')
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0', '[::]', '[::1]', '::'])
 const URL_PATTERN = /\bhttps?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{1,5})(\/[^\s'"<>)]*)?/i
