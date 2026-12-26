@@ -1,4 +1,5 @@
 import type { MemoryMessage } from '@kothar/extension-api'
+import { cutAt } from './cut.ts'
 import { conversationIn, isConversation, isStale, oneLine, ownerOf, type Summaries, type Summary } from './tree.ts'
 
 // search: finds a word, a name or a phrase in a chat's saved messages and its summary lines, so an agent can zoom
@@ -78,8 +79,8 @@ function scoreOf(text: string, terms: Term[], order: Term[], together: RegExp | 
 
 /** About SNIPPET_CHARS of text on one line around position at, with … where it was cut. */
 export function snippetOf(text: string, at: number) {
-  const start = Math.max(0, at - SNIPPET_BEFORE)
-  const end = Math.min(text.length, start + SNIPPET_CHARS)
+  const start = cutAt(text, Math.max(0, at - SNIPPET_BEFORE))
+  const end = cutAt(text, Math.min(text.length, start + SNIPPET_CHARS))
   return `${start > 0 ? '…' : ''}${oneLine(text.slice(start, end))}${end < text.length ? '…' : ''}`
 }
 

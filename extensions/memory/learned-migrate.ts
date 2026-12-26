@@ -3,6 +3,7 @@ import type { ExtensionStorage } from '@kothar/extension-api'
 import {
   agentLines,
   byFirstSource,
+  changeState,
   cleanLine,
   DISMISSED_MAX,
   isUserPin,
@@ -12,11 +13,11 @@ import {
   normalized,
   parseLines,
   readLines,
-  readState,
+  stateNow,
   writeLines,
-  writeState,
   type LearnedState,
 } from './learned.ts'
+import { setAside } from './saved-json.ts'
 
 // Where Learned was before: shared with the user's pins in pinned.md / pinned.json (later the Pinned extension's,
 // whose pins Bookmarks moved in), and
@@ -53,21 +54,22 @@ export function migrateLearned(storage: ExtensionStorage): boolean {
   // A chat switched off before any pass ran has only the switch: Learned takes it too, once.
   const sharedSwitch = typeof sharedState.on === 'boolean' && storage.read(LEARNED_STATE_FILE) === undefined
   if (!sharedLines.length && !sharedHasState && !sharedSwitch && legacy === undefined && legacyStateText === undefined) return false
+  // Read first: while it can't be read, nothing moves yet.
+  const now = stateNow(storage)
   let lines = readLines(storage)
   for (const line of [...sharedLines, ...agentLines(parseLines(legacy))]) {
     if (!lines.some((l) => normalized(l.text) === normalized(line.text))) lines = [...lines, line]
   }
   writeLines(storage, [...lines].sort(byFirstSource))
-  const now = readState(storage)
   const legacyState = readJson(legacyStateText)
   const dismissed = [...new Set([...(legacyState.dismissed ?? []), ...(sharedState.dismissed ?? []), ...(now.dismissed ?? [])])].slice(-DISMISSED_MAX)
   const cursor = now.cursor ?? sharedState.cursor ?? legacyState.cursor
   const on = now.on ?? sharedState.on
-  writeState(storage, {
+  changeState(storage, () => ({
     ...(cursor !== undefined && { cursor }),
     ...(dismissed.length && { dismissed }),
     ...(typeof on === 'boolean' && { on }),
-  })
+  }))
   // Only now, with learned-items written: what's left of the shared files is the user's pins, for Bookmarks.
   if (sharedLines.length) {
     const pins = shared.filter(isUserPin)
@@ -79,6 +81,7 @@ export function migrateLearned(storage: ExtensionStorage): boolean {
     else storage.remove(SHARED_PINNED_STATE_FILE)
   }
   storage.remove(LEGACY_LEARNED_FILE)
+  setAside(storage, LEGACY_LEARNED_STATE_FILE)
   storage.remove(LEGACY_LEARNED_STATE_FILE)
   return true
 }

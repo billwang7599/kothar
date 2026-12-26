@@ -5,7 +5,7 @@
 // topics, repeats merged, and rules the user's own instructions already say are taken out. The list as it was goes to
 // UPGRADE_BACKUP_FILE first, and Undo puts it back. It runs on the summaries model, as Tidy does.
 import type { CompletionRequest, ExtensionContext, ExtensionStorage, ExtensionUpgrade } from '@kothar/extension-api'
-import { agentLines, LEARNED_FILE, linesText, ownChars, readLines, readState, saidIn, writeState } from './learned.ts'
+import { agentLines, changeState, LEARNED_FILE, linesText, ownChars, readLines, saidIn } from './learned.ts'
 import { keepTidy, runTidy, writeTidy } from './learned-tidy.ts'
 
 export const UPGRADE_BACKUP_FILE = 'learned-items.before-update.md'
@@ -47,7 +47,6 @@ export function learnedUpgrade(deps: LearnedUpgradeDeps): ExtensionUpgrade {
       const storage = deps.storage(context, spaceId)
       const global = deps.global(context)
       if (!learnedNeedsTidy(storage, global)) return { changed: false }
-      const text = storage.read(LEARNED_FILE)
       const before = agentLines(readLines(storage))
       const result = await runTidy(before, {
         complete: (request) => deps.complete(context, request),
@@ -57,6 +56,8 @@ export function learnedUpgrade(deps: LearnedUpgradeDeps): ExtensionUpgrade {
       // A call that failed would leave its rules unsorted: nothing is written, and the update is tried again.
       if (result.failed) throw new Error(result.failed === 1 ? 'A model call failed' : `${result.failed} model calls failed`)
       if (linesText(result.lines) === linesText(before) && !result.removed.length) return { changed: false }
+      // The list as it is after the calls: a rule removed meanwhile, say with its message, isn't kept for Undo.
+      const text = storage.read(LEARNED_FILE)
       if (text !== undefined) storage.write(UPGRADE_BACKUP_FILE, text)
       writeTidy(storage, before, result.lines, 0, context.host.now().toISOString(), result.removed)
       keepTidy(storage)
@@ -70,7 +71,8 @@ export function learnedUpgrade(deps: LearnedUpgradeDeps): ExtensionUpgrade {
       if (text === undefined) throw new Error('The list from before the update is gone, so it can’t be put back')
       storage.write(LEARNED_FILE, text)
       // Tidy isn't offered again for the list it just put back.
-      writeState(storage, { ...readState(storage), tidied: ownChars(agentLines(readLines(storage))) })
+      const tidied = ownChars(agentLines(readLines(storage)))
+      changeState(storage, (state) => ({ ...state, tidied }))
       deps.changed(context, spaceId)
     },
   }

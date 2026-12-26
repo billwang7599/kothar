@@ -52,9 +52,12 @@ led to a result.
 
 export type Rolling = { upTo: number; at: string; text: string }
 
-export function readRolling(storage: Pick<ExtensionStorage, 'read'>, messages: MemoryMessage[]): Rolling | undefined {
+// The summary to build on: throws when its file can't be read just now, so a good one is never folded again from the
+// start and written over. A damaged one counts as none: it can't be used, so it's folded again.
+export function rollingNow(storage: Pick<ExtensionStorage, 'read'>, messages: MemoryMessage[]): Rolling | undefined {
+  const text = storage.read(ROLLING_FILE)
   try {
-    const saved = JSON.parse(storage.read(ROLLING_FILE) ?? 'null') as Rolling | null
+    const saved = JSON.parse(text ?? 'null') as Rolling | null
     if (!saved || !Number.isInteger(saved.upTo) || saved.upTo < 1 || typeof saved.text !== 'string') return undefined
     // Like a tree summary, it names its last message's time, so one left over from other numbering is dropped.
     return messages[saved.upTo - 1]?.at === saved.at ? saved : undefined
@@ -63,10 +66,19 @@ export function readRolling(storage: Pick<ExtensionStorage, 'read'>, messages: M
   }
 }
 
-// Removes a rolling summary that no longer matches the messages (readRolling ignores it), so text it kept of deleted
+/** The summary to show or send; undefined when it can't be read just now. */
+export function readRolling(storage: Pick<ExtensionStorage, 'read'>, messages: MemoryMessage[]): Rolling | undefined {
+  try {
+    return rollingNow(storage, messages)
+  } catch {
+    return undefined
+  }
+}
+
+// Removes a rolling summary that no longer matches the messages (rollingNow ignores it), or is damaged, so text it kept of deleted
 // messages leaves the disk. Returns whether it removed one.
 export function removeStaleRolling(storage: Pick<ExtensionStorage, 'read' | 'remove'>, messages: MemoryMessage[]) {
-  if (storage.read(ROLLING_FILE) === undefined || readRolling(storage, messages)) return false
+  if (storage.read(ROLLING_FILE) === undefined || rollingNow(storage, messages)) return false
   storage.remove(ROLLING_FILE)
   return true
 }
@@ -179,7 +191,7 @@ export function openRollingCompactor(options: {
     timers: options.timers,
     find(chatId) {
       const chat = options.chat(chatId)
-      const fold = chat && foldOf(chat.messages, readRolling(chat.storage, chat.messages), options.minChars)
+      const fold = chat && foldOf(chat.messages, rollingNow(chat.storage, chat.messages), options.minChars)
       return chat && fold ? { chat, fold } : undefined
     },
     async work(chatId, { chat, fold }) {

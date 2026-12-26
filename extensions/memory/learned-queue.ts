@@ -5,6 +5,7 @@ import { parseLooseJson } from './json.ts'
 import {
   agentLines,
   byFirstSource,
+  changeState,
   cleanLine,
   cleanTopic,
   dedupe,
@@ -17,11 +18,11 @@ import {
   readLines,
   readState,
   saidIn,
+  stateNow,
   TOPIC_MARK,
   topicsOf,
   unqueueMerge,
   writeLines,
-  writeState,
   type LearnedLine,
 } from './learned.ts'
 import { instructionsBlock, mergeInstructions } from './learned-prompts.ts'
@@ -69,21 +70,23 @@ export function extractPrompt(current: LearnedLine[], dismissed: string[], messa
 
 /**
  * The extractor's reply, applied: its list, minus lines the user deleted and secrets, plus every current line it
- * neither kept nor listed in removed (so a line goes only when a message replaced or revoked it).
+ * neither kept nor listed in removed (so a line goes only when a message replaced or revoked it). shown: the list the
+ * model was shown, which its numbers count in. A line edited or removed since stays as it is now.
  */
-export function applyExtraction(current: LearnedLine[], reply: Record<string, unknown>, dismissed: string[], messageCount: number, global = '') {
+export function applyExtraction(current: LearnedLine[], reply: Record<string, unknown>, dismissed: string[], messageCount: number, global = '', shown = current) {
   if (!Array.isArray(reply.lines)) return undefined
   const gone = new Set(dismissed.map(normalized))
-  const removed = new Set(Array.isArray(reply.removed) ? reply.removed.filter((n) => Number.isInteger(n)) : [])
-  const removedTexts = new Set(current.filter((_, i) => removed.has(i + 1)).map((line) => normalized(line.text)))
+  const numbers = new Set(Array.isArray(reply.removed) ? reply.removed : [])
+  const removed = new Set(shown.filter((_, i) => numbers.has(i + 1)).map((line) => normalized(line.text)))
   // A line it kept keeps its topic; a new one takes the reply's, as the list spells it.
   const topicOf = new Map(current.map((line) => [normalized(line.text), line.topic]))
+  const goneSince = new Set(shown.map((line) => normalized(line.text)).filter((key) => !topicOf.has(key)))
   const lines = reply.lines.flatMap((item) => {
     const raw = item as { text?: unknown; from?: unknown; topic?: unknown }
     // The list it was shown starts each line with "[Topic] ": a reply that kept it is read without.
     const line = cleanLine(typeof raw?.text === 'string' ? raw.text.replace(TOPIC_MARK, '') : raw?.text, raw?.from, messageCount)
     const key = line && normalized(line.text)
-    if (!line || gone.has(key!) || removedTexts.has(key!)) return []
+    if (!line || gone.has(key!) || removed.has(key!) || goneSince.has(key!)) return []
     // A new line the user's instructions say word for word is theirs already.
     if (!topicOf.has(key!) && saidIn(global, line.text)) return []
     const topic = topicOf.has(key!) ? topicOf.get(key!) : matchTopic(current, cleanTopic(raw?.topic))
@@ -91,7 +94,7 @@ export function applyExtraction(current: LearnedLine[], reply: Record<string, un
   })
   // Current lines the reply left out without listing them in removed are kept: a line goes only by a newer message.
   const texts = new Set(lines.map((line) => normalized(line.text)))
-  const kept = current.filter((line, i) => !removed.has(i + 1) && !texts.has(normalized(line.text)))
+  const kept = current.filter((line) => !removed.has(normalized(line.text)) && !texts.has(normalized(line.text)))
   return dedupe([...kept, ...lines].sort(byFirstSource))
 }
 
@@ -196,6 +199,8 @@ export const MERGE_DEBOUNCE_MS = 1_000
  */
 export function openLearnedQueue(deps: LearnedStoreDeps) {
   const attempts = new Map<string, number>()
+  // Each chat's pass that's reading now, and whether a message it reads was deleted since.
+  const reading = new Map<string, { to: number; stale: boolean }>()
   const report = (message: string, retrying = false) => deps.onFailure?.(message, retrying)
   const timers = deps.timers ?? unrefTimers
 
@@ -211,7 +216,7 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
     find(chatId) {
       const chat = deps.chat(chatId)
       if (!chat?.notices) return undefined
-      const state = readState(chat.storage)
+      const state = stateNow(chat.storage)
       const count = chat.messages.length
       let from = state.cursor ?? Math.max(0, count - BACKFILL_MESSAGES)
       if (from > count) from = count
@@ -225,7 +230,7 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
         if (m.kind === 'user') lastUser = id
       }
       if (lastUser < 0) {
-        if (state.cursor !== count) writeState(chat.storage, { ...state, cursor: count })
+        if (state.cursor !== count) changeState(chat.storage, (now) => ({ ...now, cursor: count }))
         return undefined
       }
       return { kind: 'extract', from, to: lastUser + 1 }
@@ -235,9 +240,11 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
       if (!chat) return () => 'drop'
       // The model sees and changes only the agent's lines: a message the user pinned is theirs.
       const lines = agentLines(readLines(chat.storage))
-      const state = readState(chat.storage)
+      const state = stateNow(chat.storage)
       const count = chat.messages.length
       const global = globalText(deps.global?.())
+      const pass = { to: job.to, stale: false }
+      reading.set(chatId, pass)
       const called = await callModel(deps.complete, {
         system: deps.noticeInstructions(),
         prompt: extractPrompt(lines, state.dismissed ?? [], chat.messages.slice(job.from, job.to), global),
@@ -248,11 +255,13 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
         // Slept through or offline: not a try, so it runs again.
         const wait = waitOf(called)
         if (wait) return wait
+        // A message it read was deleted: nothing it found counts, and it reads what's left.
+        if (pass.stale) return 'again'
         // Read again: the user or the learn tool may have changed the list while the call ran.
         const all = readLines(chat.storage)
         const now = agentLines(all)
-        const nowState = readState(chat.storage)
-        const updated = reply && applyExtraction(now, reply, nowState.dismissed ?? [], count, global)
+        const nowState = stateNow(chat.storage)
+        const updated = reply && applyExtraction(now, reply, nowState.dismissed ?? [], count, global, lines)
         if (!updated) {
           const why =
             called.kind === 'failed' && called.reason
@@ -262,13 +271,13 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
                 : 'the reply had no list'
           return failed(chatId, `${EXTRACT_FAILED}: ${why}`, () => {
             GAVE_UP_LOG(why)
-            writeState(chat.storage, { ...nowState, cursor: job.to })
+            changeState(chat.storage, (state) => ({ ...state, cursor: job.to }))
           }, GAVE_UP)
         }
         attempts.delete(chatId)
         const next = [...updated, ...all.filter(isUserPin)]
         if (linesText(next) !== linesText(all)) writeLines(chat.storage, next)
-        writeState(chat.storage, { ...nowState, cursor: job.to })
+        changeState(chat.storage, (state) => ({ ...state, cursor: job.to }))
         deps.changed(chatId)
         return 'done'
       }
@@ -339,12 +348,18 @@ export function openLearnedQueue(deps: LearnedStoreDeps) {
 
   return {
     touch: (chatId: string) => queue.touch(chatId),
+    // Messages from this one on were deleted, or moved: a pass that was reading one of them starts over.
+    messagesRemoved(chatId: string, firstMessage: number) {
+      const pass = reading.get(chatId)
+      if (pass && firstMessage < pass.to) pass.stale = true
+    },
     // A rule the learn tool added (queueMerge) is waiting for its check.
     merge: (chatId: string) => merges.touch(chatId),
     forget(chatId: string) {
       queue.forget(chatId)
       merges.forget(chatId)
       attempts.delete(chatId)
+      reading.delete(chatId)
     },
     whenIdle: async () => {
       await merges.whenIdle()

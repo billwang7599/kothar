@@ -1,4 +1,5 @@
 import type { ChatSummary, ExtensionHost, ExtensionValues } from '@kothar/extension-api'
+import { readObject, setAside } from './saved-json.ts'
 import { fullCount, FULL_MESSAGES } from './tree.ts'
 
 // Messages in full: how many of the latest messages every session gets word for word. A chat's own number (its
@@ -8,7 +9,7 @@ export const FULL_FILE = 'full.json'
 export const FULL_SETTING = 'fullMessages'
 const ownFull = (host: ExtensionHost, chatId: string) => {
   try {
-    return fullCount((JSON.parse(host.chatStorage(chatId).read(FULL_FILE) ?? 'null') as { full?: unknown } | null)?.full)
+    return fullCount(readObject(host.chatStorage(chatId), FULL_FILE)?.full)
   } catch {
     return undefined
   }
@@ -30,6 +31,7 @@ export const fullOf = (
 export const setOwnFull = (host: ExtensionHost, chatId: string, value: number | undefined) => {
   const storage = host.chatStorage(chatId)
   const full = fullCount(value)
+  setAside(storage, FULL_FILE)
   if (full === undefined) storage.remove(FULL_FILE)
   else storage.write(FULL_FILE, JSON.stringify({ full }) + '\n')
 }

@@ -4,32 +4,35 @@ import type { ChatSummary, ExtensionHost, ExtensionNoteView, ExtensionValues } f
 import { messagesOf, redraw, type Latest } from './host.ts'
 import {
   agentLines,
+  changeState,
   cleanLine,
   cleanTopic,
   dismiss,
   findLine,
   globalText,
   learnedBlock,
+  LEARNED_STATE_FILE,
   matchTopic,
   normalized,
   queueMerge,
   readLines,
   readState,
   saidIn,
+  stateNow,
   writeLines,
-  writeState,
   type LearnedLine,
 } from './learned.ts'
 import { migrateLearned, migrateSpaceInstructions } from './learned-migrate.ts'
 import { createLearnedSection } from './learned-panel.ts'
 import { extractInstructions, NOTICE_KIND_KEYS } from './learned-prompts.ts'
 import { openLearnedQueue } from './learned-queue.ts'
-import { discardTidy, keepTidy, readTidy, runTidy, writeTidy } from './learned-tidy.ts'
+import { discardTidy, dropFromBackup, dropTidyFrom, keepTidy, readTidy, runTidy, TIDY_BACKUP_FILE, writeTidy } from './learned-tidy.ts'
 import { TAB_ID } from './panel.ts'
 import { promptOf } from './prompts.ts'
 import { coveredSaves, lineOf, mergedSaves, reviseCovered, reviseSaves, SAVED_VIEW, savedCard, savesOf, savesText, storeSaves, undo, type Save } from './saved-card.ts'
+import { setAside } from './saved-json.ts'
 import { looksSecret } from './secrets.ts'
-import { learnedUpgrade } from './upgrade.ts'
+import { learnedUpgrade, UPGRADE_BACKUP_FILE } from './upgrade.ts'
 
 // The kinds of thing Notice rules looks for, as ticked in Settings.
 const noticeKinds = (values: ExtensionValues) => NOTICE_KIND_KEYS.filter((kind) => values[kind] !== false)
@@ -38,6 +41,10 @@ const noticing = (values: ExtensionValues) => values.learnedNotice === true && n
 
 // A line said back as a sentence: a full stop only when it doesn't already end in one (. ! ? …).
 const endSentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
+
+// Said in the chat whose learned-items.json was damaged: what the user may notice.
+export const STATE_DAMAGED =
+  'One of Memory’s files for this chat was damaged, so rules you removed may come back, and Learned is on or off as in Settings. The damaged file is kept in the chat’s folder.'
 
 // Chats whose Learned from before learned-items.md was moved in, by host (one per Kothar).
 const migrated = new WeakMap<ExtensionHost, Set<string>>()
@@ -50,6 +57,15 @@ const learnedStorage = (host: ExtensionHost, chatId: string) => {
   let done = migrated.get(host)
   if (!done) migrated.set(host, (done = new Set()))
   if (!done.has(chatId)) {
+    // Found before anything is moved in, which would write over it.
+    let damaged = false
+    try {
+      damaged = setAside(storage, LEARNED_STATE_FILE)
+    } catch {
+      // It can't be read just now: it's left alone, and nothing writes over it.
+    }
+    // A subagent's chat isn't one the user reads.
+    if (damaged && !host.chat(chatId)?.worker) host.note(chatId, STATE_DAMAGED)
     migrateLearned(storage)
     // A space's own instructions from before spaces lost them (its AGENTS.md) become its Learned, once.
     migrateSpaceInstructions(storage)
@@ -148,12 +164,15 @@ export function openLearnedService(latest: Latest, options: LearnedOptions = {})
   // Tidy.
   const afterChange = (host: ExtensionHost, chatId: string) => redraw(host, chatId)
   // Tidy, per chat while its calls run: how far it got. The preview itself is in the chat's TIDY_FILE.
-  const tidying = new Map<string, { done: number; total: number }>()
+  // stale: a rule it reads came from a message deleted since, so its result isn't shown.
+  type TidyRun = { done: number; total: number; stale?: boolean }
+  const tidying = new Map<string, TidyRun>()
   const tidy = async (host: ExtensionHost, chatId: string) => {
     if (tidying.has(chatId)) return
     const storage = learnedStorage(host, chatId)
     const before = agentLines(readLines(storage))
-    tidying.set(chatId, { done: 0, total: 1 })
+    const run: TidyRun = { done: 0, total: 1 }
+    tidying.set(chatId, run)
     redraw(host, chatId)
     try {
       const result = await runTidy(before, {
@@ -161,11 +180,11 @@ export function openLearnedService(latest: Latest, options: LearnedOptions = {})
         chatId,
         global: globalOf(host),
         progress(done, total) {
-          tidying.set(chatId, { done, total })
+          Object.assign(run, { done, total })
           redraw(host, chatId)
         },
       })
-      if (host.chat(chatId)) writeTidy(storage, before, result.lines, result.failed, host.now().toISOString(), result.removed)
+      if (host.chat(chatId) && !run.stale) writeTidy(storage, before, result.lines, result.failed, host.now().toISOString(), result.removed)
     } finally {
       tidying.delete(chatId)
       if (host.chat(chatId)) redraw(host, chatId)
@@ -175,7 +194,7 @@ export function openLearnedService(latest: Latest, options: LearnedOptions = {})
     isOn: (context, chat) => learnedOn(latest.remember(context), context.values, chat),
     setOn(context, chat, on) {
       const storage = learnedStorage(latest.remember(context), chat.id)
-      writeState(storage, { ...readState(storage), on })
+      changeState(storage, (state) => ({ ...state, on }))
       redraw(context.host)
     },
     parentLines(context, chat) {
@@ -220,7 +239,7 @@ export function openLearnedService(latest: Latest, options: LearnedOptions = {})
     const source = messages.findLast((m) => m.kind === 'user')?.id
     const line = cleanLine(input.text, source === undefined ? [] : [source], messages.length)
     if (!line) throw new Error('Give the rule or fact to note as text.')
-    const dismissed = readState(storage).dismissed ?? []
+    const dismissed = stateNow(storage).dismissed ?? []
     if (dismissed.some((d) => normalized(d) === normalized(line.text))) {
       return 'The user forgot this from Learned before, so it was not noted again.'
     }
@@ -274,15 +293,23 @@ export function openLearnedService(latest: Latest, options: LearnedOptions = {})
 
   const touch = (chatId: string) => queue?.touch(chatId)
   // Messages were deleted (users delete secrets they pasted): the agent's lines from them, or from later messages whose
-  // ids moved, go, and the pass reads again from the earliest of those, so rules still in the chat come back.
+  // ids moved, go, and the pass reads again from the earliest of those, so rules still in the chat come back. A pass
+  // reading them now starts over, so it can't save a rule from one.
   const forgetFrom = (host: ExtensionHost, chatId: string, firstMessage: number) => {
+    queue?.messagesRemoved(chatId, firstMessage)
     const storage = learnedStorage(host, chatId)
     const lines = readLines(storage)
     const kept = lines.filter((line) => !line.from.some((id) => id >= firstMessage))
-    if (kept.length !== lines.length) writeLines(storage, kept)
-    const state = readState(storage)
-    if (state.cursor !== undefined && state.cursor > firstMessage) writeState(storage, { ...state, cursor: firstMessage })
-    if (kept.length !== lines.length || (state.cursor ?? 0) > firstMessage) touch(chatId)
+    if (kept.length !== lines.length) {
+      writeLines(storage, kept)
+      const run = tidying.get(chatId)
+      if (run) run.stale = true
+    }
+    dropTidyFrom(storage, firstMessage)
+    for (const file of [TIDY_BACKUP_FILE, UPGRADE_BACKUP_FILE]) dropFromBackup(storage, file, firstMessage)
+    const readPast = (stateNow(storage).cursor ?? 0) > firstMessage
+    if (readPast) changeState(storage, (state) => ({ ...state, cursor: firstMessage }))
+    if (kept.length !== lines.length || readPast) touch(chatId)
   }
 
   // The card under a reply that saved to Learned: a row opens Learned at its item, Undo takes the save back.
@@ -300,16 +327,16 @@ export function openLearnedService(latest: Latest, options: LearnedOptions = {})
       const lines = readLines(storage)
       if (action.name === 'open') {
         // Learned unfolds (it starts folded) with the saved line picked, as if the user clicked it there.
-        writeState(storage, { ...readState(storage), open: true })
+        changeState(storage, (state) => ({ ...state, open: true }))
         section.reveal(chat.id, lineOf(save, lines))
         host.showPanel(chat.id, TAB_ID)
         redraw(host, chat.id)
       } else if (action.name === 'undo') {
         const next = undo(save, lines)
         if (!next) return
-        writeLines(storage, next.lines)
         // What the user took back isn't noted again by the background pass.
         if (next.undone) dismiss(storage, next.undone)
+        writeLines(storage, next.lines)
         afterChange(host, chat.id)
       }
     },
