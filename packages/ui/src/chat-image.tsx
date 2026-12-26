@@ -61,6 +61,44 @@ const failureOf = (status: number): Failure => STATUSES[status] ?? 'failed'
 const NOTE = 'flex max-w-full items-center gap-8 rounded-lg border bg-raised px-10 py-6 text-sm text-muted'
 const IMAGE = 'block max-h-480 max-w-full rounded-lg border object-contain'
 
+/** Pictures whose sizes are kept, the longest unseen dropped first. */
+const KEPT_SIZES = 1000
+/**
+ * Each picture's own size once it has loaded, by URL, so a chat opened again keeps its pictures' room from its first
+ * frame. A space of another size there made the chat shorter than its rows' kept heights (chat/row-heights.ts) until
+ * the picture was back: the browser moved the view up to the shorter end, and with the picture in before that was
+ * reported it read as the user scrolling up, so the chat stopped short of its newest message.
+ */
+const sizes = new Map<string, { width: number; height: number }>()
+function keepSize(url: string, { naturalWidth: width, naturalHeight: height }: HTMLImageElement) {
+  if (!width || !height) return
+  sizes.delete(url)
+  sizes.set(url, { width, height })
+  if (sizes.size > KEPT_SIZES) sizes.delete(sizes.keys().next().value!)
+}
+/** How wide a reply's picture shows, border included: its own width, or less to fit max-h-480. */
+const pictureWidth = ({ width, height }: { width: number; height: number }) => Math.min(width, (478 * width) / height) + 2
+/** How wide a thumbnail shows, border included: always 64 px tall (h-64), so a small picture is scaled up. */
+const thumbnailWidth = ({ width, height }: { width: number; height: number }) => (62 * width) / height + 2
+/** Forgets every picture's size, for tests. */
+export const forgetPictureSizes = () => sizes.clear()
+
+/** The space a picture takes while it loads: its own once it has loaded before, so the reply doesn't move. */
+function PictureSpace({ url }: { url: string }) {
+  const size = sizes.get(url)
+  if (!size) return <span className="block h-160 w-240 max-w-full motion-safe:animate-blink rounded-lg border bg-raised" aria-hidden="true" />
+  // An <svg>, as the browser fits one to a narrow chat the way it does a picture, keeping its shape.
+  return (
+    <svg
+      viewBox={`0 0 ${size.width} ${size.height}`}
+      style={{ width: pictureWidth(size), height: 'auto' }}
+      className={`${IMAGE} motion-safe:animate-blink bg-raised`}
+      aria-hidden="true"
+      data-picture-space=""
+    />
+  )
+}
+
 /** An image in a reply: a file from the chat's places, or a picture on the web behind a click. */
 export function MarkdownImage({ src, alt }: { src: string; alt: string }) {
   const source = imageSource(src)
@@ -113,13 +151,16 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
         }}
       >
         {/* Space kept while it loads, so the reply doesn't jump twice as the picture arrives. */}
-        {!loaded && <span className="block h-160 w-240 max-w-full motion-safe:animate-blink rounded-lg border bg-raised" aria-hidden="true" />}
+        {!loaded && <PictureSpace url={url} />}
         <img
           src={url}
           alt={alt || path}
           decoding="async"
           className={loaded ? IMAGE : 'hidden'}
-          onLoad={() => setLoaded(true)}
+          onLoad={(e) => {
+            keepSize(url, e.currentTarget)
+            setLoaded(true)
+          }}
           onError={failed}
         />
       </button>
@@ -184,6 +225,7 @@ function ToolThumbnail({ path }: { path: string }) {
   if (!scope) return null
   const name = path.split('/').at(-1) ?? path
   const url = windowChatImageUrl(scope.chatId, path)
+  const size = sizes.get(url)
   if (failure) {
     return (
       <span className={NOTE} role="note" data-image-failure={failure}>
@@ -207,6 +249,9 @@ function ToolThumbnail({ path }: { path: string }) {
           alt={name}
           decoding="async"
           className="block h-64 max-w-160 rounded-lg border bg-raised object-cover"
+          // As wide as it was before it's back, so a row of them wraps as it did.
+          style={size && { width: thumbnailWidth(size) }}
+          onLoad={(e) => keepSize(url, e.currentTarget)}
           onError={() =>
             void fetch(url, { method: 'HEAD' }).then(
               (response) => setFailure(response.ok ? 'failed' : failureOf(response.status)),
