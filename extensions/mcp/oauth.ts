@@ -293,6 +293,8 @@ export function openOAuth(deps: OAuthDeps) {
     const finished = new Promise<void>((resolve, reject) => {
       finish = (error) => (error ? reject(error) : resolve())
     })
+    // Marked handled here: a slow server can use up the time before anything below waits for it.
+    finished.catch(() => {})
     const close = () => new Promise<void>((resolve) => http.close(() => resolve()))
     const timer = setTimeout(() => finish(new Error('Signing in took too long; try again')), deps.timeoutMs ?? SIGN_IN_TIMEOUT_MS)
     timer.unref?.()
