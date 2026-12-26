@@ -2,22 +2,16 @@ import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import { parseArgs } from 'node:util'
 import { readCliAccess } from '@kothar/core/cli-access'
+import { share, stopSharing, type ShareDeps, type ShareFailure } from '@kothar/core/share-on-tailscale'
 import type { AccessReply, AccessRequest, DeviceInfo, KotharDescriptor, Machine } from '@kothar/core/shared'
-import {
-  publishCore,
-  publishedCore,
-  publishedPorts,
-  savePublishedPorts,
-  unpublishCore,
-  type TailscaleFailure,
-  type TailscaleOptions,
-} from '@kothar/core/tailscale'
-import { CliError, connect, garageOf, type Connection } from './client.ts'
+import { publishedCore, publishedPorts, type TailscaleOptions } from '@kothar/core/tailscale'
+import { CliError, CLOSED, connect, garageOf, type Connection } from './client.ts'
 import type { Io } from './commands.ts'
 
 // kothar server …: run Kothar as a server other computers pair with, and look after who may connect. Every command
 // but run asks the running core over its socket (cli.json's token, no Origin), since the core is the only writer of
-// devices.json and the only one that can cut off a signed-out computer's live connection.
+// devices.json and tailscale.json and the only one that can cut off a signed-out computer's live connection. expose and
+// unexpose run tailscale in this process, by the same policy as the window's switch (core share-on-tailscale.ts).
 //
 // Secrets: the window's token, the CLI's token and device tokens are never printed, logged or put in an argument. The
 // one exception is `pair --issue --json`, which prints the new device token on stdout, for the Mac that ran it over
@@ -46,6 +40,8 @@ const EXIT_USAGE = 2
 // What a server says when no core answers, instead of the desktop's "Open Kothar first".
 export const SERVER_NOT_RUNNING = "Kothar isn't running on this computer. Start it with: kothar server run (or start the kothar-server service)."
 const NOT_A_SERVER = "This Kothar isn't running as a server. Quit it, then start it with: kothar server run."
+// A core from before access.sharing.*, still running after an update. Nothing was changed.
+const OLDER_CORE = "The Kothar running here is older than this command. Restart it (or the kothar-server service), then try again."
 // --name-stdin's JSON line: a name is at most 100 characters (remote-access.ts), so 1 KB is plenty.
 export const NAME_STDIN_LIMIT = 1024
 // How long a request to the running core may take.
@@ -142,9 +138,9 @@ export async function runServer(argv: string[], io: ServerIo): Promise<number> {
       case 'status':
         return await status(ask, io, garage, !!values.json)
       case 'expose':
-        return await expose(ask, io, garage, port)
+        return await expose(ask, io, port)
       case 'unexpose':
-        return await unexpose(ask, io, garage)
+        return await unexpose(ask, io)
     }
     return EXIT_USAGE
   } catch (error) {
@@ -192,15 +188,19 @@ type Ask = <T extends AccessReply['type']>(request: AccessRequest, expect: T) =>
 
 // Sends one access.* request and waits for its reply, which comes to this socket only.
 function asker(connection: Connection): Ask {
+  // Once the core is gone every request fails at once, so expose can undo without waiting for a time-out.
+  let closed = false
+  connection.listen((message) => void (closed ||= message.type === 'error' && message.message === CLOSED))
   return (request, expect) =>
     new Promise((resolve, reject) => {
+      if (closed) return reject(new CliError(CLOSED))
       const timer = setTimeout(() => (stop(), reject(new CliError("Kothar didn't answer in time."))), ASK_TIMEOUT_MS)
       const stop = connection.listen((message) => {
         const reply = message as unknown as AccessReply | { type: 'error'; message: string }
         if (reply.type === 'error') {
           // A core without the front door (the desktop app with nothing paired) doesn't know access.* at all.
           if (reply.message.includes(`"${request.type}"`)) done(() => reject(new CliError(NOT_A_SERVER)))
-          else if (reply.message === 'The core closed the connection.') done(() => reject(new CliError(reply.message)))
+          else if (reply.message === CLOSED) done(() => reject(new CliError(reply.message)))
           return
         }
         if (reply.type === 'access.error') return done(() => reject(new CliError(reply.message)))
@@ -298,58 +298,56 @@ function corePort(garage: string) {
   return access.port
 }
 
-const failureText = (failure: TailscaleFailure) =>
-  [failure.message, failure.link && failure.link !== failure.message.split(' ').at(-1) ? failure.link : undefined, failure.command]
-    .filter(Boolean)
-    .join('\n')
-
 // The origin a device's Mac sends for a published address (no trailing slash).
 const originOf = (url: string) => new URL(url).origin
 
-async function expose(ask: Ask, io: ServerIo, garage: string, port?: number) {
+// What the policy needs, from here: tailscale run by this process, what's saved asked of the running core.
+async function sharing(ask: Ask, io: ServerIo): Promise<ShareDeps> {
   // Kothar answers only once the server's front door is open, so it's checked before Tailscale changes anything.
   await ask({ type: 'access.devices.list' }, 'access.devices')
-  const core = corePort(garage)
-  // An entry left for the port Kothar listened on before (KOTHAR_PORT changed) comes down first.
-  const result = await publishCore(tailscaleOptions(io), { corePort: core, oldCorePorts: publishedPorts(garage), ...(port !== undefined && { port }) })
-  if (!result.ok) {
-    io.stderr(failureText(result.failure) + '\n')
-    if (result.failure.freePort) io.stderr(`  kothar server expose --tailscale --port ${result.failure.freePort}\n`)
-    return EXIT_FAILED
+  return {
+    tailscale: tailscaleOptions(io),
+    store: {
+      read: async () => {
+        try {
+          return (await ask({ type: 'access.sharing.get' }, 'access.sharing')).state
+        } catch (error) {
+          // What a core that doesn't know the request answers (remote-access.ts).
+          throw error instanceof Error && error.message === 'Unknown request.' ? new CliError(OLDER_CORE) : error
+        }
+      },
+      change: (since, change) => ask({ type: 'access.sharing.set', since, change }, 'access.sharing'),
+    },
   }
-  // The address a Mac's window sends as its Origin: the only one a device may come from through Serve.
-  await ask({ type: 'access.origin.set', origin: originOf(result.url), allowed: true }, 'access.devices')
-  savePublishedPorts(garage, [core])
+}
+
+// Why it failed and the way out, then what is left and how to turn it off.
+function sayFailure(io: Io, { problem, freePort, left }: ShareFailure, takeDown: string) {
+  const link = problem.link && problem.link !== problem.message.split(' ').at(-1) ? problem.link : undefined
+  io.stderr([problem.message, link, problem.command].filter(Boolean).join('\n') + '\n')
+  if (freePort) io.stderr(`  kothar server expose --tailscale --port ${freePort}\n`)
+  if (left.origins.length) {
+    io.stderr(`Sharing isn't off: devices are still allowed at ${left.origins.map((origin) => `${origin}/`).join(', ')}. To turn it off, run: kothar server unexpose\n`)
+  } else if (left.entry) {
+    io.stderr(`No computer can reach Kothar through Tailscale now, but its entry may still be in Tailscale. ${takeDown}\n`)
+  }
+  return EXIT_FAILED
+}
+
+async function expose(ask: Ask, io: ServerIo, port?: number) {
+  const result = await share(await sharing(ask, io), { port })
+  if (!result.ok) return sayFailure(io, result, 'To take it down, run: kothar server unexpose')
   io.stdout(`${result.already ? 'Kothar was already shared' : 'Kothar is shared'} on your Tailscale network at ${result.url}\n`)
   io.stdout('Only your own Tailscale devices can reach it, and each still needs a pairing code: kothar server pair\n')
   for (const warning of result.warnings) io.stderr(warning + '\n')
   return EXIT_OK
 }
 
-async function unexpose(ask: Ask, io: ServerIo, garage: string) {
-  const before = await ask({ type: 'access.devices.list' }, 'access.devices')
-  const result = await unpublishCore(tailscaleOptions(io), { corePort: corePort(garage), oldCorePorts: publishedPorts(garage) })
-  // Devices may come only from an address Tailscale still sends to Kothar. One taken down by hand in Tailscale is
-  // forgotten too, not just the ones removed here. When Tailscale can't be read, every address is forgotten: that only
-  // ever shuts devices out, and expose lets them in again.
-  const live = new Set(result.ok ? result.live : [])
-  for (const origin of before.publicOrigins.filter((o) => !live.has(o))) {
-    await ask({ type: 'access.origin.set', origin, allowed: false }, 'access.devices')
-  }
-  if (!result.ok && result.failure.kind === 'not-installed') {
-    // Nothing can be shared through a Tailscale that isn't there.
-    savePublishedPorts(garage, [])
-    io.stdout("Kothar wasn't shared on Tailscale (it isn't installed here).\n")
-    return EXIT_OK
-  }
-  if (!result.ok) {
-    // tailscale.json stays, so the entry can still be found and taken down once Tailscale answers again.
-    io.stderr(failureText(result.failure) + '\n')
-    io.stderr("No computer can reach Kothar through Tailscale now, but its entry may still be in Tailscale. Run kothar server unexpose again once Tailscale is back.\n")
-    return EXIT_FAILED
-  }
-  savePublishedPorts(garage, [])
-  io.stdout(result.removed.length ? 'Kothar is no longer shared on Tailscale. Your other Tailscale sharing is as it was.\n' : 'Kothar wasn\'t shared on Tailscale.\n')
+async function unexpose(ask: Ask, io: ServerIo) {
+  const result = await stopSharing(await sharing(ask, io))
+  if (!result.ok) return sayFailure(io, result, 'Run kothar server unexpose again once Tailscale is back.')
+  if (!result.installed) io.stdout("Kothar wasn't shared on Tailscale (it isn't installed here).\n")
+  else io.stdout(result.removed ? 'Kothar is no longer shared on Tailscale. Your other Tailscale sharing is as it was.\n' : "Kothar wasn't shared on Tailscale.\n")
   for (const warning of result.warnings) io.stderr(warning + '\n')
   return EXIT_OK
 }

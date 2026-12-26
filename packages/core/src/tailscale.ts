@@ -81,6 +81,8 @@ export type TailscaleFailure = {
   port?: number
   holder?: string
   freePort?: number
+  // The Tailscale port where Kothar's entry may be up all the same: it was put up, and then couldn't be checked.
+  maybePublished?: number
 }
 
 export type TailscaleState =
@@ -515,8 +517,11 @@ export async function publishCore(
   const after = await readServe(options, at.bin, corePort, oldCorePorts)
   const published = after.ok && onPort(after.uses, port).some((use) => use.host === at.dnsName && use.handlers.some((h) => h.kothar))
   if (published) return { ok: true, url, port, already: false, warnings }
-  if (ran.kind !== 'ok') return fail(classify(ran, options.platform ?? process.platform))
-  if (!after.ok) return after
+  if (ran.kind !== 'ok') {
+    const why = classify(ran, options.platform ?? process.platform)
+    return fail(after.ok ? why : { ...why, maybePublished: port })
+  }
+  if (!after.ok) return fail({ ...after.failure, maybePublished: port })
   const link = enableLink(ran.stdout)
   return fail(link || at.https === 'unknown' ? failure('https-off', { link: link ?? HTTPS_ADMIN_URL }) : failure('unknown'))
 }
@@ -590,7 +595,7 @@ export function publishedPorts(garage: string): number[] {
   }
 }
 
-/** Saves the core ports Kothar is published with now; none removes the file. */
+/** Saves the core ports Kothar is published with now; none removes the file. Only the core writes it (share-state.ts, main.ts). */
 export function savePublishedPorts(garage: string, corePorts: number[]) {
   const file = join(garage, PUBLISHED_FILE)
   if (corePorts.length === 0) return rmSync(file, { force: true })

@@ -12,7 +12,8 @@ import { sandboxingMachine } from '@kothar/core/test-machine'
 import { openCore } from '../../core/src/core.ts'
 import { openRemoteAccess, type RemoteAccess } from '../../core/src/remote-access.ts'
 import { startServer } from '../../core/src/server.ts'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import WebSocket, { WebSocketServer } from 'ws'
 import { garageOf } from './client.ts'
 import { run } from './commands.ts'
 import { NAME_STDIN_LIMIT, SERVER_NOT_RUNNING, type ServerIo } from './server-commands.ts'
@@ -23,6 +24,7 @@ afterEach(async () => {
 })
 
 const WINDOW_TOKEN = 'window-token-that-must-never-show'
+const UI = 'http://localhost:4318'
 
 function tempDir() {
   const dir = mkdtempSync(join(tmpdir(), 'kothar-server-'))
@@ -31,29 +33,39 @@ function tempDir() {
 }
 
 // A core with the CLI's file in its garage; with server, its front door open as `kothar server run` opens it.
-async function start({ server = true } = {}) {
-  const garage = tempDir()
+// tailscale: what the window's switch runs.
+async function start({ server = true, garage = tempDir(), tailscale = fakeTailscale().machine }: { server?: boolean; garage?: string; tailscale?: Pick<Machine, 'run'> } = {}) {
   const core = openCore({ garage, adapters: [createFakeAdapter()], defaultEngine: 'fake', machine: sandboxingMachine })
   const access = server ? openRemoteAccess({ garage, app: '9.9.9', name: 'box' }) : undefined
   const cliToken = newCliToken()
-  const http = await startServer({ core, port: 0, uiOrigin: 'http://localhost:4318', token: WINDOW_TOKEN, cliToken, ...(access && { access }) })
-  const remove = writeCliAccess(garage, { port: http.port, token: cliToken, pid: process.pid })
-  cleanups.push(async () => {
-    remove()
-    await http.close()
-    await core.close()
+  const http = await startServer({
+    core,
+    port: 0,
+    uiOrigin: UI,
+    token: WINDOW_TOKEN,
+    cliToken,
+    ...(access && { access }),
+    phone: { open: () => openRemoteAccess({ garage, app: '9.9.9', name: 'box' }), tailscale: { machine: tailscale, cwd: garage, platform: 'linux' }, garage },
   })
-  return { garage, access: access as RemoteAccess, cliToken, port: http.port }
+  const remove = writeCliAccess(garage, { port: http.port, token: cliToken, pid: process.pid })
+  let stopped: Promise<void> | undefined
+  const stop = () => (stopped ??= (async () => (remove(), await http.close(), await core.close()))())
+  cleanups.push(stop)
+  return { stop, garage, access: access as RemoteAccess, cliToken, port: http.port }
 }
 
 // A pretend tailscale: running, HTTPS on, and a Serve config that serve really changes.
 const NAME = 'box.tail1234.ts.net'
 function fakeTailscale() {
   const calls: string[][] = []
+  // Called before each command: what it returns is the answer instead, with nothing done.
+  let before: ((args: string[]) => Awaited<ReturnType<Machine['run']>> | undefined | Promise<undefined>) | undefined
   let config: { TCP?: Record<string, unknown>; Web?: Record<string, { Handlers: Record<string, { Proxy: string }> }> } = {}
   const machine: Pick<Machine, 'run'> = {
     run: async (_command, args) => {
       calls.push(args)
+      const instead = await before?.(args)
+      if (instead) return instead
       if (args[0] === 'status') return { code: 0, stdout: JSON.stringify({ BackendState: 'Running', Self: { DNSName: `${NAME}.`, CapMap: { https: null } } }), stderr: '' }
       if (args[1] === 'status') return { code: 0, stdout: JSON.stringify(config), stderr: '' }
       const port = /^--https=(\d+)$/.exec(args.find((a) => a.startsWith('--https=')) ?? '')![1]!
@@ -71,7 +83,30 @@ function fakeTailscale() {
   const addOldName = (host: string, target: string) => {
     config = { TCP: { ...config.TCP, 443: { HTTPS: true } }, Web: { ...config.Web, [`${host}:443`]: { Handlers: { '/': { Proxy: target } } } } }
   }
-  return { machine, calls, addOldName }
+  return {
+    machine,
+    calls,
+    addOldName,
+    before: (hook: typeof before) => void (before = hook),
+    changes: () => calls.filter((args) => args[0] === 'serve' && args[1] !== 'status'),
+    // What Serve sends where: { 'box.tail1234.ts.net:443': 'http://127.0.0.1:4317' }.
+    entries: () => Object.fromEntries(Object.entries(config.Web ?? {}).map(([at, web]) => [at, web.Handlers['/']!.Proxy])),
+  }
+}
+
+// One request from this computer's own window, and its answer.
+async function askWindow(port: number, message: { type: string } & Record<string, unknown>, expected: string): Promise<Record<string, unknown>> {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/?token=${WINDOW_TOKEN}`, { origin: UI })
+  cleanups.push(() => socket.terminate())
+  return new Promise((resolve, reject) => {
+    socket.on('error', reject)
+    socket.on('open', () => socket.send(JSON.stringify(message)))
+    socket.on('message', (data) => {
+      const answer = JSON.parse(String(data)) as Record<string, unknown>
+      if (answer.type === expected) resolve(answer)
+      else if (answer.type === 'access.error') reject(new Error(String(answer.message)))
+    })
+  })
 }
 
 async function kothar(garage: string, argv: string[], extra: Partial<ServerIo> = {}) {
@@ -258,6 +293,211 @@ it('after the core port changed, expose takes down the old entry first and remem
   expect(publishedPorts(garage)).toEqual([port])
   await kothar(garage, ['server', 'unexpose'], { tailscale: t.machine, platform: 'linux' })
   expect(publishedPorts(garage)).toEqual([])
+})
+
+describe('when sharing fails', () => {
+  const BROKEN = { code: 1, stdout: '', stderr: 'boom' }
+  // A folder where the file's temp name goes, so that one file can't be saved.
+  const blockSaving = (garage: string, file: string) => mkdirSync(join(garage, `${file}.tmp`))
+
+  it('expose with a damaged devices file runs no tailscale and says what to fix', async () => {
+    const garage = tempDir()
+    writeFileSync(join(garage, 'devices.json'), '{broken')
+    await start({ garage })
+    const t = fakeTailscale()
+    const { code, err } = await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })
+    expect(code).toBe(1)
+    expect(err).toContain("isn't valid JSON")
+    expect(err).toContain('Fix or move it, then restart Kothar')
+    expect(t.calls).toEqual([])
+    expect(publishedPorts(garage)).toEqual([])
+  })
+
+  it.each(['devices.json', 'tailscale.json'])('expose takes its entry down again when %s can’t be saved', async (file) => {
+    const { garage, access } = await start()
+    blockSaving(garage, file)
+    const t = fakeTailscale()
+    const { code, err } = await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })
+    expect(code).toBe(1)
+    expect(err).toContain('couldn’t save')
+    expect(err).not.toContain('unexpose')
+    expect(t.entries()).toEqual({})
+    expect(access.publicOrigins()).toEqual([])
+  })
+
+  it('expose leaves an entry that was there before, and says it’s still there and how to take it down', async () => {
+    const { garage, access, port } = await start()
+    const t = fakeTailscale()
+    await t.machine.run('tailscale', ['serve', '--bg', '--https=443', `http://127.0.0.1:${port}`], { cwd: '/' })
+    blockSaving(garage, 'devices.json')
+    const { code, err } = await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })
+    expect(code).toBe(1)
+    expect(err).toContain('may still be in Tailscale')
+    expect(err).toContain('kothar server unexpose')
+    expect(t.entries()).toEqual({ [`${NAME}:443`]: `http://127.0.0.1:${port}` })
+    expect(access.publicOrigins()).toEqual([])
+  })
+
+  it('expose takes its entry down when the core quits before it’s told', async () => {
+    const { garage, stop } = await start()
+    const t = fakeTailscale()
+    t.before(async (args) => (args[1] === 'status' && t.calls.length === 4 ? void (await stop()) : undefined))
+    const { code, err } = await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })
+    expect(code).toBe(1)
+    expect(err).toContain('The core closed the connection')
+    expect(t.entries()).toEqual({})
+  })
+
+  // expose runs status, serve status, serve --bg, serve status: from the nth on, Tailscale stops answering.
+  it.each([1, 2, 3, 4])('expose leaves nothing on, or says so, when Tailscale fails from command %i on', async (nth) => {
+    const { garage, access } = await start()
+    const t = fakeTailscale()
+    t.before(() => (t.calls.length >= nth ? BROKEN : undefined))
+    const { code, err } = await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })
+    expect(code).toBe(1)
+    expect(access.publicOrigins()).toEqual([])
+    const left = Object.keys(t.entries()).length > 0
+    expect(left).toBe(nth === 4)
+    // Failing from the third on, Kothar can't see whether its entry went up either.
+    if (nth >= 3) expect(err).toContain('kothar server unexpose')
+    else expect(err).not.toContain('unexpose')
+  })
+
+  it('expose takes its entry down when only the check after it failed', async () => {
+    const { garage, access } = await start()
+    const t = fakeTailscale()
+    t.before(() => (t.calls.length === 4 ? BROKEN : undefined))
+    const { code, err } = await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })
+    expect(code).toBe(1)
+    expect(err).not.toContain('unexpose')
+    expect(t.entries()).toEqual({})
+    expect(access.publicOrigins()).toEqual([])
+  })
+
+  it('expose on another port that’s taken says sharing is still on at the first address', async () => {
+    const { garage, port } = await start()
+    const t = fakeTailscale()
+    expect((await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })).code).toBe(0)
+    await t.machine.run('tailscale', ['serve', '--bg', '--https=8443', 'http://127.0.0.1:3000'], { cwd: '/' })
+    const { code, err } = await kothar(garage, ['server', 'expose', '--tailscale', '--port', '8443'], { tailscale: t.machine, platform: 'linux' })
+    expect(code).toBe(1)
+    expect(err).toContain('--port 4443')
+    expect(err).toContain(`still allowed at https://${NAME}/`)
+    expect(t.entries()).toEqual({ [`${NAME}:443`]: `http://127.0.0.1:${port}`, [`${NAME}:8443`]: 'http://127.0.0.1:3000' })
+  })
+
+  it('unexpose that can’t save says so and that the address is still allowed', async () => {
+    const { garage, access } = await start()
+    const t = fakeTailscale()
+    await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: t.machine, platform: 'linux' })
+    blockSaving(garage, 'devices.json')
+    const { code, err } = await kothar(garage, ['server', 'unexpose'], { tailscale: t.machine, platform: 'linux' })
+    expect(code).toBe(1)
+    expect(err).toContain('couldn’t save')
+    expect(err).toContain(`still allowed at https://${NAME}/`)
+    expect(t.entries()).toEqual({})
+    expect(access.publicOrigins()).toEqual([`https://${NAME}`])
+  })
+})
+
+describe('the window and the CLI at the same time', () => {
+  // Holds the first command `held` picks until release().
+  function holding(t: ReturnType<typeof fakeTailscale>, held: (args: string[]) => boolean) {
+    let release!: () => void
+    const released = new Promise<void>((resolve) => (release = resolve))
+    let reached!: () => void
+    const atIt = new Promise<void>((resolve) => (reached = resolve))
+    t.before(async (args) => {
+      if (!held(args)) return undefined
+      held = () => false
+      reached()
+      await released
+      return undefined
+    })
+    return { atIt, release }
+  }
+  // On: the entry, the address and the saved port. Off: none of them. Never some.
+  const settled = (garage: string, access: RemoteAccess, t: ReturnType<typeof fakeTailscale>) => ({
+    entry: Object.keys(t.entries()).length > 0,
+    address: access.publicOrigins().length > 0,
+    port: publishedPorts(garage).length > 0,
+  })
+  const OFF = { entry: false, address: false, port: false }
+
+  it('a switch turned off while expose runs leaves everything off, not an entry Kothar forgot', async () => {
+    const shared = fakeTailscale()
+    // The window's own view of the same Tailscale: its read after taking the entry down answers late, with what it saw.
+    let release!: () => void
+    const released = new Promise<void>((resolve) => (release = resolve))
+    let reached!: () => void
+    const atIt = new Promise<void>((resolve) => (reached = resolve))
+    let tookDown = false
+    let held = false
+    const windows: Pick<Machine, 'run'> = {
+      run: async (command, args, options) => {
+        const answer = await shared.machine.run(command, args, options)
+        if (args.at(-1) === 'off') tookDown = true
+        else if (tookDown && !held && args[1] === 'status') {
+          held = true
+          reached()
+          await released
+        }
+        return answer
+      },
+    }
+    const { garage, access, port } = await start({ tailscale: windows })
+    expect((await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: shared.machine, platform: 'linux' })).code).toBe(0)
+    const off = askWindow(port, { type: 'access.phone.set', on: false }, 'access.phone')
+    await atIt
+    expect((await kothar(garage, ['server', 'expose', '--tailscale'], { tailscale: shared.machine, platform: 'linux' })).code).toBe(0)
+    release()
+    expect(await off).toMatchObject({ on: false })
+    expect(settled(garage, access, shared)).toEqual(OFF)
+  })
+
+  it('an unexpose that lands while the switch turns on doesn’t leave the window saying on with nothing shared', async () => {
+    const shared = fakeTailscale()
+    const hold = fakeTailscale()
+    const { atIt, release } = holding(hold, () => true)
+    // Held just before the core is told: after the read that shows the window's new entry.
+    let published = false
+    const windows: Pick<Machine, 'run'> = {
+      run: async (command, args, options) => {
+        const answer = await shared.machine.run(command, args, options)
+        if (args[1] === '--bg') published = true
+        else if (published && args[1] === 'status') await hold.machine.run(command, args, options)
+        return answer
+      },
+    }
+    const { garage, access, port } = await start({ tailscale: windows })
+    const on = askWindow(port, { type: 'access.phone.set', on: true }, 'access.phone')
+    await atIt
+    expect((await kothar(garage, ['server', 'unexpose'], { tailscale: shared.machine, platform: 'linux' })).code).toBe(0)
+    release()
+    expect(await on).toMatchObject({ on: true, url: `https://${NAME}/` })
+    expect(settled(garage, access, shared)).toEqual({ entry: true, address: true, port: true })
+  })
+})
+
+it('against an older core, expose and unexpose say to restart it before running tailscale', async () => {
+  const garage = tempDir()
+  // What 0.6.0 answers: it knows access.devices.list, and nothing of access.sharing.*.
+  const old = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  cleanups.push(() => new Promise((resolve) => (old.clients.forEach((client) => client.terminate()), old.close(() => resolve()))))
+  old.on('connection', (socket) => {
+    socket.send(JSON.stringify({ type: 'snapshot', chats: [] }))
+    socket.on('message', (data) => {
+      const { type } = JSON.parse(String(data))
+      socket.send(JSON.stringify(type === 'access.devices.list' ? { type: 'access.devices', devices: [], publicOrigins: [] } : { type: 'access.error', request: type, message: 'Unknown request.' }))
+    })
+  })
+  await new Promise((resolve) => old.once('listening', resolve))
+  writeCliAccess(garage, { port: (old.address() as { port: number }).port, token: 't', pid: process.pid })
+  const t = fakeTailscale()
+  for (const argv of [['server', 'expose', '--tailscale'], ['server', 'unexpose']]) {
+    expect(await kothar(garage, argv, { tailscale: t.machine, platform: 'linux' })).toMatchObject({ code: 1, err: expect.stringContaining('older than this command') })
+  }
+  expect(t.calls).toEqual([])
 })
 
 it('finds the Linux main folder the core uses', () => {

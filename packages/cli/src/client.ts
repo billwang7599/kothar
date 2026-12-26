@@ -23,6 +23,9 @@ export const garageOf = (env: Record<string, string | undefined>, home = homedir
 
 const NOT_RUNNING = "Kothar isn't running. Open Kothar first, then try again."
 
+// What listeners hear, as an error, when the core goes away.
+export const CLOSED = 'The core closed the connection.'
+
 export type Connection = {
   chats: Map<string, ChatState>
   send: (message: ClientMessage) => void
@@ -112,7 +115,7 @@ export async function connect(garage: string, notRunning = NOT_RUNNING): Promise
     for (const listener of listeners) listener(message)
   })
   socket.on('close', () => {
-    for (const listener of listeners) listener({ type: 'error', message: 'The core closed the connection.' })
+    for (const listener of listeners) listener({ type: 'error', message: CLOSED })
   })
 
   return {
