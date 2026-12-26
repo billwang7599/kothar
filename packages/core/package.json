@@ -13,15 +13,18 @@
     "./tailscale": "./src/tailscale.ts",
     "./share-on-tailscale": "./src/share-on-tailscale.ts",
     "./main": "./src/main.ts",
+    "./core-process": "./src/core-process.ts",
     "./fake": "./src/adapters/fake.ts",
     "./test-machine": "./src/adapters/test-machine.ts",
     "./test-wait": "./src/test-wait.ts",
     "./masked-line-cases": "./src/masked-line-cases.ts",
     "./secret-cases": "./src/secret-cases.ts",
-    "./freeze-log": "./src/freeze-log.ts"
+    "./freeze-log": "./src/freeze-log.ts",
+    "./extension-errors": "./src/extension-errors.ts",
+    "./unexpected-errors": "./src/unexpected-errors.ts"
   },
   "scripts": {
-    "dev": "node --watch src/main.ts"
+    "dev": "node --watch src/core-process.ts"
   },
   "dependencies": {
     "@kothar/extension-api": "*",

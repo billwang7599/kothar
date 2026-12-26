@@ -1096,6 +1096,15 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   counts a big write only once it's done), hence the assumed slowest speed. 64 MB is many times the ~5 MB snapshot
   and the largest message the desktop broker takes. Only phones keep the computer awake; windows and the CLI have
   neither check.
+- **An error nothing caught stops Kothar; a stray promise doesn't** (core `unexpected-errors.ts`): what the error left
+  half done is unknown, so the engines are stopped as on a force quit, the chats are saved and the process ends with a
+  failure, within 10 s whatever hangs. The app then says so and offers Open Again, rather than reopening by itself: an
+  error that comes back at every start would loop. A closed terminal or pipe isn't such an error. The log gets the kind,
+  message (keys masked) and stack, never the error's other fields.
+- **A community extension's own error doesn't stop Kothar** (core `extension-errors.ts`): they run in Kothar's process, so
+  one bad timer would end every agent's work. A stack frame in the extension's folder says whose error it is, even when
+  the core threw it; it's logged and shown as that extension's, once per 10 minutes. An error with a code and only Node's
+  frames (a socket nobody listens to) is logged, and Kothar carries on: none of Kothar's code was cut off halfway.
 - **Freezes are logged from a worker thread, while they last** (core `freeze-log.ts`): the main thread ticks a heartbeat
   into shared memory once a second and writes the step it starts there, so a worker can write `private/freezes.log`
   (main folder, mode 600, 256 KB, in the folder kept from every sandbox) mid-freeze, before

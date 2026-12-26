@@ -1,6 +1,6 @@
 // A process for bad-requests.test.ts: the real server (server.ts) on a port of its own, with a stand-in core whose files
-// go wrong in the ways real ones can. It has no last-resort error handler, as the core has none, so an error nothing
-// catches ends it, and the test sees that. It sends its port once it listens, and how many files it holds open when
+// go wrong in the ways real ones can. It has no last-resort error handler (unexpected-errors.ts), so an error
+// nothing catches ends it at once, and the test sees that. It sends its port once it listens, and how many files it holds open when
 // asked ('files').
 import { mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
