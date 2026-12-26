@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { openCheckouts } from './checkouts.ts'
 import { localMachine } from './machine.ts'
-import type { ChatInfo, Machine, WorkerBranch } from './shared.ts'
+import { changesSummary, type ChatInfo, type Machine, type WorkerBranch } from './shared.ts'
 import { changesText, openWorkerCheckouts, type PullRequestOf, totalsOf, workerWorkDirOf } from './worker-checkouts.ts'
 
 const temps: string[] = []
@@ -240,8 +240,7 @@ describe('subagent checkouts', () => {
   })
 
   it('a subagent settling while its space is deleted keeps the branch that holds its work', async () => {
-    // The space is deleted right as the report's count starts in the worktree: the worktree goes under it, so the
-    // count fails. That must not read as "changed nothing" and delete the branch.
+    // The space is deleted right as the report's count starts in the worktree.
     let race: (() => Promise<void>) | undefined
     const machine = {
       ...localMachine,
@@ -260,10 +259,13 @@ describe('subagent checkouts', () => {
     worktreePath = worktree.path
     commitFile(worktree.path, 'done.txt')
     writeFileSync(join(worktree.path, 'wip.txt'), 'wip\n')
-    race = () => workers.removeAll(space)
+    let deleted: Promise<unknown> | undefined
+    race = async () => void (deleted = workers.removeAll(space))
 
-    expect(await workers.settle(space, 'w1')).toBeUndefined()
+    // The delete waits for the settling that's under way, then takes the worktree it left waiting.
+    expect(await workers.settle(space, 'w1')).toMatchObject({ state: 'review' })
     expect(race).toBeUndefined()
+    await deleted
     expect(existsSync(worktree.path)).toBe(false)
     expect(branchesOf(repo)).toContain(worktree.branch)
     expect(git(repo, 'show', `${worktree.branch}:done.txt`)).toBe('done.txt')
@@ -469,6 +471,251 @@ describe('subagent checkouts', () => {
       await expect(workers.merge(space, 'w1', 'merge')).rejects.toThrow(/isn't on its branch .* \(it's on no branch\), so nothing was merged/)
       expect(existsSync(join(spaceTree.path, 'a.txt'))).toBe(false)
       expect(existsSync(worktree.path)).toBe(true)
+    })
+  })
+
+  describe('never removes the only copy of work nobody asked to discard', () => {
+    const commitOf = (dir: string, ref = 'HEAD') => git(dir, 'rev-parse', ref)
+    const holding = (repo: string, commit: string) => git(repo, 'for-each-ref', '--format=%(refname:short)', '--contains', commit, 'refs/heads/').split('\n').filter(Boolean)
+    // git as a repo with commit signing that fails would run it.
+    const failSigning = (repo: string) => {
+      git(repo, 'config', 'commit.gpgSign', 'true')
+      git(repo, 'config', 'gpg.program', 'false')
+    }
+    // The real machine, except that git commands `breaks` picks fail.
+    const failing = (breaks: (args: string[]) => boolean): Machine => ({
+      ...localMachine,
+      run: async (...args) => (breaks(args[1]) ? { code: 128, stdout: '', stderr: 'fatal: broken' } : localMachine.run(...args)),
+    })
+
+    for (const [where, go] of [
+      ['a detached main', ['switch', '-q', '--detach', 'main']],
+      ['a new branch with nothing on it', ['switch', '-q', '-c', 'ux/empty', 'main']],
+    ] as const) {
+      it(`a subagent that left commits on its own branch and moved to ${where} waits for review, and they're named there`, async () => {
+        const { repo, space, workers, checkout } = await setup()
+        const { worktree } = await checkout('w1')
+        commitFile(worktree.path, 'mine.txt')
+        const mine = commitOf(worktree.path)
+        git(worktree.path, ...go)
+
+        const settled = await workers.settle(space, 'w1')
+        expect(holding(repo, mine)).toEqual([worktree.branch])
+        expect(settled).toMatchObject({ state: 'review', changes: [{ leftOnBranch: 1 }] })
+        expect(changesText(settled!)[0]).toContain(`1 commit on ${worktree.branch} is found nowhere else`)
+        expect(changesSummary(settled!.changes)).toEqual(['1 commit is only on the branch it started on.'])
+        await expect(workers.merge(space, 'w1', 'merge')).rejects.toThrow(/moved off .* which holds 1 commit found nowhere else.*Nothing was merged/)
+
+        // Done takes the worktree only; Discard is what deletes them.
+        expect(await workers.done(space, 'w1')).toEqual([worktree.branch])
+        expect(existsSync(worktree.path)).toBe(false)
+        expect(holding(repo, mine)).toEqual([worktree.branch])
+      })
+    }
+
+    it('commits left on its own branch wait for review also when the work it moved to is pushed; Discard deletes them', async () => {
+      const { repo, space, workers, checkout } = await setup()
+      const { worktree } = await checkout('w1')
+      commitFile(worktree.path, 'first-try.txt')
+      git(worktree.path, 'switch', '-q', '-c', 'ux/mine', 'main')
+      commitFile(worktree.path, 'mine.txt')
+      git(worktree.path, 'push', '-q', 'origin', 'ux/mine')
+      expect(await workers.settle(space, 'w1')).toMatchObject({ state: 'review', changes: [{ head: 'ux/mine', commits: 1, unpushed: 0, leftOnBranch: 1 }] })
+      await workers.discard(space, 'w1')
+      expect(branchesOf(repo)).not.toContain(worktree.branch)
+      expect(branchesOf(repo)).toContain('ux/mine')
+    })
+
+    describe('holds nothing of its own, so it goes without a review', () => {
+      const goes = async (t: Awaited<ReturnType<typeof setup>>, path: string) => {
+        expect(await t.workers.settle(t.space, 'w1')).toBeUndefined()
+        expect(existsSync(path)).toBe(false)
+        expect(branchesOf(t.repo).some((b) => b.startsWith('kothar-subagent/'))).toBe(false)
+      }
+
+      for (const pushed of [true, false]) {
+        it(`a subagent that took its commits to a new branch, ${pushed ? 'pushed' : 'not pushed'}`, async () => {
+          const t = await setup()
+          const { worktree } = await t.checkout('w1')
+          commitFile(worktree.path, 'mine.txt')
+          const mine = commitOf(worktree.path)
+          git(worktree.path, 'switch', '-q', '-c', 'ux/mine')
+          if (pushed) git(worktree.path, 'push', '-q', 'origin', 'ux/mine')
+          await goes(t, worktree.path)
+          expect(holding(t.repo, mine)).toEqual(['ux/mine'])
+        })
+      }
+
+      it('a subagent that reset its own branch onto a newer main, here or only on the remote', async () => {
+        const t = await setup()
+        git(t.repo, 'remote', 'set-head', 'origin', 'main')
+        const { worktree } = await t.checkout('w1')
+        commitFile(t.repo, 'newer.txt')
+        git(worktree.path, 'reset', '-q', '--hard', 'main')
+        await goes(t, worktree.path)
+
+        const again = await t.checkout('w1')
+        commitFile(t.repo, 'newest.txt')
+        git(t.repo, 'push', '-q', 'origin', 'main')
+        git(t.repo, 'reset', '-q', '--hard', 'HEAD~2')
+        git(again.worktree.path, 'reset', '-q', '--hard', 'origin/main')
+        await goes(t, again.worktree.path)
+      })
+
+      it("a subagent whose space's commit was since replaced, so only its branch holds where it started", async () => {
+        const t = await setup()
+        commitFile(t.spaceTree.path, 'space.txt')
+        const { worktree } = await t.checkout('w1')
+        git(t.spaceTree.path, 'commit', '-q', '--amend', '-m', 'said better')
+        await goes(t, worktree.path)
+      })
+    })
+
+    it('two subagents holding the same commits, settled at once, keep one branch with them', async () => {
+      const { repo, space, workers, checkout } = await setup()
+      const one = (await checkout('w1')).worktree
+      const two = (await checkout('w2', 'Other')).worktree
+      commitFile(one.path, 'mine.txt')
+      const mine = commitOf(one.path)
+      git(two.path, 'reset', '-q', '--hard', mine)
+      for (const { path } of [one, two]) git(path, 'switch', '-q', '--detach', 'main')
+      await Promise.all([workers.settle(space, 'w1'), workers.settle(space, 'w2')])
+      expect(holding(repo, mine).length).toBeGreaterThan(0)
+    })
+
+    it('with the space deleted, saves leftovers though commit signing or a hook fails', async () => {
+      const { repo, space, workers, checkout } = await setup()
+      const { worktree } = await checkout('w1')
+      writeFileSync(join(worktree.path, 'wip.txt'), 'wip\n')
+      failSigning(repo)
+      writeFileSync(join(repo, '.git', 'hooks', 'prepare-commit-msg'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+      expect(await workers.removeAll(space)).toEqual([])
+      expect(existsSync(worktree.path)).toBe(false)
+      expect(git(repo, 'show', `${worktree.branch}:wip.txt`)).toBe('wip')
+    })
+
+    it("new files are saved too in a repo whose git status leaves them out", async () => {
+      const { repo, space, spaceTree, workers, checkout } = await setup()
+      git(repo, 'config', 'status.showUntrackedFiles', 'no')
+      const one = (await checkout('w1')).worktree
+      const two = (await checkout('w2', 'Other')).worktree
+      for (const { path } of [one, two]) writeFileSync(join(path, 'wip.txt'), 'wip\n')
+      await workers.settle(space, 'w1')
+      await workers.merge(space, 'w1', 'merge')
+      expect(readFileSync(join(spaceTree.path, 'wip.txt'), 'utf8')).toBe('wip\n')
+      await workers.removeAll(space)
+      expect(git(repo, 'show', `${two.branch}:wip.txt`)).toBe('wip')
+    })
+
+    it("with the space deleted, a worktree whose leftovers can't be committed stays as it was, and the others go", async () => {
+      const { repo, space, workers, checkout } = await setup()
+      const stuck = (await checkout('w1')).worktree
+      const fine = (await checkout('w2', 'Other')).worktree
+      git(stuck.path, 'switch', '-q', '--detach')
+      for (const { path } of [stuck, fine]) writeFileSync(join(path, 'wip.txt'), 'wip\n')
+      writeFileSync(join(git(stuck.path, 'rev-parse', '--absolute-git-dir'), 'index.lock'), '')
+      const before = branchesOf(repo)
+
+      expect(await workers.removeAll(space)).toEqual([{ path: stuck.path, why: expect.stringContaining('index.lock') as string }])
+      expect(readFileSync(join(stuck.path, 'wip.txt'), 'utf8')).toBe('wip\n')
+      expect(git(stuck.path, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD')
+      expect(existsSync(fine.path)).toBe(false)
+      expect(git(repo, 'show', `${fine.branch}:wip.txt`)).toBe('wip')
+      expect(branchesOf(repo)).toEqual(before)
+    })
+
+    it("with the space deleted, a git repo the subagent made inside its worktree isn't lost with it", async () => {
+      const { space, workers, checkout } = await setup()
+      const { worktree } = await checkout('w1')
+      gitRepo(join(worktree.path, 'nested'))
+      expect(await workers.removeAll(space)).toEqual([{ path: worktree.path, why: expect.stringContaining('nested') as string }])
+      expect(existsSync(join(worktree.path, 'nested', 'README.md'))).toBe(true)
+    })
+
+    it('with the space deleted, a folder that is no longer a worktree is left alone, never committed into a repo around it', async () => {
+      const { root, space, workers, checkout } = await setup()
+      const { worktree } = await checkout('w1')
+      git(root, 'init', '-q', '-b', 'main')
+      rmSync(join(worktree.path, '.git'))
+      writeFileSync(join(worktree.path, 'wip.txt'), 'wip\n')
+      expect((await workers.removeAll(space)).map((l) => l.path)).toEqual([worktree.path])
+      expect(readFileSync(join(worktree.path, 'wip.txt'), 'utf8')).toBe('wip\n')
+      expect(git(root, 'for-each-ref')).toBe('')
+    })
+
+    for (const loose of [true, false]) {
+      it(`with the space deleted, ${loose ? 'commits and ' : ''}leftovers in a detached worktree are saved on a branch`, async () => {
+        const { repo, space, workers, checkout } = await setup()
+        const { worktree } = await checkout('w1')
+        git(worktree.path, 'switch', '-q', '--detach')
+        if (loose) commitFile(worktree.path, 'loose.txt')
+        writeFileSync(join(worktree.path, 'wip.txt'), 'wip\n')
+        expect(await workers.removeAll(space)).toEqual([])
+        const saved = `${worktree.branch}-leftovers`
+        expect(existsSync(worktree.path)).toBe(false)
+        expect(branchesOf(repo)).toContain(saved)
+        expect(git(repo, 'show', `${saved}:wip.txt`)).toBe('wip')
+        if (loose) expect(git(repo, 'show', `${saved}:loose.txt`)).toBe('loose.txt')
+      })
+    }
+
+    it('with the space deleted, a detached worktree with commits and nothing uncommitted keeps them on a branch', async () => {
+      const { repo, space, workers, checkout } = await setup()
+      const { worktree } = await checkout('w1')
+      git(worktree.path, 'switch', '-q', '--detach')
+      commitFile(worktree.path, 'loose.txt')
+      const loose = commitOf(worktree.path)
+      await workers.removeAll(space)
+      expect(holding(repo, loose)).toEqual([`${worktree.branch}-leftovers`])
+    })
+
+    it('with the space deleted, leftovers never go onto a branch the subagent sent for review', async () => {
+      const { repo, space, workers, checkout } = await setup()
+      const { worktree } = await checkout('w1')
+      git(worktree.path, 'switch', '-q', '-c', 'ux/mine')
+      commitFile(worktree.path, 'mine.txt')
+      const sent = commitOf(worktree.path)
+      writeFileSync(join(worktree.path, 'wip.txt'), 'wip\n')
+      expect(await workers.removeAll(space)).toEqual([])
+      expect(commitOf(repo, 'ux/mine')).toBe(sent)
+      expect(git(repo, 'show', `${worktree.branch}-leftovers:wip.txt`)).toBe('wip')
+      expect(existsSync(worktree.path)).toBe(false)
+    })
+
+    it("a branch git can't count is kept, with the space deleted and when a subagent goes", async () => {
+      let broken = false
+      const { repo, space, workers, checkout } = await setup({ machine: failing((args) => broken && args.includes('rev-list')) })
+      const one = (await checkout('w1')).worktree
+      const two = (await checkout('w2', 'Other')).worktree
+      for (const { path } of [one, two]) commitFile(path, 'mine.txt')
+      broken = true
+      rmSync(two.path, { recursive: true, force: true })
+      expect(await workers.settle(space, 'w2')).toMatchObject({ state: 'review' })
+      await workers.removeAll(space)
+      expect(branchesOf(repo)).toEqual(expect.arrayContaining([one.branch, two.branch]))
+    })
+
+    it('two removals of the same subagent take turns, and its work is saved once', async () => {
+      let running = 0
+      let most = 0
+      let path = ''
+      const machine: Machine = {
+        ...localMachine,
+        run: async (...args) => {
+          const inside = args[2].cwd === path
+          if (inside) most = Math.max(most, ++running)
+          return localMachine.run(...args).finally(() => inside && running--)
+        },
+      }
+      const { repo, space, workers, checkout } = await setup({ machine })
+      const { worktree } = await checkout('w1')
+      writeFileSync(join(worktree.path, 'wip.txt'), 'wip\n')
+      path = worktree.path
+      await Promise.all([workers.removeAll(space), workers.removeAll(space)])
+      expect(most).toBe(1)
+      expect(git(repo, 'show', `${worktree.branch}:wip.txt`)).toBe('wip')
+      expect(git(repo, 'rev-list', '--count', `main..${worktree.branch}`)).toBe('1')
+      expect(existsSync(worktree.path)).toBe(false)
     })
   })
 })

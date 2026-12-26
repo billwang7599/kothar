@@ -223,6 +223,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **Subagents get their own worktrees** (`worker-checkouts.ts`) on `kothar-subagent/<space>/<id>-<task>` (`kothar-worker/…` before 0.6.0), in folders on a
   separate branch, because shared checkouts clashed. Not `kothar/<space>/…`: git can't hold that and `kothar/<space>` at once. Nothing deletes work
   silently: Merge, Squash and Discard are the user's call, and a failed merge is aborted.
+- **One rule decides whether a worktree or its branch may go** (`worktree-removal.ts`), because it was written five ways
+  and four of them lost work. Only Discard, and Merge once the work is in, take the only copy of anything; a branch goes
+  when another branch or a remote has all its commits, and what git can't say counts as the only copy. Deleting a space
+  saves uncommitted work on a branch first, without the repo's hooks or signing, never on a branch sent for review; a
+  worktree that can't be saved stays, with the work folder around it. Files git ignores aren't counted.
 - **A usage limit pauses the chat until it resets, then it continues by itself** (Reconnect's `holdForLimit`,
   `ExtensionWait.goesOn`/`keep`, `held-store.ts`). Only the reset time the engine reported counts, plus a minute
   (`LIMIT_MARGIN_MS`); Kothar never asks a service. Unknown, it tries after 15 min, doubling to 2 h, 8 tries in all. The

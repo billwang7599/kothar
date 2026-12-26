@@ -1,13 +1,14 @@
 // Git checkouts of a space's folders in its work folder (design rule 10: worktrees are made in code), what a sandboxed
-// chat may write to use them, and removing them with a deleted space. Removing merged work while the space lives is
+// chat may write to use them, and saving and removing them with a deleted space (worktree-removal.ts). Removing merged work while the space lives is
 // the Git extension's (src/cleanup.ts in billwang7599/kothar-git). The core passes in the machine and how to save a space's
 // worktrees; nothing here keeps chats.
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
+import { openGit } from './git.ts'
 import type { ChatInfo, Machine, Worktree } from './shared.ts'
 import { within, messageOf } from './util.ts'
+import { openWorktreeRemoval, type LeftBehind } from './worktree-removal.ts'
 
-const GIT_TIMEOUT_MS = 120_000
 const BRANCH_SLUG_MAX_CHARS = 40
 // Enough of a repo's .git to commit, fetch and rebase in a worktree; hooks and config stay read-only.
 const GIT_WRITABLE = ['objects', 'refs', 'logs', 'worktrees', 'packed-refs*', 'FETCH_HEAD']
@@ -28,12 +29,9 @@ export function openCheckouts<S extends Space>(deps: {
 }) {
   const { machine, saveWorktrees } = deps
 
-  const git = async (folder: string, ...args: string[]) => {
-    const options = { cwd: folder, timeoutMs: GIT_TIMEOUT_MS }
-    const { code, stdout, stderr } = await machine.run('git', ['-C', folder, ...args], options)
-    if (code !== 0) throw new Error(stderr.trim() || `git ${args[0]} exited with code ${code}`)
-    return stdout.trim()
-  }
+  const { run } = openGit(machine)
+  const git = (folder: string, ...args: string[]) => run(folder, args)
+  const { saveAndRemove } = openWorktreeRemoval({ machine })
 
   const makeWorktree = async (space: S, folder: string, workDir: string): Promise<Worktree> => {
     const saved = space.info.worktrees?.[folder]
@@ -89,13 +87,22 @@ export function openCheckouts<S extends Space>(deps: {
     }
   }
 
-  const removeWorkDir = async (space: S) => {
+  /**
+   * The space is being deleted: its own worktrees go, what's uncommitted in them committed to its branches first, then
+   * its work folder. A worktree that can't be saved stays, and is returned; the folder stays with it, or when keepFolder
+   * says something else in it has to. A folder edited in place is the user's own checkout and is never touched.
+   */
+  const removeWorkDir = async (space: S, keepFolder = false): Promise<LeftBehind[]> => {
     const workDir = ownWorkDirOf(space)
-    if (!workDir) return
-    for (const [folder, { path }] of Object.entries(space.info.worktrees ?? {})) {
-      await git(folder, 'worktree', 'remove', '--force', path).catch(() => {})
+    if (!workDir) return []
+    const left: LeftBehind[] = []
+    for (const [folder, { path, branch }] of Object.entries(space.info.worktrees ?? {})) {
+      if (!within(path, workDir)) continue
+      const kept = await saveAndRemove({ folder, path, branch }, `${space.info.name}: work left uncommitted`, 'worktree')
+      if (kept) left.push(kept)
     }
-    rmSync(workDir, { recursive: true, force: true })
+    if (!left.length && !keepFolder) rmSync(workDir, { recursive: true, force: true })
+    return left
   }
 
   return { checkoutOf, gitAccess, removeWorkDir }

@@ -50,6 +50,7 @@ export function WorkerReview({ spaceId, workerId, branch, connected, send }: Pro
   const mixed = !sent && changes.some((c) => c.under)
   // Done waits while its copy holds work found nowhere else; the summary says what.
   const holding = t.uncommitted > 0 || changes.some((c) => c.unpushed)
+  const left = changes.reduce((sum, c) => sum + (c.leftOnBranch ?? 0), 0)
   const act = (action: Action) => {
     setConfirming(false)
     setBusy(action)
@@ -71,7 +72,7 @@ export function WorkerReview({ spaceId, workerId, branch, connected, send }: Pro
         <span className="flex items-center gap-6">
           <span className="text-red">
             {sent ? 'Discard its worktree' : `Discard ${plural(t.files, 'file')}`}
-            {t.uncommitted > 0 && `, ${t.uncommitted} not committed`}?{sent && ' What it sent for review stays.'}
+            {t.uncommitted > 0 && `, ${t.uncommitted} not committed`}{left > 0 && `, with ${plural(left, 'commit')} found nowhere else`}?{sent && ' What it sent for review stays.'}
           </span>
           <Button size="small" variant="danger" disabled={disabled} onClick={() => act('discard')}>
             Discard

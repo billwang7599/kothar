@@ -18,6 +18,7 @@ import {
   type MergeResult,
   type ReviewAction,
 } from './worker-checkouts.ts'
+import { leftBehindText, type LeftBehind } from './worktree-removal.ts'
 
 // How long gh may take to say which pull request a worker's branch is up for.
 const GH_TIMEOUT_MS = 15_000
@@ -38,7 +39,7 @@ export type SubagentReviewDeps = {
   // The space's own checkouts (checkouts.ts).
   spaceCheckoutOf: (space: Chat, folder: string, workDir: string, sandboxed: boolean) => Promise<Checkout>
   gitAccess: (folder: string, workDir: string) => Promise<GitAccess>
-  removeSpaceWorkDir: (chat: Chat) => Promise<void>
+  removeSpaceWorkDir: (chat: Chat, keepFolder: boolean) => Promise<LeftBehind[]>
 }
 
 export function openSubagentReview(deps: SubagentReviewDeps) {
@@ -102,16 +103,18 @@ export function openSubagentReview(deps: SubagentReviewDeps) {
     return { folder, worktree, ...access, own: true }
   }
 
-  // A chat goes: a space takes its workers' worktrees with it (their leftovers committed first), and a worker's own
-  // branches wait on its space for review, or go when it changed nothing.
+  // A chat goes: a space takes its workers' worktrees and its own with it (what's uncommitted there committed first; what
+  // can't be stays on disk, and the user is told where), and a worker's own branches wait on its space for review, or go
+  // when it changed nothing.
   const removeWorkDir = async (chat: Chat) => {
     if (chat.info.worker) {
       const space = ownsCheckouts(chat) ? spaceOfWorker(chat) : undefined
       if (space) await workerCheckouts.settle(space, chat.info.id)
       return
     }
-    await workerCheckouts.removeAll(chat).catch((error) => broadcast({ type: 'error', message: messageOf(error) }))
-    await removeSpaceWorkDir(chat)
+    const left = await workerCheckouts.removeAll(chat).catch((error): LeftBehind[] => [{ path: chat.info.workDir ?? '', why: messageOf(error) }])
+    left.push(...(await removeSpaceWorkDir(chat, left.length > 0)))
+    if (left.length) broadcast({ type: 'error', message: leftBehindText(chat.info.name, left) })
   }
 
   // A worker with its own checkouts reports: what it changed there, as lines for its lead and in plain words for the
@@ -177,12 +180,13 @@ export function openSubagentReview(deps: SubagentReviewDeps) {
       }
       const into = entry.repos.map((r) => r.into)
       let result: MergeResult | undefined
+      let stayed: string[] | undefined
       if (action === 'merge' || action === 'squash') result = await workerCheckouts.merge(space, workerId, action)
       else if (action === 'discard') await workerCheckouts.discard(space, workerId)
-      else if (action === 'done') await workerCheckouts.done(space, workerId)
+      else if (action === 'done') stayed = await workerCheckouts.done(space, workerId)
       else workerCheckouts.keep(space, workerId)
       const branches = result?.into?.length ? result.into : into
-      const text = reviewText(subagentName(entry.name).name, action, branches, result)
+      const text = reviewText(subagentName(entry.name).name, action, branches, result, stayed)
       // Its report then says what became of its changes: merged or squashed only when something went in.
       const reviewed =
         action === 'discard'

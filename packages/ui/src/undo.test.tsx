@@ -208,6 +208,7 @@ describe('the sidebar', () => {
     expect(text).toContain('its 1 subagent')
     expect(text).toContain("can't be undone")
     expect(text).toContain('/w/c')
+    expect(text).toContain('Uncommitted work in its git worktrees is saved on a git branch first')
     // A confirm's destructive answer is filled red (DESIGN.md → Elements today, Dialog answers).
     expect(button('Delete', dialog()!)!.className).toContain('enabled:bg-red')
     await answer('Delete')

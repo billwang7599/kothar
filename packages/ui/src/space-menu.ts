@@ -47,7 +47,7 @@ export function spaceMenu(chat: ChatView, c: SpaceMenuContext): MenuItem[] {
     const whose = workers ? `Its messages and memory, and its ${workers} ${workers === 1 ? 'subagent' : 'subagents'},` : 'Its messages and memory'
     const body = [
       `${whose} are deleted from Kothar. This can't be undone.`,
-      ...(chat.workDir ? [`Its work folder goes too (${chat.workDir}); its git branches stay.`] : []),
+      ...(chat.workDir ? [`Its work folder goes too (${chat.workDir}). Uncommitted work in its git worktrees is saved on a git branch first. Files git ignores, and anything else in that folder, are deleted.`] : []),
       'Your folders and files stay on disk.',
     ].join('\n')
     const ok = await confirm({ text: `Delete “${chat.name}”?`, body, ok: 'Delete', danger: true })
