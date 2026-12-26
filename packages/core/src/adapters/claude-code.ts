@@ -250,21 +250,41 @@ const LIMIT_NAMES: Record<string, string> = {
   seven_day_opus: 'weekly Opus',
   seven_day_sonnet: 'weekly Sonnet',
 }
-// Claude Code's rate-limit windows and statuses as Kothar's UsageWindow. It says no percentage when headless.
+// Claude Code's rate-limit windows and statuses as Kothar's UsageWindow. seven_day_overage_included is a weekly limit some
+// models have to themselves; which ones, the event doesn't say.
 const WINDOW_KINDS: Record<string, UsageWindow['kind']> = {
   five_hour: 'short',
   seven_day: 'weekly',
   seven_day_opus: 'weeklyOpus',
   seven_day_sonnet: 'weeklySonnet',
+  seven_day_overage_included: 'weeklyModel',
 }
 const WINDOW_STATUSES: Record<string, UsageWindow['status']> = { allowed: 'ok', allowed_warning: 'warning', rejected: 'reached' }
-/** The window a rate_limit_event is about, or undefined when it names none Kothar knows. */
-function usageWindowOf(info: any): UsageWindow | undefined {
-  const kind = WINDOW_KINDS[info?.rateLimitType]
-  if (!kind) return undefined
-  const status = WINDOW_STATUSES[info.status]
-  const resetsAt = isoOf(info.resetsAt)
-  return { kind, ...(status && { status }), ...(resetsAt && { resetsAt }) }
+/**
+ * The windows a rate_limit_event reports. unifiedWindows (seen in 2.1.354) has every window as of the last reply, each
+ * with how much is used; the event's own fields are about one window, the one that limits the account now, and are all
+ * older versions send (with no percentage). utilization can pass 1 when use runs past the cap: that's all used. A window
+ * Kothar doesn't know, or that says neither how much nor how close, is left out.
+ */
+function usageWindowsOf(info: any): UsageWindow[] {
+  const all: Record<string, any> = isRecord(info.unifiedWindows) ? { ...info.unifiedWindows } : {}
+  const own = info.rateLimitType
+  if (typeof own === 'string') {
+    const { status, utilization, resetsAt } = info
+    const listed = isRecord(all[own]) ? all[own] : {}
+    // The event's own status says whether requests are refused, so its rejection stands whatever the window's says.
+    all[own] = { utilization, resetsAt, ...listed, status: status === 'rejected' ? status : (listed.status ?? status) }
+  }
+  return Object.entries(all).flatMap(([name, window]): UsageWindow[] => {
+    const kind = Object.hasOwn(WINDOW_KINDS, name) ? WINDOW_KINDS[name] : undefined
+    if (!kind || !isRecord(window)) return []
+    const { utilization } = window
+    const usedFraction = typeof utilization === 'number' && utilization >= 0 ? Math.min(1, utilization) : undefined
+    const status = WINDOW_STATUSES[String(window.status)]
+    if (usedFraction === undefined && !status) return []
+    const resetsAt = isoOf(window.resetsAt)
+    return [{ kind, ...(usedFraction !== undefined && { usedFraction }), ...(status && { status }), ...(resetsAt && { resetsAt }) }]
+  })
 }
 // A Kothar tool call can run for minutes (deep_research) or wait on the user. Claude Code (2.1.319) ends an HTTP MCP
 // request after 60 s, and a call that sends nothing after 5 minutes, unless the server's `timeout` (ms) or
@@ -648,8 +668,8 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
           }
           case 'rate_limit_event': {
             const info = msg.rate_limit_info ?? {}
-            const window = usageWindowOf(info)
-            if (window) emit({ type: 'usage.updated', windows: [window] })
+            const windows = usageWindowsOf(info)
+            if (windows.length) emit({ type: 'usage.updated', windows })
             // Rejected but on overage (extra usage) means the turn goes on and is billed.
             if (info.status !== 'rejected' || info.isUsingOverage === true) return
             const name = LIMIT_NAMES[info.rateLimitType] ?? ''

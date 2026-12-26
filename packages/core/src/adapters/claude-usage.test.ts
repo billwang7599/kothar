@@ -43,6 +43,31 @@ describe('reading /usage', () => {
     ])
   })
 
+  it('reads the lines 2.1.354 writes, with how far in the window is before the reset, and any other parts', () => {
+    const said = [
+      'Current session: 4% used · 15m of 5h · resets Dec 26 at 4:20pm (America/Toronto)',
+      'Current week (all models): 92% used · day 4 of 7 · resets Dec 30 at 1am (America/Toronto)',
+      'Current week (Fable): 0% used · resets Dec 30 at 1am (America/Toronto)',
+    ]
+    const now = new Date('2026-12-26T16:35:00Z')
+    const windows = [
+      { kind: 'short', usedFraction: 0.04, resetsAt: '2026-12-26T21:20:00.000Z' },
+      { kind: 'weekly', usedFraction: 0.92, resetsAt: '2026-12-30T06:00:00.000Z' },
+      { kind: 'weeklyModel', label: 'Weekly, Fable', usedFraction: 0, resetsAt: '2026-12-30T06:00:00.000Z' },
+    ]
+    const report = claudeUsageReport(said.join('\n'), now)
+    expect(report.limits.map((l) => l.window)).toEqual(windows)
+    expect(report.limits[0]!.resets).toBe('Dec 26 at 4:20pm (America/Toronto)')
+    // More parts before the reset or after it, or none of them a reset.
+    const more = claudeUsageReport(said.map((line) => line.replace('used ·', 'used · on pace · about 3 left ·') + ' · shared').join('\n'), now)
+    expect(more.limits.map((l) => l.window)).toEqual(windows)
+    expect(claudeUsageReport('Current session: 4% used · 15m of 5h', now).limits).toEqual([
+      { label: 'Current session', usedFraction: 0.04, window: { kind: 'short', usedFraction: 0.04 } },
+    ])
+    // A sentence about usage isn't a limit.
+    expect(claudeUsageReport('Subagents: 30% used by one chat', now).limits).toEqual([])
+  })
+
   it('keeps lines it can’t read in the text only, and a limit it doesn’t track without a window', () => {
     const report = claudeUsageReport(
       `${SAID}\nCurrent week (Opus): 12% used\nExtra usage: $4.20 of $50 spent\nSomething new: 55% used · resets soon\nA line about nothing`,

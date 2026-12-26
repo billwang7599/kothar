@@ -2731,6 +2731,22 @@ describe('the usage meter in the top bar, beside the cost', () => {
     act(() => meter()!.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true })))
   })
 
+  test('session 4% and week 92%: the session fills the ring and says 4%, in red for the week, which the hover names', async () => {
+    const limits = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.04, status: 'ok' as const, resetsAt: hours(4), at: hours(0) }, { kind: 'weekly' as const, usedFraction: 0.92, status: 'warning' as const, resetsAt: hours(86), at: hours(0) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(limits) })
+    expect(meter()!.dataset.usageMeter).toBe('red')
+    expect(meter()!.textContent).toBe('4%')
+    expect(await hintOf(meter()!)).toMatch(/^Weekly, all models: 92% · resets\s[^·]+$/)
+    act(() => meter()!.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true })))
+  })
+
+  test('a limit known only as close shows words, never a number', () => {
+    const limits = { at: hours(0), windows: [{ kind: 'weekly' as const, status: 'warning' as const, resetsAt: hours(86), at: hours(-5) }] }
+    render({ items: [USER] }, () => {}, { accounts: withLimits(limits) })
+    expect(meter()!.querySelector('[data-usage-percent]')).toBeNull()
+    expect(meter()!.getAttribute('aria-label')).toMatch(/^Weekly, all models: getting close · resets\s[^·]+ · updated\s5h\sago$/)
+  })
+
   test("only the account the chat runs on now counts: another account's weekly warning never colours it", () => {
     const warned = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.2, resetsAt: hours(2) }, { kind: 'weekly' as const, status: 'warning' as const, resetsAt: hours(50) }] }
     const fine = { at: hours(0), windows: [{ kind: 'short' as const, usedFraction: 0.4, resetsAt: hours(3) }, { kind: 'weekly' as const, usedFraction: 0.1, resetsAt: hours(80) }] }

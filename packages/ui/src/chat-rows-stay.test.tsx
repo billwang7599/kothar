@@ -50,6 +50,7 @@ function open(entries: ChatEntry[], status: 'idle' | 'running') {
     reduce(initialState, {
       type: 'snapshot',
       chats: [{ id: 'c1', name: 'long', folders: [], files: [], engine: 'fake', archived: false, createdAt: at, status, entries, from: 0, draft: '', queue: [] }],
+      accounts: [],
     } as unknown as CoreMessage),
     { type: 'select', chatId: 'c1' },
   )
@@ -86,6 +87,7 @@ function Live() {
       chat={state.chats[0]!}
       chats={state.chats}
       engines={ENGINES}
+      accounts={state.accounts[0]}
       connected
       send={noop as (m: ClientMessage) => void}
       openSettings={noop}
@@ -146,6 +148,21 @@ describe('a keystroke and a streamed chunk', () => {
     }
     dispatch({ type: 'chat.delta', chatId: 'c1', text: 'Some' })
     dispatch({ type: 'chat.delta', chatId: 'c1', text: ' more' })
+    expect(drawn).toEqual([])
+  })
+})
+
+describe('the usage limits moving during a turn', () => {
+  test('moves the meter and redraws no row of the transcript', () => {
+    open(Array.from({ length: 40 }, (_, n) => turn(n)).flat(), 'running')
+    const used = (usedFraction: number) =>
+      dispatch({ type: 'accounts.updated', accounts: { engine: 'fake', active: 'a', apiKeys: false, accounts: [{ id: 'a', kind: 'login', limits: { at, windows: [{ kind: 'short', usedFraction }] } }] } })
+    used(0.04)
+    const percent = () => container.querySelector('[data-usage-percent]')?.textContent
+    expect(percent()).toBe('4%')
+    drawn.length = 0
+    used(0.05)
+    expect(percent()).toBe('5%')
     expect(drawn).toEqual([])
   })
 })

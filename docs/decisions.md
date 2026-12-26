@@ -312,6 +312,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   moved their per-space files in once on startup, keeping the old folders under `moved-to-space-folders/`.
 - **Usage lives in `usage.jsonl`, not the log**, so deleting messages never drops what they cost. Costs are the
   engines' own figures; Kothar keeps no price list.
+- **A usage percent is never kept past a newer report on the same limit** (core `accounts.ts` `mergeWindows`): a report
+  that says only "close" clears it, and words show instead. Carrying it over showed 3% beside a warning at 92%. Each
+  limit keeps the time it was last reported, and an older one says so. Kothar never asks an engine by itself to freshen
+  one.
 - **pi is hidden for now** (`HIDDEN_ENGINES` in `main.ts`): it can't say who's signed in, and Claude Code, Codex and
   OpenCode cover its models. Its adapter and tests stay so it can come back in one line; its chats and settings moved to
   Claude Code (`retired-engines.ts`).

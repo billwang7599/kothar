@@ -21,7 +21,7 @@ export type UsageCommandDeps = {
     sessionFor: (engine: string) => { accountDir?: string; apiKey?: string }
     activeOf: (engine: string) => string | undefined
     list: () => EngineAccounts[]
-    recordLimits: (engine: string, account: string | undefined, windows: readonly UsageWindow[], at: string) => void
+    recordLimits: (engine: string, account: string | undefined, windows: readonly UsageWindow[], at: string, asked?: string) => void
   }
   workDirOf: (chat: Chat) => string
   // What the chat has used so far, as its engines reported it (usage.jsonl): for a card with no limits to show.
@@ -57,6 +57,7 @@ export function openUsageCommand(deps: UsageCommandDeps) {
     const said = Promise.resolve().then(() =>
       usage?.(deps.machine, { cwd: deps.workDirOf(chat), ...(accountDir && { accountDir }), ...(apiKey && { apiKey }) }),
     )
+    const asked = deps.now().toISOString()
     void said
       .then(
         (report): ChatEntry => {
@@ -67,7 +68,7 @@ export function openUsageCommand(deps: UsageCommandDeps) {
             return { at, type: 'usage.report', ...who, noLimits: usage ? 'account' : 'engine', ...(used && { used }) }
           }
           const windows = report.limits.flatMap((limit) => (limit.window ? [limit.window] : []))
-          if (windows.length) deps.accounts.recordLimits(engine, account, windows, at)
+          if (windows.length) deps.accounts.recordLimits(engine, account, windows, at, asked)
           return { at, type: 'usage.report', ...who, report }
         },
         (error): ChatEntry => ({
