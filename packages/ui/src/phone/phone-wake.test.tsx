@@ -8,7 +8,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Action } from '../state.ts'
 
 import { phoneSockets, useCore } from '../connection.ts'
-import { CONNECT_DEADLINE_MS, phoneSocket, PONG_DEADLINE_MS, QUIET_PING_MS } from './socket.ts'
+import { PONG_DEADLINE_MS, QUIET_PING_MS } from '../quiet-check.ts'
+import { CONNECT_DEADLINE_MS, phoneSocket } from './socket.ts'
 const phone = { on: true }
 // A phone page has its socket handling set before the app is drawn (phone/start.tsx); off a phone it's never set.
 Object.defineProperty(phoneSockets, 'current', { get: () => (phone.on ? phoneSocket : undefined), configurable: true })
@@ -167,12 +168,13 @@ test('a connection that hangs while the computer is out of reach is given up and
   expect(connections().at(-1)).toBe(true)
 })
 
-test('off a phone, the window never asks and never gives up on a slow connection', async () => {
+test('off a phone, the window never gives up on a slow connection, and never replaces a socket that goes quiet', async () => {
   phone.on = false
   act(() => root.render(<Live />))
   await wait(CONNECT_DEADLINE_MS * 2)
   expect(FakeSocket.made[0]!.closes).toBe(0)
   FakeSocket.made[0]!.open()
   await wait(QUIET_PING_MS * 3)
-  expect(FakeSocket.made[0]!.pings()).toBe(0)
+  expect(FakeSocket.made[0]!.closes).toBe(0)
+  expect(FakeSocket.made).toHaveLength(1)
 })

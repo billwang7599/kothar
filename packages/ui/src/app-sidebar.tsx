@@ -3,6 +3,7 @@ import type { PanelTab } from '@kothar/core/shared'
 import type { SettingsPage } from './settings.tsx'
 import { ChatNav, SidebarFooter } from './sidebar.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
+import { Contained } from './contained.tsx'
 
 type SidebarProps = {
   hide?: () => void
@@ -16,16 +17,24 @@ type SidebarProps = {
 /**
  * The left sidebar, memoized: given chats that change only when something it draws does (main.tsx's `chrome`,
  * quiet.ts sameChatsForChrome), it doesn't draw again for each frame of a streaming reply, its thinking or its tools.
+ * If drawing it throws, only it shows a notice (the list alone, when it's the list, so Settings stays), and the open
+ * chat keeps working. It's drawn again with the next change: `nav` and `body` are new objects at each draw.
  */
 export const Sidebar = memo(function Sidebar({ hide, panels, nav, settingsKeys, openSettings, body }: SidebarProps) {
   return (
-    <LeftSidebar
-      hide={hide}
-      panels={panels}
-      nav={(launchers) => <ChatNav {...nav} launchers={launchers} />}
-      footer={<SidebarFooter settingsKeys={settingsKeys} openSettings={() => openSettings()} />}
-      body={body}
-    />
+    <Contained text="The sidebar couldn't be shown." from={[nav]}>
+      <LeftSidebar
+        hide={hide}
+        panels={panels}
+        nav={(launchers) => (
+          <Contained text="Your spaces couldn't be shown." from={[nav]}>
+            <ChatNav {...nav} launchers={launchers} />
+          </Contained>
+        )}
+        footer={<SidebarFooter settingsKeys={settingsKeys} openSettings={() => openSettings()} />}
+        body={body}
+      />
+    </Contained>
   )
 }, sameSidebar)
 

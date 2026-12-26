@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react'
+import { Contained } from './contained.tsx'
 import { lateView } from './late.ts'
 import type { ExtensionViewer as Viewer } from './extension-view.tsx'
 import type { Icicle as IcicleChart } from './extension-icicle.tsx'
@@ -14,12 +15,22 @@ export { MarkdownEditor } from './markdown-editor.tsx'
  * longer than a local file). Until it's in, the same quiet box the viewer draws while its view is on its way, so the
  * hand-over shows nothing new; if it fails, Try again in its place (late-failed.tsx).
  */
-export const ExtensionViewer = lateView<ComponentProps<typeof Viewer>>(
+const LateViewer = lateView<ComponentProps<typeof Viewer>>(
   () => import('./extension-view.tsx').then(({ ExtensionViewer }) => ExtensionViewer),
   {
     idle: true,
     fallback: () => <LoadingBox />,
   },
+)
+
+/** The panel, contained: a view it can't draw shows a notice in its place until the extension sends another. */
+export const ExtensionViewer = Object.assign(
+  (props: ComponentProps<typeof Viewer>) => (
+    <Contained text="This panel couldn't be shown." from={[props.view, props.error]}>
+      <LateViewer {...props} />
+    </Contained>
+  ),
+  { late: LateViewer.late },
 )
 
 /**

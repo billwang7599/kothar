@@ -1006,6 +1006,11 @@ A part that **throws as it draws** fails the same way, in its own place, and eve
 dialog the small sheet above, whose Close and Esc close the dialog. Try again draws it again; another chat starts
 afresh. The error goes to the console. Component: `Contained` (contained.tsx).
 
+Around the chat it's the smallest part that broke: "This panel couldn't be shown." for an extension's view wherever it
+draws, "These tabs couldn't be shown." for a sidebar's icons, "Your spaces couldn't be shown." for the list (Settings
+stays under it), and a whole sidebar only when nothing smaller caught it. These come back by themselves when what they
+draw changes (`from`): the extension's next view, another tab, a change to the spaces.
+
 ## Marketplace cards
 
 Every Marketplace item, whatever its type (extension, MCP server, theme, skill, and any type added later), is one model

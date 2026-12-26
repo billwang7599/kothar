@@ -8,7 +8,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, DamagedSpace } from '@kothar/core/shared'
 import { ChatNav } from './sidebar.tsx'
-import { receiveDamagedSpaces, resetDamagedSpaces } from './damaged-spaces.tsx'
+import { receiveDamagedSpaces, resetDamagedSpaces } from './damaged-spaces-store.ts'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
