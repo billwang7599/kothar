@@ -78,7 +78,7 @@ the code today; **Differs** marks where the code and the decision don't match ye
 |---|---|
 | Archivo for everything, IBM Plex Mono for what you'd copy exactly (code, paths, ids, keys) and for kickers | `--sans`, `--mono` |
 | **13 px is the size of Kothar**: UI text and reading text (macOS Body). 10 px is the floor | `--text-ui`, `--text-body` |
-| Settings → Appearance picks the font (Default Archivo, System, Inter, Atkinson Hyperlegible, or any installed family), the size (12 to 20 in the menu, 9 to 32 typed) and the weight. Every size and weight in the app scales from those, so headings stay above body text whatever is picked. Fonts are bundled; nothing loads from the web | fonts.ts, `--text-scale`, `--weight`. **Differs:** a comment in fonts.ts still says chat text is a step larger than 13; it isn't since messages moved to 13 |
+| Settings → Appearance picks the font (Default Archivo, System, Inter, Atkinson Hyperlegible, or any installed family), the size (12 to 20 in the menu, 9 to 32 typed) and the weight. Every size and weight in the app scales from those, so headings stay above body text whatever is picked. Fonts are bundled; nothing loads from the web | fonts.ts, `--text-scale`, `--weight` |
 | Capitals only through `uppercase` (screen readers read the words), and only for kickers and `display` titles | `label-k`, `display` |
 | Words never break in the middle. Names wrap between words and keep their width; the grey text beside them gives way first ([Never a collapsed column](#never-a-collapsed-column)) | `scripts/check-squeeze.mjs` |
 

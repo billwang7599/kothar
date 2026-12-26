@@ -57,7 +57,6 @@ export const ANCHORS = {
   shortcuts: 'section-shortcuts',
   workerModels: 'section-worker-models',
   paths: 'section-file-paths',
-  tokenCounts: 'section-token-counts',
   usage: 'section-usage',
   browser: 'section-browser',
   memory: 'section-memory',

@@ -9,6 +9,9 @@ export function splitPath(path: string): { dir: string; name: string } {
   return at < 0 ? { dir: '', name: trimmed } : { dir: trimmed.slice(0, at + 1), name: trimmed.slice(at + 1) }
 }
 
+/** A path from the home folder on, such as ~/.claude/CLAUDE.md. */
+export const homeName = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/, '~')
+
 // Marks that keep the folders' text left to right inside the right-to-left box that cuts it from the left.
 const LRM = '\u200e'
 

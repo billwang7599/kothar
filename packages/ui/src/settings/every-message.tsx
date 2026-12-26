@@ -6,6 +6,7 @@
 import type { ReactNode } from 'react'
 import type { ToolCost, ToolCostItem } from '@kothar/core/shared'
 import { Hint } from '../controls.tsx'
+import { homeName } from '../path-label.tsx'
 import { folderName } from '../state.ts'
 import { useTokenCountsShown } from '../token-counts.ts'
 import { Tokens } from './tool-cost.tsx'
@@ -22,8 +23,6 @@ export const ABOUT_YOU_LINE = 'About you'
 // A user item's path, from its instruction part's name ("Instructions file: /p/AGENTS.md", "File: /p/a.md").
 const pathOf = (item: ToolCostItem) => item.name.match(/^[^:]+: (\/.*)$/)?.[1]
 const sum = (list: { tokens?: number }[]) => list.reduce((total, item) => total + (item.tokens ?? 0), 0)
-/** A linked file's home-relative path, such as ~/.claude/CLAUDE.md. */
-const homeName = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/, '~')
 
 /**
  * The lines, each summed directly from the count, so they add up to its total. folders: the space's folders, to tell
@@ -102,19 +101,29 @@ function Line({ name, tokens, hint, amber, children }: { name: ReactNode; tokens
   )
 }
 
-/** The list for the picked space; editAboutYou opens Settings → Agents → About you. */
+/** What the list says when counts are off and nothing of the user's own goes with a message. */
+export const ONLY_KOTHARS = 'Only Kothar’s rules and tools.'
+
+/**
+ * The list for the picked space. Kothar's rules and the tools are there for their counts, so they show only while Show
+ * token counts is on; what's the user's (About you, files, a heavy MCP server) always does. editAboutYou opens Settings → Agents →
+ * About you.
+ */
 export function EveryMessage({ cost, folders, aboutYou, editAboutYou }: {
   cost: ToolCost
   folders: readonly string[]
   aboutYou?: string
   editAboutYou?: () => void
 }) {
+  const tokensShown = useTokenCountsShown()
   const parts = messageParts(cost, folders, aboutYou)
+  const yours = parts.heavy.length + parts.others.length + parts.read.length + parts.blocks.length > 0 || parts.aboutYou !== undefined || !!parts.attached
+  if (!tokensShown && !yours) return <p className="text-sm text-muted">{ONLY_KOTHARS}</p>
   const link = 'text-accent hover:underline whitespace-nowrap'
   return (
     <ul className="flex flex-col" aria-label="In every message">
-      <Line name="Kothar’s rules" tokens={parts.rules} hint={RULES_HINT} />
-      <Line name="Tools" tokens={parts.tools} hint={TOOLS_HINT} />
+      {tokensShown && <Line name="Kothar’s rules" tokens={parts.rules} hint={RULES_HINT} />}
+      {tokensShown && <Line name="Tools" tokens={parts.tools} hint={TOOLS_HINT} />}
       {parts.heavy.map((server) => (
         <Line key={server.name} name={server.name} tokens={server.tokens} hint={HEAVY_HINT} amber />
       ))}

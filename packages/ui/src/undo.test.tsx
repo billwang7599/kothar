@@ -190,7 +190,7 @@ describe('the sidebar', () => {
   const PLAY: SpaceGroup = { id: 'g2', name: 'Play' }
   const A = chat({ id: 'a', name: 'Alpha', order: 1, group: 'g2' })
   const B = chat({ id: 'b', name: 'Beta', order: 0, group: 'g2' })
-  const C = chat({ id: 'c', name: 'Gamma', order: 0, workDir: '/w/c' })
+  const C = chat({ id: 'c', name: 'Gamma', order: 0, workDir: '/Users/me/Library/Kothar/work/c' })
   const W = chat({ id: 'w', name: 'Helper', parentId: 'c', worker: true })
   const nav = (chats: ChatView[]) =>
     render(<ChatNav chats={chats} selectedId="" connected send={send} select={() => {}} askName={() => {}} groups={[WORK, PLAY]} />)
@@ -207,7 +207,13 @@ describe('the sidebar', () => {
     expect(text).toContain('Delete “Gamma”?')
     expect(text).toContain('its 1 subagent')
     expect(text).toContain("can't be undone")
-    expect(text).toContain('/w/c')
+    // Its work folder by its path from home, each thing said in a paragraph of its own.
+    const path = dialog()!.querySelector('[data-path]')!
+    expect(path.textContent!.replaceAll('\u200e', '')).toBe('~/Library/Kothar/work/c')
+    expect(path.querySelector('[data-path-name]')!.textContent).toBe('c')
+    expect(text).not.toContain('/Users/me')
+    expect(dialog()!.querySelectorAll('p')).toHaveLength(3)
+    expect(text).toContain('Your own folders and files stay on disk.')
     expect(text).toContain('Uncommitted work in its git worktrees is saved on a git branch first')
     // A confirm's destructive answer is filled red (DESIGN.md → Elements today, Dialog answers).
     expect(button('Delete', dialog()!)!.className).toContain('enabled:bg-red')

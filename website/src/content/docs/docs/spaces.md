@@ -255,7 +255,7 @@ chat's permission profile is picked.
 
 **Settings → Tools and context** shows what every message of a space starts with: Kothar's rules, the tools, About you,
 the instruction files read from each folder, attached files and Learned. Token counts are hidden unless you turn on
-**Show token counts** in **Settings → Appearance → Token counts**; then each line shows roughly how many tokens it adds
+**Show token counts** in **Settings → Appearance → Display**; then each line shows roughly how many tokens it adds
 (≈, about 4 characters a token), and a folder in the folders panel shows what its instruction files add.
 
 You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can

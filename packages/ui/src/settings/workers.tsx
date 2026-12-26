@@ -6,6 +6,7 @@ import { AboutYouEditor, UnreadNote } from '../context-panel.tsx'
 import { Button, Hint, Switch } from '../controls.tsx'
 import { Slider, useSliderValue } from '../slider.tsx'
 import { promptAnchor, PromptRow } from './extensions.tsx'
+import { homeName } from '../path-label.tsx'
 import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { PartSections } from './parts.tsx'
@@ -150,8 +151,6 @@ function WorkerModels({ engines, modelLists, extensions, connected, send, openPa
   )
 }
 
-/** A linked file's home-relative path, such as ~/.claude/CLAUDE.md. */
-const homeName = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+(?=\/)/, '~')
 export const LINKED_TITLE = 'Also from your other apps'
 
 /**

@@ -669,7 +669,8 @@ test('Settings → Models lists each role once across engines, each model with i
   const roleNames = [...dialog().querySelectorAll('button[aria-label^="Add a "]')].map((b) => b.getAttribute('aria-label'))
   expect(roleNames).toEqual(['Add a Chat model', 'Add a Subagents model', 'Add a Planning model', 'Add a Searching model'])
   expect(dialog().textContent).toContain('From Plan')
-  expect(select('Remove Opus · Claude Code')!.disabled).toBe(true)
+  expect(dialog().querySelector('ol[aria-label="Chat models"] [aria-label^="Remove"]')).toBeNull()
+  expect(dialog().querySelector('ol[aria-label="Planning models"] [aria-label^="Remove"]')).toBeTruthy()
 
   open('Thinking for One · pi in Planning')
   expect(options()).toEqual(['Off', 'Low', 'High'])

@@ -60,6 +60,7 @@ function Display() {
       </SettingRow>
       <FontRows />
       <ChatWidthRow />
+      <TokenCountsRow />
     </Section>
   )
 }
@@ -118,7 +119,7 @@ function FontRows() {
           onChange={(value) => (value === CUSTOM ? setTyping('font') : pickFont(value))}
         />
       </SettingRow>
-      <SettingRow id={settingAnchor('font-size')} name="Font size" hint="The interface's text size; chat text is a step larger">
+      <SettingRow id={settingAnchor('font-size')} name="Font size" hint="The size of all text, in chats too">
         {typing === 'size' && (
           <CustomBox
             label="Font size in px"
@@ -252,7 +253,7 @@ function ChatWidthRow() {
 const NAV_ROWS: Record<Side, { name: string; hint: string; more: string }> = {
   left: {
     name: 'Left sidebar',
-    hint: 'How the launchers under Home show: named rows, or a row of icons',
+    hint: 'How the launchers above Home show: named rows, or a row of icons',
     more: 'Launchers are Artifacts, Research, Notes and the like. Named rows show their keys.',
   },
   right: {
@@ -297,14 +298,12 @@ function ShownPaths() {
 }
 
 /** Whether ≈token counts show, in a space's folders panel and in Settings → Tools and context (token-counts.ts). */
-function TokenCounts() {
+function TokenCountsRow() {
   const shown = useTokenCountsShown()
   return (
-    <Section id={ANCHORS.tokenCounts} title="Token counts">
-      <SettingRow id={settingAnchor('tokens', 'shown')} name="Show token counts" description="How much each part of the context adds to every message, as an estimate">
-        <Switch label="Show token counts" checked={shown} onChange={showTokenCounts} />
-      </SettingRow>
-    </Section>
+    <SettingRow id={settingAnchor('tokens', 'shown')} name="Show token counts" hint="How much each part of the context adds to every message, as an estimate">
+      <Switch label="Show token counts" checked={shown} onChange={showTokenCounts} />
+    </SettingRow>
   )
 }
 
@@ -333,14 +332,14 @@ function Icons({ extensions }: { extensions: ExtensionInfo[] }) {
       hint={ICONS_HINT}
       more={`A hidden one still opens from the command palette${palette ? ` (${palette})` : ''} and its shortcut.`}
       action={
-        <>
-          <Button variant="ghost" disabled={!moved} onClick={resetAllSides}>
+        <span className="-mx-8 flex flex-wrap gap-6">
+          <Button variant="ghost" size="small" disabled={!moved} onClick={resetAllSides}>
             Reset order
           </Button>
-          <Button variant="ghost" disabled={allShown} onClick={showAllIcons}>
+          <Button variant="ghost" size="small" disabled={allShown} onClick={showAllIcons}>
             Show all
           </Button>
-        </>
+        </span>
       }
     >
       {known.map((icon) => {
@@ -385,7 +384,6 @@ export function AppearancePage({ openMarketplace, extensions = [] }: { openMarke
       <SidebarNavigation />
       <Icons extensions={extensions} />
       <ShownPaths />
-      <TokenCounts />
     </>
   )
 }

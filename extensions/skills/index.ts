@@ -48,9 +48,8 @@ const promptOf = (host: { prompt?: (id: string) => string } | undefined, id: str
 // Where a skill written with Add skill → Write a new skill came from.
 export const WRITTEN = 'Written in Kothar'
 
-// Settings → Skills with none yet: what to press, the Add skills… button just above, in one quiet line.
-export const NO_SKILLS = 'No skills yet.'
-export const NO_SKILLS_HINT = 'Add some with Add skills…, or ask an agent to make one.'
+// Settings → Skills with none yet: one quiet line. The row just above it has Add skills… and says how to get some.
+export const NO_SKILLS = 'No skills yet'
 
 // The Skills tab's Add skill pane: its item, which no skill's id can be (ids are letters, digits and dashes).
 export const ADD_ITEM = '+add'
@@ -776,7 +775,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
         const linked = skills.filter((s) => s.linked).length
         const notice = damagedNotice(library)
         if (!skills.length && !broken && !folders.length) {
-          const empty: ExtensionView = { type: 'empty', title: NO_SKILLS, text: NO_SKILLS_HINT }
+          const empty: ExtensionView = { type: 'empty', text: NO_SKILLS }
           return notice.length ? { type: 'stack', children: [...notice, empty] } : empty
         }
         const count = [

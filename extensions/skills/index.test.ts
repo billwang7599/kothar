@@ -449,8 +449,8 @@ it('imports from the Skills tab, counts on the Settings page, lists the index in
   write(join(from, 'SKILL.md'), skillMd('notes-style', 'House style for notes'))
   const kothar = await start(home)
 
-  // The empty page points at Add skills…, the button above it, never a tab that isn't there.
-  expect(await kothar.settings()).toEqual({ type: 'empty', title: 'No skills yet.', text: 'Add some with Add skills…, or ask an agent to make one.' })
+  // One line: the row above it has Add skills… and says how to get some.
+  expect(await kothar.settings()).toEqual({ type: 'empty', text: 'No skills yet' })
 
   await kothar.market({ name: 'link', value: '~/.claude/skills' })
   const afterTyped = await kothar.market({ name: 'import', value: { from: '~/mine/notes-style' } })

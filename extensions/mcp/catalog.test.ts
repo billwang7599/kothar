@@ -103,7 +103,7 @@ describe('Settings page', () => {
   it('adds a catalog server off in the Tools tab, shows what it runs and asks before running it; Settings lists it', async () => {
     const p = page()
     // Settings has no Add of its own: an empty list just says so (its Add servers… button is above, on the page).
-    expect(p.view()).toContain('"empty":"None yet."')
+    expect(p.view()).toContain('"empty":"No MCP servers yet"')
     expect(p.view()).not.toContain('Add a server')
     expect(await p.tab.view('brave-search')).toContain('npx -y @brave/brave-search-mcp-server')
     await p.tab.act('brave-search', 'add', { token: '' })

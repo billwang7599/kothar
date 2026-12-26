@@ -124,7 +124,7 @@ test("the Engine tools master switch turns every engine's tools off: per-tool sw
   expect(switchOf('Bash on')!.getAttribute('aria-checked')).toBe('false')
   expect(switchOf('Bash on')!.disabled).toBe(true)
   expect(switchOf('All Claude Code tools')!.disabled).toBe(true)
-  act(() => switchOf('Engine tools')!.click())
+  act(() => switchOf('Let engines use their own tools')!.click())
   expect(sent).toEqual([{ type: 'engineTools.setEnabled', enabled: true }])
 })
 

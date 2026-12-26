@@ -137,14 +137,14 @@ test('Settings → Engines and the setup screen show each engine in the same wor
   for (const e of ENGINES) expect(engineCard(e.name!).textContent).toContain(words[e.id as keyof typeof words])
 })
 
-test('Settings names each engine, with its id muted, and green Ready only for an engine that is on', () => {
+test('Settings names each engine without its id, and green Ready only for an engine that is on', () => {
   settings('engines')
   const row = engineRow('claude-code')
   expect(row.textContent).toContain('Claude Code')
-  expect(row.querySelector('.font-mono')!.textContent).toBe('claude-code')
+  // Its id is for search, not on the row.
+  expect(row.textContent).not.toContain('claude-code')
   expect(row.querySelector('.text-green')!.textContent).toBe('Ready · 2.1.319')
   expect(engineRow('pi').querySelector('.text-green')).toBeNull()
-  expect(engineRow('pi').querySelector('.font-mono')).toBeNull()
   expect(document.querySelector('[role="switch"][aria-label="Claude Code on"]')).toBeTruthy()
   expect(document.querySelector('section[aria-label="Claude Code accounts"] h3')!.textContent).toBe('Claude Code')
   expect(document.getElementById('accounts-claude-code')).toBeTruthy()

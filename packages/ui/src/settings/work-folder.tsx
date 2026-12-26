@@ -54,7 +54,8 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
   const away = onPairedDevice()
   return (
     <>
-      <Section title={away ? undefined : 'Work folder'}>
+      {/* No heading: it would only repeat its first row's name. */}
+      <Section>
         {!away && <SettingRow
           id={ANCHORS.workFolder}
           name="Work folder"

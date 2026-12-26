@@ -13,7 +13,7 @@ import { isMac } from './shortcuts.ts'
 /**
  * How each sidebar shows its way around (Settings → Appearance → Sidebar navigation): "list", labelled rows with their
  * keys, or "icons", a compact row of icon buttons with names and keys in hints. The left sidebar's are its launchers
- * (Artifacts, Research, Notes, …) under Home; the right's are its panel tabs (Context, Git, Plan, …). Out of the box
+ * (Artifacts, Research, Notes, …) above Home; the right's are its panel tabs (Context, Git, Plan, …). Out of the box
  * each keeps the look it had: the left a list, the right icons. Kept in this window's localStorage, like the other
  * appearance choices.
  */
