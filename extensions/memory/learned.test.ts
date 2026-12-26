@@ -9,7 +9,7 @@ import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from './index.ts'
 import { LEARNED_ABOUT } from './learned-panel.ts'
-import { LEARNED_FILE, LEARNED_SOFT_CHARS, LEARNED_STATE_FILE, parseLines } from './learned.ts'
+import { cleanTopic, dedupe, findLine, LEARNED_FILE, LEARNED_SOFT_CHARS, LEARNED_STATE_FILE, matchTopic, normalized, parseLines, saidIn } from './learned.ts'
 import { migrateLearned, migrateSpaceInstructions, SPACE_INSTRUCTIONS_KEPT } from './learned-migrate.ts'
 import {
   extractInstructions,
@@ -187,6 +187,64 @@ describe('learn', () => {
     const result = await t.tool(s.options.kotharMcp!.token, 'learn', { text: `The API key is ${SECRET}` })
     expect(result).toMatchObject({ isError: true, text: expect.stringMatching(/secret/) })
     expect(existsSync(join(t.dir(chatId), LEARNED_FILE))).toBe(false)
+  })
+})
+
+describe('telling two rules apart', () => {
+  it.each([
+    ['总是先运行测试', '永远不要合并请求'],
+    ['Всегда используй TypeScript', 'Комментарии пиши в TypeScript'],
+    ['اكتب بالعربية', 'اكتب بالإنجليزية'],
+    // The same letters, told apart by a vowel sign.
+    ['कि', 'की'],
+    ['Write it in C++', 'Write it in C#'],
+    ['Write it in C++', 'Write it in C'],
+    ['🚀', '🐢'],
+  ])('%s isn’t %s', (one, other) => {
+    expect(normalized(one)).not.toBe(normalized(other))
+    expect(dedupe([one, other].map((text) => ({ text, from: [] })))).toHaveLength(2)
+    expect(findLine([one, other].map((text) => ({ text, from: [] })), other)).toBe(1)
+  })
+
+  // Lists and forgotten rules saved before: what counted as the same rule still does.
+  it.each([
+    ['Always run `npm test`, first!', 'always run NPM test first'],
+    ['Don’t merge PRs', "don't merge PRs."],
+    ['Node 20+ only', 'node 20 only'],
+    ['See issue #12 (a + b)', 'see issue 12: a b'],
+    ['Ctrl+K opens search', 'Ctrl + K opens search'],
+    ['snake_case', 'snake case'],
+    ['✅️ Lint', 'Lint'],
+    ['1️⃣ Test', '1 Test'],
+    // The same letter typed as one character or as two.
+    ['Caf\u00e9', 'cafe\u0301'],
+    ['用中文回答。', '用中文回答'],
+  ])('%s is %s', (one, other) => {
+    expect(normalized(one)).toBe(normalized(other))
+  })
+
+  it('topics too, and what the user’s own instructions say', () => {
+    const lines = [{ text: 'x', from: [], topic: '设计' }]
+    expect(matchTopic(lines, cleanTopic('测试'))).toBe('测试')
+    expect(matchTopic(lines, cleanTopic('设计：'))).toBe('设计')
+    expect(cleanTopic('общее')).toBe('общее')
+    expect(saidIn('Отвечай по-русски. Не сливай ветки.', 'не сливай ветки')).toBe(true)
+    expect(saidIn('Отвечай по-русски.', 'не сливай ветки')).toBe(false)
+  })
+
+  it('names no line with only a list mark or a source', () => {
+    expect(findLine([{ text: 'Use tabs', from: [3] }], '(from 3)')).toBe(-1)
+  })
+
+  it('the agent learns two rules in Chinese, and a forgotten one bars no other', async () => {
+    const t = await start({ notice: false })
+    const chatId = t.space()
+    writeFileSync(join(t.dir(chatId), LEARNED_STATE_FILE), JSON.stringify({ dismissed: ['总是先运行测试'] }))
+    const { token } = t.send(chatId, 'x').options.kotharMcp!
+    expect((await t.tool(token, 'learn', { text: '总是先运行测试' })).text).toContain('forgot this')
+    await t.tool(token, 'learn', { text: '用中文回答' })
+    await t.tool(token, 'learn', { text: '永远不要合并请求' })
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['用中文回答', '永远不要合并请求'])
   })
 })
 
@@ -406,6 +464,38 @@ describe('the background pass', () => {
     expect(t.lines(chatId).map((l) => l.text)).toEqual(['Never merge PRs', 'Use pnpm'])
   })
 
+  it('keeps every rule a chat has in other scripts', async () => {
+    const t = await start({ learn: (r) => (r.prompt.includes('<messages>') ? reply(r, [{ text: 'Always lint', from: [0] }]) : JSON.stringify({ topic: 'General', same: [] })) })
+    const chatId = t.space()
+    t.writeLearned(chatId, '- 总是先运行测试 (from 0)\n- Никогда не сливай ветки (from 0)\n')
+    t.send(chatId, 'always lint').end('ok')
+    await until(() => t.learnCalls.length > 0)
+    await t.memory.whenLearned()
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['总是先运行测试', 'Никогда не сливай ветки', 'Always lint'])
+  })
+
+  it('removes the rule it was shown, whatever happened to the list while it read', async () => {
+    const gate = Promise.withResolvers<void>()
+    const t = await start({
+      learn: async (r) => {
+        if (!r.prompt.includes('<messages>')) return JSON.stringify({ topic: 'General', same: [] })
+        await gate.promise
+        // The user revoked rule 2, "Use tabs"; the other three are kept, by the words it was shown.
+        const { lines, removed } = JSON.parse(reply(r, [], [2])) as { lines: { text: string }[]; removed: number[] }
+        return JSON.stringify({ lines: lines.filter((line) => line.text !== 'Use tabs'), removed })
+      },
+    })
+    const chatId = t.space()
+    t.writeLearned(chatId, '- Reply in English (from 0)\n- Use tabs (from 0)\n- Never delete the backups (from 0)\n- Ship on Fridays (from 0)\n')
+    t.send(chatId, 'stop using tabs').end('ok')
+    await until(() => t.learnCalls.length > 0)
+    // Meanwhile the first rule is forgotten and the last one edited.
+    t.writeLearned(chatId, '- Use tabs (from 0)\n- Never delete the backups (from 0)\n- Ship on Mondays (from 0)\n')
+    gate.resolve()
+    await t.memory.whenLearned()
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Ship on Mondays', 'Never delete the backups'])
+  })
+
   it("doesn't add back a line the user deleted", async () => {
     const t = await start({ learn: (r) => reply(r, [{ text: 'Always use tabs', from: [0] }]) })
     const chatId = t.space()
@@ -435,6 +525,28 @@ describe('the background pass', () => {
     expect(t.learnCalls[0]!.prompt).not.toContain(SECRET)
     expect(readFileSync(join(t.dir(chatId), LEARNED_FILE), 'utf8')).not.toContain(SECRET)
     expect(t.lines(chatId).map((l) => l.text)).toEqual(['Deploy on Fridays'])
+  })
+
+  it('saves no rule from a message deleted while it reads it, and reads what is left', async () => {
+    const gate = Promise.withResolvers<void>()
+    const t = await start({
+      learn: async (r) => {
+        if (!r.prompt.includes('<messages>')) return JSON.stringify({ topic: 'General', same: [] })
+        const secret = r.prompt.includes('Zanzibar')
+        if (secret) await gate.promise
+        return reply(r, [...(secret ? [{ text: 'The client is Zanzibar Bank', from: [0] }] : []), ...(r.prompt.includes('always lint') ? [{ text: 'Always lint', from: [0] }] : [])])
+      },
+    })
+    const chatId = t.space()
+    t.send(chatId, 'our client is Zanzibar Bank').end('ok')
+    await until(() => t.learnCalls.length > 0)
+    t.send(chatId, 'always lint').end('ok')
+    t.handle({ type: 'chat.deleteMessage', chatId, entry: 0 })
+    await until(() => t.messages.some((m) => m.type === 'chat.log'))
+    gate.resolve()
+    await t.memory.whenLearned()
+    expect(t.lines(chatId).map((l) => l.text)).toEqual(['Always lint'])
+    expect(t.learnCalls.at(-1)!.prompt).not.toContain('Zanzibar')
   })
 
   it('reads each message once', async () => {

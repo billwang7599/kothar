@@ -456,9 +456,16 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **An MCP server and its keys are saved together or not at all** (`saveWithKeys` in extensions/mcp/store.ts): the list must
   be readable first, then the keys go, then the list, and the old keys go back if the list can't be saved. A new server's
   keys replace any left under its id, never join them: those were another server's.
+- **Memory keeps a damaged state or Messages in full file aside too** (`saved-json.ts` in extensions/memory), and writes
+  nothing over one it can't read just now. Left as they were, on purpose: a damaged rolling summary is still deleted, not
+  kept, since it can't be used and may quote messages the user deleted; a view, Tidy preview or list order is made again.
 - **A remote MCP server's sign-in is refreshed once at a time** (`refresh` in extensions/mcp/oauth.ts), so its
   connections get `RemoteAuth`, not the SDK's `OAuthClientProvider`: with that, each refused call refreshes by itself,
   and where a refresh token works once the second refresh signs the user out.
+- **Two Learned rules are the same when their words are, in any script** (`normalized` in extensions/memory/learned.ts):
+  letters with their marks, digits, and the `+` or `#` that ends a name (C++, C#). Keeping only a to z and 0 to 9 made
+  every rule in Chinese or Russian the same one, and all but one were deleted. Plain Latin text must keep comparing as it
+  did, so nobody's list or forgotten rules change; `learned.test.ts` lists the cases.
 - **Updates are offered, never installed without asking:** electron-updater with GitHub Releases
   (`packages/desktop/src/updates.ts`), packaged app only, `autoDownload` and `autoInstallOnAppQuit` off until the user
   clicks Update. Nothing checks by itself unless the user turns on Check for updates automatically (off by default).

@@ -1,6 +1,7 @@
 // Writes the summary tree (tree.ts): finds the messages and blocks with no line yet, sends them to the summary model in
 // batches, and adds its lines to the chat's summaries.
 import type { CompletionRequest, MemoryMessage } from '@kothar/extension-api'
+import { endOf, headOf } from './cut.ts'
 import { parseLooseJson, scanSummaries } from './json.ts'
 import { callModel, waitOf } from './model-call.ts'
 import { type JobOutcome, openJobQueue, type Timers } from './queue.ts'
@@ -127,15 +128,15 @@ function itemInput(messages: MemoryMessage[], lineOf: LineOf, { id, n }: Block) 
   const headChars = Math.floor((LEAF_INPUT_MAX_CHARS * 2) / 3)
   const body =
     text.length > LEAF_INPUT_MAX_CHARS
-      ? `${text.slice(0, headChars)}\n… [${text.length - LEAF_INPUT_MAX_CHARS} chars cut] …\n` +
-        text.slice(text.length - (LEAF_INPUT_MAX_CHARS - headChars))
+      ? `${headOf(text, headChars)}\n… [${text.length - LEAF_INPUT_MAX_CHARS} chars cut] …\n` +
+        endOf(text, LEAF_INPUT_MAX_CHARS - headChars)
       : text
   // The conversation message before it: tool calls between are no context for a summary of the conversation.
   let before = id - 1
   while (before >= 0 && !isConversation(messages[before]!.kind)) before--
   const previous = messages[before]
   const context = previous
-    ? `(previous: ${previous.kind}: ${oneLine(previous.text).slice(0, PREVIOUS_PREVIEW_CHARS)})\n`
+    ? `(previous: ${previous.kind}: ${headOf(oneLine(previous.text), PREVIOUS_PREVIEW_CHARS)})\n`
     : ''
   return `<item key="${key}" kind="${kind}" max_chars="${lineMaxChars(1)}">\n${context}${escapeTag(body, 'item')}\n</item>`
 }

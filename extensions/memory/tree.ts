@@ -1,4 +1,5 @@
 import type { MemoryMessage, ExtensionStorage } from '@kothar/extension-api'
+import { cutAt, headOf } from './cut.ts'
 
 // The zoomable summary tree: every message, and every aligned block of 2^k messages, gets a one-line summary in the
 // chat's summaries.jsonl. A session's view shows the latest messages in full and older ones as id+n|text lines that
@@ -68,7 +69,10 @@ export function openSummaries(file: SummaryFile) {
     for (const { id, n } of summaries) low = Math.min(low, id + n)
     return low
   }
-  for (const line of (file.read() ?? '').split('\n')) {
+  const saved = file.read() ?? ''
+  // A crash can cut the last line short: the next one starts on a line of its own, so it isn't lost with it.
+  let cutShort = !!saved && !saved.endsWith('\n')
+  for (const line of saved.split('\n')) {
     try {
       const { id, n, text, at } = JSON.parse(line)
       if (typeof text === 'string' && text && typeof at === 'string') records.set(keyOf(id, n), { id, n, text, at })
@@ -87,7 +91,8 @@ export function openSummaries(file: SummaryFile) {
     },
     add(summaries: Summary[]) {
       if (!summaries.length) return
-      file.append(summaries.map((summary) => JSON.stringify(summary) + '\n').join(''))
+      file.append((cutShort ? '\n' : '') + summaries.map((summary) => JSON.stringify(summary) + '\n').join(''))
+      cutShort = false
       for (const summary of summaries) records.set(keyOf(summary.id, summary.n), summary)
       changes.push(lowestEnd(summaries))
     },
@@ -98,6 +103,7 @@ export function openSummaries(file: SummaryFile) {
       if (!gone.length) return 0
       for (const [key] of gone) records.delete(key)
       changes.push(lowestEnd(gone.map(([, summary]) => summary)))
+      if (file.write) cutShort = false
       file.write?.([...records.values()].map((summary) => JSON.stringify(summary) + '\n').join(''))
       return gone.length
     },
@@ -113,7 +119,7 @@ export const lineMaxChars = (n: number) => LINE_MAX_CHARS + LINE_CHARS_PER_LEVEL
 
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 export const clip = (text: string, maxChars: number) =>
-  text.length > maxChars ? `${text.slice(0, Math.max(0, maxChars - 1))}…` : text
+  text.length > maxChars ? `${headOf(text, Math.max(0, maxChars - 1))}…` : text
 const lowBit = (b: number) => b & -b
 
 // Whether a message is part of the conversation the tree summarizes: anything but a tool call (tool) or its output (echo).
@@ -267,7 +273,7 @@ export function fullMessage({ id, kind, text }: MemoryMessage, zoomable: boolean
   const rest = zoomable ? `; zoom(${id}) for the rest` : ''
   const body =
     zoomable && text.length > MESSAGE_MAX_CHARS
-      ? `${text.slice(0, MESSAGE_MAX_CHARS)}… cut at ${MESSAGE_MAX_CHARS} of ${text.length} chars${rest}`
+      ? `${headOf(text, MESSAGE_MAX_CHARS)}… cut at ${MESSAGE_MAX_CHARS} of ${text.length} chars${rest}`
       : text
   return `<message id="${id}" kind="${kind}">\n${escapeTag(body, 'message')}\n</message>`
 }
@@ -484,10 +490,13 @@ export function zoom(
     if (!Number.isInteger(offset) || offset < 0 || (offset > 0 && offset >= text.length)) {
       throw new Error(`zoom(${id}, 1): offset must be from 0 to ${Math.max(0, text.length - 1)}`)
     }
-    const end = Math.min(text.length, offset + Math.min(Math.max(1, Math.floor(limit)), ZOOM_PAGE_CHARS))
-    const paged = offset > 0 || end < text.length ? `, chars ${offset}–${end} of ${text.length}` : ''
+    const start = cutAt(text, offset)
+    const wanted = cutAt(text, Math.min(text.length, offset + Math.min(Math.max(1, Math.floor(limit)), ZOOM_PAGE_CHARS)))
+    // A page always moves on, even one too small for the character it starts at.
+    const end = wanted > start ? wanted : Math.min(text.length, start + 2)
+    const paged = start > 0 || end < text.length ? `, chars ${start}–${end} of ${text.length}` : ''
     const more = end < text.length ? `\n\n(more: zoom(${id}, 1, offset=${end}${tools ? ', tools=true' : ''}))` : ''
-    return `${id}|${kind}, ${at}${paged}\n\n${text.slice(offset, end)}${more}`
+    return `${id}|${kind}, ${at}${paged}\n\n${text.slice(start, end)}${more}`
   }
   const lineOf = lineReader(messages, summaries)
   const half = n / 2
@@ -536,7 +545,7 @@ function toolsText(messages: MemoryMessage[], id: number) {
   const entries = tools.map(({ id: toolId, kind, text }) => {
     const body =
       text.length > TOOL_ENTRY_MAX_CHARS
-        ? `${text.slice(0, TOOL_ENTRY_MAX_CHARS)}… cut at ${TOOL_ENTRY_MAX_CHARS} of ${text.length} chars; zoom(${toolId}) for all`
+        ? `${headOf(text, TOOL_ENTRY_MAX_CHARS)}… cut at ${TOOL_ENTRY_MAX_CHARS} of ${text.length} chars; zoom(${toolId}) for all`
         : text
     return `${toolId}|${kind}: ${body}`
   })

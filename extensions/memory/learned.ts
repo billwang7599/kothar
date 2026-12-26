@@ -8,6 +8,7 @@
 // told), learned-queue.ts (the background pass, and the check of each learned rule), learned-tidy.ts (Tidy),
 // learned-migrate.ts (files from before) and learned-service.ts, which runs it all for the extension.
 import type { ChatEntry, ExtensionStorage } from '@kothar/extension-api'
+import { readObject, setAside } from './saved-json.ts'
 import { looksSecret, redact } from './secrets.ts'
 import { clip, oneLine } from './tree.ts'
 
@@ -47,8 +48,17 @@ export function saidIn(global: string, text: string): boolean {
   return !!rule && !!global && ` ${normalized(global)} `.includes(` ${rule} `)
 }
 
-// For telling two lines apart: case, punctuation and spacing don't count.
-export const normalized = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+// A word in any script: letters with their marks, and digits; and the + or # that ends a name (C++, C#).
+const WORD = /[\p{L}\p{Nd}][\p{L}\p{Mn}\p{Mc}\p{Nd}]*(?:(?<=\p{L})[+#]+(?![+#\p{L}\p{Nd}]))?/gu
+/**
+ * For telling two lines apart: case, punctuation and spacing don't count. Text with no words in it (an emoji) counts as
+ * it is, so two such lines aren't taken for the same one.
+ */
+export const normalized = (text: string) => {
+  // The mark that asks for an emoji's coloured form (U+FE0F) isn't a letter's.
+  const plain = text.normalize('NFC').toLowerCase().replace(/\uFE0F/g, '')
+  return plain.match(WORD)?.join(' ') ?? plain.trim()
+}
 
 // A line's source: "(from 12, 40)", the agent's, or "(you pinned 12)", a message the user pinned.
 const SOURCE = /\s*\((from|you pinned) ((?:\d+)(?:,\s*\d+)*)\)$/
@@ -159,35 +169,42 @@ export function messageEntries(entries: ChatEntry[]): number[] {
 export const TOPIC_MARK = /^\s*\[[^\]\n]{1,60}\]\s+/
 
 export const readLines = (storage: ExtensionStorage) => parseLines(storage.read(LEARNED_FILE))
+/** The state as it is now, for a caller about to act on it: throws when the file can't be read just now. */
+export const stateNow = (storage: ExtensionStorage): LearnedState => (readObject(storage, LEARNED_STATE_FILE) ?? {}) as LearnedState
+/** The state to show or look up; {} when it can't be read. */
 export const readState = (storage: ExtensionStorage): LearnedState => {
   try {
-    const parsed = JSON.parse(storage.read(LEARNED_STATE_FILE) ?? '{}') as LearnedState
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    return stateNow(storage)
   } catch {
     return {}
   }
 }
-export const writeState = (storage: ExtensionStorage, state: LearnedState) => storage.write(LEARNED_STATE_FILE, JSON.stringify(state, null, 2) + '\n')
+/** Changes the state from what the file holds now. A damaged file is kept aside first; an unreadable one isn't touched. */
+export const changeState = (storage: ExtensionStorage, change: (state: LearnedState) => LearnedState) => {
+  const next = change(stateNow(storage))
+  setAside(storage, LEARNED_STATE_FILE)
+  storage.write(LEARNED_STATE_FILE, JSON.stringify(next, null, 2) + '\n')
+}
 export const writeLines = (storage: ExtensionStorage, lines: LearnedLine[]) => {
   if (lines.length) storage.write(LEARNED_FILE, linesText(lines))
   else storage.remove(LEARNED_FILE)
 }
 export const dismiss = (storage: ExtensionStorage, text: string) => {
-  const state = readState(storage)
-  const dismissed = [...(state.dismissed ?? []).filter((d) => normalized(d) !== normalized(text)), text].slice(-DISMISSED_MAX)
-  writeState(storage, { ...state, dismissed })
+  changeState(storage, (state) => ({
+    ...state,
+    dismissed: [...(state.dismissed ?? []).filter((d) => normalized(d) !== normalized(text)), text].slice(-DISMISSED_MAX),
+  }))
 }
 /** Queues a rule the learn tool added for its check against its topic (kept in the state file, so a restart keeps it). */
 export const queueMerge = (storage: ExtensionStorage, text: string) => {
-  const state = readState(storage)
-  writeState(storage, { ...state, merging: [...(state.merging ?? []).filter((t) => normalized(t) !== normalized(text)), text] })
+  changeState(storage, (state) => ({ ...state, merging: [...(state.merging ?? []).filter((t) => normalized(t) !== normalized(text)), text] }))
 }
 /** Takes a rule off the ones waiting for their check. */
 export const unqueueMerge = (storage: ExtensionStorage, text: string) => {
-  const state = readState(storage)
-  const merging = (state.merging ?? []).filter((t) => normalized(t) !== normalized(text))
-  const { merging: _, ...rest } = state
-  writeState(storage, merging.length ? { ...rest, merging } : rest)
+  changeState(storage, ({ merging: waiting = [], ...rest }) => {
+    const merging = waiting.filter((t) => normalized(t) !== normalized(text))
+    return merging.length ? { ...rest, merging } : rest
+  })
 }
 
 /** A line the user or agent names: its number in the list (from 1), or its words (the closest match). */
@@ -196,8 +213,8 @@ export function findLine(lines: LearnedLine[], which: unknown): number {
     const index = Number(which) - 1
     return index >= 0 && index < lines.length ? index : -1
   }
-  if (typeof which !== 'string' || !normalized(which)) return -1
-  const wanted = normalized(which.replace(/^[-*]\s+/, '').replace(SOURCE_TAIL, ''))
+  const wanted = typeof which === 'string' ? normalized(which.replace(/^[-*]\s+/, '').replace(SOURCE_TAIL, '')) : ''
+  if (!wanted) return -1
   const exact = lines.findIndex((line) => normalized(line.text) === wanted)
   if (exact >= 0) return exact
   return lines.findIndex((line) => normalized(line.text).includes(wanted) || wanted.includes(normalized(line.text)))

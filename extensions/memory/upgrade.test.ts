@@ -71,6 +71,18 @@ describe('Memory’s first upgrade: Learned sorted into topics', () => {
     expect(t.files[LEARNED_FILE]).toBe(OLD)
   })
 
+  it('keeps the rules merged with one that is forgotten while it runs, and not that one', async () => {
+    const t = setup({ [LEARNED_FILE]: OLD })
+    const run = t.upgrade.run({ spaceId: 's1' }, t.context, () => undefined)
+    t.files[LEARNED_FILE] = OLD.replace('- Stack every PR on the open stack (from 2)\n', '')
+    await run
+    const left = ['Always stack PRs', 'Keep every screen calm', 'Never merge PRs']
+    expect(readLines(t.storage).map((l) => l.text).sort()).toEqual(left)
+    // Nor does Undo bring it back.
+    await t.upgrade.undo!({ spaceId: 's1' }, t.context)
+    expect(readLines(t.storage).map((l) => l.text).sort()).toEqual(left)
+  })
+
   it('writes nothing when a model call fails, so the update is tried again whole', async () => {
     const t = setup({ [LEARNED_FILE]: OLD }, { fail: true })
     await expect(t.upgrade.run({ spaceId: 's1' }, t.context, () => undefined)).rejects.toThrow('model call failed')

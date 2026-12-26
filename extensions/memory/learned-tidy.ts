@@ -4,6 +4,7 @@ import type { CompletionRequest, ExtensionStorage } from '@kothar/extension-api'
 import { parseLooseJson } from './json.ts'
 import {
   agentLines,
+  changeState,
   cleanLine,
   cleanTopic,
   dedupe,
@@ -18,12 +19,10 @@ import {
   ownChars,
   parseLines,
   readLines,
-  readState,
   saidIn,
   TOPIC_MARK,
   topicsOf,
   writeLines,
-  writeState,
   type LearnedLine,
   type LearnedState,
 } from './learned.ts'
@@ -182,34 +181,71 @@ export const writeTidy = (storage: ExtensionStorage, before: LearnedLine[], afte
   )
 
 /**
+ * Drops a preview with a rule from a message that was deleted (or whose id moved): it would show the rule, and Keep would
+ * bring it back.
+ */
+export function dropTidyFrom(storage: ExtensionStorage, firstMessage: number) {
+  const preview = readTidy(storage)
+  if (!preview) return
+  const lines = [...parseLines(preview.before), ...parseLines(preview.after)]
+  if (lines.some((line) => line.from.some((id) => id >= firstMessage))) storage.remove(TIDY_FILE)
+}
+
+/**
+ * Takes the rules from messages that were deleted (or whose ids moved) out of a list kept for undo, which would bring
+ * them back. An emptied list stays as an empty file, so the undo still works.
+ */
+export function dropFromBackup(storage: ExtensionStorage, file: string, firstMessage: number) {
+  const lines = parseLines(storage.read(file))
+  const kept = lines.filter((line) => !line.from.some((id) => id >= firstMessage))
+  if (kept.length !== lines.length) storage.write(file, linesText(kept))
+}
+
+// Whether a tidied line may say what a rule said, going by topics alone: Tidy merges only within a topic, but sorts a
+// rule with none into any. Sources can't tell: a rule may have none, and a merged line has the ones a model gave it.
+const mayStandFor = (line: LearnedLine, rule: LearnedLine) => !rule.topic || rule.topic === line.topic
+
+/**
  * Keeps Tidy's preview: the list as it was goes to TIDY_BACKUP_FILE first, then the tidied list is written with what
- * changed since the preview kept: a rule added since stays (after the tidied ones), one removed since stays out, and
- * the user's pins are untouched. Returns the new list, or undefined with no preview.
+ * changed since the preview kept: a rule added since stays (after the tidied ones), one removed since stays out, and the
+ * user's pins are untouched. A tidied line that may say a removed rule gives way to the rules it may stand for, as they
+ * were: a repeat is fine, a lost rule isn't. Returns the new list, or undefined with no preview.
  */
 export function keepTidy(storage: ExtensionStorage): LearnedLine[] | undefined {
   const preview = readTidy(storage)
   if (!preview) return undefined
   const all = readLines(storage)
   const now = agentLines(all)
-  const before = new Set(parseLines(preview.before).map((l) => normalized(l.text)))
-  const nowTexts = new Set(now.map((l) => normalized(l.text)))
-  const removedSince = new Set([...before].filter((t) => !nowTexts.has(t)))
-  const after = parseLines(preview.after).filter((l) => !removedSince.has(normalized(l.text)))
-  const addedSince = now.filter((l) => !before.has(normalized(l.text)))
+  const was = parseLines(preview.before)
+  const tidied = parseLines(preview.after)
+  const textsOf = (lines: { text: string }[]) => new Set(lines.map((l) => normalized(l.text)))
+  const has = (texts: Set<string>, line: LearnedLine) => texts.has(normalized(line.text))
+  const [before, nowTexts] = [textsOf(was), textsOf(now)]
+  const gone = was.filter((rule) => !has(nowTexts, rule))
+  const goneTexts = textsOf(gone)
+  // A rule Tidy kept word for word says only itself; any other line is Tidy's own wording.
+  const saysGone = (line: LearnedLine) => (has(before, line) ? has(goneTexts, line) : gone.some((rule) => mayStandFor(line, rule)))
+  // The rules still in the list that Tidy left out of its own, but not for the user's instructions covering them.
+  const accounted = textsOf([...tidied, ...(preview.removed ?? [])])
+  const leftOut = was.filter((rule) => has(nowTexts, rule) && !has(accounted, rule))
+  const after = dedupe(tidied.flatMap((line) => (saysGone(line) ? leftOut.filter((rule) => mayStandFor(line, rule)) : [line])))
+  const addedSince = now.filter((l) => !has(before, l))
   const next = grouped([...after, ...addedSince.map((l) => ({ ...l, topic: matchTopic(after, l.topic) }))].map((l) => (l.topic ? l : { text: l.text, from: l.from })))
   const text = storage.read(LEARNED_FILE)
   if (text !== undefined) storage.write(TIDY_BACKUP_FILE, text)
   const kept = [...next, ...all.filter(isUserPin)]
+  // First, as it's the one that can fail: while the state can't be read, the preview stays and nothing changes.
+  changeState(storage, (state) => ({ ...state, tidied: ownChars(next) }))
   writeLines(storage, kept)
   storage.remove(TIDY_FILE)
-  writeState(storage, { ...readState(storage), tidied: ownChars(next) })
   return kept
 }
 
 /** Discards Tidy's preview; the list stays as it is, and Tidy is offered again only once the list grows. */
 export function discardTidy(storage: ExtensionStorage) {
+  const tidied = ownChars(agentLines(readLines(storage)))
+  changeState(storage, (state) => ({ ...state, tidied }))
   storage.remove(TIDY_FILE)
-  writeState(storage, { ...readState(storage), tidied: ownChars(agentLines(readLines(storage))) })
 }
 
 /**
