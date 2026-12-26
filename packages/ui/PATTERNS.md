@@ -391,8 +391,8 @@ with paths and ids. Hidden by default, never unreachable.
 
 - **Show the name:** a file shows its name (`totals.ts`), a folder its last segment, a space its name, a research run
   its short title. The full path is in the `Hint` and in Copy path.
-- **Long paths** that must show use `PathLabel` (path-label.tsx), cut from the left of the folders so the file name
-  stays.
+- **Long paths** that must show use `PathText` (text-row.tsx), or `PathLabel` inside it where the tooltip is someone
+  else's: the folders are cut from the left so the file name stays.
 - **Message numbers** (a chat's `#0–15`, `#147`) are ids too: a stretch of a chat or a message is titled by when it
   was written ("Dec 7, 3:35 – 4:10 PM") and who wrote it, with its numbers in the `Hint` (Memory's popup).
 - **Ids** (chat ids, slugs, engine ids such as `claude-code`) never show unless the user is a developer looking for
@@ -548,12 +548,12 @@ Run it on every PR that changes what the user sees, and say in the PR which item
 - [ ] Each name, path or explanation appears once in the view.
 - [ ] Names wrap, not cut, at 450 px. No sideways scroll.
 - [ ] [Never a collapsed column](DESIGN.md#never-a-collapsed-column): no word split mid-word in UI text
-  (`wrap-break-word`, never `wrap-anywhere`/`break-all` outside code, paths and ids); a name in a row keeps
-  `min-w-[min(16ch,100%)]`; text beside it is `flex-1 basis-0 truncate`, or drops to its own line. `scripts/check-squeeze.mjs`
-  passes.
+  (`wrap-break-word`, never `wrap-anywhere`/`break-all` outside code, paths and ids); text in a
+  row goes through `TextRow`, `Text` and `PathText` ([Text that always fits](DESIGN.md#text-that-always-fits)), never a
+  hand-written `truncate`, `whitespace-nowrap` or `min-w-0`. `scripts/check-squeeze.mjs` passes.
 - [ ] No raw paths, ids, slugs or Markdown source shown; full values in a `Hint` or Copy.
 - [ ] Explanations longer than one line moved to a `Hint`, the options page or the wiki.
-- [ ] Shared pieces used: `Button`, `Switch`, `Select`, `Meter`, `SortControl`, `Hint`, `Chevron`, `PathLabel`, row states,
+- [ ] Shared pieces used: `Button`, `Switch`, `Select`, `Meter`, `SortControl`, `Hint`, `Chevron`, `TextRow`, `Text`, `PathText`, `Steady`, row states,
       `PopupFrame`. No new one-off control where one exists.
 - [ ] Toggle rows: row opens, only the switch toggles.
 - [ ] A control that only works at the computer is left out [on a paired device](#on-a-paired-device).

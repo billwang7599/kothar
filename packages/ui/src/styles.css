@@ -997,6 +997,20 @@
   text-transform: uppercase;
 }
 
+/* The pieces of text in a TextRow (text-row.tsx): a preview or a path takes the room the name left, and a line of its own
+   once that's under a dozen letters or so. */
+@utility text-pieces {
+  > [data-text='preview'] {
+    flex: 1 1 12ch;
+    min-width: min(12ch, 100%);
+  }
+
+  > [data-text='path'] {
+    flex: 1 1 16ch;
+    min-width: min(16ch, 100%);
+  }
+}
+
 /* The room Steady (steady.tsx) keeps: the texts that could stand there, unseen, in the cell of what does. */
 @utility steady-room {
   &::before,
