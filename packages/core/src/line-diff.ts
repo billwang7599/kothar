@@ -14,8 +14,8 @@ const linesOf = (text: string) => {
   return lines
 }
 
-// The edit script turning a into b, as kept, removed and added lines in order.
-function script(a: string[], b: string[]): Op[] {
+// The part of a and b that differs: from start to endA and endB, without the lines both begin and end with.
+function trimmed(a: string[], b: string[]) {
   let start = 0
   while (start < a.length && start < b.length && a[start] === b[start]) start++
   let endA = a.length
@@ -24,25 +24,41 @@ function script(a: string[], b: string[]): Op[] {
     endA--
     endB--
   }
-  const head: Op[] = a.slice(0, start).map((text) => ({ kind: ' ', text }))
-  const tail: Op[] = a.slice(endA).map((text) => ({ kind: ' ', text }))
-  const x = a.slice(start, endA)
-  const y = b.slice(start, endB)
-  return [...head, ...middle(x, y), ...tail]
+  return { start, endA, endB }
 }
 
-function middle(a: string[], b: string[]): Op[] {
+// Both sides' lines as numbers, the same number for the same line, so the search compares numbers, not text. alone:
+// how many of them are on one side only, each of which is an edit whatever the rest turns out to be.
+function numbered(a: string[], b: string[]) {
+  const ids = new Map<string, number>()
+  const idsOf = (lines: string[]) =>
+    Int32Array.from(lines, (line) => {
+      const known = ids.get(line)
+      if (known !== undefined) return known
+      ids.set(line, ids.size)
+      return ids.size - 1
+    })
+  const x = idsOf(a)
+  const onlyInB = ids.size
+  const y = idsOf(b)
+  const inB = new Uint8Array(ids.size)
+  for (const id of y) inB[id] = 1
+  const sharedX = x.filter((id) => inB[id])
+  const sharedY = y.filter((id) => id < onlyInB)
+  return { x, y, sharedX, sharedY, alone: x.length - sharedX.length + (y.length - sharedY.length) }
+}
+
+/**
+ * Myers' search: the fewest edits turning a into b, or undefined past max. frontiers, when given, gets what each step
+ * started from, to walk back through: for step d, the furthest x on each diagonal from -d-1 to d+1.
+ */
+function fewestEdits(a: Int32Array, b: Int32Array, max: number, frontiers?: Int32Array[]): number | undefined {
   const n = a.length
   const m = b.length
-  const all = (): Op[] => [...a.map((text): Op => ({ kind: '-', text })), ...b.map((text): Op => ({ kind: '+', text }))]
-  if (!n || !m) return all()
-  const max = Math.min(n + m, MAX_EDITS)
   const offset = max + 1
   const v = new Int32Array(2 * max + 3)
-  const trace: Int32Array[] = []
-  let found = -1
-  for (let d = 0; d <= max && found < 0; d++) {
-    trace.push(v.slice())
+  for (let d = 0; d <= max; d++) {
+    frontiers?.push(v.slice(offset - d - 1, offset + d + 2))
     for (let k = -d; k <= d; k += 2) {
       let x = k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!) ? v[offset + k + 1]! : v[offset + k - 1]! + 1
       let y = x - k
@@ -51,23 +67,38 @@ function middle(a: string[], b: string[]): Op[] {
         y++
       }
       v[offset + k] = x
-      if (x >= n && y >= m) {
-        found = d
-        break
-      }
+      if (x >= n && y >= m) return d
     }
   }
-  if (found < 0) return all()
+  return undefined
+}
+
+// The edit script turning a into b, as kept, removed and added lines in order.
+function script(a: string[], b: string[]): Op[] {
+  const { start, endA, endB } = trimmed(a, b)
+  const head = a.slice(0, start).map((text): Op => ({ kind: ' ', text }))
+  const tail = a.slice(endA).map((text): Op => ({ kind: ' ', text }))
+  return [...head, ...middle(a.slice(start, endA), b.slice(start, endB)), ...tail]
+}
+
+function middle(a: string[], b: string[]): Op[] {
+  const all = (): Op[] => [...a.map((text): Op => ({ kind: '-', text })), ...b.map((text): Op => ({ kind: '+', text }))]
+  if (!a.length || !b.length) return all()
+  const lines = numbered(a, b)
+  if (lines.alone > MAX_EDITS) return all()
+  const frontiers: Int32Array[] = []
+  const found = fewestEdits(lines.x, lines.y, Math.min(a.length + b.length, MAX_EDITS), frontiers)
+  if (found === undefined) return all()
   // Walk back through the saved frontiers.
   const ops: Op[] = []
-  let x = n
-  let y = m
+  let x = a.length
+  let y = b.length
   for (let d = found; d > 0; d--) {
-    const prev = trace[d]!
+    const from = (diagonal: number) => frontiers[d]![diagonal + d + 1]!
     const k = x - y
-    const down = k === -d || (k !== d && prev[offset + k - 1]! < prev[offset + k + 1]!)
+    const down = k === -d || (k !== d && from(k - 1) < from(k + 1))
     const prevK = down ? k + 1 : k - 1
-    const prevX = prev[offset + prevK]!
+    const prevX = from(prevK)
     const prevY = prevX - prevK
     while (x > prevX && y > prevY) {
       ops.push({ kind: ' ', text: a[--x]! })
@@ -85,9 +116,23 @@ function middle(a: string[], b: string[]): Op[] {
 
 export type LineDiff = { added: number; removed: number }
 
+/** The lines a patch of before → after adds and removes. Counted without making the patch, so it keeps no steps. */
 export function countLines(before: string, after: string): LineDiff {
-  const ops = script(linesOf(before), linesOf(after))
-  return { added: ops.filter((op) => op.kind === '+').length, removed: ops.filter((op) => op.kind === '-').length }
+  const a = linesOf(before)
+  const b = linesOf(after)
+  const { start, endA, endB } = trimmed(a, b)
+  const removed = endA - start
+  const added = endB - start
+  if (!removed || !added || Math.abs(added - removed) > MAX_EDITS) return { added, removed }
+  // Lines on one side only are edits already, so only the others are searched.
+  const { sharedX, sharedY, alone } = numbered(a.slice(start, endA), b.slice(start, endB))
+  if (alone > MAX_EDITS) return { added, removed }
+  const shared = Math.min(sharedX.length + sharedY.length, MAX_EDITS - alone)
+  const found = fewestEdits(sharedX, sharedY, shared)
+  if (found === undefined) return { added, removed }
+  // Every edit adds or removes a line, and together they make up the difference in length.
+  const edits = found + alone
+  return { added: (edits + added - removed) / 2, removed: (edits + removed - added) / 2 }
 }
 
 // A unified patch of before → after, named name (a path as the user knows it), with CONTEXT lines around each change.

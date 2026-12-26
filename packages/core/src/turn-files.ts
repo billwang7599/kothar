@@ -8,10 +8,16 @@
 // those copies, so it shows the file as it was when the reply ended, not as it is now. Binary files and files over
 // MAX_FILE_BYTES are listed with no counts and no copies. A chat keeps at most MAX_KEPT_BYTES of copies; the oldest
 // turns' go first, and their rows keep their counts.
+//
+// An ordinary turn's rows are made at once. A turn that changed many or big files makes them one file at a time, letting
+// everything else in Kothar go on in between, and stops counting lines after COUNT_BUDGET_MS: the files left are listed
+// without counts, and their diffs still open.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { setImmediate as nextEventLoopTurn } from 'node:timers/promises'
 import type { Chat } from './chat.ts'
-import { countLines, unifiedPatch } from './line-diff.ts'
+import { READING_GIT } from './git.ts'
+import { countLines, type LineDiff, unifiedPatch } from './line-diff.ts'
 import type { ChangeItem, Machine } from './shared.ts'
 
 const CHANGES_DIR = 'changes'
@@ -19,6 +25,16 @@ export const MAX_FILE_BYTES = 1024 * 1024
 const MAX_KEPT_BYTES = 50 * 1024 * 1024
 // The most files one turn lists; a turn that changed more lists the first ones.
 const MAX_FILES = 200
+// The most a turn may have changed for its rows to be made at once, as the turn ends: files, and characters in their
+// before and end copies together. Such a turn takes a few ms.
+const AT_ONCE_FILES = 20
+const AT_ONCE_CHARS = 256 * 1024
+// The longest one turn spends counting lines. On a busy server a rewritten file of 1,900 lines takes about 1 ms, one
+// whose lines all moved about 80 ms and a rewritten one of 1 MB about 35 ms, so only a turn that rewrote dozens of files
+// near MAX_FILE_BYTES, or shuffled many, gets here.
+const COUNT_BUDGET_MS = 1000
+// How many files git names are looked at before the rest of Kothar gets a turn.
+const LOOKED_AT_ONCE = 100
 // How long a git status may take before the turn lists only what its edit tools named.
 const GIT_TIMEOUT_MS = 5_000
 // The longest an asked-for git status waits for one already running in its folder, so that whoever asks meanwhile shares
@@ -78,6 +94,10 @@ type Found = { path: string; before: FileState; after: FileState; by?: 'command'
 
 export type TurnFilesDeps = {
   machine: Pick<Machine, 'run'>
+  // Lets the rest of Kothar go on for a moment; tests count the times.
+  breathe?: () => Promise<unknown>
+  // The clock the counting budget is measured with.
+  clock?: () => number
 }
 
 // A file's size and last change, to tell whether it changed without reading it.
@@ -140,11 +160,12 @@ export function sharedRuns<T>(run: (key: string) => Promise<T>, waitMs: number) 
 }
 
 export function openTurnFiles(deps: TurnFilesDeps) {
-  const { machine } = deps
+  const { machine, breathe = () => nextEventLoopTurn(), clock = () => performance.now() } = deps
   const watches = new WeakMap<Chat, Watch>()
 
+  // Only ever reads, and agents work in these folders meanwhile, so it never takes their index's lock (READING_GIT).
   const git = async (root: string, args: string[]) => {
-    const { code, stdout } = await machine.run('git', ['-C', root, ...args], { cwd: root, timeoutMs: GIT_TIMEOUT_MS })
+    const { code, stdout } = await machine.run('git', ['-C', root, ...args], { cwd: root, timeoutMs: GIT_TIMEOUT_MS, env: READING_GIT })
     if (code !== 0) throw new Error(`git ${args[0]} exited with code ${code}`)
     return stdout
   }
@@ -202,7 +223,7 @@ export function openTurnFiles(deps: TurnFilesDeps) {
     [...watch.roots].sort((a, b) => b.path.length - a.path.length).find((root) => path === root.path || path.startsWith(root.path + sep))
 
   // The row for a file: where it sits inside its folder, and the folder's name.
-  const itemOf = (watch: Watch, path: string, before: FileState, after: FileState, by?: 'command'): ChangeItem | undefined => {
+  const itemOf = (watch: Watch, { path, before, after, by }: Found): ChangeItem | undefined => {
     if (sameState(before, after)) return undefined
     const root = rootOf(watch, path)
     const label = root ? relative(root.path, path) : path
@@ -217,47 +238,104 @@ export function openTurnFiles(deps: TurnFilesDeps) {
     }
     if ('binary' in before || 'binary' in after) return { ...item, binary: true }
     if ('big' in before || 'big' in after) return { ...item, big: true }
-    return { ...item, ...countLines(textOf(before) ?? '', textOf(after) ?? '') }
+    return item
+  }
+
+  // How much each kept turn's copies take, by its folder's name: they never change once written, so each is measured
+  // once a run, not again at the end of every turn (a long chat keeps thousands).
+  const sizesOf = new WeakMap<Chat, Map<string, number>>()
+  const measure = (path: string) => {
+    try {
+      return readdirSync(path).reduce((sum, file) => sum + statSync(join(path, file)).size, 0)
+    } catch {
+      return 0
+    }
   }
 
   // Drops the oldest turns' copies until the chat keeps at most MAX_KEPT_BYTES.
-  const prune = (dir: string) => {
+  const prune = (chat: Chat) => {
+    const dir = join(chat.dir, CHANGES_DIR)
     if (!existsSync(dir)) return
-    const turns = readdirSync(dir)
-      .sort()
-      .map((name) => {
-        const path = join(dir, name)
-        const size = readdirSync(path).reduce((sum, file) => sum + statSync(join(path, file)).size, 0)
-        return { path, size }
-      })
-    let total = turns.reduce((sum, turn) => sum + turn.size, 0)
-    for (const turn of turns) {
+    const known = sizesOf.get(chat)
+    const turns = new Map(readdirSync(dir).sort().map((name) => [name, known?.get(name) ?? measure(join(dir, name))]))
+    let total = [...turns.values()].reduce((sum, size) => sum + size, 0)
+    for (const [name, size] of turns) {
       if (total <= MAX_KEPT_BYTES) break
-      rmSync(turn.path, { recursive: true, force: true })
-      total -= turn.size
+      rmSync(join(dir, name), { recursive: true, force: true })
+      turns.delete(name)
+      total -= size
+    }
+    sizesOf.set(chat, turns)
+  }
+
+  // Counts one turn's lines until COUNT_BUDGET_MS is spent, then gives no counts.
+  const lineCounter = () => {
+    let left = COUNT_BUDGET_MS
+    return (before: string, after: string): LineDiff | undefined => {
+      if (left <= 0) return undefined
+      const started = clock()
+      const counts = countLines(before, after)
+      left -= clock() - started
+      return counts
     }
   }
 
-  // The rows for a turn's changed files, their before and end copies written to chats/<id>/changes/<key>/.
-  const rowsOf = (chat: Chat, watch: Watch, key: string, found: Found[]) => {
+  // Makes a turn's rows one file at a time, each file's before and end copies written to chats/<id>/changes/<key>/.
+  const rowMaker = (chat: Chat, watch: Watch, key: string) => {
     const items: ChangeItem[] = []
     const dir = join(chat.dir, CHANGES_DIR, key)
-    for (const { path, before, after, by } of found) {
-      const item = itemOf(watch, path, before, after, by)
-      if (!item) continue
-      const was = textOf(before)
-      const is = textOf(after)
-      if (item.added !== undefined) {
-        const n = items.length
-        mkdirSync(dir, { recursive: true })
-        if (was !== undefined) writeFileSync(join(dir, `${n}.before`), was)
-        if (is !== undefined) writeFileSync(join(dir, `${n}.after`), is)
-        item.diff = n
-      }
-      items.push(item)
+    const count = lineCounter()
+    let room = MAX_KEPT_BYTES
+    // Both of a file's copies or neither: one alone would show the file as new or deleted. A turn's copies past what a
+    // chat keeps aren't written, as its diffs would then all be dropped; those files' diffs read as no longer kept.
+    const keep = (n: number, before: string | undefined, after: string | undefined) => {
+      const copies = Object.entries({ before, after }).flatMap(([end, text]) => (text === undefined ? [] : [{ end, bytes: Buffer.from(text) }]))
+      const size = copies.reduce((sum, { bytes }) => sum + bytes.length, 0)
+      if (size > room) return
+      room -= size
+      mkdirSync(dir, { recursive: true })
+      for (const { end, bytes } of copies) writeFileSync(join(dir, `${n}.${end}`), bytes)
     }
-    if (items.some((item) => item.diff !== undefined)) prune(join(chat.dir, CHANGES_DIR))
-    return items
+    return {
+      add(found: Found) {
+        const item = itemOf(watch, found)
+        if (!item) return
+        if (!item.binary && !item.big) {
+          const was = textOf(found.before)
+          const is = textOf(found.after)
+          Object.assign(item, count(was ?? '', is ?? ''))
+          item.diff = items.length
+          keep(item.diff, was, is)
+        }
+        items.push(item)
+      },
+      rows() {
+        if (items.some((item) => item.diff !== undefined)) prune(chat)
+        return items
+      },
+    }
+  }
+
+  const sizeOf = (state: FileState) => textOf(state)?.length ?? 0
+  const ordinary = (found: Found[]) =>
+    found.length <= AT_ONCE_FILES && found.reduce((sum, { before, after }) => sum + sizeOf(before) + sizeOf(after), 0) <= AT_ONCE_CHARS
+
+  // The rows for a turn's changed files: at once for an ordinary turn, else with a breath between files. The chat can be
+  // deleted meanwhile; then nothing more is written, so its folder isn't made again.
+  const rowsOf = (chat: Chat, watch: Watch, key: string, found: Found[]): ChangeItem[] | Promise<ChangeItem[]> => {
+    const rows = rowMaker(chat, watch, key)
+    if (ordinary(found)) {
+      for (const one of found) rows.add(one)
+      return rows.rows()
+    }
+    return (async () => {
+      for (const one of found) {
+        await breathe()
+        if (!existsSync(chat.dir)) return []
+        rows.add(one)
+      }
+      return rows.rows()
+    })()
   }
 
   return {
@@ -282,7 +360,8 @@ export function openTurnFiles(deps: TurnFilesDeps) {
       if (watch) watch.ranCommand = true
     },
     // The turn ended: its changed files, as rows, with copies kept in dir (chats/<id>/changes/<key>/).
-    // Synchronous unless the turn ran a command in a git folder, so a turn with nothing to ask git ends at once.
+    // Synchronous unless the turn ran a command in a git folder or changed a lot (rowsOf), so an ordinary turn with
+    // nothing to ask git ends at once. Either way each edited file is read before this returns, not later.
     collect(chat: Chat, key: string): ChangeItem[] | Promise<ChangeItem[]> {
       const watch = watches.get(chat)
       watches.delete(chat)
@@ -294,12 +373,14 @@ export function openTurnFiles(deps: TurnFilesDeps) {
       return (async () => {
         const found = [...edited]
         const start = await watch.start
+        let looked = 0
         for (const root of gitRoots) {
           const was = start.get(root.path)
           if (!was) continue
           const now = await statusOf(root.path).catch(() => undefined)
           if (!now) continue
           for (const path of new Set([...now.keys(), ...was.keys()])) {
+            if (++looked % LOOKED_AT_ONCE === 0) await breathe()
             const full = join(root.path, path)
             if (watch.edited.has(full) || LOCKFILES.has(basename(path)) || found.length >= MAX_FILES) continue
             const before = was.get(path)
@@ -307,6 +388,7 @@ export function openTurnFiles(deps: TurnFilesDeps) {
             if (before && now.has(path) && before.sig === sigOf(full)) continue
             const state = await beforeOfCommand(root.path, path, before)
             found.push({ path: full, before: state ?? { big: true }, after: readState(full), by: 'command' })
+            await breathe()
           }
         }
         return rowsOf(chat, watch, key, found)

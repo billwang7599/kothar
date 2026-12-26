@@ -1,8 +1,8 @@
-import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { uptime, userInfo } from 'node:os'
 import { basename, join } from 'node:path'
+import { quickCommand } from './quick-command.ts'
 
 // One process per garage. A second Kothar on the same garage would load every chat the first is running, end their
 // turns as "Kothar quit" and sweep their workers' folders away under them. So a core holds <garage>/kothar.lock (its
@@ -29,10 +29,10 @@ type Holder = { pid: number; token: string; startedAt?: number } & Copy
 // How far a process's start, as ps gives it (whole seconds), may sit from what its lock says.
 const START_SLACK_MS = 5000
 
-/** When the process with this pid started, from ps, or undefined when ps can't say (no such process, no ps). */
+/** When the process with this pid started, from ps, or undefined when ps can't say (no such process, no ps, no answer in time). */
 export function processStartedAt(pid: number): number | undefined {
   try {
-    const out = execFileSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } })
+    const out = quickCommand('/bin/ps', ['-o', 'lstart=', '-p', String(pid)])
     const at = Date.parse(out.trim().replace(/\s+/g, ' '))
     return Number.isNaN(at) ? undefined : at
   } catch {
