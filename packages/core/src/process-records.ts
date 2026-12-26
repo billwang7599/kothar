@@ -9,9 +9,9 @@
 // command and started when recorded (to the second, as ps tells it); with its leader gone, only if every process left
 // in the group started after it did and before this core. Only the local machine's processes are recorded; a remote
 // machine would keep its own.
-import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { quickCommand } from './quick-command.ts'
 import type { EngineProcess, Machine } from './shared.ts'
 
 export const PROCESSES_FILE = 'processes.json'
@@ -49,13 +49,9 @@ function writeRecords(garage: string, records: readonly ProcessRecord[]) {
   renameSync(temp, file)
 }
 
-// Every process, from ps. lstart is the same 24 characters everywhere ("Thu Nov 26 21:58:33 2026") under the C locale.
+// Every process, from ps; throws when ps fails or doesn't answer in time. lstart is the same 24 characters everywhere ("Thu Nov 26 21:58:33 2026") under the C locale.
 function listProcesses(): PsRow[] {
-  const out = execFileSync('/bin/ps', ['-A', '-o', 'pid=,pgid=,lstart=,command='], {
-    encoding: 'utf8',
-    env: { ...process.env, LC_ALL: 'C' },
-    maxBuffer: 64 * 1024 * 1024,
-  })
+  const out = quickCommand('/bin/ps', ['-A', '-o', 'pid=,pgid=,lstart=,command='])
   return out.split('\n').flatMap((line) => {
     const match = /^\s*(\d+)\s+(\d+)\s+(\w{3} \w{3}\s+\d+ [\d:]{8} \d{4})\s+(.*)$/.exec(line)
     if (!match) return []

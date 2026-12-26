@@ -75,10 +75,10 @@ export function summaryOf(items: readonly ChangeItem[]): string {
   return `${parts.join(' · ')} changed`
 }
 
-/** Lines added and removed across the turn, when anything has counts. */
+/** Lines added and removed across the turn, when anything has counts and no file's were left out (turn-files.ts). */
 export function totalsOf(items: readonly ChangeItem[]) {
   const counted = items.filter((i) => i.added !== undefined || i.removed !== undefined)
-  if (!counted.length) return undefined
+  if (!counted.length || items.some((i) => i.diff !== undefined && i.added === undefined)) return undefined
   return { added: counted.reduce((s, i) => s + (i.added ?? 0), 0), removed: counted.reduce((s, i) => s + (i.removed ?? 0), 0) }
 }
 

@@ -221,6 +221,9 @@ export { merge }
 `run(command, args, options?)` runs a command and waits for it to end. It resolves with `{ code, stdout, stderr }`.
 `options` are `{ cwd?, env?, timeoutMs?, onStdout? }`; `onStdout` gets output as it arrives. `cwd` defaults to `/`.
 
+A command that prints more than 256 MB is stopped: it resolves with `code: null`, an empty `stdout` and the reason in
+`stderr`, never with part of its output.
+
 `run` isn't sandboxed: it's the extension's own command, not an agent's.
 
 ```ts

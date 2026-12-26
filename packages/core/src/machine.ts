@@ -1,9 +1,11 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { bwrapPlan, bwrapWorks, findBwrap, onPath, type ShieldOptions, socketShields } from './bwrap.ts'
 import { type Kept, keptPaths } from './kept-paths.ts'
+import { MAX_OUTPUT_CHARS, tooMuchOutput } from './output-limit.ts'
+import { quickCommand } from './quick-command.ts'
 import type { EngineProcess, Machine, Sandbox, SpawnOptions } from './shared.ts'
 import { reportStreamError } from './stream-errors.ts'
 
@@ -95,9 +97,27 @@ export function realPath(path: string): string {
 
 // BSD mktemp and Cocoa tools use the per-user temp folder whatever TMPDIR says; allowing it exposes others' temp files.
 const USER_TEMP_WRITABLE = true
-let userTempDir: string | undefined
-const userTemp = () =>
-  (userTempDir ??= execFileSync('/usr/bin/getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).trim())
+// When getconf can't say (it failed, hung, or gave anything but a folder's path), the sandbox leaves the folder out: a
+// stricter one, in which only those tools' temp files fail. It's asked again a minute later, not at every start, as each
+// start would wait for a getconf that hangs.
+const USER_TEMP_RETRY_MS = 60_000
+
+/** Looks up the per-user temp folder and remembers it, or undefined while it can't be told. */
+export function userTempLookup(ask = () => quickCommand('/usr/bin/getconf', ['DARWIN_USER_TEMP_DIR']), now = () => performance.now()) {
+  let found: string | undefined
+  let failedAt: number | undefined
+  return () => {
+    if (found !== undefined || (failedAt !== undefined && now() - failedAt < USER_TEMP_RETRY_MS)) return found
+    try {
+      const answer = ask().trim()
+      // An empty answer would resolve to the folder Kothar runs in, and "/" is everything.
+      if (/^\/[^/]/.test(answer)) return (found = answer)
+    } catch {}
+    failedAt = now()
+    return undefined
+  }
+}
+const userTemp = userTempLookup()
 
 // zsh puts here-documents at TMPPREFIX, not TMPDIR; the caches keep tools off the user's shared ones.
 const tempEnv = (tmpDir: string): Record<string, string> => ({
@@ -125,7 +145,8 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
 function macSandboxed(command: string, args: string[], sandbox: Sandbox, secrets: Kept[]) {
   const { tmpDir } = sandbox
   if (tmpDir) mkdirSync(tmpDir, { recursive: true })
-  const temp = tmpDir ? [tmpDir, ...(USER_TEMP_WRITABLE ? [userTemp()] : [])] : []
+  const shared = tmpDir && USER_TEMP_WRITABLE ? userTemp() : undefined
+  const temp = tmpDir ? [tmpDir, ...(shared ? [shared] : [])] : []
   const writable = [...sandbox.writable, ...temp, ...(sandbox.own ? [sandbox.own] : [])]
   // Paths go in as parameters, so no path can break out of the profile's quoting.
   const filters = (paths: string[], key: string) => ({
@@ -362,9 +383,9 @@ export function createLocalMachine({
         stdinClosed = true
         proc.closeStdin()
       },
-      kill: () => {
+      kill: (why) => {
         killed = true
-        proc.kill()
+        proc.kill(why)
       },
       onStdout: (listener) => stdoutListeners.push(guarded(STDOUT_FAILED, listener)),
       onExit: (listener) => exitListeners.push(guarded(EXIT_FAILED, listener)),
@@ -385,6 +406,7 @@ export function createLocalMachine({
     let stderrTail = ''
     const addStderr = (text: string) => (stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS))
     let exited = false
+    let stoppedFor: string | undefined
     let forceKill: NodeJS.Timeout | undefined
     let groupPoll: NodeJS.Timeout | undefined
     let done = false
@@ -402,12 +424,14 @@ export function createLocalMachine({
     const exit = (code: number | null) => {
       if (exited) return
       exited = true
-      for (const listener of exitListeners) listener(code, stderrTail)
+      // Stopped for a reason of Kothar's own, that's what is told, and never as a success, however the process took it.
+      for (const listener of exitListeners) listener(stoppedFor ? null : code, stoppedFor ?? stderrTail)
       if (!groupAlive()) return finish()
       groupPoll = setInterval(() => groupAlive() || finish(), GROUP_POLL_MS)
     }
-    function kill() {
+    function kill(why?: string) {
       if (pgid === undefined || done || forceKill) return
+      stoppedFor = why
       signal(pgid, 'SIGTERM')
       // Runs even after the engine exits: a tool it started may still ignore SIGTERM.
       forceKill = setTimeout(() => signal(pgid, 'SIGKILL'), killGraceMs)
@@ -445,6 +469,7 @@ export function createLocalMachine({
       const child = spawnProcess(command, args, options)
       let stdout = ''
       let timedOut = false
+      let tooMuch = false
       let slept = false
       const watch = watchSleep(sleepClock)
       const timeout = setTimeout(() => {
@@ -453,13 +478,21 @@ export function createLocalMachine({
         child.kill()
       }, timeoutMs)
       child.onStdout((chunk) => {
+        if (tooMuch) return
+        if (stdout.length + chunk.length > MAX_OUTPUT_CHARS) {
+          // Nothing is handed over rather than a part, which a caller could take for the whole answer.
+          tooMuch = true
+          stdout = ''
+          return child.kill(tooMuchOutput(command))
+        }
         stdout += chunk
         options.onStdout?.(chunk)
       })
-      options.signal?.addEventListener('abort', child.kill, { once: true })
+      options.signal?.addEventListener('abort', () => child.kill(), { once: true })
       child.onExit((code, stderr) => {
         clearTimeout(timeout)
         watch.stop()
+        if (tooMuch) return resolve({ code: null, stdout, stderr: tooMuchOutput(command) })
         if (!timedOut) return resolve({ code, stdout, stderr })
         const why = `${command} timed out after ${timeoutMs}ms${slept ? ' while the computer slept' : ''}`
         resolve({ code: null, stdout, stderr: `${stderr}${why}`, ...(slept && { slept: true as const }) })
