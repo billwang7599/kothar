@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { keepFromSandbox } from './machine.ts'
+import { keepFromSandbox } from './kept-paths.ts'
 
 // Each session's key for Kothar's tools (kothar-mcp.ts) sits in a folder of its own that every other session's
 // sandbox is denied, never in the engine's environment: on macOS any process of the same user, a sandboxed one
@@ -13,9 +13,17 @@ export const KEY_FILE = 'token'
 
 export function openSessionKeys(garage: string) {
   const root = join(garage, SESSION_KEYS_DIR)
+  mkdirSync(root, { recursive: true, mode: 0o700 })
+  // Empties the folder but never deletes it: a Linux sandbox still running, left by a core that crashed, would then see
+  // the next one and the keys in it (bwrap.ts).
+  const empty = () => {
+    // Gone with the whole main folder: nothing left to clear.
+    if (!existsSync(root)) return
+    for (const name of readdirSync(root)) rmSync(join(root, name), { recursive: true, force: true })
+  }
   // What a core that stopped without cleaning up left: its keys died with it.
-  rmSync(root, { recursive: true, force: true })
-  const show = keepFromSandbox(root)
+  empty()
+  const show = keepFromSandbox(root, { folder: true })
   return {
     /** A new folder holding token in KEY_FILE, readable by this user only. */
     write(token: string) {
@@ -27,7 +35,7 @@ export function openSessionKeys(garage: string) {
     remove: (dir: string) => rmSync(dir, { recursive: true, force: true }),
     close() {
       show()
-      rmSync(root, { recursive: true, force: true })
+      empty()
     },
   }
 }

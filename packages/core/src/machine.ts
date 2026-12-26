@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { bwrapPlan, bwrapWorks, findBwrap, onPath, type ShieldOptions, socketShields } from './bwrap.ts'
+import { type Kept, keptPaths } from './kept-paths.ts'
 import type { EngineProcess, Machine, Sandbox, SpawnOptions } from './shared.ts'
 import { reportStreamError } from './stream-errors.ts'
 
@@ -109,40 +110,19 @@ const tempEnv = (tmpDir: string): Record<string, string> => ({
   GOMODCACHE: join(tmpDir, 'cache', 'go-extension'),
 })
 
-// Files and folders no sandboxed command may read, whatever its sandbox: the kothar CLI's token (cli.json in the main
-// folder), which drives the core with no Origin and so could change an agent's own permissions (Allow all), and what a
-// host names (the desktop app's Session Storage). The sandbox otherwise lets reads through everywhere, as engines need
-// them. Set by the core when it writes the file, and by startCore's secrets.
-const keptFromSandbox = new Set<string>()
-
-/** Keeps path, a file or a folder with everything in it, out of every sandbox started from now on (denied on macOS). Returns its undo. */
-export function keepFromSandbox(path: string) {
-  keptFromSandbox.add(path)
-  return () => void keptFromSandbox.delete(path)
-}
-
-// Lists of paths kept the same way, read again each time a sandbox starts: what extensions keep (core.extensionSecrets)
-// changes as they're installed and removed.
-const keptLists = new Set<() => string[]>()
-
-/** Keeps every path list() names when a sandbox starts out of it, as keepFromSandbox does. Returns its undo. */
-export function keepListFromSandbox(list: () => string[]) {
-  keptLists.add(list)
-  return () => void keptLists.delete(list)
-}
-
-/** Every path kept from sandboxes started now: keepFromSandbox's and keepListFromSandbox's, once each. */
-export const keptPaths = () => [...new Set([...keptFromSandbox, ...[...keptLists].flatMap((list) => list())])]
-
 // How Linux sandboxes, where it can: bwrap's path, the home and runtime folders it plans around, and the sockets of
 // programs outside it keeps out of reach (bwrap.ts).
 export type LinuxSandbox = { bwrap: string; home: string; runtimeDir?: string; gap?: (text: string) => void } & ShieldOptions
 
 export function sandboxed(command: string, args: string[], sandbox: Sandbox, platform: NodeJS.Platform, linux?: LinuxSandbox) {
-  if (platform === 'linux' && linux) return linuxSandboxed(command, args, sandbox, linux)
-  if (platform !== 'darwin') {
-    throw new Error(`Kothar can't sandbox engines on ${platform} yet, so it won't start one that should be sandboxed`)
-  }
+  // Read once, for whichever platform: each planner must be given it.
+  const kept = keptPaths()
+  if (platform === 'linux' && linux) return linuxSandboxed(command, args, sandbox, kept, linux)
+  if (platform === 'darwin') return macSandboxed(command, args, sandbox, kept)
+  throw new Error(`Kothar can't sandbox engines on ${platform} yet, so it won't start one that should be sandboxed`)
+}
+
+function macSandboxed(command: string, args: string[], sandbox: Sandbox, secrets: Kept[]) {
   const { tmpDir } = sandbox
   if (tmpDir) mkdirSync(tmpDir, { recursive: true })
   const temp = tmpDir ? [tmpDir, ...(USER_TEMP_WRITABLE ? [userTemp()] : [])] : []
@@ -154,10 +134,9 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
   })
   const allowed = filters(writable, 'W')
   const kept = filters(sandbox.readOnly ?? [], 'R')
-  const secrets = keptPaths()
   const hidden = {
     rules: secrets.map((_, i) => `(deny file-read* (subpath (param "H${i}")))`).join(''),
-    params: secrets.flatMap((path, i) => ['-D', `H${i}=${realPath(path)}`]),
+    params: secrets.flatMap(({ path }, i) => ['-D', `H${i}=${realPath(path)}`]),
   }
   // The session's own key folder, inside one kept from every sandbox: given back to this one alone, after the denials.
   // Resolving its real path looks at the folder it's in too (Codex does so with CODEX_HOME as it starts), so that one's
@@ -182,11 +161,11 @@ export function sandboxed(command: string, args: string[], sandbox: Sandbox, pla
   return { command: '/usr/bin/sandbox-exec', args: ['-p', profile, ...params, command, ...args], env }
 }
 
-function linuxSandboxed(command: string, args: string[], sandbox: Sandbox, linux: LinuxSandbox) {
+function linuxSandboxed(command: string, args: string[], sandbox: Sandbox, kept: Kept[], linux: LinuxSandbox) {
   const { tmpDir } = sandbox
   if (tmpDir) mkdirSync(tmpDir, { recursive: true })
   const { bwrap: _, gap: __, ...options } = linux
-  const plan = bwrapPlan(command, args, sandbox, { ...options, realPath })
+  const plan = bwrapPlan(command, args, sandbox, { ...options, realPath, kept })
   for (const gap of plan.gaps) linux.gap?.(gap)
   return { command: linux.bwrap, args: plan.args, env: tmpDir ? tempEnv(tmpDir) : {} }
 }

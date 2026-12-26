@@ -11,16 +11,18 @@ import { createFakeAdapter } from './adapters/fake.ts'
 import { opencode } from './adapters/opencode.ts'
 import { pi } from './adapters/pi.ts'
 import { seedNewInstall } from './chat-store.ts'
-import { cliAccessFiles, newCliToken, writeCliAccess } from './cli-access.ts'
+import { newCliToken, writeCliAccess } from './cli-access.ts'
 import { openCore } from './core.ts'
 import { enginePath } from './engine-path.ts'
 import { defaultGarage } from './garage-path.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
-import { keepFromSandbox, keepListFromSandbox, localMachine } from './machine.ts'
-import { FREEZE_LOG_FILE, FREEZE_LOG_TEMP } from './freeze-log.ts'
+import { keepFromSandbox, keepListFromSandbox } from './kept-paths.ts'
+import { localMachine } from './machine.ts'
+import { moveOldFreezeLog } from './freeze-log.ts'
 import { finishInterruptedInstalls } from './marketplace.ts'
 import { retireCommunityCopies } from './moved-out.ts'
+import { openPrivateFolder } from './private-folder.ts'
 import { DEVICES_FILE, openRemoteAccess, type RemoteAccess } from './remote-access.ts'
 import { startServer } from './server.ts'
 import { publishedPorts, retireOldEntries, savePublishedPorts } from './tailscale.ts'
@@ -88,8 +90,8 @@ export async function startCore(
     keepAwake?: KeepAwakeHold
     // After a network error, the first wait before a retry (openCore's onlineRetryMs); tests pass a short one.
     onlineRetryMs?: number
-    // Files and folders of the host's that hold keys no agent may read (the desktop app's Session Storage): kept from
-    // every sandbox while the core runs.
+    // Folders of the host's that hold keys no agent may read (the desktop app's own): kept from every sandbox while the
+    // core runs.
     secrets?: string[]
     // Run as a server other computers pair with (`kothar server run`, the service; also KOTHAR_SERVER=1): opens the
     // front door (remote-access.ts) even before any device is paired, so the CLI can make a pairing code.
@@ -165,14 +167,12 @@ export async function startCore(
       garage,
     },
   })
-  // Its token drives the core with no Origin, so no agent may read it: a sandboxed one could otherwise turn its own chat
-  // to Allow all (cli-access.ts). The same for the file it's written through first, and what the host names.
-  const { file: cliFile, temp: cliTemp } = cliAccessFiles(garage)
-  // And what extensions keep (Extension.keepFromAgents), such as Browser's pairing code. The freeze log too
-  // (freeze-log.ts), with the file it's trimmed through: it names chats in every space, which one space's agent has no
-  // business seeing.
-  const freezeLogs = [FREEZE_LOG_FILE, FREEZE_LOG_TEMP].map((name) => join(garage, name))
-  const allowReads = [...[cliFile, cliTemp, ...freezeLogs, ...(options.secrets ?? [])].map(keepFromSandbox), keepListFromSandbox(core.extensionSecrets)]
+  // No agent may read the core's private folder: the CLI's token in it drives the core with no Origin, so a sandboxed one
+  // could turn its own chat to Allow all (private-folder.ts). Nor what the host names, nor what extensions keep
+  // (Extension.keepFromAgents), such as Browser's pairing code.
+  const folders = [openPrivateFolder(garage), ...(options.secrets ?? [])]
+  moveOldFreezeLog(garage)
+  const allowReads = [...folders.map((path) => keepFromSandbox(path, { folder: true })), keepListFromSandbox(core.extensionSecrets)]
   const removeCliAccess = writeCliAccess(garage, { port: server.port, token: cliToken, pid: process.pid })
   // In the background: a server start never waits on Tailscale.
   const retired = access

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -72,7 +72,14 @@ describe("each session's key for Kothar's tools", () => {
     expect(kept()).toBe(true)
     await t.core.close(true)
     expect(kept()).toBe(false)
-    expect(existsSync(root)).toBe(false)
+    // Emptied, not deleted: a sandbox left running would see a folder made anew (session-keys.ts).
+    expect(readdirSync(root)).toEqual([])
+  })
+
+  it('closes when the main folder is gone already', async () => {
+    const t = start()
+    rmSync(t.garage, { recursive: true })
+    await expect(t.core.close(true)).resolves.not.toThrow()
   })
 
   it('is given to a session on Allow all too, with no sandbox, so its key is no easier to take', async () => {

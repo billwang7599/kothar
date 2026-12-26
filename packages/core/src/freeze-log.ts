@@ -1,5 +1,5 @@
 // The freeze log: when Kothar's main thread (the core, and in the desktop app Electron's main process with it) stops
-// answering for a few seconds, a line goes to freezes.log in the main folder saying when, for how long, and what Kothar
+// answering for a few seconds, a line goes to private/freezes.log in the main folder saying when, for how long, and what Kothar
 // was doing. A frozen thread can't write its own freeze, and the user usually force-quits one, so a worker thread
 // watches a heartbeat the main thread ticks once a second and writes the entry while the freeze is still going on; if
 // the thread comes back, a second line gives the length.
@@ -10,13 +10,27 @@
 //
 // Costs: one timer a second on the main thread, a few bytes written per marked step, and one small worker thread that
 // wakes once a second. Nothing is written while nothing freezes.
+import { appendFileSync, readFileSync, rmSync } from 'node:fs'
 import { Worker } from 'node:worker_threads'
 import { url as inspectorUrl } from 'node:inspector'
 import { dirname, join } from 'node:path'
+import { privateFolder } from './private-folder.ts'
 
 export const FREEZE_LOG_FILE = 'freezes.log'
-/** What the log is written through when it's trimmed. One fixed name, so main.ts can keep it from agents too. */
+/** What the log is written through when it's trimmed, beside it. */
 export const FREEZE_LOG_TEMP = `${FREEZE_LOG_FILE}.tmp`
+
+/** Where the log is: in the private folder, as it names chats in every space, which no space's agent has any business seeing. */
+export const freezeLogFile = (garage: string) => join(privateFolder(garage), FREEZE_LOG_FILE)
+
+/** Kothar 0.6.0 kept the log in the main folder itself. What's there (again, after going back to 0.6.0) is added to this one. */
+export function moveOldFreezeLog(garage: string) {
+  const old = join(garage, FREEZE_LOG_FILE)
+  try {
+    appendFileSync(freezeLogFile(garage), readFileSync(old), { mode: 0o600 })
+    rmSync(old)
+  } catch {}
+}
 
 /** The steps marked as they run (doing). Their place in this list is what's written to shared memory. */
 export const STEPS = [
@@ -102,7 +116,7 @@ export function doingEvent(step: Step, chatId: string, event: { type: string; na
 export const watchTicks = () => (ints ? Atomics.load(ints, I_WATCH_TICKS) : 0)
 
 export type FreezeWatchOptions = {
-  /** The log file: the main folder's freezes.log. */
+  /** The log file (freezeLogFile). */
   file: string
   /** The app's version, written in each entry. */
   version: string
