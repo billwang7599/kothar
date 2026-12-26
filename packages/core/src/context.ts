@@ -7,7 +7,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import type { Chat } from './chat.ts'
 import { hasNoCommits } from './checkouts.ts'
 import { withTokens } from './instructions.ts'
-import type { Settings } from './chat-store.ts'
+import type { Settings } from './settings-type.ts'
 import type { openFolderCopies } from './folder-copies.ts'
 import { blockedWhy, checkGitMode, checkMode, gitModeOf, modeOf } from './folder-modes.ts'
 import {

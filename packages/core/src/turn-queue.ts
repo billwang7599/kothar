@@ -155,7 +155,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
       chat.queueUnsaved = undefined
     } catch (error) {
       chat.queueUnsaved = true
-      // Told once, as a log that can't be written is (core.ts append): the queue still runs from memory.
+      // Told once, as a log that can't be written is (chat-saves.ts append): the queue still runs from memory.
       if (chat.saveTold) return
       chat.saveTold = true
       const why = plainFsError(error, chat.dir) ?? messageOf(error)

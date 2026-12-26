@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { openCheckouts } from './checkouts.ts'
 import { localMachine } from './machine.ts'
 import { changesSummary, type ChatInfo, type Machine, type WorkerBranch } from './shared.ts'
-import { changesText, openWorkerCheckouts, type PullRequestOf, totalsOf, workerWorkDirOf } from './worker-checkouts.ts'
+import { totalsOf, type PullRequestOf } from './subagent-changes.ts'
+import { changesText } from './subagent-review-text.ts'
+import { openWorkerCheckouts, workerWorkDirOf } from './worker-checkouts.ts'
 
 const temps: string[] = []
 afterEach(() => temps.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })))

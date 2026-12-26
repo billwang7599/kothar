@@ -545,6 +545,3 @@ export function bwrapWorks(bwrap: string | undefined): { ok: true } | { ok: fals
     return { ok: false, why: `bubblewrap (${bwrap}) can’t make a sandbox here: ${stderr || (error as Error).message}`, hint: NO_BWRAP_HINT.broken }
   }
 }
-
-// Made before bwrap runs: a writable temp folder must exist to be bound.
-export const ensureDir = (dir: string) => mkdirSync(dir, { recursive: true })

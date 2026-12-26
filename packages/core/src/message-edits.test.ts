@@ -90,6 +90,15 @@ describe('what one forget takes', () => {
     expect(scrubForgetCall(call)).toMatchObject({ input: { ids: [1, '2+2'] }, summary: 'forget 1, 2+2' })
     expect(scrubForgetCall({ ...call, name: 'mcp__github__forget_me' })).toMatchObject({ summary: 'secret' })
   })
+
+  it("hides the reason under every engine's name for Kothar's forget, and leaves another server's forget as it is", () => {
+    const named = (name: string) => ({ type: 'tool.started' as const, toolId: 'f', name, kind: 'mcp' as const, summary: 'why', input: { ids: [1], reason: 'why' } })
+    for (const name of ['mcp__kothar__forget', 'kothar_forget', 'kothar.forget', 'Kothar__forget']) {
+      expect(scrubForgetCall(named(name))).toEqual({ ...named(name), input: { ids: [1] }, summary: 'forget 1' })
+    }
+    // A bare name doesn't say whose it is, so it isn't taken as Kothar's.
+    for (const name of ['forget', 'mcp__notes__forget', 'mcp__kothar__forget_learned']) expect(scrubForgetCall(named(name))).toEqual(named(name))
+  })
 })
 
 function open(garage: string, options: { steps?: (n: number) => FakeStep[]; delayMs?: number; extensions?: Extension[] } = {}) {

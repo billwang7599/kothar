@@ -2,7 +2,7 @@
 // processes through a real local Machine, each over its own local socket. Waits are on the thing itself (the process
 // gone, the state changed), never a fixed time.
 import { createServer } from 'node:net'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatSummary, Extension, ExtensionHost, ExtensionManifest, ExtensionUse } from '@kothar/extension-api'
@@ -17,13 +17,13 @@ import { connectionOf, CRASH_LIMIT, rpcExtension } from './extension-rpc.ts'
 import { describeInProcess, makeRunnerScript, processLaunch, runnerUser } from './extension-process.ts'
 import { describedOf, loadCommunityExtensions } from './extensions.ts'
 import { createLocalMachine } from './machine.ts'
+import { startCore } from './main.ts'
 import { communityDir } from './marketplace.ts'
 import { until } from './test-wait.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
-  vi.unstubAllEnvs()
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
@@ -236,8 +236,7 @@ describe('community extensions with KOTHAR_EXTENSION_RPC=1', () => {
       `export default { id: 'tooly', name: 'Tooly', description: '', enabledByDefault: true, tools: [{ name: 'tooly_go', description: 'Go', inputSchema: { type: 'object' }, offered: () => true, run: () => 'went' }] }\n`,
       ['tools'],
     )
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '1')
-    const [loaded] = await loadCommunityExtensions(garage, () => true)
+    const [loaded] = await loadCommunityExtensions(garage, () => true, undefined, { extensionProcesses: true })
     const connection = connectionOf(loaded!.extension!)!
     cleanups.push(() => connection.close())
     expect(loaded!.extension!.tools![0]!.name).toBe('tooly_go')
@@ -249,7 +248,7 @@ describe('community extensions with KOTHAR_EXTENSION_RPC=1', () => {
     // Next launch: what it is comes from the kept hello (here, marked), so no process starts to learn it.
     const saved = JSON.parse(readFileSync(kept, 'utf8'))
     writeFileSync(kept, JSON.stringify({ ...saved, extension: { ...saved.extension, name: 'Tooly (kept)' } }))
-    const [again] = await loadCommunityExtensions(garage, () => true)
+    const [again] = await loadCommunityExtensions(garage, () => true, undefined, { extensionProcesses: true })
     cleanups.push(() => connectionOf(again!.extension!)!.close())
     expect(again!.extension!.name).toBe('Tooly (kept)')
     expect(connectionOf(again!.extension!)!.state).toBe('stopped')
@@ -267,8 +266,7 @@ describe('community extensions with KOTHAR_EXTENSION_RPC=1', () => {
   it('keeps one that hears every turn in Kothar\'s process, behind the protocol, as before', async () => {
     const garage = folder()
     install(garage, 'hears', `export default { id: 'hears', name: 'Hears', description: '', enabledByDefault: true, onTurnCompleted: () => {} }\n`, ['events'])
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '1')
-    const [loaded] = await loadCommunityExtensions(garage, () => true)
+    const [loaded] = await loadCommunityExtensions(garage, () => true, undefined, { extensionProcesses: true })
     const connection = connectionOf(loaded!.extension!)!
     cleanups.push(() => connection.close())
     await loaded!.extension!.onTurnCompleted!({} as never, { values: {}, host: fakeHost() } as never)
@@ -280,9 +278,8 @@ describe('community extensions with KOTHAR_EXTENSION_RPC=1', () => {
     const garage = folder()
     install(garage, 'quitter', `export default { id: 'quitter', name: 'Quitter', description: '', enabledByDefault: true, commands: [{ id: 'go', label: 'Go', run(chat, { host }) { host.note(chat.id, 'went') } }] }\n`, ['commands'])
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { quitter: { enabled: true } } }))
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '1')
-    const community = await loadCommunityExtensions(garage, () => true)
-    const core = openCore({ garage, adapters: [createFakeAdapter([], 0)], defaultEngine: 'fake', machine: sandboxingMachine, extensions: [], community })
+    const community = await loadCommunityExtensions(garage, () => true, undefined, { extensionProcesses: true })
+    const core = openCore({ garage, adapters: [createFakeAdapter([], 0)], defaultEngine: 'fake', machine: sandboxingMachine, extensions: [], community, extensionProcesses: true })
     let closed = false
     cleanups.push(() => (closed ? undefined : core.close(true)))
     const messages: CoreMessage[] = []
@@ -298,6 +295,29 @@ describe('community extensions with KOTHAR_EXTENSION_RPC=1', () => {
     await core.close(true)
     closed = true
     await until(() => !alive(pid), { what: 'its process to end', timeoutMs: 10_000 })
+  })
+
+  it('is turned on by startCore for both the loader and the core, from the environment it is given', async () => {
+    const run = async (env: Record<string, string>) => {
+      const garage = folder()
+      install(garage, 'tooly', `export default { id: 'tooly', name: 'Tooly', description: '', enabledByDefault: true, commands: [{ id: 'go', label: 'Go', run() {} }] }\n`, ['commands'])
+      writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { tooly: { enabled: true } } }))
+      const { core, close } = await startCore({
+        env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: '0', ...env },
+        home: folder(),
+        adapters: [createFakeAdapter([], 0)],
+        machine: sandboxingMachine,
+        extensionsDir: folder(),
+        startProfile: null,
+      })
+      cleanups.push(() => close(true))
+      expect(core.extensions().find((e) => e.id === 'tooly')?.community?.running).toBe('1.0.0')
+      core.handle({ type: 'extension.setEnabled', extensionId: 'tooly', enabled: false }, () => {})
+      // The loader heard what it is from its own process; the core stops it with no restart to wait for.
+      return { heard: existsSync(join(garage, 'extension-hellos', 'tooly.json')), waiting: core.restart().changes.length }
+    }
+    expect(await run({ KOTHAR_EXTENSION_RPC: '1' })).toEqual({ heard: true, waiting: 0 })
+    expect(await run({})).toEqual({ heard: false, waiting: 1 })
   })
 })
 

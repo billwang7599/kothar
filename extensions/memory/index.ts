@@ -139,7 +139,7 @@ const redraw = (host: ExtensionHost | undefined, chatId?: string) => {
   if (typeof host?.refresh === 'function') host.refresh(chatId)
 }
 
-// The core's words when no engine that's on can make the one-shot calls summaries need (core.ts completeFor).
+// The core's words when no engine that's on can make the one-shot calls summaries need (one-shot-calls.ts).
 const NO_SUMMARY_ENGINE = /no engine that(?: is|'s) on can write summaries/i
 // Keep "no engine that's on" in it: the core reads it as an error only the user can fix, shows it outside Debug mode
 // and links the toast to the Summaries model (debug-notice.ts).

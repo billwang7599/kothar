@@ -68,6 +68,7 @@ export type ChatLifecycleDeps = {
   checkEnabled: (engine: string) => void
   chatFor: (chatId: string) => Chat
   parentOf: (chat: Chat) => Chat | undefined
+  childrenOf: (chat: Chat) => Chat[]
   familyOf: (chat: Chat) => Chat[]
   checkActive: (chat: Chat) => void
   saveChat: (chat: Chat) => void
@@ -353,7 +354,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   const restartedWorker = (chat: Chat) => {
     if (!chat.info.worker || !chat.entries.length) return
     const parent = deps.parentOf(chat)
-    const waitedOn = () => chat.queue.length > 0 || [...chats.values()].some((c) => c.info.parentId === chat.info.id)
+    const waitedOn = () => chat.queue.length > 0 || deps.childrenOf(chat).length > 0
     const gone = () => {
       if (parent && !chat.info.quiet && waitedOn()) {
         chat.awaitingChildren = true

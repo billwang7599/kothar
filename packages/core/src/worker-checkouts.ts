@@ -16,11 +16,16 @@
 // deletes work nobody saw (worktree-removal.ts has the rule and does the removing): Merge commits what's uncommitted
 // first, Discard is only ever asked for and never deletes a branch the worker sent, Done refuses while anything is
 // uncommitted or unpushed, and deleting the space saves what's left in each worktree on a branch first.
+//
+// This module makes the worktrees and settles, discards and removes them. What a worker changed is counted in
+// subagent-changes.ts, merging is subagent-merge.ts, and the words for both are subagent-review-text.ts.
 import { existsSync, mkdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { subagentName, type ChatInfo, type Machine, type WorkerBranch, type WorkerRepo, type WorkerRepoChanges, type Worktree } from './shared.ts'
 import { freeName } from './checkouts.ts'
 import { openGit } from './git.ts'
+import { hasChanges, nameOf, openSubagentChanges, SUBAGENT_BRANCH_PREFIX, type PullRequestOf } from './subagent-changes.ts'
+import { openSubagentMerge, type MergeHow, type MergeResult } from './subagent-merge.ts'
 import { messageOf } from './util.ts'
 import { openWorktreeRemoval, type Kept, type LeftBehind } from './worktree-removal.ts'
 
@@ -29,18 +34,7 @@ const SETUP_TIMEOUT_MS = 15 * 60_000
 const SETUP_OUTPUT_MAX_CHARS = 4000
 export const WORKERS_DIR = 'workers'
 const SLUG_MAX_CHARS = 30
-// A subagent's own branch: kothar-subagent/<space>/<id>-<task>. Branches made before the rename keep kothar-worker/ and
-// still count as subagents' wherever one is recognized.
-const SUBAGENT_BRANCH_PREFIX = 'kothar-subagent/'
-const OLD_SUBAGENT_BRANCH_PREFIX = 'kothar-worker/'
-const isSubagentBranch = (branch: string) => branch.startsWith(SUBAGENT_BRANCH_PREFIX) || branch.startsWith(OLD_SUBAGENT_BRANCH_PREFIX)
-// git's empty tree: what a repo's first commit is counted from.
-const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 
-/** The pull request a branch is up for (gh), if any: what it merges into, and its title and number. */
-export type PullRequestOf = (path: string, branch: string) => Promise<{ base: string; title: string; number: number } | undefined>
-
-export type MergeHow = 'merge' | 'squash'
 // done: a worker that sent its work for review on a branch of its own is finished with: its copy goes, its branch stays.
 export type ReviewAction = MergeHow | 'discard' | 'keep' | 'done'
 const REVIEW_ACTIONS = ['merge', 'squash', 'discard', 'keep', 'done'] as const satisfies readonly ReviewAction[]
@@ -50,52 +44,8 @@ export const isReviewAction = (value: unknown): value is ReviewAction => REVIEW_
 type Space = { info: ChatInfo }
 type Worker = { info: Pick<ChatInfo, 'id' | 'name'> }
 
-// into: the branches it merged into, which for a folder edited in place is the one the folder has checked out then.
-export type MergeResult = { merged: string[]; conflicts: { folder: string; files: string[] }[]; unchanged: string[]; into?: string[] }
-
 const slugOf = (text: string, fallback: string) =>
   text.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, SLUG_MAX_CHARS).replace(/^-|-$/g, '') || fallback
-
-/** The changes summed over a worker's repos. */
-export const totalsOf = (changes: WorkerRepoChanges[] = []) =>
-  changes.reduce(
-    (sum, c) => ({
-      files: sum.files + c.files,
-      added: sum.added + c.added,
-      removed: sum.removed + c.removed,
-      uncommitted: sum.uncommitted + c.uncommitted,
-      commits: sum.commits + c.commits,
-    }),
-    { files: 0, added: 0, removed: 0, uncommitted: 0, commits: 0 },
-  )
-
-export const hasChanges = (changes: WorkerRepoChanges[] = []) => changes.some((c) => c.files > 0 || c.commits > 0 || c.uncommitted > 0 || !!c.leftOnBranch)
-
-/** One line per repo, as the lead reads it in a worker's report and the review card shows it. */
-export function changesText(branch: Pick<WorkerBranch, 'repos' | 'changes'>) {
-  return (branch.changes ?? []).map((c) => {
-    const repo = branch.repos.find((r) => r.folder === c.folder)
-    const parts = [
-      `${c.files} file${c.files === 1 ? '' : 's'} changed (+${c.added} −${c.removed})`,
-      `${c.commits} commit${c.commits === 1 ? '' : 's'}${c.head !== undefined || c.under ? ' of its own' : ''}`,
-      ...(c.uncommitted ? [`${c.uncommitted} uncommitted`] : []),
-    ]
-    if (c.head !== undefined) {
-      const pr = c.pr ? ` (PR #${c.pr})` : ''
-      const under = c.under ? `, above ${c.under} other branch${c.under === 1 ? '' : 'es'} not yet in ${repo?.into ?? '?'}` : ''
-      const unpushed = c.unpushed ? `, ${c.unpushed} commit${c.unpushed === 1 ? '' : 's'} not pushed` : ''
-      const left = c.leftOnBranch ? `. ${c.leftOnBranch} commit${c.leftOnBranch === 1 ? '' : 's'} on ${repo?.branch ?? '?'} ${c.leftOnBranch === 1 ? 'is' : 'are'} found nowhere else` : ''
-      return (
-        `- ${c.folder}: ${parts.join(', ')}${unpushed}, on ${c.head}${pr}${under}. Its worktree moved off its own branch ` +
-        `${repo?.branch ?? '?'}, so it goes in through that branch's review: Merge and Squash don't apply${left}`
-      )
-    }
-    const under = c.under
-      ? `. Its branch also holds ${c.under} other branch${c.under === 1 ? '' : 'es'}' work not yet in ${repo?.into ?? '?'}, so Merge and Squash refuse`
-      : ''
-    return `- ${c.folder}: ${parts.join(', ')}, on branch ${repo?.branch ?? '?'} (into ${repo?.into ?? '?'})${under}`
-  })
-}
 
 export function openWorkerCheckouts<S extends Space>(deps: {
   machine: Pick<Machine, 'run'>
@@ -107,8 +57,9 @@ export function openWorkerCheckouts<S extends Space>(deps: {
 }) {
   const { machine, now, saveBranches, pullRequestOf } = deps
 
-  const { run, tryRun, identity } = openGit(machine)
+  const { run } = openGit(machine)
   const { onlyOnBranch, removeWorktree, saveAndRemove } = openWorktreeRemoval({ machine })
+  const { workOf, changesOfRepo, changesOf } = openSubagentChanges({ machine, onlyOnBranch, pullRequestOf })
 
   const branchesOf = (space: S) => space.info.workerBranches ?? {}
   const save = (space: S, id: string, entry: WorkerBranch | undefined) => {
@@ -123,114 +74,6 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     if (!entry) throw new Error('That subagent has no changes waiting')
     if (entry.state === 'working') throw new Error('That subagent is still running. Stop it first, or wait for its report')
     return entry
-  }
-
-  // Before a merge: commits what's uncommitted in the worker's worktree to its branch. Only while the worktree is on that
-  // branch, never onto one it moved to.
-  const commitLeftovers = async (repo: WorkerRepo, message: string) => {
-    if (!existsSync(repo.path)) return
-    if ((await tryRun(repo.path, ['symbolic-ref', '--short', '-q', 'HEAD'])) !== repo.branch) return
-    if (!(await run(repo.path, ['status', '--porcelain', '--untracked-files=normal']))) return
-    await run(repo.path, ['add', '-A'])
-    await run(repo.path, [...(await identity(repo.path)), 'commit', '-q', '--no-verify', '-m', message])
-  }
-
-  const shaOf = (path: string, ref: string) => tryRun(path, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
-
-  /**
-   * Where a worker's work in one repo really is, and which of it is its own. A worker may switch its worktree off its
-   * own branch, onto a branch it sends for review, or reset its own branch onto others' work, so neither "its branch"
-   * nor "since its base" is enough. tip: what its work ends at (the worktree's HEAD, or its branch once the worktree is
-   * gone). head: the branch checked out there, undefined when detached. own: commits on the tip that no other branch
-   * holds (branches that hold the tip are above it, not others'), made since its branch was, newest first. from: the commit before the oldest of
-   * them, or the tip when it has none: what its changes are counted from.
-   */
-  const workOf = async (repo: WorkerRepo) => {
-    const live = existsSync(repo.path)
-    const at = live ? repo.path : repo.folder
-    const tip = live ? 'HEAD' : `refs/heads/${repo.branch}`
-    const head = live ? await tryRun(at, ['symbolic-ref', '--short', '-q', 'HEAD']) : repo.branch
-    const refs = async (...args: string[]) =>
-      (await run(at, ['for-each-ref', '--format=%(refname)', ...args, 'refs/heads/', 'refs/remotes/'])).split('\n').filter(Boolean)
-    // Its own branch is its own, wherever its worktree went, and so is the branch it's on, here and on any remote.
-    const mine = (ref: string) => ref === `refs/heads/${repo.branch}` || (head !== undefined && (ref === `refs/heads/${head}` || ref.endsWith(`/${head}`)))
-    // Others' branches: ones that don't hold its tip (ones that do are above it), and the ones work lands on (the space's
-    // branch, the remotes' default one) even when they do: a branch reset onto a newer main has nothing of its own.
-    const defaults = await run(at, ['for-each-ref', '--format=%(symref)', 'refs/remotes/'])
-    const nameIn = (ref: string) => ref.replace(/^refs\/(heads|remotes\/[^/]+)\//, '')
-    const lands = new Set([repo.into, ...defaults.split('\n').filter(Boolean).map(nameIn)])
-    const landed = (await refs()).filter((ref) => lands.has(nameIn(ref)))
-    const others = [...new Set([...(await refs('--no-contains', tip)), ...landed])].filter((ref) => !mine(ref) && !ref.endsWith('/HEAD'))
-    // A branch it moved onto: where that branch was made (its reflog's first entry), so a branch it made on top of
-    // others' work and hasn't committed to yet holds nothing of its own, even with another branch made from it since.
-    const made = head !== undefined && head !== repo.branch ? (await tryRun(at, ['reflog', 'show', '--format=%H', `refs/heads/${head}`]))?.split('\n').at(-1) : undefined
-    const base = (await shaOf(at, repo.base)) ? [`^${repo.base}`] : []
-    const own = (await run(at, ['rev-list', '--topo-order', tip, ...base, ...(made ? [`^${made}`] : []), ...others.map((ref) => `^${ref}`)])).split('\n').filter(Boolean)
-    const oldest = own.at(-1)
-    // A root commit has no parent: its changes count from the empty tree.
-    const from = oldest ? ((await shaOf(at, `${oldest}^`)) ?? EMPTY_TREE) : await run(at, ['rev-parse', tip])
-    return { live, at, tip, head, own, from, moved: head !== repo.branch }
-  }
-
-  // The branches, not yet in the space's branch, that a worker's work sits on top of: remote ones where there are any
-  // (one per pull request), else local ones other than workers'.
-  const branchesUnder = async (at: string, from: string, repo: WorkerRepo, head: string | undefined) => {
-    if (from === EMPTY_TREE) return 0
-    const into = (await shaOf(at, `refs/heads/${repo.into}`)) ? repo.into : repo.base
-    const list = async (refs: string) =>
-      (await run(at, ['for-each-ref', '--format=%(refname:short)', '--merged', from, '--no-merged', into, refs])).split('\n').filter(Boolean)
-    const remote = (await list('refs/remotes/')).filter((ref) => !ref.endsWith('/HEAD') && ref.slice(ref.indexOf('/') + 1) !== head)
-    if (remote.length) return remote.length
-    return (await list('refs/heads/')).filter((ref) => ref !== head && !isSubagentBranch(ref)).length
-  }
-
-  /** What the worker changed in one repo, its own work only, committed and not, counted where its worktree is. */
-  const changesOfRepo = async (repo: WorkerRepo): Promise<WorkerRepoChanges> => {
-    const none = { folder: repo.folder, files: 0, added: 0, removed: 0, uncommitted: 0, commits: 0 }
-    // The repo itself is missing (moved, or on a drive that isn't connected): that says nothing about the work in it.
-    if (!existsSync(repo.folder)) throw new Error(`${repo.folder} is gone`)
-    const live = existsSync(repo.path)
-    // A worktree that's gone: its branch still says what was committed.
-    if (!live && !(await tryRun(repo.folder, ['rev-parse', '--verify', '--quiet', `refs/heads/${repo.branch}`]))) return none
-    const work = await workOf(repo)
-    const { at, tip, own, moved } = work
-    let { from } = work
-    let commits = own.length
-    // Sent for review: with gh, the count is exactly what its pull request shows, from where it leaves its base.
-    const pr = moved && work.head && pullRequestOf ? await pullRequestOf(at, work.head).catch(() => undefined) : undefined
-    if (pr) {
-      const base = (await shaOf(at, `refs/remotes/origin/${pr.base}`)) ? `origin/${pr.base}` : pr.base
-      const fork = await tryRun(at, ['merge-base', base, tip])
-      if (fork) {
-        from = fork
-        commits = Number(await run(at, ['rev-list', '--count', `${fork}..${tip}`])) || 0
-      }
-    }
-    // From there to the worktree as it is (committed and not), else to its branch.
-    const numstat = live ? await run(at, ['diff', '--numstat', from]) : await run(at, ['diff', '--numstat', from, tip])
-    const untracked = live ? (await run(at, ['ls-files', '--others', '--exclude-standard'])).split('\n').filter(Boolean) : []
-    const uncommitted = live ? (await run(at, ['status', '--porcelain'])).split('\n').filter(Boolean).length : 0
-    let added = 0
-    let removed = 0
-    const lines = numstat.split('\n').filter(Boolean)
-    for (const line of lines) {
-      const [a, r] = line.split('\t')
-      added += Number(a) || 0
-      removed += Number(r) || 0
-    }
-    const changes: WorkerRepoChanges = { folder: repo.folder, files: lines.length + untracked.length, added, removed, uncommitted, commits }
-    const under = await branchesUnder(at, from, repo, work.head).catch(() => 0)
-    if (under) changes.under = under
-    if (from !== EMPTY_TREE) changes.from = from
-    if (!moved) return changes
-    changes.head = work.head ?? (await run(at, ['rev-parse', '--short', tip]))
-    const title = pr?.title ?? (own[0] && (await tryRun(at, ['log', '-1', '--format=%s', own[0]])))
-    if (title) changes.title = title
-    if (pr) changes.pr = pr.number
-    const left = await onlyOnBranch(repo)
-    if (left) changes.leftOnBranch = left
-    changes.unpushed = Number(await run(at, ['rev-list', '--count', tip, `^${from}`, '--not', '--remotes'])) || 0
-    return changes
   }
 
   /**
@@ -254,8 +97,6 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     return stayed
   }
 
-  const changesOf = async (entry: WorkerBranch) => Promise.all(entry.repos.map((repo) => changesOfRepo(repo)))
-
   // One thing at a time per worker: a worker carried on while its worktree is being settled or reviewed waits for that,
   // then gets its worktree (or a new one), so nothing is removed under a session.
   const busy = new Map<string, Promise<unknown>>()
@@ -270,6 +111,8 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     busy.set(workerId, over)
     return run
   }
+
+  const mergeWaiting = openSubagentMerge<S>({ machine, waiting, save, workOf, changesOf, onlyOnBranch, removeWorktree })
 
   return {
     /**
@@ -369,116 +212,8 @@ export function openWorkerCheckouts<S extends Space>(deps: {
       return undefined
     }),
 
-    /**
-     * Merges the worker's branches into the space's, each in the space's checkout of that folder, or for a folder
-     * edited in place in the folder itself, on the branch it has checked out now. What the worker left uncommitted is
-     * committed first. A repo that conflicts is left as it was (the merge undone) and reported; the others merge, and
-     * their worktree and branch go. In a folder edited in place the user's own uncommitted edits stay, but nothing is
-     * merged while any are staged or touch a file the worker changed.
-     */
-    merge: (space: S, workerId: string, how: MergeHow): Promise<MergeResult> => oneAtATime(workerId, async () => {
-      const entry = waiting(space, workerId)
-      // Every repo is checked before any is merged, so a refusal leaves them all as they were.
-      const targets = new Map<WorkerRepo, { path: string; branch: string }>()
-      for (const repo of entry.repos) {
-        const name = basename(repo.folder)
-        const target = repo.inPlace ? { path: repo.folder } : space.info.worktrees?.[repo.folder]
-        if (!target || !existsSync(target.path)) {
-          throw new Error(
-            repo.inPlace
-              ? `${repo.folder} is gone, so nothing was merged. Subagent "${nameOf(entry)}"'s branch ${repo.branch} is kept`
-              : `The space's checkout of ${repo.folder} is gone. Send the space a message to check it out again, then merge`,
-          )
-        }
-        const on = await tryRun(target.path, ['symbolic-ref', '--short', '-q', 'HEAD'])
-        if (repo.inPlace && !on) {
-          throw new Error(`${name} isn't on a branch, so nothing was merged. Check out a branch there, then merge`)
-        }
-        if (!repo.inPlace && on !== repo.into) {
-          throw new Error(
-            `The space's checkout of ${name} isn't on its branch ${repo.into} (it's on ${on ?? 'no branch'}), so nothing was merged`,
-          )
-        }
-        if (repo.inPlace) {
-          if (await run(target.path, ['diff', '--cached', '--name-only'])) {
-            throw new Error(`${name} has staged changes, so nothing was merged. Commit or unstage them first`)
-          }
-        } else if (await run(target.path, ['status', '--porcelain', '--untracked-files=no'])) {
-          throw new Error(`The space's checkout of ${repo.folder} (${target.path}) has uncommitted changes. Commit or stash them first`)
-        }
-        const work = await workOf(repo)
-        if (work.moved) {
-          const left = await onlyOnBranch(repo)
-          if (left && !work.own.length) {
-            throw new Error(
-              `Subagent "${nameOf(entry)}"'s worktree in ${name} moved off its branch ${repo.branch}, which holds ${left} commit${left === 1 ? '' : 's'} found nowhere else. ` +
-                'Nothing was merged. Switch the worktree back to that branch, then merge, or Keep or Discard it',
-            )
-          }
-          throw new Error(
-            `Subagent "${nameOf(entry)}" sent its work in ${name} for review on a branch of its own, so it goes in through that review, ` +
-              'not a merge here. Nothing was merged. Use "Done" to remove its worktree, or Keep',
-          )
-        }
-        await commitLeftovers(repo, `${nameOf(entry)}: work left uncommitted`)
-        const own = new Set((await workOf(repo)).own)
-        const incoming = (await run(target.path, ['rev-list', `HEAD..${repo.branch}`])).split('\n').filter(Boolean)
-        const others = incoming.filter((commit) => !own.has(commit)).length
-        if (others) {
-          throw new Error(
-            `Subagent "${nameOf(entry)}"'s branch in ${name} also holds ${others} commit${others === 1 ? '' : 's'} that aren't ${repo.inPlace ? `on ${on}` : 'its own'}, ` +
-              `so merging it would bring those in too. Nothing was merged. ${repo.inPlace ? `Switch ${name} back to ${repo.into}, Keep it, or Discard it` : 'Keep it, or Discard it'}`,
-          )
-        }
-        if (repo.inPlace) {
-          // The user's own edits in the folder: never touched, so a merge that would write over one doesn't start.
-          const lines = async (...args: string[]) => (await run(target.path, args)).split('\n').filter(Boolean)
-          const theirs = new Set([...(await lines('diff', '--name-only')), ...(await lines('ls-files', '--others', '--exclude-standard'))])
-          const clash = (await lines('diff', '--name-only', `HEAD...${repo.branch}`)).filter((file) => theirs.has(file))
-          if (clash.length) {
-            const shown = clash.slice(0, 3).join(', ') + (clash.length > 3 ? ` and ${clash.length - 3} more` : '')
-            throw new Error(
-              `${name} has uncommitted edits to ${shown}, which subagent "${nameOf(entry)}" changed too, so nothing was merged. ` +
-                'Commit or stash them first. Its branch is kept',
-            )
-          }
-        }
-        targets.set(repo, { path: target.path, branch: on ?? repo.into })
-      }
-      const result: MergeResult = { merged: [], conflicts: [], unchanged: [], into: [] }
-      const left: WorkerRepo[] = []
-      for (const repo of entry.repos) {
-        const target = targets.get(repo)!
-        const ahead = Number(await run(target.path, ['rev-list', '--count', `HEAD..${repo.branch}`])) || 0
-        if (!ahead) {
-          result.unchanged.push(repo.folder)
-          await removeWorktree(repo, 'everything')
-          continue
-        }
-        const ids = await identity(target.path)
-        try {
-          if (how === 'squash') {
-            await run(target.path, [...ids, 'merge', '--squash', repo.branch])
-            await run(target.path, [...ids, 'commit', '-q', '--no-verify', '-m', nameOf(entry)])
-          } else {
-            await run(target.path, [...ids, 'merge', '--no-ff', '--no-edit', '-m', `Merge subagent "${nameOf(entry)}"`, repo.branch])
-          }
-          result.merged.push(repo.folder)
-          result.into!.push(target.branch)
-          await removeWorktree(repo, 'everything')
-        } catch (error) {
-          const files = ((await tryRun(target.path, ['diff', '--name-only', '--diff-filter=U'])) ?? '').split('\n').filter(Boolean)
-          await tryRun(target.path, how === 'squash' ? ['reset', '--merge'] : ['merge', '--abort'])
-          result.conflicts.push({ folder: repo.folder, files: files.length ? files : [messageOf(error)] })
-          left.push(repo)
-        }
-      }
-      if (left.length) {
-        const changes = await changesOf({ ...entry, repos: left }).catch(() => entry.changes)
-        save(space, workerId, { ...entry, state: 'review', repos: left, ...(changes && { changes }) })
-      } else save(space, workerId, undefined)
-      return result
-    }),
+    /** Merges or squashes the worker's branches into the space's (subagent-merge.ts). */
+    merge: (space: S, workerId: string, how: MergeHow): Promise<MergeResult> => oneAtATime(workerId, () => mergeWaiting(space, workerId, how)),
 
     /** Removes the worker's worktrees and branches, and whatever they held. Only on the user's say. */
     discard: (space: S, workerId: string) => oneAtATime(workerId, async () => {
@@ -551,32 +286,6 @@ export function openWorkerCheckouts<S extends Space>(deps: {
       return left
     },
   }
-}
-
-// A subagent's short name in what Kothar says and commits, also for one named before names were cut at a word.
-const nameOf = (entry: Pick<WorkerBranch, 'name'>) => subagentName(entry.name).name
-
-const ACTION_DONE: Record<ReviewAction, string> = { merge: 'Merged', squash: 'Squashed', discard: 'Discarded', keep: 'Kept', done: 'Done' }
-
-/** What a review did, as the space's note and the lead's tool result say it. */
-export function reviewText(name: string, action: ReviewAction, into: string[], result?: MergeResult, stayed: string[] = []) {
-  if (action === 'discard') return `Discarded subagent "${name}"'s changes, with its worktrees and branches.`
-  if (action === 'keep') return `Kept subagent "${name}"'s branches as they are, for later.`
-  if (action === 'done') {
-    const kept = stayed.length ? ` Commits found nowhere else stay on ${stayed.join(', ')}.` : ''
-    return `Removed subagent "${name}"'s copy. The work it sent for review stays where it sent it.${kept}`
-  }
-  const lines: string[] = []
-  // Folders by name: their paths are in the Changes tab, and a note is read at a glance.
-  const names = (folders: string[]) => folders.map((f) => basename(f)).join(', ')
-  if (result?.merged.length) {
-    lines.push(`${ACTION_DONE[action]} subagent "${name}"'s changes into ${[...new Set(into)].join(', ')} (${names(result.merged)}).`)
-  }
-  if (result?.unchanged.length) lines.push(`Nothing new to merge in ${names(result.unchanged)}.`)
-  for (const { folder, files } of result?.conflicts ?? []) {
-    lines.push(`${basename(folder)} conflicts, so it was left as it was (the merge undone), its branch waiting: ${files.join(', ')}.`)
-  }
-  return lines.join('\n') || `Nothing to merge from subagent "${name}".`
 }
 
 /** A worker's own folder in its space's work folder, where its worktrees go. */

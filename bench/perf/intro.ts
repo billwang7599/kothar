@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { takeLock } from '../../scripts/ci-lock.mjs'
-import { seedNewInstall } from '../../packages/core/src/chat-store.ts'
+import { seedNewInstall } from '../../packages/core/src/settings-file.ts'
 import { seed, turns } from './seed.ts'
 import { cpuList, openBench, pinned } from './server-env.ts'
 

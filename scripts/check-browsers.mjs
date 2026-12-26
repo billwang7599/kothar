@@ -124,7 +124,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'kothar-browsers-'))
 const at0 = (path) => pathToFileURL(join(root, path)).href
 const { startCore } = await import(at0('packages/core/src/main.ts'))
 const { createFakeAdapter } = await import(at0('packages/core/src/adapters/fake.ts'))
-const { seedNewInstall } = await import(at0('packages/core/src/chat-store.ts'))
+const { seedNewInstall } = await import(at0('packages/core/src/settings-file.ts'))
 
 const freePort = () =>
   new Promise((resolve, reject) => {

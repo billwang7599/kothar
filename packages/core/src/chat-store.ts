@@ -1,121 +1,12 @@
-// The garage's plain files for settings and chats (design rule 9): settings.json, and each chat's chat.json and
-// log.jsonl, with the renames older installs need. Only reads and writes; the core keeps chats in memory and decides
-// when to save.
+// The garage's plain files for chats (design rule 9): each chat's chat.json and log.jsonl, with the renames older
+// installs need. Only reads and writes; the core keeps chats in memory and decides when to save. settings.json is
+// settings-file.ts's.
 import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import type { ModelSettings } from './models.ts'
-import { EARLIER_GIT_MODE, withoutBidiControls, NEW_INSTALL_GIT_MODE, profileOf, type AcpAgent, type GitMode, type ChatEntry, type ChatInfo, type PermissionProfile, type OpenWith, type PermissionSwitches } from './shared.ts'
-import type { SavedEngineTools } from './engine-tools.ts'
-import { GIT_MODE_VERSION } from './git-mode-migration.ts'
-import { moveBackIn, MOVED_OUT_VERSION, moveOut } from './moved-out.ts'
-import { NEW_INSTALL_WORKER_LIMIT, type SavedWorkers } from './workers.ts'
+import { withoutBidiControls, type ChatEntry, type ChatInfo } from './shared.ts'
 import { writeFileLater } from './safe-save.ts'
 import { isRecord, messageOf, readJsonFile, writeFileAtomic } from './util.ts'
 import { doing } from './freeze-log.ts'
-
-export type Settings = PermissionSwitches &
-  ModelSettings & {
-    // Other apps' global instruction files (~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md) linked by
-    // Import from your setup: given to every chat after the global AGENTS.md, read live, never written (context.ts).
-    linkedInstructions?: string[]
-    extensions?: Record<string, Record<string, unknown>>
-    // The version of each extension's saved settings (Extension.settingsVersion), once one has been migrated.
-    extensionVersions?: Record<string, number>
-    workFolder?: string
-    // The master switch for community extensions; off unless the user turned it on.
-    communityExtensions?: boolean
-    // The Marketplace's switch: absent or true, the user can browse and install from it; false, it's closed.
-    marketplace?: boolean
-    // The terminal Open in Terminal uses: 'auto' or absent for the system's, else one of MAC_TERMINALS by id.
-    terminal?: string
-    // What code and text file links open with: absent for the system's default app, 'terminal' for a terminal at the
-    // file's folder, 'custom' for editorCommand, else an EDITORS id. Other files open in the system's default app.
-    editor?: string
-    // The user's own command for files, with {file}, {line} and {col}.
-    editorCommand?: string
-    // What other files open with: PDFs, pictures, everything else and added file types (open-with.ts).
-    openWith?: OpenWith
-    // The largest attachment in bytes, 0 for no limit; absent, the default (shared.ts attachmentLimitOf).
-    attachmentLimit?: number
-    // The user's edits of extensions' prompts, by extension and prompt id (prompts.ts).
-    prompts?: Record<string, Record<string, { text: string; base: string }>>
-    // Settings → Agents › Subagents (workers.ts).
-    workers?: SavedWorkers
-    // The user's edits of Kothar's own prompts (core-prompts.ts), by id.
-    corePrompts?: Record<string, { text: string; base: string }>
-    // Settings → Engines → Tools: the master switches and each engine's tool choices (engine-tools.ts).
-    engineTools?: SavedEngineTools
-    // Settings → Engines → Add ACP agent (acp-agents.ts).
-    acpAgents?: AcpAgent[]
-    // Settings → Permissions → Profiles (profiles.ts): the user's own, and the one new spaces start on.
-    permissionProfiles?: PermissionProfile[]
-    defaultProfile?: string
-    // Settings → General → Where agents edit git folders. Absent only before the first open (openSettings).
-    gitMode?: GitMode
-    // Where agents edit's migrations done (git-mode-migration.ts): 1 once older installs moved to In the folder.
-    gitModeVersion?: number
-    // The one-time notice of that move, until dismissed: how many spaces stayed on their copy to keep its work.
-    gitModeNotice?: { kept: number }
-    // Settings → Appearance → Show token counts: true to show ≈token counts, absent for hidden (the default). While
-    // hidden, an extension's host.estimateTokens returns undefined, so its counts hide too.
-    showTokens?: boolean
-    // Settings → General → Advanced → Debug mode: true to show background errors that retry on their own
-    // (debug-notice.ts); absent for off (the default), when they're only logged.
-    debugMode?: boolean
-    // Settings → Permissions → Spaces can see each other: false while off; absent for on (the default). On, a space's
-    // agent can list, read, search and message the other spaces (reach.ts, space-messages.ts).
-    spacesSeeEachOther?: boolean
-    // First-run setup (setup.note): done once gone through to the end (it makes no space); extensions, what the user
-    // did with community extensions there ('on', or 'installed', which stays), so Home's first welcome doesn't suggest
-    // them again. Kept here, not in the window's storage, so an empty main folder is never set up.
-    setup?: { done?: boolean; extensions?: 'on' | 'installed' }
-    // Git and Notes leaving Kothar for the Marketplace (moved-out.ts): 1 once looked at, and which of them an older
-    // install had on, offered in a notice until installed or dismissed.
-    movedOutVersion?: number
-    movedOut?: string[]
-  }
-
-/**
- * The garage's settings.json, read once; save writes the same object back. Older settings are moved and saved.
- * One that won't parse (cut off by a crash before saves were safe, or a hand edit) stops the core with an error naming
- * it, and is left as it is: starting on defaults would quietly change the user's permissions, engines and folders, and
- * the next save would write over what they could still recover.
- */
-export function openSettings(garage: string) {
-  const file = join(garage, 'settings.json')
-  const existed = existsSync(file)
-  // context: Settings' "Context from above" defaults, gone with the per-chat switches; dropped with the next save.
-  const { context: _defaults, ...saved } = readSaved(file, 'with default settings')
-  const settings: Settings = { engines: {}, ...saved }
-  const save = () => writeFileAtomic(file, JSON.stringify(settings, null, 2) + '\n')
-  // A garage from before Where agents edit was on worktrees. Written with the next save; until then the core reads an
-  // absent one the same way. The core then moves it to In the folder once (git-mode-migration.ts).
-  if (existed && settings.gitMode === undefined) settings.gitMode = EARLIER_GIT_MODE
-  // Git and Notes left for the Marketplace: written with the next save, and worked out the same way until then.
-  moveOut(settings, existed)
-  // Home came back into Kothar: it's no longer offered from the Marketplace.
-  moveBackIn(settings)
-  return { settings, save }
-}
-
-/**
- * A new install (no settings.json yet) starts on a built-in permission profile, so the message box's shield reads its
- * name rather than Custom, at the new-install subagent limit (an older garage with none saved keeps running 4), and
- * edits git folders in place.
- * Its extensions' settings start at their current version (settingsVersion): a new garage has nothing saved to
- * migrate, so it gets each setting's default, where an existing one's migrateSettings can keep what it had (such as a
- * default that changed for new installs only). An existing garage keeps what it has.
- */
-export function seedNewInstall(garage: string, profile: string, extensions: readonly { id: string; settingsVersion?: number }[] = []) {
-  const file = join(garage, 'settings.json')
-  const builtIn = profileOf(profile)
-  if (existsSync(file) || !builtIn) return
-  mkdirSync(garage, { recursive: true })
-  const workers: SavedWorkers = { limit: NEW_INSTALL_WORKER_LIMIT }
-  const versions = Object.fromEntries(extensions.flatMap(({ id, settingsVersion }) => (settingsVersion ? [[id, settingsVersion]] : [])))
-  const extensionVersions = Object.keys(versions).length ? { extensionVersions: versions } : {}
-  writeFileAtomic(file, JSON.stringify({ engines: {}, ...builtIn.switches, defaultProfile: profile, workers, gitMode: NEW_INSTALL_GIT_MODE, gitModeVersion: GIT_MODE_VERSION, movedOutVersion: MOVED_OUT_VERSION, ...extensionVersions }, null, 2) + '\n')
-}
 
 /**
  * Writes a chat's chat.json: its info, safely (safe-save.ts). later: without waiting for the disk, for what changes at
@@ -165,9 +56,6 @@ function writeEntries(dir: string, entries: readonly ChatEntry[]) {
     closeSync(fd)
   }
 }
-
-/** Adds one entry to a chat's log.jsonl (appendEntries). */
-export const appendEntry = (dir: string, entry: ChatEntry) => appendEntries(dir, [entry])
 
 /**
  * Writes a chat's whole log.jsonl again, as after the user deletes messages: to a file beside it first, then renamed
@@ -385,21 +273,6 @@ const entryOf = (text: string): ChatEntry | undefined => {
   } catch {
     return undefined
   }
-}
-
-/**
- * A saved settings or accounts file that must be read for Kothar to start. One that won't parse throws an error naming
- * it and saying it was left as it is; without is what moving it out of the folder starts Kothar with.
- */
-export function readSaved(file: string, without: string): Record<string, any> {
-  let saved: unknown
-  try {
-    saved = readJsonFile(file)
-    if (!isRecord(saved)) throw new Error(`${file} is damaged (it doesn't hold an object)`)
-  } catch (error) {
-    throw new Error(`${messageOf(error)}. Kothar left it as it is: fix it, or move it out of that folder to start ${without}.`)
-  }
-  return saved
 }
 
 /**

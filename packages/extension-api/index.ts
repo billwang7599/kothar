@@ -484,8 +484,9 @@ export type ExtensionProcess = {
 // edit anywhere. cwd defaults to the space's work folder, or / without a chat.
 export type ExtensionSpawnOptions = { cwd?: string; env?: Record<string, string>; chat?: string }
 
-// Plain files of the extension's own, in <garage>/extensions/<id>/. Names are relative to that folder and can't leave
-// it. Only for what's shared across spaces: what belongs to one space goes in its folder (ExtensionHost.chatStorage).
+// Plain files of the extension's own, in <main folder>/extensions/<id>/. Names are relative to that folder and can't
+// leave it. Only for what's shared across spaces: what belongs to one space goes in its folder
+// (ExtensionHost.chatStorage).
 export type ExtensionStorage = {
   dir: string
   read(name: string): string | undefined
@@ -1060,8 +1061,8 @@ export type TurnSummary = {
   files: string[]
 }
 
-// One report of usage as Kothar keeps it, in usage.jsonl in the chat's folder (or the garage's, for a one-shot call no
-// chat asked for): a turn's model calls (source 'turn', with turn: the id the Inspector knows the turn by, SentTurn.turn)
+// One report of usage as Kothar keeps it, in usage.jsonl in the chat's folder (or the main folder, for a one-shot call
+// no chat asked for): a turn's model calls (source 'turn', with turn: the id the Inspector knows the turn by, SentTurn.turn)
 // or one host.complete call (source 'complete', with extension: whose call it was).
 export type UsageRecord = Usage & {
   at: string
@@ -2146,8 +2147,8 @@ export type Extension = {
   // a subagent uses its space's. Read them with host.spaceValues, change them with host.setSpaceValue or with a switch or
   // picker in a panel. They're saved in the space's chat.json, so they go when the space is deleted.
   spaceSettings?: ExtensionSetting[]
-  // The version of the extension's saved settings, 1 or more; leave it out until they first need migrating. When the
-  // garage holds an older version (none saved counts as 0), migrateSettings runs once at load, before the extension is
+  // The version of the extension's saved settings, 1 or more; leave it out until they first need migrating. When
+  // the main folder holds an older version (none saved counts as 0), migrateSettings runs once at load, before the extension is
   // used: on the global values ({} when none are saved) and on each space's, as saved (no defaults filled in). What it
   // returns replaces them and the new version is saved. If it throws, the error shows, nothing is saved, and it runs
   // again next launch. A new install starts at settingsVersion, so it never migrates: to change a default for new

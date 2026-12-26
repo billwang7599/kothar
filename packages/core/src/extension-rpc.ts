@@ -46,7 +46,8 @@ const SESSION_HOOK_TIMEOUT_MS = 2_000
 const MAX_KEPT_ANSWERS = 500
 
 // Whether community extensions run behind the protocol. Off unless KOTHAR_EXTENSION_RPC=1.
-export const extensionsOverRpc = (env: NodeJS.ProcessEnv = process.env) => env.KOTHAR_EXTENSION_RPC === '1'
+// Only startup asks (main.ts); the loader and the core are told.
+export const extensionsOverRpc = (env: Record<string, string | undefined>) => env.KOTHAR_EXTENSION_RPC === '1'
 
 // The hooks an extension that starts, updates and stops without a restart may have (step 3 of the plan): what draws
 // panels, settings views and cards, runs commands and tools, and sets itself up, plus its own start and stop steps.

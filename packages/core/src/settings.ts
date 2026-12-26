@@ -3,7 +3,7 @@
 // own settings aren't here.
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import type { Settings } from './chat-store.ts'
+import type { Settings } from './settings-type.ts'
 import type { openModels } from './models.ts'
 import { DEFAULT_ATTACHMENT_LIMIT, EARLIER_GIT_MODE, PERMISSION_SWITCHES, type Adapter, type CoreMessage, type EngineInfo, type PermissionSwitch, type SetupNote, type FirstRunState, type WorkFolder } from './shared.ts'
 import { AUTOMATIC, MAC_TERMINALS } from './terminal.ts'
