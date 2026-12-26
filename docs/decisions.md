@@ -719,8 +719,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   anything (the relays never hold one), so a local one is loaded again before it's read; a blank one a local page can
   write to asks. Where Kothar can't pause them (an older Chrome
   extension, a tab whose requests the agent intercepts, a frame of a web page), every file asks. Both ways to Chrome
-  (`relay.ts`, `direct.ts`) refuse by the same lists (`endpointRefuses`); the tests' fake browser turns down what they
-  would, so a wider refusal can't break a call Kothar makes itself.
+  (`relay.ts`, `direct.ts`) serve one endpoint (`cdp-endpoint.ts`), which refuses by the same lists (`endpointRefuses`)
+  and decides who may connect: keep those checks there, so neither way misses a fix. The tests' fake browser turns down
+  what it would, so a wider refusal can't break a call Kothar makes itself.
 - **"Ask before each browser action" gives one card a call, with what the call would ask about by itself on it**
   (`checkCall` in `safety.ts`, `createAsks` in `permission.ts`). An upload used to ask as "browser_act upload e5" and then
   again as the upload. What a call carries is worked out before it starts, connecting to nothing and opening nothing, and

@@ -137,6 +137,8 @@ export class CdpClient {
     } catch {
       return
     }
+    // Reading null's fields would throw with nobody to catch it, and end the core.
+    if (typeof message !== 'object' || message === null) return
     if (message.id !== undefined) {
       const call = this.calls.get(message.id)
       if (!call) return

@@ -5,24 +5,22 @@
 // the user's own profile, so this switch is the one way in without an extension.
 //
 // Kothar holds one connection to Chrome (one "Allow?" per Chrome start), and offers each space the same local DevTools
-// endpoint the extension's relay does (relay.ts): http://127.0.0.1:<port>/<token>/<space>, whose WebSocket speaks
-// enough of the protocol for Kothar's own client (client.ts) and shows a space only its own tabs. Each of those tabs
-// opens in a "Kothar" window of its own, behind the user's work, since only an extension can make a tab group and only
-// a new background window keeps Chrome from coming forward. A tab is the space's while it stays in a Kothar window (or
-// is a pop-up one of its tabs opened); dragged to another window, it's the user's again.
+// endpoint the extension's relay does (cdp-endpoint.ts), whose WebSocket speaks enough of the protocol for Kothar's own
+// client (client.ts) and shows a space only its own tabs. Each of those tabs opens in a "Kothar" window of its own,
+// behind the user's work, since only an extension can make a tab group and only a new background window keeps Chrome
+// from coming forward. A tab is the space's while it stays in a Kothar window (or is a pop-up one of its tabs opened);
+// dragged to another window, it's the user's again.
 //
 // Kothar never connects in the background: only when the user clicks Connect Chrome, or an agent needs the browser.
-import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { lstatSync, readFileSync } from 'node:fs'
-import { createServer, STATUS_CODES, type Server } from 'node:http'
 import { connect as tcp } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { WebSocket, WebSocketServer } from 'ws'
-import { CdpClient, replyText, type TargetInfo } from './client.ts'
-import { requestParts, type RelayTab } from './relay.ts'
-import { endpointRefuses } from './safety.ts'
+import { WebSocket } from 'ws'
+import { type Client, createCdpEndpoint } from './cdp-endpoint.ts'
+import { CdpClient, type TargetInfo } from './client.ts'
+import type { RelayTab } from './relay.ts'
 import { readSaved, save as saveFile } from './saved.ts'
 
 // The first Chrome with the Remote debugging switch on chrome://inspect.
@@ -248,14 +246,7 @@ export const readDirectSaved = (file: string): { value: Saved; readable: boolean
   return { value: saved.is === 'missing' ? {} : { everConnected: true }, readable: saved.is !== 'unreadable' }
 }
 
-const same = (a: string, b: string) => {
-  const x = Buffer.from(a)
-  const y = Buffer.from(b)
-  return x.length === y.length && timingSafeEqual(x, y)
-}
-
 type Tab = { targetId: string; space: string; sessionId?: string; attaching?: Promise<string>; info: TargetInfo; children: Set<string>; popup: boolean }
-type Client = { ws: WebSocket; space: string; autoAttach: boolean }
 
 // ws's WebSocket, as client.ts takes one: it sends no Origin, which Chrome requires of a DevTools client it wasn't told of.
 // No compression: the connection never leaves the computer, and Chrome deflating a heavy page's 12-15 MB tree cost
@@ -284,7 +275,6 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
     for (const id of value.popups ?? []) popups.add(id)
   }
   load()
-  const cdpToken = randomBytes(18).toString('base64url')
   const callMs = options.callMs ?? CALL_MS
 
   let chrome: Found | undefined = findChrome(installs)
@@ -300,7 +290,6 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
   let closed = false
   // Live tabs Kothar owns, by target id.
   const tabs = new Map<string, Tab>()
-  const clients = new Set<Client>()
 
   const changed = () => options.onChange?.()
   const save = () => {
@@ -324,12 +313,6 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
     return everConnected ? 'closed' : 'notSetUp'
   }
 
-  const toClient = (client: Client, message: object) => {
-    if (client.ws.readyState === WebSocket.OPEN) client.ws.send(JSON.stringify(message))
-  }
-  const toSpace = (space: string, message: object) => {
-    for (const client of clients) if (client.space === space && client.autoAttach) toClient(client, message)
-  }
   const attachedFor = (tab: Tab) => ({
     method: 'Target.attachedToTarget',
     params: { sessionId: tab.sessionId, targetInfo: { ...tab.info, attached: true }, waitingForDebugger: false },
@@ -353,7 +336,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
     if (had) save()
     if (!tab) return
     if (detach && tab.sessionId) void upstream?.send('Target.detachFromTarget', { sessionId: tab.sessionId }).catch(() => {})
-    if (tab.sessionId) toSpace(tab.space, { method: 'Target.detachedFromTarget', params: { sessionId: tab.sessionId, targetId } })
+    if (tab.sessionId) endpoint.sendToSpace(tab.space, { method: 'Target.detachedFromTarget', params: { sessionId: tab.sessionId, targetId } })
   }
 
   const attach = (tab: Tab): Promise<string> => {
@@ -362,7 +345,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
       .send<{ sessionId: string }>('Target.attachToTarget', { targetId: tab.targetId, flatten: true }, undefined, callMs)
       .then(({ sessionId }) => {
         tab.sessionId = sessionId
-        toSpace(tab.space, attachedFor(tab))
+        endpoint.sendToSpace(tab.space, attachedFor(tab))
         return sessionId
       })
       .finally(() => (tab.attaching = undefined))
@@ -425,7 +408,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
         if (!tab) return
         if (method === 'Target.attachedToTarget' && params.sessionId) tab.children.add(params.sessionId)
         if (method === 'Target.detachedFromTarget' && params.sessionId) tab.children.delete(params.sessionId)
-        toSpace(tab.space, { sessionId, method, params })
+        endpoint.sendToSpace(tab.space, { sessionId, method, params })
         return
       }
       switch (method) {
@@ -438,7 +421,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
           if (!opener || info.type !== 'page' || tabs.has(info.targetId)) return
           const tab = own(info.targetId, opener.space, info, true)
           // While setup runs there's no upstream yet: the tab is attached when its space's client asks.
-          if (upstream && [...clients].some((cl) => cl.space === tab.space && cl.autoAttach)) void attach(tab).catch(() => {})
+          if (upstream && endpoint.isWatched(tab.space)) void attach(tab).catch(() => {})
           return
         }
         case 'Target.targetInfoChanged': {
@@ -446,7 +429,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
           const tab = tabs.get(info.targetId)
           if (!tab) return
           tab.info = { ...tab.info, ...info }
-          toSpace(tab.space, { method, params })
+          endpoint.sendToSpace(tab.space, { method, params })
           return
         }
         case 'Target.targetDestroyed':
@@ -454,7 +437,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
         case 'Target.detachedFromTarget': {
           for (const tab of tabs.values()) {
             if (tab.sessionId !== params.sessionId) continue
-            toSpace(tab.space, { method, params: { sessionId: tab.sessionId, targetId: tab.targetId } })
+            endpoint.sendToSpace(tab.space, { method, params: { sessionId: tab.sessionId, targetId: tab.targetId } })
             tab.sessionId = undefined
           }
         }
@@ -465,7 +448,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
       upstream = undefined
       tabs.clear()
       // Every space's connection closes; the next browser call connects again (and Chrome asks Allow again).
-      for (const client of clients) client.ws.close(1011, 'Chrome disconnected')
+      endpoint.closeClients('Chrome disconnected')
       chrome = findChrome(installs)
       changed()
     })
@@ -565,7 +548,6 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
 
   // A DevTools call from a space's client.
   const handle = async (client: Client, method: string, params: any, sessionId?: string): Promise<unknown> => {
-    if (endpointRefuses(method, !!sessionId)) throw new Error(`${method} isn't allowed in your own Chrome`)
     const c = upstream
     if (!c) throw new Error(directWhyNot(state()))
     const space = client.space
@@ -584,7 +566,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
           client.autoAttach = true
           await keepInPlace(space)
           await Promise.all(
-            spaceTabs(space).map((tab) => (tab.sessionId ? void toClient(client, attachedFor(tab)) : attach(tab).catch(() => {}))),
+            spaceTabs(space).map((tab) => (tab.sessionId ? void endpoint.send(client, attachedFor(tab)) : attach(tab).catch(() => {}))),
           )
           return {}
         }
@@ -613,66 +595,12 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
     return await c.sendRaw(method, params ?? {}, sessionId)
   }
 
-  const onClient = (ws: WebSocket, space: string) => {
-    const client: Client = { ws, space, autoAttach: false }
-    clients.add(client)
-    ws.on('message', async (data) => {
-      let message: { id: number; method: string; params?: unknown; sessionId?: string }
-      try {
-        message = JSON.parse(String(data))
-      } catch {
-        return
-      }
-      try {
-        const result = await handle(client, message.method, message.params, message.sessionId)
-        if (client.ws.readyState === WebSocket.OPEN) client.ws.send(replyText(message.id, message.sessionId || undefined, result))
-      } catch (error) {
-        const text = error instanceof Error ? error.message : String(error)
-        toClient(client, { id: message.id, ...(message.sessionId && { sessionId: message.sessionId }), error: { code: -32000, message: text } })
-      }
-    })
-    ws.on('close', () => clients.delete(client))
-    ws.on('error', () => {})
-  }
-
-  let port = 0
-  const server: Server = createServer((request, response) => {
-    const asked = requestParts(request)
-    if (!asked) return void response.writeHead(400).end()
-    const [given, spaceId, ...rest] = asked.segments
-    const path = rest.join('/')
-    if (!given || !same(given, cdpToken) || !spaceId || !/^json(\/(version|list))?$/.test(path)) return void response.writeHead(404).end()
-    // A web page could make this request; Kothar's own client sends no Origin.
-    if (request.headers.origin) return void response.writeHead(403).end()
-    if (!upstream) return void response.writeHead(503, { 'content-type': 'text/plain' }).end(directWhyNot(state()))
-    const body =
-      path === 'json/version'
-        ? { Browser: 'Chrome/Kothar-Direct', 'Protocol-Version': '1.3', webSocketDebuggerUrl: `ws://127.0.0.1:${port}/${encodeURIComponent(given)}/${encodeURIComponent(spaceId)}/cdp` }
-        : []
-    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  const endpoint = createCdpEndpoint({
+    browser: 'Chrome/Kothar-Direct',
+    whyNot: () => (upstream ? undefined : directWhyNot(state())),
+    handle,
   })
-  const wss = new WebSocketServer({ noServer: true })
-  server.on('upgrade', (request, socket, head) => {
-    const refuse = (status: number) => {
-      socket.write(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\n\r\n`)
-      socket.destroy()
-    }
-    const asked = requestParts(request)
-    if (!asked) return refuse(400)
-    const [given, spaceId, last, ...rest] = asked.segments
-    if (rest.length || last !== 'cdp' || !given || !same(given, cdpToken) || !spaceId) return refuse(404)
-    if (request.headers.origin) return refuse(403)
-    if (!upstream) return refuse(404)
-    wss.handleUpgrade(request, socket, head, (ws) => onClient(ws, spaceId))
-  })
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      server.off('error', reject)
-      port = (server.address() as { port: number }).port
-      resolve()
-    })
-  })
+  await endpoint.listen(0)
 
   return {
     get connected() {
@@ -712,7 +640,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
         clearTimeout(timer)
       }
     },
-    cdpUrl: (spaceId) => `http://127.0.0.1:${port}/${cdpToken}/${encodeURIComponent(spaceId)}`,
+    cdpUrl: (spaceId) => endpoint.url(spaceId),
     async focus(spaceId, targetId) {
       const c = upstream
       if (!c) throw new Error(directWhyNot(state()))
@@ -733,17 +661,14 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
         return { url: info.url ?? '', title: info.title ?? '', active: false, ...(tab.popup && { popup: true }) }
       })
     },
-    close: () =>
-      new Promise<void>((resolve) => {
-        closed = true
-        clearTimeout(poll)
-        const c = upstream
-        upstream = undefined
-        c?.close()
-        pending?.close()
-        for (const client of wss.clients) client.terminate()
-        server.closeAllConnections()
-        server.close(() => resolve())
-      }),
+    close() {
+      closed = true
+      clearTimeout(poll)
+      const c = upstream
+      upstream = undefined
+      c?.close()
+      pending?.close()
+      return endpoint.close()
+    },
   }
 }
