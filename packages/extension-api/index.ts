@@ -681,7 +681,7 @@ export type ExtensionHost = {
   // the line always goes to the global ones.
   addInstruction(text: string, chatId?: string): void
   // The user's global instructions (the global AGENTS.md, Settings → Agents → About you) as they are now, read-only; ''
-  // when there are none. Such as for leaving out what they already say.
+  // when there are none, or the file can't be read just now. Such as for leaving out what they already say.
   globalInstructions(): string
   // Files of the extension's own that belong to one chat, in the chat's folder: they go when the chat is deleted. For a
   // space's data, chatStorage(spaceId), under a subfolder named for the extension (artifacts/, processes/). The
@@ -889,8 +889,8 @@ export type ExtensionNoteViewRef = { id: string; key: string }
 // noteViews, drawn for key inside the opened line, for live state such as Undo; label stands in for it while the
 // extension can't draw it (it's off or gone).
 // A file's: path is where it is, folder the folder it's shown in (its space folder, else its own); state says it's
-// new or deleted; diff is its index among the turn's kept copies (absent when none were kept: binary, too big, or
-// gone); by: 'command' when a shell command changed it, not an edit tool.
+// new or deleted; diff is its index among the turn's kept copies (absent when none were kept: binary, too big,
+// unreadable or gone); by: 'command' when a shell command changed it, not an edit tool.
 export type ChangeItem = {
   kind: string
   plural?: string

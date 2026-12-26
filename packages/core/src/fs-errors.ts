@@ -17,6 +17,9 @@ const SENTENCES: Record<string, (path: string) => string> = {
   EBUSY: (path) => `${path} is in use by another app.`,
 }
 
+/** Whether the error says there's no such file. Any other one (a permission, a disk error) says nothing about it. */
+export const saysMissing = (error: unknown) => ['ENOENT', 'ENOTDIR'].includes(String((error as FsError | undefined)?.code))
+
 /**
  * The error as one plain sentence naming the path it was about (or `path`, when it doesn't say); undefined when it
  * isn't a file-system error.

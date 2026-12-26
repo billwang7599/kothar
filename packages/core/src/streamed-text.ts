@@ -4,8 +4,9 @@
 // second and the log is never rewritten. When the text is finished (logged as text.completed) the file goes. At
 // startup, a chat whose turn was cut off logs what the file held as its partial reply, before "Kothar quit during this
 // turn" (chat-lifecycle.ts), just as a stopped turn logs what it had: Memory reads it as a reply, then the note.
-import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
+import { appendFileSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { isUnread, readSavedText, setAside } from './damaged-file.ts'
 
 export const STREAMED_FILE = 'streaming.txt'
 /** How often new streamed text is written at most (ms): what a crash can lose at worst. */
@@ -24,9 +25,13 @@ export function openStreamedText(everyMs = STREAMED_SAVE_MS) {
     clearTimeout(p.timer)
     p.timer = undefined
     if (!p.text) return
+    const file = join(p.dir, STREAMED_FILE)
     try {
-      appendFileSync(join(p.dir, STREAMED_FILE), p.text)
-      p.written = true
+      // An earlier reply's text that couldn't be read or moved out of the way stays as it is.
+      if (!isUnread(file)) {
+        appendFileSync(file, p.text)
+        p.written = true
+      }
     } catch {}
     p.text = ''
   }
@@ -57,18 +62,23 @@ export function openStreamedText(everyMs = STREAMED_SAVE_MS) {
   }
 }
 
+/** What the chat says when a cut-off reply's text couldn't be read: the only copy of it is in that file. */
+const UNREAD_REPLY = (file: string) => `Kothar can't read what this reply had written before it was cut off. It's kept in ${file}.`
+
 /**
  * What a reply had streamed when Kothar stopped before finishing it, from the chat's folder, and removes the file. Read
- * once as the chat loads; empty when there's none.
+ * once as the chat loads; empty when there's none. cutOff: the chat's last turn didn't end; after one that did, a file
+ * left behind is only removed. One that can't be read is moved aside instead and tell hears where: a later load would
+ * put its text after other messages, and the next reply would be written onto its end.
  */
-export function takeStreamed(dir: string): string {
+export function takeStreamed(dir: string, cutOff: boolean, tell: (text: string) => void): string {
   const file = join(dir, STREAMED_FILE)
   if (!existsSync(file)) return ''
-  try {
-    return readFileSync(file, 'utf8')
-  } catch {
+  const saved = cutOff ? readSavedText(file) : undefined
+  if (saved?.is === 'unreadable') {
+    tell(UNREAD_REPLY(setAside(file, undefined, 'unread') ?? file))
     return ''
-  } finally {
-    rmSync(file, { force: true })
   }
+  rmSync(file, { force: true })
+  return saved?.is === 'read' ? saved.text : ''
 }

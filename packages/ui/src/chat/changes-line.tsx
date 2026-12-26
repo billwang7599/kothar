@@ -75,10 +75,14 @@ export function summaryOf(items: readonly ChangeItem[]): string {
   return `${parts.join(' · ')} changed`
 }
 
-/** Lines added and removed across the turn, when anything has counts and no file's were left out (turn-files.ts). */
+// A file whose lines changed but weren't counted: git or the disk didn't answer, or the turn changed a great deal
+// (turn-files.ts). A binary or too big one has none to count.
+const uncounted = (item: ChangeItem) => item.kind === 'file' && item.added === undefined && !item.binary && !item.big
+
+/** Lines added and removed across the turn, when anything has counts and no file's were left out. */
 export function totalsOf(items: readonly ChangeItem[]) {
   const counted = items.filter((i) => i.added !== undefined || i.removed !== undefined)
-  if (!counted.length || items.some((i) => i.diff !== undefined && i.added === undefined)) return undefined
+  if (!counted.length || items.some(uncounted)) return undefined
   return { added: counted.reduce((s, i) => s + (i.added ?? 0), 0), removed: counted.reduce((s, i) => s + (i.removed ?? 0), 0) }
 }
 
@@ -289,7 +293,7 @@ function FileDiff(props: Props & { item: ChangeItem }) {
     ? () => props.send({ type: 'file.open', chatId, path: item.path!, in: 'editor' })
     : undefined
   const why =
-    item.binary ? 'A binary file, so no lines to show' : item.big ? 'Too big to show' : item.diff === undefined || got?.gone ? 'Diff no longer kept' : undefined
+    item.binary ? 'A binary file, so no lines to show' : item.big ? 'Too big to show' : item.diff === undefined || got?.gone ? 'No diff kept' : undefined
   return (
     <div className="flex min-w-0 flex-col gap-4" data-change-diff>
       <div className="flex min-w-0 items-center gap-8 px-6 pt-2 text-xs text-muted">

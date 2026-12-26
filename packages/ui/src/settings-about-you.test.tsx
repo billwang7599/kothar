@@ -6,7 +6,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { GLOBAL_CONTEXT, type ClientMessage, type ContextItem, type WorkFolder } from '@kothar/core/shared'
-import { ABOUT_YOU, ABOUT_YOU_WAITING, AGENTS_SAVE_MS, aboutYouOf } from './context-panel.tsx'
+import { ABOUT_YOU, ABOUT_YOU_UNREADABLE, ABOUT_YOU_WAITING, AGENTS_SAVE_MS, aboutYouOf } from './context-panel.tsx'
 import { SettingsDialog } from './settings.tsx'
 import { searchSettings, settingsIndex } from './settings/search-index.ts'
 
@@ -83,6 +83,17 @@ test('waits for Kothar before it has it, and is read-only offline', () => {
   expect(box()!.readOnly).toBe(true)
 })
 
+test('says so instead of showing an empty box while the file can’t be read, and shows it once it can', () => {
+  const sent = show({ ...global, text: '', unreadable: true })
+  expect(box()).toBeNull()
+  const section = document.getElementById('section-about-you')!
+  expect(section.textContent).toContain(ABOUT_YOU_UNREADABLE)
+  expect(section.textContent).toContain('/garage/AGENTS.md')
+  expect(sent).toEqual([])
+  show(global)
+  expect(box()!.value).toBe('I use pnpm.')
+})
+
 test('finds the global AGENTS.md among a chat’s items, not a linked file or the space’s', () => {
   const linked: ContextItem = { ...global, path: '/Users/me/.claude/CLAUDE.md', linked: true }
   const own: ContextItem = { ...global, path: '/s/AGENTS.md', from: 'c1' }
@@ -109,6 +120,16 @@ test('files linked from other apps are listed under About you, each with Unlink;
   expect(rows.map((r) => r.textContent)).toEqual(['~/.claude/CLAUDE.mdUnlink', '~/.gemini/GEMINI.mdNot foundUnlink'])
   act(() => rows[0]!.querySelector('button')!.click())
   expect(sent.at(-1)).toEqual({ type: 'instructions.unlink', path: '/Users/me/.claude/CLAUDE.md' })
+})
+
+test('a linked file that’s there but can’t be read says so on its row, and keeps Unlink', () => {
+  const linked: ContextItem = { section: 'agents', path: '/Users/me/.claude/CLAUDE.md', from: GLOBAL_CONTEXT, linked: true, text: '', unreadable: true }
+  show(global, [], true, [linked, { ...linked, path: '/Users/me/.gemini/GEMINI.md', text: 'Be brief.', unreadable: undefined }])
+  const rows = [...document.querySelectorAll('[data-linked-file]')]
+  expect(rows.map((r) => r.textContent)).toEqual([
+    "~/.claude/CLAUDE.mdUnlinkKothar can't read this file just now. Agents work without it until it can.",
+    '~/.gemini/GEMINI.mdUnlink',
+  ])
 })
 
 test('says About you once, and the box is prose in the body font, not code', () => {

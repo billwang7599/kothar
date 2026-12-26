@@ -263,6 +263,25 @@ describe('community extensions with KOTHAR_EXTENSION_RPC=1', () => {
     expect(heard).toBe(1)
   })
 
+  it('starts it again only from files the user turned on', async () => {
+    const garage = folder()
+    const source = (said: string) =>
+      `export default { id: 'tooly', name: 'Tooly', description: '', enabledByDefault: true, tools: [{ name: 'tooly_go', description: 'Go', inputSchema: { type: 'object' }, offered: () => true, run: () => '${said}' }] }\n`
+    install(garage, 'tooly', source('old'), ['tools'])
+    const [loaded] = await loadCommunityExtensions(garage, () => true, undefined, { extensionProcesses: true })
+    const connection = connectionOf(loaded!.extension!)!
+    cleanups.push(() => connection.close())
+    const go = async () => loaded!.extension!.tools![0]!.run({}, { caller, values: {}, host: fakeHost() })
+    // Its process isn't running, and an update nobody approved takes its files' place.
+    install(garage, 'tooly', source('new'), ['tools'])
+    await expect(go()).rejects.toThrow("tooly's files changed since you turned it on, so it can't start")
+    await expect(go()).rejects.toThrow('Restart Kothar, then turn it on again')
+    expect(connection.pid).toBeUndefined()
+    // The files it was turned on with are back.
+    install(garage, 'tooly', source('old'), ['tools'])
+    expect(await go()).toBe('old')
+  })
+
   it('keeps one that hears every turn in Kothar\'s process, behind the protocol, as before', async () => {
     const garage = folder()
     install(garage, 'hears', `export default { id: 'hears', name: 'Hears', description: '', enabledByDefault: true, onTurnCompleted: () => {} }\n`, ['events'])

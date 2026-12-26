@@ -138,16 +138,21 @@ export const withTokens = (items: ContextItem[]): ContextItem[] =>
     return { ...item, tokens }
   })
 
+// What agents are told of a file that's there but can't be read just now, after what it is.
+const UNREADABLE = "Kothar can't read that file just now, so you don't have what it says. Tell the user once."
+
 // Each piece of text an item gives the session, with the file it comes from.
 const contextPartsOf = (items: ContextItem[]) =>
-  items.flatMap(({ section, path, text, binary, instructions }): { path: string; label: string; text: string }[] => {
+  items.flatMap(({ section, path, text, binary, unreadable, instructions }): { path: string; label: string; text: string }[] => {
     if (instructions) {
-      return instructions.flatMap((file) =>
-        !file.sameAs && file.text.trim() ? [{ path: file.path, label: CONTEXT_LABELS.agents, text: file.text.trim() }] : [],
-      )
+      return instructions.flatMap((file) => {
+        const text = file.unreadable ? `${file.path} holds this project's instructions, but ${UNREADABLE}` : file.text.trim()
+        return !file.sameAs && text ? [{ path: file.path, label: CONTEXT_LABELS.agents, text }] : []
+      })
     }
     const label = CONTEXT_LABELS[section] ?? 'Context'
     if (binary) return [{ path, label, text: `The file ${path} is not text, so it isn't pasted here. Open it with your tools when you need it.` }]
+    if (unreadable) return [{ path, label, text: `${section === 'files' ? `The user attached ${path}` : `The user keeps instructions for you in ${path}`}, but ${UNREADABLE}` }]
     if (!text.trim()) return []
     return [{ path, label, text: section === 'files' ? `<file path="${path}">\n${text.trimEnd()}\n</file>` : text.trim() }]
   })

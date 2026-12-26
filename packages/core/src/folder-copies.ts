@@ -3,12 +3,13 @@
 // What each copy held when made, file by file (sha256), is kept in the space's folder-copies.json, so Copy changes back
 // can tell what the agents changed and refuse to overwrite an original that changed since.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { copyFile, lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { freeName } from './checkouts.ts'
 import type { CopyChange } from './shared.ts'
-import { within } from './util.ts'
+import { checkNotUnread, readSavedJson, saveJson } from './damaged-file.ts'
+import { isRecord, within } from './util.ts'
 
 export const COPIES_FILE = 'folder-copies.json'
 // Folders left out of a copy wherever they are: dependencies anyone can reinstall, and other repos' history, which
@@ -57,22 +58,24 @@ const fileSha = async (path: string) => {
   return stat?.isFile() ? sha256(await readFile(path)) : undefined
 }
 
-export function openFolderCopies<S extends Space>(deps: { now: () => Date }) {
+const isCopy = (copy: unknown): copy is FolderCopy => isRecord(copy) && typeof copy.path === 'string' && isRecord(copy.files)
+const copiesIn = (value: unknown) => (isRecord(value) && Object.values(value).every(isCopy) ? (value as Copies) : undefined)
+
+/** What the space says when its list of copies was damaged: a fresh copy doesn't have what agents changed in the old one. */
+export const copiesDamaged = (aside: string) =>
+  `The list of this space's folder copies was damaged, so its agents start from fresh copies. Changes you haven't copied back are still in the old copies, in this space's work folder. The old list is kept as ${aside}.`
+
+/** note: adds a plain line to the space's chat. */
+export function openFolderCopies<S extends Space>(deps: { now: () => Date; note: (space: S, text: string) => void }) {
   const fileOf = (space: S) => join(space.dir, COPIES_FILE)
 
   const read = (space: S): Copies => {
-    try {
-      return existsSync(fileOf(space)) ? (JSON.parse(readFileSync(fileOf(space), 'utf8')) as Copies) : {}
-    } catch {
-      return {}
-    }
+    const saved = readSavedJson(fileOf(space), copiesIn)
+    if (saved.is === 'damaged') deps.note(space, copiesDamaged(saved.aside))
+    return saved.is === 'read' ? saved.value : {}
   }
 
-  const write = (space: S, copies: Copies) => {
-    const fresh = `${fileOf(space)}.tmp`
-    writeFileSync(fresh, `${JSON.stringify(copies, null, 2)}\n`)
-    renameSync(fresh, fileOf(space))
-  }
+  const write = (space: S, copies: Copies) => saveJson(fileOf(space), copies)
 
   /** The folder's copy, if one was made and is still there. */
   const savedCopy = (space: S, folder: string) => {
@@ -82,6 +85,8 @@ export function openFolderCopies<S extends Space>(deps: { now: () => Date }) {
 
   const make = async (space: S, folder: string, workDir: string) => {
     const copies = read(space)
+    // It may name a copy with changes in it: a second one would start the agents without them.
+    checkNotUnread(fileOf(space))
     const taken = [
       ...Object.values(space.info.worktrees ?? {}).map((w) => w.path),
       ...Object.entries(copies).flatMap(([f, c]) => (f === folder ? [] : [c.path])),
@@ -118,6 +123,7 @@ export function openFolderCopies<S extends Space>(deps: { now: () => Date }) {
   /** What changed in the copy since it was made, and which of those the original also changed since (conflict). */
   const changesOf = async (space: S, folder: string): Promise<{ copy: FolderCopy; changes: CopyChange[] }> => {
     const copy = savedCopy(space, folder)
+    if (!copy) checkNotUnread(fileOf(space))
     if (!copy) throw new Error(`${folder} has no copy in the work folder yet`)
     const now = await filesOf(copy.path)
     const names = [...new Set([...Object.keys(copy.files), ...Object.keys(now)])].toSorted()

@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isUnread, readSavedJson } from './damaged-file.ts'
+import { writeFileLater } from './safe-save.ts'
 import { accountName } from './shared.ts'
-import { messageOf, readSaved, writeFileAtomic } from './util.ts'
+import { isRecord, messageOf, readSaved, writeFileAtomic } from './util.ts'
 import type { Account, AccountChoice, AccountStatus, AccountLimits, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
 
 const DEFAULT_ID = 'default'
@@ -9,16 +11,13 @@ const LIMITS_FILE = 'usage.json'
 
 const WINDOW_KINDS = new Set<UsageWindow['kind']>(['short', 'weekly', 'weeklyOpus', 'weeklySonnet', 'weeklyModel', 'spend'])
 
-// A saved usage.json, kept to what it should hold: anything else (a hand edit gone wrong) reads as nothing.
+// A saved usage.json, kept to what it should hold. A damaged one is moved aside without a word: the engine says where
+// the limits stand again with its next reply.
 const readLimits = (file: string): AccountLimits | undefined => {
-  try {
-    const saved = JSON.parse(readFileSync(file, 'utf8'))
-    if (typeof saved?.at !== 'string' || !Array.isArray(saved.windows)) return undefined
-    const windows = saved.windows.filter((w: any) => WINDOW_KINDS.has(w?.kind))
-    return windows.length ? { windows, at: saved.at } : undefined
-  } catch {
-    return undefined
-  }
+  const saved = readSavedJson(file, (value) => (isRecord(value) && typeof value.at === 'string' && Array.isArray(value.windows) ? { at: value.at, windows: value.windows } : undefined))
+  if (saved.is !== 'read') return undefined
+  const windows = saved.value.windows.filter((w: any) => WINDOW_KINDS.has(w?.kind))
+  return windows.length ? { windows, at: saved.value.at } : undefined
 }
 
 // Which window a report is about: its kind, and for a weekly cap on another model, which model (its label).
@@ -318,11 +317,14 @@ export function openAccounts(options: {
     if (!engine || !account || !windows.length) return
     const limits: AccountLimits = { windows: mergeWindows(account.limits?.windows ?? [], windows), at }
     const dir = dirOf(engineId, account.id)
+    const file = join(dir, LIMITS_FILE)
+    const failed = (error: unknown) => console.error('Kothar could not save usage limits:', error)
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
-      writeFileSync(join(dir, LIMITS_FILE), JSON.stringify(limits, null, 2) + '\n')
+      // Not waiting for the disk: engines report during turns, and a report lost in a crash comes again.
+      if (!isUnread(file)) writeFileLater(file, JSON.stringify(limits, null, 2) + '\n', { failed })
     } catch (error) {
-      console.error('Kothar could not save usage limits:', error)
+      failed(error)
     }
     update(engine, { accounts: engine.state.accounts.map((a) => (a.id === account.id ? { ...a, limits } : a)) })
   }

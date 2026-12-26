@@ -1093,6 +1093,8 @@ export type ContextItem = {
   copy?: string
   // Folders and files, and linked files: gone from disk, or no longer the kind it was added as, so agents don't get it.
   missing?: true
+  // Instructions files and files: it's there but can't be read just now, so its text is empty and agents are told.
+  unreadable?: true
   // A missing folder only: its path with ~ for the user's home, and its worktree in the work folder, if it has one.
   was?: string
   worktree?: string
@@ -1119,6 +1121,8 @@ export type FolderInstruction = {
   path: string
   text: string
   sameAs?: string
+  // It's there but can't be read just now, so its text is empty and agents are told.
+  unreadable?: true
   // ≈tokens it adds to every message (estimateTokens); none for one that's sameAs another.
   tokens?: number
 }
@@ -1823,7 +1827,7 @@ export type CoreMessage =
       // Absent from an older core.
       groups?: SpaceGroup[]
       // The global AGENTS.md, edited in Settings → Agents → About you (kept current by context.file). Absent from an
-      // older core.
+      // older core, and while it can't be read (its context item then says unreadable).
       instructions?: { path: string; text: string }
       memory: MemorySettings
       workers: WorkersSettings

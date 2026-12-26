@@ -15,6 +15,7 @@ import type { ExtensionHook } from './extensions.ts'
 import { PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { messagesOf, viewText, type MemoryView } from './memory.ts'
 import type { openModels } from './models.ts'
+import { isUnread } from './damaged-file.ts'
 import { HELD_FILE, readHeld, saveHeld } from './held-store.ts'
 import { readQueue } from './queue-store.ts'
 import {
@@ -197,6 +198,8 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       awayIds.add(info.id)
       return undefined
     }
+    // What couldn't be read of the chat's smaller files and the user would miss, said in the chat once it's loaded.
+    const lost: string[] = []
     const chat: Chat = {
       info,
       dir,
@@ -205,33 +208,38 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       unsavedText: '',
       pendingRequests: new Map(),
       waits: new Map(),
-      queue: readQueue(dir),
+      queue: readQueue(dir, (text) => lost.push(text)),
       turns: 0,
     }
     if (resave) deps.saveChat(chat)
     chats.set(info.id, chat)
     // What the cut-off reply had streamed is kept as its partial reply, before the note (streamed-text.ts). A file left
     // by a turn that did end (Kothar stopped between logging the end and removing it) is only removed.
-    const streamed = takeStreamed(dir)
-    if (quitMidTurn(entries)) {
+    const cutOff = quitMidTurn(entries)
+    const streamed = takeStreamed(dir, cutOff, (text) => lost.push(text))
+    if (cutOff) {
       const at = now().toISOString()
       if (streamed.trim()) deps.append(chat, { at, type: 'text.completed', text: streamed })
       deps.append(chat, { at, type: 'turn.completed', error: 'Kothar quit during this turn' })
     }
     // A hold an extension asked to keep (ExtensionWait.keep, held-store.ts) comes back as it was: waiting, its bar
     // shown, a subagent not reporting, until the extension ends it (or isn't on, and core.ts lets go).
-    const held = entries.length && !quitMidTurn(entries) ? readHeld(dir) : undefined
+    const held = entries.length && !quitMidTurn(entries) ? readHeld(dir, (text) => lost.push(text)) : undefined
     if (held) {
       chat.held = { ...(held.error !== undefined && { error: held.error }) }
       for (const [extension, wait] of Object.entries(held.waits)) chat.waits.set(extension, wait)
       chat.status = 'waiting'
-    } else if (existsSync(join(dir, HELD_FILE))) {
+    } else if (existsSync(join(dir, HELD_FILE)) && !isUnread(join(dir, HELD_FILE))) {
       // Left by a turn that was cut off, or that no longer reads as a hold: it mustn't hold a later turn.
       try {
         saveHeld(dir, undefined)
       } catch (error) {
         console.error(`Kothar couldn't remove ${join(dir, HELD_FILE)}:`, error)
       }
+    }
+    for (const text of lost) {
+      // Said once, however many starts a file stays unreadable.
+      if (!entries.some((e) => e.type === 'extension.note' && e.text === text)) deps.append(chat, { at: now().toISOString(), type: 'extension.note', text })
     }
     // A new worker has no entries yet, so one with a log was here before this start (or its space's reopening).
     if (info.worker && entries.length && !held) chat.cutOff = true

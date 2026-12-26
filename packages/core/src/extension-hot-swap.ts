@@ -136,7 +136,7 @@ export function openHotSwap(deps: HotSwapDeps) {
     const entry = community.get(id)
     if (!install || !entry) return false
     // Only the files the user turned on run, as at startup.
-    if (reviewOf(deps.approval(id), install)) return false
+    if (reviewOf(garage, deps.approval(id), install)) return false
     let fresh: Extension
     try {
       fresh = await importCommunityExtension(garage, install, { extensionProcesses: true })

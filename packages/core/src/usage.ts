@@ -3,13 +3,19 @@
 // (host.complete with its chatId, source 'complete'). A one-shot call no chat asked for goes in the garage's own
 // usage.jsonl. The file stays when messages are deleted or forgotten (the calls were made all the same). A worker's
 // folder goes once it has reported, so its records move to its lead's file first (carried: chatId names the worker),
-// and the space's total keeps them; a deleted space takes its file with it.
-import { appendFileSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+// and the space's total keeps them (a file that can't be read moves whole, into usage-kept/, and counts once it reads);
+// a deleted space takes its file with it.
+import { appendFileSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import type { ChatDetail, ChatUsage, Usage, UsageRecord, UsageTotals } from '@kothar/extension-api'
+import { readSavedText } from './damaged-file.ts'
+import { saysMissing } from './fs-errors.ts'
 import type { CoreMessage } from './shared.ts'
 
 export const USAGE_FILE = 'usage.jsonl'
+// Removed subagents' usage files that couldn't be read or added to the chat's own then, each as <chat id>.jsonl, and
+// their own usage-kept that couldn't be listed, as <chat id>/.
+export const USAGE_KEPT_DIR = 'usage-kept'
 
 const FIELDS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'costUsd'] as const
 
@@ -62,14 +68,28 @@ function sumTotals(all: readonly (UsageTotals | undefined)[]): UsageTotals {
   return sum
 }
 
-/** The records in dir's usage.jsonl, oldest first; a line that isn't one is skipped, a missing file is none. */
-export function readUsage(dir: string): UsageRecord[] {
-  let text: string
+// A chat's usage files: its own, and its removed subagents' that were kept whole.
+const usageFiles = (dir: string): string[] => [join(dir, USAGE_FILE), ...keptIn(join(dir, USAGE_KEPT_DIR))]
+
+// The files in a usage-kept folder and the folders in it. One that can't be listed just now stands for what it holds: it
+// reads as a file that can't be read, so it has no records yet, and is moved whole.
+function keptIn(folder: string): string[] {
   try {
-    text = readFileSync(join(dir, USAGE_FILE), 'utf8')
-  } catch {
-    return []
+    const entries = readdirSync(folder, { withFileTypes: true }).toSorted((a, b) => (a.name < b.name ? -1 : 1))
+    return entries.flatMap((entry) => (entry.isDirectory() ? keptIn(join(folder, entry.name)) : [join(folder, entry.name)]))
+  } catch (error) {
+    return saysMissing(error) ? [] : [folder]
   }
+}
+
+/** The records in dir's usage files, oldest first in each; one that's missing or can't be read just now has none. */
+export const readUsage = (dir: string): UsageRecord[] => usageFiles(dir).flatMap((file) => recordsIn(file) ?? [])
+
+// A usage file's records; a line that isn't one is skipped, a missing file is none. Undefined when it can't be read.
+function recordsIn(file: string): UsageRecord[] | undefined {
+  const saved = readSavedText(file)
+  if (saved.is === 'unreadable') return undefined
+  const text = saved.is === 'read' ? saved.text : ''
   const records: UsageRecord[] = []
   for (const line of text.split('\n')) {
     if (!line.trim()) continue
@@ -94,11 +114,38 @@ export function totalsOf(dir: string, chatId: string) {
   return { own, carried }
 }
 
-/** Adds every record in each of `from`'s usage files to `to`'s, as they are. Returns them. */
+/**
+ * Adds every record in each of `from`'s usage files to `to`'s, as they are, and returns them. A file that can't be read,
+ * or added, moves whole into `to`'s usage-kept, since its folder goes next. Never throws: a subagent can always go.
+ */
 function carryUsage(from: readonly string[], to: string) {
-  const records = from.flatMap(readUsage)
-  if (records.length) appendFileSync(join(to, USAGE_FILE), records.map((record) => JSON.stringify(record) + '\n').join(''))
-  return records
+  return from.flatMap(usageFiles).flatMap((file) => {
+    const records = recordsIn(file)
+    if (records && !records.length) return []
+    try {
+      if (records) {
+        try {
+          appendFileSync(join(to, USAGE_FILE), records.map((record) => JSON.stringify(record) + '\n').join(''))
+          return records
+        } catch {
+          // Kept whole, below.
+        }
+      }
+      const kept = join(to, USAGE_KEPT_DIR)
+      mkdirSync(kept, { recursive: true })
+      renameSync(file, join(kept, keptName(file)))
+    } catch (error) {
+      console.error('Kothar could not keep a subagent’s usage:', error)
+    }
+    return records ?? []
+  })
+}
+
+// What a file, or a folder that can't be listed, is called in usage-kept: a chat's own take its id.
+function keptName(file: string) {
+  const name = basename(file)
+  const chatId = basename(dirname(file))
+  return name === USAGE_FILE ? `${chatId}.jsonl` : name === USAGE_KEPT_DIR ? chatId : name
 }
 
 /** Adds one record to dir's usage.jsonl. */

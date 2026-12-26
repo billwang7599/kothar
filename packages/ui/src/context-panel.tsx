@@ -285,12 +285,23 @@ function SaveStatus({ save, theirs, keepMine, useTheirs }: Pick<ReturnType<typeo
 /** What Settings → Agents says before it has the global AGENTS.md: Kothar's snapshot brings it once connected. */
 export const ABOUT_YOU_WAITING = 'Waiting for Kothar to connect.'
 
+/** What it says instead of the box while the file is there but can't be read. */
+export const ABOUT_YOU_UNREADABLE = "Kothar can't read your instructions just now, so it left the file as it is. Agents work without them until it can:"
+
 /**
  * Settings → Agents → About you: the global AGENTS.md, the one place it's edited, saved as it's typed with Keep mine /
  * Use theirs when it changes underneath. Every agent gets it. item: the global AGENTS.md, from Kothar's snapshot.
  */
 export function AboutYouEditor({ item, disabled, send }: { item?: ContextItem; disabled: boolean; send: (m: ClientMessage) => void }) {
   if (!item) return <p className="py-8 text-sm text-faint">{ABOUT_YOU_WAITING}</p>
+  // No box: an empty one would look as if the instructions were gone.
+  if (item.unreadable) {
+    return (
+      <p className="py-8 text-sm text-muted [overflow-wrap:anywhere]" role="status">
+        {ABOUT_YOU_UNREADABLE} <span className="font-mono">{item.path}</span>
+      </p>
+    )
+  }
   return <AboutYouText key={item.path} item={item} disabled={disabled} send={send} />
 }
 
@@ -377,10 +388,25 @@ function ReadFiles({ item, chatId, connected, send }: { item: ContextItem; chatI
 }
 
 /**
+ * What a row says when its file, or a folder's instruction files, are there but can't be read just now, as About you
+ * does (ABOUT_YOU_UNREADABLE): agents are told they work without them, so it's never taken for empty.
+ */
+export function UnreadNote({ item, className = 'pt-4 pl-16' }: { item: ContextItem; className?: string }) {
+  const names = (item.instructions ?? []).filter((file) => file.unreadable).map((file) => file.name)
+  if (!item.unreadable && !names.length) return null
+  return (
+    <p className={`${className} text-xs leading-[1.45] text-muted`} data-unread>
+      Kothar can't read {item.unreadable ? 'this file' : names.join(', ')} just now. Agents work without{' '}
+      {names.length > 1 ? 'them' : 'it'} until it can.
+    </p>
+  )
+}
+
+/**
  * A folder or file in a space's folders panel: one row with its name, where it's from (when not the space's own) and
  * its ≈tokens, then the instruction files agents read from a folder. A click anywhere on the row opens what it holds:
- * where agents edit a folder, its checkout, Open in Terminal and Remove; a file's contents. Warnings (not found,
- * editing in place) stay on the row.
+ * where agents edit a folder, its checkout, Open in Terminal and Remove; a file's contents. Warnings (not found, can't
+ * be read, editing in place) stay on the row.
  */
 export function PathRow({
   item,
@@ -446,6 +472,7 @@ export function PathRow({
       {/* What stays on the row, open or not: the instruction files agents read from it, its path when Settings shows
           paths, and its warnings. */}
       {folder && !item.missing && <ReadFiles item={item} chatId={chatId} connected={connected} send={send} />}
+      {!item.missing && <UnreadNote item={item} />}
       {paths.context && <span className="pl-16 font-mono text-xs leading-[1.45] break-all text-faint">{item.path}</span>}
       {folder && !item.missing && item.blocked && (
         <p className="pt-4 pl-16 text-xs text-muted" data-blocked>
@@ -479,7 +506,7 @@ export function PathRow({
           </div>
         )}
         {worktree && <TerminalError chatId={chatId} path={worktree.path} errors={terminalErrors} />}
-        {!folder && !item.missing && (
+        {!folder && !item.missing && !item.unreadable && (
           <div className="flex flex-wrap items-start gap-x-6 gap-y-4 text-xs text-faint" data-pill-row>
             <span className={PILL}>{item.binary ? 'By path' : 'Pasted in full'}</span>
             {item.binary ? null : item.text.trim() ? (

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -588,7 +588,7 @@ describe('the core', () => {
     const files = { 'manifest.json': JSON.stringify(manifestOf('counter')), 'main.mjs': source('counter') }
     const t = start({ fetch: fakeGitHub([entry], { 'someone/counter': { tag: 'v1.0.0', files } }).fetch })
     // The approval can't be written.
-    mkdirSync(`${approvalsFile(t.garage)}.tmp`, { recursive: true })
+    mkdirSync(approvalsFile(t.garage), { recursive: true })
     t.handle({ type: 'market.install', kind: 'extension', id: 'counter', turnOn: true, asks: { uses: ['commands'] } })
     await vi.waitFor(() => expect(t.replies).toEqual([{ type: 'error', message: expect.stringMatching(/^Extension counter is installed, but couldn't be turned on: ./) }]))
     expect(t.core.extensions().find((m) => m.id === 'counter')).toMatchObject({ enabled: false, community: { version: '1.0.0' } })
@@ -1007,12 +1007,114 @@ describe('reviewed versions', () => {
     expect(history.find((entry) => entry.event === 'approved')).toMatchObject({ id: 'timed', at: at.toISOString() })
   })
 
-  it('approves nothing when the approvals file is unreadable', async () => {
-    const garage = tempGarage()
-    install(garage, 'pinned')
-    writeFileSync(approvalsFile(garage), '{ not json')
-    const loaded = await load(garage, () => true)
-    expect(loaded[0]).toMatchObject({ held: 'it was never turned on in this Kothar' })
-    expect(existsSync(approvalsFile(garage))).toBe(true)
+  describe('when the list of what was turned on is damaged', () => {
+    const DAMAGED = 'the list of extensions you turned on was damaged'
+    const asides = (garage: string) => readdirSync(communityDir(garage)).filter((name) => name.startsWith('approvals.json.damaged-'))
+    // Every extension on, as saved in settings; each start reads the garage as the app does.
+    const garageWith = (...ids: string[]) => {
+      const garage = tempGarage()
+      for (const id of ids) install(garage, id)
+      writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: Object.fromEntries(ids.map((id) => [id, { enabled: true }])) }))
+      return garage
+    }
+    const start = (garage: string) =>
+      loadCommunityExtensions(garage, (id) => savedOn(garage, id), (id) => savedSwitch(garage, id), { extensionProcesses: behindProtocol })
+    const open = async (garage: string) => {
+      const adapter = createFakeAdapter([], 0)
+      const core = openCore({
+        garage,
+        adapters: [adapter],
+        defaultEngine: adapter.id,
+        machine: sandboxingMachine,
+        extensions: [],
+        community: await start(garage),
+        extensionProcesses: behindProtocol,
+        marketplaceUrl: CATALOG_URL,
+      })
+      cores.push(core)
+      const turnOn = (extensionId: string) => {
+        const replies: CoreMessage[] = []
+        core.handle({ type: 'extension.setEnabled', extensionId, enabled: true }, (reply) => replies.push(reply))
+        return replies
+      }
+      return { core, turnOn, info: (id: string) => core.extensions().find((m) => m.id === id)! }
+    }
+    const savedIds = (garage: string) => Object.keys(JSON.parse(readFileSync(approvalsFile(garage), 'utf8')))
+
+    it.each([['cut off', '{ "pinned": { "vers'], ['empty', ''], ['a list, not an object', '[]']])('%s: moved aside, and approves nothing on this start or any later one', async (_, text) => {
+      const garage = garageWith('pinned')
+      writeFileSync(approvalsFile(garage), text)
+      // Kothar stops right after each load, before anything writes a new list.
+      for (let n = 0; n < 3; n++) {
+        const [loaded] = await start(garage)
+        expect(loaded).toMatchObject({ held: DAMAGED })
+        expect(loaded!.extension).toBeUndefined()
+        expect(existsSync(approvalsFile(garage))).toBe(false)
+      }
+      expect(asides(garage)).toHaveLength(1)
+      expect(readFileSync(join(communityDir(garage), asides(garage)[0]!), 'utf8')).toBe(text)
+      expect(existsSync(historyFile(garage)) && readFileSync(historyFile(garage), 'utf8').includes('"approved"')).toBe(false)
+    })
+
+    it('keeps the whole entries, and one that is missing something approves nothing', async () => {
+      const garage = garageWith('broken', 'pinned')
+      await start(garage)
+      const saved = JSON.parse(readFileSync(approvalsFile(garage), 'utf8'))
+      const damaged = JSON.stringify({ ...saved, broken: { ...saved.broken, uses: undefined } })
+      writeFileSync(approvalsFile(garage), damaged)
+      for (let n = 0; n < 2; n++) {
+        const [broken, pinned] = await start(garage)
+        expect(broken).toMatchObject({ held: DAMAGED })
+        expect(pinned!.extension?.id).toBe('pinned')
+      }
+      expect(savedIds(garage)).toEqual(['pinned'])
+      expect(readFileSync(join(communityDir(garage), asides(garage)[0]!), 'utf8')).toBe(damaged)
+    })
+
+    it('approves nothing when Kothar died after moving the old list aside and before writing the whole entries', async () => {
+      const garage = garageWith('broken', 'pinned')
+      await start(garage)
+      renameSync(approvalsFile(garage), `${approvalsFile(garage)}.damaged-2026-12-26T00-00-00-000Z`)
+      expect(await start(garage)).toMatchObject([{ held: DAMAGED }, { held: DAMAGED }])
+      expect(existsSync(approvalsFile(garage))).toBe(false)
+    })
+
+    it('says so on each one, turned off, and turning one on again starts a new list with only that one', async () => {
+      const garage = garageWith('one', 'two')
+      await start(garage)
+      writeFileSync(approvalsFile(garage), '{ not json')
+      const t = await open(garage)
+      expect(t.info('one')).toMatchObject({ enabled: false, community: { held: DAMAGED } })
+      expect(t.info('two')).toMatchObject({ enabled: false, community: { held: DAMAGED } })
+      expect(t.turnOn('one')).toEqual([])
+      expect(savedIds(garage)).toEqual(['one'])
+      const next = await start(garage)
+      expect(next.map((c) => c.extension?.id)).toEqual(['one', undefined])
+    })
+
+    it.skipIf(process.getuid?.() === 0)('that can’t be read just now is left alone, and turning one on fails in plain words', async () => {
+      const garage = garageWith('on', 'off')
+      await start(garage)
+      writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { on: { enabled: true } } }))
+      const was = readFileSync(approvalsFile(garage), 'utf8')
+      chmodSync(approvalsFile(garage), 0)
+      const t = await open(garage)
+      // Not started, but still the user's choice: its switch stays on.
+      expect(t.info('on')).toMatchObject({ enabled: true, loadError: expect.stringContaining("can't read its list of the extensions you turned on") })
+      expect(() => t.turnOn('off')).toThrow("can't read its list of the extensions you turned on just now, so it couldn't turn on Extension off")
+      expect(t.info('off').enabled).toBe(false)
+      chmodSync(approvalsFile(garage), 0o600)
+      expect(readFileSync(approvalsFile(garage), 'utf8')).toBe(was)
+      expect(asides(garage)).toEqual([])
+      // Readable again: the next start runs what was on.
+      expect((await start(garage)).find((c) => c.manifest.id === 'on')!.extension?.id).toBe('on')
+    })
+
+    it('that is a link to a disk that’s gone approves nothing', async () => {
+      const garage = garageWith('pinned')
+      symlinkSync(join(garage, 'gone', 'approvals.json'), approvalsFile(garage))
+      expect((await start(garage))[0]!.extension).toBeUndefined()
+      expect(existsSync(historyFile(garage)) && readFileSync(historyFile(garage), 'utf8').includes('"approved"')).toBe(false)
+    })
   })
 })

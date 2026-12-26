@@ -11,9 +11,9 @@
 // Which senders a turn's reply was handed to is kept in the answering space's folder (REPLIED_FILE), so a restart hands
 // over only what never went: a reply the user took out of the sender's queue, or deleted from its log, stays gone.
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_SPACE_HOPS, type ChatEntry } from './shared.ts'
+import { readSavedJson, saveJson } from './damaged-file.ts'
 import { isRecord } from './util.ts'
 
 export { MAX_SPACE_HOPS }
@@ -85,26 +85,20 @@ export const UNANSWERED = {
 export type Replied = { at: string; sent: string[] }
 const REPLIED_FILE = 'space-replies.json'
 
-/** What a space's folder says its latest reply went to; none for a space that never replied, or a file that's unreadable. */
+/**
+ * What a space's folder says its latest reply went to; none for a space that never replied, or a file that's damaged
+ * (moved aside) or can't be read. The user isn't told: the space's log and its senders' then say who was answered.
+ */
 export function readReplied(dir: string): Replied | undefined {
-  const file = join(dir, REPLIED_FILE)
-  if (!existsSync(file)) return undefined
-  try {
-    const saved: unknown = JSON.parse(readFileSync(file, 'utf8'))
-    if (!isRecord(saved) || typeof saved.at !== 'string' || !Array.isArray(saved.sent)) return undefined
-    return { at: saved.at, sent: saved.sent.filter((id): id is string => typeof id === 'string') }
-  } catch {
-    return undefined
-  }
+  const saved = readSavedJson(join(dir, REPLIED_FILE), (value): Replied | undefined =>
+    isRecord(value) && typeof value.at === 'string' && Array.isArray(value.sent)
+      ? { at: value.at, sent: value.sent.filter((id): id is string => typeof id === 'string') }
+      : undefined,
+  )
+  return saved.is === 'read' ? saved.value : undefined
 }
 
-/** Written beside it first, then renamed over it, as the queue is. */
-export function saveReplied(dir: string, replied: Replied) {
-  const file = join(dir, REPLIED_FILE)
-  const temp = `${file}.${process.pid}.tmp`
-  writeFileSync(temp, JSON.stringify(replied) + '\n')
-  renameSync(temp, file)
-}
+export const saveReplied = (dir: string, replied: Replied) => saveJson(join(dir, REPLIED_FILE), replied)
 
 type QueuedReport = { chatId: string; name: string; error?: string; space?: { hops: number; reply?: true } }
 type Chat = {

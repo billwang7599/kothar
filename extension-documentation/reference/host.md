@@ -529,8 +529,8 @@ chat is gone, such as a subagent that has reported, writes and appends are dropp
 `chatFiles` listed.
 
 `globalInstructions()` returns the user's global instructions (the global `AGENTS.md`, **Settings → Agents → About
-you**) as they are now, or `''` when there are none. It's read-only: to add a line, use `addInstruction`. Memory uses it
-so Learned never keeps a rule those instructions already say. It needs `memory` listed.
+you**) as they are now, or `''` when there are none or the file can't be read just now. It's read-only: to add a line, use
+`addInstruction`, which throws rather than write over a file it can't read. Memory uses it so Learned never keeps a rule those instructions already say. It needs `memory` listed.
 
 `everyChatStorage()` returns `{ chatId, storage }[]`: the `chatStorage` of every chat Kothar keeps, including chats
 the user can't see right now, such as an extension's own chat while that extension is off. It's for housekeeping across chats, such as

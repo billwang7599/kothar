@@ -5,9 +5,9 @@
 //
 // When the turn ends, each changed file's before and end copies go in the chat's folder, chats/<id>/changes/<key>/
 // (<n>.before, <n>.after; a side that didn't exist has none), and its +/− counts go on its row. A diff is drawn from
-// those copies, so it shows the file as it was when the reply ended, not as it is now. Binary files and files over
-// MAX_FILE_BYTES are listed with no counts and no copies. A chat keeps at most MAX_KEPT_BYTES of copies; the oldest
-// turns' go first, and their rows keep their counts.
+// those copies, so it shows the file as it was when the reply ended, not as it is now. Binary files, files over
+// MAX_FILE_BYTES and files that couldn't be read (or git couldn't show) are listed with no counts and no copies. A chat keeps at most
+// MAX_KEPT_BYTES of copies; the oldest turns' go first, and their rows keep their counts.
 //
 // An ordinary turn's rows are made at once. A turn that changed many or big files makes them one file at a time, letting
 // everything else in Kothar go on in between, and stops counting lines after COUNT_BUDGET_MS: the files left are listed
@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { setImmediate as nextEventLoopTurn } from 'node:timers/promises'
 import type { Chat } from './chat.ts'
+import { saysMissing } from './fs-errors.ts'
 import { READING_GIT } from './git.ts'
 import { countLines, type LineDiff, unifiedPatch } from './line-diff.ts'
 import type { ChangeItem, Machine } from './shared.ts'
@@ -47,8 +48,9 @@ const LOCKFILES = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', '
 // that was already changed still gets counts. Past it, such a file is listed with no counts.
 const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 
-// One way a file can be: absent, text, or listed without counts (binary, too big).
-export type FileState = { absent: true } | { text: string } | { binary: true } | { big: true }
+// One way a file can be: absent, text, or listed without counts (binary, too big, or there but not readable: unread is
+// then its size and time, which tell whether it changed all the same, or HEAD for one git couldn't show).
+export type FileState = { absent: true } | { text: string } | { binary: true } | { big: true } | { unread: string }
 
 const readState = (path: string): FileState => {
   try {
@@ -58,21 +60,23 @@ const readState = (path: string): FileState => {
     const bytes = readFileSync(path)
     if (bytes.includes(0)) return { binary: true }
     return { text: bytes.toString('utf8') }
-  } catch {
-    return { absent: true }
+  } catch (error) {
+    return saysMissing(error) ? { absent: true } : { unread: sigOf(path) }
   }
 }
 
 const textOf = (state: FileState) => ('text' in state ? state.text : undefined)
 const sameState = (a: FileState, b: FileState) =>
-  ('absent' in a && 'absent' in b) || ('text' in a && 'text' in b && a.text === b.text)
+  ('absent' in a && 'absent' in b) ||
+  ('text' in a && 'text' in b && a.text === b.text) ||
+  ('unread' in a && 'unread' in b && a.unread === b.unread)
 
 // A folder the session can change: git ones are compared by status. folder is the one the user knows (a checkout's
 // own folder), path where the session edits it.
 export type FileRoot = { path: string; folder: string; git?: true }
 
 // A git folder's dirty files when the session opened, by path inside it: their size and time, to tell a later change,
-// and (while there's room) how they were, to count it.
+// and (while there's room) how they were, to count it. A deleted one is kept as absent: it takes no room.
 type DirtyFile = { sig: string; before?: FileState }
 type Dirty = ReadonlyMap<string, DirtyFile>
 type Status = ReadonlyMap<string, string>
@@ -123,6 +127,18 @@ export function parsePorcelain(out: string): Map<string, string> {
     if (code[0] === 'R' || code[0] === 'C') i++
   }
   return files
+}
+
+// Whether a status code names a path HEAD doesn't have: untracked, added, or where a rename or copy went. In a merge
+// conflict, AA and AU are files HEAD has.
+const isNewCode = (code: string) => code === '??' || (/[ARC]/.test(code) && code !== 'AA' && code !== 'AU')
+
+const isFolder = (path: string) => {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -183,7 +199,7 @@ export function openTurnFiles(deps: TurnFilesDeps) {
       const full = join(root, path)
       const sig = known?.get(path)?.sig ?? sigOf(full)
       const size = Number(sig.split(':')[0]) || 0
-      const keep = sig !== 'absent' && size <= Math.min(room, MAX_FILE_BYTES)
+      const keep = size <= Math.min(room, MAX_FILE_BYTES)
       if (keep) room -= size
       dirty.set(path, { sig, ...(keep && { before: known?.get(path)?.before ?? readState(full) }) })
     }
@@ -205,17 +221,19 @@ export function openTurnFiles(deps: TurnFilesDeps) {
     return all
   }
 
-  // How a file a command changed was before the turn: its saved state when it was already dirty, else what HEAD has
-  // (absent for a file git didn't track).
-  const beforeOfCommand = async (root: string, path: string, was: DirtyFile | undefined): Promise<FileState | undefined> => {
+  // How a file a command changed was before the turn: its saved state when it was already dirty, else what HEAD has. Only
+  // its status code says it's new: git failing to answer (a timeout, a broken repo) says nothing about the file.
+  const beforeOfCommand = async (root: string, path: string, was: DirtyFile | undefined, code: string): Promise<FileState | undefined> => {
     if (was) return was.before
+    if (isNewCode(code)) return { absent: true }
     try {
       const size = Number((await git(root, ['cat-file', '-s', `HEAD:${path}`])).trim())
       if (size > MAX_FILE_BYTES) return { big: true }
       const text = await git(root, ['show', `HEAD:${path}`])
       return text.includes('\0') ? { binary: true } : { text }
     } catch {
-      return { absent: true }
+      // A changed submodule is a folder: no file of its own, before or after.
+      return isFolder(join(root, path)) ? { absent: true } : { unread: 'HEAD' }
     }
   }
 
@@ -300,7 +318,7 @@ export function openTurnFiles(deps: TurnFilesDeps) {
       add(found: Found) {
         const item = itemOf(watch, found)
         if (!item) return
-        if (!item.binary && !item.big) {
+        if (!item.binary && !item.big && !('unread' in found.before) && !('unread' in found.after)) {
           const was = textOf(found.before)
           const is = textOf(found.after)
           Object.assign(item, count(was ?? '', is ?? ''))
@@ -386,7 +404,7 @@ export function openTurnFiles(deps: TurnFilesDeps) {
             const before = was.get(path)
             // Dirty before and after: changed only if it was written since.
             if (before && now.has(path) && before.sig === sigOf(full)) continue
-            const state = await beforeOfCommand(root.path, path, before)
+            const state = await beforeOfCommand(root.path, path, before, now.get(path) ?? '')
             found.push({ path: full, before: state ?? { big: true }, after: readState(full), by: 'command' })
             await breathe()
           }

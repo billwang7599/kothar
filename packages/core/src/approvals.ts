@@ -1,10 +1,12 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ExtensionUse } from '@kothar/extension-api'
+import { isUnread, readSavedJson, saveJson, setAside } from './damaged-file.ts'
 import { type CommunityInstall, communityDir } from './installed-items.ts'
 import { EXTENSION_MAIN, sha256 } from './market-release.ts'
 import { allowedBy, asksBeyond } from './extension-asks.ts'
-import type { ConfirmedUpdate } from './shared.ts'
+import { type ConfirmedUpdate, isRecord } from './shared.ts'
+import { messageOf } from './util.ts'
 
 // What the user turned on, per community extension: the exact files (by sha256) of the version they reviewed. Kothar
 // imports an extension only while its files on disk match this, so an update, a reinstall with other files or an edit
@@ -48,25 +50,65 @@ const FILES = ['manifest.json', EXTENSION_MAIN]
 export const approvalsFile = (garage: string) => join(communityDir(garage), APPROVALS)
 export const historyFile = (garage: string) => join(communityDir(garage), HISTORY)
 
-// undefined when no Kothar has kept approvals in this garage yet.
+const isText = (value: unknown) => typeof value === 'string'
+
+// An entry with everything a review needs. One that isn't whole approves nothing: what it lacks is never guessed.
+const isApproval = (value: unknown): value is Approval =>
+  isRecord(value) &&
+  isText(value.version) &&
+  isText(value.approvedAt) &&
+  isText(value.source) &&
+  isRecord(value.sha256) &&
+  FILES.every((name) => isText((value.sha256 as Record<string, unknown>)[name])) &&
+  Array.isArray(value.uses) &&
+  value.uses.every(isText) &&
+  [value.repo, value.tag, value.path].every((text) => text === undefined || isText(text))
+
+/**
+ * What the user turned on. undefined only when no Kothar has kept approvals in this garage yet, as approvalsFor then
+ * approves whatever is on. A list that was damaged (it's moved aside) or can't be read just now (it's left alone)
+ * approves nothing instead, on this start and every later one.
+ */
 export function readApprovals(garage: string): Record<string, Approval> | undefined {
   const file = approvalsFile(garage)
-  if (!existsSync(file)) return undefined
+  const saved = readSavedJson(file, (value) => (isRecord(value) ? value : undefined))
+  if (saved.is === 'missing') return keptBefore(garage) ? {} : undefined
+  if (saved.is !== 'read') return {}
+  const entries = Object.entries(saved.value)
+  const whole = Object.fromEntries(entries.filter((entry): entry is [string, Approval] => isApproval(entry[1])))
+  if (Object.keys(whole).length < entries.length && setAside(file)) {
+    try {
+      saveJson(file, whole)
+    } catch (error) {
+      // A full disk: this run has the whole entries, and a later one finds the old file aside and approves nothing.
+      console.error(`Couldn't save the list of extensions you turned on: ${messageOf(error)}`)
+    }
+  }
+  return whole
+}
+
+// Whether a list was kept here before, though it's missing now: a damaged one stands beside where it was, or its name is
+// still there (a link to a disk that's gone). The old file is the record itself, not a note of it, so there's no moment
+// between the two when Kothar could die and take the next start for a first one.
+const keptBefore = (garage: string) => anyName(garage, (name) => name === APPROVALS || isDamagedList(name))
+
+const isDamagedList = (name: string) => name.startsWith(`${APPROVALS}.damaged-`)
+
+function anyName(garage: string, is: (name: string) => boolean): boolean {
   try {
-    const value = JSON.parse(readFileSync(file, 'utf8'))
-    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, Approval>) : {}
-  } catch {
-    // A file that can't be read approves nothing, so nothing runs that the user didn't see.
-    return {}
+    return readdirSync(communityDir(garage)).some(is)
+  } catch (error) {
+    // Only a folder that isn't there holds no old list; one that can't be listed might.
+    return (error as NodeJS.ErrnoException).code !== 'ENOENT'
   }
 }
 
+/** Whether the list is there but can't be read just now: what's in it may be whole, so nobody's choice is changed. */
+export const approvalsUnread = (garage: string) => isUnread(approvalsFile(garage))
+
 function writeApprovals(garage: string, approvals: Record<string, Approval>) {
   mkdirSync(communityDir(garage), { recursive: true })
-  const file = approvalsFile(garage)
-  const fresh = `${file}.tmp`
-  writeFileSync(fresh, `${JSON.stringify(approvals, null, 2)}\n`)
-  renameSync(fresh, file)
+  saveJson(approvalsFile(garage), approvals)
 }
 
 // now is the core's clock (openCore's now), passed in so tests can fix the time.
@@ -75,7 +117,7 @@ export function logHistory(garage: string, now: () => Date, entry: Omit<HistoryE
     mkdirSync(communityDir(garage), { recursive: true })
     appendFileSync(historyFile(garage), `${JSON.stringify({ at: now().toISOString(), ...entry })}\n`)
   } catch (error) {
-    console.error(`Couldn't add to the community extension history: ${error instanceof Error ? error.message : error}`)
+    console.error(`Couldn't add to the community extension history: ${messageOf(error)}`)
   }
 }
 
@@ -95,8 +137,8 @@ function filesOf(dir: string): Record<string, string> {
 const sameFiles = (a: Record<string, string>, b: Record<string, string>) => FILES.every((name) => a[name] === b[name])
 
 // Why the files on disk aren't the ones the user turned on, or undefined when they are.
-export function reviewOf(approval: Approval | undefined, install: CommunityInstall): string | undefined {
-  if (!approval) return 'it was never turned on in this Kothar'
+export function reviewOf(garage: string, approval: Approval | undefined, install: CommunityInstall): string | undefined {
+  if (!approval) return anyName(garage, isDamagedList) ? 'the list of extensions you turned on was damaged' : 'it was never turned on in this Kothar'
   if (sameFiles(approval.sha256, filesOf(install.dir))) return undefined
   const { version } = install.manifest
   if (approval.version !== version) return `it changed from ${approval.version}, which you turned on, to ${version}`
@@ -142,7 +184,11 @@ export function approve(garage: string, now: () => Date, install: CommunityInsta
     approvedAt: now().toISOString(),
     ...(reason === 'already on' && { carriedOver: true as const }),
   }
-  writeApprovals(garage, { ...readApprovals(garage), [install.manifest.id]: approval })
+  const others = readApprovals(garage)
+  if (approvalsUnread(garage)) {
+    throw new Error(`Kothar can't read its list of the extensions you turned on just now, so it couldn't turn on ${install.manifest.name}. Try again, or restart Kothar.`)
+  }
+  writeApprovals(garage, { ...others, [install.manifest.id]: approval })
   logHistory(garage, now, { id: install.manifest.id, event: 'approved', ...aboutOf(install), sha256: approval.sha256, ...(reason && { reason }) })
   return approval
 }

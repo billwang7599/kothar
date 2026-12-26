@@ -25,8 +25,9 @@
 //   to connect to local Tailscale daemon" (tailscaled isn't running).
 // - On macOS the App Store app has no `tailscale` on PATH; its CLI is the app binary itself
 //   (/Applications/Tailscale.app/Contents/MacOS/Tailscale), and the standalone app installs /usr/local/bin/tailscale.
-import { closeSync, constants, fchmodSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, fchmodSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { checkNotUnread, readSavedJson, removeSaved } from './damaged-file.ts'
 import { missingCommand } from './machine.ts'
 import { isRecord, type Machine } from './shared.ts'
 
@@ -582,23 +583,21 @@ const liveOrigins = (uses: PortUse[]) =>
 /**
  * tailscale.json in the main folder: the core ports Kothar has published on Tailscale with, so that when KOTHAR_PORT
  * changes, the entry for the old port can be found and taken down (left up, it sends Kothar's visitors, device tokens
- * included, to whatever listens on that port next). Plain JSON, 0600, temp + rename. Unreadable is empty.
+ * included, to whatever listens on that port next). Plain JSON, 0600, temp + rename. A damaged one is moved aside and
+ * reads as empty; one that can't be read just now reads as empty too, and is never written over (damaged-file.ts).
  */
 export const PUBLISHED_FILE = 'tailscale.json'
 
 export function publishedPorts(garage: string): number[] {
-  try {
-    const { corePorts } = JSON.parse(readFileSync(join(garage, PUBLISHED_FILE), 'utf8')) as { corePorts?: unknown }
-    return Array.isArray(corePorts) ? [...new Set(corePorts.filter(isPort))] : []
-  } catch {
-    return []
-  }
+  const saved = readSavedJson(join(garage, PUBLISHED_FILE), (value) => (isRecord(value) && Array.isArray(value.corePorts) ? value.corePorts.filter(isPort) : undefined))
+  return saved.is === 'read' ? [...new Set(saved.value)] : []
 }
 
 /** Saves the core ports Kothar is published with now; none removes the file. Only the core writes it (share-state.ts, main.ts). */
 export function savePublishedPorts(garage: string, corePorts: number[]) {
   const file = join(garage, PUBLISHED_FILE)
-  if (corePorts.length === 0) return rmSync(file, { force: true })
+  if (corePorts.length === 0) return removeSaved(file)
+  checkNotUnread(file)
   const temp = `${file}.tmp`
   try {
     const fd = openSync(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600)

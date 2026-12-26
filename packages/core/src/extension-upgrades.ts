@@ -5,16 +5,19 @@
 //
 // What's done is plain files, by the storage rule: <garage>/extensions/<id>/upgrades.json for the extension (its
 // once-for-Kothar versions, Not now, the last update for Undo, a failure), and chats/<space id>/<id>/upgrades.json
-// for each space's. A space made after a version shipped starts with it done (spaceCreated).
+// for each space's. A space made after a version shipped starts with it done (spaceCreated). A damaged one is moved aside
+// (damaged-file.ts). What it said was done is then unknown, and an upgrade may not be safe to run twice (its backup would
+// be written over), so those versions are offered again only where their own pending says there's something to do.
 //
 // A run that throws stops there (the places done stay done) and is tried again after a wait (RETRY_MS, longer each
 // time) up to RUN_ATTEMPTS times in all, across restarts, since the user asked for it; then it shows its error with
 // Try again. Nothing waits on it: the app works as usual.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Extension, ExtensionContext, ExtensionUpgrade, ExtensionUpgradeWhere } from '@kothar/extension-api'
+import { checkNotUnread, readSavedJson, saveJson } from './damaged-file.ts'
 import type { UpgradeAction, UpgradeInfo } from './shared.ts'
-import { messageOf } from './util.ts'
+import { isRecord, messageOf } from './util.ts'
 
 export const UPGRADES_FILE = 'upgrades.json'
 export const RUN_ATTEMPTS = 3
@@ -23,7 +26,9 @@ const RETRY_MS = 30_000
 // '' is Kothar as a whole (an upgrade without per), else a space's id.
 type Place = string
 
+// unsure: the file was damaged when this was the newest version, so which up to it were done isn't known.
 type ExtensionFile = {
+  unsure?: number
   // The once-for-Kothar versions done, up to this one.
   kothar?: number
   // Not now: the sidebar's notice stays hidden until a version past this one waits.
@@ -34,7 +39,7 @@ type ExtensionFile = {
   // showed it (then it goes at the next start).
   last?: { versions: number[]; changed: Record<string, Place[]>; at: string; seen?: true }
 }
-type SpaceFile = { done?: number }
+type SpaceFile = { unsure?: number; done?: number }
 
 export type UpgradesDeps = {
   garage: string
@@ -52,19 +57,30 @@ export type UpgradesDeps = {
   retryMs?: number
 }
 
-const readJson = <T extends object>(path: string): T => {
+// What either file must hold to be read; anything else is damage.
+const undamaged = <T extends ExtensionFile | SpaceFile>(value: unknown): T | undefined => {
+  if (!isRecord(value)) return undefined
+  const { last, failed } = value
+  const numbers = ['unsure', 'done', 'kothar', 'declined'].every((key) => value[key] === undefined || typeof value[key] === 'number')
+  const lastOk = last === undefined || (isRecord(last) && Array.isArray(last.versions) && isRecord(last.changed))
+  return numbers && lastOk && (failed === undefined || isRecord(failed)) ? (value as T) : undefined
+}
+// newest: the latest version the file could have said was done, asked only when it's damaged.
+const readJson = <T extends ExtensionFile | SpaceFile>(path: string, newest: () => number): T => {
+  const saved = readSavedJson<T>(path, undamaged)
+  if (saved.is === 'read') return saved.value
+  if (saved.is !== 'damaged') return {} as T
+  const file = { unsure: newest() } as T
   try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as T) : ({} as T)
+    writeJson(path, file)
   } catch {
-    return {} as T
+    // No room for it: the damaged file is safe, and this start still knows.
   }
+  return file
 }
 const writeJson = (path: string, value: object) => {
   mkdirSync(dirname(path), { recursive: true })
-  const temp = `${path}.${process.pid}.tmp`
-  writeFileSync(temp, JSON.stringify(value, null, 2) + '\n')
-  renameSync(temp, path)
+  saveJson(path, value)
 }
 const whole = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0)
 
@@ -97,7 +113,9 @@ export function openUpgrades(deps: UpgradesDeps) {
   const retryMs = deps.retryMs ?? RETRY_MS
   const fileOf = (extension: Extension) => join(deps.garage, 'extensions', extension.id, UPGRADES_FILE)
   const spaceFileOf = (dir: string, extension: Extension) => join(dir, extension.id, UPGRADES_FILE)
-  const read = (extension: Extension) => readJson<ExtensionFile>(fileOf(extension))
+  const newest = (extension: Extension, per: ExtensionUpgrade['per']) => stepsOf(extension).filter((step) => step.per === per).at(-1)?.version ?? 0
+  const read = (extension: Extension) => readJson<ExtensionFile>(fileOf(extension), () => newest(extension, undefined))
+  const readSpace = (extension: Extension, dir: string) => readJson<SpaceFile>(spaceFileOf(dir, extension), () => newest(extension, 'space'))
   const write = (extension: Extension, file: ExtensionFile) => writeJson(fileOf(extension), file)
   // Runs going now, by extension id, with the extension's progress line.
   const running = new Map<string, { progress?: string }>()
@@ -119,12 +137,15 @@ export function openUpgrades(deps: UpgradesDeps) {
   }
   const whereOf = (place: Place): ExtensionUpgradeWhere => (place ? { spaceId: place } : {})
   const placesOf = (step: ExtensionUpgrade) => (step.per === 'space' ? deps.spaces() : [{ id: '', dir: '' }])
-  const doneIn = (extension: Extension, place: { id: Place; dir: string }, file: ExtensionFile) =>
-    place.id ? whole(readJson<SpaceFile>(spaceFileOf(place.dir, extension)).done) : whole(file.kothar)
-  const hasWork = (extension: Extension, step: ExtensionUpgrade, place: Place) => {
-    if (!step.pending) return true
+  // A place, with the versions done there and those only pending can tell about (unsure).
+  const stateOf = (extension: Extension, place: { id: Place; dir: string }, file: ExtensionFile) => {
+    const saved = place.id ? readSpace(extension, place.dir) : { done: file.kothar, unsure: file.unsure }
+    return { ...place, done: whole(saved.done), unsure: whole(saved.unsure) }
+  }
+  const hasWork = (extension: Extension, step: ExtensionUpgrade, place: { id: Place; unsure: number }) => {
+    if (!step.pending) return step.version > place.unsure
     try {
-      return step.pending(whereOf(place), deps.contextOf(extension)) === true
+      return step.pending(whereOf(place.id), deps.contextOf(extension)) === true
     } catch (error) {
       deps.error(extension, error)
       return false
@@ -133,8 +154,8 @@ export function openUpgrades(deps: UpgradesDeps) {
   /** The versions still to run, each with the places that have something to do. */
   const waiting = (extension: Extension, file = read(extension)) =>
     stepsOf(extension).flatMap((step) => {
-      const places = placesOf(step).filter((place) => doneIn(extension, place, file) < step.version)
-      return places.length && places.some((place) => hasWork(extension, step, place.id)) ? [{ step, places }] : []
+      const places = placesOf(step).map((place) => stateOf(extension, place, file)).filter((place) => place.done < step.version)
+      return places.length && places.some((place) => hasWork(extension, step, place)) ? [{ step, places }] : []
     })
 
   function infoOf(extension: Extension): UpgradeInfo | undefined {
@@ -177,11 +198,18 @@ export function openUpgrades(deps: UpgradesDeps) {
   // Runs every waiting version, in order, in each of its places; each place is marked done as it finishes.
   async function run(extension: Extension) {
     if (running.has(extension.id) || !deps.isOn(extension)) return
+    const start = read(extension)
+    try {
+      checkNotUnread(fileOf(extension))
+    } catch (error) {
+      // What's done couldn't be recorded, so nothing runs.
+      deps.error(extension, error)
+      return
+    }
     const state: { progress?: string } = {}
     running.set(extension.id, state)
     changed(extension)
     const context = deps.contextOf(extension)
-    const start = read(extension)
     // An "Updated" not yet seen (a run that failed partway, say) is added to, so its Undo covers both.
     let last: NonNullable<ExtensionFile['last']> = start.last && !start.last.seen ? start.last : { versions: [], changed: {}, at: deps.now().toISOString() }
     let current: ExtensionUpgrade | undefined
@@ -196,14 +224,15 @@ export function openUpgrades(deps: UpgradesDeps) {
             changed(extension)
           }
           let didChange = false
-          if (hasWork(extension, step, place.id)) {
+          if (place.id) checkNotUnread(spaceFileOf(place.dir, extension))
+          if (hasWork(extension, step, place)) {
             const result = await step.run(where, context, (text) => {
               state.progress = String(text).slice(0, 80)
               changed(extension)
             })
             didChange = !(result && typeof result === 'object' && result.changed === false)
           }
-          if (place.id) writeJson(spaceFileOf(place.dir, extension), { ...readJson<SpaceFile>(spaceFileOf(place.dir, extension)), done: step.version })
+          if (place.id) writeJson(spaceFileOf(place.dir, extension), { ...readSpace(extension, place.dir), done: step.version })
           const file = read(extension)
           const changedHere = didChange ? [...(last.changed[step.version] ?? []), place.id] : (last.changed[step.version] ?? [])
           last = {

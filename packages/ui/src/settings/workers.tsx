@@ -2,7 +2,7 @@
 // one chat runs at once, extensions' workers too), and the models they use; then, under Advanced, what a chat takes from the chats
 // above it by default, and Kothar's own prompts with what chats that may start workers are told.
 import { type ClientMessage, type ContextItem, type ExtensionInfo, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
-import { AboutYouEditor } from '../context-panel.tsx'
+import { AboutYouEditor, UnreadNote } from '../context-panel.tsx'
 import { Button, Hint, Switch } from '../controls.tsx'
 import { Slider, useSliderValue } from '../slider.tsx'
 import { promptAnchor, PromptRow } from './extensions.tsx'
@@ -166,14 +166,17 @@ function LinkedFiles({ files, disabled, send }: { files: ContextItem[]; disabled
       <h3 className="text-sm font-medium text-muted">{LINKED_TITLE}</h3>
       <ul className="flex flex-col">
         {files.map((file) => (
-          <li key={file.path} className="flex min-h-26 min-w-0 items-center gap-8" data-linked-file>
-            <Hint text={file.path} whenCut>
-              <span className="min-w-0 flex-1 truncate font-mono text-sm">{homeName(file.path)}</span>
-            </Hint>
-            {file.missing && <span className="shrink-0 rounded-full bg-amber/10 px-8 py-2 text-xs text-amber">Not found</span>}
-            <Button size="small" variant="ghost" disabled={disabled} onClick={() => send({ type: 'instructions.unlink', path: file.path })}>
-              Unlink
-            </Button>
+          <li key={file.path} className="flex min-w-0 flex-col" data-linked-file>
+            <div className="flex min-h-26 min-w-0 items-center gap-8">
+              <Hint text={file.path} whenCut>
+                <span className="min-w-0 flex-1 truncate font-mono text-sm">{homeName(file.path)}</span>
+              </Hint>
+              {file.missing && <span className="shrink-0 rounded-full bg-amber/10 px-8 py-2 text-xs text-amber">Not found</span>}
+              <Button size="small" variant="ghost" disabled={disabled} onClick={() => send({ type: 'instructions.unlink', path: file.path })}>
+                Unlink
+              </Button>
+            </div>
+            <UnreadNote item={file} className="pb-4" />
           </li>
         ))}
       </ul>

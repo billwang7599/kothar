@@ -476,6 +476,9 @@ Kothar keeps this record as plain files in its main folder:
 Extensions that were already on when Kothar started keeping approvals are approved as they were, once, and marked
 `carriedOver`. That includes ones whose own switch was on while **Community extensions** was off.
 
+If `approvals.json` is damaged, Kothar keeps it beside the new one as `approvals.json.damaged-…` and turns off the
+extensions it can't vouch for, until you turn each on again.
+
 ### Install from a folder
 
 **Install from folder…**, under **⋯** in the Marketplace window's header, copies an extension or a theme from a folder on your computer,

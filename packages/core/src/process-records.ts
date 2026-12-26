@@ -9,8 +9,14 @@
 // command and started when recorded (to the second, as ps tells it); with its leader gone, only if every process left
 // in the group started after it did and before this core. Only the local machine's processes are recorded; a remote
 // machine would keep its own.
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+//
+// A file that's damaged is moved aside (damaged-file.ts), and the records still whole in it are used: a wrong one stops
+// nothing, as the check above decides. One that can't be read just now is left alone, and the check waits for the next
+// process to start or end, when it's read again. Until then this core's own processes are kept in memory.
+import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { uptime } from 'node:os'
 import { basename, join } from 'node:path'
+import { checkNotUnread, readSavedJson, removeSaved } from './damaged-file.ts'
 import { quickCommand } from './quick-command.ts'
 import type { EngineProcess, Machine } from './shared.ts'
 
@@ -30,20 +36,47 @@ const isRecord = (value: unknown): value is ProcessRecord => {
   return Number.isInteger(pgid) && (pgid as number) > 1 && typeof command === 'string' && typeof startedAt === 'number' && Number.isInteger(owner)
 }
 
-export function readRecords(garage: string): ProcessRecord[] {
-  const file = join(garage, PROCESSES_FILE)
-  if (!existsSync(file)) return []
+// aside: where the file was moved, when it was damaged, so records may be missing.
+type SavedRecords = { records: ProcessRecord[]; aside?: string }
+
+// What the file holds, or undefined when it's there but can't be read just now. A damaged one is moved aside.
+function loadRecords(garage: string): SavedRecords | undefined {
+  const saved = readSavedJson(join(garage, PROCESSES_FILE), (value) => (Array.isArray(value) && value.every(isRecord) ? value : undefined))
+  if (saved.is === 'unreadable') return undefined
+  if (saved.is === 'damaged') return { records: recordsLeftIn(saved.aside), aside: saved.aside }
+  return { records: saved.is === 'read' ? saved.value : [] }
+}
+
+/** The records in the garage; none when they can't be read just now. */
+export const readRecords = (garage: string): ProcessRecord[] => loadRecords(garage)?.records ?? []
+
+const parsed = (text: string): unknown => {
   try {
-    const saved: unknown = JSON.parse(readFileSync(file, 'utf8'))
-    return Array.isArray(saved) ? saved.filter(isRecord) : []
+    return JSON.parse(text)
   } catch {
-    return []
+    return undefined
   }
 }
 
+// The records still whole in a damaged file: its good entries, or, when it doesn't parse as a list (cut off, usually),
+// each {…} in its text that is one by itself.
+function recordsLeftIn(file: string): ProcessRecord[] {
+  let text: string
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return []
+  }
+  const list = parsed(text)
+  return (Array.isArray(list) ? list : (text.match(/\{[^{}]*\}/g) ?? []).map(parsed)).filter(isRecord)
+}
+
+// Not flushed to disk (saveJson is): this runs at every process start and end, a flush would hold all of Kothar for
+// some ms each time, and what it guards against, a power cut, leaves no process running to record.
 function writeRecords(garage: string, records: readonly ProcessRecord[]) {
   const file = join(garage, PROCESSES_FILE)
-  if (!records.length) return rmSync(file, { force: true })
+  if (!records.length) return removeSaved(file)
+  checkNotUnread(file)
   const temp = `${file}.${process.pid}.tmp`
   writeFileSync(temp, JSON.stringify(records, null, 2) + '\n')
   renameSync(temp, file)
@@ -84,30 +117,56 @@ const signalGroup = (pgid: number, signal: NodeJS.Signals) => {
   }
 }
 
-/**
- * Stops the groups an earlier core recorded and left running, that are still the same groups (stillOurs): SIGTERM now,
- * SIGKILL after the grace for any still there. Records this process made are left alone: another core in this process
- * (a restart in place, tests) still runs them. Returns the groups it stopped. The file then keeps only this process's
- * records. Without ps, nothing is stopped and the records are kept for a start that has it.
- */
-export function stopLeftovers(
-  garage: string,
-  options: { list?: () => PsRow[]; kill?: (pgid: number, signal: NodeJS.Signals) => boolean; graceMs?: number; now?: () => number } = {},
-): ProcessRecord[] {
-  const { list = listProcesses, kill = signalGroup, graceMs = LEFTOVER_KILL_GRACE_MS, now = Date.now } = options
-  const records = readRecords(garage)
+export type LeftoverOptions = {
+  list?: () => PsRow[]
+  kill?: (pgid: number, signal: NodeJS.Signals) => boolean
+  graceMs?: number
+  now?: () => number
+  // When the computer last started, in ms: nothing recorded before it still runs.
+  bootedAt?: number
+  log?: (message: string) => void
+}
+
+// How to check for leftovers. before: when this core started; nothing that started later is an earlier core's.
+type Check = Required<Omit<LeftoverOptions, 'now'>> & { before: number }
+
+// Garages whose records couldn't be read when their core started, with the check still to make.
+const owed = new Map<string, Check>()
+// Garages where an earlier core's process may still run without Kothar knowing it.
+const unsure = new Set<string>()
+
+/** What to tell the user when an engine may have been left running that Kothar couldn't check for, or undefined. */
+export const leftoverProblem = (garage: string): string | undefined =>
+  unsure.has(garage)
+    ? "Kothar couldn't check whether an agent from last time is still running. If files change on their own, restart your computer."
+    : undefined
+
+// Notes that file (the records, or where they were moved) can't say all that was left running, unless the computer has
+// restarted since it was written.
+function noteUnsure(garage: string, file: string, bootedAt: number) {
+  try {
+    if (statSync(file).mtimeMs < bootedAt - START_SLACK_MS) return
+  } catch {
+    // Can't tell when: it may be from just now.
+  }
+  unsure.add(garage)
+}
+
+// Stops what's left of an earlier core among the records, and returns that and the records to keep: this process's own,
+// or all of them when ps can't say what runs.
+function checkLeftovers(records: ProcessRecord[], { list, kill, graceMs, before, log }: Check) {
   const left = records.filter((record) => record.owner !== process.pid)
-  if (!left.length) return []
+  if (!left.length) return { stopped: [], keep: records }
   let rows: PsRow[]
   try {
     rows = list()
   } catch {
-    return []
+    return { stopped: [], keep: records }
   }
-  const before = now()
   const stopped = left.filter((record) => stillOurs(record, rows, before).length > 0)
   for (const { pgid } of stopped) kill(pgid, 'SIGTERM')
   if (stopped.length) {
+    log(`Kothar stopped ${stopped.length} process${stopped.length === 1 ? '' : 'es'} an earlier Kothar left running: ${stopped.map((r) => `${r.command} (${r.pgid})`).join(', ')}`)
     const timer = setTimeout(() => {
       let after: PsRow[] = []
       try {
@@ -119,21 +178,75 @@ export function stopLeftovers(
     }, graceMs)
     timer.unref?.()
   }
-  writeRecords(garage, records.filter((record) => record.owner === process.pid))
+  return { stopped, keep: records.filter((record) => record.owner === process.pid) }
+}
+
+/**
+ * Stops the groups an earlier core recorded and left running, that are still the same groups (stillOurs): SIGTERM now,
+ * SIGKILL after the grace for any still there. Records this process made are left alone: another core in this process
+ * (a restart in place, tests) still runs them. Returns the groups it stopped. The file then keeps only this process's
+ * records. Without ps, nothing is stopped and the records are kept for a start that has it. When the file can't be read
+ * just now, recordingMachine makes the check once it can. Never throws: Kothar starts either way.
+ */
+export function stopLeftovers(garage: string, options: LeftoverOptions = {}): ProcessRecord[] {
+  const {
+    list = listProcesses,
+    kill = signalGroup,
+    graceMs = LEFTOVER_KILL_GRACE_MS,
+    now = Date.now,
+    bootedAt = Date.now() - uptime() * 1000,
+    log = console.warn,
+  } = options
+  const check: Check = { list, kill, graceMs, bootedAt, log, before: owed.get(garage)?.before ?? now() }
+  owed.delete(garage)
+  unsure.delete(garage)
+  const saved = loadRecords(garage)
+  if (!saved) {
+    owed.set(garage, check)
+    noteUnsure(garage, join(garage, PROCESSES_FILE), bootedAt)
+    log(`Kothar can't read ${join(garage, PROCESSES_FILE)} just now, so it checks for processes left running once it can.`)
+    return []
+  }
+  if (saved.aside) noteUnsure(garage, saved.aside, bootedAt)
+  const { stopped, keep } = checkLeftovers(saved.records, check)
+  if (keep !== saved.records || saved.aside) {
+    try {
+      writeRecords(garage, keep)
+    } catch {
+      // The old records stay; the next start finds those processes gone.
+    }
+  }
   return stopped
 }
+
+const same = (a: ProcessRecord, b: ProcessRecord) => a.pgid === b.pgid && a.owner === b.owner && a.startedAt === b.startedAt
 
 /**
  * The machine a core runs on, recording each process group it spawns in the garage until its leader exits. A spawned
  * process the machine doesn't give a pid for (a remote or test machine) isn't recorded. Each change rewrites the file,
- * keeping other cores' records in it (a sibling core of this process).
+ * keeping other cores' records in it (a sibling core of this process). A change that can't be saved is saved with the
+ * next one.
  */
 export function recordingMachine(garage: string, machine: Machine): Machine {
-  const change = (update: (records: ProcessRecord[]) => ProcessRecord[]) => {
+  // This machine's running processes, and those of its records that are in the file.
+  let live: ProcessRecord[] = []
+  let written: ProcessRecord[] = []
+  const save = () => {
     try {
-      writeRecords(garage, update(readRecords(garage)))
+      const saved = loadRecords(garage)
+      if (!saved) return
+      let others = saved.records.filter((r) => !written.some((w) => same(w, r)) && !live.some((l) => l.pgid === r.pgid))
+      const check = owed.get(garage)
+      if (check) {
+        owed.delete(garage)
+        unsure.delete(garage)
+        if (saved.aside) noteUnsure(garage, saved.aside, check.bootedAt)
+        others = checkLeftovers(others, check).keep
+      }
+      writeRecords(garage, [...others, ...live])
+      written = live
     } catch {
-      // A garage that can't be written stops more than this; the process still runs, unrecorded.
+      // A garage that can't be written stops more than this; the process still runs, recorded in memory only.
     }
   }
   return {
@@ -143,8 +256,12 @@ export function recordingMachine(garage: string, machine: Machine): Machine {
       const pgid = proc.pid
       if (pgid === undefined) return proc
       const record: ProcessRecord = { pgid, command, startedAt: Date.now(), owner: process.pid }
-      change((records) => [...records.filter((r) => r.pgid !== pgid), record])
-      proc.onExit(() => change((records) => records.filter((r) => !(r.pgid === pgid && r.owner === record.owner && r.startedAt === record.startedAt))))
+      live = [...live.filter((r) => r.pgid !== pgid), record]
+      save()
+      proc.onExit(() => {
+        live = live.filter((r) => r !== record)
+        save()
+      })
       return proc
     },
   }

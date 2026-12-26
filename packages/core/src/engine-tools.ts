@@ -11,8 +11,8 @@
 // per-tool choices stay saved and come back as they were.
 // Saved in settings.json under `engineTools`; the tools each engine last reported, in <garage>/engine-tools.json.
 // Sessions start fresh each message, so a change counts from the next one.
-import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { readSavedJson, saveJson } from './damaged-file.ts'
 import type {
   Adapter,
   CoreMessage,
@@ -22,7 +22,7 @@ import type {
   SessionOptions,
   ToolCapability,
 } from './shared.ts'
-import { isRecord, writeFileAtomic } from './util.ts'
+import { isRecord } from './util.ts'
 
 export type { EngineToolRow }
 
@@ -99,17 +99,13 @@ export function openEngineTools({
   broadcast,
 }: EngineToolsDeps) {
   const file = join(garage, 'engine-tools.json')
-  let reported: Record<string, string[]> = {}
-  try {
-    const read = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
-    if (isRecord(read)) {
-      reported = Object.fromEntries(
-        Object.entries(read).flatMap(([engine, names]) =>
-          Array.isArray(names) ? [[engine, names.filter((n): n is string => typeof n === 'string')]] : [],
-        ),
-      )
-    }
-  } catch {}
+  // Damaged, it's moved aside without a word: each engine reports its tools again at its next session.
+  const read = readSavedJson(file, (value) => (isRecord(value) ? value : undefined))
+  let reported: Record<string, string[]> = Object.fromEntries(
+    Object.entries(read.is === 'read' ? read.value : {}).flatMap(([engine, names]) =>
+      Array.isArray(names) ? [[engine, names.filter((n): n is string => typeof n === 'string')]] : [],
+    ),
+  )
 
   const saved = (): SavedEngineTools => (isRecord(settings.engineTools) ? settings.engineTools : {})
   const savedOf = (engine: string) => {
@@ -216,7 +212,7 @@ export function openEngineTools({
       if (before && before.length === sorted.length && before.every((name, i) => name === sorted[i])) return
       reported = { ...reported, [engine]: sorted }
       try {
-        writeFileAtomic(file, JSON.stringify(reported, null, 2) + '\n')
+        saveJson(file, reported)
       } catch {}
       changed()
     },
