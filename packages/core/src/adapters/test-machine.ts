@@ -18,13 +18,13 @@ export function fakeMachine(runResults: Record<string, { code: number | null; st
   const written: string[] = []
   const state = { stdinClosed: false, killed: false }
   let stdout = (_: string) => {}
-  let exit = (_code: number | null, _stderrTail: string) => {}
+  const exits: ((code: number | null, stderrTail: string) => void)[] = []
   const proc: EngineProcess = {
     write: (data) => written.push(data),
     closeStdin: () => (state.stdinClosed = true),
     kill: () => (state.killed = true),
     onStdout: (l) => (stdout = l),
-    onExit: (l) => (exit = l),
+    onExit: (l) => exits.push(l),
   }
   const machine: Machine = {
     canSandbox: true,
@@ -55,20 +55,29 @@ export function fakeMachine(runResults: Record<string, { code: number | null; st
     written: () => written.join(''),
     sent: () => written.join('').split('\n').filter(Boolean).map((l) => JSON.parse(l)),
     stdout: (chunk: string) => stdout(chunk),
-    exit: (code: number | null, stderrTail = '') => exit(code, stderrTail),
+    exit: (code: number | null, stderrTail = '') => exits.forEach((l) => l(code, stderrTail)),
   }
 }
 
-// A lone process for code that reads one (the line reader, the RPC client): what it was sent, and its stdout.
+// A lone process for code that reads one (the line reader, the RPC client): what it was sent, each time it was closed or
+// killed, its stdout and its exit.
 export function fakeProc() {
   const written: string[] = []
+  const ended: ('closed' | 'killed')[] = []
   let stdout = (_: string) => {}
+  let exit = (_code: number | null, _stderrTail: string) => {}
   const proc: EngineProcess = {
     write: (data) => void written.push(data),
-    closeStdin: () => {},
-    kill: () => {},
+    closeStdin: () => void ended.push('closed'),
+    kill: () => void ended.push('killed'),
     onStdout: (listener) => (stdout = listener),
-    onExit: () => {},
+    onExit: (listener) => (exit = listener),
   }
-  return { proc, written, stdout: (chunk: string) => stdout(chunk) }
+  return {
+    proc,
+    written,
+    ended,
+    stdout: (chunk: string) => stdout(chunk),
+    exit: (code: number | null, stderrTail = '') => exit(code, stderrTail),
+  }
 }

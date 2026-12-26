@@ -10,16 +10,57 @@
 import type { LimitsReport, UsageLimit, UsageWindow } from '../shared.ts'
 import { isoOf } from '../util.ts'
 
-export const DAY_MINUTES = 24 * 60
+const DAY_MINUTES = 24 * 60
 const WEEK_MINUTES = 7 * DAY_MINUTES
 
+const SLOTS = ['primary', 'secondary'] as const
+type Slot = (typeof SLOTS)[number]
+
 /** A window's length in words, as Codex's own status shows it: "5-hour", "Weekly", "Daily", "30-day". */
-function lengthWords(minutes: number | undefined, slot: 'primary' | 'secondary') {
+function lengthWords(minutes: number | undefined, slot: Slot) {
   if (minutes === undefined) return slot === 'primary' ? 'Session' : 'Weekly'
   if (minutes === WEEK_MINUTES) return 'Weekly'
   if (minutes === DAY_MINUTES) return 'Daily'
   if (minutes < DAY_MINUTES) return minutes % 60 ? `${minutes}-minute` : `${minutes / 60}-hour`
   return minutes % DAY_MINUTES ? `${Math.round(minutes / 60)}-hour` : `${minutes / DAY_MINUTES}-day`
+}
+
+/**
+ * One of a bucket's windows, or undefined when Codex sent none: its length, how much is used (0 to 1, nothing when
+ * Codex doesn't say) and when it resets. A window of a day or less is short; longer, weekly. Without a length, primary
+ * is short and secondary weekly, as Codex sends them.
+ */
+function windowIn(snapshot: any, slot: Slot) {
+  const window = snapshot?.[slot]
+  if (!window || typeof window !== 'object') return undefined
+  const percent = Number(window.usedPercent)
+  const length = Number(window.windowDurationMins)
+  const minutes = Number.isFinite(length) && length > 0 ? length : undefined
+  return {
+    minutes,
+    short: minutes === undefined ? slot === 'primary' : minutes <= DAY_MINUTES,
+    usedFraction: Number.isFinite(percent) ? Math.min(1, Math.max(0, percent / 100)) : undefined,
+    resetsAt: isoOf(window.resetsAt),
+  }
+}
+
+/** The rate limits a session reports (account/rateLimits/updated) as the meter's windows. */
+export function usageWindowsOf(rateLimits: any): UsageWindow[] {
+  const label = typeof rateLimits?.limitName === 'string' && rateLimits.limitName ? rateLimits.limitName : undefined
+  return SLOTS.flatMap((slot): UsageWindow[] => {
+    const window = windowIn(rateLimits, slot)
+    if (!window) return []
+    const { short, usedFraction, resetsAt } = window
+    return [
+      {
+        kind: short ? 'short' : 'weekly',
+        ...(usedFraction !== undefined && { usedFraction }),
+        ...(usedFraction === 1 && { status: 'reached' as const }),
+        ...(resetsAt && { resetsAt }),
+        ...(label && { label }),
+      },
+    ]
+  })
 }
 
 /**
@@ -29,23 +70,18 @@ function lengthWords(minutes: number | undefined, slot: 'primary' | 'secondary')
 function limitsOf(snapshot: any, main: boolean): UsageLimit[] {
   const model = !main && typeof snapshot?.limitName === 'string' && snapshot.limitName.trim() ? snapshot.limitName.trim() : undefined
   if (!main && !model) return []
-  return (['primary', 'secondary'] as const).flatMap((slot) => {
-    const window = snapshot?.[slot]
-    if (!window || typeof window !== 'object') return []
-    const percent = Number(window.usedPercent)
-    if (!Number.isFinite(percent)) return []
-    const usedFraction = Math.min(1, Math.max(0, percent / 100))
-    const length = Number(window.windowDurationMins)
-    const minutes = Number.isFinite(length) && length > 0 ? length : undefined
-    const short = minutes === undefined ? slot === 'primary' : minutes <= DAY_MINUTES
+  return SLOTS.flatMap((slot) => {
+    const window = windowIn(snapshot, slot)
+    // A limit is a bar in the report, so one with no percentage has nothing to show.
+    if (window?.usedFraction === undefined) return []
+    const { minutes, short, usedFraction, resetsAt } = window
     const words = lengthWords(minutes, slot)
     const label = model ? `${model}, ${words.toLowerCase()}` : `${words} limit`
-    const resetsAt = isoOf(window.resetsAt)
     const kind: UsageWindow['kind'] | undefined = main ? (short ? 'short' : 'weekly') : short ? undefined : 'weeklyModel'
     const tracked: UsageWindow | undefined = kind && {
       kind,
       usedFraction,
-      ...(usedFraction >= 1 && { status: 'reached' as const }),
+      ...(usedFraction === 1 && { status: 'reached' as const }),
       ...(resetsAt && { resetsAt }),
       ...(kind === 'weeklyModel' && { label: `Weekly, ${model}` }),
     }

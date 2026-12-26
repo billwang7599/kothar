@@ -2,7 +2,8 @@ import { tmpdir } from 'node:os'
 import { isAbsolute } from 'node:path'
 import type { McpServer } from '@kothar/extension-api'
 import type { AcpAgent, Adapter, EngineStatus, ToolKind } from '../shared.ts'
-import { acpStdioServer, kindOfAcp, levelsOfEfforts, probeAcp, startAcpSession, type AcpMcpServer, type AcpToolCall } from './acp.ts'
+import { acpKotharServer, acpStdioServer, kindOfAcp, levelsOfEfforts, probeAcp, startAcpSession, type AcpMcpServer, type AcpToolCall } from './acp.ts'
+import { withFolders } from './session-inputs.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 
 // Any agent that speaks the Agent Client Protocol, added by the user in Settings → Engines (an AcpAgent: a command,
@@ -115,14 +116,9 @@ export function createAcpAgent(agent: AcpAgent, user: UserEnv = processUserEnv()
     start(machine, options, emit) {
       const { cwd, instructions, kotharMcp, mcpServers = [], extraDirs = [], model, thinking, sandbox } = options
       const servers: AcpMcpServer[] = []
-      if (kotharMcp) {
-        // In session/new, on the agent's stdin, so the token stays out of `ps`.
-        const headers = [{ name: 'Authorization', value: `Bearer ${kotharMcp.token}` }]
-        servers.push({ type: 'http', name: 'kothar', url: kotharMcp.url, headers })
-      }
+      if (kotharMcp) servers.push(acpKotharServer(kotharMcp))
       for (const server of mcpServers) servers.push(acpStdioServer(absolute(server)))
-      const dirs = extraDirs.map((dir) => `\n- ${dir}`).join('')
-      const text = [instructions, dirs && `You can also work in these folders:${dirs}`].filter(Boolean).join('\n\n')
+      const text = withFolders(instructions, extraDirs)
       const writable = (agent.writable ?? []).map((path) => expand(path, user.home))
       const jailed = sandbox && { ...sandbox, writable: [...sandbox.writable, ...writable] }
       const proc = machine.spawn(agent.command, argsFor(agent, cwd), { cwd, env, ...(jailed && { sandbox: jailed }) })

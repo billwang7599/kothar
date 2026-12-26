@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { Adapter, EngineEvent, EngineStatus, Machine, Sandbox, SessionOptions, ToolKind } from '../shared.ts'
 import {
+  acpKotharServer,
   acpStdioServer,
   kindOfAcp,
   levelsOfEfforts,
@@ -13,6 +14,7 @@ import type { EngineErrors } from './error-kind.ts'
 import { jsonOf, readSetupFiles, serversFromMap } from './setup.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { antigravityUsageResult } from './antigravity-usage.ts'
+import { withSchema } from './session-inputs.ts'
 
 // Antigravity CLI (`agy`, antigravity.google/docs/cli) is Google's coding agent for the terminal, which replaces Gemini
 // CLI for personal Google accounts. Kothar runs it as `agy acp`: the Agent Client Protocol over stdio (acp.ts).
@@ -297,9 +299,6 @@ export function createAntigravity(user: UserEnv = processUserEnv()): Adapter {
 
     // One reply, no tools: an ACP session with every tool denied, the system prompt appended, one prompt.
     complete(machine, { cwd, system, prompt, schema, model, timeoutMs, apiKey, sandbox, onUsage }) {
-      const text = schema
-        ? `${system}\n\nReply with only JSON that matches this JSON Schema:\n${JSON.stringify(schema)}`
-        : system
       const settings = antigravitySettings({ nothing: true, apiKey: apiKey !== undefined })
       return new Promise<string>((resolve, reject) => {
         let reply = ''
@@ -312,7 +311,7 @@ export function createAntigravity(user: UserEnv = processUserEnv()): Adapter {
           if (error) reject(new Error(error))
           else resolve(reply)
         }
-        const session = startRun(machine, { cwd, settings, instructions: text, servers: [], model, apiKey, sandbox }, (event) => {
+        const session = startRun(machine, { cwd, settings, instructions: withSchema(system, schema), servers: [], model, apiKey, sandbox }, (event) => {
           if (event.type === 'text.completed') reply += event.text
           else if (event.type === 'turn.usage') onUsage?.(event.usage)
           else if (event.type === 'permission.requested') session.respond(event.requestId, false)
@@ -327,11 +326,7 @@ export function createAntigravity(user: UserEnv = processUserEnv()): Adapter {
     start(machine, options, emit) {
       const { cwd, instructions, kotharMcp, mcpServers = [], extraDirs = [], model, thinking, apiKey, sandbox } = options
       const servers: AcpMcpServer[] = []
-      if (kotharMcp) {
-        // In session/new, on agy's stdin, so the token stays out of `ps`.
-        const headers = [{ name: 'Authorization', value: `Bearer ${kotharMcp.token}` }]
-        servers.push({ type: 'http', name: 'kothar', url: kotharMcp.url, headers })
-      }
+      if (kotharMcp) servers.push(acpKotharServer(kotharMcp))
       for (const server of mcpServers) {
         servers.push(acpStdioServer({ ...server, ...absolute(server.command, server.args ?? []) }))
       }

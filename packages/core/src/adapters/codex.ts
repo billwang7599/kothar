@@ -11,15 +11,18 @@ import {
   type SessionOptions,
   type ThinkingLevel,
   type Usage,
-  type UsageWindow,
 } from '../shared.ts'
 import { cleanUsage } from '../usage.ts'
 import { isoOf, messageOf } from '../util.ts'
-import { onJsonLines, unreadableEnd } from './jsonl.ts'
+import { unreadableEnd } from './jsonl.ts'
+import { askOnce } from './ask-once.ts'
+import { watchLogin } from './browser-login.ts'
+import { MCP_CALL_TIMEOUT_S, withFolders } from './session-inputs.ts'
 import { recentFoldersIn } from './history.ts'
 import { codexServers, readSetupFiles } from './setup.ts'
 import { rpcClient } from './rpc.ts'
-import { codexUsageError, codexUsageReport, DAY_MINUTES } from './codex-usage.ts'
+import { codexUsageError, codexUsageReport, usageWindowsOf } from './codex-usage.ts'
+import { openLaunchFiles, PUT } from './launch-files.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import type { ToolImage } from '@kothar/extension-api'
@@ -88,9 +91,6 @@ const LIMIT_INFO = new Set(['usageLimitExceeded', 'rateLimitExceeded'])
 const STEERED = 'Cut short by your message. Codex didn’t report its result.'
 const STILL_OPEN = 'Codex didn’t report a result before the turn ended.'
 
-const OUTPUT_TAIL_CHARS = 2000
-// Codex's default MCP tool timeout would end a tool call that waits on the user.
-const MCP_CALL_TIMEOUT_S = 24 * 60 * 60
 const DETECT_TIMEOUT_MS = 20_000
 const LOGIN_URL = /https:\/\/auth\.openai\.com\/\S+/
 
@@ -100,14 +100,15 @@ const LOGIN_URL = /https:\/\/auth\.openai\.com\/\S+/
 // With the session's own key folder (KOTHAR_KEY_DIR, SessionOptions.kotharMcp.dir), CODEX_HOME is made in it and Kothar's
 // token goes into config.toml there as the kothar server's header, read from the folder's file by the shell itself
 // (cat and printf take it on no command line and in no environment, both of which other processes can read).
-const LAUNCH = `dir=$(mktemp -d "\${KOTHAR_KEY_DIR:-\${TMPDIR:-/tmp}}/kothar-codex.XXXXXX") || exit
+const LAUNCH = `${PUT}
+dir=$(mktemp -d "\${KOTHAR_KEY_DIR:-\${TMPDIR:-/tmp}}/kothar-codex.XXXXXX") || exit
 trap 'rm -rf "$dir"' EXIT
 trap 'exit 143' HUP INT TERM
 if [ -n "$KOTHAR_CODEX_AUTH" ]; then (umask 077 && printf %s "$KOTHAR_CODEX_AUTH" > "$dir/auth.json"); else ln -s "$KOTHAR_CODEX_LOGIN/auth.json" "$dir/auth.json"; fi
-printf %s "$KOTHAR_CODEX_CONFIG" > "$dir/config.toml"
+put "$KOTHAR_CODEX_CONFIG" "$KOTHAR_CODEX_CONFIG_FILE" > "$dir/config.toml"
 if [ -n "$KOTHAR_KEY_DIR" ]; then key=$(cat "$KOTHAR_KEY_DIR/token") && printf '\\n[mcp_servers."kothar".http_headers]\\nAuthorization = "Bearer %s"\\n' "$key" >> "$dir/config.toml" || exit; unset key; fi
-if [ -n "$KOTHAR_CODEX_SCHEMA" ]; then printf %s "$KOTHAR_CODEX_SCHEMA" > "$dir/schema.json" && set -- "$@" --output-schema "$dir/schema.json"; fi
-unset KOTHAR_CODEX_AUTH KOTHAR_CODEX_CONFIG KOTHAR_CODEX_SCHEMA KOTHAR_CODEX_LOGIN KOTHAR_KEY_DIR
+if [ -n "$KOTHAR_CODEX_SCHEMA$KOTHAR_CODEX_SCHEMA_FILE" ]; then put "$KOTHAR_CODEX_SCHEMA" "$KOTHAR_CODEX_SCHEMA_FILE" > "$dir/schema.json" && set -- "$@" --output-schema "$dir/schema.json"; fi
+unset KOTHAR_CODEX_AUTH KOTHAR_CODEX_CONFIG KOTHAR_CODEX_CONFIG_FILE KOTHAR_CODEX_SCHEMA KOTHAR_CODEX_SCHEMA_FILE KOTHAR_CODEX_LOGIN KOTHAR_KEY_DIR
 CODEX_HOME=$dir codex "$@"`
 
 // Where a login lives: the account's own folder, else Codex's default home.
@@ -120,9 +121,9 @@ function jailed(user: UserEnv, sandbox: Sandbox, accountDir?: string): Sandbox {
 
 const authOf = (apiKey?: string) => (apiKey ? JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: apiKey }) : undefined)
 
-const launchEnv = (user: UserEnv, config: string, accountDir?: string, apiKey?: string, extra: Record<string, string> = {}) => {
+const launchEnv = (user: UserEnv, config: string, accountDir?: string, apiKey?: string, extra: Record<string, string> = {}, files = openLaunchFiles()) => {
   const auth = authOf(apiKey)
-  return { KOTHAR_CODEX_LOGIN: loginDir(user, accountDir), KOTHAR_CODEX_CONFIG: config, ...(auth && { KOTHAR_CODEX_AUTH: auth }), ...extra }
+  return { KOTHAR_CODEX_LOGIN: loginDir(user, accountDir), ...files.env('KOTHAR_CODEX_CONFIG', config), ...(auth && { KOTHAR_CODEX_AUTH: auth }), ...extra }
 }
 
 // TOML basic strings take JSON's escapes.
@@ -208,33 +209,6 @@ export function configOf({ kotharMcp, mcpServers = [], writableRoots, developerI
 // The shell tool goes in [features], which CLEAN_CONFIG already opened; TOML takes no table twice.
 const withoutTools = (config: string) => config.replace('[features]\n', '[features]\nshell_tool = false\n')
 
-/**
- * Codex's rate limits (account/rateLimits/updated) as Kothar's UsageWindow: its primary and secondary windows, each
- * with how much is used and when it resets. A window of a day or less is the short one; longer, weekly. Without a
- * length, primary is short and secondary weekly, as Codex sends them.
- */
-export function usageWindowsOf(rateLimits: any): UsageWindow[] {
-  const label = typeof rateLimits?.limitName === 'string' && rateLimits.limitName ? rateLimits.limitName : undefined
-  return (['primary', 'secondary'] as const).flatMap((slot) => {
-    const window = rateLimits?.[slot]
-    if (!window || typeof window !== 'object') return []
-    const minutes = Number(window.windowDurationMins)
-    const short = Number.isFinite(minutes) && minutes > 0 ? minutes <= DAY_MINUTES : slot === 'primary'
-    const percent = Number(window.usedPercent)
-    const usedFraction = Number.isFinite(percent) ? Math.min(1, Math.max(0, percent / 100)) : undefined
-    const resetsAt = isoOf(window.resetsAt)
-    return [
-      {
-        kind: short ? 'short' : 'weekly',
-        ...(usedFraction !== undefined && { usedFraction }),
-        ...(usedFraction !== undefined && usedFraction >= 1 && { status: 'reached' as const }),
-        ...(resetsAt && { resetsAt }),
-        ...(label && { label }),
-      } satisfies UsageWindow,
-    ]
-  })
-}
-
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 // Codex runs each command as `<shell> -lc '<command>'`; Kothar's checks (read-only, network, secrets) read the command.
@@ -245,6 +219,9 @@ export const commandOf = (wrapped: string) => {
 }
 
 const CLIENT_INFO = { name: 'kothar', title: 'Kothar', version: '1' }
+// The handshake's params, and its whole message as a short-lived app-server is asked it (askOnce).
+const INITIALIZE_PARAMS = { clientInfo: CLIENT_INFO, capabilities: null }
+const INITIALIZE = { id: 1, method: 'initialize', params: INITIALIZE_PARAMS }
 
 // What `model/list` says about one model, as Kothar offers it.
 function offersOf(models: any[]) {
@@ -272,40 +249,29 @@ function offersOf(models: any[]) {
 }
 
 // Asks a short-lived app-server for its models. It answers only while its stdin is open, so this can't be a run.
-function listModels(user: UserEnv, machine: Machine): Promise<any[] | undefined> {
-  return new Promise((resolve) => {
-    const env = launchEnv(user, CLEAN_CONFIG)
-    const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'codex', 'app-server'], { cwd: '/', env })
-    const models: any[] = []
-    let done = false
-    const finish = (result: any[] | undefined) => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      proc.closeStdin()
-      proc.kill()
-      resolve(result)
-    }
-    const timer = setTimeout(() => finish(models.length ? models : undefined), DETECT_TIMEOUT_MS)
-    const send = (message: unknown) => proc.write(JSON.stringify(message) + '\n')
-    // Answers are read as they come, not through rpcClient: each page is asked for in the same tick its answer lands.
-    const lines = onJsonLines(proc, (msg) => {
+async function listModels(user: UserEnv, machine: Machine): Promise<any[] | undefined> {
+  const env = launchEnv(user, CLEAN_CONFIG)
+  const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'codex', 'app-server'], { cwd: '/', env })
+  const models: any[] = []
+  const soFar = () => (models.length ? models : undefined)
+  // Answers are read as they come, not through rpcClient: each page is asked for in the same tick its answer lands.
+  return askOnce<any[] | undefined>(proc, {
+    timeoutMs: DETECT_TIMEOUT_MS,
+    ask: INITIALIZE,
+    onMessage(msg, { send, finish }) {
       if (msg.id === 1) {
         send({ method: 'initialized' })
         return send({ id: 2, method: 'model/list', params: {} })
       }
       if (typeof msg.id !== 'number' || msg.id < 2 || msg.method !== undefined) return
-      if (msg.error) return finish(models.length ? models : undefined)
+      if (msg.error) return finish(soFar)
       models.push(...(msg.result?.data ?? []))
       const cursor = msg.result?.nextCursor
       if (cursor) send({ id: msg.id + 1, method: 'model/list', params: { cursor } })
-      else finish(models)
-    })
-    proc.onExit(() => {
-      lines.flush()
-      finish(models.length ? models : undefined)
-    })
-    send({ id: 1, method: 'initialize', params: { clientInfo: CLIENT_INFO, capabilities: null } })
+      else finish(() => models)
+    },
+    onExit: soFar,
+    onTimeout: soFar,
   })
 }
 
@@ -315,36 +281,30 @@ const USAGE_TIMEOUT_MS = 30_000
  * The account's limits, from a short-lived app-server's account/rateLimits/read (codex-usage.ts): no thread, so no
  * model runs. Rejects with Codex's own words when it can't say (signed out, offline).
  */
-function readRateLimits(user: UserEnv, machine: Machine, cwd: string, accountDir?: string): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const env = launchEnv(user, CLEAN_CONFIG, accountDir)
-    const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'codex', 'app-server'], { cwd, env })
-    let done = false
-    const finish = (settle: () => void) => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      proc.closeStdin()
-      proc.kill()
-      settle()
-    }
-    const timer = setTimeout(() => finish(() => reject(new Error('Codex didn’t answer in time'))), USAGE_TIMEOUT_MS)
-    const send = (message: unknown) => proc.write(JSON.stringify(message) + '\n')
-    const lines = onJsonLines(proc, (msg) => {
-      if (msg.id === 1 && msg.method === undefined) {
-        if (msg.error) return finish(() => reject(new Error(codexUsageError(msg.error))))
-        send({ method: 'initialized' })
-        return send({ id: 2, method: 'account/rateLimits/read', params: null })
+async function readRateLimits(user: UserEnv, machine: Machine, cwd: string, accountDir?: string): Promise<any> {
+  const env = launchEnv(user, CLEAN_CONFIG, accountDir)
+  const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'codex', 'app-server'], { cwd, env })
+  return askOnce<any>(proc, {
+    timeoutMs: USAGE_TIMEOUT_MS,
+    ask: INITIALIZE,
+    onMessage(msg, { send, finish }) {
+      if (msg.method !== undefined || (msg.id !== 1 && msg.id !== 2)) return
+      if (msg.error) {
+        return finish(() => {
+          throw new Error(codexUsageError(msg.error))
+        })
       }
-      if (msg.id !== 2 || msg.method !== undefined) return
-      finish(() => (msg.error ? reject(new Error(codexUsageError(msg.error))) : resolve(msg.result)))
-    })
-    proc.onExit((code, stderrTail) => {
-      lines.flush()
+      if (msg.id === 2) return finish(() => msg.result)
+      send({ method: 'initialized' })
+      send({ id: 2, method: 'account/rateLimits/read', params: null })
+    },
+    onExit(code, stderrTail) {
       const said = stderrTail?.trim().split('\n').at(-1)
-      finish(() => reject(new Error(said || `Codex exited with code ${code}`)))
-    })
-    send({ id: 1, method: 'initialize', params: { clientInfo: CLIENT_INFO, capabilities: null } })
+      throw new Error(said || `Codex exited with code ${code}`)
+    },
+    onTimeout() {
+      throw new Error('Codex didn’t answer in time')
+    },
   })
 }
 
@@ -375,7 +335,6 @@ async function authStatus(user: UserEnv, machine: Machine, accountDir?: string):
   return { signedIn: true, ...(email && { label: email }) }
 }
 
-// The tool a thread item is, if it's one Kothar shows as a tool call.
 // What a fileChange does to each file, from Codex's own report: a new file's diff is its whole text, a deleted one's
 // its old text, and an update's a unified patch (moved files say so in kind.move_path, which the step's path shows).
 export function diffsOfChanges(changes: unknown): EditDiff[] | undefined {
@@ -392,6 +351,7 @@ export function diffsOfChanges(changes: unknown): EditDiff[] | undefined {
   )
 }
 
+// The tool a thread item is, if it's one Kothar shows as a tool call.
 function toolOf(item: any): Extract<EngineEvent, { type: 'tool.started' }> | undefined {
   const toolId = String(item.id)
   switch (item.type) {
@@ -517,20 +477,13 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
       login(machine, accountDir, emit) {
         const command = 'exec codex login -c cli_auth_credentials_store=\'"file"\' 2>&1'
         const proc = machine.spawn('/bin/sh', ['-c', command], { cwd: accountDir ?? '/', env: { CODEX_HOME: loginDir(user, accountDir) } })
-        let output = ''
-        let sentUrl = false
-        proc.onStdout((chunk) => {
-          output = (output + chunk).slice(-OUTPUT_TAIL_CHARS)
-          const url = !sentUrl && output.replace(ANSI, '').match(LOGIN_URL)?.[0]
-          if (!url) return
-          sentUrl = true
-          emit({ type: 'url', url, noCode: true })
-        })
-        proc.onExit((code, stderrTail) => {
-          if (code === 0) return emit({ type: 'done' })
-          const text = oneLine((output + stderrTail).replace(ANSI, ''))
-          const error = text.match(/(?:Error|error)[^.]*\.?/)?.[0] ?? `Codex sign-in exited with code ${code}`
-          emit({ type: 'failed', error })
+        watchLogin(proc, emit, {
+          name: 'Codex',
+          linkIn(output) {
+            const url = output.replace(ANSI, '').match(LOGIN_URL)?.[0]
+            return url ? { url, noCode: true } : undefined
+          },
+          errorIn: (text) => oneLine(text).match(/(?:Error|error)[^.]*\.?/)?.[0],
         })
         // The redirect finishes the sign-in; there's no code to paste.
         return { submitCode: () => {}, cancel: () => proc.kill() }
@@ -553,15 +506,16 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
       const config = withoutTools(configOf({ developerInstructions: system }))
       const args = ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'read-only', '-C', cwd]
       args.push('--model', model, '-c', 'model_reasoning_effort="low"')
-      const schemaEnv: Record<string, string> = schema ? { KOTHAR_CODEX_SCHEMA: JSON.stringify(schema) } : {}
+      const files = openLaunchFiles()
+      const schemaEnv = schema ? files.env('KOTHAR_CODEX_SCHEMA', JSON.stringify(schema)) : {}
       const options = {
         cwd,
         input: prompt,
         timeoutMs,
-        env: launchEnv(user, config, accountDir, apiKey, schemaEnv),
+        env: launchEnv(user, config, accountDir, apiKey, schemaEnv, files),
         ...(sandbox && { sandbox: jailed(user, sandbox, accountDir) }),
       }
-      const { code, stdout, stderr } = await machine.run('/bin/sh', ['-c', LAUNCH, 'codex', ...args], options)
+      const { code, stdout, stderr } = await files.run(machine, '/bin/sh', ['-c', LAUNCH, 'codex', ...args], options)
       let reply: string | undefined
       let failure: string | undefined
       for (const line of stdout.split('\n')) {
@@ -594,8 +548,9 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
       const writableRoots = !sandbox && !options.readOnly ? extraDirs : undefined
       const config = configOf({ kotharMcp, mcpServers, ...(writableRoots && { writableRoots }) })
       const key: Record<string, string> = kotharMcp?.dir ? { KOTHAR_KEY_DIR: kotharMcp.dir } : kotharMcp ? { KOTHAR_MCP_TOKEN: kotharMcp.token } : {}
-      const env = launchEnv(user, config, accountDir, apiKey, key)
-      const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'codex', 'app-server'], {
+      const files = openLaunchFiles(kotharMcp?.dir)
+      const env = launchEnv(user, config, accountDir, apiKey, key, files)
+      const proc = files.spawn(machine, '/bin/sh', ['-c', LAUNCH, 'codex', 'app-server'], {
         cwd,
         env,
         ...(sandbox && { sandbox: jailed(user, sandbox, accountDir) }),
@@ -835,10 +790,9 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
         emit({ type: 'session.ended', ...withKind(tail.trim() || engineStopped('Codex', code), CODEX_ERRORS) })
       })
 
-      const dirs = extraDirs.map((dir) => `\n- ${dir}`).join('')
-      const developerInstructions = [instructions, dirs && `You can also work in these folders:${dirs}`].filter(Boolean).join('\n\n')
+      const developerInstructions = withFolders(instructions, extraDirs)
       const ready = (async () => {
-        await request('initialize', { clientInfo: CLIENT_INFO, capabilities: null })
+        await request('initialize', INITIALIZE_PARAMS)
         client.notify('initialized')
         // Skills in the user's own folders and the project's load whatever the config says; switch each one off.
         const listed = await request('skills/list', { cwds: [cwd] }).catch(() => undefined)
