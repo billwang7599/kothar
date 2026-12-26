@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -143,6 +144,17 @@ it('refuses an extension connection without the token, with a wrong one, or from
   cleanups.push(() => right.close())
   await new Promise((resolve) => right.once('open', resolve))
   await until(() => relay.connected)
+})
+
+it('leaves out a message from the extension that is not one of its own, and goes on', async () => {
+  const { relay } = await setup()
+  const extension = new WebSocket(`ws://127.0.0.1:${relay.port}/extension?token=${relay.code.split(':')[2]}`, { origin: ORIGIN })
+  cleanups.push(() => extension.close())
+  await once(extension, 'open')
+  for (const odd of ['not JSON', 'null', '1', '"text"', '[]', '[null]', 'true']) extension.send(odd)
+  extension.send(JSON.stringify({ method: 'hello', params: { protocol: 1, version: '9.9' } }))
+  await until(() => relay.version === '9.9')
+  expect(relay.connected).toBe(true)
 })
 
 it('an extension paired with the right code connects; pairing again drops it until it has the new code', async () => {
@@ -669,4 +681,14 @@ it('remembers that an extension paired, so callers can wait for it to reconnect,
   expect(again.paired).toBe(true)
   again.repair()
   expect(again.paired).toBe(false)
+})
+
+it('answers a call with an empty session id as one with none, as straight to Chrome does', async () => {
+  const { relay } = await paired()
+  const { webSocketDebuggerUrl } = await (await fetch(`${relay.cdpUrl('sales')}/json/version`)).json()
+  const ws = new WebSocket(webSocketDebuggerUrl)
+  cleanups.push(() => ws.close())
+  await once(ws, 'open')
+  ws.send(JSON.stringify({ id: 1, method: 'Target.setDiscoverTargets', sessionId: '' }))
+  expect(String((await once(ws, 'message'))[0])).toBe('{"id":1,"result":{}}')
 })

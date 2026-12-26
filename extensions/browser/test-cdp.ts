@@ -4,7 +4,7 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { endpointRefuses } from './safety.ts'
 
 export type Handler = (method: string, params: any, sessionId: string | undefined, peer: Peer) => unknown
-export type Peer = { emit(method: string, params: object, sessionId?: string): void; calls: { method: string; params: any; sessionId?: string }[]; drop(): void }
+export type Peer = { emit(method: string, params: object, sessionId?: string): void; say(text: string): void; calls: { method: string; params: any; sessionId?: string }[]; drop(): void }
 
 // A fake browser: a DevTools endpoint whose /json/version points at a WebSocket that answers with handler. It fails the
 // test, as it closes, if Kothar sent it a call its real ways to Chrome (relay.ts, direct.ts) would turn down (anyCall:
@@ -15,6 +15,7 @@ export async function fakeBrowser(handler: Handler, { anyCall = false } = {}) {
   const turnedDown = new Set<string>()
   const peer: Peer = {
     emit: (method, params, sessionId) => socket?.send(JSON.stringify({ method, params, ...(sessionId && { sessionId }) })),
+    say: (text) => socket?.send(text),
     calls,
     drop: () => socket?.terminate(),
   }
