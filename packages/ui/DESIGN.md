@@ -365,7 +365,31 @@ follow the user's locale.
   reorder slide, the fold and the drag all move rows of one height. Its name truncates and its `Hint whenCut` shows the
   whole name; the name keeps at least 2.5em, so it never squeezes to a sliver. Where the full name matters (the chat
   header's tooltip, the space's own views) it's never cut.
-- Older `truncate` uses are checked against these rules when their files are touched.
+- These rules are built into parts: [Text that always fits](#text-that-always-fits).
+
+### Text that always fits
+
+Text in the window goes through three parts (`text-row.tsx`) that can't run out of their box. **New code never writes
+`truncate`, `whitespace-nowrap` or `min-w-0` on text by hand**; if no kind fits, add one there. `className` on them is for
+size and colour.
+
+| Part | Use it for | What it does when there's no room |
+|---|---|---|
+| `TextRow` | A row of text with something fixed at its ends: `before` (a chevron), `after` (a count, a switch, buttons) | The ends keep their size; the text between them shares the rest |
+| `Text kind="name"` | What the row is: a name, title or label | Wraps between words, never cut |
+| `Text kind="mono"` | A tool's name, an id | Wraps after its own `_ - . /`, never cut |
+| `Text kind="preview"` | Longer text of which one line shows: a description | Gives way first: cut, whole in a tooltip only while cut; on a line of its own once under 12 letters are left beside the name |
+| `Text kind="value"` | A short figure or word ("12 tools") | Stays whole; moves to the next line |
+| `PathText` | A path | Its folders shorten first, so the file's name stays. While shortened, the whole path is in its tooltip, on hover and on focus (it's a Tab stop only then) |
+
+`SettingRow` and `Section` (settings/rows.tsx) do the same for Settings' rows and headings. A fold's heading that spans
+its card takes `FOLD_FOCUS`, so its focus ring follows the card's edge.
+
+- **Mono is for the name of a thing a person could type.** An instruction part ("Showing files") is words, so it's Archivo
+  even in a list beside tools; the path in "Instructions file" is mono.
+- **Two checks hold it.** `text-fit.test.ts` counts the hand-written classes per file, older ones only, and the counts
+  only go down. `scripts/check-squeeze.mjs` opens every Settings page with long names and fails on text that runs out of
+  its box, text cut with nowhere to read the rest, and a page that scrolls sideways.
 
 ### Never a collapsed column
 
@@ -387,11 +411,10 @@ to the text beside it.
   short fade above it, so it never drops below the fold on a laptop-height window.
 - **A title keeps a minimum width.** In a row, the name is the item that keeps its room: `min-w-[min(16ch,100%)]`
   (never `min-w-0` alone on a name beside other text), and it takes the width it needs before anything secondary.
-- **Secondary text gives way first.** A preview, subtitle, path or meta line beside a name is
-  `min-w-0 flex-1 basis-0 truncate`. Basis 0 means it gets only the room left after the name, so it is cut off,
-  drops to its own line (`basis-full` in a `flex-wrap` row) or disappears, before the name loses a single character
-  of width.
-- **Check:** `scripts/check-squeeze.mjs` renders the main views with very long names at 1280, 900, 650 and 375 px and
+- **Secondary text gives way first.** A preview, subtitle, path or meta line beside a name gets only the room left
+  after the name, so it's cut or drops to its own line before the name loses a single character of width: `TextRow`
+  with a `Text kind="preview"` or `PathText` in it.
+- **Check:** `scripts/check-squeeze.mjs` renders the main views and every Settings page with very long names at 1280, 900, 650 and 375 px and
   fails on any word split across lines, any text under about 6 characters wide that runs past 2 lines, any wrapped
   name squeezed beside a wider cut-off sibling, any text cut to under about 20 characters beside a wider pill or label
   that won't shrink, and any two pieces of text or icons drawn on top of each other. Mark something meant to overlap

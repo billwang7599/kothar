@@ -176,6 +176,12 @@ export function Section({ id, title, hint, more, action, plain, children }: Sect
   )
 }
 
+/**
+ * A fold's heading that spans its card (GROUP), edge to edge: its focus ring runs just inside the card's own edge and
+ * takes its corners, instead of a box around the words. On a details with the `group` class.
+ */
+export const FOLD_FOCUS = 'focus-visible:-outline-offset-2 group-first:rounded-t-lg group-[:last-child:not([open])]:rounded-b-lg'
+
 const advancedKey = (page: string) => `kothar.settings.advanced.${page}`
 
 /**

@@ -77,7 +77,7 @@ test('each line is summed directly, and together they add up to what the core co
   expect(parts.heavy).toEqual([{ name: 'DaVinci Resolve', tokens: 26000 }])
   expect(parts.tools).toBe(4000)
   expect(parts.aboutYou).toBe(300)
-  expect(parts.others).toEqual([{ name: '~/.claude/CLAUDE.md', tokens: 200 }])
+  expect(parts.others).toEqual([{ name: '/Users/me/.claude/CLAUDE.md', path: '/Users/me/.claude/CLAUDE.md', tokens: 200 }])
   expect(parts.read).toEqual([{ folder: '/p/api', files: ['AGENTS.md', 'CLAUDE.md'], tokens: 400 }])
   expect(parts.attached).toEqual({ count: 1, tokens: 500 })
   expect(parts.blocks).toEqual([{ title: 'Learned', from: 'Memory', tokens: 120 }])
@@ -95,7 +95,8 @@ test('the list names the files agents read from each folder, About you with Edit
       </Tooltip.Provider>,
     ),
   )
-  const lines = [...container.querySelectorAll('li')].map((l) => l.textContent)
+  // A path's folders carry invisible left-to-right marks (PathLabel).
+  const lines = [...container.querySelectorAll('li')].map((l) => l.textContent!.replaceAll('\u200e', ''))
   expect(lines).toEqual([
     'Kothar’s rules≈1.3k',
     'Tools≈4k',

@@ -109,6 +109,9 @@ test('search finds it as About you, Global AGENTS.md or Profile', () => {
   }
 })
 
+// A path's folders carry invisible left-to-right marks (PathLabel).
+const wordsOf = (el: Element) => el.textContent!.replaceAll('\u200e', '')
+
 test('files linked from other apps are listed under About you, each with Unlink; none, no list', () => {
   show(global)
   expect(document.querySelector('section[aria-label="Also from your other apps"]')).toBeNull()
@@ -117,7 +120,7 @@ test('files linked from other apps are listed under About you, each with Unlink;
   const sent = show(global, [], true, [linked, gone])
   const list = document.querySelector('section[aria-label="Also from your other apps"]')!
   const rows = [...list.querySelectorAll('[data-linked-file]')]
-  expect(rows.map((r) => r.textContent)).toEqual(['~/.claude/CLAUDE.mdUnlink', '~/.gemini/GEMINI.mdNot foundUnlink'])
+  expect(rows.map(wordsOf)).toEqual(['~/.claude/CLAUDE.mdUnlink', '~/.gemini/GEMINI.mdNot foundUnlink'])
   act(() => rows[0]!.querySelector('button')!.click())
   expect(sent.at(-1)).toEqual({ type: 'instructions.unlink', path: '/Users/me/.claude/CLAUDE.md' })
 })
@@ -126,7 +129,7 @@ test('a linked file that’s there but can’t be read says so on its row, and k
   const linked: ContextItem = { section: 'agents', path: '/Users/me/.claude/CLAUDE.md', from: GLOBAL_CONTEXT, linked: true, text: '', unreadable: true }
   show(global, [], true, [linked, { ...linked, path: '/Users/me/.gemini/GEMINI.md', text: 'Be brief.', unreadable: undefined }])
   const rows = [...document.querySelectorAll('[data-linked-file]')]
-  expect(rows.map((r) => r.textContent)).toEqual([
+  expect(rows.map(wordsOf)).toEqual([
     "~/.claude/CLAUDE.mdUnlinkKothar can't read this file just now. Agents work without it until it can.",
     '~/.gemini/GEMINI.mdUnlink',
   ])

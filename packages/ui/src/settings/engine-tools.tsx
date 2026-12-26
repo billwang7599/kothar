@@ -11,6 +11,7 @@ import { useState, type ReactNode } from 'react'
 import type { ClientMessage, EngineInfo, EngineToolRow, EngineToolsSettings, ToolGroup } from '@kothar/core/shared'
 import { Button, GROUP, Hint, showToast, Switch } from '../controls.tsx'
 import { Steady } from '../steady.tsx'
+import { Text, TextRow } from '../text-row.tsx'
 import { SettingRow, WithMore } from './rows.tsx'
 import { engineToolAnchor, TOOL_GROUP_LABELS } from './search.ts'
 
@@ -157,18 +158,16 @@ function Summary({ tools, live, offNote }: { tools: EngineToolRow[]; live: boole
   const onCount = live ? tools.filter((t) => t.on).length : 0
   const turnedOff = tools.filter((t) => !t.on && t.defaultOn).length
   return (
-    <span className="flex min-w-0 shrink items-center gap-6 truncate text-sm font-normal text-muted">
-      <span className="truncate">
+    <>
+      <Text kind="value" className="text-sm font-normal text-muted">
         {onCount} of {tools.length} on
-      </span>
-      {offNote ? (
-        <span className="truncate text-amber">{offNote}</span>
-      ) : (
-        turnedOff > 0 && (
-          <span className="truncate text-amber">{turnedOff} turned off</span>
-        )
+      </Text>
+      {(offNote || turnedOff > 0) && (
+        <Text kind="value" className="text-sm font-normal text-amber">
+          {offNote ?? `${turnedOff} turned off`}
+        </Text>
       )}
-    </span>
+    </>
   )
 }
 
@@ -298,25 +297,28 @@ function EngineToolsSection({ engine, all, filter, connected, send }: SectionPro
         defaultOpen={false}
         forceOpen={active}
         summary={
-          <summary className="flex min-h-40 cursor-pointer list-none items-center gap-8 px-12 py-6 [&::-webkit-details-marker]:hidden">
-            <FoldChevron level="engine" />
-            <h3 className="shrink-0 font-semibold">{engine.name}</h3>
-            <span className="flex min-w-0 flex-1">
-              <Summary tools={engine.tools} live={live} offNote={offNote} />
-            </span>
-            <span onClick={keepFold} className="flex">
-              <Hint text="Off for now; each pick is kept">
-                <span className="flex">
-                  <Switch
-                    label={`All ${engine.name} tools`}
-                    checked={live}
-                    disabled={!connected || !all}
-                    onChange={(enabled) => send({ type: 'engineTools.setEnabled', engine: engine.engine, enabled })}
-                  />
-                </span>
-              </Hint>
-            </span>
-          </summary>
+          <TextRow
+            as="summary"
+            className="min-h-40 cursor-pointer list-none rounded-lg px-12 py-6 focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden"
+            before={<FoldChevron level="engine" />}
+            after={
+              <span onClick={keepFold} className="flex">
+                <Hint text="Off for now; each pick is kept">
+                  <span className="flex">
+                    <Switch
+                      label={`All ${engine.name} tools`}
+                      checked={live}
+                      disabled={!connected || !all}
+                      onChange={(enabled) => send({ type: 'engineTools.setEnabled', engine: engine.engine, enabled })}
+                    />
+                  </span>
+                </Hint>
+              </span>
+            }
+          >
+            <Text kind="name" as="h3" className="font-semibold">{engine.name}</Text>
+            <Summary tools={engine.tools} live={live} offNote={offNote} />
+          </TextRow>
         }
       >
         <div className="flex flex-col border-t px-12 pb-6">
@@ -441,33 +443,36 @@ function ToolGroupFold({
       forceOpen={filtered}
       className="not-first:mt-4"
       summary={
-        <summary className="flex min-h-30 cursor-pointer list-none items-center gap-8 border-t py-4 text-sm [&::-webkit-details-marker]:hidden">
-          <FoldChevron level="tools" />
-          <span className="shrink-0 font-medium">{info.label}</span>
-          <span className="flex min-w-0 flex-1">
-            <Summary tools={tools} live={live} />
-          </span>
-          <span onClick={keepFold} className="flex shrink-0 gap-2">
-            <Button
-              size="small"
-              variant="ghost"
-              aria-label={`Turn on ${tools.length}${shown} ${label} tools`}
-              disabled={disabled || !toTurnOn}
-              onClick={() => setAll(send, engine, tools, true)}
-            >
-              All on
-            </Button>
-            <Button
-              size="small"
-              variant="ghost"
-              aria-label={`Turn off ${tools.length}${shown} ${label} tools`}
-              disabled={disabled || !toTurnOff}
-              onClick={() => setAll(send, engine, tools, false)}
-            >
-              All off
-            </Button>
-          </span>
-        </summary>
+        <TextRow
+          as="summary"
+          className="min-h-30 cursor-pointer list-none border-t py-4 text-sm [&::-webkit-details-marker]:hidden"
+          before={<FoldChevron level="tools" />}
+          after={
+            <span onClick={keepFold} className="flex shrink-0 gap-2">
+              <Button
+                size="small"
+                variant="ghost"
+                aria-label={`Turn on ${tools.length}${shown} ${label} tools`}
+                disabled={disabled || !toTurnOn}
+                onClick={() => setAll(send, engine, tools, true)}
+              >
+                All on
+              </Button>
+              <Button
+                size="small"
+                variant="ghost"
+                aria-label={`Turn off ${tools.length}${shown} ${label} tools`}
+                disabled={disabled || !toTurnOff}
+                onClick={() => setAll(send, engine, tools, false)}
+              >
+                All off
+              </Button>
+            </span>
+          }
+        >
+          <Text kind="name" className="font-medium">{info.label}</Text>
+          <Summary tools={tools} live={live} />
+        </TextRow>
       }
     >
       <p className="pb-4 pl-18 text-xs text-muted" data-group-hint>
@@ -499,30 +504,29 @@ function ToolRow({ engine, tool, live, connected, send }: RowProps) {
   const changed = tool.saved && tool.on !== tool.defaultOn ? `${tool.defaultOn ? 'on' : 'off'} by default` : ''
   const meta = [tool.capability, replaced, changed].filter(Boolean).join(' · ')
   return (
-    <li
+    <TextRow
+      as="li"
       id={engineToolAnchor(engine, tool.name)}
-      className="flex min-h-30 scroll-mt-12 items-center gap-8 rounded-sm py-2 transition-[background-color,box-shadow] not-first:border-t not-first:border-border/50"
+      className="min-h-30 scroll-mt-12 rounded-sm py-4 transition-[background-color,box-shadow] not-first:border-t not-first:border-border/50"
+      after={
+        <Switch
+          size="small"
+          label={`${tool.name} on`}
+          checked={live && tool.on}
+          disabled={!connected || !live}
+          onChange={(on) =>
+            send({ type: 'engineTools.setTool', engine, tool: tool.name, on: on === tool.defaultOn ? undefined : on })
+          }
+        />
+      }
     >
-      <Hint text={tool.name} whenCut>
-        <span className="min-w-0 shrink truncate font-mono text-[length:calc(12.5px*var(--text-scale))]">
-          {tool.name}
-        </span>
-      </Hint>
+      <Text kind="mono" className="text-[length:calc(12.5px*var(--text-scale))]">{tool.name}</Text>
       {tool.isNew && (
         <Hint text={NEW_HINT}>
           <span className="shrink-0 rounded-sm border border-amber/40 px-4 text-xs text-amber">New</span>
         </Hint>
       )}
-      <span className="min-w-0 flex-1 truncate text-xs text-muted">{meta}</span>
-      <Switch
-        size="small"
-        label={`${tool.name} on`}
-        checked={live && tool.on}
-        disabled={!connected || !live}
-        onChange={(on) =>
-          send({ type: 'engineTools.setTool', engine, tool: tool.name, on: on === tool.defaultOn ? undefined : on })
-        }
-      />
-    </li>
+      {meta && <Text kind="preview" className="text-xs text-muted">{meta}</Text>}
+    </TextRow>
   )
 }
