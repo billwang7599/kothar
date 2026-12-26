@@ -154,6 +154,53 @@ test('a step up without a wheel (a dragged scrollbar or a key) lets go too', asy
   expect(list().scrollTop).toBe(top)
 })
 
+/** A key pressed on the transcript (or on `on` in it), or a wheel step up; the browser scrolls for it later. */
+const pushUp = (how: string, on: HTMLElement = list()) =>
+  act(() => {
+    const [key = '', shiftKey] = how === 'Shift+Space' ? [' ', true] : [how, false]
+    on.dispatchEvent(how === 'wheel' ? new WheelEvent('wheel', { deltaY: -100, bubbles: true }) : new KeyboardEvent('keydown', { key, shiftKey, bubbles: true }))
+  })
+/** The browser reports the view at top. */
+const reports = (top: number) =>
+  act(() => {
+    list().scrollTop = top
+    list().dispatchEvent(new Event('scroll'))
+  })
+
+test.each(['Home', 'PageUp', 'ArrowUp', 'Shift+Space', 'wheel'])('%s while it streams: output before its scroll, or after a first step of a pixel (Safari), never pulls the view back', async (how) => {
+  await streamAtBottom()
+  const top = list().scrollTop
+  pushUp(how)
+  // The scroll Kothar's last follow made is only reported now, then a line comes in.
+  reports(top)
+  await delta()
+  expect(list().scrollTop).toBe(top)
+  // The transcript is as long as the view goes again, and the scroll eases in: a pixel, then the rest.
+  contentPx -= DELTA_PX
+  reports(top - 1)
+  await delta()
+  expect(list().scrollTop).toBe(top - 1)
+  reports(top - 60)
+  await delta()
+  expect(list().scrollTop).toBe(top - 60)
+  // What's below getting shorter clamps the view to the end: still not the user coming back to it.
+  contentPx = top - 80 + VIEW_PX
+  reports(top - 80)
+  await delta()
+  expect(list().scrollTop).toBe(top - 80)
+  // Back down at the end, it follows again.
+  scrollBy(200)
+  await delta()
+  expect(list().scrollTop).toBe(bottom())
+})
+
+test('an up key that goes to a field in the transcript, not to the view, keeps following', async () => {
+  await streamAtBottom()
+  pushUp('ArrowUp', list().firstElementChild!.appendChild(document.createElement('textarea')))
+  await delta()
+  expect(list().scrollTop).toBe(bottom())
+})
+
 test('scrolling back down to the bottom follows the stream again', async () => {
   await streamAtBottom()
   scrollBy(-200)
