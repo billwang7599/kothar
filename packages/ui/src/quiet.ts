@@ -24,7 +24,7 @@ export const sameChatsButDrafts = (a: readonly ChatView[], b: readonly ChatView[
 // changes more than its draft as it streams: its thinking, and each finished text or tool, grow `items` and the loaded
 // log (`entries`). So those parts are given chats that stay the same objects while only messages change, and a reply
 // redraws the transcript alone, not every sidebar row with its ⋯ and tooltips.
-const MESSAGES = new Set<string>(['draft', 'items', 'entries', 'from', 'shift', 'window', 'restored'])
+const MESSAGES = new Set<string>(['draft', 'items', 'entries', 'from', 'shift', 'window'])
 
 /**
  * Whether two chats differ in nothing the sidebar, the Inbox or ⌘K draws. A chat waiting on the user is the exception:

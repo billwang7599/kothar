@@ -9,6 +9,7 @@ import { AnimatePresence, domAnimation, LazyMotion, m, MotionConfig, useReducedM
 import { Tooltip } from 'radix-ui'
 import { Chat } from './chat.tsx'
 import { ChatActions } from './chat/chat-actions.tsx'
+import { comeBack } from './chat/come-back.ts'
 import { macPickers, onServer, useCore } from './connection.ts'
 import { isPhonePage } from './phone/page.ts'
 import { holdIdleUntilApp } from './phone/idle-until-app.ts'
@@ -311,6 +312,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         return
       }
       dispatch(action)
+      if (action.type === 'chat.undone' || action.type === 'chat.refused') comeBack(action)
     },
     [notifier, dispatch, latest],
   )
