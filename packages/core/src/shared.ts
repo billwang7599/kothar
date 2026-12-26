@@ -637,6 +637,7 @@ export type WorkerRepo = { folder: string; path: string; branch: string; base: s
 //   pull request's base. under: how many other branches, not yet in the space's branch, its work sits on top of.
 // title: what it was sent as (the pull request's title, else its newest own commit's subject). pr: that pull
 //   request's number. unpushed: own commits on no remote yet (moved worktrees only).
+// leftOnBranch: commits on the worker's own branch that no other branch or remote holds, once its worktree moved off it.
 export type WorkerRepoChanges = {
   folder: string
   files: number
@@ -650,6 +651,7 @@ export type WorkerRepoChanges = {
   title?: string
   pr?: number
   unpushed?: number
+  leftOnBranch?: number
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -657,17 +659,20 @@ const earlier = (n: number) => `${n} earlier change${n === 1 ? '' : 's'}`
 
 /**
  * What a worker changed in one repo, in plain words, as the user reads it under its report: no commits, branches or
- * folders' paths.
+ * folders' paths, save for commits on a branch nobody would otherwise look at.
  */
 export function changeSummary(c: WorkerRepoChanges) {
   const lines = c.added || c.removed ? ` (+${c.added} −${c.removed})` : ''
   const changed = c.files ? `Changed ${plural(c.files, 'file')}${lines}` : 'Changed nothing'
   const loose = c.uncommitted ? `, ${c.uncommitted} not committed yet` : ''
   if (c.head !== undefined) {
+    const n = c.leftOnBranch
+    const left = n ? `${plural(n, 'commit')} ${n === 1 ? 'is' : 'are'} only on the branch it started on.` : ''
+    if (left && !c.files && !c.commits) return left
     const as = c.title ? ` as “${c.title}”` : ''
     const on = c.under ? `, on top of ${earlier(c.under)} still waiting` : ''
     const unsent = c.unpushed ? ' Some of it isn’t sent yet.' : ''
-    return `${changed}${loose}. Sent for review${as}${on}.${unsent}`
+    return `${changed}${loose}. Sent for review${as}${on}.${unsent}${left && ` ${left}`}`
   }
   if (c.under) return `${changed} in its own worktree${loose}, on top of ${earlier(c.under)} that aren’t its own, so it can’t be merged here.`
   return `${changed} in its own worktree${loose}.`

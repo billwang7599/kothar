@@ -174,6 +174,51 @@ describe("subagents' own worktrees", () => {
   })
 })
 
+describe('deleting a space whose work can’t all be saved', () => {
+  // A space whose subagent left work in its worktree, and an edit of the space's own in its checkout.
+  async function edited() {
+    const t = start({ file: 'fix.txt', text: 'fixed\n' })
+    const repo = gitRepo()
+    const spaceId = t.space([repo])
+    const { id } = await t.work(spaceId)
+    await until(() => t.chat(spaceId)!.workerBranches?.[id]?.state === 'review')
+    const own = t.chat(spaceId)!.workerBranches![id]!.repos[0]!
+    const space = t.chat(spaceId)!.worktrees![repo]!
+    writeFileSync(join(space.path, 'lead.txt'), 'lead\n')
+    const lock = (path: string) => writeFileSync(join(git(path, 'rev-parse', '--absolute-git-dir'), 'index.lock'), '')
+    const errors = () => t.messages.flatMap((m) => (m.type === 'error' ? [m.message] : []))
+    return { ...t, repo, spaceId, own, space, lock, errors, workDir: join(t.garage, 'work', spaceId) }
+  }
+
+  it('leaves the subagent’s worktree where it is, says where, and saves the rest', async () => {
+    const t = await edited()
+    t.lock(t.own.path)
+    t.handle({ type: 'chat.delete', chatId: t.spaceId })
+    await until(() => !existsSync(t.space.path))
+    await until(() => t.errors().some((m) => m.includes(t.own.path)))
+    expect(readFileSync(join(t.own.path, 'fix.txt'), 'utf8')).toBe('fixed\n')
+    expect(git(t.repo, 'show', `${t.space.branch}:lead.txt`)).toBe('lead')
+  })
+
+  it('leaves the space’s own worktree where it is, says where, and saves the rest', async () => {
+    const t = await edited()
+    t.lock(t.space.path)
+    t.handle({ type: 'chat.delete', chatId: t.spaceId })
+    await until(() => t.errors().some((m) => m.includes(t.space.path)))
+    expect(readFileSync(join(t.space.path, 'lead.txt'), 'utf8')).toBe('lead\n')
+    expect(existsSync(t.own.path)).toBe(false)
+    expect(git(t.repo, 'show', `${t.own.branch}:fix.txt`)).toBe('fixed')
+  })
+
+  it('commits the space’s own edits to its branch, then the work folder goes', async () => {
+    const t = await edited()
+    t.handle({ type: 'chat.delete', chatId: t.spaceId })
+    await until(() => !existsSync(t.workDir))
+    expect(git(t.repo, 'show', `${t.space.branch}:lead.txt`)).toBe('lead')
+    expect(t.errors()).toEqual([])
+  })
+})
+
 describe("reviewing a subagent's changes", () => {
   it('merges them into the space’s branch from the report’s Merge, with a note saying so', async () => {
     const t = start({ file: 'fix.txt', text: 'fixed\n' })

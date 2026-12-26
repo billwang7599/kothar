@@ -172,6 +172,47 @@ describe('removeWorkDir', () => {
     expect(git(repo, 'worktree', 'list', '--porcelain')).not.toContain(workDir)
   })
 
+  // A space with its repo checked out in its work folder, and an edit there nobody committed.
+  const edited = async () => {
+    const root = tempDir()
+    const repo = gitRepo(join(root, 'repo'))
+    const workDir = join(root, 'work', 'abc123')
+    mkdirSync(workDir, { recursive: true })
+    const space = spaceAt(workDir)
+    const checkouts = checkoutsFor()
+    const { worktree } = await checkouts.checkoutOf(space, repo, workDir, false)
+    writeFileSync(join(worktree.path, 'wip.txt'), 'wip\n')
+    return { repo, workDir, space, worktree, ...checkouts }
+  }
+
+  it('commits the space’s own uncommitted edits to its branch first', async () => {
+    const { repo, workDir, space, worktree, removeWorkDir } = await edited()
+    expect(await removeWorkDir(space)).toEqual([])
+    expect(existsSync(workDir)).toBe(false)
+    expect(git(repo, 'show', `${worktree.branch}:wip.txt`)).toBe('wip')
+    expect(git(repo, 'log', '-1', '--format=%s', worktree.branch)).toBe('My Space: work left uncommitted')
+  })
+
+  it('keeps the work folder when edits can’t be committed, or when told something else in it stays', async () => {
+    const { workDir, space, worktree, removeWorkDir } = await edited()
+    const lock = join(git(worktree.path, 'rev-parse', '--absolute-git-dir'), 'index.lock')
+    writeFileSync(lock, '')
+    expect(await removeWorkDir(space)).toEqual([{ path: worktree.path, why: expect.stringContaining('index.lock') as string }])
+    expect(existsSync(join(worktree.path, 'wip.txt'))).toBe(true)
+    rmSync(lock)
+    expect(await removeWorkDir(space, true)).toEqual([])
+    expect(existsSync(worktree.path)).toBe(false)
+    expect(existsSync(workDir)).toBe(true)
+  })
+
+  it('never commits or removes a folder that isn’t a worktree in the work folder', async () => {
+    const { repo, space, removeWorkDir } = await edited()
+    writeFileSync(join(repo, 'theirs.txt'), 'theirs\n')
+    space.info.worktrees = { [repo]: { path: repo, branch: 'main' } }
+    await removeWorkDir(space)
+    expect(git(repo, 'status', '--porcelain')).toBe('?? theirs.txt')
+  })
+
   it('leaves a work folder Kothar didn’t make for the space', async () => {
     const root = tempDir()
     const workDir = join(root, 'someone-elses')

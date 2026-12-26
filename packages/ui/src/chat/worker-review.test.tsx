@@ -122,6 +122,14 @@ test('Done waits while its copy holds work found nowhere else, and Done is what 
   expect(sent).toEqual([{ type: 'worker.review', chatId: 's1', workerId: 'w1', action: 'done' }])
 })
 
+test('commits left on the branch it started on are said, and again before Discard deletes them', () => {
+  render(chatOf({ w1: branch({ changes: [{ folder: '/repo', files: 0, added: 0, removed: 0, uncommitted: 0, commits: 0, head: 'abc123', unpushed: 0, leftOnBranch: 2 }] }) }), () => {})
+  expect(bar()!.textContent).toContain('Waiting for your review: 2 commits are only on the branch it started on.')
+  expect(button('Done, remove its worktree')!.disabled).toBe(false)
+  act(() => button('Discard…')!.click())
+  expect(bar()!.textContent).toContain('Discard its worktree, with 2 commits found nowhere else?')
+})
+
 test("a branch holding others' work offers no Merge or Squash", () => {
   render(chatOf({ w1: branch({ changes: [{ folder: '/repo', files: 1, added: 1, removed: 0, uncommitted: 0, commits: 1, under: 66 }] }) }), () => {})
   expect(bar()!.textContent).toContain('on top of 66 earlier changes that aren’t its own, so it can’t be merged here.')
