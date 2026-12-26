@@ -16,6 +16,10 @@ description: Agents browse in your own Chrome, with your logins, in the backgrou
 - Agents' tabs sit in one blue **Kothar** tab group (or, without the Kothar extension, in **Kothar** windows behind
   your work), each tab its space's: a space's agents use only their own, and never see or touch your other tabs. Drag
   a tab out to take it back.
+- **Agents' tabs close by themselves.** When a subagent finishes, its tabs close. When a space's agent ends its turn,
+  its extra tabs close and the one it's using stays for your next message, until you archive or delete the space or
+  leave it for 12 hours. A tab you're looking at, were asked to look at, or dragged out of the group never closes on
+  you, nor one still saving a download.
 - Sites never show you a prompt for an agent's tab. Asks for notifications, your location, camera, microphone or
   clipboard are turned down, a file picker never opens (agents fill a file field directly, and ask you first), and a
   page never asks **Leave site?**. The agent is told what was turned down.

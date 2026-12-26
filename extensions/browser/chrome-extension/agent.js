@@ -163,6 +163,8 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
   // pop-up window's tab in a group, so these stay the space's outside it, until the window closes.
   const popups = new Set()
   const attached = new Set()
+  // Each tab's DevTools target id, once it's been attached: Chrome never gives one twice, unlike tab and group ids.
+  const targets = new Map()
   // Tabs whose every event goes to Kothar for now, by how many calls asked.
   const allEvents = new Map()
   // The WATCHABLE events each tab passes on besides FORWARDED, once asked, until it's detached.
@@ -180,7 +182,36 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
   // minute's alarm, Chrome starting) at once; both share one try, so one socket and at most one ask of Kothar's host.
   let connecting
 
-  const save = () => chrome.storage.session.set({ group, owners: Object.fromEntries(members), popups: [...popups] })
+  // Kept twice: Chrome clears storage.session when this extension reloads (each time Kothar updates it), with its tabs
+  // still open, so they're also kept on disk (recover).
+  const save = async () => {
+    const kept = { group, owners: Object.fromEntries(members), popups: [...popups], targets: Object.fromEntries(targets) }
+    await chrome.storage.session.set(kept)
+    await chrome.storage.local.set({ kept }).catch(() => {})
+  }
+
+  // After a reload, the tabs that were Kothar's still are, and so is their group: only those still where they were with
+  // the same target id. After Chrome itself restarted none has it (its ids may be anyone's tab now), so all are left to
+  // the user.
+  async function recover() {
+    const { kept } = await chrome.storage.local.get('kept')
+    if (kept?.group === undefined) return
+    const live = new Map((await chrome.debugger.getTargets()).map((t) => [t.id, t.tabId]))
+    const windowTabs = new Set(kept.popups)
+    for (const [id, target] of Object.entries(kept.targets ?? {})) {
+      const tabId = Number(id)
+      const space = kept.owners?.[id]
+      const tab = space !== undefined && live.get(target) === tabId && (await chrome.tabs.get(tabId).catch(() => undefined))
+      if (!tab || (tab.groupId !== kept.group && !windowTabs.has(tabId))) continue
+      members.set(tabId, space)
+      targets.set(tabId, target)
+      if (windowTabs.has(tabId)) popups.add(tabId)
+      if (tab.groupId === kept.group) group = kept.group
+    }
+    // Only a pop-up window was left, with no group: it's the user's.
+    if (group === undefined) for (const kept of [members, targets, popups]) kept.clear()
+    await save()
+  }
 
   // Before this version each space had a group of its own ("Kothar · <space>", saved as groups: spaceId → groupId).
   // Their tabs move into the one group, keeping their spaces; a tab that can't move leaves Kothar's hands as a plain
@@ -207,11 +238,13 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
   }
 
   const load = () =>
-    (loaded ??= chrome.storage.session.get(['group', 'owners', 'groups', 'popups']).then(async (saved) => {
+    (loaded ??= chrome.storage.session.get(['group', 'owners', 'groups', 'popups', 'targets']).then(async (saved) => {
       group = saved.group
       for (const [tabId, space] of Object.entries(saved.owners ?? {})) members.set(Number(tabId), space)
       for (const tabId of saved.popups ?? []) if (members.has(tabId)) popups.add(tabId)
+      for (const [tabId, target] of Object.entries(saved.targets ?? {})) if (members.has(Number(tabId))) targets.set(Number(tabId), target)
       if (saved.groups && Object.keys(saved.groups).length) await mergeOldGroups(saved.groups)
+      else if (!('owners' in saved)) await recover().catch(() => {})
     }))
 
   const emit = (method, params) => {
@@ -233,6 +266,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       allEvents.clear()
       watched.clear()
       members.clear()
+      targets.clear()
       popups.clear()
       await save()
       return undefined
@@ -255,6 +289,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     const space = members.get(tabId)
     if (space === undefined) return
     members.delete(tabId)
+    targets.delete(tabId)
     popups.delete(tabId)
     allEvents.delete(tabId)
     watched.delete(tabId)
@@ -263,13 +298,20 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     emit('tabRemoved', { space, tabId })
   }
 
-  // The space's tabs in the Kothar group, in the order Chrome shows them, then its pop-up windows' tabs.
+  // The space's tabs in the Kothar group, in the order Chrome shows them, then its pop-up windows' tabs. One the user moved
+  // out of its pop-up window is theirs.
   async function tabsOf(space) {
     const found = await theGroup()
     if (!found) return []
     const tabs = await chrome.tabs.query({ groupId: found.id })
     const ids = [...popups].filter((id) => members.get(id) === space)
-    const windows = (await Promise.all(ids.map((id) => chrome.tabs.get(id).catch(() => undefined)))).filter(Boolean)
+    const windows = []
+    for (const id of ids) {
+      const tab = await chrome.tabs.get(id).catch(() => undefined)
+      const window = tab && (await chrome.windows.get(tab.windowId).catch(() => undefined))
+      if (window?.type === 'popup') windows.push({ ...tab, front: !!window.focused })
+      else if (window) leave(id)
+    }
     return [...tabs.filter((t) => members.get(t.id) === space), ...windows]
   }
 
@@ -323,7 +365,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
 
     async tabs({ space }) {
       const tabs = await tabsOf(space)
-      return tabs.map((t) => ({ tabId: t.id, url: t.url ?? t.pendingUrl ?? '', title: t.title ?? '', active: !!t.active, ...(popups.has(t.id) && { popup: true }) }))
+      return tabs.map((t) => ({ tabId: t.id, url: t.url ?? t.pendingUrl ?? '', title: t.title ?? '', active: !!t.active, ...(popups.has(t.id) && { popup: true, front: t.front }) }))
     },
 
     async attach({ space, tabId }) {
@@ -340,6 +382,10 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
         attached.add(tabId)
       }
       const { targetInfo } = await chrome.debugger.sendCommand({ tabId }, 'Target.getTargetInfo')
+      if (members.has(tabId) && targets.get(tabId) !== targetInfo.targetId) {
+        targets.set(tabId, targetInfo.targetId)
+        await save()
+      }
       return { targetInfo }
     },
 
@@ -537,7 +583,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
             } else leave(tab.id)
           }
         }
-        if (members.get(tab.id) === space) emit('tabAdded', { space, tabId: tab.id })
+        if (members.get(tab.id) === space) emit('tabAdded', { space, tabId: tab.id, opener: tab.openerTabId })
       })
     },
     // Dragged out of the Kothar group, a tab is the user's again. One dragged in stays the user's: no space opened it.

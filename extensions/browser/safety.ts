@@ -213,7 +213,7 @@ export const TAB_NEEDS = new Set(['Target.setAutoAttach', 'Target.getTargetInfo'
 
 /** Whether a way to Chrome turns a call down: what no agent may send, and any call on no tab that it doesn't answer. */
 export function endpointRefuses(method: string, onTab: boolean): boolean {
-  // The relay's own (ALL_EVENTS, WATCH_EVENTS), which Chrome doesn't know.
+  // Kothar's own (ALL_EVENTS, WATCH_EVENTS, UNSEEN), which Chrome doesn't know.
   if (method.startsWith('Kothar.')) return false
   if (!onTab) return !ENDPOINT_ANSWERS.has(method)
   return refused(method) !== undefined && !TAB_NEEDS.has(method)

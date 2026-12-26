@@ -18,7 +18,7 @@ export function fakeChrome({ version }: { version?: string } = {}) {
   const given = new Map<string, object | undefined>()
   const focused: number[] = []
   // The user's windows, the last one used first. Window 1 is a normal one, as when Chrome is open.
-  const windows: { id: number; type: string; incognito: boolean }[] = [{ id: 1, type: 'normal', incognito: false }]
+  const windows: { id: number; type: string; incognito: boolean; focused?: boolean }[] = [{ id: 1, type: 'normal', incognito: false }]
   const created: { focused?: boolean }[] = []
   const store: Record<string, Record<string, unknown>> = { session: {}, local: {} }
   let next = 100
@@ -35,6 +35,9 @@ export function fakeChrome({ version }: { version?: string } = {}) {
     return tab
   }
   const runtime = { reloads: 0 }
+  // Each tab's DevTools target id, new for every tab when Chrome restarts (restarted).
+  let run = ''
+  const targetOf = (tabId: number) => `T${run}${tabId}`
   const manifest = JSON.parse(readFileSync(join(EXTENSION_DIR, 'manifest.json'), 'utf8'))
   const chrome = {
     runtime: {
@@ -103,12 +106,13 @@ export function fakeChrome({ version }: { version?: string } = {}) {
     debugger: {
       attach: async ({ tabId }: { tabId: number }) => void attached.add(tabId),
       detach: async ({ tabId }: { tabId: number }) => void attached.delete(tabId),
+      getTargets: async () => [...tabs.values()].map((t) => ({ id: targetOf(t.id), tabId: t.id, type: 'page', url: t.url, title: t.title, attached: attached.has(t.id) })),
       sendCommand: async ({ tabId, sessionId }: { tabId: number; sessionId?: string }, method: string, params?: object) => {
         sent.push({ tabId, ...(sessionId && { sessionId }), method })
         given.set(method, params)
         const tab = tabs.get(tabId)!
         if (answers.has(method)) return structuredClone(answers.get(method))
-        if (method === 'Target.getTargetInfo') return { targetInfo: { targetId: `T${tabId}`, type: 'page', url: tab.url, title: tab.title } }
+        if (method === 'Target.getTargetInfo') return { targetInfo: { targetId: targetOf(tabId), type: 'page', url: tab.url, title: tab.title } }
         if (method === 'Runtime.evaluate') return { result: { value: tab.url } }
         return {}
       },
@@ -121,7 +125,14 @@ export function fakeChrome({ version }: { version?: string } = {}) {
     for (const tabId of tabIds) tabs.get(tabId)!.groupId = id
     return id
   }
-  return { chrome, tabs, groups, attached, sent, answers, given, focused, addTab, addGroup, windows, created, store, runtime }
+  // The Kothar extension reloaded: Chrome forgets its session storage, and lets go of its tabs. restarted: Chrome itself
+  // did, with the same tabs open again under ids it had given before.
+  const reloaded = ({ restarted = false } = {}) => {
+    store.session = {}
+    attached.clear()
+    if (restarted) run = 'again-'
+  }
+  return { reloaded, chrome, tabs, groups, attached, sent, answers, given, focused, addTab, addGroup, windows, created, store, runtime }
 }
 
 // The extension's own WebSocket, which Chrome opens with the extension's Origin.
