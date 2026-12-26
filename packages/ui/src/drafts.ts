@@ -150,8 +150,9 @@ export function saveDraftQuotes(chatId: string, quotes: readonly DraftQuote[]) {
 
 /* Drafts set aside with ⌘S (the stashDraft shortcut), per chat, newest last: the text and quote cards the box had. ⌘S
    on an empty box takes the newest back. So is a waiting message taken back while the box holds something
-   (chat/take-back.ts), with its files (files: their key in pending-attachments.ts) and the modes it was sent in (modes:
-   QueuedMessage.modes; absent from an older Kothar's). Kept in this window's localStorage like the drafts, never sent anywhere. */
+   (chat/take-back.ts), with its files (files: their key in pending-attachments.ts). modes: the mode picked for it, or
+   that it was sent in, as QueuedMessage.modes; absent from an older Kothar's. Kept in this window's localStorage like
+   the drafts, never sent anywhere. */
 const STASH_KEY = computerKey('kothar.draftStash')
 /** The most drafts a chat keeps set aside; stashing one more lets go of the oldest. */
 const MAX_STASHED = 20
@@ -195,6 +196,9 @@ export function stashedCount(chatId: string) {
 }
 export const useStashedCount = (chatId: string) => useSyncExternalStore(subscribeStash, () => stashedCount(chatId))
 
+/** How a stash reads and switches the chat's modes. */
+type ModesOf = { send?: (m: ClientMessage) => void; toggles?: readonly ComposerToggleInfo[] }
+
 /** Sets a draft aside for the chat, with its files if any; returns how many it has set aside now. */
 export function stashDraft(chatId: string, draft: Omit<StashedDraft, 'files'>, waiting: Pending[] = []) {
   const files = waiting.length ? stashKey(chatId) : undefined
@@ -218,8 +222,18 @@ export function turnOnModes(chatId: string, modes: readonly string[] | undefined
   }
 }
 
+/**
+ * The box's ⌘S: sets its draft aside with the mode that's on (Plan first). The mode goes with it, so what's typed next
+ * isn't sent in a mode picked for another message. toggles: the chat's modes, undefined when the core hasn't said yet.
+ */
+export function stashFromBox(chatId: string, draft: Pick<StashedDraft, 'text' | 'quotes'>, { send, toggles }: ModesOf = {}) {
+  const on = (toggles ?? []).filter((t) => t.on)
+  stashDraft(chatId, { ...draft, modes: on.map((t) => `${t.extension}\n${t.id}`) })
+  for (const { extension, id } of on) send?.({ type: 'extension.toggle', chatId, extension, toggle: id, on: false })
+}
+
 /** Takes back the chat's newest stashed draft, if it has one; its files join the box's, and its modes are on again. */
-export function takeStashedDraft(chatId: string, { send, toggles }: { send?: (m: ClientMessage) => void; toggles?: readonly ComposerToggleInfo[] } = {}): StashedDraft | undefined {
+export function takeStashedDraft(chatId: string, { send, toggles }: ModesOf = {}): StashedDraft | undefined {
   const all = readStash()
   const list = all[chatId]
   const taken = list?.pop()

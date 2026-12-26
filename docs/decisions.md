@@ -181,9 +181,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   ran with no read-only rule and no plan. Now the modes are saved with the chat (`ChatInfo.turnModes`) and in the
   message's log entry (`modes`, for Edit), and what carries the message on runs in them, also after a restart. The core
   knows modes, not Plan: Plan's approve already calls `host.setToggle` off, which ends the mode for the message, so the
-  work it starts can make changes. A new message replaces the saved modes with its own. One sent while a turn runs goes
-  into it only if that turn started in its mode; otherwise it waits for a turn of its own (`turn-queue.ts` `takesIn`),
-  since read only is settled as a session starts and can't be added to a running one.
+  work it starts can make changes. A new message replaces the saved modes with its own. One sent while a turn runs goes into it
+  only if that turn started in its mode and still has it; otherwise it waits and goes as a turn of its own
+  (`turn-queue.ts` `takesIn`). What a mode changes, such as read only, is settled as the session starts, so a Plan first
+  message steered into a plain turn told the agent to plan while it could still edit. Refusing edits from there would
+  leave work half done, and stopping the turn is the user's call.
 - **What carries a message on includes its subagents and their reports.** A Plan first turn often hands its reading to
   subagents and ends; the turn that took their reports in had no mode and could edit, and so could a subagent carried on
   after its lead's turn. Now a turn of only reports runs in the saved modes (`turn-queue.ts` `modesFor`), a new message
@@ -191,6 +193,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   it (`host.toggled`'s `lastMessage`), rather than each subagent keeping a copy that would outlive the approval.
   Approving or cancelling the plan, or a new message without the mode, frees them all from their next turn. A question
   from another space isn't the message carried on: its turn has no mode and leaves the saved ones; a reply to one is.
+  Carried on or tried again, the question still has none (`ChatInfo.asideTurn`, `turn-queue.ts` `carriedModes`), unless
+  the user wrote into its turn: then it's queued again with the saved modes, which tells it from a new question. When it
+  can't be told which of the two is carried on, the saved modes hold.
 - **A missing project folder is said, not blocked.** With its folder moved, a space's agent started in the empty work
   folder and nobody was told. Now the window says so above the message box, and the agent's instructions name the folder
   and tell it not to take an empty one for the project. Sending still works, since much needs no folder and a drive may

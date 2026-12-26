@@ -8,7 +8,7 @@ import { blockedWords, EngineBlockContext } from '../engine-state.tsx'
 import { Menu, MoreButton } from '../menu.tsx'
 import { Icon } from '../panel-icons.tsx'
 import { bindingOf, formatBinding, useBindings, useShortcuts } from '../shortcuts.ts'
-import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon, setStashInBox, stashDraft, takeStashedDraft, useStashedCount } from '../drafts.ts'
+import { draftOf, draftQuotesOf, flushDrafts, saveDraft, saveDraftQuotes, saveDraftSoon, setStashInBox, stashFromBox, takeStashedDraft, useStashedCount } from '../drafts.ts'
 import { applyEdit, continueList, indentList } from '../lists.tsx'
 import { type ChatView, type modelMenu } from '../state.ts'
 import { FILE_CHIP, FileName, PaperclipIcon, type Pending } from './attachments.tsx'
@@ -89,10 +89,10 @@ type ComposerWords = {
 /**
  * What Enter and Send do in each state, said the same way by the placeholder and Send's hint. A steering engine takes
  * a message into a running or waiting turn; while stopping, or on one that can't steer (or whose session hasn't opened
- * yet, as when a subagent's report wakes its lead), it's sent after the turn. The placeholder uses the hint's own verb,
- * so the two states read as the same sentence with a different when. The box never grows a button or a line of text
- * for this: Send's short hint says it, and that Esc stops the turn. waitsOn: a waiting chat held for the connection,
- * where a message is sent now, in place of continuing the cut-off turn.
+ * yet, as when a subagent's report wakes its lead), or in a mode the turn isn't in, it's sent after the turn. The
+ * placeholder uses the hint's own verb, so the two states read as the same sentence with a different when. The box never
+ * grows a button or a line of text for this: Send's short hint says it, and that Esc stops the turn. waitsOn: a waiting
+ * chat held for the connection, where a message is sent now, in place of continuing the cut-off turn.
  */
 export function composerWords(
   { status, steers, questionWaits, waitsOn }: { status: ChatStatus; steers: boolean; questionWaits: boolean; waitsOn?: WaitsOn },
@@ -150,6 +150,8 @@ type ComposerProps = {
   interrupt: () => void
   /** Extensions' modes for this chat, in the mode picker beside the thinking level. */
   toggles?: readonly ComposerToggleInfo[]
+  /** The modes are the last chat's, drawn until this chat's arrive (state.ts follow): not what this chat has, or has on. */
+  togglesStale?: boolean
   send?: (m: ClientMessage) => void
   /** The permission chip's view: the chats above this one (nearest first) and Settings' work folder, with its switches. */
   permissions?: { above: ChatView[]; workFolder: WorkFolder; manage?: (profile: string) => void }
@@ -241,16 +243,17 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const pastedFileShown = !!bigPaste && pending.some((p) => p.name === bigPaste.name)
   // Drafts set aside (drafts.ts), with ⌘S or by taking back a waiting message while the box holds something.
   const stashed = useStashedCount(chat.id)
-  /** ⌘S: sets what's typed and its quote cards aside and empties the box; on an empty box, takes the newest back. */
+  /** ⌘S: sets what's typed, its quote cards and its mode aside and empties the box; on an empty box, takes the newest back. */
   const toggleStash = (fromKeys = false) => {
     const node = box.current
     // Keys pressed while typing somewhere else, such as a note, are that field's ⌘S, not the chat's draft.
     const at = document.activeElement
     if (fromKeys && at !== node && at instanceof HTMLElement && (at.isContentEditable || at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement)) return
     const stashing = text.trim() !== '' || quotes.length > 0
-    const back = stashing ? { text: '', quotes: [] } : takeStashedDraft(chat.id, props)
+    const modes = { send: props.send, toggles: props.togglesStale ? undefined : props.toggles }
+    const back = stashing ? { text: '', quotes: [] } : takeStashedDraft(chat.id, modes)
     if (!back) return
-    if (stashing) stashDraft(chat.id, { text, quotes })
+    if (stashing) stashFromBox(chat.id, { text, quotes }, modes)
     browsing.current = undefined
     setBigPaste(undefined)
     flushSync(() => {
@@ -327,7 +330,9 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const block = useContext(EngineBlockContext)(chat.run?.engine ?? chat.engine)
   const blocked = block && !busy && !archived && connected && canChange ? blockedWords(block) : undefined
   const sendable = canSend && !blocked
-  const statusWords = composerWords({ status: chat.status, steers, questionWaits, waitsOn: props.waitsOn })
+  // One in a mode the running turn isn't in (Plan first) waits for a turn of its own (the core's turn-queue.ts takesIn).
+  const startsOwn = !props.togglesStale && props.toggles?.some((t) => t.on && !chat.turnModes?.includes(`${t.extension}\n${t.id}`))
+  const statusWords = composerWords({ status: chat.status, steers: steers && !startsOwn, questionWaits, waitsOn: props.waitsOn })
   const words = reconnecting ? { placeholder: RECONNECTING_PLACEHOLDER, hint: RECONNECTING_HINT } : blocked ?? statusWords
   // By touch there's no Enter to press, and no room to say what typing does: only what the chat is doing.
   const placeholder = BY_FINGER ? words.placeholder.replace(/ (Enter|Type) .*/, '') : words.placeholder

@@ -440,6 +440,8 @@ export function openTurns(deps: TurnDeps) {
     chat.unsavedText = ''
     streamed.drop(chat.info.id)
     append(chat, end)
+    // Over, so what's carried on next is the user's message again.
+    if (!end.error) markAside(chat, false)
     stopSession(chat)
     unsteer(chat)
     asks.drop(chat, 'The turn ended before it was answered')
@@ -666,8 +668,10 @@ export function openTurns(deps: TurnDeps) {
     const together = (e?: ChatEntry) => e !== undefined && isInput(e) && e.at === chat.entries[end]!.at
     let start = end
     while (together(chat.entries[start - 1])) start--
-    // In the modes the turn ran in, less any an extension has turned off since (an approved plan's).
-    const modes = chat.info.turnModes
+    // In the modes the turn ran in, less any an extension has turned off since (an approved plan's). Another space's
+    // question had none, unless the user wrote into its turn.
+    const carried = carriedModes(chat)
+    const modes = carried.length ? carried : undefined
     const again = chat.entries.slice(start, end + 1).map((e): QueuedMessage => {
       const id = randomBytes(4).toString('hex')
       if (e.type === 'worker.report') {
@@ -710,7 +714,7 @@ export function openTurns(deps: TurnDeps) {
     afterChanges(chat, () => {
       if (!chats.has(chat.info.id)) throw new Error(`${chat.info.name} has already finished`)
       // Another turn may have started while the last one's changes line was made: it keeps its own modes, and send refuses.
-      if (chat.status === 'idle') chat.modes = chat.info.turnModes && new Set(chat.info.turnModes)
+      if (chat.status === 'idle') chat.modes = new Set(carriedModes(chat))
       try {
         send(chat, '', [], [], text)
       } catch (error) {
@@ -1184,7 +1188,7 @@ export function openTurns(deps: TurnDeps) {
   const offline = () => deps.offline?.() === true
 
   // The queue and steering (turn-queue.ts).
-  const { editQueued, letGo, imagesFor, canSteer, takesIn, steer, landSteer, unsteer, setQueue, sendQueue, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue } = openTurnQueue({
+  const { carriedModes, markAside, editQueued, letGo, imagesFor, canSteer, takesIn, steer, landSteer, unsteer, setQueue, sendQueue, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue } = openTurnQueue({
     chats,
     broadcast,
     append,

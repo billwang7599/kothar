@@ -5,6 +5,7 @@ import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, Connectivity, QueuedMessage } from '@kothar/core/shared'
 import { computerKey } from '../computer-key.ts'
 import { Button, Hint, MOTION } from '../controls.tsx'
+import { turnOnModes } from '../drafts.ts'
 import { NO_HOVER } from '../layout.ts'
 import { PanelIcon } from '../panel-icons.tsx'
 import type { ChatView } from '../state.ts'
@@ -135,10 +136,12 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
       byUser: true as const,
       remove: () => {
         if (!unhold?.(h.id)) return
-        const { text, attachments } = h.message
-        putBack(chat.id, { text, attachments, missing: attachments ? [] : h.names })
+        const { text, attachments, modes } = h.message
+        // Its mode (Plan first) is on again with it: sending used it up.
+        if (putBack(chat.id, { text, attachments, modes, missing: attachments ? [] : h.names })) turnOnModes(chat.id, modes, send)
       },
-      canRemove: !!unhold,
+      // With a mode, only while the core can hear that it's on again: the words alone, sent once it's back, could edit.
+      canRemove: !!unhold && (connected || !h.message.modes?.length),
     })),
   ] as (Pick<QueuedMessage, 'id' | 'text' | 'byUser' | 'report' | 'steering' | 'takeBack' | 'resteer' | 'editing'> & {
     attachments?: { name: string }[]

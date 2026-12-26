@@ -53,6 +53,8 @@ async function start(settings: object = {}, extensions: Extension[] = [], again?
           held.prompt = text
           emit({ type: 'turn.started' })
         },
+        // Taken in at once.
+        steer: (id) => emit({ type: 'steer.landed', id }),
         interrupt: () => {
           held.ended = true
           emit({ type: 'turn.completed', error: 'Interrupted' })
@@ -176,6 +178,264 @@ describe('spaces that see each other', () => {
     await t.tool(a, 'send_message', { chatId: b, text: 'Which port?' })
     await t.woken(b, before)
     expect(t.chat(b).turnModes).toEqual(['m\ngo'])
+  })
+
+  describe("a question from another space that's carried on or tried again", () => {
+    // Sent with it, a turn is read only, as with Plan first.
+    const mode = () => {
+      const m: Extension & { host?: ExtensionHost } = {
+        id: 'm',
+        name: 'M',
+        description: '',
+        enabledByDefault: true,
+        composerToggles: [{ id: 'go', label: 'Go', prefix: 'GO FIRST.' }],
+        turnOptions: (chat, { host }) => (host.toggled(chat.id, 'go') ? { readOnly: true } : undefined),
+        onChatCreated: (_chat, { host }) => void (m.host = host),
+        onStart: ({ host }) => void (m.host = host),
+      }
+      return m
+    }
+    const sendInMode = (t: Awaited<ReturnType<typeof start>>, id: string, text: string, steer = false) => {
+      t.handle({ type: 'extension.toggle', chatId: id, extension: 'm', toggle: 'go', on: true })
+      t.handle({ type: 'chat.send', chatId: id, text, steer })
+    }
+    // The user's plain message goes into the running turn.
+    const writeInto = (t: Awaited<ReturnType<typeof start>>, id: string, text: string) => t.handle({ type: 'chat.send', chatId: id, text, steer: true })
+    // Payments, whose user sent a message in the mode, while it runs a question from Storefront.
+    const asked = async () => {
+      const m = mode()
+      const t = await start({}, [m])
+      const a = t.space('Storefront')
+      const b = t.space('Payments')
+      sendInMode(t, b, 'Look into refunds')
+      await t.woken(b, 0)
+      expect(t.sessionOf(b).options.readOnly).toBe(true)
+      await t.replies(b, 'Looking')
+      await t.userSends(a, 'Ask Payments')
+      await t.tool(a, 'send_message', { chatId: b, text: 'Which port?' })
+      await t.woken(b, 1)
+      expect(t.sessionOf(b).options.readOnly).toBeUndefined()
+      const cutOff = async () => {
+        const session = t.sessionOf(b)
+        t.handle({ type: 'chat.interrupt', chatId: b })
+        await until(() => t.chat(b).status === 'idle' || t.sessionOf(b) !== session)
+      }
+      const carriedOn = async (kothar = t, by = m) => {
+        const before = kothar.turns(b)
+        by.host!.continue(b, 'Carry on')
+        await kothar.woken(b, before)
+        return kothar.sessionOf(b)
+      }
+      return { t, m, a, b, cutOff, carriedOn }
+    }
+
+    it('is in no mode, as often as it is cut off, and after a restart', async () => {
+      const { t, b, cutOff, carriedOn } = await asked()
+      await cutOff()
+      for (const _ of [1, 2]) {
+        const { options, prompt } = await carriedOn()
+        expect(options.readOnly).toBeUndefined()
+        expect(prompt).not.toContain('GO FIRST.\n\nCarry on')
+        await cutOff()
+      }
+      // The user's own message keeps its mode.
+      expect(t.chat(b).turnModes).toEqual(['m\ngo'])
+      // Kothar quits in its turn.
+      await carriedOn()
+      await t.core.close(true)
+      const m = mode()
+      const again = await start({}, [m], t.garage)
+      await again.core.refreshEngines()
+      await until(() => m.host !== undefined)
+      expect((await carriedOn(again, m)).options.readOnly).toBeUndefined()
+    })
+
+    it("carries on the user's message, in its mode, once the question was answered", async () => {
+      const { t, b, carriedOn } = await asked()
+      await t.replies(b, '8443')
+      expect((await carriedOn()).options.readOnly).toBe(true)
+    })
+
+    it('is in the mode once the user sent a message into its turn', async () => {
+      const { t, m, b, cutOff, carriedOn } = await asked()
+      writeInto(t, b, 'And look at tax')
+      await cutOff()
+      expect((await carriedOn()).options.readOnly).toBe(true)
+      // Also when an extension asks the question once more, and that's cut off.
+      await cutOff()
+      const before = t.turns(b)
+      m.host!.retry(b)
+      await t.woken(b, before)
+      await cutOff()
+      expect((await carriedOn()).options.readOnly).toBe(true)
+    })
+
+    it("never takes in the user's message in a mode: that waits, and goes in it as a turn of its own", async () => {
+      const { t, b } = await asked()
+      const before = t.turns(b)
+      sendInMode(t, b, 'Plan the tax part', true)
+      expect(t.chat(b).queue).toMatchObject([{ text: 'Plan the tax part', modes: ['m\ngo'] }])
+      expect(t.chat(b).queue[0]!.steering).toBeUndefined()
+      await t.replies(b, '8443')
+      await t.woken(b, before)
+      const { options, prompt } = t.sessionOf(b)
+      expect(options.readOnly).toBe(true)
+      expect(prompt).toContain('GO FIRST.\n\nPlan the tax part')
+    })
+
+    // The user's Try again on the turn that just failed: the session it starts.
+    const tryAgain = async (t: Awaited<ReturnType<typeof start>>, id: string) => {
+      const before = t.turns(id)
+      t.handle({ type: 'chat.retry', chatId: id, entry: t.chat(id).entries.findLastIndex((e) => e.type === 'turn.completed' || e.type === 'session.ended') })
+      await t.woken(id, before)
+      return t.sessionOf(id)
+    }
+    const restarted = async (t: Awaited<ReturnType<typeof start>>) => {
+      await t.core.close(true)
+      const m = mode()
+      const again = await start({}, [m], t.garage)
+      await again.core.refreshEngines()
+      await until(() => m.host !== undefined)
+      return { again, m }
+    }
+
+    it('is tried again in the saved mode when the user sent a message into its turn, as often as it fails, and after a restart', async () => {
+      const { t, m, b, cutOff } = await asked()
+      writeInto(t, b, 'And look at tax')
+      await cutOff()
+      for (const _ of [1, 2]) {
+        expect((await tryAgain(t, b)).options.readOnly).toBe(true)
+        // On for the turn, so its extension's instructions tell the agent too.
+        expect(m.host!.toggled(b, 'go')).toBe(true)
+        await cutOff()
+      }
+      // An extension's retry (Reconnect, a usage limit, another account) is the same.
+      const before = t.turns(b)
+      m.host!.retry(b)
+      await t.woken(b, before)
+      expect(t.sessionOf(b).options.readOnly).toBe(true)
+      await cutOff()
+      const { again } = await restarted(t)
+      expect((await tryAgain(again, b)).options.readOnly).toBe(true)
+    })
+
+    it('is tried again in the mode once Kothar is back online, also after a restart', async () => {
+      const { t, b, cutOff } = await asked()
+      writeInto(t, b, 'And look at tax')
+      await cutOff()
+      t.online(false)
+      t.handle({ type: 'chat.retry', chatId: b, entry: t.chat(b).entries.findLastIndex((e) => e.type === 'turn.completed') })
+      expect(t.chat(b).queue).toHaveLength(1)
+      const { again } = await restarted(t)
+      const before = again.turns(b)
+      again.core.resume()
+      await again.woken(b, before)
+      expect(again.sessionOf(b).options.readOnly).toBe(true)
+    })
+
+    it('is tried again in no mode when the user wrote nothing into its turn, and leaves the saved one alone', async () => {
+      const { t, m, b, cutOff } = await asked()
+      await cutOff()
+      expect((await tryAgain(t, b)).options.readOnly).toBeUndefined()
+      await cutOff()
+      const before = t.turns(b)
+      m.host!.retry(b)
+      await t.woken(b, before)
+      expect(t.sessionOf(b).options.readOnly).toBeUndefined()
+      await cutOff()
+      const { again } = await restarted(t)
+      expect((await tryAgain(again, b)).options.readOnly).toBeUndefined()
+      expect(again.chat(b).turnModes).toEqual(['m\ngo'])
+    })
+
+    it('is tried again in no mode after a message of the user that could not start', async () => {
+      const { t, b, cutOff } = await asked()
+      await cutOff()
+      t.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: false })
+      try {
+        t.handle({ type: 'chat.send', chatId: b, text: 'Never sent' })
+      } catch {
+        // Refused, as the engine is off.
+      }
+      t.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true })
+      expect(t.chat(b).queue).toEqual([])
+      expect(t.chat(b).entries.some((e) => e.type === 'user.message' && e.text === 'Never sent')).toBe(false)
+      expect((await tryAgain(t, b)).options.readOnly).toBeUndefined()
+    })
+
+    it.each(['failed', 'ended well'])('a new one after a turn the user wrote into that %s is in no mode, also tried again or carried on', async (how) => {
+      const { t, a, b, cutOff, carriedOn } = await asked()
+      writeInto(t, b, 'And look at tax')
+      if (how === 'failed') await cutOff()
+      else await t.replies(b, 'Planned')
+      const before = t.turns(b)
+      await t.tool(a, 'send_message', { chatId: b, text: 'And which host?' })
+      await t.woken(b, before)
+      expect(t.sessionOf(b).options.readOnly).toBeUndefined()
+      await cutOff()
+      expect((await tryAgain(t, b)).options.readOnly).toBeUndefined()
+      await cutOff()
+      expect((await carriedOn()).options.readOnly).toBeUndefined()
+      expect(t.chat(b).turnModes).toEqual(['m\ngo'])
+    })
+
+    it('is not in a mode its extension ended before Try again', async () => {
+      const { t, m, b, cutOff } = await asked()
+      writeInto(t, b, 'And look at tax')
+      await cutOff()
+      m.host!.setToggle(b, 'go', false)
+      expect((await tryAgain(t, b)).options.readOnly).toBeUndefined()
+    })
+
+    it('is not in a mode its extension ended while it waited to be tried again', async () => {
+      const { t, m, b, cutOff } = await asked()
+      writeInto(t, b, 'And look at tax')
+      await cutOff()
+      t.online(false)
+      t.handle({ type: 'chat.retry', chatId: b, entry: t.chat(b).entries.findLastIndex((e) => e.type === 'turn.completed') })
+      m.host!.setToggle(b, 'go', false)
+      const before = t.turns(b)
+      t.online(true)
+      await t.woken(b, before)
+      expect(t.sessionOf(b).options.readOnly).toBeUndefined()
+    })
+
+    it('is tried again in the mode together with what else waits: a plain message, or a new question', async () => {
+      for (const plain of [true, false]) {
+        const { t, a, b, cutOff } = await asked()
+        writeInto(t, b, 'And look at tax')
+        await cutOff()
+        t.online(false)
+        t.handle({ type: 'chat.retry', chatId: b, entry: t.chat(b).entries.findLastIndex((e) => e.type === 'turn.completed') })
+        if (plain) t.handle({ type: 'chat.send', chatId: b, text: 'Thanks' })
+        else await t.tool(a, 'send_message', { chatId: b, text: 'And which host?' })
+        expect(t.chat(b).queue).toHaveLength(2)
+        const before = t.turns(b)
+        t.online(true)
+        await t.woken(b, before)
+        expect(t.sessionOf(b).options.readOnly).toBe(true)
+        await t.core.close(true)
+      }
+    })
+
+    it("leaves a subagent's report, and a question that goes with the user's message, in the mode", async () => {
+      const { t, m, a, b, cutOff, carriedOn } = await asked()
+      m.host!.report(b, { name: 'Check', text: 'All good' })
+      await cutOff()
+      await t.woken(b, 2)
+      expect(t.sessionOf(b).options.readOnly).toBe(true)
+      await cutOff()
+      expect((await carriedOn()).options.readOnly).toBe(true)
+      // Both wait for this turn, and go together.
+      await t.tool(a, 'send_message', { chatId: b, text: 'And which host?' })
+      sendInMode(t, b, 'Look into tax')
+      const before = t.turns(b)
+      await cutOff()
+      await t.woken(b, before)
+      expect(t.sessionOf(b).options.readOnly).toBe(true)
+      await cutOff()
+      expect((await carriedOn()).options.readOnly).toBe(true)
+    })
   })
 
   it("a space never stops another space, never reaches another space's subagents, and subagents reach no space", async () => {
