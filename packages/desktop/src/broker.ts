@@ -51,7 +51,41 @@ export type BrokerOptions = {
    */
   onRemoteReady?: () => void
   onRemoteFailed?: (status: number | undefined) => void
+  /**
+   * The server's socket stopped answering pings, so the broker ended it (the window reconnects). Over SSH the link is
+   * likely dead before ssh's own keepalive notices, so the tunnel is checked at once.
+   */
+  onRemoteStale?: () => void
+  /** How often the server's socket is pinged. */
+  heartbeatMs?: number
+  /**
+   * How long nothing at all may come back before the socket is ended. A server that's only held up (an overloaded or
+   * swapping machine) looks the same as a dead link from here, so it gets this long to answer.
+   */
+  quietMs?: number
+  /**
+   * The slowest link a big send must survive. What was sent may sit in buffers the broker can't see (ssh's channel
+   * window, the kernel's), with the server's pong behind it, so bytes sent and not yet known to have arrived add the
+   * time they'd take at this speed to quietMs.
+   */
+  minBytesPerSecond?: number
+  /** The longest silence ever allowed, those bytes included, so a link that dies during a big send is still noticed. */
+  maxQuietMs?: number
 }
+
+// A ping every 5 s, and 25 s of silence: a server held up for 20 s keeps its connection (with 5 s to spare for its
+// answer), and a dead link shows within 30 s (the 25 s plus up to a beat), not the 45-60 s ssh's ServerAlive takes. An
+// idle socket costs one tiny frame each way per beat.
+const HEARTBEAT_MS = 5_000
+const QUIET_MS = 25_000
+// A big message to the server goes out in parts this size, one at a time, so a ping can go out between two parts
+// instead of after the whole message. It still lands behind whatever earlier parts sit in buffers on the way (ssh's
+// channel window alone holds about 2 MB), which is what the extra time is for.
+const PART_BYTES = 64 * 1024
+// 32 KB/s is a poor mobile link: 2 MB of ssh window gets the full minute. So a link that dies in the middle of a big
+// send shows within about 65 s (the 60 s plus up to a beat); idle, or after small messages, within about 30 s.
+const MIN_BYTES_PER_SECOND = 32 * 1024
+const MAX_QUIET_MS = 60_000
 
 export type Broker = { port: number; token: string; url: string; close: () => Promise<void> }
 
@@ -117,6 +151,9 @@ export async function startBroker(options: BrokerOptions): Promise<Broker> {
   const { windowOrigin } = options
   const maxMessage = options.maxMessageBytes ?? MAX_MESSAGE_BYTES
   const highWater = options.highWaterBytes ?? HIGH_WATER_BYTES
+  // The file routes share an SSH tunnel with the socket, so a big file either way holds up its pongs. Bytes of uploads
+  // the server hasn't answered yet count as still on their way; bytes from the server count as an answer.
+  const files = { uploading: 0, received: 0 }
   const token = randomBytes(32).toString('base64url')
   let host = ''
 
@@ -166,7 +203,7 @@ export async function startBroker(options: BrokerOptions): Promise<Broker> {
       target = route.local ? options.local : await options.target()
     } catch {}
     if (!target || response.destroyed) return response.headersSent || response.writeHead(502).end()
-    relayHttp(request, response, url, target)
+    relayHttp(request, response, url, target, !route.local)
   }
 
   function sameSite(request: IncomingMessage) {
@@ -174,7 +211,7 @@ export async function startBroker(options: BrokerOptions): Promise<Broker> {
     return site === 'same-site' || site === 'same-origin'
   }
 
-  function relayHttp(request: IncomingMessage, response: ServerResponse, url: URL, target: BrokerTarget) {
+  function relayHttp(request: IncomingMessage, response: ServerResponse, url: URL, target: BrokerTarget, remote: boolean) {
     let base: URL
     try {
       base = assertSafeTarget(target)
@@ -198,7 +235,27 @@ export async function startBroker(options: BrokerOptions): Promise<Broker> {
     }
     upstream.on('timeout', fail)
     upstream.on('error', fail)
+    let uploaded = 0
+    let answered = false
+    const settled = () => {
+      answered = true
+      files.uploading -= uploaded
+      uploaded = 0
+    }
+    if (remote) {
+      request.on('data', (chunk: Buffer) => {
+        if (answered) return
+        uploaded += chunk.length
+        files.uploading += chunk.length
+      })
+      upstream.once('close', settled)
+    }
     upstream.on('response', (reply) => {
+      if (remote) {
+        settled()
+        files.received++
+        reply.on('data', (chunk: Buffer) => (files.received += chunk.length))
+      }
       const status = reply.statusCode ?? 502
       // Never followed, and the Location (which may hold the token) isn't passed on. 304 isn't a redirect: it's the
       // answer to the window's If-None-Match, with no Location, and goes back as it came.
@@ -250,31 +307,151 @@ export async function startBroker(options: BrokerOptions): Promise<Broker> {
     }
   }
 
+  /**
+   * Sends the window's messages to the server, a big one in parts (fragments of one message, which the server joins),
+   * and counts the bytes handed to the server's socket, so a ping knows how much may be ahead of it. `closing` is called
+   * when a part leaves and the server turns out to be closing: its 'close' event may come much later, once the answer
+   * to it has got through behind everything in the buffers.
+   */
+  function sendInParts(from: WebSocket, to: WebSocket, closing: () => void) {
+    const queue: { data: Buffer; isBinary: boolean; at: number }[] = []
+    let waiting = 0
+    let busy = false
+    let sent = 0
+    let whenSent: (() => void) | undefined
+    /** Nothing more goes: what's queued is dropped and the window is read again, so its close completes. */
+    const stop = () => {
+      whenSent = undefined
+      queue.length = 0
+      waiting = 0
+      if (from.isPaused) from.resume()
+    }
+    const pump = () => {
+      while (!busy && queue.length > 0 && to.readyState === WebSocket.OPEN) {
+        const message = queue[0]!
+        const part = message.data.subarray(message.at, message.at + PART_BYTES)
+        message.at += part.length
+        const fin = message.at >= message.data.length
+        if (fin) queue.shift()
+        // A message that fits in one part goes straight out; a part of a bigger one waits for the last to leave.
+        const whole = fin && part.length === message.data.length
+        if (!whole) busy = true
+        sent += part.length
+        to.send(part, { binary: message.isBinary, fin }, (error) => {
+          waiting = Math.max(0, waiting - part.length)
+          if (!whole) busy = false
+          if (error || to.readyState !== WebSocket.OPEN) {
+            stop()
+            return closing()
+          }
+          if (!whole) pump()
+          if (from.isPaused && waiting <= highWater / 2) from.resume()
+        })
+      }
+      if (to.readyState !== WebSocket.OPEN) return stop()
+      if (!busy) {
+        whenSent?.()
+        whenSent = undefined
+      }
+    }
+    return {
+      send: (data: RawData, isBinary: boolean) => {
+        if (to.readyState !== WebSocket.OPEN) return
+        const buffer = Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data)
+        waiting += buffer.length
+        queue.push({ data: buffer, isBinary, at: 0 })
+        pump()
+        if (waiting > highWater && !from.isPaused) from.pause()
+      },
+      /** Bytes handed to the server's socket so far. */
+      sent: () => sent,
+      stop,
+      /** Calls back once what's queued has gone: a window that closed right after a big message still gets it sent. */
+      finish: (done: () => void) => {
+        whenSent = done
+        pump()
+      },
+    }
+  }
+
+  /**
+   * Pings the server's socket and calls `dead` once nothing has come back for too long. Any bytes from the server count
+   * as an answer: a big message on a slow link takes many beats to arrive, and its pong waits behind it. While the
+   * socket is paused (the window can't keep up) nothing is read, so silence says nothing.
+   *
+   * Going out, a part "leaving" only means the kernel took it. So a quiet beat isn't the end while the bytes not yet
+   * known to have arrived could still be draining at minBytesPerSecond, up to maxQuietMs in all. A pong confirms what
+   * went out on the socket before its ping, and pongs come back in order.
+   *
+   * Silence is counted in beats, not by the clock: while this process is held up, or the Mac sleeps, no beats pass.
+   */
+  function watchLink(server: WebSocket, link: Socket, sent: () => number, dead: () => void) {
+    const beatMs = options.heartbeatMs ?? HEARTBEAT_MS
+    const quietMs = options.quietMs ?? QUIET_MS
+    const minSpeed = options.minBytesPerSecond ?? MIN_BYTES_PER_SECOND
+    const maxQuiet = options.maxQuietMs ?? MAX_QUIET_MS
+    let quietBeats = 0
+    let confirmed = 0
+    // What had been sent when each ping still unanswered went out, oldest first.
+    const pinged: number[] = []
+    server.on('pong', () => (confirmed = pinged.shift() ?? confirmed))
+    const heard = () => link.bytesRead + files.received
+    let last = heard()
+    // Paused at the last beat, no ping went out then: this beat has nothing to judge.
+    let asked = false
+    const judge = () => {
+      if (server.readyState !== WebSocket.OPEN) return
+      const now = heard()
+      const quiet = asked && !server.isPaused && now === last
+      last = now
+      quietBeats = quiet ? quietBeats + 1 : 0
+      if (quiet) {
+        const onTheWay = sent() - confirmed + files.uploading
+        if (quietBeats * beatMs >= Math.min(maxQuiet, quietMs + (onTheWay / minSpeed) * 1000)) return dead()
+      }
+      asked = !server.isPaused
+      if (!asked) return
+      pinged.push(sent())
+      server.ping()
+    }
+    // Judged after the sockets are read (setImmediate): when this process itself was held up past the beat, the answer
+    // is waiting to be read, and the link isn't dead.
+    const beat = setInterval(() => setImmediate(judge), beatMs)
+    beat.unref()
+    server.once('close', () => clearInterval(beat))
+  }
+
   // The broker's own sockets to servers, so close() ends them too.
   const remotes = new Set<WebSocket>()
 
   function relaySocket(client: WebSocket) {
     let remote: WebSocket | undefined
-    let toRemote: ((data: RawData, isBinary: boolean) => void) | undefined
+    let toRemote: ReturnType<typeof sendInParts> | undefined
     let ended = false
     // What the window sends before the server's socket opens, up to one message's worth.
     let early: { data: RawData; isBinary: boolean }[] = []
     let earlyBytes = 0
-    const end = (code: number, reason = '') => {
+    const end = (code: number, reason = '', windowLeft = false) => {
       if (ended) return
       ended = true
       early = []
+      // A window paused for a big send couldn't read its close's answer: ws would wait out its 30 s timer.
+      if (!windowLeft) toRemote?.stop()
       if (client.readyState === WebSocket.OPEN || client.readyState === WebSocket.CONNECTING) client.close(sendableCode(code), reason)
-      if (remote?.readyState === WebSocket.OPEN) remote.close(sendableCode(code), reason)
-      else remote?.terminate()
+      const closeRemote = () => remote?.close(sendableCode(code), reason)
+      if (remote?.readyState === WebSocket.OPEN) {
+        if (windowLeft && toRemote) toRemote.finish(closeRemote)
+        else closeRemote()
+      } else remote?.terminate()
     }
     client.on('error', () => {
       ended = true
       remote?.terminate()
     })
-    client.on('close', (code, reason) => end(code, shortReason(reason)))
+    client.on('close', (code, reason) => end(code, shortReason(reason), true))
     client.on('message', (data, isBinary) => {
-      if (remote?.readyState === WebSocket.OPEN) return toRemote?.(data, isBinary)
+      if (ended) return
+      if (remote?.readyState === WebSocket.OPEN) return toRemote?.send(data, isBinary)
       earlyBytes += byteLength(data)
       if (earlyBytes > maxMessage) return end(1009, 'Too much before the server answered')
       early.push({ data, isBinary })
@@ -306,6 +483,9 @@ export async function startBroker(options: BrokerOptions): Promise<Broker> {
         remote = server
         remotes.add(server)
         let opened = false
+        // The socket under it, to see bytes arriving before a whole message has.
+        let link: Socket | undefined
+        server.once('upgrade', (response) => (link = response.socket))
         server.on('unexpected-response', (req, res) => {
           res.resume()
           req.destroy()
@@ -320,11 +500,20 @@ export async function startBroker(options: BrokerOptions): Promise<Broker> {
         server.on('open', () => {
           opened = true
           if (ended) return server.close(1001)
-          toRemote = pipeMessages(client, server)
+          const sender = (toRemote = sendInParts(client, server, () => {
+            // The server is closing: its socket is dropped rather than left to answer behind everything in the buffers,
+            // so 'close' comes now, still with the code the server gave (4401 included). Not once the window has left:
+            // then the close is the broker's own, and what the window sent last is still on its way.
+            if (!ended) server.terminate()
+          }))
           const toWindow = pipeMessages(server, client)
           server.once('message', () => options.onRemoteReady?.())
           server.on('message', toWindow)
-          for (const { data, isBinary } of early) toRemote(data, isBinary)
+          watchLink(server, link!, sender.sent, () => {
+            options.onRemoteStale?.()
+            server.terminate()
+          })
+          for (const { data, isBinary } of early) sender.send(data, isBinary)
           early = []
         })
         server.on('close', (code, reason) => {

@@ -128,6 +128,8 @@ export function createComputers(options: ComputersOptions) {
         const computer = saved(live?.id)
         if (code === 4401 && computer) setConnection('failed', new ComputerError('signed-out', computer.name, via(computer)).info())
       },
+      // The link went quiet: an SSH tunnel is checked now, and started again if it no longer answers.
+      onRemoteStale: () => void live?.tunnel?.wake(),
       onRemoteFailed: () => {
         const computer = saved(live?.id)
         // A tunnel's own state says more (and a failure the user must fix stays shown).

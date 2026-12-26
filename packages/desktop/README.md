@@ -153,7 +153,7 @@ and there's no broker, no ssh and no file read.
   changed host key ends in a message to check it in Terminal (host key checking is never turned off). The user's
   `~/.ssh/config` can't turn that child into something else: `-a -x`, `ControlMaster=no`, `ControlPath=none`,
   `RemoteCommand=none` and `ForkAfterAuthentication=no` (left out, once ssh says it doesn't know it, for an ssh older
-  than 8.7). The tunnel is `ssh -N -L 127.0.0.1:<free port>:127.0.0.1:<server port>` with `ExitOnForwardFailure` and
+  than 8.7). `-p` is passed only for a port other than 22, so a `Port` set there for the host holds. The tunnel is `ssh -N -L 127.0.0.1:<free port>:127.0.0.1:<server port>` with `ExitOnForwardFailure` and
   `ServerAliveInterval`; it starts again with backoff after a drop, at once when the Mac wakes and the link is dead,
   and ends with the app or when the window switches away. A forward that fails gets a new port at once twice at most,
   then the same backoff with a message (the user's own `LocalForward` for that host, held by another ssh, fails every
@@ -163,6 +163,14 @@ and there's no broker, no ssh and no file read.
   exact Host and Origin, and its own token on every socket and request, before anything is sent on; only the core's
   known routes; no cookies, hop-by-hop or `Tailscale-User-*` headers; capped messages with backpressure. Fonts come
   from this Mac's core, since the window draws with the Mac's fonts.
+- **Slow and dead links** (`src/broker.ts`): the broker pings the server's socket every 5 s and ends it once nothing at
+  all has come back for 25 s; an SSH tunnel is then checked at once. So a server that's only held up for 20 s (an
+  overloaded machine) keeps its connection and its tunnel, and a dead link shows within about 30 s, not the 45-60 s
+  ssh's own keepalive takes. A big snapshot on a slow link isn't cut off. Big sends go in 64 KB parts so a ping fits
+  between two, but it still waits behind parts held in buffers the broker can't see (ssh's window alone holds about
+  2 MB). So bytes not yet known to have arrived, uploads included, add their time at 32 KB/s, up to 60 s in all: a link
+  that dies during a big send shows within about 65 s. When the server closes, anything still queued for it is dropped
+  and the window closes at once, with the server's own code (4401, signed out, included).
 - **The window** never leaves its own page. Switches (`src/computers.ts`) run one at a time and the last one asked
   wins; quitting waits for the one running. The computer shown last is saved only as a hint: if `servers.json` can't
   be written, switching still works. Switching reloads it as

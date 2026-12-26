@@ -56,6 +56,12 @@ function destination(address: SshAddress) {
   return { host: sshHost(address.host), port: cleanPort(address.port, 22), remotePort: cleanPort(address.remotePort, 4317) }
 }
 
+/**
+ * -p only for a port other than ssh's own 22: the Add form's port is optional and saved as 22 when left empty, and an
+ * explicit -p would override a `Port` the user's ~/.ssh/config gives that host, so it'd dial the wrong port.
+ */
+const portArgs = (port: number) => (port === 22 ? [] : ['-p', String(port)])
+
 function options({ noFork = true }: SshArgsOptions) {
   return noFork ? [...BASE_OPTIONS, ...NO_FORK] : BASE_OPTIONS
 }
@@ -69,7 +75,7 @@ export const PAIR_COMMAND =
 
 export function pairArgs(address: SshAddress, extra: SshArgsOptions = {}) {
   const { host, port } = destination(address)
-  return ['-T', ...options(extra), '-p', String(port), '--', host, PAIR_COMMAND]
+  return ['-T', ...options(extra), ...portArgs(port), '--', host, PAIR_COMMAND]
 }
 
 // The server keeps names to 100 characters and takes at most 1 KB on stdin.
@@ -104,8 +110,7 @@ export function tunnelArgs(address: SshAddress, localPort: number, extra: SshArg
     'ServerAliveCountMax=3',
     '-L',
     `127.0.0.1:${local}:127.0.0.1:${remotePort}`,
-    '-p',
-    String(port),
+    ...portArgs(port),
     '--',
     host,
   ]

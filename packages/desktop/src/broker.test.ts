@@ -1,8 +1,12 @@
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { connect, createServer as createNetServer, type AddressInfo, type Socket } from 'node:net'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import { afterEach, describe, expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
+import { Worker } from 'node:worker_threads'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket, { WebSocketServer } from 'ws'
+import { until } from '@kothar/core/test-wait'
 import { startBroker, type Broker, type BrokerOptions, type BrokerTarget } from './broker.ts'
 
 const WINDOW = 'http://127.0.0.1:4317'
@@ -13,9 +17,9 @@ const HELLO = JSON.stringify({ type: 'hello', app: '0.7.0', protocol: 1, min: 1 
 type Seen = { method?: string; url?: string; headers: IncomingHttpHeaders; body?: string }
 
 /** A stand-in for a Kothar core on a server: records everything that reaches it. */
-async function fakeServer(options: { onRequest?: (req: IncomingMessage, res: import('node:http').ServerResponse, body: string) => void; signedOut?: boolean } = {}) {
+async function fakeServer(options: { onRequest?: (req: IncomingMessage, res: import('node:http').ServerResponse, body: string) => void; signedOut?: boolean; autoPong?: boolean } = {}) {
   const requests: Seen[] = []
-  const sockets: { seen: Seen; socket: WebSocket }[] = []
+  const sockets: { seen: Seen; socket: WebSocket; raw: Socket }[] = []
   const http: Server = createServer((req, res) => {
     let body = ''
     req.on('data', (chunk) => (body += chunk))
@@ -31,9 +35,12 @@ async function fakeServer(options: { onRequest?: (req: IncomingMessage, res: imp
       res.end('PNG')
     })
   })
-  const wss = new WebSocketServer({ server: http })
+  // autoPong false: a server the network no longer carries anything to; its socket never answers a ping.
+  const wss = new WebSocketServer({ server: http, autoPong: options.autoPong ?? true })
+  let pings = 0
   wss.on('connection', (socket, req) => {
-    sockets.push({ seen: { url: req.url, headers: req.headers }, socket })
+    sockets.push({ seen: { url: req.url, headers: req.headers }, socket, raw: req.socket as Socket })
+    socket.on('ping', () => pings++)
     // As the real core does for a revoked device: it takes the upgrade, then closes with 4401 before any frame.
     if (options.signedOut) return socket.close(4401, 'Missing or wrong token')
     socket.send(HELLO)
@@ -45,6 +52,7 @@ async function fakeServer(options: { onRequest?: (req: IncomingMessage, res: imp
     port,
     requests,
     sockets,
+    pings: () => pings,
     target: { base: `http://127.0.0.1:${port}`, origin: SERVER_ORIGIN, token: DEVICE } satisfies BrokerTarget,
     close: () =>
       new Promise<void>((resolve) => {
@@ -52,6 +60,61 @@ async function fakeServer(options: { onRequest?: (req: IncomingMessage, res: imp
         wss.close()
         http.closeAllConnections()
         http.close(() => resolve())
+      }),
+  }
+}
+
+/**
+ * A link in the middle that takes everything the broker writes at once, as ssh's channel window and the kernel's
+ * buffers do, so a part "leaves" long before it arrives; it passes the window's side on at `up.bytesPerTick` each tick
+ * (0 holds it all from then on: a link that died with data in its buffers). Past `up.holds` bytes it
+ * stops taking more, as a full buffer does. The server's side comes back at once.
+ */
+async function bufferingLink(port: number, up: { bytesPerTick: number; holds?: number }) {
+  const ends = new Set<Socket>()
+  const ticks = new Set<NodeJS.Timeout>()
+  const server = createNetServer((fromBroker) => {
+    const toServer = connect(port, '127.0.0.1')
+    for (const end of [fromBroker, toServer]) {
+      ends.add(end)
+      end.on('error', () => {})
+      end.on('close', () => {
+        fromBroker.destroy()
+        toServer.destroy()
+      })
+    }
+    toServer.pipe(fromBroker)
+    const held: Buffer[] = []
+    let holding = 0
+    const full = () => holding >= (up.holds ?? Infinity)
+    fromBroker.on('data', (chunk: Buffer) => {
+      held.push(chunk)
+      holding += chunk.length
+      if (full()) fromBroker.pause()
+    })
+    const tick = setInterval(() => {
+      let room = up.bytesPerTick
+      while (room > 0 && held.length > 0) {
+        const part = held[0]!.subarray(0, room)
+        held[0] = held[0]!.subarray(part.length)
+        if (held[0].length === 0) held.shift()
+        room -= part.length
+        holding -= part.length
+        toServer.write(part)
+      }
+      if (fromBroker.isPaused() && !full()) fromBroker.resume()
+    }, 10)
+    ticks.add(tick)
+    toServer.on('close', () => clearInterval(tick))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    port: (server.address() as AddressInfo).port,
+    close: () =>
+      new Promise<void>((resolve) => {
+        for (const tick of ticks) clearInterval(tick)
+        for (const end of ends) end.destroy()
+        server.close(() => resolve())
       }),
   }
 }
@@ -71,6 +134,8 @@ async function setup(extra: Partial<BrokerOptions> & { serverOptions?: Parameter
     onRemoteClose: (code) => events.push(`close:${code}`),
     onRemoteReady: () => events.push('ready'),
     onRemoteFailed: (status) => events.push(`failed:${status}`),
+    // A test that sets its own beat gives up after one quiet beat, unless it says otherwise.
+    quietMs: extra.heartbeatMs,
     ...extra,
   })
   cleanups.push(broker.close)
@@ -123,6 +188,413 @@ const closed = (socket: WebSocket) =>
   })
 
 describe('the broker’s socket', () => {
+  it("ends the server's socket when it stops answering pings, and says it went stale, so the window reconnects", async () => {
+    // Found in the real trial: with the network gone and ssh not yet aware (its keepalive takes 45-60 s), the window
+    // said connected while nothing came through for a minute.
+    const { broker, events } = await setup({ heartbeatMs: 30, onRemoteStale: () => events.push('stale'), serverOptions: { autoPong: false } })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    await closed(window)
+    expect(events).toContain('stale')
+  })
+
+  it('keeps a server held up for 20 s, and still ends a dead link within 30 s', async () => {
+    // The real timings, on a clock of our own; the sockets are real.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    cleanups.push(() => void vi.useRealTimers())
+    const { server, broker, events } = await setup({ onRemoteStale: () => events.push('stale'), serverOptions: { autoPong: false } })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    const second = async () => {
+      vi.advanceTimersByTime(1000)
+      // The beat is judged in a setImmediate of its own.
+      for (let i = 0; i < 3; i++) await new Promise((resolve) => setImmediate(resolve))
+    }
+    // Held up again and again, starting at every point of a beat.
+    for (let start = 0; start < 10; start++) {
+      for (let s = 0; s < 20; s++) await second()
+      expect(events).toEqual(['ready'])
+      const answer = nextMessage(window)
+      server.sockets[0]!.socket.send('back')
+      expect(await answer).toBe('back')
+      await second()
+    }
+    let silent = 1
+    while (!events.includes('stale') && silent < 60) {
+      await second()
+      silent++
+    }
+    expect(silent).toBeGreaterThan(20)
+    expect(silent).toBeLessThanOrEqual(30)
+    await closed(window)
+  })
+
+  it("keeps a quiet server socket that still answers pings", async () => {
+    const { server, broker, events } = await setup({ heartbeatMs: 150, onRemoteStale: () => events.push('stale') })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    await until(() => server.pings() >= 4, { timeoutMs: 5000, what: 'four pings' })
+    expect(window.readyState).toBe(WebSocket.OPEN)
+    expect(events).not.toContain('stale')
+    window.close()
+  })
+
+  it('keeps a server socket that is slowly sending one big message, and passes it on whole', async () => {
+    // A slow link and the first snapshot of a big chat: no message (and no pong, queued behind it) for several beats,
+    // but its bytes keep coming.
+    const { server, broker, events } = await setup({ heartbeatMs: 100, onRemoteStale: () => events.push('stale'), serverOptions: { autoPong: false } })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    const { socket, raw } = server.sockets[0]!
+    let pings = 0
+    socket.on('ping', () => pings++)
+    // One text frame written by hand, a part after each of the broker's pings: the whole takes six beats.
+    const body = Buffer.alloc(600_000, 'k')
+    const head = Buffer.alloc(10)
+    head[0] = 0x81
+    head[1] = 127
+    head.writeBigUInt64BE(BigInt(body.length), 2)
+    const frame = Buffer.concat([head, body])
+    const got = Promise.race([nextMessage(window), closed(window).then(() => 'closed')])
+    const parts = 6
+    const size = Math.ceil(frame.length / parts)
+    for (let i = 0; i < parts; i++) {
+      const seen = pings
+      await until(() => pings > seen || window.readyState !== WebSocket.OPEN, { timeoutMs: 5000, what: 'the next ping' })
+      raw.write(frame.subarray(i * size, (i + 1) * size))
+    }
+    const text = await got
+    expect(text === 'closed' ? 'closed' : text === body.toString()).toBe(true)
+    expect(events).not.toContain('stale')
+    expect(pings).toBeGreaterThanOrEqual(parts)
+    window.close()
+  })
+
+  it('keeps a server socket while a big message from the window drains to it slowly, and it arrives whole', async () => {
+    // A link that takes only a little at a time: the message goes out over many beats, a ping between its parts.
+    const server = await fakeServer()
+    cleanups.push(server.close)
+    const link = await bufferingLink(server.port, { bytesPerTick: 128 * 1024, holds: 256 * 1024 })
+    cleanups.push(link.close)
+    const { broker, events } = await setup({
+      heartbeatMs: 100,
+      target: () => ({ ...server.target, base: `http://127.0.0.1:${link.port}` }),
+      onRemoteStale: () => events.push('stale'),
+    })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    const big = Buffer.alloc(12 * 1024 * 1024)
+    for (let i = 0; i < big.length; i += 4096) big[i] = (i / 4096) & 0xff
+    const started = performance.now()
+    const echo = new Promise<Buffer | 'closed'>((resolve) => {
+      window.on('message', (data, isBinary) => isBinary && resolve(data as Buffer))
+      window.once('close', () => resolve('closed'))
+    })
+    window.send(big)
+    const back = await echo
+    expect(back === 'closed' ? 'closed' : back.equals(big)).toBe(true)
+    expect(performance.now() - started).toBeGreaterThan(3 * 100)
+    expect(events).not.toContain('stale')
+    window.close()
+  })
+
+  it('still ends a server socket whose big incoming message stops coming', async () => {
+    const { server, broker, events } = await setup({ heartbeatMs: 30, onRemoteStale: () => events.push('stale'), serverOptions: { autoPong: false } })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    // The start of a 1 MB frame, then nothing more.
+    server.sockets[0]!.raw.write(Buffer.from([0x82, 127, 0, 0, 0, 0, 0, 0x10, 0, 0, 1, 2, 3]))
+    await closed(window)
+    expect(events).toContain('stale')
+  })
+
+  it('still ends a server socket that stops taking a big message from the window', async () => {
+    const { server, broker, events } = await setup({ heartbeatMs: 30, maxQuietMs: 200, onRemoteStale: () => events.push('stale') })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    server.sockets[0]!.socket.pause()
+    window.send(Buffer.alloc(32 * 1024 * 1024))
+    await closed(window)
+    expect(events).toContain('stale')
+  })
+
+  it('keeps a server socket while a big message from the window sits in buffers it can’t see, draining slowly', async () => {
+    // Over ssh, a whole picture's worth fits in ssh's window and the kernel's buffers: every part has "left" at once,
+    // and the ping waits behind all of it for many beats while the link carries it fine.
+    const up = { bytesPerTick: 64 * 1024 }
+    const server = await fakeServer()
+    cleanups.push(server.close)
+    const link = await bufferingLink(server.port, up)
+    cleanups.push(link.close)
+    const { broker, events } = await setup({
+      heartbeatMs: 50,
+      minBytesPerSecond: 1024 * 1024,
+      maxQuietMs: 20_000,
+      target: () => ({ ...server.target, base: `http://127.0.0.1:${link.port}` }),
+      onRemoteStale: () => events.push('stale'),
+    })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    const big = Buffer.alloc(4 * 1024 * 1024)
+    for (let i = 0; i < big.length; i += 4096) big[i] = (i / 4096) & 0xff
+    const started = performance.now()
+    const echo = new Promise<Buffer | 'closed'>((resolve) => {
+      window.on('message', (data, isBinary) => isBinary && resolve(data as Buffer))
+      window.once('close', () => resolve('closed'))
+    })
+    window.send(big)
+    const back = await echo
+    expect(back === 'closed' ? 'closed' : back.equals(big)).toBe(true)
+    expect(performance.now() - started).toBeGreaterThan(3 * 50)
+    expect(events).not.toContain('stale')
+    window.close()
+  })
+
+  it('still ends a link that dies holding a big message from the window, once the time allowed for it runs out', async () => {
+    const up = { bytesPerTick: 1024 * 1024 }
+    const server = await fakeServer()
+    cleanups.push(server.close)
+    const link = await bufferingLink(server.port, up)
+    cleanups.push(link.close)
+    const { broker, events } = await setup({
+      heartbeatMs: 30,
+      minBytesPerSecond: 1024 * 1024,
+      maxQuietMs: 300,
+      target: () => ({ ...server.target, base: `http://127.0.0.1:${link.port}` }),
+      onRemoteStale: () => events.push('stale'),
+    })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    up.bytesPerTick = 0
+    const started = performance.now()
+    window.send(Buffer.alloc(4 * 1024 * 1024))
+    await closed(window)
+    expect(events).toContain('stale')
+    // 4 MB at 1 MB/s would be 4 s; the cap holds it to 300 ms, plus up to two beats.
+    expect(performance.now() - started).toBeGreaterThanOrEqual(300)
+  })
+
+  it('still ends a dead link soon after a small message', async () => {
+    const up = { bytesPerTick: 1024 * 1024 }
+    const server = await fakeServer()
+    cleanups.push(server.close)
+    const link = await bufferingLink(server.port, up)
+    cleanups.push(link.close)
+    const { broker, events } = await setup({
+      heartbeatMs: 30,
+      target: () => ({ ...server.target, base: `http://127.0.0.1:${link.port}` }),
+      onRemoteStale: () => events.push('stale'),
+    })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    up.bytesPerTick = 0
+    const started = performance.now()
+    window.send('{"type":"chat.send","text":"hi"}')
+    await closed(window)
+    expect(events).toContain('stale')
+    // The default allows 32 KB a second: a few bytes add nothing that shows. Generous for a busy machine.
+    expect(performance.now() - started).toBeLessThan(2000)
+  })
+
+  it('closes the window promptly when the server closes during a big send the window was paused for', async () => {
+    // Found with a throttled link: the server's close was answered only behind all 20 MB (over 20 s here), and the
+    // window, paused with too much waiting to go out, then couldn't read its own close until ws's 30 s timer.
+    const server = await fakeServer()
+    cleanups.push(server.close)
+    const link = await bufferingLink(server.port, { bytesPerTick: 8 * 1024, holds: 8 * 1024 * 1024 })
+    cleanups.push(link.close)
+    const { broker, events } = await setup({
+      target: () => ({ ...server.target, base: `http://127.0.0.1:${link.port}` }),
+      onRemoteStale: () => events.push('stale'),
+    })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    const { socket, raw } = server.sockets[0]!
+    raw.once('data', () => socket.close(1001, 'Going away'))
+    window.send(Buffer.alloc(20 * 1024 * 1024))
+    const started = performance.now()
+    const { code } = await closed(window)
+    expect(code).toBe(1001)
+    expect(performance.now() - started).toBeLessThan(5_000)
+    expect(events).not.toContain('stale')
+  })
+
+  it('tells the window it was signed out during a big send it was paused for, promptly', async () => {
+    const server = await fakeServer()
+    cleanups.push(server.close)
+    const link = await bufferingLink(server.port, { bytesPerTick: 8 * 1024, holds: 8 * 1024 * 1024 })
+    cleanups.push(link.close)
+    const { broker, events } = await setup({ target: () => ({ ...server.target, base: `http://127.0.0.1:${link.port}` }) })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    const { socket, raw } = server.sockets[0]!
+    raw.once('data', () => socket.close(4401, 'This device was signed out'))
+    window.send(Buffer.alloc(20 * 1024 * 1024))
+    const started = performance.now()
+    expect(await closed(window)).toEqual({ code: 4401, reason: 'This device was signed out' })
+    expect(performance.now() - started).toBeLessThan(5_000)
+    expect(events).toEqual(['ready', 'close:4401'])
+  })
+
+  it('tells the window it was signed out while small messages were on their way', async () => {
+    const server = await fakeServer()
+    cleanups.push(server.close)
+    const link = await bufferingLink(server.port, { bytesPerTick: 8 * 1024, holds: 64 * 1024 })
+    cleanups.push(link.close)
+    const { broker, events } = await setup({ highWaterBytes: 1024 * 1024, target: () => ({ ...server.target, base: `http://127.0.0.1:${link.port}` }) })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    // Each message fits in one part. The broker stops reading the window once 1 MB of them waits for the link, so when
+    // the server closes, some are sure to be on their way.
+    const paused = vi.spyOn(WebSocket.prototype, 'pause')
+    cleanups.push(() => paused.mockRestore())
+    for (let i = 0; i < 640; i++) window.send(Buffer.alloc(32 * 1024))
+    await until(() => paused.mock.calls.length > 0, { what: 'messages waiting for the link' })
+    server.sockets[0]!.socket.close(4401, 'This device was signed out')
+    expect(await closed(window)).toEqual({ code: 4401, reason: 'This device was signed out' })
+    expect(events).toEqual(['ready', 'close:4401'])
+  })
+
+  it('tells the window it was signed out when messages it sent early meet a close right behind the upgrade', async () => {
+    // The upgrade's answer and the close in one packet: the broker sends the early messages, then reads the close
+    // before it hears that they left.
+    const reason = 'Missing or wrong token'
+    const close = Buffer.concat([Buffer.from([0x88, 2 + reason.length, 4401 >> 8, 4401 & 0xff]), Buffer.from(reason)])
+    const http = createServer()
+    http.on('upgrade', (req: IncomingMessage, socket: Socket) => {
+      socket.on('error', () => {})
+      const accept = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
+      const head = `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
+      socket.write(Buffer.concat([Buffer.from(head), close]))
+      socket.on('end', () => socket.end())
+      socket.resume()
+    })
+    await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
+    cleanups.push(() => new Promise<void>((resolve) => (http.closeAllConnections(), http.close(() => resolve()))))
+    const { port } = http.address() as AddressInfo
+    let connect = () => {}
+    const { broker, events } = await setup({
+      target: () => new Promise((resolve) => (connect = () => resolve({ base: `http://127.0.0.1:${port}`, origin: SERVER_ORIGIN, token: DEVICE }))),
+    })
+    const window = windowSocket(broker)
+    await new Promise((resolve) => window.once('open', resolve))
+    for (let i = 0; i < 5; i++) window.send(`early ${i}`)
+    // Answered once the broker has read the messages before it.
+    const pong = new Promise((resolve) => window.once('pong', resolve))
+    window.ping()
+    await pong
+    connect()
+    expect(await closed(window)).toEqual({ code: 4401, reason })
+    expect(events).toEqual(['close:4401'])
+  })
+
+  it('tells the window it was signed out every time, however its early messages and the close fall', async () => {
+    const { broker, events } = await setup({ serverOptions: { signedOut: true } })
+    const tries = 60
+    const codes: number[] = []
+    for (let i = 0; i < tries; i++) {
+      const window = windowSocket(broker)
+      window.once('open', () => {
+        for (let n = 0; n <= i % 4; n++) window.send(Buffer.alloc(n % 2 ? 200 * 1024 : 100))
+      })
+      codes.push((await closed(window)).code)
+    }
+    expect(codes).toEqual(Array(tries).fill(4401))
+    expect(events).toEqual(Array(tries).fill('close:4401'))
+  })
+
+  it('still sends all of a big message when the window closes right after it', async () => {
+    const { server, broker } = await setup({ highWaterBytes: 64 * 1024 })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    const { socket } = server.sockets[0]!
+    const arrived = new Promise<number | 'closed'>((resolve) => {
+      socket.once('message', (data) => resolve((data as Buffer).length))
+      socket.once('close', () => resolve('closed'))
+    })
+    window.send(Buffer.alloc(16 * 1024 * 1024))
+    window.close()
+    expect(await arrived).toBe(16 * 1024 * 1024)
+    // And then the server's side closes too.
+    await closed(socket)
+  })
+
+  it('judges the link only after reading what waited while this process was held up', async () => {
+    // The app itself busy past a beat (a long task, the Mac waking): the pong is there, unread, when the timer fires.
+    const worker = new Worker(
+      `const { WebSocketServer } = require(${JSON.stringify(createRequire(import.meta.url).resolve('ws'))})
+       const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' }, () => require('node:worker_threads').parentPort.postMessage(wss.address().port))
+       wss.on('connection', (socket) => socket.send('hello'))`,
+      { eval: true },
+    )
+    cleanups.push(async () => void (await worker.terminate()))
+    const port = await new Promise<number>((resolve) => worker.once('message', resolve))
+    const { broker, events } = await setup({
+      heartbeatMs: 150,
+      target: () => ({ base: `http://127.0.0.1:${port}`, origin: SERVER_ORIGIN, token: DEVICE }),
+      onRemoteStale: () => events.push('stale'),
+    })
+    const window = windowSocket(broker)
+    await nextMessage(window)
+    const ping = WebSocket.prototype.ping
+    let pings = 0
+    const heldUp = vi.spyOn(WebSocket.prototype, 'ping').mockImplementation(function (this: WebSocket) {
+      ping.call(this)
+      pings++
+      setImmediate(() => {
+        const free = performance.now() + 250
+        while (performance.now() < free);
+      })
+    })
+    cleanups.push(() => heldUp.mockRestore())
+    await until(() => pings >= 5 || window.readyState !== WebSocket.OPEN, { what: 'five pings' })
+    expect(events).not.toContain('stale')
+    expect(window.readyState).toBe(WebSocket.OPEN)
+  })
+
+  it('gives a pong held up behind a file upload the time that upload may take, and no more than the most allowed', async () => {
+    // Over SSH the upload and the socket share one connection, so the ping waits behind the file.
+    const { server, broker, events } = await setup({
+      heartbeatMs: 30,
+      minBytesPerSecond: 1024 * 1024,
+      maxQuietMs: 400,
+      onRemoteStale: () => events.push('stale'),
+      serverOptions: { autoPong: false, onRequest: () => {} },
+    })
+    // Taken whole by the server, which never answers it: still on its way, as far as the broker can tell.
+    const upload = fetchRaw(broker, '/uploads', { method: 'POST', body: 'u'.repeat(4 * 1024 * 1024) }).catch(() => undefined)
+    await until(() => server.requests.length === 1, { what: 'the upload' })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    const started = performance.now()
+    await closed(window)
+    expect(events).toContain('stale')
+    expect(performance.now() - started).toBeGreaterThanOrEqual(350)
+    await broker.close()
+    await upload
+  })
+
+  it('counts a file coming from the server as an answer', async () => {
+    let answering: import('node:http').ServerResponse | undefined
+    const { server, broker, events } = await setup({
+      heartbeatMs: 150,
+      onRemoteStale: () => events.push('stale'),
+      serverOptions: { autoPong: false, onRequest: (_req, res) => void (answering = res) },
+    })
+    const file = fetchRaw(broker, '/chats/c1/file?path=big.pdf')
+    await until(() => answering !== undefined, { what: 'the request' })
+    const window = windowSocket(broker)
+    expect(await nextMessage(window)).toBe(HELLO)
+    server.sockets[0]!.socket.on('ping', () => answering!.write('part'))
+    await until(() => server.pings() >= 5 || window.readyState !== WebSocket.OPEN, { what: 'five pings' })
+    expect(events).not.toContain('stale')
+    answering!.end()
+    await file
+    // The file done and still no pong: the link is dead after all.
+    await closed(window)
+    expect(events).toContain('stale')
+  })
+
   it('relays both ways, passes the hello through untouched, and adds the device token and the server’s Origin', async () => {
     const { server, broker, events } = await setup()
     const window = windowSocket(broker)

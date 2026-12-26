@@ -98,6 +98,14 @@ describe('ssh arguments', () => {
     expect(pairArgs({ host: 'box', port: 22, remotePort: 4317 }).slice(-3)).toEqual(['--', 'box', PAIR_COMMAND])
   })
 
+  it("leave the port to ~/.ssh/config unless the user typed one (a Port there isn't overridden by 22)", () => {
+    // Found on a real server: a host whose ~/.ssh/config says `Port 47222` was dialled on 22 and refused.
+    for (const args of [pairArgs({ host: 'box', port: 22, remotePort: 4317 }), tunnelArgs({ host: 'box', port: 22, remotePort: 4317 }, 50123), pairArgs({ host: 'box' } as never)]) {
+      expect(args).not.toContain('-p')
+    }
+    expect(pairArgs({ host: 'box', port: 2222, remotePort: 4317 })).toEqual(expect.arrayContaining(['-p', '2222']))
+  })
+
   it('keep the child the one ssh Kothar started, whatever ~/.ssh/config says (no sharing, forking or forwarding)', () => {
     for (const args of [pairArgs({ host: 'box', port: 22, remotePort: 4317 }), tunnelArgs({ host: 'box', port: 22, remotePort: 4317 }, 50123)]) {
       const before = args.slice(0, args.indexOf('--'))
