@@ -5,7 +5,8 @@
 // topics, repeats merged, and rules the user's own instructions already say are taken out. The list as it was goes to
 // UPGRADE_BACKUP_FILE first, and Undo puts it back. It runs on the summaries model, as Tidy does.
 import type { CompletionRequest, ExtensionContext, ExtensionStorage, ExtensionUpgrade } from '@kothar/extension-api'
-import { agentLines, keepTidy, LEARNED_FILE, linesText, ownChars, readLines, readState, runTidy, saidIn, writeState, writeTidy } from './learned.ts'
+import { agentLines, LEARNED_FILE, linesText, ownChars, readLines, readState, saidIn, writeState } from './learned.ts'
+import { keepTidy, runTidy, writeTidy } from './learned-tidy.ts'
 
 export const UPGRADE_BACKUP_FILE = 'learned-items.before-update.md'
 

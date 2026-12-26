@@ -1,5 +1,5 @@
 // The cases both checks for keys must pass: the core's (carryover.ts looksSecret, for what an old agent knew) and the
-// Memory extension's (extensions/memory/learned.ts looksSecret and redact, for Learned), which can't import the core's.
+// Memory extension's (extensions/memory/secrets.ts looksSecret and redact, for Learned), which can't import the core's.
 // Test data only, every key made up. Add a shape here when either copy learns one.
 
 // In two parts: GitHub refuses a push with anything shaped like a GitLab token, made up or not.

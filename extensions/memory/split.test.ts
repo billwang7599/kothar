@@ -10,7 +10,6 @@ import {
   memoryView,
   nextFull,
   openSummaries,
-  pendingOf,
   RECENT_MAX_CHARS,
   REBUILD_COST,
   splitView,
@@ -20,6 +19,7 @@ import {
   VIEW_MAX_CHARS,
   type SplitView,
 } from './tree.ts'
+import { pendingOf } from './compactor.ts'
 
 // The split view (tree.ts splitView): a stable part that stays byte for byte the same from message to message, so
 // engines re-read it from their cache, and the messages since, rebuilt only when that's cheaper than sending them.

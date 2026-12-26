@@ -1,6 +1,7 @@
 import type { CompletionRequest, ExtensionContext, ExtensionStorage } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
-import { LEARNED_FILE, readLines, SORT_INSTRUCTIONS } from './learned.ts'
+import { LEARNED_FILE, readLines } from './learned.ts'
+import { SORT_INSTRUCTIONS } from './learned-prompts.ts'
 import { learnedUpgrade, UPGRADE_BACKUP_FILE } from './upgrade.ts'
 
 const OLD = ['- Always stack PRs (from 1)', '- Stack every PR on the open stack (from 2)', '- Keep every screen calm (from 3)', '- Never merge PRs (from 4)'].join('\n') + '\n'

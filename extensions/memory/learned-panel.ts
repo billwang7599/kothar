@@ -16,13 +16,12 @@ import {
   parseLines,
   readLines,
   readState,
-  tidyOffer,
   topicsOf,
   writeLines,
   writeState,
   type LearnedLine,
-  type TidyPreview,
 } from './learned.ts'
+import { tidyOffer, type TidyPreview } from './learned-tidy.ts'
 import { byCount, byDate, byName, orderOf, saveOrder, sortRows, sortView, type SortOption } from './list-sort.ts'
 import { plural } from './words.ts'
 

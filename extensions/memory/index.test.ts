@@ -8,20 +8,16 @@ import { until as waitUntil } from '@kothar/core/test-wait'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
-import { createMemoryExtension, FULL_FILE, FULL_SETTING, fullOf, NO_SUMMARY_ENGINE_TEXT, PARENT_ZOOM_INSTRUCTIONS } from './index.ts'
+import { createMemoryExtension } from './index.ts'
+import { FULL_FILE, FULL_SETTING, fullOf } from './full-messages.ts'
+import { PARENT_ZOOM_INSTRUCTIONS } from './prompts.ts'
+import { NO_SUMMARY_ENGINE_TEXT } from './summaries-service.ts'
 import { cappedText, FULL_HIGH, FULL_LABEL, FULL_LOW, FULL_LOW_TEXT, FULL_STEPS, FULL_WARNINGS_TYPICAL, fullWarnings } from './panel.ts'
 import { ROLLING_FILE, ROLLING_INSTRUCTIONS } from './rolling.ts'
 import { SEARCH_INSTRUCTIONS } from './search.ts'
-import {
-  COMPACT_MIN_CHARS,
-  COMPLETE_TIMEOUT_MS,
-  FULL_MESSAGES,
-  MEMORY_INSTRUCTIONS,
-  MESSAGE_MAX_CHARS,
-  openSummaries,
-  pendingOf,
-  ZOOM_INSTRUCTIONS,
-} from './tree.ts'
+import { FULL_MESSAGES, MEMORY_INSTRUCTIONS, MESSAGE_MAX_CHARS, openSummaries, ZOOM_INSTRUCTIONS } from './tree.ts'
+import { COMPACT_MIN_CHARS, pendingOf } from './compactor.ts'
+import { COMPLETE_TIMEOUT_MS } from './model-call.ts'
 
 // The first model the core picks for summaries (SUMMARY_MODELS in the core's models.ts).
 const SUMMARY_MODEL = 'claude-haiku-5-5'

@@ -1,18 +1,15 @@
 import type { CompletionRequest, MemoryMessage, ExtensionStorage } from '@kothar/extension-api'
 import {
   clip,
-  COMPACT_DEBOUNCE_MS,
-  COMPACT_MIN_CHARS,
-  COMPLETE_TIMEOUT_MS,
   fullMessage,
   LINE_MAX_CHARS,
   oneLine,
-  RETRY_BASE_MS,
-  RETRY_MAX_MS,
   TAIL_MAX_CHARS,
   VIEW_MAX_CHARS,
 } from './tree.ts'
-import { type JobOutcome, offlineFor, openJobQueue, sleptThrough, type Timers } from './queue.ts'
+import { COMPACT_DEBOUNCE_MS, COMPACT_MIN_CHARS, RETRY_BASE_MS, RETRY_MAX_MS } from './compactor.ts'
+import { callModel, waitOf } from './model-call.ts'
+import { type JobOutcome, openJobQueue, type Timers } from './queue.ts'
 
 // The rolling summary: one summary of everything older than the latest messages, rewritten as messages leave them.
 // Cheaper than the tree (one call per fold instead of one per message and block), but it can't be zoomed back into
@@ -186,25 +183,13 @@ export function openRollingCompactor(options: {
       return chat && fold ? { chat, fold } : undefined
     },
     async work(chatId, { chat, fold }) {
-      let reason = ''
-      let text = ''
-      let slept = false
-      let offline = false
-      try {
-        const reply = await options.complete({ system: options.system?.() ?? FOLD_INSTRUCTIONS, prompt: fold.prompt, timeoutMs: COMPLETE_TIMEOUT_MS, chatId })
-        text = reply.trim()
-        if (!text) reason = 'the reply was empty'
-      } catch (error) {
-        reason = error instanceof Error ? error.message : String(error)
-        slept = sleptThrough(error)
-        offline = offlineFor(error)
-      }
+      const called = await callModel(options.complete, { system: options.system?.() ?? FOLD_INSTRUCTIONS, prompt: fold.prompt, chatId })
+      const text = called.kind === 'reply' ? called.text.trim() : ''
       return (): JobOutcome => {
-        // The computer slept through the call: not a failure, so it runs again at once.
-        if (slept) return 'again'
-        // Offline: not a failure either; it runs again once Kothar is back online.
-        if (offline) return 'offline'
-        if (!text) return { failed: reason }
+        // Slept through or offline: not a failure, so it runs again.
+        const wait = waitOf(called)
+        if (wait) return wait
+        if (!text) return { failed: called.kind === 'failed' ? called.reason : 'the reply was empty' }
         const rolling: Rolling = { upTo: fold.upTo, at: fold.at, text: clip(text, ROLLING_SUMMARY_MAX_CHARS) }
         try {
           chat.storage.write(ROLLING_FILE, JSON.stringify(rolling) + '\n')
