@@ -42,8 +42,11 @@ type Config = { TCP?: Record<string, unknown>; Web?: Record<string, { Handlers: 
 function fakeTailscale(setup: { installed?: boolean; status?: unknown } = {}) {
   let config: Config = {}
   const calls: string[][] = []
+  // The commands (counted from 1) that fail, doing nothing.
+  const failing = new Set<number>()
   const run: Machine['run'] = async (command, args) => {
     calls.push(args)
+    if (failing.has(calls.length)) return { code: 1, stdout: '', stderr: 'boom' }
     if (setup.installed === false) return { code: null, stdout: '', stderr: missingCommand(command) }
     if (args[0] === 'status') {
       const status = setup.status ?? { BackendState: 'Running', Self: { DNSName: `${NAME}.`, CapMap: { https: null } } }
@@ -61,7 +64,7 @@ function fakeTailscale(setup: { installed?: boolean; status?: unknown } = {}) {
     config = { TCP: { ...config.TCP, [port]: { HTTPS: true } }, Web: { ...config.Web, [key]: { Handlers: { '/': { Proxy: args.at(-1) } } } } }
     return { code: 0, stdout: '', stderr: '' }
   }
-  return { machine: { run }, calls, config: () => config, changes: () => calls.filter((a) => a[0] === 'serve' && a[1] !== 'status') }
+  return { machine: { run }, calls, failing, config: () => config, changes: () => calls.filter((a) => a[0] === 'serve' && a[1] !== 'status') }
 }
 
 async function serve(
@@ -479,12 +482,52 @@ describe('Settings → Paired devices through the window', () => {
     expect((await call(port, 'GET', '/device')).status).toBe(404)
   })
 
+  it.each([DEVICES_FILE, PUBLISHED_FILE])('turning it on takes its entry down again and allows nothing when %s can’t be saved', async (file) => {
+    const { port, garage, tailscale, access } = await serve({ access: 'saved' })
+    mkdirSync(join(garage, `${file}.tmp`))
+    const answer = await ask(windowSocket(port), { type: 'access.phone.set', on: true }, 'access.phone')
+    expect(answer).toMatchObject({ on: false, problem: { kind: 'save-failed' } })
+    expect(tailscale.config().Web).toEqual({})
+    expect(access().publicOrigins()).toEqual([])
+  })
+
+  it('turning it on never takes down an entry that was there before, and says it’s still there', async () => {
+    const { port, garage, tailscale, access } = await serve({ access: 'saved' })
+    await tailscale.machine.run('tailscale', ['serve', '--bg', '--https=443', `http://127.0.0.1:${port}`], { cwd: '/' })
+    mkdirSync(join(garage, `${DEVICES_FILE}.tmp`))
+    const answer = await ask(windowSocket(port), { type: 'access.phone.set', on: true }, 'access.phone')
+    expect(answer).toMatchObject({ on: false, problem: { kind: 'save-failed', message: expect.stringContaining('may still be in Tailscale') } })
+    expect(Object.keys(tailscale.config().Web!)).toEqual([`${NAME}:443`])
+    expect(access().publicOrigins()).toEqual([])
+  })
+
+  // On runs status, serve status, serve --bg, serve status; then the undo: status, serve status, serve off, serve status.
+  it.each([
+    ['only the check after sharing fails', [4], false],
+    ['the undo fails too', [4, 5], true],
+    ['taking it down fails', [4, 7], true],
+  ] as const)('turning it on leaves nothing, or says so, when %s', async (_name, failing, left) => {
+    const tailscale = fakeTailscale()
+    for (const nth of failing) tailscale.failing.add(nth)
+    const { port, garage } = await serve({ tailscale })
+    const answer = await ask(windowSocket(port), { type: 'access.phone.set', on: true }, 'access.phone')
+    expect(answer).toMatchObject({ on: false, problem: { kind: 'unknown' } })
+    expect(Object.keys(tailscale.config().Web ?? {})).toHaveLength(left ? 1 : 0)
+    expect(String((answer.problem as { message: string }).message).includes('may still be in Tailscale')).toBe(left)
+    expect(existsSync(join(garage, DEVICES_FILE))).toBe(false)
+  })
+
   it('a phone can’t turn it on or off, or make codes', async () => {
     const { port, access, tailscale } = await serve({ access: 'on' })
     const paired = await phonePair(port, access().createPairingCode().code)
     const phone = socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
     await typesOf(phone, 2)
-    for (const message of [{ type: 'access.phone.set', on: false }, { type: 'access.phone.status' }]) {
+    for (const message of [
+      { type: 'access.phone.set', on: false },
+      { type: 'access.phone.status' },
+      { type: 'access.sharing.get' },
+      { type: 'access.sharing.set', since: '', change: { allow: 'https://elsewhere.ts.net' } },
+    ]) {
       expect(await ask(phone, message, 'access.error')).toMatchObject({ message: 'Only the computer itself can do that.' })
     }
     expect(await ask(phone, { type: 'access.pairing.create' }, 'access.error')).toMatchObject({ message: 'Only the server itself can do that.' })

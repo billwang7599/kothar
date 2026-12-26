@@ -4,14 +4,19 @@
 // On: Tailscale Serve publishes the core's loopback port at https://<this computer>.<tailnet>.ts.net/ (tailscale.ts,
 // Kothar's own entry only), and that exact address becomes the one public Origin devices may come from
 // (remote-access.ts). The phone then pairs once with a one-time code. Off: Kothar's entry comes down, the address is
-// forgotten, and every phone's open socket is closed (device-sockets.ts); paired phones stay listed, so turning it on again
-// lets them back in without pairing again. Signing one out is what cuts it off for good.
+// forgotten, and every phone's open socket is closed (device-sockets.ts); paired phones stay listed, so turning it on
+// again lets them back in without pairing again. Signing one out is what cuts it off for good.
+//
+// The steps, their checks and the undo are share-on-tailscale.ts, shared with the CLI; this file asks for them from the
+// window's switch and answers in its words, and passes the CLI's reads and changes on to share-state.ts.
 //
 // Nothing runs until the user asks: reading the state while off runs no tailscale at all. Problems come back in
 // Kothar's own words with the next step (tailscale.ts never passes Tailscale's output on).
-import { publishCore, publishedCore, publishedPorts, savePublishedPorts, unpublishCore, type TailscaleFailure, type TailscaleOptions } from './tailscale.ts'
 import type { RemoteAccess } from './remote-access.ts'
-import type { AccessReply, PhoneProblem } from './shared.ts'
+import { problemOf, share, stopSharing, type ShareDeps, type ShareFailure } from './share-on-tailscale.ts'
+import { openShareState } from './share-state.ts'
+import type { AccessReply, AccessRequest } from './shared.ts'
+import { publishedCore, type TailscaleOptions } from './tailscale.ts'
 
 export type PhoneDeps = {
   /** The front door if it's open. */
@@ -24,13 +29,6 @@ export type PhoneDeps = {
 }
 
 type PhoneReply = Extract<AccessReply, { type: 'access.phone' }>
-
-const problemOf = (failure: TailscaleFailure): PhoneProblem => ({
-  kind: failure.kind,
-  message: failure.message,
-  ...(failure.link && { link: failure.link }),
-  ...(failure.command && { command: failure.command }),
-})
 
 const reply = (access: RemoteAccess | undefined, rest: Omit<PhoneReply, 'type' | 'devices'>): PhoneReply => ({
   type: 'access.phone',
@@ -57,83 +55,65 @@ export async function phoneStatus(deps: PhoneDeps): Promise<PhoneReply> {
   return reply(access, { on: true, url, ...(published.warnings.length && { warnings: published.warnings }) })
 }
 
-/**
- * Turns phone access on: publishes on Tailscale (443, or the first free usual port when that one is taken), then
- * allows that one address. When anything fails it stays off and says what to do.
- */
-export async function phoneOn(deps: PhoneDeps): Promise<PhoneReply> {
-  let access = deps.access()
-  if (access?.damaged) return reply(access, { on: false, problem: { kind: 'damaged', message: access.damaged } })
-  const corePort = deps.corePort()
-  const oldCorePorts = publishedPorts(deps.garage)
-  let result = await publishCore(deps.tailscale, { corePort, oldCorePorts })
-  const freePort = !result.ok && (result.failure.kind === 'port-taken' || result.failure.kind === 'funnel-on') ? result.failure.freePort : undefined
-  if (freePort) result = await publishCore(deps.tailscale, { corePort, oldCorePorts, port: freePort })
-  if (!result.ok) return reply(access, { on: false, problem: problemOf(result.failure) })
-  access ??= deps.open()
-  const origin = new URL(result.url).origin
-  try {
-    // Only now does devices.json exist, so the next start opens the front door by itself.
-    access.setPublicOrigin(origin, true)
-    savePublishedPorts(deps.garage, [corePort])
-  } catch (error) {
-    // Not allowed, so no phone gets in; the Tailscale entry it can't use comes down again.
-    await unpublishCore(deps.tailscale, { corePort, port: result.port })
-    const why = error instanceof Error ? error.message : String(error)
-    return reply(access, { on: false, problem: { kind: 'save-failed', message: `Kothar couldn’t save this change: ${why}` } })
-  }
-  return reply(access, { on: true, url: result.url, ...(result.warnings.length && { warnings: result.warnings }) })
+const TURN_OFF = 'To take it down, turn on “Let paired devices open Kothar”, then turn it off again.'
+
+/** Turns phone access on, on 443 or the first free usual port when that one is taken. */
+export async function phoneOn(deps: PhoneDeps, sharing: ShareDeps): Promise<PhoneReply> {
+  const result = await share(sharing, { orFreePort: true })
+  if (!result.ok) return failed(deps, result, (why) => `${why} Paired devices can’t get in, but Kothar’s entry may still be in Tailscale. ${TURN_OFF}`)
+  return reply(deps.access(), { on: true, url: result.url, ...(result.warnings.length && { warnings: result.warnings }) })
 }
+
+/** Turns phone access off, which closes every phone's socket at once (device-sockets.ts). Paired phones stay listed. */
+export async function phoneOff(deps: PhoneDeps, sharing: ShareDeps): Promise<PhoneReply> {
+  const result = await stopSharing(sharing)
+  if (!result.ok) return failed(deps, result, (why) => `Paired devices can’t get in any more, but Kothar’s entry may still be in Tailscale. ${why} ${TURN_OFF}`)
+  return reply(deps.access(), { on: false, ...(result.warnings.length && { warnings: result.warnings }) })
+}
+
+// While an address is still allowed the switch stays on, so turning it off is right there; an entry left behind with
+// the switch off is said in words.
+function failed(deps: PhoneDeps, { problem, left }: ShareFailure, entryLeft: (why: string) => string): PhoneReply {
+  const [origin] = left.origins
+  if (origin) return reply(deps.access(), { on: true, url: `${origin}/`, problem })
+  return reply(deps.access(), { on: false, problem: left.entry ? { ...problem, message: entryLeft(problem.message) } : problem })
+}
+
+type PhoneRequest = Extract<AccessRequest, { type: `access.phone.${string}` | `access.sharing.${string}` }>
+const PHONE_REQUESTS: ReadonlySet<unknown> = new Set<PhoneRequest['type']>(['access.phone.status', 'access.phone.set', 'access.sharing.get', 'access.sharing.set'])
+
+export const isPhoneRequest = (message: unknown): message is PhoneRequest => PHONE_REQUESTS.has((message as { type?: unknown })?.type)
 
 /**
- * Turns phone access off: takes down only Kothar's own Tailscale entry and forgets the address, which closes every
- * phone's socket at once (device-sockets.ts). The address is forgotten even when Tailscale can't be reached, since that only
- * ever shuts phones out. Paired phones stay listed.
+ * One request from the window or the CLI. The switch goes one at a time: a second waits for the first, so on and off
+ * never race. The CLI's reads and changes don't wait, since each is over at once and safe beside a switch (share-state.ts).
  */
-export async function phoneOff(deps: PhoneDeps): Promise<PhoneReply> {
-  const access = deps.access()
-  const corePort = deps.corePort()
-  const result = await unpublishCore(deps.tailscale, { corePort, oldCorePorts: publishedPorts(deps.garage) })
-  const live = new Set(result.ok ? result.live : [])
-  let saveProblem: PhoneProblem | undefined
-  for (const origin of access?.publicOrigins() ?? []) {
-    if (live.has(origin)) continue
-    try {
-      access!.setPublicOrigin(origin, false)
-    } catch (error) {
-      saveProblem = { kind: 'save-failed', message: `Kothar couldn’t save this change: ${error instanceof Error ? error.message : String(error)}` }
-    }
-  }
-  if (saveProblem) return reply(access, { on: (access?.publicOrigins().length ?? 0) > 0, problem: saveProblem })
-  if (result.ok || result.failure.kind === 'not-installed') {
-    savePublishedPorts(deps.garage, [])
-    return reply(access, { on: false, ...(result.ok && result.warnings.length && { warnings: result.warnings }) })
-  }
-  // Phones are shut out already; only Tailscale's entry may be left. tailscale.json stays, so a later off finds it.
-  return reply(access, {
-    on: false,
-    problem: { ...problemOf(result.failure), message: `Paired devices can’t get in any more, but Kothar’s entry may still be in Tailscale. ${result.failure.message}` },
-  })
-}
-
-export const isPhoneRequest = (message: unknown): message is { type: 'access.phone.status' } | { type: 'access.phone.set'; on: boolean } => {
-  const type = (message as { type?: unknown })?.type
-  return type === 'access.phone.status' || type === 'access.phone.set'
-}
-
-/** One phone request from the window or the CLI. One at a time: a second waits for the first, so on and off never race. */
 export function phoneRequests(deps: PhoneDeps) {
-  let queue: Promise<unknown> = Promise.resolve()
-  return (message: { type: 'access.phone.status' } | { type: 'access.phone.set'; on: boolean }): Promise<AccessReply> => {
-    const run = async (): Promise<AccessReply> => {
-      try {
-        if (message.type === 'access.phone.status') return await phoneStatus(deps)
-        return message.on === true ? await phoneOn(deps) : await phoneOff(deps)
-      } catch (error) {
-        return { type: 'access.error', request: message.type, message: error instanceof Error ? error.message : String(error) }
+  const state = openShareState(deps)
+  const sharing: ShareDeps = {
+    store: { read: async () => state.read(), change: async (since, change) => state.change(since, change) },
+    tailscale: deps.tailscale,
+  }
+  const answer = async (message: PhoneRequest): Promise<AccessReply> => {
+    try {
+      switch (message.type) {
+        case 'access.sharing.get':
+          return { type: 'access.sharing', changed: false, state: state.read() }
+        case 'access.sharing.set':
+          return { type: 'access.sharing', ...state.change(message.since, message.change) }
+        case 'access.phone.status':
+          return await phoneStatus(deps)
+        case 'access.phone.set':
+          return message.on === true ? await phoneOn(deps, sharing) : await phoneOff(deps, sharing)
       }
+    } catch (error) {
+      return { type: 'access.error', request: message.type, message: error instanceof Error ? error.message : String(error) }
     }
-    const next = queue.then(run, run)
+  }
+  let queue: Promise<unknown> = Promise.resolve()
+  return (message: PhoneRequest): Promise<AccessReply> => {
+    if (message.type === 'access.sharing.get' || message.type === 'access.sharing.set') return answer(message)
+    const next = queue.then(() => answer(message))
     queue = next
     return next
   }
