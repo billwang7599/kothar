@@ -149,6 +149,8 @@ Rules:
 - Start processes only through the `Machine` you're given, never `child_process`.
 - Read JSON lines with `onJsonLines` (`adapters/jsonl.ts`), never `readline`: JSON strings may contain U+2028/U+2029.
   Use `rpcClient` (`adapters/rpc.ts`) for JSON-RPC, and `adapters/acp.ts` for ACP engines.
+- Ask a short-lived process one thing with `askOnce` (`adapters/ask-once.ts`), which always ends it, and follow a browser
+  sign-in with `watchLogin` (`adapters/browser-login.ts`).
 - Label errors with `withKind(error, YOUR_ERRORS)` (`adapters/error-kind.ts`); extensions read the label.
 - Take environment and home folder as arguments, like `createPi`.
 - Record real output once into `adapters/fixtures/<engine>/*.jsonl` and replay it (see `pi.test.ts`).

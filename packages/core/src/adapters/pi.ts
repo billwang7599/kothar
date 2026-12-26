@@ -3,6 +3,8 @@ import { type Adapter, type EngineToolSpec, type Sandbox, type SessionOptions, t
 import { usageByModel } from '../usage.ts'
 import { onJsonLines, unreadableEnd } from './jsonl.ts'
 import { recentFoldersIn } from './history.ts'
+import { openLaunchFiles, PUT } from './launch-files.ts'
+import { MCP_CALL_TIMEOUT_S, withFolders } from './session-inputs.ts'
 import { jsonOf, readSetupFiles, serversFromMap } from './setup.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
@@ -103,18 +105,19 @@ const LIMIT_ERROR = /usage limit|rate[_ ]limit|\b429\b|too many requests|quota|r
 // Kothar's token goes into mcp.json there in place of TOKEN_SLOT, read from the folder's file by the shell itself (cat
 // and printf take it on no command line and in no environment, both of which other processes can read).
 const TOKEN_SLOT = '@KOTHAR_MCP_TOKEN@'
-const LAUNCH = `dir=$(mktemp -d "\${KOTHAR_KEY_DIR:-\${TMPDIR:-/tmp}}/kothar-pi.XXXXXX") || exit
+const LAUNCH = `${PUT}
+dir=$(mktemp -d "\${KOTHAR_KEY_DIR:-\${TMPDIR:-/tmp}}/kothar-pi.XXXXXX") || exit
 trap 'rm -rf "$dir"' EXIT
 trap 'exit 143' HUP INT TERM
 for file in auth.json models.json models-store.json; do ln -s "$KOTHAR_PI_LOGIN/$file" "$dir/$file"; done
-mcp=$KOTHAR_PI_MCP
+mcp=$(put "$KOTHAR_PI_MCP" "$KOTHAR_PI_MCP_FILE") || exit
 if [ -n "$KOTHAR_KEY_DIR" ]; then key=$(cat "$KOTHAR_KEY_DIR/token") || exit; mcp="\${mcp%%${TOKEN_SLOT}*}$key\${mcp#*${TOKEN_SLOT}}"; unset key; fi
 printf %s "$mcp" > "$dir/mcp.json"
-unset mcp KOTHAR_PI_MCP KOTHAR_KEY_DIR
+unset mcp KOTHAR_PI_MCP KOTHAR_PI_MCP_FILE KOTHAR_KEY_DIR
 PI_CODING_AGENT_DIR=$dir pi "$@"`
 
-// pi's default 60 s would end a tool call that waits on the user.
-const MCP_CALL_TIMEOUT_S = 24 * 60 * 60
+// pi's --system-prompt and --append-system-prompt take text or a file's path (its docs/cli.md).
+const PROMPT_FILE = 'pi-prompt.txt'
 
 // pi fails with its login read-only, and needs nothing else of its state folder.
 const STATE_FILES = ['auth.json*', 'settings.json.lock*', 'models-store.json*', 'install/update.lock*']
@@ -197,9 +200,10 @@ export function createPi(user: UserEnv = processUserEnv()): Adapter {
 
     async complete(machine, { cwd, system, prompt, model, timeoutMs, sandbox }) {
       const args = ['-p', ...CLEAN_ARGS, '--no-mcp', '--no-tools', '--offline', '--model', model, '--thinking', 'off']
-      args.push('--system-prompt', system)
+      const files = openLaunchFiles()
+      args.push(...files.option('--system-prompt', '--system-prompt', PROMPT_FILE, system))
       const options = { cwd, input: prompt, timeoutMs, ...(sandbox && { sandbox: jailed(user, sandbox) }) }
-      const { code, stdout, stderr } = await machine.run('pi', args, options)
+      const { code, stdout, stderr } = await files.run(machine, 'pi', args, options)
       if (code !== 0) throw new Error(stderr.trim() || `pi exited with code ${code}`)
       return stdout
     },
@@ -209,9 +213,10 @@ export function createPi(user: UserEnv = processUserEnv()): Adapter {
       const args = [...RPC_ARGS, '-e', 'builtin:mcp', ...piToolArgs(options)]
       if (model) args.push('--model', model)
       if (thinking) args.push('--thinking', thinking)
-      const dirs = extraDirs.map((dir) => `\n- ${dir}`).join('')
-      const systemPrompt = [instructions, dirs && `You can also work in these folders:${dirs}`].filter(Boolean)
-      if (systemPrompt.length) args.push('--append-system-prompt', systemPrompt.join('\n\n'))
+      const systemPrompt = withFolders(instructions, extraDirs)
+      const files = openLaunchFiles(kotharMcp?.dir)
+      if (systemPrompt) args.push(...files.option('--append-system-prompt', '--append-system-prompt', PROMPT_FILE, systemPrompt))
+      // Without a timeout, pi ends a call after 60 s.
       const direct = { exposure: 'direct', timeout: MCP_CALL_TIMEOUT_S }
       const servers: Record<string, object> = {}
       // Kothar's own server goes first: LAUNCH fills in the first TOKEN_SLOT. Without the session's own key folder, pi
@@ -225,10 +230,10 @@ export function createPi(user: UserEnv = processUserEnv()): Adapter {
       }
       const env = {
         KOTHAR_PI_LOGIN: stateDir(user),
-        KOTHAR_PI_MCP: JSON.stringify({ mcpServers: servers }),
+        ...files.env('KOTHAR_PI_MCP', JSON.stringify({ mcpServers: servers })),
         ...(kotharMcp && (kotharMcp.dir ? { KOTHAR_KEY_DIR: kotharMcp.dir } : { KOTHAR_MCP_TOKEN: kotharMcp.token })),
       }
-      const proc = machine.spawn('/bin/sh', ['-c', LAUNCH, 'pi', ...args], {
+      const proc = files.spawn(machine, '/bin/sh', ['-c', LAUNCH, 'pi', ...args], {
         cwd,
         env,
         ...(sandbox && { sandbox: jailed(user, sandbox) }),

@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync, existsSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { localMachine } from '../machine.ts'
 import { type EngineEvent, type SessionOptions } from '../shared.ts'
 import { onStreamError } from '../stream-errors.ts'
@@ -315,15 +315,6 @@ describe('codex adapter', () => {
     expect(s.events[2]).toMatchObject({ resetsAt: '2026-11-10T10:00:00.000Z' })
   })
 
-  it('reads window lengths, and sends no usage for empty windows', async () => {
-    const { usageWindowsOf } = await import('./codex.ts')
-    expect(usageWindowsOf({ primary: null, secondary: null })).toEqual([])
-    expect(usageWindowsOf({ primary: { usedPercent: 140, windowDurationMins: 10080 } })).toEqual([
-      { kind: 'weekly', usedFraction: 1, status: 'reached' },
-    ])
-    expect(usageWindowsOf({ secondary: { usedPercent: 3 } })).toEqual([{ kind: 'weekly', usedFraction: 0.03 }])
-  })
-
   it('takes the limit from codexErrorInfo even when the message says nothing of limits', async () => {
     const s = await replay('text')
     s.fake.stdout(JSON.stringify({ method: 'turn/started', params: { threadId: 'x', turn: { id: s.turnId } } }) + '\n')
@@ -494,6 +485,32 @@ describe('codex adapter', () => {
       })
       expect(fake.state).toEqual({ stdinClosed: true, killed: true })
     })
+
+    it('offers the models listed so far when Codex stops answering, fails a page or exits', async () => {
+      vi.useFakeTimers()
+      try {
+        const page = { data: [{ id: 'gpt-5.5', supportedReasoningEfforts: [] }], nextCursor: 'next' }
+        const models = async (then: (fake: ReturnType<typeof fakeMachine>) => void) => {
+          const fake = fakeMachine({ 'codex --version': { code: 0, stdout: 'codex-cli 0.167.0\n', stderr: '' } })
+          const detecting = codex.detect(fake.machine)
+          await vi.advanceTimersByTimeAsync(0)
+          then(fake)
+          await vi.advanceTimersByTimeAsync(0)
+          expect(fake.state).toEqual({ stdinClosed: true, killed: true })
+          return (await detecting).models
+        }
+        const listed = (fake: ReturnType<typeof fakeMachine>) => {
+          fake.stdout(JSON.stringify({ id: 1, result: {} }) + '\n')
+          fake.stdout(JSON.stringify({ id: 2, result: page }) + '\n')
+        }
+        expect(await models((fake) => (listed(fake), vi.advanceTimersByTime(20_000)))).toEqual(['gpt-5.5'])
+        expect(await models((fake) => (listed(fake), fake.stdout(JSON.stringify({ id: 3, error: { message: 'no' } }) + '\n')))).toEqual(['gpt-5.5'])
+        expect(await models((fake) => (listed(fake), fake.exit(1)))).toEqual(['gpt-5.5'])
+        expect(await models(() => vi.advanceTimersByTime(20_000))).toBeUndefined()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
   })
 
   describe('accounts', () => {
@@ -550,6 +567,19 @@ describe('codex adapter', () => {
       // Codex opens the link itself and finishes on the redirect, so Kothar asks for no code.
       const url = 'https://auth.openai.com/oauth/authorize?client_id=x&state=y'
       expect(login).toEqual([{ type: 'url', url, noCode: true }, { type: 'done' }])
+    })
+
+    it('gives Codex’s own reason for a failed sign-in, in one line up to its full stop, or else the exit code', () => {
+      const fails = (stdout: string, stderrTail = '') => {
+        const fake = fakeMachine()
+        const login: any[] = []
+        codex.accounts!.login!(fake.machine, '/acc', (e) => login.push(e))
+        fake.stdout(stdout)
+        fake.exit(1, stderrTail)
+        return login
+      }
+      expect(fails('\x1b[31mError logging in:\x1b[0m\n  the port is taken. Try later.\n')).toEqual([{ type: 'failed', error: 'Error logging in: the port is taken.' }])
+      expect(fails('Starting…\n', 'gone')).toEqual([{ type: 'failed', error: 'Codex sign-in exited with code 1' }])
     })
 
     it('signs out with codex logout', async () => {

@@ -13,10 +13,12 @@ import {
   type ThinkingLevel,
   type ToolKind,
 } from '../shared.ts'
-import { acpStdioServer, kindOfAcp, levelsOfEfforts, startAcpSession, type AcpMcpServer, type AcpToolCall } from './acp.ts'
+import { acpKotharServer, acpStdioServer, kindOfAcp, levelsOfEfforts, startAcpSession, type AcpMcpServer, type AcpToolCall } from './acp.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import type { EngineErrors } from './error-kind.ts'
 import { changed, diffOfPatch, diffOfTexts } from './edit-diff.ts'
+import { type LaunchFiles, openLaunchFiles, PUT } from './launch-files.ts'
+import { MCP_CALL_TIMEOUT_S, withFolders, withSchema } from './session-inputs.ts'
 
 // OpenCode's own wording (1.17, Bun's fetch): "Unable to connect. Is the computer able to access the url?", a dropped
 // socket.
@@ -110,9 +112,6 @@ function openCodeTools({ tools, noTools }: Pick<SessionOptions, 'tools' | 'noToo
   ])
 }
 
-// A Kothar tool call can wait on the user; OpenCode's default MCP timeout would end it.
-const MCP_CALL_TIMEOUT_MS = 24 * 60 * 60 * 1000
-
 // The provider's error once OpenCode logs it: a usage cap, a rate limit or an exhausted quota.
 const LIMIT_ERROR = /usage limit|rate[_ ]?limit|\b429\b|too many requests|quota|resource[_ ]exhausted/i
 // The log lines that carry a model call's error: each failed attempt ("stream error") and the turn's last ("process").
@@ -125,15 +124,16 @@ const COMPLETE_AGENT = 'kothar-complete'
 // Each run gets its own config, data and state folders, made on the machine that runs OpenCode, with Kothar's
 // config and instructions (the global AGENTS.md of that config folder) and the account's login linked in. Commands
 // and MCP servers OpenCode starts get the user's own XDG folders and shell back (RESTORE), so `gh`, git and the rest
-// still find their config.
-const LAUNCH = `dir=$(mktemp -d "\${TMPDIR:-/tmp}/kothar-opencode.XXXXXX") || exit
+// still find their config. Instructions too long to pass stay in Kothar's file (launch-files.ts), linked as AGENTS.md.
+const LAUNCH = `${PUT}
+dir=$(mktemp -d "\${TMPDIR:-/tmp}/kothar-opencode.XXXXXX") || exit
 trap 'rm -rf "$dir"' EXIT
 trap 'exit 143' HUP INT TERM
 mkdir -p "$dir/config/opencode" "$dir/data/opencode" "$dir/state" "$dir/bin" || exit
 auth=\${KOTHAR_OPENCODE_AUTH:-\${XDG_DATA_HOME:-$HOME/.local/share}/opencode/auth.json}
 { [ -f "$auth" ] || [ -n "$KOTHAR_OPENCODE_SIGNIN" ]; } && ln -s "$auth" "$dir/data/opencode/auth.json"
-printf %s "$KOTHAR_OPENCODE_CONFIG" > "$dir/config/opencode/opencode.json"
-printf %s "$KOTHAR_OPENCODE_INSTRUCTIONS" > "$dir/config/opencode/AGENTS.md"
+put "$KOTHAR_OPENCODE_CONFIG" "$KOTHAR_OPENCODE_CONFIG_FILE" > "$dir/config/opencode/opencode.json"
+if [ -n "$KOTHAR_OPENCODE_INSTRUCTIONS_FILE" ]; then ln -s "$KOTHAR_OPENCODE_INSTRUCTIONS_FILE" "$dir/config/opencode/AGENTS.md" || exit; else printf %s "$KOTHAR_OPENCODE_INSTRUCTIONS" > "$dir/config/opencode/AGENTS.md"; fi
 printf %s "$KOTHAR_OPENCODE_RESTORE" > "$dir/restore.sh"
 shell=\${SHELL:-/bin/sh}
 printf '#!/bin/sh\\n. "%s/restore.sh"\\nexec "$SHELL" "$@"\\n' "$dir" > "$dir/bin/\${shell##*/}"
@@ -143,7 +143,7 @@ chmod +x "$dir/bin/\${shell##*/}"
 [ -n "\${XDG_STATE_HOME+x}" ] && export KOTHAR_XDG_STATE_HOME="$XDG_STATE_HOME"
 export KOTHAR_SHELL="$shell" KOTHAR_OPENCODE_DIR="$dir"
 merge=$KOTHAR_OPENCODE_MERGE
-unset KOTHAR_OPENCODE_AUTH KOTHAR_OPENCODE_CONFIG KOTHAR_OPENCODE_INSTRUCTIONS KOTHAR_OPENCODE_RESTORE KOTHAR_OPENCODE_MERGE KOTHAR_OPENCODE_SIGNIN
+unset KOTHAR_OPENCODE_AUTH KOTHAR_OPENCODE_CONFIG KOTHAR_OPENCODE_CONFIG_FILE KOTHAR_OPENCODE_INSTRUCTIONS KOTHAR_OPENCODE_INSTRUCTIONS_FILE KOTHAR_OPENCODE_RESTORE KOTHAR_OPENCODE_MERGE KOTHAR_OPENCODE_SIGNIN
 export XDG_CONFIG_HOME="$dir/config" XDG_DATA_HOME="$dir/data" XDG_STATE_HOME="$dir/state" SHELL="$dir/bin/\${shell##*/}"
 if [ -n "$merge" ]; then opencode "$@" 2>&1; else opencode "$@"; fi`
 
@@ -171,11 +171,12 @@ const jailed = (user: UserEnv, sandbox: Sandbox, accountDir?: string): Sandbox =
   writable: [...sandbox.writable, authFile(user, accountDir)],
 })
 
-type LaunchOptions = { instructions?: string; accountDir?: string; merge?: boolean; signIn?: boolean }
-function launch(config: object, { instructions = '', accountDir, merge = false, signIn = false }: LaunchOptions) {
+// files: where text too long to pass goes; every launch that can carry such text gives one.
+type LaunchOptions = { files?: LaunchFiles; instructions?: string; accountDir?: string; merge?: boolean; signIn?: boolean }
+function launch(config: object, { files = openLaunchFiles(), instructions = '', accountDir, merge = false, signIn = false }: LaunchOptions) {
   return {
-    KOTHAR_OPENCODE_CONFIG: JSON.stringify({ $schema: 'https://opencode.ai/config.json', ...config }),
-    KOTHAR_OPENCODE_INSTRUCTIONS: instructions,
+    ...files.env('KOTHAR_OPENCODE_CONFIG', JSON.stringify({ $schema: 'https://opencode.ai/config.json', ...config })),
+    ...files.env('KOTHAR_OPENCODE_INSTRUCTIONS', instructions),
     KOTHAR_OPENCODE_RESTORE: RESTORE,
     ...(accountDir && { KOTHAR_OPENCODE_AUTH: accountAuthFile(accountDir) }),
     ...(merge && { KOTHAR_OPENCODE_MERGE: '1' }),
@@ -480,15 +481,13 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
     },
 
     async complete(machine, { cwd, system, prompt, schema, model, timeoutMs, accountDir, sandbox }) {
-      const instructions = schema
-        ? `${system}\n\nReply with only JSON that matches this JSON Schema:\n${JSON.stringify(schema)}`
-        : system
-      const agent = { mode: 'primary', prompt: instructions, tools: { '*': false } }
-      const env = launch({ ...BASE_CONFIG, agent: { title: { disable: true }, [COMPLETE_AGENT]: agent } }, { accountDir })
+      const agent = { mode: 'primary', prompt: withSchema(system, schema), tools: { '*': false } }
+      const files = openLaunchFiles()
+      const env = launch({ ...BASE_CONFIG, agent: { title: { disable: true }, [COMPLETE_AGENT]: agent } }, { files, accountDir })
       const args = ['-c', LAUNCH, 'opencode', 'run', ...CLEAN_ARGS, '--format', 'json', '--agent', COMPLETE_AGENT]
       args.push('--model', model)
       const options = { cwd, env, input: prompt, timeoutMs, ...(sandbox && { sandbox: jailed(user, sandbox, accountDir) }) }
-      const { code, stdout, stderr } = await machine.run('/bin/sh', args, options)
+      const { code, stdout, stderr } = await files.run(machine, '/bin/sh', args, options)
       const texts: string[] = []
       let error: string | undefined
       for (const line of stdout.split('\n')) {
@@ -510,11 +509,7 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
       const { cwd, instructions, accountDir, kotharMcp, mcpServers = [], extraDirs = [], model, thinking, sandbox } =
         options
       const servers: AcpMcpServer[] = []
-      if (kotharMcp) {
-        // In session/new, on OpenCode's stdin, so the token stays out of `ps`.
-        const headers = [{ name: 'Authorization', value: `Bearer ${kotharMcp.token}` }]
-        servers.push({ type: 'http', name: 'kothar', url: kotharMcp.url, headers })
-      }
+      if (kotharMcp) servers.push(acpKotharServer(kotharMcp))
       for (const server of mcpServers) {
         const restored = { ...server, command: '/bin/sh', args: ['-c', RESTORED_SERVER, server.name, server.command, ...(server.args ?? [])] }
         servers.push(acpStdioServer(restored))
@@ -540,13 +535,13 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
         tools: openCodeTools(options),
         agent: { title: { disable: true } },
         permission,
-        experimental: { mcp_timeout: MCP_CALL_TIMEOUT_MS },
+        experimental: { mcp_timeout: MCP_CALL_TIMEOUT_S * 1000 },
       }
-      const dirs = extraDirs.map((dir) => `\n- ${dir}`).join('')
-      const text = [instructions, dirs && `You can also work in these folders:${dirs}`].filter(Boolean).join('\n\n')
-      const env = launch(config, { instructions: text, accountDir, merge: true })
+      const text = withFolders(instructions, extraDirs)
+      const files = openLaunchFiles(kotharMcp?.dir)
+      const env = launch(config, { files, instructions: text, accountDir, merge: true })
       const args = ['-c', LAUNCH, 'opencode', ...LOG_ARGS, 'acp', ...CLEAN_ARGS, '--cwd', cwd]
-      const proc = machine.spawn('/bin/sh', args, { cwd, env, ...(sandbox && { sandbox: jailed(user, sandbox, accountDir) }) })
+      const proc = files.spawn(machine, '/bin/sh', args, { cwd, env, ...(sandbox && { sandbox: jailed(user, sandbox, accountDir) }) })
 
       // The latest model-call error this turn with nothing heard since: OpenCode ends such a turn as if it had finished.
       let lastError: string | undefined
