@@ -17,6 +17,8 @@ const READ_CHAT_DEFAULT_LAST = 20
 
 type Hub = {
   chats(): ChatState[]
+  // One of chats(), by its id, without building the others: looked up for every message and tool call.
+  chat(chatId: string): ChatState | undefined
   seesAll(chatId: string): boolean
   // A worker below parentId, sent its task: as an extension's host.createChat makes with a parentId and a task. When the
   // task can't be sent, no worker is left and it throws why (start-child.ts).
@@ -379,14 +381,13 @@ export function openKotharMcp(hub: Hub) {
 
   const serverFor = (callerId: string) => {
     const server = new McpServer({ name: 'kothar', version: '0.0.0' })
-    const caller = hub.chats().find((chat) => chat.id === callerId)
+    const caller = hub.chat(callerId)
     if (!caller) return server
-    const answer = async (run: (caller: ChatState, chats: ChatState[]) => unknown, raw = false): Promise<any> => {
-      const chats = hub.chats()
-      const current = chats.find((chat) => chat.id === callerId)
+    const answer = async (run: (caller: ChatState) => unknown, raw = false): Promise<any> => {
+      const current = hub.chat(callerId)
       try {
         if (!current) throw new Error('This chat no longer exists')
-        const result = await run(current, chats)
+        const result = await run(current)
         if (raw) return mcpResultOf(result)
         const text = typeof result === 'string' ? result : JSON.stringify(result)
         return { content: [{ type: 'text' as const, text }] }
@@ -397,9 +398,9 @@ export function openKotharMcp(hub: Hub) {
     }
     const register = (name: string, tool: Tool, description: string) =>
       server.registerTool(name, { description, inputSchema: inputOf(tool, caller) }, (input: any) =>
-        answer((caller, chats) => {
+        answer((caller) => {
           const reachable = (chatId: string) => {
-            const chat = chats.find((c) => c.id === chatId)
+            const chat = hub.chat(chatId)
             if (!chat || !reachesFrom(hub, caller, chat)) throw new Error(`No chat "${chatId}" this chat can reach`)
             return chat
           }
@@ -435,7 +436,7 @@ export function openKotharMcp(hub: Hub) {
 
   return {
     grant(chatId: string) {
-      const chat = hub.chats().find((c) => c.id === chatId)
+      const chat = hub.chat(chatId)
       const offered = chat && (Object.values(TOOLS).some((tool) => offers(chat, tool)) || extensionToolsFor(chat).length)
       if (!offered) return undefined
       const token = randomBytes(32).toString('base64url')
@@ -447,7 +448,7 @@ export function openKotharMcp(hub: Hub) {
     // Old names (TOOL_ALIASES) aren't offered, only answered.
     // listing: only counting them (Settings → Tools and context), so extensions start nothing to list theirs.
     toolsFor(chatId: string, options: { listing?: boolean } = {}) {
-      const chat = hub.chats().find((c) => c.id === chatId)
+      const chat = hub.chat(chatId)
       if (!chat) return []
       return [
         ...Object.entries(TOOLS)
@@ -467,7 +468,7 @@ export function openKotharMcp(hub: Hub) {
       const callerId = token === undefined ? undefined : callers.get(token)
       if (callerId === undefined) return response.writeHead(401).end()
       await hub.extensionsReady?.(callerId, () => {
-        const caller = hub.chats().find((chat) => chat.id === callerId)
+        const caller = hub.chat(callerId)
         if (caller) extensionToolsFor(caller)
       })
       const transport = new NodeStreamableHTTPServerTransport({

@@ -26,6 +26,10 @@ const ORIGIN = 'http://localhost:4318'
 
 // ── Fits ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** Each number's median over these rounds. */
+export const medians = (rounds: Metrics[]): Metrics =>
+  Object.fromEntries([...new Set(rounds.flatMap((r) => Object.keys(r)))].map((name) => [name, median(rounds.flatMap((r) => (name in r ? [r[name]!] : [])))]))
+
 export type Point = { size: number; cost: number }
 
 /** The least-squares line through the points: cost = fixed + perUnit × size. */
@@ -503,7 +507,11 @@ const timedAs = async <T>(name: string, run: () => Promise<T>) => {
 
 // ── The short version, for every PR ──────────────────────────────────────────────────────────────────────────────
 
-export const QUICK_ROUNDS = 6
+/** Core processes a side: the same code costs a few percent more or less in one process than in another, for as long as
+ *  it lives, so rounds in one process say nothing about the next. Each process counts once in the verdict. */
+export const QUICK_PROCESSES = 3
+/** Rounds in each process: together they make its one number. */
+export const QUICK_ROUNDS = 2
 const QUICK_LONG = 4000
 const QUICK_CHATS: SeedChat[] = [{ id: 'talk', turns: 0 }, { id: 'tools', turns: 0 }, { id: 'short', turns: 20 }, { id: 'long', turns: QUICK_LONG }, ...named('agent', 32), ...named('other', 100, 5)]
 const QUICK_SENDS = 10
@@ -570,11 +578,12 @@ async function quickRound(server: Server): Promise<Metrics> {
 }
 
 /**
- * The short version: one core of each checkout, started and warmed once, then measured in turn (pairedOrder) while the
- * other sits idle. Both sit on the same two cores, so whatever changes there hits both alike. Heap needs no quiet
- * and no base: it's read meanwhile, on the CPUs left over, from this checkout only.
+ * The short version: QUICK_PROCESSES times over, a new core of each checkout, warmed, then measured in turn
+ * (pairedOrder) while the other sits idle. Both sit on the same two cores, so whatever changes there hits both alike.
+ * Returns one set of numbers a process, the median of its rounds. Heap needs no quiet and no base: it's read meanwhile,
+ * on the CPUs left over, from this checkout only.
  */
-export async function quick(bench: Bench, roots: { head: string; base?: string }, rounds = QUICK_ROUNDS) {
+export async function quick(bench: Bench, roots: { head: string; base?: string }, rounds = QUICK_ROUNDS, processes = QUICK_PROCESSES) {
   const out = { head: [] as Metrics[], base: [] as Metrics[] }
   const memory = timedAs('heap', async () => {
     const on = { root: roots.head, bench, cpus: bench.otherCpus }
@@ -582,6 +591,24 @@ export async function quick(bench: Bench, roots: { head: string; base?: string }
   })
   // It's awaited last; without this a failure before then would end the process instead of reaching the caller.
   memory.catch(() => {})
+  try {
+    let idle: Metrics = {}
+    for (let i = 0; i < processes; i++) {
+      const pair = await quickPair(bench, roots, rounds, i === processes - 1)
+      for (const side of ['head', 'base'] as const) if (roots[side]) out[side].push(medians(pair[side]))
+      idle = pair.idle
+    }
+    Object.assign(out.head[0]!, idle, await memory)
+    return out
+  } finally {
+    // Its cores are this process's to stop too.
+    await memory.catch(() => {})
+  }
+}
+
+/** One core of each checkout, from start to stop: every round of each, and what the head's uses idle when asked. */
+async function quickPair(bench: Bench, roots: { head: string; base?: string }, rounds: number, readIdle: boolean) {
+  const out = { head: [] as Metrics[], base: [] as Metrics[], idle: {} as Metrics }
   const servers = new Map<'head' | 'base', Server>()
   try {
     await timedAs('start', () =>
@@ -591,7 +618,8 @@ export async function quick(bench: Bench, roots: { head: string; base?: string }
           servers.set(side, server)
           await server.settle()
           // Each chat's first message rebuilds what's kept of it, and the first of everything compiles the code.
-          for (let i = 0; i < 2; i++) await quickRound(server)
+          // Once is enough: on kothar-ci a second warm round read as the rounds after it did.
+          await quickRound(server)
         }),
       ),
     )
@@ -607,14 +635,14 @@ export async function quick(bench: Bench, roots: { head: string; base?: string }
     }
     const order = roots.base ? pairedOrder(rounds) : Array.from({ length: rounds }, () => 'head' as const)
     for (const side of order) await timedAs(`round ${side}`, () => undisturbed('round', () => measure(side)))
-    // real-time: idle CPU is what's used over a stretch of nothing, here with 136 chats.
-    const idle = await servers.get('head')!.measured(() => wait(3000), { idle: true })
-    Object.assign(out.head[0]!, { 'idle.cpuMsPerS': idle.cpuMs / 3 }, await memory)
+    if (readIdle) {
+      // real-time: idle CPU is what's used over a stretch of nothing, here with 136 chats.
+      const idle = await servers.get('head')!.measured(() => wait(3000), { idle: true })
+      out.idle = { 'idle.cpuMsPerS': idle.cpuMs / 3 }
+    }
     return out
   } finally {
     await Promise.all([...servers.values()].map((server) => server.close()))
-    // Its cores are this process's to stop too.
-    await memory.catch(() => {})
   }
 }
 

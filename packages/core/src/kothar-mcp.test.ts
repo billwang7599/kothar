@@ -66,6 +66,7 @@ async function start(workers = { enabled: false, limit: 4 }) {
   } as Partial<ExtensionHost> as ExtensionHost
   const mcp = openKotharMcp({
     chats: () => chats,
+    chat: (chatId) => chats.find((c) => c.id === chatId),
     seesAll: (chatId) => chatId === 'main',
     extensionTools: () => extensionTools.map((entry) => ({ ...entry, host })),
     startChild(parentId, spec, task) {

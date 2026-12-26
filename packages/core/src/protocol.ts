@@ -231,9 +231,10 @@ type TurnDeps = Pick<SharedDeps, 'chatFor'> & {
   uploadStaged: (id: string) => boolean
   stageUpload: (path: string) => { id: string; size: number }
   retryFailed: (chat: Chat, entry: number) => void
-  deleteMessage: (chat: Chat, entry: unknown) => void
-  editMessage: (chat: Chat, entry: unknown, text: unknown) => void
-  undoMessage: (chat: Chat, entry: unknown) => CoreMessage
+  // A long chat's take a moment and give a promise (message-edits.ts); undefined when the chat was deleted meanwhile.
+  deleteMessage: (chat: Chat, entry: unknown) => unknown
+  editMessage: (chat: Chat, entry: unknown, text: unknown) => unknown
+  undoMessage: (chat: Chat, entry: unknown) => CoreMessage | Promise<CoreMessage | undefined>
   setQueue: (chat: Chat, queue: QueuedMessage[]) => void
   editQueued: (chat: Chat, id: string, text?: string, hold?: boolean) => void
   interrupt: (chat: Chat, force: boolean) => void
@@ -296,7 +297,10 @@ function turnHandlers(deps: TurnDeps) {
     },
     'chat.deleteMessage': (message) => deps.deleteMessage(chatFor(message.chatId), message.entry),
     'chat.editMessage': (message) => deps.editMessage(chatFor(message.chatId), message.entry, message.text),
-    'chat.undoMessage': (message, reply) => reply(deps.undoMessage(chatFor(message.chatId), message.entry)),
+    'chat.undoMessage': (message, reply) => {
+      const undone = deps.undoMessage(chatFor(message.chatId), message.entry)
+      return undone instanceof Promise ? undone.then((answer) => answer && reply(answer)) : reply(undone)
+    },
     'chat.interrupt': (message) => deps.interrupt(chatFor(message.chatId), message.force === true),
     'chat.retry': (message) => deps.retryFailed(chatFor(message.chatId), Number(message.entry)),
     // A card another window answered first: this window's click is a step behind, so it hears that, only it, and

@@ -1293,6 +1293,7 @@ function assembleCore(options: {
     },
     frameMade: (chatId, call, input, result) => toolFrames.made(chatId, call, input, result),
     chats: () => shownChats().map(state),
+    chat: (chatId, chat = chats.get(chatId)) => (chat && shown(chat) ? state(chat) : undefined),
     seesAll,
     spacesSeeEachOther,
     message: (fromId, toId, text) => spaceMessages.message(chatFor(fromId), chatFor(toId), text),
@@ -1376,7 +1377,7 @@ function assembleCore(options: {
     for (const extension of watchers) callExtension(extension, () => extension.onTurnSent!(sent, contextOf(extension)))
   }
 
-  const { deleteMessage, editMessage, undoMessage, forget } = openMessageEdits({
+  const { deleteMessage, editMessage, undoMessage, forget, settled: editsSettled } = openMessageEdits({
     broadcast,
     shownLog: (chat) => pageOf(chat.entries),
     attachmentsDirOf,
@@ -1387,6 +1388,8 @@ function assembleCore(options: {
     },
     enqueue,
     checkActive,
+    isQuitting: () => quitting,
+    isGone: (chat) => chats.get(chat.info.id) !== chat,
     whyCantStart,
     askUser: (chat, request, requestId) => requestPermission(chat, request, true, { userOnly: true, requestId }),
     note: (chat, text) => append(chat, { at: now().toISOString(), type: 'extension.note', text }),
@@ -1745,6 +1748,8 @@ function assembleCore(options: {
       } finally {
         keepAwake.close()
       }
+      // A message being deleted from a long chat is gone before Kothar is.
+      await editsSettled()
       // What was saved since, then one last try at what couldn't be saved; whatever still can't be is lost with this
       // run, as the user was told.
       landSaves()

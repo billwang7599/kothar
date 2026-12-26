@@ -8,7 +8,7 @@ import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified, type PluggableList } from 'unified'
 import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
-import { late } from './late.ts'
+import { late, type Late } from './late.ts'
 import { highlights, useColours } from './code-colours.ts'
 import type { HighlightModule, Run } from './highlight.ts'
 import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
@@ -569,15 +569,24 @@ function Draft({ text, math }: { text: string; math: boolean }) {
 // math: whether KaTeX is in, so a finished block drawn before it arrived draws again.
 const DraftBlock = memo(function DraftBlock({ text, rewritten }: { text: string; rewritten: boolean; math: boolean }) {
   const ready = rewritten ? text : shown(text)
-  if (!ready.includes('|')) return parseShown(ready)
-  const stream = tableStream.get()
-  if (!stream) tableStream.start(true).catch(() => {})
-  return stream?.drawnTable(ready, parseShown, components.table, katex.get() ? 'k' : '-') ?? parseShown(ready)
+  const math = katex.get() ? 'k' : '-'
+  const list = ready.length > LONG_LIST && /^(?:[-*+]|\d+[.)]) /m.test(ready) ? soon(listStream)?.drawnList(ready, parseShown, math) : undefined
+  return list ?? (ready.includes('|') ? soon(tableStream)?.drawnTable(ready, parseShown, components.table, math) : undefined) ?? parseShown(ready)
 })
+/** A late module if it's in; asks for it if not. */
+const soon = <T,>(module: Late<T>) => {
+  if (!module.get()) module.start(true).catch(() => {})
+  return module.get()
+}
 
 // Streaming tables (markdown-table.ts), loaded the first time a reply still streaming has a pipe in it. Until it's in,
 // the table is parsed whole each frame, as before, which draws the same.
 const tableStream = late(() => import('./markdown-table.ts'))
+// Streaming lists (markdown-list.ts), the same way. Shorter ones are cheap to parse whole.
+const LONG_LIST = 1000
+const listStream = late(() => import('./markdown-list.ts'))
+/** Loads the streaming-list code now (tests). */
+export const loadListStream = () => listStream.start()
 /** Loads the streaming-table code now (tests). */
 export const loadTableStream = () => tableStream.start()
 /** How many table rows were parsed on their own while streaming (tests). */

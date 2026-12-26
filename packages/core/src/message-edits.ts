@@ -8,8 +8,8 @@ import { readFileSync, rmSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import type { MessagesRemoved } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
-import { rewriteLog } from './chat-store.ts'
-import { messageEntries, messagesOf } from './memory.ts'
+import { rewriteLogAtOnce, rewriteLogInPieces, writesInPieces } from './log-rewrite.ts'
+import { messageEntries } from './memory.ts'
 import { INLINE_ATTACHMENT_BYTES, type Attachment, type ChatEntry, type CoreMessage, type EngineEvent as CoreEvent, type QueuedMessage, type Upload } from './shared.ts'
 import { namesKotharTool } from './tool-frames.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
@@ -201,6 +201,9 @@ export type MessageEditsDeps = {
   // keep: if the turn can't start after all, the message stays queued and goes once it can (turn-queue.ts sendQueue).
   enqueue: (chat: Chat, message: Omit<QueuedMessage, 'id'>, before: Omit<QueuedMessage, 'id'>[], keep: true) => string | undefined
   checkActive: (chat: Chat) => void
+  isQuitting: () => boolean
+  // The chat was deleted, as may happen while its log is written again.
+  isGone: (chat: Chat) => boolean
   // Why the chat can't start a turn now (turn.ts whyCantStart), or undefined: Edit asks before it removes anything.
   whyCantStart: (chat: Chat) => string | undefined
   // Asks the user alone, on a card in the chat's running turn (turn-asks.ts, userOnly): no rule or extension answers it, and
@@ -218,41 +221,95 @@ type ForgetRequest = {
   buttons: { allow: string; deny: string; danger?: boolean }
 }
 
+type Undone = Extract<CoreMessage, { type: 'chat.undone' }>
+
 export const QUEUED_BEFORE_EDIT = 'Messages are waiting to send. Edit once they have gone, or remove them from the queue first.'
 
 export function openMessageEdits(deps: MessageEditsDeps) {
-  // The whole log written again holds every entry, so none waits to be written any more (chat-saves.ts append).
-  const rewrite = (chat: Chat) => {
-    rewriteLog(chat.dir, chat.entries)
-    chat.unwritten = undefined
+  // A short chat's edit is done when its function returns. A long one's (log-rewrite.ts) takes a moment, and gives a
+  // promise instead: undefined if the chat was deleted meanwhile. These are still on their way, oldest first.
+  const underway = new Map<Chat, { asked: string; done: Promise<unknown> }[]>()
+
+  // Runs an edit once the chat's earlier ones are over, so each sees what the last one left. asked says what it does: the
+  // same again while it's on its way (Enter pressed twice) is one edit.
+  const inOrder = <T>(chat: Chat, asked: string, run: () => T | Promise<T | undefined>): T | Promise<T | undefined> => {
+    const before = underway.get(chat) ?? []
+    const same = before.find((edit) => edit.asked === asked)
+    if (same) return same.done as Promise<T | undefined>
+    const next = () => (deps.isGone(chat) ? undefined : run())
+    const last = before.at(-1)
+    const result = last ? last.done.then(next, next) : run()
+    if (!(result instanceof Promise)) return result
+    const edit = { asked, done: result }
+    underway.set(chat, [...before, edit])
+    const over = () => {
+      const left = underway.get(chat)!.filter((e) => e !== edit)
+      if (left.length) underway.set(chat, left)
+      else underway.delete(chat)
+    }
+    result.then(over, over)
+    return result
   }
 
-  // Replaces the entries at `taken` with entry.removed, writes the log again, deletes the files nothing else uses (keep:
-  // ones the caller still needs), and tells the UI and extensions.
-  const remove = (chat: Chat, taken: number[], keep: readonly string[] = []) => {
-    if (!taken.length) return
+  // Puts changes (entry index → what stands there now) in the chat's log, on disk first: a write that fails leaves the
+  // chat as it was, in memory too, so the message is still there to delete again. The whole log written again holds
+  // every entry, so none waits to be written any more (chat-saves.ts append). still: asked again before a long log
+  // lands, as the chat went on meanwhile; it throws if the edit can't be made any more. done runs once it's in place.
+  const rewrite = <T>(chat: Chat, changes: ReadonlyMap<number, Entry>, still: () => void, done: () => T): T | Promise<T | undefined> => {
+    const landed = () => {
+      for (const [i, entry] of changes) chat.entries[i] = entry
+      chat.unwritten = undefined
+      return done()
+    }
+    if (writesInPieces(chat.dir)) return rewriteLogInPieces(chat.dir, chat.entries, changes, { gone: () => deps.isGone(chat), landing: still, landed })
+    rewriteLogAtOnce(chat.dir, chat.entries, changes)
+    return landed()
+  }
+
+  type Removal<T> = {
+    // Files the caller still needs.
+    keep?: readonly string[]
+    // Other entries to change in the same write.
+    also?: ReadonlyMap<number, Entry>
+    still?: () => void
+    then: () => T
+  }
+
+  // Replaces the entries at `taken` with entry.removed, writes the log again, deletes the files nothing else uses, and
+  // tells the UI and extensions; then what the caller does next.
+  const remove = <T>(chat: Chat, taken: number[], { keep = [], also = new Map(), still = () => {}, then }: Removal<T>): T | Promise<T | undefined> => {
+    if (!taken.length) return then()
     const first = taken[0]!
     const since = chat.entries[first]!.at
-    const firstMessage = messagesOf(chat.entries.slice(0, first)).length
+    // The memory id of the first message that goes: how many messages stand before it.
+    const messagesAt = messageEntries(chat.entries)
+    const after = messagesAt.findIndex((i) => i >= first)
+    const firstMessage = after < 0 ? messagesAt.length : after
     const here = deps.attachmentsDirOf(chat)
     const files = taken.flatMap((i) => filesOf(chat.entries[i]!, here))
-    for (const i of taken) chat.entries[i] = { at: chat.entries[i]!.at, type: 'entry.removed' }
-    rewrite(chat)
+    const changes = new Map([...also, ...taken.map((i): [number, Entry] => [i, { at: chat.entries[i]!.at, type: 'entry.removed' }])])
+    return rewrite(chat, changes, still, () => {
+      if (files.length) deleteUnused(chat, files, keep)
+      const { from, entries } = deps.shownLog(chat)
+      deps.broadcast({ type: 'chat.log', chatId: chat.info.id, from, entries })
+      deps.removed(chat, { entries: taken, firstMessage, since })
+      return then()
+    })
+  }
 
+  // Deletes the files of removed messages that nothing left in the chat uses.
+  const deleteUnused = (chat: Chat, files: readonly string[], keep: readonly string[]) => {
+    const here = deps.attachmentsDirOf(chat)
     const used = new Set([
       ...keep,
       ...chat.entries.flatMap((e) => filesOf(e, here)),
       ...chat.queue.flatMap((q) => (q.attachments ?? []).map((a) => a.path)),
     ])
     // Only files Kothar saved in the chat's own folders, never a path a log names elsewhere.
-    const ours = [deps.attachmentsDirOf(chat), join(chat.dir, TOOL_IMAGES_DIR)].map((dir) => dir + sep)
+    const ours = [here, join(chat.dir, TOOL_IMAGES_DIR)].map((dir) => dir + sep)
     for (const path of new Set(files)) {
       if (!used.has(path) && ours.some((dir) => path.startsWith(dir))) rmSync(path, { force: true })
     }
-
-    const { from, entries } = deps.shownLog(chat)
-    deps.broadcast({ type: 'chat.log', chatId: chat.info.id, from, entries })
-    deps.removed(chat, { entries: taken, firstMessage, since })
   }
 
   const entryOf = (chat: Chat, raw: unknown) => {
@@ -268,7 +325,71 @@ export function openMessageEdits(deps: MessageEditsDeps) {
     if (found.type !== 'user.message' || found.text.startsWith('[subagent "')) throw new Error('Only your own messages can be edited')
     if (chat.status !== 'idle' || chat.held) throw new Error('Stop the chat first')
     deps.checkActive(chat)
+    // Its text would go with the closing window, and an edit's turn couldn't start.
+    if (deps.isQuitting()) throw new Error('Kothar is quitting')
     return { entry, message: found }
+  }
+
+  // For Edit and Undo of a long chat, right before the messages go: it's still stopped, and no turn ran meanwhile, which
+  // would be left standing after messages it was sent with.
+  const stillOwn = (chat: Chat, raw: unknown) => {
+    const from = chat.entries.length
+    return () => {
+      ownMessage(chat, raw)
+      if (chat.entries.slice(from).some(startsTurn)) throw new Error('Nothing was changed: the chat got a new message meanwhile. Try again.')
+    }
+  }
+
+  const edit = (chat: Chat, raw: unknown, rawText: unknown) => {
+    const { entry, message } = ownMessage(chat, raw)
+    const text = typeof rawText === 'string' && rawText.trim() ? rawText : ''
+    const here = deps.attachmentsDirOf(chat)
+    const attachments: Attachment[] = attachmentsHere(here, message.attachments) ?? []
+    if (!text && !attachments.length) throw new Error('Message is empty')
+    const checkFree = () => {
+      if (chat.queue.length) throw new Error(QUEUED_BEFORE_EDIT)
+      const why = deps.whyCantStart(chat)
+      if (why) throw new Error(why)
+    }
+    checkFree()
+    const own = stillOwn(chat, raw)
+    const still = () => {
+      own()
+      checkFree()
+    }
+    const start = groupStart(chat.entries, entry)
+    const before = chat.entries.slice(start, entry).flatMap((e): Omit<QueuedMessage, 'id'>[] => {
+      if (e.type === 'worker.report' && e.quiet !== true) {
+        const { chatId, name, error, from, space } = e
+        return [{ text: e.text, report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) } }]
+      }
+      if (e.type !== 'user.message') return []
+      const files = attachmentsHere(here, e.attachments)
+      return [{ text: e.text, ...(files && { attachments: files }), ...(e.from !== undefined && { from: e.from }), ...(e.modes && { modes: e.modes }) }]
+    })
+    const kept = [...attachments, ...before.flatMap((m) => m.attachments ?? [])].map((a) => a.path)
+    const then = () => {
+      const waits = deps.enqueue(chat, { text, ...(attachments.length && { attachments }), ...(message.modes && { modes: message.modes }) }, before, true)
+      if (waits) deps.broadcast({ type: 'error', message: `Your edit waits in the queue and goes once the chat can run. ${waits}` })
+    }
+    return remove(chat, entriesFrom(chat.entries, start), { keep: kept, still, then })
+  }
+
+  const undo = (chat: Chat, raw: unknown): Undone | Promise<Undone | undefined> => {
+    const { entry, message } = ownMessage(chat, raw)
+    const attachments: Upload[] = (attachmentsHere(deps.attachmentsDirOf(chat), message.attachments) ?? []).flatMap((a): Upload[] => {
+      try {
+        if (a.size > INLINE_ATTACHMENT_BYTES) {
+          const { id, size } = deps.stageUpload(a.path)
+          return [{ name: a.name, mimeType: a.mimeType, uploadId: id, size }]
+        }
+        return [{ name: a.name, mimeType: a.mimeType, base64: readFileSync(a.path).toString('base64') }]
+      } catch {
+        return []
+      }
+    })
+    const undone = { type: 'chat.undone', chatId: chat.info.id, text: message.text, attachments, ...(message.modes && { modes: message.modes }) } as const
+    return remove(chat, entriesFrom(chat.entries, entry), { still: stillOwn(chat, raw), then: () => undone })
   }
 
   return {
@@ -295,15 +416,18 @@ export function openMessageEdits(deps: MessageEditsDeps) {
       const { allow } = await deps.askUser(chat, request, requestId)
       if (!allow) return 'The user kept these messages.'
       // The user may have deleted some while the card waited: what's left of them goes.
-      const runningAt = runningFrom(chat)
-      const taken = plan.taken.filter((i) => chat.entries[i] && chat.entries[i]!.type !== 'entry.removed' && i < runningAt)
-      // The card listed how each began; once they're gone it keeps only the count.
-      chat.entries.forEach((entry, i) => {
-        if (entry.type === 'permission.requested' && entry.requestId === requestId) chat.entries[i] = { ...entry, summary: title }
+      await inOrder(chat, requestId, () => {
+        const runningAt = runningFrom(chat)
+        const taken = plan.taken.filter((i) => chat.entries[i] && chat.entries[i]!.type !== 'entry.removed' && i < runningAt)
+        // The card listed how each began; once they're gone it keeps only the count.
+        const card = new Map(
+          chat.entries.flatMap((entry, i): [number, Entry][] =>
+            entry.type === 'permission.requested' && entry.requestId === requestId ? [[i, { ...entry, summary: title }]] : [],
+          ),
+        )
+        const then = () => deps.note(chat, forgottenText(count))
+        return taken.length ? remove(chat, taken, { also: card, then }) : rewrite(chat, card, () => {}, then)
       })
-      if (taken.length) remove(chat, taken)
-      else rewrite(chat)
-      deps.note(chat, forgottenText(count))
       return (
         `Forgot ${count} message${count === 1 ? '' : 's'}. Don't repeat what they said. Your memory's ids still name ` +
         'the same messages for the rest of this turn.'
@@ -312,10 +436,12 @@ export function openMessageEdits(deps: MessageEditsDeps) {
 
     /** Deletes the message at entry: the user's, a report, or the agent's reply with its tool calls and thinking. */
     deleteMessage(chat: Chat, raw: unknown) {
-      const entry = entryOf(chat, raw)
-      const taken = entriesToDelete(chat.entries, entry)
-      if (taken.some((i) => i >= runningFrom(chat))) throw new Error("That turn is still running. Stop it first, or wait for it to end")
-      remove(chat, taken)
+      return inOrder(chat, `delete ${String(raw)}`, () => {
+        const entry = entryOf(chat, raw)
+        const taken = entriesToDelete(chat.entries, entry)
+        if (taken.some((i) => i >= runningFrom(chat))) throw new Error("That turn is still running. Stop it first, or wait for it to end")
+        return remove(chat, taken, { then: () => {} })
+      })
     },
 
     /**
@@ -325,28 +451,7 @@ export function openMessageEdits(deps: MessageEditsDeps) {
      * nothing changed, while messages wait in the queue (they'd go ahead of it) or while the chat can't start a turn.
      */
     editMessage(chat: Chat, raw: unknown, rawText: unknown) {
-      const { entry, message } = ownMessage(chat, raw)
-      const text = typeof rawText === 'string' && rawText.trim() ? rawText : ''
-      const here = deps.attachmentsDirOf(chat)
-      const attachments: Attachment[] = attachmentsHere(here, message.attachments) ?? []
-      if (!text && !attachments.length) throw new Error('Message is empty')
-      if (chat.queue.length) throw new Error(QUEUED_BEFORE_EDIT)
-      const why = deps.whyCantStart(chat)
-      if (why) throw new Error(why)
-      const start = groupStart(chat.entries, entry)
-      const before = chat.entries.slice(start, entry).flatMap((e): Omit<QueuedMessage, 'id'>[] => {
-        if (e.type === 'worker.report' && e.quiet !== true) {
-          const { chatId, name, error, from, space } = e
-          return [{ text: e.text, report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) } }]
-        }
-        if (e.type !== 'user.message') return []
-        const files = attachmentsHere(here, e.attachments)
-        return [{ text: e.text, ...(files && { attachments: files }), ...(e.from !== undefined && { from: e.from }), ...(e.modes && { modes: e.modes }) }]
-      })
-      const kept = [...attachments, ...before.flatMap((m) => m.attachments ?? [])].map((a) => a.path)
-      remove(chat, entriesFrom(chat.entries, start), kept)
-      const waits = deps.enqueue(chat, { text, ...(attachments.length && { attachments }), ...(message.modes && { modes: message.modes }) }, before, true)
-      if (waits) deps.broadcast({ type: 'error', message: `Your edit waits in the queue and goes once the chat can run. ${waits}` })
+      return inOrder(chat, `edit ${String(raw)} ${String(rawText)}`, () => edit(chat, raw, rawText))
     },
 
     /**
@@ -354,21 +459,13 @@ export function openMessageEdits(deps: MessageEditsDeps) {
      * composer. Its attachments are read before they're deleted; the composer sends them again as new uploads. Big
      * ones are staged as uploads instead (uploads.ts), so they never ride the WebSocket as base64.
      */
-    undoMessage(chat: Chat, raw: unknown): Extract<CoreMessage, { type: 'chat.undone' }> {
-      const { entry, message } = ownMessage(chat, raw)
-      const attachments: Upload[] = (attachmentsHere(deps.attachmentsDirOf(chat), message.attachments) ?? []).flatMap((a): Upload[] => {
-        try {
-          if (a.size > INLINE_ATTACHMENT_BYTES) {
-            const { id, size } = deps.stageUpload(a.path)
-            return [{ name: a.name, mimeType: a.mimeType, uploadId: id, size }]
-          }
-          return [{ name: a.name, mimeType: a.mimeType, base64: readFileSync(a.path).toString('base64') }]
-        } catch {
-          return []
-        }
-      })
-      remove(chat, entriesFrom(chat.entries, entry))
-      return { type: 'chat.undone', chatId: chat.info.id, text: message.text, attachments, ...(message.modes && { modes: message.modes }) }
+    undoMessage(chat: Chat, raw: unknown) {
+      return inOrder(chat, `undo ${String(raw)}`, () => undo(chat, raw))
+    },
+
+    /** Waits for the edits of long chats still on their way, as Kothar quits. */
+    async settled() {
+      while (underway.size) await Promise.allSettled([...underway.values()].flatMap((edits) => edits.map((e) => e.done)))
     },
   }
 }

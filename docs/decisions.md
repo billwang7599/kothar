@@ -285,6 +285,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   grow by every chunk and Memory would read each as a reply.
 - **Deleting a message leaves an `entry.removed` marker** (`message-edits.ts`), so log indexes, which extensions keep
   as keys, never move. Memory ids skip markers and close up; extensions hear `onMessagesRemoved`.
+- **An edit of a log over 1 MB is written in pieces** (`log-rewrite.ts`), since one go froze Kothar for a second or more
+  in a 58 MB chat. The chat's entries change only once the new log is in place, never before: until then appends go to
+  the old log, so a crash loses nothing and a failed write leaves the message there to delete again. Quitting waits for
+  a delete, but refuses an Edit or Undo, whose text would go with the window.
 - **`forget` is asked of the user alone** (`userOnly` in `turn-asks.ts`), since an agent that could erase its own
   history could hide mistakes. Only Allow all answers it, as it already allows deleting files.
 - **Allow all is a full bypass that folds the other switches** rather than resetting them, so turning it off restores
@@ -778,6 +782,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   ~10 kB of launch code, and the only SVGs in Kothar's Markdown are KaTeX's, whose names are right as written but for
   those two. `svg-names.test.ts` draws every kind of KaTeX SVG with both and compares. If Markdown ever draws other SVGs
   (raw HTML), add the names they need or drop it.
+- **A long list still streaming is drawn item by item** (`markdown-list.ts`, loaded late), as tables are by row: only the
+  item being typed is parsed each frame. It takes only the plain case and hands anything else back to be parsed whole;
+  `markdown-list-stream.test.tsx` checks it draws the same as that, at every character and for lists made at random.
+  Script time for a 500-item list streaming in Chromium fell by two thirds.
 - **Font rules launch doesn't need load once the window is idle** (`fonts-late.css`, `fonts.ts`): Inter's, Atkinson's and
   IBM Plex Mono's beyond Latin, ~7 kB of launch CSS. A saved Inter or Atkinson asks for them before the first draw. The
   Plex rules are written out in `fonts-mono.css` and `fonts-late.css` because the package has them only all together or,

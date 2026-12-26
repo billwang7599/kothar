@@ -7,7 +7,9 @@
 //   without --base                                    this checkout only: CPU is shown, not judged
 //   --update                                          then lower every number in server-baseline.json that improved
 //   --record                                          start that version's baseline over, for new resources
-//   --rounds 6, --summary s.md, --out r.json          rounds a side, the table as Markdown, every round's numbers
+//   --processes 3                                     core processes a side, in the short version
+//   --rounds 2, --summary s.md, --out r.json          rounds in each process (--full: a side), the table as Markdown,
+//                                                     each process's numbers
 //
 // Exit codes: 0 nothing worse, 1 something is, 75 not measured (a busy machine, or not the resources server-env.ts
 // needs), 2 it broke. Runs only where the baseline was recorded (kothar-ci), always on the same resources.
@@ -15,16 +17,16 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { ratchet } from './check.ts'
-import { ALPHA, median, pairedOrder, rankSumP } from './paired.ts'
-import type { Metrics } from './server-cost.ts'
+import { ALPHA, pairedOrder, rankSumP } from './paired.ts'
+import { medians, type Metrics } from './server-cost.ts'
 import { differences, type Environment } from './server-env.ts'
 
 const BASELINE = new URL('./server-baseline.json', import.meta.url)
 
 /**
  * How each number is judged; the first rule that matches wins.
- * - `paired`: CPU, against the base commit measured in the same job, rounds alternating: worse when the median is over
- *   the base's by the margin and a rank test puts the rounds above the base's.
+ * - `paired`: CPU, against the base commit measured in the same job, alternating: worse when the median is over
+ *   the base's by the margin and a rank test puts the PR's core processes above the base's.
  * - `fixed`: counts, bytes and heap after a collection, which barely move, against server-baseline.json by the margin.
  * - `limit`: may never pass `max`, whatever the baseline: growth (1 is linear) and the longest freeze.
  * - `shown`: too noisy to judge.
@@ -66,12 +68,18 @@ export type Recorded = { recorded: Record<string, unknown>; environment?: Enviro
 /** Each version's own numbers: they measure the same units at different sizes. */
 export type Baseline = Partial<Record<'quick' | 'full', Recorded>>
 
-const medians = (rounds: Metrics[]): Metrics =>
-  Object.fromEntries([...new Set(rounds.flatMap((r) => Object.keys(r)))].map((name) => [name, median(rounds.flatMap((r) => (name in r ? [r[name]!] : [])))]))
+/**
+ * The rank test's limit for this many samples a side. A sample is a core process of its own: rounds in one process share
+ * its luck, so counting each of them made the same code look different. With three processes a side the most the test
+ * can say is 1 in 20, when every one of the PR's is above every one of the base's, so that's what is asked for; the
+ * margin has to be passed too. Two a side can't say anything (1 in 6), so nothing is judged worse on them.
+ */
+export const alphaFor = (head: number, base: number) => (Math.min(head, base) < 5 ? 0.05 : ALPHA)
 
 /**
  * Every number's verdict. baseline is absent when it was recorded on other resources: what's judged against it is then
  * left out, and the rest, measured in this job, still counts. A number the baseline has but this run lacks fails.
+ * head and base hold one entry for each core process.
  */
 export function judge(baseline: Metrics | undefined, head: Metrics[], base: Metrics[] = []): Row[] {
   const now = medians(head)
@@ -85,7 +93,7 @@ export function judge(baseline: Metrics | undefined, head: Metrics[], base: Metr
     if (rule.gate === 'paired' && then[name] !== undefined) {
       const limit = allowed(name, then[name])
       const p = rankSumP(head.map((r) => r[name]!), base.map((r) => r[name]!))
-      if (row.now > limit && p <= ALPHA) return { ...row, from: then[name], limit, p, status: 'worse' }
+      if (row.now > limit && p <= alphaFor(head.length, base.length)) return { ...row, from: then[name], limit, p, status: 'worse' }
       // Within its margin of the base, but well over what was recorded: many small steps, or a changed machine.
       const crept = row.from !== undefined && row.now > allowed(name, allowed(name, row.from))
       return { ...row, from: then[name], limit, p, status: crept ? 'crept' : 'ok' }
@@ -114,7 +122,7 @@ export function markdown(rows: Row[], environment: Environment, notes: string[] 
     '|---|--:|--:|--:|---|',
     ...rows.map((r) => `| \`${r.name}\`${r.p !== undefined ? ' †' : ''} | ${num(r.from)} | ${num(r.now)} | ${num(r.limit)} | ${MARK[r.status]} |`),
     '',
-    `† CPU, against the base commit run in this same job, alternating (${ALPHA * 100}% rank test). Measured on ${environment.cpu}: core on ${environment.cores} cores, harness on ${environment.harnessCores}, ${environment.memoryMB} MB at most, ${environment.heapMB} MB heap, Node ${environment.node}.`,
+    `† CPU, against the base commit run in this same job, alternating, each core process counted once (rank test). Measured on ${environment.cpu}: core on ${environment.cores} cores, harness on ${environment.harnessCores}, ${environment.memoryMB} MB at most, ${environment.heapMB} MB heap, Node ${environment.node}.`,
     '',
   ].join('\n')
 }
@@ -132,6 +140,7 @@ async function main() {
   const { waitForQuiet } = await import('./run.ts')
 
   const rounds = Number(option('rounds') ?? (version === 'full' ? 5 : cost.QUICK_ROUNDS))
+  const processes = Number(option('processes') ?? cost.QUICK_PROCESSES)
   let head: Metrics[] = []
   let base: Metrics[] = []
   let seconds = 0
@@ -144,7 +153,7 @@ async function main() {
     environment = bench.environment
     const baseRoot = option('base') && realpathSync(option('base')!)
     const started = Date.now()
-    if (version === 'quick') ({ head, base } = await cost.quick(bench, { head: cost.REPO, ...(baseRoot && { base: baseRoot }) }, rounds))
+    if (version === 'quick') ({ head, base } = await cost.quick(bench, { head: cost.REPO, ...(baseRoot && { base: baseRoot }) }, rounds, processes))
     else {
       const order = baseRoot ? pairedOrder(rounds) : Array.from({ length: rounds }, () => 'head' as const)
       for (const side of order) (side === 'base' ? base : head).push(await cost.round({ root: side === 'base' ? baseRoot! : cost.REPO, bench }, Object.keys(cost.TIMED)))
