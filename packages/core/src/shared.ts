@@ -1728,7 +1728,7 @@ export type SearchHit = {
 export type FindHit = { entry: number; count: number }
 
 export const BAD_TOKEN_CLOSE_CODE = 4401
-// A phone's half of its credential that the page keeps (server.ts): in this header on uploads and GET /device, and on
+// A phone's half of its credential that the page keeps (request-access.ts): in this header on uploads and GET /device, and on
 // the socket as the subprotocol after DEVICE_PROTOCOL. Never in a URL.
 export const DEVICE_KEY_HEADER = 'x-kothar-device'
 export const DEVICE_PROTOCOL = 'kothar-device'

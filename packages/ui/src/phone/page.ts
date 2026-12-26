@@ -2,7 +2,7 @@
 // Tailscale: an https address that isn't this computer, with no window token. The desktop app and `npm run dev` are
 // http on loopback and always carry one, so this is never true there, and none of phone/ loads.
 //
-// A phone has no token the page can read whole. Pairing gives it two halves (core server.ts): an HttpOnly cookie on that
+// A phone has no token the page can read whole. Pairing gives it two halves (core request-access.ts): an HttpOnly cookie on that
 // address, which the browser sends by itself and which alone only shows pictures and files, and a key the page keeps
 // (phone/key.ts), scoped to its exact origin (port included), sent in a header or the socket's subprotocol and never in a URL.
 // Anything that acts needs both, so neither another program on another port of that name (which gets the cookie) nor

@@ -22,7 +22,8 @@ import {
   tokenSecret,
   type RemoteAccess,
 } from './remote-access.ts'
-import { pairingClient, startServer } from './server.ts'
+import { pairingClient } from './pair-route.ts'
+import { startServer } from './server.ts'
 import { BAD_TOKEN_CLOSE_CODE } from './shared.ts'
 import { until } from './test-wait.ts'
 

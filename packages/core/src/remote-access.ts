@@ -16,7 +16,7 @@ import { DEVICE_NAME_MAX, type AccessReply, type AccessRequest, type DeviceInfo,
 // - A device token comes from a one-time pairing code (POST /pair, for Tailscale) or straight from a socket that's
 //   already trusted (the CLI over SSH: SSH proved who the user is). Codes live in memory only: at least 40 random
 //   bits, 10 minutes, single use. Redeem attempts are limited per caller and for the whole core (spend). Behind Serve
-//   every request comes from loopback, so the caller is the tailnet address Serve puts in X-Forwarded-For (server.ts
+//   every request comes from loopback, so the caller is the tailnet address Serve puts in X-Forwarded-For (pair-route.ts
 //   pairingClient), which it sets itself and a tailnet peer can't change; a program on this machine could, but the
 //   core's own limit still holds it, as before.
 // - publicOrigins is the exact Origin allowlist for device sockets arriving through Serve.
@@ -491,16 +491,18 @@ const DEVICE_MAY: ReadonlySet<AccessRequest['type']> = new Set(['access.devices.
 export const isAccessRequest = (message: unknown): message is AccessRequest =>
   typeof (message as { type?: unknown })?.type === 'string' && (message as { type: string }).type.startsWith('access.')
 
+/** The paired devices and allowed addresses, as Settings → Paired devices and `kothar server` list them. */
+export const devicesReply = (access: RemoteAccess): Extract<AccessReply, { type: 'access.devices' }> => {
+  const warning = access.unsaved()
+  return { type: 'access.devices', devices: access.devices(), publicOrigins: access.publicOrigins(), ...(warning && { warning }) }
+}
+
 /**
  * Answers one request from a socket. The reply goes to the asking socket only: codes and tokens are never broadcast,
  * never in a snapshot and never logged.
  */
 export function handleAccessRequest(access: RemoteAccess, caller: Caller, message: AccessRequest): AccessReply {
   const request = message.type
-  const devicesReply = (): Extract<AccessReply, { type: 'access.devices' }> => {
-    const warning = access.unsaved()
-    return { type: 'access.devices', devices: access.devices(), publicOrigins: access.publicOrigins(), ...(warning && { warning }) }
-  }
   try {
     if (caller.kind === 'device' && !DEVICE_MAY.has(request)) {
       return { type: 'access.error', request, message: 'Only the server itself can do that.' }
@@ -515,26 +517,26 @@ export function handleAccessRequest(access: RemoteAccess, caller: Caller, messag
         return { type: 'access.device.issued', token, deviceId }
       }
       case 'access.devices.list':
-        return devicesReply()
+        return devicesReply(access)
       case 'access.device.revoke':
         if (typeof message.deviceId !== 'string' || !access.revoke(message.deviceId)) {
           return { type: 'access.error', request, message: 'No such device.' }
         }
-        return devicesReply()
+        return devicesReply(access)
       case 'access.device.rename': {
         const { deviceId, name } = message
         const refused = (why: string): AccessReply => ({ type: 'access.error', request, message: why, ...(typeof deviceId === 'string' && { deviceId }) })
         if (typeof deviceId !== 'string') return refused('No such device.')
         if (typeof name !== 'string') return refused('A name has to be text.')
         try {
-          return access.rename(deviceId, name) ? { ...devicesReply(), renamed: deviceId } : refused('No such device.')
+          return access.rename(deviceId, name) ? { ...devicesReply(access), renamed: deviceId } : refused('No such device.')
         } catch (error) {
           return refused(error instanceof Error ? error.message : String(error))
         }
       }
       case 'access.origin.set':
         access.setPublicOrigin(String(message.origin), message.allowed !== false)
-        return devicesReply()
+        return devicesReply(access)
       default:
         return { type: 'access.error', request, message: 'Unknown request.' }
     }

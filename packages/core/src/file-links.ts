@@ -23,7 +23,7 @@ const MAX_CHECKED = 200
 const MAX_PATH = 1024
 const OPEN_TIMEOUT_MS = 15_000
 
-// Pictures a reply may show inline (GET /chats/<id>/image?path=…, server.ts), by extension. SVG is served under a
+// Pictures a reply may show inline (GET /chats/<id>/image?path=…, file-routes.ts), by extension. SVG is served under a
 // CSP that runs nothing, and the window only ever shows it through <img>, where scripts never run anyway.
 export const CHAT_IMAGE_TYPES: Record<string, string> = {
   '.png': 'image/png',
@@ -37,7 +37,7 @@ export const CHAT_IMAGE_TYPES: Record<string, string> = {
 }
 export const MAX_CHAT_IMAGE_BYTES = 25 * 1024 * 1024
 
-// Files an extension's file view shows (GET /chats/<id>/file?path=…, server.ts), by extension: today only PDFs, which
+// Files an extension's file view shows (GET /chats/<id>/file?path=…, file-routes.ts), by extension: today only PDFs, which
 // the window draws in a frame. Served under a CSP sandbox, so nothing in them runs as Kothar.
 const CHAT_FILE_TYPES: Record<string, string> = { '.pdf': 'application/pdf' }
 const MAX_CHAT_FILE_BYTES = 500 * 1024 * 1024
