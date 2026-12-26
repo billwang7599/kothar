@@ -148,7 +148,7 @@ test('turning one on asks once, then installs and turns it on; Cancel sends noth
   expect([...document.querySelectorAll('[role="alertdialog"] [data-tag]')].map((tag) => tag.textContent)).toEqual(['Panels'])
   expect(confirmText()).toContain('github.com/billwang7599/kothar-git')
   expect(confirmText()).toContain('Community extensions are off, so this turns them on too.')
-  expect(confirmText()).not.toMatch(/restart/i)
+  expect(confirmText()).toContain('It starts when Kothar restarts.')
   await answer(false)
   expect(sent).toHaveLength(1)
   sent.length = 0

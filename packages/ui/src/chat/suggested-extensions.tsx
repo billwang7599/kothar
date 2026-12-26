@@ -46,7 +46,7 @@ const SUGGESTED_TEXT = {
 function installOnQuestion(name: string, { repo, asks }: { repo: string; asks: Asks }, communityExtensions: boolean): ConfirmRequest {
   const after = [
     communityExtensions ? undefined : 'Community extensions are off, so this turns them on too.',
-    'Kothar installs it from the Marketplace now.',
+    'Kothar installs it from the Marketplace now. It starts when Kothar restarts.',
   ]
   return { text: `Turn on ${name}?`, body: fromRepo(repo), ...asksPart(asksFor(name), asks), after: after.filter(Boolean).join('\n\n'), ok: 'Install and turn on' }
 }

@@ -135,13 +135,23 @@ test('after Install, the detail offers Turn on…, whose confirm names the sourc
   expect(text).not.toContain('•')
   expect(text).toContain('Kothar runs exactly these files. An update runs only once you confirm it.')
   expect(text).toContain('Community extensions are off, so this turns them on too.')
-  // Turning on never promises or asks for a restart; the status after says so if this run can't start it.
-  expect(text).not.toMatch(/restart/i)
+  // Its files load only as Kothar starts, so the question says so before the user agrees.
+  expect(text).toContain('Starts when Kothar restarts.')
   await answer(true)
   expect(sent).toEqual([
     { type: 'communityExtensions.setEnabled', enabled: true },
     { type: 'extension.setEnabled', extensionId: 'counter', enabled: true, asks: { uses: ['run', 'panels'] } },
   ])
+})
+
+test('one turned off and on again in the same run is still loaded, so its question says nothing of a restart', async () => {
+  market({ installed: [installed], extensions: [counter({}, { running: '1.0.0' })], communityExtensions: true })
+  detail('Counter')
+  await act(async () => buttons('Turn on…')[0]!.click())
+  expect(confirmText()).toContain('Turn on Counter 1.0.0?')
+  expect(confirmText()).not.toMatch(/restart/i)
+  // An older version loaded: the new one still waits.
+  expect(turnOnQuestion(counter({}, { running: '0.9.0' }), true).after).toContain('Starts when Kothar restarts.')
 })
 
 test('Cancel on Turn on… sends nothing', async () => {

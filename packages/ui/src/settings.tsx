@@ -14,7 +14,9 @@ import { extensionPages } from './settings/extensions.tsx'
 import { updateWaiting } from './settings/community.tsx'
 import { CommunitySection } from './settings/marketplace-page.tsx'
 import { ExtensionMark } from './extension-mark.tsx'
-import { usePending } from './market-updates.tsx'
+import { updatesKnown } from './market-rows.ts'
+import { useMutedUpdates, usePending } from './market-updates.tsx'
+import { useSavedListing } from './settings/item-updates.tsx'
 import { ANCHORS, hasRowsOf, OWN_PAGE_ANCHORS, OWN_PAGES, type OwnPage, PARTS_PAGE, placeOf, revealSetting, settingAnchor, type SettingEntry } from './settings/search.ts'
 import { searchSettings, settingPath, settingsIndex } from './settings/search-index.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
@@ -228,7 +230,7 @@ const watchNarrow = (change: () => void) => {
 }
 const isNarrow = () => mediaMatches(NARROW)
 
-type SettingsProps = Omit<PageProps, 'openPage' | 'updating'> & {
+type SettingsProps = Omit<PageProps, 'openPage' | 'updating' | 'updates' | 'mutedUpdates'> & {
   open: boolean
   page: SettingsPage
   openPage: (page: SettingsPage) => void
@@ -288,8 +290,14 @@ export function SettingsDialog({ open, page, openPage, close, back = false, land
     openPage(entry.page as SettingsPage)
     revealSetting(entry.anchor)
   }
-  const updating = usePending(props.market, props.connected)
-  const pageProps: PageProps = { ...props, updating, openPage: (to) => openPage(to as SettingsPage) }
+  const updating = usePending(props.market)
+  const mutedUpdates = useMutedUpdates()
+  const updates = props.market && props.marketplace !== false ? updatesKnown(props.market) : []
+  const askSaved = useSavedListing(props)
+  // An installed extension's new version, or its own one-off update, unless the user said Not now to it.
+  const waiting = (extension: ExtensionInfo) =>
+    updateWaiting(extension) || updates.some((row) => row.type === 'extension' && row.id === extension.id && !mutedUpdates.has(row))
+  const pageProps: PageProps = { ...props, updating, updates, mutedUpdates, openPage: (to) => openPage(to as SettingsPage) }
   const requestClose = () => {
     const ask = unsavedChanges()
     const shut = () => {
@@ -310,6 +318,7 @@ export function SettingsDialog({ open, page, openPage, close, back = false, land
       firstFocus={back ? () => backFocus(back) : landing ? () => landingFocus(moved.anchor) : undefined}
     >
                 <Tabs.Root
+                  ref={askSaved}
                   className="flex min-h-0 min-w-0 flex-1 bg-bg max-[600px]:flex-col"
                   orientation="vertical"
                   value={navId}
@@ -359,7 +368,7 @@ export function SettingsDialog({ open, page, openPage, close, back = false, land
                               </p>
                             )}
                             {group.pages.map((p) => (
-                              <NavTab key={p.id} page={p} communityOn={communityOn} group={group.heading ? groupId(group.title) : undefined} />
+                              <NavTab key={p.id} page={p} communityOn={communityOn} waiting={!!p.extension && waiting(p.extension)} group={group.heading ? groupId(group.title) : undefined} />
                             ))}
                           </div>
                         ))}
@@ -403,7 +412,7 @@ const LIVE_ROW = 'text-muted hover:text-text data-[state=active]:text-text'
 const QUIET_ROW = 'text-faint hover:text-muted data-[state=active]:text-muted'
 
 /** One row of Settings' list: a page's quiet icon and title; an installed extension's mark, name and update dot. */
-function NavTab({ page, communityOn, group }: { page: Page; communityOn: boolean; group?: string }) {
+function NavTab({ page, communityOn, waiting, group }: { page: Page; communityOn: boolean; waiting: boolean; group?: string }) {
   const extension = page.extension
   const quiet = !!extension && !(extension.enabled && communityOn)
   return (
@@ -432,7 +441,7 @@ function NavTab({ page, communityOn, group }: { page: Page; communityOn: boolean
             <span role="img" aria-label="Couldn't start" data-failed-dot className="mr-2 size-6 shrink-0 rounded-full bg-red" />
           </Hint>
         )}
-        {extension && updateWaiting(extension) && (
+        {waiting && (
           <Hint text="Update available">
             <span role="img" aria-label="Update available" data-update-dot className="mr-2 size-6 shrink-0 rounded-full bg-accent" />
           </Hint>

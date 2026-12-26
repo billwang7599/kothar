@@ -2,6 +2,7 @@
 // update is (update-notice.tsx, settings/updates.tsx): a notice at the top of the extension's sidebar tab with Update and
 // Not now, and an Updates row on its Settings page that always keeps Update until it's done. Nothing runs until the user
 // clicks Update. Once done, "Updated: …" offers Undo and OK; once a window showed it, it goes at the next start.
+import type { ReactNode } from 'react'
 import type { ClientMessage, ExtensionInfo, UpgradeAction, UpgradeInfo } from '@kothar/core/shared'
 import { Button, ErrorText } from './controls.tsx'
 import { Section, SettingRow } from './settings/rows.tsx'
@@ -96,13 +97,17 @@ function UpgradeButtons({ upgrade, connected, act, notice }: { upgrade: UpgradeI
   )
 }
 
-/** Its Settings page's Updates section, shaped like Settings → General → Updates. */
-export function UpgradeSection({ extension, connected, send }: Props) {
-  const upgrade = extension.upgrade
-  if (!upgrade) return null
+/**
+ * Its Settings page's Updates section, shaped like Settings → General → Updates. newVersion: the row of a waiting new
+ * version, first; "Up to date" then goes unsaid.
+ */
+export function UpgradeSection({ extension, connected, send, newVersion }: Props & { newVersion?: ReactNode }) {
+  const upgrade = newVersion && extension.upgrade?.status === 'current' ? undefined : extension.upgrade
+  if (!upgrade) return newVersion ? <Section title="Updates">{newVersion}</Section> : null
   const name = extension.community ? `${extension.name} ${extension.community.version}` : extension.name
   return (
     <Section title="Updates">
+      {newVersion}
       <SettingRow
         name={name}
         hint={UPGRADES_HINT}

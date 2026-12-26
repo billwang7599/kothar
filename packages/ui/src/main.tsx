@@ -17,6 +17,7 @@ import { computerKey } from './computer-key.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { dropLocalChecks, localChecked } from './local-install.ts'
 import { catalogAnswered, dropLookUps } from './market-lookup.ts'
+import { installAnswered } from './market-sent.ts'
 import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, KeptSheet, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
 import type { SettingsPage } from './settings.tsx'
 import type { ServersBridge } from './computers/types.ts'
@@ -29,6 +30,7 @@ import { useUnderIntro } from './intro-news.ts'
 import { late, lateView } from './late.ts'
 import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder-dialog.tsx'
+import { MarketContext } from './market-context.ts'
 import { MarketplaceDialog } from './marketplace-dialog.tsx'
 import type { MarketKindFilter } from './market-shared.tsx'
 import { slashSkillsOf, useProvideSlashSkills } from './chat/slash-skills.tsx'
@@ -271,8 +273,9 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       }
       if (action.type === 'context.reply') return contextReplied(action)
       if (action.type === 'market.localChecked') return localChecked(action)
-      // Also the window's own list, so it goes on to the state.
+      // Also the window's own lists, so these go on to the state.
       if (action.type === 'marketplace.catalog') catalogAnswered(action)
+      if (action.type === 'market.installed' || action.type === 'market.installFailed') installAnswered(action)
       if (action.type === 'find.results') return findReplied(action)
       if (action.type === 'changes.diffed') return changesDiffed(action)
       if (action.type === 'toolFrame' || action.type === 'toolFrame.reply') return toolFrameReplied(action)
@@ -753,6 +756,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     <SettingsLinkContext.Provider value={openSettingsLink}>
       <PermissionViewContext.Provider value={permissionView}>
       <MarketplaceLinkContext.Provider value={openMarketplaceOn}>
+      <MarketContext value={marketplaceOn ? market : undefined}>
       <EngineBlockContext.Provider value={engineBlock}>
       <ModelPickerContext.Provider value={modelPicker}>
       <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
@@ -1024,6 +1028,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       </MotionConfig>
       </ModelPickerContext.Provider>
       </EngineBlockContext.Provider>
+      </MarketContext>
       </MarketplaceLinkContext.Provider>
       </PermissionViewContext.Provider>
     </SettingsLinkContext.Provider>

@@ -67,7 +67,10 @@ it('lists the catalog as Tools, adds one with the same card as Settings, and uni
   expect(github.badge).toBeUndefined()
   expect(github.install?.action).toBe('add')
 
-  expect(labels(await section.render('notes', context))).toContain('Add Notes')
+  // Nothing to fill in: Add is a plain button of the page's own, not a form's in a box (the Marketplace puts it on top).
+  const page = await section.render('notes', context)
+  expect(page.type === 'stack' && page.children[0]).toEqual({ type: 'button', label: 'Add', variant: 'primary', action: { name: 'add' } })
+  expect(all(page).some((view) => view.type === 'form' || view.type === 'card')).toBe(false)
   await section.onAction!({ name: 'add', value: {} }, 'notes', context)
   expect(store.servers()).toMatchObject([{ id: 'notes', catalogId: 'notes', enabled: false, command: 'npx' }])
   expect(section.items([], context)[0]).toMatchObject({ id: 'notes', installed: true })
@@ -87,6 +90,15 @@ it('asks for a key before adding a server that needs one, as Settings does', asy
   const view = await section.render(github.id, context)
   const form = JSON.stringify(view)
   expect(form).toContain('needs its Personal access token')
+})
+
+it('keeps the form for a server that needs a key, a sign-in or folders', async () => {
+  const { section, context } = tools()
+  for (const id of ['github', 'notion', 'context7', 'filesystem']) {
+    const views = all(await section.render(id, context))
+    expect(views.filter((view) => view.type === 'form'), id).toHaveLength(1)
+    expect(views.some((view) => view.type === 'button' && view.label === 'Add'), id).toBe(false)
+  }
 })
 
 it("offers the Marketplace catalog's own tool entries, and lists servers added by hand", () => {

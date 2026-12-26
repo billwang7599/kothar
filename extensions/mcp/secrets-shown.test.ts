@@ -13,7 +13,7 @@ import { openOAuth } from './oauth.ts'
 import { looksSecret, maskedParts } from './masking.ts'
 import { fromJson, pairs, parsePaste } from './paste.ts'
 import { pageAction } from './settings-actions.ts'
-import { addCard, renderPage, type PageDeps, type PageState } from './settings-view.ts'
+import { addViews, renderPage, type PageDeps, type PageState } from './settings-view.ts'
 import { fileText, shareFile } from './share.ts'
 import { openStore, type ServerConfig } from './store.ts'
 
@@ -143,8 +143,8 @@ describe('cards', () => {
   it('mask a key in a catalog entry’s command or address, and leave the bundled ones as they are', () => {
     const entry = (change: Record<string, unknown>) => checkedEntry({ id: 'team', name: 'Team', description: 'Ours', publisher: 'Us', transport: 'stdio', command: 'npx', args: ['-y', 'team-mcp', '--api-key', PASSWORD], ...change })!
     const code = (one: ReturnType<typeof entry>) => {
-      const card = addCard(one, one.auth.kinds[0]!, {})
-      return (card as { children: { type: string; text: string }[] }).children.find((child) => child.type === 'code')!.text
+      const views = addViews(one, one.auth.kinds[0]!, {}).flatMap((view) => (view.type === 'card' ? view.children : [view]))
+      return (views.find((view) => view.type === 'code') as { text: string }).text
     }
     expect(code(entry({}))).toBe('npx -y team-mcp --api-key •••')
     expect(code(entry({ transport: 'http', url: `https://x.dev/mcp?token=${PASSWORD}` }))).toBe('HTTP https://x.dev/mcp?token=•••')

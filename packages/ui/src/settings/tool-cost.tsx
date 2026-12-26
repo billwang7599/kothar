@@ -88,6 +88,8 @@ export function ExtensionTools({ extension, cost }: { extension: ExtensionInfo; 
   const items = section?.items ?? cost.declared[extension.id] ?? []
   const total = items.reduce((sum, item) => sum + (item.tokens ?? 0), 0)
   const pending = section?.pending
+  // Its tools are known only once its code ran: until then an empty list says nothing about it.
+  const unknown = !!extension.community && !extension.community.running
   return (
     // A section of the page like any other (rows.tsx Section): 20 above, its heading the same mono kicker, as tall as a
     // button, 8 above what it heads.
@@ -99,7 +101,9 @@ export function ExtensionTools({ extension, cost }: { extension: ExtensionInfo; 
       {items.length || pending?.length ? (
         <ToolItems items={items} {...(pending && { pending })} />
       ) : (
-        <p className="text-sm text-faint">Adds no tools.</p>
+        <p className="text-sm text-faint">
+          {!unknown ? 'Adds no tools.' : extension.enabled ? 'Its tools show here once it starts.' : 'Turn it on to see its tools.'}
+        </p>
       )}
     </section>
   )

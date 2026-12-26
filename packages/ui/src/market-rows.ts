@@ -20,6 +20,12 @@ export const updatesOf = (market: Market): Row[] =>
     .flatMap((kind) => rowsOf(market, kind).filter(outdated))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 
+/** The last listing there is: the catalog's, or while a check failed the one before it. */
+export const knownListing = ({ catalog }: Pick<Market, 'catalog'>) => (catalog?.entries ? catalog : catalog?.last)
+
+/** updatesOf, from the last listing there is. */
+export const updatesKnown = (market: Market): Row[] => updatesOf({ ...market, catalog: knownListing(market) })
+
 // Catalog entries of the kind first, in its order, then what's installed that the catalog doesn't list (or can't, while
 // offline).
 export function rowsOf({ catalog, themes = [], installed = [], extensions = [] }: Market, kind: MarketKind): Row[] {

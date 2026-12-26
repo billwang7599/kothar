@@ -4,7 +4,7 @@ import type { ExtensionContext, ExtensionMarketItem, ExtensionMarketListing, Ext
 import { checkedEntry, serverKey, type CatalogEntry } from './catalog.ts'
 import { appsOf } from './imports.ts'
 import { pageAction } from './settings-actions.ts'
-import { addCard, importList, newImports, pasteBox, serverCard, type PageDeps, type PageState } from './settings-view.ts'
+import { addViews, importList, newImports, pasteBox, serverCard, type PageDeps, type PageState } from './settings-view.ts'
 import type { ServerConfig } from './store.ts'
 
 // A server the user added by hand, or from an entry the catalog no longer lists, is its own row.
@@ -159,7 +159,7 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
       const views: ExtensionView[] = servers.map((server) => serverCard(server, { ...state, open: server.id }, page, true))
       if (!servers.length && entry) {
         if (state.adding?.entry !== entry.id) state.adding = { entry: entry.id, auth: entry.auth.kinds[0]! }
-        views.push(addCard(entry, state.adding.auth, state))
+        views.push(...addViews(entry, state.adding.auth, state))
       }
       if (entry?.sharedBy) views.unshift({ type: 'text', small: true, tone: 'muted', text: `Comes with Kothar. ${entry.sharedBy} shared the same server in the Marketplace.` })
       // The docs go first, right under the header, where an extension's View on GitHub sits (the header is the

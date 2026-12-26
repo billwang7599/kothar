@@ -1,13 +1,13 @@
 // Settings → Marketplace → Updates: the installed extensions and themes that have a newer version, each with Update, and
-// Update all. It shows what the last check found, read from disk; only Check now (or opening the Marketplace) asks
+// Update all; and the same row on an extension's own page. It shows what the last check found, read from disk; only Check now (or opening the Marketplace) asks
 // anything of the network, since Kothar never contacts anything on its own.
 import { useCallback, useState } from 'react'
-import { agoSentence, type MarketKind } from '@kothar/core/shared'
-import { Button, confirm, ErrorText } from '../controls.tsx'
+import { agoSentence } from '@kothar/core/shared'
+import { Button, ErrorText } from '../controls.tsx'
 import type { MarketItem } from '../market-item.tsx'
-import { type Market, updatesOf } from '../market-rows.ts'
+import { knownListing, type Market, updatesKnown } from '../market-rows.ts'
 import { marketFailure } from '../market-shared.tsx'
-import { confirmedUpdate, SeeChanges, updateQuestion, Versions } from '../market-updates.tsx'
+import { askAndUpdate, SeeChanges, Versions } from '../market-updates.tsx'
 import { useOnline } from '../online.ts'
 import { marketKey } from '../state.ts'
 import { Section, SettingRow, WithMore } from './rows.tsx'
@@ -20,24 +20,76 @@ const NO_MARKET: Market = { marketFailures: {} }
 const keyOf = (row: Pick<MarketItem, 'type' | 'id'>) => marketKey(row.type, row.id)
 const things = (count: number) => (count === 1 ? '1 item' : `${count} items`)
 
+/**
+ * Asks for the last check, read from Kothar's own disk, once Settings is open and has none: a ref for something in it.
+ * So a waiting update shows without opening the Marketplace.
+ */
+export function useSavedListing({ market = NO_MARKET, marketplace = true, connected, send }: Pick<PageProps, 'market' | 'marketplace' | 'connected' | 'send'>) {
+  const wanted = connected && marketplace && !market.catalog && fromMarketplace(market).length > 0
+  return useCallback(
+    (node: HTMLElement | null) => {
+      if (node && wanted) send({ type: 'marketplace.list', saved: true })
+    },
+    [wanted, send],
+  )
+}
+
+const fromMarketplace = ({ installed = [] }: Market) => installed.filter((item) => item.source !== 'local')
+
+type UpdateRowProps = Pick<PageProps, 'connected'> & {
+  row: MarketItem
+  market: Market
+  busy: boolean
+  disabled?: boolean
+  primary: boolean
+  update: () => void
+  /** Quiets this version (its row's dot); Update stays. */
+  notNow?: () => void
+}
+
+/** One waiting update: its versions, what changed and Update, with its own progress and failure. */
+export function UpdateRow({ row, market, busy, disabled, primary, connected, update, notNow }: UpdateRowProps) {
+  const online = useOnline()
+  const failure = !busy && market.marketFailures[keyOf(row)]
+  return (
+    <SettingRow
+      name={row.name}
+      description={
+        <span className="flex flex-wrap items-baseline gap-x-6">
+          <Versions row={row} />
+          <SeeChanges row={row} />
+        </span>
+      }
+      below={failure && <ErrorText>{marketFailure(failure.error, online)}</ErrorText>}
+    >
+      <Button
+        variant={primary ? 'primary' : 'default'}
+        disabled={!connected || busy || disabled}
+        aria-label={busy ? `Updating ${row.name}…` : failure ? `Try again: ${row.name}` : `Update ${row.name}`}
+        onClick={update}
+      >
+        {busy ? 'Updating…' : failure ? 'Try again' : 'Update'}
+      </Button>
+      {notNow && !busy && (
+        <Button variant="ghost" onClick={notNow}>
+          Not now
+        </Button>
+      )}
+    </SettingRow>
+  )
+}
+
 export function ItemUpdates({ market = NO_MARKET, marketplace = true, connected, send, updating }: PageProps) {
   const online = useOnline()
-  const { catalog, installed = [], marketFailures } = market
+  const { catalog } = market
   // What a check replaces, while it's under way: answered once the catalog is another one.
   const [asked, setAsked] = useState<{ was: Market['catalog'] }>()
   if (asked && !connected) setAsked(undefined)
   const checking = !!asked && (asked.was === catalog || !!catalog?.saved)
   // The rows sent together last, for the one line saying how that went.
   const [batch, setBatch] = useState<MarketItem[]>([])
-  // Shown with nothing listed yet: what the last check found, from Kothar's own disk.
-  const askSaved = useCallback(
-    (node: HTMLElement | null) => {
-      if (node && connected && marketplace && !catalog) send({ type: 'marketplace.list', saved: true })
-    },
-    [connected, marketplace, catalog, send],
-  )
-  const known = catalog?.entries ? catalog : catalog?.last
-  const tracked = installed.filter((item) => item.source !== 'local')
+  const known = knownListing(market)
+  const tracked = fromMarketplace(market)
   if (!tracked.length || !updating) return null
   if (!marketplace) {
     return (
@@ -46,7 +98,7 @@ export function ItemUpdates({ market = NO_MARKET, marketplace = true, connected,
       </Section>
     )
   }
-  const rows = updatesOf({ ...market, catalog: known })
+  const rows = updatesKnown(market)
   const ready = rows.filter((row) => !(keyOf(row) in updating.pending))
   const mine = (known?.entries ?? []).filter((entry) => tracked.some((item) => item.kind === entry.kind && item.id === entry.id))
   const unread = mine.filter((entry) => !entry.latest).map((entry) => entry.name)
@@ -55,10 +107,7 @@ export function ItemUpdates({ market = NO_MARKET, marketplace = true, connected,
   const stale = !catalog?.error && !catalog?.saved && mine.some((entry) => entry.asOf !== undefined)
 
   const update = async (these: MarketItem[]) => {
-    if (!(await confirm(updateQuestion(these, market)))) return
-    setBatch(these)
-    updating.start(these)
-    for (const row of these) send({ type: 'market.install', kind: row.type as MarketKind, id: row.id, ...confirmedUpdate(row, market) })
+    if (await askAndUpdate(these, market, updating, send)) setBatch(these)
   }
   const check = () => {
     setAsked({ was: catalog })
@@ -105,7 +154,7 @@ export function ItemUpdates({ market = NO_MARKET, marketplace = true, connected,
         name={name}
         description={
           // With nothing to say yet, the line says when Kothar checks; after that it's under ⓘ.
-          <span ref={askSaved} role="status">
+          <span role="status">
             {status ? <WithMore text={status} more={CHECKS_ONLY} /> : CHECKS_ONLY}
           </span>
         }
@@ -114,32 +163,18 @@ export function ItemUpdates({ market = NO_MARKET, marketplace = true, connected,
           Check now
         </Button>
       </SettingRow>
-      {rows.map((row) => {
-        const busy = keyOf(row) in updating.pending
-        const failure = !busy && marketFailures[keyOf(row)]
-        return (
-          <SettingRow
-            key={keyOf(row)}
-            name={row.name}
-            description={
-              <span className="flex flex-wrap items-baseline gap-x-6">
-                <Versions row={row} />
-                <SeeChanges row={row} />
-              </span>
-            }
-            below={failure && <ErrorText>{marketFailure(failure.error, online)}</ErrorText>}
-          >
-            <Button
-              variant={rows.length === 1 ? 'primary' : 'default'}
-              disabled={!connected || busy || checking}
-              aria-label={busy ? `Updating ${row.name}…` : failure ? `Try again: ${row.name}` : `Update ${row.name}`}
-              onClick={() => void update([row])}
-            >
-              {busy ? 'Updating…' : failure ? 'Try again' : 'Update'}
-            </Button>
-          </SettingRow>
-        )
-      })}
+      {rows.map((row) => (
+        <UpdateRow
+          key={keyOf(row)}
+          row={row}
+          market={market}
+          busy={keyOf(row) in updating.pending}
+          disabled={checking}
+          primary={rows.length === 1}
+          connected={connected}
+          update={() => void update([row])}
+        />
+      ))}
     </Section>
   )
 }

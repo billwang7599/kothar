@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo, MarketEntry } from '@kothar/core/shared'
 import { ConfirmDialog } from './controls.tsx'
 import { cardText, hueOf, installConfirm, ITEM_TYPES, localInstallConfirm, monogramOf, useTag } from './market-item.tsx'
+import { dropLookUps } from './market-lookup.ts'
 import { changelogOf, MarketplaceDialog, releaseNotes, type Market } from './marketplace.tsx'
 import { ROW_SELECTED } from './row-states.ts'
 
@@ -24,6 +25,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let root: Root
 let container: HTMLElement
 beforeEach(() => {
+  // An install one test sent and never answered isn't the next one's (market-sent.ts).
+  dropLookUps()
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: !query.includes('max-width'), addEventListener: () => {} }))
   localStorage.clear()
   container = document.body.appendChild(document.createElement('div'))

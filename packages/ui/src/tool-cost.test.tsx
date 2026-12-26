@@ -104,6 +104,18 @@ test("lists an off extension's own tools, and says when one adds none", () => {
   expect(container.textContent).toContain('Adds no tools.')
 })
 
+test('a community extension whose code hasn’t run says how to see its tools, never that it has none', () => {
+  const show = (enabled: boolean, running?: string) => {
+    const ext: ExtensionInfo = { ...extension('plain', enabled), community: { version: '1.0.0', author: 'Someone', uses: [], source: 'marketplace', ...(running && { running }) } }
+    act(() => root.render(<Tooltip.Provider><ExtensionTools extension={ext} cost={COST} /></Tooltip.Provider>))
+    return container.querySelector('p')!.textContent
+  }
+  expect(show(false)).toBe('Turn it on to see its tools.')
+  expect(show(true)).toBe('Its tools show here once it starts.')
+  expect(show(true, '1.0.0')).toBe('Adds no tools.')
+  expect(show(false, '1.0.0')).toBe('Adds no tools.')
+})
+
 const PAGE_COST: ToolCost = {
   ...COST,
   tokens: 1590,

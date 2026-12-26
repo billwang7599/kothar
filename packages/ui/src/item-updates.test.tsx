@@ -9,8 +9,11 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, CoreMessage, ExtensionInfo, InstalledItem, MarketEntry, RestartState } from '@kothar/core/shared'
 import { ConfirmDialog } from './controls.tsx'
 import { MarketplaceDialog, shownRows } from './marketplace.tsx'
+import { dropLookUps } from './market-lookup.ts'
+import { installAnswered } from './market-sent.ts'
 import { updatesOf } from './market-rows.ts'
-import { SettingsDialog } from './settings.tsx'
+import { mutedUpdates } from './market-updates.tsx'
+import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { CHECKS_ONLY } from './settings/item-updates.tsx'
 import { initialState, reduce, type State } from './state.ts'
 import { startAppearance } from './themes.tsx'
@@ -29,6 +32,8 @@ beforeEach(() => {
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => online)
   online = true
   localStorage.clear()
+  mutedUpdates.reload()
+  dropLookUps()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
   startAppearance()
@@ -79,7 +84,7 @@ const theme = (id: string, version: string): [InstalledItem, MarketEntry] => [
 ]
 const [nord, nordEntry] = theme('Nord', '2.0.0')
 
-type Extra = { connected?: boolean; restart?: RestartState }
+type Extra = { connected?: boolean; restart?: RestartState; page?: SettingsPage }
 let state: State
 let sent: ClientMessage[]
 let extra: Extra
@@ -92,7 +97,7 @@ function draw() {
           <Tooltip.Provider>
             <SettingsDialog
               open
-              page="marketplace"
+              page={extra.page ?? 'marketplace'}
               openPage={() => {}}
               close={() => {}}
               engines={[]}
@@ -122,9 +127,12 @@ function open(change: Partial<State> = {}, more: Extra = {}) {
   extra = more
   draw()
 }
-// What the core says next, drawn.
+// What the core says next, as the window hears it (main.tsx), drawn.
 const core = (...messages: CoreMessage[]) => {
-  for (const m of messages) state = reduce(state, m)
+  for (const m of messages) {
+    if (m.type === 'market.installed' || m.type === 'market.installFailed') act(() => installAnswered(m))
+    state = reduce(state, m)
+  }
   draw()
 }
 const checked = (entries: MarketEntry[], change: object = {}): CoreMessage => ({ type: 'marketplace.catalog', entries, checkedAt: NOW - 2 * HOUR, ...change })
@@ -249,7 +257,7 @@ test('Update asks once, says it stays on, and sends what was shown for the core 
   expect(text).toContain('Update Git to 1.1.0?1.0.0 → 1.1.0See changesNow also asks for')
   expect([...dialog().querySelectorAll('[data-tags] > li')].map((li) => li.textContent)).toEqual(['Network, new', 'Runs in background, new'])
   expect(text).toContain(
-    'Git stays on with 1.1.0. If any other version arrives, or it asks for more than you see here, it turns off until you turn it on again.\n\nKothar doesn’t review updates.',
+    'Git stays on with 1.1.0. If any other version arrives, or it asks for more than you see here, it turns off until you turn it on again.\n\n1.1.0 starts when Kothar restarts.\n\nKothar doesn’t review updates.',
   )
   await answer(false)
   expect(installs()).toEqual([])
@@ -336,6 +344,8 @@ test('losing Kothar mid-update forgets it was under way, so its button comes bac
   core(checked([entry('Git')]))
   await click(button('Update'))
   await answer(true)
+  // What the window does as the connection drops (main.tsx).
+  act(dropLookUps)
   extra = { connected: false }
   draw()
   expect(button('Update')!.disabled).toBe(true)
@@ -366,6 +376,8 @@ test('the Marketplace asks for a real check over a list read from disk, and upda
   await click(button('Update'))
   const inSettings = [dialog().textContent, (await answer(true), installs())]
   sent = []
+  // Sent from Settings, it would show as under way here too: start over.
+  act(dropLookUps)
   const { catalog, installed, marketFailures, extensions } = state
   act(() =>
     root.render(
@@ -382,4 +394,63 @@ test('the Marketplace asks for a real check over a list read from disk, and upda
   expect(sent).toEqual([{ type: 'marketplace.list' }])
   await click(button('Update to 1.1.0', document.body))
   expect([dialog().textContent, (await answer(true), installs())]).toEqual(inSettings)
+})
+
+const GIT_PAGE = { page: 'extension:Git' } as const
+const panel = () => document.querySelector('[role="tabpanel"]')!
+const dotted = () => [...document.querySelectorAll<HTMLElement>('[data-installed-row]')].filter((r) => r.querySelector('[data-update-dot]')).map((r) => r.dataset.installedRow)
+
+test("an extension's own page shows its new version with Update, and its row a dot, from the last check on disk", async () => {
+  open({}, GIT_PAGE)
+  // Settings asks for it itself, so nobody has to open the Marketplace first.
+  expect(sent.filter((m) => m.type === 'marketplace.list')).toEqual([{ type: 'marketplace.list', saved: true }])
+  expect([dotted(), button('Update', panel())]).toEqual([[], undefined])
+  core(checked([entry('Git'), entry('Notes', '1.0.0')], { saved: true }))
+  expect(dotted()).toEqual(['Git'])
+  expect(panel().textContent).toContain('Git1.0.0 → 1.1.0See changes')
+  await click(button('Update', panel()))
+  expect(dialog().textContent).toContain('Update Git to 1.1.0?')
+  await answer(true)
+  expect(installs()).toEqual([{ type: 'market.install', kind: 'extension', id: 'Git', confirmed: { tag: 'v1.1.0', version: '1.1.0', main: 'code of Git 1.1.0', added: [] } }])
+  expect(button('Updating…', panel())!.disabled).toBe(true)
+  core({ type: 'market.installFailed', kind: 'extension', id: 'Git', error: "Couldn't reach main.mjs in someone/Git: it took too long" })
+  expect(button('Try again', panel())).toBeTruthy()
+  expect(panel().textContent).toContain('The Marketplace took too long. Try again.')
+  core(wrote('Git'))
+  expect([dotted(), button('Update', panel()), button('Try again', panel())]).toEqual([[], undefined, undefined])
+})
+
+test('Not now quiets that version alone: the dot goes and stays gone, Update stays, and the next version is offered again', async () => {
+  open({}, GIT_PAGE)
+  core(checked([entry('Git')]))
+  await click(button('Not now', panel()))
+  expect([dotted(), button('Not now', panel())]).toEqual([[], undefined])
+  expect(button('Update', panel())!.disabled).toBe(false)
+  act(() => root.unmount())
+  root = createRoot(container)
+  draw()
+  expect(dotted()).toEqual([])
+  core(checked([entry('Git', '1.2.0')]))
+  expect(dotted()).toEqual(['Git'])
+  expect(button('Not now', panel())).toBeTruthy()
+})
+
+test('one that’s off keeps its Update on its page; with the Marketplace off there’s none, and no dot', () => {
+  open({ extensions: [info('Git', { enabled: false })] }, GIT_PAGE)
+  core(checked([entry('Git')]))
+  expect(button('Update', panel())).toBeTruthy()
+  open({ extensions: [info('Git')], marketplace: false, catalog: { entries: [entry('Git')] } }, GIT_PAGE)
+  expect([dotted(), button('Update', panel()), sent.filter((m) => m.type === 'marketplace.list')]).toEqual([[], undefined, []])
+})
+
+test('its own one-off update and a new version share one Updates section, and "Up to date" never stands beside a new version', () => {
+  open({ extensions: [info('Git', { upgrade: { status: 'current' } })] }, GIT_PAGE)
+  expect(panel().textContent).toContain('Up to date')
+  core(checked([entry('Git')]))
+  expect(panel().textContent).not.toContain('Up to date')
+  open({ extensions: [info('Git', { upgrade: { status: 'available', version: 1, title: 'Sort notes', muted: true } })] }, GIT_PAGE)
+  core(checked([entry('Git')]))
+  expect(panel().querySelectorAll('section[aria-label="Updates"]')).toHaveLength(1)
+  expect(panel().textContent).toContain('Update available: Sort notes')
+  expect([...panel().querySelectorAll('button')].filter((b) => b.textContent === 'Update')).toHaveLength(2)
 })

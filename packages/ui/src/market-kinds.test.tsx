@@ -4,8 +4,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, ExtensionInfo, MarketEntry } from '@kothar/core/shared'
 import { ConfirmDialog } from './controls.tsx'
+import { partsOf } from './market-page.tsx'
 import { MarketplaceDialog, type Market } from './marketplace.tsx'
 import { initialState, reduce } from './state.ts'
 
@@ -145,7 +147,7 @@ test("a tool's pane is drawn by its extension: asked for when picked, and its bu
   expect(article.textContent).toContain('by GitHub')
   expect(article.textContent).not.toContain('Not installed')
   expect(article.textContent).not.toContain('from MCP servers')
-  expect(article.querySelector('[data-market-section-state]')).toBeNull()
+  expect(article.querySelector('[data-market-state]')!.textContent).toBe('')
   act(() => ([...article.querySelectorAll('button')].find((b) => b.textContent === 'Add') as HTMLElement).click())
   expect(sent).toContainEqual({ type: 'extension.market.action', extensionId: 'mcp', item: 'github', action: { name: 'add' } })
 })
@@ -266,4 +268,61 @@ test('with nothing installed but some to add, no empty Installed group: the Add 
   })
   expect(document.querySelector('[data-market-group="installed"]')).toBeNull()
   expect(options()).toEqual(['PDF'])
+})
+
+test('every type’s page has the same top: its name, its links in one look, then a full-size Install', async () => {
+  const skillView: ExtensionView = {
+    type: 'stack',
+    children: [
+      { type: 'text', text: 'Makes PDFs.' },
+      { type: 'link', text: 'View on GitHub ↗', url: 'https://github.com/anthropics/skills' },
+      { type: 'row', children: [{ type: 'button', label: 'Install', variant: 'primary', action: { name: 'install' } }] },
+      { type: 'text', text: 'Its SKILL.md.' },
+    ],
+  }
+  const listed: MarketEntry = { id: 'counter', kind: 'extension', name: 'Counter', author: 'Someone', description: 'Counts.', repo: 'someone/counter', latest: { tag: 'v1', version: '1.0.0', uses: [] } }
+  const pdf = info({ ...skills(), market: { kind: 'skill', uninstall: true, items: [{ id: 'pdf', name: 'PDF', author: 'Anthropic', install: { action: 'install' } }] } })
+  const sent = show({ catalog: { entries: [listed] }, extensions: [pdf], marketViews: { 'skills:pdf': { view: skillView } } })
+  const top = (name: string) => {
+    const [head, actions] = [...pane(name).children]
+    const link = head!.querySelector('a')!
+    return { name: head!.querySelector('h3')!.textContent, link: [link.textContent, link.className], install: [actions!.querySelector('button')!.textContent, actions!.querySelector('button')!.className] }
+  }
+  pick('Counter')
+  const extension = top('Counter')
+  pickKind('Skills')
+  pick('PDF')
+  expect(top('PDF')).toEqual({ ...extension, name: 'PDF' })
+  // Moved, not repeated; the rest of what the extension drew follows in its order.
+  expect(pane('PDF').querySelectorAll('a')).toHaveLength(1)
+  expect(pane('PDF').textContent).toMatch(/Install.*Makes PDFs\..*Its SKILL\.md\./)
+  // The question still comes first.
+  act(() => ([...pane('PDF').querySelectorAll('button')].find((b) => b.textContent === 'Install') as HTMLElement).click())
+  expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('Install PDF?')
+  expect(sent.some((m) => m.type === 'extension.market.action')).toBe(false)
+})
+
+test("a server's form has a full-size Add while it's the way to add it, and small buttons once it's installed", async () => {
+  const form: ExtensionView = { type: 'form', key: 'add', fields: [{ name: 'token', label: 'Key' }], submit: { label: 'Add', action: 'add' }, cancel: { label: 'Cancel', action: { name: 'cancelAdd' } } }
+  show({ marketViews: { 'mcp:github': { view: { type: 'stack', children: [form] } }, 'mcp:linear': { view: { type: 'stack', children: [form] } } } })
+  pickKind('MCP servers')
+  pick('GitHub')
+  const sizes = (name: string) => [...pane(name).querySelectorAll('form button')].map((b) => [b.textContent, b.className.includes('h-control')])
+  expect(sizes('GitHub')).toEqual([['Add', true], ['Cancel', true]])
+  pick('Linear')
+  expect(sizes('Linear')).toEqual([['Add', false], ['Cancel', false]])
+})
+
+test('partsOf leaves an install button inside a form, a Kothar link and a view with nothing to move where they are', () => {
+  const form: ExtensionView = { type: 'form', key: 'add', fields: [], submit: { label: 'Add', action: 'add' } }
+  const kothar: ExtensionView = { type: 'link', text: 'Settings', url: 'kothar:settings/mcp' }
+  const view: ExtensionView = { type: 'stack', children: [form, kothar] }
+  expect(partsOf(view, 'add')).toEqual({ links: [], button: undefined, view })
+  expect(partsOf({ type: 'button', label: 'Add', action: { name: 'add' } }, 'add').button).toBeUndefined()
+  expect(partsOf(undefined, 'add')).toEqual({ links: [], view: undefined })
+})
+
+test('the category names sit in the middle of their tabs', () => {
+  show({})
+  for (const tab of document.querySelectorAll('[aria-label="Category"] button')) expect(tab.className).toMatch(/\bplace-items-center\b/)
 })

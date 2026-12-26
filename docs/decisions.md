@@ -461,6 +461,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   Anything else turns it off until it's turned on again, as every update did before; one that was off stays off.
 - **Settings → Marketplace never checks by itself.** Opening it reads the last check from disk (`marketplace.list` with
   `saved`); only Check now or opening the Marketplace asks the network.
+- **An extension's new version is told in its sidebar tab too** (`tab-update.tsx`), from the last check on disk, never a
+  new one: one line with Update and Not now, after its one-off update. The question, what's under way (`market-sent.ts`)
+  and Not now (`mutedUpdates`) are the ones Settings uses, so the two never disagree; Settings keeps Update after Not now.
 - **Every Marketplace item is one model and one card** (`MarketItem`, `ItemCard`, `ITEM_TYPES` in market-item.tsx); a
   type differs only in its `ITEM_TYPES` row. Don't add a card per type: give the new type a row. Installing any of
   them asks the same short confirmation first (`installConfirm`: name, type, publisher, uses in one line), themes
