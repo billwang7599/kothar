@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -60,9 +60,10 @@ async function frameIn(t: Awaited<ReturnType<typeof setup>>, frame: Partial<Fram
 }
 
 // A browser with one blank tab; navigating loads a page whose tree the test can change.
-async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string } = {}) {
+async function setup(more: { ask?: (request: ExtensionPermissionRequest) => boolean; values?: Record<string, unknown>; readyCapMs?: number; downloads?: string; folders?: string[]; intercept?: boolean; fail?: string } = {}) {
   const state = { stream: false, earlier: [] as unknown[], logged: [] as [string, object][], bodies: {} as Record<string, { body: string; base64Encoded: boolean }>, tree: pageTree('Blank'), url: 'about:blank', title: '', history: [] as string[], checked: false, callResult: undefined as unknown, tabs: 1, hold: false, noLoad: false, dialog: undefined as undefined | { type: string; message: string }, dialogOpen: false, dpr: 1, pageHeight: 3000, cover: null as string | null, download: undefined as undefined | { name: string; body: string }, boxes: {} as Record<number, number[]>, selectors: {} as Record<string, number>, waits: [] as (boolean | Error)[], scrolled: 'Scrolled the page: now 580–1,180 px of 3,000.', draggable: false, evalResult: undefined as unknown, evalThrows: undefined as string | undefined, frame: undefined as undefined | Frame, idleChecks: 0, changed: undefined as undefined | [number, number][], undrawn: undefined as undefined | Promise<void> }
   const browser = await fakeBrowser((method, params, sessionId, peer) => {
+    if (method === more.fail) throw new Error('Chrome said no')
     // A JavaScript dialog pauses the page: what needs it answers only once the dialog closes (here, never).
     if (state.dialogOpen && ['Runtime.evaluate', 'Accessibility.getFullAXTree', 'Page.captureScreenshot', 'Input.dispatchMouseEvent', 'Page.getFrameTree'].includes(method)) return 'never'
     // A cross-site iframe's own session (attached by frameIn): its own tree, layout and waits.
@@ -262,6 +263,8 @@ async function setup(more: { ask?: (request: ExtensionPermissionRequest) => bool
     settleMs: 10,
     ...(more.readyCapMs !== undefined && { readyCapMs: more.readyCapMs }),
     downloadsDir: () => more.downloads,
+    foldersOf: () => more.folders ?? [],
+    ...(more.intercept !== undefined && { intercept: () => more.intercept! }),
   })
   cleanups.push(made.stop)
   const values = { askEachAction: false, ...more.values }
@@ -1148,6 +1151,140 @@ describe('browser_cdp', () => {
     await expect(t.call('browser_cdp', { method: 'Security.setIgnoreCertificateErrors', params: { ignore: true } })).rejects.toThrow('said no')
     expect(t.sent('Fetch.enable').filter((c) => JSON.stringify(c.params).includes('ok'))).toHaveLength(1)
     expect(t.sent('Security.setIgnoreCertificateErrors')).toEqual([])
+  })
+})
+
+describe('what needs the user', () => {
+  const folder = () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-tools-files-')))
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+    mkdirSync(join(dir, 'app'))
+    for (const file of ['app/index.html', 'app/.env', 'app/style.css', 'secret.html']) writeFileSync(join(dir, file), 'x')
+    symlinkSync(join(dir, 'secret.html'), join(dir, 'app/link.html'))
+    symlinkSync(join(dir, 'app/.env'), join(dir, 'app/env.html'))
+    return dir
+  }
+  const files = ['/home/me/taxes.pdf']
+
+  it('asks before browser_cdp gives the page a file, showing the files and the page as an upload does', async () => {
+    const t = await setup({ ask: () => false })
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    for (const [method, params] of [
+      ['DOM.setFileInputFiles', { files, backendNodeId: 4 }],
+      ['Input.dispatchDragEvent', { type: 'drop', x: 1, y: 1, data: { items: [], files, dragOperationsMask: 1 } }],
+    ] as const) {
+      await expect(t.call('browser_cdp', { method, params })).rejects.toThrow('said no')
+      expect(t.asked.at(-1)).toMatchObject({ name: 'browser_upload', summary: 'Browser: upload /home/me/taxes.pdf to https://shop.test/', input: { files, page: 'https://shop.test/' } })
+      expect(t.sent(method)).toEqual([])
+    }
+    expect(t.asked).toHaveLength(2)
+  })
+
+  it("asks before keys paste the user's clipboard into the page, but not before other keys", async () => {
+    const t = await setup({ ask: () => false })
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    await t.call('browser_act', { action: 'press', value: 'Control+a' })
+    expect(t.asked).toEqual([])
+    const sent = t.sent('Input.dispatchKeyEvent').length
+    for (const value of ['Control+v', 'Meta+V', 'Control+Shift+v']) await expect(t.call('browser_act', { action: 'press', value })).rejects.toThrow('said no')
+    expect(t.asked[0]).toMatchObject({ summary: 'Browser: paste your clipboard into https://shop.test/' })
+    expect(t.sent('Input.dispatchKeyEvent')).toHaveLength(sent)
+  })
+
+  it.each(['browser_open', 'browser_cdp'])('%s asks before an address that is not the web, and opens nothing on a no', async (tool) => {
+    const t = await setup({ ask: () => false })
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    const open = (url: string) => t.call(tool, tool === 'browser_open' ? { url, newTab: true } : { method: 'Page.navigate', params: { url } })
+    for (const url of ['file:///etc/hosts', 'view-source:file:///etc/hosts', 'javascript:alert(1)', 'chrome://settings']) {
+      await expect(open(url)).rejects.toThrow('said no')
+      expect(t.asked.at(-1)).toMatchObject({ name: tool, input: tool === 'browser_open' ? { url } : { method: 'Page.navigate', params: { url } } })
+    }
+    expect(t.asked.map((a) => a.summary)).toEqual([
+      'Browser: open the local file /etc/hosts',
+      'Browser: open the local file /etc/hosts',
+      'Browser: run a script on https://shop.test/: javascript:alert(1)',
+      'Browser: open chrome://settings',
+    ])
+    expect(t.sent('Page.navigate')).toHaveLength(1)
+    // Asked first: no blank tab is left behind.
+    expect(t.sent('Target.createTarget')).toEqual([])
+  })
+
+  it("opens a page in the chat's own folders without asking, only when the file is really there", async () => {
+    const dir = folder()
+    const t = await setup({ ask: () => false, folders: [join(dir, 'app')] })
+    await t.call('browser_open', { url: `file://${dir}/app/index.html?tab=2#top` })
+    await t.call('browser_cdp', { method: 'Page.navigate', params: { url: `file://${dir}/app/../app/index.html` } })
+    expect(t.asked).toEqual([])
+    // In a frame it asks: Kothar can't hold it to its files there.
+    await expect(t.call('browser_cdp', { method: 'Page.navigate', params: { url: `file://${dir}/app/index.html`, frameId: 'F' } })).rejects.toThrow('said no')
+    t.asked.length = 0
+    // Out of the folder, by .. or a link; a file that isn't a page, by its own name or a link; one that isn't there.
+    for (const file of ['app/../secret.html', 'app/%2e%2e/secret.html', 'app/link.html', 'app/.env', 'app/env.html', 'app/', 'app/none.html', 'app-other/index.html']) {
+      await expect(t.call('browser_open', { url: `file://${dir}/${file}` }), file).rejects.toThrow('said no')
+    }
+    expect(t.asked).toHaveLength(8)
+    expect(t.sent('Page.navigate')).toHaveLength(2)
+  })
+
+  it("asks for every file on a connection where Kothar can't hold a local page to the chat's folders", async () => {
+    const dir = folder()
+    const t = await setup({ ask: () => false, folders: [dir], intercept: false })
+    await expect(t.call('browser_open', { url: `file://${dir}/app/index.html` })).rejects.toThrow('said no')
+  })
+
+  it('keeps a local page from loading other files, and says how to ask for them', async () => {
+    const dir = folder()
+    const t = await setup({ folders: [join(dir, 'app')] })
+    await t.call('browser_open', { url: `file://${dir}/app/index.html` })
+    const load = (requestId: string, file: string, resourceType: string) => t.peer.emit('Fetch.requestPaused', { requestId, request: { url: `file://${dir}/${file}` }, resourceType }, 'S1')
+    load('page', 'app/index.html', 'Document')
+    load('style', 'app/style.css', 'Stylesheet')
+    load('frame', 'secret.html', 'Document')
+    load('env', 'app/.env', 'Script')
+    await until(() => t.sent('Fetch.failRequest').length === 2 && t.sent('Fetch.continueRequest').length === 2)
+    expect(t.sent('Fetch.failRequest').map((c) => c.params.requestId)).toEqual(['frame', 'env'])
+    expect(String(await t.call('browser_snapshot'))).toContain(`The page tried to load the local file ${dir}/secret.html; Kothar stopped it.`)
+    // One the user says yes to loads, with the styles beside it.
+    await t.call('browser_open', { url: `file://${dir}/secret.html` })
+    expect(t.asked).toHaveLength(1)
+    load('allowed', 'secret.html', 'Document')
+    await until(() => t.sent('Fetch.continueRequest').some((c) => c.params.requestId === 'allowed'))
+  })
+
+  it('asks before an agent uses a tab that shows a local file it was never given (a pop-up, say)', async () => {
+    const t = await setup({ ask: () => false })
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    t.peer.emit('Page.frameNavigated', { frame: { id: 'T1', url: 'file:///etc/hosts' } }, 'S1')
+    t.state.url = 'file:///etc/hosts'
+    await until(() => t.call('browser_snapshot').then(() => false, (error) => String(error).includes('said no')))
+    expect(t.asked[0]).toMatchObject({ summary: 'Browser: use its tab, which shows the local file /etc/hosts' })
+    // Reloading it is no way in; opening another page is.
+    const reload = expect(t.call('browser_open', { url: 'reload' })).rejects.toThrow('said no')
+    await until(() => t.sent('Page.reload').length === 1)
+    t.peer.emit('Page.loadEventFired', {}, 'S1')
+    await reload
+    await t.call('browser_open', { url: 'https://shop.test/' })
+  })
+
+  it("goes on answering the tab's paused pages after a no to a Fetch command, or one that fails", async () => {
+    for (const more of [{ ask: () => false }, { fail: 'Fetch.continueRequest' }]) {
+      const t = await setup(more)
+      await t.call('browser_open', { url: 'https://shop.test/' })
+      await expect(t.call('browser_cdp', { method: more.fail ?? 'Fetch.enable', params: {} })).rejects.toThrow('said no')
+      t.peer.emit('Fetch.requestPaused', { requestId: 'next', request: { url: 'https://shop.test/2' }, resourceType: 'Document', responseStatusCode: 200, responseHeaders: [] }, 'S1')
+      await until(() => t.sent('Fetch.continueResponse').some((c) => c.params.requestId === 'next'))
+    }
+  })
+
+  it("leaves another chat's tab as it was when given its session", async () => {
+    const t = await setup()
+    await t.call('browser_open', { url: 'https://shop.test/' })
+    await t.call('browser_open', { url: 'https://other.test/' }, 'worker')
+    await expect(t.call('browser_cdp', { method: 'Fetch.disable', sessionId: 'S2' })).rejects.toThrow("isn't your tab's")
+    expect(t.asked).toEqual([])
+    t.peer.emit('Fetch.requestPaused', { requestId: 'theirs', request: { url: 'https://other.test/2' }, resourceType: 'Document', responseStatusCode: 200, responseHeaders: [] }, 'S2')
+    await until(() => t.sent('Fetch.continueResponse').some((c) => c.params.requestId === 'theirs'))
   })
 })
 

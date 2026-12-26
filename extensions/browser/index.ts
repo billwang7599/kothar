@@ -511,6 +511,11 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
         return undefined
       }
     },
+    foldersOf: (spaceId) => {
+      const space = host?.space(spaceId)
+      if (!space) return []
+      return [...(space.workDir ? [space.workDir] : []), ...[...space.folders, ...space.checkouts, ...(space.workerCheckouts ?? [])].map(({ path }) => path)]
+    },
     allowDownloads: (spaceId) => {
       try {
         return host?.spaceValues?.(spaceId)?.[AUTO_SETTING] !== false

@@ -101,6 +101,27 @@ async function started(storage = tempDir('kothar-browser-'), more: BrowserExtens
   return { extension, cdpUrl, host, values, context, waits, notified, fake, agent, view, pair, chat, tool, openTab, storage, opened, revealed, press }
 }
 
+it("opens a local page without asking from any of the space's own folders: its work folder, folders and worktrees", async () => {
+  const t = await started()
+  t.chat('sales')
+  await t.pair()
+  const dirs = ['work', 'folder', 'checkout', 'subagent', 'elsewhere'].map((name) => tempDir(`kothar-browser-${name}-`))
+  for (const dir of dirs) writeFileSync(join(dir, 'index.html'), 'x')
+  const [work, folder, checkout, subagent] = dirs.map((path) => ({ path }))
+  t.fake.answers.set('Page.getFrameTree', { frameTree: { frame: { id: 'F' } } })
+  t.fake.answers.set('Accessibility.getFullAXTree', { nodes: [] })
+  const asked: string[] = []
+  Object.assign(t.host, {
+    space: () => ({ id: 'sales', name: 'Sales', workDir: work!.path, folders: [folder], checkouts: [checkout], workerCheckouts: [subagent] }),
+    requestPermission: async (_chatId: string, { summary }: { summary: string }) => (asked.push(summary), { allow: false, rule: 'You' }),
+  })
+  const open = (dir: string) => t.tool('browser_open').run({ url: `file://${dir}/index.html` }, { caller: { id: 'sales' }, ...t.context } as never)
+  for (const dir of dirs.slice(0, 4)) await open(dir)
+  expect(asked).toEqual([])
+  await expect(open(dirs[4]!)).rejects.toThrow('said no')
+  expect(asked).toEqual([`Browser: open the local file ${dirs[4]}/index.html`])
+})
+
 it('runs only in your own Chrome: two settings, and saved profile and idle settings go when it migrates', () => {
   expect(browser.settings!.map((s) => s.key)).toEqual(['askEachAction', 'autoPermissions'])
   // Downloads are allowed by default: they land in the space's own folder, and prompts never show either way.
