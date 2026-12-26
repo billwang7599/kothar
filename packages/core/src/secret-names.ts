@@ -24,8 +24,15 @@ const HOME_LOGINS = [
   '.pi/agent/auth.json',
 ]
 // Engines' own logins that only ask. Never made read only like the others (lockedPathsOf): the engine's session, in the
-// same sandbox, saves a refreshed login there, and a refresh that can't be saved signs the user out.
-const ENGINE_LOGINS = ['.codex/auth.json', '.local/share/opencode/auth.json', '.local/share/opencode/mcp-auth.json', '.gemini/oauth_creds.json']
+// same sandbox, saves a refreshed login there, and a refresh that can't be saved signs the user out. pi's models.json is
+// a settings file the user may want edited, but a provider's API key can be written in it.
+const ENGINE_LOGINS = [
+  '.codex/auth.json',
+  '.local/share/opencode/auth.json',
+  '.local/share/opencode/mcp-auth.json',
+  '.gemini/oauth_creds.json',
+  '.pi/agent/models.json',
+]
 // In Kothar's main folder: saved accounts; the CLI's token, by its folder and by the link to it (cli-access.ts); and
 // sessions' keys. A sandboxed agent can't read the last three at all (kept-paths.ts); one outside a sandbox asks first.
 const ACCOUNTS = 'accounts'
@@ -39,6 +46,66 @@ export const secretPathsOf = (home: string, garage: string) => [
 
 /** Those a sandbox also keeps read only when a folder edited in place holds them (folder-modes.ts placeAccess). */
 export const lockedPathsOf = (home: string, garage: string) => [...HOME_LOGINS.map((path) => join(home, path)), join(garage, ACCOUNTS)]
+
+// The same logins and keys as an engine's own run reaches them: through the folder its launch script makes in the temp
+// folder (adapters/*.ts LAUNCH: kothar-opencode.Ab12Cd), which links them in, or through a variable that names a folder
+// of keys and that the commands an agent runs inherit. Written from that folder; a new link in one goes here too.
+const RUN = '<run>'
+const RUN_LOGINS = [
+  // OpenCode. local-key: a local model server's.
+  `${RUN}/data/opencode/auth.json`,
+  `${RUN}/data/opencode/mcp-auth.json`,
+  `${RUN}/config/opencode/local-key`,
+  // Codex and pi; models.json is pi's.
+  `${RUN}/auth.json`,
+  `${RUN}/models.json`,
+]
+// Codex's and pi's folder is made in the session's key folder, so Kothar's own token is in and beside it.
+const VARIABLE_LOGINS = [
+  '<codex>/auth.json',
+  '<codex>/config.toml',
+  '<codex>/../token',
+  '<pi>/auth.json',
+  '<pi>/models.json',
+  '<pi>/mcp.json',
+  '<pi>/../token',
+  '<claude>/api-key',
+  '<claude>/.claude.json',
+  '<claude>/.credentials.json',
+]
+// The XDG ones too: OpenCode's run has them point into its folder, and OpenCode's login is there wherever they point.
+const RUN_VARIABLES = new Map([
+  ['kothar_opencode_dir', RUN],
+  ['xdg_data_home', `${RUN}/data`],
+  ['xdg_config_home', `${RUN}/config`],
+  ['codex_home', '<codex>'],
+  ['pi_coding_agent_dir', '<pi>'],
+  ['claude_config_dir', '<claude>'],
+])
+// $NAME, ${NAME} or ${NAME:-default} before a slash.
+const VARIABLE = /\$(?:(\w+)|\{(\w+)(?::?-(?:[^\s{}]|\{[^\s{}]*\})*)?\})(?=\/)/g
+const RUN_NAMES = ['kothar-opencode.', 'kothar-codex.', 'kothar-pi.']
+const RUN_FOLDER = /^(?:.*\/)?kothar-(?:opencode|codex|pi)\.[a-z0-9]{6}(?=\/|$)/
+// A run folder in a command, by its name or by a wildcard that could match one (kothar-opencode.*, kothar-o*).
+const RUN_IN_TEXT = /(?<![\w.-])(kothar-[\w.]*)([*?[][^\s/]{0,64})?(?=\/)/g
+const isRunName = (start: string, wild: string | undefined) =>
+  wild === undefined ? RUN_FOLDER.test(start) : RUN_NAMES.some((name) => name.startsWith(start) || start.startsWith(name))
+
+/** The logins in the run folder this path is in, or is, as absolute paths; none for any other path. Folded, both ways. */
+export const runLoginsAt = (path: string) => {
+  const folder = RUN_FOLDER.exec(path)?.[0]
+  return folder === undefined ? [] : RUN_LOGINS.map((login) => folder + login.slice(RUN.length))
+}
+
+// Whether a command's text, folded and without its quotes, names one of those, whole or up to a wildcard.
+const namesRunLogin = (text: string) => {
+  const written = text
+    .replace(VARIABLE, (whole, bare?: string, braced?: string) => RUN_VARIABLES.get(bare ?? braced ?? '') ?? whole)
+    .replace(RUN_IN_TEXT, (whole, start: string, wild?: string) => (isRunName(start, wild) ? RUN : whole))
+  const logins = [...RUN_LOGINS, ...VARIABLE_LOGINS]
+  // Not auth.json.lock, but a sentence's full stop may follow.
+  return logins.some((login) => new RegExp(`${escapeRegExp(login)}(?![\\w-]|\\.\\w)`).test(written)) || globStartsSecret(written, logins)
+}
 
 const SSH_KEYS = ['id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519']
 /** Files with these names ask wherever they are, and always. */
@@ -87,7 +154,7 @@ export const globStartsSecret = (text: string, secrets: string[]) =>
 // `@.env`, `HEAD:.env`, `{.env,x}`), up to one that ends it. Not after `)`, `]` or `}`, where .env is a property in code.
 const NAMES = /(?<=^|[\s'"`=/<>:@{,])[^\s'"`=/<>:@{,;|&()}]+/g
 
-/** Whether a command's text names a login or key: one of `secrets` (secretPathsOf), whole or up to a wildcard, or a file isSecretName or globNamesSecret names. */
+/** Whether a command's text names a login or key: one of `secrets` (secretPathsOf) or RUN_LOGINS, whole or up to a wildcard, or a file isSecretName or globNamesSecret names. */
 export function namesSecret(command: string, { home, secrets, envFiles }: { home: string; secrets: string[]; envFiles?: boolean }): boolean {
   // A space in a path may be written escaped (Library/Application\ Support).
   const text = command.replaceAll('\\ ', ' ')
@@ -97,7 +164,9 @@ export function namesSecret(command: string, { home, secrets, envFiles }: { home
   const places = secrets.map(fold)
   if (places.some((secret) => folded.includes(secret))) return true
   // Quotes may end anywhere before a wildcard ("$HOME/.codex/auth"*), so they're dropped.
-  const written = folded.replace(/['"]/g, '').replace(/(?:~|\$home|\$\{home\})(?=\/)/g, () => fold(home))
+  const unquoted = folded.replace(/['"]/g, '')
+  if (namesRunLogin(unquoted)) return true
+  const written = unquoted.replace(/(?:~|\$home|\$\{home\})(?=\/)/g, () => fold(home))
   if (globStartsSecret(written, places)) return true
   // The same places from home, as a shell writes it: ~/x, $HOME/x, ${HOME}/x, "$HOME"/x.
   const inHome = secrets.flatMap((secret) => (secret.startsWith(`${home}/`) ? [escapeRegExp(fold(secret.slice(home.length + 1)))] : []))

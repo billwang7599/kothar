@@ -938,6 +938,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   `~/.codex/*` or `~/.*`); a quoted one given to `find` still counts as only reading, since find just lists names. Codex's, OpenCode's and Gemini
   CLI's logins ask but aren't made read only when their folder is edited in place (`lockedPathsOf`), nor are sessions'
   keys: the engine writes there in the same sandbox, and a refreshed login that can't be saved signs the user out.
+- **A login linked into an engine's run folder asks like the real file** (`secret-names.ts` `RUN_LOGINS`): an agent's
+  command could read it by the link (`$KOTHAR_OPENCODE_DIR/data/opencode/auth.json`) or a variable (`$CODEX_HOME`,
+  `$CLAUDE_CONFIG_DIR`), and the text check follows no links. By name rather than the whole folder, since OpenCode saves
+  long tool output there for the agent to read. An adapter that links another login in adds it to that list.
 - **What Kothar keeps from sandboxed agents is one list, read once for every platform** (`kept-paths.ts`, machine.ts
   `sandboxed`): 0.6.0 read it in the macOS branch only, so on Linux it did nothing. Both planners now take it as an
   argument they can't leave out. Tested with a real bwrap: a mount over a file goes as soon as that file is replaced

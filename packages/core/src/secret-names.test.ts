@@ -94,7 +94,7 @@ describe('a name with a wildcard', () => {
   const main = garage.slice(home.length + 1)
   const LOGIN_GLOBS = [
     '.codex/auth*', '.codex/a*', '.codex/auth?json', '.codex/auth.[j]son', '.CODEX/Auth*', '.claude/.cred*', '.claude/.c*', '.docker/c*',
-    '.local/share/opencode/auth*', '.local/share/opencode/mcp*', '.gemini/oauth*', '.pi/agent/a*', '.config/g*', '.s*', '.ss*/id*', '.net*', '.git-c*', 'Library/Key*',
+    '.local/share/opencode/auth*', '.local/share/opencode/mcp*', '.gemini/oauth*', '.pi/agent/a*', '.pi/agent/mod*', '.config/g*', '.s*', '.ss*/id*', '.net*', '.git-c*', 'Library/Key*',
     `${main}/cli*`, `${main}/priv*`, `${main}/session-k*`, `${main}/acc*/x`,
   ]
   it.each(LOGIN_GLOBS)('~/%s asks, however home is written, and with the .env switch', (glob) => {
@@ -135,6 +135,6 @@ describe('a name with a wildcard', () => {
 it('never makes a login read only that an engine saves back to, nor the session its own key folder', () => {
   const locked = lockedPathsOf(home, garage)
   expect(locked).toEqual(expect.arrayContaining([join(home, '.ssh'), join(garage, 'accounts')]))
-  for (const path of ['.codex/auth.json', '.local/share/opencode/auth.json', '.gemini/oauth_creds.json']) expect(locked).not.toContain(join(home, path))
+  for (const path of ['.codex/auth.json', '.local/share/opencode/auth.json', '.gemini/oauth_creds.json', '.pi/agent/models.json']) expect(locked).not.toContain(join(home, path))
   expect(locked).not.toContain(join(garage, 'session-keys'))
 })

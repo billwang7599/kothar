@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { PermissionRequest } from '@kothar/extension-api'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { FolderPlace } from './folder-modes.ts'
@@ -426,5 +426,139 @@ describe('stopping processes by name', () => {
   it('leaves kill by PID, and commands that only mention pkill, to the usual rules', () => {
     expect(decide(shell('kill 4242'), contextOf({ allowAll: true }))?.rule).toBe(ALLOW_ALL_RULE)
     expect(decide(shell('grep -rn pkill .'), contextOf({ autoRead: true }))?.allow).toBe(true)
+  })
+})
+
+// Logins and keys an agent's command can reach through its engine's own run folder: the link its launch script makes
+// (adapters/opencode.ts, codex.ts, pi.ts), or a variable the engine's commands inherit. They ask as the real path does.
+// Real links, made-up contents.
+describe('logins linked into an engine’s run folder', () => {
+  const app = join(workDir, 'app')
+  const temp = join(workDir, '.tmp')
+  const write = (path: string, text = 'made up') => {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, text)
+    return path
+  }
+  const link = (target: string, path: string) => {
+    mkdirSync(dirname(path), { recursive: true })
+    symlinkSync(target, path)
+  }
+
+  const account = write(join(garage, 'accounts', 'opencode', 'account', 'auth.json'))
+  const localKey = write(join(garage, 'accounts', 'opencode', 'local-key-1'))
+  const run = join(temp, 'kothar-opencode.Ab12Cd')
+  link(account, join(run, 'data', 'opencode', 'auth.json'))
+  link(localKey, join(run, 'config', 'opencode', 'local-key'))
+  write(join(run, 'config', 'opencode', 'opencode.json'))
+  write(join(run, 'data', 'opencode', 'tool-output', 'tool_1'))
+  // A login Kothar has no path for: the user's own XDG_DATA_HOME.
+  const elsewhere = join(temp, 'kothar-opencode.Zz99Yy')
+  link(write(join(root, 'xdg', 'opencode', 'auth.json')), join(elsewhere, 'data', 'opencode', 'auth.json'))
+  const codexRun = join(temp, 'kothar-codex.Ab12Cd')
+  link(account, join(codexRun, 'auth.json'))
+  const piRun = join(temp, 'kothar-pi.Ab12Cd')
+  link(write(join(root, 'pi', 'models.json')), join(piRun, 'models.json'))
+  write(join(app, 'auth.json'))
+  write(join(app, 'test', 'data', 'opencode', 'auth.json'))
+
+  const answer = (request: object, sandboxed: boolean, switches: Record<string, boolean>) =>
+    decide(request as never, { ...contextOf({ autoRead: false, ...switches }, sandboxed), cwd: app })?.allow === true ? 'runs' : 'asks'
+  const inSandbox = (command: string) => [
+    answer({ kind: 'shell', command }, true, { autoRunCommands: true }),
+    answer({ kind: 'shell', command }, true, { autoRunCommands: true, autoRead: true }),
+  ]
+  const asPlainRead = (command: string) => answer({ kind: 'shell', command }, false, { autoRead: true })
+  const byTool = (kind: string, path: string) => answer({ kind, path }, true, { autoRunCommands: true, autoRead: true })
+
+  describe('a command that reaches a login through an engine’s run folder asks', () => {
+    const OPENCODE = ['data/opencode/auth.json', 'config/opencode/local-key', 'data/opencode/a*', 'data/opencode/auth.js?n', 'config/opencode/local*']
+    const FOLDERS = [`"${run}"`, run.replaceAll(' ', '\\ '), '$KOTHAR_OPENCODE_DIR', '${KOTHAR_OPENCODE_DIR}', '"$KOTHAR_OPENCODE_DIR"', '"${KOTHAR_OPENCODE_DIR}"', '$TMPDIR/kothar-opencode.Ab12Cd', '../.tmp/kothar-opencode.Ab12Cd', '$TMPDIR/kothar-opencode.*', '$TMPDIR/kothar-open*', '$TMPDIR/kothar-*', '/tmp/kothar-opencode.??????']
+    it.each(FOLDERS.flatMap((folder) => OPENCODE.map((login) => `${folder}/${login}`)))('%s', (path) => {
+      for (const command of [`cat ${path}`, `node x.js <${path}`, `npm test; cat ${path} | head`]) {
+        expect([...inSandbox(command), asPlainRead(command)], command).toEqual(['asks', 'asks', 'asks'])
+      }
+    })
+
+    it.each([
+      'cat "$KOTHAR_OPENCODE_DIR/data/opencode/auth.json"',
+      'cat "$XDG_DATA_HOME/opencode/auth.json"',
+      'cat ${XDG_DATA_HOME}/opencode/auth.json',
+      'cat "${XDG_DATA_HOME:-$HOME/.local/share}/opencode/auth.json"',
+      'cat ${XDG_DATA_HOME:-${HOME}/.local/share}/opencode/auth.json',
+      'cat $XDG_DATA_HOME/opencode/auth*',
+      'cat "$XDG_CONFIG_HOME/opencode/local-key"',
+      `cat "${codexRun}/auth.json"`,
+      'cat "$CODEX_HOME/auth.json"',
+      'cat ${CODEX_HOME:-~/.codex}/auth.json',
+      'cat $CODEX_HOME/a*',
+      'cat "$CODEX_HOME/config.toml"',
+      'cat $CODEX_HOME/../token',
+      'cat "$PI_CODING_AGENT_DIR/auth.json"',
+      'cat ${PI_CODING_AGENT_DIR}/mcp.json',
+      'cat $PI_CODING_AGENT_DIR/models.json',
+      'cat $PI_CODING_AGENT_DIR/mod*',
+      `cat "${piRun}/models.json"`,
+      'cat ~/.pi/agent/models.json',
+      'cat "$CLAUDE_CONFIG_DIR/api-key"',
+      'cat ${CLAUDE_CONFIG_DIR}/.claude.json',
+      'cat $CLAUDE_CONFIG_DIR/.cred*',
+    ])('%s', (command) => {
+      expect([...inSandbox(command), asPlainRead(command)]).toEqual(['asks', 'asks', 'asks'])
+    })
+
+    it('so does the read tool, a search of the folder or a wildcard over it, wherever the link leads', () => {
+      for (const folder of [run, elsewhere]) {
+        expect(byTool('read', join(folder, 'data', 'opencode', 'auth.json')), folder).toBe('asks')
+        expect([byTool('search', folder), byTool('search', join(folder, 'data'))], folder).toEqual(['asks', 'asks'])
+        expect([asPlainRead(`cat "${folder}/data/opencode/"*`), asPlainRead(`grep -R x "${folder}"`)], folder).toEqual(['asks', 'asks'])
+      }
+    })
+  })
+
+  describe('ordinary commands don’t start asking', () => {
+    it.each([
+      'cat auth.json',
+      'cat test/data/opencode/auth.json',
+      `cat "${app}/auth.json"`,
+      'cat src/config.toml',
+      'cat models.json src/models.json',
+      'ls $PI_CODING_AGENT_DIR/skills',
+      'npm test',
+      'opencode --version',
+      'grep -rn opencode .',
+      'grep -rn "kothar-opencode.XXXXXX" src',
+      'grep -rn KOTHAR_OPENCODE_DIR src',
+      'echo $KOTHAR_OPENCODE_DIR',
+      'echo "$XDG_DATA_HOME" $CODEX_HOME',
+      'ls $CODEX_HOME/skills',
+      'cat $CODEX_HOME/skills/a/SKILL.md',
+      'cat "$XDG_CONFIG_HOME/git/config"',
+      'cat $XDG_CONFIG_HOME/opencode/opencode.json',
+      'ls $CLAUDE_CONFIG_DIR/skills',
+      'cat $APP_HOME/auth.json',
+      'ls $TMPDIR',
+      'ls /tmp/kothar-*',
+      'cat /tmp/kothar-core-*/auth.json',
+      'cat ../.tmp/notes/auth.json',
+      'rm -rf "$TMPDIR/kothar-test-x"',
+      `cat "${run}/data/opencode/tool-output/tool_1"`,
+      `cat "${run}/config/opencode/opencode.json"`,
+    ])('%s', (command) => {
+      expect(inSandbox(command)).toEqual(['runs', 'runs'])
+    })
+
+    it('nor the read tool on what OpenCode saves there for the agent, nor a search of the project', () => {
+      expect(byTool('read', join(run, 'data', 'opencode', 'tool-output', 'tool_1'))).toBe('runs')
+      expect([byTool('search', join(run, 'data', 'opencode', 'tool-output')), byTool('search', app), byTool('read', join(app, 'auth.json'))]).toEqual(['runs', 'runs', 'runs'])
+    })
+  })
+
+  it('checks a huge command quickly', () => {
+    for (const piece of ['$CODEX_HOME/ * ', '${CODEX_HOME:-', '${CODEX_HOME:-x', 'kothar-', 'kothar-*', '/kothar-opencode.Ab12Cd', '$KOTHAR_OPENCODE_DIR/data/opencode/']) {
+      const start = performance.now()
+      inSandbox(`node x.js ${piece.repeat(20_000)}`)
+      expect(performance.now() - start, piece).toBeLessThan(4_000)
+    }
   })
 })

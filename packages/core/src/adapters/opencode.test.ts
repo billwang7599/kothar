@@ -1,8 +1,9 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { localMachine } from '../machine.ts'
+import { fold, runLoginsAt } from '../secret-names.ts'
 import { type EngineEvent, type SessionOptions } from '../shared.ts'
 import { effortFor, levelsOfEfforts } from './acp.ts'
 import { createOpencode, opencode, parseCredentials, parseModels, parseProviders } from './opencode.ts'
@@ -574,6 +575,8 @@ describe("OpenCode's own folders", () => {
     expect(read('command-env').trim()).toBe(`unset ${data} /bin/sh gone`)
     expect(read('args').trim()).toBe(`--print-logs --log-level ERROR acp --pure --cwd ${project}`)
     expect(existsSync(read('config-dir').trim())).toBe(false)
+    // The permission rules know the folder's links by its name, so a command that reads the login by one asks.
+    expect(runLoginsAt(fold(read('config-dir').trim()))).toContain(fold(join(dirname(read('config-dir').trim()), 'data', 'opencode', 'auth.json')))
   })
 })
 
