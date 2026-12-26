@@ -541,7 +541,7 @@ it("a copy that reloads into this release's says nothing", async () => {
 // The Chrome extension's files, as Kothar writes them for Load unpacked, by the manifest version they ship as. Chrome
 // keeps running an unpacked extension's old files until it's reloaded, and Kothar tells by the version, so a change to
 // the files needs a new version: bump manifest.json's and put the new pair here.
-const SHIPPED: Record<string, string> = { '1.3.0': '611c65ea4b1e6953', '1.4.0': '5cdaa0ecbb248c57', '1.5.0': '37f6aa89641e1da7', '1.6.0': '8b600370792773fe', '1.6.1': 'b1e54c4d9d4d972a', '1.6.2': '6b1d428208c1d10d', '1.6.3': 'c937c6b9bdcddf40', '1.6.4': 'f8e9fd096fcc52f9' }
+const SHIPPED: Record<string, string> = { '1.3.0': '611c65ea4b1e6953', '1.4.0': '5cdaa0ecbb248c57', '1.5.0': '37f6aa89641e1da7', '1.6.0': '8b600370792773fe', '1.6.1': 'b1e54c4d9d4d972a', '1.6.2': '6b1d428208c1d10d', '1.6.3': 'c937c6b9bdcddf40', '1.6.4': 'f8e9fd096fcc52f9', '1.6.5': '9a0771f001578f4a' }
 it('the Chrome extension gets a new version whenever its files change, so Chrome is told to load them', () => {
   const names = readdirSync(EXTENSION_DIR).filter((name) => !name.endsWith('.d.ts')).sort()
   const hash = createHash('sha256')

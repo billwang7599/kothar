@@ -257,6 +257,10 @@ export type Page = {
   // Whether it shows a local page, or came from one (isLocal).
   local?: boolean
   prepared?: Promise<void>
+  // Kothar let go of it (let-go.ts): nothing is attached, so it can't be asked anything until it's taken up again.
+  away?: boolean
+  // The request for the tab's next document, until it's there: a slow page, or a download not known for one yet.
+  arriving?: string
   // A JavaScript dialog (alert, confirm, prompt, or "leave this page?") open on the tab. While one is, the page runs
   // nothing: every call that needs it waits until the dialog closes, so the tools say so instead of calling.
   dialog?: Dialog
@@ -316,6 +320,7 @@ export class Pages {
           // Opened by a local page, or by one Kothar doesn't know (gone since): taken as local until it goes to the web.
           const opener = typeof info.openerId === 'string' ? this.pages.get(info.openerId) : undefined
           page.local = typeof info.openerId === 'string' && (!opener || this.isLocal(opener))
+          if (info.kotharAway === true) page.away = true
           this.pages.set(info.targetId, page)
           // A new tab held at its start (a popup the page opened, or one Kothar made): set up first, so the quiet
           // script is in before the page's own first script, then let it run.
@@ -341,14 +346,7 @@ export class Pages {
       }),
       c.on('Page.frameNavigated', (params, sessionId) => {
         const page = sessionId && this.bySession(sessionId)
-        if (!page || params.frame?.parentId) return
-        page.url = params.frame?.url ?? page.url
-        if (/^https?:/i.test(page.url)) page.local = false
-        else if (/^file:/i.test(page.url)) page.local = true
-        // A new document: the old one's requests (a long poll, say) are gone with it, whether or not Chrome says so.
-        page.inflight.clear()
-        page.activeAt = Date.now()
-        page.loaded = false
+        if (page && !params.frame?.parentId) this.newDocument(page, params.frame?.url)
       }),
       c.on('Page.loadEventFired', (_params, sessionId) => {
         const page = sessionId && this.bySession(sessionId)
@@ -357,6 +355,7 @@ export class Pages {
       c.on('Network.requestWillBeSent', (params, sessionId) => {
         const page = sessionId && this.bySession(sessionId)
         if (!page || (params.type !== undefined && !WAITED_TYPES.has(params.type))) return
+        if (params.type === 'Document' && params.frameId === page.targetId) page.arriving = params.requestId
         page.inflight.set(params.requestId, Date.now())
         page.activeAt = Date.now()
         page.started = (page.started ?? 0) + 1
@@ -399,8 +398,21 @@ export class Pages {
 
   private requestEnded(requestId: string, sessionId: string | undefined) {
     const page = sessionId && this.bySession(sessionId)
-    if (!page || !page.inflight.delete(requestId)) return
+    if (!page) return
+    if (page.arriving === requestId) page.arriving = undefined
+    if (page.inflight.delete(requestId)) page.activeAt = Date.now()
+  }
+
+  // The tab shows a new document.
+  newDocument(page: Page, url = page.url) {
+    page.url = url
+    if (/^https?:/i.test(url)) page.local = false
+    else if (/^file:/i.test(url)) page.local = true
+    // The old one's requests (a long poll, say) are gone with it, whether or not Chrome says so.
+    page.inflight.clear()
+    page.arriving = undefined
     page.activeAt = Date.now()
+    page.loaded = false
   }
 
   bySession(sessionId: string): Page | undefined {
@@ -475,6 +487,10 @@ export class Pages {
   async describe(page: Page): Promise<{ url: string; title: string }> {
     // A dialog pauses the page: it would answer only once the dialog closes.
     if (page.dialog) return { url: page.url, title: page.title }
+    if (page.away) {
+      const { targetInfo } = await this.client.send<{ targetInfo?: Partial<TargetInfo> }>('Target.getTargetInfo', {}, page.sessionId, 5000).catch(() => ({ targetInfo: undefined }))
+      return { url: targetInfo?.url ?? page.url, title: targetInfo?.title ?? page.title }
+    }
     try {
       const { result } = await this.client.send<{ result: { value?: { url?: unknown; title?: unknown } } }>(
         'Runtime.evaluate',

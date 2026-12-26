@@ -6,12 +6,13 @@
 // tab-connections.ts, asking through permission.ts.
 import type { ExtensionHost, ExtensionTool, ExtensionValues, McpToolResult } from '@kothar/extension-api'
 import { CdpError, nextReady, type Page, READY_CAP_MS, settle, unlessDialog } from './client.ts'
-import { ConsoleLog, EARLIER_REQUESTS, LOG_MAX, NetworkLog } from './logs.ts'
+import { LOG_MAX, MISSED_NOTE } from './logs.ts'
 import { ACTIONS, afterText, carriedBy, createPageActions, element, idleOf, QUIET_CAP_MS, stepName, target, typeInto } from './page-actions.ts'
 import { evaluate, isExpression, onElement } from './page-eval.ts'
 import { changesText, dialogText, find, header, snapshotText, type View } from './page-reader.ts'
 import { type Asks, createAsks, knownLoose, mayOpen, mayShow, unlessRefused, where } from './permission.ts'
-import { ALL_EVENTS, WATCH_EVENTS } from './relay.ts'
+import { consoleOf, networkOf } from './recording.ts'
+import { ALL_EVENTS } from './relay.ts'
 import { checkAction, checkAddress, checkCdp, checkSession, checkTaken, type Verdict, type Where } from './safety.ts'
 import { CLOSED_NOTE, type Connection, type ConnectionOptions, createTabConnections, idOf, tabOf } from './tab-connections.ts'
 
@@ -35,9 +36,6 @@ const EVENTS_MAX = 50
 // The tallest whole-page screenshot, in CSS pixels; a longer page is cut there, and the reply says so.
 const FULL_PAGE_MAX = 8_000
 
-// The events browser_console and browser_network need passed on, beyond those every tab passes on (agent.js WATCHABLE).
-const CONSOLE_EVENTS = ['Runtime.consoleAPICalled', 'Runtime.exceptionThrown', 'Log.entryAdded']
-const NETWORK_EVENTS = ['Network.responseReceived', 'Network.webSocketCreated', 'Network.webSocketClosed']
 // How many console messages or requests a list shows unless asked for more.
 const LIST_DEFAULT = 50
 // The longest browser_eval's script may run.
@@ -67,7 +65,7 @@ const clip = (text: string, max = 80) => {
 export function createBrowserTools(options: ToolsOptions) {
   const settleMs = options.settleMs ?? 200
   const readyCapMs = options.readyCapMs ?? READY_CAP_MS
-  const { connections, current, connect, pageFor, tidy } = createTabConnections(options)
+  const { connections, current, connect, pageFor, use, release, turnEnded, tidy } = createTabConnections(options)
   const { afterAction, actOnce, runSteps } = createPageActions({ settleMs, readyCapMs })
 
   // The space's browser and this chat's tab, or why there's none. leaving: the call only sends the tab to another page.
@@ -96,6 +94,12 @@ export function createBrowserTools(options: ToolsOptions) {
   // too, as the call ends.
   const calls = new Map<string, number>()
   const late = new Map<string, 'turn' | 'gone'>()
+
+  // The chat's turn ended, or the chat did.
+  const over = (chatId: string, how: 'turn' | 'gone') => {
+    turnEnded(chatId)
+    tidy.ended(chatId, how)
+  }
 
   type Run = (input: Record<string, any>, call: { caller: { id: string }; asks: Asks }) => Promise<unknown>
   // What a call asks about by itself (safety.ts), or is refused, as far as that's known before it starts; steps: of a
@@ -137,9 +141,10 @@ export function createBrowserTools(options: ToolsOptions) {
         if (left) calls.set(caller.id, left)
         else {
           calls.delete(caller.id)
+          release(caller.id)
           const how = late.get(caller.id)
           late.delete(caller.id)
-          if (how) tidy.ended(caller.id, how)
+          if (how) over(caller.id, how)
         }
       }
     },
@@ -166,42 +171,6 @@ export function createBrowserTools(options: ToolsOptions) {
   const BOOL = { type: 'boolean' }
   const LIMIT = { type: 'integer', minimum: 1, maximum: LOG_MAX, description: `How many of the newest to show; default ${LIST_DEFAULT}` }
   const limitOf = (input: Record<string, any>) => Math.max(1, Math.min(LOG_MAX, Math.floor(Number(input.limit)) || LIST_DEFAULT))
-
-  // Asks the tab to pass these events on too (the relay; a plain Chrome sends them anyway once their domain is on).
-  const watch = (connection: Connection, page: Page, methods: string[]) =>
-    connection.client.send(WATCH_EVENTS, { methods }, page.sessionId).catch(() => {})
-
-  // The tab's console, kept from the first ask on: Runtime.enable and Log.enable hand over what the page logged before.
-  const consoleOf = async (connection: Connection, page: Page) => {
-    const tab = tabOf(connection, page)
-    if (tab.console) return tab.console
-    if (page.dialog) throw new Error(dialogText(page))
-    const log = new ConsoleLog()
-    tab.console = log
-    try {
-      await watch(connection, page, CONSOLE_EVENTS)
-      await Promise.all([connection.client.send('Runtime.enable', {}, page.sessionId), connection.client.send('Log.enable', {}, page.sessionId)])
-    } catch (error) {
-      tab.console = undefined
-      throw error
-    }
-    return log
-  }
-
-  // The tab's requests, recorded from the first ask on, after those the page's own timing list already holds.
-  const networkOf = async (connection: Connection, page: Page) => {
-    const tab = tabOf(connection, page)
-    if (tab.network) return tab.network
-    if (page.dialog) throw new Error(dialogText(page))
-    const log = new NetworkLog()
-    await watch(connection, page, NETWORK_EVENTS)
-    const { result } = await connection.client
-      .send<{ result: { value?: unknown } }>('Runtime.evaluate', { expression: EARLIER_REQUESTS, returnByValue: true }, page.sessionId, 5000)
-      .catch(() => ({ result: {} as { value?: unknown } }))
-    log.earlier(result.value)
-    tab.network = log
-    return log
-  }
 
   // The address browser_open goes to, or undefined for a step in the tab's history; and what opening it asks.
   const goingTo = (url: string) => (['reload', 'back', 'forward'].includes(url) ? undefined : addressOf(url))
@@ -247,7 +216,7 @@ export function createBrowserTools(options: ToolsOptions) {
         if (input.newTab) {
           page = await connection.pages.create('about:blank')
           tidy.claim(caller.id, spaceId, page.targetId)
-          await connection.pages.prepare(page)
+          await use(caller.id, connection, page)
         }
         if (verdict?.verdict === 'ask') knownLoose(connection, page, address!)
         const client = connection.client
@@ -411,7 +380,7 @@ export function createBrowserTools(options: ToolsOptions) {
           if (action === 'switch') {
             // Only which tab is this chat's changes: nothing comes forward in the user's Chrome.
             tidy.claim(caller.id, spaceId, page.targetId)
-            await connection.pages.prepare(page)
+            await use(caller.id, connection, page)
             await mayShow(asks, connection, page, readyCapMs)
             return snapshotText(connection, page)
           }
@@ -526,14 +495,17 @@ export function createBrowserTools(options: ToolsOptions) {
       async (input, { caller, asks }) => {
         const { connection, page } = await open(asks, caller.id)
         const log = await networkOf(connection, page)
+        connection.letGo?.keepForTurn(caller.id, page)
         const head = await header(connection, page)
         if (input.request) {
           const request = log.get(String(input.request))
           if (!request) throw new Error(`No request ${input.request} on this page: list them for their ids`)
           let body: string
-          if (request.earlier || !request.requestId) body = 'Not kept: it came before recording began. Reload the page to record it.'
+          if (request.missed) body = "Not kept: it came while Kothar wasn't recording. Reload the page to record it."
+          else if (request.earlier || !request.requestId) body = 'Not kept: it came before recording began. Reload the page to record it.'
           else if (!request.done) body = 'Not yet: still loading.'
           else if (request.failed) body = 'None: it failed.'
+          else if (request.bodyGone) body = 'Not kept: Kothar let go of this tab since, while nobody was using it. Reload the page to record it again.'
           else {
             body = await connection.client
               .send<{ body: string; base64Encoded: boolean }>('Network.getResponseBody', { requestId: request.requestId }, page.sessionId)
@@ -544,13 +516,14 @@ export function createBrowserTools(options: ToolsOptions) {
         }
         const { total, earlier, since } = log.lines(page.url, { filter: input.filter ? String(input.filter) : undefined, failed: input.failed === true, limit: limitOf(input) })
         const which = input.failed ? 'failed requests' : 'requests'
-        if (!total) return `${head}\nNo ${which}${input.filter ? ` with ${JSON.stringify(String(input.filter))}` : ''} since the page loaded.`
+        const missed = log.gap ? [MISSED_NOTE] : []
+        if (!total) return [`${head}\nNo ${which}${input.filter ? ` with ${JSON.stringify(String(input.filter))}` : ''} since the page loaded.`, ...missed].join('\n')
         const count = earlier.length + since.length < total ? `the last ${earlier.length + since.length} of ${total}` : `${total}`
         const parts = [`${head}\nNetwork ${which} (${count}):`]
         if (earlier.length) parts.push(`From the page's timing list, before recording began (no method or body):\n${earlier.join('\n')}`)
         if (earlier.length && since.length) parts.push('Recorded since:')
         if (since.length) parts.push(since.join('\n'))
-        parts.push('Details and body: browser_network with request and an id.')
+        parts.push(...missed, 'Details and body: browser_network with request and an id.')
         return trimmed(parts.join('\n'))
       },
       { reads: true },
@@ -596,9 +569,10 @@ export function createBrowserTools(options: ToolsOptions) {
             throw error
           })
           taken?.(true)
+          const text = JSON.stringify(result)
+          connection.letGo?.sent(caller.id, page, method, params, text, input.events === true || session !== page.sessionId, session !== page.sessionId)
           if (off) await new Promise((r) => setTimeout(r, Math.min(settleMs, 500)))
-          const text = trimmed(JSON.stringify(result))
-          return off ? `${text}\nEvents (${events.length}${events.length === EVENTS_MAX ? ', the first' : ''}):\n${trimmed(events.map((e) => JSON.stringify(e)).join('\n'))}` : text
+          return off ? `${trimmed(text)}\nEvents (${events.length}${events.length === EVENTS_MAX ? ', the first' : ''}):\n${trimmed(events.map((e) => JSON.stringify(e)).join('\n'))}` : trimmed(text)
         } finally {
           off?.()
           if (off) void all(false)
@@ -624,7 +598,7 @@ export function createBrowserTools(options: ToolsOptions) {
     // The chat's turn ended, or the chat did: the tabs it's done with close.
     ended(chatId: string, how: 'turn' | 'gone') {
       if (calls.has(chatId) && late.get(chatId) !== 'gone') late.set(chatId, how)
-      tidy.ended(chatId, how)
+      over(chatId, how)
     },
     working(chatId: string) {
       if (late.get(chatId) === 'turn') late.delete(chatId)

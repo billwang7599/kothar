@@ -5,7 +5,7 @@
 // and each tab there belongs to the space that opened it: every command names its space, and a tab is driven only while
 // it's in the group and that space's. A tab the user drags out of the group is detached and the agents lose it. Tabs are
 // driven with chrome.debugger, so Chrome shows its "Kothar started debugging this browser" bar while any tab is
-// attached; that bar is Chrome's and stays.
+// attached: Kothar has a tab nobody has used for a while let go of (letGo), and the bar goes with the last one.
 
 // 2: one Kothar group for every space, its tabs each a space's (1: a group per space). 3: the watch command.
 // (1.6.0 passes on what quiet.ts needs: Fetch.requestPaused, Runtime.bindingCalled, Page.fileChooserOpened.)
@@ -245,6 +245,9 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       for (const [tabId, target] of Object.entries(saved.targets ?? {})) if (members.has(Number(tabId))) targets.set(Number(tabId), target)
       if (saved.groups && Object.keys(saved.groups).length) await mergeOldGroups(saved.groups)
       else if (!('owners' in saved)) await recover().catch(() => {})
+      // Just started, this has nothing attached: what Chrome still holds for it is from before the service worker was
+      // stopped, and nobody would let go of it.
+      await Promise.all([...members.keys()].map((tabId) => chrome.debugger.detach({ tabId }).catch(() => {})))
     }))
 
   const emit = (method, params) => {
@@ -283,6 +286,15 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     const tab = found && members.get(tabId) === space && (await chrome.tabs.get(tabId).catch(() => undefined))
     if (!tab || !inPlace(tab, found.id)) throw new Error(`Tab ${tabId} isn't one of this space's tabs in the Kothar tab group`)
     return tab
+  }
+
+  // What attaching would say of a tab, without attaching; undefined when Chrome doesn't list it.
+  async function known(tabId) {
+    const target = (await chrome.debugger.getTargets().catch(() => [])).find((t) => t.tabId === tabId)
+    if (!target || !members.has(tabId)) return undefined
+    targets.set(tabId, target.id)
+    await save()
+    return { targetId: target.id, type: target.type, url: target.url, title: target.title }
   }
 
   function leave(tabId) {
@@ -387,6 +399,16 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
         await save()
       }
       return { targetInfo }
+    },
+
+    // Nobody has used the tab for a while: the debugger lets go of it, and nothing else changes. It's still the space's,
+    // where it is, until the next attach. Not told as detached: that's the user's Cancel, or the tab going.
+    async letGo({ space, tabId }) {
+      await tabIn(space, tabId)
+      allEvents.delete(tabId)
+      watched.delete(tabId)
+      if (attached.delete(tabId)) await chrome.debugger.detach({ tabId }).catch(() => {})
+      return {}
     },
 
     async send({ space, tabId, sessionId, method, params }) {
@@ -583,7 +605,9 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
             } else leave(tab.id)
           }
         }
-        if (members.get(tab.id) === space) emit('tabAdded', { space, tabId: tab.id, opener: tab.openerTabId })
+        // From a tab that's let go of, it isn't attached either: the user may be in it (a sign-in).
+        const targetInfo = attached.has(tab.openerTabId) ? undefined : await known(tab.id)
+        if (members.get(tab.id) === space) emit('tabAdded', { space, tabId: tab.id, opener: tab.openerTabId, ...(targetInfo && { targetInfo }) })
       })
     },
     // Dragged out of the Kothar group, a tab is the user's again. One dragged in stays the user's: no space opened it.

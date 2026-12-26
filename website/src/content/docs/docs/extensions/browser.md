@@ -20,11 +20,16 @@ description: Agents browse in your own Chrome, with your logins, in the backgrou
   its extra tabs close and the one it's using stays for your next message, until you archive or delete the space or
   leave it for 12 hours. A tab you're looking at, were asked to look at, or dragged out of the group never closes on
   you, nor one still saving a download.
+- Chrome shows a **Kothar started debugging this browser** bar while an agent is using a tab. It's Chrome's own, and
+  Kothar can't hide it, but Kothar lets go of a tab about 20 seconds after an agent last used it, and the bar goes with
+  the last one. The tab stays open, and the agent picks it up again when it needs it. A tab with an open dialog, a
+  download under way or a page from your computer keeps the bar longer. Without the extension, the bar is there for as
+  long as Kothar is connected.
 - Sites never show you a prompt for an agent's tab. Asks for notifications, your location, camera, microphone or
   clipboard are turned down, a file picker never opens (agents fill a file field directly, and ask you first), and a
   page never asks **Leave site?**. The agent is told what was turned down.
 - **Downloads** go to the space's `downloads` folder, never your own Downloads, and the agent is told where each file
-  is and how big it is.
+  is and how big it is. One you start yourself, in a tab no agent is using, goes where Chrome puts yours.
 - When a page needs you, such as a sign-in, a CAPTCHA or a payment, or the agent wants to show you something, you get
   **one notice** in Kothar. Click **Show tab** when you're ready; the tab comes forward then. Do it there and click
   **Done**, and the agent carries on.
