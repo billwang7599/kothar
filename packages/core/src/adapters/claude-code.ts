@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type AccountStatus, type Adapter, isRecord, type EngineToolSpec, type Machine, type Question, type Sandbox, type ThinkingLevel, type ToolKind, type Usage, type UsageWindow, type EditDiff } from '../shared.ts'
 import { usageByModel } from '../usage.ts'
@@ -13,7 +12,10 @@ import { withImages } from './tool-images.ts'
 import { changed, diffOfHunks, diffOfTexts, joinDiffs } from './edit-diff.ts'
 import { claudeUsageResult } from './claude-usage.ts'
 import { engineStopped } from './exit-words.ts'
-import { ANSI } from './ansi.ts'
+import { askOnce } from './ask-once.ts'
+import { watchLogin } from './browser-login.ts'
+import { openLaunchFiles, tooLongToPass } from './launch-files.ts'
+import { MCP_CALL_TIMEOUT_S, withSchema } from './session-inputs.ts'
 
 // Claude Code's own wording (2.1): "Unable to connect to API", but not its TLS and certificate errors, which waiting
 // won't fix; the service shedding load in words that would otherwise read as a usage limit; and a login that can't be
@@ -179,29 +181,18 @@ const MODELS_REQUEST_ID = 'kothar-models'
 const MODELS_TIMEOUT_MS = 15_000
 
 /** Starts claude headless, asks for its initialize reply and closes it: the reply, or undefined if none came. */
-function initializeReply(machine: Machine): Promise<any> {
-  return new Promise((resolve) => {
-    const proc = machine.spawn('claude', MODELS_ARGS, { cwd: '/', env: MODELS_ENV })
-    let done = false
-    const finish = (reply: any) => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      proc.closeStdin()
-      proc.kill()
-      resolve(reply)
-    }
-    const timer = setTimeout(() => finish(undefined), MODELS_TIMEOUT_MS)
-    const lines = onJsonLines(proc, (msg) => {
-      const response = msg?.type === 'control_response' ? msg.response : undefined
+async function initializeReply(machine: Machine): Promise<any> {
+  const proc = machine.spawn('claude', MODELS_ARGS, { cwd: '/', env: MODELS_ENV })
+  return askOnce<any>(proc, {
+    timeoutMs: MODELS_TIMEOUT_MS,
+    ask: { type: 'control_request', request_id: MODELS_REQUEST_ID, request: { subtype: 'initialize' } },
+    onMessage(msg, { finish }) {
+      const response = msg.type === 'control_response' ? msg.response : undefined
       if (response?.request_id !== MODELS_REQUEST_ID) return
-      finish(response.subtype === 'success' ? response.response : undefined)
-    })
-    proc.onExit(() => {
-      lines.flush()
-      finish(undefined)
-    })
-    proc.write(JSON.stringify({ type: 'control_request', request_id: MODELS_REQUEST_ID, request: { subtype: 'initialize' } }) + '\n')
+      finish(() => (response.subtype === 'success' ? response.response : undefined))
+    },
+    onExit: () => undefined,
+    onTimeout: () => undefined,
   })
 }
 
@@ -275,11 +266,10 @@ function usageWindowOf(info: any): UsageWindow | undefined {
   const resetsAt = isoOf(info.resetsAt)
   return { kind, ...(status && { status }), ...(resetsAt && { resetsAt }) }
 }
-const OUTPUT_TAIL_CHARS = 2000
 // A Kothar tool call can run for minutes (deep_research) or wait on the user. Claude Code (2.1.319) ends an HTTP MCP
 // request after 60 s, and a call that sends nothing after 5 minutes, unless the server's `timeout` (ms) or
 // MCP_TOOL_TIMEOUT raises both; progress notifications don't extend either. The env covers versions without `timeout`.
-const MCP_CALL_TIMEOUT_MS = 24 * 60 * 60 * 1000
+const MCP_CALL_TIMEOUT_MS = MCP_CALL_TIMEOUT_S * 1000
 // Anthropic's API refuses an image whose base64 is over 5 MB; the prompt still names it by path.
 export const MAX_IMAGE_BASE64_CHARS = 5 * 1024 * 1024
 // The login prints its manual sign-in link inside an OSC 8 hyperlink, ended by BEL or ESC.
@@ -302,19 +292,17 @@ const CACHE_ENV = { CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL: MESSAGES_CACHE_TTL }
 const accountEnv = (accountDir?: string, apiKey?: string): { env?: Record<string, string> } =>
   accountDir ? { env: { CLAUDE_CONFIG_DIR: accountDir, ...(apiKey && { ANTHROPIC_API_KEY: apiKey }) } } : {}
 
-// Claude Code ignores TMPDIR, and needs its shell snapshots for Bash. A login refresh takes the refresh lock, then
-// the storage lock to save to the keychain (on Linux, .credentials.json); without the second, the new login is lost and
-// the account signed out.
 // Claude Code's tools that write files, taken away in a read-only turn.
 const READ_ONLY_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 
-// Claude Code's --mcp-config takes a file as well as a string ("Load MCP servers from JSON files or strings").
-function configFile(dir: string, config: string) {
-  const file = join(dir, 'claude-mcp.json')
-  writeFileSync(file, config, { mode: 0o600 })
-  return file
-}
+// Claude Code's options for text in a file (code.claude.com/docs/en/cli-reference): --append-system-prompt-file and
+// --system-prompt-file beside the plain ones, and --mcp-config, which takes a file as well as a string.
+const MCP_FILE = 'claude-mcp.json'
+const PROMPT_FILE = 'claude-prompt.txt'
 
+// Claude Code ignores TMPDIR, and needs its shell snapshots for Bash. A login refresh takes the refresh lock, then
+// the storage lock to save to the keychain (on Linux, .credentials.json); without the second, the new login is lost and
+// the account signed out.
 function jailed(user: UserEnv, sandbox: Sandbox, accountDir?: string) {
   const configDir = accountDir ?? user.env.CLAUDE_CONFIG_DIR ?? join(user.home, '.claude')
   const locks = [join(configDir, '.oauth_refresh.lock*'), join(configDir, '.storage-write.lock')]
@@ -482,21 +470,13 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       login(machine, accountDir, emit) {
         const options = { cwd: accountDir ?? '/', ...accountEnv(accountDir) }
         const proc = machine.spawn('claude', ['auth', 'login', '--claudeai'], options)
-        let output = ''
-        let sentUrl = false
-        const collect = (chunk: string) => {
-          output = (output + chunk).slice(-OUTPUT_TAIL_CHARS)
-          const url = !sentUrl && output.match(LOGIN_URL)?.[0]
-          if (!url) return
-          sentUrl = true
-          emit({ type: 'url', url })
-        }
-        proc.onStdout(collect)
-        proc.onExit((code, stderrTail) => {
-          if (code === 0) return emit({ type: 'done' })
-          const text = (output + stderrTail).replace(ANSI, '')
-          const error = text.match(/Login failed:.*/)?.[0] ?? `Claude Code sign-in exited with code ${code}`
-          emit({ type: 'failed', error: error.trim() })
+        watchLogin(proc, emit, {
+          name: 'Claude Code',
+          linkIn(output) {
+            const url = output.match(LOGIN_URL)?.[0]
+            return url ? { url } : undefined
+          },
+          errorIn: (text) => text.match(/Login failed:.*/)?.[0].trim(),
         })
         return {
           submitCode: (code) => proc.write(code.trim() + '\n'),
@@ -513,8 +493,12 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
 
     async complete(machine, { cwd, system, prompt, schema, model, timeoutMs, accountDir, apiKey, sandbox, onUsage }) {
       const args = ['-p', ...CLEAN_ARGS, '--tools', '', '--output-format', 'json', '--model', model]
-      args.push('--system-prompt', system)
-      if (schema) args.push('--json-schema', JSON.stringify(schema))
+      const files = openLaunchFiles()
+      // --json-schema takes no file, so one too long to pass is asked for in the prompt.
+      const schemaText = schema && JSON.stringify(schema)
+      const inPrompt = schemaText !== undefined && tooLongToPass(schemaText)
+      args.push(...files.option('--system-prompt', '--system-prompt-file', PROMPT_FILE, inPrompt ? withSchema(system, schema) : system))
+      if (schemaText && !inPrompt) args.push('--json-schema', schemaText)
       const jail = sandbox && jailed(user, sandbox, accountDir)
       // A one-shot call's prompt is never sent again.
       const env = { ...CACHE_ENV, ...accountEnv(accountDir, apiKey).env, ...jail?.env }
@@ -525,7 +509,7 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
         ...(Object.keys(env).length && { env }),
         ...(jail && { sandbox: jail.sandbox }),
       }
-      const { code, stdout, stderr } = await machine.run('claude', args, options)
+      const { code, stdout, stderr } = await files.run(machine, 'claude', args, options)
       let reply: any
       try {
         reply = JSON.parse(stdout)
@@ -571,9 +555,10 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       for (const dir of extraDirs) args.push('--add-dir', dir)
       const jail = sandbox && jailed(user, sandbox, accountDir)
       const env: Record<string, string> = { ...CACHE_ENV, ...accountEnv(accountDir, apiKey).env, ...jail?.env }
+      const files = openLaunchFiles(kotharMcp?.dir)
       const servers: Record<string, object> = {}
       if (kotharMcp) {
-        // With the session's own folder, the token goes in the config file there (configFile below), which no other
+        // With the session's own folder, the token goes in the config file there (MCP_FILE), which no other
         // session can read; Claude Code's environment can be. Without one, Claude Code expands ${VAR} in headers, so
         // the token at least stays out of its arguments.
         const authorization = `Bearer ${kotharMcp.dir ? kotharMcp.token : '${KOTHAR_MCP_TOKEN}'}`
@@ -586,7 +571,9 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       }
       if (Object.keys(servers).length) {
         const config = JSON.stringify({ mcpServers: servers })
-        args.push('--mcp-config', kotharMcp?.dir ? configFile(kotharMcp.dir, config) : config)
+        // Always a file in the session's own folder, as it holds the token.
+        if (kotharMcp?.dir) args.push('--mcp-config', files.write(MCP_FILE, config))
+        else args.push(...files.option('--mcp-config', '--mcp-config', MCP_FILE, config))
         env.MCP_TOOL_TIMEOUT = String(MCP_CALL_TIMEOUT_MS)
       }
       const allowed = [
@@ -596,8 +583,8 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
         ...readFiles.map((path) => `Read(/${path.replace(/[[\]]/g, '\\$&')})`),
       ]
       if (allowed.length) args.push('--allowedTools', ...allowed)
-      if (instructions) args.push('--append-system-prompt', instructions)
-      const proc = machine.spawn('claude', args, {
+      if (instructions) args.push(...files.option('--append-system-prompt', '--append-system-prompt-file', PROMPT_FILE, instructions))
+      const proc = files.spawn(machine, 'claude', args, {
         cwd,
         ...(Object.keys(env).length && { env }),
         ...(jail && { sandbox: jail.sandbox }),

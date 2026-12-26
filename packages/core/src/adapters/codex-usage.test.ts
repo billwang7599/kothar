@@ -1,8 +1,8 @@
 // Codex's /usage: app-server's account/rateLimits/read, asked of a short-lived app-server with no thread, read into
 // Kothar's limits. The shapes follow codex-cli 0.174's schema (app-server generate-json-schema).
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { codex } from './codex.ts'
-import { codexUsageError, codexUsageReport } from './codex-usage.ts'
+import { codexUsageError, codexUsageReport, usageWindowsOf } from './codex-usage.ts'
 import { fakeMachine } from './test-machine.ts'
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -27,6 +27,26 @@ const RESULT = {
     nameless: { limitId: 'nameless', primary: { usedPercent: 9 } },
   },
 }
+
+describe('the windows a session reports', () => {
+  it('reads window lengths, and sends no usage for empty windows', () => {
+    expect(usageWindowsOf({ primary: null, secondary: null })).toEqual([])
+    expect(usageWindowsOf({ primary: { usedPercent: 140, windowDurationMins: 10080 } })).toEqual([
+      { kind: 'weekly', usedFraction: 1, status: 'reached' },
+    ])
+    expect(usageWindowsOf({ secondary: { usedPercent: 3 } })).toEqual([{ kind: 'weekly', usedFraction: 0.03 }])
+  })
+
+  it('keeps a window with no percentage for its reset, which the /usage report leaves out', () => {
+    const rateLimits = { primary: { windowDurationMins: 300, resetsAt: at('2099-01-01T05:00:00Z') } }
+    expect(usageWindowsOf(rateLimits)).toEqual([{ kind: 'short', resetsAt: '2099-01-01T05:00:00.000Z' }])
+    expect(codexUsageReport({ rateLimits }).limits).toEqual([])
+  })
+
+  it('names the windows of a bucket with a name as Codex does', () => {
+    expect(usageWindowsOf({ limitName: 'Spark', primary: { usedPercent: 5 } })).toEqual([{ kind: 'short', usedFraction: 0.05, label: 'Spark' }])
+  })
+})
 
 describe('Codex /usage', () => {
   it('reads the main limits as the meter’s windows, and another model’s weekly one as its own', () => {
@@ -99,6 +119,22 @@ describe('Codex /usage', () => {
     const keyed = fakeMachine()
     expect(await codex.usage!(keyed.machine, { cwd: '/work', apiKey: 'sk-test' })).toBeUndefined()
     expect(keyed.spawned).toEqual([])
+  })
+
+  it('rejects when Codex says nothing for 30 seconds', async () => {
+    vi.useFakeTimers()
+    try {
+      const fake = fakeMachine()
+      const asking = codex.usage!(fake.machine, { cwd: '/work' })
+      const failed = expect(asking).rejects.toThrow('Codex didn’t answer in time')
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect(fake.state).toEqual({ stdinClosed: false, killed: false })
+      await vi.advanceTimersByTimeAsync(1)
+      await failed
+      expect(fake.state).toEqual({ stdinClosed: true, killed: true })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('rejects when Codex exits before it answers', async () => {

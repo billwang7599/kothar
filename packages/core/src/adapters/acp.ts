@@ -121,6 +121,14 @@ export type AcpMcpServer =
   | { type: 'http'; name: string; url: string; headers: { name: string; value: string }[] }
   | { name: string; command: string; args: string[]; env: { name: string; value: string }[] }
 
+/** Kothar's own MCP server, for session/new: that goes on the agent's stdin, so the token stays out of `ps`. */
+export const acpKotharServer = ({ url, token }: { url: string; token: string }): AcpMcpServer => ({
+  type: 'http',
+  name: 'kothar',
+  url,
+  headers: [{ name: 'Authorization', value: `Bearer ${token}` }],
+})
+
 export const acpStdioServer = (server: McpServer): AcpMcpServer => ({
   name: server.name,
   command: server.command,

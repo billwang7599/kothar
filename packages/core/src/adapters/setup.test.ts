@@ -9,7 +9,7 @@ import { createAntigravity } from './antigravity.ts'
 import { createClaudeCode } from './claude-code.ts'
 import { createCodex } from './codex.ts'
 import { createPi } from './pi.ts'
-import { codexServers, commandsFrom, frontMatterOf, parseSetupFiles, parseToml, serversFromMap } from './setup.ts'
+import { codexServers, commandsFrom, frontMatterOf, parseSetupFiles, serversFromMap } from './setup.ts'
 
 const homes: string[] = []
 afterEach(() => {
@@ -198,10 +198,6 @@ describe('setup parsing', () => {
       commands: new Map(),
       counted: new Map(),
     })
-  })
-
-  it('reads TOML strings with escapes, numbers, booleans and dotted keys', () => {
-    expect(parseToml('a.b = "x\\ty"\nn = 1_000\nt = true\n[s]\nk = \'#not comment\' # comment')).toEqual({ a: { b: 'x\ty' }, n: 1000, t: true, s: { k: '#not comment' } })
   })
 
   it('takes servers with no command or url as nothing', () => {
