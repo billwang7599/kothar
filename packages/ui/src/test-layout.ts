@@ -47,3 +47,15 @@ export function stubResizeObserver({
     })
   }
 }
+
+/**
+ * vi.useFakeTimers() for a test in a file where others wait for real animation frames. jsdom runs every frame off one
+ * setInterval, started by the first frame asked for and kept until none wait. When that happens on a fake clock (Motion
+ * asks through the requestAnimationFrame it kept from before the fake), vi.useRealTimers() throws the timer away, jsdom
+ * still counts it as running, and no frame ever comes again in that file. A frame asked for first starts it on the real
+ * clock instead. It holds for a test that doesn't await while the clock is fake.
+ */
+export function fakeClock(options?: Parameters<typeof vi.useFakeTimers>[0]) {
+  requestAnimationFrame(() => {})
+  vi.useFakeTimers(options)
+}
