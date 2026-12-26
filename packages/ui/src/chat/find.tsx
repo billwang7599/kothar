@@ -284,7 +284,7 @@ export const FindInChat = memo(function FindInChat({ chatId, connected, send, li
     clearTimeout(settle.current)
     clearMarks()
     if (!toComposer) return
-    // The Esc that closed the bar is noted by the message box (composer.tsx's escStops), so a quick second Esc there
+    // The Esc that closed the bar is noted by the message box (esc-stops.ts), so a quick second Esc there
     // doesn't stop a running reply.
     document.querySelector<HTMLTextAreaElement>('[data-composer] textarea')?.focus()
   }

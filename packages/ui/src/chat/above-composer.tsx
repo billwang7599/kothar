@@ -1,9 +1,10 @@
 // What shows between the transcript and the message box: the archived and engine notes, the queue, workers'
 // permission requests, extensions waiting on the user, and a worker's view-only bar.
-import { memo, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, Connectivity, ExtensionInfo, ModelLists } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, Hint, MOTION } from '../controls.tsx'
+import { useSteady } from '../quiet.ts'
 import { engineName, listNameOf, type ChatView, type State, type WorkerRequest } from '../state.ts'
 import type { SettingsPage } from '../settings.tsx'
 import { FORCE_STOP_HINT } from './composer.tsx'
@@ -274,11 +275,30 @@ type WorkerBarProps = { chat: ChatView; parentName: string; model?: string; busy
 
 /**
  * In a worker's own view, in place of the message box: whose worker it is, the model it runs on (it has no composer to
- * show it), and Stop while it runs.
+ * show it), and Stop while it runs, by Esc too (esc-anywhere.ts). Not while stopping: a second Stop force-stops, which takes
+ * a click.
  */
 export function WorkerBar({ chat, parentName, model, busy, connected, stop }: WorkerBarProps) {
+  const { esc } = useSteady({
+    esc: () => {
+      const stops = busy && connected && chat.status !== 'stopping'
+      if (stops) stop()
+      return stops
+    },
+  })
+  const hearEsc = useCallback(() => {
+    let gone = false
+    let deaf: (() => void) | undefined
+    // Should it fail to load, the Stop button is still there.
+    void import('../esc-anywhere.ts').then((late) => gone || (deaf = late.onEscAnywhere(esc)), () => {})
+    return () => {
+      gone = true
+      deaf?.()
+    }
+  }, [esc])
   return (
     <div
+      ref={hearEsc}
       className="mx-auto flex max-w-column items-center gap-12 rounded-lg border border-dashed px-14 py-10 text-muted"
       aria-label="Subagent"
     >
@@ -287,7 +307,7 @@ export function WorkerBar({ chat, parentName, model, busy, connected, stop }: Wo
         {model && ` · ${model}`} · view only
       </span>
       {busy && (
-        <Hint text={chat.status === 'stopping' && FORCE_STOP_HINT}>
+        <Hint text={chat.status === 'stopping' ? FORCE_STOP_HINT : 'Stops this subagent · Esc'}>
           <Button
             variant="danger"
             size="small"

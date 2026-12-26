@@ -1342,6 +1342,10 @@ export const DISK_FULL_WORDS = 'Your disk is full. Free some space, then try aga
 export const saysDiskFull = (text: string) =>
   /\bENOSPC\b|\bEDQUOT\b|no space left on device|disk quota exceeded|database or disk is full/i.test(text) && !/file watchers/i.test(text)
 
+// How a report's error starts when Kothar's quit or crash cut the subagent off. Instructions for its lead follow it, so the window says it in the user's words instead (transcript-items.tsx ReportCard). Reports are saved with
+// it: keep this sentence as it is, or older ones show the instructions again.
+export const CUT_OFF_BY_RESTART_START = 'Kothar quit or restarted while it worked, so it was cut off.'
+
 // steering: handed to the running turn, waiting for its next tool boundary. takeBack: the engine can still be asked to
 // drop it (Session.unsteer), so chat.unqueue takes it back and chat.editQueued can open it. resteer: taken back to edit
 // (or being taken back, while steering is still set), so it goes into the same turn again once the edit closes.
