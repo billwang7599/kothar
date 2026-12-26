@@ -401,6 +401,20 @@ with paths and ids. Hidden by default, never unreachable.
   the detail.
 - **Search results** render Markdown as text (no `**` or backticks).
 
+## Passing status
+
+Saving…, Saved, Checking…, a button that says Updating…, a Reset to default that's there only once something changed: it
+comes and goes while the user looks elsewhere, so it never moves what's around it.
+
+- **Its room is always there.** Draw it in `Steady` (steady.tsx): one line of text by default; `room` for the longer
+  text it stands in for, or a button's other label; `button` for a small button that's there only sometimes. The room is
+  CSS only, never measured. `status` makes it a live region.
+- **What needs the user may take room,** but first tries the same place: About you's "Not saved" and Keep mine / Use
+  theirs fit the status line's own height (24, a small button's), and only wrap on a narrow page.
+- A page that asks for something new keeps what it shows until the answer comes (Tools and context, picking another
+  space), rather than emptying and growing back.
+- `scripts/check-squeeze.mjs` measures it: About you goes through every state and nothing below it may move.
+
 ## Status dots
 
 - A dot appears only when something isn't ordinary: amber (needs you), red (failed), the accent shimmer (running),
@@ -527,6 +541,7 @@ works at the computer Kothar runs on.
 
 Run it on every PR that changes what the user sees, and say in the PR which items you checked with screenshots.
 
+- [ ] A status or button that comes and goes keeps its room ([Passing status](#passing-status)): `Steady`.
 - [ ] One primary (filled) action in each view the PR touches; the rest in Actions (⌘K), whose button shows.
 - [ ] Disclosure two levels deep at most; one labelled "More options" per view at most.
 - [ ] No zero, empty or "1 of 1" values shown; empty sections hidden.

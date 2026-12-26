@@ -3,6 +3,7 @@ import type { ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/sha
 import { Button, CopyButton, useEdgeFade } from './controls.tsx'
 import { SIGN_IN_ON_COMPUTER, signsInElsewhere } from './sign-in-again.tsx'
 import { engineName } from './state.ts'
+import { Steady } from './steady.tsx'
 
 // How long Check again waits for the core before it lets the user press it again.
 const CHECK_TIMEOUT_MS = 15_000
@@ -118,7 +119,7 @@ type CheckAgainProps = { check: ReturnType<typeof useCheckAgain>; connected: boo
 export function CheckAgainButton({ check, connected, primary = false, quiet = false }: CheckAgainProps) {
   return (
     <Button size="small" variant={primary ? 'primary' : quiet ? 'ghost' : 'default'} disabled={!connected || check.checking} onClick={check.checkAgain}>
-      {check.checking ? 'Checking…' : 'Check again'}
+      <Steady room={['Checking…', 'Check again']}>{check.checking ? 'Checking…' : 'Check again'}</Steady>
     </Button>
   )
 }

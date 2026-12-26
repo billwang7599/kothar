@@ -10,6 +10,7 @@ import { Section } from './rows.tsx'
 import { ANCHORS } from './search.ts'
 import { ESTIMATE_HINT, ToolItems, Tokens, useToolCost } from './tool-cost.tsx'
 import { EveryMessage } from './every-message.tsx'
+import { Steady } from '../steady.tsx'
 import { useTokenCountsShown } from '../token-counts.ts'
 import type { PageProps } from './types.ts'
 
@@ -26,10 +27,18 @@ const SOURCE_HINTS: Record<ToolCostSection['source'], string> = {
 // The space with the newest activity (the core's pick when none is named).
 const NEWEST = 'latest'
 
+const sendsItself = (engineName: string) => `${engineName} sends these itself, so they aren’t counted.`
+
 export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutYou, openPage, connected, send }: PageProps) {
   const [chatId, setChatId] = useState(NEWEST)
   const [filter, setFilter] = useState('')
-  const cost = useToolCost(send, connected, extensions, chatId === NEWEST ? undefined : chatId)
+  const counted = useToolCost(send, connected, extensions, chatId === NEWEST ? undefined : chatId)
+  // Until the core has counted the space just picked, the last one's page keeps its room, so nothing collapses and grows
+  // back; but not seen, read out, searched, focused or clicked, as its figures belong to another space.
+  const [last, setLast] = useState(counted)
+  if (counted && counted !== last) setLast(counted)
+  const cost = counted ?? last
+  const shown = (className = '') => (counted ? { className } : { inert: true, className: `invisible ${className}` })
   const tokensShown = useTokenCountsShown()
   const spaces = chats.filter((c) => !c.parentId && !c.worker && !c.archived)
   const text = filter.trim().toLowerCase()
@@ -38,35 +47,44 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
     .sort((a, b) => b.tokens - a.tokens)
     .map((s) => ({ ...s, items: text ? s.items.filter((i) => `${i.name} ${i.description ?? ''} ${i.group ?? ''}`.toLowerCase().includes(text)) : s.items }))
     .filter((s) => !text || s.items.length || s.label.toLowerCase().includes(text))
-  const engineName = cost?.chat?.engineName ?? 'The engine'
+  const engineName = counted?.chat?.engineName ?? 'The engine'
   const shownSpace = cost?.chat && chats.find((c) => c.id === cost.chat!.id)
   return (
     <>
       <section id={ANCHORS.toolsSummary} aria-label="Total" className="flex scroll-mt-12 flex-col gap-8 pb-8">
-        <div className="flex flex-wrap items-center gap-12">
-          <p className="min-w-0 flex-1 text-ui" data-testid="tools-total">
-            {cost?.chat && !tokensShown ? (
-              <span className="text-muted">What a space’s sessions get before your first message.</span>
-            ) : cost?.chat ? (
-              <>
-                <Hint text={ESTIMATE_HINT}>
-                  <span tabIndex={0} className="text-lg font-semibold tabular-nums">
-                    {formatTokens(cost.tokens)} tokens
-                  </span>
-                </Hint>{' '}
-                <span className="text-muted">before your first message</span>
-              </>
-            ) : (
-              <span className="text-muted">Make a space to see what its sessions get.</span>
+        <div className="flex flex-wrap items-center gap-x-12 gap-y-8">
+          <div className="grid flex-1 basis-240 items-center *:[grid-area:1/1]" data-testid="tools-total">
+            {cost && (
+              <p {...shown('text-ui')}>
+                {!cost.chat ? (
+                  <span className="text-muted">Make a space to see what its sessions get.</span>
+                ) : tokensShown ? (
+                  <>
+                    <Hint text={ESTIMATE_HINT}>
+                      <span tabIndex={0} className="text-lg font-semibold tabular-nums">
+                        {formatTokens(cost.tokens)} tokens
+                      </span>
+                    </Hint>{' '}
+                    <span className="text-muted">before your first message</span>
+                  </>
+                ) : (
+                  <span className="text-muted">What a space’s sessions get before your first message.</span>
+                )}
+              </p>
             )}
-          </p>
+            {!counted && (
+              <p className="text-ui text-muted" role="status">
+                {connected ? 'Counting…' : 'Can’t be counted right now: Kothar isn’t connected.'}
+              </p>
+            )}
+          </div>
           {spaces.length > 0 && (
             <Select
               label="Space"
               value={chatId}
               onChange={setChatId}
               options={[
-                { value: NEWEST, label: cost?.chat && chatId === NEWEST ? `${cost.chat.name} (latest)` : 'Latest space' },
+                { value: NEWEST, label: counted?.chat && chatId === NEWEST ? `${counted.chat.name} (latest)` : 'Latest space' },
                 ...spaces.map((s) => ({ value: s.id, label: s.name })),
               ]}
               search={{ label: 'Find a space', empty: 'No space by that name' }}
@@ -74,24 +92,26 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
           )}
         </div>
         {cost?.chat && tokensShown && (
-          <p className="text-sm text-faint">
-            Not counted: {engineName}’s own prompt and built-in tools, and the conversation itself.
+          <p {...shown('text-sm text-faint')}>
+            Not counted: {cost.chat.engineName}’s own prompt and built-in tools, and the conversation itself.
           </p>
         )}
       </section>
       <Section id={ANCHORS.toolsEvery} title="In every message" plain>
         {cost?.chat && (
-          <EveryMessage
-            cost={cost}
-            folders={shownSpace?.folders ?? []}
-            aboutYou={aboutYou?.path}
-            editAboutYou={openPage && (() => openPage(`agents#${ANCHORS.aboutYou}`))}
-          />
+          <div {...shown()}>
+            <EveryMessage
+              cost={cost}
+              folders={shownSpace?.folders ?? []}
+              aboutYou={aboutYou?.path}
+              editAboutYou={openPage && (() => openPage(`agents#${ANCHORS.aboutYou}`))}
+            />
+          </div>
         )}
       </Section>
       <Section id={ANCHORS.toolsSections} title="By source" plain>
         {cost?.chat && (
-          <>
+          <div {...shown('flex flex-col')}>
           <input
             type="search"
             aria-label="Filter tools and instructions"
@@ -110,14 +130,15 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
           ) : (
             <p className="py-8 text-sm text-faint">Nothing matches “{filter.trim()}”.</p>
           )}
-          </>
+          </div>
         )}
       </Section>
       {engineTools && (
         <Section
           id={ANCHORS.engineTools}
           title="Engine tools"
-          hint={tokensShown && `${engineName} sends these itself, so they aren’t counted.`}
+          // While a space is being counted, its line keeps the room of the last one's, whose engine's name may be longer.
+          hint={tokensShown && <Steady room={cost?.chat && sendsItself(cost.chat.engineName)}>{sendsItself(engineName)}</Steady>}
           plain
         >
           <EngineToolsMaster settings={engineTools} connected={connected} send={send} />

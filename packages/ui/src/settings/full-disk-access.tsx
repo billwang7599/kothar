@@ -4,6 +4,7 @@
 // The status is checked again whenever the window comes back to the front, as after a visit to System Settings.
 import { useEffect, useState } from 'react'
 import { Button } from '../controls.tsx'
+import { Steady } from '../steady.tsx'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS } from './search.ts'
 
@@ -52,7 +53,7 @@ export function FullDiskAccessSection() {
       <SettingRow
         id={ANCHORS.fullDiskAccess}
         name="Full Disk Access"
-        description={status && STATUS[status]}
+        description={<Steady>{status && STATUS[status]}</Steady>}
         hint={FULL_DISK_ACCESS_HINT}
         more={FULL_DISK_ACCESS_MORE}
       >
