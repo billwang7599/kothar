@@ -6,7 +6,8 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ChatStatus, ClientMessage, ComposerToggleInfo, QueuedMessage } from '@kothar/core/shared'
 import { QueuedMessages } from './chat/queued-messages.tsx'
-import { Composer, composerWords, ESC_GUARD_MS, escStops, stopHint } from './chat/composer.tsx'
+import { Composer, composerWords, stopHint } from './chat/composer.tsx'
+import { ESC_GUARD_MS, escStops } from './esc-stops.ts'
 import type { ChatView, modelMenu } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

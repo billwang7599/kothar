@@ -51,6 +51,7 @@ import {
   type ToolKind,
   type WorkFolder,
 } from '@kothar/core/shared'
+import { CUT_OFF_BY_RESTART_START } from '@kothar/core/shared'
 import type { ChatView, Item } from './state.ts'
 import { FoldersPanelBody } from './chat/space-folders.tsx'
 
@@ -1543,6 +1544,18 @@ test("the sidebar shows a space as waiting while a subagent below it waits for a
   expect(dot('Space')).toBe('idle')
 })
 
+test("a report cut off by a restart says so in the user's words, one saved before too; any other error shows as it is", () => {
+  // As de6e66354 (November 2026) and later versions saved it.
+  const old = 'Kothar quit or restarted while it worked, so it was cut off. Its chat is kept: send it a message with send_message to carry on where it stopped, or start a new worker.'
+  const now = `${CUT_OFF_BY_RESTART_START} Its chat is kept: clear it with stop_chat.`
+  const other = 'The engine stopped: Kothar quit or restarted while it worked'
+  const report = (name: string, error: string) => ({ kind: 'report', chatId: name, name, text: 'Half done', error }) as const
+  render({ items: [USER, report('Old', old), report('Now', now), report('Other', other)] })
+  const words = [...container.querySelectorAll('[data-report-error]')].map((e) => e.textContent)
+  const cut = 'Ended early: Kothar closed while it was working. Its work is kept.'
+  expect(words).toEqual([cut, cut, `Ended early: ${other}`])
+})
+
 test("shows a subagent's report as a report card, not as the user's message", () => {
   const selected: string[] = []
   const report = (chatId: string, name: string, text: string, error?: string) =>
@@ -1563,7 +1576,7 @@ test("shows a subagent's report as a report card, not as the user's message", ()
   // A removed worker's name is plain text; a report with no reply says so.
   const lint = container.querySelector('[aria-label="Report from subagent Lint"]')!
   expect(named(lint, 'Lint')).toBeUndefined()
-  expect(lint.querySelector('[data-report-heading]')!.textContent).toBe('Subagent Lint · reported')
+  expect(lint.querySelector('[data-report-heading]')!.textContent).toBe('Subagent Lint · stopped')
   // Why it ended early is a line of its own, whole, never cut with the heading.
   expect(lint.querySelector('[data-report-error]')!.textContent).toBe('Ended early: Interrupted')
   expect(lint.textContent).toContain('No reply')
@@ -2905,4 +2918,15 @@ describe('the Switch permissions key switches Always ask and Read only, and says
       setToastSink()
     }
   })
+})
+
+test.each([
+  [undefined, 'reported'],
+  ['claude exited with code 1', 'failed'],
+  ['Interrupted', 'stopped'],
+  [`${CUT_OFF_BY_RESTART_START} Its chat is kept.`, 'stopped'],
+])("a subagent's card whose turn ended with %j is headed %s", (error, how) => {
+  const item = { kind: 'report', chatId: 's1', name: 'Docs', text: 'Half done', ...(error && { error }) } as Item
+  render({ items: [USER, item] })
+  expect(container.querySelector('[data-report-heading]')!.textContent).toBe(`Subagent Docs · ${how}`)
 })

@@ -12,7 +12,7 @@ import { showTokenCounts } from '../token-counts.ts'
 import type { ChatView } from '../state.ts'
 import { ChatHeader } from './header.tsx'
 import { FoldersBody } from './folders-body.tsx'
-import { FOLDERS_TITLE, FoldersPanelBody, NO_FOLDER_LABEL } from './space-folders.tsx'
+import { FOLDERS_TITLE, FoldersPanelBody, NO_FOLDER_AWAY, NO_FOLDER_LABEL } from './space-folders.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -126,6 +126,15 @@ test('a space with no folder says Add a folder, and Home has no button', () => {
   expect(button()!.textContent).toBe(NO_FOLDER_LABEL)
   header([], { ...chat, id: 'main', extension: 'home', folders: [] })
   expect(button()).toBeNull()
+})
+
+test('a subagent’s view-only chat never offers to add a folder: its running session would not be told', () => {
+  const sub: ChatView = { ...chat, id: 's1', name: 'Fix tests', parentId: 'c1', worker: true, folders: [] }
+  header([], sub)
+  expect(button()!.textContent).toBe(NO_FOLDER_AWAY)
+  body([folder([])], [chat, sub], sub)
+  expect(container.querySelector('[data-path-row="folders"]')).not.toBeNull()
+  expect(container.querySelector('[data-add-row]')).toBeNull()
 })
 
 test('a folder is one row: its name, the files agents read from it and ≈tokens; a click opens the rest', async () => {
