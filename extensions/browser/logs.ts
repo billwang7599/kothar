@@ -13,7 +13,7 @@ const TEXT_CHARS = 500
 const URL_CHARS = 200
 
 export type Level = 'error' | 'warning' | 'info' | 'log' | 'debug'
-export type ConsoleEntry = { level: Level; text: string; source?: string }
+export type ConsoleEntry = { level: Level; text: string; source?: string; at?: number }
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
@@ -61,6 +61,33 @@ const RANK: Record<Level, number> = { error: 3, warning: 2, info: 1, log: 1, deb
 
 export class ConsoleLog {
   readonly entries: ConsoleEntry[] = []
+  // The time of the last one taken from each of Chrome's two lists (the page's, and Chrome's own), and how many came at
+  // that very time.
+  private readonly last = new Map<'page' | 'chrome', { at: number; count: number }>()
+  private repeats?: Map<'page' | 'chrome', { at: number; count: number }>
+
+  // Chrome hands over all the page said each time Kothar attaches: from here to caughtUp, what's here already is left
+  // out, so only what came while Kothar was away is added.
+  catchUp() {
+    this.repeats = new Map([...this.last].map(([list, { at, count }]) => [list, { at, count }]))
+  }
+  caughtUp() {
+    if (!this.repeats) return
+    this.repeats = undefined
+    // Each list came whole, one after the other.
+    this.entries.sort((a, b) => (a.at ?? 0) - (b.at ?? 0))
+  }
+
+  // Whether it hasn't been taken already.
+  private isNew(list: 'page' | 'chrome', at: number | undefined) {
+    if (at === undefined) return true
+    const seen = this.repeats?.get(list)
+    if (seen && (at < seen.at || (at === seen.at && seen.count-- > 0))) return false
+    const last = this.last.get(list)
+    if (last?.at === at) last.count++
+    else this.last.set(list, { at, count: 1 })
+    return true
+  }
 
   private add(entry: ConsoleEntry) {
     entry.text = kept(entry.text)
@@ -71,31 +98,40 @@ export class ConsoleLog {
   clear() {
     this.entries.length = 0
   }
+  // A new document in the tab: Chrome's lists start over too.
+  newDocument() {
+    this.clear()
+    this.last.clear()
+    this.repeats = undefined
+  }
 
   // Runtime.consoleAPICalled: console.log and the rest. console.clear() clears it, as in DevTools.
-  api(params: { type?: string; args?: RemoteObject[]; stackTrace?: { callFrames?: CallFrame[] } }, base: string) {
+  api(params: { type?: string; args?: RemoteObject[]; timestamp?: number; stackTrace?: { callFrames?: CallFrame[] } }, base: string) {
+    if (!this.isNew('page', params.timestamp)) return
     if (params.type === 'clear') return this.clear()
     const frame = params.stackTrace?.callFrames?.[0]
     const source = sourceOf(frame?.url, frame?.lineNumber, base)
-    this.add({ level: API_LEVELS[params.type ?? ''] ?? 'log', text: (params.args ?? []).map(argText).join(' '), ...(source && { source }) })
+    this.add({ level: API_LEVELS[params.type ?? ''] ?? 'log', text: (params.args ?? []).map(argText).join(' '), ...(source && { source }), at: params.timestamp })
   }
 
   // Runtime.exceptionThrown: an uncaught error or rejected promise.
-  exception(params: { exceptionDetails?: { text?: string; url?: string; lineNumber?: number; exception?: RemoteObject } }, base: string) {
+  exception(params: { timestamp?: number; exceptionDetails?: { text?: string; url?: string; lineNumber?: number; exception?: RemoteObject } }, base: string) {
+    if (!this.isNew('page', params.timestamp)) return
     const details = params.exceptionDetails ?? {}
     const thrown = details.exception?.description ?? (details.exception ? argText(details.exception) : '')
     // The description is the error with its stack; its first line says what it was.
     const first = thrown.split('\n')[0] ?? ''
     const text = details.text && first && !first.startsWith(details.text) ? `${details.text} ${first}` : first || details.text || 'Uncaught error'
     const source = sourceOf(details.url, details.lineNumber, base)
-    this.add({ level: 'error', text, ...(source && { source }) })
+    this.add({ level: 'error', text, ...(source && { source }), at: params.timestamp })
   }
 
   // Log.entryAdded: what Chrome itself says about the page (a failed load, a blocked request, a deprecation).
-  entry(params: { entry?: { level?: string; text?: string; url?: string; lineNumber?: number } }, base: string) {
+  entry(params: { entry?: { level?: string; text?: string; timestamp?: number; url?: string; lineNumber?: number } }, base: string) {
     const entry = params.entry ?? {}
+    if (!this.isNew('chrome', entry.timestamp)) return
     const source = sourceOf(entry.url, entry.lineNumber, base)
-    this.add({ level: LOG_LEVELS[entry.level ?? ''] ?? 'info', text: entry.text ?? '', ...(source && { source }) })
+    this.add({ level: LOG_LEVELS[entry.level ?? ''] ?? 'info', text: entry.text ?? '', ...(source && { source }), at: entry.timestamp })
   }
 
   /** The entries at least as bad as level ('all' for every one), the last `limit`, as lines. */
@@ -131,6 +167,10 @@ export type Request = {
   postData?: string
   // From the page's own timing list, from before recording began.
   earlier?: true
+  // From that list too, from while Kothar had let go of the tab.
+  missed?: true
+  // Recorded, but Kothar has let go of the tab since, and Chrome kept its body only until then.
+  bodyGone?: true
 }
 
 // The page's timing list's initiatorType, as Chrome's request types say it.
@@ -150,7 +190,14 @@ const INITIATOR_TYPES: Record<string, string> = {
 }
 
 // Run in the page: what its timing list holds, for the requests from before recording began.
-export const EARLIER_REQUESTS = `performance.getEntriesByType('navigation').concat(performance.getEntriesByType('resource')).slice(-${LOG_MAX}).map((e) => ({ url: e.name, type: e.initiatorType, status: e.responseStatus || 0, ms: Math.round(e.duration), size: e.transferSize || 0 }))`
+const TIMING_LIST = `performance.getEntriesByType('navigation').concat(performance.getEntriesByType('resource'))`
+const AS_ROWS = `.slice(-${LOG_MAX}).map((e) => ({ url: e.name, type: e.initiatorType, status: e.responseStatus || 0, ms: Math.round(e.duration), size: e.transferSize || 0 }))`
+export const EARLIER_REQUESTS = TIMING_LIST + AS_ROWS
+// Those that ended after this moment of the page's clock.
+export const requestsSince = (clock: number) => `${TIMING_LIST}.filter((e) => e.responseEnd > ${clock})${AS_ROWS}`
+// What an agent is told of requests made while nobody was recording.
+export const MISSED_NOTE =
+  "Kothar let go of this tab while nobody was using it, so it wasn't recording then: requests from that time are from the page's timing list (no method or body), and some may be missing. Reload the page to record it all."
 
 const sizeText = (bytes: number) =>
   bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} kB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
@@ -158,6 +205,8 @@ const sizeText = (bytes: number) =>
 export class NetworkLog {
   private next = 1
   readonly requests: Request[] = []
+  // Whether Kothar was away for part of what the document has done.
+  gap = false
   // The newest request with each of Chrome's ids (a redirect keeps its id), and each by its short id.
   private readonly byRequest = new Map<string, Request>()
   private readonly byId = new Map<string, Request>()
@@ -184,9 +233,28 @@ export class NetworkLog {
 
   // The page's timing list, from before recording began.
   earlier(rows: unknown) {
+    this.fromTimingList(rows, { earlier: true })
+  }
+
+  // Kothar is back at a tab it had let go of: what its page's timing list has from meanwhile. A request that was still
+  // going then ends as the list says, or without a word.
+  missed(rows: unknown) {
+    this.gap = true
+    const going = this.requests.filter((r) => !r.done)
+    for (const request of this.requests) if (!request.earlier && !request.missed) request.bodyGone = true
+    this.fromTimingList(rows, { missed: true }, going)
+    for (const request of going) request.done = true
+  }
+
+  private fromTimingList(rows: unknown, from: { earlier: true } | { missed: true }, going: Request[] = []) {
     if (!Array.isArray(rows)) return
     for (const row of rows) {
       if (!row || typeof row.url !== 'string') continue
+      const ended = going.find((r) => !r.done && r.url === row.url)
+      if (ended) {
+        Object.assign(ended, { done: true, ...(row.status > 0 && { status: Number(row.status) }), ...(typeof row.ms === 'number' && { ms: row.ms }), ...(row.size > 0 && { size: Number(row.size) }) })
+        continue
+      }
       this.add({
         url: row.url,
         type: INITIATOR_TYPES[String(row.type)] ?? (String(row.type || 'Other').replace(/^./, (c) => c.toUpperCase())),
@@ -194,7 +262,7 @@ export class NetworkLog {
         ...(typeof row.ms === 'number' && { ms: row.ms }),
         ...(row.size > 0 && { size: Number(row.size) }),
         done: true,
-        earlier: true,
+        ...from,
       })
     }
   }
@@ -263,6 +331,7 @@ export class NetworkLog {
 
   // A new document in the tab: its requests stay (its own document request among them), the old page's go.
   newDocument(loaderId: string | undefined) {
+    this.gap = false
     const kept = this.requests.filter((r) => loaderId !== undefined && r.loaderId === loaderId)
     this.requests.length = 0
     this.byRequest.clear()

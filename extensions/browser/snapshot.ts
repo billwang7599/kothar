@@ -66,6 +66,18 @@ export class Refs {
     }
     this.read++
   }
+  // A frame's session is another now, with the same document in it; or, with none given, a new one: its refs go.
+  move(from: string, to?: string) {
+    for (const [ref, target] of [...this.byRef]) {
+      if (target.session !== from) continue
+      this.byKey.delete(`${from}:${target.backendNodeId}`)
+      if (to === undefined) this.byRef.delete(ref)
+      else {
+        target.session = to
+        this.byKey.set(`${to}:${target.backendNodeId}`, ref)
+      }
+    }
+  }
   // A new document: every element is new, and old refs must not reach the elements that happen to reuse their ids.
   clear() {
     this.byKey.clear()
@@ -530,7 +542,7 @@ function contentsNamed(node: AXNode) {
 // A CDP call, as CdpClient.send makes it; a parameter so the frame reading below can be tested with a fake.
 export type Send = (method: string, params?: object, sessionId?: string) => Promise<any>
 
-export type FrameNode = { frame: { id: string; url?: string }; childFrames?: FrameNode[] }
+export type FrameNode = { frame: { id: string; url?: string; urlFragment?: string; loaderId?: string }; childFrames?: FrameNode[] }
 
 // Frames inside frames are read this deep, no deeper.
 const MAX_FRAME_DEPTH = 6
