@@ -25,9 +25,12 @@ export function isToggled(info: Pick<ChatInfo, 'toggles'>, extension: Extension,
 /** A mode's key, unique across extensions. */
 export const modeKey = (extension: string, toggle: string) => `${extension}\n${toggle}`
 
-/** Whether the toggle is on for the extension's hooks: picked for the next message, or sent with the running turn. */
-export function isLive(chat: { info: Pick<ChatInfo, 'toggles'>; modes?: ReadonlySet<string> }, extension: Extension, toggle: ExtensionComposerToggle) {
-  return isToggled(chat.info, extension, toggle) || chat.modes?.has(modeKey(extension.id, toggle.id)) === true
+/**
+ * Whether the toggle is on for the extension's hooks: picked for the next message, or sent with the running turn. As a
+ * turn starts on the user's own messages, only the latter counts.
+ */
+export function isLive(chat: { info: Pick<ChatInfo, 'toggles'>; modes?: ReadonlySet<string>; startingOwn?: boolean }, extension: Extension, toggle: ExtensionComposerToggle) {
+  return (!chat.startingOwn && isToggled(chat.info, extension, toggle)) || chat.modes?.has(modeKey(extension.id, toggle.id)) === true
 }
 
 /** Whether the chat's latest message was sent with the toggle and still has it, its turn over or not. */
@@ -42,8 +45,21 @@ export function pickedModes(info: Pick<ChatInfo, 'toggles'>, extensions: readonl
 }
 
 /**
+ * The modes a message came with (chat.send's modes), checked. One no extension has on any more throws rather than being
+ * dropped: without its mode (Plan first), the message would run and could edit.
+ */
+export function sentModes(modes: unknown, extensions: readonly Extension[]): string[] {
+  if (!Array.isArray(modes)) throw new Error('The modes of a message must be a list')
+  const on = new Set(extensions.flatMap((extension) => (extension.composerToggles ?? []).map((toggle) => modeKey(extension.id, toggle.id))))
+  if (!modes.every((mode) => on.has(mode))) {
+    throw new Error('Not sent: the mode picked for this message is off now. Turn its extension on again, or send the message without the mode')
+  }
+  return [...new Set<string>(modes)]
+}
+
+/**
  * The chat's toggles with this one set, and, when it's turned on, every other mode picked (of any of `extensions`)
- * turned off, as only one is on at a time. others: the modes it turned off.
+ * turned off, as only one is picked at a time. others: the modes it turned off. No `extensions`: it joins what's on.
  */
 export function withOnly(
   info: Pick<ChatInfo, 'toggles'>,

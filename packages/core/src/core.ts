@@ -1734,8 +1734,8 @@ function assembleCore(options: {
     updateChat,
     checkActive,
     setModel,
-    sendMessage: (chat, text, uploads, steering) => {
-      if (!usageCommand.run(chat, text, uploads)) sendMessage(chat, text, uploads, steering, true)
+    sendMessage: (chat, text, uploads, steering, modes) => {
+      if (!usageCommand.run(chat, text, uploads)) sendMessage(chat, text, uploads, steering, true, modes)
     },
     uploadStaged: (id) => uploads.sizeOf(id) !== undefined,
     retryFailed,

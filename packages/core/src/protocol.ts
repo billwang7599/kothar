@@ -88,7 +88,7 @@ export type ProtocolDeps = {
   setModel: (chat: Chat, engine?: string, model?: string, thinking?: string) => void
 
   // Turns
-  sendMessage: (chat: Chat, text: unknown, uploads: unknown, steering?: boolean) => void
+  sendMessage: (chat: Chat, text: unknown, uploads: unknown, steering?: boolean, modes?: unknown) => void
   /** Whether a streamed file is still staged (uploads.ts), so a refused message can hand it back. */
   uploadStaged: (id: string) => boolean
   retryFailed: (chat: Chat, entry: number) => void
@@ -159,7 +159,7 @@ export type ProtocolDeps = {
   toolFrames: Pick<ToolFrames, 'page' | 'request'>
   renderNoteView: (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown) => Promise<Extract<CoreMessage, { type: 'extension.noteView' }>>
   noteViewAction: (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown, action: ExtensionAction) => Promise<void>
-  flipToggle: (chat: Chat, extensionId: unknown, toggleId: unknown, on: unknown) => Promise<void>
+  flipToggle: (chat: Chat, extensionId: unknown, toggleId: unknown, on: unknown, also?: boolean) => Promise<void>
   answerWait: (chat: Chat, extensionId: string, answer: ExtensionWaitAnswer) => void
   setExtensionEnabled: (extension: Extension, enabled: boolean) => void
   setExtensionValue: (extension: Extension, key: string, value: unknown) => void
@@ -388,9 +388,9 @@ export function openProtocol(deps: ProtocolDeps) {
     // A refused draft goes back to its sender, text and files, to put back in the composer; any other send that's
     // refused throws, as before.
     'chat.send': (message, reply) => {
-      if (message.draft !== true) return deps.sendMessage(chatFor(message.chatId), message.text, message.attachments, message.steer === true)
+      if (message.draft !== true) return deps.sendMessage(chatFor(message.chatId), message.text, message.attachments, message.steer === true, message.modes)
       try {
-        deps.sendMessage(chatFor(message.chatId), message.text, message.attachments, message.steer === true)
+        deps.sendMessage(chatFor(message.chatId), message.text, message.attachments, message.steer === true, message.modes)
       } catch (error) {
         const detail = (error as { detail?: unknown }).detail
         reply({
@@ -400,6 +400,7 @@ export function openProtocol(deps: ProtocolDeps) {
           attachments: keptUploads(message.attachments, deps.uploadStaged),
           error: messageOf(error),
           ...(typeof detail === 'string' && { detail }),
+          ...(message.modes?.length && { modes: message.modes }),
         })
       }
     },
@@ -543,7 +544,7 @@ export function openProtocol(deps: ProtocolDeps) {
       reply(await deps.renderNoteView(chatFor(message.chatId), message.extension, message.noteView, message.key)),
     'extension.noteView.action': (message) =>
       deps.noteViewAction(chatFor(message.chatId), message.extension, message.noteView, message.key, message.action),
-    'extension.toggle': (message) => deps.flipToggle(chatFor(message.chatId), message.extension, message.toggle, message.on),
+    'extension.toggle': (message) => deps.flipToggle(chatFor(message.chatId), message.extension, message.toggle, message.on, message.also === true),
     'extension.wait.answer': (message) =>
       deps.answerWait(chatFor(message.chatId), String(message.extension), { button: String(message.button) }),
 

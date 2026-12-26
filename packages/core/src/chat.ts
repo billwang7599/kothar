@@ -48,6 +48,9 @@ export type Chat = {
   produced?: boolean
   // The composer modes the running turn was sent with (modeKey), on for it until it ends (composer-toggles.ts).
   modes?: Set<string>
+  // True while a turn starts on what the user sent: it's in those messages' modes only, not one picked since for a later
+  // message (isLive).
+  startingOwn?: boolean
   // Where each message id the running session was shown sits in the log (message id → entry index), as its view was
   // made: forget reads the agent's ids through it, so they still name the same messages after an earlier forget.
   seen?: number[]
