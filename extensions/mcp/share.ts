@@ -4,7 +4,7 @@
 // temporary one) are left out, and a command written as a full path becomes its name alone. One key becomes the
 // file's sign-in field, so whoever adds the server types their own. Making the file sends nothing anywhere; the user
 // saves or copies it.
-import { secretName } from './paste.ts'
+import { holdsKey, looksSecret, MASK, maskedArgs, secretName, withoutTokens } from './masking.ts'
 import type { ServerConfig, ServerSecrets } from './store.ts'
 
 export type SharedFile = {
@@ -25,20 +25,11 @@ export type Shared = {
   left: string[]
 }
 
-// Values that are keys whatever they're called: known token shapes, or a long run of letters and digits mixed.
-const KNOWN_TOKEN = /^(?:Bearer\s+)?(?:sk-|sk_|pk_|rk_|ghp_|gho_|ghs_|github_pat_|glpat-|xox[abprs]-|AKIA|AIza|ya29\.|npm_|hf_|lin_api_)/
-export function looksSecret(value: string) {
-  const bare = value.trim().replace(/^Bearer\s+/i, '')
-  if (KNOWN_TOKEN.test(value.trim()) || KNOWN_TOKEN.test(bare)) return true
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(bare)) return true
-  if (bare.length < 24 || /^[./~]|:\/\//.test(bare)) return false
-  // Words joined by dashes (server-memory-2-preview) are a name, not a key.
-  if (/^[a-z0-9-]+$/.test(bare) && bare.includes('-') && bare.split('-').every((part) => part.length < 16)) return false
-  return /^[A-Za-z0-9_\-+/=.]+$/.test(bare) && /\d/.test(bare) && /[A-Za-z]/.test(bare)
-}
+// What only introduces a masked argument, and means nothing once it's gone: --header, -e, Authorization:, Bearer.
+const INTRODUCES_KEY = /^(?:-H|--header|-e|--env|[\w-]+:(?:bearer|basic)?|bearer|basic)$/i
 
 // A flag whose value is a key: --api-key, --token, --password, -k is too short to guess.
-const secretFlag = (arg: string) => /^--?[\w-]*(?:key|token|secret|password|passwd|auth|credential)[\w-]*$/i.test(arg)
+const secretFlag = (arg: string) => /^--?[\w-]*(?:key|token|secret|password|passwd|pwd|auth|credential)[\w-]*$/i.test(arg)
 
 // What the sign-in field asks for, from the variable or header it fills.
 export function keyLabel(name: string) {
@@ -93,7 +84,7 @@ export function shareFile(
     const plain: Record<string, string> = {}
     const keys = [...(server.secretEnv ?? [])]
     for (const [name, value] of Object.entries(server.env ?? {})) {
-      if (secretName(name) || looksSecret(value)) keys.push(name)
+      if (secretName(name) || holdsKey(value)) keys.push(name)
       else if (mentionsHome(value)) left.push(name)
       else plain[name] = value
     }
@@ -104,14 +95,17 @@ export function shareFile(
     let folders = 0
     let keyArgs = 0
     const raw = server.args ?? []
+    const shown = maskedArgs(raw)
     for (let i = 0; i < raw.length; i++) {
       const arg = raw[i]!
       const [flag, inline] = arg.startsWith('-') && arg.includes('=') ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)] : [arg, undefined]
       if (secretFlag(flag) && (inline !== undefined || (raw[i + 1] !== undefined && !raw[i + 1]!.startsWith('-')))) {
         if (inline === undefined) i++
         keyArgs++
-      } else if (looksSecret(arg)) keyArgs++
-      else if (onThisMac(arg) && isFile(arg)) files.push(baseName(arg))
+      } else if (looksSecret(arg) || shown[i] !== arg) {
+        keyArgs++
+        while (args.length && INTRODUCES_KEY.test(args.at(-1)!)) args.pop()
+      } else if (onThisMac(arg) && isFile(arg)) files.push(baseName(arg))
       else if (onThisMac(arg)) folders++
       else if (mentionsHome(arg)) left.push('an argument with a path on your Mac')
       else args.push(arg)
@@ -144,9 +138,14 @@ export function shareFile(
   let url = server.url!
   try {
     const parsed = new URL(url)
-    const secretParams = [...parsed.searchParams.entries()].filter(([name, value]) => secretName(name) || looksSecret(value))
+    const secretParams = [...parsed.searchParams.entries()].filter(([name, value]) => secretName(name) || holdsKey(value))
     for (const [name] of secretParams) parsed.searchParams.delete(name)
-    if (secretParams.length) left.push(`${plural(secretParams.length, 'key')} in its address`)
+    // A known key in the path itself: a stand-in keeps the address's shape, for whoever adds it to fill in.
+    const path = withoutTokens(parsed.pathname).split(MASK)
+    if (path.length > 1) parsed.pathname = path.join('YOUR_KEY')
+    if (withoutTokens(parsed.hash) !== parsed.hash) parsed.hash = ''
+    const count = secretParams.length + path.length - 1
+    if (count) left.push(`${plural(count, 'key')} in its address`)
     parsed.username = ''
     parsed.password = ''
     url = parsed.toString()

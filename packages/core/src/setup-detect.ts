@@ -44,7 +44,7 @@ const sameServer = (server: SetupServer) =>
   server.transport === 'stdio' ? `run ${[server.command, ...(server.args ?? [])].join('\u0000')}` : `url ${server.url!.replace(/\/$/, '')}`
 
 // Masking a server's line, one argument at a time so a space inside one can't leak the rest of it. A copy lives in the
-// MCP servers extension (extensions/mcp/paste.ts maskedParts), which can't import the core; both run the same table of
+// MCP servers extension (extensions/mcp/masking.ts maskedParts), which can't import the core; both run the same table of
 // cases (masked-line-cases.ts). Only string scans and anchored, linear patterns: a very long argument stays fast.
 // A secret inside a URL's path (https://host/<token>/mcp) can't be told from a path, so it shows.
 // Also shown, as they can't be told apart: a flag's value starting with - (--password -x), and user:digits/…@host,
@@ -57,8 +57,10 @@ const SECRET_HEADER = /key|token|secret|password|passwd|credential|auth|cookie|s
 const SCHEME = /^(?:bearer|basic|token|bot|digest)$/i
 // A stand-in for a value, not the value: ${AUTH_HEADER}, $TOKEN, <your-token>, {{key}}.
 const standIn = (value: string) => /^\$\{[^}]*\}$|^\$[A-Za-z_]\w*$|^<[^>]*>$|^\{\{[^}]*\}\}$/.test(value)
-// Well-known token shapes, wherever they are.
-const TOKEN_SHAPE = /\b(?:gh[pousr]_|github_pat_|sk-|sk_live_|xox[abpr]-|glpat-|AKIA|AIza)[\w-]{6,}/g
+// Well-known token shapes, wherever they are. The ones whose start is also how ordinary names start (npm_config_registry,
+// hf_transfer, pk_users) need a long unbroken run after it.
+const TOKEN_SHAPE =
+  /\b(?:(?:gh[pousr]_|github_pat_|sk-|[spr]k_live_|xox[abprs]-|glpat-|AKIA|AIza)[\w-]{6,}|ya29\.[\w.-]{6,}|(?:npm_|hf_|lin_api_|[spr]k_(?:[A-Za-z0-9]+_)?)[A-Za-z0-9]{20,})/g
 
 // A secret value masked: a stand-in stays, and so does an auth scheme ahead of it.
 function hidden(value: string) {

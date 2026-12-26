@@ -176,7 +176,8 @@ export function openStore(dir: string) {
     secretValues: () =>
       Object.values(allSecrets()).flatMap((saved) => [
         ...Object.values(strings(saved?.env) ?? {}),
-        ...Object.values(strings(saved?.headers) ?? {}),
+        // A Bearer token on its own too: a server may repeat it without the word.
+        ...Object.values(strings(saved?.headers) ?? {}).flatMap((value) => [value, value.replace(/^Bearer\s+/i, '')]),
         ...oauthSecretValues(saved?.oauth),
       ]),
     tools(id: string): { at: string; tools: CachedTool[] } | undefined {

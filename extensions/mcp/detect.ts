@@ -1,6 +1,8 @@
 // What a remote server the user added wants before it answers: nothing, a browser sign-in (the MCP authorization spec:
 // a 401 pointing at protected-resource metadata, or the well-known metadata addresses), or a token. Asked once, with
 // no credentials, right after the server is added (and again if Test connection gets a 401).
+import { maskedText } from './masking.ts'
+
 export type Detected =
   | { kind: 'none' }
   | { kind: 'oauth' }
@@ -55,7 +57,7 @@ export async function detectAuth(address: string, transport: 'http' | 'sse', doF
             signal: AbortSignal.timeout(15_000),
           })
   } catch (error) {
-    return { kind: 'unreachable', reason: messageOf(error) }
+    return { kind: 'unreachable', reason: maskedText(messageOf(error)) }
   }
   await response.body?.cancel().catch(() => {})
   if (response.status === 401 || response.status === 403) {

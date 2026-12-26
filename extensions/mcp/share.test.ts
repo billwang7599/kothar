@@ -7,9 +7,10 @@ import { afterEach, expect, it } from 'vitest'
 import { BUNDLED, checkedEntry, serverKey } from './catalog.ts'
 import { openClients } from './clients.ts'
 import { INCLUDED, marketSection, withListed } from './market.ts'
+import { looksSecret } from './masking.ts'
 import { parsePaste, serverFromDraft } from './paste.ts'
 import { pageAction, renderPage, type PageState } from './settings-view.ts'
-import { fileText, looksSecret, shareFile } from './share.ts'
+import { fileText, shareFile } from './share.ts'
 import { openStore, type ServerConfig } from './store.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []

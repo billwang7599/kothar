@@ -1,6 +1,9 @@
 // The cases both copies of a server line's masking must pass: the core's (setup-detect.ts maskedParts, for Import) and
-// the MCP servers extension's (extensions/mcp/paste.ts maskedParts, for its tab and paste preview). Test data only.
+// the MCP servers extension's (extensions/mcp/masking.ts maskedParts, for its tab and paste preview). Test data only.
 // Each: a command and its arguments (or an address alone), and the line shown.
+// Made up, and put together here so no scanner takes one for a real key.
+const FAKE = 'a1B2c3D4e5F6g7H8i9J0k1L2'
+
 export const MASKED_LINE_CASES: [parts: string[], shown: string][] = [
   // Passwords, keys and tokens.
   [['/usr/local/bin/pg-mcp', 'postgres://me:hunter2@localhost/db'], '/usr/local/bin/pg-mcp postgres://me:•••@localhost/db'],
@@ -56,4 +59,17 @@ export const MASKED_LINE_CASES: [parts: string[], shown: string][] = [
   [['https://host:8080/path/@me'], 'https://host:8080/path/@me'],
   // Can't be told from a path, so it shows (said in the comment by the code).
   [['https://hooks.example.com/abc123def456/mcp'], 'https://hooks.example.com/abc123def456/mcp'],
+  // Each key shape known by its start, as an argument with no name to give it away.
+  ...['ghu_', 'ghr_', 'xoxs-', 'npm_', 'hf_', 'lin_api_', 'sk_', 'sk_test_', 'pk_live_', 'pk_test_', 'pk_1234567_', 'rk_live_', 'rk_test_', 'ya29.', 'ya29.c.'].map(
+    (start): [string[], string] => [['npx', '-y', 'server', `${start}${FAKE}`, '--port', '3000'], 'npx -y server ••• --port 3000'],
+  ),
+  [['docker', 'run', '-e', `REGISTRY=npm_${FAKE}`, 'img'], 'docker run -e REGISTRY=••• img'],
+  [['sh', '-c', `HUB=hf_${FAKE} npx server`], 'sh -c HUB=••• npx server'],
+  [[`https://mcp.example.com/lin_api_${FAKE}/mcp`], 'https://mcp.example.com/•••/mcp'],
+  // Names that start the same way aren't keys.
+  [['env', 'npm_config_registry=https://registry.npmjs.org/', 'npm_config_yes=true', 'npx', 'server'], 'env npm_config_registry=https://registry.npmjs.org/ npm_config_yes=true npx server'],
+  [['uvx', 'hf_transfer', '--from', 'hf_hub_download_server==0.1.36'], 'uvx hf_transfer --from hf_hub_download_server==0.1.36'],
+  [['db-mcp', 'pk_customer_orders_id', 'rk_monthly_revenue', 'sk_test_connection', 'lin_api_client_example'], 'db-mcp pk_customer_orders_id rk_monthly_revenue sk_test_connection lin_api_client_example'],
+  [['node', '/srv/npm_packages/pk_build_output/ya29.js', './hf_models/readme.md'], 'node /srv/npm_packages/pk_build_output/ya29.js ./hf_models/readme.md'],
+  [['npx', '-y', '@scope/npm_registry_server@1.2.3', 'risk-server', 'desk-booking-mcp'], 'npx -y @scope/npm_registry_server@1.2.3 risk-server desk-booking-mcp'],
 ]

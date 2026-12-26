@@ -9,7 +9,8 @@ import type { Detected } from './detect.ts'
 import type { Found } from './imports.ts'
 import type { OAuth } from './oauth.ts'
 import { counted } from './names.ts'
-import { kindOf, linesOf, maskedParts, pairs, parsePaste, secretName, serverFromDraft, type Draft } from './paste.ts'
+import { maskedParts, secretName } from './masking.ts'
+import { kindOf, linesOf, pairs, parsePaste, serverFromDraft, type Draft } from './paste.ts'
 import { runtimeOf, type Runtimes } from './runtime.ts'
 import { fileText, keyLabel, keyWords, shareFile, type Shared } from './share.ts'
 import { everySpace, hint, pickedSpaces, type Approval, type AuthKind, type CachedTool, type ServerConfig, type Store } from './store.ts'
@@ -178,7 +179,7 @@ function needOf(
     const info = runtimeOf(server.command)
     if (runtime.state === 'installing') return { text: `Installing ${info.label}…` }
     return {
-      text: info.download ? `Needs ${info.label}` : `Can't find ${server.command}`,
+      text: info.download ? `Needs ${info.label}` : `Can't find ${maskedParts([server.command])}`,
       ...(info.install ? { button: { label: 'Install', action: act('install', server.id) } } : info.download ? { link: { text: 'Download', url: info.download } } : {}),
     }
   }
@@ -346,7 +347,7 @@ function runtimeViews(server: ServerConfig, deps: PageDeps): ExtensionView[] {
       type: 'text',
       small: true,
       tone: 'warning',
-      text: info.download ? `Needs ${info.label}: ${server.command} isn’t on this Mac, so Kothar won’t start it.` : `Can’t find ${server.command} on this Mac, so Kothar won’t start it.`,
+      text: info.download ? `Needs ${info.label}: ${maskedParts([server.command])} isn’t on this Mac, so Kothar won’t start it.` : `Can’t find ${maskedParts([server.command])} on this Mac, so Kothar won’t start it.`,
     },
     ...(runtime.error ? [{ type: 'text' as const, text: runtime.error, small: true, tone: 'error' as const }] : []),
     {
@@ -654,7 +655,7 @@ export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): 
     { type: 'text', text: entry.description },
     {
       type: 'code',
-      text: entry.transport === 'stdio' ? [entry.command, ...(entry.args ?? []), ...(entry.folders ? ['<your folders>'] : [])].join(' ') : `${entry.transport.toUpperCase()} ${entry.url}`,
+      text: entry.transport === 'stdio' ? maskedParts([entry.command!, ...(entry.args ?? []), ...(entry.folders ? ['<your folders>'] : [])]) : `${entry.transport.toUpperCase()} ${maskedParts([entry.url!])}`,
       maxLines: 3,
     },
   ]
@@ -746,7 +747,7 @@ export async function pageAction(action: ExtensionAction, state: PageState, deps
       const found = await deps.runtimes?.check(server)
       if (found?.state === 'missing') {
         const info = runtimeOf(server.command!)
-        state.message = { tone: 'warning', at: server.id, text: `${added} ${info.download ? `It needs ${info.label}, which isn’t on this Mac: install it before turning it on.` : `${server.command} isn’t on this Mac.`}` }
+        state.message = { tone: 'warning', at: server.id, text: `${added} ${info.download ? `It needs ${info.label}, which isn’t on this Mac: install it before turning it on.` : `${maskedParts([server.command!])} isn’t on this Mac.`}` }
       }
       return
     }

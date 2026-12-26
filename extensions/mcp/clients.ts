@@ -9,9 +9,9 @@
 import type { ActivityInput, McpToolResult } from '@kothar/extension-api'
 import { Client, SSEClientTransport, StreamableHTTPClientTransport, UnauthorizedError } from '@modelcontextprotocol/client'
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio'
-import { masked, type CachedTool, type ServerConfig, type Store } from './store.ts'
+import { keysIn, maskedArgs, maskedParts, maskedText, withoutTokens } from './masking.ts'
 import { counted } from './names.ts'
-import { maskedArgs, maskedParts } from './paste.ts'
+import { masked, type CachedTool, type ServerConfig, type Store } from './store.ts'
 import { messageOf } from './util.ts'
 
 export const MAX_CRASHES = 5
@@ -93,8 +93,18 @@ export function openClients(deps: ClientsDeps) {
     statuses.set(id, { ...statusOf(id), ...change })
     deps.statusChanged?.(id)
   }
-  const hide = (text: string) => masked(text, store.secretValues())
-  const record = (event: ActivityInput) =>
+  // Text with every saved secret, and anything else shaped like a key, masked; the secrets are read once per use.
+  const hider = () => {
+    const secrets = store.secretValues()
+    return (text: string) => withoutTokens(masked(text, secrets))
+  }
+  // Why a server failed, in its own words or the connection's, which may repeat its command line or address.
+  const failure = (server: ServerConfig, text: string) => {
+    const own = keysIn(server.transport === 'stdio' ? [server.command!, ...(server.args ?? [])] : [server.url!])
+    return maskedText(masked(text, [...store.secretValues(), ...own]))
+  }
+  const record = (event: ActivityInput) => {
+    const hide = hider()
     deps.record({
       ...event,
       title: hide(event.title),
@@ -103,10 +113,11 @@ export function openClients(deps: ClientsDeps) {
       ...(event.error !== undefined && { error: hide(event.error) }),
       ...(event.sections && { sections: event.sections.map((s) => ({ label: s.label, text: hide(s.text) })) }),
     })
+  }
 
   // What a server runs or reaches, as the user and the Activity see it (secrets masked by record).
   // Words with spaces or quotes are quoted, as a shell would need them, so the command reads as it runs.
-  // Secrets in its own arguments or address are masked here too (paste.ts maskedArgs), since they aren't stored secrets.
+  // Secrets in its own arguments or address are masked here too (masking.ts maskedArgs), since they aren't stored secrets.
   const quote = (word: string) => (/^[\w@%+=:,./•-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`)
   const describe = (server: ServerConfig) =>
     server.transport === 'stdio' ? maskedArgs([server.command!, ...(server.args ?? [])]).map(quote).join(' ') : `${server.transport.toUpperCase()} ${maskedParts([server.url!])}`
@@ -197,12 +208,13 @@ export function openClients(deps: ClientsDeps) {
       connected = await connect(server)
     } catch (error) {
       const signIn = signInNeeded(error)
-      setStatus(server.id, { state: signIn ? 'needs-sign-in' : 'failed', error: hide(httpMessage(error)), since: deps.now() })
+      const why = failure(server, httpMessage(error))
+      setStatus(server.id, { state: signIn ? 'needs-sign-in' : 'failed', error: why, since: deps.now() })
       record({
         kind: 'other',
         title: signIn ? `MCP server ${server.name} needs you to sign in` : `Couldn't start MCP server ${server.name}`,
         detail: describe(server),
-        error: httpMessage(error),
+        error: why,
         ...(chatId && { chatId }),
       })
       throw signIn ? new Error(`${server.name} needs you to sign in: Settings → MCP servers`, { cause: error }) : error
@@ -295,8 +307,9 @@ export function openClients(deps: ClientsDeps) {
         })
         return result
       } catch (error) {
-        record({ kind: 'tool', chatId, title, detail: `${deps.now() - started} ms`, sections, error: messageOf(error) })
-        throw new Error(hide(messageOf(error)), { cause: error })
+        const why = failure(server, messageOf(error))
+        record({ kind: 'tool', chatId, title, detail: `${deps.now() - started} ms`, sections, error: why })
+        throw new Error(why, { cause: error })
       } finally {
         if (entry) {
           entry.calls--
@@ -311,7 +324,7 @@ export function openClients(deps: ClientsDeps) {
       try {
         return (await entry.client.readResource({ uri }, { timeout: CONNECT_TIMEOUT_MS })) as { contents: Record<string, unknown>[] }
       } catch (error) {
-        throw new Error(hide(messageOf(error)), { cause: error })
+        throw new Error(failure(server, messageOf(error)), { cause: error })
       } finally {
         entry.calls--
         stopIdle(entry)
@@ -329,9 +342,10 @@ export function openClients(deps: ClientsDeps) {
         return { tools }
       } catch (error) {
         const signIn = signInNeeded(error)
-        setStatus(server.id, { state: signIn ? 'needs-sign-in' : 'failed', error: hide(httpMessage(error)), since: deps.now() })
-        record({ kind: 'other', title: `Testing MCP server ${server.name} failed`, detail: describe(server), error: httpMessage(error) })
-        throw new Error(hide(signIn ? `It needs you to sign in. ${httpMessage(error)}` : httpMessage(error)), { cause: error })
+        const why = failure(server, httpMessage(error))
+        setStatus(server.id, { state: signIn ? 'needs-sign-in' : 'failed', error: why, since: deps.now() })
+        record({ kind: 'other', title: `Testing MCP server ${server.name} failed`, detail: describe(server), error: why })
+        throw new Error(signIn ? `It needs you to sign in. ${why}` : why, { cause: error })
       }
     },
     // Restart after crashes, or after its settings changed: stops it and clears the crash count.

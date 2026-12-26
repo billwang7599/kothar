@@ -422,6 +422,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   `review_worker` still answer a call, renamed as it arrives, but are never listed: a listed tool costs every session
   context, and the agent reads the new name in the list. Old chats' memory and users' edited prompts still name them.
   Don't drop an alias without a migration for those.
+- **What looks like a key is written once in the MCP servers extension** (`TOKENS`, extensions/mcp/masking.ts) for what
+  it shows, records and shares, and once in the core (`setup-detect.ts`), since an extension can't import it.
+  `masked-line-cases.ts` holds the two equal: add a new shape's case there first. `npm_`, `hf_`, `lin_api_` and `sk_`,
+  `pk_`, `rk_` need a long unbroken run after them, or `npm_config_registry` would be masked; Share leaves out more.
 - **Updates are offered, never installed without asking:** electron-updater with GitHub Releases
   (`packages/desktop/src/updates.ts`), packaged app only, `autoDownload` and `autoInstallOnAppQuit` off until the user
   clicks Update. Nothing checks by itself unless the user turns on Check for updates automatically (off by default).
