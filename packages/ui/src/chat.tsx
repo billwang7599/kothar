@@ -1,7 +1,7 @@
 // A chat's view: its header, the transcript, what waits below it (queue, requests, waits) and the message box, with
 // the right sidebar (right-sidebar.tsx) beside it. The transcript items, cards and message box live in chat/.
 import type { ExtensionAction } from '@kothar/extension-api'
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject, type WheelEvent as ReactWheelEvent } from 'react'
+import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject, type WheelEvent as ReactWheelEvent } from 'react'
 import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
 import { draftOf, draftQuotesOf, saveDraft, saveDraftQuotes, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
@@ -352,6 +352,23 @@ type PageAsked = [paged: number, at: number]
  * no smoother. A page of about 50 rows is in within 9 frames.
  */
 export const HELD_ROWS = 6
+/**
+ * Rows a chat opens with on a touch screen: more than a phone or tablet shows at first, nearly always. The rest go in
+ * above, TOUCH_STEP at a time. Drawn together, a chat's latest page held a phone's main thread for up to half a second
+ * after the tap on its row.
+ */
+export const OPENING_ROWS = 8
+/** How many of the rest go in at a time, as a transition: React draws them in the time the frames leave. */
+export const TOUCH_STEP = 24
+/** The first of those steps, which goes in before a finger can say it's there: a flick may meet it, so it's short. */
+export const FIRST_STEP = 12
+/**
+ * How long after a touch or a scroll step the view counts as moving. Meanwhile the opening rows left wait, unless the
+ * view is within NEAR_VIEWS screens of the top of those drawn: then HELD_ROWS go in each frame. So a flick doesn't meet
+ * TOUCH_STEP's long draw, and doesn't run out of rows either.
+ */
+const MOVING_MS = 150
+const NEAR_VIEWS = 2
 /** Where the next few rows of a page wait for: the next frame (tests swap in their own). */
 export const heldFrames = {
   request: (run: () => void) => requestAnimationFrame(run),
@@ -995,7 +1012,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // so output that went in since (a plan card, a subagent's report) can sit far below it already. That's not the user
     // leaving the bottom; the layout about to be reported follows it down.
     const ours = Math.abs(top - lastTop.current) <= 0.5
-    if (!ours) browserEnd.current = Math.abs(end - top) <= 1 ? top : null
+    if (!ours) {
+      movedAt.current = performance.now()
+      browserEnd.current = Math.abs(end - top) <= 1 ? top : null
+    }
     lastTop.current = top
     if (atBottom) jumping.current = false
     if (held?.held && !held.landed && held.to !== undefined && Math.abs(top - held.to) <= 1) held.landed = true
@@ -1126,13 +1146,19 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // starts (another chat, a jump, letting go of the front) draws everything at once.
   const frontPart = windowPart ? 'window' : 'tail'
   const frontShift = (windowPart ? windowPart.shift : chat.shift) ?? 0
-  const [front, setFront] = useState({ chatId: chat.id, part: frontPart, shift: frontShift, held: 0 })
+  const [front, setFront] = useState(() => {
+    const opening = BY_FINGER && !windowPart
+    return { chatId: chat.id, part: frontPart, shift: frontShift, held: opening ? chat.items.length : 0, opening }
+  })
   let held = front.held
   if (front.chatId !== chat.id || front.part !== frontPart || front.shift !== frontShift) {
     const added = front.chatId === chat.id && front.part === frontPart ? frontShift - front.shift : 0
     held = added > 0 && (held > 0 || streamingNow()) ? held + added : 0
-    setFront({ chatId: chat.id, part: frontPart, shift: frontShift, held })
+    setFront({ chatId: chat.id, part: frontPart, shift: frontShift, held, opening: false })
   }
+  // The chat's own first rows are still going in (OPENING_ROWS).
+  const opening = front.opening && held > 0
+  const touchStep = held && held === chat.items.length ? FIRST_STEP : TOUCH_STEP
   // The page asked for each way and not in what's drawn yet (PageAsked). One at a time each way: a page that has come in is drawn as a
   // transition (connection.ts), which a fling's scrolling puts off, and meanwhile what's drawn still showed the empty
   // space it was asked for. A fast fling down asked 16–23 times, a few rows further on each time, and each answer
@@ -1149,7 +1175,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }
   const loadOlder = () => {
     const list = listRef.current
-    if (firstFrom === 0 || askedBefore === firstFrom || !connected || waitingFor('before')) return
+    if (firstFrom === 0 || opening || askedBefore === firstFrom || !connected || waitingFor('before')) return
     const node =
       list?.querySelector<HTMLElement>('[data-item-kind="user"],[data-item-kind="report"]') ??
       list?.querySelector<HTMLElement>('[data-item-kind]')
@@ -1180,7 +1206,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // how many items stay held after it (set below, where the rows are).
   const pageMoved = useRef(0)
   const heldFrame = useRef(0)
-  const heldStep = useRef<(n: number) => number>(() => 0)
+  // When the user last touched or scrolled the transcript (MOVING_MS).
+  const movedAt = useRef(-Infinity)
+  const heldStep = useRef<(n: number, rows: number) => number>(() => 0)
   // Whether what's loaded has been checked since the chat opened.
   const opened = useRef(false)
   /** The first row in view, kept in place while what's above it changes. */
@@ -1301,8 +1329,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
     } else if (list && kept?.node.isConnected) {
       const moved = exactTopIn(list, kept.node) - kept.top
       if (Math.abs(moved) >= halfDevicePx()) put(list.scrollTop + moved, 'anchor')
-      // A page that went in front: about this tall, once all its rows are drawn.
-      if (!loadingOlder) pageMoved.current += Math.max(0, moved)
+      // A page that went in front: about this tall, once all its rows are drawn. The chat's own first rows aren't one:
+      // counted as a page, they made it look short, and the next was asked for late, in the middle of a flick.
+      if (!loadingOlder && !front.opening) pageMoved.current += Math.max(0, moved)
       if (!loadingOlder && !held) {
         if (pageMoved.current > list.clientHeight) pagePx.current = pageMoved.current
         pageMoved.current = 0
@@ -1314,9 +1343,20 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // The next few rows of a page next frame; what's loaded is checked once they're all in.
     if (held) {
       heldFrames.cancel(heldFrame.current)
-      heldFrame.current = heldFrames.request(() =>
-        setFront((f) => (f.held === held ? { ...f, held: heldStep.current(held) } : f)),
-      )
+      const step = () => {
+        const moving = opening && !!list && performance.now() - movedAt.current < MOVING_MS
+        if (moving && list.scrollTop > NEAR_VIEWS * list.clientHeight) return void (heldFrame.current = heldFrames.request(step))
+        const more = (rows: number) => {
+          const next = heldStep.current(held, rows)
+          setFront((f) => (f.held === held ? { ...f, held: next } : f))
+        }
+        // The row in view stays put, scrolled up by now or not. (A page that came in has its own, from when it was asked for.)
+        if (opening && list && content) viewAnchor(list, [...content.querySelectorAll<HTMLElement>('[data-part]')])
+        // Each word streaming in would start a transition again, which could keep it from ever landing.
+        if (opening && !moving && !streamingNow()) startTransition(() => more(touchStep))
+        else more(HELD_ROWS)
+      }
+      heldFrame.current = heldFrames.request(step)
       return
     }
     // A chat just opened: checked once its first frame is drawn, when the layout is done already. Checked here, reading
@@ -1331,7 +1371,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
       }
     }
     latest.current.keepWindow()
-  }, [firstFrom, windowEnd, from, loadingOlder, held])
+  }, [firstFrom, windowEnd, from, loadingOlder, held, opening, front.opening, touchStep])
 
   // Opened from a message match in the search palette: show that message instead of the bottom, loading the page
   // about it first (in place of the window) if it isn't loaded.
@@ -1343,6 +1383,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
     revealing.current = null
     const list = listRef.current
     if (!reveal || !list) return
+    // In a chat still filling in, its message may not be drawn yet: once it has.
+    if (opening) return void (revealing.current = reveal)
     const part = latest.current.window
     const partEnd = part && endOf(part)
     const inWindow = part && reveal.entry !== undefined && reveal.entry >= part.from && reveal.entry < partEnd!
@@ -1368,7 +1410,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // The view is keyed by chat id (main.tsx); it runs again when a page it asked for lands: in front of the window,
     // in place of it, or behind it (windowEnd: a message just past the window's end leaves where it starts alone).
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- measure and bring read only the layout and refs, at the moment they're called
-  }, [chat.id, from, windowPart?.from, windowEnd, revealAsked])
+  }, [chat.id, from, windowPart?.from, windowEnd, revealAsked, opening])
 
   /**
    * The transcript's one follower, set up once on the scrolling list (its content's ref is attached first). It keeps
@@ -1627,15 +1669,18 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const tailEls = useMemo(() => rows.map((row) => transcriptRow(row, 'tail', shift, positions, enter, itemProps)), [rows, shift, positions, enter, itemProps])
   // The rows of a page still held back (above): the front part draws from the first row past them.
   const frontRows = windowPart ? windowRows : rows
-  const firstShown = held ? frontRows.findIndex((row) => row.at >= held) : 0
-  const shownFrom = firstShown < 0 ? frontRows.length : firstShown
+  const firstRow = (n: number) => {
+    const at = n ? frontRows.findIndex((row) => row.at >= n) : 0
+    const first = at < 0 ? frontRows.length : at
+    return opening ? Math.min(first, Math.max(0, frontRows.length - OPENING_ROWS)) : first
+  }
+  const shownFrom = firstRow(held)
   const shownWindowEls = windowPart && shownFrom ? windowEls.slice(shownFrom) : windowEls
   const shownTailEls = !windowPart && shownFrom ? tailEls.slice(shownFrom) : tailEls
-  // HELD_ROWS more rows each frame, nearest the view first: the items held after them.
+  // So many more rows each step, nearest the view first: the items held after them.
   // oxlint-disable-next-line react/refs -- the latest rows, for the next frame's step
-  heldStep.current = (n) => {
-    const next = frontRows.findIndex((row) => row.at >= n)
-    const at = (next < 0 ? frontRows.length : next) - HELD_ROWS
+  heldStep.current = (n, more) => {
+    const at = firstRow(n) - more
     return at <= 0 ? 0 : frontRows[at]!.at
   }
 
@@ -1724,7 +1769,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
             passSideways(event)
             userScrolls(event.deltaY)
           }}
-          onTouchStart={() => userScrolls()}
+          onTouchStart={() => {
+            movedAt.current = performance.now()
+            userScrolls()
+          }}
           onKeyDown={(e) => userScrolls(DOWN_KEYS.has(e.key) ? 1 : 0)}
           // A press on the scrollbar (or anywhere in the transcript) takes over from the ↓ button's glide and the held
           // message's scroll to the top.

@@ -10,6 +10,8 @@ import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo, FirstRunState 
 import { INSTALL_WORDS, retireSetupKeys } from './setup-parts.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
+import { resetIdleGate } from './idle-gate.ts'
+import { introNews, resetIntroNews } from './intro-news.ts'
 import { receiveSuggestions, resetSuggestions } from './import-projects.tsx'
 import { useSetupGate } from './setup-gate.ts'
 import { INTRO_TIMES, introPlayed, SetupScreen, START_STEP, WELCOME, type SetupStep } from './setup-screen.tsx'
@@ -840,4 +842,20 @@ test('a reload on Where to start comes back on Where to start, and once setup cl
   act(() => root.render(<Gate />))
   expect(start).toBe('ai')
   expect(close).not.toHaveBeenCalled()
+})
+
+test('intro: one key while the K forms draws all the core has said before the screen leaves for the workspace', async () => {
+  resetIdleGate()
+  resetIntroNews()
+  const { close } = show({ chats: [home, space] })
+  const heard: string[] = []
+  const { push } = introNews<{ type: string }>(({ type }) => heard.push(type))
+  push({ type: 'snapshot' })
+  push({ type: 'chat.status' })
+  expect(heard).toEqual(['snapshot'])
+  press(' ')
+  expect(heard).toEqual(['snapshot', 'chat.status'])
+  expect(close).not.toHaveBeenCalled()
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
 })

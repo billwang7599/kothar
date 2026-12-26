@@ -9,7 +9,6 @@ import { flushSync } from 'react-dom'
 import './swipe.css'
 import { returnFocus } from './controls.tsx'
 import { dockedPanels, PHONE_QUERY } from './layout.ts'
-import { SPRING, springCss } from './motion-tokens.ts'
 import { reducedMotion } from './reduced-motion.ts'
 
 type Side = 'left' | 'right'
@@ -33,6 +32,18 @@ export function direction(dx: number, dy: number): 'sideways' | 'updown' | undef
 
 /** Whether a panel `open` (0 to 1) of the way, let go moving at `speed` (px/ms, + towards open), ends open. */
 export const endsOpen = (open: number, speed: number) => (Math.abs(speed) > FLICK ? speed > 0 : open > 0.5)
+
+/**
+ * How a sheet let go of at `speed` (px/ms, either way) covers the last `px`: its curve sets off as fast as the finger
+ * was moving and slows to a stop, sooner the faster it was. A cubic-bezier(), never linear(): Safari runs a linear() on
+ * the main thread, at 60 frames a second at most, and this off it, at the screen's full rate.
+ */
+export function landingOf(px: number, speed: number) {
+  const ms = Math.round(Math.min(320, Math.max(160, speed ? (px * 2) / speed : 320)))
+  // The curve's slope at its start is y / 0.25, in distances a duration.
+  const y = Math.min(1, 0.25 * Math.max(1, (speed * ms) / (px || 1)))
+  return { ms, easing: `cubic-bezier(0.25, ${y.toFixed(3)}, 0.3, 1)` }
+}
 
 type Sample = { x: number; t: number }
 /** px per ms over the end of the drag; 0 when the finger had stopped before it lifted. */
@@ -124,7 +135,7 @@ class Moved {
     this.put(shown)
     return true
   }
-  /** Slides on to open or closed on a spring with no bounce, sooner the faster it was let go. */
+  /** Slides on to open or closed from the finger's own speed (landingOf). */
   land(open: boolean, speed: number, done: () => void) {
     const from = this.away
     const to = open ? 0 : this.width
@@ -133,8 +144,8 @@ class Moved {
       this.put(to)
       return done()
     }
-    const { visualDuration } = SPRING.layout
-    const { ms, easing } = springCss({ bounce: 0, visualDuration: Math.min(visualDuration, Math.max(0.12, speed ? (px * 1.6) / Math.abs(speed) / 1000 : visualDuration)) })
+    // Let go moving the other way (too slowly to turn it), it starts from rest.
+    const { ms, easing } = landingOf(px, Math.max(0, open ? speed : -speed))
     this.put(to)
     // A transition: the scrim's opacity is held over Motion's (swipe.css), which an animation can't override.
     scrim()?.style.setProperty('transition', `opacity ${ms}ms ${easing}`)
@@ -148,15 +159,15 @@ class Moved {
   /** Open and at rest: back to its own styles, once its own way in has run its course under ours. */
   settleOpen() {
     this.sheet.style.removeProperty('translate')
-    once(() => this.sheet.style.width === 'auto' || !this.sheet.isConnected, () => clear(this.sheet, scrim()))
+    once(() => !this.sheet.isConnected || ['', 'none'].includes(this.sheet.style.transform), () => clear(this.sheet, scrim()))
   }
-  /** Off the screen: closes it as a tap on the scrim does. Its marks hide it until it's gone, or opened again. */
+  /** Off the screen: closes it as a tap on the scrim does. Its marks hide it until it's gone or put away, or opened again. */
   close() {
     const back = scrim()
     if (back) back.dataset.swiped = 'gone'
     flushSync(() => back?.click())
     this.sheet.style.removeProperty('translate')
-    once(() => !this.sheet.isConnected || this.sheet.dataset.state === 'open', () => clear(this.sheet, back))
+    once(() => !this.sheet.isConnected || this.sheet.dataset.state !== 'closed', () => clear(this.sheet, back))
   }
 }
 
@@ -169,13 +180,13 @@ function clear(sheet: HTMLElement, back: HTMLElement | null) {
 }
 
 type Begun = { moved?: Moved; side: Side; opens: boolean; from: number; x: number }
-type Touching = { id: number; x: number; y: number; t: number; samples: Sample[]; begun?: Begun; stop: AbortController }
+type Touching = { target: EventTarget | null; id: number; x: number; y: number; t: number; samples: Sample[]; begun?: Begun; stop: AbortController }
 
 let touching: Touching | undefined
 // Still landing: a finger put down meanwhile catches it.
 let landing: Moved | undefined
 
-/** Whether a touch starting here may become a swipe. */
+/** Whether a touch that started here may become a swipe: asked once it goes sideways, so a scroll never waits on it. */
 export function maySwipe(target: EventTarget | null, x: number) {
   const root = document.getElementById('root')
   if (!(target instanceof Element) || !root?.contains(target)) return false
@@ -236,9 +247,8 @@ function start(e: TouchEvent) {
   const { clientX: x, clientY: y } = touch
   const caught = landing?.grab() ? landing : undefined
   landing = undefined
-  if (!caught && !maySwipe(e.target, x)) return
   const stop = new AbortController()
-  touching = { id: touch.identifier, x, y, t: e.timeStamp, samples: [{ x, t: e.timeStamp }], stop, ...(caught && { begun: { moved: caught, side: caught.side, opens: false, from: caught.at, x } }) }
+  touching = { target: e.target, id: touch.identifier, x, y, t: e.timeStamp, samples: [{ x, t: e.timeStamp }], stop, ...(caught && { begun: { moved: caught, side: caught.side, opens: false, from: caught.at, x } }) }
   // The listeners go on the touch's own target: a row redrawn away mid-swipe would no longer reach the document.
   const listen = (type: string, fn: (e: TouchEvent) => void) => e.target!.addEventListener(type, fn as EventListener, { signal: stop.signal, passive: type === 'touchmove' })
   listen('touchmove', move)
@@ -256,7 +266,7 @@ function move(e: TouchEvent) {
   if (!t.begun) {
     const way = direction(dx, touch.clientY - t.y)
     if (!way) return
-    if (way === 'updown' || e.timeStamp - t.t > PRESS_MS || document.getSelection()?.isCollapsed === false) return forget()
+    if (way === 'updown' || e.timeStamp - t.t > PRESS_MS || !maySwipe(t.target, t.x)) return forget()
     dropKeyboard()
     const begun = begin(dx)
     if (!begun) return forget()

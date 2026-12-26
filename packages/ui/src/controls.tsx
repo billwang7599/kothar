@@ -1,4 +1,5 @@
 import {
+  Activity,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -56,32 +57,92 @@ export const MOTION = {
   },
 } as const
 
+// Open, and never clipped again: a list drawn while it's away (KeptSheet) has its rows' effects started afresh each time
+// it shows, and Motion then ran the way in's `overflow: hidden` over again, cutting a phone's finger areas meanwhile.
+const COLLAPSE_OPEN = { height: 'auto', opacity: 1, overflow: 'visible' }
+/** MOTION.collapse for a row of a list, which grows in only when it's new (`enters`). */
+export function useCollapse(enters: boolean) {
+  const present = useIsPresent()
+  const [entered, setEntered] = useState(!enters)
+  // On its way out, and back again before it's gone: it grows in as a new one does.
+  if (!present && entered) setEntered(false)
+  return {
+    initial: enters && MOTION.collapse.initial,
+    animate: entered ? COLLAPSE_OPEN : MOTION.collapse.animate,
+    exit: MOTION.collapse.exit,
+    onAnimationComplete: () => present && setEntered(true),
+  }
+}
+
+type Side = 'left' | 'right'
+// A sheet slides by transform, which the browser runs off the main thread and, on an iPhone, at the screen's full rate;
+// a width is laid out again every frame, at 60 at most (DESIGN.md → Motion). Gone once open, so nothing inside sits in a
+// transformed box.
+const sheetAway = (side: Side) => ({ transform: `translateX(${side === 'left' ? -100 : 100}%)` })
+const SHEET_IN = { transform: 'translateX(0%)', transitionEnd: { transform: 'none' } }
+const sheetProps = (side: Side, open: boolean) => ({
+  role: 'dialog',
+  'aria-modal': true,
+  'aria-label': side === 'left' ? 'Left sidebar' : 'Right sidebar',
+  'data-sheet': '',
+  'data-state': open ? 'open' : 'closed',
+})
+
 /** A sidebar beside the chat, or, with `overlay`, over it as a modal sheet (sheet.ts). */
-export function SidePanel({ side, overlay, fill, children }: { side: 'left' | 'right'; overlay: boolean; fill?: boolean; children: ReactNode }) {
+export function SidePanel({ side, overlay, children }: { side: Side; overlay: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const present = useIsPresent()
   useSheet(ref, overlay && present)
   // Above the chat header's panel toggles (z-20, so they stay clickable over the backdrop): the open sheet covers them.
-  // fill (a phone): the sheet takes the whole window, so the list and the chat show one at a time.
-  const position = overlay ? `absolute inset-y-0 z-30 shadow-overlay ${fill ? 'inset-x-0' : side === 'left' ? 'left-0' : 'right-0'}` : 'shrink-0'
-  const sheet = overlay && {
-    role: 'dialog',
-    'aria-modal': true,
-    'aria-label': side === 'left' ? 'Left sidebar' : 'Right sidebar',
-    'data-sheet': '',
-    'data-state': present ? 'open' : 'closed',
-  }
+  const position = overlay ? `absolute inset-y-0 z-30 shadow-overlay ${side === 'left' ? 'left-0' : 'right-0'}` : 'shrink-0'
+  return (
+    <m.div
+      // A sheet and a docked sidebar move by different values, so one never turns into the other midway.
+      key={overlay ? 'sheet' : 'docked'}
+      ref={ref}
+      className={`flex ${position}`}
+      data-side-panel={side}
+      {...(overlay
+        ? { initial: sheetAway(side), animate: SHEET_IN, exit: sheetAway(side), ...sheetProps(side, present) }
+        : {
+            // Clipped only while sliding, so a resize handle can reach past the edge once open.
+            initial: { width: 0, overflow: 'hidden' },
+            animate: { width: 'auto', overflow: 'hidden', transitionEnd: { overflow: 'visible' } },
+            exit: { width: 0, overflow: 'hidden' },
+          })}
+    >
+      {children}
+    </m.div>
+  )
+}
+
+/**
+ * A phone's spaces list: a sheet over the whole window, drawn ahead while the window is idle and kept while it's away
+ * (React's Activity: out of sight, its effects off, its updates left for idle time). Drawn as it was opened, all its
+ * rows held up the first frame of the slide, or of the finger's swipe, by up to a third of a second on a phone.
+ */
+export function KeptSheet({ side, open, children }: { side: Side; open: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [away, setAway] = useState(!open)
+  if (open && away) setAway(false)
+  const shown = open || !away
+  // As it was while it slides away: a tap on a space has that space to draw first, and the list's new selected row can
+  // wait until nobody sees it.
+  const drawn = useRef(children)
+  // oxlint-disable-next-line react/refs -- the last children drawn, swapped during render except while it slides away
+  if (open || away) drawn.current = children
+  useSheet(ref, open)
   return (
     <m.div
       ref={ref}
-      className={`flex ${position}`}
-      // Clipped only while sliding, so a resize handle can reach past the edge once open.
-      initial={{ width: 0, overflow: 'hidden' }}
-      animate={{ width: 'auto', overflow: 'hidden', transitionEnd: { overflow: 'visible' } }}
-      exit={{ width: 0, overflow: 'hidden' }}
-      {...sheet}
+      className={`absolute inset-0 z-30 shadow-overlay ${shown ? 'flex' : 'hidden'}`}
+      initial={false}
+      animate={open ? SHEET_IN : sheetAway(side)}
+      onAnimationComplete={() => setAway(!open)}
+      {...(shown && { 'data-side-panel': side, ...sheetProps(side, open) })}
     >
-      {children}
+      {/* oxlint-disable-next-line react/refs -- see above */}
+      <Activity mode={shown ? 'visible' : 'hidden'}>{drawn.current}</Activity>
     </m.div>
   )
 }

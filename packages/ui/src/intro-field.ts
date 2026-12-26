@@ -12,6 +12,7 @@
 // and the screen crossfades instead).
 
 import { holdIdle } from './idle-gate.ts'
+import { introRests } from './intro-news.ts'
 import { reducedMotion } from './reduced-motion.ts'
 
 /** The K from packages/desktop/assets/icon.svg, in its 1024 grid. Copied here: the icon files are never edited for this. */
@@ -687,7 +688,10 @@ export function createField(): Field {
     const time = now()
     frame = 0
     draw(time)
-    if (!frame) unhold()
+    if (frame) return
+    unhold()
+    // The K stands formed until the intro goes on: the moment for what waited (intro-news.ts).
+    if (!exit) introRests()
   }
   const draw = (time: number) => {
     if (!canvas || !ctx) return
@@ -861,11 +865,13 @@ export function createField(): Field {
     },
     exit({ variant, words, targets, ...handlers }) {
       if (!canvas || !ctx || !box || still || exit || !dots.length) return false
+      // Measured before the clock starts: laying out an app just drawn takes a moment, which would come off the flight.
+      const shapes = variant === 'lines' ? targets?.() : undefined
       const { accent, ink } = colours()
       const rect = lastRect ?? markRect()
       const time = play(variant, motes(rect, words, accent), rect, ink, handlers)
       if (variant === 'lines') {
-        if (targets) aim(targets(), time)
+        if (shapes) aim(shapes, time)
         else handlers.gather?.()
       }
       kick()

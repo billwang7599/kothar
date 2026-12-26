@@ -1,5 +1,5 @@
 // First, so preferences saved before the rename move to their new keys before any module reads them.
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
+import { Activity, createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MarketplaceLinkContext, SettingsLinkContext } from './extension-links.ts'
 import { dropToolFrameRequests, toolFrameReplied } from './chat/tool-frame-requests.ts'
@@ -18,7 +18,7 @@ import { contextReplied, dropWaiting } from './context-saves.ts'
 import { dropLocalChecks, localChecked } from './local-install.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
-import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
+import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, KeptSheet, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
 import type { SettingsPage } from './settings.tsx'
 import type { ServersBridge } from './computers/types.ts'
 import { SettingsDialog } from './settings-dialog.tsx'
@@ -26,6 +26,7 @@ import { SETTINGS_PAGE_LIST as SETTINGS_PAGES } from './settings/page-list.ts'
 import { aboutYouOf } from './context-parts.tsx'
 import type { PaletteCommand } from './command-palette.tsx'
 import { CommandPalette, SearchPalette } from './palette-views.tsx'
+import { useUnderIntro } from './intro-news.ts'
 import { late, lateView } from './late.ts'
 import { appCommands } from './app-commands.ts'
 import { WorkFolderDialog } from './settings/work-folder-dialog.tsx'
@@ -629,6 +630,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   useEffect(() => window.kothar?.onQuitting(() => setQuitting(true)), [])
   const updates = useUpdates()
   const reduceMotion = useReducedMotion()
+  const underIntro = useUnderIntro()
   const { scheme } = useAppearance()
   // Built only while the palette is open: it reads the open chat's panels and commands as they are then.
   const paletteCommands = commanding
@@ -678,6 +680,52 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     }))
   }
 
+  // A phone's list fills the window over the chat; anywhere else the sidebar keeps its width.
+  const listFills = phone && !sidebarDocks
+  const sidebar = (
+    <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: listFills ? '100%' : widths.sidebar }} data-hairline="right">
+      <Sidebar
+        hide={sidebarDocks ? undefined : closeOverlay}
+        panels={panels}
+        nav={{
+          chats: chrome,
+          selectedId: state.selectedId,
+          looking,
+          connected,
+          send,
+          select,
+          askName: setNameRequest,
+          newSpaceKeys: keys.newSpace,
+          groups: state.groups,
+          engines: state.engines,
+        }}
+        settingsKeys={keys.settings}
+        openSettings={openSettings}
+        body={
+          selected && {
+            chatId: selected.id,
+            items: state.context?.chatId === selected.id ? state.context.items : undefined,
+            itemsStale: state.context?.stale,
+            chats: chrome,
+            workFolder: state.workFolder,
+            readOnly: selected.archived,
+            connected,
+            send,
+            hide: sidebarDocks ? undefined : closeOverlay,
+            extensionUi: state.extensionUi,
+            extensions: state.extensions,
+            panelViews: state.panelViews,
+            terminalErrors: state.terminalErrors,
+            pickers: macPickers(),
+          }
+        }
+      />
+      {/* Last, as it sits on the sidebar's right edge: Tab goes through the sidebar's rows, then the handle,
+          then the chat's header. */}
+      <ResizeHandle panel="sidebar" />
+    </aside>
+  )
+
   return (
     <SettingsLinkContext.Provider value={openSettingsLink}>
       <PermissionViewContext.Provider value={permissionView}>
@@ -699,55 +747,24 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               />
             )}
           </AnimatePresence>
-          {/* presenceAffectsLayout off: on, every draw of App (about 50 a second while a reply streams) handed the
-              sidebar a new presence value, redrawing every row; nothing beside it uses Motion's layout animations. */}
-          <AnimatePresence initial={false} presenceAffectsLayout={false}>
-            {sidebarShown && (
-              <SidePanel key="sidebar" side="left" overlay={!sidebarDocks} fill={phone && !sidebarDocks}>
-                <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: phone && !sidebarDocks ? '100%' : widths.sidebar }} data-hairline="right">
-                  <Sidebar
-                    hide={sidebarDocks ? undefined : closeOverlay}
-                    panels={panels}
-                    nav={{
-                      chats: chrome,
-                      selectedId: state.selectedId,
-                      looking,
-                      connected,
-                      send,
-                      select,
-                      askName: setNameRequest,
-                      newSpaceKeys: keys.newSpace,
-                      groups: state.groups,
-                      engines: state.engines,
-                    }}
-                    settingsKeys={keys.settings}
-                    openSettings={openSettings}
-                    body={
-                      selected && {
-                        chatId: selected.id,
-                        items: state.context?.chatId === selected.id ? state.context.items : undefined,
-                        itemsStale: state.context?.stale,
-                        chats: chrome,
-                        workFolder: state.workFolder,
-                        readOnly: selected.archived,
-                        connected,
-                        send,
-                        hide: sidebarDocks ? undefined : closeOverlay,
-                        extensionUi: state.extensionUi,
-                        extensions: state.extensions,
-                        panelViews: state.panelViews,
-                        terminalErrors: state.terminalErrors,
-                        pickers: macPickers(),
-                      }
-                    }
-                  />
-                  {/* Last, as it sits on the sidebar's right edge: Tab goes through the sidebar's rows, then the handle,
-                      then the chat's header. */}
-                  <ResizeHandle panel="sidebar" />
-                </aside>
-              </SidePanel>
-            )}
-          </AnimatePresence>
+          {/* Under the startup intro's flying dots it's made ready but not laid out (intro-news.ts). */}
+          <Activity mode={underIntro ? 'hidden' : 'visible'}>
+          {/* On a phone the list is kept, drawn, while it's away (KeptSheet). presenceAffectsLayout off: on, every draw of
+              App (about 50 a second while a reply streams) handed the sidebar a new presence value, redrawing every
+              row; nothing beside it uses Motion's layout animations. */}
+          {listFills ? (
+            <KeptSheet side="left" open={sidebarShown}>
+              {sidebar}
+            </KeptSheet>
+          ) : (
+            <AnimatePresence initial={false} presenceAffectsLayout={false}>
+              {sidebarShown && (
+                <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
+                  {sidebar}
+                </SidePanel>
+              )}
+            </AnimatePresence>
+          )}
           <div className="flex min-w-0 flex-1 flex-col">
             {/* One banner at a time, most urgent first (TopBanners): two stacked pushed the chat down 66 px. The next
                 one shows once the one above it is dealt with. */}
@@ -876,6 +893,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               </>
             )}
           </div>
+          </Activity>
           <Toasts toasts={state.toasts} dismiss={dismissToast} />
           {/* ⌘K in the open chat: its Actions under its name (chat/chat-actions.tsx). */}
           {selected && !settingsOpen && !marketplace && (
