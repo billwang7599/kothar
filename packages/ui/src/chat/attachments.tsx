@@ -110,6 +110,23 @@ function PinIcon() {
   )
 }
 
+/** Pictures whose boxes are kept, the longest unseen dropped first. */
+const KEPT_BOXES = 1000
+/**
+ * How big each sent picture was drawn, by URL, so a chat opened again keeps its room when the browser has to fetch it
+ * again. Drawn at its least height until it was back, it made the chat shorter than its rows' kept heights, and the chat
+ * stopped short of its newest message, as it did for a reply's picture (chat-image.tsx, sizes).
+ */
+const boxes = new Map<string, { width: string; height: string }>()
+function keepBox(url: string, img: HTMLImageElement) {
+  const { width, height } = getComputedStyle(img)
+  // Not drawn just now, so it has no size to keep.
+  if (!width.endsWith('px') || !height.endsWith('px')) return
+  boxes.delete(url)
+  boxes.set(url, { width, height })
+  if (boxes.size > KEPT_BOXES) boxes.delete(boxes.keys().next().value!)
+}
+
 type SentAttachmentProps = {
   chat: ChatView
   attachment: Attachment
@@ -121,6 +138,7 @@ type SentAttachmentProps = {
 export function SentAttachment({ chat, attachment, contextItems, connected, send }: SentAttachmentProps) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState<string | null>()
+  const [loaded, setLoaded] = useState(false)
   const { name, size, mimeType, path } = attachment
   const url = attachmentUrl(windowCoreUrl(), chat.id, path)
   const kind = IMAGE_TYPES.includes(mimeType) ? 'image' : mimeType === 'application/pdf' ? 'pdf' : 'file'
@@ -170,6 +188,11 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
             src={url}
             alt={name}
             className="block max-h-160 min-h-32 max-w-240 min-w-80 rounded-lg border object-contain shadow-raised"
+            style={loaded ? undefined : boxes.get(url)}
+            onLoad={(e) => {
+              keepBox(url, e.currentTarget)
+              setLoaded(true)
+            }}
           />
         </button>
         {pin && (
