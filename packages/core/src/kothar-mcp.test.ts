@@ -68,13 +68,14 @@ async function start(workers = { enabled: false, limit: 4 }) {
     chats: () => chats,
     seesAll: (chatId) => chatId === 'main',
     extensionTools: () => extensionTools.map((entry) => ({ ...entry, host })),
-    createChild: (parentId, spec) => created({ parentId, ...spec, worker: true }),
+    startChild(parentId, spec, task) {
+      const made = created({ parentId, ...spec, worker: true })
+      calls.push(['send', made.id, task])
+      return made
+    },
     roles: () => roles,
     subagentModels: () => picks.on,
     workers: () => workers,
-    send(chatId, text) {
-      calls.push(['send', chatId, text])
-    },
     deliver(chatId, text) {
       calls.push(['deliver', chatId, text])
       const status = chats.find((c) => c.id === chatId)!.status

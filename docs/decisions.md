@@ -216,6 +216,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   (`lostChat`).
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
   counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
+  One whose task can't be sent (its engine is off, a full disk) is removed again and the caller hears why
+  (`start-child.ts`); one whose turn began or whose task waits in its queue is always kept.
   With **Agents pick models** on (`workers.pickModels`, off by default), `spawn_subagent` also takes `model` (and
   `engine`, for a model id more than one engine lists), listing the models of engines that are on, installed and
   signed in (`subagentModels` in `models.ts`); the subagent then owns that pick as if chosen in its composer, over any

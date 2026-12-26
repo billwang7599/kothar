@@ -435,7 +435,18 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     // A new chat's chat.json names no extension, so it always loads.
     const chat = loadChat(join(chatsDir, id), info)!
     if (parent && parentMessages?.length) {
-      writeFileSync(join(chat.dir, PARENT_VIEW_FILE), viewText(deps.viewOf(parent, parentMessages, deps.takesMcp(engine))))
+      try {
+        writeFileSync(join(chat.dir, PARENT_VIEW_FILE), viewText(deps.viewOf(parent, parentMessages, deps.takesMcp(engine))))
+      } catch (error) {
+        // A full disk, say: nobody has heard of the chat yet, so it goes as if never made.
+        chats.delete(id)
+        try {
+          rmSync(chat.dir, { recursive: true, force: true })
+        } catch (left) {
+          console.error(`Kothar couldn't remove ${chat.dir}, a subagent it couldn't make:`, left)
+        }
+        throw error
+      }
     }
     if (!parent) deps.spaceCreated?.(chat)
     broadcast({ type: 'chat.added', chat: deps.shownState(chat) })
@@ -539,11 +550,12 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     })
   }
 
-  // Removes each chat with its folder, without checks: deleteChat, and a finished worker (turn.ts).
+  // Removes each chat with its folder, without checks: deleteChat, and a finished worker (turn.ts). The lowest go first:
+  // a subagent's worktree is found through the chats above it, so its parent must still be here when it goes.
   const removeChats = (family: Chat[]) => {
     const spaces: SpaceDetail[] = []
     deps.keepUsage?.(family)
-    for (const c of family) {
+    for (const c of family.toReversed()) {
       deps.stopSession(c)
       const detail = deps.detailOf(c)
       if (!c.info.parentId && !c.info.extension) {

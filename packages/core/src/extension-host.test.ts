@@ -61,6 +61,7 @@ const hostsWith = (chat: HostChat, overrides: Partial<HostDeps<HostChat>> = {}) 
     reachable: () => true,
     createChat: unused,
     createChild: unused,
+    startChild: unused,
     enqueue: unused,
     interrupt: unused,
     reviewSubagent: unused,

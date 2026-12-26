@@ -90,7 +90,6 @@ describe('subagent checkouts', () => {
     git(spaceTree.path, 'commit', '-q', '-m', 'space work')
 
     const first = await checkout('w1')
-    expect(first.made).toBe(true)
     expect(first.worktree.path).toBe(join(workDir, 'workers', 'w1', 'repo'))
     expect(first.worktree.branch).toBe('kothar-subagent/my-space/w1-fix-the-bug')
     expect(first.worktree.from).toBe(spaceTree.branch)
@@ -101,7 +100,7 @@ describe('subagent checkouts', () => {
     expect(entry.repos[0]!.base).toBe(git(spaceTree.path, 'rev-parse', 'HEAD'))
 
     const again = await checkout('w1')
-    expect(again).toEqual({ worktree: first.worktree, made: false })
+    expect(again).toEqual(first)
   })
 
   it('gives two subagents separate worktrees and branches', async () => {
@@ -199,6 +198,105 @@ describe('subagent checkouts', () => {
     })
   }
 
+  describe('of a subagent that stopped in the middle of a conflict', () => {
+    // Its worktree is left mid-merge or mid-rebase, with conflict markers in README.md and a file it hadn't committed.
+    const stopped = async (how: 'merge' | 'rebase') => {
+      const t = await setup()
+      const { worktree } = await t.checkout('w1')
+      commitFile(worktree.path, 'README.md', 'mine\n')
+      git(worktree.path, 'branch', 'other', 'HEAD~1')
+      git(worktree.path, 'switch', '-q', 'other')
+      commitFile(worktree.path, 'README.md', 'theirs\n')
+      git(worktree.path, 'switch', '-q', worktree.branch)
+      expect(() => git(worktree.path, how, 'other')).toThrow()
+      git(t.repo, 'branch', '-q', '-D', '--', 'other')
+      writeFileSync(join(worktree.path, 'more.txt'), 'more\n')
+      expect(readFileSync(join(worktree.path, 'README.md'), 'utf8')).toContain('<<<<<<<')
+      return { ...t, worktree }
+    }
+
+    it.each(['merge', 'squash'] as const)('refuses to %s, naming the file, and changes nothing', async (how) => {
+      const { space, spaceTree, workers, worktree } = await stopped('merge')
+      await workers.settle(space, 'w1')
+      const head = git(spaceTree.path, 'rev-parse', 'HEAD')
+      const own = git(worktree.path, 'rev-parse', 'HEAD')
+      await expect(workers.merge(space, 'w1', how)).rejects.toThrow('stopped in the middle of a conflict in repo (README.md), so nothing was merged')
+      expect(git(spaceTree.path, 'rev-parse', 'HEAD')).toBe(head)
+      expect(git(worktree.path, 'rev-parse', 'HEAD')).toBe(own)
+      expect(space.info.workerBranches!.w1!.state).toBe('review')
+      // Finished there, it merges.
+      writeFileSync(join(worktree.path, 'README.md'), 'both\n')
+      git(worktree.path, 'add', '-A')
+      git(worktree.path, 'commit', '-q', '-m', 'both')
+      expect((await workers.merge(space, 'w1', how)).conflicts).toEqual([])
+      expect(readFileSync(join(spaceTree.path, 'README.md'), 'utf8')).toBe('both\n')
+    })
+
+    it.each(['merge', 'rebase'] as const)('mid-%s, is kept when it goes, and saved on a branch when the space is deleted', async (how) => {
+      const { repo, space, workers, worktree } = await stopped(how)
+      expect((await workers.settle(space, 'w1'))?.state).toBe('review')
+      expect(existsSync(join(worktree.path, 'more.txt'))).toBe(true)
+      expect(await workers.removeAll(space)).toEqual([])
+      const saved = branchesOf(repo).filter((b) => b.startsWith(worktree.branch))
+      const holds = saved.find((b) => git(repo, 'ls-tree', '--name-only', b).split('\n').includes('more.txt'))!
+      expect(git(repo, 'show', `${holds}:README.md`)).toMatch(/mine[^]*theirs|theirs[^]*mine/)
+    })
+  })
+
+  describe('of a subagent with a git repo of its own inside its worktree', () => {
+    const inner = (path: string) => readFileSync(join(path, 'lib', 'inner', 'README.md'), 'utf8')
+
+    it.each([
+      ['merge', 'left uncommitted', () => {}],
+      ['squash', 'left uncommitted', () => {}],
+      ['merge', 'staged', (path: string) => git(path, 'add', '-A')],
+      ['merge', 'committed as a link', (path: string) => (git(path, 'add', '-A'), git(path, 'commit', '-q', '-m', 'all'))],
+      ['squash', 'committed as a link', (path: string) => (git(path, 'add', '-A'), git(path, 'commit', '-q', '-m', 'all'))],
+    ] as const)('refuses to %s one %s, naming it, and leaves every repo as it was', async (how, _state, act) => {
+      const { root, space, spaceTree, workers, workDir, checkout } = await setup()
+      const { worktree } = await checkout('w1')
+      // Another folder of the space's, checked first, whose own change would merge.
+      const other = gitRepo(join(root, 'other'))
+      const fine = await workers.checkoutOf(space, worker('w1'), other, { path: other, branch: 'main' }, workerWorkDirOf(workDir, 'w1'), true)
+      space.info.workerBranches!.w1!.repos.reverse()
+      writeFileSync(join(fine.worktree.path, 'fine.txt'), 'fine\n')
+      gitRepo(join(worktree.path, 'lib', 'inner'))
+      act(worktree.path)
+      await workers.settle(space, 'w1')
+      const trees = [other, spaceTree.path, fine.worktree.path, worktree.path]
+      const states = () => trees.map((path) => [git(path, 'rev-parse', 'HEAD'), git(path, 'status', '--porcelain')])
+      const before = states()
+
+      await expect(workers.merge(space, 'w1', how)).rejects.toThrow('has a git repo of its own inside (lib/inner), so nothing was merged')
+      expect(states()).toEqual(before)
+      expect(inner(worktree.path)).toBe('one\ntwo\nthree\n')
+      expect(space.info.workerBranches!.w1!.repos).toHaveLength(2)
+    })
+
+    it('still merges one with real submodules, unchanged or added by the subagent', async () => {
+      const { root, repo, space, spaceTree, workers, checkout } = await setup()
+      const lib = gitRepo(join(root, 'lib'))
+      const add = (path: string, name: string) => {
+        git(path, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', lib, name)
+        git(path, 'commit', '-q', '-m', `add ${name}`)
+      }
+      add(spaceTree.path, 'vendor')
+      const { worktree } = await checkout('w1')
+      git(worktree.path, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init')
+      add(worktree.path, 'vendor two')
+      writeFileSync(join(worktree.path, 'more.txt'), 'more\n')
+      await workers.settle(space, 'w1')
+
+      // A change inside one, which a merge would lose, is refused.
+      writeFileSync(join(worktree.path, 'vendor', 'README.md'), 'changed\n')
+      await expect(workers.merge(space, 'w1', 'merge')).rejects.toThrow('(vendor)')
+      git(join(worktree.path, 'vendor'), 'checkout', '-q', '.')
+
+      expect((await workers.merge(space, 'w1', 'merge')).merged).toEqual([repo])
+      expect(git(spaceTree.path, 'ls-tree', '--name-only', 'HEAD').split('\n')).toEqual(expect.arrayContaining(['more.txt', 'vendor', 'vendor two']))
+    })
+  })
+
   it('refuses to merge while the subagent runs, or into a space checkout with uncommitted changes', async () => {
     const { space, spaceTree, workers, checkout } = await setup()
     const { worktree } = await checkout('w1')
@@ -289,11 +387,29 @@ describe('subagent checkouts', () => {
   })
 
   it("runs a setup script in a worktree and keeps the end of its output", async () => {
-    const { workers, checkout } = await setup()
+    const { repo, space, workers, checkout } = await setup()
     const { worktree } = await checkout('w1')
-    expect(await workers.runSetup('echo hi > made.txt && echo done', worktree.path)).toEqual({ ok: true, code: 0, output: 'done' })
+    expect(await workers.runSetup(space, 'w1', repo, 'echo hi > made.txt && echo done')).toEqual({ ok: true, code: 0, output: 'done' })
     expect(readFileSync(join(worktree.path, 'made.txt'), 'utf8')).toBe('hi\n')
-    expect(await workers.runSetup('echo oops >&2; exit 3', worktree.path)).toEqual({ ok: false, code: 3, output: 'oops' })
+    expect(await workers.runSetup(space, 'w1', repo, 'echo oops >&2; exit 3')).toEqual({ ok: false, code: 3, output: 'oops' })
+  })
+
+  it('needs the setup script until it has succeeded there, and again in a worktree made anew', async () => {
+    const { repo, space, workers, checkout } = await setup()
+    space.info.setupScript = 'npm ci'
+    expect((await checkout('w1')).needsSetup).toBe(true)
+    await workers.runSetup(space, 'w1', repo, 'exit 1')
+    const { worktree, needsSetup } = await checkout('w1')
+    expect(needsSetup).toBe(true)
+    await workers.runSetup(space, 'w1', repo, 'true')
+    expect((await checkout('w1')).needsSetup).toBe(false)
+    expect(space.info.workerBranches!.w1!.repos[0]).not.toHaveProperty('needsSetup')
+
+    rmSync(worktree.path, { recursive: true, force: true })
+    expect((await checkout('w1')).needsSetup).toBe(true)
+    // A script the user cleared is needed no more.
+    delete space.info.setupScript
+    expect((await checkout('w1')).needsSetup).toBe(false)
   })
 
   describe('counts only its own work', () => {
