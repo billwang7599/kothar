@@ -7,17 +7,19 @@ import { ALREADY_RUNNING, envVar, startCore } from '@kothar/core/main'
 import { openExtensionErrors } from '@kothar/core/extension-errors'
 import { stopOnUnexpectedErrors } from '@kothar/core/unexpected-errors'
 import { freezeLogFile, type FreezeWatch, watchFreezes } from '@kothar/core/freeze-log'
-import { fixPath } from './shell-path.ts'
+import { fixPath, loginShellPath } from './shell-path.ts'
 import { powerSaveHold } from './keep-awake.ts'
 import { fromAppWindow, leavesSrcdoc } from './frame-guard.ts'
+import { type Appearance, appearanceSaver, isDark, openingAppearance } from './appearance.ts'
+import { startPageUrl } from './start-page.ts'
 import { editMenu } from './context-menu.ts'
 import { createUpdates, type Updates } from './updates.ts'
 import { FULL_DISK_ACCESS_URL, fullDiskAccess } from './full-disk-access.ts'
-import { quitGate } from './quit-confirm.ts'
+import { type QuitGate, quitGate } from './quit-confirm.ts'
 import { tokenForRequest } from './core-token.ts'
 import { keptFromAgents } from './kept-from-agents.ts'
-import { stoppedByError } from './stopped-by-error.ts'
-import { createComputers, type AddInput } from './computers.ts'
+import { answerInTime, reopensByItself, stoppedByError } from './stopped-by-error.ts'
+import { type AddInput, type Computers, createComputers } from './computers.ts'
 
 // The packaged app is one bundled main.mjs with the UI, preload, icon and built-in extensions beside it (see
 // scripts/stage.mjs); from the repo, each sits where the source tree has it.
@@ -29,6 +31,8 @@ const extensionsDir = packaged ? fileURLToPath(new URL('extensions/', import.met
 // A page that dies again this soon after a reload stays dead instead of looping.
 const RELOAD_COOLDOWN_MS = 10_000
 const icon = local('../assets/icon.png', 'icon.png')
+// How long the core's start waits for the window's first page, which takes ~100 ms on a quiet computer.
+const START_PAGE_MS = 300
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const VIBRANCY = 'sidebar'
 // The menu's keys until the UI sends the user's own (the defaults in packages/ui/src/shortcuts.ts).
@@ -67,63 +71,89 @@ else
     app.exit(1)
   })
 
+type Kothar = Awaited<ReturnType<typeof startCore>>
+
+/** Brings the window up for a question: minimized or hidden (⌘H, then Quit from the Dock), it would be out of sight. */
+function comeForward(window: BrowserWindow) {
+  if (process.platform === 'darwin') app.show()
+  if (window.isMinimized()) window.restore()
+  window.show()
+  if (process.platform === 'darwin') app.focus({ steal: true })
+}
+
 async function start() {
-  let running: Awaited<ReturnType<typeof startCore>> | undefined
+  // The core, once it's up. `opening` is its start, `starting` ends that when Kothar is told to quit meanwhile.
+  let kothar: Kothar | undefined
+  let opening: Promise<Kothar> | undefined
+  const starting = new AbortController()
+  // Engines stopped, chats saved; a core still starting stops where it is.
+  const stopCore = async (force = false) => {
+    starting.abort()
+    // One that couldn't start has nothing to stop, and says so itself below.
+    const core = await opening?.catch(() => undefined)
+    await core?.close(force)
+  }
   let closing: Promise<void> | undefined
   let closed = false
   // Set by the update notice's Restart: once the engines have stopped, install the downloaded update and relaunch.
   let installUpdate = false
   // An error nothing caught: the engines stop and the chats are saved, then the user is told and can open Kothar again.
-  // During a quit there's nothing to ask, and an update being installed goes on.
-  const secrets = () => running?.secrets ?? []
+  // During a quit there's nothing to ask, and an update being installed goes on. After a long run it opens again by itself
+  // when nobody answers.
+  const secrets = () => kothar?.secrets ?? []
   // A community extension's own error doesn't stop Kothar.
   const extensionErrors = openExtensionErrors({ secrets })
   stopOnUnexpectedErrors({
     secrets,
     carriesOn: extensionErrors.carriesOn,
-    stop: () => (closed ? undefined : running?.close(true)),
+    stop: () => (closed ? undefined : stopCore(true)),
     end: async (error) => {
       if (closed && installUpdate) return
       const quitting = closing !== undefined
       closed = true
       try {
         await app.whenReady()
-        const again = !quitting && (await dialog.showMessageBox(stoppedByError(error, running?.secrets))).response === 0
-        if (again) app.relaunch()
+        if (!quitting && (await askToOpenAgain(error))) app.relaunch()
       } finally {
         app.exit(1)
       }
     },
   })
-  // Opened from Finder, the app has launchd's bare PATH and would find no engine.
-  if (packaged) await fixPath()
+  // What the question below needs of the app, once it's all there.
+  let running: { window: BrowserWindow; quit: QuitGate; updates: Updates | undefined } | undefined
+  const askToOpenAgain = async (error: unknown) => {
+    // An open "Quit Kothar?" counts as a quit; it makes way for this box.
+    const byItself = reopensByItself({
+      upMs: process.uptime() * 1000,
+      quitting: running?.quit.allow() ?? false,
+      updateReady: running?.updates?.info().state.status === 'ready',
+    })
+    const box = stoppedByError(error, { ...(kothar && { secrets: kothar.secrets }), byItself })
+    if (!byItself || !running) return (await dialog.showMessageBox(box)).response === 0
+    const { window } = running
+    const quitMeanwhile = new AbortController()
+    app.once('before-quit', () => quitMeanwhile.abort())
+    // The core's hold went with it, and a computer left alone would go to sleep before the minute is over.
+    powerSaveBlocker.start('prevent-app-suspension')
+    // On the window: on a Mac, a box of its own holds up everything until it's clicked, this time limit too.
+    const ask = async (signal: AbortSignal) => {
+      comeForward(window)
+      return (await dialog.showMessageBox(window, { ...box, signal })).response === 0
+    }
+    return answerInTime({ ask, quit: quitMeanwhile.signal })
+  }
+  // Quit before there's a window: the shell asked for its PATH goes too.
+  app.on('will-quit', () => starting.abort())
+  // Opened from Finder, the app has launchd's bare PATH and would find no engine. The window doesn't wait for it.
+  const path = packaged ? fixPath(process.env, () => loginShellPath(process.env.SHELL, undefined, starting.signal)) : undefined
   await app.whenReady()
   if (process.platform === 'darwin') app.dock?.setIcon(icon)
-  // Restart (Settings, after community extension changes) quits as usual, stopping every chat and process, then
-  // relaunches. The user already chose it, so it doesn't ask "Quit Kothar?".
-  const kothar = (running = await startCore({
-    extensionErrors,
-    uiDir,
-    ...(extensionsDir && { extensionsDir }),
-    restart: () => {
-      quit.allow()
-      app.relaunch()
-      app.quit()
-    },
-    // Show in Finder: the core has already checked the path is one of Kothar's own (host.reveal).
-    reveal: async (path) => shell.showItemInFolder(path),
-    // The Mac stays awake while a reply, a subagent or a memory summary runs; the display may still sleep.
-    keepAwake: powerSaveHold(powerSaveBlocker),
-    // The app's own folder (kept-from-agents.ts): the window's token no longer goes in its Session Storage
-    // (core-token.ts), but an older build's may still sit there, dead since its core stopped.
-    secrets: keptFromAgents(app.getPath('userData'), app.getPath('home')),
-    // What other computers are told (hello, /.well-known/kothar): the bundled app can't read the desktop package.json.
-    version: app.getVersion(),
-  }))
-  // The freeze log (freeze-log.ts): this process stopping for seconds, or the window freezing or crashing, is written to
-  // the main folder's private/freezes.log, on this Mac only. Its worker starts once the window shows, off the launch's path.
-  let freezes: FreezeWatch | undefined
 
+  // The window comes first, in the colours it had last, so opening Kothar shows something at once; the core starts behind
+  // it, and the intro draws on the same surface (start-page.ts).
+  const appearanceFile = join(app.getPath('userData'), 'appearance.json')
+  const opensAs = openingAppearance(appearanceFile, nativeTheme.shouldUseDarkColors)
+  const dark = isDark(opensAs, nativeTheme.shouldUseDarkColors)
   const window = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -154,10 +184,29 @@ async function start() {
       ],
     },
   })
-  window.once('ready-to-show', () => {
+  const wear = ({ scheme, vibrancy, background }: Appearance) => {
+    if (scheme === 'system' || scheme === 'light' || scheme === 'dark') nativeTheme.themeSource = scheme
+    if (process.platform === 'darwin') window.setVibrancy(vibrancy ? VIBRANCY : null)
+    window.setBackgroundColor(background)
+  }
+  wear(opensAs)
+  const bringToFront = () => {
+    if (window.isMinimized()) window.restore()
     window.show()
-    freezes = watchFreezes({ file: freezeLogFile(kothar.garage), version: app.getVersion() })
+    window.focus()
+  }
+  // Kothar opened again while it runs, or still starts.
+  app.on('second-instance', bringToFront)
+  // Given up for the UI's own page once the core is up, which rejects this load.
+  window.loadURL(startPageUrl(opensAs, dark)).catch(() => {})
+  // Not sooner: a window shown before its first page is drawn flashes the system's own grey.
+  const shown = new Promise<void>((resolve) => {
+    window.once('ready-to-show', () => {
+      if (!closing) window.show()
+      resolve()
+    })
   })
+
   // macOS checks with the system's own speller and languages. Elsewhere, if Electron picked none, use the system's.
   const spelling = window.webContents.session
   if (process.platform !== 'darwin' && !spelling.getSpellCheckerLanguages().length) {
@@ -172,6 +221,9 @@ async function start() {
     })
     if (items) Menu.buildFromTemplate(items).popup({ window })
   })
+  // The freeze log (freeze-log.ts): this process stopping for seconds, or the window freezing or crashing, is written to
+  // the main folder's private/freezes.log, on this Mac only. Its worker starts once the UI is up, off the launch's path.
+  let freezes: FreezeWatch | undefined
   let lastReloadMs = 0
   window.on('unresponsive', () => freezes?.window({ type: 'unresponsive' }))
   window.on('responsive', () => freezes?.window({ type: 'responsive' }))
@@ -195,13 +247,9 @@ async function start() {
   // "Quit Kothar?" (quit-confirm.ts): ⌘Q, the Quit menus, ⌘W and the close button all reach before-quit and ask there.
   // Attached to the window, so it still shows when the page is hung or blank; Return quits, Esc cancels.
   const quit = quitGate({
-    working: () => kothar.core.chats().filter((c) => c.status !== 'idle').length,
+    working: () => (kothar?.core.chats() ?? []).filter((c) => c.status !== 'idle').length,
     ask: async ({ message, detail }, signal) => {
-      // Minimized or hidden (⌘H, then Quit from the Dock), the question would be out of sight.
-      if (process.platform === 'darwin') app.show()
-      if (window.isMinimized()) window.restore()
-      window.show()
-      if (process.platform === 'darwin') app.focus({ steal: true })
+      comeForward(window)
       const { response } = await dialog.showMessageBox(window, {
         type: 'question',
         message,
@@ -217,9 +265,10 @@ async function start() {
   })
   let confirming = false
   let forcing = false
+  let computers: Computers | undefined
   const forceQuit = () => {
     forcing = true
-    void kothar.close(true)
+    void stopCore(true)
   }
   const confirmForceQuit = async () => {
     if (confirming || forcing || closed) return
@@ -238,12 +287,22 @@ async function start() {
   app.on('before-quit', (event) => {
     if (closed) return
     event.preventDefault()
+    // Still starting: nothing is at work, so there's nothing to ask. A second quit doesn't wait for the first.
+    if (!kothar) {
+      if (closing) return app.exit(1)
+      window.hide()
+      closing = stopCore(true).finally(() => {
+        closed = true
+        app.quit()
+      })
+      return
+    }
     if (closing) return void confirmForceQuit()
     if (!quit.mayQuit()) return
     if (kothar.core.chats().some((c) => c.status !== 'idle')) window.webContents.send('quitting')
     // A server's SSH tunnel and the broker end with the app (ssh is signalled here, not left behind).
-    void computers.close().catch((error: unknown) => console.warn('[computers]', error))
-    closing = kothar.close().finally(() => {
+    void computers?.close().catch((error: unknown) => console.warn('[computers]', error))
+    closing = stopCore().finally(() => {
       closed = true
       if (installUpdate) installAndQuit()
       else app.quit()
@@ -261,13 +320,9 @@ async function start() {
     if (quit.allow()) app.quit()
   })
   // An SSH tunnel whose link died while the Mac slept starts again now, rather than after ssh notices.
-  powerMonitor.on('resume', () => computers.wake())
+  powerMonitor.on('resume', () => computers?.wake())
   window.on('session-end', () => quit.allow())
   app.on('window-all-closed', () => app.quit())
-  app.on('second-instance', () => {
-    if (window.isMinimized()) window.restore()
-    window.focus()
-  })
   ipcMain.handle('force-quit', confirmForceQuit)
   const onSignal = () => {
     if (forcing) app.exit(1)
@@ -286,37 +341,7 @@ async function start() {
         quit.allow()
       })
     : undefined
-
-  // Computers (computers.ts): the servers this Mac paired with. The window reaches the one it shows through the
-  // broker, a guarded door on 127.0.0.1; device tokens stay here. Only the window's own main frame may ask.
-  const computers = createComputers({
-    dir: app.getPath('userData'),
-    windowOrigin: kothar.uiUrl,
-    local: { base: kothar.uiUrl, origin: kothar.uiUrl, token: kothar.token },
-    // This Mac's page carries no token: it asks the shell for it (core-token.ts).
-    localUrl: `${kothar.uiUrl}/`,
-    device: hostname().replace(/\.local$/, ''),
-    open: (url) => {
-      if (!window.isDestroyed()) void window.loadURL(url).catch((error: unknown) => console.warn('[computers]', error))
-    },
-    onChange: (state) => {
-      if (!window.isDestroyed()) window.webContents.send('servers-changed', state)
-    },
-  })
-  process.on('exit', () => computers.closeNow())
-  const fromWindow =
-    <A extends unknown[], R>(handle: (...args: A) => R) =>
-    (event: IpcMainInvokeEvent, ...args: A) => {
-      if (!fromAppWindow(event, window.webContents, kothar.uiUrl)) throw new Error('Not allowed')
-      return handle(...args)
-    }
-  ipcMain.handle('servers-list', fromWindow(() => computers.list()))
-  ipcMain.handle('servers-status', fromWindow(() => computers.status()))
-  ipcMain.handle('servers-add', fromWindow((input: AddInput) => computers.add(input)))
-  ipcMain.handle('servers-rename', fromWindow((id: unknown, name: unknown) => computers.rename(id, name)))
-  ipcMain.handle('servers-remove', fromWindow((id: unknown) => computers.remove(id)))
-  ipcMain.handle('servers-connect', fromWindow((id: unknown) => computers.connect(id ?? null)))
-  ipcMain.handle('servers-disconnect', fromWindow(() => computers.connect(null)))
+  running = { window, quit, updates }
 
   const pickFolder = async (title = 'New space from folder') => {
     const result = await dialog.showOpenDialog(window, { title, properties: ['openDirectory', 'createDirectory'] })
@@ -347,9 +372,7 @@ async function start() {
     notifications.add(notification)
     notification.on('click', () => {
       notifications.delete(notification)
-      if (window.isMinimized()) window.restore()
-      window.show()
-      window.focus()
+      bringToFront()
       if (open !== undefined) window.webContents.send('open-chat', open)
     })
     notification.on('close', () => notifications.delete(notification))
@@ -366,11 +389,10 @@ async function start() {
   ipcMain.on('set-badge', (_event, count: unknown) => {
     app.setBadgeCount(typeof count === 'number' && Number.isInteger(count) && count > 0 ? count : 0)
   })
-  ipcMain.on('set-appearance', (_event, appearance: { scheme: string; vibrancy: boolean; background: string }) => {
-    const { scheme, vibrancy, background } = appearance
-    if (scheme === 'system' || scheme === 'light' || scheme === 'dark') nativeTheme.themeSource = scheme
-    if (process.platform === 'darwin') window.setVibrancy(vibrancy ? VIBRANCY : null)
-    window.setBackgroundColor(background)
+  const saveAppearance = appearanceSaver(appearanceFile)
+  ipcMain.on('set-appearance', (_event, appearance: Appearance) => {
+    wear(appearance)
+    saveAppearance(appearance, nativeTheme.shouldUseDarkColors)
   })
 
   // The menu shows the user's own keys: the UI sends them on start and whenever they change (Settings → Shortcuts).
@@ -482,6 +504,73 @@ async function start() {
     buildMenu()
   })
 
+  // From here on Kothar needs its core. Opening it holds this process, which would hold the window's first page back until
+  // the core is up, so the page goes first, for a moment at most.
+  await Promise.all([path, Promise.race([shown, new Promise((resolve) => setTimeout(resolve, START_PAGE_MS))])])
+  if (starting.signal.aborted) return
+  opening = startCore({
+    signal: starting.signal,
+    extensionErrors,
+    uiDir,
+    ...(extensionsDir && { extensionsDir }),
+    restart: () => {
+      quit.allow()
+      app.relaunch()
+      app.quit()
+    },
+    // Show in Finder: the core has already checked the path is one of Kothar's own (host.reveal).
+    reveal: async (path) => shell.showItemInFolder(path),
+    // The Mac stays awake while a reply, a subagent or a memory summary runs; the display may still sleep.
+    keepAwake: powerSaveHold(powerSaveBlocker),
+    // The app's own folder (kept-from-agents.ts): the window's token no longer goes in its Session Storage
+    // (core-token.ts), but an older build's may still sit there, dead since its core stopped.
+    secrets: keptFromAgents(app.getPath('userData'), app.getPath('home')),
+    // What other computers are told (hello, /.well-known/kothar): the bundled app can't read the desktop package.json.
+    version: app.getVersion(),
+  })
+  try {
+    kothar = await opening
+  } catch (error) {
+    // Told to quit meanwhile: that's under way.
+    if (starting.signal.aborted) return
+    closed = true
+    throw error
+  }
+  if (starting.signal.aborted) return
+  const { uiUrl, token, garage } = kothar
+
+  // Computers (computers.ts): the servers this Mac paired with. The window reaches the one it shows through the
+  // broker, a guarded door on 127.0.0.1; device tokens stay here. Only the window's own main frame may ask.
+  const servers = createComputers({
+    dir: app.getPath('userData'),
+    windowOrigin: uiUrl,
+    local: { base: uiUrl, origin: uiUrl, token: token },
+    // This Mac's page carries no token: it asks the shell for it (core-token.ts).
+    localUrl: `${uiUrl}/`,
+    device: hostname().replace(/\.local$/, ''),
+    open: (url) => {
+      if (!window.isDestroyed()) void window.loadURL(url).catch((error: unknown) => console.warn('[computers]', error))
+    },
+    onChange: (state) => {
+      if (!window.isDestroyed()) window.webContents.send('servers-changed', state)
+    },
+  })
+  computers = servers
+  process.on('exit', () => servers.closeNow())
+  const fromWindow =
+    <A extends unknown[], R>(handle: (...args: A) => R) =>
+    (event: IpcMainInvokeEvent, ...args: A) => {
+      if (!fromAppWindow(event, window.webContents, uiUrl)) throw new Error('Not allowed')
+      return handle(...args)
+    }
+  ipcMain.handle('servers-list', fromWindow(() => servers.list()))
+  ipcMain.handle('servers-status', fromWindow(() => servers.status()))
+  ipcMain.handle('servers-add', fromWindow((input: AddInput) => servers.add(input)))
+  ipcMain.handle('servers-rename', fromWindow((id: unknown, name: unknown) => servers.rename(id, name)))
+  ipcMain.handle('servers-remove', fromWindow((id: unknown) => servers.remove(id)))
+  ipcMain.handle('servers-connect', fromWindow((id: unknown) => servers.connect(id ?? null)))
+  ipcMain.handle('servers-disconnect', fromWindow(() => servers.connect(null)))
+
   const openOutside = (url: string) => {
     if (/^https?:/.test(url)) void shell.openExternal(url)
   }
@@ -490,7 +579,7 @@ async function start() {
     return { action: 'deny' }
   })
   window.webContents.on('will-navigate', (event, url) => {
-    if (new URL(url).origin === kothar.uiUrl) return
+    if (new URL(url).origin === uiUrl) return
     event.preventDefault()
     openOutside(url)
   })
@@ -501,10 +590,19 @@ async function start() {
   // The page asks for its token (preload.cjs, core-token.ts) rather than finding it in the URL, which the UI would keep in
   // sessionStorage, on disk.
   ipcMain.on('core-token', (event) => {
-    event.returnValue = tokenForRequest(event, { window: window.webContents, uiUrl: kothar.uiUrl, token: kothar.token })
+    event.returnValue = tokenForRequest(event, { window: window.webContents, uiUrl, token })
   })
   // This Mac, or the computer the window showed when Kothar quit (servers.json is read only if it exists).
-  await window.loadURL(await computers.startUrl())
+  try {
+    await window.loadURL(await servers.startUrl())
+  } catch (error) {
+    // Quitting takes the page down while it loads.
+    if (closing) return
+    throw error
+  }
+  // A mouse's Back button must never lead to the start page.
+  window.webContents.navigationHistory.clear()
+  freezes = watchFreezes({ file: freezeLogFile(garage), version: app.getVersion() })
 }
 
 // The updater (updates.ts), in the packaged app only: an unpackaged run has no app-update.yml, and Squirrel.Mac would

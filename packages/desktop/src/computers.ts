@@ -302,3 +302,5 @@ export function createComputers(options: ComputersOptions) {
     },
   }
 }
+
+export type Computers = ReturnType<typeof createComputers>
