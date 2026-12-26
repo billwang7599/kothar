@@ -1,4 +1,5 @@
 import type { ChatDetail, ExtensionAction, ExtensionContext, ExtensionListItem, ExtensionPanel, ExtensionTone, ExtensionView, MemoryMessage } from '@kothar/extension-api'
+import { headOf } from './cut.ts'
 import { bandsOf, groupsOf, KIND_ORDER, kindOf, listsMessages, MESSAGE_PAGE, parseRange, rangeKey, spanOf, type Group, type Range } from './explore.ts'
 import {
   approxTokens,
@@ -11,8 +12,9 @@ import {
   type PartKind,
 } from './map.ts'
 import { MEMORY_NAME } from './name.ts'
+import { plainLine, previewOf } from './plain.ts'
 import { rollingParts, type Rolling } from './rolling.ts'
-import { conversationIn, FULL_MESSAGES, FULL_MESSAGES_MAX, FULL_MESSAGES_MIN, isConversation, lineReader, oneLine, STABLE_TAIL_CHARS, tailOf, type Summaries } from './tree.ts'
+import { conversationIn, FULL_MESSAGES, FULL_MESSAGES_MAX, FULL_MESSAGES_MIN, isConversation, lineReader, STABLE_TAIL_CHARS, tailOf, type Summaries } from './tree.ts'
 import type { NumberWarning } from '@kothar/extension-api'
 import { plural } from './words.ts'
 
@@ -202,6 +204,9 @@ export const labelKinds = (text: string) =>
   text.replace(KIND_TAG, (match, before: string, kind: string) =>
     kind === kind.toLowerCase() ? `${before}${INLINE_KIND[kind as MemoryMessage['kind']]}: ` : match,
   )
+
+// A line of the tree as the popup shows it.
+const shownLine = (text: string) => labelKinds(plainLine(text))
 
 export const formatChars = (chars: number) =>
   chars < 1000 ? `${chars}` : chars < 1_000_000 ? `${(chars / 1000).toFixed(chars < 10_000 ? 1 : 0)}k` : `${(chars / 1_000_000).toFixed(1)}M`
@@ -528,7 +533,7 @@ export function createMemoryPanels(deps: PanelDeps) {
     const cut = message.text.length > MESSAGE_SHOWN_CHARS
     return [
       ...(shown ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: `${formatChars(message.text.length)} chars` }] : []),
-      { type: 'markdown', text: cut ? message.text.slice(0, MESSAGE_SHOWN_CHARS) : message.text },
+      { type: 'markdown', text: cut ? headOf(message.text, MESSAGE_SHOWN_CHARS) : message.text },
       ...(cut
         ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Cut short here. Agents can zoom into the whole message.' }]
         : []),
@@ -601,7 +606,7 @@ export function createMemoryPanels(deps: PanelDeps) {
           { type: 'text', small: true, tone: 'muted', text: `${KIND_LABEL[message.kind]} · ${when(message.at)}${counts ? ` · ${formatChars(message.text.length)} chars` : ''}` },
         ],
       },
-      { type: 'markdown', text: cut ? message.text.slice(0, MESSAGE_SHOWN_CHARS) : message.text },
+      { type: 'markdown', text: cut ? headOf(message.text, MESSAGE_SHOWN_CHARS) : message.text },
       ...(cut ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Cut short here. Agents can zoom into the whole message.' }] : []),
       {
         type: 'row',
@@ -684,7 +689,7 @@ export function createMemoryPanels(deps: PanelDeps) {
             gap: 'tight',
             children: [
               { type: 'text', small: true, tone: 'muted', text: node.state === 'pending' ? 'Not summarized yet. Until it is, agents get this cut-short stand-in:' : `Summary of these ${plural(talk(here), 'message')}` },
-              { type: 'text', text: labelKinds(node.text) },
+              { type: 'text', text: shownLine(node.text) },
               { type: 'text', small: true, tone: 'muted', text: `Agents open it with zoom(${here.from}, ${here.to - here.from})` },
             ],
           },
@@ -703,7 +708,7 @@ export function createMemoryPanels(deps: PanelDeps) {
             label: KIND_LABEL[message.kind],
             detail: when(message.at),
             hint: idsText(group),
-            description: oneLine(message.text).slice(0, 300),
+            description: previewOf(message),
             ...(kinds[i] && { dot: PART_TONE[kinds[i]!] }),
             ...(came === group && { selected: true }),
             action: { name: 'open', value: group.from },
@@ -713,8 +718,8 @@ export function createMemoryPanels(deps: PanelDeps) {
           const line = group.block ? nodeOf(messages, summaries, group.block.id, group.block.n, read) : undefined
           const description = line
             ? line.state === 'pending'
-              ? `Not summarized yet. ${labelKinds(line.text)}`
-              : labelKinds(line.text)
+              ? `Not summarized yet. ${shownLine(line.text)}`
+              : shownLine(line.text)
             : group.to === count
               ? 'The newest messages, not one group yet.'
               : CUT_GROUP_TEXT
@@ -780,7 +785,7 @@ export function createMemoryPanels(deps: PanelDeps) {
     const { summary, from, omitted, start } = rollingParts(messages, rolling, true)
     const messageRow = (id: number, full: boolean): ExtensionListItem => ({
       key: `m${id}`,
-      label: oneLine(`${KIND_LABEL[messages[id]!.kind]}: ${messages[id]!.text}`),
+      label: `${KIND_LABEL[messages[id]!.kind]}: ${previewOf(messages[id]!)}`,
       detail: when(messages[id]!.at),
       hint: idsText({ from: id, to: id + 1 }),
       selected: picked === `m${id}`,

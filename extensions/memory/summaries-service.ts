@@ -108,8 +108,12 @@ export function openSummariesService(latest: Latest, options: SummariesOptions =
   const rollingChecked = new Set<string>()
   const checkRolling = (host: ExtensionHost, chatId: string, messages: MemoryMessage[]) => {
     if (rollingChecked.has(chatId)) return
-    rollingChecked.add(chatId)
-    removeStaleRolling(host.chatStorage(chatId), messages)
+    try {
+      removeStaleRolling(host.chatStorage(chatId), messages)
+      rollingChecked.add(chatId)
+    } catch {
+      // It can't be read just now: checked at the next use.
+    }
   }
   const rollingOf = (host: ExtensionHost, chatId: string, messages: MemoryMessage[]) => {
     checkRolling(host, chatId, messages)

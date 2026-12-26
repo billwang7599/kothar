@@ -300,8 +300,12 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       const host = remember(context)
       view.forget(chat.id)
       learned.section.forget(chat.id)
-      learned.forgetFrom(host, chat.id, firstMessage)
-      summaries.forgetFrom(host, chat.id, firstMessage)
+      try {
+        learned.forgetFrom(host, chat.id, firstMessage)
+      } finally {
+        // Whatever happens to Learned's files, no summary keeps what was deleted.
+        summaries.forgetFrom(host, chat.id, firstMessage)
+      }
     },
   }
 }

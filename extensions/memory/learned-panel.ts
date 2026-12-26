@@ -3,6 +3,7 @@
 // offers Tidy, whose result is shown to keep or discard before anything changes.
 import type { ChatDetail, ExtensionAction, ExtensionContext, ExtensionListItem, ExtensionView } from '@kothar/extension-api'
 import {
+  changeState,
   cleanLine,
   dismiss,
   cleanTopic,
@@ -18,7 +19,6 @@ import {
   readState,
   topicsOf,
   writeLines,
-  writeState,
   type LearnedLine,
 } from './learned.ts'
 import { tidyOffer, type TidyPreview } from './learned-tidy.ts'
@@ -430,7 +430,7 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
         break
       case 'learned-fold': {
         const open = (action.value as { open?: unknown } | null)?.open
-        if (typeof open === 'boolean') writeState(storage, { ...readState(storage), open })
+        if (typeof open === 'boolean') changeState(storage, (state) => ({ ...state, open }))
         break
       }
       case 'learned-switch':
@@ -480,9 +480,8 @@ export function createLearnedSection(deps: LearnedPanelDeps) {
       case 'learned-undo-forget': {
         if (!forgot) break
         if (forgot.dismissed) {
-          const current = readState(storage)
           const key = normalized(forgot.line.text)
-          writeState(storage, { ...current, dismissed: (current.dismissed ?? []).filter((d) => normalized(d) !== key) })
+          changeState(storage, (state) => ({ ...state, dismissed: (state.dismissed ?? []).filter((d) => normalized(d) !== key) }))
         }
         const next = unforget(lines, forgot)
         if (next !== lines) save(next)
