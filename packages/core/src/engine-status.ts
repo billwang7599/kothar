@@ -1,6 +1,6 @@
 // What Kothar knows of each engine: whether it's installed, signed in and which models it has, as it was last detected,
 // and whether the user has it on. Which engine and model a chat runs on is models.ts's.
-import type { Adapter, CoreMessage, EngineInfo, Machine } from './shared.ts'
+import type { Adapter, CoreMessage, EngineInfo, LocalModels, Machine } from './shared.ts'
 import type { Settings } from './settings-type.ts'
 import { nameModels } from './models.ts'
 import { messageOf } from './util.ts'
@@ -13,20 +13,34 @@ export type EngineStatusDeps = {
   settings: Pick<Settings, 'engines'>
   /** What the user set for an ACP agent they added; undefined for any other engine. */
   acpAgentOf: (engine: string) => EngineInfo['acp']
+  /** The local model server added for an engine (accounts.ts), if it runs local models and has one. */
+  localModelsOf: (engine: string) => LocalModels | undefined
   broadcast: (message: CoreMessage) => void
 }
 
-export function openEngineStatus({ adapters, adapterFor, machine, settings, acpAgentOf, broadcast }: EngineStatusDeps) {
-  const detected = new Map<string, Omit<EngineInfo, 'id' | 'enabled'>>()
+type Detected = Omit<EngineInfo, 'id' | 'enabled'>
+
+export function openEngineStatus({ adapters, adapterFor, machine, settings, acpAgentOf, localModelsOf, broadcast }: EngineStatusDeps) {
+  const detected = new Map<string, Detected>()
   // How messages the user reads name an engine: "Claude Code", not its id "claude-code".
   const engineLabel = (engine: string) => adapterFor(engine)?.name ?? engine
   const isEnabled = (engine: string) => settings.engines[engine] === true
   const checkEnabled = (engine: string) => {
     if (!isEnabled(engine)) throw new Error(`${engineLabel(engine)} is off. Turn it on in Settings.`)
   }
-  const engineInfo = (id: string): EngineInfo => {
+  // An engine as detected, with its local server's models that can call tools after its own, named as the server names
+  // them. One means it can run, signed in or not.
+  const statusOf = (id: string): Detected => {
     const status = detected.get(id) ?? { installed: false, signedIn: false }
-    const { name, steering, install, complete, limits, limitResets, usage } = adapterFor(id) ?? {}
+    const modelId = adapterFor(id)?.localModels?.modelId
+    const local = modelId && status.installed && localModelsOf(id)?.models.filter((m) => m.tools)
+    if (!local || !local.length) return status
+    const options = local.map((m) => ({ id: modelId(m.id), label: m.id, thinking: [] }))
+    return { ...status, signedIn: true, models: [...(status.models ?? []), ...options] }
+  }
+  const engineInfo = (id: string): EngineInfo => {
+    const status = statusOf(id)
+    const { name, steering, install, complete, limits, limitResets, usage, localModels } = adapterFor(id) ?? {}
     const acp = acpAgentOf(id)
     return {
       id,
@@ -40,6 +54,7 @@ export function openEngineStatus({ adapters, adapterFor, machine, settings, acpA
       ...(limits && { limits: true as const }),
       ...(limitResets && { limitResets }),
       ...(usage && { usageCommand: true as const }),
+      ...(localModels && { localModels: true as const }),
     }
   }
   const engineInfos = () => adapters.map((adapter) => engineInfo(adapter.id))
@@ -51,7 +66,7 @@ export function openEngineStatus({ adapters, adapterFor, machine, settings, acpA
     }
     broadcast({ type: 'engine.updated', engine: engineInfo(adapter.id) })
   }
-  const offersModel = (engine: string, model?: string) => detected.get(engine)?.models?.some((m) => m.id === model) === true
+  const offersModel = (engine: string, model?: string) => statusOf(engine).models?.some((m) => m.id === model) === true
 
   return {
     engineLabel,

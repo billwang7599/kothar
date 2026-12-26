@@ -15,6 +15,7 @@ function start(adapters: Adapter[], engines: Record<string, boolean> = {}, acp?:
     machine: sandboxingMachine,
     settings,
     acpAgentOf: () => acp,
+    localModelsOf: () => undefined,
     broadcast: (message) => messages.push(message),
   })
   return { ...status, messages, settings }

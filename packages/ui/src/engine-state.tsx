@@ -14,7 +14,8 @@ export type EngineReadiness = 'missing' | 'signedOut' | 'off' | 'ready'
 export function readiness(engine: EngineInfo, accounts?: EngineAccounts): EngineReadiness {
   if (!engine.installed) return 'missing'
   const active = accounts?.accounts.find((a) => a.id === accounts.active)
-  if (!(active?.signedIn ?? engine.signedIn)) return 'signedOut'
+  // With a local model server it can run without a sign-in.
+  if (!(accounts?.local?.saved || (active?.signedIn ?? engine.signedIn))) return 'signedOut'
   return engine.enabled ? 'ready' : 'off'
 }
 

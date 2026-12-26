@@ -81,7 +81,7 @@ async function serve(
   const garage = options.garage ?? tempGarage()
   const core = openCore({
     garage,
-    adapters: [createFakeAdapter(undefined, 0)],
+    adapters: [{ ...createFakeAdapter(undefined, 0), localModels: { modelId: (id) => `local/${id}` } }],
     defaultEngine: 'fake',
     machine: sandboxingMachine,
     ...(options.keepAwake && { keepAwake: options.keepAwake, keepAwakeGraceMs: 0 }),
@@ -235,6 +235,19 @@ describe('a phone pairs once and is known by its two halves', () => {
     window.socket.send(JSON.stringify({ type: 'account.signInAgain', engine: 'fake', accountId: 'default' }))
     await until(() => login() !== undefined)
     expect(login()!.away).toBeUndefined()
+  })
+
+  it('takes a local model server from a paired device', async () => {
+    const { port, core, access } = await serve({ access: 'on' })
+    core.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true }, () => {})
+    const paired = await phonePair(port, access().createPairingCode().code)
+    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
+    await typesOf(phone, 2)
+    // An address Kothar can't use, so nothing is asked of any server.
+    phone.socket.send(JSON.stringify({ type: 'localModels.save', engine: 'fake', url: 'no good' }))
+    const local = () => core.accounts().find((a) => a.engine === 'fake')!.local!
+    await until(() => local().error !== undefined)
+    expect(local()).toEqual({ url: 'no good', models: [], error: 'A server address has no spaces' })
   })
 
   it('refuses both halves from any other Origin, and with no Origin on the socket', async () => {

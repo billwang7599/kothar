@@ -2,16 +2,17 @@
 // saying what it is ("Claude Max · your terminal login"). Clicking a row uses it, and a check marks the one in use.
 // Remove sits out of sight in the row's ⋯ (on hover or keyboard focus) and on right-click. One "Add account…" row at
 // the bottom signs in or takes an API key, with no name to type first: accounts are called by their email.
-import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, Plus } from 'lucide-react'
 import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared'
-import { Button, confirm, ErrorText, Hint, Select, useEscCancels } from '../controls.tsx'
+import { Button, confirm, ErrorText, Hint, Select } from '../controls.tsx'
 import { ContextMenu, Menu, MoreMenu, type MenuEntry } from '../menu.tsx'
 import { GLIDE_ROW, HoverGlide } from '../hover-glide.tsx'
-import { ROW_GLIDE } from '../row-states.ts'
 import { accountDetail, accountName, listedAccounts } from '../accounts.ts'
 import { Text } from '../text-row.tsx'
 import { onPairedDevice } from '../paired-device.ts'
+import { ADD_ROW, AddForm, INDENT, PICK, ROW, ROW_ACTION } from './account-rows.tsx'
+import { LocalServerForm, LocalServerRow } from './local-models.tsx'
 import { needsSignIn, SIGN_IN_ON_COMPUTER, SignInAgain, wayIsElsewhere } from '../sign-in-again.tsx'
 import { ENTER_CODE, finishesElsewhere, PasteCode, SignInCode } from '../sign-in-code.tsx'
 
@@ -21,15 +22,6 @@ type EngineAccountsProps = { accounts: EngineAccounts; connected: boolean; send:
 const SIGN_IN_WITH: Record<string, string> = { 'claude-code': 'Claude', codex: 'ChatGPT' }
 
 const LIST = 'relative isolate flex flex-col rounded-lg border bg-elevated p-4 shadow-raised'
-// A row's own box: rows touch, the list's one wash glides between them (DESIGN.md, one ink highlight per list).
-const ROW = `group/account relative flex min-w-0 items-center gap-8 rounded-md pr-6 ${ROW_GLIDE}`
-const PICK =
-  'flex min-w-0 flex-1 items-center gap-8 rounded-md py-8 pl-8 text-left outline-offset-0 disabled:cursor-default'
-// The ⋯ keeps its place at rest so nothing in the row moves when the pointer comes in, and takes clicks while hidden,
-// as the sidebar's rows (DESIGN.md, Revealed on hover).
-const ROW_ACTION =
-  'transition-opacity duration-120 ease-out motion-reduce:transition-none opacity-0 group-hover/account:opacity-100 ' +
-  'group-has-[:focus-visible]/account:opacity-100 has-data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100'
 
 /** One engine's accounts; `engineName` is how the UI names the engine, its id when not given. */
 export function EngineAccountsSection({ accounts, engineName = accounts.engine, connected, send }: EngineAccountsProps & { engineName?: string }) {
@@ -54,7 +46,7 @@ export function EngineAccountsSection({ accounts, engineName = accounts.engine, 
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     const end = e.key === 'Home' ? 'first' : e.key === 'End' ? 'last' : undefined
     if (!step && !end) return
-    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-account-pick], [data-account-add]')]
+    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-account-pick], [data-local-edit], [data-account-add]')]
     const at = rows.indexOf(document.activeElement as HTMLElement)
     if (at < 0) return
     e.preventDefault()
@@ -82,6 +74,7 @@ export function EngineAccountsSection({ accounts, engineName = accounts.engine, 
             )}
           </AccountRow>
         ))}
+        {accounts.local && (accounts.local.url || accounts.local.error) && <LocalServerRow engine={id} local={accounts.local} connected={connected} send={send} />}
         <div className="mx-8 my-4 h-px bg-border" aria-hidden />
         <AddAccount accounts={accounts} engineName={engineName} connected={connected} send={send} />
       </div>
@@ -150,12 +143,6 @@ function AccountRow({ account, inUse, detail, connected, use, remove, children }
     </ContextMenu>
   )
 }
-
-// A form's Cancel and Add wrap together, to the right on a narrow window.
-const FORM_BUTTONS = 'flex shrink-0 items-center gap-8 max-[480px]:ml-auto'
-// The width of a row's icon, so what's under it lines up.
-const INDENT = <span className="w-14 shrink-0" aria-hidden />
-const ADD_ROW = 'flex min-h-36 min-w-0 items-center gap-8 rounded-md py-6 pl-8 pr-6'
 
 /**
  * The last row: "Add account…", which offers a sign-in and an API key (or goes straight to the only one there is), then
@@ -228,47 +215,6 @@ const ElsewhereLine = () => (
   </span>
 )
 
-type AddFormProps = {
-  /** What was typed so far; Esc asks before dropping it. */
-  typed: string
-  ask: string
-  /** The adding button's word; none hides it. */
-  add?: string
-  ready: boolean
-  submit: () => void
-  done: () => void
-  children: ReactNode
-  after?: ReactNode
-}
-
-/** What Add account… turns into: its fields, then Cancel (or Esc), which puts the row back, and Add. */
-function AddForm({ typed, ask, add, ready, submit, done, children, after, ...data }: AddFormProps) {
-  const ref = useEscCancels<HTMLFormElement>(done, { dirty: typed.trim() !== '', ask })
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    if (!ready) return
-    submit()
-    done()
-  }
-  return (
-    <form ref={ref} className={`${ADD_ROW} flex-wrap`} onSubmit={onSubmit} {...data}>
-      {INDENT}
-      {children}
-      <span className={FORM_BUTTONS}>
-        <Button size="small" type="button" onClick={done}>
-          Cancel
-        </Button>
-        {add && (
-          <Button size="small" variant="primary" disabled={!ready}>
-            {add}
-          </Button>
-        )}
-      </span>
-      {after}
-    </form>
-  )
-}
-
 type KeyInputProps = { className: string; value: string; set: (key: string) => void; autoFocus?: boolean }
 
 const KeyInput = ({ set, ...input }: KeyInputProps) => (
@@ -282,7 +228,7 @@ function KeyField({ engine, elsewhere, connected, send, done }: KeyFieldProps) {
   const [key, setKey] = useState('')
   return (
     <AddForm
-      typed={key}
+      dirty={key.trim() !== ''}
       ask="Discard this API key?"
       add="Add"
       ready={connected && !!key.trim()}
@@ -344,11 +290,16 @@ function LoginProgress({ accounts, login, connected, send, cancel }: EngineAccou
   )
 }
 
+// The provider picker's value for Local models; no engine names a provider this way.
+const LOCAL = ':local'
+
 // For engines that sign in to many providers: the provider, how (when it offers more than one way), then a key or a
 // browser sign-in. No name: the account is called by what it signs in as.
 function ProviderAccountForm({ accounts, connected, send, done }: EngineAccountsProps & { done: () => void }) {
   const id = accounts.engine
   const providers = accounts.providers ?? []
+  // One server at a time: once there's one, its own row edits it.
+  const offersLocal = accounts.local !== undefined && !accounts.local.url
   const [providerId, setProviderId] = useState('')
   const [methodId, setMethodId] = useState('')
   const [key, setKey] = useState('')
@@ -362,6 +313,21 @@ function ProviderAccountForm({ accounts, connected, send, done }: EngineAccounts
     setProviderId(value)
     setMethodId('')
   }
+  const providerSelect = (
+    <Select
+      label="Provider"
+      value={providerId}
+      placeholder="Provider…"
+      hint="The model provider this account signs in to"
+      disabled={!connected || (!providers.length && !offersLocal)}
+      options={[
+        ...(offersLocal ? [{ value: LOCAL, label: 'Local models', group: 'Your own server' }] : []),
+        ...providers.map((p) => ({ value: p.id, label: p.name, group: p.group })),
+      ]}
+      onChange={pickProvider}
+    />
+  )
+  if (offersLocal && providerId === LOCAL) return <LocalServerForm engine={id} connected={connected} send={send} done={done} lead={providerSelect} />
   const byKey = method?.kind === 'apiKey'
   const submit = () => {
     const choice = { engine: id, provider: providerId, method: method?.id }
@@ -369,7 +335,7 @@ function ProviderAccountForm({ accounts, connected, send, done }: EngineAccounts
   }
   return (
     <AddForm
-      typed={key}
+      dirty={key.trim() !== ''}
       ask="Discard this account?"
       add={byKey ? 'Add' : elsewhere && !method ? undefined : 'Sign in…'}
       ready={connected && !!method && (!byKey || !!key.trim())}
@@ -378,15 +344,7 @@ function ProviderAccountForm({ accounts, connected, send, done }: EngineAccounts
       after={elsewhere && <ElsewhereLine />}
       data-account-provider
     >
-      <Select
-        label="Provider"
-        value={providerId}
-        placeholder="Provider…"
-        hint="The model provider this account signs in to"
-        disabled={!connected || !providers.length}
-        options={providers.map((p) => ({ value: p.id, label: p.name, group: p.group }))}
-        onChange={pickProvider}
-      />
+      {providerSelect}
       {methods.length > 1 && (
         <Select
           label="Sign-in method"

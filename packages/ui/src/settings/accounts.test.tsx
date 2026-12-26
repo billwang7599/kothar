@@ -7,9 +7,11 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineAccounts } from '@kothar/core/shared'
-import { ConfirmDialog } from '../controls.tsx'
+import { ConfirmDialog, escapeClaimed } from '../controls.tsx'
+import { readiness } from '../engine-state.tsx'
 import { Progress } from '../sign-in-again.tsx'
 import { EngineAccountsSection } from './accounts.tsx'
+import { searchSettings, settingsIndex } from './search-index.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -297,4 +299,151 @@ test('an account’s ⋯ takes a click without a hover first, and shows on touch
   const wrap = more.closest<HTMLElement>('[class*="opacity-0"]')!
   expect(wrap.classList).toContain('[@media(hover:none)]:opacity-100')
   expect(wrap.classList).toContain('group-has-[:focus-visible]/account:opacity-100')
+})
+
+// OpenCode: many providers, and local models from a server on this computer, which any of its accounts can run.
+const opencode: EngineAccounts = {
+  engine: 'opencode',
+  active: 'default',
+  apiKeys: false,
+  accounts: [{ id: 'default', kind: 'login', signedIn: true, label: 'Anthropic API key' }],
+  providers: [{ id: 'anthropic', name: 'Anthropic', group: 'Popular', methods: [{ id: 'api', label: 'API key', kind: 'apiKey' }] }],
+  local: { models: [] },
+}
+const localRow = () => container.querySelector<HTMLElement>('[data-local-models]')
+// The provider dropdown, opened and picked from with the keyboard (jsdom has no pointer capture for Radix's Select).
+const enter = (el: Element) => act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+const openProviders = () => enter(container.querySelector('button[aria-label="Provider"]')!)
+
+test('Add account… offers Local models: one address, Ollama’s filled in, and Save reads its models', () => {
+  const sent: ClientMessage[] = []
+  show(opencode, sent, 'OpenCode')
+  act(() => container.querySelector<HTMLElement>('[data-account-add]')!.click())
+  openProviders()
+  enter(menuItem('Local models')!)
+  const url = container.querySelector<HTMLInputElement>('[data-local-url]')!
+  expect(url.value).toBe('http://localhost:11434')
+  expect(container.querySelector('[data-local-key]')).toBeNull()
+  expect(container.querySelector('[data-local-help]')!.textContent).toContain('set Context length to 64k')
+  expect(container.querySelector('[data-local-help]')!.textContent).toContain('localhost means the computer Kothar runs on')
+  act(() => url.form!.requestSubmit())
+  expect(sent).toEqual([{ type: 'localModels.save', engine: 'opencode', url: 'http://localhost:11434' }])
+  expect(container.querySelector('[data-local-form]')).toBeNull()
+})
+
+test('Esc asks before dropping an address that was changed, emptied too, and not one left as it was', async () => {
+  show(opencode, [], 'OpenCode')
+  const url = () => container.querySelector<HTMLInputElement>('[data-local-url]')
+  const start = () => {
+    act(() => container.querySelector<HTMLElement>('[data-account-add]')!.click())
+    openProviders()
+    enter(menuItem('Local models')!)
+  }
+  // As the Settings window hands Esc on.
+  const esc = async () => {
+    url()!.addEventListener('keydown', (e) => escapeClaimed(e), { once: true })
+    act(() => void url()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await settle()
+  }
+  start()
+  await esc()
+  expect(url()).toBeNull()
+  start()
+  type(url()!, '')
+  await esc()
+  expect(url()).not.toBeNull()
+  expect(document.querySelector('[role="alertdialog"]')!.textContent).toContain('Discard this server?')
+})
+
+test('a saved server is a row under the accounts: where it is, how many models, and which it left out', () => {
+  show({ ...opencode, local: { url: 'http://localhost:11434', saved: true, ollama: true, models: ['qwen3:8b'], noTools: ['gemma:2b'] } }, [], 'OpenCode')
+  expect(localRow()!.textContent).toContain('Local models')
+  expect(localRow()!.querySelector('[data-local-detail]')!.textContent).toBe("localhost:11434 · 1 model · 1 can't use tools")
+  // Not offered again while one is saved.
+  act(() => container.querySelector<HTMLElement>('[data-account-add]')!.click())
+  openProviders()
+  expect(menuItem('Anthropic')).toBeDefined()
+  expect(menuItem('Local models')).toBeUndefined()
+})
+
+test("a saved Ollama that gives models too short a context says so on its row", () => {
+  show({ ...opencode, local: { url: 'http://localhost:11434', saved: true, ollama: true, models: ['qwen3:4b'], short: { model: 'qwen3:4b', tokens: 4096 } } }, [], 'OpenCode')
+  expect(localRow()!.querySelector('[data-local-short]')!.textContent).toContain('Ollama gives qwen3:4b only 4,096 tokens')
+})
+
+test('clicking the row edits the address; a key goes in only when asked for', () => {
+  const sent: ClientMessage[] = []
+  show({ ...opencode, local: { url: 'http://gpu-box:1234', saved: true, models: ['coder'] } }, sent, 'OpenCode')
+  act(() => localRow()!.querySelector<HTMLElement>('[data-local-edit]')!.click())
+  const url = container.querySelector<HTMLInputElement>('[data-local-url]')!
+  expect(url.value).toBe('http://gpu-box:1234')
+  expect(container.querySelector('[data-local-help]')!.textContent).not.toContain('localhost')
+  act(() => container.querySelector<HTMLElement>('[data-local-add-key]')!.click())
+  type(container.querySelector<HTMLInputElement>('[data-local-key]')!, ' sk-local ')
+  act(() => url.form!.requestSubmit())
+  expect(sent).toEqual([{ type: 'localModels.save', engine: 'opencode', url: 'http://gpu-box:1234', apiKey: 'sk-local' }])
+})
+
+test('a check that failed says why, with the command to type; one never saved is dismissed without asking', () => {
+  const sent: ClientMessage[] = []
+  const error = 'No models yet. Run `ollama pull qwen3` in a terminal, then save again.'
+  show({ ...opencode, local: { url: 'http://localhost:11434', models: [], error } }, sent, 'OpenCode')
+  const shown = localRow()!.querySelector('[data-local-error]')!
+  expect(shown.textContent).toBe('No models yet. Run ollama pull qwen3 in a terminal, then save again.')
+  expect(shown.querySelector('code')!.textContent).toBe('ollama pull qwen3')
+  open(localRow()!.querySelector<HTMLElement>('[aria-label="More for Local models"]')!)
+  act(() => menuItem('Dismiss')!.click())
+  expect(sent).toEqual([{ type: 'localModels.remove', engine: 'opencode' }])
+})
+
+test('a server that wants a key opens with the key field; removing a saved one asks first', async () => {
+  const sent: ClientMessage[] = []
+  const local = { url: 'https://models.example.com', saved: true as const, models: ['m'], error: 'models.example.com turned down the key.', needsKey: true as const }
+  show({ ...opencode, local }, sent, 'OpenCode')
+  open(localRow()!.querySelector<HTMLElement>('[aria-label="More for Local models"]')!)
+  act(() => menuItem('Remove…')!.click())
+  const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!
+  expect(dialog.textContent).toContain('Remove the local models at models.example.com?')
+  act(() => button('Remove', dialog)[0]!.click())
+  await settle()
+  expect(sent).toEqual([{ type: 'localModels.remove', engine: 'opencode' }])
+  act(() => localRow()!.querySelector<HTMLElement>('[data-local-edit]')!.click())
+  expect(container.querySelector('[data-local-key]')).not.toBeNull()
+})
+
+test('Settings search finds Local models by Ollama, on engines that run them', () => {
+  const engines = [
+    { id: 'opencode', name: 'OpenCode', enabled: true, installed: true, signedIn: true, localModels: true as const },
+    { id: 'codex', name: 'Codex', enabled: true, installed: true, signedIn: true },
+  ]
+  const found = searchSettings(settingsIndex({ engines, extensions: [] }), 'ollama')
+  expect(found.map((e) => [e.label, e.anchor])).toEqual([['Local models', 'accounts-opencode']])
+})
+
+test('the saved key is only offered for the address it was saved with, and never shown', () => {
+  show({ ...opencode, local: { url: 'https://models.example.com', saved: true, models: ['m'], key: true } }, [], 'OpenCode')
+  act(() => localRow()!.querySelector<HTMLElement>('[data-local-edit]')!.click())
+  const key = () => container.querySelector<HTMLInputElement>('[data-local-key]')!
+  expect([key().type, key().value, key().placeholder]).toEqual(['password', '', 'Saved key'])
+  type(container.querySelector<HTMLInputElement>('[data-local-url]')!, 'https://other.example.com')
+  expect(key().placeholder).toBe('Paste the key')
+})
+
+test('a check that runs again keeps the last one’s words, so nothing below moves', () => {
+  const local = { url: 'http://localhost:11434', saved: true as const, ollama: true as const, models: ['qwen3:4b'], error: "Can't reach Ollama at localhost:11434. Is it running?" }
+  show({ ...opencode, local: { ...local, checking: true } }, [], 'OpenCode')
+  expect(localRow()!.querySelector('[data-local-detail]')!.textContent).toBe('Checking localhost:11434…')
+  expect(localRow()!.querySelector('[data-local-error]')!.textContent).toBe(local.error)
+})
+
+test('a model with a short context of its own is told apart from the server’s setting', () => {
+  show({ ...opencode, local: { url: 'http://localhost:11434', saved: true, ollama: true, models: ['a'], short: { model: 'a', tokens: 8192, ownLimit: true } } }, [], 'OpenCode')
+  expect(localRow()!.querySelector('[data-local-short]')!.textContent).toBe('a is set to only 8,192 tokens, too few for agents. Raise its num_ctx to 65536 or pick another model.')
+})
+
+test('a signed-out engine with a local server can run', () => {
+  const engine = { id: 'opencode', enabled: true, installed: true, signedIn: true }
+  const signedOut = { ...opencode, accounts: [{ id: 'default', kind: 'login' as const, signedIn: false }] }
+  expect(readiness(engine, signedOut)).toBe('signedOut')
+  expect(readiness(engine, { ...signedOut, local: { url: 'http://localhost:11434', saved: true, models: ['a'] } })).toBe('ready')
 })

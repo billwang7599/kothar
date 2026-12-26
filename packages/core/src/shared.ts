@@ -212,6 +212,8 @@ export type EngineInfo = Omit<EngineStatus, 'models'> & {
   limitResets?: { url: string; name: string }
   // Typing /usage shows the account's plan limits (Adapter.usage). Without it, /usage says the engine reports none.
   usageCommand?: true
+  // It runs models from a local server added under its accounts (Adapter.localModels).
+  localModels?: true
 }
 
 export type SessionOptions = {
@@ -237,7 +239,18 @@ export type SessionOptions = {
   tools?: { off: string[]; on: string[] }
   // Every built-in tool off (the Engine tools master switch): only MCP tools, Kothar's and extensions', are left.
   noTools?: boolean
+  // The local model server the user added (Settings → Engines → Accounts → Local models), for adapters with `localModels`.
+  localModels?: LocalModels
 }
+
+// A model on a local server (Ollama, LM Studio, llama.cpp's server, vLLM), as Kothar read it when the user clicked Save
+// or Check again (local-models.ts). id: the server's own name for it. context: the tokens Kothar tells the engine it has.
+// tools: whether it can call tools. gives: the server gives it only this many tokens, fewer than agents need and it
+// takes; ownLimit: because of the model's own setting, not the server's.
+export type LocalModel = { id: string; context: number; tools: boolean; gives?: number; ownLimit?: true }
+// url: without a trailing slash or /v1. keyFile: the file with the server's key (0600), if it wants one. An adapter has the
+// engine read it from there and sends it only to url, never putting it where agents or other processes can see it.
+export type LocalModels = { url: string; keyFile?: string; models: LocalModel[] }
 
 // Where an engine's built-in tool sits by default (Settings → Engines → Tools):
 // - core: what the engine works with (commands, edits, reads, searches); on.
@@ -333,6 +346,7 @@ export type CompleteOptions = CompletionRequest & {
   model: string
   accountDir?: string
   apiKey?: string
+  localModels?: LocalModels
   sandbox?: Sandbox
   // Called with what the call used, if the engine says (once per model it called).
   onUsage?: (usage: Usage) => void
@@ -416,6 +430,9 @@ export interface Adapter {
   // The engine's built-in tools it knows, which Kothar can switch on and off per session (SessionOptions.tools,
   // noTools). Without it, the engine's tools can't be switched.
   tools?: EngineToolSpec[]
+  // It runs models from a local server the user added (SessionOptions.localModels), whichever account is in use.
+  // modelId: the engine's id for one of the server's models, as its model picker and sessions name it.
+  localModels?: { modelId(id: string): string }
   accounts?: {
     status(machine: Machine, accountDir?: string): Promise<AccountStatus>
     // Without it, new accounts can only be API keys (an engine whose sign-in Kothar can't run, such as Antigravity CLI's).
@@ -481,6 +498,26 @@ export type EngineAccounts = {
   // new one.
   login?: { accountId?: string; away?: true; url?: string; noCode?: boolean; userCode?: string; instructions?: string; error?: string; adding?: boolean }
   providers?: AccountProvider[]
+  // On engines that run local models (Adapter.localModels): the server added, if any.
+  local?: LocalModelsState
+}
+
+// A local model server as Settings shows it. url: the one saved, or being checked or added. models: the names the picker
+// offers; noTools: those left out because they can't call tools. key: a key is saved with it. checking: Kothar is reading
+// the server's models now. error: why the last check failed (what was saved before stays). needsKey: the server turned
+// Kothar away for want of a key. short: the model the server gives the fewest tokens, when agents need more
+// (LocalModel.gives).
+export type LocalModelsState = {
+  url?: string
+  saved?: true
+  ollama?: true
+  models: string[]
+  noTools?: string[]
+  key?: true
+  checking?: true
+  error?: string
+  needsKey?: true
+  short?: { model: string; tokens: number; ownLimit?: true }
 }
 
 export const PERMISSION_DEFAULTS = {
@@ -1709,6 +1746,10 @@ export type ClientMessage =
   | { type: 'account.signInAgain'; engine: string; accountId: string; away?: true }
   | { type: 'account.use'; engine: string; accountId: string }
   | { type: 'account.remove'; engine: string; accountId: string }
+  // Reads the models of the local server at url now and, if agents can run any, saves it for the engine. apiKey: for a
+  // server that wants one; without it, the one saved with the same url is used.
+  | { type: 'localModels.save'; engine: string; url: string; apiKey?: string }
+  | { type: 'localModels.remove'; engine: string }
   // Replies with marketplace.catalog. saved: what the last check found, read from disk with nothing asked of the network;
   // no reply when there's none.
   | { type: 'marketplace.list'; saved?: true }

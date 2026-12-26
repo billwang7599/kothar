@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isUnread, readSavedJson } from './damaged-file.ts'
+import { openLocalServer, type LocalServer } from './local-server.ts'
 import { headlessMachine } from './machine.ts'
 import { writeFileLater } from './safe-save.ts'
 import { accountName } from './shared.ts'
 import { isRecord, messageOf, readSaved, writeFileAtomic } from './util.ts'
-import type { Account, AccountChoice, AccountStatus, AccountLimits, AccountWindow, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
+import type { Account, AccountChoice, AccountStatus, AccountLimits, AccountWindow, UsageWindow, Adapter, CoreMessage, EngineAccounts, LocalModels, LoginFlow, Machine } from './shared.ts'
 
 const DEFAULT_ID = 'default'
 const LIMITS_FILE = 'usage.json'
@@ -114,6 +115,8 @@ type Engine = {
   // dir: the folder the sign-in writes to, removed if it fails; none when signing an account in again, as its folder
   // is kept whatever happens.
   login?: { flow?: LoginFlow; dir?: string }
+  // The local model server added for it, on engines that run local models (Adapter.localModels).
+  local?: LocalServer
 }
 
 export function openAccounts(options: {
@@ -122,6 +125,8 @@ export function openAccounts(options: {
   machine: Machine
   broadcast: (message: CoreMessage) => void
   isBusy: (engine: string) => boolean
+  // The engine's local models changed, so its model list did.
+  localModelsChanged?: (engine: string) => void
 }) {
   const { garage, machine, broadcast, isBusy } = options
   const root = join(garage, 'accounts')
@@ -147,7 +152,16 @@ export function openAccounts(options: {
     const keysOnly = !adapter.accounts.login && { keysOnly: true as const }
     const localSignIn = adapter.accounts.localSignIn && { localSignIn: true as const }
     const state = { engine: adapter.id, active, apiKeys: adapter.accounts.apiKeys === true, ...keysOnly, ...localSignIn, accounts }
-    engines.set(adapter.id, { adapter: { ...adapter, accounts: adapter.accounts }, state })
+    const engine: Engine = { adapter: { ...adapter, accounts: adapter.accounts }, state }
+    if (adapter.localModels) {
+      const changed = (local: EngineAccounts['local'], models: boolean) => {
+        update(engine, { local })
+        if (models) options.localModelsChanged?.(adapter.id)
+      }
+      engine.local = openLocalServer({ dir: join(root, adapter.id), machine, changed })
+      engine.state = { ...state, local: engine.local.state() }
+    }
+    engines.set(adapter.id, engine)
   }
 
   const update = (engine: Engine, change: Partial<EngineAccounts>, persist = false) => {
@@ -173,6 +187,12 @@ export function openAccounts(options: {
     const engine = engines.get(id)
     if (!engine) throw new Error(`Engine "${id}" has no accounts`)
     return engine
+  }
+
+  const localServerOf = (id: string) => {
+    const { local, adapter } = engineFor(id)
+    if (!local) throw new Error(`${adapter.name ?? id} doesn't run local models`)
+    return local
   }
 
   const accountFor = (engine: Engine, id: string) => {
@@ -409,19 +429,31 @@ export function openAccounts(options: {
     update(engine, { accounts: engine.state.accounts.map((a) => (a.id === account.id ? expired(a) : a)) }, true)
   }
 
+  const activeAccountOf = (engine: string): { accountDir?: string; apiKey?: string } => {
+    const state = engines.get(engine)?.state
+    const account = state?.accounts.find((a) => a.id === state.active)
+    if (!account || account.id === DEFAULT_ID) return {}
+    const accountDir = dirOf(engine, account.id)
+    if (account.kind !== 'apiKey' || keepsKeys(engines.get(engine)!)) return { accountDir }
+    return { accountDir, apiKey: readFileSync(keyFile(accountDir), 'utf8') }
+  }
+
+  const localModelsOf = (engine: string) => engines.get(engine)?.local?.session()
+
   return {
     list: () => [...engines.values()].map((engine) => engine.state),
     recordLimits,
     markExpired,
     activeOf: (engine: string) => engines.get(engine)?.state.active,
-    sessionFor(engine: string): { accountDir?: string; apiKey?: string } {
-      const state = engines.get(engine)?.state
-      const account = state?.accounts.find((a) => a.id === state.active)
-      if (!account || account.id === DEFAULT_ID) return {}
-      const accountDir = dirOf(engine, account.id)
-      if (account.kind !== 'apiKey' || keepsKeys(engines.get(engine)!)) return { accountDir }
-      return { accountDir, apiKey: readFileSync(keyFile(accountDir), 'utf8') }
+    // What a session or call on the engine takes from here: the account in use, and the local server whichever that is, so
+    // a local model runs on any of them.
+    sessionFor(engine: string): { accountDir?: string; apiKey?: string; localModels?: LocalModels } {
+      const localModels = localModelsOf(engine)
+      return { ...activeAccountOf(engine), ...(localModels && { localModels }) }
     },
+    localModelsOf,
+    saveLocalModels: (engine: string, url: string, apiKey?: string) => localServerOf(engine).save(url, apiKey),
+    removeLocalModels: (engine: string) => localServerOf(engine).remove(),
     async refresh() {
       await Promise.all(
         [...engines.values()].map(async (engine) => {

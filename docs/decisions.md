@@ -1221,3 +1221,19 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **Who may do what on the core's door is decided in one file** (core `request-access.ts`), and `request-access.test.ts`
   states the whole rule as a table against the real server: a new way in is a new row. The window's token reads
   pictures and files from any Origin, a foreign one too, on purpose: an `<img>` sends none, and the token is the secret.
+- **Local models (Ollama, LM Studio, llama.cpp, vLLM) run through OpenCode.** A model server isn't an agent, so it needs
+  one around it, and OpenCode takes any OpenAI-compatible provider. Kothar writes a `kothar-local` provider into the
+  config of a run on a local model (`localConfig` in `opencode.ts`), whatever OpenCode account is in use, so picking one
+  never means switching accounts. It isn't an account: the one server is in `accounts/opencode/local-models.json`
+  (`local-server.ts`) and has a row of its own. Not OpenCode's own Ollama discovery, which refreshes the list by itself:
+  Kothar reads the models only on Save or Check again (`local-models.ts`), and leaves out those that can't call tools.
+  - **The address and key go to that server only.** curl runs with `-q`, `--noproxy '*'` and no `-L`, so no `~/.curlrc`,
+    proxy or redirect sends them on, and the run gets the host in `NO_PROXY`. The key has a file of its own, named anew
+    for each key and pointed to by the JSON, so no crash pairs it with another address. OpenCode reads it with
+    `{file:…}` through a link, so it's in no config, argument or environment, which other processes can read. A model name
+    with braces is dropped, since OpenCode would read `{file:…}` in one too.
+  - **Kothar can't set the context window.** Ollama's OpenAI-style API takes no `num_ctx`, and a Modelfile copy would
+    change the user's Ollama behind their back. So OpenCode is told 64k (Ollama's advice for agents) or what the server
+    says, never more than the model takes, and Settings warns when the server gives less.
+  - **A local model's errors have no kind** (`LOCAL_ERRORS`): a refused key would sign the account in use out, and a
+    server that isn't running would read as Kothar being offline.

@@ -118,6 +118,8 @@ export function settingsIndex({ engines, extensions, corePrompts = [], workFolde
   for (const engine of engines) {
     entries.push({ page: 'engines', anchor: settingAnchor('engine', engine.id), section: 'Engines', label: engineName(engine) || engine.id, text: engine.id })
     entries.push({ page: 'engines', anchor: `accounts-${engine.id}`, section: 'Accounts', label: `${engineName(engine) || engine.id} accounts`, text: 'sign in api key' })
+    if (engine.localModels)
+      entries.push({ page: 'engines', anchor: `accounts-${engine.id}`, section: 'Accounts', label: 'Local models', aliases: ['Ollama'], text: 'ollama lm studio llama.cpp vllm local server own computer' })
   }
   // Each tool of an engine that's on, as Engine tools lists them: search opens its engine and group to it.
   const on = new Set(engines.filter((e) => e.enabled).map((e) => e.id))

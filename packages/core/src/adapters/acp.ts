@@ -79,8 +79,8 @@ export type AcpHooks = {
   turnStarted?(): void
 }
 
-// What a hook may do to the running turn.
-type AcpTurn = { limit(message: string, resetsAt?: string): void; running: boolean }
+// What a hook may do to the running turn. `fail` ends one the agent would keep retrying in vain, with this error.
+type AcpTurn = { limit(message: string, resetsAt?: string): void; fail(message: string): void; running: boolean }
 
 // One of Kothar's thinking levels as the value an agent's thought_level option takes, if it takes one close enough.
 export function effortFor(level: ThinkingLevel, values: string[]): string | undefined {
@@ -218,6 +218,7 @@ export function startAcpSession(
   let running = false
   let interrupted = false
   let limited = false
+  let failed: string | undefined
   let reply = { messageId: undefined as string | undefined, text: '' }
   let queued: { text: string; images: ImageInput[] } | undefined
   // The session's cost so far (usage_update), and what of it the turns before have reported.
@@ -229,6 +230,12 @@ export function startAcpSession(
       if (limited || !running || interrupted) return
       limited = true
       emit({ type: 'limit.reached', message, ...(resetsAt && { resetsAt }) })
+    },
+    fail(message) {
+      if (failed !== undefined || !running || interrupted || sessionId === undefined) return
+      failed = message
+      cancelAsked()
+      client.notify('session/cancel', { sessionId })
     },
     get running() {
       return running
@@ -250,8 +257,9 @@ export function startAcpSession(
     flushReply()
     cancelAsked()
     running = false
-    const reason = interrupted ? 'Interrupted' : (error ?? hooks.turnError?.())
+    const reason = interrupted ? 'Interrupted' : (failed ?? error ?? hooks.turnError?.())
     interrupted = false
+    failed = undefined
     const cost = sessionCost === undefined ? undefined : sessionCost - costReported
     if (sessionCost !== undefined) costReported = sessionCost
     const usage = acpUsage(tokens, cost, options.model)
