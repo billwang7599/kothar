@@ -6,47 +6,43 @@ so anyone can replay it for free with no Claude account (commands under each sec
 
 **In short:**
 
-- **Short chats cost more on Kothar.** Long chats cost less. Kothar is built for long-lived chats, and that's the
-  trade it makes.
-- **Break-even is somewhere around message 136 to 240**, depending on the chat.
-- **About 30% cheaper at 500 messages and 31% at 2,000.**
-- **About 4× fewer tokens, but not 4× cheaper.** Prompt-cache pricing makes plain Claude Code's re-read tokens cheap.
-- **Recall of detailed facts is about even** (25 and 24 of 26 exact, against 25), once the test gave Kothar its real
-  tools. A first, flawed run had Kothar at 20.
-- **Work quality late in a 500-message chat is even, and the test is too easy to separate them.** Plain Claude Code
-  and Kothar each followed all 11 earlier decisions in all 3 runs; with no memory at all, the model followed none.
+- **Cost:** long chats cost less on Kothar, about 30% less at 500 and at 2,000 messages. Short ones cost more, about
+  50% more at 38 messages. Kothar became the cheaper one somewhere between message 136 and 240.
+- **Recall:** about even. Asked for 26 detailed facts, Kothar got 25 and 24 exactly right in two runs, and plain Claude
+  Code 25 in one.
+- **Work quality:** even, on a test too easy to separate the two.
 
 ## Cost
 
-Each message's cost is priced the way Anthropic's prompt cache works, at Claude Sonnet 5.5's prices (see
-[The cache model](README.md#the-cache-model)). Totals include memory upkeep: Kothar's background summaries and plain
-Claude Code's compaction. Plain Claude Code compacts at its real threshold (167k tokens).
+Totals for the whole chat, at Claude Sonnet 5.5's prices:
 
-| Chat | Messages | Plain Claude Code | Kothar | Kothar cheaper from |
-|---|---|---|---|---|
-| Short coding session | 38 | $0.27 (1.6M tokens) | $0.41 (1.2M tokens) | never: **Kothar costs about 50% more** |
-| Same session, longer | 278 | $4.00 (35.3M) | $3.12 (9.4M) | message 167 |
-| Hard-recall chat | 500 | $10.68 (96.8M) | $7.60 (26.8M) | message 136 |
-| Marathon | 2,000 | $41.69 (394.6M) | $28.82 (104.5M) | message 240 |
+| Chat | Messages | Plain Claude Code | Kothar | Kothar's cost | Kothar cheaper from |
+|---|---|---|---|---|---|
+| Short coding session | 38 | $0.27 (1.6M tokens) | $0.41 (1.2M tokens) | **about 50% more** | never |
+| Same session, longer | 278 | $4.00 (35.3M) | $3.12 (9.4M) | 22% less | message 167 |
+| Hard-recall chat | 500 | $10.68 (96.8M) | $7.60 (26.8M) | 29% less | message 136 |
+| Marathon | 2,000 | $41.69 (394.6M) | $28.82 (104.5M) | 31% less | message 240 |
 
-**Why fewer tokens isn't an equally smaller bill.** Claude charges very different prices for different kinds of input.
-Reading something back from the prompt cache costs about a twentieth of normal input; writing to the cache costs more
-than normal input. Plain Claude Code sends nearly the same conversation every time, so almost everything it sends is a
-cheap cache read. Kothar's memory view changes every few messages, so more of what it sends is written to the cache
-at the higher price. At 500 messages plain Claude Code paid about 11¢ per million tokens sent, Kothar about 28¢:
-3.6× fewer tokens bought a 29% saving.
+Each message is priced the way Anthropic's prompt cache works ([the cache model](README.md#the-cache-model)). Totals
+include memory upkeep: Kothar's background summaries, and plain Claude Code's compaction at its real threshold (167k
+tokens).
 
-**Why Kothar still wins long chats.** Plain Claude Code re-reads its whole conversation on every message, so its
-cost per message keeps growing with the chat. Kothar's view stays about the same size (12–14k tokens at the end of
-the marathon, against plain Claude Code's 65–85k), so its cost per message stays roughly flat.
+**Why long chats cost less.** Plain Claude Code re-reads its whole conversation on every message, so each message costs
+more as the chat grows. Kothar's view stays about the same size: 12–14k tokens at the end of the marathon, against
+plain Claude Code's 65–85k.
 
-**Why it loses short chats.** Every Kothar message starts a fresh session, which pays again to cache its setup and
-its memory view. Claude Code also adds about 1,100 tokens of its own to every new session in places Kothar can't move
-into the cache (see "The floor" in the README).
+**Why short chats cost more.** Every Kothar message starts a fresh session, which pays again to cache its setup and its
+memory view. Claude Code also adds about 1,100 tokens of its own to every new session in places Kothar can't move into
+the cache (see "The floor" in the [README](README.md)).
 
-**One more honest note:** the replay also has plain Claude Code with its compaction threshold lowered to 40k, a
-setting it doesn't really use. That version is cheaper than Kothar at 278 messages ($2.01 against $3.12), because it
-throws its history away early. It still recalled the 10 easy facts there; it wasn't tested on detailed ones.
+**Why the bill doesn't fall as far as the tokens.** At 500 messages Kothar sent 72% fewer tokens, but the whole chat
+cost 29% less. Almost everything plain Claude Code sends is the same conversation again, read back from the cache at
+about a twentieth of the normal price. Kothar's view changes every few messages, so more of it is written to the cache,
+which costs more than normal input. In a long chat, sending so much less outweighs the higher average price.
+
+**Where plain Claude Code can be cheaper.** The replay also runs it with its compaction threshold lowered to 40k, a
+setting it doesn't really use. It then costs $2.01 at 278 messages, less than Kothar, because it throws its history
+away early. It still recalled the 10 easy facts there; it wasn't tested on detailed ones.
 
 ```sh
 npm run replay                          # 38 and 278 messages
@@ -75,10 +71,10 @@ model answered once from what that side sends, graded with a rubric written befo
 - **The first test was unfair to Kothar.** It left out the search tool Kothar always has in real chats and gave it a
   cut-down stand-in for its zoom tool. Every fact Kothar missed was still in its full history; it read one level of
   summaries and stopped. The test now gives Kothar its real memory tools, worded and run by Kothar's own code.
-- **The change** (Kothar is told that summaries leave out exact paths, numbers and reasons, so it should open the
-  original message or say it isn't sure) made no clear difference on this test.
+- **The change** tells Kothar that summaries leave out exact paths, numbers and reasons, so it should open the original
+  message or say it isn't sure. It made no clear difference here.
 - **A weak spot remains.** In every Kothar run, one answer (why a scheduled job skips weekends) gave a summary's
-  reworded reason instead of the real one. Kothar found facts by searching and never opened an original message.
+  reworded reason instead of the real one.
 - **Cost per answer:** Kothar 80–90k tokens now that it looks things up, against plain Claude Code's 108k.
 
 The first test's answers and the "before the change" run came from earlier versions of the test and of Kothar
@@ -89,21 +85,13 @@ npm run replay -- --hardrecall                    # Kothar's run 1
 npm run replay -- --hardrecall --answer-run 1     # Kothar's run 2
 ```
 
-**Caveats that may favour plain Claude Code:**
+A gap of one fact is noise: each side answered only once or twice.
 
-- At 500 messages it had compacted only once (at message 345), so everything after that was still word for word.
-- Its one summary used our own compaction instructions, which ask it to keep every name and number. Claude Code's
-  real ones aren't public and may be less careful.
-- Much longer chats, where it summarises its own summaries again and again, weren't tested on detailed facts. That's
-  where Kothar, which can always go back to the original messages, should do better, but it's unmeasured.
-- Each side answered once or twice: a gap of one fact is noise.
-
-**Tried and not kept: summaries that copy an exact detail or drop it.** The weak spot above is a summary rewording a
-reason, and the agent trusting it. We tried a summarizer rule: copy a reason, name, number, path or quote word for word,
-or drop it and leave a short pointer such as "cron runs weekdays (reason given)", never reword it. We re-made the
-hard-recall chat's summaries with it on the same cheap model and checked, for free, every summary line covering each
-of the six facts Kothar had trouble with, and which facts were still in view at the last message. Two wordings were
-tried; the goal was no rewording without losing more facts.
+**Tried and not kept: summaries that copy an exact detail or drop it.** To fix that weak spot, we tried a summarizer
+rule: copy a reason, name, number, path or quote word for word, or drop it and leave a short pointer such as "cron runs
+weekdays (reason given)", never reword it. We re-made the hard-recall chat's summaries with it on the same cheap model
+and checked, for free, every summary line covering each of the six facts Kothar had trouble with, and which facts were
+still in view at the last message. Two wordings were tried; the goal was no rewording without losing more facts.
 
 | Hard-recall summaries | Facts in view at message 500 (rest one zoom away) | Six problem facts reworded | Pointers left |
 |---|---|---|---|
@@ -121,9 +109,7 @@ tried; the goal was no rewording without losing more facts.
   summary line in both tries, where Kothar's wording kept it in view. The rule shifts what is kept more than it
   improves it.
 - **So the rule isn't in Kothar.** Every fact is still reachable by zoom and search on all three, so recall depends on
-  the agent looking. What Kothar does keep is the agent-side change: a summary line is a lead, not an answer, and
-  before stating an exact detail the agent searches for the original message, or says it isn't sure. Its live run is
-  in the next section.
+  the agent looking, which is what the next change is about.
 - **Cost:** re-making the summaries was 1,677 calls to Claude Haiku 5.5, $0.89 as Claude Code reported it ($0.12 of
   that re-recording the 278-message chat, which the replay needs for any change to the summary instructions).
 
@@ -201,14 +187,9 @@ traps 11 of 11 contradicted, and empty answers 11 of 11 missed.
 
 What this result can't tell you:
 
-- **One scripted chat**, with decisions stated plainly by the user. Real chats bury them.
 - **One-shot answers.** Each side writes its code in one reply, without running tests or fixing its mistakes.
-- **Plain Claude Code summarised only once**, with our summary instructions that ask it to keep every name and number.
-  Much longer chats, where summaries of summaries lose detail, aren't tested.
 - **Small numbers.** With 11 tickets, a gap of one or two would be noise. Here there's no gap at all, which means the
   test is too easy at this length rather than that the two are equal everywhere.
-- **The long-context angle wasn't run.** The optional `plain-peak` side (plain Claude Code at its fullest context) was
-  left out to stay within the budget.
 
 Grade it yourself, with no Claude account (the grader runs code the model wrote, so use a throwaway machine):
 
@@ -219,6 +200,10 @@ npm run quality -- --runs 3 --layout all
 ## What none of this tells you
 
 - **Scripted chats.** Decisions are stated plainly, once or twice. Real chats bury them.
+- **Plain Claude Code summarised only once** in the 500-message chat, at message 345, so everything after that was still
+  word for word. It used our own summary instructions, which ask it to keep every name and number; Claude Code's real
+  ones aren't public and may be less careful. Both may favour it. Detailed facts in much longer chats, where it
+  summarises its own summaries again and again, are untested.
 - **One model.** Claude Sonnet 5.5 through Claude Code. Other engines and models weren't measured.
 - **Approximate token counts.** The replay counts with Anthropic's published tokenizer, which counts current models'
   tokens somewhat low. Both sides are counted the same way, so the comparison holds; absolute numbers are estimates.
@@ -226,6 +211,6 @@ npm run quality -- --runs 3 --layout all
   sides more.
 - **Subscription limits.** Anthropic doesn't say how cached tokens count toward a plan's usage limits, so these
   dollar figures may not translate into usage-limit savings.
-- **Context quality.** Models tend to get less reliable as their context fills up; Kothar's smaller view might help
-  there. Not measured: the quality test was run only with plain Claude Code's context at about 110k tokens,
-  not near its peak.
+- **A full context.** Models tend to get less reliable as their context fills up, so Kothar's smaller view might help
+  there. Not measured: the quality test ran with plain Claude Code's context at about 110k tokens, and the optional
+  `plain-peak` side (its fullest context) was left out to stay within the budget.
