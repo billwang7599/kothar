@@ -624,7 +624,8 @@ function connect(options: RpcExtensionOptions) {
         }
         if (arg === undefined) return
         if (one === 'context' || one === 'call') {
-          const { host: given, ...rest } = arg as { host?: ExtensionHost; values?: ExtensionValues }
+          // A tool call's signal isn't data, so it stays here: over the protocol a tool doesn't hear that it was stopped yet.
+          const { host: given, signal: _signal, ...rest } = arg as { host?: ExtensionHost; values?: ExtensionValues; signal?: AbortSignal }
           if (given) host = given
           if (rest.values) values = rest.values
           params[one] = rest

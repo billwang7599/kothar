@@ -285,7 +285,9 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     result: 'mcp',
     group: server.name,
     ...withFrame(apps?.frameFor(server, tool)),
-    async run(input, { caller }) {
+    async run(input, { caller, signal }) {
+      // Stopped already: no card for a call that won't be made.
+      signal?.throwIfAborted()
       // Read again, so a server switched off or changed mid-turn isn't called with old settings.
       const current = store?.server(server.id)
       if (!current?.enabled || !scope.serversFor(caller).some((s) => s.id === server.id)) {
@@ -298,7 +300,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         { changes: !reads },
       )
       if (!answer.allow) return deny(answer.message ?? `The user didn't allow ${tool.name} on ${server.name}`)
-      return clients!.call(current, tool.name, input, caller.id)
+      return clients!.call(current, tool.name, input, caller.id, signal)
     },
   })
 

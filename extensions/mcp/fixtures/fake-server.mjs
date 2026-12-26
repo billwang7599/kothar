@@ -9,6 +9,8 @@
 // FAKE_TOOLS (a number) adds that many more tools named many_<n>, for the token-cost warning.
 // Each start appends a line to FAKE_STARTS, if set, so a test can count starts: "start" and its process id.
 // FAKE_HOLD, if set, is a file whose presence holds the answer to initialize back, so a test can catch it starting.
+// FAKE_WAIT, if set, is a file, and adds the tool wait: it's never answered until it's cancelled (and then too late), and
+// the file gets a line for each call of it ("called") and each notifications/cancelled about one ("cancelled").
 import { appendFileSync, existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
@@ -26,6 +28,7 @@ const tools = [
   { name: 'crash', description: 'Exits', inputSchema: { type: 'object', properties: {} } },
   { name: 'add_tool', description: 'Adds a tool', inputSchema: { type: 'object', properties: {} } },
 ]
+if (process.env.FAKE_WAIT) tools.push({ name: 'wait', description: 'Waits', inputSchema: { type: 'object', properties: {} } })
 const PAGE = '<!doctype html><html><body><h1>Forecast</h1><script>parent.postMessage({jsonrpc:"2.0",id:1,method:"ui/initialize",params:{}},"*")</script></body></html>'
 if (process.env.FAKE_APPS) {
   tools.push(
@@ -81,6 +84,9 @@ const results = {
   },
 }
 
+// Calls of wait not cancelled yet, by id.
+const waiting = new Set()
+
 createInterface({ input: process.stdin }).on('line', (line) => {
   let message
   try {
@@ -88,7 +94,15 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   } catch {
     return
   }
+  if (message.method === 'notifications/cancelled' && waiting.delete(message.params.requestId)) {
+    appendFileSync(process.env.FAKE_WAIT, 'cancelled\n')
+    return send({ id: message.params.requestId, result: text('too late') })
+  }
   if (message.id === undefined) return
+  if (message.method === 'tools/call' && message.params.name === 'wait' && process.env.FAKE_WAIT) {
+    waiting.add(message.id)
+    return appendFileSync(process.env.FAKE_WAIT, 'called\n')
+  }
   if (message.method === 'initialize' && process.env.FAKE_HOLD && existsSync(process.env.FAKE_HOLD)) return
   const run = results[message.method]
   if (!run) return send({ id: message.id, error: { code: -32601, message: `No method ${message.method}` } })
