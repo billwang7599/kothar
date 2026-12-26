@@ -595,6 +595,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   either way. The page script's binding is added again on each new page (Chrome drops it) rather than turning on the
   tab's whole Runtime domain, which would stream its console. The extension passes the events on from 1.6.0; an older
   copy gets no Fetch, since a paused download it can't pass on would hang the tab.
+- **What needs the user's yes in Browser is decided in `safety.ts`, by what a call carries, not which tool sends it**
+  (`extensions/browser/safety.ts`): a file or the user's clipboard going to a page, an address that isn't the web's
+  (`file:`, `chrome:`, `javascript:`, also under `view-source:`), and any DevTools method not known to be a plain read or
+  page action. A page in the space's own folders opens without asking (agents open what they just built), judged by where
+  the file really is and by its type, so a `.env` there still asks. That's safe only because `quiet.ts` has Chrome pause
+  every `file:` request of the tab: a local page may load any file on the disk (measured on Chrome 159: a frame of one
+  showed a file outside the folder), and an agent reads what the tab shows. Where Kothar can't pause them (an older Chrome
+  extension, a tab whose requests the agent intercepts, a frame of a web page), every file asks.
 - **Browser's new abilities are options of its tools, not tools of their own** (`extensions/browser/tools.ts`):
   scoped reads are `browser_snapshot`'s `ref`, `selector`, `viewport` and `interactive`; batches, waits, scrolling and
   dragging are `browser_act` actions and `steps`; only `browser_eval` is new. Every tool's schema is sent in every

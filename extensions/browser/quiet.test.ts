@@ -103,7 +103,7 @@ it("sets a tab up on its own session only: focus without coming forward, no file
   expect(t.sent('Runtime.addBinding')[0]).toMatchObject({ params: { name: BINDING }, sessionId: 'S1' })
   expect(t.sent('Page.addScriptToEvaluateOnNewDocument')[0]).toMatchObject({ params: { source: QUIET_SCRIPT, runImmediately: true }, sessionId: 'S1' })
   expect(t.sent('Fetch.enable')).toEqual([
-    { method: 'Fetch.enable', params: { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] }, sessionId: 'S1' },
+    { method: 'Fetch.enable', params: { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }, { urlPattern: 'file:*', requestStage: 'Request' }] }, sessionId: 'S1' },
   ])
   // Nothing browser-wide, which would reach the user's own tabs, and nothing brought forward.
   expect(t.peer.calls.filter((c) => !c.sessionId)).toEqual([])
@@ -179,7 +179,7 @@ it('saves a file the page made, sent in parts, and says once per page what it tu
 it("steps aside on a tab where the agent intercepts requests itself, and ignores other sessions' events", async () => {
   const t = await quietTab()
   t.peer.emit('Fetch.requestPaused', { requestId: 'X', request: { url: 'https://a.test/' }, responseStatusCode: 200, responseHeaders: [] }, 'OTHER')
-  t.quiet.release('S1')
+  t.quiet.release('S1')(true)
   t.paused('R1', 'https://shop.test/a.zip', { 'content-type': 'application/zip' })
   // A later call shows nothing was sent for either.
   t.fromPage({ t: 'denied', kind: 'camera' })
@@ -187,6 +187,29 @@ it("steps aside on a tab where the agent intercepts requests itself, and ignores
   expect(t.sent('Fetch.continueResponse')).toEqual([])
   expect(t.sent('Fetch.getResponseBody')).toEqual([])
   expect(t.sent('Fetch.failRequest')).toEqual([])
+})
+
+it("takes the tab back when the agent's own command failed, with what was paused meanwhile", async () => {
+  const t = await quietTab()
+  const settle = t.quiet.release('S1')
+  t.paused('R1', 'https://shop.test/', { 'content-type': 'text/html' })
+  t.fromPage({ t: 'denied', kind: 'camera' })
+  await until(() => t.quiet.notes('S1').length === 1)
+  expect(t.quiet.guards('S1')).toBe(false)
+  expect(t.sent('Fetch.continueResponse')).toEqual([])
+  settle(false)
+  await until(() => t.sent('Fetch.continueResponse').length === 1)
+  expect(t.sent('Fetch.enable')).toHaveLength(2)
+  expect(t.sent('Fetch.enable')[1]!.params).toEqual(t.sent('Fetch.enable')[0]!.params)
+  expect(t.quiet.guards('S1')).toBe(true)
+  // Once the agent has it, a later command of its own that fails leaves it the agent's.
+  t.quiet.release('S1')(true)
+  t.quiet.release('S1')(false)
+  expect(t.quiet.guards('S1')).toBe(false)
+  // A tab that isn't Kothar's to answer for (a frame's session) is left alone.
+  t.quiet.release('OTHER')(false)
+  await t.quiet.prepare('S2')
+  expect(t.sent('Fetch.enable').map((c) => c.sessionId)).toEqual(['S1', 'S1', 'S2'])
 })
 
 it('says a picker was kept from showing, with how to fill a file field instead', async () => {

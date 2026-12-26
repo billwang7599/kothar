@@ -7,7 +7,8 @@ import { CdpClient, CdpError, nextReady, type Page, Pages, READY_CAP_MS, settle,
 import { ConsoleLog, EARLIER_REQUESTS, LOG_MAX, NetworkLog } from './logs.ts'
 import { ALL_EVENTS, WATCH_EVENTS } from './relay.ts'
 import { createQuiet, type Quiet } from './quiet.ts'
-import { checkCdp } from './safety.ts'
+import { createLocalFiles, type LocalFiles } from './local-files.ts'
+import { checkAddress, checkCdp, checkShown, checkUpload, type Verdict, type Where } from './safety.ts'
 import { READ_DEEP, READ_SHALLOW, TRACK } from './track.ts'
 import { AXCache, type AXNode, changes, type Doc, type Parts, format, interactive, paginate, type FrameNode, type FrameTree, readFrames, type RefTarget, Refs, render, SNAPSHOT_CHARS, TRIM_PARAM } from './snapshot.ts'
 
@@ -29,6 +30,8 @@ export type ToolsOptions = {
   // Where the space's downloads go, and whether they're saved now (the setting); none: downloads are turned down.
   downloadsDir?: (spaceId: string) => string | undefined
   allowDownloads?: (spaceId: string) => boolean
+  // The space's own folders, whose pages open without asking (local-files.ts).
+  foldersOf?: (spaceId: string) => string[]
   // Whether the space's connection passes Fetch's events on, so a navigation's download can be taken off its response
   // (an older Kothar Chrome extension doesn't).
   intercept?: (spaceId: string) => boolean
@@ -172,7 +175,7 @@ const LIST_DEFAULT = 50
 const FIND_MAX = 50
 // ids: each tab's short id (t3) by its target id, for browser_tabs. A tab keeps its id while it's open and no id is
 // given twice, so another chat opening or closing a tab never makes an agent's id point somewhere else.
-type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; nextId: number; quiet: Quiet }
+type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; nextId: number; quiet: Quiet; files: LocalFiles }
 
 // Addresses on this computer or the local network: dev servers, mostly, which speak plain http.
 const LOCAL_HOST = /^(localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1?\]|[\w-]+(?:\.[\w-]+)*\.(?:local|localhost))(:\d+)?(?:[/?#]|$)/i
@@ -380,11 +383,13 @@ export function createBrowserTools(options: ToolsOptions) {
     const made = (async () => {
       const client = await CdpClient.connect(endpoint)
       // Every tab kept out of the user's way: no prompts, pickers or download bubbles; downloads to the space's folder.
+      const files = createLocalFiles(() => options.foldersOf?.(spaceId) ?? [])
       const quiet = createQuiet({
         client,
         folder: () => options.downloadsDir?.(spaceId),
         allowDownloads: () => options.allowDownloads?.(spaceId) ?? true,
         intercept: options.intercept?.(spaceId) ?? true,
+        mayLoad: files.loads,
       })
       client.onClose(() => quiet.stop())
       const pages = new Pages(client, (page) => quiet.prepare(page.sessionId))
@@ -446,7 +451,7 @@ export function createBrowserTools(options: ToolsOptions) {
       onNetwork('Network.webSocketCreated', (log, params) => log.socketOpened(params))
       onNetwork('Network.webSocketClosed', (log, params) => log.socketClosed(params))
       await pages.start()
-      return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1, quiet }
+      return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1, quiet, files }
     })()
     connections.set(spaceId, made)
     made.catch(() => connections.delete(spaceId))
@@ -484,13 +489,32 @@ export function createBrowserTools(options: ToolsOptions) {
     return page
   }
 
-  // The space's browser and this chat's tab, or why there's none.
-  const open = async (chatId: string, create = true) => {
+  // The space's browser and this chat's tab, or why there's none. leaving: the call only sends the tab to another page.
+  const open = async (host: ExtensionHost, chatId: string, { create = false, leaving = false } = {}) => {
     const spaceId = options.spaceIdOf(chatId)
     if (!spaceId) throw new Error('This chat has no browser')
     const connection = await connect(spaceId, chatId)
-    return { connection, page: await pageFor(chatId, connection, create) }
+    const page = await pageFor(chatId, connection, create)
+    if (!leaving) await mayShow(host, chatId, connection, page)
+    return { connection, page }
   }
+
+  // Does what safety.ts says of something a tool is about to do: nothing, asks the user, or refuses.
+  const permit = async (host: ExtensionHost, chatId: string, verdict: Verdict) => {
+    if (verdict.verdict === 'allow') return
+    if (verdict.verdict === 'refuse') throw new Error(verdict.why)
+    const answer = await host.requestPermission(chatId, verdict.card)
+    if (!answer.allow) throw new Error(answer.message ?? `The user said no to ${verdict.no}`)
+  }
+  // Local pages open without asking only where Kothar can keep them from loading other files.
+  const where = (connection: Connection, page: Page, session?: string): Where => ({ page: page.url, files: connection.quiet.guards(session) ? connection.files : undefined })
+  // Before a tab goes to an address: asked if need be, and a yes to a file lasts as long as the connection.
+  const mayOpen = async (host: ExtensionHost, chatId: string, connection: Connection, url: string, verdict: Verdict) => {
+    await permit(host, chatId, verdict)
+    if (verdict.verdict === 'ask') connection.files.give(url)
+  }
+  // Before a tab's page is read or acted on: it may show a local file nobody was asked about.
+  const mayShow = (host: ExtensionHost, chatId: string, connection: Connection, page: Page) => mayOpen(host, chatId, connection, page.url, checkShown(page.url, connection.files))
 
   // The tab's snapshot as lines, refs kept from earlier ones; with a view, only that part of it.
   const lines = async (connection: Connection, page: Page, view: View = {}) => {
@@ -963,7 +987,8 @@ export function createBrowserTools(options: ToolsOptions) {
     }
   }
 
-  const press = async (client: CdpClient, session: string, combo: string) => {
+  // A key combination (Control+a) as the two events that press it.
+  const keysOf = (combo: string) => {
     const parts = combo.split('+').filter(Boolean)
     const name = parts.pop() ?? ''
     let modifiers = 0
@@ -977,11 +1002,10 @@ export function createBrowserTools(options: ToolsOptions) {
     const [key, code, keyCode] = known ?? [name, name.length === 1 && /[a-z]/i.test(name) ? `Key${name.toUpperCase()}` : '', name.toUpperCase().charCodeAt(0)]
     const text = modifiers & ~MODIFIERS.Shift! ? undefined : key === 'Enter' ? '\r' : key.length === 1 ? key : undefined
     const base = { key, code, windowsVirtualKeyCode: keyCode, modifiers }
-    await Promise.all([
-      client.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...base, ...(text && { text }) }, session),
-      client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base }, session),
-    ])
+    return [{ type: text ? 'keyDown' : 'rawKeyDown', ...base, ...(text && { text }) }, { type: 'keyUp', ...base }]
   }
+  const press = (client: CdpClient, session: string, combo: string) =>
+    Promise.all(keysOf(combo).map((event) => client.send('Input.dispatchKeyEvent', event, session)))
 
   // Asks the user first when the settings say so, as an engine's own tool would.
   const allowed = async (host: ExtensionHost, chatId: string, values: ExtensionValues, name: string, summary: string, input: unknown, changes = true) => {
@@ -1300,6 +1324,7 @@ export function createBrowserTools(options: ToolsOptions) {
     let note: string | undefined
     const navigated = await afterAction(connection, page, async () => {
       if (action === 'press') {
+        await permit(host, chatId, checkCdp('Input.dispatchKeyEvent', keysOf(String(input.value ?? ''))[0], { page: page.url }))
         if (input.ref || input.selector) {
           const at = await element(connection, page, input.ref, input.selector)
           await client.send('DOM.focus', { backendNodeId: at.backendNodeId }, at.session)
@@ -1351,9 +1376,7 @@ export function createBrowserTools(options: ToolsOptions) {
       if (action === 'upload') {
         const files = Array.isArray(input.files) ? input.files.map(String) : []
         if (!files.length || files.some((f) => !f.startsWith('/'))) throw new Error('Give files as absolute paths')
-        // A file leaves the computer for the site: the user says yes to each upload.
-        const answer = await host.requestPermission(chatId, { name: 'browser_upload', summary: `Browser: upload ${files.join(', ')} to ${page.url}`, kind: 'other', input: { files, page: page.url } })
-        if (!answer.allow) throw new Error(answer.message ?? 'The user said no to the upload')
+        await permit(host, chatId, checkUpload(files, { page: page.url }))
         return client.send('DOM.setFileInputFiles', { files, backendNodeId: at.backendNodeId }, at.session)
       }
       throw new Error(`Unknown action ${action}`)
@@ -1409,10 +1432,13 @@ export function createBrowserTools(options: ToolsOptions) {
       { url: { type: 'string' }, newTab: { type: 'boolean' } },
       ['url'],
       (input) => String(input.url ?? ''),
-      async (input, { caller }) => {
+      async (input, { caller, host }) => {
         const url = String(input.url ?? '').trim()
         if (!url) throw new Error('Give a URL')
-        const { connection, page: mine } = await open(caller.id)
+        const { connection, page: mine } = await open(host, caller.id, { create: true, leaving: true })
+        if (mine.dialog && !input.newTab) return dialogText(mine)
+        const address = ['reload', 'back', 'forward'].includes(url) ? undefined : addressOf(url)
+        if (address !== undefined) await mayOpen(host, caller.id, connection, address, checkAddress(address, where(connection, mine, input.newTab ? undefined : mine.sessionId)))
         let page = mine
         if (input.newTab) {
           page = await connection.pages.create('about:blank')
@@ -1425,13 +1451,12 @@ export function createBrowserTools(options: ToolsOptions) {
         const go = async () => {
           let load: Promise<unknown> | undefined = nextReady(client, at, 30_000, readyCapMs)
           if (url === 'reload') await client.send('Page.reload', {}, at.sessionId)
-          else if (url === 'back' || url === 'forward') {
+          else if (address === undefined) {
             const { currentIndex, entries } = await client.send<{ currentIndex: number; entries: { id: number }[] }>('Page.getNavigationHistory', {}, at.sessionId)
             const entry = entries[currentIndex + (url === 'back' ? -1 : 1)]
             if (!entry) throw new Error(`There is no page to go ${url} to`)
             await client.send('Page.navigateToHistoryEntry', { entryId: entry.id }, at.sessionId)
           } else {
-            const address = addressOf(url)
             const { errorText: failed, loaderId } = await client.send<{ errorText?: string; loaderId?: string }>('Page.navigate', { url: address }, at.sessionId)
             if (failed) throw new Error(`${address} didn't open: ${failed}`)
             // No new document (only its #hash changed): it's ready now.
@@ -1443,6 +1468,8 @@ export function createBrowserTools(options: ToolsOptions) {
         // Leaving a page can open a "leave this page?" dialog, and the new one an alert: either pauses the page.
         const how = await unlessDialog(client, page, go)
         await connection.quiet.settled(page.sessionId)
+        // It may still be where it was (a reload, a page that didn't open).
+        await mayShow(host, caller.id, connection, page)
         const text = await snapshotText(connection, page)
         return how === 'timeout' ? `(The page was still loading after 30s.)\n${text}` : text
       },
@@ -1453,8 +1480,8 @@ export function createBrowserTools(options: ToolsOptions) {
       { cursor: { type: 'integer', minimum: 0 }, changes: { type: 'boolean' }, ref: STR, selector: STR, viewport: { type: 'boolean' }, interactive: { type: 'boolean' } },
       [],
       (input) => [input.changes && 'changes', input.ref, input.selector && JSON.stringify(input.selector), input.viewport && 'on screen', input.interactive && 'controls', input.cursor && `from line ${input.cursor}`].filter(Boolean).join(' '),
-      async (input, { caller }) => {
-        const { connection, page } = await open(caller.id, false)
+      async (input, { caller, host }) => {
+        const { connection, page } = await open(host, caller.id)
         if (input.changes) return changesText(connection, page)
         const at = input.ref || input.selector ? await element(connection, page, input.ref, input.selector) : undefined
         const view: View = { ...(at && { scope: { session: at.session, backendNodeId: at.backendNodeId }, label: at.name }), viewport: input.viewport === true, interactive: input.interactive === true }
@@ -1468,8 +1495,8 @@ export function createBrowserTools(options: ToolsOptions) {
       { text: { type: 'string' } },
       ['text'],
       (input) => JSON.stringify(String(input.text ?? '')),
-      async (input, { caller }) => {
-        const { connection, page } = await open(caller.id, false)
+      async (input, { caller, host }) => {
+        const { connection, page } = await open(host, caller.id)
         return find(connection, page, String(input.text ?? ''))
       },
       true,
@@ -1495,7 +1522,7 @@ export function createBrowserTools(options: ToolsOptions) {
       [],
       (input) => (Array.isArray(input.steps) ? `${input.steps.length} steps` : stepName(input)),
       async (input, { caller, host }) => {
-        const { connection, page } = await open(caller.id, false)
+        const { connection, page } = await open(host, caller.id)
         if (Array.isArray(input.steps)) return runSteps(connection, page, input.steps, caller.id, host)
         if (!input.action) throw new Error('Give an action, or steps')
         const done = await actOnce(connection, page, input, caller.id, host)
@@ -1508,8 +1535,8 @@ export function createBrowserTools(options: ToolsOptions) {
       { ref: REF, text: { type: 'string' }, submit: { type: 'boolean' }, append: { type: 'boolean' } },
       ['ref', 'text'],
       (input) => `${input.ref}${input.submit ? ' and submit' : ''}`,
-      async (input, { caller }) => {
-        const { connection, page } = await open(caller.id, false)
+      async (input, { caller, host }) => {
+        const { connection, page } = await open(host, caller.id)
         const at = target(connection, page, input.ref)
         const navigated = await afterAction(connection, page, () => typeInto(connection.client, at, String(input.text ?? ''), input.append === true, input.submit === true))
         return navigated ? snapshotText(connection, page) : changesText(connection, page)
@@ -1521,10 +1548,10 @@ export function createBrowserTools(options: ToolsOptions) {
       { script: STR, ref: REF, selector: STR },
       ['script'],
       (input) => clip(String(input.script ?? '')),
-      async (input, { caller }) => {
+      async (input, { caller, host }) => {
         const script = String(input.script ?? '').trim()
         if (!script) throw new Error('Give the script to run')
-        const { connection, page } = await open(caller.id, false)
+        const { connection, page } = await open(host, caller.id)
         if (page.dialog) throw new Error(dialogText(page))
         const client = connection.client
         // An expression, unless it only parses as a function body (statements, a return).
@@ -1551,7 +1578,7 @@ export function createBrowserTools(options: ToolsOptions) {
       },
       ['action'],
       (input) => `${input.action}${input.tab !== undefined ? ` ${input.tab}` : ''}${input.force ? ' (force)' : ''}`,
-      async (input, { caller }) => {
+      async (input, { caller, host }) => {
         const spaceId = options.spaceIdOf(caller.id)
         if (!spaceId) throw new Error('This chat has no browser')
         const connection = await connect(spaceId, caller.id)
@@ -1572,6 +1599,7 @@ export function createBrowserTools(options: ToolsOptions) {
             // Only which tab is this chat's changes: nothing comes forward in the user's Chrome.
             current.set(caller.id, page.targetId)
             await connection.pages.prepare(page)
+            await mayShow(host, caller.id, connection, page)
             return snapshotText(connection, page)
           }
           if (action === 'close') {
@@ -1608,8 +1636,8 @@ export function createBrowserTools(options: ToolsOptions) {
       { ref: REF, fullPage: { type: 'boolean' } },
       [],
       (input) => (input.ref ? String(input.ref) : input.fullPage ? 'full page' : ''),
-      async (input, { caller }) => {
-        const { connection, page } = await open(caller.id, false)
+      async (input, { caller, host }) => {
+        const { connection, page } = await open(host, caller.id)
         if (page.dialog) throw new Error(dialogText(page))
         const client = connection.client
         const params: Record<string, unknown> = { format: 'jpeg', quality: 80 }
@@ -1656,8 +1684,8 @@ export function createBrowserTools(options: ToolsOptions) {
       { level: { type: 'string', enum: ['all', 'warning', 'error'] }, limit: LIMIT },
       [],
       (input) => (input.level && input.level !== 'all' ? String(input.level) : ''),
-      async (input, { caller }) => {
-        const { connection, page } = await open(caller.id, false)
+      async (input, { caller, host }) => {
+        const { connection, page } = await open(host, caller.id)
         const log = await consoleOf(connection, page)
         const level = input.level === 'error' || input.level === 'warning' ? input.level : 'all'
         const { total, lines } = log.lines(level, limitOf(input))
@@ -1675,8 +1703,8 @@ export function createBrowserTools(options: ToolsOptions) {
       { filter: { type: 'string' }, failed: { type: 'boolean' }, request: { type: 'string' }, limit: LIMIT },
       [],
       (input) => (input.request ? String(input.request) : [input.filter, input.failed ? 'failed' : ''].filter(Boolean).join(' ')),
-      async (input, { caller }) => {
-        const { connection, page } = await open(caller.id, false)
+      async (input, { caller, host }) => {
+        const { connection, page } = await open(host, caller.id)
         const log = await networkOf(connection, page)
         const head = await header(connection, page)
         if (input.request) {
@@ -1720,32 +1748,26 @@ export function createBrowserTools(options: ToolsOptions) {
       (input) => String(input.method ?? ''),
       async (input, { caller, host }) => {
         const method = String(input.method ?? '').trim()
-        const verdict = checkCdp(method)
-        if (verdict.verdict === 'refuse') {
-          options.activity(caller.id, `Refused browser_cdp ${method}`, verdict.why)
-          throw new Error(`${method} is refused: ${verdict.why}`)
+        const params: Record<string, unknown> = input.params && typeof input.params === 'object' ? { ...input.params } : {}
+        const refused = checkCdp(method)
+        if (refused.verdict === 'refuse') {
+          options.activity(caller.id, `Refused browser_cdp ${method}`, refused.why)
+          throw new Error(`${method} is refused: ${refused.why}`)
         }
-        const { connection, page } = await open(caller.id, false)
+        const { connection, page } = await open(host, caller.id)
         if (page.dialog && method !== 'Page.handleJavaScriptDialog') throw new Error(dialogText(page))
         const session = input.sessionId ? String(input.sessionId) : page.sessionId
-        // Its own request interception replaces Kothar's download one on the tab, and its paused requests are its own.
-        if (method.startsWith('Fetch.')) connection.quiet.release(session)
         // Only this chat's tab and its own frames.
         if (session !== page.sessionId && ![...page.children.values()].includes(session)) {
           throw new Error("That session isn't your tab's or one of its frames'")
         }
-        const params: Record<string, unknown> = input.params && typeof input.params === 'object' ? { ...input.params } : {}
-        // Page.navigate goes where browser_open would: localhost over http and so on. A file on this computer or a
-        // script is the user's to allow.
-        let ask = verdict.verdict === 'ask'
-        if (method === 'Page.navigate' && typeof params.url === 'string') {
-          params.url = addressOf(params.url.trim())
-          if (/^(file|javascript):/i.test(String(params.url))) ask = true
-        }
-        if (ask) {
-          const answer = await host.requestPermission(caller.id, { name: 'browser_cdp', summary: `Browser: DevTools ${method}`, kind: 'other', input: { method, params } })
-          if (!answer.allow) throw new Error(answer.message ?? `The user said no to ${method}`)
-        }
+        // Page.navigate goes where browser_open would: localhost over http and so on.
+        if (method === 'Page.navigate' && typeof params.url === 'string') params.url = addressOf(params.url.trim())
+        const verdict = checkCdp(method, params, where(connection, page, session))
+        if (method === 'Page.navigate') await mayOpen(host, caller.id, connection, String(params.url ?? ''), verdict)
+        else await permit(host, caller.id, verdict)
+        // Its own request interception replaces Kothar's on the tab, and its paused requests are its own, once it works.
+        const taken = method.startsWith('Fetch.') ? connection.quiet.release(session) : undefined
         const events: { method: string; params: unknown }[] = []
         const off = input.events
           ? connection.client.on('*', (event, from) => {
@@ -1755,9 +1777,13 @@ export function createBrowserTools(options: ToolsOptions) {
         // Through the relay, the user's Chrome passes on only the events the tools use until asked for all of them; a
         // plain Chrome doesn't know the call and sends them all anyway.
         const all = (on: boolean) => connection.client.send(ALL_EVENTS, { on }, page.sessionId).catch(() => {})
-        if (off) await all(true)
         try {
-          const result = await connection.client.send(method, params, session)
+          if (off) await all(true)
+          const result = await connection.client.send(method, params, session).catch((error) => {
+            taken?.(false)
+            throw error
+          })
+          taken?.(true)
           if (off) await new Promise((r) => setTimeout(r, Math.min(settleMs, 500)))
           const text = trimmed(JSON.stringify(result))
           return off ? `${text}\nEvents (${events.length}${events.length === EVENTS_MAX ? ', the first' : ''}):\n${trimmed(events.map((e) => JSON.stringify(e)).join('\n'))}` : text

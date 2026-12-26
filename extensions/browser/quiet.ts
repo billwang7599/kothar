@@ -13,11 +13,13 @@
 // - Downloads a navigation sets off (a link to a file, Content-Disposition: attachment, a PDF the tab opens) are taken
 //   off the response (Fetch, Document responses only) and saved in the space's downloads folder, when the setting
 //   allows.
+// - A local page loads only the local files it may (local-files.ts): any other is stopped as the page asks for it.
 //
 // What happened is told to the agent with the result of the tool call that set it off (notes).
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import type { CdpClient } from './client.ts'
+import { pathIn } from './local-files.ts'
 
 // The setting: downloads saved to the space's folder (on) or turned down (off). Prompts are never shown either way.
 export const AUTO_SETTING = 'autoPermissions'
@@ -223,7 +225,17 @@ export type QuietOptions = {
   allowDownloads: () => boolean
   // Whether navigations' downloads can be taken off the response: the connection passes Fetch's events on.
   intercept: boolean
+  // Whether a tab may load this file: address, as a document or as part of a page; without it, none.
+  mayLoad?: (url: string, document: boolean) => boolean
 }
+
+// What Kothar has Chrome pause: each document's response, and every local file before it's read.
+const PATTERNS = [
+  { urlPattern: '*', resourceType: 'Document', requestStage: 'Response' },
+  { urlPattern: 'file:*', requestStage: 'Request' },
+]
+
+type Paused = { requestId: string; responseStatusCode?: number; responseHeaders?: Header[]; request: { url: string }; frameId?: string; resourceType?: string }
 
 export type Quiet = {
   // Sets up a tab; failures (an older Chrome) are left: the tab works as before.
@@ -232,28 +244,39 @@ export type Quiet = {
   settled(sessionId: string, ms?: number): Promise<void>
   // What happened on the tab since last asked, for the agent; cleared.
   notes(sessionId: string): string[]
-  // The agent intercepts the tab's requests itself (browser_cdp Fetch.*): its paused requests are its own to answer.
-  release(sessionId: string): void
+  // The agent is about to intercept the tab's requests itself (browser_cdp Fetch.*): from then on its paused requests are
+  // its own to answer. Call what it returns with whether the command worked: if not, Kothar goes on as before, with
+  // whatever was paused meanwhile.
+  release(sessionId: string): (worked: boolean) => void
+  // Whether Kothar holds the tab's local pages to the files they may load (a new tab, with none given).
+  guards(sessionId?: string): boolean
   stop(): void
 }
 
-export function createQuiet({ client, folder, allowDownloads, intercept }: QuietOptions): Quiet {
+export function createQuiet({ client, folder, allowDownloads, intercept, mayLoad = () => false }: QuietOptions): Quiet {
   const mine = new Set<string>()
-  // Tabs whose Fetch events are the agent's own, not Kothar's.
-  const released = new Set<string>()
+  // Tabs whose Fetch events are the agent's own, not Kothar's; while its command is on its way, those paused meanwhile.
+  const released = new Map<string, 'agent' | Paused[]>()
   const notes = new Map<string, string[]>()
   const pending = new Map<string, Set<Promise<void>>>()
   // Files the page is sending, by session and id.
   const files = new Map<string, { name: string; url: string; parts: Buffer[]; done: () => void }>()
   // Each tab's main frame (a PDF it opens is saved; one in a frame of the page isn't), from set-up and navigations.
   const mainFrames = new Map<string, string>()
-  // Kinds of prompts already told about, per tab and document, so the agent hears each once.
+  // Kinds of prompts, and local files, already told about, per tab and document, so the agent hears each once.
   const told = new Map<string, Set<string>>()
 
   const note = (sessionId: string, text: string) => {
     const list = notes.get(sessionId) ?? []
     list.push(text)
     notes.set(sessionId, list)
+  }
+  const noteOnce = (sessionId: string, what: string, text: string) => {
+    const seen = told.get(sessionId) ?? new Set()
+    told.set(sessionId, seen)
+    if (seen.has(what)) return
+    seen.add(what)
+    note(sessionId, text)
   }
   const track = (sessionId: string, work: Promise<void>) => {
     const set = pending.get(sessionId) ?? new Set()
@@ -275,44 +298,49 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
   const turnedDown = (sessionId: string, name: string) =>
     note(sessionId, `A download (${name}) was turned down: downloads are off in Kothar's Settings → Browser. Ask the user if you need it.`)
 
+  // A request Chrome paused for Kothar: a download is taken off it, a local file the page may not load is stopped, and
+  // anything else goes on.
+  const answer = (sessionId: string, { requestId, responseStatusCode, responseHeaders, request, frameId, resourceType }: Paused) => {
+    // A request that isn't a response yet goes on as it was, but for a local file the page may not load.
+    const goOn = () => {
+      const method = responseStatusCode === undefined ? 'Fetch.continueRequest' : 'Fetch.continueResponse'
+      return client.send(method, { requestId }, sessionId).catch(() => client.send('Fetch.continueRequest', { requestId }, sessionId).catch(() => {}))
+    }
+    if (responseStatusCode === undefined && /^file:/i.test(request.url) && !mayLoad(request.url, resourceType === 'Document')) {
+      noteOnce(sessionId, request.url, `The page tried to load the local file ${pathIn(request.url)}; Kothar stopped it. To open it, use browser_open: the user is asked.`)
+      return void client.send('Fetch.failRequest', { requestId, errorReason: 'Aborted' }, sessionId).catch(() => {})
+    }
+    // A PDF the tab itself opens is saved like a download (Chrome's viewer has no text to read); one in a frame of
+    // the page is left to show there.
+    // (Chrome answers no Page.getFrameTree while the response waits, so the tab's main frame is known from before.)
+    const top = !frameId || !mainFrames.has(sessionId) || mainFrames.get(sessionId) === frameId
+    const pdf = top && !isDownload(responseStatusCode, responseHeaders) && isPdf(responseStatusCode, responseHeaders)
+    if (!pdf && !isDownload(responseStatusCode, responseHeaders)) return void goOn()
+    const given = fileNameOf(responseHeaders, request.url)
+    const name = pdf && !/\.pdf$/i.test(given) ? `${given}.pdf` : given
+    track(
+      sessionId,
+      (async () => {
+        try {
+          if (!allowDownloads()) return turnedDown(sessionId, name)
+          const { body, base64Encoded } = await client.send<{ body: string; base64Encoded: boolean }>('Fetch.getResponseBody', { requestId }, sessionId, 120_000)
+          save(sessionId, name, request.url, Buffer.from(body, base64Encoded ? 'base64' : 'utf8'))
+        } catch (error) {
+          note(sessionId, `A download (${name}) failed: ${error instanceof Error ? error.message : String(error)}`)
+        } finally {
+          // The tab stays on its page: an aborted navigation shows no error page.
+          await client.send('Fetch.failRequest', { requestId, errorReason: 'Aborted' }, sessionId).catch(() => {})
+        }
+      })(),
+    )
+  }
+
   const offs = [
     client.on('Fetch.requestPaused', (params, sessionId) => {
-      if (!sessionId || !mine.has(sessionId) || released.has(sessionId)) return
-      const { requestId, responseStatusCode, responseHeaders, request, frameId } = params as {
-        requestId: string
-        responseStatusCode?: number
-        responseHeaders?: Header[]
-        request: { url: string }
-        frameId?: string
-      }
-      // Only responses are paused; a request stage (none asked for) goes on as it was.
-      const goOn = () => {
-        const method = responseStatusCode === undefined ? 'Fetch.continueRequest' : 'Fetch.continueResponse'
-        return client.send(method, { requestId }, sessionId).catch(() => client.send('Fetch.continueRequest', { requestId }, sessionId).catch(() => {}))
-      }
-      // A PDF the tab itself opens is saved like a download (Chrome's viewer has no text to read); one in a frame of
-      // the page is left to show there.
-      // (Chrome answers no Page.getFrameTree while the response waits, so the tab's main frame is known from before.)
-      const top = !frameId || !mainFrames.has(sessionId) || mainFrames.get(sessionId) === frameId
-      const pdf = top && !isDownload(responseStatusCode, responseHeaders) && isPdf(responseStatusCode, responseHeaders)
-      if (!pdf && !isDownload(responseStatusCode, responseHeaders)) return void goOn()
-      const given = fileNameOf(responseHeaders, request.url)
-      const name = pdf && !/\.pdf$/i.test(given) ? `${given}.pdf` : given
-      track(
-        sessionId,
-        (async () => {
-          try {
-            if (!allowDownloads()) return turnedDown(sessionId, name)
-            const { body, base64Encoded } = await client.send<{ body: string; base64Encoded: boolean }>('Fetch.getResponseBody', { requestId }, sessionId, 120_000)
-            save(sessionId, name, request.url, Buffer.from(body, base64Encoded ? 'base64' : 'utf8'))
-          } catch (error) {
-            note(sessionId, `A download (${name}) failed: ${error instanceof Error ? error.message : String(error)}`)
-          } finally {
-            // The tab stays on its page: an aborted navigation shows no error page.
-            await client.send('Fetch.failRequest', { requestId, errorReason: 'Aborted' }, sessionId).catch(() => {})
-          }
-        })(),
-      )
+      if (!sessionId || !mine.has(sessionId)) return
+      const taken = released.get(sessionId)
+      if (Array.isArray(taken)) taken.push(params as Paused)
+      else if (!taken) answer(sessionId, params as Paused)
     }),
     client.on('Runtime.bindingCalled', (params, sessionId) => {
       if (!sessionId || !mine.has(sessionId) || params?.name !== BINDING) return
@@ -328,11 +356,7 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
         return
       }
       if (message.t === 'denied' && message.kind) {
-        const seen = told.get(sessionId) ?? new Set()
-        told.set(sessionId, seen)
-        if (seen.has(message.kind)) return
-        seen.add(message.kind)
-        note(sessionId, `The page asked for ${message.kind}; Kothar turned it down without showing the user a prompt.`)
+        noteOnce(sessionId, message.kind, `The page asked for ${message.kind}; Kothar turned it down without showing the user a prompt.`)
         return
       }
       if (message.t === 'file' && message.id) {
@@ -406,7 +430,7 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
         quietly('Runtime.addBinding', { name: BINDING }).then(() =>
           quietly('Page.addScriptToEvaluateOnNewDocument', { source: QUIET_SCRIPT, runImmediately: true }),
         ),
-        intercept && quietly('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] }),
+        intercept && quietly('Fetch.enable', { patterns: PATTERNS }),
         intercept &&
           client
             .send<{ frameTree?: { frame?: { id?: unknown } } }>('Page.getFrameTree', {}, sessionId, 5000)
@@ -424,8 +448,19 @@ export function createQuiet({ client, folder, allowDownloads, intercept }: Quiet
       clearTimeout(timer)
     },
     release(sessionId) {
-      released.add(sessionId)
+      if (!mine.has(sessionId) || released.has(sessionId)) return () => {}
+      const held: Paused[] = []
+      released.set(sessionId, held)
+      return (worked) => {
+        // The tab went meanwhile.
+        if (released.get(sessionId) !== held) return
+        if (worked) return void released.set(sessionId, 'agent')
+        released.delete(sessionId)
+        if (intercept) void client.send('Fetch.enable', { patterns: PATTERNS }, sessionId, 5000).catch(() => {})
+        for (const paused of held) answer(sessionId, paused)
+      }
     },
+    guards: (sessionId) => intercept && (sessionId === undefined || (mine.has(sessionId) && !released.has(sessionId))),
     notes(sessionId) {
       const list = notes.get(sessionId) ?? []
       notes.delete(sessionId)
