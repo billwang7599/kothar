@@ -1,5 +1,6 @@
 import {
   Activity,
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -790,6 +791,8 @@ type SelectProps = {
    * between the rows (or search box) and the footer; inside it, its own keys work.
    */
   footer?: ReactNode
+  /** Moves focus on as a pick closes the menu (to the message box, say); false leaves it to the trigger. */
+  afterPick?: (value: string) => boolean
 }
 
 /** A searchable Select shows its search box only with more options than this; a short list stays as it is. */
@@ -802,13 +805,18 @@ export function optionMatches(option: SelectOption, query: string) {
 }
 
 export function Select(props: SelectProps) {
-  const { label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search, onOpen, face, footer } = props
+  const { label, value, options, onChange, placeholder, hint, disabled, variant = 'field', className = '', search, onOpen, face, footer, afterPick } = props
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
   // Radix focuses the checked row as the menu opens (scrolling it into view), and again, or the menu itself, when a search
   // hides or shows it. Focus stays in the search box unless an arrow key or the pointer moved it to a row.
   const toRows = useRef(false)
+  const picked = useRef<string>(undefined)
+  const pick = (next: string) => {
+    picked.current = next
+    onChange(next)
+  }
   const searching = !!search && options.length > SEARCH_AFTER
   const shown = searching && query.trim() ? options.filter((o) => optionMatches(o, query.trim())) : options
   const find = (text: string) => {
@@ -817,7 +825,10 @@ export function Select(props: SelectProps) {
   }
   const setOpenAndReset = (next: boolean) => {
     setOpen(next)
-    if (next) onOpen?.()
+    if (next) {
+      picked.current = undefined
+      onOpen?.()
+    }
     toRows.current = false
     if (!next) setQuery('')
   }
@@ -875,7 +886,7 @@ export function Select(props: SelectProps) {
     },
   }
   return (
-    <SelectPrimitive.Root value={value} onValueChange={onChange} disabled={disabled} open={open} onOpenChange={setOpenAndReset}>
+    <SelectPrimitive.Root value={value} onValueChange={pick} disabled={disabled} open={open} onOpenChange={setOpenAndReset}>
       <SelectPrimitive.Trigger asChild aria-label={label}>
         <Hint text={!open && hint}>
           <button
@@ -908,6 +919,9 @@ export function Select(props: SelectProps) {
           sideOffset={4}
           collisionPadding={8}
           className={`z-40 ${search ? SEARCH_MAX_H : 'max-h-(--radix-select-content-available-height)'} max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) overflow-clip rounded-lg border material text-text shadow-floating`}
+          onCloseAutoFocus={(e) => {
+            if (picked.current !== undefined && afterPick?.(picked.current)) e.preventDefault()
+          }}
           {...footerProps}
           {...searchProps}
         >
@@ -929,7 +943,7 @@ export function Select(props: SelectProps) {
                     e.stopPropagation()
                     const first = shown.find((o) => !o.disabled)
                     if (first) {
-                      onChange(first.value)
+                      pick(first.value)
                       setOpenAndReset(false)
                     }
                   } else if (!['ArrowDown', 'ArrowUp', 'Tab', 'Escape'].includes(e.key)) {
@@ -947,7 +961,13 @@ export function Select(props: SelectProps) {
             {shown.length === 0 && <p className="flex h-26 items-center px-8 text-sm text-muted">{search?.empty}</p>}
             {groupsOf(shown).map(({ group, items }) =>
               group === undefined ? (
-                items.map((o) => selectItem(o, o.label))
+                // After groups, a row of none sits under a line, so it isn't read as the last group's.
+                items.map((o) => (
+                  <Fragment key={o.value}>
+                    {o !== shown[0] && shown[0]?.group !== undefined && <SelectPrimitive.Separator className="mx-4 my-4 h-px shrink-0 bg-border" />}
+                    {selectItem(o, o.label)}
+                  </Fragment>
+                ))
               ) : (
                 <SelectPrimitive.Group key={group} className="not-first:pt-4">
                   <SelectPrimitive.Label

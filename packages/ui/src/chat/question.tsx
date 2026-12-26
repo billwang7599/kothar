@@ -74,11 +74,11 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
     if (shown + 1 < questions.length) setShown(shown + 1)
   }
   const next = () => {
-    if (live && answered && !last) setShown(shown + 1)
+    if (canGoOn && !last) setShown(shown + 1)
   }
   // Submit with an earlier question still open shows that question instead.
   const submit = () => {
-    if (!live) return
+    if (!canGoOn) return
     if (firstOpen >= 0) return setShown(firstOpen)
     const answers = Object.fromEntries(questions.map((q, i) => [q.question, answerOf(i)]))
     setSent(true)
@@ -162,7 +162,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
           {question.question}
         </div>
         <div id={pickId} className="text-sm text-muted" data-pick>
-          {question.multiSelect ? 'Pick any' : 'Pick one'}
+          {question.multiSelect ? 'Pick one or more' : 'Pick one'}
         </div>
       </div>
       <div
@@ -229,7 +229,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
                 variant="primary"
                 data-action
                 className="disabled:pointer-events-none"
-                disabled={!live || (!last && !answered)}
+                disabled={!canGoOn}
                 {...(canGoOn && { [CARD_FOCUS]: '' })}
                 onClick={last ? submit : next}
               >

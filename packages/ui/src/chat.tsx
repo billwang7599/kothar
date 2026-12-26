@@ -47,6 +47,7 @@ import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Re
 import { useCardsInView } from './chat/cards-in-view.ts'
 import { MissingFolders } from './chat/missing-folders.tsx'
 import { ArchivedNote, EngineNote, OFFLINE_WORDS, OfflineIcon, OfflineNote, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
+import { LostConnection } from './banners.tsx'
 import { isOnline, useOffline } from './online.ts'
 import { NOT_KEPT, outbox, useHeld } from './chat/outbox.ts'
 import { ChatHeader } from './chat/header.tsx'
@@ -119,6 +120,7 @@ function useFailedTurn(
   accounts: EngineAccounts | undefined,
   limitResets: EngineInfo['limitResets'],
   canRetry: boolean,
+  goesOn: boolean,
   connected: boolean,
   send: (m: ClientMessage) => void,
   openSettings: (page?: SettingsPage) => void,
@@ -156,13 +158,14 @@ function useFailedTurn(
     return {
       entry: end,
       ...(resetsAt && { resetsAt }),
+      ...(goesOn && { goesOn }),
       ...(signedIn && { signedIn: true as const }),
       ...(offer && !early && { retry }),
       ...(offer && several && limited && { switchAccount: () => (setFreed(end), openSettings(`engines#accounts-${chat.engine}`)) }),
       ...(offer && limitResets && limited && { useReset: () => void openLimitReset(limitResets).then((went) => went && setFreed(end)) }),
       ...(own && signedOut && { signIn: { accounts: own, account: signedOut, connected, send } }),
     }
-  }, [end, resetsAt, canRetry, early, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
+  }, [end, resetsAt, canRetry, goesOn, early, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -311,6 +314,8 @@ type ChatProps = {
   engines: EngineInfo[]
   accounts?: EngineAccounts
   connected: boolean
+  /** The window lost Kothar (banners.tsx lostConnection): the pill over the transcript says so. */
+  lost?: boolean
   // Whether the core can reach the internet (core connectivity.ts); absent: online.
   connectivity?: Connectivity
   send: (m: ClientMessage) => void
@@ -1484,9 +1489,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const steers = chat.steers === true
   const canQueue = connected && busy && !archived
   const showEngineNote = engineOff && !archived && chat.status === 'idle' && !viewOnly
-  // What a waiting chat waits on when it isn't an approval or a question: the connection (Reconnect holds the turn
-  // until it's back), or another wait the user can answer above the box.
+  // What a waiting chat waits on when it isn't an approval or a question: the connection or the engine's service
+  // (Reconnect holds the turn until it's back), or another wait the user can answer above the box.
   const waitsOn = waitsOnOf(chat)
+  const reconnects = waitsOn === 'connection' || waitsOn === 'service'
   const canAttach = canSend || canQueue
   const { dragging, dropHandlers } = useFileDrop(canAttach, attach)
   const submit = (text: string, steer = false) => {
@@ -1594,7 +1600,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // A dock that fills the pane stops above the bars waiting on the user, so an approval is never covered.
   const bottomRef = useRef<HTMLDivElement>(null)
   const bottomPx = useHeight(bottomRef, asking || waits.length > 0)
-  const failed = useFailedTurn(chat, accounts, offers?.limitResets, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, connected, send, openSettings)
+  const failed = useFailedTurn(chat, accounts, offers?.limitResets, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, busy, connected, send, openSettings)
   // The transcript's rows are memoized (transcript-items.tsx, sameRow), so what they're given stays the same object
   // until it changes: chat names and which chats exist (not every streamed chunk), and a panel opener that's always
   // this render's.
@@ -1728,6 +1734,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
             </m.div>
           )}
         </AnimatePresence>
+        {/* Before the header, which it floats just under: it never moves the chat. */}
+        <LostConnection show={props.lost === true} />
         <ChatHeader
           chat={quiet}
           line={line}
@@ -1941,8 +1949,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
               />
             )}
             {/* Not while the window has lost Kothar (what it knew of the network is stale, and the top says so), nor
-                while Reconnect's own bar above the box says the turn waits for the connection: one line, not two. */}
-            {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
+                while Reconnect's own bar above the box says what the turn waits for: one line, not two. */}
+            {connected && !reconnects && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
             {!archived && !viewOnly && <MissingFolders chatId={chat.id} items={contextItems} connected={connected} send={send} />}
             <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={outbox.drop} />
             {heldSends.length > 0 && <HeldLine />}

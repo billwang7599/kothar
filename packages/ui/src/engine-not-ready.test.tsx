@@ -8,10 +8,11 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { Banner, EngineBanner, TopBanners } from './banners.tsx'
 import { Composer } from './chat/composer.tsx'
+import { failedForSignIn } from './chat/error-words.ts'
 import { setToastSink, type ToastRequest } from './controls.tsx'
 import { blockedWords, EngineBlockContext, engineBlockOf } from './engine-state.tsx'
 import { KeyHints } from './key-hints.tsx'
@@ -225,4 +226,42 @@ test("the empty space's four key hints sit in two even rows, so none is left alo
   expect(list.className).toMatch(/\bgrid\b/)
   expect(list.className).toContain('grid-cols-[repeat(2,auto)]')
   expect(list.className).not.toMatch(/\bflex-wrap\b/)
+})
+
+describe('the signed-out banner', () => {
+  const AT = '2026-01-01T00:00:00.000Z'
+  const banner = (detail: string, signInBelow = false) =>
+    render(<EngineBanner engine={{ ...CLAUDE, detail }} accounts={SIGNED_OUT} account={SIGNED_OUT.accounts[0]} send={() => {}} openEngines={() => {}} signInBelow={signInBelow} />)
+
+  test.each(['2.1.0', '2.1.0 (Claude Code)', 'codex-cli 0.9.1', 'agy 1.4.0-beta.2'])('leaves out the version %s', (detail) => {
+    banner(detail)
+    expect(host.querySelector('[data-notice-words]')!.textContent).toBe('Claude Code · Not signed in.')
+  })
+
+  test('keeps a detail that says what to do', () => {
+    banner('Run agy in a terminal and sign in, or add an API key')
+    expect(host.textContent).toContain('Run agy in a terminal and sign in')
+  })
+
+  test("leaves the sign-in to the chat's failed message while that offers it", () => {
+    banner('2.1.0', true)
+    expect(buttonNamed('Sign in…')).toBeUndefined()
+    expect(buttonNamed('Open Engines')).toBeUndefined()
+    expect(buttonNamed('Check again')).toBeTruthy()
+  })
+
+  test('only a last turn that failed for its sign-in offers it', () => {
+    const failed = (text: string) =>
+      ({
+        id: 'c1',
+        entries: [
+          { type: 'user.message', at: AT, text: 'Hi' },
+          { type: 'turn.completed', at: AT, error: text },
+        ],
+        items: [{ kind: 'error', text, entry: 1 }],
+      }) as unknown as ChatView
+    expect(failedForSignIn(failed('Invalid API key · Please run /login'))).toBe(true)
+    expect(failedForSignIn(failed('Something odd'))).toBe(false)
+    expect(failedForSignIn({ id: 'c1', items: [] } as unknown as ChatView)).toBe(false)
+  })
 })

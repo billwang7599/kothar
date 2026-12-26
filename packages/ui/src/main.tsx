@@ -60,11 +60,12 @@ import { chooseAppearance, setInstalledThemes, startAppearance, useAppearance } 
 import { startFonts } from './fonts.ts'
 import { isLooking, useLooking, useMarkRead } from './unread.ts'
 import { createNotifier, deliver } from './notifications.ts'
-import { folderName, folderOf, initialState, lineOf, reduce, type Action, type State, storedFlag } from './state.ts'
+import { failedForSignIn } from './chat/error-words.ts'
+import { engineName, folderName, folderOf, initialState, lineOf, reduce, type Action, type State, storedFlag } from './state.ts'
 import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { chooseProfile } from './chat/permission-chip.tsx'
 import { Banner, EngineBanner, LostConnection, lostConnection, TopBanners } from './banners.tsx'
-import { engineBlockOf, EngineBlockContext } from './engine-state.tsx'
+import { engineBlockOf, EngineBlockContext, ModelPickerContext } from './engine-state.tsx'
 import { BY_FINGER, dockedPanels, MIN_WINDOW_PX, useColumnPx, usePhone } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies-store.ts'
@@ -460,8 +461,19 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const accounts = state.accounts.find((a) => a.engine === selected?.engine)
   const activeAccount = accounts?.accounts.find((a) => a.id === accounts.active)
   const signedIn = activeAccount?.signedIn ?? engine?.signedIn
+  // Read from the chat's messages, which the quiet chats leave behind, and only while the banner may offer a sign-in.
+  const signInBelow = useStore(useContext(Store)!, (now) => {
+    const chat = signedIn === false ? now.chats.find((c) => c.id === selectedId) : undefined
+    return !!chat && failedForSignIn(chat)
+  })
   // What approval cards read to say why they ask: the quiet chats, unchanged while a reply streams, and Settings.
   const permissionView = useMemo(() => ({ chats: chrome, workFolder: state.workFolder }), [chrome, state.workFolder])
+  // What the message box's model picker says beyond its models (ModelPickerContext).
+  const replying = !!selected && selected.status !== 'idle'
+  const modelPicker = useMemo(
+    () => ({ off: state.engines.filter((e) => e.installed && !e.enabled).map(engineName), replying }),
+    [state.engines, replying],
+  )
   // Whether an engine can take a message, for the message box (EngineBlockContext); the same test as the banner's.
   const engineBlock = useCallback((id: string | undefined) => engineBlockOf(state.engines, state.accounts, id), [state.engines, state.accounts])
 
@@ -639,6 +651,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const [quitting, setQuitting] = useState(false)
   useEffect(() => window.kothar?.onQuitting(() => setQuitting(true)), [])
   const updates = useUpdates()
+  const lost = lostConnection(state, quitting)
   const reduceMotion = useReducedMotion()
   const underIntro = useUnderIntro()
   const { scheme } = useAppearance()
@@ -741,6 +754,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       <PermissionViewContext.Provider value={permissionView}>
       <MarketplaceLinkContext.Provider value={openMarketplaceOn}>
       <EngineBlockContext.Provider value={engineBlock}>
+      <ModelPickerContext.Provider value={modelPicker}>
       <MotionConfig reducedMotion="user" transition={motionTransition(reduceMotion)}>
         <div
           className="relative isolate flex h-full"
@@ -798,7 +812,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                 </Banner>
               )}
               {engine?.enabled && (!engine.installed || !signedIn) && (
-                <EngineBanner engine={engine} accounts={accounts} account={activeAccount} connected={connected} send={send} openEngines={() => openSettings('engines')} />
+                <EngineBanner engine={engine} accounts={accounts} account={activeAccount} connected={connected} send={send} openEngines={() => openSettings('engines')} signInBelow={signInBelow} />
               )}
               {state.connected && !quitting && state.restart.changes.length > 0 && (
                 <Banner
@@ -825,8 +839,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               {!quitting && <GitModeNotice workFolder={state.workFolder} send={send} openSettings={openSettingsLink} />}
               {!quitting && <UpdateNotice info={updates} running={running} />}
             </TopBanners>
-            {/* Last before the header, which it floats just under: it never moves the chat. */}
-            <LostConnection show={lostConnection(state, quitting)} />
             <Settings
               engines={state.engines}
               accounts={state.accounts}
@@ -871,6 +883,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                   engines={state.engines}
                   accounts={accounts}
                   connected={state.connected}
+                  lost={lost}
                   connectivity={state.connectivity}
                   send={send}
                   openSettings={openSettings}
@@ -896,6 +909,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               </Contained>
             ) : (
               <>
+                <LostConnection show={lost} />
                 <header className="flex h-44 shrink-0 items-center border-b px-12" data-hairline="bottom">
                   <PanelToggle side="left" label="Sidebar" noun="sidebar" open={sidebarShown} toggle={toggleSidebar} action="toggleSidebar" />
                 </header>
@@ -1008,6 +1022,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
           <ConfirmDialog />
         </div>
       </MotionConfig>
+      </ModelPickerContext.Provider>
       </EngineBlockContext.Provider>
       </MarketplaceLinkContext.Provider>
       </PermissionViewContext.Provider>

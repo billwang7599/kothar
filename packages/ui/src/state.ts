@@ -1306,12 +1306,17 @@ const waitsForConnection = (wait: { extension: string; goesOn?: boolean }) => wa
  */
 export const goesOnByItself = (wait: { extension: string; goesOn?: boolean }) => wait.goesOn === true || waitsForConnection(wait)
 
-/** What a waiting chat waits on when it isn't an approval or a question (composer.tsx WaitsOn), else undefined. */
-export function waitsOnOf(chat: Pick<ChatView, 'status' | 'items' | 'waits'>): 'connection' | 'paused' | 'you' | undefined {
+/**
+ * What a waiting chat waits on when it isn't an approval or a question (composer.tsx WaitsOn), else undefined. Reconnect
+ * waits for the connection or for the engine's service by why the turn ended, which the chat's last error says too.
+ */
+export function waitsOnOf(chat: Pick<ChatView, 'status' | 'items' | 'waits'>): 'connection' | 'service' | 'paused' | 'you' | undefined {
   if (chat.status !== 'waiting' || !chat.waits?.length) return undefined
   if (chat.items.some((i) => (i.kind === 'permission' || i.kind === 'question') && i.outcome === 'pending')) return undefined
   if (chat.waits.some((w) => !goesOnByItself(w))) return 'you'
-  return chat.waits.some(waitsForConnection) ? 'connection' : 'paused'
+  if (!chat.waits.some(waitsForConnection)) return 'paused'
+  const error = chat.items.findLast((i) => i.kind === 'error')
+  return error?.errorKind === 'overloaded' ? 'service' : 'connection'
 }
 
 /**

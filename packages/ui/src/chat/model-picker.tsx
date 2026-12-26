@@ -1,9 +1,12 @@
 // The composer's model chip: the model's own name (never its engine, never cut short), plus the thinking level only
 // when it isn't the one the model runs at by default. The level is picked in the model menu itself, in a row of choices
 // under the models, so the composer's bottom row keeps one chip for both.
-import type { KeyboardEvent } from 'react'
+import { useContext, type KeyboardEvent } from 'react'
 import { THINKING_LABELS, type ThinkingLevel } from '@kothar/core/shared'
+import { focusOpenComposer } from '../composer-focus.ts'
 import { Select } from '../controls.tsx'
+import { ModelPickerContext } from '../engine-state.tsx'
+import { SettingsLinkContext } from '../extension-links.ts'
 import { MODEL_SEARCH, modelKey, type modelMenu } from '../state.ts'
 
 type Menu = ReturnType<typeof modelMenu>
@@ -18,7 +21,14 @@ type Props = {
 const shownLevel = (menu: Pick<Menu, 'thinking' | 'levels' | 'defaultThinking'>) =>
   menu.thinking && menu.levels.length > 0 && menu.thinking !== menu.defaultThinking ? menu.thinking : undefined
 
+// The last row's value, which no model has.
+const TURN_ON = 'turn-on-an-engine'
+/** The last row: the engines that are installed but off, named while they fit. */
+const turnOnWords = (off: string[]) => `Turn on ${off.length > 2 ? 'another engine' : off.join(' or ')}…`
+
 export function ModelPicker({ menu, disabled, setModel }: Props) {
+  const { off, replying } = useContext(ModelPickerContext)
+  const openSettings = useContext(SettingsLinkContext)
   if (!menu.value) return null
   const choice = menu.choices.find((c) => modelKey(c) === menu.value)
   const name = choice?.name ?? menu.value
@@ -28,12 +38,21 @@ export function ModelPicker({ menu, disabled, setModel }: Props) {
     <Select
       variant="quiet"
       label="Model"
-      hint={`${choice?.label ?? name}${thinking}`}
+      hint={disabled && replying ? 'You can switch when this reply ends' : `${choice?.label ?? name}${thinking}`}
       value={menu.value}
       disabled={disabled}
-      options={menu.choices.map((c) => ({ value: modelKey(c), label: c.label, rowLabel: c.name, group: c.group }))}
+      options={[
+        ...menu.choices.map((c) => ({ value: modelKey(c), label: c.label, rowLabel: c.name, group: c.group })),
+        ...(off.length && openSettings ? [{ value: TURN_ON, label: turnOnWords(off) }] : []),
+      ]}
       search={MODEL_SEARCH}
-      onChange={(key) => setModel(key, menu.thinking)}
+      onChange={(key) => key !== TURN_ON && setModel(key, menu.thinking)}
+      // Settings opens once the menu has closed, so the two never fight over focus.
+      afterPick={(key) => {
+        if (key !== TURN_ON) return focusOpenComposer()
+        openSettings?.('engines')
+        return true
+      }}
       face={
         <>
           {name}

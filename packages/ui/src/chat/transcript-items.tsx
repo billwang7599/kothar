@@ -136,6 +136,8 @@ function thoughtFor(chatId: string, text: string): string {
 export type FailedTurnActions = {
   entry: number
   resetsAt?: string
+  /** The chat isn't idle: Reconnect carries the turn on by itself, or may be about to (its wait lands a moment later). */
+  goesOn?: boolean
   retry?: () => void
   switchAccount?: () => void
   useReset?: () => void
@@ -187,7 +189,7 @@ function RetryButtons({ stopped, actions, className = '' }: { stopped: boolean; 
 function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error' }>; live: boolean; failed?: FailedTurnActions }) {
   const [announce] = useState(live)
   const reduced = useReducedMotionConfig()
-  const { sentence, details, quiet } = errorWords(item.text, item.errorKind, failed?.resetsAt)
+  const { sentence, details, quiet } = errorWords(item.text, item.errorKind, failed?.resetsAt, undefined, !failed || failed.goesOn)
   if (failed?.signedIn) {
     // The expired login is back: a quiet line in its place, faded in over the error it replaces.
     return (

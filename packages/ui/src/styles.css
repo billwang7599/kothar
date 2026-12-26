@@ -1433,14 +1433,14 @@
   syntax: '*';
   inherits: false;
 }
-[data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller] {
+[data-overlay='lost-connection'][data-shown] ~ [data-transcript-scroller] {
   --lost-fade: 44px;
   --lost-mask: linear-gradient(to bottom, transparent var(--lost-fade), #000 calc(var(--lost-fade) + 20px));
   scroll-padding-top: calc(var(--lost-fade) + 20px);
   mask-image: var(--lost-mask);
   animation: lost-fade-in var(--base) var(--ease);
 }
-[data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller][data-jump-lane] {
+[data-overlay='lost-connection'][data-shown] ~ [data-transcript-scroller][data-jump-lane] {
   mask-image: var(--lost-mask), var(--jump-mask);
   mask-composite: intersect;
   animation:
@@ -1455,8 +1455,8 @@
 /* Both fades, the ↓ button's above and this one, are there at once with reduced motion. */
 @media (prefers-reduced-motion: reduce) {
   [data-transcript-scroller][data-jump-lane],
-  [data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller],
-  [data-overlay='lost-connection'][data-shown] ~ * [data-transcript-scroller][data-jump-lane] {
+  [data-overlay='lost-connection'][data-shown] ~ [data-transcript-scroller],
+  [data-overlay='lost-connection'][data-shown] ~ [data-transcript-scroller][data-jump-lane] {
     animation: none;
   }
 }

@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode, Ref } from 'react'
+import { memo, type HTMLAttributes, type ReactNode, type Ref } from 'react'
 import type { Account, ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { AnimatePresence, m } from 'motion/react'
 import { Button, CopyButton } from './controls.tsx'
@@ -81,11 +81,12 @@ export const lostConnection = (state: { connected: boolean; loaded: boolean; rej
 
 /** The window lost Kothar: a floating warning just under the chat column's header, over the transcript, so the work
  * doesn't jump down when it comes or up when it goes. It drops 6 px in and fades; with Reduce Motion it only fades
- * (the app's MotionConfig). It sits where the column's header starts, as a zero-height anchor, so banners above it
- * still push the header down and it stays 8 px under the header. While it shows, the transcript fades out under it
- * (`data-shown`, styles.css), so no message's words sit under the pill. Still connected to a core that has stopped
- * answering (core-busy.ts), the same place says so quietly until it answers. */
-export function LostConnection({ show }: { show: boolean }) {
+ * (the app's MotionConfig). It's in the chat's own pane, so it's centred over the chat whatever is beside it, and moves
+ * with the pane as a sidebar opens, closes or is dragged. It sits where the pane's header starts, as a zero-height
+ * anchor, 8 px under the header. While it shows, the transcript beside it fades out under it (`data-shown`, styles.css),
+ * so no message's words sit under the pill. Still connected to a core that has stopped
+ * answering (core-busy.ts), the same place says so quietly until it answers. Memoized: a streamed word skips it. */
+export const LostConnection = memo(function LostConnection({ show }: { show: boolean }) {
   const busy = useCoreBusy() && !show
   return (
     <div className="relative h-0 shrink-0" data-overlay="lost-connection" data-shown={show || busy || undefined}>
@@ -109,7 +110,7 @@ export function LostConnection({ show }: { show: boolean }) {
       </div>
     </div>
   )
-}
+})
 
 /** The same notice boxed in, inline with what it's about: a page in Settings, the editor, a line of a diff.
  * flush: square and edged only above and below, for a notice that runs the full width of a list (a diff's rows). */
@@ -134,7 +135,12 @@ type EngineBannerProps = {
   connected?: boolean
   send?: (m: ClientMessage) => void
   openEngines: () => void
+  /** The chat's failed message offers the sign-in, so the banner doesn't too. */
+  signInBelow?: boolean
 }
+
+/** A detail that's only a version ("2.1.0 (Claude Code)", "codex-cli 0.9.1"): nothing to act on. */
+const VERSION = /^(?:[\w-]+ )?v?\d+(?:\.\d+)+\S*(?: \([^)]*\))?$/
 
 /**
  * The open chat's engine can't run: not installed, or not signed in (as its active account). It offers the next step
@@ -143,7 +149,7 @@ type EngineBannerProps = {
  * ACP agent's command) does it fall back to Open Engines. Check again re-detects the engines on this computer, for a
  * sign-in or install done in a terminal. Nothing runs or installs by itself.
  */
-export function EngineBanner({ engine, accounts, account, connected = true, send, openEngines }: EngineBannerProps) {
+export function EngineBanner({ engine, accounts, account, connected = true, send, openEngines, signInBelow }: EngineBannerProps) {
   const named = engine.installed && account && account.id !== 'default' ? ` as ${accountName(account)}` : ''
   const signIn = engine.installed && send && needsSignIn(accounts, account) ? account : undefined
   const install = !engine.installed ? engine.install : undefined
@@ -154,7 +160,7 @@ export function EngineBanner({ engine, accounts, account, connected = true, send
       action={
         <>
           {signIn && accounts && send ? (
-            <SignInAgain accounts={accounts} account={signIn} connected={connected} send={send} label="Sign in…" />
+            !signInBelow && <SignInAgain accounts={accounts} account={signIn} connected={connected} send={send} label="Sign in…" />
           ) : install ? (
             <span className="flex min-w-0 items-center gap-2 rounded border bg-bg py-1 pr-1 pl-8" data-install-command>
               <code className="min-w-0 truncate font-mono text-xs" title={install}>
@@ -172,7 +178,7 @@ export function EngineBanner({ engine, accounts, account, connected = true, send
       }
     >
       {engineName(engine)} · {ENGINE_STATUS[engine.installed ? 'signedOut' : 'missing'].text}
-      {named}.{engine.detail && ` ${engine.detail}`}
+      {named}.{engine.detail && !VERSION.test(engine.detail) && ` ${engine.detail}`}
       {install && ' Run this in a terminal, then Check again.'}
     </Banner>
   )

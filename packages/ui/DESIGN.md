@@ -654,6 +654,7 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
   190 px over its keyboard, so there the box stops at two lines and the chat's header steps aside while the keyboard is
   up (`data-keyboard`, from touch-keyboard.ts).
 - **Send is a thumb's 40 px round button** (`--touch-primary`), and Stop in its place is a filled round one, not a bare red square.
+  There's no Esc by touch, so while a turn runs a draft doesn't take Stop away: it sits to Send's left (`data-stop-beside`).
 - **The keyboard stays after Send** (a tap on the box's row, or on a button in the chat such as Approve, never takes
   focus from the box, so nothing moves from under the finger). Nothing brings it up but a tap in a field.
 - **Any of three gestures puts the keyboard away** (`touch-keyboard.ts`): a tap on the chat's words or the space around
@@ -826,6 +827,9 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
   options a search box tops the menu, focused as it opens; it matches every typed word anywhere in a row's label or
   group, hides empty groups, says `No models match`, and Enter picks the first match. Letters typed on a row go to the
   box rather than the menu's jump-to-letter, Up from the first row returns to it, and Escape clears it before closing.
+- **After a pick in the message box** (mode, model): focus goes to the box (`afterPick`), so typing goes on; Escape leaves
+  it on the picker, and a touch screen's keyboard stays down. The model menu's last row, under a line, turns on an engine
+  that's installed but off ("Turn on Codex…", Settings → Engines).
 - **Pickers from a menu** (`PickerList` in menu.tsx): an entry with several targets ("Move to…", its label ending in
   "…") opens the shared searchable Actions list under the row it came from, the ⋯'s panel and rows exactly, holding
   the targets and any "New …" last. It opens and goes at once like every menu; typing filters, ↑↓ move, ↵ picks, Esc
@@ -890,7 +894,7 @@ Reduced motion turns every row above into an instant change. Everything not list
 | Menus and tooltips | 80 ms fade, no rise (they open dozens of times a day) | `MOTION.menu` |
 | A card arriving under a reply (Memory's saves) | `--base` 220 ms rise of 4 px, once | styles.css `note-rise` |
 | The changes line arriving under a reply | The same 4 px rise, once; its fold opens with `SPRING.base` | styles.css `.changes-line` |
-| The lost-connection pill (`LostConnection`, banners.tsx) | Floats over the transcript: drops 6 px in and fades with the default spring, and leaves the same way; Reduce Motion only fades. Never pushes the chat down | Motion `m.div` |
+| The lost-connection pill (`LostConnection`, banners.tsx) | Floats over the transcript, centred on the chat's own pane: drops 6 px in and fades with the default spring, and leaves the same way; Reduce Motion only fades. Never pushes the chat down | Motion `m.div` |
 | A notice stepping to its next state (Sign in → Waiting… → Signed in) | The same 4 px rise, each time its tone or busy changes | styles.css `[data-notice]` |
 | A picture opening full size | Zooms out of its thumbnail to fill the window (scaled to fit, at most 4× its own size) with the default spring, and back into it on close; reduced motion only fades | `ImageLightbox`, chat-image.tsx |
 | Tooltip to tooltip | 150 ms glide (`GLIDE_MS`); a closing tooltip's ghost holds 120 ms, then fades over 100 ms | `Hint`, controls.tsx |

@@ -9,6 +9,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { ChatWait, ClientMessage } from '@kothar/core/shared'
+import type { TurnErrorKind } from '@kothar/extension-api'
 import { Waits } from './chat/above-composer.tsx'
 import { composerWords, PAUSED_WORDS } from './chat/composer.tsx'
 import { inboxEntries } from './inbox.ts'
@@ -124,6 +125,15 @@ describe('around the chat', () => {
   test('Reconnect’s wait for the connection is unchanged', () => {
     expect(waitsOnOf(viewOf([CONNECTION]))).toBe('connection')
     expect(dotStatus(viewOf([CONNECTION]))).toBe('waiting')
+  })
+
+  test('waiting for a busy service, the box says so, and never blames the connection', () => {
+    const cutOff = (...kinds: TurnErrorKind[]) => viewOf([CONNECTION], { items: kinds.map((errorKind) => ({ kind: 'error', text: 'cut off', errorKind })) })
+    expect(waitsOnOf(cutOff('network', 'overloaded'))).toBe('service')
+    expect(waitsOnOf(cutOff('overloaded', 'network'))).toBe('connection')
+    const words = composerWords({ status: 'waiting', steers: true, questionWaits: false, waitsOn: waitsOnOf(cutOff('overloaded')) })
+    expect(words.placeholder).toBe('Waiting for the service… Enter sends it now')
+    expect(dotStatus(cutOff('overloaded'))).toBe('waiting')
   })
 
   test('the sidebar dot reads idle, not amber, and the Inbox has nothing for it', () => {

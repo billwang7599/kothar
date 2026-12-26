@@ -97,18 +97,18 @@ function KeysOf({ keys, className = '' }: { keys: string; className?: string }) 
 
 /**
  * Whether the last pick moves focus itself (MenuItem.focuses): set as a row runs, read once as the menu closes, so the
- * menu hands focus back to its trigger only when nothing else took it.
+ * menu hands focus back to its trigger only when nothing else took it. afterPick: Menu's.
  */
-export function useKeptFocus() {
-  const kept = useRef(false)
+export function useKeptFocus(afterPick?: () => boolean) {
+  const picked = useRef<MenuItem>(undefined)
   return {
     pick: (item: MenuItem) => {
-      kept.current = !!item.focuses
+      picked.current = item
       item.run()
     },
     onCloseAutoFocus: (e: Event) => {
-      if (kept.current) e.preventDefault()
-      kept.current = false
+      if (picked.current && (picked.current.focuses || afterPick?.())) e.preventDefault()
+      picked.current = undefined
     },
   }
 }
@@ -188,16 +188,18 @@ type MenuProps = Placement & {
   onOpenChange?: (open: boolean) => void
   /** A wider panel for rows with a second line (pickers). */
   wide?: boolean
+  /** Moves focus on as a pick closes the menu (to the message box, say); false leaves it to the trigger. */
+  afterPick?: () => boolean
 }
 
 /**
  * A dropdown from its trigger. Not modal, so the page behind keeps scrolling and the trigger gets focus back on close.
  * Arrow keys move the gliding highlight, typing jumps to a row by its first letters, ↵ runs it, Esc closes.
  */
-export function Menu({ children, items, hint, disabled, open, onOpenChange, wide, align = 'start', side = 'bottom' }: MenuProps) {
+export function Menu({ children, items, hint, disabled, open, onOpenChange, wide, afterPick, align = 'start', side = 'bottom' }: MenuProps) {
   const [shown, setShown] = useState(false)
   const isOpen = open ?? shown
-  const focus = useKeptFocus()
+  const focus = useKeptFocus(afterPick)
   const change = (next: boolean) => {
     setShown(next)
     onOpenChange?.(next)

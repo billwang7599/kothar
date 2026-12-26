@@ -2,7 +2,7 @@
 import { memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { m } from 'motion/react'
-import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
+import { type ChatStatus, type ClientMessage, type ComposerToggleInfo, type QueuedMessage, type ThinkingLevel, type WorkFolder } from '@kothar/core/shared'
 import { Button, Hint, MOTION, showToast, useEdgeFade } from '../controls.tsx'
 import { blockedWords, EngineBlockContext } from '../engine-state.tsx'
 import { Menu, MoreButton } from '../menu.tsx'
@@ -37,9 +37,14 @@ const QuietQuoteCards = memo(QuoteCards)
 
 const SEND_HINT = 'Enter to send · Shift+Enter for a new line'
 export const FORCE_STOP_HINT = 'Click Stopping… again to force stop'
-/** Stop's hint while the turn runs, and, with something queued and the box empty, that Enter sends what's queued now. */
-export const stopHint = (queuedNow = false) =>
-  `Stops the turn · Esc` + (queuedNow ? ` · Enter sends what's queued` : '')
+/**
+ * Stop's hint while the turn runs. Stop ends this reply only: what waits in the queue goes at once after it, which the
+ * hint says. Not while a waiting message is open to edit, as that holds the queue (turn-queue.ts).
+ */
+export function stopHint(queue: readonly Pick<QueuedMessage, 'byUser' | 'editing'>[] = []) {
+  if (!queue.length || queue.some((q) => q.editing)) return 'Stops this reply · Esc'
+  return `Stops this reply · Esc. ${queue.length === 1 && queue[0]!.byUser ? 'Your waiting message' : 'What’s waiting'} goes next`
+}
 
 const WAITING_ON: Record<ChatStatus, string> = {
   idle: 'Message',
@@ -50,10 +55,11 @@ const WAITING_ON: Record<ChatStatus, string> = {
 
 /**
  * What a waiting chat waits on, when it isn't an approval card or a question: the connection to come back (a turn cut
- * off by a network error, held until it's back), or something else the user can answer above the box.
+ * off by a network error, held until it's back), the engine's service (one cut off as it was overloaded or down), or
+ * something else the user can answer above the box.
  */
-export type WaitsOn = 'connection' | 'paused' | 'you'
-const WAITS_ON: Record<WaitsOn, string> = { connection: 'Waiting for the connection…', paused: 'Paused…', you: 'Waiting for you…' }
+export type WaitsOn = 'connection' | 'service' | 'paused' | 'you'
+const WAITS_ON: Record<WaitsOn, string> = { connection: 'Waiting for the connection…', service: 'Waiting for the service…', paused: 'Paused…', you: 'Waiting for you…' }
 
 /** Paused until it goes on by itself (a usage limit's reset, said in the line above): a message goes now instead. */
 export const PAUSED_WORDS = { placeholder: 'Paused. Enter sends it now', hint: 'Sends it now, instead of waiting to resume' } as const
@@ -92,15 +98,15 @@ type ComposerWords = {
  * yet, as when a subagent's report wakes its lead), or in a mode the turn isn't in, it's sent after the turn. The
  * placeholder uses the hint's own verb, so the two states read as the same sentence with a different when. The box never
  * grows a button or a line of text for this: Send's short hint says it, and that Esc stops the turn. waitsOn: a waiting
- * chat held for the connection, where a message is sent now, in place of continuing the cut-off turn.
+ * chat held for the connection or the service, where a message is sent now, in place of continuing the cut-off turn.
  */
 export function composerWords(
   { status, steers, questionWaits, waitsOn }: { status: ChatStatus; steers: boolean; questionWaits: boolean; waitsOn?: WaitsOn },
   mac?: boolean,
 ): ComposerWords {
   if (status === 'idle') return { placeholder: WAITING_ON.idle, hint: SEND_HINT }
-  if (status === 'waiting' && waitsOn === 'connection' && !questionWaits) {
-    return { placeholder: `${WAITS_ON.connection} Enter sends it now`, hint: 'Sends it now, instead of continuing the cut-off turn' }
+  if (status === 'waiting' && (waitsOn === 'connection' || waitsOn === 'service') && !questionWaits) {
+    return { placeholder: `${WAITS_ON[waitsOn]} Enter sends it now`, hint: 'Sends it now, instead of continuing the cut-off turn' }
   }
   if (status === 'waiting' && waitsOn === 'you' && !questionWaits) return WAITS_ON_YOU_WORDS
   if (status === 'waiting' && waitsOn === 'paused' && !questionWaits) return PAUSED_WORDS
@@ -337,7 +343,8 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   // By touch there's no Enter to press, and no room to say what typing does: only what the chat is doing.
   const placeholder = BY_FINGER ? words.placeholder.replace(/ (Enter|Type) .*/, '') : words.placeholder
   const canStop = busy && !archived && connected
-  // One round button: Stop while a turn runs and the box is empty, Send otherwise (Send steers or queues mid-turn).
+  // One round button: Stop while a turn runs and the box is empty, Send otherwise (Send steers or queues mid-turn; by
+  // touch, Stop then stays beside it).
   const sendShown = !busy || archived || hasContent || yourTurn
   const canInterruptAndSend = canQueue && chat.status !== 'stopping' && (hasContent || chat.queue.length > 0)
   // The agent gets each quote as a Markdown blockquote before the text, as when quotes went into the text itself.
@@ -567,7 +574,8 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             <SendOrStop
               stopping={busy && !sendShown}
               status={chat.status}
-              hint={sendShown ? words.hint : chat.status === 'stopping' ? FORCE_STOP_HINT : stopHint(chat.queue.length > 0)}
+              keepStop={BY_FINGER && canStop && !yourTurn}
+              hint={sendShown ? words.hint : chat.status === 'stopping' ? FORCE_STOP_HINT : stopHint(chat.queue)}
               canSend={(busy ? canQueue : sendable) && hasContent}
               canStop={canStop}
               send={steady.send}
@@ -593,6 +601,8 @@ export const escStops = (escElsewhereAt: number, now: number) => now - escElsewh
 type SendOrStopProps = {
   /** Stop, rather than Send, has the slot. */
   stopping: boolean
+  /** By touch, while a turn runs: Stop stays beside Send, as there's no Esc to stop with. */
+  keepStop: boolean
   status: ChatStatus
   hint: string
   canSend: boolean
@@ -601,55 +611,71 @@ type SendOrStopProps = {
   stop: () => void
 }
 
+const ROUND =
+  'relative grid size-26 place-items-center rounded-full touch-hit transition-[background-color,color] duration-(--base) motion-reduce:transition-none disabled:pointer-events-none'
+const stopLook = (status: ChatStatus) =>
+  `bg-transparent text-red enabled:hover:bg-red/10 disabled:text-faint ${status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_steps(28)_infinite]' : ''}`
+const stopName = (status: ChatStatus) => (status === 'stopping' ? 'Stopping…' : 'Stop')
+
 /**
- * Send and Stop share one round slot, never both at once: Stop while a turn runs and the box is empty, Send once
- * something is typed or attached (it steers or queues, as Enter does; Esc still stops). One button, so focus stays and
- * the slot never changes width; the two faces crossfade with a small scale. A click on Send keeps Send in the slot,
- * greyed, until the pointer leaves or a moment passes, so the Stop that follows never lands under a second click.
+ * Send and Stop share one round slot: Stop while a turn runs and the box is empty, Send once something is typed or
+ * attached (it steers or queues, as Enter does; Esc still stops). One button, so focus stays and the slot never changes
+ * width; the two faces crossfade with a small scale. A click on Send keeps Send in the slot, greyed, until the pointer
+ * leaves or a moment passes, so the Stop that follows never lands under a second click. By touch (keepStop) there's no
+ * Esc, so while Send has the slot Stop sits to its left, until the slot is Stop again.
  */
-const SendOrStop = memo(function SendOrStop({ stopping, status, hint, canSend, canStop, send, stop }: SendOrStopProps) {
-  const [held, setHeld] = useState(false)
+const SendOrStop = memo(function SendOrStop({ stopping, keepStop, status, hint, canSend, canStop, send, stop }: SendOrStopProps) {
+  // Whether Send is held in the slot after a click, and whether Stop sat beside it then (so it stays there meanwhile).
+  const [held, setHeld] = useState<false | 'alone' | 'beside'>(false)
   const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const release = () => {
     clearTimeout(holdTimer.current)
     setHeld(false)
   }
+  // The hold ends with the button: its chat closed within the second, nothing is left to let go.
+  const slot = useCallback(() => () => clearTimeout(holdTimer.current), [])
   const isStop = stopping && !held
-  const label = isStop ? (status === 'stopping' ? 'Stopping…' : 'Stop') : 'Send'
+  const beside = keepStop && (!stopping || held === 'beside')
   const face = 'absolute inset-0 grid place-items-center transition-[opacity,scale] duration-(--base) ease-(--ease) motion-reduce:transition-none'
   const on = 'scale-100 opacity-100'
   const off = 'scale-60 opacity-0'
   return (
-    <Hint text={held ? undefined : hint}>
-      <span className="flex shrink-0" onPointerLeave={held ? release : undefined}>
-        <button
-          type="button"
-          data-send-or-stop={isStop ? 'stop' : 'send'}
-          {...(isStop ? { 'data-stop': '' } : { 'data-send': '' })}
-          className={`relative grid size-26 place-items-center rounded-full touch-hit transition-[background-color,color] duration-(--base) motion-reduce:transition-none disabled:pointer-events-none ${
-            isStop
-              ? `bg-transparent text-red enabled:hover:bg-red/10 disabled:text-faint ${status === 'stopping' ? 'enabled:motion-safe:animate-[blink_1.4s_steps(28)_infinite]' : ''}`
-              : 'bg-accent text-on-accent enabled:hover:bg-accent-hover disabled:bg-raised disabled:text-faint'
-          }`}
-          disabled={held || !(isStop ? canStop : canSend)}
-          onClick={() => {
-            if (isStop) return stop()
-            send()
-            setHeld(true)
-            clearTimeout(holdTimer.current)
-            holdTimer.current = setTimeout(release, 1000)
-          }}
-        >
-          <span className={`${face} ${isStop ? off : on}`} aria-hidden="true">
-            <ArrowUpIcon />
-          </span>
-          <span className={`${face} ${isStop ? on : off}`} aria-hidden="true">
+    <>
+      {beside && (
+        <span className="flex shrink-0" data-stop-beside>
+          <button type="button" data-send-or-stop="stop" data-stop className={`${ROUND} ${stopLook(status)}`} onClick={stop}>
             <StopIcon />
-          </span>
-          <span className="sr-only">{label}</span>
-        </button>
-      </span>
-    </Hint>
+            <span className="sr-only">{stopName(status)}</span>
+          </button>
+        </span>
+      )}
+      <Hint text={held ? undefined : hint}>
+        <span ref={slot} className="flex shrink-0" onPointerLeave={held ? release : undefined}>
+          <button
+            type="button"
+            data-send-or-stop={isStop ? 'stop' : 'send'}
+            {...(isStop ? { 'data-stop': '' } : { 'data-send': '' })}
+            className={`${ROUND} ${isStop ? stopLook(status) : 'bg-accent text-on-accent enabled:hover:bg-accent-hover disabled:bg-raised disabled:text-faint'}`}
+            disabled={!!held || !(isStop ? canStop : canSend)}
+            onClick={() => {
+              if (isStop) return stop()
+              send()
+              setHeld(beside ? 'beside' : 'alone')
+              clearTimeout(holdTimer.current)
+              holdTimer.current = setTimeout(release, 1000)
+            }}
+          >
+            <span className={`${face} ${isStop ? off : on}`} aria-hidden="true">
+              <ArrowUpIcon />
+            </span>
+            <span className={`${face} ${isStop ? on : off}`} aria-hidden="true">
+              <StopIcon />
+            </span>
+            <span className="sr-only">{isStop ? stopName(status) : 'Send'}</span>
+          </button>
+        </span>
+      </Hint>
+    </>
   )
 })
 

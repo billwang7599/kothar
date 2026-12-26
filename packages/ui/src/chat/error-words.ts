@@ -1,8 +1,9 @@
 import type { TurnErrorKind } from '@kothar/extension-api'
-import { resetWords } from '@kothar/core/shared'
+import { DISK_FULL_WORDS, failedTurn, resetWords, saysDiskFull } from '@kothar/core/shared'
+import type { ChatView } from '../state.ts'
 
-/** Why a turn failed, as the transcript says it: the engine's kinds, plus two it doesn't tell apart. */
-type ErrorReason = Exclude<TurnErrorKind, 'other' | 'auth'> | 'signIn' | 'tooLong' | 'other'
+/** Why a turn failed, as the transcript says it: the engine's kinds, plus the ones it doesn't tell apart. */
+type ErrorReason = Exclude<TurnErrorKind, 'other' | 'auth'> | 'signIn' | 'tooLong' | 'diskFull' | 'other'
 
 const SIGN_IN = /not (?:logged|signed) in|log ?in again|sign ?in again|please (?:log|sign) ?in|unauthori[sz]ed|\b401\b|invalid (?:api[ _-]?key|x-api-key|token)|authentication(?:_error| failed| required)|oauth token (?:has )?expired|credentials? (?:expired|invalid|missing)/i
 const TOO_LONG = /prompt is too long|context (?:length|window)|maximum context|too many tokens|input (?:is )?too long|request (?:entity )?too large|\b413\b|exceeds? the (?:model's )?(?:maximum|context)/i
@@ -16,6 +17,7 @@ export function errorReason(text: string, kind?: TurnErrorKind): ErrorReason {
   if (kind === 'interrupted' || text === 'Interrupted') return 'interrupted'
   if (kind === 'auth') return 'signIn'
   if (kind && kind !== 'other') return kind
+  if (saysDiskFull(text)) return 'diskFull'
   if (SIGN_IN.test(text)) return 'signIn'
   if (TOO_LONG.test(text)) return 'tooLong'
   if (LIMIT.test(text)) return 'rate_limit'
@@ -24,14 +26,27 @@ export function errorReason(text: string, kind?: TurnErrorKind): ErrorReason {
   return 'other'
 }
 
+/** Whether the chat's last turn failed for its sign-in: that message offers the sign-in, while its login is signed out. */
+export function failedForSignIn(chat: ChatView): boolean {
+  const end = failedTurn((chat.entries ?? []).filter((e) => e.type !== 'thinking.shown'), chat.from ?? 0)?.end
+  const error = end !== undefined && chat.items.find((i) => i.kind === 'error' && i.entry === end)
+  return !!error && error.kind === 'error' && errorReason(error.text, error.errorKind) === 'signIn'
+}
+
 const SENTENCES: Record<Exclude<ErrorReason, 'other' | 'interrupted'>, string> = {
   // Also said once a known reset has passed, so it holds either way. No advice: Kothar carries on by itself once the
   // limit resets (Reconnect's pause above the message box says when), and Try again shows when it can help.
   rate_limit: 'This engine’s usage limit was reached.',
   signIn: 'This engine’s sign-in expired or was refused. Sign in again to keep going.',
-  network: 'Kothar lost the connection to the engine’s service. Check your connection and try again.',
-  overloaded: 'The engine’s service is having trouble right now. Try again in a moment.',
+  network: 'Kothar lost the connection to the engine’s service.',
+  overloaded: 'The engine’s service is having trouble right now.',
   tooLong: 'This message and its context are too long for the model. Try a shorter message or fewer files.',
+  diskFull: DISK_FULL_WORDS,
+}
+// What to do about it, said only while it's the user's to do (errorWords' goesOn).
+const ADVICE: Partial<Record<ErrorReason, string>> = {
+  network: ' Check your connection and try again.',
+  overloaded: ' Try again in a moment.',
 }
 const UNKNOWN = 'The engine stopped with an error.'
 // An unknown error this short, and not JSON, reads well enough as it is.
@@ -40,13 +55,15 @@ const PLAIN_ENOUGH = 160
 /**
  * What the transcript leads with for a turn's error, and whether the engine's own words fold away under it. resetsAt:
  * when the engine said its usage limit lifts; named only while it's still ahead. quiet: nothing went wrong that the
- * user must act on (a usage limit lifts by itself), so it reads muted, not red.
+ * user must act on (a usage limit lifts by itself), so it reads muted, not red. goesOn: Kothar carries the turn on by
+ * itself (Reconnect's bar says when), or already has, so nothing tells the user to try again.
  */
 export function errorWords(
   text: string,
   kind?: TurnErrorKind,
   resetsAt?: string,
   now = new Date(),
+  goesOn = false,
 ): { sentence: string; details?: string; quiet?: true } {
   const reason = errorReason(text, kind)
   if (reason === 'interrupted') return { sentence: text }
@@ -55,7 +72,7 @@ export function errorWords(
     const ahead = reset && reset.getTime() > now.getTime()
     return { sentence: ahead ? `This engine’s usage limit is reached. It resets ${resetWords(reset, now)}.` : SENTENCES.rate_limit, details: text, quiet: true }
   }
-  if (reason !== 'other') return { sentence: SENTENCES[reason], details: text }
+  if (reason !== 'other') return { sentence: SENTENCES[reason] + ((!goesOn && ADVICE[reason]) || ''), details: text }
   if (text.length <= PLAIN_ENOUGH && !/[{}[\]]/.test(text)) return { sentence: text }
   return { sentence: UNKNOWN, details: text }
 }

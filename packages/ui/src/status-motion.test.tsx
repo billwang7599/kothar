@@ -202,11 +202,8 @@ test("losing Kothar floats a notice over the chat in the composer's words, and n
   act(() => root.render(column(false)))
   expect(host.querySelector('[data-overlay="lost-connection"]')).toBe(anchor)
 
-  // The app uses it, under the other banners and right before the chat's header, and nothing says the old words.
   const main = readFileSync(join(import.meta.dirname, 'main.tsx'), 'utf8')
-  expect(main).toContain('<LostConnection show={lostConnection(state, quitting)} />')
   expect(main).not.toContain('Disconnected from the core')
-  expect(main.indexOf('<LostConnection')).toBeGreaterThan(main.indexOf('<EngineBanner'))
 })
 
 // UI-13: the pill sat over the first message's words. While it shows, the transcript fades out under it.
@@ -223,10 +220,8 @@ test('while the lost-connection pill shows, the transcript fades out under it, a
   const column = (show: boolean) => (
     <div>
       <LostConnection show={show} />
-      <section>
-        <header>Chat header</header>
-        <div data-transcript-scroller>words</div>
-      </section>
+      <header>Chat header</header>
+      <div data-transcript-scroller>words</div>
     </div>
   )
   act(() => root.render(column(true)))
