@@ -998,6 +998,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   server start, or at expose) rather than leaving it to send device tokens to whatever listens there next. The server
   ships as a bundle of the CLI and core like the desktop's (`npm run package:server`), needs Node.js 26, and installs to
   ~/.local as a user service with no sudo.
+- **A server gets engines from their makers, never from Kothar** (`kothar server engines install`, cli
+  `server-engines.ts`). It runs the adapter's own `install` command, shown and confirmed first, never with sudo; npm
+  installs into ~/.local when its global folder is root's. Bundling engines would ship stale copies that Kothar would
+  have to redistribute.
 
   - **Sockets of programs that act for whoever asks are out of sight** (`socketShields`): a read-only mount doesn't
     stop connect(), and a helper outside listening on a socket wrote files for the sandbox (bwrap.test.ts). Hidden:

@@ -8,11 +8,13 @@ import type { AccessReply, AccessRequest, DeviceInfo, KotharDescriptor, Machine 
 import { publishedCore, publishedPorts, type TailscaleOptions } from '@kothar/core/tailscale'
 import { CliError, CLOSED, connect, garageOf, type Connection } from './client.ts'
 import type { Io } from './commands.ts'
+import { realEngineTools, runEngines, type EngineTools } from './server-engines.ts'
 
 // kothar server …: run Kothar as a server other computers pair with, and look after who may connect. Every command
-// but run asks the running core over its socket (cli.json's token, no Origin), since the core is the only writer of
-// devices.json and tailscale.json and the only one that can cut off a signed-out computer's live connection. expose and
-// unexpose run tailscale in this process, by the same policy as the window's switch (core share-on-tailscale.ts).
+// but run and engines (server-engines.ts) asks the running core over its socket (cli.json's token, no Origin), since the
+// core is the only writer of devices.json and tailscale.json and the only one that can cut off a signed-out computer's
+// live connection. expose and unexpose run tailscale in this process, by the same policy as the window's switch (core
+// share-on-tailscale.ts).
 //
 // Secrets: the window's token, the CLI's token and device tokens are never printed, logged or put in an argument. The
 // one exception is `pair --issue --json`, which prints the new device token on stdout, for the Mac that ran it over
@@ -30,6 +32,10 @@ Usage:
   kothar server expose --tailscale [--port N]
                                         share Kothar on your own Tailscale network (https)
   kothar server unexpose                stop sharing it there; nothing else in Tailscale changes
+  kothar server engines [--json]        the engines here: installed, signed in
+  kothar server engines install <id…> [--yes]
+                                        install engines with their makers' own commands
+                                        (shown first; asks before each unless --yes)
 
 Over SSH you need no code: the Mac app pairs through your SSH login.
 `
@@ -57,6 +63,7 @@ const SUBCOMMANDS: Record<string, { options: Options; positionals: [number, numb
   revoke: { options: {}, positionals: [1, 1] },
   expose: { options: { tailscale: { type: 'boolean' }, port: { type: 'string' } }, positionals: [0, 0] },
   unexpose: { options: {}, positionals: [0, 0] },
+  engines: { options: { json: { type: 'boolean' }, yes: { type: 'boolean' } }, positionals: [0, Infinity] },
 }
 
 export type ServerIo = Io & {
@@ -67,6 +74,8 @@ export type ServerIo = Io & {
   // Starts the core in this process (server run); tests pass a stub.
   runCore?: () => Promise<void>
   platform?: NodeJS.Platform
+  // What kothar server engines installs and detects with; tests pass fakes.
+  engineTools?: (garage: string) => Promise<EngineTools>
 }
 
 export async function runServer(argv: string[], io: ServerIo): Promise<number> {
@@ -116,6 +125,12 @@ export async function runServer(argv: string[], io: ServerIo): Promise<number> {
   }
 
   const garage = garageOf(io.env)
+  // Works with the server stopped too: engines can be installed before it first starts.
+  if (sub === 'engines') {
+    if (values.json && positionals[0] === 'install') return usage('--json goes with the list, not install.')
+    if (values.yes && positionals[0] !== 'install') return usage('--yes goes with install.')
+    return runEngines(positionals, { json: !!values.json, yes: !!values.yes }, io, await (io.engineTools ?? realEngineTools)(garage))
+  }
   // Read the name before connecting, so a Mac that sends nothing doesn't hold a socket open.
   let name = ''
   if (sub === 'pair' && values['name-stdin']) {

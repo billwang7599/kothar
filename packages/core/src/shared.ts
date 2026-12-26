@@ -392,8 +392,11 @@ export interface Adapter {
   // report (an API key); rejects with why it couldn't say (signed out, offline). Only ever run because the user asked.
   // An engine without one still answers /usage, with a card saying it reports no limits.
   usage?(machine: Machine, options: { cwd: string; accountDir?: string; apiKey?: string }): Promise<LimitsReport | undefined>
-  // A terminal command that installs the engine, for the setup screen to show while detect finds none.
+  // A terminal command that installs the engine, for the setup screen to show while detect finds none. It's the maker's
+  // own, run as is by `kothar server engines install` (never with sudo); Kothar ships no engine.
   install?: string
+  // The OSes that command installs on, as Node names them (process.platform). Without it, any.
+  installOn?: string[]
   // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar
   // (Import from your setup): recent project folders, MCP servers, skill folders and global instruction files. Read
   // only. Without it, the engine suggests nothing.

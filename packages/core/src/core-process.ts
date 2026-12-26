@@ -114,11 +114,11 @@ export function serverUiDir(env: Record<string, string | undefined>): string | u
 /** Runs the core in this process until a signal stops it: `node core-process.ts`, npm run dev, and `kothar server run`. */
 export async function runCoreProcess({ server = false }: { server?: boolean } = {}) {
   try {
-    // A service (systemd) starts the core with a short PATH; engines are found the same as from a terminal. Not on macOS,
-    // whose app sets its PATH from the login shell.
-    if (process.platform === 'linux') process.env.PATH = enginePath(process.env.PATH, homedir())
+    const asServer = server || envVar(process.env, 'SERVER') === '1'
+    // A service (systemd, launchd) starts the core with a short PATH; engines are found the same as from a terminal. Not
+    // for npm run dev on a Mac, which has the terminal's own.
+    if (process.platform === 'linux' || asServer) process.env.PATH = enginePath(process.env.PATH, homedir())
     const env = { ...process.env }
-    const asServer = server || envVar(env, 'SERVER') === '1'
     if (asServer) {
       const ui = serverUiDir(env)
       if (ui) env.KOTHAR_UI_DIR = ui

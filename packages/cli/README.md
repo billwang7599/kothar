@@ -24,10 +24,20 @@ core over its socket, since it's the only writer of `devices.json`:
 - `devices`, `revoke <id>`, `status`.
 - `expose --tailscale [--port N]` / `unexpose` share or stop sharing the core with `tailscale serve`, and add or remove
   the address devices may come from. Without `--tailscale`, `expose` runs nothing.
+- `engines [--json]` lists the engines this OS can have, installed and signed in as the running server sees them (it
+  asks the core to detect again), or as this terminal finds them when the server is stopped. `engines install <id…>
+  [--yes]` runs each engine maker's own install command (`Adapter.install`, the one Settings → Engines shows), printed in
+  full and run only after a yes or `--yes`; never with sudo. An `npm install -g` whose global folder needs root goes into
+  `~/.local` (`NPM_CONFIG_PREFIX`), whose `bin/` the server already looks in, as Claude Code's and Antigravity's own
+  installers do. Then the running server detects engines again, so it finds the new one without a restart. Kothar ships
+  no engine: each comes from its maker and stays current.
 
 To try it: `npm run package:server`, copy `build/server/kothar-server-<version>.tar.gz` to the server, then
 `sh install-server.sh --from kothar-server-<version>.tar.gz` (the script is in the tarball and in `scripts/`). It needs
 Node.js 26, installs to `~/.local`, and runs as a systemd user service (Linux) or a launchd agent (macOS), with no sudo.
+At the end, in a terminal, it lists the engines and asks which to install (Enter for none); `--engines claude-code,codex`
+picks them for a script (`--engines none` for none). An engine that fails to install leaves the server installed and
+says so.
 `sh install-server.sh --uninstall` stops the service and removes the server, the `kothar` launcher and the service file;
 the main folder (chats, settings, paired computers) stays, and it says where. On Linux without sudo, a bwrap 0.5.0 or
 newer at `~/.local/bin/bwrap` gives the sandbox, and without `loginctl enable-linger` (root's to run) the server stops

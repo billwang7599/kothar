@@ -6,8 +6,12 @@
 #   sh install-server.sh --from kothar-server-0.6.0.tar.gz   (or --from <the unpacked folder>)
 #   sh install-server.sh --from … --dry-run                  says what it would do and writes nothing
 #   sh install-server.sh --from … --no-start                 installs, but leaves the service off
+#   sh install-server.sh --from … --engines codex,opencode   then installs these engines (none: no engines)
 #   sh install-server.sh --uninstall                         stops the service and removes what this script put here;
 #                                                            your chats, settings and paired computers stay
+#
+# Engines aren't part of Kothar: each comes from its maker. In a terminal, it lists them at the end and asks which to
+# install (Enter for none); kothar server engines install shows each maker's command and asks before running it.
 #
 # There's no download yet: build the server from a clone with `npm run package:server` and copy the .tar.gz here.
 #
@@ -35,6 +39,7 @@ from=''
 dry=0
 start=1
 uninstall=0
+engines=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --from)
@@ -58,13 +63,26 @@ while [ $# -gt 0 ]; do
       uninstall=1
       shift
       ;;
+    --engines)
+      [ $# -ge 2 ] || die 'install-server: --engines needs a list, such as claude-code,codex (or none).' 2
+      engines=$2
+      shift 2
+      ;;
+    --engines=*)
+      engines=${1#--engines=}
+      shift
+      ;;
     -h | --help)
-      sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) die "install-server: unknown option $1. Run with --help." 2 ;;
   esac
 done
+
+case "$engines" in
+  *[!a-z0-9,-]*) die "install-server: --engines takes engine names with commas between, such as claude-code,codex (or none)." 2 ;;
+esac
 
 [ "$uninstall" = 1 ] || [ -n "$from" ] || die "There's no Kothar server download yet. Build one from a clone with: npm run package:server
 Copy the .tar.gz it makes to this computer, then run: sh install-server.sh --from kothar-server-<version>.tar.gz" 2
@@ -385,15 +403,58 @@ else
   warn "On a Mac, the server uses the same main folder and port as the Kothar app, so only one can run at a time. Use it on a Mac you don't run the app on."
 fi
 
+# --- Engines ---
+
+# The engines' own installers, through kothar server engines install (never sudo). Kothar's server stays installed
+# whatever happens here: a failed engine only says so.
+offer_engines() {
+  if [ -n "$engines" ]; then
+    [ "$engines" != none ] || return 0
+    picked=$(printf '%s' "$engines" | tr ',' ' ')
+    if [ "$dry" = 1 ]; then
+      say "Would install engines: $picked"
+      return 0
+    fi
+    yes=--yes
+  elif [ "$dry" = 1 ]; then
+    return 0
+  elif [ -t 0 ] && [ -t 1 ]; then
+    say ''
+    "$bin" server engines || true
+    printf 'Engines to install now, by name with spaces between (Enter for none): '
+    read -r picked || picked=''
+    case "$picked" in
+      *[!a-z0-9\ -]*) warn "That isn't a list of engine names. Install them later with: kothar server engines install <name>"; return 0 ;;
+    esac
+    if [ -z "$picked" ]; then
+      say 'No engines installed. Add one when you like: kothar server engines install <name>'
+      return 0
+    fi
+    # Each maker's command is shown, and asked about, before it runs.
+    yes=''
+  else
+    say ''
+    say 'Kothar needs an engine (Claude Code, Codex…). See which: kothar server engines'
+    return 0
+  fi
+  # One word per engine; only letters, digits and dashes got this far.
+  # shellcheck disable=SC2086
+  if ! "$bin" server engines install $yes $picked; then
+    warn "Kothar's server is installed, but not every engine is (see above). Try again with: kothar server engines install <name>"
+  fi
+}
+
 # --- Done ---
 
 if [ "$dry" = 1 ]; then
   if [ "$start" = 0 ]; then keep_old "the service isn't restarted, so a running server may still use one."; elif [ "$previous" != "$version" ]; then prune; fi
+  offer_engines
   exit 0
 fi
 if [ "$start" = 0 ]; then
   keep_old "the service wasn't restarted, so a running server may still use one."
   say "Installed. The service is off; start it when you like."
+  offer_engines
   exit 0
 fi
 # Wait up to 15 s for the new version to answer. Another version answering isn't final yet: an old server can
@@ -439,6 +500,7 @@ case "$seen" in
 esac
 say "$answer"
 if [ "$previous" != "$version" ]; then prune; fi
+offer_engines
 say ''
 say 'Next, on your Mac: add this computer in Kothar over SSH (no code needed),'
 say 'or share it on Tailscale with: kothar server expose --tailscale, then kothar server pair'

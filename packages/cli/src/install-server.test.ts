@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, afterEach, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
 
 // scripts/install-server.sh, run for real against a pretend home with pretend systemctl, loginctl, launchctl and bwrap
 // first on PATH: it never reaches the real ones, never uses sudo and never starts a real service.
@@ -63,6 +63,11 @@ if (answers && counter) {
   writeFileSync(counter, String(n + 1))
   const list = answers.split(',')
   answer = list[Math.min(n, list.length - 1)]
+}
+// kothar server engines …: written to KOTHAR_FAKE_ENGINES (one call per line), exiting KOTHAR_FAKE_ENGINES_EXIT.
+if (process.argv[3] === 'engines') {
+  if (process.env.KOTHAR_FAKE_ENGINES) writeFileSync(process.env.KOTHAR_FAKE_ENGINES, process.argv.slice(2).join(' ') + '\\n', { flag: 'a' })
+  process.exit(Number(process.env.KOTHAR_FAKE_ENGINES_EXIT || 0))
 }
 if (process.argv[2] === 'server') console.log(answer === '?' ? 'Kothar server' : 'Kothar server ' + answer)
 `)
@@ -585,4 +590,59 @@ it('on macOS, keeps older versions and says what to run when launchd cannot rest
   expect(err).toMatch(/launchd couldn't start Kothar's server \(its reason is above\)\. Try again with: launchctl kickstart -k gui\/\d+\/com\.kothar\.server$/m)
   expect(out).toContain("Kept older Kothar server versions: the new one didn't start.")
   expect(readdirSync(lib).sort()).toEqual(['1.0.0', '1.0.1', '1.0.2', 'current'])
+})
+
+describe('engines', () => {
+  const engineCalls = (m: ReturnType<typeof machine>) => {
+    const file = join(m.base, 'engines.log')
+    return { env: { KOTHAR_INSTALL_OS: 'Linux', KOTHAR_FAKE_ENGINES: file }, calls: () => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean) : []) }
+  }
+
+  it('with no terminal and no --engines, installs none and says how to see them', () => {
+    const m = machine()
+    const e = engineCalls(m)
+    const { code, out } = m.run(['--from', build()], e.env)
+    expect(code).toBe(0)
+    expect(out).toContain('See which: kothar server engines')
+    expect(e.calls()).toEqual([])
+  })
+
+  it('installs the engines --engines names, without asking, once the server answers', () => {
+    const m = machine()
+    const e = engineCalls(m)
+    const { code } = m.run(['--from', build(), '--engines', 'claude-code,codex'], e.env)
+    expect(code).toBe(0)
+    expect(e.calls()).toEqual(['server engines install --yes claude-code codex'])
+    expect(m.run(['--from', build(), '--engines=none'], e.env).code).toBe(0)
+    expect(e.calls()).toHaveLength(1)
+  })
+
+  it('keeps the server installed when an engine install fails, and says so', () => {
+    const m = machine()
+    const e = engineCalls(m)
+    const { code, err } = m.run(['--from', build(), '--engines', 'codex'], { ...e.env, KOTHAR_FAKE_ENGINES_EXIT: '1' })
+    expect(code).toBe(0)
+    expect(err).toContain("Kothar's server is installed, but not every engine is")
+    expect(existsSync(join(m.home, '.local', 'bin', 'kothar'))).toBe(true)
+  })
+
+  it('also installs them with --no-start, and only says so on a dry run', () => {
+    const m = machine()
+    const e = engineCalls(m)
+    expect(m.run(['--from', build(), '--no-start', '--engines', 'codex'], e.env).code).toBe(0)
+    expect(e.calls()).toEqual(['server engines install --yes codex'])
+    const dry = machine()
+    const d = engineCalls(dry)
+    const { out } = dry.run(['--from', build(), '--dry-run', '--engines', 'codex'], d.env)
+    expect(out).toContain('Would install engines: codex')
+    expect(d.calls()).toEqual([])
+  })
+
+  it('refuses an --engines list that is not engine names, before installing anything', () => {
+    const m = machine()
+    const { code, err } = m.run(['--from', build(), '--engines', 'codex;rm -rf ~'], { KOTHAR_INSTALL_OS: 'Linux' })
+    expect(code).toBe(2)
+    expect(err).toContain('--engines takes engine names')
+    expect(readdirSync(m.home)).toEqual([])
+  })
 })
