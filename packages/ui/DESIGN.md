@@ -1042,6 +1042,19 @@ says so afterwards from what really happened. Release notes in the pane show onl
 Changed" and "New Contributors" boilerplate, @handles and pull-request links are dropped (`releaseNotes`). A section's item (an MCP server, a skill) names the action in its pane that installs
 it (`install.action`), and the Marketplace asks before sending it, so the question is the same wherever the button is.
 
+### Update asks once too, for one or for all
+
+Update on an item, in the Marketplace or in Settings → Marketplace → Updates, and Update all show the same confirmation
+(`updateQuestion`, market-updates.tsx): **Update {name} to {version}?** or **Update {n} items?**, then a list with each
+item's versions ("1.0.3 → 1.1.0", never broken across lines), **See changes** and, only when there are any, **Now also asks
+for** with the new uses as tags with their dot. Last, in plain words, what stays on and what doesn't. A confirm's `body`
+takes a list like this one; keep it to short rows, never a second question.
+
+Settings' Updates is one card: its first row says how things stand ("3 updates available", "Everything is up to date",
+"Not checked yet") with when that was checked and **Check now**; then a row per item with **Update**. **Update all**, in the
+heading's row, is the one primary button while two or more wait. A row keeps its own progress and failure (**Try again**);
+the first row says how it went, once, in place of a toast.
+
 ### What it asks for: tags
 
 What an item asks to use (an extension's manifest `uses`, an MCP server's tools and where it runs, a theme's colours) is

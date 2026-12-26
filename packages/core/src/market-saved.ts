@@ -1,7 +1,7 @@
 // The last good Marketplace listing, kept in the main folder (marketplace.json) so it's there after a restart: what
 // Kothar shows, and installs from, when neither kothar.sh nor GitHub answers. It has the prebuilt file's format
-// (market-file.ts) and passes the same check each time it's read, plus which catalog it's from and when each release was
-// read. A download is still held to its sha256, so an old listing never installs other files than it names.
+// (market-file.ts) and passes the same check each time it's read, plus which catalog it's from, when each release was
+// read and when all of them last were (checkedAt). A download is still held to its sha256, so an old listing never installs other files than it names.
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkMarketFile, describedBy, entryKey, MARKET_FILE_VERSION, type MarketFile, MAX_MARKET_FILE_BYTES } from './market-file.ts'
@@ -18,7 +18,7 @@ type Row = { entry: CatalogEntry; release?: unknown; readAt?: string }
 export function openSavedListing(garage: string, catalog: string, now: () => number) {
   const path = savedListingFile(garage)
   // undefined: not read yet; null: nothing there Kothar can use.
-  let known: { file: MarketFile; rows: Map<string, Row> } | null | undefined
+  let known: { file: MarketFile; rows: Map<string, Row>; checkedAt: number } | null | undefined
 
   function load() {
     if (known !== undefined) return known
@@ -27,8 +27,13 @@ export function openSavedListing(garage: string, catalog: string, now: () => num
       const size = statSync(path, { throwIfNoEntry: false })?.size
       if (size === undefined) return known
       if (size > MAX_MARKET_FILE_BYTES) throw new Error("it's too big")
-      const value = JSON.parse(readFileSync(path, 'utf8')) as { catalog?: unknown; entries: Row[] }
-      if (value?.catalog === catalog) known = { file: checkMarketFile(value), rows: rowsOf(value.entries) }
+      const value = JSON.parse(readFileSync(path, 'utf8')) as { catalog?: unknown; checkedAt?: unknown; entries: Row[] }
+      if (value?.catalog === catalog) {
+        const file = checkMarketFile(value)
+        const checked = typeof value.checkedAt === 'string' ? Date.parse(value.checkedAt) : NaN
+        // A file from before it was kept: when it was written.
+        known = { file, rows: rowsOf(value.entries), checkedAt: Number.isNaN(checked) ? file.at : checked }
+      }
     } catch (error) {
       console.error(`Ignored the saved Marketplace listing at ${path}: ${messageOf(error)}`)
     }
@@ -37,11 +42,12 @@ export function openSavedListing(garage: string, catalog: string, now: () => num
 
   return {
     read: (): MarketFile | undefined => load()?.file,
+    checkedAt: () => load()?.checkedAt,
     /**
      * Saves the catalog's entries with the releases just read; an entry with none keeps the one saved before. bytesOf
-     * gives the text file a release came with.
+     * gives the text file a release came with. whole: every release was looked up, not just an install's own.
      */
-    keep(entries: CatalogEntry[], releases: ReadonlyMap<string, Release>, bytesOf: (asset: Asset) => Buffer | undefined) {
+    keep(entries: CatalogEntry[], releases: ReadonlyMap<string, Release>, bytesOf: (asset: Asset) => Buffer | undefined, whole: boolean) {
       const before = load()?.rows
       const generatedAt = new Date(now()).toISOString()
       const rows = entries.map((entry): Row => {
@@ -57,11 +63,12 @@ export function openSavedListing(garage: string, catalog: string, now: () => num
           return { entry }
         }
       })
-      const value = { version: MARKET_FILE_VERSION, generatedAt, catalog, entries: rows }
+      const checkedAt = whole ? now() : (load()?.checkedAt ?? now())
+      const value = { version: MARKET_FILE_VERSION, generatedAt, checkedAt: new Date(checkedAt).toISOString(), catalog, entries: rows }
       try {
         const file = checkMarketFile(value)
         writeFileAtomic(path, `${JSON.stringify(value)}\n`)
-        known = { file, rows: rowsOf(rows) }
+        known = { file, rows: rowsOf(rows), checkedAt }
       } catch (error) {
         // Only a spare: the Marketplace goes on without it.
         console.error(`Couldn't save the Marketplace listing at ${path}: ${messageOf(error)}`)

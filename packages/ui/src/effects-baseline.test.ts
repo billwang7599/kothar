@@ -38,7 +38,7 @@ const GRANDFATHERED: Record<string, number> = {
   'inbox.ts': 1,
   'main.tsx': 14,
   'markdown-editor-view.tsx': 4,
-  'marketplace.tsx': 6,
+  'marketplace.tsx': 5,
   'name-dialog.tsx': 1,
   'panel-tabs.tsx': 2,
   'recent-chats.test.tsx': 1,

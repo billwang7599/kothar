@@ -96,7 +96,7 @@ export function changesSinceApproved(info: ExtensionInfo): { text: string; added
 }
 
 // "Network", "Network and Panels", "Network, Panels and Commands", by their tags' words.
-const listWords = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
+export const listWords = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
 
 export const EXTENSION_WARNING =
   'A community extension runs code on your computer with your permissions. Kothar holds it to what it lists, but it could ' +
@@ -115,7 +115,7 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
   ]
   const after = [
     uses.length ? undefined : 'It asks for nothing through the extension API.',
-    'Kothar runs exactly these files. Any update turns it off again until you turn it on.',
+    'Kothar runs exactly these files. An update runs only once you confirm it.',
     communityExtensions
       ? undefined
       : "Community extensions are off, so this turns them on too. Kothar doesn't review community extensions, and " +

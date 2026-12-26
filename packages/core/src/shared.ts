@@ -1628,12 +1628,14 @@ export type ClientMessage =
   | { type: 'account.signInAgain'; engine: string; accountId: string }
   | { type: 'account.use'; engine: string; accountId: string }
   | { type: 'account.remove'; engine: string; accountId: string }
-  // Replies with marketplace.catalog.
-  | { type: 'marketplace.list' }
+  // Replies with marketplace.catalog. saved: what the last check found, read from disk with nothing asked of the network;
+  // no reply when there's none.
+  | { type: 'marketplace.list'; saved?: true }
   // Installs the catalog entry from its repo's latest release, or updates it, then sends everyone market.installed (and
   // themes.updated for a theme); replies market.installFailed if it can't. turnOn (an extension not yet installed, once
-  // the user confirmed): turns it on too, and community extensions, as market.installSuggested does.
-  | { type: 'market.install'; kind: MarketKind; id: string; turnOn?: true }
+  // the user confirmed): turns it on too, and community extensions, as market.installSuggested does. confirmed (an update
+  // of one that's on): what the user was shown and said yes to; it stays on only if that's what arrives (coversUpdate).
+  | { type: 'market.install'; kind: MarketKind; id: string; turnOn?: true; confirmed?: ConfirmedUpdate }
   | { type: 'market.uninstall'; kind: MarketKind; id: string }
   // Reads a folder on this computer (an extension or themes) and replies market.localChecked with what installLocal
   // would install, writing nothing, so the user confirms it first like any Marketplace item.
@@ -1888,7 +1890,8 @@ export type CoreMessage =
   | { type: 'corePrompts.updated'; prompts: PromptInfo[] }
   | { type: 'workFolder.updated'; workFolder: WorkFolder }
   // The marketplace's entries, or why they couldn't be fetched (offline, say).
-  | { type: 'marketplace.catalog'; entries?: MarketEntry[]; error?: string }
+  // checkedAt: when every release was last looked up, in ms; saved: read from disk, as marketplace.list's saved asks.
+  | { type: 'marketplace.catalog'; entries?: MarketEntry[]; error?: string; checkedAt?: number; saved?: true }
   // Every installed theme.
   | { type: 'themes.updated'; themes: ThemeFile[] }
   // Everything installed from the marketplace or a folder, and where each came from.
@@ -1993,12 +1996,17 @@ export type CatalogEntry = {
 // retryAt: with a problem that passes, when asking again may help, in ms: GitHub's reset time when its hourly limit is
 // used up, 0 for any time. A problem of the release's own has none.
 // asOf: when latest was read, in ms, if it's an older one standing in while nothing answers (retryAt goes with it).
+// main: the sha256 of an extension's main.mjs, when the release says it, so an update can be held to the code listed.
 export type MarketEntry = CatalogEntry & {
-  latest?: { tag: string; version: string; notes?: string; preview?: ThemePreview; uses?: ExtensionUse[]; background?: true }
+  latest?: { tag: string; version: string; notes?: string; preview?: ThemePreview; uses?: ExtensionUse[]; background?: true; main?: string }
   problem?: string
   retryAt?: number
   asOf?: number
 }
+
+// The update the user confirmed: the release and code (main: MarketEntry.latest.main) they were shown, and what it asks
+// for beyond the version they turned on (added, background), which the confirmation showed as new.
+export type ConfirmedUpdate = { tag: string; version: string; main?: string; added: ExtensionUse[]; background?: true }
 
 // Something installed: from the marketplace (repo and tag), from a folder on this computer (path), or by an older Kothar
 // that kept themes as single files (legacy).

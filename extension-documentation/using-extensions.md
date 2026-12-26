@@ -441,17 +441,29 @@ Each extension's row shows its state, such as **Starts when Kothar restarts** or
 ### Update an extension
 
 Kothar never updates an extension by itself. When an author publishes a new release, the Marketplace shows **Update** on
-that entry, and **Show updates** in the **⋯** counts it.
+that entry, and **Show updates** in the **⋯** counts it. **Settings → Marketplace** lists every extension and theme with a
+newer version under **Updates**, each with **Update**, and **Update all** when there are two or more.
+
+That page shows what the last check found, and when. Opening it contacts nothing: Kothar checks only when you click
+**Check now** or open the Marketplace.
 
 Before you update, click **See changes**. It opens GitHub's comparison between the release you have and the latest
 one, so you can read what changed. Updates aren't reviewed by anyone.
 
-Updating an extension that's on asks first. **Kothar runs only the exact files you turned on**, so any update turns the
-extension off until you turn it on again. When you do, the popup names what changed since the version you turned on:
-the versions, anything it now also uses (such as running programs), and a link to the changes on GitHub.
+Every update asks first. The confirmation shows the versions, a link to the changes on GitHub, and anything the extension
+now also asks for (such as running programs), marked as new. **Update all** asks once, listing each item. If one fails, the
+rest still update, and its row says why.
 
-The same goes for files changed any other way, such as `main.mjs` edited on disk: at the next start Kothar doesn't run
-it, turns it off and says why on its row. Reinstalling a local extension with the same files keeps it on.
+- **An extension that was on stays on**, if what arrives is exactly the version and code you were shown, from the same
+  repo, and it asks for nothing beyond what you had approved or saw as new. Kothar checks this against the files it
+  installed.
+- **Otherwise it turns off** until you turn it on again. The popup then names what changed.
+- **One that was off stays off.**
+
+An extension that needs a restart to run its new version says so, once for all of them, beside **Restart**.
+
+Files changed any other way, such as `main.mjs` edited on disk, don't run either: at the next start Kothar turns the
+extension off and says why on its row. Reinstalling a local extension with the same files keeps it on.
 
 Kothar keeps this record as plain files in its main folder:
 
@@ -494,8 +506,8 @@ A community extension is code, and it runs inside Kothar with your permissions.
   listing anything.
 - **Review is one-time.** A person reviews an extension when it first joins the Marketplace. Later updates reach you
   without another review.
-- **An update can change what an extension does.** Read **See changes** before you update. Kothar won't run the new
-  version until you turn it on again.
+- **An update can change what an extension does.** Read **See changes** before you update. Kothar runs
+  only the version you confirmed, and holds it to what you were shown it asks for.
 
 Turn on only extensions you trust. Themes are different: they're colour files, checked before they install, so they
 can't run code. See [Themes](themes.md).

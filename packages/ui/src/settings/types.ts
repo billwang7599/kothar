@@ -14,7 +14,8 @@ import type {
   WorkersSettings,
   WorkFolder,
 } from '@kothar/core/shared'
-import type { Market } from '../marketplace.tsx'
+import type { Market } from '../market-rows.ts'
+import type { Pending } from '../market-updates.tsx'
 import type { ChatView } from '../state.ts'
 
 export type PageProps = {
@@ -38,6 +39,8 @@ export type PageProps = {
   send: (m: ClientMessage) => void
   // Installed themes and the marketplace's catalog.
   market?: Market
+  // The updates sent from Settings and not yet answered: kept by the dialog, so leaving the page and coming back shows them.
+  updating?: Pending
   // The desktop app's folder picker, for Install from folder.
   pickFolder?: (title?: string) => Promise<string | null>
   // The master switch for community extensions, what waits for a restart, and how many chats a restart would stop.

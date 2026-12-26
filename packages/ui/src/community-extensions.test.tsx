@@ -387,7 +387,7 @@ test('turning an extension on again names what changed since the version the use
   expect(text).toContain('https://github.com/someone/counter/compare/v1.0.0...v2.0.0')
 })
 
-test('updating an extension that is on asks first, says it turns off, and links the changes', async () => {
+test('updating an extension that is on asks first, says whether it stays on, and links the changes', async () => {
   const sent = market({
     catalog: { entries: [{ ...entry, latest: { ...entry.latest!, tag: 'v2.0.0', version: '2.0.0' } }] },
     installed: [installed],
@@ -396,8 +396,9 @@ test('updating an extension that is on asks first, says it turns off, and links 
   detail('Counter')
   await act(async () => buttons('Update to 2.0.0')[0]!.click())
   expect(confirmText()).toContain('Update Counter to 2.0.0?')
-  expect(confirmText()).toContain('It turns off until you turn it on again')
-  expect(confirmText()).toContain('https://github.com/someone/counter/compare/v1.0.0...v2.0.0')
+  // This listing doesn't say which code the release has, so it can't be held to it.
+  expect(confirmText()).toContain('Counter turns off until you turn it on again.')
+  expect(document.querySelector<HTMLAnchorElement>('[role="alertdialog"] a')!.href).toBe('https://github.com/someone/counter/compare/v1.0.0...v2.0.0')
   await answer(false)
   expect(sent.filter((m) => m.type === 'market.install')).toEqual([])
   await act(async () => buttons('Update to 2.0.0')[0]!.click())

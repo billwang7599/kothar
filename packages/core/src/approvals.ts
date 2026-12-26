@@ -2,10 +2,12 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { join } from 'node:path'
 import type { ExtensionUse } from '@kothar/extension-api'
 import { type CommunityInstall, communityDir, EXTENSION_MAIN, sha256 } from './marketplace.ts'
+import type { ConfirmedUpdate } from './shared.ts'
 
 // What the user turned on, per community extension: the exact files (by sha256) of the version they reviewed. Kothar
 // imports an extension only while its files on disk match this, so an update, a reinstall with other files or an edit
-// by hand stays off until the user turns it on again. Plain JSON in the garage, beside the extensions it describes.
+// by hand stays off until the user turns it on again. The one exception is an update the user confirmed, installed
+// exactly as they were shown it (coversUpdate). Plain JSON in the garage, beside the extensions it describes.
 export type Approval = {
   version: string
   sha256: Record<string, string>
@@ -109,16 +111,36 @@ const aboutOf = ({ manifest, item }: CommunityInstall) => ({
   ...(item.path && { path: item.path }),
 })
 
-// Records that the user turned on the extension as its files are now.
-export function approve(garage: string, now: () => Date, install: CommunityInstall, carriedOver = false): Approval {
+/**
+ * Whether the user's yes to an update covers what's now on disk, so the extension may stay on: it's the very release and
+ * code they were shown, from the repo of the version they turned on, asking for nothing beyond what they approved then
+ * or saw as new in the confirmation. Read from the files installed, never from what the window says arrived. Anything
+ * missing or different is a no, and it waits to be turned on again.
+ */
+export function coversUpdate(approval: Approval | undefined, confirmed: ConfirmedUpdate | undefined, { manifest, item, dir }: CommunityInstall): boolean {
+  if (!approval || !confirmed) return false
+  const { tag, version, main, added, background } = confirmed
+  return (
+    item.source === 'marketplace' &&
+    item.repo === approval.repo &&
+    item.tag === tag &&
+    manifest.version === version &&
+    filesOf(dir)[EXTENSION_MAIN] === main &&
+    manifest.uses.every((use) => approval.uses.includes(use) || added.includes(use)) &&
+    (!manifest.background || approval.background === true || background === true)
+  )
+}
+
+// Records that the user turned on the extension as its files are now. reason: how, when it wasn't its switch.
+export function approve(garage: string, now: () => Date, install: CommunityInstall, reason?: 'already on' | 'confirmed with its update'): Approval {
   const approval: Approval = {
     ...aboutOf(install),
     sha256: filesOf(install.dir),
     approvedAt: now().toISOString(),
-    ...(carriedOver && { carriedOver: true as const }),
+    ...(reason === 'already on' && { carriedOver: true as const }),
   }
   writeApprovals(garage, { ...readApprovals(garage), [install.manifest.id]: approval })
-  logHistory(garage, now, { id: install.manifest.id, event: 'approved', ...aboutOf(install), sha256: approval.sha256, ...(carriedOver && { reason: 'already on' }) })
+  logHistory(garage, now, { id: install.manifest.id, event: 'approved', ...aboutOf(install), sha256: approval.sha256, ...(reason && { reason }) })
   return approval
 }
 
@@ -142,7 +164,7 @@ export function approvalsFor(garage: string, now: () => Date, installs: Communit
   if (kept) return kept
   const approvals: Record<string, Approval> = {}
   for (const install of installs) {
-    if (switchedOn(install.manifest.id)) approvals[install.manifest.id] = approve(garage, now, install, true)
+    if (switchedOn(install.manifest.id)) approvals[install.manifest.id] = approve(garage, now, install, 'already on')
   }
   if (!Object.keys(approvals).length && installs.length) writeApprovals(garage, {})
   return readApprovals(garage) ?? approvals

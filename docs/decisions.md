@@ -396,7 +396,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   open over the chat from their button or shortcut, then dock again as the user left them. Keep it at or under 440: a
   1024 px window must still dock both at their default widths.
 - **Install turns a community extension on, everywhere.** The Marketplace's Install asks once and then installs and
-  turns it on, as setup's suggestions do. Only an update turns it off until the user turns it on again.
+  turns it on, as setup's suggestions do.
+- **A confirmed update keeps an extension on, held to what was shown.** Update and Update all ask once, with versions and
+  new uses. The core (`coversUpdate`, approvals.ts) then approves the files on disk only if they're that release, tag and
+  `main.mjs` sha256, from the repo approved before, asking for nothing beyond the old approval plus what was shown as new.
+  Anything else turns it off until it's turned on again, as every update did before; one that was off stays off.
+- **Settings → Marketplace never checks by itself.** Opening it reads the last check from disk (`marketplace.list` with
+  `saved`); only Check now or opening the Marketplace asks the network.
 - **Every Marketplace item is one model and one card** (`MarketItem`, `ItemCard`, `ITEM_TYPES` in market-item.tsx); a
   type differs only in its `ITEM_TYPES` row. Don't add a card per type: give the new type a row. Installing any of
   them asks the same short confirmation first (`installConfirm`: name, type, publisher, uses in one line), themes

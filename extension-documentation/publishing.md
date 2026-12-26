@@ -75,9 +75,9 @@ Publish a new release with a higher `version`. You don't need another pull reque
   so a replaced one is refused until the job has run again.
 - **See changes** shows them GitHub's comparison between their release's tag and your latest one. Write clear release
   notes; the Marketplace shows the start of them.
-- Every update turns the extension off until each user turns it on again: Kothar runs only the exact files a user turned
-  on. The popup shows them what you added to `uses`, so add to it only when you must, and ship updates in batches
-  rather than many small ones.
+- Before an update, users see its version and what you added to `uses`. If they confirm, an extension that was on stays
+  on, but only with exactly that release: anything else that arrives turns it off until they turn it on again. So add to
+  `uses` only when you must, never replace a release's files, and ship updates in batches rather than many small ones.
 
 Later releases aren't reviewed again. Keep your extension honest: people trusted the version that was reviewed.
 

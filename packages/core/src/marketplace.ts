@@ -156,6 +156,8 @@ export function openMarketplace(options: {
   const saved = openSavedListing(options.garage, url, now)
   // What each extension asked for when it was last listed: what the user goes by when they confirm installing it.
   const shown = new Map<string, Pick<ExtensionManifest, 'uses' | 'background'>>()
+  // When every release was last looked up, in ms, since Kothar started.
+  let checkedAt: number | undefined
   // The tools and skills the catalog listed when last read, for the extensions that fill those tabs.
   let listedForExtensions: CatalogEntry[] = []
 
@@ -333,7 +335,7 @@ export function openMarketplace(options: {
     const main = release.assets.find((a) => a.name === EXTENSION_MAIN)
     if (!main) throw new Error(`${entry.repo}'s latest release (${release.tag}) has no ${EXTENSION_MAIN}`)
     if (main.size > MAX_EXTENSION_BYTES) throw new Error(`${EXTENSION_MAIN} in ${entry.repo} is over ${MAX_EXTENSION_BYTES} bytes`)
-    return { release, bytes, manifest }
+    return { release, bytes, manifest, main }
   }
 
   // A server-only entry (a tool with no server in the catalog): its server.json, checked, from the latest release. It
@@ -352,14 +354,38 @@ export function openMarketplace(options: {
   }
 
   // Saves what was just read, for when nothing answers; an older one standing in is there already.
-  const keep = (entries: CatalogEntry[], found: Map<string, Found>) => {
+  const keep = (entries: CatalogEntry[], found: Map<string, Found>, whole = false) => {
     const fresh = new Map([...found].filter(([, release]) => !release.old))
-    if (fresh.size) saved.keep(entries, fresh, (asset) => asset.bytes ?? assets.get(asset.download))
+    if (fresh.size) saved.keep(entries, fresh, (asset) => asset.bytes ?? assets.get(asset.download), whole)
   }
 
   // The catalog with each entry's latest release, read in parallel; an entry that can't be read says why.
   async function listing(): Promise<MarketEntry[]> {
     const from = await source(true)
+    const { listed, found } = await read(from, (id, manifest) => shown.set(id, manifest))
+    const whole = listed.every((entry) => entry.asOf === undefined && entry.retryAt === undefined)
+    if (whole) checkedAt = now()
+    keep(from.entries, found, whole)
+    // A server whose server.json can't be read isn't offered: there'd be nothing to add.
+    listedForExtensions = listed.filter((entry) => entry.kind === 'skill' || (entry.kind === 'tool' && entry.server && !entry.problem))
+    return listed
+  }
+
+  // What the last check found, from disk: nothing is asked of the network, as every release in it carries its own file.
+  // Each entry has its age, and asks to be looked up again once the Marketplace opens.
+  async function savedListing(): Promise<MarketEntry[] | undefined> {
+    const file = saved.read()
+    if (!file) return undefined
+    const release = async (entry: CatalogEntry): Promise<Found> => {
+      const kept = file.releases.get(entryKey(entry))
+      if (!kept) throw new NoAnswer(`${entry.repo}'s latest release hasn't been read yet`)
+      return { ...kept, old: { asOf: kept.readAt!, retryAt: 0 } }
+    }
+    const { listed } = await read({ entries: file.entries, release }, (id, manifest) => shown.has(id) || shown.set(id, manifest))
+    return listed
+  }
+
+  async function read(from: Source, show: (id: string, manifest: ExtensionManifest) => void) {
     const entries = from.entries.filter((entry) => !(entry.kind === 'extension' && options.builtIn?.has(entry.id)))
     const found = new Map<string, Found>()
     const listed = await Promise.all(
@@ -374,12 +400,12 @@ export function openMarketplace(options: {
             return { ...entry, server: listingServerOf(file), latest: { tag: release.tag, version: file.version }, ...release.old }
           }
           if (entry.kind === 'extension') {
-            const { release, manifest } = await latestExtension(entry, from)
-            shown.set(entry.id, manifest)
+            const { release, manifest, main } = await latestExtension(entry, from)
+            show(entry.id, manifest)
             found.set(entryKey(entry), release)
             const notes = release.notes && { notes: release.notes }
             const background = manifest.background === true && { background: true as const }
-            return { ...entry, latest: { tag: release.tag, version: manifest.version, ...notes, uses: manifest.uses, ...background }, ...release.old }
+            return { ...entry, latest: { tag: release.tag, version: manifest.version, ...notes, uses: manifest.uses, ...background, ...(main.sha256 && { main: main.sha256 }) }, ...release.old }
           }
           const { release, theme } = await latestTheme(entry, from)
           found.set(entryKey(entry), release)
@@ -390,10 +416,7 @@ export function openMarketplace(options: {
         }
       }),
     )
-    keep(from.entries, found)
-    // A server whose server.json can't be read isn't offered: there'd be nothing to add.
-    listedForExtensions = listed.filter((entry) => entry.kind === 'skill' || (entry.kind === 'tool' && entry.server && !entry.problem))
-    return listed
+    return { listed, found }
   }
 
   function readRecord(dir: string): InstallRecord | undefined {
@@ -473,8 +496,16 @@ export function openMarketplace(options: {
     }
   }
 
+  // Installs run one after another, in the order asked: Update all shares one look-up, and two never write at once.
+  let lastInstall: Promise<unknown> = Promise.resolve()
+  function install(kind: MarketKind, id: unknown) {
+    const next = lastInstall.then(() => installNow(kind, id))
+    lastInstall = next.catch(() => {})
+    return next
+  }
+
   // Installs or updates. For an extension, added is what the new version uses that the installed one didn't.
-  async function install(kind: MarketKind, id: unknown): Promise<{ added: ExtensionUse[] }> {
+  async function installNow(kind: MarketKind, id: unknown): Promise<{ added: ExtensionUse[] }> {
     if (!isItemId(id)) throw new Error(`Not a marketplace id: ${String(id)}`)
     if (kind !== 'theme' && kind !== 'extension') throw new Error(`Not something Kothar installs: ${String(kind)}`)
     const from = await source(false)
@@ -498,7 +529,7 @@ export function openMarketplace(options: {
     const { release, bytes, manifest } = await latestExtension(entry, from)
     const before = installedExtensions(options.garage).find((m) => m.manifest.id === id)?.manifest.uses
     // A new install turns on what the user just confirmed, so it can't ask for more than they were shown. (An update
-    // that does is held until they turn it on again.)
+    // is held to what they confirmed once it's in: coversUpdate in approvals.ts.)
     const seen = before ? undefined : shown.get(id)
     if (seen && (manifest.uses.some((use) => !seen.uses.includes(use)) || (manifest.background && !seen.background))) {
       throw new Error(`${entry.name} has a new version that asks for more. Reopen the Marketplace to see it, then install it.`)
@@ -624,6 +655,8 @@ export function openMarketplace(options: {
     installLocal,
     checkLocal,
     listing,
+    savedListing,
+    checkedAt: () => checkedAt ?? saved.checkedAt(),
     themes: () => installedThemes().map(({ theme }) => theme),
     installed: (): InstalledItem[] => [
       ...installedThemes().map(({ item }) => item),

@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { flushSync } from 'react-dom'
 import type { ExtensionAction, ExtensionMarketKind, ExtensionUse } from '@kothar/extension-api'
 import {
-  changesUrl,
-  previewOf,
   type CatalogKind,
   type ClientMessage,
   type InstalledItem,
@@ -16,7 +14,9 @@ import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, type Confi
 import { HoverGlide } from './hover-glide.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon as Glyph, PanelIcon } from './panel-icons.tsx'
-import { installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, outdated, type ItemView, type MarketItem } from './market-item.tsx'
+import { installConfirm, isInstalled, ItemCard, ITEM_TYPES, localInstallConfirm, type ItemView, type MarketItem } from './market-item.tsx'
+import { type Market, outdated, rowsOf } from './market-rows.ts'
+import { confirmedUpdate, SeeChanges, updateQuestion, usePending } from './market-updates.tsx'
 import { askedPick, clearAskedPick, extensionStatus, marketFailure, turnOnExtension, uninstallQuestion, UsesList, type MarketKindFilter } from './market-shared.tsx'
 import { checkLocal } from './local-install.ts'
 import { SortControl } from './extension-sort.tsx'
@@ -25,7 +25,7 @@ import { Markdown } from './markdown.tsx'
 import { RestartButton } from './restart.tsx'
 import { MoreMenu, type MenuItem } from './menu.tsx'
 import { WithMore } from './settings/rows.tsx'
-import { marketKey, type State } from './state.ts'
+import { marketKey } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 import { useOnline } from './online.ts'
 import { agoSentence } from '@kothar/core/shared'
@@ -44,10 +44,8 @@ export {
   UsesList,
   type MarketKindFilter,
 } from './market-shared.tsx'
+export { changelogOf, type Market, releaseNotes } from './market-rows.ts'
 import { onPairedDevice } from './paired-device.ts'
-
-export type Market = Pick<State, 'catalog' | 'themes' | 'installed' | 'marketFailures'> &
-  Partial<Pick<State, 'extensions' | 'localInstall' | 'communityExtensions' | 'marketViews'>>
 
 type Props = {
   market: Market
@@ -85,155 +83,6 @@ function sectionRows(market: Market, kind: ExtensionMarketKind): Row[] {
   )
 }
 
-// Catalog entries of the kind first, in its order, then what's installed that the catalog doesn't list (or can't, while
-// offline).
-function rowsOf({ catalog, themes = [], installed = [], extensions = [] }: Market, kind: MarketKind): Row[] {
-  const items = new Map(installed.filter((i) => i.kind === kind).map((item) => [item.id, item]))
-  // What an installed extension asks for and whether it keeps running, from its own manifest: for a row whose latest
-  // release can't be read (offline, GitHub down, or no longer listed), so its pane still shows its tags.
-  const installedOwn = (id: string): Pick<Row, 'uses' | 'background'> => {
-    const own = kind === 'extension' ? extensions.find((info) => info.id === id)?.community : undefined
-    return own ? { uses: own.uses, ...(own.background && { background: true as const }) } : {}
-  }
-  const themeFiles = new Map(themes.map((theme) => [theme.id, theme]))
-  const listed = (catalog?.entries ?? [])
-    .filter((entry) => entry.kind === kind)
-    .map((entry: MarketEntry): Row => {
-      const { id, name, author, description, repo, latest, problem, retryAt } = entry
-      return {
-        type: kind,
-        id,
-        name,
-        author,
-        description,
-        repo,
-        ...(latest && {
-          latest: latest.version,
-          latestTag: latest.tag,
-          notes: releaseNotes(latest.notes),
-          changelog: changelogOf(latest.notes),
-          preview: latest.preview,
-          uses: latest.uses,
-          ...(latest.background && { background: true as const }),
-        }),
-        ...(!latest && installedOwn(id)),
-        ...(problem && { problem, retryAt }),
-        listed: true,
-        installed: items.get(id),
-        theme: themeFiles.get(id),
-      }
-    })
-  const listedIds = new Set(listed.map((row) => row.id))
-  const extra = [...items.values()]
-    .filter((item) => !listedIds.has(item.id))
-    .map((item): Row => {
-      const theme = themeFiles.get(item.id)
-      return {
-        type: kind,
-        id: item.id,
-        name: item.name,
-        ...(theme && { author: theme.author, description: theme.description, preview: previewOf(theme), theme }),
-        ...(item.repo && { repo: item.repo }),
-        ...installedOwn(item.id),
-        listed: false,
-        installed: item,
-      }
-    })
-  return [...listed, ...extra]
-}
-
-// Beside Update: GitHub's compare view from the installed release to the latest, with the latest's notes on hover.
-
-// GitHub's generated "**Full Changelog**: https://github.com/…/compare/v1...v2" line: a link, not a note. A release whose
-// notes are only that has none to show.
-// GitHub's generated "**Full Changelog**: https://github.com/…/compare/v1...v2" line (or …/commits/v1 for a first
-// release, its address sometimes on the next line): a link, not a note.
-const FULL_CHANGELOG = /^\s*\**\s*Full Changelog\s*\**\s*:?\s*\**\s*(?:<?(https:\/\/github\.com\/\S+?\/(?:compare|commits)\/[^\s>]+)>?)?\s*$/i
-const CHANGELOG_URL = /^\s*<?(https:\/\/github\.com\/\S+?\/(?:compare|commits)\/[^\s>]+)>?\s*$/i
-
-// The notes' lines without the Full Changelog line (and its address, when on the next line), and that address.
-function changelogLines(notes: string) {
-  const lines = notes.split('\n')
-  const kept: string[] = []
-  let url: string | undefined
-  for (let i = 0; i < lines.length; i++) {
-    const found = FULL_CHANGELOG.exec(lines[i]!)
-    if (!found) {
-      kept.push(lines[i]!)
-      continue
-    }
-    url ??= found[1]
-    if (found[1]) continue
-    let next = i + 1
-    while (next < lines.length && !lines[next]!.trim()) next++
-    const address = next < lines.length ? CHANGELOG_URL.exec(lines[next]!) : null
-    if (address) {
-      url ??= address[1]
-      i = next
-    }
-  }
-  return { kept: kept.join('\n').trim(), url }
-}
-
-// The rest of what GitHub generates around a release's changes, which says nothing to someone choosing an extension:
-// the "What's Changed" heading, the "New Contributors" section (its heading and lines, up to the next heading), the
-// "by @someone in https://github.com/…/pull/12" tail on each change, and any other @handle.
-const WHATS_CHANGED = /^\s*#{1,6}\s*what['’]?s\s+changed\s*:?\s*$/i
-const NEW_CONTRIBUTORS = /^\s*#{1,6}\s*new\s+contributors?\s*:?\s*$/i
-const HEADING = /^\s*#{1,6}\s/
-const PULL_LINK = String.raw`<?https:\/\/github\.com\/[^\s>]+\/pull\/\d+>?`
-const HANDLE = String.raw`@[a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?`
-// "by @a, @b in <pull>", "by @a in <pull>", "by @a", "in <pull>", or a bare "(<pull>)" at a change's end.
-const CHANGE_TAIL = new RegExp(String.raw`\s+(?:by\s+${HANDLE}(?:\s*(?:,|and)\s*${HANDLE})*(?:\s+in\s+${PULL_LINK})?|in\s+${PULL_LINK}|\(${PULL_LINK}\))\s*$`, 'i')
-// A handle on its own: after a space or bracket, ending at a space or punctuation (never an email or @scope/package).
-const LONE_HANDLE = new RegExp(String.raw`(^|[\s(])${HANDLE}(?=$|[\s,;:!?)]|\.(?:\s|$))`, 'gi')
-
-function changesOnly(notes: string) {
-  const kept: string[] = []
-  let contributors = false
-  for (const line of notes.split(/\r?\n/)) {
-    if (NEW_CONTRIBUTORS.test(line)) {
-      contributors = true
-      continue
-    }
-    if (contributors && !HEADING.test(line)) continue
-    contributors = false
-    if (WHATS_CHANGED.test(line)) continue
-    kept.push(line.replace(CHANGE_TAIL, '').replace(LONE_HANDLE, '$1').replace(/[ \t]+$/, ''))
-  }
-  return kept
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-
-/**
- * A release's notes as the change lines only: without GitHub's Full Changelog line (the pane links it), its "What's
- * Changed" and "New Contributors" sections' boilerplate, @handles and pull-request links. Undefined when that's all
- * they were.
- */
-export function releaseNotes(notes: string | undefined): string | undefined {
-  return (notes && changesOnly(changelogLines(notes).kept)) || undefined
-}
-
-/** The address of a release's Full Changelog line, which the pane shows as a short "Full changelog ↗" link. */
-export const changelogOf = (notes: string | undefined) => (notes ? changelogLines(notes).url : undefined)
-
-function SeeChanges({ row }: { row: Row }) {
-  const href = row.installed && row.repo && row.latestTag && changesUrl(row.installed, row.repo, row.latestTag)
-  if (!href) return null
-  const hint = row.notes
-    ? `${row.latest}: ${row.notes}`
-    : `What changed from ${row.installed!.tag} to ${row.latestTag}, on GitHub. Updates are never reviewed by Kothar.`
-  return (
-    <Hint text={hint} align="end">
-      <a className="px-6 text-sm text-accent underline-offset-2 hover:underline" href={href} target="_blank" rel="noreferrer">
-        See changes
-      </a>
-    </Hint>
-  )
-}
-
 function Swatches({ preview, name }: { preview?: ThemePreview; name: string }) {
   if (!preview) return null
   return (
@@ -266,28 +115,6 @@ function Source({ item }: { item: InstalledItem }) {
     )
   }
   return <span className="text-xs text-green">Installed {item.version}</span>
-}
-
-// Sends installs and keeps each one's button busy until the core answers: installed at the latest version, or failed.
-function usePending(market: Market) {
-  const { marketFailures } = market
-  // Installs sent and not yet answered, with how many failures the item had when it was sent.
-  const [pending, setPending] = useState<Record<string, number>>({})
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- drops installs the core has answered; deriving it instead would bring a finished install back as pending once it's outdated again
-    setPending((was) => {
-      const still = Object.entries(was).filter(([key, failures]) => {
-        const [kind, id] = key.split(':') as [CatalogKind, string]
-        if (kind === 'tool' || kind === 'skill') return false
-        const row = rowsOf(market, kind).find((r) => r.id === id)
-        const done = row?.installed && !outdated(row)
-        return !done && (marketFailures[key]?.count ?? 0) === failures
-      })
-      return still.length === Object.keys(was).length ? was : Object.fromEntries(still)
-    })
-  }, [market, marketFailures])
-  const start = (key: string) => setPending((was) => ({ ...was, [key]: marketFailures[key]?.count ?? 0 }))
-  return { pending, start }
 }
 
 /**
@@ -770,7 +597,7 @@ export function MarketplaceDialog(props: DialogProps) {
   const asked = props.startKind ?? savedKind()
   const startKind = asked && kinds.includes(asked) ? asked : kinds[0]!
   const { catalog } = market
-  const { pending, start } = usePending(market)
+  const { pending, start } = usePending(market, connected)
   const applyOnceInstalled = useThenApply(market)
   // The theme showing now: what Install and use's Undo goes back to.
   const { theme: showing } = useAppearance()
@@ -870,10 +697,10 @@ export function MarketplaceDialog(props: DialogProps) {
     for (const id of ids) send({ type: 'extension.settingsView.get', extensionId: id, place: 'market' })
     return () => ids.forEach((id) => send({ type: 'extension.settingsView.close', extensionId: id, place: 'market' }))
   }, [open, connected, sectionIds, send])
-  // Each time it opens: asked once, and again after a failure, of the catalog or of an entry that may load by now.
+  // Each time it opens: asked once (a list only read from disk doesn't count), and again after a failure, of the catalog or of an entry that may load by now.
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- asking marks the shown catalog as being replaced, once per open or reconnect
-    if (open && connected && catalogOn && (catalog === undefined || catalog.error || mayLoadNow(catalog.entries))) list()
+    if (open && connected && catalogOn && (catalog === undefined || catalog.error || catalog.saved || mayLoadNow(catalog.entries))) list()
     // oxlint-disable-next-line react/exhaustive-deps -- with catalog or list as deps, each failed answer would ask again, in a loop
   }, [open, connected, catalogOn])
 
@@ -926,30 +753,19 @@ export function MarketplaceDialog(props: DialogProps) {
   const backLabel = searching ? 'Results' : KIND_FILTERS.find((f) => f.value === kind)!.label
 
   const install = async (row: Row, { use = false }: { use?: boolean } = {}) => {
-    const info = market.extensions?.find((m) => m.id === row.id)
-    if (row.type === 'extension' && row.installed && info?.enabled) {
-      const href = row.repo && row.latestTag && changesUrl(row.installed, row.repo, row.latestTag)
-      const ok = await confirm({
-        text: `Update ${row.name} to ${row.latest}?`,
-        body:
-          'It turns off until you turn it on again, so code you haven\'t reviewed never runs.' +
-          (href ? `\n\nRead the changes first:\n${href}` : ''),
-        ok: 'Update',
-      })
-      if (!ok) return
-    }
     // Anything new asks once (installConfirm), whatever its type: a new extension is then installed and turned on. An
-    // update keeps the extension off until the user turns it on again, so it never sends turnOn.
+    // update asks as Settings → Marketplace's Updates do (updateQuestion), and one that's on stays on only as what was
+    // confirmed.
     const turnOn = row.type === 'extension' && !row.installed
-    if (!row.installed) {
-      const ask = turnOn
+    const ask = row.installed
+      ? updateQuestion([row], market)
+      : turnOn
         ? installQuestion(row, market.communityExtensions ?? false)
         : installConfirm(row, use ? 'It’s put in use once installed.' : undefined)
-      if (!(await confirm(ask))) return
-    }
-    start(marketKey(row.type, row.id))
+    if (!(await confirm(ask))) return
+    start([row])
     if (use) applyOnceInstalled(marketKey(row.type, row.id), showing)
-    send({ type: 'market.install', kind: row.type as MarketKind, id: row.id, ...(turnOn && { turnOn: true as const }) })
+    send({ type: 'market.install', kind: row.type as MarketKind, id: row.id, ...(turnOn && { turnOn: true as const }), ...(row.installed && confirmedUpdate(row, market)) })
   }
 
   // Up and Down step through the list; in the grid they move a row of cards, and Left and Right (on the list itself,
@@ -1506,7 +1322,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
             Turn on…
           </Button>
         )}
-        {canInstall && update && <SeeChanges row={row} />}
+        {canInstall && update && row.changes && <SeeChanges row={row} />}
         {row.installed?.source === 'local' && row.installed.path && (
           <Button disabled={!connected} onClick={() => send({ type: 'market.installLocal', path: row.installed!.path! })}>
             Reinstall

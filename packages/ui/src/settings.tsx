@@ -11,8 +11,10 @@ import { ShortcutsPage } from './settings/shortcuts.tsx'
 import { AppearancePage } from './settings/appearance.tsx'
 import { EnginesPage } from './settings/engines.tsx'
 import { extensionPages } from './settings/extensions.tsx'
-import { CommunitySection, updateWaiting } from './settings/community.tsx'
+import { updateWaiting } from './settings/community.tsx'
+import { CommunitySection } from './settings/marketplace-page.tsx'
 import { ExtensionMark } from './extension-mark.tsx'
+import { usePending } from './market-updates.tsx'
 import { ANCHORS, hasRowsOf, OWN_PAGE_ANCHORS, OWN_PAGES, type OwnPage, PARTS_PAGE, placeOf, revealSetting, settingAnchor, type SettingEntry } from './settings/search.ts'
 import { searchSettings, settingPath, settingsIndex } from './settings/search-index.ts'
 import type { ExtensionInfo } from '@kothar/core/shared'
@@ -226,7 +228,7 @@ const watchNarrow = (change: () => void) => {
 }
 const isNarrow = () => mediaMatches(NARROW)
 
-type SettingsProps = Omit<PageProps, 'openPage'> & {
+type SettingsProps = Omit<PageProps, 'openPage' | 'updating'> & {
   open: boolean
   page: SettingsPage
   openPage: (page: SettingsPage) => void
@@ -286,7 +288,8 @@ export function SettingsDialog({ open, page, openPage, close, back = false, land
     openPage(entry.page as SettingsPage)
     revealSetting(entry.anchor)
   }
-  const pageProps: PageProps = { ...props, openPage: (to) => openPage(to as SettingsPage) }
+  const updating = usePending(props.market, props.connected)
+  const pageProps: PageProps = { ...props, updating, openPage: (to) => openPage(to as SettingsPage) }
   const requestClose = () => {
     const ask = unsavedChanges()
     const shut = () => {

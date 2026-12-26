@@ -3,13 +3,13 @@
 // would change, and a community extension installed, updated or uninstalled. Turning a community extension on approves
 // its exact files (approvals.ts); those approvals are kept here. The core passes in its extensions, chats and the rest.
 import type { Extension, ExtensionContext, ExtensionUse } from '@kothar/extension-api'
-import { type Approval, approve, forget, logHistory, logInstall, reviewOf } from './approvals.ts'
+import { type Approval, approve, coversUpdate, forget, logHistory, logInstall, reviewOf } from './approvals.ts'
 import type { Chat } from './chat.ts'
 import type { Settings } from './chat-store.ts'
 import { type CommunityEntry, stubOf } from './extensions.ts'
 import { openHotSwap } from './extension-hot-swap.ts'
 import { installedExtensions, type openMarketplace } from './marketplace.ts'
-import { EXTENSION_USES, type ChatState, type CoreMessage, type ExtensionInfo, type RestartChange, type RestartState } from './shared.ts'
+import { EXTENSION_USES, type ChatState, type ConfirmedUpdate, type CoreMessage, type ExtensionInfo, type RestartChange, type RestartState } from './shared.ts'
 
 export type ExtensionSwitchDeps = {
   garage: string
@@ -283,8 +283,9 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
   }
 
   // A community extension was installed or updated. It runs from the next start, and only as the files the user turned
-  // on: an update (any change to its files) turns it off until they review it and turn it on again.
-  const communityChanged = (id: string, added: ExtensionUse[]) => {
+  // on: an update (any change to its files) turns it off until they review it and turn it on again, unless it's exactly
+  // the update they confirmed (coversUpdate), which counts as turning it on. One that was off stays off either way.
+  const communityChanged = (id: string, added: ExtensionUse[], confirmed?: ConfirmedUpdate) => {
     const install = installedExtensions(garage).find((m) => m.manifest.id === id)
     if (!install) return
     const known = community.get(id)
@@ -295,6 +296,12 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     if (at < 0) extensions.push(stubOf(install.manifest))
     else if (!known?.running) extensions[at] = stubOf(install.manifest)
     const extension = extensions.find((m) => m.id === id)!
+    const kept = ownSwitch(extension) && coversUpdate(approvals[id], confirmed, install)
+    if (kept) {
+      approvals = { ...approvals, [id]: approve(garage, now, install, 'confirmed with its update') }
+      // Why the old version failed to load says nothing about this one.
+      delete community.get(id)!.loadError
+    }
     if (ownSwitch(extension) && reviewOf(approvals[id], install)) {
       setExtensionEnabled(extension, false)
       const more = added.map((use) => EXTENSION_USES[use].toLowerCase()).join('; ')
@@ -306,8 +313,10 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
             `Read the changes, then turn it on again in Settings → ${extension.name}.`,
       })
     }
-    // Still on with new files (a reinstall the user's approval covers): they replace the old ones now, if they can.
-    if (reinstalled.has(id)) hot?.changed(id)
+    // Still on with new files the user's approval covers: they replace the old ones now, or start if nothing of it ran,
+    // if they can.
+    const swapping = reinstalled.has(id) && hot?.changed(id)
+    if (kept && !swapping && isOn(extension)) hot?.turnedOn(id)
     broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
     restartChanged()
   }
