@@ -8,7 +8,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatEntry, CoreMessage, PanelTab } from '@kothar/core/shared'
 import { Sidebar } from './app-sidebar.tsx'
-import { InboxPopup } from './inbox-popup.tsx'
+import { Inbox } from './inbox-late.tsx'
 import { openPopup } from './panel-tab.ts'
 import { reloadSides } from './panel-sides.ts'
 import { sameChatsButDrafts, sameChatsForChrome, sameForChrome, useQuiet } from './quiet.ts'
@@ -69,7 +69,7 @@ function App({ state }: { state: State }) {
         openSettings={noop}
         body={undefined}
       />
-      <InboxPopup chats={chrome} selectedId="s1" connected send={noop} select={noop} />
+      <Inbox chats={chrome} selectedId="s1" connected send={noop} select={noop} />
     </>
   )
 }

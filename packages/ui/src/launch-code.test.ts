@@ -54,3 +54,20 @@ test('Search (⌘O) and the command palette load late: no window code imports se
   expect(readFileSync(new URL('palette-views.tsx', here), 'utf8')).toContain("import('./search.tsx')")
   expect(readFileSync(new URL('palette-views.tsx', here), 'utf8')).toContain("import('./command-palette.tsx')")
 })
+
+// Views that show only now and then, each late behind a small file of its own: who may import the view's code itself.
+const LATE_VIEWS = [
+  { code: 'chat/tool-frame.tsx', late: 'chat/tool-frame-late.tsx', by: [] },
+  { code: 'inbox-popup.tsx', late: 'inbox-late.tsx', by: [] },
+  // Settings → Marketplace, late itself, shows it too.
+  { code: 'moved-out-notice.tsx', late: 'moved-out-late.tsx', by: ['settings/marketplace-page.tsx'] },
+  // The page frame: an MCP app's and an extension panel's, both late.
+  { code: 'html-frame.tsx', late: 'extension-viewer.tsx', by: ['chat/tool-frame.tsx', 'extension-view.tsx'] },
+]
+
+test.each(LATE_VIEWS)('$code loads late', ({ code, late, by }) => {
+  const name = code.split('/').at(-1)!.replaceAll('.', '\\.')
+  const importing = sources.filter((f) => new RegExp(`^import (?!type )[^']* from '(\\.\\.?/)+([\\w-]+/)?${name}'`, 'm').test(readFileSync(new URL(f, here), 'utf8')))
+  expect(importing.sort()).toEqual(by)
+  expect(readFileSync(new URL(late, here), 'utf8')).toContain('lateView<')
+})

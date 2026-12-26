@@ -9,6 +9,7 @@ import { APPROVE_FROM_INBOX, SHOW_PLAN, WAIT_TEXT } from '../../../extensions/pl
 import { Waits } from './chat/above-composer.tsx'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { FOLDED_MS, InboxPopup } from './inbox-popup.tsx'
+import { Inbox } from './inbox-late.tsx'
 import { INBOX_ID, INBOX_TARGET, inboxEntries, inboxLabel, openNotice, setWaiting, toggleInbox } from './inbox.ts'
 import { LeftSidebar } from './left-sidebar.tsx'
 import { deliver } from './notifications.ts'
@@ -350,6 +351,7 @@ test("the left sidebar's Inbox row, first above the launchers, shows the count, 
 })
 
 test('the live region speaks when a card arrives, not when one leaves', () => {
+  const render = (chats: ChatView[]) => act(() => root.render(<Inbox chats={chats} selectedId="a" connected send={() => {}} select={() => {}} />))
   render([chat('a')])
   const region = () => document.querySelector('[data-inbox-announcer]')!
   expect(region().getAttribute('aria-live')).toBe('polite')
@@ -360,6 +362,28 @@ test('the live region speaks when a card arrives, not when one leaves', () => {
   expect(region().textContent).toBe('2 cards need you in the Inbox')
   render([waiting('a', 'r1')])
   expect(region().textContent).toBe('2 cards need you in the Inbox')
+})
+
+test('the Inbox opened before its code is in opens once it is, and speaks up without it', async () => {
+  vi.resetModules()
+  const { Inbox } = await import('./inbox-late.tsx')
+  const { openPopup } = await import('./panel-tab.ts')
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <LazyMotion features={domAnimation}>
+          <Inbox chats={[waiting('a', 'r1')]} selectedId="a" connected send={() => {}} select={() => {}} />
+        </LazyMotion>
+      </Tooltip.Provider>,
+    ),
+  )
+  expect(document.querySelector('[data-inbox-announcer]')).not.toBeNull()
+  const popup = () => document.querySelector(`[data-popup="${INBOX_ID}"] [data-inbox-row]`)
+  act(() => openPopup(INBOX_ID))
+  expect(popup()).toBeNull()
+  await act(() => import('./inbox-popup.tsx'))
+  await vi.waitFor(() => expect(popup()).not.toBeNull())
+  act(() => openPopup(null))
 })
 
 test('a merged notification opens the Inbox when clicked; a single one opens its chat', () => {
