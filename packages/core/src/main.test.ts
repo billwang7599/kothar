@@ -191,7 +191,8 @@ it('rejects an unknown engine', async () => {
 async function runCore(engine: string, signalOptions = '{}') {
   const garage = tempDir()
   const script = `
-    import { closeOnSignals, startCore } from ${JSON.stringify(new URL('./main.ts', import.meta.url).href)}
+    import { closeOnSignals } from ${JSON.stringify(new URL('./core-process.ts', import.meta.url).href)}
+    import { startCore } from ${JSON.stringify(new URL('./main.ts', import.meta.url).href)}
     const engine = {
       id: 'node',
       detect: async () => ({ installed: true, signedIn: true }),

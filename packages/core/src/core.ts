@@ -1663,6 +1663,11 @@ function assembleCore(options: {
     communityExtensions: communityOn,
     marketplace: marketplaceOn,
     restart: restartState,
+    /** An extension's error that reached nobody (extension-errors.ts), shown as its other failures are. */
+    extensionFailed(id: string, error: unknown) {
+      const extension = extensionById(id)
+      if (extension) extensionError(extension, error)
+    },
     /** Resolves once community extensions starting without a restart (KOTHAR_EXTENSION_RPC=1) have loaded. */
     extensionSwapsDone: swapsDone,
     accounts: accounts.list,
