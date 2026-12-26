@@ -1495,8 +1495,16 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // socket that may not deliver it until the network's back (chat/outbox.ts). It goes once this window is back. One
     // too big to keep through a reload says so, never lost without a word.
     const holding = !isOnline()
-    if (holding) void outbox.hold(message, attachments.map((a) => a.name)).then((kept) => kept || props.notify(NOT_KEPT))
-    else send(message)
+    if (holding) {
+      // It keeps the mode picked now (Plan first), which sending uses up. Unknown while the picker still shows another
+      // chat's (stale); /usage takes none.
+      const ui = props.extensionUi
+      const known = ui?.chatId === chat.id && !ui.stale && !answeredByCard(text, attachments.length)
+      const picked = known ? (ui.toggles ?? []).filter((t) => t.on) : []
+      const held = { ...message, ...(known && { modes: picked.map((t) => `${t.extension}\n${t.id}`) }) }
+      void outbox.hold(held, attachments.map((a) => a.name)).then((kept) => kept || props.notify(NOT_KEPT))
+      for (const { extension, id } of picked) send({ type: 'extension.toggle', chatId: chat.id, extension, toggle: id, on: false })
+    } else send(message)
     // Sending goes back to the latest output: a window far back is let go of, and whatever had the view lets go of
     // it: the ↓ button's glide, a message a bookmark, search or quote brought into view (held or still on its way), and
     // a jump far back still waiting for its page, which would otherwise pull the view back up when it lands.

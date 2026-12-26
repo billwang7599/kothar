@@ -61,7 +61,7 @@ function start(extensions: Extension[], options: { garage?: string; community?: 
   }
   const pick = (chatId: string, extension: string, toggle: string, on = true) =>
     handle({ type: 'extension.toggle', chatId, extension, toggle, on })
-  return { core, garage, handle, create, chat, send, listed, pick, prompts, messages, whenPrompted: (run: () => void) => void (onPrompt = run) }
+  return { core, garage, handle, create, chat, send, listed, pick, prompts, messages, replies, whenPrompted: (run: () => void) => void (onPrompt = run) }
 }
 
 // A built-in extension with one mode that puts a word before the message it's sent with.
@@ -148,6 +148,43 @@ describe('composer modes', () => {
     t.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: false })
     await expect(Promise.resolve().then(() => t.handle({ type: 'chat.send', chatId: id, text: 'Go' }))).rejects.toThrow()
     expect(t.listed(id)).toEqual(['a/research on'])
+  })
+
+  it('come back with a message the user undoes, so sent again it’s in the same mode', async () => {
+    const t = start([stock('a', 'plan', 'PLAN')])
+    const id = t.create()
+    await t.send(id, 'First')
+    await t.pick(id, 'a', 'plan')
+    await t.send(id, 'Rework the header')
+    const undo = () => {
+      const entry = t.chat(id).entries.findLastIndex((e) => e.type === 'user.message')
+      t.handle({ type: 'chat.undoMessage', chatId: id, entry })
+      return t.replies.findLast((r) => r.type === 'chat.undone')
+    }
+    expect(undo()).toMatchObject({ text: 'Rework the header', modes: ['a\nplan'] })
+    // One sent in none says none.
+    expect(undo()).toEqual({ type: 'chat.undone', chatId: id, text: 'First', attachments: [] })
+  })
+
+  it('of a message handed back that ran in several are on together, in any order, so it stays read only', async () => {
+    for (const order of [['a/research', 'b/plan'], ['b/plan', 'a/research']]) {
+      const t = start([stock('a', 'research', 'RESEARCH'), stock('b', 'plan', 'PLAN')])
+      const id = t.create()
+      const [first, second] = order.map((mode) => mode.split('/') as [string, string])
+      await t.pick(id, ...first!)
+      await t.handle({ type: 'extension.toggle', chatId: id, extension: second![0], toggle: second![1], on: true, also: true })
+      expect(t.listed(id)).toEqual(['a/research on', 'b/plan on'])
+      await t.send(id, 'Rework the header')
+      expect(t.prompts.at(-1)).toContain('PLAN')
+      expect(t.prompts.at(-1)).toContain('RESEARCH')
+      const { entries } = t.chat(id)
+      expect(entries.find((e) => e.type === 'user.message')).toMatchObject({ modes: ['a\nresearch', 'b\nplan'] })
+      expect(t.listed(id)).toEqual(['a/research', 'b/plan'])
+      // Picking one by hand still leaves only that one.
+      await t.pick(id, ...first!)
+      await t.pick(id, ...second!)
+      expect(t.listed(id)!.filter((mode) => mode.endsWith(' on'))).toEqual([`${order[1]} on`])
+    }
   })
 
   it('from two extensions may share an id: each is its own, told apart by extension', async () => {

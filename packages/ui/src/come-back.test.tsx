@@ -4,10 +4,10 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import type { CoreMessage } from '@kothar/core/shared'
+import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
 import type { Action } from './state.ts'
 
-const core = vi.hoisted(() => ({ receive: undefined as undefined | ((action: Action) => void), roots: [] as { unmount(): void }[] }))
+const core = vi.hoisted(() => ({ receive: undefined as undefined | ((action: Action) => void), roots: [] as { unmount(): void }[], sent: [] as ClientMessage[] }))
 vi.mock('react-dom/client', async (original) => {
   const real = await original<typeof import('react-dom/client')>()
   return { ...real, createRoot: (...args: Parameters<typeof createRoot>) => {
@@ -21,7 +21,7 @@ vi.mock('./connection.ts', async (original) => ({
   ...(await original<typeof import('./connection.ts')>()),
   useCore: (receive: (action: Action) => void) => {
     core.receive = receive
-    return () => {}
+    return (m: ClientMessage) => void core.sent.push(m)
   },
 }))
 vi.mock('./setup-views.tsx', async (original) => ({ ...(await original<typeof import('./setup-views.tsx')>()), SetupScreen: () => null }))
@@ -147,4 +147,15 @@ test('one that comes back while another chat is open is in its own box, also aft
   await start()
   await select('other')
   expect([box(), files()]).toEqual(['for other', 1])
+})
+
+test.each(['chat.refused', 'chat.undone'])('one back by %s turns the modes it was sent with on again, and one sent without changes none', async (type) => {
+  const toggled = () => core.sent.filter((m) => m.type === 'extension.toggle')
+  core.sent = []
+  const back = (text: string, modes?: string[]) => ({ type, chatId: 'space', text, attachments: [], ...(type === 'chat.refused' && { error: 'No engine' }), ...(modes && { modes }) }) as CoreMessage
+  await receive(back('plain'))
+  expect(toggled()).toEqual([])
+  await receive(back('planned', ['plan\nplan', 'other\nmode']))
+  const on = { type: 'extension.toggle', chatId: 'space', on: true }
+  expect(toggled()).toEqual([{ ...on, extension: 'plan', toggle: 'plan' }, { ...on, extension: 'other', toggle: 'mode', also: true }])
 })
