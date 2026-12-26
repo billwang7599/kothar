@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ExtensionContext, ExtensionHost, ExtensionView } from '@kothar/extension-api'
@@ -6,7 +6,8 @@ import { afterEach, expect, it } from 'vitest'
 import { BUNDLED } from './catalog.ts'
 import { openClients } from './clients.ts'
 import { ADD_OWN, marketSection } from './market.ts'
-import { pageAction, renderPage, type PageState } from './settings-view.ts'
+import { pageAction } from './settings-actions.ts'
+import { renderPage, type PageState } from './settings-view.ts'
 import { openStore, type ServerConfig } from './store.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -152,4 +153,18 @@ it("keeps the page's hints to one line: the how behind its ⓘ, idle minutes on 
   expect(settings.find((setting) => setting.key === 'catalogUrl')).toMatchObject({ advanced: true })
   // A subtitle is one line (about 90 characters): the rest is the ⓘ's.
   for (const setting of settings) expect(setting.description!.length, setting.key).toBeLessThanOrEqual(90)
+})
+
+it('says the servers file was damaged, above the list, until dismissed', async () => {
+  const p = page()
+  p.store.put(server())
+  writeFileSync(join(p.store.dir, 'servers.json'), '{"servers":[{"id":')
+  const notices = () => flat(p.view()).filter((v) => v.view.type === 'notice')
+  // Found by reading the list, so it shows the first time the page is drawn.
+  expect(notices()).toHaveLength(1)
+  expect(JSON.stringify(notices())).toContain('servers.json.damaged-')
+  await p.act('dismissDamaged')
+  expect(notices()).toEqual([])
+  // Another start of Kothar doesn't bring it back.
+  expect(openStore(p.store.dir).damaged.all()).toEqual([])
 })

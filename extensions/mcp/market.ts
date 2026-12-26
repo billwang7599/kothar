@@ -3,7 +3,8 @@
 import type { ExtensionContext, ExtensionMarketItem, ExtensionMarketListing, ExtensionMarketSection, ExtensionTag, ExtensionView } from '@kothar/extension-api'
 import { checkedEntry, serverKey, type CatalogEntry } from './catalog.ts'
 import { appsOf } from './imports.ts'
-import { addCard, importList, newImports, pageAction, pasteBox, serverCard, type PageDeps, type PageState } from './settings-view.ts'
+import { pageAction } from './settings-actions.ts'
+import { addCard, importList, newImports, pasteBox, serverCard, type PageDeps, type PageState } from './settings-view.ts'
 import type { ServerConfig } from './store.ts'
 
 // A server the user added by hand, or from an entry the catalog no longer lists, is its own row.
@@ -181,7 +182,7 @@ export function marketSection(deps: (listed: ExtensionMarketListing[], context: 
     async uninstall(item, context) {
       const page = ready(context)
       for (const server of serversOf(item, page.store.servers())) {
-        await page.clients.reset(server.id)
+        await page.clients.remove(server.id)
         page.store.remove(server.id)
       }
     },

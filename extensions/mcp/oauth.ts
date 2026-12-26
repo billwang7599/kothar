@@ -9,11 +9,12 @@
 //   SIGN_IN_TIMEOUT_MS;
 // - tokens and the client registration go in the secret store (secrets.json, 0600), never in servers.json, logs, the
 //   Activity or the Inspector. They're refreshed shortly before they expire, and on a 401 (the transport retries once).
-//   A refused refresh leaves the server needing sign-in.
+//   A refused refresh leaves the server needing sign-in. A server gets one refresh at a time, which every call that was
+//   refused waits for: a refresh token often works only once, so a second refresh with it would sign the user out.
 //
-// Two kinds of provider: a sign-in one, which opens the browser, and a background one for each connection. The
-// background one never opens anything: if a refresh can't help, it throws UnauthorizedError and the server shows
-// "Needs sign-in".
+// Two kinds of provider for the SDK's auth(): a sign-in one, which opens the browser, and a background one, which
+// refreshes. The background one never opens anything: if a refresh can't help, it throws UnauthorizedError and the
+// server shows "Needs sign-in". Connections get neither, only the token and a way to ask for a new one (RemoteAuth).
 import { randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { ActivityInput } from '@kothar/extension-api'
@@ -22,6 +23,8 @@ import {
   extractWWWAuthenticateParams,
   RegistrationRejectedError,
   UnauthorizedError,
+  type AuthProvider,
+  type FetchLike,
   type OAuthClientMetadata,
   type OAuthClientProvider,
   type OAuthDiscoveryState,
@@ -35,6 +38,8 @@ import { isRecord, messageOf } from './util.ts'
 export const SIGN_IN_TIMEOUT_MS = 5 * 60_000
 // Refreshed this long before it expires, so a call doesn't start with a token about to lapse.
 export const REFRESH_EARLY_MS = 60_000
+// How long a refresh may take before the calls waiting for it are let go.
+export const REFRESH_TIMEOUT_MS = 30_000
 export const CALLBACK_PATH = '/callback'
 
 // What the secret store keeps for a server's sign-in (secrets.oauth).
@@ -56,7 +61,12 @@ export type OAuthDeps = {
   openUrl: (url: string) => void | Promise<void>
   fetch?: typeof fetch
   timeoutMs?: number
+  refreshTimeoutMs?: number
 }
+
+// What a connection signs its requests with. fetch notes which token each refused request carried, so a request
+// refused with a token that has since been replaced just tries again with the new one.
+export type RemoteAuth = AuthProvider & { fetch: typeof fetch }
 
 export type SignIn = {
   // The authorization page, for a "Open the sign-in page" link if the browser didn't open.
@@ -135,13 +145,12 @@ export function openOAuth(deps: OAuthDeps) {
   // The redirect a background connection names: the one the client was registered with (it never redirects anyway).
   const registeredRedirect = (id: string) => saved(id).redirect ?? `http://127.0.0.1${CALLBACK_PATH}`
 
-  // For a connection: refreshes as needed, never opens the browser.
-  const background = (server: ServerConfig): OAuthClientProvider => {
-    let hadTokens = !!saved(server.id).tokens
-    const provider = base(server, registeredRedirect(server.id), () => {
-      hadTokens = true
-      deps.record({ kind: 'other', title: `Refreshed the sign-in for MCP server ${server.name}` })
-    })
+  // For a refresh: never opens the browser, and changes only the sign-in it started from (before). One the user made or
+  // ended meanwhile, or whose server was deleted, stays as they left it.
+  const background = (server: ServerConfig, before: StoredOAuthTokens | undefined): OAuthClientProvider => {
+    let current = before
+    const ours = () => saved(server.id).tokens?.access_token === current?.access_token
+    const provider = base(server, registeredRedirect(server.id), () => {})
     return {
       ...provider,
       // Never signed in: nothing to refresh, and registering now would be wasted (sign-in registers with its own
@@ -151,16 +160,72 @@ export function openOAuth(deps: OAuthDeps) {
         if (!client) throw new UnauthorizedError(`${server.name} needs you to sign in`)
         return client
       },
+      saveClientInformation: (client) => void (ours() && provider.saveClientInformation!(client)),
+      saveDiscoveryState: (discovery) => void (ours() && provider.saveDiscoveryState!(discovery)),
+      saveTokens: (tokens) => {
+        if (!ours()) return
+        const fresh = tokens.access_token !== current?.access_token
+        current = tokens
+        // The same tokens again: the SDK adding who issued them. They're as old as they were.
+        if (!fresh) return save(server.id, { tokens })
+        provider.saveTokens(tokens)
+        deps.record({ kind: 'other', title: `Refreshed the sign-in for MCP server ${server.name}` })
+      },
       // A refresh refused (revoked, expired) drops the tokens; say so once.
       invalidateCredentials: (scope) => {
-        if ((scope === 'tokens' || scope === 'all') && hadTokens) {
-          hadTokens = false
+        if (!ours()) throw new UnauthorizedError(`The sign-in for ${server.name} changed`)
+        if ((scope === 'tokens' || scope === 'all') && current) {
           deps.record({ kind: 'other', title: `Sign-in for MCP server ${server.name} failed`, error: 'The server refused to refresh it. Sign in again in Settings → MCP servers.' })
+          current = undefined
         }
         return provider.invalidateCredentials!(scope)
       },
       redirectToAuthorization: () => {
         throw new UnauthorizedError(`${server.name} needs you to sign in`)
+      },
+    }
+  }
+
+  // The refresh each server has under way.
+  const refreshing = new Map<string, Promise<void>>()
+  // A new token in place of the one refused (undefined: the request carried none). Joins the refresh under way, and does
+  // nothing when the token was replaced already. Rejects if there's no new token; the next call starts afresh.
+  const refresh = (server: ServerConfig, refused: string | undefined, how: { resourceMetadataUrl?: URL; scope?: string; fetchFn?: FetchLike } = {}): Promise<void> => {
+    const under = refreshing.get(server.id)
+    if (under) return under
+    const { tokens } = saved(server.id)
+    if (tokens && tokens.access_token !== refused) return Promise.resolve()
+    const renew = async () => {
+      // A sign-in server that never answers must not hold the calls that wait.
+      const timeout = AbortSignal.timeout(deps.refreshTimeoutMs ?? REFRESH_TIMEOUT_MS)
+      const send = how.fetchFn ?? doFetch
+      const fetchFn: FetchLike = (url, init) => send(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout })
+      try {
+        await auth(background(server, tokens), { ...how, serverUrl: server.url!, fetchFn })
+      } catch (error) {
+        // The user signed in again while it ran: theirs is the new token.
+        const now = saved(server.id).tokens
+        if (!now || now.access_token === tokens?.access_token) throw error
+      }
+    }
+    const run = renew().finally(() => refreshing.delete(server.id))
+    refreshing.set(server.id, run)
+    return run
+  }
+
+  // For a connection: the token as it is now, and a refresh when the server refuses it.
+  const provider = (server: ServerConfig): RemoteAuth => {
+    const refused = new WeakMap<Response, string | undefined>()
+    return {
+      token: async () => saved(server.id).tokens?.access_token,
+      async fetch(input, init) {
+        const response = await doFetch(input, init)
+        if (response.status === 401) refused.set(response, new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, ''))
+        return response
+      },
+      async onUnauthorized({ response, fetchFn }) {
+        const { resourceMetadataUrl, scope } = extractWWWAuthenticateParams(response)
+        await refresh(server, refused.get(response), { fetchFn, ...(resourceMetadataUrl && { resourceMetadataUrl }), ...(scope && { scope }) })
       },
     }
   }
@@ -171,11 +236,9 @@ export function openOAuth(deps: OAuthDeps) {
     const { tokens, obtainedAt } = saved(server.id)
     if (!tokens?.refresh_token || !tokens.expires_in || obtainedAt === undefined) return
     if (deps.now() < obtainedAt + tokens.expires_in * 1000 - REFRESH_EARLY_MS) return
-    try {
-      await auth(background(server), { serverUrl: server.url!, fetchFn: doFetch })
-    } catch {
+    await refresh(server, tokens.access_token).catch(() => {
       // The connection finds out, and says it needs sign-in.
-    }
+    })
   }
 
   // Asks the server, without a token, what it wants: the resource metadata address and scope from a 401.
@@ -333,7 +396,7 @@ export function openOAuth(deps: OAuthDeps) {
       save(server.id, { tokens: undefined, obtainedAt: undefined, client: undefined, redirect: undefined, discovery: undefined })
       deps.record({ kind: 'other', title: `Signed out of MCP server ${server.name}` })
     },
-    provider: background,
+    provider,
     refreshIfDue,
   }
 }
