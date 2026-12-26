@@ -9,8 +9,8 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 const until = (check: () => boolean) => waitUntil(check, { tries: 300, everyMs: 10 })
-const fakeBrowser = async (handler: Parameters<typeof fake>[0]) => {
-  const browser = await fake(handler)
+const fakeBrowser = async (...given: Parameters<typeof fake>) => {
+  const browser = await fake(...given)
   cleanups.push(browser.close)
   return browser
 }
@@ -23,7 +23,7 @@ describe('CdpClient', () => {
       if (method === 'Browser.getVersion') return { product: 'Chrome/1' }
       if (method === 'Nope.never') return 'never'
       throw new Error(`'${method}' wasn't found`)
-    })
+    }, { anyCall: true })
     const client = await CdpClient.connect(endpoint, { callMs: 200 })
     cleanups.push(() => client.close())
     expect(await client.send('Browser.getVersion')).toEqual({ product: 'Chrome/1' })
@@ -37,7 +37,7 @@ describe('CdpClient', () => {
     const { endpoint } = await fakeBrowser((method) => {
       if (method === 'Big.tree') return { nodes: [{ nodeId: '1', name: { value: 'é ✓ "q" }' } }] }
       throw new Error('nope')
-    })
+    }, { anyCall: true })
     const client = await CdpClient.connect(endpoint)
     cleanups.push(() => client.close())
     for (const session of [undefined, 'S1']) {
@@ -69,7 +69,7 @@ describe('CdpClient', () => {
   })
 
   it('hands events to listeners, by method and all of them, and waits for one', async () => {
-    const { endpoint, peer } = await fakeBrowser(() => ({}))
+    const { endpoint, peer } = await fakeBrowser(() => ({}), { anyCall: true })
     const client = await CdpClient.connect(endpoint)
     cleanups.push(() => client.close())
     const seen: unknown[] = []
@@ -92,7 +92,7 @@ describe('CdpClient', () => {
   })
 
   it('fails the calls in flight when the browser goes, and every call after', async () => {
-    const { endpoint, peer } = await fakeBrowser((method) => (method === 'Slow.call' ? 'never' : {}))
+    const { endpoint, peer } = await fakeBrowser((method) => (method === 'Slow.call' ? 'never' : {}), { anyCall: true })
     const client = await CdpClient.connect(endpoint)
     const closed: string[] = []
     client.onClose((why) => closed.push(why))

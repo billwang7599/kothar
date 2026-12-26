@@ -7,8 +7,8 @@
 //   one replaces the old.
 // - Kothar's own CDP client's (client.ts), one per space, at http://127.0.0.1:<port>/<cdpToken>/<space>. Its
 //   /json/version points it at a WebSocket here that speaks enough of a browser's DevTools protocol to drive the
-//   space's tabs: its tabs in the one Kothar tab group, each driven with chrome.debugger in the extension. Browser-wide calls that would read, change or end the user's own browser (every cookie, closing it,
-//   new profiles) are refused.
+//   space's tabs: its tabs in the one Kothar tab group, each driven with chrome.debugger in the extension. Calls that
+//   would read, change or end the user's own browser (every cookie, closing it, new profiles) are refused (safety.ts).
 //
 // The model follows Playwright's extension relay (playwright-core's cdpRelay and browserModel), with the one tab group
 // (each tab a space's) and pairing of Kothar's own.
@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocket, WebSocketServer } from 'ws'
 import { RawResult, replyText, resultText } from './client.ts'
+import { endpointRefuses } from './safety.ts'
 
 // The Kothar Chrome extension as it ships with Kothar.
 export const EXTENSION_DIR = fileURLToPath(new URL('./chrome-extension', import.meta.url))
@@ -59,29 +60,6 @@ export function extensionId(manifest = readFileSync(`${EXTENSION_DIR}/manifest.j
   const hex = createHash('sha256').update(Buffer.from(key, 'base64')).digest('hex').slice(0, 32)
   return [...hex].map((h) => String.fromCharCode(97 + parseInt(h, 16))).join('')
 }
-
-// Browser-wide calls refused on any session: every cookie of every site, changing them, permissions, ending the browser.
-export const REFUSED = new Set([
-  'Browser.close',
-  'Browser.crash',
-  'Browser.crashGpuProcess',
-  'Browser.grantPermissions',
-  'Browser.resetPermissions',
-  'Browser.setPermission',
-  'Network.getAllCookies',
-  'Network.getCookies',
-  'Network.setCookie',
-  'Network.setCookies',
-  'Network.deleteCookies',
-  'Network.clearBrowserCookies',
-  'Network.clearBrowserCache',
-  'Storage.getCookies',
-  'Storage.setCookies',
-  'Storage.clearCookies',
-  'Storage.clearDataForOrigin',
-  'Target.createBrowserContext',
-  'Target.disposeBrowserContext',
-])
 
 // Why Chrome isn't there, as agents and the user hear it: each case says what the user does about it.
 //  - off: Browser is turned off.
@@ -402,7 +380,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
 
   // A DevTools call from Kothar's client: some answered here, the rest sent to the tab its session is.
   const handle = async (client: Client, method: string, params: any, sessionId?: string): Promise<unknown> => {
-    if (REFUSED.has(method)) throw new Error(`${method} isn't allowed in your own Chrome`)
+    if (endpointRefuses(method, !!sessionId)) throw new Error(`${method} isn't allowed in your own Chrome`)
     const spaceId = client.space
     const space = spaceOf(spaceId)
     if (!sessionId) {
@@ -445,10 +423,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
           // Only the user brings a tab forward (show_browser, Show tab): never an agent's call.
           throw new Error("Agents' tabs stay behind the user's work: show_browser shows one when the user asks")
       }
-      // Browser-wide, through any of the space's tabs.
-      const any = space.tabs.values().next().value
-      if (!any) throw new Error(`${method} needs a tab open in this space`)
-      return await call('send', { space: spaceId, tabId: any.tabId, method, params }, true)
+      throw new Error(`${method} needs a tab's session`)
     }
     for (const tab of space.tabs.values()) {
       if (tab.sessionId === sessionId) {

@@ -3,46 +3,18 @@
 // and the chat asks the user as before.
 import { existsSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
-import { escapeRegExp, within } from './util.ts'
-
-// Reads change nothing, but these hold logins and keys, so reading them still asks.
-const HOME_SECRETS = [
-  '.ssh',
-  '.aws',
-  '.gnupg',
-  '.config/gh',
-  '.config/gcloud',
-  '.azure',
-  '.kube',
-  '.docker/config.json',
-  'Library/Keychains',
-  '.netrc',
-  '.git-credentials',
-  '.npmrc',
-  '.pypirc',
-  '.claude/.credentials.json',
-  '.pi/agent/auth.json',
-]
-// Files with these names ask wherever they are. .env files are kept apart: the "Let commands use .env files without
-// asking" switch (ReadContext.envFiles) lets them through, never keys.
-const KEY_NAMES = [...['rsa', 'dsa', 'ecdsa', 'ed25519'].flatMap((kind) => [`id_${kind}`, `id_${kind}_sk`]), '.credentials.json']
-const ENV_NAME = /^\.env(?:\..+)?$/
-const NOT_SECRET_NAME = /^\.env\.(?:example|sample|template|dist)$/
+import { fold, globNamesSecret, globStartsSecret, isSecretName, KEY_NAMES, namesSecret } from './secret-names.ts'
+import { within } from './util.ts'
 
 export type ReadContext = {
   // Where relative paths start.
   cwd: string
   home: string
-  // Absolute paths that ask: a home secret, the garage's accounts folder.
+  // Absolute paths that ask (secret-names.ts secretPathsOf).
   secrets: string[]
   // True: .env files don't count as secrets (the autoEnvCommands switch). Keys, home secrets and accounts still do.
   envFiles?: boolean
 }
-
-export const secretPathsOf = (home: string, garage: string) => [
-  ...HOME_SECRETS.map((path) => join(home, path)),
-  join(garage, 'accounts'),
-]
 
 const realOf = (path: string): string => {
   try {
@@ -53,12 +25,6 @@ const realOf = (path: string): string => {
     return parent === path ? path : join(realOf(parent), basename(path))
   }
 }
-
-// Mac disks usually ignore capitals, so names are compared folded. Upper case first: it folds letters such as ß too.
-const fold = (text: string) => text.toUpperCase().toLowerCase()
-
-const envName = (name: string) => ENV_NAME.test(fold(name)) && !NOT_SECRET_NAME.test(name)
-const secretName = (name: string, context: ReadContext) => KEY_NAMES.includes(fold(name)) || (!context.envFiles && envName(name))
 
 // Where the system finds a path: unlike resolve, it follows a link before a .. after it. Undefined if nothing is there.
 const foundAt = (path: string, cwd: string) => {
@@ -82,7 +48,7 @@ const secretsIn = (context: ReadContext) => [...new Set(context.secrets.flatMap(
 // True if reading this file could read a login or key.
 export const isSecret = (path: string, context: ReadContext, secrets = secretsIn(context)) =>
   placesOf(path, context).some(
-    (p) => secrets.some((secret) => within(fold(p), secret)) || p.split(sep).some((segment) => secretName(segment, context)),
+    (p) => secrets.some((secret) => within(fold(p), secret)) || p.split(sep).some((segment) => isSecretName(segment, context.envFiles)),
   )
 
 // True if searching under this folder could read a login or key: it is one, or one lies inside it. A path may end in
@@ -93,7 +59,7 @@ export const searchReachesSecret = (path: string, context: ReadContext, secrets 
   if (wild >= 0) {
     // A dot wildcard could match a key too, unless it can only match .env files and those are let through.
     const dotted = (segment: string) => segment.startsWith('.') && !(context.envFiles && segment.startsWith('.env'))
-    if (segments.slice(wild).some((segment) => dotted(segment) || secretName(segment, context))) return true
+    if (segments.slice(wild).some((segment) => dotted(segment) || isSecretName(segment, context.envFiles) || globNamesSecret(segment, context.envFiles))) return true
     return searchReachesSecret(segments.slice(0, wild).join('/') || (path.startsWith('/') ? '/' : '.'), context, secrets)
   }
   return isSecret(path, context, secrets) || placesOf(path, context).some((p) => secrets.some((secret) => within(secret, fold(p))))
@@ -101,21 +67,9 @@ export const searchReachesSecret = (path: string, context: ReadContext, secrets 
 
 export const expandHome = (path: string, home: string) => path.replace(/^~(?=$|\/)/, home)
 
-// Rough checks for commands Kothar runs without parsing (sandboxed auto-run): does the text name a secret? A key, home
-// secret or saved account always counts; a .env file counts unless context.envFiles lets it through.
-const mentionsKey = (written: string, context: ReadContext) => {
-  const command = fold(written)
-  const names = HOME_SECRETS.map((path) => escapeRegExp(fold(path)))
-  const home = new RegExp(`(?:~|\\$home|\\$\\{home\\}|${escapeRegExp(fold(context.home))})/(?:${names.join('|')})(?=$|[/\\s'"])`)
-  const named = /(?:^|[\s'"=/])(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|\.credentials\.json)(?=$|[\s'"/;|&)])/
-  return home.test(command) || named.test(command) || context.secrets.some((secret) => command.includes(fold(secret)))
-}
-
-const mentionsEnvFile = (command: string) =>
-  /(?:^|[\s'"=/])\.[eE][nN][vV](?!\.(?:example|sample|template|dist)\b)(?:\.[\w-]+)?(?=$|[\s'"/;|&)])/.test(command)
-
-export const mentionsSecret = (command: string, context: ReadContext) =>
-  mentionsKey(command, context) || (!context.envFiles && mentionsEnvFile(command))
+// A rough check for commands Kothar runs without parsing (sandboxed auto-run): does the text name a secret? The same
+// names isSecret goes by; a key, login or saved account always counts, a .env file unless context.envFiles lets it through.
+export const mentionsSecret = (command: string, context: ReadContext) => namesSecret(command, context)
 
 // --- Shell parsing ---
 
@@ -545,8 +499,11 @@ export const isReadOnlyCommand = (command: string, context: ReadContext) => {
       for (const value of attached) {
         if (!value) continue
         if (tooMany(value, folders)) return false
+        // Quoted ones too, which rg -g and git expand themselves. Not find's: it only lists names.
+        if ((word.globbed || program.text !== 'find') && value.split('/').some((name) => globNamesSecret(name, context.envFiles))) return false
         for (const cwd of folders) {
           const here = { ...context, cwd }
+          if (program.text !== 'find' && globStartsSecret(fold(resolve(cwd, value)), secrets)) return false
           if (word.globbed && globReachesSecret(value, here, secrets)) return false
           if (isSecret(value, here, secrets)) return false
         }
