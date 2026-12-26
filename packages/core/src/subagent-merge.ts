@@ -6,12 +6,14 @@ import { openGit } from './git.ts'
 import type { ChatInfo, Machine, WorkerBranch, WorkerRepo } from './shared.ts'
 import { nameOf, type openSubagentChanges } from './subagent-changes.ts'
 import { messageOf } from './util.ts'
-import type { openWorktreeRemoval } from './worktree-removal.ts'
+import { linksIn, type openWorktreeRemoval } from './worktree-removal.ts'
 
 export type MergeHow = 'merge' | 'squash'
 
 // into: the branches it merged into, which for a folder edited in place is the one the folder has checked out then.
 export type MergeResult = { merged: string[]; conflicts: { folder: string; files: string[] }[]; unchanged: string[]; into?: string[] }
+
+const firstOf = (files: string[]) => files.slice(0, 3).join(', ') + (files.length > 3 ? ` and ${files.length - 3} more` : '')
 
 export function openSubagentMerge<S extends { info: ChatInfo }>(
   deps: {
@@ -20,9 +22,9 @@ export function openSubagentMerge<S extends { info: ChatInfo }>(
     waiting: (space: S, workerId: string) => WorkerBranch
     save: (space: S, workerId: string, entry: WorkerBranch | undefined) => void
   } & Pick<ReturnType<typeof openSubagentChanges>, 'workOf' | 'changesOf'> &
-    Pick<ReturnType<typeof openWorktreeRemoval>, 'onlyOnBranch' | 'removeWorktree'>,
+    Pick<ReturnType<typeof openWorktreeRemoval>, 'onlyOnBranch' | 'nestedRepos' | 'removeWorktree'>,
 ) {
-  const { machine, waiting, save, workOf, changesOf, onlyOnBranch, removeWorktree } = deps
+  const { machine, waiting, save, workOf, changesOf, onlyOnBranch, nestedRepos, removeWorktree } = deps
   const { run, tryRun, identity } = openGit(machine)
 
   // Before a merge: commits what's uncommitted in the worker's worktree to its branch. Only while the worktree is on that
@@ -35,17 +37,58 @@ export function openSubagentMerge<S extends { info: ChatInfo }>(
     await run(repo.path, [...(await identity(repo.path)), 'commit', '-q', '--no-verify', '-m', message])
   }
 
+  // Files a merge, rebase or cherry-pick there stopped on: committing them now would put conflict markers on its branch.
+  const conflictedFiles = async ({ path }: WorkerRepo) =>
+    existsSync(path) ? (await run(path, ['diff', '--name-only', '--diff-filter=U'])).split('\n').filter(Boolean) : []
+
+  // Git repos the worker committed as only a pointer (its own `git add -A` over a clone): ones its work, from `from` on,
+  // brings in that .gitmodules doesn't name.
+  const committedRepos = async ({ folder, branch }: WorkerRepo, from: string) => {
+    const ref = `refs/heads/${branch}`
+    const links = linksIn(await run(folder, ['-c', 'core.quotePath=false', 'diff', '--raw', '--no-renames', from, ref])).filter((link) => link.isNew)
+    if (!links.length) return []
+    const named = (await tryRun(folder, ['config', '-z', '--blob', `${ref}:.gitmodules`, '--get-regexp', '^submodule\\..*\\.path$'])) ?? ''
+    const submodules = new Set(named.split('\0').map((entry) => entry.slice(entry.indexOf('\n') + 1)))
+    return links.flatMap(({ path }) => (submodules.has(path) ? [] : [path]))
+  }
+
+  // Refuses, before anything is committed or merged, a worktree whose work a merge would spoil or lose.
+  const checkWork = async (entry: WorkerBranch, repo: WorkerRepo) => {
+    // Its folder is gone: said below, where it would merge.
+    if (!existsSync(repo.folder)) return
+    const name = basename(repo.folder)
+    const conflicted = await conflictedFiles(repo)
+    if (conflicted.length) {
+      throw new Error(
+        `Subagent "${nameOf(entry)}" stopped in the middle of a conflict in ${name} (${firstOf(conflicted)}), so nothing was merged. ` +
+          `Finish or undo it in its worktree, ${repo.path}, then merge, or Keep or Discard it`,
+      )
+    }
+    const { moved, from } = await workOf(repo)
+    // Sent for review: it's refused for that.
+    if (moved) return
+    const nested = [...new Set([...(existsSync(repo.path) ? await nestedRepos(repo.path) : []), ...(await committedRepos(repo, from))])]
+    if (nested.length) {
+      throw new Error(
+        `Subagent "${nameOf(entry)}"'s worktree of ${name} has a git repo of its own inside (${firstOf(nested)}), so nothing was merged: a merge would ` +
+          `bring in only a link to it, without its files. Commit and push a submodule's changes, or move the repo out of ${repo.path}, then merge, or Keep or Discard it`,
+      )
+    }
+  }
+
   /**
    * Merges the worker's branches into the space's, each in the space's checkout of that folder, or for a folder
    * edited in place in the folder itself, on the branch it has checked out now. What the worker left uncommitted is
-   * committed first. A repo that conflicts is left as it was (the merge undone) and reported; the others merge, and
-   * their worktree and branch go. In a folder edited in place the user's own uncommitted edits stay, but nothing is
-   * merged while any are staged or touch a file the worker changed.
+   * committed first; one that stopped in the middle of a conflict, or holds a git repo of its own, is refused. A repo
+   * that conflicts is left as it was (the merge undone) and reported; the others merge, and their worktree and branch
+   * go. In a folder edited in place the user's own uncommitted edits stay, but nothing is merged while any are staged
+   * or touch a file the worker changed.
    */
   return async (space: S, workerId: string, how: MergeHow): Promise<MergeResult> => {
     const entry = waiting(space, workerId)
     // Every repo is checked before any is merged, so a refusal leaves them all as they were.
     const targets = new Map<WorkerRepo, { path: string; branch: string }>()
+    for (const repo of entry.repos) await checkWork(entry, repo)
     for (const repo of entry.repos) {
       const name = basename(repo.folder)
       const target = repo.inPlace ? { path: repo.folder } : space.info.worktrees?.[repo.folder]
@@ -102,9 +145,8 @@ export function openSubagentMerge<S extends { info: ChatInfo }>(
         const theirs = new Set([...(await lines('diff', '--name-only')), ...(await lines('ls-files', '--others', '--exclude-standard'))])
         const clash = (await lines('diff', '--name-only', `HEAD...${repo.branch}`)).filter((file) => theirs.has(file))
         if (clash.length) {
-          const shown = clash.slice(0, 3).join(', ') + (clash.length > 3 ? ` and ${clash.length - 3} more` : '')
           throw new Error(
-            `${name} has uncommitted edits to ${shown}, which subagent "${nameOf(entry)}" changed too, so nothing was merged. ` +
+            `${name} has uncommitted edits to ${firstOf(clash)}, which subagent "${nameOf(entry)}" changed too, so nothing was merged. ` +
               'Commit or stash them first. Its branch is kept',
           )
         }

@@ -166,10 +166,11 @@ const NOTIFY_TITLE_CHARS = 120
 const NOTIFY_BODY_CHARS = 400
 
 /** What a host needs of a chat. */
-export type HostChat = { info: ChatInfo; dir: string; entries: ChatEntry[]; status: ChatStatus; ending?: boolean; modes?: Set<string>; startingOwn?: boolean }
+export type HostChat = { info: ChatInfo; dir: string; entries: ChatEntry[]; status: ChatStatus; queue?: readonly unknown[]; ending?: boolean; modes?: Set<string>; startingOwn?: boolean }
 
 type Accounts = ReturnType<typeof openAccounts>
 type CreateSpec = Parameters<ExtensionHost['createChat']>[0]
+type ChildSpec = Omit<CreateSpec, 'parentId' | 'task' | 'name'> & { name: string }
 type Place = { workDir: string; sandbox?: Parameters<Machine['spawn']>[2]['sandbox'] }
 
 export type HostDeps<C extends HostChat> = {
@@ -210,7 +211,9 @@ export type HostDeps<C extends HostChat> = {
   reachable: (callerId: string, chat: C) => boolean
   // name is checked by the core (a chat needs one).
   createChat: (spec: Pick<CreateSpec, 'folders' | 'files' | 'engine'> & { name: string }) => ChatInfo
-  createChild: (parentId: string, spec: Omit<CreateSpec, 'parentId' | 'task' | 'name'> & { name: string }) => ChatInfo
+  createChild: (parentId: string, spec: ChildSpec) => ChatInfo
+  /** A child with its task as its first message; when that can't be sent, no child is left and it throws why (start-child.ts). */
+  startChild: (parentId: string, spec: ChildSpec, task: string) => ChatInfo
   enqueue: (chat: C, message: { text: string; report?: WorkerReport; from?: string }) => void
   interrupt: (chat: C) => void
   /**
@@ -377,7 +380,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           throw new Error('avoidEngine is an engine id, for a child chat with no engine of its own')
         }
         const shows = quiet === true && showReport === true
-        const info = deps.createChild(String(parentId), {
+        const spec: ChildSpec = {
           name,
           engine,
           role,
@@ -387,16 +390,18 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
           ...(shows && { showReport }),
           ...(checkout !== undefined && { checkout }),
           ...(avoidEngine !== undefined && { avoidEngine }),
-        })
+        }
+        // Its task goes as its first message, as spawn_subagent's does; over the limit it waits for a slot (turn.ts).
+        const info = task === undefined ? deps.createChild(String(parentId), spec) : deps.startChild(String(parentId), spec, task)
+        // Said only now, so one that couldn't start isn't said to have. One still waiting to start is only added.
+        const did = deps.chat(info.id)?.queue?.length ? 'Added' : 'Started'
         deps.activity.emit(String(parentId), () => ({
           kind: 'worker',
           by: extension,
-          title: `Started ${quiet === true ? (shows ? 'a quiet subagent, shown in the chat' : 'a quiet subagent') : 'a subagent'}: ${info.name}`,
+          title: `${did} ${quiet === true ? (shows ? 'a quiet subagent, shown in the chat' : 'a quiet subagent') : 'a subagent'}: ${info.name}`,
           ...(role !== undefined && { detail: `On the ${role} model list` }),
           ...(task !== undefined && { sections: [{ label: 'Its task', text: task }] }),
         }))
-        // Its task goes as its first message, as spawn_subagent's does; over the limit it waits for a slot (turn.ts).
-        if (task !== undefined) deps.enqueue(chatFor(info.id), { text: task })
         return info
       },
       send(chatId, text) {

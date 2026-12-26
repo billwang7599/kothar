@@ -95,6 +95,13 @@ it('makes a space, sends to it and waits for the reply, then lists and reads it'
   expect((await kothar(garage, 'status', id)).out).toContain('status:  idle')
 })
 
+it('waits with a --timeout longer than a timer can hold, rather than timing out at once', async () => {
+  const { garage, project } = await start()
+  const id = (await kothar(garage, 'new', project)).out.trim()
+  // Over 34 days.
+  expect(await kothar(garage, 'send', id, 'hi', '--wait', '--timeout', '3000000')).toMatchObject({ code: EXIT.ok, out: 'Hello there.\n' })
+})
+
 // A window, as far as kothar space cares: the chats it was told to open.
 async function window(garage: string) {
   const connection = await connect(garage)

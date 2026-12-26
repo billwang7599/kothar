@@ -133,8 +133,9 @@ export type TurnDeps = {
   uploads: Pick<Uploads, 'sizeOf' | 'take' | 'putBack'>
   /** The largest attachment in Settings, in bytes; undefined for no limit. */
   attachmentLimit: () => number | undefined
-  // chat: the chat the turn is for; a worker with its own checkouts gets its own worktree (worker-checkouts.ts).
-  checkoutOf: (space: Chat, folder: string, workDir: string, sandboxed: boolean, chat: Chat) => Promise<Checkout>
+  // chat: the chat the turn is for; a worker with its own checkouts gets its own worktree (worker-checkouts.ts). stop:
+  // aborted when the turn ends before it starts, for the setup script run there.
+  checkoutOf: (space: Chat, folder: string, workDir: string, sandboxed: boolean, chat: Chat, stop: AbortSignal) => Promise<Checkout>
   // A worker with its own checkouts is reporting: its changes as lines for the lead, if it made any. Undefined (not a
   // promise) for a worker with no checkouts of its own, whose report then goes at once.
   workerChanges?: (chat: Chat) => Promise<Pick<WorkerReport, 'changes' | 'summary'> | undefined> | undefined
@@ -384,7 +385,7 @@ export function openTurns(deps: TurnDeps) {
     if (finish && !isQuitting()) afterChanges(chat, () => finishTurn(chat, held.error))
   }
 
-  // Runs then once the ended turn's changes line is logged (Chat.finishing), at once if it already is.
+  // Runs then once the ended turn is done finishing (Chat.finishing), at once if it already is.
   const afterChanges = (chat: Chat, then: () => void) => {
     if (!chat.finishing) return then()
     void chat.finishing.then(() => reportErrors(then))
@@ -411,6 +412,8 @@ export function openTurns(deps: TurnDeps) {
   const stopSession = (chat: Chat) => {
     clearTimeout(chat.stopTimer)
     chat.stopTimer = undefined
+    chat.preparing?.abort()
+    chat.preparing = undefined
     const session = chat.session
     const steered = canSteer(chat)
     chat.session = undefined
@@ -465,14 +468,7 @@ export function openTurns(deps: TurnDeps) {
     // Its files take a moment (a git status): until the line is logged, the chat is finishing, and a message sent now
     // queues instead of starting a turn the line would land in. A line that can't be written (the chat's folder is
     // gone) is told as a failed write is; the turn still finishes.
-    if (changed) {
-      const finishing: Promise<void> = changed
-        .catch((error: unknown) => lostChat(chat, error))
-        .finally(() => {
-          if (chat.finishing === finishing) chat.finishing = undefined
-        })
-      chat.finishing = finishing
-    }
+    if (changed) finishAfter(chat, changed.catch((error: unknown) => lostChat(chat, error)))
     if (chat.held) {
       chat.held.error = end.error
       keepHeld(chat)
@@ -485,15 +481,23 @@ export function openTurns(deps: TurnDeps) {
   }
 
   // What follows a turn that's over: a worker reports and goes, queued messages run. A worker with its own checkouts
-  // first sums up what it changed there, for its report.
+  // first sums up what it changed there, for its report; it's still finishing meanwhile (Chat.finishing), so a message
+  // sent now waits for the report rather than starting a turn whose reply it would be taken from.
   const finishTurn = (chat: Chat, error?: string) => {
     const reports = chat.info.worker && !chat.info.quiet && parentOf(chat)
-    const changes = reports ? deps.workerChanges?.(chat) : undefined
-    if (!changes) return finishWith(chat, error)
-    changes.then(
-      (changes) => finishWith(chat, error, changes),
-      () => finishWith(chat, error),
-    )
+    const summing = reports ? deps.workerChanges?.(chat) : undefined
+    if (!summing) return finishWith(chat, error)
+    let changes: Awaited<typeof summing>
+    finishAfter(chat, summing.then((summed) => void (changes = summed), () => {}))
+    afterChanges(chat, () => finishWith(chat, error, changes))
+  }
+
+  // The chat is finishing until work, which never rejects, is over.
+  const finishAfter = (chat: Chat, work: Promise<void>) => {
+    const finishing = work.finally(() => {
+      if (chat.finishing === finishing) chat.finishing = undefined
+    })
+    chat.finishing = finishing
   }
 
   // A report (a subagent's, or another space's reply) for a chat that may not be able to run now: it waits in that
@@ -702,6 +706,7 @@ export function openTurns(deps: TurnDeps) {
     release(chat, false)
     if (chat.status !== 'idle') throw new Error(`${chat.info.name} is still running`)
     afterChanges(chat, () => {
+      if (!chats.has(chat.info.id)) throw new Error(`${chat.info.name} has already finished`)
       // Another turn may have started while the last one's changes line was made: it keeps its own modes, and send refuses.
       if (chat.status === 'idle') chat.modes = chat.info.turnModes && new Set(chat.info.turnModes)
       try {
@@ -867,16 +872,26 @@ export function openTurns(deps: TurnDeps) {
     if (!repos.length && !copied.length) return start([])
     const space = chainOf(chat)[0]!
     const stillStarting = () => chat.turns === turn && chat.status === 'running' && !chat.session && !isQuitting()
+    const preparing = new AbortController()
+    chat.preparing = preparing
+    const { signal } = preparing
     // Checkouts and copies are made once, before the first session that needs them, and kept.
     const prepare = async () => {
       const checkouts: Checkout[] = []
-      for (const folder of repos) checkouts.push(await checkoutOf(space, folder, workDir, sandbox !== undefined, chat))
+      for (const folder of repos) {
+        signal.throwIfAborted()
+        checkouts.push(await checkoutOf(space, folder, workDir, sandbox !== undefined, chat, signal))
+      }
       const copies: Record<string, string> = {}
       for (const folder of copied) copies[folder] = (await copyOf(space, folder, workDir)).path
       return { checkouts, copies }
     }
     prepare().then(
-      ({ checkouts, copies }) => stillStarting() && start(checkouts, copies),
+      ({ checkouts, copies }) => {
+        if (!stillStarting()) return
+        chat.preparing = undefined
+        start(checkouts, copies)
+      },
       (error) => {
         if (!stillStarting()) return
         endTurn(chat, { at: now().toISOString(), type: 'turn.completed', error: messageOf(error) })

@@ -9,6 +9,8 @@ export type Chat = {
   entries: ChatEntry[]
   status: ChatStatus
   session?: Session
+  // Stops what gets a turn ready before its session opens: its checkouts, a subagent's setup script (turn.ts send).
+  preparing?: AbortController
   unsavedText: string
   stopTimer?: ReturnType<typeof setTimeout>
   pendingRequests: Map<string, 'permission' | 'question'>
@@ -16,9 +18,10 @@ export type Chat = {
   waits: Map<string, ExtensionWait>
   // The turn has ended and extensions hear of it (onSessionEnded, onTurnCompleted): a wait now holds the chat.
   ending?: boolean
-  // The turn has ended but its changes line is still being made (a git status in a big folder takes a moment): it
-  // settles once the line is logged. Until then messages queue rather than start, and what follows the turn (a
-  // subagent's report, queued messages) waits for it, so the line sits under its own reply.
+  // The turn has ended but its changes line is still being made (a git status in a big folder takes a moment), or
+  // then what a subagent changed, for its report: it settles once that's done. Until then messages queue rather than
+  // start, and what follows the turn (a subagent's report, queued messages) waits for it, so the line sits under its
+  // own reply.
   finishing?: Promise<void>
   // An extension's wait holds the chat after its turn ended: it shows waiting, a worker hasn't reported and queued
   // messages wait, until the wait ends. error is the turn's, for the report.

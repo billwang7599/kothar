@@ -444,7 +444,8 @@ async function send({ connection, values, positionals, io }: Args) {
     let started = false
     let streamed = ''
     let error: string | undefined
-    const timer = timeout && setTimeout(() => finish(EXIT.timedOut, `Timed out after ${timeout}s; the turn goes on.`), timeout * 1000)
+    // Past what a timer can hold, about 24.8 days, Node would fire it at once.
+    const timer = timeout && setTimeout(() => finish(EXIT.timedOut, `Timed out after ${timeout}s; the turn goes on.`), Math.min(timeout * 1000, 2 ** 31 - 1))
     const finish = (code: number, message?: string) => {
       if (timer) clearTimeout(timer)
       stopListening()

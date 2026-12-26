@@ -630,7 +630,9 @@ export type Worktree = { path: string; branch: string; from?: string }
 // A worker's own checkout of one git folder (worker-checkouts.ts): its worktree and branch, the commit the branch was
 // made from, and the space's branch it merges into.
 // inPlace: made from a git folder edited in place, so it merges into whatever branch the folder itself has checked out.
-export type WorkerRepo = { folder: string; path: string; branch: string; base: string; into: string; inPlace?: true }
+// needsSetup: the space's setup script hasn't finished in it yet (it failed, was stopped, or Kothar quit), so it runs
+// before the worker's next turn there.
+export type WorkerRepo = { folder: string; path: string; branch: string; base: string; into: string; inPlace?: true; needsSetup?: true }
 // What a worker changed in one repo, its own work only: files and lines (committed and not), its own commits (ones no
 // other branch holds), and how many paths are uncommitted. A worker may move its worktree off its own branch, onto a
 // branch it sends for review (a pull request), so the count is taken where its worktree really is:

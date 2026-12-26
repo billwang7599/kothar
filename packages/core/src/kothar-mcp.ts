@@ -18,14 +18,18 @@ const READ_CHAT_DEFAULT_LAST = 20
 type Hub = {
   chats(): ChatState[]
   seesAll(chatId: string): boolean
-  // A worker below parentId: the same call an extension's host.createChat makes with a parentId.
-  createChild(parentId: string, spec: { name: string; role?: ModelRole; engine?: string; model?: string; checkout?: 'own' | 'shared' }): ChatInfo
+  // A worker below parentId, sent its task: as an extension's host.createChat makes with a parentId and a task. When the
+  // task can't be sent, no worker is left and it throws why (start-child.ts).
+  startChild(
+    parentId: string,
+    spec: { name: string; role?: ModelRole; engine?: string; model?: string; checkout?: 'own' | 'shared' },
+    task: string,
+  ): ChatInfo
   // With Settings → Subagents' Agents pick models on, the models this chat's spawn_subagent may name (subagentModels in
   // models.ts); undefined while it's off, so the tool takes no model.
   subagentModels?(chatId: string): ModelPick[] | undefined
   // The model roles extensions on for this chat declare (Extension.modelRoles): what its spawn_subagent may name.
   roles(chatId: string): ExtensionModelRole[]
-  send(chatId: string, text: string): void
   // Settings → Permissions → Spaces can see each other: a space reaches every other space (reach.ts). Absent: off.
   spacesSeeEachOther?(): boolean
   // A message from one space to another (space-messages.ts): it lands as "From <space>", and the turn it starts
@@ -292,12 +296,12 @@ const TOOLS: Record<string, Tool> = {
         )
       }
       const name = workerName(task)
-      const chat = hub.createChild(caller.id, {
+      const spec = {
         name,
         ...(pick ? { engine: pick.engine, model: pick.model } : role && { role }),
         ...(checkout && { checkout }),
-      })
-      hub.send(chat.id, task)
+      }
+      const chat = hub.startChild(caller.id, spec, task)
       return { chatId: chat.id }
     },
   },
