@@ -8,7 +8,6 @@ import type { Chat } from './chat.ts'
 import { type Asks, asksBeyond, asksForMore } from './extension-asks.ts'
 import type { Settings } from './settings-type.ts'
 import { type CommunityEntry, stubOf } from './community-import.ts'
-import { openHotSwap } from './extension-hot-swap.ts'
 import { installedExtensions } from './installed-items.ts'
 import type { openMarketplace } from './marketplace.ts'
 import { EXTENSION_USES, type ChatState, type ConfirmedUpdate, type CoreMessage, type ExtensionInfo, type RestartChange, type RestartState } from './shared.ts'
@@ -24,8 +23,7 @@ export type ExtensionSwitchDeps = {
   extensions: Extension[]
   /** Community extensions by id, which installs and uninstalls change. */
   community: Map<string, CommunityEntry>
-  /** The community extensions this run imported, by id with their name; one started or stopped without a restart
-   * (extension-hot-swap.ts) joins or leaves it. */
+  /** The community extensions this run imported, by id with their name. */
   imported: Map<string, string>
   /** Those installed again since this run imported them. */
   reinstalled: Set<string>
@@ -55,11 +53,6 @@ export type ExtensionSwitchDeps = {
   /** Runs one of the extension's hooks, showing its error if it throws. */
   callExtension: (extension: Extension, run: () => unknown) => void
   contextOf: (extension: Extension) => ExtensionContext
-  /** With KOTHAR_EXTENSION_RPC=1: community extensions that only add panels, commands, tools and settings start, update
-   * and stop without a restart (extension-hot-swap.ts). */
-  swapLive?: boolean
-  /** Draws an extension's open panels, cards and settings view again. */
-  refreshExtension?: (extension: Extension) => void
 }
 
 // The other extensions that hear when this one switches: those that list it in optionalDependencies or requires, or
@@ -105,42 +98,6 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
   } = deps
   let approvals = deps.approvals
 
-  // Starting, updating and stopping without a restart. Its callbacks run only once a load is done, after everything
-  // below is defined.
-  const hot = deps.swapLive
-    ? openHotSwap({
-        garage,
-        extensions,
-        community,
-        imported: deps.imported,
-        reinstalled,
-        approval: (id) => approvals[id],
-        isOn,
-        stopOld: (extension) => {
-          stopSpawned(extension)
-          stopExtension(extension)
-        },
-        forgetHost,
-        started: (extension) => {
-          void checkSetup(extension)
-          extensionSwitched(extension, true)
-        },
-        redraw: (extension) => {
-          broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
-          deps.refreshExtension?.(extension)
-        },
-        settled: (id, swapped) => {
-          const extension = extensions.find((m) => m.id === id)
-          // Not swapped: what turning it on always did, so it starts from the next restart.
-          if (!swapped && extension && isOn(extension) && runningNow.get(id) !== true) {
-            void checkSetup(extension)
-            extensionSwitched(extension, true)
-          }
-          restartChanged()
-        },
-      })
-    : undefined
-
   // confirmed: what the user was just shown a community extension to ask for, which its files may not go beyond.
   const setExtensionEnabled = (extension: Extension, enabled: boolean, confirmed?: Asks) => {
     if (extension.alwaysOn && !community.has(extension.id)) {
@@ -176,15 +133,8 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       delete from.held
     }
     saveExtension(extension, { enabled })
-    // With the protocol on, one that can be swapped runs its files now: what's loaded, or once they load (settled).
-    if (from && enabled && changed && hot?.turnedOn(extension.id) === 'loading') {
-      broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
-      return restartChanged()
-    }
     if (enabled) void checkSetup(extension)
     if (changed) extensionSwitched(extension, enabled, family)
-    // Its stop step has gone; its runner closes and it no longer waits for a restart to stop.
-    if (from && !enabled) hot?.turnedOff(extension.id)
     if (from) restartChanged()
   }
 
@@ -245,13 +195,8 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     saveSettings()
     broadcast({ type: 'communityExtensions.updated', enabled })
     for (const extension of running) {
-      if (enabled && hot?.turnedOn(extension.id) === 'loading') {
-        broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
-        continue
-      }
       if (enabled) void checkSetup(extension)
       extensionSwitched(extension, enabled)
-      if (!enabled) hot?.turnedOff(extension.id)
     }
     restartChanged()
   }
@@ -271,8 +216,6 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
   const restartState = (): RestartState => {
     const changes: RestartChange[] = []
     for (const [id, { manifest }] of community) {
-      // Starting without a restart: settled works it out again once it's done.
-      if (hot?.loading(id)) continue
       const extension = extensions.find((m) => m.id === id)
       const wanted = !!extension && isOn(extension)
       const loaded = imported.has(id)
@@ -309,15 +252,13 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     // Read again: a list that couldn't be read at start may be back, and one that could may not be there now.
     approvals = { ...readApprovals(garage), ...approvals }
     const unread = approvalsUnread(garage)
-    const kept = !unread && ownSwitch(extension) && coversUpdate(approvals[id], confirmed, install)
-    if (kept) {
+    if (!unread && ownSwitch(extension) && coversUpdate(approvals[id], confirmed, install)) {
       approvals = { ...approvals, [id]: approve(garage, now, install, 'confirmed with its update') }
       // Why the old version failed to load says nothing about this one.
       delete community.get(id)!.loadError
     }
     const review = ownSwitch(extension) && reviewOf(garage, approvals[id], install) !== undefined
-    const waits = review && unread
-    if (waits) {
+    if (review && unread) {
       // The version still running may do only what it was turned on with, not what the new one asks for.
       if (known?.running) community.set(id, { ...community.get(id)!, manifest: { ...install.manifest, uses: known.manifest.uses } })
       broadcast({
@@ -338,10 +279,6 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
             `Read the changes, then turn it on again in Settings → ${extension.name}.`,
       })
     }
-    // Still on with new files the user's approval covers: they replace the old ones now, or start if nothing of it ran,
-    // if they can.
-    const swapping = !waits && reinstalled.has(id) && hot?.changed(id)
-    if (kept && !swapping && isOn(extension)) hot?.turnedOn(id)
     broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
     restartChanged()
   }
@@ -377,7 +314,5 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     communityChanged,
     uninstallExtension,
     approvalOf: (id: string): Approval | undefined => approvals[id],
-    /** Resolves once every extension starting without a restart has loaded (or failed to). */
-    swapsDone: () => hot?.idle() ?? Promise.resolve(),
   }
 }

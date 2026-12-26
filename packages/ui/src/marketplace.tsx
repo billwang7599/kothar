@@ -658,12 +658,10 @@ export function MarketplaceDialog(props: DialogProps) {
   }
   // The tabs extensions fill list their rows afresh each time it opens.
   const sectionIds = (market.extensions ?? []).filter((info) => info.market).map((info) => info.id).join(' ')
-  // While the Marketplace is open, an extension in a process of its own that fills a tab isn't stopped for idling.
   useEffect(() => {
     if (!open || !connected) return
     const ids = sectionIds.split(' ').filter(Boolean)
-    for (const id of ids) send({ type: 'extension.settingsView.get', extensionId: id, place: 'market' })
-    return () => ids.forEach((id) => send({ type: 'extension.settingsView.close', extensionId: id, place: 'market' }))
+    for (const id of ids) send({ type: 'extension.settingsView.get', extensionId: id })
   }, [open, connected, sectionIds, send])
   // Each time it opens: asked once (a list only read from disk doesn't count), and again after a failure, of the catalog or of an entry that may load by now.
   useEffect(() => {
@@ -1240,7 +1238,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
   const community = row.type === 'extension' && row.installed && info?.community ? info : undefined
   const off = community && (!community.enabled || !communityExtensions)
   const status = community && extensionStatus(community, communityExtensions)
-  const waitsForRestart = community && !off && !community.community!.starting && community.community!.running !== community.community!.version
+  const waitsForRestart = community && !off && community.community!.running !== community.community!.version
   return (
     <ItemPage
       name={row.name}

@@ -61,8 +61,8 @@ export default extension
   [`host.reaches(caller.id, …)`](host.md).
 - `signal` is an `AbortSignal`, aborted once nobody waits for the answer: the user stopped the turn, it ended, or the
   engine gave up on the call. Pass it to `fetch`, or check `signal?.aborted` before a step that changes something, so your
-  tool does nothing the user no longer wants. It's missing when no agent's call is behind the run, in older versions of
-  Kothar, and for an extension that runs in a process of its own.
+  tool does nothing the user no longer wants. It's missing when no agent's call is behind the run, and in older versions
+  of Kothar.
 - A tool that waits for the user, such as for a button, can hold the chat with [`host.wait`](host.md).
 - Another extension can call your tool with [`host.callTool`](host.md#calling-another-extensions-tool), and you can
   call theirs.

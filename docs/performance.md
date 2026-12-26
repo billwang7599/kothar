@@ -16,7 +16,6 @@ engine or model. Every metric is lower-is-better, and `bench/perf/baseline.json`
 | `open` | Key to paint for ⌘O, ⌘K, Settings, and moving to the next space and back |
 | `idle` | Main-thread work per second with nothing happening (CPU not slowed), heap after GC, elements on the page |
 | `bundle` | The window's launch JS and CSS, raw and gzipped (no browser) |
-| `extensions` | An extension in a process of its own (no browser, CPU not slowed): first use, its idle process's size (resident and its own) and CPU, a call with and without an instant read, and how many of three used once are still running after their idle time (must be 0) |
 
 ```sh
 npm ci && (cd bench && npm ci)   # bench/ installs Playwright 1.65.2; kothar-ci has its Chromium

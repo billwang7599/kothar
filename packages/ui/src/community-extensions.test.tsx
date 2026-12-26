@@ -535,7 +535,7 @@ test('one that keeps running but asks for nothing else still says it asks for no
   await answer(false)
 })
 
-test('no tag for an extension that stops when idle', async () => {
+test('no tag for an extension whose manifest leaves it out', async () => {
   market({ catalog: { entries: [entry] } })
   detail('Counter')
   await act(async () => buttons('Install')[0]!.click())
@@ -597,15 +597,9 @@ test('while the latest release can’t be read, the Marketplace falls back to th
   expect(tagsOf(detail('Counter'), 'What Counter asks for')).toEqual(['Programs', 'Panels'])
 })
 
-test('an open settings view says when it closes, so its extension may idle again', () => {
+test('an open settings view is asked for once', () => {
   const sent: ClientMessage[] = []
   const withView = counter({ enabled: true, settingsView: { view: { type: 'text', text: 'Using 2 MB' } } }, { running: '1.0.0' })
   settings([withView], sent, { communityExtensions: true }, 'extension:counter' as SettingsPage)
   expect(sent.filter((m) => m.type.startsWith('extension.settingsView'))).toEqual([{ type: 'extension.settingsView.get', extensionId: 'counter' }])
-  act(() => root.unmount())
-  root = createRoot(container)
-  expect(sent.filter((m) => m.type.startsWith('extension.settingsView'))).toEqual([
-    { type: 'extension.settingsView.get', extensionId: 'counter' },
-    { type: 'extension.settingsView.close', extensionId: 'counter' },
-  ])
 })

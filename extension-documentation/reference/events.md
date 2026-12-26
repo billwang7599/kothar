@@ -92,8 +92,7 @@ first. That's time to note how the files are, such as with `git status`, to comp
   `interrupted`.
 - In a space whose agents work in worktrees, the first turn's worktree may still be on its way.
 
-A hook that returns nothing costs the turn no time. In an extension that runs in its own process, the turn waits for the
-process to answer, under the same limit.
+A hook that returns nothing costs the turn no time.
 
 `onTurnCompleted` gets a `TurnSummary`:
 

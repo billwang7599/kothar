@@ -24,9 +24,8 @@ export function useTag(use: string): Tag {
 const usesTags = (uses: readonly string[]) => uses.map(useTag)
 
 /**
- * The tag an extension that keeps running while it's on gets after its uses (ExtensionManifest.background). Every other
- * extension stops a minute after its last use and starts again when needed, so this is the one that costs something
- * with nothing on screen. Muted like most uses: running isn't acting as the user.
+ * The tag an extension whose manifest says it keeps running while it's on gets after its uses
+ * (ExtensionManifest.background). Muted like most uses: running isn't acting as the user.
  */
 export const BACKGROUND_TAG: Tag = { label: 'Runs in background', hint: 'Kothar keeps it going while it’s on, even with nothing open' }
 

@@ -29,7 +29,7 @@ export function HeaderPanelButton({ chatId, panel, panelViews, connected, send }
   const stopListening = useRef<(() => void) | undefined>(undefined)
   const { extension, id } = panel
   // And when its popover goes (closed, or the header goes while it's open), it stops listening, and Kothar hears the
-  // panel isn't shown any more, so its extension may be stopped for idling again.
+  // panel isn't shown any more, so it's no longer drawn again as it changes.
   const forget = useCallback(() => () => {
     stopListening.current?.()
     stopListening.current = undefined

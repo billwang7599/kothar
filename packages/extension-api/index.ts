@@ -1132,7 +1132,7 @@ export type ExtensionTool = {
   // call. Hand it to what takes one (fetch) or check signal.aborted before each step that changes something, for a tool
   // that may take long or shouldn't act after Stop. What run returns or throws after that goes nowhere. For a tool run
   // through host.callTool, it's that of the agent's call the calling extension is answering. Missing when no agent's call
-  // is behind it, in an older Kothar, and for an extension that runs in a process of its own: write signal?.aborted.
+  // is behind it, and in an older Kothar: write signal?.aborted.
   run(input: Record<string, unknown>, call: { caller: ChatSummary; values: ExtensionValues; host: ExtensionHost; signal?: AbortSignal }): unknown
   // 'mcp': run returns an McpToolResult, passed to the agent as it is (pictures and all) instead of as text. For an
   // extension that relays another MCP server's tools.
@@ -2353,9 +2353,9 @@ export type ExtensionManifest = {
   // Everything the extension does through the extension API. Kothar shows the list before install, and won't start an
   // extension that does more: an Extension field or a host call it didn't list.
   uses: ExtensionUse[]
-  // Keeps running while it's on: a watcher or poller Kothar never stops for idling (an extension in a process of its
-  // own is otherwise stopped after a minute with nothing to do). The install and turn-on confirms show it as a "Runs in
-  // background" tag. Leave it out unless the extension must run with nothing on screen; Kothar keeps only true.
+  // Says it keeps working while it's on, with nothing on screen, as a watcher or poller does. The install and turn-on
+  // confirms show it as a "Runs in background" tag; it changes nothing about how Kothar runs the extension. Leave it out
+  // unless it's so; Kothar keeps only true.
   background?: boolean
 }
 

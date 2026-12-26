@@ -31,7 +31,6 @@ import type {
 } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
 import { isLive, keepsMode, modeKey, toggleOf, withOnly } from './composer-toggles.ts'
-import { connectionOf } from './extension-rpc.ts'
 import { guardHost, refusalOf, TOOL_USES } from './extension-uses.ts'
 import { iconRef } from './icons.ts'
 import { summaryOf, workerName } from './kothar-mcp.ts'
@@ -348,8 +347,6 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       const made = listing
         ? extension.toolsFor(summaryOf(chat.info), contextOf(extension), { listing: true })
         : extension.toolsFor(summaryOf(chat.info), contextOf(extension))
-      // One in a process of its own hasn't answered yet: its fixed tools for now, the rest once it has.
-      if (made === undefined && connectionOf(extension)) return fixed
       if (!Array.isArray(made)) throw new Error('toolsFor must return a list of tools')
       return [...fixed, ...made]
     } catch (error) {

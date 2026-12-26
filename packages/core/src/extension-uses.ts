@@ -4,8 +4,7 @@ import type { Extension, ExtensionHost, ExtensionUse } from '@kothar/extension-a
 import { allowedBy } from './extension-asks.ts'
 import { EXTENSION_USES, sortUses } from './shared.ts'
 
-// What each Extension field needs listed in a community extension's manifest. The out-of-process protocol's hook
-// table (@kothar/extension-api/protocol) must agree; extension-protocol.test.ts checks it.
+// What each Extension field needs listed in a community extension's manifest.
 export const FIELD_USES: [keyof Extension, ExtensionUse][] = [
   ['tools', 'tools'],
   ['toolsFor', 'tools'],
@@ -65,8 +64,7 @@ export const FIELD_USES: [keyof Extension, ExtensionUse][] = [
 // confirm names it as its own tag rather than hiding it under "Agent tools".
 export const TOOL_USES: Readonly<Record<string, ExtensionUse>> = { browser: 'browser' }
 
-// What each host call needs listed. FREE_HOST_CALLS need nothing; any other call is refused. The out-of-process
-// protocol's host table (@kothar/extension-api/protocol) must agree; extension-protocol.test.ts checks it.
+// What each host call needs listed. FREE_HOST_CALLS need nothing; any other call is refused.
 export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   chats: 'readChats',
   chat: 'readChats',

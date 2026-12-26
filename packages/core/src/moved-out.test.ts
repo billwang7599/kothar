@@ -133,7 +133,6 @@ it("doesn't offer one the install had turned off, and Not now is for good", asyn
 })
 
 it('installs Notes from the Marketplace on Install, and from the next start it has every note and setting back', async () => {
-  // The restart path: with extensionProcesses this extension would start without one (extension-hot-swap.test.ts).
   const garage = tempGarage()
   write(garage, 'extensions/notes/Groceries.md', 'Eggs\n')
   write(garage, 'extensions/notes/Ideas.md', 'More\n')
@@ -322,7 +321,6 @@ it('startCore uninstalls the Marketplace copy of a built-in Home itself', () => 
 })
 
 it("installs and turns on one Home's first welcome suggests, from a new install, and nothing it doesn't suggest", async () => {
-  // The restart path: with extensionProcesses this extension would start without one (extension-hot-swap.test.ts).
   const garage = tempGarage()
   seedNewInstall(garage, 'standard')
   const t = start(garage)

@@ -1016,13 +1016,12 @@ export type ExtensionInfo = {
   // declares none or is off.
   upgrade?: UpgradeInfo
   // A community extension: installed in the garage from the marketplace or a folder, and what it says it uses. running:
-  // the version this run of Kothar loaded, if any; extensions load at startup, or, with KOTHAR_EXTENSION_RPC=1, one
-  // that only adds panels, commands, tools and settings when it's turned on (starting: loading now).
+  // the version this run of Kothar loaded, if any; extensions load at startup.
   community?: {
     version: string
     author: string
     uses: ExtensionUse[]
-    // Its manifest says it keeps running while it's on, never stopped for idling (ExtensionManifest.background).
+    // Its manifest says it keeps running while it's on (ExtensionManifest.background).
     background?: true
     source: 'marketplace' | 'local'
     repo?: string
@@ -1030,7 +1029,6 @@ export type ExtensionInfo = {
     tag?: string
     path?: string
     running?: string
-    starting?: true
     // The version the user last turned on, as Kothar recorded it; an extension runs only as those exact files.
     approved?: { version: string; uses: ExtensionUse[]; tag?: string; background?: true }
     // Why it was turned off at startup: its files aren't the ones the user turned on.
@@ -1653,8 +1651,8 @@ export type ClientMessage =
   // opened: the user just opened it from its launcher or keys (ExtensionPanel.onOpen). place: where in the window it
   // shows (PanelPlace), as one panel can show in two at once: a dock panel is a sidebar tab too.
   | { type: 'extension.panel.get'; chatId: string; extension: string; panel: string; opened?: true; place?: PanelPlace }
-  // The window stopped showing a panel it asked for (closed it, moved to another chat or tab) in that place: an
-  // extension in a process of its own may be stopped for idling again once no window shows any of its panels anywhere.
+  // The window stopped showing a panel it asked for (closed it, moved to another chat or tab) in that place:
+  // once no window shows it anywhere, it's no longer drawn again when its extension asks (host.refresh).
   | { type: 'extension.panel.close'; chatId: string; extension: string; panel: string; place?: PanelPlace }
   | { type: 'extension.panel.action'; chatId: string; extension: string; panel: string; action: ExtensionAction }
   | { type: 'extension.space.set'; chatId: string; extension: string; key: string; value: string | number | boolean }
@@ -1717,10 +1715,9 @@ export type ClientMessage =
   // The user's answer to an extension's one-off upgrade (ExtensionInfo.upgrade), answered with extension.updated.
   | { type: 'extension.upgrade'; extensionId: string; action: UpgradeAction }
   // Draws the extension's settings view again (the page opened), answered with extension.updated.
-  // place: where the window shows it, the extension's Settings page (left out) or a Marketplace tab it fills ('market').
-  // Asking holds an extension in a process of its own awake until the window closes it there (extension.settingsView.close).
-  | { type: 'extension.settingsView.get'; extensionId: string; place?: 'market' }
-  | { type: 'extension.settingsView.close'; extensionId: string; place?: 'market' }
+  | { type: 'extension.settingsView.get'; extensionId: string }
+  // Sent only by windows of Kothar 0.6.1 and older, on leaving the page; accepted and ignored.
+  | { type: 'extension.settingsView.close'; extensionId: string }
   | { type: 'extension.settingsView.action'; extensionId: string; action: ExtensionAction }
   // The pane of one row in an extension's Marketplace tab (Extension.marketplace), answered with extension.marketView;
   // an action on it is answered the same way, and with extension.updated for the tab's rows.
