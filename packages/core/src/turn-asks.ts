@@ -31,9 +31,12 @@ export type AskingSession = {
 
 export function openTurnAsks(deps: TurnAsksDeps) {
   const { now, append, setStatus, detailOf, contextOf, watchersOf, extensionError, activity } = deps
-  // Requests left to the user, by id, so their answer is recorded with what was asked.
+  // A request's key in the two maps below: engines number their requests, so two chats' may have the same id, and so may
+  // two turns' of one chat.
+  const keyOf = (chat: Chat, requestId: string) => `${chat.info.id}\n${requestId}`
+  // Requests left to the user, by key, so their answer is recorded with what was asked.
   const asked = new Map<string, PermissionRequest>()
-  // The SSH server each request left to the user could be always allowed by (trustableSshHost), by id.
+  // The SSH server each request left to the user could be always allowed by (trustableSshHost), by key.
   const sshHostsAsked = new Map<string, SshHost>()
   // Permission requests an extension raised (host.requestPermission), by id: answered here, not by the engine.
   const extensionAsks = new Map<string, { chat: Chat; resolve: (verdict: RuledVerdict) => void }>()
@@ -52,9 +55,15 @@ export function openTurnAsks(deps: TurnAsksDeps) {
     own.resolve(verdict)
   }
 
+  const forget = (chat: Chat, requestId: string) => {
+    asked.delete(keyOf(chat, requestId))
+    sshHostsAsked.delete(keyOf(chat, requestId))
+  }
+
   // The turn ended or the chat stopped: nothing it asked is pending any more. An extension's request left unanswered is
   // denied, and Kothar's own question goes unanswered.
   const drop = (chat: Chat, why: string) => {
+    for (const requestId of chat.pendingRequests.keys()) forget(chat, requestId)
     chat.pendingRequests.clear()
     for (const [requestId, own] of extensionAsks) {
       if (own.chat !== chat) continue
@@ -126,18 +135,18 @@ export function openTurnAsks(deps: TurnAsksDeps) {
       // The server the card may offer to always allow; kept with the request, so respond can save it.
       const sshHost = trustableSshHost(event, permissionsOf())
       append(chat, { at, ...event, ...(sshHost && { sshHost }) })
-      if (sshHost) sshHostsAsked.set(event.requestId, sshHost)
+      if (sshHost) sshHostsAsked.set(keyOf(chat, event.requestId), sshHost)
     }
     const decideOn = (event: PermissionRequest) => {
       const { requestId } = event
       const settle = (verdict: RuledVerdict | undefined) => {
         if (!verdict) {
           chat.pendingRequests.set(requestId, 'permission')
-          asked.set(requestId, event)
+          asked.set(keyOf(chat, requestId), event)
           return setStatus(chat, 'waiting')
         }
         chat.pendingRequests.delete(requestId)
-        sshHostsAsked.delete(requestId)
+        forget(chat, requestId)
         const resolvedAt = now().toISOString()
         append(chat, { at: resolvedAt, type: 'permission.resolved', requestId, allow: verdict.allow, auto: true })
         recordPermission(chat, event, verdict.allow, verdict.rule, verdict.message)
@@ -233,9 +242,8 @@ export function openTurnAsks(deps: TurnAsksDeps) {
   const respond = (chat: Chat, requestId: string, allow: boolean) => {
     const entry = { at: now().toISOString(), type: 'permission.resolved' as const, requestId, allow }
     respondTo(settle(chat, entry), requestId, { allow, rule: 'You' })
-    const request = asked.get(requestId)
-    asked.delete(requestId)
-    sshHostsAsked.delete(requestId)
+    const request = asked.get(keyOf(chat, requestId))
+    forget(chat, requestId)
     if (request) recordPermission(chat, request, allow, 'You')
   }
 
@@ -274,7 +282,7 @@ export function openTurnAsks(deps: TurnAsksDeps) {
 
   // The SSH server a pending request's card offers to always allow, if any.
   const sshHostAsked = (chat: Chat, requestId: string) =>
-    chat.pendingRequests.get(requestId) === 'permission' ? sshHostsAsked.get(requestId) : undefined
+    chat.pendingRequests.get(requestId) === 'permission' ? sshHostsAsked.get(keyOf(chat, requestId)) : undefined
 
   return { forSession, questionAsked, drop, requestPermission, askQuestions, respond, answer, answeredAlready, sshHostAsked }
 }

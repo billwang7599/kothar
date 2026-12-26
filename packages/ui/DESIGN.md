@@ -834,7 +834,12 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
   `close`), each named with its keys in a `Hint`. Matches are marked with the CSS Custom Highlight API
   (`::highlight(kothar-find)`, styles.css), never by changing the transcript's nodes: every match a 22% accent wash,
   the current one filled with the accent and `--on-accent` text. Never amber, which means something needs you.
-- **Approval cards** keep the amber left edge on a panel barely tinted amber (`--color-permission-bg`, 4%).
+- **Approval cards** keep the amber left edge on a panel barely tinted amber (`--color-permission-bg`, 4%). A command
+  over 60 characters, or of several lines, is shown whole in a block of its own under the sentence (`--bg`, a hairline,
+  `text-sm` mono), its lines breaking only between words, never after a hyphen; a shorter one stays in the sentence.
+  A character that doesn't show but turns the text around it (U+061C, U+200E-200F, U+202A-202E, U+2066-2069) gives any
+  command, path or address the block, and is shown there by its code in red, holding its turn to itself: what's read is
+  what runs. Ordinary Arabic and Hebrew stay as they are.
 - **Icons** are one set, drawn by one renderer (`Icon` in panel-icons.tsx): 16 × 16 outlines, 1.4 px lines with round
   ends, in `currentColor`; 16 px in tabs and beside text, 14 px in the composer and on messages. Any extension may use
   any of them anywhere. An extension's own SVG (`Extension.icons`) is drawn as a mask filled with the text's colour, so
