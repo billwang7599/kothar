@@ -36,6 +36,25 @@ const KNOWN: Record<string, string> = {
   // Gruvbox's text is a warm cream (L 0.89, chroma 0.06), close to any calm gold.
   'gruvbox type distance': "Gruvbox's warm text",
   'gruvbox type hue': "Gruvbox's warm text",
+  // Everforest's text is a warm sand (L 0.83, chroma 0.04, hue 86), as light as the type gold and close to its own gold
+  // and sage.
+  'everforest type distance': "Everforest's warm text",
+  'everforest type hue': "Everforest's warm text",
+  'everforest string distance': "Everforest's soft green on warm text",
+  'everforest string hue': "Everforest's soft green on warm text",
+  'everforest number distance': "Everforest's gold on warm text",
+  'everforest number hue': "Everforest's gold on warm text",
+  // Kanagawa's text is a warm cream (hue 99), close to any gold, its own too; its muted text is the same cream, 0.1 darker.
+  'kanagawa type distance': "Kanagawa's warm text",
+  'kanagawa type hue': "Kanagawa's warm text",
+  'kanagawa number distance': "Kanagawa's gold on warm text",
+  'kanagawa number hue': "Kanagawa's gold on warm text",
+  'kanagawa punctuation distance': "Kanagawa's muted text",
+  // Rosé Pine's strings are its pale foam (chroma 0.05) on lavender text (0.03): far apart in hue, both nearly grey.
+  'rose-pine string hue': "Rosé Pine's pale foam",
+  // Solarized's text is a grey as light as the type gold, so only hue tells them apart; its muted text sits 0.08 under it.
+  'solarized type distance': "Solarized's text is as light as the gold",
+  'solarized punctuation distance': "Solarized's muted text",
   // Nord's code well (--panel) is lighter than its canvas, L 0.37: a comment at 4.5:1 on it would be as bright as
   // its muted text. Lifting its --faint to 0.68 takes it from 1.96:1 to about 3.4.
   'nord comment contrast': "Nord's light panel",
@@ -224,10 +243,10 @@ describe('syntax colours', () => {
     expect(Object.keys(KNOWN).filter((known) => !found.includes(known))).toEqual([])
   })
 
-  it('keeps every light colour readable on the well in the built-in themes', () => {
+  it('keeps every light colour readable on the well in every theme', () => {
     // In the light the theme's own tokens already read as colour (the accent is a strong blue); names and types stay
     // the text, set apart by weight, so only contrast is checked there.
-    for (const theme of BUILT_IN)
+    for (const theme of [...BUILT_IN, ...CATALOG])
       for (const row of rows(theme, 'light')) expect(failures(row, { apart: false }), describeRow(row)).toEqual([])
   })
 

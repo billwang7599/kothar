@@ -1,7 +1,7 @@
 {
   "id": "nord",
   "name": "Nord",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Kothar",
   "description": "The Nord palette by Arctic Ice Studio.",
   "variants": {
@@ -16,12 +16,12 @@
     "border": "#434c5e",
     "text": "#eceff4",
     "muted": "#d8dee9",
-    "faint": "#616e88",
+    "faint": "#8b99b4",
     "accent": "#88c0d0",
     "on-accent": "#2e3440",
-    "green": "#a3be8c",
+    "green": "#a5c08e",
     "amber": "#ebcb8b",
-    "red": "#bf616a"
+    "red": "#f59199"
   },
   "light": {
     "bg": "#eceff4",
@@ -32,10 +32,10 @@
     "text": "#2e3440",
     "muted": "#4c566a",
     "faint": "#5b6880",
-    "accent": "#5e81ac",
+    "accent": "#496b95",
     "on-accent": "#eceff4",
-    "green": "#74876e",
-    "amber": "#968769",
-    "red": "#bf616a"
+    "green": "#576951",
+    "amber": "#736448",
+    "red": "#9f454f"
   }
 }
