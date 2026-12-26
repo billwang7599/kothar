@@ -18,9 +18,11 @@ import { firstSentence, openCorePrompts, toolboxText, type ToolboxGroup } from '
 import { toolCostOf } from './tool-cost.ts'
 import { openInstructionParts, PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { windowView } from './memory.ts'
-import { type Fetch, openMarketplace } from './marketplace.ts'
+import type { Fetch } from './market-source.ts'
+import { openMarketplace } from './marketplace.ts'
 import { readApprovals } from './approvals.ts'
-import { type CommunityExtension, type ExtensionHook, valuesOf } from './extensions.ts'
+import type { CommunityExtension } from './community-import.ts'
+import { type ExtensionHook, valuesOf } from './extensions.ts'
 import { connectionOf, whenAnswered } from './extension-rpc.ts'
 import { gatherExtensions } from './community-load.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
@@ -1569,8 +1571,8 @@ function assembleCore(options: {
     flipToggle,
     answerWait,
     // Settings → Engines → Tools shows which extension stands in for a tool, so it hears the switch too.
-    setExtensionEnabled: (extension, enabled) => {
-      setExtensionEnabled(extension, enabled)
+    setExtensionEnabled: (extension, enabled, confirmed) => {
+      setExtensionEnabled(extension, enabled, confirmed)
       if (extension.replaces?.length) engineTools.changed()
     },
     setExtensionValue,

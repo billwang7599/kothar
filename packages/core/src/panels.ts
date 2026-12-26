@@ -13,7 +13,7 @@ import type {
   ExtensionWaitAnswer,
 } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
-import { panelTabOf } from './extensions.ts'
+import { panelTabOf } from './panel-tab.ts'
 import { withOwnIcons } from './icons.ts'
 import { isToggled, toggleInfo, toggleOf, withOnly } from './composer-toggles.ts'
 import { messageActionInfo, messageAt, messageDetailInfo } from './message-actions.ts'

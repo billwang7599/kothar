@@ -37,6 +37,7 @@ import {
 } from '@kothar/extension-api/protocol'
 import { type LineTransport, memoryPipe, type Peer, rpcPeer } from '@kothar/extension-api/rpc'
 import { describeExtension, ITEM_KEYS, serveExtension } from '@kothar/extension-api/runner'
+import { asksBeyond } from './extension-asks.ts'
 
 // How long a started extension may sit with nothing to do before it's stopped.
 export const EXTENSION_IDLE_MS = 60_000
@@ -108,8 +109,8 @@ export const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 60_000
 
 export type RpcExtensionOptions = {
-  // The manifest the user approved. The hello must match its id and version and ask for no use it doesn't grant.
-  manifest: Pick<ExtensionManifest, 'id' | 'version' | 'uses'>
+  // The manifest the user approved. The hello must match its id and version and ask for nothing beyond it.
+  manifest: Pick<ExtensionManifest, 'id' | 'version' | 'uses' | 'background'>
   // Whether the grant covers a use: the manifest's uses (with the old memory → chatFiles rule).
   allows(use: ExtensionUse): boolean
   // The extension as data, until a hello says otherwise: what the core lists without starting it.
@@ -171,7 +172,7 @@ export function inProcessExtension(
         transport: core,
         run: () => {
           served = serveExtension(extension, {
-            manifest: { id: manifest.id, version: manifest.version, api: 1, uses: manifest.uses },
+            manifest: { id: manifest.id, version: manifest.version, api: 1, uses: manifest.uses, ...(manifest.background === true && { background: true }) },
             transport: runner,
             runtime: { name: 'node', version: process.versions.node },
           })
@@ -341,10 +342,11 @@ function connect(options: RpcExtensionOptions) {
     if (hello.manifest.id !== manifest.id || hello.manifest.version !== manifest.version) {
       throw new ProtocolError(RPC_ERRORS.PermissionDenied, `${name()} isn't the version that was turned on (${hello.manifest.version}, not ${manifest.version})`)
     }
-    const wider = hello.manifest.uses.filter((use) => !options.allows(use))
-    if (wider.length) {
-      throw new ProtocolError(RPC_ERRORS.PermissionDenied, `${name()} asks for more than it was turned on with (${wider.join(', ')}): turn it on again`, {
-        uses: wider,
+    const more = asksBeyond(hello.manifest, manifest)
+    if (more.added.length || more.background) {
+      const words = [...more.added, ...(more.background ? ['running in the background'] : [])]
+      throw new ProtocolError(RPC_ERRORS.PermissionDenied, `${name()} asks for more than it was turned on with (${words.join(', ')}): turn it on again`, {
+        uses: more.added,
       })
     }
     described = hello.extension
@@ -355,7 +357,7 @@ function connect(options: RpcExtensionOptions) {
     const home = options.allows('files') ? homeOf() : undefined
     return {
       protocol: PROTOCOL_VERSION,
-      // What the core lets it do: its uses, plus chatFiles for an older manifest that lists memory (listedIn).
+      // What the core lets it do: its uses, plus chatFiles for an older manifest that lists memory (allowedBy).
       granted: EXTENSION_USE_IDS.filter((use) => options.allows(use)),
       values,
       storageDir: options.storageDir,

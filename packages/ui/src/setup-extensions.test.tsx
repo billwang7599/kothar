@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { SUGGESTED_EXTENSIONS, type ChatInfo, type ClientMessage, type EngineInfo } from '@kothar/core/shared'
 import { ConfirmDialog } from './controls.tsx'
 import mainSource from './main.tsx?raw'
+import { catalogAnswered } from './market-lookup.ts'
 import { CommunitySection } from './settings/marketplace-page.tsx'
 import type { PageProps } from './settings/types.ts'
 import { extensionsSetUp } from './setup-parts.tsx'
@@ -87,6 +88,12 @@ const answer = async (ok: boolean) => {
   await act(async () => (ok ? confirming : cancel)!.click())
 }
 const flip = (button: HTMLButtonElement) => act(async () => button.click())
+// What the Marketplace answers when a suggestion's asks are looked up, before its question.
+const listed = () => {
+  const latest = { tag: 'v1', version: '1.0.0', uses: ['panels' as const] }
+  const entries = SUGGESTED_EXTENSIONS.map(({ id, name, repo }) => ({ id, name, repo, kind: 'extension' as const, author: 'Kothar', description: '', latest }))
+  return act(async () => catalogAnswered({ type: 'marketplace.catalog', entries }))
+}
 const notes = () => sent.flatMap((m) => (m.type === 'setup.note' ? [m.what] : []))
 // Anything from the Marketplace: its catalog, an install. Showing setup must send none of it.
 const marketSent = () => sent.filter((m) => m.type.startsWith('market.'))
@@ -126,10 +133,11 @@ test('a suggestion installs only on its own switch, after asking', async () => {
   await answer(true)
   const first = SUGGESTED_EXTENSIONS[0]!
   await flip(setup().querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${first.name}"]`)!)
+  await listed()
   expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(`Turn on ${first.name}?`)
   expect(marketSent()).toEqual([])
   await answer(true)
-  expect(marketSent()).toEqual([{ type: 'market.installSuggested', id: first.id }])
+  expect(marketSent()).toEqual([{ type: 'market.installSuggested', id: first.id, asks: { uses: ['panels'] } }])
 })
 
 test('it is the same setting as Settings → General → Extensions: either switch moves both', async () => {
@@ -167,6 +175,7 @@ test('turning them on or installing one in setup tells the core, which keeps it 
   await flip(masterIn(setup()))
   await answer(true)
   await flip(setup().querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${SUGGESTED_EXTENSIONS[0]!.name}"]`)!)
+  await listed()
   await answer(true)
   expect(notes()).toEqual(['on', 'off', 'on', 'installed'])
   // Nothing of it is kept in the window's own storage.

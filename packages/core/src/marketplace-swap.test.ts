@@ -39,7 +39,8 @@ vi.mock('node:fs', async (original) => {
   }) as typeof fs.rmSync
   return { ...fs, default: { ...fs, renameSync, rmSync }, renameSync, rmSync }
 })
-const { finishInterruptedInstalls, installedExtensions, openMarketplace } = await import('./marketplace.ts')
+const { finishInterruptedInstalls, installedExtensions } = await import('./installed-items.ts')
+const { openMarketplace } = await import('./marketplace.ts')
 const { CATALOG_URL, fakeGitHub } = await import('./test-github.ts')
 const { checkTheme } = await import('./catalog-check.ts')
 

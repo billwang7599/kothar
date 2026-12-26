@@ -27,6 +27,7 @@ import type {
   LimitsReport,
   SpaceMessage,
 } from '@kothar/extension-api'
+import type { Asks } from './extension-asks.ts'
 
 export type {
   SpaceMessage,
@@ -1595,7 +1596,9 @@ export type ClientMessage =
   // Always ask with a notice. setDefault: the profile new spaces start on; absent, they follow the switches as before.
   | { type: 'profiles.set'; profiles: PermissionProfile[] }
   | { type: 'profiles.setDefault'; profile?: string }
-  | { type: 'extension.setEnabled'; extensionId: string; enabled: boolean }
+  // asks: for a community extension turned on after the question (turnOnQuestion), what that said it asks for; refused if
+  // its files ask for more by now.
+  | { type: 'extension.setEnabled'; extensionId: string; enabled: boolean; asks?: Asks }
   | { type: 'extension.setValue'; extensionId: string; key: string; value: string | number | boolean }
   // Saves the user's edit of one of an extension's prompts; without text (or with the default), back to the default.
   | { type: 'extension.prompt.set'; extensionId: string; promptId: string; text?: string }
@@ -1646,9 +1649,10 @@ export type ClientMessage =
   | { type: 'marketplace.list'; saved?: true }
   // Installs the catalog entry from its repo's latest release, or updates it, then sends everyone market.installed (and
   // themes.updated for a theme); replies market.installFailed if it can't. turnOn (an extension not yet installed, once
-  // the user confirmed): turns it on too, and community extensions, as market.installSuggested does. confirmed (an update
+  // the user confirmed): turns it on too, and community extensions, as market.installSuggested does; asks is what the
+  // question said it asks for, and it's refused if the release asks for more or it's installed by now. confirmed (an update
   // of one that's on): what the user was shown and said yes to; it stays on only if that's what arrives (coversUpdate).
-  | { type: 'market.install'; kind: MarketKind; id: string; turnOn?: true; confirmed?: ConfirmedUpdate }
+  | { type: 'market.install'; kind: MarketKind; id: string; turnOn?: true; asks?: Asks; confirmed?: ConfirmedUpdate }
   | { type: 'market.uninstall'; kind: MarketKind; id: string }
   // Reads a folder on this computer (an extension or themes) and replies market.localChecked with what installLocal
   // would install, writing nothing, so the user confirms it first like any Marketplace item.
@@ -1675,11 +1679,11 @@ export type ClientMessage =
   // Not now on the notice that an extension is now in the Marketplace (WorkFolder.movedOut): gone for good.
   | { type: 'movedOut.dismiss'; id: string }
   // Install on that notice, once the user confirmed: installs it from the Marketplace and turns it on (and community
-  // extensions), to run from the next start. Replies market.installFailed if it can't.
-  | { type: 'movedOut.install'; id: string }
+  // extensions), to run from the next start. asks: as market.install's. Replies market.installFailed if it can't.
+  | { type: 'movedOut.install'; id: string; asks: Asks }
   // A switch in Home's first welcome (SUGGESTED_EXTENSIONS), once the user confirmed: installs it from the Marketplace
   // and turns it on (and community extensions), as movedOut.install does. Replies market.installFailed if it can't.
-  | { type: 'market.installSuggested'; id: string }
+  | { type: 'market.installSuggested'; id: string; asks: Asks }
   // Show in Finder, for an extension view's text with reveal: only inside Kothar's own folders (host.reveal's rule).
   | { type: 'reveal'; path: string }
   // Which of the paths a chat's messages mention exist in its folders, checkouts, work folder or garage folder, as

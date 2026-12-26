@@ -17,6 +17,7 @@ import { computerKey } from './computer-key.ts'
 import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { dropLocalChecks, localChecked } from './local-install.ts'
+import { catalogAnswered, dropLookUps } from './market-lookup.ts'
 import { prunePending } from './pending-attachments.ts'
 import { letGo } from './chat/use-attachments.ts'
 import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, KeptSheet, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
@@ -267,12 +268,15 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       }
       if (action.type === 'context.reply') return contextReplied(action)
       if (action.type === 'market.localChecked') return localChecked(action)
+      // Also the window's own list, so it goes on to the state.
+      if (action.type === 'marketplace.catalog') catalogAnswered(action)
       if (action.type === 'find.results') return findReplied(action)
       if (action.type === 'changes.diffed') return changesDiffed(action)
       if (action.type === 'toolFrame' || action.type === 'toolFrame.reply') return toolFrameReplied(action)
       if (action.type === 'connection' && !action.connected) {
         dropWaiting()
         dropLocalChecks()
+        dropLookUps()
         dropToolFrameRequests()
       }
       if (action.type === 'context.copyChanges') return receiveCopyChanges(action)

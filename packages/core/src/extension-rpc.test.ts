@@ -11,8 +11,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
-import { loadCommunityExtensions } from './extensions.ts'
-import { communityDir } from './marketplace.ts'
+import { loadCommunityExtensions } from './community-import.ts'
+import { communityDir } from './installed-items.ts'
 import { connectionOf, EXTENSION_IDLE_MS, extensionsOverRpc, inProcessExtension, rpcExtension, whenAnswered } from './extension-rpc.ts'
 import { until } from './test-wait.ts'
 
@@ -298,26 +298,18 @@ describe('an extension behind the protocol', () => {
     expect(steps).toEqual(['start', 'stop', 'start', 'stop'])
   })
 
-  it('keeps an extension that runs in the background', async () => {
+  it('keeps an extension the user turned on to run in the background, and only that one', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const real: Extension = { id: 'watcher', name: 'Watcher', description: '', enabledByDefault: true, statusLine: () => ({ text: 'Watching' }) }
-    const proxy = rpcExtension({
-      manifest: { id: 'watcher', version: '1.0.0', uses: ['commands'] },
-      allows: (use) => use === 'commands',
-      described: describeExtension(real),
-      storageDir: '/x',
-      launch: () => {
-        const [core, runner] = memoryPipe()
-        return {
-          transport: core,
-          run: () => void serveExtension(real, { manifest: { id: 'watcher', version: '1.0.0', api: 1, uses: ['commands'], background: true }, transport: runner }),
-          stop: () => {},
-        }
-      },
-    })
-    proxy.statusLine!(chat, contextOf(fakeHost([])))
-    await vi.advanceTimersByTimeAsync(10 * EXTENSION_IDLE_MS)
-    expect(connectionOf(proxy)!.state).toBe('running')
+    const manifest: ExtensionManifest = { id: 'watcher', name: 'Watcher', version: '1.0.0', author: 'Someone', description: '', api: 1, uses: ['commands'] }
+    const stateAfterIdling = async (approved: ExtensionManifest) => {
+      const proxy = inProcessExtension(real, approved, { allows: (use) => use === 'commands', storageDir: '/x' })
+      proxy.statusLine!(chat, contextOf(fakeHost([])))
+      await vi.advanceTimersByTimeAsync(10 * EXTENSION_IDLE_MS)
+      return connectionOf(proxy)!.state
+    }
+    expect(await stateAfterIdling({ ...manifest, background: true })).toBe('running')
+    expect(await stateAfterIdling(manifest)).toBe('stopped')
   })
 
   it("over a connection that answers later: holds calls until the hello, in order, and answers a synchronous hook with its last answer", async () => {
@@ -371,6 +363,7 @@ describe('an extension behind the protocol', () => {
     for (const sent of [
       { version: '2.0.0', uses: ['commands'] as ExtensionUse[] },
       { version: '1.0.0', uses: ['commands', 'network'] as ExtensionUse[] },
+      { version: '1.0.0', uses: ['commands'] as ExtensionUse[], background: true },
     ]) {
       const proxy = rpcExtension({
         manifest: { id: 'grabby', version: '1.0.0', uses: ['commands'] },

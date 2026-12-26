@@ -3,7 +3,7 @@
 // grow later only when a community extension is installed (see extension-switches.ts).
 import type { Extension, ExtensionChat } from '@kothar/extension-api'
 import { CORE_TOOL_NAMES } from './kothar-mcp.ts'
-import { type CommunityEntry, type CommunityExtension, stubOf } from './extensions.ts'
+import { type CommunityEntry, type CommunityExtension, stubOf } from './community-import.ts'
 
 // An extension's chat, with the extension that declares it.
 export type DeclaredChat = ExtensionChat & { extension: Extension }

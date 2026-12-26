@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ExtensionPanel } from '@kothar/extension-api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadExtensions, panelTabOf } from './extensions.ts'
+import { loadExtensions } from './extensions.ts'
+import { panelTabOf } from './panel-tab.ts'
 
 const dirs: string[] = []
 afterEach(() => {

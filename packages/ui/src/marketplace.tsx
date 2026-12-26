@@ -28,6 +28,7 @@ import { WithMore } from './settings/rows.tsx'
 import { marketKey } from './state.ts'
 import { chooseAppearance, useAppearance } from './themes.tsx'
 import { useOnline } from './online.ts'
+import { asksOf } from '@kothar/core/extension-asks'
 import { agoSentence } from '@kothar/core/shared'
 import { marketplaceName } from './shortcuts.ts'
 import { mediaMatches } from './reduced-motion.ts'
@@ -517,7 +518,7 @@ const addKey = (extension: string) => `add:${extension}`
 const installedIds = (market: Market, extension: string) =>
   new Set((market.extensions?.find((e) => e.id === extension)?.market?.items ?? []).filter((i) => i.installed).map((i) => i.id))
 
-// The core's network failures: "Couldn't reach <what>: <reason>" (marketplace.ts), the reason being Node's own words.
+// The core's network failures: "Couldn't reach <what>: <reason>" (market-source.ts), the reason being Node's own words.
 const UNREACHABLE = /^Couldn't reach [^:]*: /
 
 /** Why the catalog didn't load, in plain words, with what still works and a way to ask again. */
@@ -765,7 +766,7 @@ export function MarketplaceDialog(props: DialogProps) {
     if (!(await confirm(ask))) return
     start([row])
     if (use) applyOnceInstalled(marketKey(row.type, row.id), showing)
-    send({ type: 'market.install', kind: row.type as MarketKind, id: row.id, ...(turnOn && { turnOn: true as const }), ...(row.installed && confirmedUpdate(row, market)) })
+    send({ type: 'market.install', kind: row.type as MarketKind, id: row.id, ...(turnOn && { turnOn: true as const, asks: asksOf({ uses: row.uses ?? [], background: row.background }) }), ...(row.installed && confirmedUpdate(row, market)) })
   }
 
   // Up and Down step through the list; in the grid they move a row of cards, and Left and Right (on the list itself,

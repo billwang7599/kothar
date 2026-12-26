@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
-import { FIELD_USES, FREE_HOST_CALLS, HOST_USES } from './extensions.ts'
+import { FIELD_USES, FREE_HOST_CALLS, HOST_USES } from './extension-uses.ts'
 import { until } from './test-wait.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []

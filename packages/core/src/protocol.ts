@@ -3,9 +3,10 @@
 // what they act on, each group beside the deps it takes; openProtocol puts them in one table.
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Extension, ExtensionAction, ExtensionFileSpot, ExtensionUse, ExtensionWaitAnswer } from '@kothar/extension-api'
+import type { Extension, ExtensionAction, ExtensionFileSpot, ExtensionWaitAnswer } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
 import type { Chat } from './chat.ts'
+import { type Asks, asksOf } from './extension-asks.ts'
 import { withTokens } from './instructions.ts'
 import { readJson } from './chat-store.ts'
 import { pageAfter, pageOf } from './history.ts'
@@ -37,6 +38,7 @@ import {
   type UpgradeAction,
   SUGGESTED_EXTENSIONS,
   isExample,
+  isExtensionUse,
   isRecord,
   UPGRADE_ACTIONS,
   PANEL_PLACES,
@@ -68,12 +70,17 @@ type Handlers = {
 const confirmedUpdate = (value: unknown): ConfirmedUpdate | undefined =>
   isRecord(value) && typeof value.main === 'string' && Array.isArray(value.added) ? (value as ConfirmedUpdate) : undefined
 
+// What a window says the user was shown an extension to ask for, or undefined when it isn't whole.
+const confirmedAsks = (value: unknown): Asks | undefined =>
+  isRecord(value) && Array.isArray(value.uses) ? asksOf({ uses: value.uses.filter(isExtensionUse), background: value.background === true }) : undefined
+
 // What more than one group's handlers reach. Each group's own deps name the ones it takes.
 type SharedDeps = {
   broadcast: (message: CoreMessage) => void
   chatFor: (chatId: string) => Chat
   extensionFor: (id: string) => Extension
-  setExtensionEnabled: (extension: Extension, enabled: boolean) => void
+  /** confirmed: what the user was shown it asks for; turning it on is refused if it asks for more. */
+  setExtensionEnabled: (extension: Extension, enabled: boolean, confirmed?: Asks) => void
   setCommunityExtensions: (enabled: boolean) => void
 }
 
@@ -577,7 +584,7 @@ type ExtensionSettingsDeps = Pick<SharedDeps, 'extensionFor' | 'setExtensionEnab
 function extensionSettingsHandlers(deps: ExtensionSettingsDeps) {
   return {
     'extension.setEnabled': (message) =>
-      deps.setExtensionEnabled(deps.extensionFor(String(message.extensionId)), message.enabled === true),
+      deps.setExtensionEnabled(deps.extensionFor(String(message.extensionId)), message.enabled === true, confirmedAsks(message.asks)),
     'extension.setValue': (message) =>
       deps.setExtensionValue(deps.extensionFor(String(message.extensionId)), String(message.key), message.value),
     'extension.prompt.set': (message) =>
@@ -648,7 +655,7 @@ type MarketDeps = Pick<SharedDeps, 'extensionFor' | 'setExtensionEnabled' | 'set
   debugMode: () => boolean
   marketplace: Pick<Marketplace, 'listing' | 'savedListing' | 'checkedAt' | 'installed' | 'install' | 'installLocal' | 'checkLocal' | 'uninstall'>
   builtInIds: ReadonlySet<string>
-  communityChanged: (id: string, added: ExtensionUse[], confirmed?: ConfirmedUpdate) => void
+  communityChanged: (id: string, confirmed?: ConfirmedUpdate) => void
   marketChanged: (kind: MarketKind) => void
   uninstallExtension: (id: string) => void
 }
@@ -659,18 +666,27 @@ function marketHandlers(deps: MarketDeps) {
   // After the user confirmed (the moved-out notice's Install, a switch in Home's first welcome): installs a community
   // extension from the Marketplace and turns it on, community extensions too, as the Marketplace's Install and Turn on
   // would. It runs from the next start.
-  const installAndTurnOn = (id: string, reply: Reply) => {
+  // shown: what the question said it asks for. Without it nothing is installed: the user can't have agreed to it.
+  const installAndTurnOn = (id: string, shown: unknown, reply: Reply) => {
     const kind = 'extension'
     if (!deps.marketplaceOn()) return reply({ type: 'market.installFailed', kind, id, error: MARKETPLACE_OFF })
-    return void marketplace.install(kind, id).then(
-      ({ added }) => {
-        deps.communityChanged(id, added)
+    const asks = confirmedAsks(shown)
+    if (!asks) return reply({ type: 'market.installFailed', kind, id, error: 'This window didn’t say what it asks for. Reload Kothar, then install it again.' })
+    return void marketplace
+      .install(kind, id, asks)
+      .then(() => {
+        deps.communityChanged(id)
         deps.marketChanged(kind)
-        deps.setCommunityExtensions(true)
-        deps.setExtensionEnabled(deps.extensionFor(id), true)
-      },
-      (error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }),
-    )
+        const extension = deps.extensionFor(id)
+        try {
+          deps.setCommunityExtensions(true)
+          deps.setExtensionEnabled(extension, true, asks)
+        } catch (error) {
+          // Its files are in, so it isn't a failed install: it's installed and off, and the user hears why.
+          reply({ type: 'error', message: `${extension.name} is installed, but couldn't be turned on: ${messageOf(error)}` })
+        }
+      })
+      .catch((error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }))
   }
 
   // A folder whose manifest takes a core extension's id is refused; a broken manifest is the marketplace's to explain.
@@ -716,12 +732,12 @@ function marketHandlers(deps: MarketDeps) {
       // The Marketplace's Install, after the user confirmed: installs it and turns it on, as setup's suggestions do. For
       // one that's installed it counts for nothing: an update stays on only as what the user confirmed (confirmed).
       const update = marketplace.installed().some((item) => item.kind === kind && item.id === id)
-      if (kind === 'extension' && message.turnOn === true && !update) return installAndTurnOn(id, reply)
+      if (kind === 'extension' && message.turnOn === true && !update) return installAndTurnOn(id, message.asks, reply)
       return void marketplace
         .install(kind, id)
-        .then(({ added }) => {
+        .then(() => {
           try {
-            if (kind === 'extension') deps.communityChanged(id, added, confirmedUpdate(message.confirmed))
+            if (kind === 'extension') deps.communityChanged(id, confirmedUpdate(message.confirmed))
           } finally {
             // Its files are in, even if it couldn't be turned off just now (one of its chats is running).
             deps.marketChanged(kind)
@@ -735,14 +751,14 @@ function marketHandlers(deps: MarketDeps) {
     'movedOut.install': (message, reply) => {
       const id = String(message.id)
       if (!MOVED_OUT.some((moved) => moved.id === id)) return reply({ type: 'market.installFailed', kind: 'extension', id, error: `"${id}" didn't leave Kothar` })
-      installAndTurnOn(id, reply)
+      installAndTurnOn(id, message.asks, reply)
     },
     // A switch in Home's first welcome, after the user confirmed: only the few Kothar suggests (SUGGESTED_EXTENSIONS),
     // installed and turned on the same way.
     'market.installSuggested': (message, reply) => {
       const id = String(message.id)
       if (!SUGGESTED_EXTENSIONS.some((s) => s.id === id)) return reply({ type: 'market.installFailed', kind: 'extension', id, error: `"${id}" isn't one Kothar suggests` })
-      installAndTurnOn(id, reply)
+      installAndTurnOn(id, message.asks, reply)
     },
     'market.checkLocal': (message, reply) => {
       const path = String(message.path ?? '')
@@ -764,8 +780,8 @@ function marketHandlers(deps: MarketDeps) {
       } catch (error) {
         return reply({ type: 'market.localFailed', path, error: messageOf(error) })
       }
-      const { kind, ids, added } = result
-      if (kind === 'extension') deps.communityChanged(ids[0]!, added)
+      const { kind, ids } = result
+      if (kind === 'extension') deps.communityChanged(ids[0]!)
       deps.marketChanged(kind)
       return reply({ type: 'market.localInstalled', path, kind, ids })
     },

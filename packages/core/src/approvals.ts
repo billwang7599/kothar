@@ -1,7 +1,9 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ExtensionUse } from '@kothar/extension-api'
-import { type CommunityInstall, communityDir, EXTENSION_MAIN, sha256 } from './marketplace.ts'
+import { type CommunityInstall, communityDir } from './installed-items.ts'
+import { EXTENSION_MAIN, sha256 } from './market-release.ts'
+import { allowedBy, asksBeyond } from './extension-asks.ts'
 import type { ConfirmedUpdate } from './shared.ts'
 
 // What the user turned on, per community extension: the exact files (by sha256) of the version they reviewed. Kothar
@@ -120,14 +122,15 @@ const aboutOf = ({ manifest, item }: CommunityInstall) => ({
 export function coversUpdate(approval: Approval | undefined, confirmed: ConfirmedUpdate | undefined, { manifest, item, dir }: CommunityInstall): boolean {
   if (!approval || !confirmed) return false
   const { tag, version, main, added, background } = confirmed
+  const more = asksBeyond(manifest, approval)
   return (
     item.source === 'marketplace' &&
     item.repo === approval.repo &&
     item.tag === tag &&
     manifest.version === version &&
     filesOf(dir)[EXTENSION_MAIN] === main &&
-    manifest.uses.every((use) => approval.uses.includes(use) || added.includes(use)) &&
-    (!manifest.background || approval.background === true || background === true)
+    more.added.every(allowedBy(added)) &&
+    (!more.background || background === true)
   )
 }
 

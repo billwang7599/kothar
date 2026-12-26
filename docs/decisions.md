@@ -336,7 +336,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   of its own, amber. It calls the same core review as the buttons under the report, with the same guards and note, and
   shows no card, since it follows the user's click as those buttons do; the lead's `review_subagent` keeps its card.
 - **A community extension that runs Browser's tools lists `browser` in its uses, and `host.callTool` refuses it
-  otherwise** (`TOOL_USES` in `extensions.ts`), not just a warning: Browser acts as the user in their signed-in Chrome,
+  otherwise** (`TOOL_USES` in `extension-uses.ts`), not just a warning: Browser acts as the user in their signed-in Chrome,
   so the confirm they agreed to must name it (an amber **Browser** tag). It costs the maker one word, and the refusal
   says which. Another core feature that acts as the user outside Kothar gets its own use and `TOOL_USES` entry the same way.
 - **A space that messages another always hears back** (`space-messages.ts` `UNANSWERED`): if the other space is
@@ -426,6 +426,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   1024 px window must still dock both at their default widths.
 - **Install turns a community extension on, everywhere.** The Marketplace's Install asks once and then installs and
   turns it on, as setup's suggestions do.
+- **An extension only ever has what the user said yes to, decided in one place** (`asksBeyond`, extension-asks.ts, for the
+  core and the window alike). A version's asks (its uses and running in the background) are compared with what the user
+  approved, never with what's installed, which may be an update they never turned on. What the user was shown travels with
+  their yes: an install that turns on (`market.install`'s `asks`, the moved-out notice's and setup's suggestions') and
+  turning one on (`extension.setEnabled`) are refused if the files ask for more, and an install from outside the
+  Marketplace looks its asks up first, to show them. Chat files still come with memory, so naming them is nothing new.
 - **A confirmed update keeps an extension on, held to what was shown.** Update and Update all ask once, with versions and
   new uses. The core (`coversUpdate`, approvals.ts) then approves the files on disk only if they're that release, tag and
   `main.mjs` sha256, from the repo approved before, asking for nothing beyond the old approval plus what was shown as new.
@@ -1031,8 +1037,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   file's sha256; links are made from the entry's repo, never read from it. A mismatch is refused, not fetched another
   way. `catalog.json` stays as it was for older Kothars and for the fallback, and a catalog set with
   `KOTHAR_MARKETPLACE_URL` is never swapped for the file.
-- **A first install never asks for more than the Marketplace showed** (`marketplace.ts` `shown`): it installs the listing
-  it was opened with for ten minutes, and refuses a newer release that uses more until that has been listed.
+- **A first install never asks for more than its question showed** (`market.install`'s `asks`): it installs the listing
+  the Marketplace was opened with for ten minutes, and refuses a newer release that asks for more until that is shown.
 - **The last good Marketplace listing is kept on disk** (`market-saved.ts`, `marketplace.json` in the main folder), in the
   prebuilt file's format so one check covers both. It stands in only while nothing answers, says how old it is, and is
   ignored whole if damaged or from another catalog.

@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { checkTheme } from './catalog-check.ts'
 import { checkMarketFile, MARKET_FILE_FRESH_MS, MARKET_FILE_URL } from './market-file.ts'
-import { type Fetch, GITHUB_API, MARKETPLACE_URL, openMarketplace, sha256 } from './marketplace.ts'
+import { GITHUB_API, sha256 } from './market-release.ts'
+import { type Fetch, MARKETPLACE_URL } from './market-source.ts'
+import { openMarketplace } from './marketplace.ts'
 import type { CatalogEntry, MarketEntry, ThemeFile } from './shared.ts'
 import { CATALOG_URL, type FakeRepo, fakeGitHub, marketFileOf } from './test-github.ts'
 
@@ -253,7 +255,7 @@ describe('what the user confirmed', () => {
     const market = open(garage, async (url, init) => (url.includes('/v1.0.0/main.mjs') ? new Response(old) : fetch(url, init)))
     await market.listing()
     state.repos = REPOS('2.0.0')
-    await market.install('extension', 'counter')
+    await market.install('extension', 'counter', { uses: ['panels'] })
     expect(mainOf(garage)).toBe('export default "1.0.0"')
   })
 
@@ -267,10 +269,10 @@ describe('what the user confirmed', () => {
     await market.listing()
     state.time += HOUR
     state.repos['me/counter'] = wider
-    await expect(market.install('extension', 'counter')).rejects.toThrow('counter has a new version that asks for more')
+    await expect(market.install('extension', 'counter', { uses: ['panels'] })).rejects.toThrow('counter has a new version that asks for more')
     expect(existsSync(join(garage, 'community', 'counter'))).toBe(false)
-    await market.listing()
-    await market.install('extension', 'counter')
+    const listed = (await market.listing()).find((entry) => entry.id === 'counter')!.latest!
+    await market.install('extension', 'counter', { uses: listed.uses!, background: listed.background })
     expect(mainOf(garage)).toBe('export default "2.0.0"')
   })
 })

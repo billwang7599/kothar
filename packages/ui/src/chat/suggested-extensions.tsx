@@ -8,9 +8,12 @@
 // Install asks once and turns it on. A panel of switches made the first screen louder than the message box.
 import { Fragment, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
+import type { Asks } from '@kothar/core/extension-asks'
 import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
 import { confirm, ErrorText, GROUP, Hint, MOTION, SPRING, Switch, type ConfirmRequest } from '../controls.tsx'
-import { extensionStatus, fromRepo, marketFailure, showInMarketplace, turnOnExtension } from '../market-shared.tsx'
+import { lookUpOffers } from '../market-lookup.ts'
+import { asksFor } from '../market-tags.ts'
+import { asksPart, extensionStatus, fromRepo, marketFailure, showInMarketplace, turnOnExtension } from '../market-shared.tsx'
 import { setCommunityExtensions } from '../settings/community.tsx'
 import { WithMore } from '../settings/rows.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
@@ -40,13 +43,12 @@ const SUGGESTED_TEXT = {
 }
 
 /** Asked once before a suggestion installs: where it's from, that it runs code, and what else turns on. */
-function installOnQuestion(s: Suggested, communityExtensions: boolean): ConfirmRequest {
-  const paragraphs = [
-    fromRepo(s.repo),
+function installOnQuestion(name: string, { repo, asks }: { repo: string; asks: Asks }, communityExtensions: boolean): ConfirmRequest {
+  const after = [
     communityExtensions ? undefined : 'Community extensions are off, so this turns them on too.',
     'Kothar installs it from the Marketplace now.',
   ]
-  return { text: `Turn on ${s.name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install and turn on' }
+  return { text: `Turn on ${name}?`, body: fromRepo(repo), ...asksPart(asksFor(name), asks), after: after.filter(Boolean).join('\n\n'), ok: 'Install and turn on' }
 }
 
 export const SUGGESTED_LINE = 'Community extensions to try:'
@@ -84,6 +86,9 @@ export function SuggestedExtensions(props: SuggestedExtensionsProps) {
   const { extensions, communityExtensions, marketFailures, offline, connected, send, folded = false, handled } = props
   // Installs sent from here, by id, with how many failures it had then: a new failure ends the wait.
   const [sent, setSent] = useState<Record<string, number>>({})
+  // The one whose asks are being looked up, before its question; and why one couldn't be, by id.
+  const [lookingUp, setLookingUp] = useState<string>()
+  const [unread, setUnread] = useState<Record<string, string | undefined>>({})
   const marketKeys = useBindings().marketplace
   const failureOf = (id: string) => marketFailures[marketKey('extension', id)]
   const infoOf = (id: string) => extensions.find((e) => e.id === id && e.community)
@@ -96,9 +101,15 @@ export function SuggestedExtensions(props: SuggestedExtensionsProps) {
     }
     // Installed already (here or in the Marketplace): the Marketplace's own Turn on confirm.
     if (info) return void (await turnOnExtension(info, communityExtensions, send))
-    if (!(await confirm(installOnQuestion(s, communityExtensions)))) return
+    if (lookingUp) return
+    setLookingUp(s.id)
+    const [offer] = await lookUpOffers(send, [s.id])
+    setLookingUp(undefined)
+    if (!offer) return
+    setUnread((was) => ({ ...was, [s.id]: 'error' in offer ? offer.error : undefined }))
+    if ('error' in offer || !(await confirm(installOnQuestion(s.name, offer, communityExtensions)))) return
     setSent((was) => ({ ...was, [s.id]: failureOf(s.id)?.count ?? 0 }))
-    send({ type: 'market.installSuggested', id: s.id })
+    send({ type: 'market.installSuggested', id: s.id, asks: offer.asks })
     handled?.('installed')
   }
   const master = async (on: boolean) => {
@@ -131,10 +142,10 @@ export function SuggestedExtensions(props: SuggestedExtensionsProps) {
             const info = infoOf(s.id)
             const failures = failureOf(s.id)?.count ?? 0
             const installing = !info && sent[s.id] !== undefined && failures === sent[s.id]
-            const failed = !info && sent[s.id] !== undefined && failures > sent[s.id]!
+            const failure = info ? undefined : (unread[s.id] ?? (sent[s.id] !== undefined && failures > sent[s.id]! ? failureOf(s.id)!.error : undefined))
             const on = installing || !!info?.enabled
             // Once it's on, what's left to know (such as a restart this run still needs) takes the line's place.
-            const status = installing ? 'Installing…' : info?.enabled ? extensionStatus(info, communityExtensions) : undefined
+            const status = installing ? 'Installing…' : lookingUp === s.id ? 'Looking it up…' : info?.enabled ? extensionStatus(info, communityExtensions) : undefined
             return (
               <li key={s.id} className="flex items-center gap-12 border-t py-10" data-suggested={s.id}>
                 <button
@@ -146,7 +157,7 @@ export function SuggestedExtensions(props: SuggestedExtensionsProps) {
                   <span className="text-sm text-muted" data-suggested-line>
                     {status ?? s.line}
                   </span>
-                  {failed && <ErrorText>Couldn’t install it. {marketFailure(failureOf(s.id)!.error, !offline)}</ErrorText>}
+                  {failure !== undefined && lookingUp !== s.id && <ErrorText>Couldn’t install it. {marketFailure(failure, !offline)}</ErrorText>}
                 </button>
                 <Switch
                   label={s.name}

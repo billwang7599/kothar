@@ -7,6 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
 import { ConfirmDialog } from '../controls.tsx'
+import { catalogAnswered } from '../market-lookup.ts'
 import chatSource from '../chat.tsx?raw'
 import mainSource from '../main.tsx?raw'
 import { EMPTY_WORDS, EmptyChat } from './empty-chat.tsx'
@@ -71,6 +72,14 @@ const answer = async (ok: boolean) => {
   await act(async () => (ok ? confirming : cancel)!.click())
 }
 const flip = (name: string) => act(async () => switchOf(name).click())
+// What the Marketplace answers when a suggestion's asks are looked up, before its question.
+const listed = () =>
+  act(async () =>
+    catalogAnswered({
+      type: 'marketplace.catalog',
+      entries: SUGGESTED_EXTENSIONS.map(({ id, name, repo }) => ({ id, name, repo, kind: 'extension', author: 'Kothar', description: '', latest: { tag: 'v1', version: '1.0.0', uses: ['panels'] } })),
+    }),
+  )
 
 test('the group suggests a few community extensions under their own switch, and sends nothing by showing them', () => {
   render()
@@ -131,15 +140,22 @@ test('each suggestion says what its extension’s own manifest says first, so Gi
 test('turning one on asks once, then installs and turns it on; Cancel sends nothing', async () => {
   render()
   await flip('Git')
+  // Looked up first, so the question can say what it asks for.
+  expect(sent).toEqual([{ type: 'marketplace.list' }])
+  expect(lineOf('git')).toBe('Looking it up…')
+  await listed()
   expect(confirmText()).toContain('Turn on Git?')
+  expect([...document.querySelectorAll('[role="alertdialog"] [data-tag]')].map((tag) => tag.textContent)).toEqual(['Panels'])
   expect(confirmText()).toContain('github.com/billwang7599/kothar-git')
   expect(confirmText()).toContain('Community extensions are off, so this turns them on too.')
   expect(confirmText()).not.toMatch(/restart/i)
   await answer(false)
-  expect(sent).toEqual([])
+  expect(sent).toHaveLength(1)
+  sent.length = 0
   await flip('Git')
+  await listed()
   await answer(true)
-  expect(sent).toEqual([{ type: 'market.installSuggested', id: 'git' }])
+  expect(sent).toEqual([{ type: 'marketplace.list' }, { type: 'market.installSuggested', id: 'git', asks: { uses: ['panels'] } }])
   // Installing: the switch stays on and can't be pressed again.
   expect(switchOf('Git').getAttribute('aria-checked')).toBe('true')
   expect(switchOf('Git').disabled).toBe(true)
@@ -149,15 +165,27 @@ test('turning one on asks once, then installs and turns it on; Cancel sends noth
 test('a failed install says why and its switch goes back off', async () => {
   render()
   await flip('Research')
+  await listed()
   await answer(true)
   render({ suggestions: { marketFailures: { 'extension:deep-research': { error: 'Couldn’t reach GitHub.', count: 1 } } } })
   expect(switchOf('Research').getAttribute('aria-checked')).toBe('false')
   expect(host.querySelector('[data-suggested="deep-research"]')?.textContent).toContain('Couldn’t install it. Couldn’t reach GitHub.')
 })
 
+test('one whose asks can’t be read isn’t installed, and says why', async () => {
+  render()
+  await flip('Research')
+  await act(async () => catalogAnswered({ type: 'marketplace.catalog', error: "GitHub's hourly limit is used up." }))
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  expect(host.querySelector('[data-suggested="deep-research"]')?.textContent).toContain("Couldn’t install it. GitHub's hourly limit is used up.")
+  expect(switchOf('Research').getAttribute('aria-checked')).toBe('false')
+  expect(sent).toEqual([{ type: 'marketplace.list' }])
+})
+
 test('a failed install offline says what to do, not Node’s “fetch failed”', async () => {
   render()
   await flip('Research')
+  await listed()
   await answer(true)
   render({ suggestions: { marketFailures: { 'extension:deep-research': { error: "Couldn't reach GitHub: fetch failed", count: 1 } } } })
   const text = host.querySelector('[data-suggested="deep-research"]')?.textContent
@@ -170,7 +198,7 @@ test('one already installed turns on with the Marketplace’s confirm and off at
   await flip('Notes')
   expect(confirmText()).toContain('Turn on Notes 1.0.0?')
   await answer(true)
-  expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'notes', enabled: true }])
+  expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'notes', enabled: true, asks: { uses: ['settings'] } }])
   sent.length = 0
   render({ suggestions: { extensions: [notes(true)], communityExtensions: true } })
   expect(switchOf('Notes').getAttribute('aria-checked')).toBe('true')
