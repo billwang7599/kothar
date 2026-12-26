@@ -873,6 +873,7 @@ function assembleCore(options: {
       copies.copyOf(space, folder, workDir).finally(() => broadcastContext(space)),
     viewOf,
     instructionPartsOf,
+    refreshMissing: (chat) => refreshMissing(chat),
     turnSent: (chat, input) => turnSent(chat, input),
     activity,
     workerLimit: () => workers.limit(),
@@ -1150,6 +1151,7 @@ function assembleCore(options: {
   const copies = openFolderCopies<Chat>({ now })
   const {
     contextItems,
+    refreshMissing,
     addContext,
     removeContext,
     setFolderMode,

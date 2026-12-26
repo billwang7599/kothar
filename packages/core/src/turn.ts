@@ -148,6 +148,8 @@ export type TurnDeps = {
   // What a session is told
   viewOf: (chat: Chat, messages: MemoryMessage[], tools: boolean) => MemoryView
   instructionPartsOf: (chat: Chat, options: SessionPartsOptions) => SessionParts
+  /** The windows hear which attached folders are gone, or back, as a turn starts (context.ts). */
+  refreshMissing?: (chat: Chat) => void
   // What a turn's session was sent, or a message steered into it, for extensions that watch (onTurnSent).
   turnSent?: (chat: Chat, sent: SentInput) => void
   // What Kothar and extensions do on their own (activity.ts): permission answers, how extensions changed a turn.
@@ -856,6 +858,7 @@ export function openTurns(deps: TurnDeps) {
     mkdirSync(workDir, { recursive: true })
     const { prompt, zoomable, parts, memoryPart, rewritten } = logTurn(chat, adapter, { text, attachments, reports, continuation, typed })
     const session = planSession(chat, workDir, { zoomable, editAnywhere })
+    deps.refreshMissing?.(chat)
     const sent = {
       parts,
       rewritten,

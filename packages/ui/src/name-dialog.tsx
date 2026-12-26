@@ -4,16 +4,22 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ChatInfo, ClientMessage } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, ErrorText, Hint, MOTION, useReturnFocus, type ToastItem } from './controls.tsx'
+import { Button, CHAT_NOUN, ErrorText, Hint, MOTION, useReturnFocus } from './controls.tsx'
 import { folderName } from './state.ts'
 import type { NameRequest } from './sidebar.tsx'
 import { onPairedDevice } from './paired-device.ts'
+
+export type SpaceRefused = { request: number; message: string }
+
+// Numbers each space asked for, so a refusal of an earlier one never shows on a later one.
+let requests = 0
 
 type NameDialogProps = {
   request: NameRequest | null
   /** Every chat, so a new space can say its name is taken and see when it has been made. */
   chats?: Pick<ChatInfo, 'id' | 'name' | 'parentId' | 'extension'>[]
-  toasts?: ToastItem[]
+  /** The core's last refusal of a space asked for here, by the number it was asked with (chat.create's request). */
+  refused?: SpaceRefused
   /** The desktop app's folder picker; a browser types the path. */
   pickFolder?: (title?: string) => Promise<string | null>
   connected: boolean
@@ -30,13 +36,13 @@ export const nameTaken = (chats: NonNullable<NameDialogProps['chats']>, name: st
 }
 
 /** New space: its name, then an optional folder that can fill the name in (not on a paired device: it's the computer's). Spaces are renamed in place, not here. */
-export function NameDialog({ request, chats = [], toasts = [], pickFolder, connected, send, close, importProjects }: NameDialogProps) {
+export function NameDialog({ request, chats = [], refused, pickFolder, connected, send, close, importProjects }: NameDialogProps) {
   const [shown, setShown] = useState<NameRequest | null>(null)
   const [name, setName] = useState('')
   const [folder, setFolder] = useState('')
   const [named, setNamed] = useState(false)
   // A space made with a folder waits for the core: it may refuse the folder, and the dialog stays open to say why.
-  const [sent, setSent] = useState<{ after: number; known: Set<string> } | null>(null)
+  const [sent, setSent] = useState<{ request: number; known: Set<string> } | null>(null)
   if (request && request !== shown) {
     setShown(request)
     setName('')
@@ -50,7 +56,7 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
   const takenId = useId()
   const errorId = useId()
   const taken = nameTaken(chats, name)
-  const error = sent ? toasts.findLast((t) => t.id > sent.after && t.kind === 'error')?.message : undefined
+  const error = sent && refused?.request === sent.request ? refused.message : undefined
   const made = !!sent && !error && chats.some((c) => !sent.known.has(c.id))
   const waiting = !!sent && !error && !made
   useEffect(() => {
@@ -71,8 +77,9 @@ export function NameDialog({ request, chats = [], toasts = [], pickFolder, conne
     e.preventDefault()
     if (!request || !connected || !name.trim() || waiting) return
     if (folder.trim()) {
-      setSent({ after: toasts.at(-1)?.id ?? 0, known: new Set(chats.map((c) => c.id)) })
-      send({ type: 'chat.create', name, folders: [folder.trim()] })
+      const asked = ++requests
+      setSent({ request: asked, known: new Set(chats.map((c) => c.id)) })
+      send({ type: 'chat.create', name, folders: [folder.trim()], request: asked })
       return
     } else send({ type: 'chat.create', name })
     created.current = true
