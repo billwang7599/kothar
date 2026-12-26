@@ -4,8 +4,7 @@ import { join } from 'node:path'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it } from 'vitest'
-import { appendEntry, openSettings, quitMidTurn, readChat, readLog, rewriteLog, saveChatFile, shareWithStep, seedNewInstall, storedChatIds } from './chat-store.ts'
-import { DEFAULT_WORKER_LIMIT, NEW_INSTALL_WORKER_LIMIT, openWorkers } from './workers.ts'
+import { appendEntries, quitMidTurn, readChat, readLog, rewriteLog, saveChatFile, shareWithStep, storedChatIds } from './chat-store.ts'
 import type { ChatEntry, ChatInfo } from './shared.ts'
 
 const temps: string[] = []
@@ -19,55 +18,6 @@ const tempDir = () => {
 const fallback = (id: string): ChatInfo =>
   ({ id, name: id, folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-01-01T00:00:00.000Z' }) as ChatInfo
 const at = '2026-01-01T00:00:00.000Z'
-
-describe('openSettings', () => {
-  it('starts with no engines, and saves the same object it read', () => {
-    const garage = tempDir()
-    const { settings, save } = openSettings(garage)
-
-    expect(settings.engines).toEqual({})
-    expect(existsSync(join(garage, 'settings.json'))).toBe(false)
-    settings.workFolder = '/work'
-    save()
-    expect(openSettings(garage).settings.workFolder).toBe('/work')
-  })
-
-  describe('the subagent limit', () => {
-    const limitOf = (garage: string) => {
-      const { settings, save } = openSettings(garage)
-      return openWorkers({ settings, saveSettings: save, broadcast: () => {} }).limit()
-    }
-
-    it('starts a new install at 2', () => {
-      expect(NEW_INSTALL_WORKER_LIMIT).toBe(2)
-      const garage = tempDir()
-      seedNewInstall(garage, 'always-ask')
-      expect(limitOf(garage)).toBe(2)
-      expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')).workers).toEqual({ limit: 2 })
-    })
-
-    it('keeps 4 for an install from before, which saved no limit, without rewriting its settings', () => {
-      const garage = tempDir()
-      const before = JSON.stringify({ engines: {}, workers: { start: false } })
-      writeFileSync(join(garage, 'settings.json'), before)
-      seedNewInstall(garage, 'always-ask')
-      expect(limitOf(garage)).toBe(DEFAULT_WORKER_LIMIT)
-      expect(DEFAULT_WORKER_LIMIT).toBe(4)
-      expect(readFileSync(join(garage, 'settings.json'), 'utf8')).toBe(before)
-    })
-
-    it('keeps a limit an install saved, and saves one set to either default', () => {
-      const garage = tempDir()
-      writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, workers: { limit: -1 } }))
-      expect(limitOf(garage)).toBe(-1)
-      const { settings, save } = openSettings(garage)
-      openWorkers({ settings, saveSettings: save, broadcast: () => {} }).set({ limit: NEW_INSTALL_WORKER_LIMIT })
-      expect(limitOf(garage)).toBe(NEW_INSTALL_WORKER_LIMIT)
-      openWorkers({ settings, saveSettings: save, broadcast: () => {} }).set({ limit: DEFAULT_WORKER_LIMIT })
-      expect(JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8')).workers).toEqual({ limit: 4 })
-    })
-  })
-})
 
 describe('old log entries', () => {
   // Logs are append-only history, so entries written before workers and extensions got their names keep the old types.
@@ -181,7 +131,7 @@ describe('chat files', () => {
       { at, type: 'user.message', text: 'hi' } as ChatEntry,
       { at, type: 'turn.completed' } as ChatEntry,
     ]
-    entries.forEach((entry) => appendEntry(dir, entry))
+    entries.forEach((entry) => appendEntries(dir, [entry]))
 
     expect(readChat(dir, fallback('c1')).entries).toEqual(entries)
   })

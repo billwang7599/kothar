@@ -12,9 +12,8 @@
 // - pickModels: true when agents may name the model each subagent runs on (spawn_subagent's model); absent (the
 //   default), subagents run on the Workers list or their role's, and the tool takes no model.
 // - instructions: the user's edit of WORKER_INSTRUCTIONS, saved against the default it replaced (a PromptEdit).
-import type { Settings } from './chat-store.ts'
+import type { Settings } from './settings-type.ts'
 import type { Chat } from './chat.ts'
-import type { PromptEdit } from './prompts.ts'
 import { MAX_PROMPT_CHARS } from './prompts.ts'
 import type { CoreMessage, WorkersSettings } from './shared.ts'
 import { isRecord } from './util.ts'
@@ -33,7 +32,7 @@ export const DEFAULT_WORKER_LIMIT = 4
 // #prompt-workers-instructions).
 export const WORKERS_PROMPT = { page: 'workers', id: 'instructions', label: 'When to start subagents' } as const
 
-export type SavedWorkers = { start?: boolean; limit?: number; checkout?: 'shared'; pickModels?: true; instructions?: PromptEdit }
+export type SavedWorkers = NonNullable<Settings['workers']>
 
 export type WorkersDeps = {
   settings: Settings

@@ -1,0 +1,181 @@
+// Saving a chat while its files can't be written: what waits, in which order it lands, and what the user is told.
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Chat } from './chat.ts'
+import type { ChatEntry, CoreMessage } from './shared.ts'
+
+// Which of a chat's files can't be written now, and every write that landed, in order.
+const disk = vi.hoisted(() => ({ full: new Set<string>(), wrote: [] as string[] }))
+const writes = vi.hoisted(() => <A extends unknown[]>(file: string, write: (...args: A) => unknown) => (...args: A) => {
+  if (disk.full.has(file)) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })
+  write(...args)
+  disk.wrote.push(file)
+})
+vi.mock('./chat-store.ts', async (original) => {
+  const store = await original<typeof import('./chat-store.ts')>()
+  return { ...store, appendEntries: writes('log', store.appendEntries), saveChatFile: writes('info', store.saveChatFile) }
+})
+vi.mock('./queue-store.ts', async (original) => {
+  const store = await original<typeof import('./queue-store.ts')>()
+  return { ...store, saveQueue: writes('queue', store.saveQueue) }
+})
+const { openChatSaves } = await import('./chat-saves.ts')
+const { landSaves } = await import('./safe-save.ts')
+
+const dirs: string[] = []
+afterEach(() => {
+  landSaves()
+  disk.full.clear()
+  disk.wrote = []
+  dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+})
+
+const said = (text: string) => ({ at: '2026-01-01T00:00:00.000Z', type: 'user.message', text }) as ChatEntry
+
+function start() {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-saves-')))
+  dirs.push(dir)
+  const chat = { info: { id: 'c1', name: 'Trip' }, dir, entries: [], queue: [] } as unknown as Chat
+  const messages: CoreMessage[] = []
+  const saves = openChatSaves({ broadcast: (message) => messages.push(message) })
+  const errors = () => messages.flatMap((m) => (m.type === 'error' ? [m.message] : []))
+  const logged = () =>
+    existsSync(join(dir, 'log.jsonl')) ? readFileSync(join(dir, 'log.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line).text) : []
+  return { ...saves, chat, dir, messages, errors, logged }
+}
+
+describe('append', () => {
+  it('keeps the entry in memory, on disk and in every window, and writes nothing else', () => {
+    const t = start()
+    t.append(t.chat, said('hi'))
+    expect(t.chat.entries).toEqual([said('hi')])
+    expect(t.logged()).toEqual(['hi'])
+    expect(t.messages).toEqual([{ type: 'chat.entry', chatId: 'c1', entry: said('hi') }])
+    expect(disk.wrote).toEqual(['log'])
+  })
+
+  it('keeps going when the log is full, and the next one that works takes the missed ones first, in one write', () => {
+    const t = start()
+    disk.full.add('log')
+    t.append(t.chat, said('one'))
+    t.append(t.chat, said('two'))
+    expect(t.logged()).toEqual([])
+    expect(t.messages.filter((m) => m.type === 'chat.entry')).toHaveLength(2)
+    disk.full.clear()
+    t.append(t.chat, said('three'))
+    expect(t.logged()).toEqual(['one', 'two', 'three'])
+    expect(disk.wrote).toEqual(['log'])
+    expect(t.chat.unwritten).toBeUndefined()
+  })
+
+  it('writes what is behind in order: the queue, then the log, then chat.json', () => {
+    const t = start()
+    disk.full = new Set(['log', 'info'])
+    t.append(t.chat, said('one'))
+    t.saveChat(t.chat)
+    t.chat.queueUnsaved = true
+    disk.full.clear()
+    t.append(t.chat, said('two'))
+    expect(disk.wrote).toEqual(['queue', 'log', 'info'])
+    expect(t.chat).toMatchObject({ unwritten: undefined, infoUnsaved: undefined, queueUnsaved: undefined })
+  })
+
+  it("still writes the log when the queue can't be written, and tries the queue again next time", () => {
+    const t = start()
+    t.chat.queueUnsaved = true
+    disk.full.add('queue')
+    t.append(t.chat, said('one'))
+    expect(t.logged()).toEqual(['one'])
+    expect(t.chat.queueUnsaved).toBe(true)
+    disk.full.clear()
+    t.append(t.chat, said('two'))
+    expect(t.chat.queueUnsaved).toBeUndefined()
+  })
+
+  it("throws only when the chat's folder is gone, which stops its turn", () => {
+    const t = start()
+    rmSync(t.dir, { recursive: true })
+    expect(() => t.append(t.chat, said('one'))).toThrow('ENOENT')
+    expect(t.errors()).toEqual([])
+  })
+})
+
+describe('what the user is told', () => {
+  it('says it once in plain words, and again only after a save works and a later one fails', () => {
+    const t = start()
+    disk.full.add('log')
+    t.append(t.chat, said('one'))
+    t.append(t.chat, said('two'))
+    expect(t.errors()).toEqual([
+      `Couldn't save "Trip": The disk that holds ${t.dir} is full. Kothar keeps what it couldn't save while it's open and saves it as soon as it can.`,
+    ])
+    disk.full.clear()
+    t.append(t.chat, said('three'))
+    disk.full.add('log')
+    t.append(t.chat, said('four'))
+    expect(t.errors()).toHaveLength(2)
+  })
+
+  it("doesn't count a log that lands as saved while chat.json still can't be", () => {
+    const t = start()
+    disk.full.add('info')
+    t.saveChat(t.chat)
+    t.append(t.chat, said('one'))
+    t.append(t.chat, said('two'))
+    expect(t.logged()).toEqual(['one', 'two'])
+    expect(t.errors()).toHaveLength(1)
+  })
+})
+
+describe('saveChat', () => {
+  it('writes chat.json, or marks it behind', () => {
+    const t = start()
+    disk.full.add('info')
+    t.saveChat(t.chat)
+    expect(t.chat.infoUnsaved).toBe(true)
+    disk.full.clear()
+    t.saveChat(t.chat)
+    expect(t.chat.infoUnsaved).toBeUndefined()
+    expect(JSON.parse(readFileSync(join(t.dir, 'chat.json'), 'utf8'))).toEqual({ id: 'c1', name: 'Trip' })
+  })
+
+  it('throws when the folder is gone', () => {
+    const t = start()
+    rmSync(t.dir, { recursive: true })
+    expect(() => t.saveChat(t.chat)).toThrow('ENOENT')
+  })
+
+  it("later: says nothing when the chat's folder goes before it lands", () => {
+    const t = start()
+    t.saveChat(t.chat, { later: true })
+    rmSync(t.dir, { recursive: true })
+    expect(() => landSaves()).not.toThrow()
+    expect(t.errors()).toEqual([])
+    expect(t.chat.infoUnsaved).toBeUndefined()
+  })
+})
+
+describe('saveBehind', () => {
+  it('writes what waits in the same order, and nothing when nothing does', () => {
+    const t = start()
+    t.saveBehind(t.chat)
+    expect(disk.wrote).toEqual([])
+    t.chat.unwritten = [said('one')]
+    t.chat.infoUnsaved = true
+    t.chat.queueUnsaved = true
+    // Sent from memory already: the old file must not bring it back.
+    writeFileSync(join(t.dir, 'queue.json'), '[{"id":"q","text":"sent"}]')
+    t.saveBehind(t.chat)
+    expect(disk.wrote).toEqual(['queue', 'log', 'info'])
+    expect(existsSync(join(t.dir, 'queue.json'))).toBe(false)
+  })
+
+  it('never throws, even when the folder is gone', () => {
+    const t = start()
+    t.chat.unwritten = [said('one')]
+    rmSync(t.dir, { recursive: true })
+    expect(() => t.saveBehind(t.chat)).not.toThrow()
+  })
+})

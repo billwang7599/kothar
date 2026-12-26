@@ -6,18 +6,12 @@ import type { Chat } from './chat.ts'
 import type { Checkout, GitAccess } from './checkouts.ts'
 import { gitModeOf } from './folder-modes.ts'
 import { changesSummary, subagentName, type ChatEntry, type ChatInfo, type CoreMessage, type GitMode, type Machine, type WorkerBranch, type Worktree } from './shared.ts'
+import { hasChanges, totalsOf } from './subagent-changes.ts'
+import type { MergeResult } from './subagent-merge.ts'
+import { changesText, reviewText } from './subagent-review-text.ts'
 import type { openTurns } from './turn.ts'
 import { messageOf } from './util.ts'
-import {
-  changesText,
-  hasChanges,
-  openWorkerCheckouts,
-  reviewText,
-  totalsOf,
-  workerWorkDirOf,
-  type MergeResult,
-  type ReviewAction,
-} from './worker-checkouts.ts'
+import { openWorkerCheckouts, workerWorkDirOf, type ReviewAction } from './worker-checkouts.ts'
 import { leftBehindText, type LeftBehind } from './worktree-removal.ts'
 
 // How long gh may take to say which pull request a worker's branch is up for.
@@ -30,6 +24,7 @@ export type SubagentReviewDeps = {
   // Whether chat is still one of the core's chats (not removed since).
   current: (chat: Chat) => boolean
   chainOf: (chat: Chat) => Chat[]
+  childrenOf: (chat: Chat) => Chat[]
   // Settings → Agents › Subagents' git mode, read when a checkout is made.
   gitMode: () => GitMode | undefined
   updateChat: (chat: Chat, change: Partial<ChatInfo>) => void
@@ -43,7 +38,7 @@ export type SubagentReviewDeps = {
 }
 
 export function openSubagentReview(deps: SubagentReviewDeps) {
-  const { machine, now, chats, current, chainOf, gitMode, updateChat, append, broadcast, requestPermission } = deps
+  const { machine, now, chats, current, chainOf, childrenOf, gitMode, updateChat, append, broadcast, requestPermission } = deps
   const { spaceCheckoutOf, gitAccess, removeSpaceWorkDir } = deps
 
   // Workers' own checkouts (worker-checkouts.ts): kept on their space, since a worker goes once it reports.
@@ -139,7 +134,7 @@ export function openSubagentReview(deps: SubagentReviewDeps) {
       !!chat.finishing ||
       !!chat.ending ||
       (queued && chat.queue.length > 0) ||
-      (!!chat.awaitingChildren && [...chats.values()].some((c) => c.info.parentId === chat.info.id && atWork(c, true))))
+      (!!chat.awaitingChildren && childrenOf(chat).some((c) => atWork(c, true))))
 
   // A worker that stays though nothing will run it: its changes wait for review meanwhile, as an ended one's do.
   const settleIdle = (chat: Chat) => {
@@ -202,7 +197,7 @@ export function openSubagentReview(deps: SubagentReviewDeps) {
   }
 
   // The lead's review_subagent: Keep and Done at once (Done refuses while anything would be lost), anything else once the
-  // user says so on a card only they, or Allow all (turn.ts), can answer.
+  // user says so on a card only they, or Allow all (turn-asks.ts), can answer.
   const reviewWorkerFor = async (caller: Chat, workerId: string, action: ReviewAction) => {
     const space = chainOf(caller)[0]!
     const saved = space.info.workerBranches?.[workerId]

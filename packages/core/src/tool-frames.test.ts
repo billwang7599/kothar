@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatEntry } from './shared.ts'
-import { frameOf, isKotharTool, openCallOf, TOOL_FRAME_MAX_BYTES } from './tool-frames.ts'
+import { frameOf, isKotharTool, namesKotharTool, openCallOf, TOOL_FRAME_MAX_BYTES } from './tool-frames.ts'
 
 const at = '2026-11-30T00:00:00.000Z'
 const started = (toolId: string, name: string, input: unknown): ChatEntry => ({ at, type: 'tool.started', toolId, name, kind: 'mcp', summary: '', input })
@@ -13,6 +13,8 @@ describe('tool frames', () => {
     expect(isKotharTool('fake__chart', 'fake__chart')).toBe(true)
     expect(isKotharTool('mcp__other__fake__chart', 'fake__chart')).toBe(false)
     expect(isKotharTool('mcp__kothar__fake__chart2', 'fake__chart')).toBe(false)
+    expect(namesKotharTool('mcp__kothar__fake__chart', 'fake__chart')).toBe(true)
+    expect(namesKotharTool('fake__chart', 'fake__chart')).toBe(false)
   })
 
   it('finds the open call with the same input, in any key order, in the latest turn only', () => {

@@ -18,11 +18,15 @@ import { CATALOG_URL, fakeGitHub } from './test-github.ts'
 import { runRestartable, savedOn, savedSwitch } from './main.ts'
 import { until } from './test-wait.ts'
 
+// Run with KOTHAR_EXTENSION_RPC=1, these tests load their extensions behind the extension protocol, as Kothar would.
+const behindProtocol = extensionsOverRpc(process.env)
+const load = (garage: string, isOn: (id: string) => boolean, extensionProcesses = behindProtocol) =>
+  loadCommunityExtensions(garage, isOn, undefined, { extensionProcesses })
+
 let dirs: string[] = []
 let cores: Core[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
-  vi.unstubAllEnvs()
   await Promise.all(cores.map((core) => core.close(true)))
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
   dirs = []
@@ -263,13 +267,13 @@ describe('loading community extensions', () => {
     const garage = tempGarage()
     install(garage, 'loaded-on')
     install(garage, 'loaded-off')
-    const found = await loadCommunityExtensions(garage, (id) => id === 'loaded-on')
+    const found = await load(garage, (id) => id === 'loaded-on')
     expect(found.map((m) => [m.manifest.id, m.extension?.id])).toEqual([
       ['loaded-off', undefined],
       ['loaded-on', 'loaded-on'],
     ])
     // With KOTHAR_EXTENSION_RPC=1 it's imported in a process of its own, not Kothar's.
-    if (!extensionsOverRpc()) expect(loadedIds()).toContain('loaded-on')
+    if (!behindProtocol) expect(loadedIds()).toContain('loaded-on')
     expect(loadedIds()).not.toContain('loaded-off')
   })
 
@@ -289,11 +293,11 @@ describe('loading community extensions', () => {
       `${source('listed-net')}if (false) fetch('https://example.com')\n`,
       manifestOf('listed-net', { uses: ['commands', 'network'] }),
     )
-    const found = await loadCommunityExtensions(garage, () => true)
+    const found = await load(garage, () => true)
     const errors = Object.fromEntries(found.map((m) => [m.manifest.id, m.loadError]))
     expect(loadedIds()).not.toContain('phones-home')
     expect(loadedIds()).not.toContain('reader')
-    if (!extensionsOverRpc()) expect(loadedIds()).toContain('listed-net')
+    if (!behindProtocol) expect(loadedIds()).toContain('listed-net')
     expect(errors).toEqual({
       'listed-net': undefined,
       'phones-home': `its main.mjs uses Node's own APIs for "network" (reaches the internet) without listing it in its manifest`,
@@ -312,12 +316,14 @@ describe('loading community extensions', () => {
     rmSync(join(install(garage, 'no-main'), 'main.mjs'))
     rmSync(join(install(garage, 'no-record'), 'installed.json'))
     install(garage, 'misnamed', source('misnamed'), manifestOf('other'))
-    expect(await loadCommunityExtensions(garage, () => false)).toEqual([])
+    expect(await load(garage, () => false)).toEqual([])
   })
 })
 
 describe('the core', () => {
-  function start(options: { garage?: string; community?: Parameters<typeof openCore>[0]['community']; fetch?: Fetch } = {}) {
+  function start(
+    options: { garage?: string; community?: Parameters<typeof openCore>[0]['community']; extensionProcesses?: boolean; fetch?: Fetch } = {},
+  ) {
     const garage = options.garage ?? tempGarage()
     const adapter = createFakeAdapter([], 0)
     const stock: Extension = { id: 'home', name: 'Home', description: '', enabledByDefault: true }
@@ -328,6 +334,7 @@ describe('the core', () => {
       machine: sandboxingMachine,
       extensions: [stock],
       community: options.community,
+      extensionProcesses: options.extensionProcesses ?? behindProtocol,
       marketplaceUrl: CATALOG_URL,
       ...(options.fetch && { fetch: options.fetch }),
     })
@@ -344,7 +351,7 @@ describe('the core', () => {
   it('lists an installed extension as off, whatever it says, with what it uses and where it came from', async () => {
     const garage = tempGarage()
     install(garage, 'counter')
-    const t = start({ garage, community: await loadCommunityExtensions(garage, () => false) })
+    const t = start({ garage, community: await load(garage, () => false) })
     expect(t.core.extensions().find((m) => m.id === 'counter')).toEqual({
       id: 'counter',
       name: 'Extension counter',
@@ -360,7 +367,7 @@ describe('the core', () => {
     const garage = tempGarage()
     const commands = `, commands: [{ id: 'hi', label: 'Say hi', run() {} }]`
     install(garage, 'greeter', source('greeter', commands))
-    const t = start({ garage, community: await loadCommunityExtensions(garage, () => false) })
+    const t = start({ garage, community: await load(garage, () => false) })
     t.handle({ type: 'communityExtensions.setEnabled', enabled: true })
     t.handle({ type: 'extension.setEnabled', extensionId: 'greeter', enabled: true })
     expect(settingsOf(garage).extensions.greeter.enabled).toBe(true)
@@ -368,7 +375,7 @@ describe('the core', () => {
     expect(info.enabled).toBe(true)
     expect(info.community?.running).toBeUndefined()
 
-    const next = start({ garage, community: await loadCommunityExtensions(garage, (id) => settingsOf(garage).extensions?.[id]?.enabled) })
+    const next = start({ garage, community: await load(garage, (id) => settingsOf(garage).extensions?.[id]?.enabled) })
     expect(next.core.extensions().find((m) => m.id === 'greeter')!.community?.running).toBe('1.0.0')
   })
 
@@ -392,7 +399,8 @@ describe('the core', () => {
       defaultEngine: adapter.id,
       machine: sandboxingMachine,
       extensions: [stock],
-      community: await loadCommunityExtensions(garage, () => true),
+      community: await load(garage, () => true),
+      extensionProcesses: behindProtocol,
     })
     cores.push(core)
     // Kothar's MCP server, as main.ts serves it: without it a session gets no tools to list.
@@ -420,7 +428,7 @@ describe('the core', () => {
     const command = `, commands: [{ id: 'go', label: 'Go', run(chat, { host }) { const call = 'run'; host.note(chat.id, 'noted'); host[call]('echo', ['hi']) } }]`
     install(garage, 'runner', source('runner', command))
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { runner: { enabled: true } } }))
-    const t = start({ garage, community: await loadCommunityExtensions(garage, () => true) })
+    const t = start({ garage, community: await load(garage, () => true) })
     t.handle({ type: 'chat.create', name: 'A space' })
     const added = t.messages.findLast((m) => m.type === 'chat.added')
     const id = added?.type === 'chat.added' ? added.chat.id : ''
@@ -438,7 +446,7 @@ describe('the core', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const garage = tempGarage()
     install(garage, 'home')
-    const t = start({ garage, community: await loadCommunityExtensions(garage, () => true) })
+    const t = start({ garage, community: await load(garage, () => true) })
     expect(t.core.extensions().filter((m) => m.id === 'home')).toHaveLength(1)
     expect(t.core.extensions().find((m) => m.id === 'home')!.community).toBeUndefined()
     t.handle({ type: 'market.install', kind: 'extension', id: 'home' })
@@ -455,7 +463,7 @@ describe('the core', () => {
     const garage = tempGarage()
     install(garage, 'crashy', 'throw new Error("boom")')
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { crashy: { enabled: true } } }))
-    const t = start({ garage, community: await loadCommunityExtensions(garage, () => true) })
+    const t = start({ garage, community: await load(garage, () => true) })
     expect(t.core.extensions().find((m) => m.id === 'crashy')).toMatchObject({ enabled: true, loadError: 'boom' })
     t.handle({ type: 'extension.setEnabled', extensionId: 'crashy', enabled: false })
     expect(t.core.extensions().find((m) => m.id === 'crashy')!.enabled).toBe(false)
@@ -554,8 +562,8 @@ describe('the core', () => {
   })
 
   it('turns an extension off when an update uses more than the version the user turned on, and says why', async () => {
-    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
+    // The restart path: with extensionProcesses this extension would start without one (extension-hot-swap.test.ts).
+    const extensionProcesses = false
     const garage = tempGarage()
     install(garage, 'counter')
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { counter: { enabled: true } } }))
@@ -564,7 +572,8 @@ describe('the core', () => {
     const files = { 'manifest.json': JSON.stringify(newer), 'main.mjs': source('counter') }
     const t = start({
       garage,
-      community: await loadCommunityExtensions(garage, () => true),
+      extensionProcesses,
+      community: await load(garage, () => true, extensionProcesses),
       fetch: fakeGitHub([entry], { 'someone/counter': { tag: 'v2.0.0', files } }).fetch,
     })
     expect(t.core.restart().changes).toEqual([])
@@ -581,8 +590,8 @@ describe('the core', () => {
   })
 
   it('turns off any update, even one that uses no more, until the user turns it on again', async () => {
-    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
+    // The restart path: with extensionProcesses this extension would start without one (extension-hot-swap.test.ts).
+    const extensionProcesses = false
     const garage = tempGarage()
     install(garage, 'counter')
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { counter: { enabled: true } } }))
@@ -590,7 +599,8 @@ describe('the core', () => {
     const entry: CatalogEntry = { id: 'counter', kind: 'extension', name: 'Counter', author: 'Someone', description: 'Counts.', repo: 'someone/counter' }
     const t = start({
       garage,
-      community: await loadCommunityExtensions(garage, () => true),
+      extensionProcesses,
+      community: await load(garage, () => true, extensionProcesses),
       fetch: fakeGitHub([entry], {
         'someone/counter': { tag: 'v1.1.0', files: { 'manifest.json': JSON.stringify(newer), 'main.mjs': source('counter') } },
       }).fetch,
@@ -627,7 +637,7 @@ describe('the core', () => {
     mkdirSync(folder)
     writeFileSync(join(folder, 'manifest.json'), JSON.stringify(manifestOf('local-one')))
     writeFileSync(join(folder, 'main.mjs'), source('local-one'))
-    const t = start({ garage, community: await loadCommunityExtensions(garage, () => false) })
+    const t = start({ garage, community: await load(garage, () => false) })
     t.handle({ type: 'communityExtensions.setEnabled', enabled: true })
     t.handle({ type: 'market.installLocal', path: folder })
     t.handle({ type: 'extension.setEnabled', extensionId: 'local-one', enabled: true })
@@ -644,12 +654,12 @@ describe('the core', () => {
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ extensions: { counter: { enabled: true } } }))
     // Its own switch is on, but nothing is imported at startup.
     expect(savedOn(garage, 'counter')).toBe(false)
-    const t = start({ garage, community: await loadCommunityExtensions(garage, (id) => savedOn(garage, id)) })
+    const t = start({ garage, community: await load(garage, (id) => savedOn(garage, id)) })
     expect(t.core.communityExtensions()).toBe(false)
     expect(t.core.extensions().find((m) => m.id === 'counter')).toMatchObject({ enabled: true, community: { version: '1.0.0' } })
     expect(t.core.extensions().find((m) => m.id === 'counter')!.community?.running).toBeUndefined()
     install(garage, 'other')
-    const u = start({ garage, community: await loadCommunityExtensions(garage, () => false) })
+    const u = start({ garage, community: await load(garage, () => false) })
     expect(() => u.handle({ type: 'extension.setEnabled', extensionId: 'other', enabled: true })).toThrow(
       'Turn on community extensions before turning on Extension other',
     )
@@ -661,13 +671,13 @@ describe('the core', () => {
   })
 
   it('stops a loaded extension at once when the master switch goes off, until it goes on again', async () => {
-    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
+    // The restart path: with extensionProcesses this extension would start without one (extension-hot-swap.test.ts).
+    const extensionProcesses = false
     const garage = tempGarage()
     const command = `, commands: [{ id: 'go', label: 'Go', run(chat, { host }) { host.note(chat.id, 'went') } }]`
     install(garage, 'runner', source('runner', command))
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { runner: { enabled: true } } }))
-    const t = start({ garage, community: await loadCommunityExtensions(garage, (id) => savedOn(garage, id)) })
+    const t = start({ garage, extensionProcesses, community: await load(garage, (id) => savedOn(garage, id), extensionProcesses) })
     t.handle({ type: 'chat.create', name: 'A space' })
     const added = t.messages.findLast((m) => m.type === 'chat.added')
     const id = added?.type === 'chat.added' ? added.chat.id : ''
@@ -683,13 +693,13 @@ describe('the core', () => {
   })
 
   it('says what waits for a restart, comparing what this run loaded with the settings', async () => {
-    // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
+    // The restart path: with extensionProcesses this extension would start without one (extension-hot-swap.test.ts).
+    const extensionProcesses = false
     const garage = tempGarage()
     install(garage, 'loaded')
     install(garage, 'fresh')
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { loaded: { enabled: true } } }))
-    const t = start({ garage, community: await loadCommunityExtensions(garage, (id) => savedOn(garage, id)) })
+    const t = start({ garage, extensionProcesses, community: await load(garage, (id) => savedOn(garage, id), extensionProcesses) })
     expect(t.core.restart()).toEqual({ changes: [], canRestart: false })
 
     t.handle({ type: 'extension.setEnabled', extensionId: 'fresh', enabled: true })
@@ -831,13 +841,13 @@ describe('importing a community extension again', () => {
   it('reads main.mjs from disk each time, so a restart in the same process runs an update', async () => {
     const garage = tempGarage()
     const dir = install(garage, 'again', source('again', ", description: 'one'"))
-    const first = await loadCommunityExtensions(garage, () => true)
+    const first = await load(garage, () => true)
     writeFileSync(join(dir, 'main.mjs'), source('again', ", description: 'two'").replace("description: 'Does a thing.', ", ''))
     const later = Date.now() / 1000 + 5
     utimesSync(join(dir, 'main.mjs'), later, later)
     // As the user turning the new files on would.
     rmSync(approvalsFile(garage))
-    const second = await loadCommunityExtensions(garage, () => true)
+    const second = await load(garage, () => true)
     expect(first[0]!.extension?.description).toBe('one')
     expect(second[0]!.extension?.description).toBe('two')
   })
@@ -848,7 +858,7 @@ describe('reviewed versions', () => {
     const garage = tempGarage()
     const dir = install(garage, 'pinned', source('pinned', ", description: 'reviewed'"))
     install(garage, 'idle')
-    const first = await loadCommunityExtensions(garage, (id) => id === 'pinned')
+    const first = await load(garage, (id) => id === 'pinned')
     expect(first.find((c) => c.manifest.id === 'pinned')!.extension?.description).toBe('reviewed')
     const approvals = JSON.parse(readFileSync(approvalsFile(garage), 'utf8'))
     expect(Object.keys(approvals)).toEqual(['pinned'])
@@ -858,7 +868,7 @@ describe('reviewed versions', () => {
     writeFileSync(join(dir, 'main.mjs'), source('pinned', ", description: 'swapped'"))
     const later = Date.now() / 1000 + 5
     utimesSync(join(dir, 'main.mjs'), later, later)
-    const second = await loadCommunityExtensions(garage, () => true)
+    const second = await load(garage, () => true)
     expect(second.find((c) => c.manifest.id === 'pinned')).toMatchObject({ held: 'its files changed since you turned on 1.0.0' })
     expect(second.find((c) => c.manifest.id === 'pinned')!.extension).toBeUndefined()
     // One the user never turned on isn't approved by the first run any more.
@@ -869,7 +879,7 @@ describe('reviewed versions', () => {
     const garage = tempGarage()
     const dir = install(garage, 'pinned')
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { pinned: { enabled: true } } }))
-    await loadCommunityExtensions(garage, (id) => savedOn(garage, id))
+    await load(garage, (id) => savedOn(garage, id))
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifestOf('pinned', { version: '1.2.0', uses: ['commands', 'run'] })))
     const adapter = createFakeAdapter([], 0)
     const core = openCore({
@@ -878,7 +888,8 @@ describe('reviewed versions', () => {
       defaultEngine: adapter.id,
       machine: sandboxingMachine,
       extensions: [],
-      community: await loadCommunityExtensions(garage, (id) => savedOn(garage, id)),
+      community: await load(garage, (id) => savedOn(garage, id)),
+      extensionProcesses: behindProtocol,
       marketplaceUrl: CATALOG_URL,
     })
     cores.push(core)
@@ -892,7 +903,7 @@ describe('reviewed versions', () => {
     expect(info.enabled).toBe(true)
     expect(info.community).not.toHaveProperty('held')
     expect(info.community?.approved).toEqual({ version: '1.2.0', uses: ['run', 'commands'], tag: 'v1' })
-    const next = await loadCommunityExtensions(garage, (id) => savedOn(garage, id))
+    const next = await load(garage, (id) => savedOn(garage, id))
     expect(next[0]!.extension?.id).toBe('pinned')
   })
 
@@ -907,7 +918,8 @@ describe('reviewed versions', () => {
       defaultEngine: adapter.id,
       machine: sandboxingMachine,
       extensions: [],
-      community: await loadCommunityExtensions(garage, (id) => savedOn(garage, id)),
+      community: await load(garage, (id) => savedOn(garage, id)),
+      extensionProcesses: behindProtocol,
       marketplaceUrl: CATALOG_URL,
     })
     cores.push(core)
@@ -915,7 +927,7 @@ describe('reviewed versions', () => {
     expect(JSON.parse(readFileSync(approvalsFile(garage), 'utf8'))).toEqual({})
     expect(readFileSync(historyFile(garage), 'utf8')).toContain('"event":"uninstalled"')
     install(garage, 'gone')
-    const again = await loadCommunityExtensions(garage, () => true)
+    const again = await load(garage, () => true)
     expect(again[0]).toMatchObject({ held: 'it was never turned on in this Kothar' })
   })
 
@@ -925,12 +937,12 @@ describe('reviewed versions', () => {
     install(garage, 'idle')
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: false, extensions: { kept: { enabled: true } } }))
     // The first launch after the upgrade, with community extensions off: nothing runs, but the user's choice is kept.
-    const first = await loadCommunityExtensions(garage, (id) => savedOn(garage, id), (id) => savedSwitch(garage, id))
+    const first = await loadCommunityExtensions(garage, (id) => savedOn(garage, id), (id) => savedSwitch(garage, id), { extensionProcesses: behindProtocol })
     expect(first.every((c) => !c.extension && !c.held)).toBe(true)
     expect(Object.keys(JSON.parse(readFileSync(approvalsFile(garage), 'utf8')))).toEqual(['kept'])
     // Turned on again later: it runs instead of being held.
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { kept: { enabled: true } } }))
-    const next = await loadCommunityExtensions(garage, (id) => savedOn(garage, id), (id) => savedSwitch(garage, id))
+    const next = await loadCommunityExtensions(garage, (id) => savedOn(garage, id), (id) => savedSwitch(garage, id), { extensionProcesses: behindProtocol })
     expect(next.find((c) => c.manifest.id === 'kept')!.extension?.id).toBe('kept')
     expect(next.find((c) => c.manifest.id === 'kept')).not.toHaveProperty('held')
   })
@@ -939,7 +951,7 @@ describe('reviewed versions', () => {
     const garage = tempGarage()
     install(garage, 'timed')
     const at = new Date('2030-01-02T03:04:05.000Z')
-    await loadCommunityExtensions(garage, () => true, () => true, () => at)
+    await loadCommunityExtensions(garage, () => true, () => true, { now: () => at })
     expect(JSON.parse(readFileSync(approvalsFile(garage), 'utf8')).timed.approvedAt).toBe(at.toISOString())
     const history = readFileSync(historyFile(garage), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
     expect(history.find((entry) => entry.event === 'approved')).toMatchObject({ id: 'timed', at: at.toISOString() })
@@ -949,7 +961,7 @@ describe('reviewed versions', () => {
     const garage = tempGarage()
     install(garage, 'pinned')
     writeFileSync(approvalsFile(garage), '{ not json')
-    const loaded = await loadCommunityExtensions(garage, () => true)
+    const loaded = await load(garage, () => true)
     expect(loaded[0]).toMatchObject({ held: 'it was never turned on in this Kothar' })
     expect(existsSync(approvalsFile(garage))).toBe(true)
   })

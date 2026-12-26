@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Settings } from './chat-store.ts'
+import type { Settings } from './settings-type.ts'
 import { openWorkers, WORKER_INSTRUCTIONS } from './workers.ts'
 
 const open = (settings: Settings) => openWorkers({ settings, saveSettings: () => {}, broadcast: () => {} })

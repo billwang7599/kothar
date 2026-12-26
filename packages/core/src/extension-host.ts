@@ -236,9 +236,9 @@ export type HostDeps<C extends HostChat> = {
   addInstruction: (text: string) => void
   /** The global AGENTS.md's text (host.globalInstructions), '' for none. */
   globalInstructions: () => string
-  /** An extension's permission request (host.requestPermission), raised in the chat's running turn (turn.ts). */
+  /** An extension's permission request (host.requestPermission), raised in the chat's running turn (turn-asks.ts). */
   requestPermission: (chat: C, request: Omit<PermissionRequest, 'type' | 'requestId'>, changes: boolean) => Promise<ExtensionPermissionAnswer>
-  /** An extension's questions (host.askUser), raised in the chat's running turn as ask_user's are (turn.ts). */
+  /** An extension's questions (host.askUser), raised in the chat's running turn as ask_user's are (turn-asks.ts). */
   askUser: (chat: C, questions: Question[]) => Promise<Answers | undefined>
   /** Where a command an extension starts for a chat runs, and its sandbox. */
   commandPlaceOf: (chat: C) => Promise<Place>
