@@ -5,6 +5,7 @@ import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
 import { showToast } from '../controls.tsx'
 import { draftOf, draftQuotesOf, draftsKept, offerDraft, saveDraftQuotes, turnOnModes } from '../drafts.ts'
 import { setPendingOf } from '../pending-attachments.ts'
+import { asked, fillAgain, wasPutBack } from './handed-back.ts'
 import { quoted, splitQuotes } from './quote.tsx'
 import { pendingFrom } from './use-attachments.ts'
 
@@ -21,6 +22,15 @@ const joined = (...texts: string[]) => texts.filter((text) => text.trim()).join(
 export function comeBack(message: CameBack, send: (m: ClientMessage) => void) {
   const { chatId, text, attachments } = message
   const undone = message.type === 'chat.undone'
+  const kept = undone ? message.kept : undefined
+  if (kept !== undefined) {
+    const ask = asked.get(kept)
+    if (!ask || ask.done) return
+    if (ask.files) {
+      fillAgain(ask, attachments)
+      return wasPutBack(kept, undefined, send)
+    }
+  }
   const { quotes, rest } = splitQuotes(text)
   const cards = draftQuotesOf(chatId)
   const added = quotes.filter((quote) => !quoted(cards, quote)).map((quote) => ({ text: quote }))
@@ -31,7 +41,9 @@ export function comeBack(message: CameBack, send: (m: ClientMessage) => void) {
   const back = undone ? joined(rest, still) : joined(still, rest)
   cameBack.set(chatId, back)
   offerDraft(chatId, joined(back, still ? box.slice(still.length).replace(/^\n+/, '') : box))
-  if (attachments.length) setPendingOf(chatId, (list) => [...list, ...pendingFrom(attachments)])
+  const files = pendingFrom(attachments)
+  if (files.length) setPendingOf(chatId, (list) => [...list, ...files])
+  if (kept !== undefined) wasPutBack(kept, files, send)
   // Its mode (Plan first) is on again, for what was typed meanwhile too, as they go as one message.
   turnOnModes(chatId, message.modes, send)
   if (!draftsKept()) void import('./take-back.ts').then(({ NOT_SAVED }) => showToast(NOT_SAVED))

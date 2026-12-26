@@ -24,3 +24,10 @@ test('no var(--color-…) outside the @theme block that defines them for Tailwin
   })
   expect(found).toEqual([])
 })
+
+test("no class in one of Tailwind's own colours, which the theme drops: it would do nothing", () => {
+  const found = [...sources(ui), ...sources(extensions)].flatMap((path) =>
+    [...readFileSync(path, 'utf8').matchAll(/(?<![\w-])(?:text|bg|border|fill|stroke|ring|outline)-(?:white|black)(?![\w-])/g)].map((m) => `${relative(ui, path)}: ${m[0]}`),
+  )
+  expect(found).toEqual([])
+})

@@ -285,12 +285,18 @@ describe('chats', () => {
     t.handle({ type: 'extension.setEnabled', extensionId: mainExtension.id, enabled: false })
     expect(t.messages.slice(-3)).toEqual([
       { type: 'extension.updated', extension: expect.objectContaining({ id: mainExtension.id, enabled: false }) },
-      { type: 'chat.removed', chatId: 'main' },
-      { type: 'chat.removed', chatId: 'sub' },
+      // Only away, not deleted: a window keeps what's unsent for them.
+      { type: 'chat.removed', chatId: 'main', away: true },
+      { type: 'chat.removed', chatId: 'sub', away: true },
     ])
     expect(t.core.chats().map((c) => c.id)).toEqual([space.id])
     expect(() => t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })).toThrow('Unknown chat "main"')
     expect(() => t.handle({ type: 'context.get', chatId: 'sub' })).toThrow('Unknown chat "sub"')
+    // The window's own message, held while it was offline, is told in plain words that it waits there.
+    const closed = { type: 'chat.refused', error: `“${mainExtension.chats![0]!.name}” can’t be opened just now`, detail: expect.stringContaining('waits in the message box there') }
+    const refused: CoreMessage[] = []
+    t.core.handle({ type: 'chat.send', chatId: 'main', text: 'hi', draft: true }, (m) => refused.push(m))
+    expect(refused).toMatchObject([closed])
     expect(readFileSync(join(t.garage, 'chats', 'main', 'log.jsonl'), 'utf8')).toContain('hi')
     t.core.close()
 
@@ -3215,7 +3221,8 @@ describe('attachments', () => {
       [join(dir, 'two.png')],
       [join(dir, 'three.txt')],
     ])
-    t.handle({ type: 'chat.unqueue', chatId: chat.id, id: queue[1]!.id })
+    t.handle({ type: 'chat.unqueue', chatId: chat.id, id: queue[1]!.id, confirms: true })
+    t.handle({ type: 'chat.handedBack', chatId: chat.id, id: queue[1]!.id, saved: true })
     expect(existsSync(join(dir, 'three.txt'))).toBe(false)
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'four', attachments: [upload('four.txt', 'text/plain', '4')] })
 

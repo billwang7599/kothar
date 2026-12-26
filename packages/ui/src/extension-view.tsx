@@ -1659,7 +1659,7 @@ const fills = (node: ExtensionView): boolean =>
 // A file shown as it is (a PDF in the window's own viewer), served from its chat's places; other kinds have no preview.
 function FileView({ node }: { node: Extract<ExtensionView, { type: 'file' }> }) {
   if (!/\.pdf$/i.test(node.path)) return <p className="py-16 text-center text-muted">No preview for this kind of file.</p>
-  return <iframe src={windowChatFileUrl(node.chat, node.path)} title={node.label} className="min-h-320 w-full flex-1 rounded border bg-white" />
+  return <iframe src={windowChatFileUrl(node.chat, node.path)} title={node.label} className="min-h-320 w-full flex-1 rounded border bg-[white]" />
 }
 
 function Node({ node, act }: { node: ExtensionView; act: Act }): ReactNode {

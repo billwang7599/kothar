@@ -772,7 +772,7 @@ const PendingFiles = memo(function PendingFiles({ pending, unattach, retry }: Pe
                 <div className="relative size-48">
                   <img src={p.preview} alt={p.name} className={`block size-48 rounded-lg border object-cover shadow-raised ${p.lost || p.failed ? 'border-red' : ''}`} />
                   <span
-                    className={`absolute inset-x-2 bottom-2 truncate rounded bg-backdrop px-3 text-center text-[10px] leading-[1.4] ${isLarge(p) ? 'text-amber' : 'text-white'}`}
+                    className={`absolute inset-x-2 bottom-2 truncate rounded bg-elevated px-3 text-center text-[10px] leading-[1.4] ${isLarge(p) ? 'text-amber' : 'text-text'}`}
                     data-size
                   >
                     {p.lost ? 'Not uploaded' : p.failed ? 'Failed' : p.progress === undefined ? formatBytes(p.size) : `${Math.floor(p.progress * 100)}%`}
@@ -793,7 +793,7 @@ const PendingFiles = memo(function PendingFiles({ pending, unattach, retry }: Pe
             )}
             <Hint text="Remove">
               <button
-                className="absolute -top-4 -right-4 grid size-18 place-items-center rounded-full border bg-raised text-[12px] leading-none text-muted shadow-raised before:absolute before:-inset-3 before:content-[''] hover:text-text"
+                className="absolute -top-4 -right-4 grid size-18 place-items-center rounded-full border bg-panel-solid text-[12px] leading-none text-muted shadow-raised before:absolute before:-inset-3 before:content-[''] hover:text-text"
                 aria-label={`Remove ${p.name}`}
                 onClick={() => unattach([p])}
               >

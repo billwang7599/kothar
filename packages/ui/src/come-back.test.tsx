@@ -165,6 +165,43 @@ test.each([undone('words'), refused('words')])('with no room left to save it ($t
   expect(document.body.textContent!.split('couldn’t be saved')).toHaveLength(2)
 })
 
+/** The snapshot of a core that still keeps these for a window that hasn't said it has them. */
+const keeping = (...handedBack: string[]) => ({ ...snapshot, chats: (snapshot as { chats: object[] }).chats.map((c, i) => (i ? c : { ...c, handedBack })) }) as unknown as CoreMessage
+const handed = () => core.sent.filter((m) => m.type === 'chat.handedBack')
+/** Undo pressed on the chat's message; the id its answer comes with. */
+async function undoing() {
+  const { askUndo } = await import('./chat/handed-back.ts')
+  askUndo('space', 3, (m) => core.sent.push(m))
+  return (core.sent.at(-1) as { undo: string }).undo
+}
+
+test('an undo whose answer was lost with the connection is asked for again, and comes back once', async () => {
+  const id = await undoing()
+  const sayings: ClientMessage[] = []
+  const say = (m: ClientMessage) => sayings.push(m)
+  await start()
+  const { takeBacks } = await import('./drafts.ts')
+  await import('./chat/take-back.ts')
+  act(() => takeBacks.on!(keeping(id), say))
+  expect(sayings).toEqual([{ type: 'chat.handedBack', chatId: 'space', id, saved: false }])
+  core.sent.length = 0
+  const answer = { ...undone('only'), kept: id } as CoreMessage
+  await receive(answer)
+  await vi.waitFor(() => expect(handed()).toEqual([{ type: 'chat.handedBack', chatId: 'space', id, saved: true }]))
+  await receive(answer)
+  expect([box(), files()]).toEqual(['only', 1])
+  // The word that it's here was lost too: said once more.
+  act(() => takeBacks.on!(keeping(id), say))
+  expect(sayings.at(-1)).toEqual({ type: 'chat.handedBack', chatId: 'space', id, saved: true })
+  await receive(answer)
+  expect([box(), files()]).toEqual(['only', 1])
+})
+
+test('an answer this window never asked for isn’t put in its box', async () => {
+  await receive({ ...undone('not mine'), kept: 'somebody-else' } as CoreMessage)
+  expect([box(), files()]).toEqual(['', 0])
+})
+
 test('a refused message turns the mode it was sent with on again, and one sent without changes none', async () => {
   const toggled = () => core.sent.filter((m) => m.type === 'extension.toggle')
   core.sent.length = 0

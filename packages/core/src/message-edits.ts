@@ -9,10 +9,11 @@ import { join, sep } from 'node:path'
 import type { MessagesRemoved } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
 import { rewriteLogAtOnce, rewriteLogInPieces, writesInPieces } from './log-rewrite.ts'
+import { plainFsError } from './fs-errors.ts'
 import { messageEntries } from './memory.ts'
 import type { Attachment, ChatEntry, CoreMessage, EngineEvent as CoreEvent, QueuedMessage } from './shared.ts'
 import type { Reply } from './protocol.ts'
-import { deleteCopies, giveBack } from './take-back.ts'
+import type { HandBacks } from './hand-backs.ts'
 import { namesKotharTool } from './tool-frames.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { attachmentsHere } from './attachment-paths.ts'
@@ -189,13 +190,30 @@ const filesOf = (entry: Entry, dir: string): string[] => {
   return []
 }
 
+/** Which of these files, of messages that are gone, nothing left in the chat uses. */
+export function unusedFiles(chat: Chat, files: readonly string[], keep: readonly string[] = []) {
+  const here = join(chat.dir, 'attachments')
+  const used = new Set([
+    ...keep,
+    ...chat.entries.flatMap((e) => filesOf(e, here)),
+    ...[...chat.queue, ...(chat.takenBack?.values() ?? [])].flatMap((q) => (q.attachments ?? []).map((a) => a.path)),
+    ...(chat.handedBack ?? []).flatMap((b) => b.files.map((f) => f.path)),
+  ])
+  // Only files Kothar saved in the chat's own folders, never a path a log names elsewhere.
+  const ours = [here, join(chat.dir, TOOL_IMAGES_DIR)].map((dir) => dir + sep)
+  return [...new Set(files)].filter((path) => !used.has(path) && ours.some((dir) => path.startsWith(dir)))
+}
+
+// The ids windows make up for an undo.
+const UNDO_ID = /^[\w-]{8,64}$/
+
 export type MessageEditsDeps = {
   broadcast: (message: CoreMessage) => void
   // The latest page of the chat's log, as the UI shows a chat (shownState).
   shownLog: (chat: Chat) => { from: number; entries: Entry[] }
   attachmentsDirOf: (chat: Chat) => string
-  /** Stages a file for the composer to send again (uploads.ts stage); for an undone message's big attachments. */
-  stageUpload: (path: string) => { id: string; size: number }
+  /** Keeps an undone message until the window has it (hand-backs.ts). */
+  handBacks: Pick<HandBacks, 'keep' | 'give' | 'drop'>
   // Tells the extensions that are on (onMessagesRemoved).
   removed: (chat: Chat, removed: Omit<MessagesRemoved, 'chat'>) => void
   // Queues a message as if the user had sent it (turn.ts enqueue): it runs at once on an idle chat, in one turn with
@@ -294,22 +312,9 @@ export function openMessageEdits(deps: MessageEditsDeps) {
       deps.removed(chat, { entries: taken, firstMessage, since })
       const result = then()
       // Last: one that can't be deleted says so, but never keeps an undone or edited message from going on.
-      if (files.length) for (const path of unused(chat, files, keep)) rmSync(path, { force: true })
+      if (files.length) for (const path of unusedFiles(chat, files, keep)) rmSync(path, { force: true })
       return result
     })
-  }
-
-  // Which files of removed messages nothing left in the chat uses.
-  const unused = (chat: Chat, files: readonly string[], keep: readonly string[] = []) => {
-    const here = deps.attachmentsDirOf(chat)
-    const used = new Set([
-      ...keep,
-      ...chat.entries.flatMap((e) => filesOf(e, here)),
-      ...chat.queue.flatMap((q) => (q.attachments ?? []).map((a) => a.path)),
-    ])
-    // Only files Kothar saved in the chat's own folders, never a path a log names elsewhere.
-    const ours = [here, join(chat.dir, TOOL_IMAGES_DIR)].map((dir) => dir + sep)
-    return [...new Set(files)].filter((path) => !used.has(path) && ours.some((dir) => path.startsWith(dir)))
   }
 
   const entryOf = (chat: Chat, raw: unknown) => {
@@ -375,15 +380,29 @@ export function openMessageEdits(deps: MessageEditsDeps) {
     return remove(chat, entriesFrom(chat.entries, start), { keep: kept, still, then })
   }
 
-  const undo = (chat: Chat, raw: unknown, reply: Reply) => {
+  const undo = (chat: Chat, raw: unknown, reply: Reply, undoId: unknown) => {
     const { entry, message } = ownMessage(chat, raw)
-    // Its own files stay until the window has them, which may have closed by the time a long chat's undo lands.
-    const own = attachmentsHere(deps.attachmentsDirOf(chat), message.attachments) ?? []
-    const then = () => {
-      const given = giveBack(own, deps.stageUpload, (files) => reply({ type: 'chat.undone', chatId: chat.info.id, text: message.text, ...(message.modes && { modes: message.modes }), ...files }))
-      deleteCopies(unused(chat, given))
+    const files = attachmentsHere(deps.attachmentsDirOf(chat), message.attachments) ?? []
+    // Kept first, words and files, until the window has them: it may be gone by the time a long chat's undo lands.
+    const confirms = typeof undoId === 'string' && UNDO_ID.test(undoId)
+    const id = confirms ? undoId : randomBytes(8).toString('hex')
+    const { text, modes } = message
+    const failed = (error: unknown) => {
+      deps.handBacks.drop(chat, id)
+      throw error
     }
-    return remove(chat, entriesFrom(chat.entries, entry), { keep: own.map((a) => a.path), still: stillOwn(chat, raw), then })
+    try {
+      deps.handBacks.keep(chat, { id, entry, text, ...(modes && { modes }), files, confirms }, reply)
+    } catch (error) {
+      const why = plainFsError(error, chat.dir)
+      failed(why ? new Error(`Nothing was changed. ${why}`) : error)
+    }
+    try {
+      const done = remove(chat, entriesFrom(chat.entries, entry), { still: stillOwn(chat, raw), then: () => deps.handBacks.give(chat, id) })
+      return done instanceof Promise ? done.catch(failed) : done
+    } catch (error) {
+      return failed(error)
+    }
   }
 
   return {
@@ -451,10 +470,10 @@ export function openMessageEdits(deps: MessageEditsDeps) {
     /**
      * Removes the user's message at entry and everything after it, and gives back what it said and carried, for the
      * composer (chat.undone), which sends its files again as new uploads. A file is deleted only once the window has it
-     * (take-back.ts). Asked twice while it's on its way, it answers once.
+     * (hand-backs.ts). Asked twice while it's on its way, it answers once.
      */
-    undoMessage(chat: Chat, raw: unknown, reply: Reply) {
-      return inOrder(chat, `undo ${String(raw)}`, () => undo(chat, raw, reply))
+    undoMessage(chat: Chat, raw: unknown, reply: Reply, undoId?: unknown) {
+      return inOrder(chat, `undo ${String(raw)}`, () => undo(chat, raw, reply, undoId))
     },
 
     /** Waits for the edits of long chats still on their way, as Kothar quits. */

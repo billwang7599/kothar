@@ -42,12 +42,15 @@ export function openDeviceSockets({ holdAwake, clock }: {
   // This computer's own windows, which hear when the paired devices change (a phone just paired).
   const windows = new Set<WebSocket>()
 
-  // Whether it was sent: false once the socket is closed.
+  // Whether it was sent: false once the socket is closed, or cut here with the message still waiting.
   const sendAnyway = (socket: WebSocket, message: Message) => {
     if (socket.readyState !== WebSocket.OPEN) return false
     socket.send(JSON.stringify(message))
     // terminate frees what's waiting at once; the device's page or app connects again by itself.
-    if (capped.has(socket) && socket.bufferedAmount > DEVICE_WAITING_BYTES) socket.terminate()
+    if (capped.has(socket) && socket.bufferedAmount > DEVICE_WAITING_BYTES) {
+      socket.terminate()
+      return false
+    }
     return true
   }
   const send = (socket: WebSocket, message: Message) => !signedOut.has(socket) && sendAnyway(socket, message)

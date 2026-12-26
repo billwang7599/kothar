@@ -2,7 +2,8 @@
 // WebSocket as base64 (server.ts POST /uploads). A message then names each by its id, and the core moves it into the
 // chat's attachments (turn.ts sendMessage). Nothing is read into memory; a file's size is limited by the user's largest
 // attachment (Settings), if any, and the disk.
-// Staged files a message never took (removed from the composer, a window closed) are swept after a day.
+// The window drops a staged file the user removes. One it never dropped or sent is swept after 30 days: until then it may
+// belong to an unsent draft, also one whose space is missing for now (ui away-chats.ts).
 import { randomBytes } from 'node:crypto'
 import { copyFileSync, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,7 +34,7 @@ const capped = (limit: number) => {
   })
 }
 const ID = /^[0-9a-f]{32}$/
-const STALE_MS = 24 * 60 * 60 * 1000
+const STALE_MS = 30 * 24 * 60 * 60 * 1000
 
 // A hard link where it can be made, else a copy (another disk); fails if dest exists, either way.
 function linkOrCopy(source: string, dest: string) {
@@ -111,14 +112,15 @@ export function openUploads(garage: string, now: () => Date = () => new Date()) 
       const path = pathOf(id)
       if (path) rmSync(path, { force: true })
     },
-    /** Removes staged files older than a day, which no message will take now. */
+    /** Removes files staged more than 30 days ago, which no message will take now. */
     sweep() {
       if (!existsSync(dir)) return
       const cutoff = now().getTime() - STALE_MS
       for (const name of readdirSync(dir)) {
         const path = join(dir, name)
         try {
-          if (statSync(path).mtimeMs < cutoff) rmSync(path, { force: true })
+          // ctime: a file handed back by Undo is a link to the old one, with its old mtime.
+          if (statSync(path).ctimeMs < cutoff) rmSync(path, { force: true })
         } catch {}
       }
     },
