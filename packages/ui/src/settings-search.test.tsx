@@ -133,7 +133,7 @@ test('picking a result opens its page and its Advanced, shows it, and Advanced d
   typeSearch('attachment')
   const result = [...dialog().querySelectorAll('ul[aria-label="Matching settings"] button')][0]!
   expect(result.textContent).toContain('Largest attachment')
-  expect(result.textContent).toContain('General › Work folder › Advanced')
+  expect(result.textContent).toContain('General › Advanced')
   expect(advanced()!.open).toBe(false)
   act(() => (result as HTMLButtonElement).click())
   expect(openPage).toHaveBeenCalledWith('general')

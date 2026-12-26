@@ -84,7 +84,7 @@ it('has no Add of its own: adding servers is the Tools tab’s, and the list has
   expect((p.view() as { children: ExtensionView[] }).children[0]).toMatchObject({ type: 'list' })
   for (const gone of ['Add a server', 'Search the catalog', '"label":"Catalog"', '"label":"Check"', 'Import from other apps']) expect(shown).not.toContain(gone)
   // Empty, it just says so: the Add servers… button above is the way in, and naming other places went in a circle.
-  expect(shown).toContain('"empty":"None yet."')
+  expect(shown).toContain('"empty":"No MCP servers yet"')
   expect(shown).not.toContain('MCP servers tab')
 })
 

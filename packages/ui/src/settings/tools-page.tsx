@@ -73,7 +73,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
             />
           )}
         </div>
-        {cost?.chat && (
+        {cost?.chat && tokensShown && (
           <p className="text-sm text-faint">
             Not counted: {engineName}’s own prompt and built-in tools, and the conversation itself.
           </p>
@@ -117,7 +117,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
         <Section
           id={ANCHORS.engineTools}
           title="Engine tools"
-          hint={`${engineName} sends these itself, so they aren’t counted.`}
+          hint={tokensShown && `${engineName} sends these itself, so they aren’t counted.`}
           plain
         >
           <EngineToolsMaster settings={engineTools} connected={connected} send={send} />
@@ -131,6 +131,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
 // One source, folded: its name, how many items, its total; open, each item with its own count. A filter opens them all.
 function CostSection({ section, open }: { section: ToolCostSection; open: boolean }) {
   const [shown, setShown] = useState(false)
+  const tokensShown = useTokenCountsShown()
   const count = section.items.length
   const noun = section.source === 'context' ? (count === 1 ? 'part' : 'parts') : count === 1 ? 'tool' : 'tools'
   const hint = SOURCE_HINTS[section.source]
@@ -146,7 +147,7 @@ function CostSection({ section, open }: { section: ToolCostSection; open: boolea
         <span className="min-w-0 truncate text-ui font-medium">{section.label}</span>
         <span className="min-w-0 flex-1 truncate text-sm text-muted">
           {count} {noun}
-          {section.pending?.length ? ` · ${section.pending.length} not counted yet` : ''}
+          {tokensShown && section.pending?.length ? ` · ${section.pending.length} not counted yet` : ''}
         </span>
         <Tokens tokens={section.tokens} unit hint={hint ? `${hint} ${ESTIMATE_HINT}` : ESTIMATE_HINT} className="text-sm text-muted" />
       </summary>

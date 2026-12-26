@@ -176,6 +176,8 @@ From Settings
 - A section's description says what the section is for, once. Don't repeat the page's description in the first
   section ("A space picks its profile from the shield…" appears twice on Permissions).
 - A section heading and its only row don't share a name (ENGINE TOOLS → "Engine tools").
+- A section's text buttons (**New profile**, **Show all**) are `small` ghosts pulled out by their own padding (`-mx-8`), so
+  their words end where the card under them ends.
 - Rarely changed settings on a page go under its one "More options ›" fold, last on the page.
 - Not installed, not signed in, empty: group them under one quiet fold ("5 more engines you can add ›") instead of a
   full block each with its install command.

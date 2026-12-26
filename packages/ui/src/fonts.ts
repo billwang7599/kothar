@@ -21,7 +21,7 @@ const FAMILY = 'family:'
 export const familyValue = (family: string) => FAMILY + family
 export const familyOf = (font: string) => (font.startsWith(FAMILY) ? font.slice(FAMILY.length) : undefined)
 
-/** The text sizes the menu offers, in px: the interface's base size (Default is 13 px; chat text is a step larger). */
+/** The text sizes the menu offers, in px: the base size of the interface and of chat text (Default is 13 px). */
 export const SIZE_CHOICES = [12, 13, 14, 15, 16, 18, 20] as const
 /** What a typed size may be, in px. */
 export const SIZE_RANGE = { min: 9, max: 32 } as const

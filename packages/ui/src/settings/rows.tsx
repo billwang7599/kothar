@@ -141,7 +141,7 @@ type SectionProps = {
   hint?: ReactNode
   /** The rest of the explanation, behind a small ⓘ after the hint. */
   more?: ReactNode
-  /** Controls at the right of the title, such as Reset to defaults. */
+  /** Controls at the right of the title, such as Reset to defaults. Small ghost buttons are pulled out by their own padding (-mx-8), so their words end at the card's edge. */
   action?: ReactNode
   /** Children drawn as they are, not in a card (lists and editors with their own layout). */
   plain?: boolean

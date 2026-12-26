@@ -138,7 +138,7 @@ async function turnOff(engine: EngineInfo, use: InUse) {
     next
       ? `Chats that follow the Chat model list use ${next} next. A chat set to a ${name} model of its own can't send until you pick another.`
       : `No other model in the Chat list is on, so chats can't send until you turn an engine on or add a model.`,
-  ].join('\n')
+  ].join('\n\n')
   return confirm({ text: `Turn off ${name}?`, body, ok: 'Turn off', danger: true })
 }
 
@@ -150,12 +150,7 @@ function EngineRow({ engine, accounts, check, connected, send, editing, setEditi
   return (
     <SettingRow
       id={settingAnchor('engine', engine.id)}
-      name={
-        <span>
-          {name}
-          {name !== engine.id && <span className="ml-6 font-mono text-sm text-faint">{engine.id}</span>}
-        </span>
-      }
+      name={name}
       description={<EngineStatus state={state} detail={engine.detail} />}
       below={
         acp && editing ? (

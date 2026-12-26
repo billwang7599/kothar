@@ -85,9 +85,12 @@ const toolsOf = (server: TabServer, settings: string): ExtensionView => ({
   ],
 })
 
+/** The one empty line, the same in the tab and in Settings. */
+export const NO_SERVERS = 'No MCP servers yet'
+
 export function renderTab(servers: TabServer[], state: TabState): ExtensionView {
   const add: ExtensionView = { type: 'link', text: 'Add servers…', url: state.add }
-  if (!servers.length) return { type: 'stack', children: [{ type: 'empty', text: 'No MCP servers yet' }, add] }
+  if (!servers.length) return { type: 'stack', children: [{ type: 'empty', text: NO_SERVERS }, add] }
   const searching = servers.length >= SEARCH_FROM
   const shown = filtered(servers, state.query)
   const children: ExtensionView[] = []

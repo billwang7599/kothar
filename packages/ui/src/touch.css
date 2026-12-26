@@ -211,7 +211,7 @@
     }
   }
   /* Small buttons side by side in a bar or a list's row are 44 px each, edge to edge, so none reaches into the next. */
-  :is([data-find-bar], [data-sort], [data-popup] li.h-28, [aria-label='Queued messages']) .touch-hit {
+  :is([data-find-bar], [data-sort], [data-popup] li.h-28, [data-model-row], [aria-label='Queued messages']) .touch-hit {
     min-width: 44px;
     height: 44px;
   }

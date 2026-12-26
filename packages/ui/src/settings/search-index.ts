@@ -4,7 +4,7 @@ import { PERMISSION_SWITCHES, type ExtensionInfo, type PromptInfo } from '@kotha
 import { onPairedDevice } from '../paired-device.ts'
 import { shortcutActions } from '../shortcuts.ts'
 import { engineName, modelRolesOf } from '../state.ts'
-import { SSH_HOSTS_ABOUT } from '../ssh-hosts.tsx'
+import { SSH_HOSTS_HINT, SSH_HOSTS_MORE } from '../ssh-hosts.tsx'
 import { PERMISSIONS } from '../context-parts.tsx'
 import { ANCHORS, engineToolAnchor, hasRowsOf, placeOf, promptsOnly, settingAnchor, TOOL_GROUP_LABELS, type SettingEntry } from './search.ts'
 import type { PageProps } from './types.ts'
@@ -12,21 +12,21 @@ import type { PageProps } from './types.ts'
 // The settings every Kothar has, page by page. A function, as the modules it reads may still be loading when this one is.
 const fixedEntries = (): SettingEntry[] => [
   // General
-  { page: 'general', anchor: ANCHORS.workFolder, section: 'Work folder', label: 'Work folder', text: 'where agents and subagents work folder path' },
-  { page: 'general', anchor: ANCHORS.gitMode, ...(!onPairedDevice() && { section: 'Work folder' }), label: 'Where agents edit', aliases: ['Worktrees', 'Edit in place'], text: 'git folder in the folder separate branch worktree checkout in place' },
+  { page: 'general', anchor: ANCHORS.workFolder, label: 'Work folder', text: 'where agents and subagents work folder path' },
+  { page: 'general', anchor: ANCHORS.gitMode, label: 'Where agents edit', aliases: ['Worktrees', 'Edit in place'], text: 'git folder in the folder separate branch worktree checkout in place' },
   { page: 'general', anchor: ANCHORS.editor, section: 'Open files with', label: 'Code and text', aliases: ['Open files with', 'Editor'], text: 'code and text files editor file links click vscode cursor zed terminal command default app' },
   { page: 'general', anchor: ANCHORS.openPdfs, section: 'Open files with', label: 'PDFs', text: 'open pdf files with preview skim acrobat default app' },
   { page: 'general', anchor: ANCHORS.openPictures, section: 'Open files with', label: 'Pictures', aliases: ['Images'], text: 'open pictures images photos png jpg with preview default app' },
   { page: 'general', anchor: ANCHORS.openOther, section: 'Open files with', label: 'Everything else', aliases: ['Other files'], text: 'open other files with default app' },
   { page: 'general', anchor: ANCHORS.openWithAdd, section: 'Open files with', label: 'Add a file type', aliases: ['File types'], text: 'open with per file type extension md csv obsidian app' },
-  { page: 'general', anchor: ANCHORS.terminal, section: 'Work folder', label: 'Terminal', text: 'Open in Terminal iterm ghostty warp' },
+  { page: 'general', anchor: ANCHORS.terminal, label: 'Terminal', text: 'Open in Terminal iterm ghostty warp' },
   { page: 'general', anchor: settingAnchor('updates'), section: 'Updates', label: 'Updates', text: 'update new version check for updates now automatically download restart release' },
   { page: 'general', anchor: ANCHORS.fullDiskAccess, section: 'macOS', label: 'Full Disk Access', aliases: ['Folder access'], text: 'macos privacy prompt documents desktop downloads icloud drive external folder allow system settings tcc' },
   { page: 'general', anchor: settingAnchor('notifications'), section: 'Notifications', label: 'Show notifications', text: 'notify alerts' },
   { page: 'general', anchor: settingAnchor('notify', 'needsYou'), section: 'Notifications', label: 'Needs you', text: 'notify permission request question waiting' },
   { page: 'general', anchor: settingAnchor('notify', 'finished'), section: 'Notifications', label: 'Finished', text: 'notify done turn' },
   { page: 'general', anchor: settingAnchor('notify', 'errors'), section: 'Notifications', label: 'Errors', text: 'notify failed' },
-  { page: 'general', anchor: ANCHORS.attachments, section: 'Work folder', label: 'Largest attachment', text: 'file size limit upload MB', advanced: true },
+  { page: 'general', anchor: ANCHORS.attachments, label: 'Largest attachment', text: 'file size limit upload MB', advanced: true },
   { page: 'general', anchor: ANCHORS.debugMode, section: 'Advanced', label: 'Debug mode', aliases: ['Show background errors'], text: 'debug errors retries memory summaries paused log troubleshoot', advanced: true },
   { page: 'shortcuts', anchor: ANCHORS.shortcuts, section: 'Shortcuts', label: 'Shortcuts', aliases: ['Keyboard shortcuts', 'Keys'], text: 'keyboard keys bindings hotkeys' },
   { page: 'shortcuts', anchor: settingAnchor('shortcuts', 'reset'), section: 'Shortcuts', label: 'Reset all shortcuts', text: 'keyboard keys restore defaults' },
@@ -63,7 +63,7 @@ const fixedEntries = (): SettingEntry[] => [
     ...(name === 'autoRunCommands' && { aliases: ['Allow commands'] }),
     text: `${PERMISSIONS[name].about} sandbox ask approve`,
   })),
-  { page: 'permissions', anchor: ANCHORS.sshHosts, label: 'Allowed SSH hosts', text: SSH_HOSTS_ABOUT },
+  { page: 'permissions', anchor: ANCHORS.sshHosts, label: 'Allowed SSH hosts', text: `${SSH_HOSTS_HINT} ${SSH_HOSTS_MORE}` },
   // Appearance
   { page: 'appearance', anchor: ANCHORS.theme, label: 'Theme', aliases: ['Dark mode', 'Light mode'], text: 'base color scheme dark light system glass themes' },
   { page: 'appearance', anchor: settingAnchor('sidebar-nav', 'left'), section: 'Sidebar navigation', label: 'Left sidebar', aliases: ['Launchers as icons', 'Launchers as a list'], text: 'sidebar navigation list icons launchers notes artifacts research rows' },
@@ -77,7 +77,7 @@ const fixedEntries = (): SettingEntry[] => [
   { page: 'appearance', anchor: settingAnchor('chat-width'), section: 'Display', label: 'Chat width', text: 'column narrow wide messages slider px reset' },
   { page: 'appearance', anchor: settingAnchor('paths', 'header'), section: 'File paths', label: 'Paths at the top of a space', text: 'file paths header' },
   { page: 'appearance', anchor: settingAnchor('paths', 'context'), section: 'File paths', label: 'Paths in the folders panel', text: 'file paths folders files' },
-  { page: 'appearance', anchor: settingAnchor('tokens', 'shown'), section: 'Token counts', label: 'Show token counts', text: 'tokens estimate context cost size' },
+  { page: 'appearance', anchor: settingAnchor('tokens', 'shown'), section: 'Display', label: 'Show token counts', aliases: ['Token counts'], text: 'tokens estimate context cost size' },
   // Marketplace, first under Installed: what guards every installed extension (each has a page of its own below it).
   { page: 'marketplace', anchor: 'section-community-hub', label: 'Community extensions', text: 'community hub extensions turn on run other people code installed' },
   { page: 'marketplace', anchor: 'section-marketplace', label: 'Marketplace', text: 'turn on off enable update updates update all new version marketplace browse themes skills mcp servers install an extension plugins store download from folder catalog network' },

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ToolCost } from '@kothar/core/shared'
 import { showTokenCounts } from '../token-counts.ts'
 import type { ChatView } from '../state.ts'
-import { EveryMessage, HEAVY_TOOLS, messageParts, TOOLS_HINT } from './every-message.tsx'
+import { EveryMessage, HEAVY_TOOLS, messageParts, ONLY_KOTHARS, TOOLS_HINT } from './every-message.tsx'
 import { receiveToolCost } from './tool-cost.tsx'
 import { ToolsPage } from './tools-page.tsx'
 
@@ -112,12 +112,25 @@ test('the list names the files agents read from each folder, About you with Edit
   expect(edits).toEqual(['about'])
 })
 
-test('without Show token counts, the lines show and no count does', () => {
+test('without Show token counts, the user’s own lines show, with no count and nothing that’s only there for its count', () => {
   act(() => root.render(<Tooltip.Provider><EveryMessage cost={COST} folders={['/p/api']} /></Tooltip.Provider>))
   expect(container.textContent).toContain('Read from api: AGENTS.md, CLAUDE.md')
   expect(container.textContent).not.toContain('≈')
+  expect(container.querySelector('[data-every-line="Kothar’s rules"], [data-every-line="Tools"]')).toBeNull()
+  // A heavy MCP server is one the user can turn off, so it stays.
+  expect(container.querySelector('[data-every-line="DaVinci Resolve"]')).not.toBeNull()
   // Without About you's path, it's listed like any other instruction file.
   expect(container.textContent).not.toContain('About you')
+})
+
+test('without Show token counts and with nothing of the user’s own, one line says so', () => {
+  const cost: ToolCost = { ...COST, sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 10, items: [{ name: 'Role of this chat', tokens: 10, source: 'core' }] }] }
+  const draw = () => act(() => root.render(<Tooltip.Provider><EveryMessage cost={cost} folders={[]} /></Tooltip.Provider>))
+  draw()
+  expect(container.textContent).toBe(ONLY_KOTHARS)
+  act(() => showTokenCounts(true))
+  draw()
+  expect([...container.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['Kothar’s rules≈10', 'Tools≈0'])
 })
 
 test('the Tools and context page shows In every message for the picked space, before By source', () => {
@@ -148,6 +161,8 @@ test('the Tools and context page shows In every message for the picked space, be
   expect(every.compareDocumentPosition(container.querySelector('#section-tools-sources')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   act(() => [...every.querySelectorAll('button')].find((b) => b.textContent === 'Edit →')!.click())
   expect(opened).toEqual(['agents#section-about-you'])
+  // Counts are off, so nothing says what isn't counted.
+  expect(container.textContent).not.toMatch(/not counted|aren’t counted/i)
   // The Instructions hint no longer sends you to a Context tab.
   expect(container.innerHTML).not.toContain('Context tab')
 })
