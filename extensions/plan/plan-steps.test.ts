@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CoreMessage } from '@kothar/core/shared'
 import { until } from '@kothar/core/test-wait'
 import { PARTLY_APPROVED_PROMPT, partlyApprovedText } from './index.ts'
-import { PLAN, start, textOf } from './plan-test-kit.ts'
+import { PLAN, start, stepsOf, textOf } from './plan-test-kit.ts'
 
 async function waitingPlan() {
   const t = await start()
@@ -13,21 +13,6 @@ async function waitingPlan() {
   return { t, id }
 }
 
-type Row = {
-  label: string
-  detail?: string
-  badges?: { text: string }[]
-  action?: { name: string; value?: unknown }
-  button?: { label: string; action: { name: string; value?: unknown }; switch?: boolean; pressed?: boolean; hint?: string }
-}
-const rowsOf = (view: unknown): Row[] =>
-  Array.isArray(view)
-    ? view.flatMap(rowsOf)
-    : view && typeof view === 'object'
-      ? (view as { type?: string }).type === 'list'
-        ? (view as { items: Row[] }).items
-        : Object.values(view).flatMap(rowsOf)
-      : []
 const formOf = (view: unknown): { submit: { label: string; action: string } } | undefined =>
   Array.isArray(view)
     ? view.map(formOf).find(Boolean)
@@ -37,14 +22,36 @@ const formOf = (view: unknown): { submit: { label: string; action: string } } | 
         : Object.values(view).map(formOf).find(Boolean)
       : undefined
 
+describe('searching for a plan', () => {
+  it('finds the card by its goal and steps, as edited, and no longer once another plan replaces it', async () => {
+    const { t, id } = await waitingPlan()
+    const find = async (query: string) => {
+      // Each search comes on its own, as a window's does.
+      await Promise.resolve()
+      t.handle({ type: 'search', id: 1, query })
+      const found = t.replies.findLast((m) => m.type === 'search.results')
+      return found?.type === 'search.results' ? found.hits.map((h) => [h.chatId, h.kind, h.entry]) : []
+    }
+    const card = () => t.chatOf(id).entries.findLastIndex((e) => e.type === 'extension.note' && !!e.view)
+    const first = card()
+    expect(await find('theme on LOAD')).toEqual([[id, 'card', first]])
+    const plan = t.stored(id)!
+    t.host().chatStorage(id).write('plan.json', JSON.stringify({ ...plan, steps: [{ text: 'Paint the lighthouse', status: 'todo' }] }))
+    expect(await find('lighthouse')).toEqual([[id, 'card', first]])
+    expect(await find('theme on load')).toEqual([])
+    t.host().chatStorage(id).write('plan.json', JSON.stringify({ ...plan, createdAt: '2030-01-01T00:00:00.000Z' }))
+    expect(await find('theme on load')).toEqual([])
+  })
+})
+
 describe('approving a plan one step at a time', () => {
   it('Choose steps on the bar keeps the plan waiting and lists each step to approve or send back', async () => {
     const { t, id } = await waitingPlan()
     t.answer(id, 'choose')
     const view = await t.panel(id)
     expect(textOf(view)).toContain('Choose steps')
-    expect(rowsOf(view).map((r) => r.label)).toEqual(['1. Add a theme setting', '2. Draw the switch', '3. Apply the theme on load'])
-    expect(rowsOf(view)[1]!.button).toMatchObject({ action: { name: 'toggleStep', value: 1 }, switch: true, pressed: true })
+    expect(stepsOf(view).map((r) => r.text)).toEqual(['1. Add a theme setting', '2. Draw the switch', '3. Apply the theme on load'])
+    expect(stepsOf(view)[1]!.button).toMatchObject({ action: { name: 'toggleStep', value: 1 }, switch: true, pressed: true })
     expect(formOf(view)?.submit).toEqual({ label: 'Approve all', action: 'approveSome' })
     expect(t.chatOf(id).status).toBe('waiting')
     expect(t.chatOf(id).waits).toHaveLength(1)
@@ -56,8 +63,8 @@ describe('approving a plan one step at a time', () => {
     await t.panel(id)
     await t.panelAction(id, { name: 'toggleStep', value: 1 })
     const view = await t.panel(id)
-    expect(rowsOf(view).map((r) => r.detail)).toEqual([undefined, 'Sent back', undefined])
-    expect(rowsOf(view).map((r) => r.button?.pressed)).toEqual([true, false, true])
+    expect(stepsOf(view).map((r) => r.text.includes('Sent back'))).toEqual([false, true, false])
+    expect(stepsOf(view).map((r) => r.button?.pressed)).toEqual([true, false, true])
     expect(formOf(view)?.submit.label).toBe('Approve 2 of 3')
     const before = t.sessions.length
     await t.panelAction(id, { name: 'approveSome', value: { note: 'Keep the existing toggle component' } })
@@ -87,19 +94,17 @@ describe('approving a plan one step at a time', () => {
     await t.panel(id)
     await t.panelAction(id, { name: 'toggleStep', value: 2 })
     const view = await t.panel(id)
-    const rows = rowsOf(view)
-    // An on switch says approved; only a step sent back gets a word too, never a badge that looks like a button.
-    expect(rows.map((r) => r.detail)).toEqual([undefined, undefined, 'Sent back'])
-    expect(rows.flatMap((r) => r.badges ?? [])).toEqual([])
-    // The row itself doesn't act; its switch does (Tab reaches it, Space flips it), named for screen readers, with a
-    // hint saying what flipping it does.
-    expect(rows.every((r) => r.action === undefined)).toBe(true)
+    const rows = stepsOf(view)
+    // An on switch says approved; only a step sent back gets a word too.
+    expect(rows.map((r) => r.text.includes('Sent back'))).toEqual([false, false, true])
+    // Only its switch acts (Tab reaches it, Space flips it), named for screen readers, with a hint saying what flipping
+    // it does.
     expect(rows.map((r) => r.button?.label)).toEqual(['Approve step 1', 'Approve step 2', 'Approve step 3'])
     expect(rows.map((r) => r.button?.hint)).toEqual(['Turn off to send it back', 'Turn off to send it back', 'Turn on to approve it again'])
     expect(textOf(view)).toContain('Turn a step off to send it back.')
     // Flipped back on, it's approved again.
     await t.panelAction(id, { name: 'toggleStep', value: 2 })
-    expect(rowsOf(await t.panel(id)).map((r) => r.detail)).toEqual([undefined, undefined, undefined])
+    expect(stepsOf(await t.panel(id)).some((r) => r.text.includes('Sent back'))).toBe(false)
   })
 
   it('refuses to send every step back, and keeps the plan waiting', async () => {

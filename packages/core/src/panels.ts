@@ -18,6 +18,7 @@ import { withOwnIcons } from './icons.ts'
 import { isToggled, toggleInfo, toggleOf, withOnly } from './composer-toggles.ts'
 import { messageActionInfo, messageAt, messageDetailInfo } from './message-actions.ts'
 import type {
+  ChatEntry,
   ChatInfo,
   CommandInfo,
   StatusLineInfo,
@@ -466,6 +467,18 @@ export function openPanels(deps: PanelDeps) {
     if (!view) throw new Error(`${extension.name} has no note view "${String(viewId)}"`)
     return { extension, view }
   }
+  // A live card's words for Search, as they are now; none for any other entry, or a card that can't say (its extension is
+  // off, or fails).
+  const cardText = (chat: Chat, entry: ChatEntry): string | undefined => {
+    if (entry.type !== 'extension.note' || !entry.view) return undefined
+    try {
+      const { extension, view } = noteViewOf(chat, entry.extension, entry.view.id)
+      const text = view.searchText?.(entry.view.key, detailOf(chat), contextOf(extension))
+      return typeof text === 'string' ? text : undefined
+    } catch {
+      return undefined
+    }
+  }
   const renderNoteView = async (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown, failed?: Failed & { error: unknown }) => {
     const base = { type: 'extension.noteView' as const, chatId: chat.info.id, extension: String(extensionId), noteView: String(viewId), key: String(key) }
     try {
@@ -540,6 +553,7 @@ export function openPanels(deps: PanelDeps) {
     nameMessage,
     renderDetail,
     renderNoteView,
+    cardText,
     noteViewAction,
     flipToggle,
     panelOf,

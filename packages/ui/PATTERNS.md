@@ -301,6 +301,8 @@ the way in stays visible and shows its keys.
   opens (`PopupFrame firstFocus`). Inside an open card the keys are the card's. An extension's wait card under its row
   holds only its buttons, at the card's end: the row already says what waits. Its one primary is the Inbox-only answer
   marked primary (Plan's **Approve**), with the bar's own primary (**Show plan**) a ghost beside it.
+- **A plan's card** is found by its goal and steps (`searchText` of an extension's live card), one row like a message's;
+  opening it goes to the card itself.
 - **Search groups** (⌘O): a query's message matches sit under their chat's name, a small `text-xs` 600 `--muted`
   heading (`role="presentation"`, wrapping, never cut) that the arrows pass over; the rows under it show only the
   match's line and its time, the chat's name in `sr-only` text for screen readers. A chat whose name matches comes
@@ -348,7 +350,7 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
 - An empty section in a list is hidden, not shown as "No files." under a heading. If the user needs to add the first
   one, show the Add control alone.
 - A side panel tab with nothing in it says so in one line. How to get something there goes in a `Hint` or the wiki
-  (Plan's "Pick Plan first in the message box's Mode menu…" is three lines).
+  (Plan's tab: "No plan yet", with how to get one on hover).
 - Don't: mix button shapes in one empty state (a square button beside rounded suggestion pills).
 
 ### Empty chats

@@ -176,3 +176,15 @@ export const buttonsOf = (view: unknown): string[] =>
         ? [(view as { label: string }).label]
         : Object.values(view).flatMap(buttonsOf)
       : []
+
+/** A plan's steps as a view draws them, in order: each one's Markdown, its status word, and its switch in Choose steps. */
+export type StepRow = { text: string; badges: string[]; button?: { label: string; action: { name: string; value?: unknown }; switch?: boolean; pressed?: boolean; hint?: string } }
+export const stepsOf = (view: unknown): StepRow[] => {
+  if (Array.isArray(view)) return view.flatMap(stepsOf)
+  if (!view || typeof view !== 'object') return []
+  const node = view as ExtensionView
+  if (node.type !== 'row' || node.children[0]?.type !== 'markdown') return Object.values(view).flatMap(stepsOf)
+  const [step, ...end] = node.children
+  const button = end.find((child) => child.type === 'button')
+  return [{ text: step.text, badges: end.flatMap((child) => (child.type === 'badge' ? [child.text] : [])), ...(button && { button }) }]
+}

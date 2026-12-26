@@ -126,6 +126,18 @@ describe('searchChats', () => {
     }
   })
 
+  it('finds an extension’s live card by its words as they are now, without counting it among the messages', () => {
+    const note = (at: string, key: string): ChatEntry => ({ at, type: 'extension.note', text: 'Plan: Dark mode', extension: 'plan', view: { id: 'card', key } })
+    const entries = [reply('2026-03-01T00:00:00Z', 'the toggle'), note('2026-03-01T00:00:01Z', 'gone'), note('2026-03-01T00:00:02Z', 'now'), reply('2026-03-01T00:00:03Z', 'a toggle')]
+    const chat: Searchable = { id: 'c', name: 'C', entries, cardText: (e) => (e.type === 'extension.note' && e.view?.key === 'now' ? 'Dark mode\n1. Draw the toggle\n2. Save it' : undefined) }
+    const hits = searchChats([chat], 'toggle')
+    expect(hits.map((h) => [h.kind, h.entry])).toEqual([['text', 3], ['card', 2], ['text', 0]])
+    expect(hits.filter((h) => h.kind !== 'card').map((h) => h.nth)).toEqual([1, 0])
+    expect(hits[1]!.snippet).toBe('Dark mode · Draw the toggle · Save it')
+    // An agent's search passes no cardText, so it finds messages alone, as before.
+    expect(searchChats([{ id: 'c', name: 'C', entries }], 'Dark mode')).toEqual([])
+  })
+
   it('returns the same hits, in the same order, as previewing every match before cutting', () => {
     // Mixed chats: tool calls between messages, messages that don't match, and many ties in `at`, across chats too.
     const at = (i: number) => `2026-04-01T00:00:${String(i % 7).padStart(2, '0')}Z`
