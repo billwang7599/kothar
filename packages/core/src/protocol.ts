@@ -79,7 +79,7 @@ export type ProtocolDeps = {
   groups: Pick<Groups, 'rename' | 'move'>
   groupActions: Pick<GroupActions, 'create' | 'remove'>
   deleteChat: (chat: Chat) => void
-  updateChat: (chat: Chat, change: Partial<ChatInfo>) => void
+  updateChat: (chat: Chat, change: Partial<ChatInfo>, options?: { later?: boolean }) => void
   checkActive: (chat: Chat) => void
   setModel: (chat: Chat, engine?: string, model?: string, thinking?: string) => void
 
@@ -295,7 +295,7 @@ export function openProtocol(deps: ProtocolDeps) {
     'chat.delete': (message) => deps.deleteChat(chatFor(message.chatId)),
     'chat.read': (message) => {
       const chat = chatFor(message.chatId)
-      return isUnread(chat.info) ? deps.updateChat(chat, { readAt: deps.now().toISOString() }) : undefined
+      return isUnread(chat.info) ? deps.updateChat(chat, { readAt: deps.now().toISOString() }, { later: true }) : undefined
     },
     'chat.history': (message, reply) => {
       const { chatId } = message

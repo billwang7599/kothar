@@ -86,7 +86,7 @@ One short line about it
 - Every toggle row opens a page, even when the page holds only the description and a Learn more link, so all rows
   behave the same.
 - The full description and the wiki link live at the top of that page.
-- Extensions draw this with `ExtensionListItem.button.switch`; the core draws it with `NavRow` or `SettingRow` +
+- Extensions draw this with `ExtensionListItem.button.switch`; the core draws it with `SettingRow` +
   `Switch` (settings/rows.tsx), where a click on the name never flips the switch. A row whose options live elsewhere
   takes `url` instead of `action`: Settings → Skills' rows open the skill's pane in the Marketplace
   (`kothar:marketplace/skill/<id>`), and Esc comes back to the row.

@@ -250,7 +250,7 @@ export const HOST_METHODS: { readonly [K in keyof Host]: HostEntry<K> } = {
   storage: {
     kind: 'storage',
     scope: 'own',
-    methods: { read: ['name'], write: ['name', 'text'], append: ['name', 'text'], remove: ['name'], list: ['folder'] },
+    methods: { read: ['name'], write: ['name', 'text', 'options'], append: ['name', 'text'], remove: ['name'], list: ['folder'] },
     use: null,
   },
   openTerminal: { kind: 'call', params: ['path'], returns: 'async', use: 'run' },
@@ -262,14 +262,14 @@ export const HOST_METHODS: { readonly [K in keyof Host]: HostEntry<K> } = {
   chatStorage: {
     kind: 'storage',
     scope: 'chat',
-    methods: { read: ['name'], write: ['name', 'text'], append: ['name', 'text'], remove: ['name'], list: ['folder'] },
+    methods: { read: ['name'], write: ['name', 'text', 'options'], append: ['name', 'text'], remove: ['name'], list: ['folder'] },
     use: 'chatFiles',
   },
   estimateTokens: { kind: 'call', params: ['text'], returns: 'sync', use: null },
   everyChatStorage: {
     kind: 'storage',
     scope: 'every',
-    methods: { read: ['name'], write: ['name', 'text'], append: ['name', 'text'], remove: ['name'], list: ['folder'] },
+    methods: { read: ['name'], write: ['name', 'text', 'options'], append: ['name', 'text'], remove: ['name'], list: ['folder'] },
     use: 'chatFiles',
   },
   home: { kind: 'value', use: 'files' },

@@ -190,6 +190,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **A few UI defaults know extensions by id** (a gap in the extension API): Home's chat gets the house icon in the
   sidebar and Home's starter questions when it's empty (`chat.extension === 'home'`), and Inspector's Activity icon
   starts hidden (`icon-visibility.ts`). No extension field can say them yet.
+- **What every turn saves doesn't wait for the disk** (core `safe-save.ts` `writeFileLater`): when a space's
+  last turn ended and was read (`doneAt`, `readAt` in chat.json), and Memory's rebuilt view. The text is written beside the file at once; the flush runs on
+  another thread and the rename follows it, so 32 agents ending together don't freeze the core for 32 flushes. Only
+  for what costs nothing to lose in a crash a moment later. Everything else (the queue, settings, keys, worktrees,
+  new chats, names) keeps `writeFileAtomic`, which returns once it's on disk.
 - **A chat that can't be saved keeps going.** A full disk, lost permission or read-only drive never throws out of a
   turn: what couldn't be written waits in memory (`Chat.unwritten`, `infoUnsaved`, core.ts `append`), the user is told
   once in plain words, and the next save that works writes it first. Only a chat whose folder is gone stops
@@ -839,6 +844,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   even a 13 saved by changing the font or weight on a phone before this. A phone on its side counts as a phone
   (`PHONE_QUERY` is wider *or* shorter than 600 px), and a tablet's panels dock only beside 560 px of chat, so an
   iPad docks its sidebar on its side and opens it over the chat upright.
+- **The build hands React over as ES exports** (`packages/ui/react-exports.ts`). React is CommonJS, so each of ~4,900
+  `jsx(…)` and hook calls was bundled as `(0,r.jsx)(…)`, a lookup through a getter; as plain names they're ~46 KB less
+  JS, ~28 KB of it at launch. Don't reach for `treeshake.propertyWriteSideEffects: false` for more: it drops writes
+  React and KaTeX need.
 - **The built UI is compressed by the core when asked, not at build time, and only for a request from elsewhere**
   (core `static-files.ts`): brotli 6 or gzip 6 by Accept-Encoding, once per file, off the main thread, kept in memory
   until the file changes. Build-time `.br`/`.gz` copies would add ~6 MB to every download of the app for what only
