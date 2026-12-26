@@ -128,8 +128,9 @@ export function shortUrl(url: string, base?: string) {
 
 // scope: only the element (by its frame's session and backendDOMNodeId) and what's in it. inView: whether an element is
 // on screen (false: left out with everything in it; undefined: not known, so kept). A read that's only part of the
-// page (scope or inView) doesn't forget refs it didn't give out: the rest of the page is still there.
-export type RenderOptions = { refs: Refs; scope?: RefTarget; inView?: (session: string, backendNodeId: number) => boolean | undefined }
+// page (scope or inView, or cut: a page too big to read whole) doesn't forget refs it didn't give out: the rest of the
+// page is still there.
+export type RenderOptions = { refs: Refs; scope?: RefTarget; cut?: boolean; inView?: (session: string, backendNodeId: number) => boolean | undefined }
 
 // The lines of a frame's tree (and the frames in it), from its root's children down; with scope, from that element
 // down, or none when it isn't in the tree.
@@ -139,12 +140,12 @@ export function render(frame: FrameTree, options: RenderOptions): Line[] {
     const found = frameOf(frame, options.scope)
     if (found) walkFrame(found.frame, 0, options, lines, found.node)
   } else walkFrame(frame, 0, options, lines)
-  if (!options.scope && !options.inView) options.refs.sweep()
+  if (!options.scope && !options.inView && !options.cut) options.refs.sweep()
   return lines
 }
 
 // The frame that holds the element, and its node there.
-function frameOf(frame: FrameTree, target: RefTarget): { frame: FrameTree; node: AXNode } | undefined {
+export function frameOf(frame: FrameTree, target: RefTarget): { frame: FrameTree; node: AXNode } | undefined {
   if (frame.session === target.session) {
     const node = frame.nodes.find((n) => n.backendDOMNodeId === target.backendNodeId)
     if (node) return { frame, node }
@@ -303,7 +304,7 @@ export function interactive(lines: Line[]): Line[] {
 }
 
 // A tab's last whole tree (its own document's, not its frames'), kept so the next read can re-read only the parts of
-// the page that changed (tools.ts TRACK says which elements) and put them in, rather than the whole tree again: on a
+// the page that changed (track.ts TRACK says which elements) and put them in, rather than the whole tree again: on a
 // heavy page the whole tree is 12-15 MB from Chrome and most of a read. Node ids are Chrome's, the same in every read
 // of a document, so a part read on its own fits where the old one was. A changed part is read one of three ways: whole
 // (deep: what's in it changed), its node with only its new children whole (shallow: children came or went), or its
@@ -314,7 +315,7 @@ export type Parts = { deep: string[]; shallow: string[]; own: string[] }
 // the sources of a name but those it's made of (contents, as true) or that point at another element (their
 // backendDOMNodeIds), all as nativeSourceValue; and nodes with the same role share one role object. On kothar-ci a kept
 // Hacker News thread (35,699 nodes) held 24.4 MB, now 13.5; Python docs (43,694) 25.5, now 16.2. It takes ~10-25 ms on
-// such a tree, so tools.ts runs it once the event loop is free, not on the way to the next read.
+// such a tree, so page-reader.ts runs it once the event loop is free, not on the way to the next read.
 const CONTENTS = Object.freeze({ type: 'contents', value: true })
 type Source = { type?: string; superseded?: boolean; value?: unknown; nativeSourceValue?: { relatedNodes?: { backendDOMNodeId?: number }[] }; attributeValue?: { relatedNodes?: { backendDOMNodeId?: number }[] } }
 // A text's children (its InlineTextBoxes, a quarter of a heavy page's nodes) go too: render never goes below a text,
@@ -368,8 +369,11 @@ export class AXCache {
   private byBackend = new Map<number, string>()
   private labels = new Map<number, Set<string>>()
   private readonly roles = new Map<unknown, AXValue>()
-  constructor(nodes: AXNode[]) {
+  // Whether these are only the first nodes of a page too big to keep (big-page.ts).
+  readonly cut: boolean
+  constructor(nodes: AXNode[], cut = false) {
     this.given = nodes
+    this.cut = cut
   }
   // Drops what reads don't use from the kept nodes (lean). Safe at any time, even mid-read: nothing a read uses changes.
   lean() {
@@ -419,6 +423,12 @@ export class AXCache {
         named.add(node.nodeId)
       }
     }
+  }
+  // Whether every node that would be read again has all its children here: of a cut tree, one at the cut hasn't, and
+  // reading it would bring in the rest of the page.
+  holds(parts: Parts): boolean {
+    const full = (node: AXNode) => node.role?.value === 'StaticText' || (node.childIds ?? []).every((id) => this.nodes.has(id))
+    return [...parts.shallow, ...parts.own].every((id) => full(this.nodes.get(id)!)) && parts.deep.every((id) => this.subtree(id).every(full))
   }
   // The node and everything under it.
   subtree(id: string): AXNode[] {
@@ -535,7 +545,7 @@ export type ReadDoc = (doc: Doc) => Promise<AXNode[]>
 // tree can't be read is left out, and shows as not loaded. Chrome leaves a cross-site frame out of its parent's frame
 // tree, so one that isn't in it is found by its <iframe> (DOM.getFrameOwner), as Puppeteer finds it, and read beside
 // the rest rather than after.
-// readDoc: how each document's tree is read (tools.ts: only what changed, when its last tree was kept).
+// readDoc: how each document's tree is read (page-reader.ts: only what changed, when its last tree was kept).
 export async function readFrames(send: Send, sessionId: string, children: Map<string, string> = new Map(), readDoc?: ReadDoc): Promise<FrameTree> {
   const readTree: ReadDoc =
     readDoc ?? (async ({ session, frameId, own }) => (await send('Accessibility.getFullAXTree', own ? {} : { frameId }, session)).nodes)

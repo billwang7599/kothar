@@ -20,15 +20,17 @@
 //   method Kothar doesn't know.
 //
 // The other tools ask here too for what they share with it: an upload (checkUpload), an address (checkAddress), keys;
-// and every tool for the user's own "Ask before each browser action" (checkAction).
+// and every tool for the user's own "Ask before each browser action" (checkAction), whose one card also says what the
+// call would ask about by itself (checkCall).
 import type { ExtensionPermissionRequest } from '@kothar/extension-api'
 import { addressIn, type LocalFiles, pathIn } from './local-files.ts'
 
 // ask: the card the user sees, and what they said no to, as the agent hears it. reads: it changes nothing, so a chat that
 // may only read can still ask.
+export type Ask = { verdict: 'ask'; card: ExtensionPermissionRequest; no?: string; reads?: boolean }
 export type Verdict =
   | { verdict: 'allow' }
-  | { verdict: 'ask'; card: ExtensionPermissionRequest; no?: string; reads?: boolean }
+  | Ask
   | { verdict: 'refuse'; why: string }
 
 // Where it happens: the tab's page, as the card names it, and the local files that open without asking (none: every file
@@ -40,6 +42,27 @@ const ask = (name: string, summary: string, input: unknown, no: string): Verdict
 /** Any tool's call, before it runs: asked about when the user wants to see each one (askEach, a setting). */
 export const checkAction = (name: string, said: string, input: unknown, { askEach, reads }: { askEach: boolean; reads: boolean }): Verdict =>
   askEach ? { verdict: 'ask', card: { name, summary: `Browser: ${name}${said ? ` ${said}` : ''}`, kind: 'other', input }, reads } : { verdict: 'allow' }
+
+/**
+ * One card for a call that's asked about anyway (action) and does things that ask by themselves (carried): it says
+ * those, with the whole call beside them. steps: how many steps they're among, when there are several.
+ */
+export function checkCall(action: Verdict, carried: Ask[], steps?: number): Verdict {
+  const first = carried[0]
+  if (action.verdict !== 'ask' || !first) return action
+  const said = carried.map(({ card }) => card.summary.replace(/^Browser: /, '')).join(', then ')
+  const noes = [...new Set(carried.map(({ no }) => no).filter((no) => no !== undefined))].join(' and ')
+  return {
+    verdict: 'ask',
+    card: {
+      ...first.card,
+      summary: `Browser: ${said}${steps === undefined ? '' : ` (among ${steps} steps)`}`,
+      // Of several, each step's own input is in the call's.
+      input: { ...(action.card.input as object), ...(steps === undefined && (first.card.input as object)) },
+    },
+    ...(noes && { no: noes }),
+  }
+}
 
 /** A tab another chat is using: refused, unless the agent takes it on purpose (force). */
 export const checkTaken = (tab: string, taken: boolean, force: boolean): Verdict =>

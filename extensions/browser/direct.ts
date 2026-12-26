@@ -14,15 +14,16 @@
 // Kothar never connects in the background: only when the user clicks Connect Chrome, or an agent needs the browser.
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 import { createServer, STATUS_CODES, type Server } from 'node:http'
 import { connect as tcp } from 'node:net'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
 import { CdpClient, replyText, type TargetInfo } from './client.ts'
 import { requestParts, type RelayTab } from './relay.ts'
 import { endpointRefuses } from './safety.ts'
+import { readSaved, save as saveFile } from './saved.ts'
 
 // The first Chrome with the Remote debugging switch on chrome://inspect.
 export const MIN_CHROME = 144
@@ -238,12 +239,13 @@ export type DirectOptions = {
 }
 
 type Saved = { everConnected?: boolean; windows?: number[]; owners?: Record<string, string>; popups?: string[] }
-const readSaved = (file: string): Saved => {
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'))
-  } catch {
-    return {}
-  }
+const isWhole = ({ windows, owners, popups }: Record<string, unknown>) =>
+  [windows, popups].every((list) => list === undefined || Array.isArray(list)) && (owners === undefined || (typeof owners === 'object' && owners !== null))
+/** What's kept of the direct route. It's first written once Chrome connected, so a file that's no use still says that. */
+export const readDirectSaved = (file: string): { value: Saved; readable: boolean } => {
+  const saved = readSaved<Saved>(file, isWhole)
+  if (saved.is === 'read') return { value: saved.value, readable: true }
+  return { value: saved.is === 'missing' ? {} : { everConnected: true }, readable: saved.is !== 'unreadable' }
 }
 
 const same = (a: string, b: string) => {
@@ -266,12 +268,22 @@ const NoOriginSocket = class extends WebSocket {
 
 export async function startDirect(options: DirectOptions): Promise<Direct> {
   const installs = options.installs ?? chromeInstalls()
-  const saved = readSaved(options.stateFile)
-  let everConnected = saved.everConnected === true
+  let everConnected = false
   // Kothar's windows in Chrome, and whose each tab is (target ids last while Chrome runs).
-  const windows = new Set<number>(saved.windows ?? [])
-  const owners = new Map<string, string>(Object.entries(saved.owners ?? {}))
-  const popups = new Set<string>(saved.popups ?? [])
+  const windows = new Set<number>()
+  const owners = new Map<string, string>()
+  const popups = new Set<string>()
+  // Whether the file was read: until it could be, it's tried again as Chrome connects, and never written over.
+  let loaded = false
+  const load = () => {
+    const { value, readable } = readDirectSaved(options.stateFile)
+    loaded = readable
+    everConnected ||= value.everConnected === true
+    for (const id of value.windows ?? []) windows.add(id)
+    for (const [target, space] of Object.entries(value.owners ?? {})) owners.set(target, space)
+    for (const id of value.popups ?? []) popups.add(id)
+  }
+  load()
   const cdpToken = randomBytes(18).toString('base64url')
   const callMs = options.callMs ?? CALL_MS
 
@@ -292,9 +304,13 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
 
   const changed = () => options.onChange?.()
   const save = () => {
-    mkdirSync(dirname(options.stateFile), { recursive: true })
+    if (!loaded) return
     const body: Saved = { ...(everConnected && { everConnected }), windows: [...windows], owners: Object.fromEntries(owners), popups: [...popups] }
-    writeFileSync(options.stateFile, `${JSON.stringify(body)}\n`, { mode: 0o600 })
+    try {
+      saveFile(options.stateFile, body, isWhole)
+    } catch {
+      // The tabs work without it: at worst the next start doesn't know them.
+    }
   }
 
   const state = (): DirectState => {
@@ -457,6 +473,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
 
   // Connects to the Chrome whose switch is on: Chrome asks the user Allow, and this waits for them.
   const connectNow = async (): Promise<boolean> => {
+    if (!loaded) load()
     chrome = findChrome(installs)
     if (chrome?.kind !== 'listening') return false
     // Left by a Chrome that crashed: as good as off.
