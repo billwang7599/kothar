@@ -266,7 +266,8 @@ export function openOAuth(deps: OAuthDeps) {
     }
 
     http.on('request', (request, response) => {
-      const url = new URL(request.url ?? '/', redirect)
+      const url = URL.parse(request.url ?? '/', redirect)
+      if (!url) return void response.writeHead(400).end()
       if (url.pathname !== CALLBACK_PATH) return void response.writeHead(404).end()
       const answer = (status: number, title: string, body: string) => response.writeHead(status, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(page(title, body))
       if (url.searchParams.get('state') !== state) {

@@ -7,6 +7,7 @@ import { until as waitUntil } from '@kothar/core/test-wait'
 import { CdpClient, Pages } from './client.ts'
 import { chromeInstalls, type ChromeInstall, type Direct, directWhyNot, findChrome, INSPECT_URL, listening, majorVersion, MIN_CHROME, parseActivePort, startDirect } from './direct.ts'
 import { createBrowserExtension, NOT_CONNECTED_NOTE } from './index.ts'
+import { statusesOf } from './test-bad-requests.ts'
 import { fakeDevtools } from './test-devtools.ts'
 
 const dirs: string[] = []
@@ -235,6 +236,14 @@ it("a pop-up one of a space's tabs opens is that space's; a tab dragged to anoth
   const left = await direct.tabs('sales')
   expect(left.map((t) => t.url)).toEqual(['https://accounts.example/'])
   await until(() => !pages.get(tab.targetId))
+})
+
+it('refuses an address it can’t read, and goes on serving', async () => {
+  const { start } = await setup()
+  const direct = await start()
+  const url = new URL(direct.cdpUrl('sales'))
+  for (const path of ['//', '/%']) expect(await statusesOf(Number(url.port), path), path).toEqual([400, 400])
+  expect((await fetch(`${url.href}/json/version`)).status).toBe(503)
 })
 
 it('Chrome quitting closes every space connection; the next need connects again, and Chrome asks Allow once more', async () => {

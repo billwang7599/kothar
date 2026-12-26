@@ -1,13 +1,14 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { createServer, type IncomingMessage, type RequestListener, type ServerResponse } from 'node:http'
 import { isIP, type AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
+import type { Duplex } from 'node:stream'
 import { WebSocketServer, WebSocket } from 'ws'
 import type { Core } from './core.ts'
 import { UploadTooBig } from './uploads.ts'
 import { cachedSystemFonts } from './system-fonts.ts'
-import { staticFiles } from './static-files.ts'
+import { sendFile, staticFiles } from './static-files.ts'
 import { messageOf } from './util.ts'
 import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, IMAGE_TYPES, type AccessReply, type CoreMessage, type HelloMessage } from './shared.ts'
 import { handleAccessRequest, isAccessRequest, type Caller, type RemoteAccess } from './remote-access.ts'
@@ -84,6 +85,18 @@ export function pairingClient(request: Pick<IncomingMessage, 'headers'>): string
   const address = typeof forwarded === 'string' ? forwarded.trim() : ''
   return isIP(address) ? address : ''
 }
+/** A request's address, or undefined for one the URL parser refuses (`//`): its sender chose every character of it. */
+const requestUrl = (request: IncomingMessage) => URL.parse(request.url ?? '/', 'http://core') ?? undefined
+/** Turns away a socket whose address can't be read, before it opens. */
+function refuseUpgrade(socket: Duplex) {
+  socket.on('error', () => socket.destroy())
+  socket.once('finish', () => socket.destroy())
+  socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+}
+// The largest message a socket takes, ws's own default, named so an update of ws can't change it. A window's message may
+// carry 50 MB of files inline (shared.ts INLINE_ATTACHMENTS_TOTAL_BYTES), 67 MB as base64, and an extension's view may
+// send any amount, such as pictures pasted into a note, so there's no smaller size that never cuts off real use.
+const SOCKET_MESSAGE_BYTES = 100 * 1024 * 1024
 // Compression on a socket from elsewhere (see the WebSocketServer below): frames of 1 KB or more, each on its own.
 const SOCKET_DEFLATE = { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true }
 // The most a device's socket (a phone, or another computer) may have waiting here before it's cut: one that stops
@@ -175,7 +188,18 @@ export async function startServer(options: {
   // No time limit on a whole request (Node's default is 5 minutes), so a file of many GB can stream in (POST /uploads).
   // It's a loopback server that checks Origin and token.
   const http = createServer({ requestTimeout: 0 }, (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://core')
+    const url = requestUrl(request)
+    if (!url) return response.writeHead(400).end()
+    // Whatever goes wrong answering one request ends that request only: an error out of here would end the core.
+    try {
+      route(url, request, response)
+    } catch (error) {
+      console.error('Kothar: a request failed:', error)
+      if (response.headersSent) response.destroy()
+      else response.writeHead(500).end()
+    }
+  })
+  const route = (url: URL, request: IncomingMessage, response: ServerResponse) => {
     // A URL with the window's token (a picture, a PDF, an upload) never goes in Chromium's disk cache, where any program
     // could read it with the token in its key. Every answer to one, a refusal too.
     if (url.searchParams.has('token')) response.setHeader('cache-control', 'no-store')
@@ -232,9 +256,9 @@ export async function startServer(options: {
         'x-content-type-options': 'nosniff',
         'content-security-policy': 'sandbox',
         'access-control-allow-origin': caller.cors,
-        ...(!inline && { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(found.name)}` }),
+        ...(!inline && { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(found.name.toWellFormed())}` }),
       })
-      return void createReadStream(found.path).pipe(response)
+      return sendFile(found.path, response)
     }
     // The fonts installed on this machine (system-fonts.ts), for Settings → Appearance → Font: family names and weights.
     if (url.pathname === '/fonts') {
@@ -242,8 +266,9 @@ export async function startServer(options: {
       const caller = httpCaller(request, tokenOf(url))
       const cors = { 'access-control-allow-origin': caller?.cors ?? corsOrigin(request.headers.origin) }
       if (!caller) return response.writeHead(401, cors).end()
-      return void cachedSystemFonts().then((fonts) =>
-        response.writeHead(200, { 'content-type': 'application/json', ...cors }).end(JSON.stringify(fonts)),
+      return void cachedSystemFonts().then(
+        (fonts) => response.writeHead(200, { 'content-type': 'application/json', ...cors }).end(JSON.stringify(fonts)),
+        () => response.writeHead(500, cors).end(),
       )
     }
     // A picture a chat's reply shows inline (core.chatImage): only from the chat's own places, only picture types.
@@ -269,7 +294,7 @@ export async function startServer(options: {
         ...cors,
       })
       if (request.method === 'HEAD') return response.end()
-      return void createReadStream(found.path).pipe(response)
+      return sendFile(found.path, response)
     }
     // A file an extension's file view shows (core.chatFile): only from the chat's own places, only PDFs.
     const chatFile = url.pathname.match(CHAT_FILE_PATH)
@@ -294,7 +319,7 @@ export async function startServer(options: {
         ...cors,
       })
       if (request.method === 'HEAD') return response.end()
-      return void createReadStream(found.path).pipe(response)
+      return sendFile(found.path, response)
     }
     // A picture from an extension's own folders (core.extensionFile), such as one pasted into a note.
     const extensionFile = url.pathname.match(EXTENSION_FILE_PATH)
@@ -302,7 +327,10 @@ export async function startServer(options: {
       if (request.method !== 'GET' && request.method !== 'HEAD') return response.writeHead(405).end()
       const caller = httpCaller(request, tokenOf(url))
       if (!caller) return response.writeHead(401).end()
-      const found = core.extensionFile(extensionFile[1]!, url.searchParams.get('path') ?? '')
+      let found
+      try {
+        found = core.extensionFile(extensionFile[1]!, url.searchParams.get('path') ?? '')
+      } catch {}
       if (!found) return response.writeHead(404).end()
       response.writeHead(200, {
         'content-type': found.mimeType,
@@ -311,13 +339,13 @@ export async function startServer(options: {
         'access-control-allow-origin': caller.cors,
       })
       if (request.method === 'HEAD') return response.end()
-      return void createReadStream(found.path).pipe(response)
+      return sendFile(found.path, response)
     }
     if (access && url.pathname === '/.well-known/kothar') return serveDescriptor(access, request, response)
     if (access && url.pathname === '/pair') return pair(access, request, response)
     if (url.pathname === '/device') return serveDevice(request, response)
     serveUi(request, response)
-  })
+  }
   // That a Kothar core answers here, and which: no token, no secrets. A page from a foreign Origin can't read it.
   const serveDescriptor = (access: RemoteAccess, request: IncomingMessage, response: ServerResponse) => {
     const { origin } = request.headers
@@ -409,6 +437,7 @@ export async function startServer(options: {
   }
   const wss = new WebSocketServer({
     noServer: true,
+    maxPayload: SOCKET_MESSAGE_BYTES,
     // A socket from elsewhere (a phone through Serve, another computer through a tunnel) may compress what it gets:
     // the first frame alone carries every chat's latest page. Those that come straight from this machine (the desktop
     // window, the CLI) never do: their offer is dropped below, as compressing over loopback only costs time. Small
@@ -426,6 +455,7 @@ export async function startServer(options: {
       ),
   })
   http.on('upgrade', (request, socket, head) => {
+    if (!requestUrl(request)) return refuseUpgrade(socket)
     if (straightToCore(request)) delete request.headers['sec-websocket-extensions']
     wss.handleUpgrade(request, socket, head, (client) => wss.emit('connection', client, request))
   })
@@ -520,7 +550,10 @@ export async function startServer(options: {
   }
 
   wss.on('connection', (socket, request) => {
-    const given = new URL(request.url ?? '/', 'ws://core').searchParams.get('token') ?? ''
+    // A broken frame, or a message past SOCKET_MESSAGE_BYTES: ws closes this socket itself, and says so here. With nobody
+    // listening, that would be an uncaught error, from anyone who can open a socket, token or not.
+    socket.on('error', () => {})
+    const given = requestUrl(request)?.searchParams.get('token') ?? ''
     const { origin } = request.headers
     const caller = socketCaller(origin, given, request)
     if (!caller) return socket.close(BAD_TOKEN_CLOSE_CODE, 'Missing or wrong token')

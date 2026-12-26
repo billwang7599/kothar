@@ -7,6 +7,7 @@ import { afterAll, afterEach, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { until as waitUntil } from '@kothar/core/test-wait'
 import { createAgent, parseCode } from './chrome-extension/agent.js'
+import { sendBrokenFrame, statusesOf } from './test-bad-requests.ts'
 import { fakeChrome, socketWith } from './test-chrome.ts'
 import { CdpClient, Pages } from './client.ts'
 import { extensionId, EXTENSION_DIR, launchFailed, notConnected, type Relay, startRelay, WRONG_CODE } from './relay.ts'
@@ -641,6 +642,14 @@ it("the agents' endpoint refuses a wrong token and requests from web pages", asy
   expect((await fetch(`${url}/json/version`)).status).toBe(200)
 })
 
+it('refuses an address it can’t read and closes a socket that breaks the protocol, and goes on serving', async () => {
+  const { relay } = await paired()
+  const { port, pathname } = new URL(relay.cdpUrl('sales'))
+  for (const path of ['//', '/%']) expect(await statusesOf(Number(port), path), path).toEqual([400, 400])
+  await sendBrokenFrame(Number(port), '/extension?token=wrong', { origin: ORIGIN })
+  await sendBrokenFrame(Number(port), `${pathname}/cdp`)
+  expect((await fetch(`${relay.cdpUrl('sales')}/json/version`)).status).toBe(200)
+})
 
 it('remembers that an extension paired, so callers can wait for it to reconnect, until a new code is made', async () => {
   const { relay, agent, dir } = await setup()

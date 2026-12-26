@@ -938,3 +938,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   one `theme_color`, light and dark alike, and lets no page draw or colour it; with none it follows the device. The link
   changes only as the page loads, since a new manifest mid-visit restarts the browser's install offer. The service
   worker no longer keeps the manifest: a kept one hid every later change from installed apps.
+- **A bad request ends that request, never the core, and there's no last-resort error handler to hide one** (core
+  `server.ts` `requestUrl`, the `try` around `route`, `static-files.ts` `sendFile`; `bad-requests.test.ts`): Node ends
+  the process on an error nobody catches, so an address `URL` refuses, a broken socket frame (`ws` reports it as an
+  `error` event) and a file that fails mid-read are each caught where they happen. Browser's own servers and the MCP
+  sign-in's do the same. A handler that carried on after any error would run in an unknown state.
+- **A socket takes messages up to 100 MiB** (core `server.ts` `SOCKET_MESSAGE_BYTES`, `ws`'s default): a message's inline
+  files alone may be 67 MB of base64, and an extension's view may send any amount, so nothing smaller is sure not to cut
+  off real use.

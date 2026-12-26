@@ -15,6 +15,7 @@ import { createReadStream, statSync, type Stats } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http'
 import { extname, join, sep } from 'node:path'
+import { pipeline } from 'node:stream'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 
@@ -111,6 +112,14 @@ function unchanged(request: IncomingMessage, etag: string, stats: Stats) {
 }
 
 /**
+ * Sends a file as an answer's body, its headers already written. A file that fails as it's read (gone, unreadable) cuts
+ * off this answer and nothing else, and one whose reader leaves halfway is closed.
+ */
+export function sendFile(file: string, response: ServerResponse) {
+  pipeline(createReadStream(file), response, () => {})
+}
+
+/**
  * Serves the built UI in `uiDir`. `remote`: the request didn't come straight from this machine, so text files may go
  * compressed. A request that carries a token in its URL is never compressed or kept (it's answered no-store).
  */
@@ -174,9 +183,7 @@ export function staticFiles(uiDir: string) {
       if (encoding) plain.etag = etag.replace(`-${encoding}"`, '"')
       response.writeHead(200, plain)
       if (request.method === 'HEAD') return void response.end()
-      const stream = createReadStream(file)
-      stream.on('error', () => response.destroy())
-      stream.pipe(response)
+      sendFile(file, response)
     }
   }
 }

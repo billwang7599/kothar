@@ -15,13 +15,13 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { createServer, STATUS_CODES, type Server } from 'node:http'
 import { connect as tcp } from 'node:net'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
 import { CdpClient, replyText, type TargetInfo } from './client.ts'
-import { REFUSED, type RelayTab } from './relay.ts'
+import { REFUSED, requestParts, type RelayTab } from './relay.ts'
 
 // The first Chrome with the Remote debugging switch on chrome://inspect.
 export const MIN_CHROME = 144
@@ -617,13 +617,11 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
     ws.on('error', () => {})
   }
 
-  const parts = (request: IncomingMessage) => {
-    const url = new URL(request.url ?? '/', 'http://127.0.0.1')
-    return url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
-  }
   let port = 0
   const server: Server = createServer((request, response) => {
-    const [given, spaceId, ...rest] = parts(request)
+    const asked = requestParts(request)
+    if (!asked) return void response.writeHead(400).end()
+    const [given, spaceId, ...rest] = asked.segments
     const path = rest.join('/')
     if (!given || !same(given, cdpToken) || !spaceId || !/^json(\/(version|list))?$/.test(path)) return void response.writeHead(404).end()
     // A web page could make this request; Kothar's own client sends no Origin.
@@ -637,11 +635,13 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
   })
   const wss = new WebSocketServer({ noServer: true })
   server.on('upgrade', (request, socket, head) => {
-    const [given, spaceId, last, ...rest] = parts(request)
     const refuse = (status: number) => {
-      socket.write(`HTTP/1.1 ${status} ${status === 403 ? 'Forbidden' : 'Not Found'}\r\n\r\n`)
+      socket.write(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\n\r\n`)
       socket.destroy()
     }
+    const asked = requestParts(request)
+    if (!asked) return refuse(400)
+    const [given, spaceId, last, ...rest] = asked.segments
     if (rest.length || last !== 'cdp' || !given || !same(given, cdpToken) || !spaceId) return refuse(404)
     if (request.headers.origin) return refuse(403)
     if (!upstream) return refuse(404)
