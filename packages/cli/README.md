@@ -28,3 +28,7 @@ core over its socket, since it's the only writer of `devices.json`:
 To try it: `npm run package:server`, copy `build/server/kothar-server-<version>.tar.gz` to the server, then
 `sh install-server.sh --from kothar-server-<version>.tar.gz` (the script is in the tarball and in `scripts/`). It needs
 Node.js 26, installs to `~/.local`, and runs as a systemd user service (Linux) or a launchd agent (macOS), with no sudo.
+`sh install-server.sh --uninstall` stops the service and removes the server, the `kothar` launcher and the service file;
+the main folder (chats, settings, paired computers) stays, and it says where. On Linux without sudo, a bwrap 0.5.0 or
+newer at `~/.local/bin/bwrap` gives the sandbox, and without `loginctl enable-linger` (root's to run) the server stops
+when you log out.

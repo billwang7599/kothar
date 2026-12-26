@@ -6,6 +6,8 @@
 #   sh install-server.sh --from kothar-server-0.6.0.tar.gz   (or --from <the unpacked folder>)
 #   sh install-server.sh --from … --dry-run                  says what it would do and writes nothing
 #   sh install-server.sh --from … --no-start                 installs, but leaves the service off
+#   sh install-server.sh --uninstall                         stops the service and removes what this script put here;
+#                                                            your chats, settings and paired computers stay
 #
 # There's no download yet: build the server from a clone with `npm run package:server` and copy the .tar.gz here.
 #
@@ -32,6 +34,7 @@ die() {
 from=''
 dry=0
 start=1
+uninstall=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --from)
@@ -51,15 +54,19 @@ while [ $# -gt 0 ]; do
       start=0
       shift
       ;;
+    --uninstall)
+      uninstall=1
+      shift
+      ;;
     -h | --help)
-      sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *) die "install-server: unknown option $1. Run with --help." 2 ;;
   esac
 done
 
-[ -n "$from" ] || die "There's no Kothar server download yet. Build one from a clone with: npm run package:server
+[ "$uninstall" = 1 ] || [ -n "$from" ] || die "There's no Kothar server download yet. Build one from a clone with: npm run package:server
 Copy the .tar.gz it makes to this computer, then run: sh install-server.sh --from kothar-server-<version>.tar.gz" 2
 
 : "${HOME:?install-server needs HOME to be set}"
@@ -68,6 +75,90 @@ case "$os" in
   Linux | Darwin) ;;
   *) die "Kothar's server runs on Linux or macOS, not $os." ;;
 esac
+
+# --- Stopping on macOS ---
+
+# Waits until launchd no longer finds the agent in the domain $1; fails if it still does after 100 s. bootout only asks
+# the server to stop and returns at once: the plist gives it 90 s to finish before launchd kills it (5 s under a plist
+# from before), and launchctl print finds it until it has gone.
+agent_gone() {
+  waits=0
+  while launchctl print "$1/$AGENT_LABEL" >/dev/null 2>&1; do
+    waits=$((waits + 1))
+    [ "$waits" -le 200 ] || return 1
+    sleep 0.5
+  done
+}
+
+# --- Uninstall ---
+
+# Only what this script makes: the service, its own kothar launcher (by its marker), and real Kothar server folders
+# under ~/.local/lib/kothar-server (never through a link). Kothar's main folder, with chats, settings and paired
+# computers, is left as it is, and said where, so removing it is the user's own choice.
+if [ "$uninstall" = 1 ]; then
+  lib="$HOME/.local/lib/kothar-server"
+  bin="$HOME/.local/bin/kothar"
+  found=0
+  # Why the server may still be running, and what to run then. Its files go either way.
+  running=''
+  if [ "$os" = Linux ]; then
+    unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT_NAME"
+    data="${XDG_DATA_HOME:-$HOME/.local/share}/kothar"
+    if [ -e "$unit" ]; then
+      found=1
+      systemctl --user disable --now "$UNIT_NAME" 2>/dev/null ||
+        running="this login couldn't reach your systemd user manager to stop it. From a normal SSH login run: systemctl --user stop $UNIT_NAME"
+      rm -f -- "${unit:?}"
+      systemctl --user daemon-reload 2>/dev/null || true
+    fi
+  else
+    plist="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
+    data="$HOME/Library/Application Support/Kothar"
+    if [ -e "$plist" ]; then
+      found=1
+      domain="gui/$(id -u)"
+      if launchctl print "$domain/$AGENT_LABEL" >/dev/null 2>&1; then
+        say "Stopping Kothar's server. If replies are running, this can take up to 90 s."
+      fi
+      launchctl bootout "$domain/$AGENT_LABEL" 2>/dev/null || true
+      if ! agent_gone "$domain"; then
+        running="it hadn't stopped after 100 s. If launchctl print $domain/$AGENT_LABEL still finds it, run: launchctl bootout $domain/$AGENT_LABEL"
+      elif ! launchctl print "$domain" >/dev/null 2>&1; then
+        # Not finding the agent says nothing when launchd can't look in the domain at all (ssh with no one logged in).
+        running="this login couldn't reach launchd to stop it. In Terminal on this Mac, logged in as $(id -un), run: launchctl bootout $domain/$AGENT_LABEL"
+      fi
+      rm -f -- "${plist:?}"
+    fi
+  fi
+  if [ -e "$bin" ] || [ -L "$bin" ]; then
+    if grep -qF "$MARKER" "$bin" 2>/dev/null; then
+      found=1
+      rm -f -- "${bin:?}"
+    else
+      warn "Left $bin: it isn't Kothar's server launcher."
+    fi
+  fi
+  if [ -L "$lib" ] || [ -L "$HOME/.local/lib" ] || [ -L "$HOME/.local" ]; then
+    warn "Left $lib: it's reached through a link, so nothing there was removed."
+  elif [ -d "$lib" ]; then
+    found=1
+    for old in "$lib"/*; do
+      [ -L "$old" ] && rm -f -- "${old:?}" && continue
+      [ -d "$old" ] && [ -f "$old/VERSION" ] && [ -f "$old/lib/kothar.mjs" ] && rm -rf -- "${old:?}"
+    done
+    rmdir "$lib" 2>/dev/null || warn "Left $lib: it holds files that aren't a Kothar server."
+  fi
+  if [ "$found" = 0 ]; then
+    say "Kothar server isn't installed here: nothing to remove."
+  elif [ -z "$running" ]; then
+    say "Removed Kothar server. Nothing of it runs now."
+  else
+    say "Removed Kothar server."
+    warn "It may still be running: $running"
+  fi
+  [ ! -d "$data" ] || say "Your chats, settings and paired computers are still in $data. Delete that folder yourself to remove them too."
+  exit 0
+fi
 
 # --- Node.js ---
 
@@ -208,9 +299,11 @@ esac
 # --- Checks for Linux's sandbox ---
 
 if [ "$os" = Linux ]; then
-  bwrap_bin=$(command -v bwrap 2>/dev/null || true)
+  # Where the server looks too (engine-path.ts): this PATH, then the usual folders a user installs to. Over a
+  # non-interactive ssh, ~/.local/bin often isn't on PATH, though the server finds a bwrap there.
+  bwrap_bin=$(PATH="$PATH:$HOME/.local/bin:$HOME/bin:/usr/local/bin" command -v bwrap 2>/dev/null || true)
   if [ -z "$bwrap_bin" ]; then
-    warn "Bubblewrap isn't installed, so Kothar will refuse every send. Install it: sudo apt install bubblewrap (or your system's package)."
+    warn "Bubblewrap isn't installed, so Kothar will refuse every send. Install it: sudo apt install bubblewrap (or your system's package). Without sudo, put a bwrap 0.5.0 or newer at ~/.local/bin/bwrap, then run: systemctl --user restart $UNIT_NAME"
   elif ! "$bwrap_bin" --ro-bind / / --dev /dev --proc /proc true >/dev/null 2>&1; then
     if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)" = 1 ]; then
       warn "Ubuntu's AppArmor stops bubblewrap, so Kothar will refuse every send. Allow it once: printf 'abi <abi/4.0>,\\ninclude <tunables/global>\\nprofile bwrap $bwrap_bin flags=(unconfined) {\\n  userns,\\n}\\n' | sudo tee /etc/apparmor.d/bwrap && sudo systemctl reload apparmor"
@@ -244,10 +337,15 @@ if [ "$os" = Linux ]; then
   else
     systemctl --user daemon-reload
     systemctl --user enable --quiet "$UNIT_NAME"
+    # A server installed before may be running replies: a restart stops them (sessions don't carry over).
+    if [ "$start" = 1 ] && [ "$verb" = restart ] && [ -n "$previous" ]; then
+      say "Restarting Kothar's server. Replies running now stop where they got to (what they wrote so far is kept)."
+    fi
     if [ "$start" = 1 ]; then systemctl --user "$verb" "$UNIT_NAME"; fi
   fi
   if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || true)" = no ]; then
-    warn "Lingering is off, so Kothar stops when you log out. To keep it running, once: sudo loginctl enable-linger $(id -un)"
+    warn "Lingering is off, so Kothar stops when you log out. To keep it running, once: sudo loginctl enable-linger $(id -un)
+Without sudo, ask whoever runs this computer to run that for you: until then Kothar runs only while you're logged in here."
   fi
 else
   agent_dir="$HOME/Library/LaunchAgents"
@@ -270,18 +368,12 @@ else
   elif launchctl print "$domain/$AGENT_LABEL" >/dev/null 2>&1; then
     if [ "$changed" = 1 ] || [ "$install_changed" = 1 ]; then say "Restarting Kothar's server. If replies are running, this can take up to 90 s."; fi
     if [ "$changed" = 1 ]; then
-      # bootout only asks the old server to stop and returns at once. Until it has gone, launchctl print still finds it
-      # and bootstrap fails, so wait: the plist gives it 90 s before launchd kills it (5 s under a plist from before).
+      # Until the old server has gone, bootstrap fails.
       launchctl bootout "$domain/$AGENT_LABEL" 2>/dev/null || true
-      waits=0
-      while launchctl print "$domain/$AGENT_LABEL" >/dev/null 2>&1; do
-        waits=$((waits + 1))
-        if [ "$waits" -gt 200 ]; then
-          keep_old "the old server didn't stop."
-          die "The old Kothar server still hadn't stopped after 100 s, so the new one wasn't started. Once launchctl print $domain/$AGENT_LABEL no longer finds it, run: launchctl bootstrap $domain $plist"
-        fi
-        sleep 0.5
-      done
+      if ! agent_gone "$domain"; then
+        keep_old "the old server didn't stop."
+        die "The old Kothar server still hadn't stopped after 100 s, so the new one wasn't started. Once launchctl print $domain/$AGENT_LABEL no longer finds it, run: launchctl bootstrap $domain $plist"
+      fi
       launchctl bootstrap "$domain" "$plist" || mac_start_failed "launchctl bootstrap $domain $plist"
     elif [ "$install_changed" = 1 ]; then
       # kickstart -k returns only once the old server has gone, so the wait for the new one below starts after it.

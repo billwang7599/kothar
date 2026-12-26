@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import WebSocket, { WebSocketServer } from 'ws'
 import { garageOf } from './client.ts'
 import { run } from './commands.ts'
-import { NAME_STDIN_LIMIT, SERVER_NOT_RUNNING, type ServerIo } from './server-commands.ts'
+import { NAME_STDIN_LIMIT, SERVER_NOT_RUNNING, tailscaleRunner, type ServerIo } from './server-commands.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -505,6 +505,14 @@ it('finds the Linux main folder the core uses', () => {
   expect(garageOf({ XDG_DATA_HOME: '/data' }, '/home/me', 'linux')).toBe('/data/kothar')
   expect(garageOf({}, '/Users/me', 'darwin')).toBe('/Users/me/Library/Application Support/Kothar')
   expect(garageOf({ KOTHAR_GARAGE: '/g' }, '/home/me', 'linux')).toBe('/g')
+})
+
+it("finds a tailscale in ~/.local/bin, as the server does, when this shell's PATH lacks it", async () => {
+  const home = tempDir()
+  mkdirSync(join(home, '.local', 'bin'), { recursive: true })
+  writeFileSync(join(home, '.local', 'bin', 'tailscale'), '#!/bin/sh\necho "mine $1"\n', { mode: 0o755 })
+  const ran = await tailscaleRunner({ PATH: '/usr/bin:/bin' }, home).run('tailscale', ['version'], { cwd: home })
+  expect(ran).toMatchObject({ code: 0, stdout: 'mine version\n' })
 })
 
 // The exact command the Mac runs over ssh, with kothar installed in ~/.local/bin as the installer puts it.

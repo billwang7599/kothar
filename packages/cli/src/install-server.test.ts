@@ -84,11 +84,15 @@ function machine({ linger = 'no', bwrap }: { linger?: string; bwrap?: 'works' | 
   fake(bin, 'loginctl', `echo "loginctl $*" >> '${log}'; echo ${linger}`)
   // launchctl print succeeds once something was bootstrapped, as launchd does. As on a real Mac, bootout returns while
   // the old server is still stopping: print still finds it (the next KOTHAR_FAKE_STOPPING prints, none by default) and
-  // bootstrap fails meanwhile. KOTHAR_FAKE_KICKSTART=fail: kickstart fails.
+  // bootstrap fails meanwhile. KOTHAR_FAKE_KICKSTART=fail: kickstart fails. KOTHAR_FAKE_DOMAIN=none: the user's gui
+  // domain can't be reached, so everything fails, as over ssh on a Mac no one is logged in to.
   fake(bin, 'launchctl', `echo "launchctl $*" >> '${log}'
 stopping='${base}/stopping'
+if [ "$KOTHAR_FAKE_DOMAIN" = none ]; then echo 'Could not find domain for user gui: 501' >&2; exit 112; fi
 case "$1" in
   print)
+    # The domain itself, not a service in it.
+    case "$2" in gui/*/*) ;; *) exit 0 ;; esac
     if [ -f "$stopping" ]; then
       n=$(cat "$stopping")
       if [ "$n" -gt 0 ] 2>/dev/null; then echo $((n - 1)) > "$stopping"; exit 0; fi
@@ -186,6 +190,8 @@ it('restarts the service when a new version is installed, from a .tar.gz', () =>
   expect(code).toBe(0)
   expect(out).toContain('Kothar server 1.0.1')
   expect(calls).toContain('systemctl --user restart kothar-server.service')
+  // An upgrade restarts the server, which stops replies running there: said before it happens.
+  expect(out).toContain('Replies running now stop where they got to')
   expect(err).not.toContain('Lingering is off')
   expect(err).not.toContain('Bubblewrap')
 })
@@ -194,6 +200,127 @@ it('says when bubblewrap is there but cannot make a sandbox', () => {
   const m = machine({ bwrap: 'fails' })
   const { err } = m.run(['--from', build()], { KOTHAR_INSTALL_OS: 'Linux' })
   expect(err).toMatch(/(AppArmor stops bubblewrap|can't make a sandbox here)/)
+})
+
+it("finds a bubblewrap in ~/.local/bin, as the server does, even when this shell's PATH lacks it", () => {
+  // Found on kothar-ci: a bwrap put in ~/.local/bin (no sudo) was used by the server, yet the installer, run over a
+  // non-interactive ssh without ~/.local/bin on PATH, said it wasn't installed.
+  const m = machine()
+  mkdirSync(join(m.home, '.local', 'bin'), { recursive: true })
+  fake(join(m.home, '.local', 'bin'), 'bwrap', 'exit 0')
+  const { code, err } = m.run(['--from', build()], { KOTHAR_INSTALL_OS: 'Linux', PATH: `${m.bin}:${dirname(process.execPath)}:${system()}` })
+  expect(code).toBe(0)
+  expect(err).not.toContain('Bubblewrap')
+})
+
+it('says how to sandbox without sudo when bubblewrap is missing, and what lingering off means without sudo', () => {
+  const m = machine()
+  const { err } = m.run(['--from', build()], { KOTHAR_INSTALL_OS: 'Linux', PATH: `${m.bin}:${dirname(process.execPath)}:${system()}` })
+  expect(err).toContain("Bubblewrap isn't installed")
+  expect(err).toContain('~/.local/bin/bwrap')
+  expect(err).toContain('sudo loginctl enable-linger')
+  expect(err).toMatch(/Without sudo, ask whoever runs this computer/)
+})
+
+it('--uninstall stops and removes the service, the kothar command and the server, and keeps chats and settings', () => {
+  const m = machine({ bwrap: 'works' })
+  expect(m.run(['--from', build()], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  const data = join(m.home, '.local', 'share', 'kothar')
+  mkdirSync(data, { recursive: true })
+  writeFileSync(join(data, 'settings.json'), '{}')
+  m.resetLog()
+  const { code, out, calls } = m.run(['--uninstall'], { KOTHAR_INSTALL_OS: 'Linux' })
+  expect(code).toBe(0)
+  expect(calls).toEqual(expect.arrayContaining(['systemctl --user disable --now kothar-server.service', 'systemctl --user daemon-reload']))
+  expect(existsSync(join(m.home, '.config', 'systemd', 'user', 'kothar-server.service'))).toBe(false)
+  expect(existsSync(join(m.home, '.local', 'bin', 'kothar'))).toBe(false)
+  expect(existsSync(join(m.home, '.local', 'lib', 'kothar-server'))).toBe(false)
+  expect(readFileSync(join(data, 'settings.json'), 'utf8')).toBe('{}')
+  expect(out).toContain('Removed Kothar server')
+  expect(out).toContain(data)
+  // Again: nothing left to remove, and it says so.
+  const again = m.run(['--uninstall'], { KOTHAR_INSTALL_OS: 'Linux' })
+  expect(again.code).toBe(0)
+  expect(again.out).toContain("Kothar server isn't installed here")
+})
+
+it("--uninstall doesn't say the server stopped when it couldn't reach systemd", () => {
+  const m = machine({ bwrap: 'works' })
+  expect(m.run(['--from', build()], { KOTHAR_INSTALL_OS: 'Linux' }).code).toBe(0)
+  fake(m.bin, 'systemctl', 'exit 1')
+  const { code, out, err } = m.run(['--uninstall'], { KOTHAR_INSTALL_OS: 'Linux' })
+  expect(code).toBe(0)
+  expect(out).not.toContain('Nothing of it runs now')
+  expect(err).toContain('It may still be running')
+  expect(err).toContain('systemctl --user stop kothar-server.service')
+})
+
+// A Mac with the server installed and loaded, and a sleep that notes whether the server's files are still there.
+function macToUninstall() {
+  const m = machine()
+  expect(m.run(['--from', build()], { KOTHAR_INSTALL_OS: 'Darwin' }).code).toBe(0)
+  const lib = join(m.home, '.local', 'lib', 'kothar-server')
+  const plist = join(m.home, 'Library', 'LaunchAgents', 'com.kothar.server.plist')
+  const sleeps = join(m.base, 'sleeps.log')
+  writeFileSync(sleeps, '')
+  fake(m.bin, 'sleep', `[ -f '${lib}/9.9.9/VERSION' ] && [ -f '${plist}' ] && echo "$* there" >> '${sleeps}' || echo "$* gone" >> '${sleeps}'`)
+  m.resetLog()
+  const uninstall = (env: Record<string, string> = {}) => {
+    const result = m.run(['--uninstall'], { KOTHAR_INSTALL_OS: 'Darwin', ...env })
+    return { ...result, launchd: result.calls.map((c) => c.replace(/^launchctl /, '').replace(/gui\/\d+/, 'gui')) }
+  }
+  const left = () => [lib, plist, join(m.home, '.local', 'bin', 'kothar')].filter((path) => existsSync(path))
+  return { uninstall, left, sleeps: () => readFileSync(sleeps, 'utf8').trim().split('\n').filter(Boolean) }
+}
+
+it('--uninstall on macOS waits for the server to stop before it removes its files and says nothing runs', () => {
+  const m = macToUninstall()
+  const { code, out, err, launchd } = m.uninstall({ KOTHAR_FAKE_STOPPING: '3' })
+  expect(code).toBe(0)
+  expect(launchd).toEqual(['print gui/com.kothar.server', 'bootout gui/com.kothar.server', ...Array(4).fill('print gui/com.kothar.server'), 'print gui'])
+  expect(m.sleeps()).toEqual(Array(3).fill('0.5 there'))
+  // The wait can be long, so it's said first.
+  expect(out).toMatch(/^Stopping Kothar's server\. If replies are running, this can take up to 90 s\.\nRemoved Kothar server\. Nothing of it runs now\.$/m)
+  expect(err).toBe('')
+  expect(m.left()).toEqual([])
+})
+
+it("--uninstall on macOS doesn't say the server stopped when it never does, and says what to run", () => {
+  const m = macToUninstall()
+  const { code, out, err } = m.uninstall({ KOTHAR_FAKE_STOPPING: '1000' })
+  expect(code).toBe(0)
+  // As long as an install waits.
+  expect(m.sleeps()).toEqual(Array(200).fill('0.5 there'))
+  expect(out).toContain('Removed Kothar server.\n')
+  expect(out).not.toContain('Nothing of it runs now')
+  expect(err).toMatch(/^It may still be running: it hadn't stopped after 100 s\. If launchctl print gui\/\d+\/com\.kothar\.server still finds it, run: launchctl bootout gui\/\d+\/com\.kothar\.server$/m)
+  expect(m.left()).toEqual([])
+})
+
+it("--uninstall on macOS doesn't take a launchd it can't reach for a server that stopped", () => {
+  const m = macToUninstall()
+  const { code, out, err } = m.uninstall({ KOTHAR_FAKE_DOMAIN: 'none' })
+  expect(code).toBe(0)
+  expect(m.sleeps()).toEqual([])
+  expect(out).not.toContain('Nothing of it runs now')
+  expect(err).toMatch(/^It may still be running: this login couldn't reach launchd to stop it\. In Terminal on this Mac, logged in as \S+, run: launchctl bootout gui\/\d+\/com\.kothar\.server$/m)
+  expect(m.left()).toEqual([])
+})
+
+it('--uninstall leaves a kothar command that is not its own, and a kothar-server that is a link', () => {
+  const m = machine()
+  const bin = join(m.home, '.local', 'bin')
+  mkdirSync(bin, { recursive: true })
+  writeFileSync(join(bin, 'kothar'), '#!/bin/sh\necho mine\n', { mode: 0o755 })
+  const elsewhere = join(m.base, 'elsewhere')
+  mkdirSync(elsewhere)
+  writeFileSync(join(elsewhere, 'keep'), 'x')
+  mkdirSync(join(m.home, '.local', 'lib'), { recursive: true })
+  symlinkSync(elsewhere, join(m.home, '.local', 'lib', 'kothar-server'))
+  const { code } = m.run(['--uninstall'], { KOTHAR_INSTALL_OS: 'Linux' })
+  expect(code).toBe(0)
+  expect(readFileSync(join(bin, 'kothar'), 'utf8')).toContain('mine')
+  expect(existsSync(join(elsewhere, 'keep'))).toBe(true)
 })
 
 it('leaves a kothar command that is not its own alone', () => {
