@@ -163,6 +163,21 @@ describe('spaces that see each other', () => {
     expect(t.reports(b)).toHaveLength(1)
   })
 
+  it("a question from another space runs in no composer mode and leaves the user's message its own", async () => {
+    const t = await start({}, [{ id: 'm', name: 'M', description: '', enabledByDefault: true, composerToggles: [{ id: 'go', label: 'Go', prefix: 'GO FIRST.' }] }])
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    t.handle({ type: 'extension.toggle', chatId: b, extension: 'm', toggle: 'go', on: true })
+    await t.userSends(b, 'Look into refunds')
+    await t.replies(b, 'Looking')
+    expect(t.chat(b).turnModes).toEqual(['m\ngo'])
+    await t.userSends(a, 'Ask Payments')
+    const before = t.turns(b)
+    await t.tool(a, 'send_message', { chatId: b, text: 'Which port?' })
+    await t.woken(b, before)
+    expect(t.chat(b).turnModes).toEqual(['m\ngo'])
+  })
+
   it("a space never stops another space, never reaches another space's subagents, and subagents reach no space", async () => {
     const t = await start()
     const a = t.space('Storefront')

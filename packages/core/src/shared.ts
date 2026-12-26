@@ -608,6 +608,9 @@ export type ChatInfo = PermissionSwitches & {
   extensionValues?: Record<string, Record<string, unknown>>
   // Each extension's composer toggles as the user set them in this chat, by extension id, then toggle id.
   toggles?: Record<string, Record<string, boolean>>
+  // The composer modes the latest message's turn runs in (modeKey, composer-toggles.ts), kept once it ends for whatever
+  // carries that message on; an extension that turns one off (host.setToggle) takes it out.
+  turnModes?: string[]
 }
 
 /** A named folder of spaces in the sidebar (`<garage>/groups.json`, in order). Purely visual. */

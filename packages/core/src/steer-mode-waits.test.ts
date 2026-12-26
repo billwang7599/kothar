@@ -1,0 +1,181 @@
+// The composer modes of messages sent while a turn runs (turn-queue.ts): one goes into the running turn only if that
+// turn started in its mode. A mode here makes its turn read only, as Plan first does, and that's settled as the turn's
+// session starts, so one let in later would have the agent plan while it can still edit.
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { EngineEvent, Extension, ExtensionHost } from '@kothar/extension-api'
+import { afterEach, describe, expect, it } from 'vitest'
+import { sandboxingMachine } from './adapters/test-machine.ts'
+import { openCore } from './core.ts'
+import type { Adapter, ClientMessage } from './shared.ts'
+import { until } from './test-wait.ts'
+
+const cleanups: (() => void | Promise<void>)[] = []
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+})
+
+const PLAN = 'plan\nplan'
+let host: ExtensionHost | undefined
+const plan: Extension = {
+  id: 'plan',
+  name: 'Plan',
+  description: '',
+  enabledByDefault: true,
+  composerToggles: [{ id: 'plan', label: 'Plan first', prefix: 'PLAN FIRST.' }],
+  onStart: (context) => void (host = context.host),
+  onChatCreated: (_chat, context) => void (host = context.host),
+  turnOptions: (chat, { host }) => (host.toggled(chat.id, 'plan') ? { readOnly: true } : undefined),
+}
+
+/** A turn running on an engine that takes steers in, and gives them back, only when the test says. */
+async function running(first: { plan?: boolean } = {}) {
+  let emit: (event: EngineEvent) => void = () => {}
+  let has: string[] = []
+  let asked: string[] = []
+  const steered: string[] = []
+  const readOnly: boolean[] = []
+  const adapter: Adapter = {
+    id: 'steer',
+    steering: true,
+    detect: async () => ({ installed: true, signedIn: true }),
+    start(_machine, options, sessionEmit) {
+      emit = sessionEmit
+      has = []
+      asked = []
+      readOnly.push(options.readOnly === true)
+      return {
+        prompt: () => emit({ type: 'turn.started' }),
+        steer: (id, text) => void (has.push(id), steered.push(text)),
+        unsteer: (id) => void asked.push(id),
+        interrupt: () => emit({ type: 'turn.completed', error: 'Interrupted' }),
+        respond() {},
+        close() {},
+      }
+    },
+  }
+  const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-steer-mode-waits-')))
+  cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
+  const open = () => openCore({ garage, adapters: [adapter], defaultEngine: adapter.id, machine: sandboxingMachine, extensions: [plan] })
+  let core = open()
+  cleanups.push(() => core.close(true))
+  const handle = (m: ClientMessage) => core.handle(m, () => {})
+  handle({ type: 'engine.setEnabled', engine: adapter.id, enabled: true })
+  handle({ type: 'workFolder.set', path: join(garage, 'work') })
+  handle({ type: 'chat.create', name: 'Space' })
+  const chatId = core.chats().at(-1)!.id
+  const chat = () => core.chats().find((c) => c.id === chatId)!
+  const queued = (text: string) => chat().queue.find((q) => q.text === text)!
+  const send = (text: string, { plan = false, steer = true } = {}) => {
+    if (plan) handle({ type: 'extension.toggle', chatId, extension: 'plan', toggle: 'plan', on: true })
+    handle({ type: 'chat.send', chatId, text, steer })
+  }
+  const land = () => {
+    for (const id of has.splice(0)) emit({ type: 'steer.landed', id })
+  }
+  // The engine drops what it was asked to give back.
+  const giveBack = () => {
+    for (const id of asked.splice(0)) {
+      has = has.filter((h) => h !== id)
+      emit({ type: 'steer.returned', id })
+    }
+  }
+  const askBack = (text: string) => handle({ type: 'chat.unqueue', chatId, id: queued(text).id })
+  const takeBack = (text: string) => {
+    askBack(text)
+    giveBack()
+  }
+  const end = async (error?: string) => {
+    const turns = readOnly.length
+    const goesOn = chat().queue.length > 0
+    emit({ type: 'turn.completed', ...(error && { error }) })
+    await until(() => (goesOn ? readOnly.length > turns : chat().status === 'idle'))
+  }
+  // The turn fails, and Try again runs it: whether it was read only.
+  const tryAgain = async () => {
+    await end('boom')
+    const turns = readOnly.length
+    handle({ type: 'chat.retry', chatId, entry: chat().entries.findLastIndex((e) => e.type === 'turn.completed') })
+    await until(() => readOnly.length > turns)
+    return readOnly.at(-1)
+  }
+  // Kothar quits, turn and all, and starts again: what waited goes.
+  const restart = async () => {
+    await core.close(true)
+    host = undefined
+    core = open()
+    await core.refreshEngines()
+    await until(() => host !== undefined)
+    core.resume()
+  }
+  const stop = () => handle({ type: 'chat.interrupt', chatId })
+  const edit = (id: string, more: { text?: string; hold?: boolean }) => handle({ type: 'chat.editQueued', chatId, id, ...more })
+  // The modes each message was logged with.
+  const logged = () => Object.fromEntries(chat().entries.flatMap((e) => (e.type === 'user.message' ? [[e.text, e.modes]] : [])))
+  send('first', { ...first, steer: false })
+  await until(() => readOnly.length === 1)
+  return { chat, chatId, queued, send, restart, stop, land, takeBack, end, tryAgain, edit, logged, steered, readOnly, emit: (event: EngineEvent) => emit(event) }
+}
+
+describe('a message in a mode the running turn did not start in waits', () => {
+  it('and goes as a turn of its own, read only from its start, as does Try again on it', async () => {
+    const t = await running()
+    t.send('planned', { plan: true })
+    expect(t.steered).toEqual([])
+    expect(t.queued('planned')).toMatchObject({ modes: [PLAN] })
+    expect(t.queued('planned').steering).toBeUndefined()
+    // The running turn is told nothing of it: Plan's hooks still see it out of the mode.
+    expect(host!.toggled(t.chatId, 'plan')).toBe(false)
+    expect(t.chat().turnModes).toBeUndefined()
+    await t.end()
+    expect(t.readOnly).toEqual([false, true])
+    expect(t.logged()).toEqual({ first: undefined, planned: [PLAN] })
+    expect(await t.tryAgain()).toBe(true)
+  })
+
+  it('also when the turn fails, is stopped, or Kothar quits during it', async () => {
+    for (const how of ['fails', 'stopped', 'quit']) {
+      const t = await running()
+      t.send('planned', { plan: true })
+      if (how === 'fails') await t.end('boom')
+      else if (how === 'stopped') t.stop()
+      else await t.restart()
+      await until(() => t.readOnly.length === 2)
+      expect(t.readOnly, how).toEqual([false, true])
+      expect(t.logged(), how).toEqual({ first: undefined, planned: [PLAN] })
+    }
+  })
+
+  it('and keeps its mode when it is edited, during the turn or past its end', async () => {
+    for (const past of [false, true]) {
+      const t = await running()
+      t.send('planned', { plan: true })
+      const { id } = t.queued('planned')
+      t.edit(id, { hold: true })
+      if (past) {
+        t.emit({ type: 'turn.completed' })
+        await until(() => t.chat().status === 'idle')
+      }
+      t.edit(id, { text: 'planned, better' })
+      expect(t.steered).toEqual([])
+      if (!past) await t.end()
+      await until(() => t.readOnly.length === 2)
+      expect(t.readOnly).toEqual([false, true])
+      expect(t.logged()['planned, better']).toEqual([PLAN])
+    }
+  })
+})
+
+describe('a turn that started in the mode', () => {
+  it('takes in messages in it, and is in it still once one is taken back', async () => {
+    const t = await running({ plan: true })
+    t.send('planned', { plan: true })
+    expect(t.steered).toEqual(['PLAN FIRST.\n\nplanned'])
+    t.takeBack('planned')
+    t.send('plain')
+    t.land()
+    expect(t.logged()).toEqual({ first: [PLAN], plain: [PLAN] })
+    expect(await t.tryAgain()).toBe(true)
+  })
+})

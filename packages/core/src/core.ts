@@ -1537,9 +1537,8 @@ function assembleCore(options: {
       const chat = chatFor(chatId)
       const idle = chat.status === 'idle'
       // Steered only while the turn runs; while it waits for an approval or is stopping, it's queued.
-      const steers = chat.status === 'running' && canSteer(chat)
-      sendMessage(chat, text, undefined, steers)
-      return idle ? 'sent' : steers ? 'steered' : 'queued'
+      const steered = sendMessage(chat, text, undefined, chat.status === 'running')
+      return idle ? 'sent' : steered ? 'steered' : 'queued'
     },
     stop: (chatId) => interrupt(chatFor(chatId), false),
     clearIdle: (chatId) => {

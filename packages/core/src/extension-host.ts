@@ -30,7 +30,7 @@ import type {
   SubagentReviewResult,
 } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
-import { isLive, modeKey, toggleOf, withOnly } from './composer-toggles.ts'
+import { isLive, keepsMode, modeKey, toggleOf, withOnly } from './composer-toggles.ts'
 import { connectionOf } from './extension-rpc.ts'
 import { guardHost, refusalOf, TOOL_USES } from './extensions.ts'
 import { iconRef } from './icons.ts'
@@ -724,19 +724,31 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         if (!had) capabilityChanged(capability, extension)
       },
       use: <T,>(name: string) => providerOf(String(name))?.api as T | undefined,
-      toggled: (chatId, toggle) => isLive(chatFor(String(chatId)), extension, toggleOf(extension, toggle)),
+      toggled(chatId, toggle, options) {
+        const chat = chatFor(String(chatId))
+        const found = toggleOf(extension, toggle)
+        return options?.lastMessage === true ? keepsMode(chat.info, extension, found) : isLive(chat, extension, found)
+      },
       prompt: (id) => deps.promptText(extension, String(id)),
       activity(input) {
         const checked = checkedActivity(input)
         const chatId = checked.chatId === undefined ? undefined : chatFor(String(checked.chatId)).info.id
         deps.activity.emit(chatId, () => ({ ...checked, by: extension }))
       },
-      setToggle(chatId, toggle, on) {
+      setToggle(chatId, toggle, on, options) {
         const chat = chatFor(String(chatId))
         const found = toggleOf(extension, toggle)
         if (typeof on !== 'boolean') throw new Error('A composer toggle is on or off')
-        // Off also ends it for the running turn it was sent with.
-        if (!on) chat.modes?.delete(modeKey(extension.id, found.id))
+        const lastMessage = options?.lastMessage === true
+        if (on && lastMessage) throw new Error('A mode can only be ended for the last message, not turned on')
+        // Off also ends it for the message it was sent with: its running turn, and whatever carries that on.
+        if (!on) {
+          const key = modeKey(extension.id, found.id)
+          chat.modes?.delete(key)
+          const kept = chat.info.turnModes?.filter((mode) => mode !== key)
+          if (kept?.length !== chat.info.turnModes?.length) deps.updateChat(chat, { turnModes: kept?.length ? kept : undefined })
+        }
+        if (lastMessage) return
         if (chat.info.toggles?.[extension.id]?.[found.id] === on) return
         // On turns any other mode off: only one is picked at a time.
         const { toggles, others } = withOnly(chat.info, deps.extensions, extension, found, on)

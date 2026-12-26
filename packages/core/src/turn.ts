@@ -215,7 +215,7 @@ export type AskOptions = { userOnly?: boolean; requestId?: string }
 
 // typed: the user's messages as each was sent, logged one entry each; text and attachments carry them all to the engine.
 type TurnInput = { text: string; attachments: Attachment[]; reports: Report[]; continuation?: string; typed?: Typed[] }
-export type Typed = { text: string; attachments?: Attachment[]; from?: string }
+export type Typed = { text: string; attachments?: Attachment[]; from?: string; modes?: string[] }
 
 /** A turn ready to start: what it runs on, its prompt, what its session is told, and where it may reach. */
 export type TurnPlan = {
@@ -421,7 +421,7 @@ export function openTurns(deps: TurnDeps) {
 
   const endTurn = (chat: Chat, ended: Extract<ChatEntry, { type: 'turn.completed' | 'session.ended' }>) => {
     const { limit, account, runModel } = chat
-    // The modes the turn was sent with end with it.
+    // The modes the turn was sent with end with it, but stay saved for what carries its message on (ChatInfo.turnModes).
     chat.modes = undefined
     chat.limit = undefined
     // A turn the core stopped for its limit shows the limit, not "Interrupted".
@@ -659,6 +659,8 @@ export function openTurns(deps: TurnDeps) {
     const together = (e?: ChatEntry) => e !== undefined && isInput(e) && e.at === chat.entries[end]!.at
     let start = end
     while (together(chat.entries[start - 1])) start--
+    // In the modes the turn ran in, less any an extension has turned off since (an approved plan's).
+    const modes = chat.info.turnModes
     const again = chat.entries.slice(start, end + 1).map((e): QueuedMessage => {
       const id = randomBytes(4).toString('hex')
       if (e.type === 'worker.report') {
@@ -666,13 +668,14 @@ export function openTurns(deps: TurnDeps) {
         return {
           id,
           text: e.text,
+          ...(modes && { modes }),
           report: { chatId, name, ...(task !== undefined && { task }), ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) },
         }
       }
       const { text, from } = e as Extract<ChatEntry, { type: 'user.message' }>
       // Its files where they are now, should the main folder have moved since it was sent.
       const attachments = attachmentsHere(attachmentsDirOf(chat), (e as Extract<ChatEntry, { type: 'user.message' }>).attachments)
-      return { id, text, ...(attachments && { attachments }), ...(from !== undefined && { from }) }
+      return { id, text, ...(attachments && { attachments }), ...(from !== undefined && { from }), ...(modes && { modes }) }
     })
     setQueue(chat, [...again, ...chat.queue])
     release(chat, false)
@@ -691,12 +694,22 @@ export function openTurns(deps: TurnDeps) {
     retry(chat)
   }
 
-  // Carries on a turn that stopped part way, as a turn of its own; queued messages wait for it.
+  // Carries on a turn that stopped part way, as a turn of its own in the modes that one ran in; queued messages wait for
+  // it.
   const continueTurn = (chat: Chat, text: string) => {
     if (!text.trim()) throw new Error('A continuation needs a prompt')
     release(chat, false)
     if (chat.status !== 'idle') throw new Error(`${chat.info.name} is still running`)
-    afterChanges(chat, () => send(chat, '', [], [], text))
+    afterChanges(chat, () => {
+      // Another turn may have started while the last one's changes line was made: it keeps its own modes, and send refuses.
+      if (chat.status === 'idle') chat.modes = chat.info.turnModes && new Set(chat.info.turnModes)
+      try {
+        send(chat, '', [], [], text)
+      } catch (error) {
+        if (chat.status === 'idle') chat.modes = undefined
+        throw error
+      }
+    })
   }
 
   // Each extension's text transform in turn; one that throws leaves the text as it was.
@@ -1002,17 +1015,17 @@ export function openTurns(deps: TurnDeps) {
     const zoomable = takesMcp(adapter.id)
     const view = viewOf(chat, messagesOf(chat.entries), zoomable)
     chat.seen = messageEntries(chat.entries)
-    const parts = continuation ? continuationParts(view, continuation) : seededParts(view, message, reports)
+    const parts = continuation ? continuationParts(view, withModePrefixes(chat, continuation)) : seededParts(view, message, reports)
     const prompt = parts.map((part) => part.text).join('\n\n')
     const memoryPart = memoryInstructionsPart(view)
     const at = now().toISOString()
     if (!continuation) {
       chat.produced = false
       for (const { text, report } of reports) append(chat, { at, type: 'worker.report', text, ...report })
-      const messages = typed?.length ? typed : text || attachments.length || !reports.length ? [{ text, attachments }] : []
+      const messages: Typed[] = typed?.length ? typed : text || attachments.length || !reports.length ? [{ text, attachments }] : []
       for (const m of messages) {
-        const from = 'from' in m ? m.from : undefined
-        append(chat, { at, type: 'user.message', text: m.text, ...(m.attachments?.length && { attachments: m.attachments }), ...(from !== undefined && { from }) })
+        const { text, attachments, from, modes } = m
+        append(chat, { at, type: 'user.message', text, ...(attachments?.length && { attachments }), ...(from !== undefined && { from }), ...(modes && { modes }) })
       }
     }
     chat.turn = { text: '', tools: [] }
@@ -1298,10 +1311,11 @@ export function openTurns(deps: TurnDeps) {
   const offline = () => deps.offline?.() === true
 
   // The queue and steering (turn-queue.ts).
-  const { editQueued, letGo, imagesFor, canSteer, steer, landSteer, unsteer, setQueue, sendQueue, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue } = openTurnQueue({
+  const { editQueued, letGo, imagesFor, canSteer, takesIn, steer, landSteer, unsteer, setQueue, sendQueue, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue } = openTurnQueue({
     chats,
     broadcast,
     append,
+    updateChat,
     adapterFor,
     isQuitting,
     checkActive,
@@ -1316,7 +1330,8 @@ export function openTurns(deps: TurnDeps) {
   })
 
   // byUser: typed by the user (protocol.ts chat.send), so it can be edited while it waits; not an agent's deliver.
-  const sendMessage = (chat: Chat, rawText: unknown, uploads: unknown, steering = false, byUser = false) => {
+  // Returns whether it was steered into the running turn.
+  const sendMessage = (chat: Chat, rawText: unknown, uploads: unknown, steering = false, byUser = false): boolean => {
     if (uploads !== undefined && !Array.isArray(uploads)) throw new Error('Attachments must be a list')
     // Checked in full before anything is saved, each file against the largest attachment in Settings. A file streamed
     // ahead (uploadId) is moved into place, never read.
@@ -1392,14 +1407,17 @@ export function openTurns(deps: TurnDeps) {
       if (chat.held) {
         enqueue(chat, message)
         for (const extensionId of [...chat.waits.keys()]) answerWait(chat, extensionId, { message: text })
-        return
+        return false
       }
       // A message sent while extensions wait on the user answers them too; it still goes to the agent.
       for (const extensionId of chat.waits.keys()) answerWait(chat, extensionId, { message: text })
-      if (steering && canSteer(chat)) {
+      if (steering && takesIn(chat, message)) {
         checkActive(chat)
         steer(chat, message)
-      } else enqueue(chat, message)
+        return true
+      }
+      enqueue(chat, message)
+      return false
     } catch (error) {
       setModes(before)
       for (const { path } of attachments) {
