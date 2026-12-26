@@ -305,7 +305,7 @@ describe('resets', () => {
       setter.call(box, '')
       box.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    expect(container.textContent).toContain('Empty: the default is used once you leave the box.')
+    expect(box.placeholder).toBe('Empty: the default is used once you leave the box.')
     act(() => box.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
     expect(saved).toEqual([undefined])
     undo()

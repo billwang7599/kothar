@@ -5,6 +5,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { showTokenCounts } from './token-counts.ts'
 import type { ClientMessage, ExtensionInfo, ToolCost } from '@kothar/core/shared'
+import type { ChatView } from './state.ts'
 import { ExtensionTools, receiveToolCost, useToolCost } from './settings/tool-cost.tsx'
 import { ToolsPage } from './settings/tools-page.tsx'
 
@@ -146,6 +147,51 @@ function renderPage() {
   act(() => receiveToolCost({ type: 'toolCost', cost: PAGE_COST }))
   return sent
 }
+
+// What a person or a screen reader can get at: not what only keeps its room.
+const readable = () => {
+  const copy = container.cloneNode(true) as HTMLElement
+  copy.querySelectorAll('[inert]').forEach((el) => el.remove())
+  return copy.textContent!
+}
+
+for (const connected of [true, false])
+  test(`a space picked but not counted yet never shows the last one's figures (${connected ? 'connected' : 'not connected'})`, () => {
+    const other = `not-counted-${connected}`
+    const space = (id: string, name: string) => ({ id, name, folders: [], archived: false }) as unknown as ChatView
+    act(() =>
+      root.render(
+        <Tooltip.Provider>
+          <ToolsPage
+            engines={[]}
+            accounts={[]}
+            extensions={[]}
+            chats={[space('c', 'Space'), space(other, 'Other space')]}
+            modelLists={{ chat: [], planning: [], searching: [], workers: [] }}
+            workFolder={{ defaultPath: '/w', canSandbox: true }}
+            chooseWorkFolder={() => {}}
+            connected={connected}
+            send={() => {}}
+          />
+        </Tooltip.Provider>,
+      ),
+    )
+    act(() => receiveToolCost({ type: 'toolCost', cost: PAGE_COST }))
+    expect(readable()).toContain('1.6k tokens')
+    const picker = container.querySelector<HTMLElement>('[role="combobox"]')!
+    Element.prototype.scrollIntoView = () => {}
+    const press = (el: Element, key: string) => act(() => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })))
+    press(picker, 'ArrowDown')
+    press([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent!.includes('Other space'))!, 'Enter')
+    expect(picker.textContent).toContain('Other space')
+    for (const old of ['1.6k', 'Fake', 'Instructions', 'Notes', 'MCP servers', 'write_note']) expect(readable()).not.toContain(old)
+    expect(container.querySelector('[data-testid="tools-total"] [role="status"]')!.textContent).toBe(
+      connected ? 'Counting…' : 'Can’t be counted right now: Kothar isn’t connected.',
+    )
+    act(() => receiveToolCost({ type: 'toolCost', for: other, cost: { ...PAGE_COST, chat: { ...PAGE_COST.chat!, id: other, name: 'Other space' }, tokens: 4200 } }))
+    expect(readable()).toContain('4.2k tokens')
+    expect(container.querySelector('[inert]')).toBeNull()
+  })
 
 const summaries = () => [...container.querySelectorAll('summary')].map((s) => s.textContent)
 

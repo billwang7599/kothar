@@ -19,6 +19,7 @@ import { ask, clearAgentsDraft, keepAgentsDraft, loadAgentsDraft, saveAgents } f
 import { CopyRow } from './folder-copies.tsx'
 import { usePathsShown } from './paths.ts'
 import { ESTIMATE_HINT, Tokens } from './settings/tool-cost.tsx'
+import { Steady } from './steady.tsx'
 import { folderName, terminalKey, type State } from './state.ts'
 import { dropFailureText, FolderIcon, guessSection, type DropFailure, type Pickers } from './context-parts.tsx'
 
@@ -262,7 +263,7 @@ function SaveStatus({ save, theirs, keepMine, useTheirs }: Pick<ReturnType<typeo
   if (theirs !== undefined) {
     return (
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4 text-xs text-amber" role="status">
-        <span className="min-w-0 flex-1">Changed outside Kothar while you were typing.</span>
+        <span className="min-w-0 flex-1">Also changed outside Kothar.</span>
         <span className="flex gap-6">
           <Button size="small" onClick={keepMine}>
             Keep mine
@@ -276,9 +277,9 @@ function SaveStatus({ save, theirs, keepMine, useTheirs }: Pick<ReturnType<typeo
   }
   if (save.error) return <ErrorText>Not saved: {save.error}</ErrorText>
   return (
-    <span className="min-h-16 text-xs text-faint" role="status" aria-live="polite">
+    <Steady status className="text-xs text-faint">
       {save.saving ? 'Saving…' : save.saved ? 'Saved' : ''}
-    </span>
+    </Steady>
   )
 }
 
@@ -319,7 +320,8 @@ function AboutYouText({ item, disabled, send }: { item: ContextItem; disabled: b
         placeholder={AGENTS_EMPTY.global}
         onChange={(e) => edit(e.target.value)}
       />
-      <span className="flex items-center gap-8">
+      {/* As tall as Keep mine and Use theirs, so whatever it says, and whether counts show, the page below stays put. */}
+      <span className="flex min-h-24 items-center gap-8" data-save-row>
         <span className="min-w-0 flex-1">
           <SaveStatus save={save} theirs={theirs} keepMine={keepMine} useTheirs={useTheirs} />
         </span>

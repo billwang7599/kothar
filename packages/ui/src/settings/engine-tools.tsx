@@ -10,6 +10,7 @@
 import { useState, type ReactNode } from 'react'
 import type { ClientMessage, EngineInfo, EngineToolRow, EngineToolsSettings, ToolGroup } from '@kothar/core/shared'
 import { Button, GROUP, Hint, showToast, Switch } from '../controls.tsx'
+import { Steady } from '../steady.tsx'
 import { SettingRow, WithMore } from './rows.tsx'
 import { engineToolAnchor, TOOL_GROUP_LABELS } from './search.ts'
 
@@ -328,16 +329,13 @@ function EngineToolsSection({ engine, all, filter, connected, send }: SectionPro
               set={(on) => setAll(send, engine.engine, visible, on)}
             />
             <span className="flex-1" />
-            {changed && (
-              <Button
-                size="small"
-                variant="ghost"
-                disabled={!connected}
-                onClick={() => resetTools(send, engine)}
-              >
-                Reset to defaults
-              </Button>
-            )}
+            <Steady button room="Reset to defaults">
+              {changed && (
+                <Button size="small" variant="ghost" disabled={!connected} onClick={() => resetTools(send, engine)}>
+                  Reset to defaults
+                </Button>
+              )}
+            </Steady>
           </div>
           {!all && <p className="pb-8 text-sm text-amber">Off with Engine tools, above.</p>}
           {all && !engine.enabled && (
