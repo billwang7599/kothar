@@ -11,7 +11,8 @@
 //   node phone/check.ts --shots <folder>     also saves a screenshot of each step
 //   node phone/check.ts --only chromium      one browser
 //   node phone/check.ts --size 390           one window width, so the sizes can run side by side
-//   node phone/check.ts --part keyboard      one part: main, keyboard, swipe, sizes or pictures
+//   node phone/check.ts --part keyboard      one part: main, keyboard, swipe, sizes, pictures or returns
+//   node phone/check.ts --part returns --returns 30   goes back to each chat 30 times rather than 5
 //   node phone/check.ts --part sizes --dark         the sizes part's screenshots in the dark
 //   node phone/check.ts --part sizes --text 22      the sizes part at that Font size
 //   node phone/check.ts --part sizes --sizes-out <file>   also writes every control's size, as JSON
@@ -24,6 +25,7 @@ import { browserLock } from '../../scripts/ci-lock.mjs'
 import { checkComposer } from './composer.ts'
 import { FAKE_KEYBOARD, keyboardPass } from './keyboard.ts'
 import { picturesPass, png } from './pictures.ts'
+import { returnsPass, seedReturns, withoutToken } from './returns.ts'
 import { SIZES_GROUPS, sizesPass, smallIcon, tooSmall, type SizesGroup } from './sizes.ts'
 import { swipePass } from './swipes.ts'
 
@@ -33,6 +35,7 @@ const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : und
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : undefined
 const width = args.includes('--size') ? Number(args[args.indexOf('--size') + 1]) : undefined
 const part = args.includes('--part') ? args[args.indexOf('--part') + 1] : undefined
+const returns = args.includes('--returns') ? Number(args[args.indexOf('--returns') + 1]) : 5
 const dark = args.includes('--dark')
 const textSize = args.includes('--text') ? args[args.indexOf('--text') + 1] : undefined
 const sizesOut = args.includes('--sizes-out') ? args[args.indexOf('--sizes-out') + 1] : undefined
@@ -76,8 +79,8 @@ const freePort = () =>
   })
 
 /** accounts: two on the engine, one with its usage limits known, so the header shows the ring and the account's button.
- *  pictures: one more space, whose replies end with a picture. */
-async function startKothar({ accounts = false, pictures = false } = {}) {
+ *  pictures: one more space, whose replies end with a picture. returns: two more, ending with what grows as it loads. */
+async function startKothar({ accounts = false, pictures = false, returns = false } = {}) {
   const garage = mkdtempSync(join(tmpdir(), 'kothar-phone-'))
   mkdirSync(join(garage, 'work'), { recursive: true })
   if (accounts) {
@@ -126,6 +129,7 @@ async function startKothar({ accounts = false, pictures = false } = {}) {
     ])
     writeFileSync(join(dir, 'log.jsonl'), log.map((e) => JSON.stringify(e) + '\n').join(''))
   }
+  if (returns) seedReturns(garage, at)
   // A finished subagent under the first space, so its row has the fold toggle beside its ⋯.
   const sub = join(garage, 'chats', SUB.id)
   mkdirSync(sub, { recursive: true })
@@ -589,16 +593,17 @@ async function swipeRun(engine: BrowserType, name: string, size: { width: number
   await browser.close()
 }
 
-/** Going back to a chat with a picture (pictures.ts): at its newest message each time. */
-async function picturesRun(engine: BrowserType, name: string, size: { width: number; height: number }) {
-  const kothar = await startKothar({ pictures: true })
+/** Going back to a chat with a picture (pictures.ts), or one ending with what grows as it loads (returns.ts): at its newest message each time. */
+async function picturesRun(engine: BrowserType, name: string, size: { width: number; height: number }, kind: 'pictures' | 'returns' = 'pictures', paired = false) {
+  const kothar = await startKothar({ [kind]: true })
+  const address = paired ? await withoutToken(kothar.url) : undefined
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
   const page = await context.newPage()
   page.setDefaultTimeout(8000)
-  const tag = `${name} ${size.width}×${size.height} pictures`
+  const tag = `${name} ${size.width}×${size.height} ${kind}${paired ? ', no token in the address' : ''}`
   try {
-    await page.goto(kothar.url)
+    await page.goto(address?.url ?? kothar.url)
     await page.locator('[data-composer] textarea').waitFor()
     await page.waitForFunction(() => !document.querySelector('[data-setup-screen]'), undefined, { timeout: 20_000 })
     const open = async (id: string) => {
@@ -606,11 +611,14 @@ async function picturesRun(engine: BrowserType, name: string, size: { width: num
       await page.locator(`[data-chat-id="${id}"]`).tap()
       await page.locator('[data-sheet]').waitFor({ state: 'detached' })
     }
-    await picturesPass(page, open, { pictures: PICTURES.id, other: OTHER.id }, (ok, what) => expectThat(ok, `${tag}: ${what}`))
+    const expect = (ok: boolean, what: string) => expectThat(ok, `${tag}: ${what}`)
+    if (kind === 'returns') await returnsPass(page, open, OTHER.id, returns, expect)
+    else await picturesPass(page, open, { pictures: PICTURES.id, other: OTHER.id }, expect)
   } catch (e) {
     expectThat(false, `${tag}: ${String(e).split('\n')[0]}`)
   }
   await browser.close()
+  address?.close()
   await kothar.close()
 }
 
@@ -665,6 +673,7 @@ try {
         if (!part || part === 'keyboard') await keyboardRun(engine, name, size, kothar.url)
         if (!part || part === 'sizes') await Promise.all(SIZES_GROUPS.map((group) => sizesRun(engine, name, size, group)))
         if ((!part || part === 'pictures') && size.width !== 820) await picturesRun(engine, name, size)
+        if ((!part || part === 'returns') && size.width === 390) for (const paired of [false, true]) await picturesRun(engine, name, size, 'returns', paired)
         if (!part || part === 'swipe') await swipeRun(engine, name, size, kothar.url)
       } finally {
         await kothar.close()

@@ -12,6 +12,22 @@ const FRAME_MAX_HEIGHT = 600
 const FRAME_MIN_HEIGHT = 48
 const FIRST_HEIGHT = 160
 
+/** Pages whose heights are kept, the longest unseen dropped first. */
+const KEPT_HEIGHTS = 1000
+/** How long a page drawn again may say it's shorter than it was before that's believed: most start empty, then fill. */
+export const FILL_MS = 1000
+/**
+ * How tall each page last was, by chat and frame, so a chat opened again keeps its room while it loads. Starting over at
+ * FIRST_HEIGHT made the chat shorter than its rows' kept heights, and it stopped short of its newest message, as it did
+ * for a picture (chat-image.tsx, sizes).
+ */
+const heights = new Map<string, number>()
+function keepHeight(key: string, height: number) {
+  heights.delete(key)
+  heights.set(key, height)
+  if (heights.size > KEPT_HEIGHTS) heights.delete(heights.keys().next().value!)
+}
+
 type Rpc = { jsonrpc: '2.0'; id?: string | number; method?: string; params?: Record<string, unknown> }
 type Asked = { text: string; allow: () => void; deny: () => void }
 
@@ -72,7 +88,9 @@ export function ToolFrameView({ chatId, frame, send, connected, running }: Props
   const failed = loaded?.id === frame.id ? loaded.error : undefined
   const [hidden, setHidden] = useState(false)
   const [large, setLarge] = useState(false)
-  const [height, setHeight] = useState(FIRST_HEIGHT)
+  const heightKey = `${chatId}/${frame.id}`
+  const [kept] = useState(() => heights.get(heightKey))
+  const [height, setHeight] = useState(kept ?? FIRST_HEIGHT)
   const [asked, setAsked] = useState<Asked>()
   const [message, setMessage] = useState<{ text: string; answer: (sent: boolean) => void }>()
   const [link, setLink] = useState<string>()
@@ -124,6 +142,24 @@ export function ToolFrameView({ chatId, frame, send, connected, running }: Props
   useEffect(() => {
     if (!page) return
     ready.current = false
+    // Until the page is as tall as it was, or FILL_MS after it first says it's shorter, it keeps the room it had.
+    let filling = kept !== undefined
+    let shorter = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const resize = (to: number) => {
+      if (filling && to < kept!) {
+        shorter = to
+        timer ??= setTimeout(() => {
+          filling = false
+          resize(shorter)
+        }, FILL_MS)
+        return
+      }
+      clearTimeout(timer)
+      filling = false
+      keepHeight(heightKey, to)
+      setHeight(to)
+    }
     const answer = (id: Rpc['id'], result: unknown) => post({ jsonrpc: '2.0', id, result } as Rpc)
     const fail = (id: Rpc['id'], code: number, text: string) => post({ jsonrpc: '2.0', id, error: { code, message: text } } as Rpc)
     const forward = (id: Rpc['id'], method: string, params: unknown, approved = false) =>
@@ -152,7 +188,7 @@ export function ToolFrameView({ chatId, frame, send, connected, running }: Props
           post({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: page.result as Record<string, unknown> })
         }
         if (method === 'ui/notifications/size-changed' && typeof params?.height === 'number') {
-          setHeight(Math.min(FRAME_MAX_HEIGHT, Math.max(FRAME_MIN_HEIGHT, Math.ceil(params.height))))
+          resize(Math.min(FRAME_MAX_HEIGHT, Math.max(FRAME_MIN_HEIGHT, Math.ceil(params.height))))
         }
         return
       }
@@ -191,8 +227,11 @@ export function ToolFrameView({ chatId, frame, send, connected, running }: Props
       }
     }
     addEventListener('message', onMessage)
-    return () => removeEventListener('message', onMessage)
-  }, [page, send, chatId, frame.id, post, context])
+    return () => {
+      clearTimeout(timer)
+      removeEventListener('message', onMessage)
+    }
+  }, [page, send, chatId, frame.id, post, context, kept, heightKey])
 
   useEffect(() => {
     if (!large) return
@@ -245,6 +284,7 @@ export function ToolFrameView({ chatId, frame, send, connected, running }: Props
           </ErrorText>
         )}
         <div ref={box} className={`${hidden ? 'hidden' : 'flex'} min-w-0 ${large ? 'min-h-0 flex-1' : ''}`}>
+          {!page && failed === undefined && kept !== undefined && <div style={{ height: kept }} data-tool-frame-space="" />}
           {doc && (
             <iframe
               ref={iframe}
