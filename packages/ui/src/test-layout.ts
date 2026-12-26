@@ -25,6 +25,8 @@ export function stubResizeObserver({
         watches.add(this.watch)
       }
       observe(target: Element) {
+        // One disconnected can observe again, as a browser's can.
+        watches.add(this.watch)
         if (!this.watch.seen.has(target)) this.watch.seen.set(target, undefined)
       }
       unobserve(target: Element) {
@@ -32,6 +34,7 @@ export function stubResizeObserver({
       }
       disconnect() {
         watches.delete(this.watch)
+        this.watch.seen.clear()
       }
     },
   )

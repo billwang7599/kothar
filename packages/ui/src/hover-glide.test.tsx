@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
+import { stubResizeObserver } from './test-layout.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -83,6 +84,56 @@ test('one wash per list follows the pointer from row to row, hides over a headin
   expect(shown()).toBe(true)
   pointer('pointerleave', list)
   expect(shown()).toBe(false)
+})
+
+test('the wash stays on its row while rows above it fold away, and goes with a row that leaves', async () => {
+  const layout = stubResizeObserver()
+  const list = (names: string[]) => (
+    <ul className="relative isolate">
+      <HoverGlide />
+      {names.map((name) => (
+        <li key={name} {...GLIDE_ROW}>
+          {name}
+        </li>
+      ))}
+    </ul>
+  )
+  draw(list(['One', 'Two', 'Three']))
+  const ul = host.querySelector('ul')!
+  const rows = [...ul.querySelectorAll<HTMLElement>('li')]
+  // The first row's height; the rows under it follow it.
+  let first = 28
+  let reads = 0
+  rows.forEach((row, i) =>
+    Object.defineProperties(row, {
+      offsetTop: { configurable: true, get: () => (reads++, i ? first + (i - 1) * 28 : 0) },
+      offsetLeft: { configurable: true, get: () => 0 },
+      offsetHeight: { configurable: true, get: () => (i ? 28 : first) },
+      offsetWidth: { configurable: true, get: () => 200 },
+      offsetParent: { configurable: true, get: () => ul },
+    }),
+  )
+  pointer('pointerover', rows[1]!)
+  expect(wash().dataset.glideTo).toBe('0 28 200 28')
+  await act(layout)
+  reads = 0
+  // Nothing changes size: nothing is read.
+  await act(layout)
+  expect(reads).toBe(0)
+  // One archived: it folds away with the pointer still.
+  first = 10
+  await act(layout)
+  expect(wash().dataset.glideTo).toBe('0 10 200 28')
+  first = 0
+  draw(list(['Two', 'Three']))
+  await act(layout)
+  expect(wash().dataset.glideTo).toBe('0 0 200 28')
+  expect(shown()).toBe(true)
+
+  draw(list(['Three']))
+  await act(layout)
+  expect(shown()).toBe(false)
+  vi.unstubAllGlobals()
 })
 
 test('touch and pen never show it', () => {
