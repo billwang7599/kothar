@@ -26,6 +26,9 @@ import { takeComposerFocus } from '../composer-focus.ts'
 import { BY_FINGER, typesByTouch } from '../layout.ts'
 import { reducedMotion } from '../reduced-motion.ts'
 
+import { SettingsLinkContext } from '../extension-links.ts'
+import { late } from '../late.ts'
+import type { KnownBox, KnownRow, Sending } from './known-commands.ts'
 import { matchingSkills, slashQuery, SlashPicker, useSlashSkills, withSkill, type SlashSkill } from './slash-skills.tsx'
 
 // The toolbar's parts and the box's other neighbours, memoized: what's typed reaches none of them, so with the steady
@@ -152,12 +155,13 @@ type ComposerProps = {
   setModel: (key?: string, thinking?: ThinkingLevel) => void
   stop: () => void
   /** Sends the text with the pending attachments; false when it can't be sent now, so the text stays. */
-  submit: (text: string, steer?: boolean) => boolean
+  /** modes: what the text goes in, when that isn't what's picked (`/plan fix it`), as QueuedMessage.modes. */
+  submit: (text: string, steer?: boolean, modes?: string[]) => boolean
   /** Offers to stop the turn, so what's queued sends now. */
   interrupt: () => void
   /** Extensions' modes for this chat, in the mode picker beside the thinking level. */
   toggles?: readonly ComposerToggleInfo[]
-  /** The modes are the last chat's, drawn until this chat's arrive (state.ts follow): not what this chat has, or has on. */
+  /** The modes aren't this chat's yet: the last chat's, drawn until this one's arrive (state.ts follow), or none. */
   togglesStale?: boolean
   send?: (m: ClientMessage) => void
   /** The permission chip's view: the chats above this one (nearest first) and Settings' work folder, with its switches. */
@@ -315,7 +319,18 @@ export const Composer = memo(function Composer(props: ComposerProps) {
     [quoteRef],
   )
   const fileInput = useRef<HTMLInputElement>(null)
-  const slash = useSlashPicker(text, put, props.commands)
+  const slash = useSlashPicker(text, put, props.commands, {
+    chat,
+    menu,
+    canChange,
+    toggles: props.togglesStale || !connected ? undefined : (props.toggles ?? []),
+    permissions: !!permissions && !!send,
+    put,
+    box,
+    setMode: (mode, on) => steady.setMode(mode, on),
+    usage: pending.length ? undefined : () => props.submit('/usage'),
+    settings: useContext(SettingsLinkContext),
+  })
   const archived = chat.archived
   const busy = chat.status !== 'idle'
   // Waiting on the user for something an extension asks above (a plan): nothing is working, so no "working" shimmer
@@ -349,12 +364,17 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   const sendShown = !busy || archived || hasContent || yourTurn
   const canInterruptAndSend = canQueue && chat.status !== 'stopping' && (hasContent || chat.queue.length > 0)
   // The agent gets each quote as a Markdown blockquote before the text, as when quotes went into the text itself.
+  // Gives whether the text was a command of Kothar's own (/model): run here, with nothing sent.
   const submit = (steer = false) => {
+    const sending = slash.toSend(text)
+    if (!sending) return true
     if (blocked) {
       showToast({ message: blocked.toast })
       return
     }
-    if (!props.submit(withQuotes(quotes, text), steer)) return
+    const { modes } = sending
+    const words = withQuotes(quotes, sending.text)
+    if (!(modes ? props.submit(words, steer, modes) : props.submit(words, steer))) return
     browsing.current = undefined
     setTyped('')
     saveDraft(chat.id, '')
@@ -363,8 +383,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
   // Nothing to send (an empty or all-whitespace box, no files, nothing queued): ⌘Enter does nothing, so it never stops a turn.
   const interruptAndSend = () => {
     if (!canInterruptAndSend) return
-    submit()
-    props.interrupt()
+    if (!submit()) props.interrupt()
   }
   // What the toolbar, the quote cards and Send are handed: the same functions every draw, each running the latest
   // version, so their memo holds while typing.
@@ -866,19 +885,24 @@ const PendingFiles = memo(function PendingFiles({ pending, unattach, retry }: Pe
   )
 })
 
+// Other agents' commands (known-commands.ts), loaded the first time the box starts with /. Two letters are needed before
+// any is listed, so they're in by then.
+export const knownCommands = late(() => import('./known-commands.ts'))
+
 /**
- * The `/` picker's state for the box: open while the box starts with / and a skill that's on matches, the highlighted
+ * The `/` picker's state for the box: open while the box starts with / and a skill that's on, or a known command, matches, the highlighted
  * row, and what the keys do. Esc closes it for the text as it is; typing on opens it again.
  */
-function useSlashPicker(text: string, put: (next: { value: string; caret: number }) => void, commands: readonly SlashSkill[] = []) {
+function useSlashPicker(text: string, put: (next: { value: string; caret: number }) => void, commands: readonly SlashSkill[] = [], at: KnownBox) {
   const { skills: installed, browse } = useSlashSkills()
+  const known = knownCommands.use(text.startsWith('/'))
   const skills = commands.length ? [...commands, ...installed] : installed
   const listId = useId().replace(/:/g, '')
   const [caretAt, setCaretAt] = useState(text.length)
   const [closedFor, setClosedFor] = useState<string>()
   const [active, setActive] = useState(0)
-  const query = skills.length ? slashQuery(text, caretAt) : undefined
-  const shown = query === undefined ? [] : matchingSkills(skills, query)
+  const query = slashQuery(text, caretAt)
+  const shown: (SlashSkill | KnownRow)[] = query === undefined ? [] : [...matchingSkills(skills, query), ...(known?.knownRows(query, skills, at) ?? [])]
   const open = shown.length > 0 && closedFor !== text
   const [shownFor, setShownFor] = useState(query)
   if (query !== shownFor) {
@@ -888,7 +912,9 @@ function useSlashPicker(text: string, put: (next: { value: string; caret: number
   const rows = shown.length + (browse ? 1 : 0)
   const pick = (index: number) => {
     if (index >= shown.length) return browse?.()
-    const next = withSkill(text, shown[index]!.name)
+    const row = shown[index]!
+    if ('known' in row) return known?.runKnown(row.known, at)
+    const next = withSkill(text, row.name)
     setCaretAt(next.caret)
     put(next)
   }
@@ -906,6 +932,19 @@ function useSlashPicker(text: string, put: (next: { value: string; caret: number
   return {
     open,
     key,
+    toSend: (value: string): Sending | undefined => {
+      // Closed with Esc, a command goes as typed.
+      if (closedFor === value) return { text: value }
+      // A /plan never goes without Plan: it waits here until the commands and the chat's modes are in.
+      const ready = at.toggles && (known || !at.toggles.some((mode) => mode.extension === 'plan'))
+      if (!ready && /^\/plan(\s|$)/.test(value) && !skills.some((s) => s.name === 'plan')) {
+        // A load that failed is tried again.
+        knownCommands.start().catch(() => {})
+        showToast({ message: 'Plan isn’t ready yet. Your message is still here; try again in a moment.' })
+        return undefined
+      }
+      return known && value.startsWith('/') ? known.toSend(value, skills, at) : { text: value }
+    },
     // Only a caret move that changes what `/` looks up draws the box again; any other (every plain keystroke's) is
     // dropped, as the query it gives is the one already shown. value: the box's text after the key, when it changed.
     moved: (at: number, value = text) => {

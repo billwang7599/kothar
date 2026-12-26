@@ -1,6 +1,6 @@
 import { startTransition, useCallback, useEffect, useRef } from 'react'
 import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, type ClientMessage, type ComposerToggleInfo, type SystemFont } from '@kothar/core/shared'
-import type { Action } from './state.ts'
+import { answeredByCard, type Action } from './state.ts'
 import { receiveTokenCounts } from './token-counts.ts'
 import { receiveDamagedSpaces } from './damaged-spaces-store.ts'
 import { isOnline, subscribeOnline } from './online.ts'
@@ -296,8 +296,10 @@ export function useCore(dispatch: (action: Action) => void) {
       let { picked, ...message } = { picked: undefined, draft: true, id: fresh(), ...sending }
       for (const { chatId, extension, toggle, on } of switched) {
         const mode = `${extension}\n${toggle}`
-        if (chatId === message.chatId) picked = on ? [...(picked ?? []), mode] : picked?.filter((m) => m !== mode)
+        if (chatId === message.chatId) picked = on ? [...new Set(picked).add(mode)] : picked?.filter((m) => m !== mode)
       }
+      // It takes them with it: they aren't the next message's.
+      if (!answeredByCard(message.text, message.attachments?.length)) switched = switched.filter((s) => s.chatId !== message.chatId)
       if (!outbox.waiting() && deliver(message)) return answers && outbox.track(message, picked)
       // Behind the ones that wait, in order.
       void outbox.hold(message, picked)

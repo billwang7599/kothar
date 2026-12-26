@@ -80,8 +80,8 @@ type PickerProps = {
 }
 
 /**
- * The tray `/` opens out of the message box's top edge: the matching skills that are on, each with its one-line
- * description, and Browse skills… last. The box keeps focus; the arrow keys move the highlighted row
+ * The tray `/` opens out of the message box's top edge: the matching skills that are on, then other agents' commands
+ * (known-commands.ts), each with its one-line description, and Browse skills… last. The box keeps focus; the arrow keys move the highlighted row
  * (aria-activedescendant).
  *
  * It's part of the box, not a menu over the chat: the box's full width and radius, on the box's own solid lifted sheet
@@ -99,7 +99,7 @@ export function SlashPicker({ shown, active, pick, browse, setActive, listId }: 
       ref={list}
       id={listId}
       role="listbox"
-      aria-label="Skills"
+      aria-label="Skills and commands"
       data-slash-tray
       // No room kept for a scrollbar while every skill fits, so a lit row ends as far from the right edge as from the left.
       style={{ scrollbarGutter: 'auto' }}

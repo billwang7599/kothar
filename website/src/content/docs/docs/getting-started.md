@@ -123,6 +123,29 @@ menu. Settings → Engines → Models' Add model menu works the same way.
 Type a message, such as "What does this project do?", and press **Enter**. Your message shows on the right, and the
 reply streams in under it: a folded **Thought**, the reply's text, and a row for each tool the agent calls.
 
+Type **/** for your skills, which come first in the list, and for the commands you may know from Claude Code, Codex,
+Cursor or Gemini CLI. Those do Kothar's version and are never sent to the agent:
+
+| Type | What it does |
+|---|---|
+| `/model` | Opens the model menu |
+| `/permissions`, `/approvals` | Opens the chat's permissions menu |
+| `/plan` | Turns on **Plan first**. `/plan fix the login page` turns it on and sends the rest |
+| `/cost`, `/stats` | The same as [`/usage`](/docs/usage/#ask-with-usage) |
+| `/resume` | Opens search, to find an earlier chat |
+| `/mcp`, `/skills`, `/memory`, `/theme` | Opens that page in Settings |
+| `/login`, `/logout`, `/status` | Opens **Settings → Engines**, with your accounts |
+| `/tools`, `/context` | Opens **Settings → Tools and context** |
+| `/config`, `/settings` | Opens Settings |
+| `/add-dir`, `/directory` | Shows the space's folders, where you can add one |
+| `/init`, `/review` | Puts a prompt in the message box for you to read and send |
+| `/help` | Shows the keyboard shortcuts |
+| `/bug`, `/feedback` | Reports a bug |
+| `/clear`, `/new`, `/compact` | Nothing to do: Kothar picks what each message sees and keeps it small |
+
+A skill of yours with the same name wins. Apart from `/plan`, a command with words after it, such as "/config is
+missing", is sent as an ordinary message. To send a command itself as text, press **Esc** to close the list first.
+
 If Kothar can't send it, for example because no engine is set up yet, a message at the bottom of the window says why.
 What you typed stays in the message box, with its files, so you can fix the problem and send it again.
 
