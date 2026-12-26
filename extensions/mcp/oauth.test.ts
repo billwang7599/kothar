@@ -294,6 +294,15 @@ describe('MCP OAuth sign-in', () => {
     await closed(redirectOf(k.opened[0]!))
   })
 
+  it('says it took too long when the time runs out before the server has answered', async () => {
+    const fake = await fakeServers()
+    const k = kothar(() => {}, 1)
+    const server = remoteServer(fake.url)
+    k.store.put(server)
+    const started = await k.oauth.signIn(server)
+    await expect(started.done).rejects.toThrow(/too long/)
+  })
+
   it('says to use a token when the server doesn’t allow registration', async () => {
     const fake = await fakeServers({ registration: false })
     const k = kothar()
