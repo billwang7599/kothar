@@ -33,6 +33,13 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 // Nothing set up in the repo may stop a rescue: no hooks, no signing.
 const RESCUE_OPTIONS = ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false']
 
+/** The git repos `git diff --raw` lists as changed (mode 160000, as a submodule's), and whether each is new. */
+export const linksIn = (raw: string) =>
+  raw.split('\n').flatMap((line) => {
+    const [, was, path] = line.match(/^:(\d+) 160000 .*\t(.+)$/) ?? []
+    return path ? [{ path, isNew: was !== '160000' }] : []
+  })
+
 export function openWorktreeRemoval({ machine }: { machine: Pick<Machine, 'run'> }) {
   const { run, tryRun, identity } = openGit(machine)
 
@@ -119,13 +126,22 @@ export function openWorktreeRemoval({ machine }: { machine: Pick<Machine, 'run'>
     return { rescue, undo }
   }
 
+  /**
+   * The git repos inside the worktree that a commit of everything there would take in only as a pointer, without what's
+   * in them: new ones, and submodules with changes of their own. Reads only; nothing is staged.
+   */
+  const nestedRepos = async (path: string) => {
+    const diff = ['-c', 'core.quotePath=false', 'diff', '--raw', '--no-renames', '--ignore-submodules=none']
+    const changed = linksIn(`${await run(path, [...diff, '--cached'])}\n${await run(path, diff)}`)
+    // git lists what's in an untracked folder file by file, but a repo as the folder alone.
+    const untracked = (await run(path, ['-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard'])).split('\n')
+    return [...new Set([...changed.map((link) => link.path), ...untracked.flatMap((file) => (file.endsWith('/') ? [file.slice(0, -1)] : []))])]
+  }
+
   const commitEverything = async (path: string, message: string) => {
-    await run(path, ['add', '-A'])
-    // A git repo inside the worktree is committed only as a pointer, without what's in it.
-    const nested = (await run(path, ['diff', '--cached', '--raw', '--no-renames', '--ignore-submodules=none']))
-      .split('\n')
-      .flatMap((line) => line.match(/^:\d+ 160000 .*\t(.+)$/)?.[1] ?? [])
+    const nested = await nestedRepos(path)
     if (nested.length) throw new Error(`it has a git repo of its own inside (${nested.join(', ')})`)
+    await run(path, ['add', '-A'])
     await run(path, [...RESCUE_OPTIONS, ...(await identity(path)), 'commit', '-q', '--no-verify', '-m', message])
   }
 
@@ -167,7 +183,7 @@ export function openWorktreeRemoval({ machine }: { machine: Pick<Machine, 'run'>
     }
   }
 
-  return { onlyOnBranch, removeWorktree, saveAndRemove }
+  return { onlyOnBranch, nestedRepos, removeWorktree, saveAndRemove }
 }
 
 /** What a deleted space left on disk, for the user: where, and why. */

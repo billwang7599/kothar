@@ -1,7 +1,7 @@
 // Workers' own checkouts: a worker in a space with git folders works on a branch of its own, in a worktree of its own
 // in the space's work folder (<work>/<space>/workers/<worker id>/<repo>), so workers running side by side never edit
 // the same files. Each is made in code from the space checkout's current commit, before the worker's first session
-// (design rule 10), and the space's optional setup script runs in it then.
+// (design rule 10), and the space's optional setup script runs in it then, again before each turn until it succeeds.
 //
 // A worker is removed once it reports, so what its branch holds is kept on the space, not the worker: chat.json's
 // `workerBranches`, by worker id. While the worker runs the entry is `working`; once it's gone, or a restart cut it off,
@@ -14,8 +14,9 @@
 // uncommitted lets its copy go by itself, unless commits it left on its first branch are found nowhere else. Merge
 // brings in nothing but the worker's own commits, and only into the space's checkout on its own branch. Nothing here
 // deletes work nobody saw (worktree-removal.ts has the rule and does the removing): Merge commits what's uncommitted
-// first, Discard is only ever asked for and never deletes a branch the worker sent, Done refuses while anything is
-// uncommitted or unpushed, and deleting the space saves what's left in each worktree on a branch first.
+// first (and refuses a worktree in the middle of a conflict, or with a git repo of its own inside), Discard is only
+// ever asked for and never deletes a branch the worker sent, Done refuses while anything is uncommitted or unpushed,
+// and deleting the space saves what's left in each worktree on a branch first.
 //
 // This module makes the worktrees and settles, discards and removes them. What a worker changed is counted in
 // subagent-changes.ts, merging is subagent-merge.ts, and the words for both are subagent-review-text.ts.
@@ -58,7 +59,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
   const { machine, now, saveBranches, pullRequestOf } = deps
 
   const { run } = openGit(machine)
-  const { onlyOnBranch, removeWorktree, saveAndRemove } = openWorktreeRemoval({ machine })
+  const { onlyOnBranch, nestedRepos, removeWorktree, saveAndRemove } = openWorktreeRemoval({ machine })
   const { workOf, changesOfRepo, changesOf } = openSubagentChanges({ machine, onlyOnBranch, pullRequestOf })
 
   const branchesOf = (space: S) => space.info.workerBranches ?? {}
@@ -112,12 +113,12 @@ export function openWorkerCheckouts<S extends Space>(deps: {
     return run
   }
 
-  const mergeWaiting = openSubagentMerge<S>({ machine, waiting, save, workOf, changesOf, onlyOnBranch, removeWorktree })
+  const mergeWaiting = openSubagentMerge<S>({ machine, waiting, save, workOf, changesOf, onlyOnBranch, nestedRepos, removeWorktree })
 
   return {
     /**
      * The worker's own worktree of folder, made now from the space checkout's current commit if it has none.
-     * made: whether it was made just now (so the space's setup script runs in it). inPlace: the space's checkout is
+     * needsSetup: the space's setup script has yet to finish in it (runSetup). inPlace: the space's checkout is
      * the folder itself (edited in place), so the copy starts from its last commit and merges back into it.
      */
     checkoutOf: (
@@ -127,8 +128,9 @@ export function openWorkerCheckouts<S extends Space>(deps: {
       spaceCheckout: Worktree,
       workDir: string,
       inPlace = false,
-    ): Promise<{ worktree: Worktree; made: boolean }> => oneAtATime(worker.info.id, async () => {
+    ): Promise<{ worktree: Worktree; needsSetup: boolean }> => oneAtATime(worker.info.id, async () => {
       const id = worker.info.id
+      const hasSetup = !!space.info.setupScript?.trim()
       const entry: WorkerBranch = branchesOf(space)[id] ?? {
         name: subagentName(worker.info.name).name,
         createdAt: now().toISOString(),
@@ -139,7 +141,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
       if (saved && existsSync(saved.path)) {
         // Its work waited for review after a restart cut it off, and it's carried on now.
         if (entry.state !== 'working') save(space, id, { ...entry, state: 'working' })
-        return { worktree: { path: saved.path, branch: saved.branch, from: saved.into }, made: false }
+        return { worktree: { path: saved.path, branch: saved.branch, from: saved.into }, needsSetup: hasSetup && saved.needsSetup === true }
       }
       try {
         const base = await run(spaceCheckout.path, ['rev-parse', 'HEAD'])
@@ -150,7 +152,7 @@ export function openWorkerCheckouts<S extends Space>(deps: {
           await run(folder, ['worktree', 'prune'])
           mkdirSync(join(saved.path, '..'), { recursive: true })
           await run(folder, ['worktree', 'add', saved.path, saved.branch])
-          repo = saved
+          repo = { ...saved, ...(hasSetup && { needsSetup: true as const }) }
         } else {
           const spaceSlug = slugOf(space.info.name, 'space')
           const branch = freeName(`${SUBAGENT_BRANCH_PREFIX}${spaceSlug}/${id}-${slugOf(worker.info.name, 'task')}`, (b) => branches.includes(b))
@@ -158,22 +160,32 @@ export function openWorkerCheckouts<S extends Space>(deps: {
           const path = freeName(join(workDir, basename(folder)), (p) => taken.includes(p) || existsSync(p))
           mkdirSync(workDir, { recursive: true })
           await run(folder, ['worktree', 'add', '--no-track', '-b', branch, path, base])
-          repo = { folder, path, branch, base, into: spaceCheckout.branch, ...(inPlace && { inPlace: true as const }) }
+          repo = { folder, path, branch, base, into: spaceCheckout.branch, ...(inPlace && { inPlace: true as const }), ...(hasSetup && { needsSetup: true as const }) }
         }
         save(space, id, { ...entry, state: 'working', repos: [...entry.repos.filter((r) => r.folder !== folder), repo] })
-        return { worktree: { path: repo.path, branch: repo.branch, from: repo.into }, made: !saved }
+        return { worktree: { path: repo.path, branch: repo.branch, from: repo.into }, needsSetup: hasSetup && repo.needsSetup === true }
       } catch (error) {
         throw new Error(`Couldn't make a worktree of ${folder} for this subagent: ${messageOf(error)}`)
       }
     }),
 
-    /** Runs the space's setup script in a worktree just made. Throws with the end of its output when it fails. */
-    async runSetup(script: string, path: string) {
-      const { code, stdout, stderr } = await machine.run('/bin/sh', ['-c', script], { cwd: path, timeoutMs: SETUP_TIMEOUT_MS })
+    /**
+     * Runs the space's setup script in the worker's worktree of folder, which no longer needs it once it succeeds.
+     * Returns the end of its output. stop ends it and every process it started; a settle or removal waits for that.
+     */
+    runSetup: (space: S, workerId: string, folder: string, script: string, stop?: AbortSignal) => oneAtATime(workerId, async () => {
+      // Stopped while this waited its turn: the machine only hears a stop that comes once the script runs.
+      stop?.throwIfAborted()
+      const path = branchesOf(space)[workerId]!.repos.find((r) => r.folder === folder)!.path
+      const { code, stdout, stderr } = await machine.run('/bin/sh', ['-c', script], { cwd: path, timeoutMs: SETUP_TIMEOUT_MS, ...(stop && { signal: stop }) })
       const output = `${stdout}${stderr ? `${stdout ? '\n' : ''}${stderr}` : ''}`.trimEnd()
       const tail = output.length > SETUP_OUTPUT_MAX_CHARS ? `…${output.slice(-SETUP_OUTPUT_MAX_CHARS)}` : output
+      const entry = branchesOf(space)[workerId]
+      if (code === 0 && entry) {
+        save(space, workerId, { ...entry, repos: entry.repos.map((r) => (r.folder === folder ? (({ needsSetup: _, ...ready }) => ready)(r) : r)) })
+      }
       return { ok: code === 0, code, output: tail }
-    },
+    }),
 
     /** The worker's changes so far, saved on its entry. Undefined for a worker without its own checkouts. */
     async summarize(space: S, workerId: string) {

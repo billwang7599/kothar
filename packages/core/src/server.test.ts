@@ -789,6 +789,22 @@ it('lets every user chat spawn subagents while agents may start them, up to the 
   expect((await json(workshop, 'list_chats')).map((c: { id: string }) => c.id)).toEqual([subchat.id])
 })
 
+it('leaves no empty subagent when spawn_subagent can’t send its task', async () => {
+  const { core, garage, tool, send } = await startHeld()
+  workersOn(core)
+  const lead = send('main', 'hi').options.kotharMcp!.token
+  const before = readdirSync(join(garage, 'chats'))
+  // Switched off while the lead's turn runs on.
+  handleOn(core)({ type: 'engine.setEnabled', engine: 'held', enabled: false })
+
+  expect(await tool(lead, 'spawn_subagent', { task: 'Read the tests' })).toEqual({
+    isError: true,
+    text: expect.stringContaining('is off. Turn it on in Settings.'),
+  })
+  expect(core.chats().filter((c) => c.parentId === 'main')).toEqual([])
+  expect(readdirSync(join(garage, 'chats'))).toEqual(before)
+})
+
 it('tells a chat that can spawn subagents the saved subagent instructions, or the default when blank', async () => {
   const { core, sessions, send } = await startHeld()
   workersOn(core)

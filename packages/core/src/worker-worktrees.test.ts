@@ -11,7 +11,7 @@ import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
 import { WORKER_CHECKOUT_RULES } from './instructions.ts'
 import { CHANGES_WAITING } from './memory.ts'
-import type { ClientMessage, CoreMessage, SessionOptions } from './shared.ts'
+import type { ClientMessage, CoreMessage, Machine, SessionOptions } from './shared.ts'
 import { until } from './test-wait.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -41,14 +41,17 @@ const gitRepo = () => {
 const branchesOf = (repo: string) => git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/').split('\n')
 
 // A core on the fake engine. Each session's options are kept; a worker's session (its task as its first message)
-// writes `edit` into its folder, as an agent's edit would.
-function start(edit?: { file: string; text: string }) {
-  const garage = tempDir()
+// writes `edit` into its folder, as an agent's edit would. hold: a worker then waits on a question, so it's still running.
+// reply: what a worker says, called as each of its turns starts. machine: where git and scripts run. garage: one a core
+// closed before had, as after a restart.
+function start(edit?: { file: string; text: string }, { hold = false, reply = (): string => 'Done', machine = sandboxingMachine, garage = tempDir() } = {}) {
   const sessions: SessionOptions[] = []
   const script = (options: SessionOptions): FakeStep[] => {
     sessions.push(options)
-    if (edit && options.cwd.includes(`${join('workers', '')}`)) writeFileSync(join(options.cwd, edit.file), edit.text)
-    return [{ type: 'text.completed', text: 'Done' }]
+    const worker = options.cwd.includes(`${join('workers', '')}`)
+    if (edit && worker) writeFileSync(join(options.cwd, edit.file), edit.text)
+    if (hold && worker) return [{ type: 'question', questions: [{ header: 'Go', question: 'Go on?', options: [{ label: 'Yes', description: 'Go on' }], multiSelect: false }] }]
+    return [{ type: 'text.completed', text: worker ? reply() : 'Done' }]
   }
   let host: ExtensionHost | undefined
   const extension: Extension = {
@@ -58,7 +61,7 @@ function start(edit?: { file: string; text: string }) {
     enabledByDefault: true,
     onChatCreated: (_chat, context) => void (host = context.host),
   }
-  const core = openCore({ garage, adapters: [createFakeAdapter(script, 0)], defaultEngine: 'fake', machine: sandboxingMachine, extensions: [extension] })
+  const core = openCore({ garage, adapters: [createFakeAdapter(script, 0)], defaultEngine: 'fake', machine, extensions: [extension] })
   cleanups.push(() => core.close(true))
   const messages: CoreMessage[] = []
   core.onMessage((m) => messages.push(m))
@@ -133,6 +136,56 @@ describe("subagents' own worktrees", () => {
     expect(branchesOf(repo).some((b) => b.startsWith('kothar-subagent/'))).toBe(false)
   })
 
+  it('stopped with a subagent of its own at work, leaves both sets of changes waiting for review', async () => {
+    const t = start({ file: 'fix.txt', text: 'fixed\n' }, { hold: true })
+    const spaceId = t.space([gitRepo()])
+    const outer = t.host().createChat({ parentId: spaceId, task: 'Fix the bug' }).id
+    await until(() => t.chat(outer)?.status === 'waiting')
+    const inner = t.host().createChat({ parentId: outer, task: 'Find the bug' }).id
+    await until(() => t.chat(inner)?.status === 'waiting')
+    const stateOf = (id: string) => t.chat(spaceId)!.workerBranches?.[id]?.state
+    expect([stateOf(outer), stateOf(inner)]).toEqual(['working', 'working'])
+
+    t.handle({ type: 'chat.interrupt', chatId: outer, force: true })
+    await until(() => !t.chat(outer) && !t.chat(inner))
+    await until(() => stateOf(outer) === 'review' && stateOf(inner) === 'review')
+    expect(t.chat(spaceId)!.workerBranches![inner]!.changes).toMatchObject([{ files: 1, uncommitted: 1 }])
+  })
+
+  it('reports its answer once, and then runs a message sent to it as it finished', async () => {
+    // From its first turn on, git is slow, as in a big repo or while gh is asked for its pull request.
+    let gate: Promise<void> | undefined
+    let open = () => {}
+    let held = false
+    const machine: Machine = {
+      ...sandboxingMachine,
+      run: async (...args) => {
+        if (gate) {
+          held = true
+          await gate
+        }
+        return sandboxingMachine.run(...args)
+      },
+    }
+    const answers = ['THE ANSWER', 'The docs too']
+    const reply = () => {
+      if (answers.length === 2) gate = new Promise((resolve) => (open = resolve))
+      return answers.shift()!
+    }
+    const t = start({ file: 'fix.txt', text: 'fixed\n' }, { reply, machine })
+    const spaceId = t.space([gitRepo()])
+    const { id } = t.host().createChat({ parentId: spaceId, task: 'Fix the bug', checkout: 'own' })
+    await until(() => held && t.chat(id)?.status === 'idle')
+    t.handle({ type: 'chat.send', chatId: id, text: 'Also fix the docs' })
+    gate = undefined
+    open()
+
+    await until(() => !t.chat(id))
+    const reports = t.chat(spaceId)!.entries.flatMap((e) => (e.type === 'worker.report' ? [e.text] : []))
+    const waiting = t.chat(spaceId)!.queue.flatMap((q) => (q.report ? [q.text] : []))
+    expect([...reports, ...waiting]).toEqual(['THE ANSWER', 'The docs too'])
+  })
+
   it("shares the space's checkout when asked, or when Settings → Subagents says so", async () => {
     const t = start({ file: 'fix.txt', text: 'fixed\n' })
     const spaceId = t.space([gitRepo()])
@@ -150,6 +203,68 @@ describe("subagents' own worktrees", () => {
     t.handle({ type: 'chat.setSetupScript', chatId: spaceId, script: 'echo broken >&2; exit 4' })
     const { report } = await t.work(spaceId)
     expect(report.error).toMatch(/setup script failed .*\(exit 4\): broken/)
+  })
+
+  it('runs a setup script that failed again before the subagent carries on', async () => {
+    const t = start()
+    const spaceId = t.space([gitRepo()])
+    const out = tempDir()
+    // As an npm install that fails once, with no network.
+    t.handle({ type: 'chat.setSetupScript', chatId: spaceId, script: `echo run >> ${out}/runs; [ $(wc -l < ${out}/runs) -gt 1 ] || exit 1; echo done > installed.txt` })
+    const { id } = t.host().createChat({ parentId: spaceId, task: 'Fix the bug', checkout: 'own' })
+    // Waits in its queue, and runs once the failure is reported.
+    t.handle({ type: 'chat.send', chatId: id, text: 'Go on' })
+    await until(() => !t.chat(id))
+    expect(readFileSync(join(out, 'runs'), 'utf8')).toBe('run\nrun\n')
+    const [session, ...more] = t.sessions.filter((s) => s.cwd.includes(id))
+    expect(more).toEqual([])
+    expect(readFileSync(join(session!.cwd, 'installed.txt'), 'utf8')).toBe('done\n')
+  })
+
+  it('runs the setup script again when Kothar quit during it', async () => {
+    const first = start()
+    const spaceId = first.space([gitRepo()])
+    const out = tempDir()
+    first.handle({ type: 'chat.setSetupScript', chatId: spaceId, script: `echo half > half.txt; echo run >> ${out}/runs; [ -e ${out}/go ] || sleep 30; echo done > installed.txt` })
+    const { id } = first.host().createChat({ parentId: spaceId, task: 'Fix the bug', checkout: 'own' })
+    await until(() => existsSync(join(out, 'runs')))
+    await first.core.close(true)
+    writeFileSync(join(out, 'go'), '')
+
+    const t = start(undefined, { garage: first.garage })
+    expect(t.chat(id)?.status).toBe('idle')
+    t.handle({ type: 'chat.send', chatId: id, text: 'Go on' })
+    await until(() => t.sessions.some((s) => s.cwd.includes(id)))
+    expect(readFileSync(join(out, 'runs'), 'utf8')).toBe('run\nrun\n')
+    expect(readFileSync(join(t.sessions.find((s) => s.cwd.includes(id))!.cwd, 'installed.txt'), 'utf8')).toBe('done\n')
+  })
+
+  it('Stop during the setup script ends it, with the processes it started', async () => {
+    const t = start()
+    const repo = gitRepo()
+    const spaceId = t.space([repo])
+    const out = tempDir()
+    t.handle({ type: 'chat.setSetupScript', chatId: spaceId, script: `sleep 60 & echo $! $$ > ${out}/pids.tmp; mv ${out}/pids.tmp ${out}/pids; wait` })
+    const { id } = t.host().createChat({ parentId: spaceId, task: 'Fix the bug', checkout: 'own' })
+    await until(() => existsSync(join(out, 'pids')))
+    const pids = readFileSync(join(out, 'pids'), 'utf8').trim().split(' ').map(Number)
+    expect(pids).toHaveLength(2)
+    const runs = (pid: number) => {
+      try {
+        return process.kill(pid, 0)
+      } catch {
+        return false
+      }
+    }
+    expect(pids.every(runs)).toBe(true)
+
+    t.handle({ type: 'chat.interrupt', chatId: id })
+    await until(() => !t.chat(id) && !pids.some(runs))
+    // Its worktree and branch go once the script has, as for any subagent that changed nothing.
+    await until(() => !branchesOf(repo).some((b) => b.startsWith('kothar-subagent/')))
+    expect(existsSync(join(t.garage, 'work', spaceId, 'workers', id, basename(repo)))).toBe(false)
+    expect(t.sessions.filter((s) => s.cwd.includes(id))).toEqual([])
+    expect(t.messages.filter((m) => m.type === 'error')).toEqual([])
   })
 
   it('clears the setup script when it is emptied', () => {

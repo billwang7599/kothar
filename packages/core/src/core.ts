@@ -74,6 +74,7 @@ import { migrateToInPlace } from './git-mode-migration.ts'
 import { dropMovedOut, MOVED_OUT } from './moved-out.ts'
 import { extensionPicture, extensionStorageDir } from './extension-files.ts'
 import { openExtensionHosts } from './extension-host.ts'
+import { openStartChild } from './start-child.ts'
 import { openTurnChanges } from './turn-changes.ts'
 import { openTurnFiles } from './turn-files.ts'
 import { openChatSaves } from './chat-saves.ts'
@@ -859,7 +860,7 @@ function assembleCore(options: {
     attachmentsDirOf: (chat) => attachmentsDirOf(chat),
     uploads,
     attachmentLimit: () => attachmentLimitOf(settings),
-    checkoutOf: (space, folder, workDir, sandboxed, chat) => checkoutOf(space, folder, workDir, sandboxed, chat),
+    checkoutOf: (...args) => checkoutOf(...args),
     workerChanges: (chat) => workerChanges(chat),
     settleIdle: (chat) => settleIdle(chat),
     spaceTurnEnded: (chat, error) => spaceMessages.turnEnded(chat, error),
@@ -916,6 +917,7 @@ function assembleCore(options: {
     reachable,
     createChat: (spec) => createChat(spec),
     createChild: (parentId, spec) => createChild(parentId, spec),
+    startChild: (parentId, spec, task) => startChild(parentId, spec, (chatId) => void enqueue(chatFor(chatId), { text: task })),
     enqueue: (chat, message) => enqueue(chat, message),
     interrupt: (chat) => interrupt(chat, false),
     // As the buttons under a subagent's report (protocol.ts's worker.review): no card, since the user clicked.
@@ -1020,6 +1022,7 @@ function assembleCore(options: {
     ownCheckouts: () => workers.ownCheckouts(),
     newSpacePermissions: () => profiles.forNewSpace(),
   })
+  const startChild = openStartChild({ createChild, chat: (chatId) => chats.get(chatId), familyOf, removeChats })
   loadAll()
   // A damaged groups.json: the groups spaces still name come back, in sidebar order, for the user to rename.
   spaceGroups.rebuild([...chats.values()].map((c) => c.info))
@@ -1292,8 +1295,7 @@ function assembleCore(options: {
     seesAll,
     spacesSeeEachOther,
     message: (fromId, toId, text) => spaceMessages.message(chatFor(fromId), chatFor(toId), text),
-    createChild,
-    send: (chatId, text) => send(chatFor(chatId), text),
+    startChild: (parentId, spec, task) => startChild(parentId, spec, (chatId) => send(chatFor(chatId), task)),
     deliver: (chatId, text) => {
       const chat = chatFor(chatId)
       const idle = chat.status === 'idle'

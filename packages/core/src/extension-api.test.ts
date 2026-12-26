@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatDetail, Extension, ExtensionContext, ExtensionHost, ExtensionView, PermissionVerdict } from '@kothar/extension-api'
@@ -460,6 +460,48 @@ describe('start a subagent', () => {
     expect(t.chat(space).entries.filter((e) => e.type === 'worker.report')).toHaveLength(1)
   })
 
+  // The subagents left, by window and by disk, and what Activity said was started.
+  const refused = (spoil: (t: ReturnType<typeof withHost>) => void) => {
+    const titles: string[] = []
+    const heard: string[] = []
+    const t = withHost({
+      onActivity: (event) => void titles.push(event.title),
+      onChatRemoved: (chat) => void heard.push(chat.name),
+    })
+    const space = t.create()
+    const before = readdirSync(join(t.garage, 'chats'))
+    spoil(t)
+    let error: unknown
+    try {
+      t.host().createChat({ parentId: space, task: 'Count the files' })
+    } catch (thrown) {
+      error = thrown
+    }
+    return {
+      error: String(error),
+      left: t.core.chats().filter((c) => c.parentId === space).map((c) => c.name),
+      folders: readdirSync(join(t.garage, 'chats')).filter((id) => !before.includes(id)),
+      started: titles.filter((title) => title.includes('Count the files')),
+      heard,
+    }
+  }
+  const nothingLeft = { left: [], folders: [], started: [], heard: ['Count the files'] }
+
+  it('leaves no empty subagent when its engine is off', () => {
+    const { error, ...rest } = refused((t) => t.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: false }))
+    expect(error).toContain('is off. Turn it on in Settings.')
+    expect(rest).toEqual(nothingLeft)
+  })
+
+  it('leaves no empty subagent when the work folder can’t be made', () => {
+    const { error, ...rest } = refused((t) => {
+      rmSync(join(t.garage, 'work'), { recursive: true, force: true })
+      writeFileSync(join(t.garage, 'work'), 'a file, not a folder')
+    })
+    expect(error).toMatch(/ENOTDIR|EEXIST/)
+    expect(rest).toEqual(nothingLeft)
+  })
+
   it('refuses a task without a parent, or one that isn’t text', () => {
     const t = withHost()
     const space = t.create()
@@ -474,6 +516,7 @@ describe('start a subagent', () => {
     const a = t.host().createChat({ parentId: space, task: 'First', quiet: true })
     const b = t.host().createChat({ parentId: space, task: 'Second', quiet: true })
     expect(t.core.chats().filter((c) => c.parentId === space && c.status !== 'idle').length).toBeLessThanOrEqual(1)
+    expect(t.core.chats().find((c) => c.id === b.id)?.queue).toMatchObject([{ text: 'Second' }])
     await until(() => !t.core.chats().some((c) => c.id === a.id || c.id === b.id))
     expect(t.prompts).toEqual(expect.arrayContaining(['First', 'Second']))
   })

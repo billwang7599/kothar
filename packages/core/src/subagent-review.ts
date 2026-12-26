@@ -73,19 +73,22 @@ export function openSubagentReview(deps: SubagentReviewDeps) {
   }
 
   // A git folder checked out for a turn: the space's checkout, or for a worker with its own checkouts a worktree of
-  // its own made from it, with the space's setup script run in it once it's made. In a folder edited in place the
+  // its own made from it, with the space's setup script run there first, until it succeeds. In a folder edited in place the
   // worker's is made from the folder itself (its last commit), and nothing is checked out for the space. Its sandbox
-  // may not move the branch of the space's checkout (or the folder's) or any other worker's.
-  const checkoutOf = async (space: Chat, folder: string, workDir: string, sandboxed: boolean, chat?: Chat): Promise<Checkout> => {
+  // may not move the branch of the space's checkout (or the folder's) or any other worker's. stop ends the script.
+  const checkoutOf = async (space: Chat, folder: string, workDir: string, sandboxed: boolean, chat?: Chat, stop?: AbortSignal): Promise<Checkout> => {
     if (!chat || !ownsCheckouts(chat) || space.info.extension) return spaceCheckoutOf(space, folder, workDir, sandboxed)
     const inPlace = gitModeOf(chainOf(chat).map((c) => c.info).reverse(), folder, gitMode()) === 'folder'
     const from = inPlace ? await inPlaceCheckout(folder) : (await spaceCheckoutOf(space, folder, workDir, false)).worktree
     const own = workerWorkDirOf(workDir, chat.info.id)
-    const { worktree, made } = await workerCheckouts.checkoutOf(space, chat, folder, from, own, inPlace)
+    const { worktree, needsSetup } = await workerCheckouts.checkoutOf(space, chat, folder, from, own, inPlace)
     const script = space.info.setupScript?.trim()
-    if (made && script) {
+    if (needsSetup && script) {
+      stop?.throwIfAborted()
       append(chat, { at: now().toISOString(), type: 'extension.note', text: `Running the space's setup script in ${worktree.path}…` })
-      const { ok, code, output } = await workerCheckouts.runSetup(script, worktree.path)
+      const { ok, code, output } = await workerCheckouts.runSetup(space, chat.info.id, folder, script, stop)
+      // Stopped, not failed: the chat has ended its turn, and may be gone with its log.
+      stop?.throwIfAborted()
       const shown = output ? `\n\n\`\`\`\n${output}\n\`\`\`` : ''
       append(chat, {
         at: now().toISOString(),
