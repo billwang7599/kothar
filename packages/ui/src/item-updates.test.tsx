@@ -265,6 +265,24 @@ test('Update asks once, says it stays on, and sends what was shown for the core 
   ])
 })
 
+test('for one that’s off, the question marks as new what the user never approved, though it’s installed already', async () => {
+  // Turned off by an update to 1.1.0 that asked for more; now 1.2.0 asks for the same as 1.1.0.
+  const off = info('Git', { enabled: false }, { version: '1.1.0', uses: ['panels', 'run'], background: true })
+  open({ installed: [item('Git', { version: '1.1.0' })], extensions: [off] })
+  core(checked([entry('Git', '1.2.0', { uses: ['panels', 'run'], background: true })]))
+  await click(button('Update'))
+  expect([...dialog().querySelectorAll('[data-tags] > li')].map((li) => li.textContent)).toEqual(['Programs, new', 'Runs in background, new'])
+  expect(dialog().textContent).toContain('Git stays off.')
+})
+
+test('for one never turned on, the question lists everything it asks for, none of it as new', async () => {
+  open({ extensions: [info('Git', { enabled: false }, { approved: undefined }), info('Notes')] })
+  core(checked([entry('Git')]))
+  await click(button('Update'))
+  expect(dialog().textContent).toContain('See changesAsks for')
+  expect([...dialog().querySelectorAll('[data-tags] > li')].map((li) => li.textContent)).toEqual(['Panels'])
+})
+
 test('the confirmation says what turns off and what stays off, and sends no promise for those', async () => {
   open({ extensions: [info('Git'), info('Notes', { enabled: false })] })
   // Git's listing doesn't say which code it has, so the core couldn't hold it to that.

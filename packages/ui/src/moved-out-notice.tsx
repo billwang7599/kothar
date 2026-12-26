@@ -4,16 +4,21 @@
 // turns it on, to run from the next start with everything it had. One notice that steps through its states (DESIGN.md,
 // "Waiting on something outside Kothar"): offered, installing, couldn't install, installed and waiting for a restart.
 import { useState, type ReactNode } from 'react'
-import type { ClientMessage, ExtensionInfo, RestartState, WorkFolder } from '@kothar/core/shared'
-import { Button, confirm } from './controls.tsx'
+import type { Asks } from '@kothar/core/extension-asks'
+import { sortUses, type ClientMessage, type ExtensionInfo, type RestartState, type WorkFolder } from '@kothar/core/shared'
+import { Button, confirm, type ConfirmRequest } from './controls.tsx'
 import { Banner, Callout, type NoticeTone } from './banners.tsx'
 import { Dots } from './chat/parts.tsx'
 import { RestartButton } from './restart.tsx'
 import { marketKey } from './state.ts'
-import { fromRepo, marketFailure } from './market-shared.tsx'
+import { lookUpOffers } from './market-lookup.ts'
+import { asksPart, fromRepo, marketFailure } from './market-shared.tsx'
+import { asksFor } from './market-tags.ts'
 import { useOnline } from './online.ts'
 
 type Moved = NonNullable<WorkFolder['movedOut']>[number]
+// One as the Marketplace offers it now, with what it asks for.
+type Found = Moved & { asks: Asks }
 
 type Props = {
   workFolder: Pick<WorkFolder, 'movedOut'>
@@ -33,7 +38,7 @@ type Props = {
 }
 
 // "Git", "Git and Notes", "Git, Notes and Home".
-const names = (moved: readonly Moved[]) =>
+const names = (moved: readonly Pick<Moved, 'name'>[]) =>
   moved.length < 2 ? (moved[0]?.name ?? '') : `${moved.slice(0, -1).map((m) => m.name).join(', ')} and ${moved.at(-1)!.name}`
 
 // Up to this many offered, each has its own Install; more, and one Install all asks once for every one of them.
@@ -46,28 +51,26 @@ const offerText = (moved: readonly Moved[]) =>
 const OFF_TOO = 'Community extensions are off, so this turns them on too. Each other one stays as you left it.'
 
 /** Asked once before installing: where it's from, that it runs code, and what else turns on. */
-export function installQuestion(moved: Moved, communityExtensions: boolean) {
-  const paragraphs = [
-    fromRepo(moved.repo),
-    communityExtensions ? undefined : OFF_TOO,
-    `It starts when Kothar restarts, with everything it had.`,
-  ]
-  return { text: `Install ${moved.name}?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install' }
+function installQuestion({ name, repo, asks }: Found, communityExtensions: boolean): ConfirmRequest {
+  const after = [communityExtensions ? undefined : OFF_TOO, `It starts when Kothar restarts, with everything it had.`]
+  return { text: `Install ${name}?`, body: fromRepo(repo), ...asksPart(asksFor(name), asks), after: after.filter(Boolean).join('\n\n'), ok: 'Install' }
 }
 
 /** Asked once before installing every one offered: what, from where, that they run code, and what else turns on. */
-function installAllQuestion(moved: readonly Moved[], communityExtensions: boolean) {
-  const paragraphs = [
-    `${names(moved)}, from ${moved.map((m) => `github.com/${m.repo}`).join(', ')}. Like every community extension, they run code on your computer with your permissions.`,
-    communityExtensions ? undefined : OFF_TOO,
-    `They start when Kothar restarts, with everything they had.`,
-  ]
-  return { text: `Install ${moved.length} extensions?`, body: paragraphs.filter(Boolean).join('\n\n'), ok: 'Install all' }
+function installAllQuestion(found: readonly Found[], communityExtensions: boolean): ConfirmRequest {
+  const body = `${names(found)}, from ${found.map((m) => `github.com/${m.repo}`).join(', ')}. Like every community extension, they run code on your computer with your permissions.`
+  const after = [communityExtensions ? undefined : OFF_TOO, `They start when Kothar restarts, with everything they had.`]
+  // Every use any of them asks for, once each, as installing a folder of several does.
+  const all = { uses: sortUses(found.flatMap((m) => m.asks.uses)), background: found.some((m) => m.asks.background) }
+  return { text: `Install ${found.length} extensions?`, body, ...asksPart('What these extensions ask for', all), after: after.filter(Boolean).join('\n\n'), ok: 'Install all' }
 }
 
 export function MovedOutNotice({ workFolder, extensions, marketFailures, communityExtensions, restart, running, connected, send, shape, covered = false }: Props) {
   // Installs sent, by id, with how many failures the install had then: a new failure ends the wait.
   const [sent, setSent] = useState<Record<string, number>>({})
+  // What they ask for is being looked up, before the question; and why it couldn't be, by id.
+  const [lookingUp, setLookingUp] = useState(false)
+  const [unread, setUnread] = useState<Record<string, string>>({})
   const online = useOnline()
   const moved = workFolder.movedOut ?? []
   if (!moved.length || (shape === 'banner' && covered)) return null
@@ -75,18 +78,25 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
   const installedOf = (id: string) => extensions.find((e) => e.id === id && e.community)
   const stateOf = (m: Moved) => {
     if (installedOf(m.id)) return 'installed' as const
+    if (unread[m.id] !== undefined) return 'failed' as const
     if (sent[m.id] === undefined) return 'offered' as const
     return (failureOf(m.id)?.count ?? 0) === sent[m.id] ? ('installing' as const) : ('failed' as const)
   }
-  const startInstalls = (list: readonly Moved[]) => {
+  const startInstalls = (list: readonly Found[]) => {
     setSent((was) => ({ ...was, ...Object.fromEntries(list.map((m) => [m.id, failureOf(m.id)?.count ?? 0])) }))
-    for (const m of list) send({ type: 'movedOut.install', id: m.id })
+    for (const m of list) send({ type: 'movedOut.install', id: m.id, asks: m.asks })
   }
-  const install = async (m: Moved) => {
-    if (await confirm(installQuestion(m, communityExtensions))) startInstalls([m])
-  }
-  const installAll = async (list: readonly Moved[]) => {
-    if (await confirm(installAllQuestion(list, communityExtensions))) startInstalls(list)
+  // Asks once for these, with what each asks for as the Marketplace has it now; one it can't read isn't installed.
+  const install = async (list: readonly Moved[]) => {
+    if (lookingUp) return
+    setLookingUp(true)
+    const offers = await lookUpOffers(send, list.map((m) => m.id))
+    setLookingUp(false)
+    setUnread(Object.fromEntries(offers.flatMap((offer) => ('error' in offer ? [[offer.id, offer.error]] : []))))
+    const found = offers.flatMap((offer): Found[] => ('error' in offer ? [] : [{ ...list.find((m) => m.id === offer.id)!, ...offer }]))
+    if (!found.length) return
+    const question = found.length === 1 ? installQuestion(found[0]!, communityExtensions) : installAllQuestion(found, communityExtensions)
+    if (await confirm(question)) startInstalls(found)
   }
   const notNow = (ids: readonly string[]) => ids.forEach((id) => send({ type: 'movedOut.dismiss', id }))
 
@@ -102,14 +112,14 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
   let action: ReactNode
   if (failed) {
     tone = 'error'
-    // Failed means its failure count went past the one sent, so it has a failure.
-    words = `Couldn't install ${failed.name}. ${marketFailure(failureOf(failed.id)!.error, online)}`
+    // Failed means it couldn't be looked up, or its failure count went past the one sent, so it has a failure.
+    words = `Couldn't install ${failed.name}. ${marketFailure(unread[failed.id] ?? failureOf(failed.id)!.error, online)}`
     action = (
       <>
         <Button variant="ghost" size="small" onClick={() => notNow([failed.id])}>
           Not now
         </Button>
-        <Button variant="primary" size="small" disabled={!connected} onClick={() => void install(failed)}>
+        <Button variant="primary" size="small" disabled={!connected} onClick={() => void install([failed])}>
           Try again
         </Button>
       </>
@@ -129,12 +139,12 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
           Not now
         </Button>
         {offered.length > EACH_UP_TO ? (
-          <Button variant="primary" size="small" disabled={!connected} onClick={() => void installAll(offered)}>
+          <Button variant="primary" size="small" disabled={!connected} onClick={() => void install(offered)}>
             Install all
           </Button>
         ) : (
           offered.map((m) => (
-            <Button key={m.id} variant="primary" size="small" disabled={!connected} onClick={() => void install(m)}>
+            <Button key={m.id} variant="primary" size="small" disabled={!connected} onClick={() => void install([m])}>
               {offered.length === 1 ? 'Install' : `Install ${m.name}`}
             </Button>
           ))
@@ -154,8 +164,8 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
       data-moved-out
       aria-label="Now in the Marketplace"
       tone={tone}
-      dot={!busy}
-      lead={busy ? <Dots label="Installing" className="text-accent" /> : undefined}
+      dot={!busy && !lookingUp}
+      lead={busy || lookingUp ? <Dots label={busy ? 'Installing' : 'Looking it up'} className="text-accent" /> : undefined}
       action={action}
       {...(shape === 'callout' && { className: 'mb-12' })}
     >

@@ -119,7 +119,7 @@ Members that aren't plain calls:
 
 **Permissions.** The core answers a host method whose use isn't granted with PermissionDenied,
 `data: { method, use }`, and a method that isn't in the table with MethodNotFound. `hostWireMethods()` lists every
-wire method with its use. The uses are exactly today's `HOST_USES` and `FREE_HOST_CALLS` (`extensions.ts`); a test
+wire method with its use. The uses are exactly today's `HOST_USES` and `FREE_HOST_CALLS` (`extension-uses.ts`); a test
 keeps them equal. The core likewise never calls a hook whose field the grant doesn't cover.
 
 ## 6. Hooks and callbacks (core → extension)

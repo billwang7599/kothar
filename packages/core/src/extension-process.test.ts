@@ -15,10 +15,10 @@ import { openCore } from './core.ts'
 import type { CoreMessage } from './shared.ts'
 import { connectionOf, CRASH_LIMIT, rpcExtension } from './extension-rpc.ts'
 import { describeInProcess, makeRunnerScript, processLaunch, runnerUser } from './extension-process.ts'
-import { describedOf, loadCommunityExtensions } from './extensions.ts'
+import { describedOf, loadCommunityExtensions } from './community-import.ts'
 import { createLocalMachine } from './machine.ts'
 import { startCore } from './main.ts'
-import { communityDir } from './marketplace.ts'
+import { communityDir } from './installed-items.ts'
 import { until } from './test-wait.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -99,7 +99,7 @@ async function probe(options: { background?: boolean; idleMs?: number; source?: 
   const base = { machine, id: 'probe', main, manifest: wire, cwd: dir, log: () => {}, ...(options.env && { env: options.env }) }
   const hello = await describeInProcess(base)
   const extension = rpcExtension({
-    manifest: { id: 'probe', version: '1.0.0', uses },
+    manifest: wire,
     allows: (use) => uses.includes(use),
     described: hello.extension,
     storageDir: dir,

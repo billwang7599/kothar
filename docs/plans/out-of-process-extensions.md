@@ -17,7 +17,7 @@ any-language extensions, a permission wall that is enforced and not just promise
 
 ## What's true today (so we reuse, not reinvent)
 
-1. **Extensions load inside the core's Node process** (`packages/core/src/extensions.ts`, `await import(main.mjs)`).
+1. **Extensions load inside the core's Node process** (`packages/core/src/community-import.ts`, `await import(main.mjs)`).
    The *only* reason install / update / turn-on needs a restart is that Node caches modules: the core can't cleanly
    drop and reload code in its own process. Turning an extension *off* already stops its hooks at once
    (`extension-switches.ts`) — the code just lingers until restart.

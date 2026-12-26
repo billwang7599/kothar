@@ -194,7 +194,7 @@ test('an extension asks first with its name, type, publisher and uses; Cancel in
   expect(installs(sent)).toEqual([])
   await act(async () => button(pane('Pomodoro'), 'Install').click())
   await answer('Install')
-  expect(installs(sent)).toEqual([{ type: 'market.install', kind: 'extension', id: 'pomodoro', turnOn: true }])
+  expect(installs(sent)).toEqual([{ type: 'market.install', kind: 'extension', id: 'pomodoro', turnOn: true, asks: { uses: ['panels', 'commands'] } }])
 })
 
 test('a theme asks first too; Cancel installs nothing', async () => {

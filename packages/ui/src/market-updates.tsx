@@ -1,6 +1,7 @@
 // Updating what's installed, the same way from the Marketplace's window and Settings → Marketplace: the one question
 // asked first (for one item or many), what's sent once it's answered, and which updates are still under way.
 import { useState } from 'react'
+import { asksBeyond } from '@kothar/core/extension-asks'
 import type { ConfirmedUpdate, ExtensionInfo, InstalledItem } from '@kothar/core/shared'
 import { Hint, Tags, type ConfirmRequest, type Tag } from './controls.tsx'
 import type { MarketItem } from './market-item.tsx'
@@ -40,14 +41,9 @@ export const Versions = ({ row }: { row: MarketItem }) => (
 const infoOf = (row: MarketItem, market: Market): ExtensionInfo | undefined =>
   row.type === 'extension' ? market.extensions?.find((info) => info.id === row.id && info.community) : undefined
 
-// What the new version asks for that the one the user turned on (or, never turned on, the installed one) didn't.
-function newAsks(row: MarketItem, info: ExtensionInfo | undefined) {
-  const had = (info?.enabled && info.community?.approved) || info?.community
-  return {
-    added: (row.uses ?? []).filter((use) => !had?.uses.includes(use)),
-    ...(row.background && !had?.background && { background: true as const }),
-  }
-}
+// What the new version asks for that the user hasn't said yes to: everything, for one they never turned on.
+const newAsks = (row: MarketItem, info: ExtensionInfo | undefined) =>
+  asksBeyond({ uses: row.uses ?? [], background: row.background }, info?.community?.approved)
 
 /**
  * Whether the extension is on and can stay on through this update. The core decides for real, from what arrives
@@ -89,8 +85,11 @@ export function updateQuestion(rows: readonly MarketItem[], market: Market): Con
     body: (
       <ul className="flex flex-col gap-12">
         {rows.map((row) => {
-          const { added, background } = newAsks(row, infoOf(row, market))
-          const tags: Tag[] = [...added.map(useTag), ...(background ? [BACKGROUND_TAG] : [])].map((tag) => ({ ...tag, added: true }))
+          const info = infoOf(row, market)
+          const { added, background } = newAsks(row, info)
+          // New since the version turned on; with none to compare with, they're simply what it asks for.
+          const isNew = !!info?.community?.approved
+          const tags: Tag[] = [...added.map(useTag), ...(background ? [BACKGROUND_TAG] : [])].map((tag) => (isNew ? { ...tag, added: true } : tag))
           return (
             <li key={marketKey(row.type, row.id)} className="flex flex-col gap-4" data-update-item={row.id}>
               <span className="flex flex-wrap items-baseline gap-x-8">
@@ -100,7 +99,7 @@ export function updateQuestion(rows: readonly MarketItem[], market: Market): Con
               </span>
               {tags.length > 0 && (
                 <>
-                  <span>Now also asks for</span>
+                  <span>{isNew ? 'Now also asks for' : 'Asks for'}</span>
                   <Tags label={asksFor(row.name)} tags={tags} />
                 </>
               )}

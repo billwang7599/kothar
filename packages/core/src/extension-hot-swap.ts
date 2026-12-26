@@ -12,9 +12,10 @@ import type { Extension } from '@kothar/extension-api'
 import type { Approval } from './approvals.ts'
 import { reviewOf } from './approvals.ts'
 import { connectionOf, swapBlocker } from './extension-rpc.ts'
-import { type CommunityEntry, importCommunityExtension, loadErrorOf } from './extensions.ts'
+import { type CommunityEntry, importCommunityExtension } from './community-import.ts'
+import { loadErrorOf } from './extensions.ts'
 import { CORE_TOOL_NAMES } from './kothar-mcp.ts'
-import { installedExtensions } from './marketplace.ts'
+import { installedExtensions } from './installed-items.ts'
 
 export type HotSwapDeps = {
   garage: string
@@ -205,5 +206,5 @@ export function openHotSwap(deps: HotSwapDeps) {
   }
 }
 
-// What a stub has (stubOf in extensions.ts): no hooks.
+// What a stub has (stubOf in community-import.ts): no hooks.
 const STUB_KEYS: ReadonlySet<string> = new Set(['id', 'name', 'description', 'enabledByDefault'])

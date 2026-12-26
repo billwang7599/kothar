@@ -1,4 +1,4 @@
-import { usesOf } from './extensions.ts'
+import { usesOf } from './extension-uses.ts'
 import { execFileSync, spawn } from 'node:child_process'
 import {
   appendFileSync,

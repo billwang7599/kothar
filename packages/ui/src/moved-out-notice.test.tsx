@@ -3,8 +3,9 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import type { ClientMessage, ExtensionInfo, WorkFolder } from '@kothar/core/shared'
+import type { ClientMessage, ExtensionInfo, MarketEntry, WorkFolder } from '@kothar/core/shared'
 import { ConfirmDialog } from './controls.tsx'
+import { catalogAnswered } from './market-lookup.ts'
 import { MovedOutNotice } from './moved-out-notice.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -72,6 +73,16 @@ const answer = async (ok: boolean) => {
   await act(async () => (ok ? confirming : cancel)!.click())
 }
 
+// What the Marketplace answers when the notice looks up what each asks for.
+const LISTED: MarketEntry[] = [
+  ...[GIT, NOTES, { id: 'home', name: 'Home', repo: 'billwang7599/kothar-home' }].map(
+    (m): MarketEntry => ({ ...m, kind: 'extension', author: 'Kothar', description: '', latest: { tag: 'v1', version: '1.0.0', uses: ['panels', 'settings'] } }),
+  ),
+]
+LISTED[0]!.latest = { ...LISTED[0]!.latest!, uses: ['run', 'panels'], background: true }
+const listed = (entries = LISTED) => act(async () => catalogAnswered({ type: 'marketplace.catalog', entries }))
+const installs = () => sent.filter((m) => m.type === 'movedOut.install')
+const tags = () => [...document.querySelectorAll('[role="alertdialog"] [data-tag]')].map((tag) => tag.textContent)
 beforeEach(() => {
   sent.length = 0
 })
@@ -98,15 +109,23 @@ test('asks once before installing, then shows it installing, and a failure in pl
   render({ movedOut: [NOTES] })
   expect(notice()?.textContent).toContain('Notes is now in the Marketplace. Everything you had in it is kept.')
   await act(async () => button('Install')!.click())
+  // What it asks for is looked up first; clicking again meanwhile asks nothing twice.
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  expect(notice()?.querySelector('[aria-label="Looking it up"]')).not.toBeNull()
+  await act(async () => button('Install')!.click())
+  expect(sent).toEqual([{ type: 'marketplace.list' }])
+  await listed()
   expect(confirmText()).toContain('Install Notes?')
+  expect(tags()).toEqual(['Panels', 'Settings'])
   expect(confirmText()).toContain('From github.com/billwang7599/kothar-notes.')
   expect(confirmText()).toContain('Community extensions are off, so this turns them on too.')
   await answer(false)
-  expect(sent).toEqual([])
+  expect(installs()).toEqual([])
 
   await act(async () => button('Install')!.click())
+  await listed()
   await answer(true)
-  expect(sent).toEqual([{ type: 'movedOut.install', id: 'notes' }])
+  expect(installs()).toEqual([{ type: 'movedOut.install', id: 'notes', asks: { uses: ['panels', 'settings'] } }])
   expect(notice()?.textContent).toContain('Installing Notes…')
   expect(button('Install')).toBeUndefined()
 
@@ -140,6 +159,7 @@ test('with Settings open the chat banner steps aside for Settings, and comes bac
   expect(notice()?.textContent).toContain('Notes is now in the Marketplace.')
   // An install sent from the banner is still followed after Settings opens and closes over it.
   await act(async () => button('Install')!.click())
+  await listed()
   await answer(true)
   expect(notice()?.textContent).toContain('Installing Notes…')
   render({ movedOut: [NOTES], shape: 'banner', covered: true })
@@ -154,17 +174,33 @@ test('offers more than two in one notice with one Install all, which asks once f
   expect(notice()?.textContent).toContain('Git, Notes and Home are now in the Marketplace. Everything you had in them is kept.')
   expect(button('Install Git')).toBeUndefined()
   await act(async () => button('Install all')!.click())
+  await listed()
   expect(confirmText()).toContain('Install 3 extensions?')
+  expect(tags()).toEqual(['Programs', 'Panels', 'Settings', 'Runs in background'])
   expect(confirmText()).toContain('github.com/billwang7599/kothar-git, github.com/billwang7599/kothar-notes, github.com/billwang7599/kothar-home')
   expect(confirmText()).toContain('They start when Kothar restarts, with everything they had.')
   await answer(false)
-  expect(sent).toEqual([])
+  expect(installs()).toEqual([])
   await act(async () => button('Install all')!.click())
+  await listed()
   await answer(true)
-  expect(sent).toEqual([
-    { type: 'movedOut.install', id: 'git' },
-    { type: 'movedOut.install', id: 'notes' },
-    { type: 'movedOut.install', id: 'home' },
+  expect(installs()).toEqual([
+    { type: 'movedOut.install', id: 'git', asks: { uses: ['run', 'panels'], background: true } },
+    { type: 'movedOut.install', id: 'notes', asks: { uses: ['panels', 'settings'] } },
+    { type: 'movedOut.install', id: 'home', asks: { uses: ['panels', 'settings'] } },
   ])
   expect(notice()?.textContent).toContain('Installing Git…')
+})
+
+test('installs nothing whose asks it can’t show: it says why, and Try again looks it up afresh', async () => {
+  render({ movedOut: [NOTES] })
+  await act(async () => button('Install')!.click())
+  await act(async () => catalogAnswered({ type: 'marketplace.catalog', error: "Couldn't reach the marketplace: it took too long" }))
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+  expect(notice()?.textContent).toContain("Couldn't install Notes. The Marketplace took too long. Try again.")
+  await act(async () => button('Try again')!.click())
+  await listed()
+  await answer(true)
+  expect(installs()).toHaveLength(1)
+  expect(notice()?.textContent).toContain('Installing Notes…')
 })

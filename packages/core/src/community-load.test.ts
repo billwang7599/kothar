@@ -1,7 +1,7 @@
 import type { Extension, ExtensionManifest } from '@kothar/extension-api'
 import { describe, expect, it, vi } from 'vitest'
 import { gatherExtensions } from './community-load.ts'
-import type { CommunityExtension } from './extensions.ts'
+import type { CommunityExtension } from './community-import.ts'
 
 const builtIn = (id: string, change: Partial<Extension> = {}): Extension => ({ id, name: id, description: '', enabledByDefault: true, ...change })
 const tool = (name: string) => ({ name, description: '', inputSchema: { type: 'object' as const }, offered: () => true, run: async () => '' })
