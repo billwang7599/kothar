@@ -9,7 +9,6 @@ import type {
   ChangeItem,
   Answers,
   Attachment,
-  Upload,
   InstalledItem,
   MarketEntry,
   MarketKind,
@@ -180,8 +179,6 @@ export type ChatView = ChatInfo & {
   // space's.
   usage?: UsageTotals
   workersUsage?: UsageTotals
-  // A message the user undid: its text and attachments go back to the composer (chat.tsx), once per nonce.
-  restored?: { text: string; attachments: Upload[]; nonce: number }
   // How this window's last save of a queued message went (chat.queueEdited), for its edit box (queued-messages.tsx).
   queueEdited?: { id: string; error?: string; nonce: number }
 }
@@ -915,9 +912,10 @@ function reduceAll(state: State, action: Action): State {
     case 'chat.updated':
       // The core sends the chat's whole info, and JSON drops a cleared field (pinned, model, thinking, run…), so the
       // update replaces the info outright; only what the UI keeps of its own carries over.
-      return updateChat(state, action.chat.id, ({ status, items, entries, from, shift, window, paged, draft, queue, waits, usage, workersUsage }) => ({
+      return updateChat(state, action.chat.id, ({ status, steers, items, entries, from, shift, window, paged, draft, queue, queueEdited, waits, usage, workersUsage }) => ({
         ...action.chat,
         status,
+        ...(steers && { steers }),
         items,
         entries,
         from,
@@ -926,6 +924,7 @@ function reduceAll(state: State, action: Action): State {
         paged,
         draft,
         queue,
+        ...(queueEdited && { queueEdited }),
         waits,
         usage,
         workersUsage,
@@ -968,24 +967,15 @@ function reduceAll(state: State, action: Action): State {
         from: action.from,
         shift: 0,
       }))
-    // Kept for the composer, which takes it in once (chat.tsx).
+    // Straight into its chat's message box (chat/come-back.ts).
     case 'chat.undone':
-      return updateChat(state, action.chatId, (c) => ({
-        ...c,
-        restored: { text: action.text, attachments: action.attachments, nonce: (c.restored?.nonce ?? 0) + 1 },
-      }))
-    // A message the core refused goes back to the composer the same way, and a toast says why. Refused because the
+      return state
+    // A message the core refused goes back to the composer (chat/come-back.ts), and a toast says why. Refused because the
     // system can't sandbox: the toast offers the shield's Allow all confirm for that chat (only opens it), and says why
     // below when the core knows (detail).
     case 'chat.refused': {
       const offer = refusedForSandbox(action.error) && state.chats.some((c) => c.id === action.chatId)
-      return withToast(
-        updateChat(state, action.chatId, (c) => ({
-          ...c,
-          restored: { text: action.text, attachments: action.attachments, nonce: (c.restored?.nonce ?? 0) + 1 },
-        })),
-        { message: action.error, detail: action.detail, kind: 'error', ...(offer && { action: allowAllAction(action.chatId) }) },
-      )
+      return withToast(state, { message: action.error, detail: action.detail, kind: 'error', ...(offer && { action: allowAllAction(action.chatId) }) })
     }
     case 'chat.delta':
       return updateChat(state, action.chatId, (c) => ({ ...c, draft: c.draft + action.text }))

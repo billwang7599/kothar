@@ -8,7 +8,7 @@ import type { EngineEvent, Extension, ExtensionHost } from '@kothar/extension-ap
 import { afterEach, describe, expect, it } from 'vitest'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
-import type { Adapter, ClientMessage } from './shared.ts'
+import type { Adapter, ClientMessage, CoreMessage } from './shared.ts'
 import { until } from './test-wait.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -110,12 +110,18 @@ async function running(first: { plan?: boolean } = {}) {
     core.resume()
   }
   const stop = () => handle({ type: 'chat.interrupt', chatId })
+  const rename = (name: string) => handle({ type: 'chat.rename', chatId, name })
+  const hear = () => {
+    const heard: CoreMessage[] = []
+    core.onMessage((m) => heard.push(m))
+    return heard
+  }
   const edit = (id: string, more: { text?: string; hold?: boolean }) => handle({ type: 'chat.editQueued', chatId, id, ...more })
   // The modes each message was logged with.
   const logged = () => Object.fromEntries(chat().entries.flatMap((e) => (e.type === 'user.message' ? [[e.text, e.modes]] : [])))
   send('first', { ...first, steer: false })
   await until(() => readOnly.length === 1)
-  return { chat, chatId, queued, send, restart, stop, land, takeBack, end, tryAgain, edit, logged, steered, readOnly, emit: (event: EngineEvent) => emit(event) }
+  return { chat, chatId, queued, send, restart, stop, rename, hear, land, takeBack, end, tryAgain, edit, logged, steered, readOnly, emit: (event: EngineEvent) => emit(event) }
 }
 
 describe('a message in a mode the running turn did not start in waits', () => {
@@ -132,6 +138,20 @@ describe('a message in a mode the running turn did not start in waits', () => {
     expect(t.readOnly).toEqual([false, true])
     expect(t.logged()).toEqual({ first: undefined, planned: [PLAN] })
     expect(await t.tryAgain()).toBe(true)
+  })
+
+  it('also in a window told of a change to the chat during the turn, which still knows the turn takes messages', async () => {
+    const t = await running()
+    const heard = t.hear()
+    t.rename('Renamed')
+    expect(heard).toContainEqual(expect.objectContaining({ type: 'chat.updated' }))
+    t.send('plain')
+    t.send('planned', { plan: true })
+    expect(t.steered).toEqual(['plain'])
+    expect(t.queued('planned')).toMatchObject({ modes: [PLAN] })
+    t.land()
+    await t.end()
+    expect(t.readOnly).toEqual([false, true])
   })
 
   it('also when the turn fails, is stopped, or Kothar quits during it', async () => {

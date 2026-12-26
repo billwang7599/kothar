@@ -43,6 +43,17 @@ export function uploadOf(p: Pending): Upload | undefined {
   return undefined
 }
 
+/** Files given back by the core (an undone message's), as waiting ones: small ones read in, big ones staged uploads. */
+export const pendingFrom = (uploads: readonly Upload[]) =>
+  uploads.map((upload): Pending => {
+    if (!('base64' in upload)) return { ...upload, id: crypto.randomUUID() }
+    const bytes = Uint8Array.from(atob(upload.base64), (c) => c.charCodeAt(0))
+    const preview = IMAGE_TYPES.includes(upload.mimeType) && typeof URL.createObjectURL === 'function'
+      ? URL.createObjectURL(new Blob([bytes], { type: upload.mimeType }))
+      : undefined
+    return { ...upload, id: crypto.randomUUID(), size: bytes.length, preview }
+  })
+
 /** Whether a waiting file is big enough to warn about. */
 export const isLarge = (p: Pick<Pending, 'size'>) => p.size > LARGE_ATTACHMENT_BYTES
 
@@ -224,19 +235,7 @@ export function useAttachments(
       }
     }
   }
-  // Files given back by the core (an undone message's): small ones read in, big ones already staged as uploads.
-  const restore = (uploads: Upload[]) => {
-    const added = uploads.map((upload): Pending => {
-      if (!('base64' in upload)) return { ...upload, id: crypto.randomUUID() }
-      const bytes = Uint8Array.from(atob(upload.base64), (c) => c.charCodeAt(0))
-      const preview = IMAGE_TYPES.includes(upload.mimeType) && typeof URL.createObjectURL === 'function'
-        ? URL.createObjectURL(new Blob([bytes], { type: upload.mimeType }))
-        : undefined
-      return { ...upload, id: crypto.randomUUID(), size: bytes.length, preview }
-    })
-    if (added.length) setPending((list) => [...list, ...added])
-  }
-  return { pending, attach, unattach, sent, restore, retry }
+  return { pending, attach, unattach, sent, retry }
 }
 
 /**

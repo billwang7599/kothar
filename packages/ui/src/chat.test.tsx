@@ -10,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 import { until } from '@kothar/core/test-wait'
 import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
 import { Chat, FOLLOW_PX, JUMP_BELOW_PX, PIN_TOP_PX, resetChatForTests, roomBelow } from './chat.tsx'
+import { comeBack } from './chat/come-back.ts'
 import { RECONNECTING_PLACEHOLDER, WAITS_ON_YOU_WORDS } from './chat/composer.tsx'
 import { ConfirmDialog, JUMP_LANE_PX, resetControlsForTests, setToastSink, type ToastRequest } from './controls.tsx'
 import { inboxEntries } from './inbox.ts'
@@ -2348,17 +2349,13 @@ describe('one right-hand column at a time', () => {
 test('an undone message comes back to the composer once, before what was typed, with its files', () => {
   localStorage.clear()
   localStorage.setItem('kothar.drafts', JSON.stringify({ c1: 'typed meanwhile' }))
-  const restored = {
-    text: 'oops, wrong chat',
-    attachments: [{ name: 'a.txt', mimeType: 'text/plain', base64: btoa('contents') }],
-    nonce: 1,
-  }
-  render({ restored })
+  render({})
+  act(() => comeBack({ type: 'chat.undone', chatId: 'c1', text: 'oops, wrong chat', attachments: [{ name: 'a.txt', mimeType: 'text/plain', base64: btoa('contents') }] }))
   const area = () => container.querySelector('textarea')!
   expect(area().value).toBe('oops, wrong chat\n\ntyped meanwhile')
   expect(container.querySelector('[aria-label="Attachments"]')!.textContent).toContain('a.txt')
-  // The same undo isn't taken again when the chat draws again.
-  render({ restored, draft: '' })
+  // It isn't put back again when the chat draws again.
+  render({ draft: 'x' })
   expect(area().value).toBe('oops, wrong chat\n\ntyped meanwhile')
   expect(container.querySelectorAll('[aria-label="Attachments"] li')).toHaveLength(1)
   localStorage.clear()
@@ -2372,9 +2369,9 @@ test('the composer sends its message as a draft, clears the box, and takes a ref
   type('my long message')
   expect(sent.find((m) => m.type === 'chat.send')).toMatchObject({ text: 'my long message', draft: true })
   expect(area().value).toBe('')
-  // The core refused it (state.ts turns chat.refused into restored): it's back, with its file.
+  // The core refused it: it's back, with its file.
   const file = { name: 'a.txt', mimeType: 'text/plain', base64: btoa('contents') }
-  render({ restored: { text: 'my long message', attachments: [file], nonce: 101 } }, (m) => sent.push(m))
+  act(() => comeBack({ type: 'chat.refused', chatId: 'c1', text: 'my long message', attachments: [file], error: 'No engine' }))
   expect(area().value).toBe('my long message')
   expect(container.querySelector('[aria-label="Attachments"]')!.textContent).toContain('a.txt')
   localStorage.clear()
@@ -2383,15 +2380,15 @@ test('the composer sends its message as a draft, clears the box, and takes a ref
 test('waiting files show their sizes, their total, and inline warnings when large, and a big one sends by upload id', () => {
   localStorage.clear()
   const sent: ClientMessage[] = []
-  const restored = {
+  const undone = {
     text: 'look at these',
     attachments: [
       { name: 'a.txt', mimeType: 'text/plain', base64: btoa('contents') },
       { name: 'clip.mov', mimeType: 'video/quicktime', uploadId: 'f'.repeat(32), size: 140_000_000 },
     ],
-    nonce: 7,
   }
-  render({ restored }, (m) => sent.push(m))
+  render({}, (m) => sent.push(m))
+  act(() => comeBack({ type: 'chat.undone', chatId: 'c1', ...undone }))
   const list = container.querySelector('[aria-label="Attachments"]')!
   const sizes = [...list.querySelectorAll('[data-size]')].map((e) => [e.textContent, e.className.includes('text-amber')])
   expect(sizes).toEqual([['8 B', false], ['140 MB', true]])

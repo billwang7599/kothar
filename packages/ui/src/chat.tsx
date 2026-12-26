@@ -3,7 +3,7 @@
 import type { ExtensionAction } from '@kothar/extension-api'
 import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject, type WheelEvent as ReactWheelEvent } from 'react'
 import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
-import { draftOf, draftQuotesOf, saveDraft, saveDraftQuotes, useDraftOffers } from './drafts.ts'
+import { useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   attachmentLimitOf,
@@ -71,7 +71,7 @@ import { BY_FINGER, useColumnLive } from './layout.ts'
 import { LiveChat } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, turnHover, type FailedTurnActions } from './chat/transcript-items.tsx'
 import { FEED_ARTICLE, moveInFeed, notePlace, tabPastFeed } from './chat/feed.ts'
-import { QuoteSelection, quoted, splitQuotes, type Quote } from './chat/quote.tsx'
+import { QuoteSelection, type Quote } from './chat/quote.tsx'
 import { macPickers, streamingNow } from './connection.ts'
 import { usePassed } from './elapsed.ts'
 import { reducedMotion } from './reduced-motion.ts'
@@ -407,12 +407,9 @@ function useAskAnnouncement(asks: { key: string; text: string }[]) {
   }, [keys])
   return said
 }
-// The undo each chat's composer has taken in, by its nonce, so switching back to the chat doesn't take it again.
-const takenRestores = new Map<string, number>()
-/** Tests: forgets what the live region said and which undos were taken, as in a fresh window. */
+/** Tests: forgets what the live region said, as in a fresh window. */
 export function resetChatForTests() {
   announced.clear()
-  takenRestores.clear()
 }
 /** What a message in the feed is called: whose it is. */
 const articleLabel = (item: Item) =>
@@ -493,26 +490,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // Messages this window held while the computer was offline (chat/outbox.ts), shown as queued; the socket sends them
   // once it's open and the computer is back online (connection.ts).
   const heldSends = useHeld(chat.id)
-  const { pending, attach, unattach, sent, restore, retry } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
-  // An undone or refused message comes back to the composer: its text before anything already typed, its files with the others.
-  // The composer reads its text from the draft as it mounts, so it mounts again.
-  const restored = chat.restored
-  const [composerKey, setComposerKey] = useState(0)
-  // A starter prompt put in the box (offerDraft) mounts it again too.
+  const { pending, attach, unattach, sent, retry } = useAttachments(props.notify, attachmentLimitOf(workFolder), undefined, chat.id)
+  // The composer reads its text from the draft as it mounts, so one put in the box from outside mounts it again: a starter
+  // prompt, or an undone or refused message (chat/come-back.ts).
   const offered = useDraftOffers(chat.id)
-  useEffect(() => {
-    if (!restored || takenRestores.get(chat.id) === restored.nonce) return
-    takenRestores.set(chat.id, restored.nonce)
-    const typed = draftOf(chat.id)
-    // Its quotes come back as cards, before any already in the box.
-    const back = splitQuotes(restored.text)
-    const waiting = draftQuotesOf(chat.id)
-    saveDraftQuotes(chat.id, [...back.quotes.filter((text) => !quoted(waiting, text)).map((text) => ({ text })), ...waiting])
-    saveDraft(chat.id, typed.trim() ? (back.rest.trim() ? `${back.rest}\n\n${typed}` : typed) : back.rest)
-    restore(restored.attachments)
-    setComposerKey((key) => key + 1)
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per undo, by its nonce
-  }, [chat.id, restored?.nonce])
   const listRef = useRef<HTMLDivElement>(null)
   const quoteRef = useRef<((quote: Quote) => void) | null>(null)
   // The same function every draw, so the Quote button (memoized) isn't drawn again for each streamed chunk.
@@ -1963,7 +1944,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           {!showEngineNote && !viewOnly && (
             <Composer
               quoteRef={quoteRef}
-              key={`${chat.id}:${composerKey}:${offered}`}
+              key={`${chat.id}:${offered}`}
               chat={quiet}
               connected={connected}
               pending={pending}
