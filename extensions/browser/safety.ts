@@ -1,7 +1,9 @@
-// What browser_cdp may send. Agents get the raw protocol for what the other browser tools don't cover, but only on
-// their own tab, and the browser may be the user's own Chrome (the Kothar extension), with every login they have.
-// Kothar checks each call here before sending it, whichever browser it is; the relay keeps refusing the browser-wide
-// ones itself as well (relay.ts REFUSED), in case anything else reaches it.
+// What an agent may do in the browser: allowed, asked about, or refused. The browser may be the user's own Chrome, with
+// every login they have, so this is the one place that decides. The tools (tools.ts) do as it says before anything
+// reaches Chrome, and Kothar's two ways to Chrome (relay.ts, direct.ts) refuse by the same lists what no agent may send,
+// in case anything else reaches them (endpointRefuses).
+//
+// Agents also get the raw protocol (browser_cdp) for what the other tools don't cover, on their own tab only (checkCdp):
 //
 // - Refused, whatever the user says: what reads or changes the whole browser rather than the page. Every cookie of
 //   every site (and the page's own, which hold logins the page itself can't read), setting or clearing them, site
@@ -17,14 +19,16 @@
 //   requests (Fetch), turning off certificate checks, service workers, site storage that isn't a plain read, and any
 //   method Kothar doesn't know.
 //
-// The other tools ask here too for what they share with it: an upload (checkUpload), an address (checkAddress), keys.
+// The other tools ask here too for what they share with it: an upload (checkUpload), an address (checkAddress), keys;
+// and every tool for the user's own "Ask before each browser action" (checkAction).
 import type { ExtensionPermissionRequest } from '@kothar/extension-api'
 import { addressIn, type LocalFiles, pathIn } from './local-files.ts'
 
-// ask: the card the user sees, and what they said no to, as the agent hears it.
+// ask: the card the user sees, and what they said no to, as the agent hears it. reads: it changes nothing, so a chat that
+// may only read can still ask.
 export type Verdict =
   | { verdict: 'allow' }
-  | { verdict: 'ask'; card: ExtensionPermissionRequest; no: string }
+  | { verdict: 'ask'; card: ExtensionPermissionRequest; no?: string; reads?: boolean }
   | { verdict: 'refuse'; why: string }
 
 // Where it happens: the tab's page, as the card names it, and the local files that open without asking (none: every file
@@ -32,6 +36,20 @@ export type Verdict =
 export type Where = { page: string; files?: LocalFiles | undefined }
 
 const ask = (name: string, summary: string, input: unknown, no: string): Verdict => ({ verdict: 'ask', card: { name, summary: `Browser: ${summary}`, kind: 'other', input }, no })
+
+/** Any tool's call, before it runs: asked about when the user wants to see each one (askEach, a setting). */
+export const checkAction = (name: string, said: string, input: unknown, { askEach, reads }: { askEach: boolean; reads: boolean }): Verdict =>
+  askEach ? { verdict: 'ask', card: { name, summary: `Browser: ${name}${said ? ` ${said}` : ''}`, kind: 'other', input }, reads } : { verdict: 'allow' }
+
+/** A tab another chat is using: refused, unless the agent takes it on purpose (force). */
+export const checkTaken = (tab: string, taken: boolean, force: boolean): Verdict =>
+  taken && !force
+    ? { verdict: 'refuse', why: `Tab ${tab} is another chat's tab: use your own, open a new one, or pass force: true to take it from that chat` }
+    : { verdict: 'allow' }
+
+/** The session a raw call goes to: only this chat's tab and its own frames. */
+export const checkSession = (session: string, own: Iterable<string>): Verdict =>
+  [...own].includes(session) ? { verdict: 'allow' } : { verdict: 'refuse', why: "That session isn't your tab's or one of its frames'" }
 
 /** Files leaving the computer for the page: the user says yes to each upload. */
 export const checkUpload = (files: unknown, { page }: Where): Verdict =>
@@ -101,7 +119,7 @@ const CARRIES: Record<string, (params: Record<string, unknown>, where: Where) =>
 
 const askCdp = (method: string, params: Record<string, unknown>) => ask('browser_cdp', `DevTools ${method}`, { method, params }, method)
 
-const REFUSED_METHODS: Record<string, string> = {
+export const REFUSED_METHODS: Record<string, string> = {
   'Network.getAllCookies': 'it reads every cookie of every site',
   'Network.getCookies': 'cookies hold logins, including ones the page itself is not allowed to read',
   'Network.setCookie': 'it changes cookies, which hold logins',
@@ -118,7 +136,7 @@ const REFUSED_METHODS: Record<string, string> = {
   'Page.bringToFront': "it brings Chrome in front of the user's work; to show them the tab, call show_browser",
 }
 
-const REFUSED_DOMAINS: Record<string, string> = {
+export const REFUSED_DOMAINS: Record<string, string> = {
   Browser: 'it acts on the whole browser (closing it, its permissions, its windows and downloads)',
   Target: "it reaches tabs and browser contexts beyond this chat's tab; use browser_tabs",
   SystemInfo: 'it reads about the computer, not the page',
@@ -153,13 +171,35 @@ const PAGE_METHODS = new Set([
 // Reads of site storage the page itself could make.
 const STORAGE_READS = /^(DOMStorage|IndexedDB|CacheStorage)\.(enable|disable|get\w*|request\w*)$/
 
+const domainOf = (method: string) => method.split('.')[0]!
+
+// Why no agent may send this, whatever it carries; undefined: it may, or the user is asked.
+function refused(method: string): string | undefined {
+  if (!/^[A-Z][A-Za-z]*\.[a-zA-Z]+$/.test(method)) return 'it is not a DevTools method name (Domain.method)'
+  return REFUSED_METHODS[method] ?? (ALLOWED_IN_REFUSED.has(method) ? undefined : REFUSED_DOMAINS[domainOf(method)])
+}
+
+// What Kothar's own client (client.ts) needs of the refused domains; the tools never let an agent send them. On no tab,
+// the endpoint answers each itself, for the space's own tabs alone: none is passed to Chrome as it came. On a tab, they
+// reach its frames.
+export const ENDPOINT_ANSWERS = new Set([
+  'Browser.getVersion', 'Browser.setDownloadBehavior', 'Target.setDiscoverTargets', 'Target.getBrowserContexts',
+  'Target.getTargetInfo', 'Target.setAutoAttach', 'Target.createTarget', 'Target.closeTarget', 'Target.activateTarget',
+])
+export const TAB_NEEDS = new Set(['Target.setAutoAttach', 'Target.getTargetInfo'])
+
+/** Whether a way to Chrome turns a call down: what no agent may send, and any call on no tab that it doesn't answer. */
+export function endpointRefuses(method: string, onTab: boolean): boolean {
+  // The relay's own (ALL_EVENTS, WATCH_EVENTS), which Chrome doesn't know.
+  if (method.startsWith('Kothar.')) return false
+  if (!onTab) return !ENDPOINT_ANSWERS.has(method)
+  return refused(method) !== undefined && !TAB_NEEDS.has(method)
+}
+
 export function checkCdp(method: string, params: Record<string, unknown> = {}, where: Where = { page: '' }): Verdict {
-  if (!/^[A-Z][A-Za-z]*\.[a-zA-Z]+$/.test(method)) return { verdict: 'refuse', why: 'it is not a DevTools method name (Domain.method)' }
-  const refused = REFUSED_METHODS[method]
-  if (refused) return { verdict: 'refuse', why: refused }
-  const domain = method.split('.')[0]!
-  const whole = REFUSED_DOMAINS[domain]
-  if (whole && !ALLOWED_IN_REFUSED.has(method)) return { verdict: 'refuse', why: whole }
+  const why = refused(method)
+  if (why) return { verdict: 'refuse', why }
+  const domain = domainOf(method)
   if (ALLOWED_IN_REFUSED.has(method) || PAGE_DOMAINS.has(domain) || PAGE_METHODS.has(method) || STORAGE_READS.test(method)) {
     return CARRIES[method]?.(params, where) ?? { verdict: 'allow' }
   }

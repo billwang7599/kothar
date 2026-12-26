@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { checkAddress, checkCdp } from './safety.ts'
+import { checkAction, checkAddress, checkCdp, checkSession, checkTaken, endpointRefuses } from './safety.ts'
+import { REFUSED_CALLS } from './test-refused.ts'
 
 const files = ['/home/me/.ssh/id_ed25519']
 const drag = (data: object) => ({ type: 'drop', x: 1, y: 1, data: { items: [], dragOperationsMask: 1, ...data } })
@@ -57,4 +58,24 @@ it.each([
   'chrome://settings/', 'about:settings', 'devtools://devtools/x', 'chrome-extension://abc/x', 'mailto:a@b.test', 'zoommtg://join', 'nonsense', '',
 ])('asks before opening %j', (url) => {
   expect(checkAddress(url).verdict).toBe('ask')
+})
+
+it.each(REFUSED_CALLS)('refuses an agent %s', (method) => {
+  expect(checkCdp(method).verdict).toBe('refuse')
+})
+
+it("lets through, on both ways to Chrome, what Kothar's own client sends for the space's tabs", () => {
+  for (const method of ['Target.setDiscoverTargets', 'Target.setAutoAttach', 'Target.createTarget', 'Target.closeTarget', 'Browser.getVersion']) expect(endpointRefuses(method, false), method).toBe(false)
+  for (const method of ['Target.setAutoAttach', 'Runtime.runIfWaitingForDebugger', 'Fetch.enable', 'Page.navigate', 'Kothar.watchEvents']) expect(endpointRefuses(method, true), method).toBe(false)
+})
+
+it("asks about every action only when the user wants that, and keeps a chat to its own tab and its frames", () => {
+  expect(checkAction('browser_act', 'click e1', {}, { askEach: false, reads: false }).verdict).toBe('allow')
+  expect(checkAction('browser_find', '"x"', { text: 'x' }, { askEach: true, reads: true })).toEqual({
+    verdict: 'ask', reads: true, card: { name: 'browser_find', summary: 'Browser: browser_find "x"', kind: 'other', input: { text: 'x' } },
+  })
+  expect(checkTaken('t2', true, false).verdict).toBe('refuse')
+  expect(checkTaken('t2', true, true).verdict).toBe('allow')
+  expect(checkSession('S1', ['S1', 'C1']).verdict).toBe('allow')
+  expect(checkSession('S2', ['S1', 'C1']).verdict).toBe('refuse')
 })

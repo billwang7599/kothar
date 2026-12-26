@@ -3,7 +3,7 @@
 // the permission answers and the instructions all read the same folders the same way.
 import { homedir } from 'node:os'
 import { realPath } from './machine.ts'
-import { secretPathsOf } from './read-only.ts'
+import { lockedPathsOf } from './secret-names.ts'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
@@ -118,7 +118,7 @@ export const placeAccess = (places: FolderPlace[], home: string, garage: string)
       !dirs ? [] : [...(outside(dirs.own) ? [dirs.own] : []), ...(outside(dirs.common) ? REPO_WRITABLE.map((p) => join(dirs.common, p)) : [])],
     ),
   ]
-  const secrets = secretPathsOf(home, garage).filter((secret) => folders.some((folder) => within(realPath(secret), realPath(folder))))
+  const secrets = lockedPathsOf(home, garage).filter((secret) => folders.some((folder) => within(realPath(secret), realPath(folder))))
   const repoReadOnly = repos.flatMap((dirs) => (dirs ? REPO_READ_ONLY.map((p) => join(dirs.common, p)) : []))
   return { writable, readOnly: [...secrets, ...repoReadOnly] }
 }

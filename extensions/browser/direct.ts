@@ -21,7 +21,8 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { WebSocket, WebSocketServer } from 'ws'
 import { CdpClient, replyText, type TargetInfo } from './client.ts'
-import { REFUSED, requestParts, type RelayTab } from './relay.ts'
+import { requestParts, type RelayTab } from './relay.ts'
+import { endpointRefuses } from './safety.ts'
 
 // The first Chrome with the Remote debugging switch on chrome://inspect.
 export const MIN_CHROME = 144
@@ -547,7 +548,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
 
   // A DevTools call from a space's client.
   const handle = async (client: Client, method: string, params: any, sessionId?: string): Promise<unknown> => {
-    if (REFUSED.has(method)) throw new Error(`${method} isn't allowed in your own Chrome`)
+    if (endpointRefuses(method, !!sessionId)) throw new Error(`${method} isn't allowed in your own Chrome`)
     const c = upstream
     if (!c) throw new Error(directWhyNot(state()))
     const space = client.space
@@ -584,7 +585,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
           // Only the user brings a tab forward (show_browser, Show tab): never an agent's call.
           throw new Error("Agents' tabs stay behind the user's work: show_browser shows one when the user asks")
       }
-      throw new Error(`${method} isn't allowed in your own Chrome`)
+      throw new Error(`${method} needs a tab's session`)
     }
     const tab = tabBySession(sessionId)
     if (!tab || tab.space !== space) throw new Error(`No tab in this space for session ${sessionId}`)

@@ -9,6 +9,8 @@ import { until as waitUntil } from '@kothar/core/test-wait'
 import { createAgent, parseCode } from './chrome-extension/agent.js'
 import { sendBrokenFrame, statusesOf } from './test-bad-requests.ts'
 import { fakeChrome, socketWith } from './test-chrome.ts'
+import { REFUSED_CALLS, REFUSED_ON_TAB } from './test-refused.ts'
+import { ENDPOINT_ANSWERS } from './safety.ts'
 import { CdpClient, Pages } from './client.ts'
 import { extensionId, EXTENSION_DIR, launchFailed, notConnected, type Relay, startRelay, WRONG_CODE } from './relay.ts'
 
@@ -587,16 +589,17 @@ it("Kothar's own CDP client drives a space's tabs through the relay as it does i
   await expect(client.send('Storage.getCookies')).rejects.toThrow("isn't allowed in your own Chrome")
 })
 
-it("refuses browser-wide calls that would read or change the user's own browser", async () => {
-  const { relay } = await paired()
+it("refuses what no agent may send, on a tab or none, before it reaches Chrome", async () => {
+  const { relay, fake } = await paired()
   const cdp = await cdpClient(relay, 'sales')
   await cdp.send('Target.setAutoAttach', { autoAttach: true, flatten: true })
   await cdp.send('Target.createTarget', { url: 'https://example.com' })
   const { sessionId } = cdp.events[0]!.params
-  for (const method of ['Storage.getCookies', 'Browser.close', 'Target.createBrowserContext']) {
-    await expect(cdp.send(method)).rejects.toThrow(/isn't allowed/)
-  }
-  await expect(cdp.send('Network.getAllCookies', {}, sessionId)).rejects.toThrow(/isn't allowed/)
+  const before = fake.sent.length
+  for (const method of REFUSED_ON_TAB) await expect(cdp.send(method, {}, sessionId), method).rejects.toThrow(/isn't allowed/)
+  // On no tab, nothing but what the relay answers itself: another chat's tab would be as good as any.
+  for (const method of [...REFUSED_CALLS.filter((m) => !ENDPOINT_ANSWERS.has(m)), 'Runtime.evaluate']) await expect(cdp.send(method), method).rejects.toThrow(/isn't allowed/)
+  expect(fake.sent.slice(before)).toEqual([])
   expect(await cdp.send('Browser.getVersion')).toMatchObject({ product: 'Chrome/Kothar-Extension' })
 })
 

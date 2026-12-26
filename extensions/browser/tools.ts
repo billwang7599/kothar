@@ -8,7 +8,7 @@ import { ConsoleLog, EARLIER_REQUESTS, LOG_MAX, NetworkLog } from './logs.ts'
 import { ALL_EVENTS, WATCH_EVENTS } from './relay.ts'
 import { createQuiet, type Quiet } from './quiet.ts'
 import { createLocalFiles, type LocalFiles, pathIn } from './local-files.ts'
-import { checkAddress, checkCdp, checkLoose, checkShown, checkUpload, type Verdict, type Where } from './safety.ts'
+import { checkAction, checkAddress, checkCdp, checkLoose, checkSession, checkShown, checkTaken, checkUpload, type Verdict, type Where } from './safety.ts'
 import { READ_DEEP, READ_SHALLOW, TRACK } from './track.ts'
 import { AXCache, type AXNode, changes, type Doc, type Parts, format, interactive, paginate, type FrameNode, type FrameTree, readFrames, type RefTarget, Refs, render, SNAPSHOT_CHARS, TRIM_PARAM } from './snapshot.ts'
 
@@ -188,6 +188,11 @@ const NO_SLASH_SCHEMES = /^(about|data|blob|javascript|mailto|chrome|view-source
 export function addressOf(url: string) {
   if (/^[a-z][\w+.-]*:\/\//i.test(url) || NO_SLASH_SCHEMES.test(url)) return url
   return `${LOCAL_HOST.test(url) ? 'http' : 'https'}://${url}`
+}
+
+// For what's never asked about: said at once, so nothing (another chat taking the tab, say) comes between.
+const unlessRefused = (verdict: Verdict) => {
+  if (verdict.verdict === 'refuse') throw new Error(verdict.why)
 }
 
 export function trimmed(text: string, max = CDP_RESULT_CHARS) {
@@ -502,10 +507,10 @@ export function createBrowserTools(options: ToolsOptions) {
 
   // Does what safety.ts says of something a tool is about to do: nothing, asks the user, or refuses.
   const permit = async (host: ExtensionHost, chatId: string, verdict: Verdict) => {
-    if (verdict.verdict === 'allow') return
-    if (verdict.verdict === 'refuse') throw new Error(verdict.why)
-    const answer = await host.requestPermission(chatId, verdict.card)
-    if (!answer.allow) throw new Error(answer.message ?? `The user said no to ${verdict.no}`)
+    unlessRefused(verdict)
+    if (verdict.verdict !== 'ask') return
+    const answer = await host.requestPermission(chatId, verdict.card, { changes: !verdict.reads })
+    if (!answer.allow) throw new Error(answer.message ?? `The user said no${verdict.no ? ` to ${verdict.no}` : ''}`)
   }
   // Local pages open without asking only where Kothar can keep them from loading other files.
   const where = (connection: Connection, page: Page, session?: string): Where => ({ page: page.url, files: connection.quiet.guards(session) ? connection.files : undefined })
@@ -1033,13 +1038,6 @@ export function createBrowserTools(options: ToolsOptions) {
   const press = (client: CdpClient, session: string, combo: string) =>
     Promise.all(keysOf(combo).map((event) => client.send('Input.dispatchKeyEvent', event, session)))
 
-  // Asks the user first when the settings say so, as an engine's own tool would.
-  const allowed = async (host: ExtensionHost, chatId: string, values: ExtensionValues, name: string, summary: string, input: unknown, changes = true) => {
-    if (!values.askEachAction) return
-    const answer = await host.requestPermission(chatId, { name, summary, kind: 'other', input }, { changes })
-    if (!answer.allow) throw new Error(answer.message ?? 'The user said no')
-  }
-
   type Run = (input: Record<string, any>, call: { caller: { id: string }; values: ExtensionValues; host: ExtensionHost }) => Promise<unknown>
   // Every tool: offered in a space while the browser can run; each call listed in the Activity, and asked about first
   // when the setting says so.
@@ -1059,7 +1057,7 @@ export function createBrowserTools(options: ToolsOptions) {
     async run(input, call) {
       const said = summary(input)
       options.activity(call.caller.id, `${name}${said ? `: ${said}` : ''}`)
-      await allowed(call.host, call.caller.id, call.values, name, `Browser: ${name}${said ? ` ${said}` : ''}`, input, !reads)
+      await permit(call.host, call.caller.id, checkAction(name, said, input, { askEach: !!call.values.askEachAction, reads }))
       try {
         return withNotes(await run(input, call), await notesOf(call.caller.id))
       } catch (error) {
@@ -1618,9 +1616,7 @@ export function createBrowserTools(options: ToolsOptions) {
           const page = list.find((p) => idOf(connection, p.targetId) === wanted)
           if (!page) throw new Error(`No tab ${input.tab}: list the tabs for their ids`)
           const holders = [...current].filter(([chat, id]) => id === page.targetId && chat !== caller.id).map(([chat]) => chat)
-          if (holders.length && input.force !== true) {
-            throw new Error(`Tab ${input.tab} is another chat's tab: use your own, open a new one, or pass force: true to take it from that chat`)
-          }
+          unlessRefused(checkTaken(String(input.tab), holders.length > 0, input.force === true))
           // Taken from the other chat: its next call gets a free tab or a new one, so two chats never drive one tab.
           for (const chat of holders) current.delete(chat)
           if (action === 'switch') {
@@ -1785,10 +1781,7 @@ export function createBrowserTools(options: ToolsOptions) {
         const { connection, page } = await open(host, caller.id)
         if (page.dialog && method !== 'Page.handleJavaScriptDialog') throw new Error(dialogText(page))
         const session = input.sessionId ? String(input.sessionId) : page.sessionId
-        // Only this chat's tab and its own frames.
-        if (session !== page.sessionId && ![...page.children.values()].includes(session)) {
-          throw new Error("That session isn't your tab's or one of its frames'")
-        }
+        unlessRefused(checkSession(session, [page.sessionId, ...page.children.values()]))
         // Page.navigate goes where browser_open would: localhost over http and so on.
         if (method === 'Page.navigate' && typeof params.url === 'string') params.url = addressOf(params.url.trim())
         const verdict = checkCdp(method, params, where(connection, page, session))

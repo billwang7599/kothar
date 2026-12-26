@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { PermissionRequest } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
 import { decide, SSH_HOSTS_RULE, type PermissionContext } from './permissions.ts'
-import { secretPathsOf } from './read-only.ts'
+import { secretPathsOf } from './secret-names.ts'
 import { sshHostsOf, type PermissionSwitches, type SshHost } from './shared.ts'
 import { checkSshHosts, sshHostOf, trustsSshHosts } from './ssh-hosts.ts'
 
