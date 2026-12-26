@@ -14,7 +14,8 @@ import { MASKED_LINE_CASES } from '@kothar/core/masked-line-cases'
 import { maskedArgs, maskedParts } from './masking.ts'
 import { nameOfPackage, parsePaste, placeholder, serverFromDraft, words } from './paste.ts'
 import { openRuntimes, runtimeOf, type Runtimes } from './runtime.ts'
-import { pageAction, renderPage, type PageDeps, type PageState } from './settings-view.ts'
+import { pageAction } from './settings-actions.ts'
+import { renderPage, type PageDeps, type PageState } from './settings-view.ts'
 import { openStore } from './store.ts'
 
 const FAKE = fileURLToPath(new URL('./fixtures/fake-server.mjs', import.meta.url))

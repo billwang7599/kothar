@@ -1,20 +1,22 @@
 // Settings → MCP servers: the user's servers (status, on/off, what each runs, who may call its tools
 // without asking, which spaces, its secrets, Test connection). Adding them (the catalog, a paste box, importing from
 // other apps) is the Tools tab's (market.ts), drawn with the cards and boxes here.
-// What a page is showing (a picked entry, an open server, a paste) lives here between renders.
+// What a page is showing (a picked entry, an open server, a paste) is its PageState, kept between renders; what each click
+// does to it is in settings-actions.ts.
 import type { ExtensionAction, ExtensionHost, ExtensionListItem, ExtensionTone, ExtensionView } from '@kothar/extension-api'
-import { serverFromEntry, type CatalogEntry } from './catalog.ts'
+import { sameServer } from './add-servers.ts'
+import type { CatalogEntry } from './catalog.ts'
 import type { Clients, State } from './clients.ts'
 import type { Detected } from './detect.ts'
-import type { Found } from './imports.ts'
+import { ticked, type Found } from './imports.ts'
 import type { OAuth } from './oauth.ts'
 import { counted } from './names.ts'
 import { maskedParts, secretName } from './masking.ts'
-import { kindOf, linesOf, pairs, parsePaste, serverFromDraft, type Draft } from './paste.ts'
+import { kindOf, linesOf, type Draft } from './paste.ts'
 import { runtimeOf, type Runtimes } from './runtime.ts'
-import { fileText, keyLabel, keyWords, shareFile, type Shared } from './share.ts'
-import { everySpace, hint, pickedSpaces, type Approval, type AuthKind, type CachedTool, type ServerConfig, type Store } from './store.ts'
-import { messageOf } from './util.ts'
+import { onAnywhere } from './server-scope.ts'
+import { fileText, keyLabel, keyWords, type Shared } from './share.ts'
+import { hint, type Approval, type AuthKind, type CachedTool, type ServerConfig, type Store } from './store.ts'
 
 // Past this many tools across the servers that are on, the page warns: each is sent to the model every message.
 export const MANY_TOOLS = 60
@@ -72,7 +74,7 @@ const APPROVALS: { value: Approval; label: string; hint: string }[] = [
   { value: 'reads', label: 'All but read-only', hint: 'Read-only tools don’t ask' },
   { value: 'all', label: 'Never', hint: 'Only for a server you fully trust' },
 ]
-const OFF_NOTE = 'It stays off until you turn it on.'
+export const OFF_NOTE = 'It stays off until you turn it on.'
 export const SERVERS_LINE = 'Agents on every engine get their tools. Your keys never reach an engine.'
 const SERVERS_MORE = 'Kothar connects to these servers itself and offers their tools as its own. Changes count from a chat’s next message; a tool switched off is refused at once.'
 
@@ -85,8 +87,8 @@ const errorAt = (state: PageState, at: string) => (state.message?.at === at && s
 export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   const { store, clients } = deps
   const servers = store.servers()
-  const children: ExtensionView[] = []
-  const on = servers.filter((server) => server.enabled && (server.spaces === 'all' || server.spaces.length > 0))
+  const children: ExtensionView[] = damagedNotices(store)
+  const on = servers.filter(onAnywhere)
   const tools = on.reduce((sum, server) => sum + clients.tools(server.id).length, 0)
   if (tools > MANY_TOOLS) {
     children.push({
@@ -110,7 +112,7 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
       return {
         key: server.id,
         label: server.name,
-        dot: need ? (need.tone ?? 'warning') : status.state === 'failed' ? 'error' : !isOn(server) ? 'faint' : status.state === 'stopped' ? 'faint' : TONES[status.state],
+        dot: need ? (need.tone ?? 'warning') : status.state === 'failed' ? 'error' : !onAnywhere(server) ? 'faint' : status.state === 'stopped' ? 'faint' : TONES[status.state],
         description: need ? need.text : summaryOf(server, deps),
         selected: state.open === server.id,
         action: act(state.open === server.id ? 'close' : 'open', server.id),
@@ -128,12 +130,21 @@ export function renderPage(state: PageState, deps: PageDeps): ExtensionView {
   return { type: 'stack', children }
 }
 
+// A servers or keys file that was damaged and moved aside, until dismissed; or one that can't be read just now.
+const damagedNotices = (store: Store): ExtensionView[] => [
+  ...(store.unreadable() ? [{ type: 'notice' as const, tone: 'warning' as const, text: 'Kothar can’t read your saved MCP servers or their keys just now. Nothing was changed.' }] : []),
+  ...store.damaged.all().map((note, i): ExtensionView => ({
+    type: 'notice',
+    tone: 'warning',
+    text: note.text,
+    // One Dismiss, under the last, for them all.
+    ...(i === store.damaged.all().length - 1 && { buttons: [{ type: 'button' as const, label: 'Dismiss', action: act('dismissDamaged') }] }),
+  })),
+]
+
 // A remote server's connected state reads "Connected", a failed one "Can't connect"; a local one runs or fails.
 const wordOf = (server: ServerConfig, state: State) =>
   server.transport === 'stdio' ? WORDS[state] : state === 'connected' ? 'Connected' : state === 'failed' ? 'Can’t connect' : WORDS[state]
-
-// On anywhere: on in every space, or in some.
-const isOn = (server: ServerConfig) => server.enabled && (server.spaces === 'all' || server.spaces.length > 0)
 
 // The keys a server was set up with but that have no value saved yet.
 export const missingKeys = (server: ServerConfig, store: Pick<Store, 'secrets'>) => {
@@ -192,10 +203,6 @@ function needOf(
   if (server.auth !== 'oauth' && missingKeys(server, deps.store).length) return { text: 'Needs keys' }
   return undefined
 }
-
-// A server that's the same as one the user has: the same address, or the same command and arguments.
-export const sameServer = (a: Pick<ServerConfig, 'url' | 'command' | 'args'>, b: Pick<ServerConfig, 'url' | 'command' | 'args'>) =>
-  a.url ? a.url.replace(/\/$/, '') === b.url?.replace(/\/$/, '') : !!a.command && a.command === b.command && (a.args ?? []).join('\0') === (b.args ?? []).join('\0')
 
 // The paste box: one field for an address, a config snippet or a command; Check reads it into a preview of what Add
 // adds, with an Edit details fold when it's one server.
@@ -291,7 +298,7 @@ export function importList(state: PageState, deps: Pick<PageDeps, 'store' | 'imp
   }
   const servers = deps.store.servers()
   const picked = state.importing?.picked ?? {}
-  const chosen = found.filter((one) => picked[one.key] ?? !servers.some((server) => sameServer(one.draft, server)))
+  const chosen = found.filter((one) => ticked(one, servers, picked))
   return [
     {
       type: 'list',
@@ -398,20 +405,6 @@ export function signInViews(server: ServerConfig, state: PageState, oauth: NonNu
       buttons: [{ type: 'button', label: 'Sign in', variant: 'primary', hint: 'Opens its sign-in page in your browser', action: signIn }],
     },
   ]
-}
-
-/** Why a sign-in didn't finish, in plain words; nothing for one the user cancelled. */
-export function signInError(error: unknown, name: string): string | undefined {
-  const text = messageOf(error)
-  if (/cancelled/i.test(text)) return undefined
-  if (/took too long/i.test(text)) return 'Signing in took too long.'
-  if (/fetch failed|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|network/i.test(text)) return `Couldn’t reach ${name}.`
-  if (/state mismatch/i.test(text)) return 'That sign-in didn’t come from Kothar, so it was refused.'
-  if (/gave no sign-in page/i.test(text)) return `${name} didn’t offer a sign-in page.`
-  if (/doesn't allow sign-in/i.test(text)) return text
-  const said = /^The server said no: (.+)$/.exec(text)?.[1]
-  if (said) return `${name} said no: ${said}`
-  return `Couldn’t sign in to ${name}.`
 }
 
 // A server's options. withSwitch: the card stands alone (the Tools tab's pane, with no row above it), so it carries
@@ -687,407 +680,4 @@ export function addCard(entry: CatalogEntry, auth: AuthKind, state: PageState): 
   })
   children.push({ type: 'text', text: OFF_NOTE, small: true, tone: 'muted' })
   return { type: 'card', title: `Add ${entry.name}`, open: true, children }
-}
-
-// What each action on the page does. Returns once done; the caller draws the page again.
-export async function pageAction(action: ExtensionAction, state: PageState, deps: PageDeps) {
-  const { store, clients, host } = deps
-  const value = action.value
-  const id = typeof value === 'string' ? value : undefined
-  const record = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
-  state.message = undefined
-  const test = async (server: ServerConfig) => {
-    state.busy = server.id
-    host.refresh()
-    try {
-      const { tools } = await clients.test(server)
-      state.message = { tone: 'success', at: server.id, text: `Answered with ${counted(tools.length, 'tool')}${tools.length ? ': ' : ''}${tools.slice(0, 8).map((t) => t.name).join(', ')}${tools.length > 8 ? '…' : ''}` }
-    } catch (error) {
-      state.message = { tone: 'error', at: server.id, text: messageOf(error) }
-    } finally {
-      state.busy = undefined
-    }
-  }
-  const change = async (server: ServerConfig, update: Partial<ServerConfig>) => {
-    store.put({ ...server, ...update })
-    if (clients.running(server.id)) await clients.reset(server.id)
-  }
-  const named = (key: string | undefined) => (key ? store.server(key) : undefined)
-  // Turns a server on in every space, or in one. A local server's runtime is looked for first; one never turned on is
-  // tested once, so its tools are known.
-  const turnOn = async (server: ServerConfig, space?: string) => {
-    const runtime = server.transport === 'stdio' ? await deps.runtimes?.check(server) : undefined
-    if (runtime && runtime.state !== 'present') {
-      const info = runtimeOf(server.command!)
-      state.open = server.id
-      state.message = { tone: 'warning', at: server.id, text: runtime.state === 'installing' ? `${info.label} is still installing.` : `It needs ${info.label} first. Install it, then turn it on.` }
-      return
-    }
-    const first = !server.enabled
-    if (space === undefined) await change(everySpace(server), { enabled: true })
-    else {
-      // Never on before: on in this space alone.
-      if (first) store.put({ ...server, enabled: true, spaces: [] })
-      deps.setForSpace?.(space, server.id, true)
-    }
-    const now = store.server(server.id) ?? server
-    if (first && !clients.tools(server.id).length && server.auth !== 'oauth') await test(now)
-  }
-  // A local server's first turn-on waits for the user to say it may run on their Mac (the card asks).
-  const gated = (server: ServerConfig, space?: string) => {
-    if (server.transport !== 'stdio' || server.enabled) return false
-    state.trust = { id: server.id, ...(space !== undefined && { space }) }
-    state.open = server.id
-    return true
-  }
-  // After a server is added: a local one's runtime is looked for, an own remote one is asked what it wants (nothing,
-  // a sign-in or a token), and one that wants nothing is tested. The outcome is the server's message.
-  const settle = async (server: ServerConfig, added: string) => {
-    if (server.transport === 'stdio') {
-      const found = await deps.runtimes?.check(server)
-      if (found?.state === 'missing') {
-        const info = runtimeOf(server.command!)
-        state.message = { tone: 'warning', at: server.id, text: `${added} ${info.download ? `It needs ${info.label}, which isn’t on this Mac: install it before turning it on.` : `${maskedParts([server.command!])} isn’t on this Mac.`}` }
-      }
-      return
-    }
-    if (server.auth === 'oauth') return
-    const found = !server.catalogId && deps.detect ? await deps.detect(server) : { kind: 'none' as const }
-    if (found.kind === 'oauth') {
-      store.put({ ...server, auth: 'oauth' })
-      // Its card's notice offers Sign in, so the message only says it was added.
-      state.message = { tone: 'normal', at: server.id, text: `${added} ${OFF_NOTE}` }
-    } else if (found.kind === 'token') {
-      const given = (server.secretHeaders ?? []).length > 0
-      if (!given) store.put({ ...server, auth: 'token', secretHeaders: ['Authorization'] })
-      state.message = given
-        ? { tone: 'error', at: server.id, text: `${added} It refused the key you gave (HTTP 401). Check it under the keys below.` }
-        : { tone: 'warning', at: server.id, text: `${added} It needs a token: paste it under Authorization below.` }
-    } else if (found.kind === 'unreachable') {
-      state.message = { tone: 'error', at: server.id, text: `${added} Can’t connect: ${found.reason}.` }
-    } else {
-      await test(server)
-      if (state.message?.at === server.id && state.message.tone === 'success') state.message = { tone: 'success', at: server.id, text: `${added} Connected. ${state.message.text}` }
-    }
-  }
-
-  switch (action.name) {
-    case 'open':
-      state.open = id
-      return
-    case 'close':
-      state.open = undefined
-      return
-    case 'pick': {
-      const entry = deps.catalog().find((e) => e.id === id)
-      if (entry) state.adding = { entry: entry.id, auth: entry.auth.kinds[0]! }
-      return
-    }
-    case 'auth':
-      if (state.adding && (value === 'none' || value === 'token' || value === 'oauth')) state.adding.auth = value
-      return
-    case 'cancelAdd':
-      state.adding = undefined
-      return
-    case 'pastePreview': {
-      const text = String(record.text ?? '')
-      try {
-        state.paste = { text, drafts: parsePaste(text) }
-      } catch (error) {
-        state.paste = { text, drafts: [] }
-        state.message = { tone: 'error', at: 'paste', text: messageOf(error) }
-      }
-      return
-    }
-    case 'pasteClear':
-      state.paste = undefined
-      state.pasteKey = (state.pasteKey ?? 0) + 1
-      return
-    case 'pasteDetails': {
-      const draft = state.paste?.drafts[0]
-      if (!draft || state.paste!.drafts.length !== 1) return
-      try {
-        const name = String(record.name ?? '').trim()
-        if (!name) throw new Error('Give it a name')
-        const next: Draft = { ...draft, name }
-        if (typeof record.env === 'string') next.env = pairs(record.env, '=')
-        if (typeof record.headers === 'string') next.headers = pairs(record.headers, ':')
-        state.paste!.drafts = [next]
-      } catch (error) {
-        state.message = { tone: 'error', at: 'pasteDetails', text: messageOf(error) }
-      }
-      return
-    }
-    case 'pasteAdd': {
-      const drafts = state.paste?.drafts ?? []
-      if (!drafts.length) return
-      const made = drafts.map((draft) => {
-        const one = serverFromDraft(draft, store.servers().map((s) => s.id), host.now())
-        store.put(one.server)
-        if (one.secrets.env || one.secrets.headers) store.setSecrets(one.server.id, one.secrets)
-        return one
-      })
-      state.paste = undefined
-      state.pasteKey = (state.pasteKey ?? 0) + 1
-      state.justAdded = made.map((one) => one.server.id)
-      const first = made[0]!
-      state.open = first.server.id
-      const unset = first.unset.length ? ` Set ${first.unset.join(', ')} under its keys.` : ''
-      const added = `${made.length === 1 ? 'Added.' : `Added ${made.length} servers.`}${unset}`
-      state.message = { tone: 'normal', at: first.server.id, text: `${added} ${OFF_NOTE}` }
-      host.refresh()
-      for (const one of made) {
-        const before: PageState['message'] = state.message
-        await settle(one.server, added)
-        // Only the first server's outcome is the message; the others show theirs on their rows.
-        if (one !== first) state.message = before
-      }
-      return
-    }
-    case 'importOpen':
-      state.importing = { picked: {} }
-      return
-    case 'importClose':
-      state.importing = undefined
-      return
-    case 'importDismiss':
-      deps.imports?.dismiss()
-      state.importing = undefined
-      return
-    case 'importToggle': {
-      if (!state.importing || !id || !deps.imports) return
-      const one = deps.imports.find().find((f) => f.key === id)
-      if (!one) return
-      const dup = store.servers().some((server) => sameServer(one.draft, server))
-      state.importing.picked[id] = !(state.importing.picked[id] ?? !dup)
-      return
-    }
-    case 'importRun': {
-      if (!state.importing || !deps.imports) return
-      const picked = state.importing.picked
-      const before = store.servers()
-      const chosen = deps.imports.find().filter((one) => picked[one.key] ?? !before.some((server) => sameServer(one.draft, server)))
-      if (!chosen.length) return
-      const made = chosen.map((one) => {
-        const made = serverFromDraft(one.draft, store.servers().map((s) => s.id), host.now())
-        // Kept as where it came from, so the row says so.
-        made.server.publisher = one.app
-        store.put(made.server)
-        if (made.secrets.env || made.secrets.headers) store.setSecrets(made.server.id, made.secrets)
-        return made
-      })
-      state.importing = undefined
-      state.justAdded = made.map((one) => one.server.id)
-      state.open = made[0]!.server.id
-      const unset = made.flatMap((one) => one.unset)
-      const added = `Imported ${made.length === 1 ? `${made[0]!.server.name}` : `${made.length} servers`}.${unset.length ? ` Set ${unset.join(', ')} under their keys.` : ''}`
-      state.message = { tone: 'normal', at: made[0]!.server.id, text: `${added} ${OFF_NOTE}` }
-      host.refresh()
-      for (const one of made) {
-        const kept: PageState['message'] = state.message
-        await settle(one.server, added)
-        if (one !== made[0]) state.message = kept
-      }
-      return
-    }
-    case 'install': {
-      const server = named(id)
-      if (!server || !deps.runtimes) return
-      // Returns at once; the row shows its progress and the page draws again as it goes.
-      void deps.runtimes.install(server).finally(() => host.refresh())
-      return
-    }
-    case 'recheck': {
-      const server = named(id)
-      if (server) await deps.runtimes?.recheck(server)
-      return
-    }
-    case 'add': {
-      const entry = state.adding && deps.catalog().find((e) => e.id === state.adding!.entry)
-      if (!entry) return
-      try {
-        const folders = String(record.folders ?? '').split('\n').map((f) => f.trim()).filter(Boolean)
-        const made = serverFromEntry(entry, { auth: state.adding!.auth, token: String(record.token ?? ''), folders }, store.servers().map((s) => s.id), host.now())
-        store.put(made.server)
-        if (made.secrets) store.setSecrets(made.server.id, made.secrets)
-        state.adding = undefined
-        state.open = made.server.id
-        state.message = { tone: 'normal', at: made.server.id, text: `Added. ${OFF_NOTE}` }
-        await settle(made.server, 'Added.')
-      } catch (error) {
-        state.message = { tone: 'error', at: 'add', text: messageOf(error) }
-      }
-      return
-    }
-    // The row's switch: on in every space, or off in every space (each space can still turn it on for itself).
-    case 'every': {
-      const server = named(String(record.server ?? ''))
-      if (!server) return
-      if (record.on !== true) {
-        // Back to the spaces picked one by one before (none if there were none).
-        await change(pickedSpaces(server), {})
-        return
-      }
-      if (gated(server)) return
-      await turnOn(server)
-      return
-    }
-    // A space's switch in the server's options.
-    case 'space': {
-      const server = named(String(record.server ?? ''))
-      const space = String(record.space ?? '')
-      if (!server || !space) return
-      if (record.on !== true) {
-        if (server.enabled) deps.setForSpace?.(space, server.id, false)
-        return
-      }
-      if (gated(server, space)) return
-      await turnOn(server, space)
-      return
-    }
-    case 'trust': {
-      const server = named(id)
-      const pending = state.trust
-      state.trust = undefined
-      if (server && pending?.id === server.id) await turnOn(server, pending.space)
-      return
-    }
-    case 'trustCancel':
-      state.trust = undefined
-      return
-    case 'test': {
-      const server = named(id)
-      if (!server) return
-      await test(server)
-      // An own remote server that turns out to want a sign-in gets the Sign in button.
-      if (server.transport !== 'stdio' && !server.catalogId && server.auth !== 'oauth' && clients.status(server.id).state === 'needs-sign-in' && deps.detect) {
-        if ((await deps.detect(server)).kind === 'oauth') {
-          store.put({ ...server, auth: 'oauth' })
-          // Its card's notice now offers Sign in.
-          state.message = undefined
-        }
-      }
-      return
-    }
-    case 'stop':
-      if (id) await clients.stop(id)
-      return
-    case 'restart':
-      if (id) await clients.reset(id)
-      return
-    case 'signin': {
-      const server = named(id)
-      if (!server || !deps.oauth) return
-      const done = () => {
-        const { [server.id]: _, ...rest } = state.signing ?? {}
-        state.signing = rest
-      }
-      // Opening the browser can take a moment (the server is asked where its sign-in page is), so it says so at once.
-      state.busy = `signin:${server.id}`
-      host.refresh()
-      try {
-        // Returns once the browser is open; the rest happens when the user comes back.
-        const started = await deps.oauth.signIn(server)
-        state.signing = { ...state.signing, [server.id]: host.now().getTime() }
-        void started.done
-          .then(async () => {
-            done()
-            await clients.reset(server.id)
-            await test(server)
-            // Signed in is said by the card itself; only a test that failed has more to say.
-            if (state.message?.at === server.id && state.message.tone === 'success') state.message = undefined
-          })
-          .catch((error) => {
-            done()
-            const text = signInError(error, server.name)
-            if (text) state.message = { tone: 'error', at: `signin:${server.id}`, text }
-          })
-          .finally(() => host.refresh())
-      } catch (error) {
-        const text = signInError(error, server.name)
-        if (text) state.message = { tone: 'error', at: `signin:${server.id}`, text }
-      } finally {
-        if (state.busy === `signin:${server.id}`) state.busy = undefined
-      }
-      return
-    }
-    case 'cancelSignin':
-      if (id) deps.oauth?.signingIn(id)?.cancel()
-      return
-    case 'signout': {
-      const server = named(id)
-      if (!server || !deps.oauth) return
-      deps.oauth.signOut(server)
-      await clients.reset(server.id)
-      state.message = { tone: 'normal', at: server.id, text: 'Signed out.' }
-      return
-    }
-    case 'approval': {
-      const server = named(String(record.id ?? ''))
-      const approval = record.value
-      if (server && (approval === 'ask' || approval === 'reads' || approval === 'all')) store.put({ ...server, approval })
-      return
-    }
-    case 'share':
-      if (!id || !store.server(id)) return
-      state.open = id
-      // The same server starts from what it was given; another keeps only who's sharing.
-      state.sharing = { id, ...(state.shareDraft && { author: state.shareDraft.author, ...(state.shareDraft.id === id && { description: state.shareDraft.description }) }) }
-      return
-    case 'shareCancel':
-      if (state.sharing?.id === id) state.sharing = undefined
-      return
-    case 'remove':
-      if (!id) return
-      if (state.sharing?.id === id) state.sharing = undefined
-      await clients.reset(id)
-      store.remove(id)
-      if (state.open === id) state.open = undefined
-      return
-    default:
-      if (action.name.startsWith('approval:')) {
-        const server = named(action.name.slice('approval:'.length))
-        if (server && (value === 'ask' || value === 'reads' || value === 'all')) store.put({ ...server, approval: value })
-        return
-      }
-      if (action.name.startsWith('apps:')) {
-        const server = named(action.name.slice('apps:'.length))
-        if (server && (value === 'show' || value === 'hide')) store.put({ ...server, apps: value === 'show' })
-        return
-      }
-      if (action.name.startsWith('share:')) {
-        const server = named(action.name.slice('share:'.length))
-        if (!server) return
-        const description = typeof record.description === 'string' ? record.description.trim() : ''
-        const author = typeof record.author === 'string' ? record.author.trim() : ''
-        const errors = {
-          ...(!description ? { description: 'Say what it does in a few words' } : description.length > 200 && { description: 'Keep it under 200 characters' }),
-          ...(!author ? { author: 'Say who’s sharing it' } : author.length > 60 && { author: 'Keep it under 60 characters' }),
-        }
-        if (Object.keys(errors).length) {
-          state.sharing = { id: server.id, description, author, errors }
-          return
-        }
-        const shared = shareFile(server, { description, author, secrets: store.secrets(server.id), home: deps.home ?? '' })
-        state.sharing = { id: server.id, description, author, shared }
-        state.shareDraft = { id: server.id, description, author }
-        return
-      }
-      if (action.name.startsWith('secrets:')) {
-        const server = named(action.name.slice('secrets:'.length))
-        if (!server) return
-        const given = Object.entries(record).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== '')
-        const env = Object.fromEntries(given.filter(([name]) => server.secretEnv?.includes(name)).map(([n, v]) => [n, v.trim()]))
-        // A bare token pasted for Authorization is sent as a Bearer one, as servers expect.
-        const headers = Object.fromEntries(
-          given
-            .filter(([name]) => server.secretHeaders?.includes(name))
-            .map(([n, v]) => [n, n.toLowerCase() === 'authorization' && !/\s/.test(v.trim()) ? `Bearer ${v.trim()}` : v.trim()]),
-        )
-        const saved = store.secrets(server.id)
-        store.setSecrets(server.id, { env: { ...saved.env, ...env }, headers: { ...saved.headers, ...headers } })
-        if (clients.running(server.id)) await clients.reset(server.id)
-        state.message = { tone: 'success', at: `secrets:${server.id}`, text: given.length ? `Saved ${given.length} key${given.length === 1 ? '' : 's'}.` : 'Nothing changed.' }
-      }
-  }
 }

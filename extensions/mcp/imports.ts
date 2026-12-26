@@ -4,9 +4,9 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SetupFound, SetupImportResult, SetupImportServer } from '@kothar/extension-api'
-import { fromObject, serverFromDraft, type Draft } from './paste.ts'
-import { sameServer } from './settings-view.ts'
-import type { Store } from './store.ts'
+import { addDraft, sameServer } from './add-servers.ts'
+import { fromObject, type Draft } from './paste.ts'
+import type { ServerConfig, Store } from './store.ts'
 import { isRecord, readJson } from './util.ts'
 
 export type Found = {
@@ -101,6 +101,10 @@ export function cursorProjectServers(folders: string[]): SetupImportServer[] {
 export const appsOf = (found: Pick<Found, 'app'>[]) =>
   (['Claude Desktop', 'Claude Code', 'Cursor'] as const).filter((app) => found.some((one) => one.app === app)).join(', ')
 
+// Whether a found server is ticked in the import list: as the user left it, else unless they have it already.
+export const ticked = (one: Found, servers: ServerConfig[], picked: Record<string, boolean>) =>
+  picked[one.key] ?? !servers.some((server) => sameServer(one.draft, server))
+
 // Whether the user said "Don't ask again", kept in the extension's own folder.
 export function openImportChoice(dir: () => string | undefined) {
   const file = () => {
@@ -143,11 +147,7 @@ export function importSetupServers(store: Store, servers: SetupImportServer[], n
       skipped.push(`${one.name}: you already have it as ${dup.name}`)
       continue
     }
-    const made = serverFromDraft(draft, store.servers().map((s) => s.id), now)
-    made.server.enabled = true
-    if (one.app) made.server.publisher = one.app
-    store.put(made.server)
-    if (made.secrets.env || made.secrets.headers) store.setSecrets(made.server.id, made.secrets)
+    const made = addDraft(store, draft, now, { enabled: true, ...(one.app && { publisher: one.app }) })
     done.push(made.unset.length ? `Added ${made.server.name}: set ${made.unset.join(', ')} in Settings → MCP servers` : `Added ${made.server.name}`)
   }
   return { done, skipped }

@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:
 import { createServer, request as httpRequest } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { until } from '@kothar/core/test-wait'
 import type { ActivityInput } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
 import { openClients } from './clients.ts'
@@ -22,7 +23,9 @@ const tempDir = () => {
   return dir
 }
 
-type FakeOptions = { registration?: boolean; expiresIn?: number }
+// refreshes: what the fake does with a refresh, changeable as the test goes: answer it (by default), fail, never answer, or
+// wait for a promise first.
+type FakeOptions = { registration?: boolean; expiresIn?: number; refreshes?: 'fail' | 'silent' | Promise<void> }
 
 // One server playing both parts: the MCP server at /mcp and its authorization server at the root.
 async function fakeServers(options: FakeOptions = {}) {
@@ -116,6 +119,9 @@ async function fakeServers(options: FakeOptions = {}) {
         return json(response, 200, issue())
       }
       if (form.get('grant_type') === 'refresh_token') {
+        if (options.refreshes === 'silent') return
+        if (options.refreshes === 'fail') return void response.writeHead(503).end('down')
+        await options.refreshes
         const old = form.get('refresh_token') ?? ''
         if (!refresh.has(old)) return json(response, 400, { error: 'invalid_grant', error_description: 'revoked' })
         refresh.delete(old)
@@ -159,7 +165,7 @@ const remoteServer = (url: string): ServerConfig => ({
 })
 
 // Kothar's parts, as the extension wires them, with a clock the test moves and a browser that follows redirects.
-function kothar(follow: (url: string) => void | Promise<void> = (url) => void fetch(url).catch(() => {}), timeoutMs?: number) {
+function kothar(follow: (url: string) => void | Promise<void> = (url) => void fetch(url).catch(() => {}), timeoutMs?: number, refreshTimeoutMs?: number) {
   const store = openStore(tempDir())
   const events: ActivityInput[] = []
   let clock = Date.parse('2026-11-12T12:00:00Z')
@@ -174,6 +180,7 @@ function kothar(follow: (url: string) => void | Promise<void> = (url) => void fe
       return follow(url)
     },
     ...(timeoutMs && { timeoutMs }),
+    ...(refreshTimeoutMs && { refreshTimeoutMs }),
   })
   clients = openClients({
     store,
@@ -365,5 +372,84 @@ describe('MCP OAuth sign-in', () => {
     expect(values).not.toContain(fake.base)
     expect(masked(`token acc-secret-1-xyz at ${fake.url}`, values)).toBe(`token [secret] at ${fake.url}`)
     expect(oauthSecretValues({ tokens: { access_token: 'a1b2c3d4' }, client: { client_id: 'id', client_secret: 'shh-secret' } })).toEqual(['a1b2c3d4', 'shh-secret'])
+  })
+})
+
+// The fake's refresh tokens work once, as many servers' do, so a second refresh with the same one is refused.
+describe('calls at once when the sign-in has expired', () => {
+  const signedIn = async (options: FakeOptions = {}, refreshTimeoutMs?: number) => {
+    const fake = await fakeServers(options)
+    const k = kothar(undefined, undefined, refreshTimeoutMs)
+    const server = remoteServer(fake.url)
+    k.store.put(server)
+    await (await k.oauth.signIn(server)).done
+    await k.clients.call(server, 'whoami', {}, 'c')
+    const calls = () => Promise.allSettled([1, 2, 3].map(() => k.clients.call(server, 'whoami', {}, 'c')))
+    const refreshes = () => fake.tokenRequests.filter((form) => form.get('grant_type') === 'refresh_token').length
+    // The access token runs out; the refresh token is still good.
+    fake.access.clear()
+    return { fake, k, server, calls, refreshes }
+  }
+
+  it('refreshes once for all of them, and the user stays signed in', async () => {
+    const { k, calls, refreshes } = await signedIn()
+    expect((await calls()).map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled'])
+    expect(refreshes()).toBe(1)
+    expect(k.oauth.signedIn('remote')).toBe(true)
+    expect(k.events.filter((e) => e.title.startsWith('Refreshed'))).toHaveLength(1)
+  })
+
+  it('doesn’t refresh again for a request refused with a token that was replaced since', async () => {
+    const { fake, k, server, refreshes } = await signedIn()
+    const connection = k.oauth.provider(server)
+    const authorization = `Bearer ${await connection.token()}`
+    const refusal = () => connection.fetch(fake.url, { method: 'POST', headers: { authorization } })
+    const [first, late] = [await refusal(), await refusal()]
+    const ask = (response: Response) => connection.onUnauthorized!({ response, serverUrl: new URL(fake.url), fetchFn: fetch })
+    await ask(first)
+    await ask(late)
+    expect(refreshes()).toBe(1)
+    expect(fake.access).toContain(await connection.token())
+  })
+
+  it.each(['fail', 'silent'] as const)('lets every call go when the refresh gets no new token (%s), keeps the sign-in, and tries afresh next time', async (how) => {
+    const options: FakeOptions = { refreshes: how }
+    const { k, server, calls } = await signedIn(options, 300)
+    expect((await calls()).map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected'])
+    expect(k.oauth.signedIn('remote')).toBe(true)
+    options.refreshes = undefined
+    expect((await k.clients.call(server, 'whoami', {}, 'c')).content).toEqual([{ type: 'text', text: 'you' }])
+  })
+
+  it('signs out for all of them, saying so once, when the refresh token is refused too', async () => {
+    const { fake, k, calls } = await signedIn()
+    fake.revokeAll()
+    expect((await calls()).map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected'])
+    expect(k.oauth.signedIn('remote')).toBe(false)
+    expect(k.events.filter((e) => e.title === 'Sign-in for MCP server Remote failed')).toHaveLength(1)
+  })
+
+  it('stays signed out when the user signs out while it refreshes', async () => {
+    const held = Promise.withResolvers<void>()
+    const { k, server, calls, refreshes } = await signedIn({ refreshes: held.promise })
+    const signedOut = calls()
+    await until(() => refreshes() === 1)
+    k.oauth.signOut(server)
+    held.resolve()
+    expect((await signedOut).map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected'])
+    expect(k.oauth.signedIn('remote')).toBe(false)
+  })
+
+  it('uses a sign-in the user made while a refused refresh was on its way back', async () => {
+    const held = Promise.withResolvers<void>()
+    const { fake, k, server, calls, refreshes } = await signedIn({ refreshes: held.promise })
+    fake.revokeAll()
+    const waiting = calls()
+    await until(() => refreshes() === 1)
+    await (await k.oauth.signIn(server)).done
+    const token = await k.oauth.provider(server).token()
+    held.resolve()
+    expect((await waiting).map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled'])
+    expect(await k.oauth.provider(server).token()).toBe(token)
   })
 })

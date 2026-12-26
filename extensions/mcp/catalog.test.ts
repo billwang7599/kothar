@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { BUNDLED, checkedEntry, freeId, mergedCatalog, parseCatalog, searched, serverFromEntry } from './catalog.ts'
 import { openClients } from './clients.ts'
 import { marketSection } from './market.ts'
-import { MANY_TOOLS, pageAction, renderPage, type PageDeps, type PageState } from './settings-view.ts'
+import { pageAction } from './settings-actions.ts'
+import { MANY_TOOLS, renderPage, type PageDeps, type PageState } from './settings-view.ts'
 import { openStore } from './store.ts'
 
 const FAKE = fileURLToPath(new URL('./fixtures/fake-server.mjs', import.meta.url))

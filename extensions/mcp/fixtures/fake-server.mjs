@@ -7,11 +7,12 @@
 // FAKE_APPS=1 adds an MCP App: chart { city } (results show ui://fake/chart, read-only) and refresh, which only its
 // page may call (visibility ["app"]); FAKE_INIT, if set, gets each initialize request's capabilities.
 // FAKE_TOOLS (a number) adds that many more tools named many_<n>, for the token-cost warning.
-// Each start appends a line to FAKE_STARTS, if set, so a test can count starts.
-import { appendFileSync } from 'node:fs'
+// Each start appends a line to FAKE_STARTS, if set, so a test can count starts: "start" and its process id.
+// FAKE_HOLD, if set, is a file whose presence holds the answer to initialize back, so a test can catch it starting.
+import { appendFileSync, existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
-if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, 'start\n')
+if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, `start ${process.pid}\n`)
 
 const tools = [
   {
@@ -88,6 +89,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     return
   }
   if (message.id === undefined) return
+  if (message.method === 'initialize' && process.env.FAKE_HOLD && existsSync(process.env.FAKE_HOLD)) return
   const run = results[message.method]
   if (!run) return send({ id: message.id, error: { code: -32601, message: `No method ${message.method}` } })
   try {
