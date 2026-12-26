@@ -4,7 +4,7 @@
 // On: Tailscale Serve publishes the core's loopback port at https://<this computer>.<tailnet>.ts.net/ (tailscale.ts,
 // Kothar's own entry only), and that exact address becomes the one public Origin devices may come from
 // (remote-access.ts). The phone then pairs once with a one-time code. Off: Kothar's entry comes down, the address is
-// forgotten, and every phone's open socket is closed (server.ts); paired phones stay listed, so turning it on again
+// forgotten, and every phone's open socket is closed (device-sockets.ts); paired phones stay listed, so turning it on again
 // lets them back in without pairing again. Signing one out is what cuts it off for good.
 //
 // Nothing runs until the user asks: reading the state while off runs no tailscale at all. Problems come back in
@@ -87,7 +87,7 @@ export async function phoneOn(deps: PhoneDeps): Promise<PhoneReply> {
 
 /**
  * Turns phone access off: takes down only Kothar's own Tailscale entry and forgets the address, which closes every
- * phone's socket at once (server.ts). The address is forgotten even when Tailscale can't be reached, since that only
+ * phone's socket at once (device-sockets.ts). The address is forgotten even when Tailscale can't be reached, since that only
  * ever shuts phones out. Paired phones stay listed.
  */
 export async function phoneOff(deps: PhoneDeps): Promise<PhoneReply> {

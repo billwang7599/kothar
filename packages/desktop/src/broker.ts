@@ -64,7 +64,7 @@ const TRY_AGAIN_LATER = 1013
 
 type Route = { path: RegExp; methods: readonly string[]; local?: boolean; preflight?: boolean }
 const READ = ['GET', 'HEAD'] as const
-// The core's HTTP routes (packages/core/src/server.ts), and the methods the window uses on each.
+// The core's HTTP routes (packages/core/src/server.ts and file-routes.ts), and the methods the window uses on each.
 const ROUTES: Route[] = [
   { path: /^\/uploads$/, methods: ['POST'], preflight: true },
   { path: /^\/uploads\/[0-9a-f]{32}$/, methods: ['DELETE'], preflight: true },

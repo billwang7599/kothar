@@ -1,4 +1,4 @@
-// A device's socket while it's open (server.ts): whether it's still really there, and, for a phone, keeping the
+// A device's socket while it's open (device-sockets.ts): whether it's still really there, and, for a phone, keeping the
 // computer awake while it's in use, so it doesn't idle-sleep under the user mid-reply when nothing else is running.
 //
 // Two checks, each with a deadline, so neither a dead socket nor a forgotten one holds anything for long:
