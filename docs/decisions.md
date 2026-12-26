@@ -493,6 +493,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **Losing Kothar floats, it doesn't push.** "Lost connection to Kothar. Reconnecting…" is a pill over the transcript
   (`LostConnection`), not a banner in the flow: a dropped connection can come and go many times, and each one used to
   shift the whole chat 32 px.
+- **A stuck Kothar says "Kothar is busy…" in the same place, calmly** (ui `core-busy.ts`): the socket stays open, so
+  nothing else would. A window in front that has heard nothing for 20 s sends one `access.ping`; 8 s without an answer
+  shows it, and anything the core says takes it away. It asks once, not again while waiting, and never while hidden.
+  The 8 s are counted in 1 s steps, and a step that ends a second late starts the count over: then the window itself was
+  held (the Mac slept, a long chat was drawing), which isn't the core's doing. A phone replaces its socket instead.
 - **Saved files are written whole or not at all** (`writeFileAtomic` in `util.ts`): settings.json, chat.json and
   accounts files go to a file beside them, flushed, then renamed over, because a crash mid-write once left Kothar
   unable to start. A damaged chat is left out and left as it is; a damaged settings.json or accounts file stops the

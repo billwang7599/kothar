@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { createPortal, flushSync } from 'react-dom'
 import type { ExtensionView } from '@kothar/extension-api'
 import { m } from 'motion/react'
+import { Contained } from './contained.tsx'
 import { CountBadge, Hint, SECTION_LABEL } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { PanelIcon } from './panel-icons.tsx'
@@ -99,7 +100,14 @@ type PanelTabsProps = {
 const SLIDE = { duration: 0.16, ease: [0.16, 1, 0.3, 1] } as const
 const NO_SLIDE = { duration: 0 } as const
 
-export function PanelTabs({ tabs: given, active, choose, side = 'right', move }: PanelTabsProps) {
+/** The icon row, contained: if it can't be drawn, the open tab's panel under it still is. */
+export const PanelTabs = (props: PanelTabsProps) => (
+  <Contained text="These tabs couldn't be shown." from={[JSON.stringify(props.tabs), props.active]}>
+    <TabRow {...props} />
+  </Contained>
+)
+
+function TabRow({ tabs: given, active, choose, side = 'right', move }: PanelTabsProps) {
   const tabs = [...given.filter((t) => !t.open), ...given.filter((t) => t.open)]
   const row = useRef<HTMLDivElement>(null)
   const ruler = useRef<HTMLDivElement>(null)

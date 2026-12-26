@@ -2,10 +2,11 @@ import { startTransition, useCallback, useEffect, useRef } from 'react'
 import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, type ClientMessage, type SystemFont } from '@kothar/core/shared'
 import type { Action } from './state.ts'
 import { receiveTokenCounts } from './token-counts.ts'
-import { receiveDamagedSpaces } from './damaged-spaces.tsx'
+import { receiveDamagedSpaces } from './damaged-spaces-store.ts'
 import { isOnline, subscribeOnline } from './online.ts'
 import { outbox } from './chat/outbox.ts'
 import { introNews } from './intro-news.ts'
+import { watchCore } from './core-busy.ts'
 
 const DEV_CORE_URL = 'ws://127.0.0.1:4317'
 const MIN_RETRY_MS = 500
@@ -13,7 +14,7 @@ const MAX_RETRY_MS = 10_000
 const TOKEN_KEY = 'kothar.token'
 const CORE_KEY = 'kothar.core'
 
-/** What one useCore socket hands a phone page's watch (phone/socket.ts). */
+/** What one useCore socket hands its watch: the window's (core-busy.ts) or a phone page's (phone/socket.ts). */
 type Watched = {
   socket: () => WebSocket | null
   connect: () => void
@@ -23,12 +24,13 @@ type Watched = {
   dispatch: (action: Action) => void
 }
 type Watch = { opening: (socket: WebSocket) => void; closed: () => void; heard: () => void; stop: () => void }
+export type WatchSocket = (watched: Watched) => Watch
 /**
  * A phone page's socket handling (phone/socket.ts): its key for the socket and uploads, and the watch that replaces a
  * socket the computer's sleep left dead. phone/start.tsx sets it before the app is drawn; elsewhere it's never set, so
  * the window loads none of it.
  */
-export type PhoneSocket = { key: () => string; watch: (watched: Watched) => Watch }
+export type PhoneSocket = { key: () => string; watch: WatchSocket }
 export const phoneSockets: { current?: PhoneSocket } = {}
 
 export function coreUrl(
@@ -322,15 +324,23 @@ export function useCore(dispatch: (action: Action) => void) {
       socketRef.current = socket
       watch?.opening(socket)
       serverFrames.send = (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m))
+      // A message the window can't take in is logged, and the rest of its frame still arrives.
+      const take = (message: Action) => {
+        try {
+          dispatch(message)
+        } catch (error) {
+          console.error(`Kothar: the window couldn't take in ${message.type}`, error)
+        }
+      }
       // While the startup intro plays, what's said after the snapshot waits for it to stand still (intro-news.ts).
-      const news = introNews(dispatch)
+      const news = introNews(take)
       const batch = frameBatcher<Action>((messages) => {
         for (const message of messages) {
           if (message.type === 'chat.delta') streamedAt = performance.now()
           // A page of older messages is a lot to draw at once: as a transition, React draws it between frames, so a
           // scroll isn't held up while it lands. Not while replies stream, though: each frame's words would interrupt
           // it, and the page wouldn't land for seconds.
-          if (message.type === 'chat.history' && !streamingNow()) startTransition(() => dispatch(message))
+          if (message.type === 'chat.history' && !streamingNow()) startTransition(() => take(message))
           else news.push(message)
         }
       }, browserFrames, isWords)
@@ -370,7 +380,7 @@ export function useCore(dispatch: (action: Action) => void) {
         retryMs = Math.min(retryMs * 2, MAX_RETRY_MS)
       }
     }
-    watch = phone?.watch({
+    watch = (phone?.watch ?? watchCore)({
       socket: () => socketRef.current,
       connect,
       stopped: () => stopped,

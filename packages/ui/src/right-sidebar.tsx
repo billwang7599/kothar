@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import type { ClientMessage, ContextItem, ExtensionInfo, PanelTab as ExtensionTab, WorkFolder } from '@kothar/core/shared'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
+import { Contained } from './contained.tsx'
 import { PanelToggle } from './controls.tsx'
 import type { Pickers } from './context-parts.tsx'
 import { ExtensionViewer } from './extension-viewer.tsx'
@@ -67,7 +68,20 @@ export function overlayWidth(px: number) {
   return `min(${room}, max(${px}px, min(${room}, calc((${px + OVERLAY_STRIP_PX}px - ${room}) * 1000))))`
 }
 
+/** The right sidebar; if drawing it throws, only it shows a notice, and the chat beside it keeps working. */
 export function RightSidebar(props: SidebarProps) {
+  const width = usePanelWidth('context')
+  return (
+    <aside className="relative flex shrink-0 flex-col border-l bg-panel" style={{ width: props.hide ? overlayWidth(width) : width }} aria-label="Right sidebar">
+      <ResizeHandle panel="context" />
+      <Contained text="The right sidebar couldn't be shown." from={[props.chatId, props.extensionUi]}>
+        <SideTabs {...props} />
+      </Contained>
+    </aside>
+  )
+}
+
+function SideTabs(props: SidebarProps) {
   const { chatId, chats, hide } = props
   const chat = chats.find((c) => c.id === chatId)
   // Each space keeps its own tab (panel-tab.ts); a subagent's chat, its space's.
@@ -87,15 +101,13 @@ export function RightSidebar(props: SidebarProps) {
   // the row shows, never a hidden one (Inspector starts hidden); the first of all only when every icon is hidden. The
   // saved tab isn't overwritten, so it opens again where it exists.
   const shown = here.includes(tab) && chat ? tab : (here.find((id) => iconShown(id, choices)) ?? here[0] ?? '')
-  const width = usePanelWidth('context')
   const movable = useRowItems(items, space)
   const tabs: TabEntry[] = rowEntries(sideEntries(arranged.right, panels, keys), shown, choices)
   // With one tab, the bar has nothing to pick (sidebar-nav.tsx); it shows as icons or a list, as Appearance says.
   const bar = useTabBarShown('right', tabs)
   const style = useNavStyle('right')
   return (
-    <aside className="relative flex shrink-0 flex-col border-l bg-panel" style={{ width: hide ? overlayWidth(width) : width }} aria-label="Right sidebar">
-      <ResizeHandle panel="context" />
+    <>
       <SidebarTabBar
         side="right"
         bar={bar}
@@ -107,25 +119,24 @@ export function RightSidebar(props: SidebarProps) {
         toggle={hide && <PanelToggle side="right" label="Right sidebar" noun="right sidebar" open toggle={hide} action="toggleContextPanel" />}
       />
       {shown ? <PanelBody {...props} tab={shown} wide /> : <p className="px-20 py-12 text-sm text-faint">{NO_TABS}</p>}
-    </aside>
+    </>
   )
 }
 
 /**
  * A sidebar tab's body: an extension's panel, headed by the tab's name. The right sidebar shows one (wide), and so does
  * the left when the user moved a tab there (panel-sides.ts). side: which, so Kothar hears where it shows (a dock panel
- * is a tab too, so it can show in the dock and a sidebar at once).
+ * is a tab too, so it can show in the dock and a sidebar at once). Its content is contained apart from the asking for
+ * it, so a panel that can't be drawn still hears its extension's next view, and draws again with it.
  */
 export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean; side?: 'left' | 'right' }) {
-  const { chatId, chats, connected, send, hide, tab: shown, side: place = 'right' } = props
+  const { chatId, chats, connected, send, tab: shown, side: place = 'right' } = props
   const chat = chats.find((c) => c.id === chatId)
   const extensionUi = props.extensionUi?.chatId === chatId ? props.extensionUi : undefined
   // A popup panel opens over the chat instead (extension-popups.tsx), and a header button sits in the chat's header.
   const extensionTabs: ExtensionTab[] = chat ? (extensionUi?.panels ?? []).filter((p) => p.placement !== 'popup' && p.placement !== 'header' && p.tab !== false) : []
   const extensionTab = extensionTabs.find((p) => extensionTabId(p.extension, p.id) === shown)
   const panelView = extensionTab && props.panelViews?.[panelKey(chatId, extensionTab.extension, extensionTab.id)]
-  const panelTitle = extensionTab?.title ?? ''
-  const tabView = useMemo(() => withoutTabHeading(panelView?.view, panelTitle), [panelView?.view, panelTitle])
   // By the tab's names, not the tab object, which is new on every render.
   const tabExtension = extensionTab?.extension
   const tabPanel = extensionTab?.id
@@ -135,6 +146,27 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean; s
     // Closed, or showing another: Kothar may stop its extension for idling again (a lost connection says so itself).
     return () => send({ type: 'extension.panel.close', chatId, extension: tabExtension, panel: tabPanel, place })
   }, [chatId, connected, tabExtension, tabPanel, place, send])
+  if (!extensionTab) return null
+  return (
+    <Contained text="This panel couldn't be shown." from={[chatId, extensionTab, panelView]}>
+      <TabPanel {...props} place={place} tab={extensionTab} panelView={panelView} stale={panelView?.stale || extensionUi?.stale} />
+    </Contained>
+  )
+}
+
+type TabPanelProps = Pick<SidebarProps, 'chatId' | 'connected' | 'send' | 'hide' | 'extensions'> & {
+  tab: ExtensionTab
+  panelView?: NonNullable<State['panelViews']>[string]
+  stale?: boolean
+  place: 'left' | 'right'
+  wide?: boolean
+}
+
+function TabPanel({ chatId, connected, send, hide, extensions, tab: extensionTab, panelView, stale, place, wide }: TabPanelProps) {
+  const panelTitle = extensionTab.title
+  const tabView = useMemo(() => withoutTabHeading(panelView?.view, panelTitle), [panelView?.view, panelTitle])
+  // The same object until the view changes, so one that can't be drawn isn't tried again at every draw (contained.tsx).
+  const header = useMemo((): ExtensionView | undefined => (tabView?.type === 'stack' && tabView.header?.length ? { type: 'row', children: tabView.header } : undefined), [tabView])
   // Over the chat (a window too narrow to dock it, where hide is given), the sidebar closes on any jump to a message, so
   // the message shows: its own quotes, and a jump the core asks for (a bookmark's row runs host.openChat, which reaches
   // the window as extension.chat.open). Once: the right sidebar's hide toggles it, so a second call would reopen it.
@@ -150,37 +182,36 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean; s
     },
     [hide],
   )
-  if (!extensionTab) return null
   const act = (action: ExtensionAction) =>
     send({ type: 'extension.panel.action', chatId, extension: extensionTab.extension, panel: extensionTab.id, action })
   const set = (key: string, value: string | number | boolean) => send({ type: 'extension.space.set', chatId, extension: extensionTab.extension, key, value })
   // Its one-off update, offered at the top of the tab (upgrade-notice.tsx).
-  const owner = props.extensions?.find((e) => e.id === extensionTab.extension)
+  const owner = extensions?.find((e) => e.id === extensionTab.extension)
   return (
     <div ref={closeOnJump} className={FILL_COLUMN}>
       {owner && <UpgradeNotice extension={owner} connected={connected} send={send} />}
       <div
         // Padded on the right too: a scrollbar gutter is no padding, as overlay scrollbars (macOS) take no room, so the
         // switches and buttons at a row's end would touch the edge and be cut by the overflow clip.
-        className={`flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 pr-12 ${props.wide ? 'pl-20' : 'pl-12'}`}
+        className={`flex min-w-0 flex-1 scroll-inset flex-col gap-18 overflow-x-hidden overflow-y-auto py-12 pr-12 ${wide ? 'pl-20' : 'pl-12'}`}
         role="tabpanel"
         aria-label={panelTitle}
-        {...whileStale(panelView?.stale || extensionUi?.stale)}
+        {...whileStale(stale)}
       >
         {!opensWith(tabView, panelTitle) && (
           <PanelHeading
             title={panelTitle}
             actions={
-              tabView?.type === 'stack' && tabView.header?.length ? (
+              header && (
                 <ExtensionViewer
                   extension={extensionTab.extension}
-                  view={{ type: 'row', children: tabView.header }}
+                  view={header}
                   name={panelTitle}
                   act={act}
                   set={set}
                   reveal={(path) => send({ type: 'reveal', path })}
                 />
-              ) : undefined
+              )
             }
           />
         )}
