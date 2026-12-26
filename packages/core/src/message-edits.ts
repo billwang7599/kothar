@@ -4,13 +4,15 @@
 // move to another message, and the files only the removed messages used are deleted. Files the agent changed stay as
 // they are.
 import { randomBytes } from 'node:crypto'
-import { readFileSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import type { MessagesRemoved } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
 import { rewriteLogAtOnce, rewriteLogInPieces, writesInPieces } from './log-rewrite.ts'
 import { messageEntries } from './memory.ts'
-import { INLINE_ATTACHMENT_BYTES, type Attachment, type ChatEntry, type CoreMessage, type EngineEvent as CoreEvent, type QueuedMessage, type Upload } from './shared.ts'
+import type { Attachment, ChatEntry, CoreMessage, EngineEvent as CoreEvent, QueuedMessage } from './shared.ts'
+import type { Reply } from './protocol.ts'
+import { deleteCopies, giveBack } from './take-back.ts'
 import { namesKotharTool } from './tool-frames.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { attachmentsHere } from './attachment-paths.ts'
@@ -221,8 +223,6 @@ type ForgetRequest = {
   buttons: { allow: string; deny: string; danger?: boolean }
 }
 
-type Undone = Extract<CoreMessage, { type: 'chat.undone' }>
-
 export const QUEUED_BEFORE_EDIT = 'Messages are waiting to send. Edit once they have gone, or remove them from the queue first.'
 
 export function openMessageEdits(deps: MessageEditsDeps) {
@@ -289,16 +289,18 @@ export function openMessageEdits(deps: MessageEditsDeps) {
     const files = taken.flatMap((i) => filesOf(chat.entries[i]!, here))
     const changes = new Map([...also, ...taken.map((i): [number, Entry] => [i, { at: chat.entries[i]!.at, type: 'entry.removed' }])])
     return rewrite(chat, changes, still, () => {
-      if (files.length) deleteUnused(chat, files, keep)
       const { from, entries } = deps.shownLog(chat)
       deps.broadcast({ type: 'chat.log', chatId: chat.info.id, from, entries })
       deps.removed(chat, { entries: taken, firstMessage, since })
-      return then()
+      const result = then()
+      // Last: one that can't be deleted says so, but never keeps an undone or edited message from going on.
+      if (files.length) for (const path of unused(chat, files, keep)) rmSync(path, { force: true })
+      return result
     })
   }
 
-  // Deletes the files of removed messages that nothing left in the chat uses.
-  const deleteUnused = (chat: Chat, files: readonly string[], keep: readonly string[]) => {
+  // Which files of removed messages nothing left in the chat uses.
+  const unused = (chat: Chat, files: readonly string[], keep: readonly string[] = []) => {
     const here = deps.attachmentsDirOf(chat)
     const used = new Set([
       ...keep,
@@ -307,9 +309,7 @@ export function openMessageEdits(deps: MessageEditsDeps) {
     ])
     // Only files Kothar saved in the chat's own folders, never a path a log names elsewhere.
     const ours = [here, join(chat.dir, TOOL_IMAGES_DIR)].map((dir) => dir + sep)
-    for (const path of new Set(files)) {
-      if (!used.has(path) && ours.some((dir) => path.startsWith(dir))) rmSync(path, { force: true })
-    }
+    return [...new Set(files)].filter((path) => !used.has(path) && ours.some((dir) => path.startsWith(dir)))
   }
 
   const entryOf = (chat: Chat, raw: unknown) => {
@@ -375,21 +375,15 @@ export function openMessageEdits(deps: MessageEditsDeps) {
     return remove(chat, entriesFrom(chat.entries, start), { keep: kept, still, then })
   }
 
-  const undo = (chat: Chat, raw: unknown): Undone | Promise<Undone | undefined> => {
+  const undo = (chat: Chat, raw: unknown, reply: Reply) => {
     const { entry, message } = ownMessage(chat, raw)
-    const attachments: Upload[] = (attachmentsHere(deps.attachmentsDirOf(chat), message.attachments) ?? []).flatMap((a): Upload[] => {
-      try {
-        if (a.size > INLINE_ATTACHMENT_BYTES) {
-          const { id, size } = deps.stageUpload(a.path)
-          return [{ name: a.name, mimeType: a.mimeType, uploadId: id, size }]
-        }
-        return [{ name: a.name, mimeType: a.mimeType, base64: readFileSync(a.path).toString('base64') }]
-      } catch {
-        return []
-      }
-    })
-    const undone = { type: 'chat.undone', chatId: chat.info.id, text: message.text, attachments, ...(message.modes && { modes: message.modes }) } as const
-    return remove(chat, entriesFrom(chat.entries, entry), { still: stillOwn(chat, raw), then: () => undone })
+    // Its own files stay until the window has them, which may have closed by the time a long chat's undo lands.
+    const own = attachmentsHere(deps.attachmentsDirOf(chat), message.attachments) ?? []
+    const then = () => {
+      const given = giveBack(own, deps.stageUpload, (files) => reply({ type: 'chat.undone', chatId: chat.info.id, text: message.text, ...(message.modes && { modes: message.modes }), ...files }))
+      deleteCopies(unused(chat, given))
+    }
+    return remove(chat, entriesFrom(chat.entries, entry), { keep: own.map((a) => a.path), still: stillOwn(chat, raw), then })
   }
 
   return {
@@ -456,11 +450,11 @@ export function openMessageEdits(deps: MessageEditsDeps) {
 
     /**
      * Removes the user's message at entry and everything after it, and gives back what it said and carried, for the
-     * composer. Its attachments are read before they're deleted; the composer sends them again as new uploads. Big
-     * ones are staged as uploads instead (uploads.ts), so they never ride the WebSocket as base64.
+     * composer (chat.undone), which sends its files again as new uploads. A file is deleted only once the window has it
+     * (take-back.ts). Asked twice while it's on its way, it answers once.
      */
-    undoMessage(chat: Chat, raw: unknown) {
-      return inOrder(chat, `undo ${String(raw)}`, () => undo(chat, raw))
+    undoMessage(chat: Chat, raw: unknown, reply: Reply) {
+      return inOrder(chat, `undo ${String(raw)}`, () => undo(chat, raw, reply))
     },
 
     /** Waits for the edits of long chats still on their way, as Kothar quits. */

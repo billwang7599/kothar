@@ -859,6 +859,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   was sent. When that can't be told, the words come back: said twice is better than lost. The window saves what it asked
   for until the answer, so that holds after a quit too. A file is deleted only once its contents were sent to an open
   window or staged; one that can't be read just now stays, and the window says where (only ENOENT and ENOTDIR mean gone).
+  Undo on a sent message hands its files back by the same rule (`giveBack`), after the message has left the log.
+  Undo does merge into what's typed, and turns the mode it was sent in on for the whole. A message can have run in more
+  than one, taken into a turn that had others: all of them are on again together (`extension.toggle` with `also`), though
+  the picker allows one. The core knows modes, not which of them makes a turn read only, so leaving any out could let it edit.
 - **A steered message is edited only once the engine gave it back** (core `turn-queue.ts` `editQueued`, `steerAgain`):
   `Session.unsteer` answers `steer.returned` after the engine confirms, never on asking, because the message goes in
   again, edited, and an early answer would let the agent read both. The steers after it are taken back too and follow
