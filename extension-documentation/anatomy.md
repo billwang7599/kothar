@@ -21,7 +21,7 @@ A community extension ships as two files, published as the assets of a GitHub re
 }
 ```
 
-Every field is required, and Kothar refuses a manifest with any other field. See
+Every field here is required. One more is optional, `background`, and Kothar refuses a manifest with any other. See
 [The manifest and uses](reference/manifest.md) for the rules on each one.
 
 ## main.mjs

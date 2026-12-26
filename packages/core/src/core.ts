@@ -175,6 +175,8 @@ function assembleCore(options: {
   // with; off unless said. On, those that can start, update and stop without a restart (extension-hot-swap.ts).
   extensionProcesses?: boolean
   stopGraceMs?: number
+  // The longest a turn's agent waits for extensions still busy in onTurnStarted (turn-start-wait.ts).
+  turnStartWaitMs?: number
   // How often a reply's streamed text is saved at most, so a crash keeps it (streamed-text.ts); tests pass a short one.
   streamSaveMs?: number
   // Keeps the computer awake while a chat runs or a model call is out (keep-awake.ts): the desktop app passes Electron's
@@ -200,7 +202,7 @@ function assembleCore(options: {
   home?: string
   now?: () => Date
 }) {
-  const { defaultEngine, machine, stopGraceMs = STOP_GRACE_MS, home = homedir(), now = () => new Date() } = options
+  const { defaultEngine, machine, stopGraceMs = STOP_GRACE_MS, turnStartWaitMs, home = homedir(), now = () => new Date() } = options
   mkdirSync(options.garage, { recursive: true })
   // Context paths are saved resolved, so attachment paths must be too for a pin to match its file.
   const garage = realpathSync(options.garage)
@@ -647,11 +649,12 @@ function assembleCore(options: {
   const extensionError = (extension: Extension, error: unknown, options?: { retrying?: boolean }) =>
     void notice(`${extension.name}: ${messageOf(error)}`, options)
 
-  // Runs one of an extension's hooks; a throw or a rejection shows as an error and goes no further.
-  const callExtension = (extension: Extension, run: () => unknown) => {
+  // Runs one of an extension's hooks; a throw or a rejection shows as an error and goes no further. Gives back a promise
+  // that never rejects when the hook takes its time, nothing when it's done.
+  const callExtension = (extension: Extension, run: () => unknown): Promise<unknown> | undefined => {
     try {
       const result = run()
-      if (result instanceof Promise) result.catch((error) => extensionError(extension, error))
+      if (result instanceof Promise) return result.catch((error) => extensionError(extension, error))
     } catch (error) {
       extensionError(extension, error)
     }
@@ -700,10 +703,8 @@ function assembleCore(options: {
     activity,
     recordUsage,
   })
-  const callExtensions = (hook: ExtensionHook, run: (extension: Extension, context: ExtensionContext) => unknown) => {
-    if (quitting) return
-    for (const extension of watchersOf(hook)) callExtension(extension, () => run(extension, contextOf(extension)))
-  }
+  const callExtensions = (hook: ExtensionHook, run: (extension: Extension, context: ExtensionContext) => unknown) =>
+    quitting ? [] : watchersOf(hook).flatMap((extension) => callExtension(extension, () => run(extension, contextOf(extension))) ?? [])
 
   const { terminalRoots, openTerminalAt, terminalFor, reveal, show } = openFolderAccess({
     garage,
@@ -814,6 +815,7 @@ function assembleCore(options: {
     now,
     machine,
     stopGraceMs,
+    ...(turnStartWaitMs !== undefined && { turnStartWaitMs }),
     ...(options.streamSaveMs !== undefined && { streamSaveMs: options.streamSaveMs }),
     isQuitting: () => quitting,
     chats,

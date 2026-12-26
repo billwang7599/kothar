@@ -113,7 +113,8 @@ const library: ExtensionPanel = {
 ### Actions
 
 An action is `{ name, value? }`. `name` is a string you choose; `value` is any JSON value. Buttons and list rows carry
-one. The same action comes back to `onAction`.
+one. The same action comes back to `onAction`. An [editor](#editor)'s actions also carry `key`, the editor the text was
+typed in.
 
 ```ts
 import type { ExtensionView } from '@kothar/extension-api'
@@ -455,8 +456,10 @@ first part with **Showing 800 of N lines · Show more**.
 An `editor` edits Markdown with a live preview, as Obsidian does. The text stays plain Markdown, but outside the line
 being edited its marks are hidden and it's drawn as it reads: headings, bold, italics, code, quotes, lists and links.
 
-- **Saving:** it sends `{ name: change, value: text }` with the whole text, a moment after the user stops typing, and
-  when the editor loses focus or closes.
+- **Saving:** it sends `{ name: change, key, value: text }` with the whole text, a moment after the user stops typing,
+  and when the editor loses focus or closes. `key` is the `key` of the editor it was typed in. Save by it, not by what's
+  open: the last typing in one text can arrive after another has opened. `keep` and `paste` carry it too. An
+  older Kothar doesn't send it, so fall back to what's open.
 - **Starting over:** a new `key` starts over at `text`. With the same `key`, a new `text` (say, the file changed on
   disk) replaces the editor's only while the user has nothing unsent.
 - **Links and tags:** `[[wikilinks]]` and `#tags` are drawn as links. With `links`, clicking one sends
@@ -476,11 +479,16 @@ being edited its marks are hidden and it's drawn as it reads: headings, bold, it
   so one editor can hold a plain sheet too.
 
 ```ts
-import type { ExtensionView } from '@kothar/extension-api'
+import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 
 const note = { path: 'notes/deploys.md', body: '# Deploys\n\nShip on Fridays. See [[Checklist]]. #ops' }
 
 const editor: ExtensionView = { type: 'editor', key: note.path, text: note.body, change: 'save', links: 'open-link', tags: 'filter-tag' }
+
+// Saves each text under its own key, whichever note is open by now (an older Kothar sends no key).
+function save(action: ExtensionAction, open: string, write: (path: string, text: string) => void) {
+  if (action.name === 'save') write(action.key ?? open, String(action.value))
+}
 
 // A sheet of code: the cursor and typing stay inside the block.
 const sheet: ExtensionView = { type: 'editor', key: 'sheet-1', text: '```python\n\n```', change: 'save', fenced: true }
