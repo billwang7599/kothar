@@ -53,6 +53,12 @@ export function checkAddress(url: string, { page, files }: Where = { page: '' })
 export const checkShown = (url: string, files: LocalFiles): Verdict =>
   pathIn(url) === undefined || files.loads(url, true) ? { verdict: 'allow' } : ask('browser_open', `use its tab, which shows the local file ${pathIn(url)}`, { url }, 'using this tab. browser_open can open another page in it')
 
+/** A tab Kothar doesn't hold to its files, showing a local page or a blank one a local page opened: it may show any file. */
+export function checkLoose(url: string): Verdict {
+  const path = pathIn(url)
+  return ask('browser_open', `use its tab, which ${path === undefined ? 'a local page opened and may show any local file' : `shows the local file ${path} and may show any other`}`, { url }, 'using this tab. browser_open can open another page in it')
+}
+
 // Alt 1, Control 2, Meta 4, Shift 8 (Input.dispatchKeyEvent).
 const CONTROL_OR_META = 2 | 4
 const SHIFT = 8
