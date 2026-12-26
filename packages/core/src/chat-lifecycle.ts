@@ -102,7 +102,8 @@ export type ChatLifecycleDeps = {
 // Why a worker Kothar's quit or crash cut off reported early, in its report to its lead.
 export const CUT_OFF_BY_RESTART =
   'Kothar quit or restarted while it worked, so it was cut off. Its chat is kept: send it a message with send_message ' +
-  'to carry on where it stopped, or start a new subagent.'
+  'to carry on where it stopped, clear it with stop_chat, or start a new subagent. Any changes in a worktree of its own ' +
+  'wait for review.'
 
 const checkName = (name: unknown) => {
   const trimmed = typeof name === 'string' ? withoutBidiControls(name).trim().replace(/\s+/g, ' ') : ''
@@ -231,6 +232,8 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
         console.error(`Kothar couldn't remove ${join(dir, HELD_FILE)}:`, error)
       }
     }
+    // A new worker has no entries yet, so one with a log was here before this start (or its space's reopening).
+    if (info.worker && entries.length && !held) chat.cutOff = true
     return chat
   }
 

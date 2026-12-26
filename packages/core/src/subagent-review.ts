@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import type { Chat } from './chat.ts'
 import type { Checkout, GitAccess } from './checkouts.ts'
 import { gitModeOf } from './folder-modes.ts'
-import { changesSummary, subagentName, type ChatEntry, type ChatInfo, type CoreMessage, type GitMode, type Machine, type Worktree } from './shared.ts'
+import { changesSummary, subagentName, type ChatEntry, type ChatInfo, type CoreMessage, type GitMode, type Machine, type WorkerBranch, type Worktree } from './shared.ts'
 import type { openTurns } from './turn.ts'
 import { messageOf } from './util.ts'
 import {
@@ -125,15 +125,56 @@ export function openSubagentReview(deps: SubagentReviewDeps) {
       .then((entry) => (entry && hasChanges(entry.changes) ? { changes: changesText(entry), summary: changesSummary(entry.changes) } : undefined))
   }
 
+  // Whether a worker is really at work, by its chat rather than by what its entry was last saved as: in a turn, held by
+  // an extension, or waiting on a subagent of its own that is. One a restart cut off is still a chat, but isn't. queued:
+  // counting one with a message waiting, which starts by itself.
+  const atWork = (chat: Chat | undefined, queued: boolean): boolean =>
+    !!chat &&
+    (chat.status !== 'idle' ||
+      !!chat.session ||
+      !!chat.held ||
+      !!chat.finishing ||
+      !!chat.ending ||
+      (queued && chat.queue.length > 0) ||
+      (!!chat.awaitingChildren && [...chats.values()].some((c) => c.info.parentId === chat.info.id && atWork(c, true))))
+
+  // A worker that stays though nothing will run it: its changes wait for review meanwhile, as an ended one's do.
+  const settleIdle = (chat: Chat) => {
+    const space = ownsCheckouts(chat) ? spaceOfWorker(chat) : undefined
+    if (!space || atWork(chat, true)) return
+    const { id } = chat.info
+    workerCheckouts.settle(space, id, () => atWork(chats.get(id), true)).catch((error) => couldntSettle(id, error))
+  }
+  const couldntSettle = (id: string, error: unknown) => console.error(`Kothar couldn't settle subagent ${id}'s branches:`, error)
+
+  // The entry a review acts on. Refused while the worker is at work; one still saved as `working` though it isn't is
+  // settled first, and undefined when that found nothing to review.
+  const reviewable = async (space: Chat, workerId: string, entry: WorkerBranch) => {
+    const running = () => atWork(chats.get(workerId), false)
+    const settled = !running() && entry.state === 'working' ? await workerCheckouts.settle(space, workerId, running) : entry
+    if (running() || settled?.state === 'working') {
+      throw new Error(`Subagent "${entry.name}" is still running. Stop it first, or wait for its report`)
+    }
+    return settled
+  }
+  const nothingToReview = (entry: WorkerBranch) =>
+    `Subagent "${subagentName(entry.name).name}" left nothing to review here, so its worktree is gone.`
+
   // Review of a worker's changes once it's gone: Merge or Squash into the space's branches, Discard, or Keep. The note
   // in the space's chat says what happened; the text is returned too, for the lead's tool. One at a time per worker.
   const reviewing = new Set<string>()
   const reviewWorker = async (space: Chat, workerId: string, action: ReviewAction) => {
-    const entry = space.info.workerBranches?.[workerId]
-    if (!entry) throw new Error('That subagent has no changes waiting for review')
-    if (reviewing.has(workerId)) throw new Error(`Subagent "${entry.name}"'s changes are already being reviewed`)
+    const saved = space.info.workerBranches?.[workerId]
+    if (!saved) throw new Error('That subagent has no changes waiting for review')
+    if (reviewing.has(workerId)) throw new Error(`Subagent "${saved.name}"'s changes are already being reviewed`)
     reviewing.add(workerId)
     try {
+      const entry = await reviewable(space, workerId, saved)
+      if (!entry) {
+        const text = nothingToReview(saved)
+        append(space, { at: now().toISOString(), type: 'extension.note', text })
+        return text
+      }
       const into = entry.repos.map((r) => r.into)
       let result: MergeResult | undefined
       if (action === 'merge' || action === 'squash') result = await workerCheckouts.merge(space, workerId, action)
@@ -160,13 +201,15 @@ export function openSubagentReview(deps: SubagentReviewDeps) {
   // user says so on a card only they, or Allow all (turn.ts), can answer.
   const reviewWorkerFor = async (caller: Chat, workerId: string, action: ReviewAction) => {
     const space = chainOf(caller)[0]!
-    const entry = space.info.workerBranches?.[workerId]
-    if (!entry) throw new Error(`No subagent "${workerId}" has changes waiting for review in this space`)
-    if (entry.state === 'working') throw new Error(`Subagent "${entry.name}" is still running`)
+    const saved = space.info.workerBranches?.[workerId]
+    if (!saved) throw new Error(`No subagent "${workerId}" has changes waiting for review in this space`)
+    const entry = await reviewable(space, workerId, saved)
+    if (!entry) return nothingToReview(saved)
     if (action !== 'keep' && action !== 'done') {
       const verb = { merge: 'Merge', squash: 'Squash', discard: 'Discard' }[action]
       const { uncommitted } = totalsOf(entry.changes)
       const lines = changesText(entry)
+      if (!entry.changes) lines.push("Its changes couldn't be counted, so there may be some that aren't listed here.")
       if (action === 'discard' && uncommitted) lines.push(`Its ${uncommitted} uncommitted change${uncommitted === 1 ? '' : 's'} go too.`)
       const { allow } = await requestPermission(
         caller,
@@ -185,8 +228,9 @@ export function openSubagentReview(deps: SubagentReviewDeps) {
     return reviewWorker(space, workerId, action)
   }
 
-  // Workers whose branches were still `working` when Kothar last stopped (loadAll has run) are gone now, or will be:
-  // their changes wait for review.
+  // Workers whose branches were still `working` when Kothar last stopped (loadAll has run) don't run now: their changes
+  // wait for review. That includes one that was cut off, whose chat is kept so it can be carried on; only one about to
+  // run by itself (a message queued, an extension's hold) is left as it is.
   // Those waiting already are counted again, one at a time in the background, since a count saved before only a
   // worker's own work was counted may hold everything under it (and show Merge where Done belongs).
   // settleLeftovers runs once loadAll has, and recountWaiting after the git-mode migration has started, in that order.
@@ -194,9 +238,10 @@ export function openSubagentReview(deps: SubagentReviewDeps) {
   const settleLeftovers = () => {
     for (const space of [...chats.values()]) {
       for (const [id, entry] of Object.entries(space.info.workerBranches ?? {})) {
-        if (entry.state === 'working' && !chats.has(id)) {
-          workerCheckouts.settle(space, id).catch((error) => console.error(`Kothar couldn't settle subagent ${id}'s branches:`, error))
-        } else if (entry.state !== 'working') recount.push([space, id])
+        if (entry.state !== 'working') recount.push([space, id])
+        else if (!atWork(chats.get(id), true)) {
+          workerCheckouts.settle(space, id, () => atWork(chats.get(id), true)).catch((error) => couldntSettle(id, error))
+        }
       }
     }
   }
@@ -209,5 +254,5 @@ export function openSubagentReview(deps: SubagentReviewDeps) {
     })()
   }
 
-  return { checkoutOf, removeWorkDir, workerChanges, reviewWorker, reviewWorkerFor, settleLeftovers, recountWaiting }
+  return { checkoutOf, removeWorkDir, workerChanges, reviewWorker, reviewWorkerFor, settleIdle, settleLeftovers, recountWaiting }
 }

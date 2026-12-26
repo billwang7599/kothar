@@ -158,6 +158,9 @@ export type TurnDeps = {
   activity?: Activity
   /** How many of one chat's children may run at once (Settings → Agents › Subagents; -1 or absent: no limit). */
   workerLimit?: () => number
+  // A finished worker stays for its subagents: if none of them will run (a restart cut them off), its changes wait for
+  // review meanwhile (subagent-review.ts).
+  settleIdle?: (chat: Chat) => void
   // The engine's built-in tools for a chat's session (engine-tools.ts). Absent: the adapter's own defaults.
   engineToolsFor?: (chat: Chat, engine: string) => Pick<SessionOptions, 'tools' | 'noTools'>
   // The engine said which built-in tools its session has.
@@ -518,6 +521,7 @@ export function openTurns(deps: TurnDeps) {
     if (!chat.info.worker || chat.status !== 'idle') return
     if (!stopped && childrenOf(chat).length) {
       chat.awaitingChildren = true
+      deps.settleIdle?.(chat)
       startWaitingWorkers(chat.info.parentId)
       return
     }
@@ -1012,6 +1016,7 @@ export function openTurns(deps: TurnDeps) {
       }
     }
     chat.turn = { text: '', tools: [] }
+    chat.cutOff = undefined
     setStatus(chat, 'running')
     const started = { chat: detailOf(chat), text: continuation ?? text, continued: continuation !== undefined }
     callExtensions('onTurnStarted', (extension, context) => extension.onTurnStarted!(started, context))
@@ -1410,6 +1415,8 @@ export function openTurns(deps: TurnDeps) {
   const interrupt = (chat: Chat, force: boolean, asked = true) => {
     // Stop on a finished worker kept for its subagents: they stop and go with it, and its lead hears so.
     if (asked && chat.awaitingChildren && chat.status === 'idle' && !chat.session && !chat.held) return stopAwaiting(chat)
+    // Stop on a worker a restart cut off: nothing runs and its lead was told, so it goes, its changes left for review.
+    if (asked && chat.cutOff && chat.status === 'idle' && !chat.session && !chat.queue.length) return leave(chat)
     if (asked && (chat.status !== 'idle' || chat.held)) chat.stopAsked = true
     // Stop on a chat an extension holds after its turn: nothing runs, so it ends now.
     if (chat.held && !chat.session) return release(chat, true)

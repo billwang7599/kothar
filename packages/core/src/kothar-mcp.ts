@@ -35,6 +35,8 @@ type Hub = {
   deliver(chatId: string, text: string): 'sent' | 'steered' | 'queued'
   // What the chat's Stop button does.
   stop(chatId: string): void
+  // Stop on an idle chat: whether it cleared one, a subagent kept after a restart cut it off or for its own subagents.
+  clearIdle?(chatId: string): boolean
   // The forget tool: asks the user (or Allow all approves it), then removes the messages from the chat (message-edits.ts forget).
   forget(chatId: string, ids: unknown): Promise<string>
   // ask_user: the question card in the chat's running turn; undefined when it goes unanswered (turn.ts askQuestions).
@@ -193,7 +195,10 @@ const TOOLS: Record<string, Tool> = {
         throw new Error(`"${chat.name}" is another space: a space can't stop another space. Ask it with send_message instead.`)
       }
       const { status } = chat
-      if (status === 'idle') return `Chat "${chatId}" is already idle`
+      if (status === 'idle') {
+        if (!hub.clearIdle?.(chatId)) return `Chat "${chatId}" is already idle`
+        return `Cleared "${chat.name}": it wasn't running. Any changes in a worktree of its own wait for review_subagent.`
+      }
       if (status === 'stopping') return `Chat "${chatId}" is already stopping`
       hub.stop(chatId)
       return `Stopping chat "${chatId}"`

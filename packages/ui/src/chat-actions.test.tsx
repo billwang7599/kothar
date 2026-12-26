@@ -114,7 +114,19 @@ test('a working chat offers Stop; Home and subagents get no space entries', () =
   const home = chat('main', { extension: 'home' })
   expect(chatActions(home, { ...base, chat: home }).map((i) => i.label)).toEqual(['Find in this chat'])
   const sub = chat('s', { worker: true, parentId: 'a' })
-  expect(chatActions(sub, { ...base, chat: sub }).map((i) => i.label)).toEqual(['Find in this chat', 'Show folders and files'])
+  expect(chatActions({ ...sub, status: 'running' }, { ...base, chat: sub }).map((i) => i.label)).toEqual(['Find in this chat', 'Show folders and files', 'Stop'])
+})
+
+test('a subagent left idle by a restart can be removed; one with a message waiting, or its own subagents, can’t', () => {
+  const sub = chat('s', { worker: true, parentId: 'a' })
+  const base = { groups: GROUPS, connected: true, send: (m: ClientMessage) => sent.push(m), commands: [], rename: () => {}, moveTo: () => {} }
+  const items = (c: ChatView, chats: ChatView[] = [c]) => chatActions(c, { ...base, chat: c, chats })
+  items(sub).find((i) => i.label === 'Remove subagent')!.run()
+  expect(sent).toEqual([{ type: 'chat.interrupt', chatId: 's' }])
+  const has = (c: ChatView, chats?: ChatView[]) => items(c, chats).some((i) => i.label === 'Remove subagent')
+  expect(has({ ...sub, queue: [{ id: 'q', text: 'Go on' }] })).toBe(false)
+  expect(has(sub, [sub, chat('t', { worker: true, parentId: 's' })])).toBe(false)
+  expect(has(chat('a'))).toBe(false)
 })
 
 test('Rename turns the header’s name into a field where it stands; Enter saves and focus goes back', async () => {

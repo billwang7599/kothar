@@ -72,6 +72,8 @@ export function chatActions(chat: ChatView, p: Props & { rename: () => void; mov
   // Move to… only when there's somewhere to go (from here a new group isn't named: that's the sidebar's).
   const placing = own.slice(1).filter((item) => item.label !== 'Move to…' || moveTargets(chat, { groups: p.groups, send: p.send }).length > 0)
   const working = chat.status === 'running' || chat.status === 'waiting'
+  // A subagent still here though nothing runs or waits to: a restart cut it off. Stop on it lets it go; its changes stay.
+  const leftOver = chat.worker && chat.status === 'idle' && !chat.queue.length && !p.chats.some((c) => c.parentId === chat.id)
   return [
     ...own.slice(0, 1),
     { label: 'Find in this chat', run: () => runShortcut('findInChat'), focuses: true },
@@ -84,6 +86,7 @@ export function chatActions(chat: ChatView, p: Props & { rename: () => void; mov
       run: () => p.send({ type: 'extension.command', chatId: chat.id, extension: command.extension, command: command.id }),
     })),
     ...(working ? [{ label: 'Stop', disabled: offline, run: () => p.send({ type: 'chat.interrupt', chatId: chat.id }) }] : []),
+    ...(leftOver ? [{ label: 'Remove subagent', disabled: offline, run: () => p.send({ type: 'chat.interrupt', chatId: chat.id }) }] : []),
     ...placing.filter((item) => item.danger),
   ]
 }
