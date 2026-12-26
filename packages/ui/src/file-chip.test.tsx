@@ -69,6 +69,23 @@ function render(attachment: Attachment, contextItems: ContextItem[] = []) {
 
 const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
 
+test('a sent picture seen before keeps its room while it loads again, so a chat opened again ends where it did', () => {
+  const img = () => host.querySelector('img')!
+  render(image)
+  expect(img().style.height).toBe('')
+  // Its size as the browser draws it, which jsdom doesn't.
+  Object.assign(img().style, { width: '240px', height: '160px' })
+  act(() => img().dispatchEvent(new Event('load')))
+  // Another space, then back.
+  act(() => root.unmount())
+  root = createRoot(host)
+  render(image)
+  expect([img().style.width, img().style.height]).toEqual(['240px', '160px'])
+  // In again, it's sized by its own shape, as at first.
+  act(() => img().dispatchEvent(new Event('load')))
+  expect(img().style.height).toBe('')
+})
+
 test('Open on a file chip opens its preview', () => {
   render(video)
   act(() => button(`Open ${video.name}`).click())
