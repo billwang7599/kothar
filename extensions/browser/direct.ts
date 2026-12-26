@@ -22,6 +22,7 @@ import { type Client, createCdpEndpoint } from './cdp-endpoint.ts'
 import { CdpClient, type TargetInfo } from './client.ts'
 import type { RelayTab } from './relay.ts'
 import { readSaved, save as saveFile } from './saved.ts'
+import { UNSEEN } from './tab-tidy.ts'
 
 // The first Chrome with the Remote debugging switch on chrome://inspect.
 export const MIN_CHROME = 144
@@ -246,7 +247,8 @@ export const readDirectSaved = (file: string): { value: Saved; readable: boolean
   return { value: saved.is === 'missing' ? {} : { everConnected: true }, readable: saved.is !== 'unreadable' }
 }
 
-type Tab = { targetId: string; space: string; sessionId?: string; attaching?: Promise<string>; info: TargetInfo; children: Set<string>; popup: boolean }
+// opened: the window a page's tab opened in, asked as it came; unknown for one from before this connection.
+type Tab = { targetId: string; space: string; sessionId?: string; attaching?: Promise<string>; info: TargetInfo; children: Set<string>; popup: boolean; opened?: Promise<number | undefined> }
 
 // ws's WebSocket, as client.ts takes one: it sends no Origin, which Chrome requires of a DevTools client it wasn't told of.
 // No compression: the connection never leaves the computer, and Chrome deflating a heavy page's 12-15 MB tree cost
@@ -369,6 +371,27 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
     )
   }
 
+  // Whether the tab may be closed: still where Kothar put it, and not the page the user is typing at. CDP can't say which
+  // window they're in, so the page is asked, without the focus Kothar has it act as if it had (quiet.ts). Unsure (no
+  // answer), it stays.
+  const unseen = async (tab: Tab): Promise<{ unseen?: boolean; gone?: boolean }> => {
+    const at = await windowOf(tab.targetId)
+    if (at === undefined || !(windows.has(at) || (tab.popup && at === (await tab.opened)))) {
+      if (at !== undefined) disown(tab.targetId)
+      return { gone: true }
+    }
+    const session = await attach(tab)
+    const c = upstream!
+    const actFocused = (enabled: boolean) => c.send('Emulation.setFocusEmulationEnabled', { enabled }, session, 2000).catch(() => {})
+    await actFocused(false)
+    const focused = await c.send<{ result?: { value?: unknown } }>('Runtime.evaluate', { expression: 'document.hasFocus()', returnByValue: true }, session, 2000).then(
+      ({ result }) => result?.value,
+      () => undefined,
+    )
+    if (focused !== false) await actFocused(true)
+    return { unseen: focused === false }
+  }
+
   const spaceTabs = (space: string) => [...tabs.values()].filter((t) => t.space === space)
 
   // A tab for the space, in a Kothar window of its own, opened behind the user's work. CDP can't name the window a new
@@ -420,6 +443,7 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
           const opener = typeof info.openerId === 'string' ? tabs.get(info.openerId) : undefined
           if (!opener || info.type !== 'page' || tabs.has(info.targetId)) return
           const tab = own(info.targetId, opener.space, info, true)
+          tab.opened = windowOf(info.targetId, c)
           // While setup runs there's no upstream yet: the tab is attached when its space's client asks.
           if (upstream && endpoint.isWatched(tab.space)) void attach(tab).catch(() => {})
           return
@@ -573,6 +597,10 @@ export async function startDirect(options: DirectOptions): Promise<Direct> {
         case 'Target.createTarget': {
           const tab = await createTab(space, typeof params?.url === 'string' ? params.url : 'about:blank')
           return { targetId: tab.targetId }
+        }
+        case UNSEEN: {
+          const tab = tabs.get(String(params?.targetId ?? ''))
+          return tab?.space === space ? await unseen(tab) : { gone: true }
         }
         case 'Target.closeTarget': {
           const tab = tabs.get(String(params?.targetId ?? ''))

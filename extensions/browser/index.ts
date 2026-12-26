@@ -43,8 +43,9 @@ export const BROWSER_INSTRUCTIONS =
   "and wait for what's slow with its wait action rather than taking snapshots until it shows. On a long page, read " +
   'less of it (browser_snapshot) or find text with browser_find; take a screenshot only when how it looks matters. ' +
   "browser_eval and browser_cdp are for what the other tools can't do. " +
-  "You get a tab of your own, kept between messages; leave tabs browser_tabs marks as another chat's alone, and " +
-  "close the tabs you opened when you are done. Downloads go to the space's downloads folder. Sites' asks for " +
+  "You get a tab of your own, kept between messages; leave tabs browser_tabs marks as another chat's alone. Kothar " +
+  'closes the tabs you are done with: close one yourself only to tidy up mid-task. ' +
+  "Downloads go to the space's downloads folder. Sites' asks for " +
   'notifications, location, camera, microphone or the clipboard are turned down, never shown to the user. When a ' +
   'page needs the user (a sign-in, CAPTCHA, 2FA, ' +
   `payment, or anything you shouldn't do for them), call ${HAND_OFF_TOOL}: they do it themselves in their own ` +
@@ -106,6 +107,8 @@ const ROUTE_FILE = 'route.json'
 const isRoute = (value: unknown): value is Route => value === 'direct' || value === 'extension'
 const RELAY_FILE = 'chrome-extension.json'
 const DIRECT_FILE = 'chrome-direct.json'
+// Whose each of the agents' tabs is (tab-tidy.ts).
+const TABS_FILE = 'tabs.json'
 // How often a relay that couldn't start (its file can't be read just now) is tried again.
 const RELAY_RETRY_MS = 3000
 // Kept once turning Browser on has opened Chrome's switch by itself, so it happens on the first turn-on only.
@@ -240,6 +243,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
           launchFailedAt = gaveUpAt = -Infinity
         }
         reloadIfOld()
+        if (relay?.connected) void browserTools.tidy.sweep()
         host?.refresh?.()
       },
       ...options.relay,
@@ -330,6 +334,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
           clearTimeout(allowTimer)
           allowTimer = undefined
         }
+        if (direct?.connected) void browserTools.tidy.sweep()
         host?.refresh?.()
       },
       ...options.direct,
@@ -382,6 +387,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     route = next
     stopWaiting("Browser's way to Chrome was changed in Settings: try again")
     await browserTools.stop()
+    browserTools.tidy.load()
     if (route === 'direct') {
       await stopTheRelay()
       dropNativeHost(host.storage.dir)
@@ -534,6 +540,16 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
         return true
       }
     },
+    endpointNow: (spaceId) => {
+      if (!isConnected()) return undefined
+      return route === 'direct' ? direct!.cdpUrl(spaceId) : relay!.cdpUrl(spaceId)
+    },
+    tabsFile: () => (host?.storage?.dir ? join(host.storage.dir, TABS_FILE) : undefined),
+    chatIs: (chatId) => {
+      if (typeof host?.chat !== 'function') return 'here'
+      const chat = host.chat(chatId)
+      return !chat ? 'gone' : chat.archived ? 'archived' : 'here'
+    },
     // Straight to Chrome every event comes; through the extension, only from the version that passes Fetch's on.
     intercept: () => route === 'direct' || passesQuietEvents(relay?.version),
     ...(options.settleMs !== undefined && { settleMs: options.settleMs }),
@@ -587,7 +603,13 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     if (!(await spaceTabs(spaceId))?.length) {
       throw new Error("This space has no tabs in the user's Chrome yet; open the page first, then call this again")
     }
-    const ended = new Promise<HowEnded>((resolve) => chromeWaits.set(chatId, resolve))
+    browserTools.tidy.lend(chatId, spaceId)
+    const ended = new Promise<HowEnded>((resolve) =>
+      chromeWaits.set(chatId, (how) => {
+        browserTools.tidy.giveBack(chatId, how === 'done')
+        resolve(how)
+      }),
+    )
     const title = tool === SHOW_TOOL ? 'An agent wants to show you something' : 'Chrome needs you'
     try {
       host?.notify?.({ chatId, title, body: reason })
@@ -1036,6 +1058,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       for (const folder of OLD_PROFILE_FOLDERS) rmSync(join(host.storage.dir, folder), { recursive: true, force: true })
       route = options.route ?? savedRoute(host.storage.dir)
       connectedBefore = connectedByEitherRoute(host.storage.dir)
+      browserTools.tidy.load()
       if (route === 'direct') {
         await startTheDirect()
         // Turning Browser on is Connect Chrome: the first time only, straight on to Chrome's switch. Kothar starting
@@ -1097,6 +1120,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       const waiting = chromeWaits.get(chat.id)
       if (!waiting) return
       if ('message' in answer) return waiting('message')
+      if (answer.button === 'open') browserTools.tidy.shown(chat.id)
       if (answer.button === 'open') return void focus(spaceIdOf(chat.id) ?? '', chat.id).catch(() => {})
       if (answer.button === 'done') return waiting('done')
     },
@@ -1107,17 +1131,19 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
         dropQueued(chat.id)
         stopWaiting('The chat was stopped while waiting for Chrome', chat.id)
       }
+      if (status === 'idle') browserTools.ended(chat.id, 'turn')
+      else if (status !== 'stopping') browserTools.working(chat.id)
     },
 
     onChatArchived(chat, archived) {
       if (archived) {
-        browserTools.forget(chat.id)
+        browserTools.ended(chat.id, 'gone')
         dropQueued(chat.id)
       }
     },
 
     onChatRemoved(chat) {
-      browserTools.forget(chat.id)
+      browserTools.ended(chat.id, 'gone')
       dropQueued(chat.id)
     },
   }
