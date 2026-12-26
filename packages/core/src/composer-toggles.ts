@@ -2,9 +2,10 @@
 // kept in its chat.json by extension id, then toggle id.
 // A mode is one-shot and one at a time: picking one turns any other off (across extensions), and the user's next
 // message takes it: the composer goes back to no mode, and the mode stays on (host.toggled) for the turn that message
-// starts, then ends with it (Chat.modes). They're saved with the chat (ChatInfo.turnModes) for what
-// carries that message on: Reconnect, Try again, its subagents' reports. Its log entry keeps them too, for Edit. Modes
-// are told apart by extension id and toggle id together, so two extensions may use the same toggle id.
+// starts, then ends with it (Chat.modes). It never goes into a running turn that didn't start in the mode
+// (turn-queue.ts takesIn). They're saved with the chat (ChatInfo.turnModes) for what carries that message on: Reconnect,
+// Try again, its subagents' reports. Its log entry keeps them too, for Edit. Modes are told apart by extension id and
+// toggle id together, so two extensions may use the same toggle id.
 import type { Extension, ExtensionComposerToggle } from '@kothar/extension-api'
 import { iconRef } from './icons.ts'
 import type { ChatInfo, ComposerToggleInfo } from './shared.ts'

@@ -26,6 +26,7 @@ const plan: Extension = {
   composerToggles: [{ id: 'plan', label: 'Plan first', prefix: 'PLAN FIRST.' }],
   onStart: (context) => void (host = context.host),
   onChatCreated: (_chat, context) => void (host = context.host),
+  onWaitAction: (chat, answer, { host }) => void ('message' in answer && host.endWait(chat.id)),
   turnOptions: (chat, { host }) => (host.toggled(chat.id, 'plan') ? { readOnly: true } : undefined),
 }
 
@@ -55,7 +56,7 @@ async function running(first: { plan?: boolean } = {}) {
       }
     },
   }
-  const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-steer-mode-waits-')))
+  const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-steer-modes-')))
   cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
   const open = () => openCore({ garage, adapters: [adapter], defaultEngine: adapter.id, machine: sandboxingMachine, extensions: [plan] })
   let core = open()
@@ -110,18 +111,13 @@ async function running(first: { plan?: boolean } = {}) {
     core.resume()
   }
   const stop = () => handle({ type: 'chat.interrupt', chatId })
-  const rename = (name: string) => handle({ type: 'chat.rename', chatId, name })
-  const hear = () => {
-    const heard: CoreMessage[] = []
-    core.onMessage((m) => heard.push(m))
-    return heard
-  }
+  const planOff = () => host!.setToggle(chatId, 'plan', false)
   const edit = (id: string, more: { text?: string; hold?: boolean }) => handle({ type: 'chat.editQueued', chatId, id, ...more })
   // The modes each message was logged with.
   const logged = () => Object.fromEntries(chat().entries.flatMap((e) => (e.type === 'user.message' ? [[e.text, e.modes]] : [])))
   send('first', { ...first, steer: false })
   await until(() => readOnly.length === 1)
-  return { handle, chat, chatId, queued, send, restart, stop, rename, hear, land, takeBack, end, tryAgain, edit, logged, steered, readOnly, emit: (event: EngineEvent) => emit(event) }
+  return { handle, chat, chatId, queued, send, restart, stop, planOff, land, giveBack, askBack, takeBack, end, tryAgain, edit, logged, steered, readOnly, emit: (event: EngineEvent) => emit(event) }
 }
 
 describe('a message in a mode the running turn did not start in waits', () => {
@@ -140,18 +136,18 @@ describe('a message in a mode the running turn did not start in waits', () => {
     expect(await t.tryAgain()).toBe(true)
   })
 
-  it('also in a window told of a change to the chat during the turn, which still knows the turn takes messages', async () => {
+  it('while plain ones sent after it still go into the turn, out of the mode', async () => {
     const t = await running()
-    const heard = t.hear()
-    t.rename('Renamed')
-    expect(heard).toContainEqual(expect.objectContaining({ type: 'chat.updated' }))
-    t.send('plain')
     t.send('planned', { plan: true })
+    t.send('plain')
     expect(t.steered).toEqual(['plain'])
-    expect(t.queued('planned')).toMatchObject({ modes: [PLAN] })
     t.land()
+    expect(t.logged()).toEqual({ first: undefined, plain: undefined })
+    // One the turn ends without goes together with it, in the mode.
+    t.send('too late')
     await t.end()
     expect(t.readOnly).toEqual([false, true])
+    expect(t.logged()).toEqual({ first: undefined, plain: undefined, 'too late': undefined, planned: [PLAN] })
   })
 
   it('also when the turn fails, is stopped, or Kothar quits during it', async () => {
@@ -165,6 +161,18 @@ describe('a message in a mode the running turn did not start in waits', () => {
       expect(t.readOnly, how).toEqual([false, true])
       expect(t.logged(), how).toEqual({ first: undefined, planned: [PLAN] })
     }
+  })
+
+  it('and × takes its mode along: Try again on the plain turn stays plain, also after a restart', async () => {
+    const t = await running()
+    t.send('planned', { plan: true })
+    t.askBack('planned')
+    expect(t.chat().queue).toEqual([])
+    expect(await t.tryAgain()).toBe(false)
+    await t.end('boom')
+    await t.restart()
+    expect(await t.tryAgain()).toBe(false)
+    expect(t.chat().turnModes).toBeUndefined()
   })
 
   it('and keeps its mode when it is edited, during the turn or past its end', async () => {
@@ -185,6 +193,43 @@ describe('a message in a mode the running turn did not start in waits', () => {
       expect(t.logged()['planned, better']).toEqual([PLAN])
     }
   })
+
+  it('also when the turn started in it and it was turned off since, as by approving the plan', async () => {
+    const t = await running({ plan: true })
+    t.send('steered', { plan: true })
+    t.send('opened', { plan: true })
+    const { id } = t.queued('opened')
+    t.edit(id, { hold: true })
+    t.giveBack()
+    t.planOff()
+    // Its edit is closed only now, so it no longer goes into the turn again.
+    t.edit(id, { text: 'opened, better' })
+    t.send('new', { plan: true })
+    expect(t.steered).toEqual(['PLAN FIRST.\n\nsteered', 'PLAN FIRST.\n\nopened'])
+    expect(t.chat().queue.map((q) => [q.text, q.steering === true])).toEqual([
+      ['steered', true],
+      ['opened, better', false],
+      ['new', false],
+    ])
+    t.land()
+    await t.end()
+    expect(t.readOnly).toEqual([true, true])
+    expect(t.logged()).toMatchObject({ 'opened, better': [PLAN], new: [PLAN] })
+  })
+
+  it('and still answers what an extension waits on the user for in the turn', async () => {
+    for (const plan of [true, false]) {
+      const t = await running()
+      host!.wait(t.chatId, { text: 'Which one?', buttons: [{ id: 'a', label: 'A' }] })
+      expect(t.chat().status).toBe('waiting')
+      t.send('answer', { plan })
+      expect(t.chat().waits ?? []).toEqual([])
+      expect(t.chat().status).toBe('running')
+      expect(t.steered).toEqual(plan ? [] : ['answer'])
+      await t.end()
+      expect(t.readOnly).toEqual([false, plan])
+    }
+  })
 })
 
 describe('a turn that started in the mode', () => {
@@ -197,6 +242,47 @@ describe('a turn that started in the mode', () => {
     t.land()
     expect(t.logged()).toEqual({ first: [PLAN], plain: [PLAN] })
     expect(await t.tryAgain()).toBe(true)
+  })
+
+  it('logs one in it that the agent took in before or after it could be taken back', async () => {
+    for (const saysBack of [false, true]) {
+      const t = await running({ plan: true })
+      t.send('planned', { plan: true })
+      const { id } = t.queued('planned')
+      t.askBack('planned')
+      if (saysBack) t.giveBack()
+      t.emit({ type: 'steer.landed', id })
+      expect(t.logged().planned).toEqual([PLAN])
+      expect(await t.tryAgain()).toBe(true)
+    }
+  })
+
+  it('takes an edited one in again', async () => {
+    const t = await running({ plan: true })
+    t.send('planned', { plan: true })
+    const { id } = t.queued('planned')
+    t.edit(id, { hold: true })
+    t.giveBack()
+    t.edit(id, { text: 'planned, better' })
+    t.land()
+    expect(t.logged()['planned, better']).toEqual([PLAN])
+    expect(t.readOnly).toEqual([true])
+  })
+})
+
+describe('the mode is on', () => {
+  it('for every waiting message that goes together with one in it, and not once that one is taken back', async () => {
+    const t = await running()
+    t.send('plain', { steer: false })
+    t.send('planned', { plan: true, steer: false })
+    await t.end()
+    expect(t.readOnly).toEqual([false, true])
+    expect(await t.tryAgain()).toBe(true)
+    t.send('plain again', { steer: false })
+    t.send('planned again', { plan: true, steer: false })
+    t.askBack('planned again')
+    await t.end()
+    expect(t.readOnly).toEqual([false, true, true, false])
   })
 })
 

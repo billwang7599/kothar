@@ -10,6 +10,7 @@ import { deleteCopies } from './take-back.ts'
 import { plainFsError } from './fs-errors.ts'
 import { IMAGE_TYPES, LARGE_ATTACHMENT_BYTES, type Adapter, type Attachment, type QueuedMessage } from './shared.ts'
 import type { TurnDeps, Typed } from './turn.ts'
+import { onlyAsked } from './space-messages.ts'
 import { messageOf } from './util.ts'
 import { runningChildren } from './workers.ts'
 
@@ -64,11 +65,27 @@ export function openTurnQueue(deps: TurnQueueDeps) {
 
   // The modes a turn of these parts is on in (composer-toggles.ts). A new message brings its own, whatever comes with
   // it. A turn of only reports (or an extension's messages) carries on the chat's latest message, so it's in that one's.
+  // Another space's question has none, unless it's asked again after the user wrote into its turn (turn.ts retry): it
+  // brings those, whatever comes with it, less any an extension has turned off while it waited.
   const modesFor = (chat: Chat, parts: readonly Omit<QueuedMessage, 'id'>[]): string[] => {
     const sent = parts.filter((part) => !part.report && part.from === undefined)
-    if (sent.length) return sent.flatMap((part) => part.modes ?? [])
-    return parts.every(isQuestion) ? [] : (chat.info.turnModes ?? [])
+    const saved = chat.info.turnModes ?? []
+    const again = parts.filter(isQuestion).flatMap((part) => part.modes ?? []).filter((mode) => saved.includes(mode))
+    if (sent.length) return [...sent.flatMap((part) => part.modes ?? []), ...again]
+    return parts.every(isQuestion) ? again : saved
   }
+
+  // Marks a turn of only other spaces' questions, which leaves the user's message its modes. Written only when there are
+  // any to keep apart.
+  const markAside = (chat: Chat, aside: boolean) => {
+    const next = aside && chat.info.turnModes ? true : undefined
+    if (next !== chat.info.asideTurn) updateChat(chat, { asideTurn: next })
+  }
+
+  // The modes a turn that carries the last one on runs in. A cut-off question from another space had none. Whenever that
+  // isn't certain (the user wrote into its turn, it ended well, the log was edited since), the saved ones: read only
+  // rather than not.
+  const carriedModes = (chat: Chat): string[] => (chat.info.asideTurn && onlyAsked(chat.entries) ? [] : (chat.info.turnModes ?? []))
 
   // Steering: the message waits in the queue, marked, until the turn takes it in at its next tool boundary.
   const canSteer = (chat: Chat) => chat.session?.steer !== undefined && ['running', 'waiting'].includes(chat.status)
@@ -97,7 +114,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     if (turnSent && chat.sentTurn) turnSent(chat, { kind: 'steer', turn: chat.sentTurn, text: sent, engine: adapter.id })
   }
 
-  // One taken back to edit goes into the turn again, or waits in the queue if the turn can't take it any more. The
+  // One taken back to edit goes into the turn again, or waits in the queue if the turn doesn't take it in any more. The
   // steers after it are taken back too and follow it in, so they reach the agent in the order they stand.
   const steerAgain = (chat: Chat, message: QueuedMessage, queue: QueuedMessage[]) => {
     try {
@@ -115,14 +132,15 @@ export function openTurnQueue(deps: TurnQueueDeps) {
 
   // Logged where the engine took it in, between a tool's result and the rest of the turn.
   const landSteer = (chat: Chat, id: string, at: string) => {
-    const landed = chat.queue.find((q) => q.id === id && (q.steering || q.resteer)) ?? chat.takenBack?.get(id)
+    const waiting = chat.queue.find((q) => q.id === id && (q.steering || q.resteer))
+    const landed = waiting ?? chat.takenBack?.get(id)
     if (!landed) return
     chat.takenBack?.delete(id)
+    markAside(chat, false)
     setQueue(chat, chat.queue.filter((q) => q !== landed))
     const { text, attachments } = landed
     // It ran in every mode the turn is in, its own among them, so edited it runs in them again.
     const modes = chat.modes?.size ? [...chat.modes] : undefined
-    if (modes) saveModes(chat, [...(chat.info.turnModes ?? []), ...modes])
     append(chat, { at, type: 'user.message', text, ...(attachments && { attachments }), ...(modes && { modes }), midTurn: true })
   }
 
@@ -180,10 +198,14 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     const reports = parts.flatMap(({ text, report }) => (report ? [{ text, report }] : []))
     const typed = parts.filter((part) => !part.report)
     const before = chat.info.turnModes
+    const wasAside = chat.info.asideTurn === true
     const modes = modesFor(chat, parts)
     // Saved before the turn starts, so one Kothar quits in can still be tried again in them. Another space's question
     // leaves the saved ones to the message they're for.
-    if (!parts.every(isQuestion)) saveModes(chat, modes)
+    const aside = parts.every(isQuestion)
+    if (!aside) saveModes(chat, modes)
+    // Run again (retry), a question the user wrote into isn't apart from their message any more: it brings its modes.
+    markAside(chat, aside && !modes.length)
     chat.modes = modes.length ? new Set(modes) : undefined
     chat.startingOwn = parts.some((part) => !part.report && part.from === undefined)
     try {
@@ -194,7 +216,10 @@ export function openTurnQueue(deps: TurnQueueDeps) {
       return undefined
     } catch (error) {
       chat.modes = undefined
-      if (chat.status === 'idle') saveModes(chat, before)
+      if (chat.status === 'idle') {
+        saveModes(chat, before)
+        markAside(chat, wasAside)
+      }
       // Kept only if the turn never logged it: a chat that's running took it in already.
       const kept = keep && message !== undefined && chat.status === 'idle'
       if (kept) setQueue(chat, [...queue, { id: randomBytes(4).toString('hex'), ...message }])
@@ -339,5 +364,5 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     if (chat.status === 'idle' && !chat.finishing && !chat.held && !chat.info.archived && !offline() && !waitsForSlot(chat)) tryQueue(chat)
   }
 
-  return { editQueued, letGo, imagesFor, canSteer, takesIn, steer, landSteer, unsteer, setQueue, sendQueue, waitsForSlot, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue }
+  return { carriedModes, markAside, editQueued, letGo, imagesFor, canSteer, takesIn, steer, landSteer, unsteer, setQueue, sendQueue, waitsForSlot, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue }
 }

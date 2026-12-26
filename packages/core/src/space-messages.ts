@@ -33,6 +33,12 @@ function latestInputs(entries: readonly ChatEntry[], before = entries.length): {
   return { inputs: entries.slice(start, end + 1), start, end }
 }
 
+/** Whether the latest turn was started by other spaces' questions and nothing else. */
+export function onlyAsked(entries: readonly ChatEntry[]): boolean {
+  const { inputs } = latestInputs(entries)
+  return inputs.length > 0 && inputs.every((e) => e.type === 'worker.report' && e.space !== undefined && !e.space.reply)
+}
+
 const spaceReports = (inputs: ChatEntry[]) => inputs.filter((e): e is Report & { space: NonNullable<Report['space']> } => e.type === 'worker.report' && e.space !== undefined)
 
 // The user typed it: not a report, a message between spaces, or a message an extension sent (ExtensionHost.send).

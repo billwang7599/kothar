@@ -58,7 +58,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const show = (queue: QueuedMessage[], change: Partial<ChatView> = {}, toggles?: ComposerToggleInfo[]) =>
+const show = (queue: QueuedMessage[], change: Partial<ChatView> = {}, toggles?: ComposerToggleInfo[], stale?: true) =>
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
@@ -67,7 +67,7 @@ const show = (queue: QueuedMessage[], change: Partial<ChatView> = {}, toggles?: 
             <Chat
               chat={view({ queue, ...change })}
               chats={[view()]}
-              {...(toggles && { extensionUi: { chatId: 'space', panels: [], commands: [], toggles } })}
+              {...(toggles && { extensionUi: { chatId: 'space', panels: [], commands: [], toggles, ...(stale && { stale }) } })}
               engines={[{ id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true }]}
               connected
               send={(m) => sent.push(m)}
@@ -250,10 +250,59 @@ test('set aside, it keeps its mode, and is plan first again once it’s back in 
   expect(turnedOn()).toEqual([PLAN_ON])
 })
 
+test('stashed with ⌘S, a draft takes its mode with it: off for the next message, on again when it’s back, each time', () => {
+  const PLAN_OFF = { ...PLAN_ON, on: false }
+  saveDraft('space', 'rework the header')
+  show([], { status: 'idle' }, [{ ...planFirst, on: true }])
+  act(() => stashInOpenBox())
+  expect(box().value).toBe('')
+  expect(turnedOn()).toEqual([PLAN_OFF])
+  // The core says so: something quick is typed and sent with no mode on.
+  show([], { status: 'idle' }, [planFirst])
+  act(() => stashInOpenBox())
+  expect(box().value).toBe('rework the header')
+  expect(turnedOn()).toEqual([PLAN_OFF, PLAN_ON])
+  // Stashed once more: the mode isn't lost.
+  show([], { status: 'idle' }, [{ ...planFirst, on: true }])
+  act(() => stashInOpenBox())
+  show([], { status: 'idle' }, [planFirst])
+  act(() => stashInOpenBox())
+  expect(turnedOn()).toEqual([PLAN_OFF, PLAN_ON, PLAN_OFF, PLAN_ON])
+})
+
+test('a draft stashed with no mode on switches none, then or when it’s back', () => {
+  saveDraft('space', 'rework the header')
+  show([], { status: 'idle' }, [planFirst])
+  act(() => stashInOpenBox())
+  act(() => stashInOpenBox())
+  expect(box().value).toBe('rework the header')
+  expect(turnedOn()).toEqual([])
+})
+
 test('brought back before the core has said which modes there are, its mode is asked for all the same', () => {
   setAside(['plan\nfirst'])
   show([])
   act(() => stashInOpenBox())
+  expect(turnedOn()).toEqual([PLAN_ON])
+})
+
+test('until this chat’s modes arrive, the last chat’s, drawn meanwhile, are never taken for its own', () => {
+  // The first look at a chat borrows what the last one had (state.ts follow), marked stale.
+  const borrowed = (toggles: ComposerToggleInfo[]) => {
+    const before = reduce({ ...initialState, chats: [view({ id: 'other' }), view()], selectedId: 'other' }, { type: 'chat.extensions', chatId: 'other', panels: [], commands: [], toggles })
+    const { extensionUi } = reduce(before, { type: 'select', chatId: 'space' })
+    expect(extensionUi).toMatchObject({ chatId: 'space', stale: true, toggles })
+    show([], { status: 'idle' }, extensionUi!.toggles, extensionUi!.stale)
+  }
+  // The last chat had no Plan first: this one's is still asked for.
+  setAside(['plan\nfirst'])
+  borrowed([])
+  act(() => stashInOpenBox())
+  expect(turnedOn()).toEqual([PLAN_ON])
+  // The last chat's was on: that says nothing of this draft's.
+  borrowed([{ ...planFirst, on: true }])
+  act(() => stashInOpenBox())
+  expect(box().value).toBe('')
   expect(turnedOn()).toEqual([PLAN_ON])
 })
 

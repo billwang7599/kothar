@@ -1973,6 +1973,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
               submit={steady.submit}
               interrupt={steady.interrupt}
               toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
+              togglesStale={props.extensionUi?.stale}
               permissions={permissions}
               send={send}
               commands={engineCommands(engines.find((e) => e.id === (chat.run?.engine ?? chat.engine)))}
