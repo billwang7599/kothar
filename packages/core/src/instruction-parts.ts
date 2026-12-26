@@ -8,7 +8,7 @@ import type { Chat } from './chat.ts'
 import type { ExtensionHook } from './extensions.ts'
 import type { ContextBlock } from './instructions.ts'
 import type { ContextItem } from './shared.ts'
-import type { SessionParts } from './turn.ts'
+import type { SessionParts, SessionPartsOptions } from './turn.ts'
 import { readBytes } from './util.ts'
 
 // A worker's view of its parent's memory, frozen at launch, in the worker's chat folder.
@@ -84,9 +84,7 @@ export function openInstructionParts(deps: InstructionPartsDeps) {
       }
     })
 
-  // zoomable: the session gets the Kothar MCP server's tools (zoom, workers and the rest).
-  // listing: for Settings → Tools and context, not a session starting.
-  const instructionPartsOf = (chat: Chat, zoomable: boolean, listing = false): SessionParts => {
+  const instructionPartsOf = (chat: Chat, { zoomable, listing = false }: SessionPartsOptions): SessionParts => {
     const items = deps.contextItems(chat).filter((item) => !item.missing)
     const role = deps.roleOf(chat)
     const parentView = readBytes(join(chat.dir, PARENT_VIEW_FILE)).toString('utf8')

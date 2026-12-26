@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { accountName } from './shared.ts'
-import { readSaved } from './chat-store.ts'
-import { messageOf, writeFileAtomic } from './util.ts'
+import { messageOf, readSaved, writeFileAtomic } from './util.ts'
 import type { Account, AccountChoice, AccountStatus, AccountLimits, UsageWindow, Adapter, CoreMessage, EngineAccounts, LoginFlow, Machine } from './shared.ts'
 
 const DEFAULT_ID = 'default'

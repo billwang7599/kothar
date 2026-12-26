@@ -5,7 +5,7 @@
 import type { Extension, ExtensionContext, ExtensionUse } from '@kothar/extension-api'
 import { type Approval, approve, coversUpdate, forget, logHistory, logInstall, reviewOf } from './approvals.ts'
 import type { Chat } from './chat.ts'
-import type { Settings } from './chat-store.ts'
+import type { Settings } from './settings-type.ts'
 import { type CommunityEntry, stubOf } from './extensions.ts'
 import { openHotSwap } from './extension-hot-swap.ts'
 import { installedExtensions, type openMarketplace } from './marketplace.ts'

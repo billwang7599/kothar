@@ -1,7 +1,7 @@
 // Kothar's own named prompts, the ones that aren't an extension's or Settings → Agents › Subagents': each one's
 // default, the user's edit if any (settings.json corePrompts, with the default it was made against), and the text
 // agents are sent. Settings → Prompts edits them; the Inspector's "What was sent" labels each and links here.
-import type { Settings } from './chat-store.ts'
+import type { Settings } from './settings-type.ts'
 import { MAX_PROMPT_CHARS, type PromptEdit } from './prompts.ts'
 import type { CoreMessage, PromptInfo } from './shared.ts'
 

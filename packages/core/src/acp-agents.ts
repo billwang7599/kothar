@@ -1,7 +1,7 @@
 // The ACP agents the user added in Settings → Engines (settings.json `acpAgents`). Each one is an engine like the
 // built-in ones, run by the generic ACP adapter (adapters/acp-agent.ts); this module keeps them in the core's adapter
 // list as the user adds, edits and removes them. An agent starts off, like every engine, until the user turns it on.
-import type { Settings } from './chat-store.ts'
+import type { Settings } from './settings-type.ts'
 import { checkAcpAgent, createAcpAgent, isAcpAgentId } from './adapters/acp-agent.ts'
 import type { AcpAgent, Adapter, CoreMessage, EngineInfo } from './shared.ts'
 

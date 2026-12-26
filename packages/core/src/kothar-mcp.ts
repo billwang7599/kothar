@@ -39,7 +39,7 @@ type Hub = {
   clearIdle?(chatId: string): boolean
   // The forget tool: asks the user (or Allow all approves it), then removes the messages from the chat (message-edits.ts forget).
   forget(chatId: string, ids: unknown): Promise<string>
-  // ask_user: the question card in the chat's running turn; undefined when it goes unanswered (turn.ts askQuestions).
+  // ask_user: the question card in the chat's running turn; undefined when it goes unanswered (turn-asks.ts).
   ask(chatId: string, questions: Question[]): Promise<Answers | undefined>
   // Whether the chat's engine has its own question tool on (Claude Code's AskUserQuestion), so ask_user isn't offered.
   asksItself(chatId: string): boolean

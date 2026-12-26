@@ -3,7 +3,7 @@
 // worker thread is tested as it runs in the app.
 //
 //   ticks <n>          wait until the watch has looked n more times, then print "ticked"
-//   command <secret>   mark checking a command whose text is <secret>, as turn.ts does, and block for ever in a regex
+//   command <secret>   mark checking a command whose text is <secret>, as turn-asks.ts does, and block for ever in a regex
 //   block <file>       mark saving a chat and block until <file> exists, then print "unblocked"
 //   windows <n>        post n window freezes, then a crash with the reason "last", to fill the log
 //   cpu <n>            stand idle for n of the watch's looks, then print the process's CPU time and the time passed

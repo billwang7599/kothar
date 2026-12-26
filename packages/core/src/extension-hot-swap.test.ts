@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Extension, ExtensionManifest } from '@kothar/extension-api'
 import { describeExtension } from '@kothar/extension-api/runner'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
@@ -23,7 +23,6 @@ afterEach(async () => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
   dirs = []
   cores = []
-  vi.unstubAllEnvs()
 })
 
 const tempDir = () => {
@@ -68,7 +67,7 @@ function folderWith(id: string, version: string, main: string, change: Partial<E
   return folder
 }
 
-async function start(garage: string) {
+async function start(garage: string, extensionProcesses = true) {
   const adapter = createFakeAdapter([], 0)
   const stock: Extension = { id: 'home', name: 'Home', description: '', enabledByDefault: true }
   const core = openCore({
@@ -77,7 +76,8 @@ async function start(garage: string) {
     defaultEngine: adapter.id,
     machine: sandboxingMachine,
     extensions: [stock],
-    community: await loadCommunityExtensions(garage, (id) => savedOn(garage, id)),
+    community: await loadCommunityExtensions(garage, (id) => savedOn(garage, id), undefined, { extensionProcesses }),
+    extensionProcesses,
   })
   cores.push(core)
   const messages: CoreMessage[] = []
@@ -128,7 +128,6 @@ describe('which extensions swap without a restart', () => {
 
 describe('with the extension protocol on', () => {
   it('turns on, updates and turns off a panel extension live: its views update, nothing else restarts', async () => {
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '1')
     const garage = tempDir()
     // Another community extension, loaded at startup: it must keep running untouched throughout.
     const other = folderWith('steady', '1.0.0', panelOnly('steady', '1.0.0'))
@@ -200,7 +199,6 @@ describe('with the extension protocol on', () => {
   })
 
   it('starts and stops swappable extensions with the Community extensions switch, without a restart', async () => {
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '1')
     const t = await start(tempDir())
     t.handle({ type: 'market.installLocal', path: folderWith('board', '1.0.0', panelOnly('board', '1.0.0')) })
     t.handle({ type: 'extension.setEnabled', extensionId: 'board', enabled: true })
@@ -217,7 +215,6 @@ describe('with the extension protocol on', () => {
   })
 
   it('replaces the running code at once when the same approved files are installed again', async () => {
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '1')
     const t = await start(tempDir())
     // Each load of its code notes a mark of its own, so the test sees which load answers.
     const main = sourceOf(
@@ -244,7 +241,6 @@ describe('with the extension protocol on', () => {
   })
 
   it('keeps the restart for an extension that hears events', async () => {
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '1')
     const t = await start(tempDir())
     const main = sourceOf('listener', '1.0.0', `onChatCreated() {}, commands: [{ id: 'go', label: 'Go', run() {} }]`)
     t.handle({ type: 'market.installLocal', path: folderWith('listener', '1.0.0', main, { uses: ['events', 'commands'] }) })
@@ -256,7 +252,6 @@ describe('with the extension protocol on', () => {
   })
 
   it('keeps the restart for one that loaded at startup and hears events, when it is turned off', async () => {
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '1')
     const garage = tempDir()
     const main = sourceOf('heard', '1.0.0', `onChatCreated() {}`)
     const first = await start(garage)
@@ -273,8 +268,7 @@ describe('with the extension protocol on', () => {
 
 describe('with the extension protocol off (the default)', () => {
   it('runs a panel extension from the next start, as before', async () => {
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
-    const t = await start(tempDir())
+    const t = await start(tempDir(), false)
     t.handle({ type: 'market.installLocal', path: folderWith('later', '1.0.0', panelOnly('later', '1.0.0')) })
     t.handle({ type: 'extension.setEnabled', extensionId: 'later', enabled: true })
     await t.core.extensionSwapsDone()

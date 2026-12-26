@@ -1126,7 +1126,7 @@ export type CopyChange = { path: string; kind: 'added' | 'changed' | 'deleted'; 
  */
 export const GIT_MODES = ['folder', 'worktree'] as const
 export type GitMode = (typeof GIT_MODES)[number]
-// A new install edits in place; a garage from before the setting keeps worktrees (chat-store.ts writes it).
+// A new install edits in place; a garage from before the setting keeps worktrees (settings-file.ts writes it).
 export const NEW_INSTALL_GIT_MODE: GitMode = 'folder'
 export const EARLIER_GIT_MODE: GitMode = 'worktree'
 
@@ -1309,8 +1309,8 @@ export type Upload = { name: string; mimeType: string; base64: string } | { name
 
 // A worker's final reply to its lead: which worker, and why its turn ended early, if it did. from: an extension's
 // report of its own background work instead (ExtensionHost.report), by the extension's id, which chatId is then too.
-// changes: one line per repo for a worker with its own checkouts that changed something (worker-checkouts.ts
-// changesText), so the lead knows there's work to review.
+// changes: one line per repo for a worker with its own checkouts that changed something
+// (subagent-review-text.ts changesText), so the lead knows there's work to review.
 // summary: the same in plain words for the user (changeSummary), one line per repo, shown under the report once its
 // review card is gone (its copy removed, its work sent for review).
 // task: a subagent's whole task when its name is that task cut short (subagentName), for its report's heading: the

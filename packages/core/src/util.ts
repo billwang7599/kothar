@@ -1,12 +1,13 @@
 // Small helpers the core's modules share, kept in one place.
 import { readFileSync } from 'node:fs'
 import { sep } from 'node:path'
+import { isRecord } from './shared.ts'
 
 /** Whether inner is outer or inside it. Both are absolute paths. */
 export const within = (inner: string, outer: string) => inner === outer || inner.startsWith(outer.replace(/\/?$/, sep))
 
 // A plain object: not null and not an array (kept in shared.ts, which the window loads too).
-export { isRecord } from './shared.ts'
+export { isRecord }
 export { writeFileAtomic } from './safe-save.ts'
 
 /** Text with every regex special character escaped, so it matches itself. */
@@ -45,4 +46,19 @@ export function readJsonFile(file: string): any {
   } catch (error) {
     throw new Error(`${file} is damaged (${messageOf(error)})`)
   }
+}
+
+/**
+ * A saved settings or accounts file that must be read for Kothar to start. One that won't parse throws an error naming
+ * it and saying it was left as it is; without is what moving it out of the folder starts Kothar with.
+ */
+export function readSaved(file: string, without: string): Record<string, any> {
+  let saved: unknown
+  try {
+    saved = readJsonFile(file)
+    if (!isRecord(saved)) throw new Error(`${file} is damaged (it doesn't hold an object)`)
+  } catch (error) {
+    throw new Error(`${messageOf(error)}. Kothar left it as it is: fix it, or move it out of that folder to start ${without}.`)
+  }
+  return saved
 }

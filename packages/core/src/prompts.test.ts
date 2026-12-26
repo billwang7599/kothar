@@ -1,6 +1,6 @@
 import type { Extension } from '@kothar/extension-api'
 import { describe, expect, it } from 'vitest'
-import type { Settings } from './chat-store.ts'
+import type { Settings } from './settings-type.ts'
 import { instructionSections, buildInstructions } from './instructions.ts'
 import { seededParts, seededPrompt } from './memory.ts'
 import { declaredPrompts, openPrompts } from './prompts.ts'

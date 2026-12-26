@@ -29,7 +29,7 @@ const partsWith = (extensions: Extension[]) => {
     contextOf: () => ({}) as ExtensionContext,
     extensionError: (extension, error) => errors.push([extension.id, (error as Error).message]),
   })
-  return { parts: instructionPartsOf(chat, true), errors }
+  return { parts: instructionPartsOf(chat, { zoomable: true }), errors }
 }
 
 test("every extension's contextInstructions blocks reach the parts, checked and trimmed, in load order", () => {

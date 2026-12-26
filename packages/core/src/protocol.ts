@@ -1,5 +1,6 @@
 // The UI's messages (ClientMessage), one handler each: a handler checks what came in, calls the core through deps and
-// replies. Nothing here keeps state; the core passes in what the handlers reach as plain functions.
+// replies. Nothing here keeps state; the core passes in what the handlers reach as plain functions. They're grouped by
+// what they act on, each group beside the deps it takes; openProtocol puts them in one table.
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Extension, ExtensionAction, ExtensionFileSpot, ExtensionUse, ExtensionWaitAnswer } from '@kothar/extension-api'
@@ -59,20 +60,29 @@ export type Reply = (message: CoreMessage) => void
 type Marketplace = ReturnType<typeof openMarketplace>
 type Accounts = ReturnType<typeof openAccounts>
 
-export type ProtocolDeps = {
+type Handlers = {
+  [T in ClientMessage['type']]: (message: Extract<ClientMessage, { type: T }>, reply: Reply) => unknown
+}
+
+// What a window says the user confirmed, or undefined when it isn't whole: then an update confirms nothing.
+const confirmedUpdate = (value: unknown): ConfirmedUpdate | undefined =>
+  isRecord(value) && typeof value.main === 'string' && Array.isArray(value.added) ? (value as ConfirmedUpdate) : undefined
+
+// What more than one group's handlers reach. Each group's own deps name the ones it takes.
+type SharedDeps = {
   broadcast: (message: CoreMessage) => void
-  /** A window's navigator.onLine (connectivity.ts), keyed by its socket's reply, which the server keeps per socket. */
-  reportOnline?: (client: Reply, online: boolean) => void
+  chatFor: (chatId: string) => Chat
+  extensionFor: (id: string) => Extension
+  setExtensionEnabled: (extension: Extension, enabled: boolean) => void
+  setCommunityExtensions: (enabled: boolean) => void
+}
+
+// Chats and the groups they sit in.
+type ChatDeps = Pick<SharedDeps, 'broadcast' | 'chatFor'> & {
   /** A turn's file diff from its kept copies (turn-files.ts), for the changes line; undefined once they're gone. */
   changesPatch?: (chat: Chat, key: string, diff: number, name: string) => string | undefined
   /** The time, for when a chat was read. */
   now: () => Date
-  isQuitting: () => boolean
-  /** Restarts Kothar; without it, the user restarts it themselves. */
-  restart?: () => void
-
-  // Chats
-  chatFor: (chatId: string) => Chat
   shownChats: () => Chat[]
   createChat: (spec: NewChat) => ChatInfo
   renameChat: (chat: Chat, name: unknown) => void
@@ -86,178 +96,17 @@ export type ProtocolDeps = {
   updateChat: (chat: Chat, change: Partial<ChatInfo>, options?: { later?: boolean }) => void
   checkActive: (chat: Chat) => void
   setModel: (chat: Chat, engine?: string, model?: string, thinking?: string) => void
-
-  // Turns
-  sendMessage: (chat: Chat, text: unknown, uploads: unknown, steering?: boolean, modes?: unknown) => void
-  /** Whether a streamed file is still staged (uploads.ts), so a refused message can hand it back. */
-  uploadStaged: (id: string) => boolean
-  retryFailed: (chat: Chat, entry: number) => void
-  deleteMessage: (chat: Chat, entry: unknown) => void
-  editMessage: (chat: Chat, entry: unknown, text: unknown) => void
-  undoMessage: (chat: Chat, entry: unknown) => CoreMessage
-  setQueue: (chat: Chat, queue: QueuedMessage[]) => void
-  editQueued: (chat: Chat, id: string, text?: string, hold?: boolean) => void
-  interrupt: (chat: Chat, force: boolean) => void
-  respond: (chat: Chat, requestId: string, allow: boolean, trust?: unknown) => void
-  answer: (chat: Chat, requestId: string, answers: unknown) => void
-  /** Whether the card was answered already (another window got there first). */
-  answeredAlready: (chat: Chat, requestId: string, kind: 'permission' | 'question') => boolean
-
-  // Context
-  contextItems: (chat: Chat) => ContextItem[]
-  addContext: (chat: Chat, section: 'folders' | 'files', path: unknown, restore?: ContextRestore) => void
-  removeContext: (chat: Chat, section: 'folders' | 'files', path: unknown) => void
-  setFolderMode: (chat: Chat, path: unknown, mode: unknown) => void
-  setChatGitMode: (chat: Chat, path: unknown, mode: unknown) => void
-  copyChanges: (chat: Chat, path: unknown) => Promise<CopyChange[]>
-  copyBack: (chat: Chat, path: unknown, files: unknown, overwrite: boolean) => Promise<number>
-  // A worker's changes, waiting on its space: Merge, Squash, Discard or Keep (worker-checkouts.ts).
-  reviewWorker: (space: Chat, workerId: string, action: ReviewAction) => Promise<string>
-  writeInstructions: (text: string, base?: string) => void
-
-  // Settings
-  setEngineEnabled: (engine: string, enabled: boolean) => void
-  detectEngines: () => Promise<void>
-  acpAgents: { save: (agent: unknown) => Promise<unknown>; remove: (engine: string) => void }
-  setWorkFolder: (path: unknown) => void
-  setPermissionDefault: (name: unknown, enabled: boolean) => void
-  setSshHostsDefault: (hosts: unknown) => void
   profiles: {
     setChatProfile: (chat: Chat, profile: unknown) => void
     dismissNotice: (chat: Chat) => void
-    setProfiles: (profiles: unknown) => void
-    setDefault: (profile: unknown) => void
   }
-  setTerminal: (terminal: unknown) => void
-  setGitMode: (mode: unknown) => void
-  dismissGitModeNotice: () => void
-  dismissMovedOut: (id: string) => void
-  setMemory: (engine?: string, model?: string) => void
-  workers: Pick<Workers, 'set' | 'setInstructions'>
-  engineTools: Pick<EngineTools, 'setEnabled' | 'setTool' | 'reset'>
-  corePrompts: Pick<CorePrompts, 'set'>
-  models: Pick<ReturnType<typeof openModels>, 'setList'>
-  followModels: () => void
-  accounts: Pick<Accounts, 'login' | 'addApiKey' | 'submitCode' | 'signInAgain' | 'cancelLogin' | 'use' | 'remove'>
-
-  // Extensions
-  extensionFor: (id: string) => Extension
-  extensionsOf: (chat: Chat) => Extract<CoreMessage, { type: 'chat.extensions' }>
-  openPanel: (chat: Chat, extensionId: unknown, panelId: unknown, opened?: boolean) => void | Promise<void>
-  /** A window shows a panel, or stopped showing it (panel-holds.ts), keyed by its socket's reply. */
-  panelShown?: (client: Reply, chatId: string, extensionId: string, panelId: string, place: string, shown: boolean) => void
-  /** A window shows an extension's settings view, or stopped showing it (panel-holds.ts), keyed by its socket's reply. */
-  settingsViewShown?: (client: Reply, extensionId: string, place: 'settings' | 'market', shown: boolean) => void
-  openFileIn: (chat: Chat, file: ExtensionFileSpot) => Promise<{ extension: string; panel: string } | undefined>
-  panelOf: (chat: Chat, extensionId: unknown, panelId: unknown) => unknown
-  panelAction: (chat: Chat, extensionId: unknown, panelId: unknown, action: ExtensionAction) => Promise<void>
-  setSpaceValue: (extension: Extension, chat: Chat, key: string, value: unknown) => void
-  runCommand: (chat: Chat, extensionId: unknown, commandId: unknown) => void
-  runMessageAction: (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown) => Promise<Extract<CoreMessage, { type: 'extension.message.naming' }> | undefined>
-  nameMessage: (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown, text: unknown) => Promise<void>
-  renderDetail: (chat: Chat, extensionId: unknown, detailId: unknown, entry: unknown) => Promise<Extract<CoreMessage, { type: 'extension.detail' }>>
-  toolFrames: Pick<ToolFrames, 'page' | 'request'>
-  renderNoteView: (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown) => Promise<Extract<CoreMessage, { type: 'extension.noteView' }>>
-  noteViewAction: (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown, action: ExtensionAction) => Promise<void>
-  flipToggle: (chat: Chat, extensionId: unknown, toggleId: unknown, on: unknown, also?: boolean) => Promise<void>
-  answerWait: (chat: Chat, extensionId: string, answer: ExtensionWaitAnswer) => void
-  setExtensionEnabled: (extension: Extension, enabled: boolean) => void
-  setExtensionValue: (extension: Extension, key: string, value: unknown) => void
-  setPrompt: (extension: Extension, id: string, text: string | undefined) => void
-  install: (extension: Extension) => void
-  cancelInstall: (extension: Extension) => void
-  upgrade: (extension: Extension, action: UpgradeAction) => void
-  settingsViewChanged: (extension: Extension) => void
-  settingsViewAction: (extension: Extension, action: ExtensionAction) => Promise<void>
-  marketView: (extension: Extension, item: string) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
-  marketAction: (extension: Extension, item: string, action: ExtensionAction) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
-  marketUninstall: (extension: Extension, item: string) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
-  // The catalog's tools and skills were read again: the extensions filling those tabs list them.
-  marketListedChanged?: () => void
-  setCommunityExtensions: (enabled: boolean) => void
-  marketplaceOn: () => boolean
-  // Settings → General → Advanced → Debug mode: the Marketplace lists its developer examples too.
-  debugMode: () => boolean
-  /** Debug mode's scroll recorder: keeps a chat's batch of lines in its folder (scroll-debug.ts). */
-  scrollDebug: (chatId: unknown, lines: unknown) => void
-  setMarketplace: (enabled: boolean) => void
-
-  // Marketplace
-  marketplace: Pick<Marketplace, 'listing' | 'savedListing' | 'checkedAt' | 'installed' | 'install' | 'installLocal' | 'checkLocal' | 'uninstall'>
-  builtInIds: ReadonlySet<string>
-  communityChanged: (id: string, added: ExtensionUse[], confirmed?: ConfirmedUpdate) => void
-  marketChanged: (kind: MarketKind) => void
-  uninstallExtension: (id: string) => void
-
-  // Import projects (import-projects.ts)
-  scanSetup: () => Promise<{ folders: SuggestedFolder[]; setup: DetectedSetup }>
-  importSetup: (choice: SetupChoice) => Promise<SetupImported>
-  // Bring what your old agent knows: its pasted answer, read (carryover.ts).
-  parseCarryover: (text: string) => CarryOver
-  unlinkInstructions: (path: unknown) => void
-  // Settings → Tools and context (tool-cost.ts).
-  toolCost: (chatId?: string) => ToolCost
-
-  // The computer
-  reveal: (path: unknown) => Promise<void>
-  terminalFor: (chat: Chat, path: unknown) => Promise<void>
-  fileLinks: ReturnType<typeof openFileLinks>
-  setEditor: (editor: unknown, command?: unknown) => void
-  setOpenWith: (row: unknown, app: unknown) => void
-  chooseOpenWith: (row: unknown) => Promise<void>
-  addOpenWithType: (ext: unknown) => void
-  renameOpenWithType: (from: unknown, to: unknown) => void
-  removeOpenWithType: (ext: unknown) => void
-  setAttachmentLimit: (bytes: unknown) => void
-  setShowTokens: (shown: unknown) => void
-  setDebugMode: (on: unknown) => void
-  setSpacesSeeEachOther: (on: unknown) => void
-  noteSetup: (what: unknown) => void
+  // A worker's changes, waiting on its space: Merge, Squash, Discard or Keep (worker-checkouts.ts).
+  reviewWorker: (space: Chat, workerId: string, action: ReviewAction) => Promise<string>
 }
 
-type Handlers = {
-  [T in ClientMessage['type']]: (message: Extract<ClientMessage, { type: T }>, reply: Reply) => unknown
-}
-
-// What a window says the user confirmed, or undefined when it isn't whole: then an update confirms nothing.
-const confirmedUpdate = (value: unknown): ConfirmedUpdate | undefined =>
-  isRecord(value) && typeof value.main === 'string' && Array.isArray(value.added) ? (value as ConfirmedUpdate) : undefined
-
-export function openProtocol(deps: ProtocolDeps) {
-  const { broadcast, chatFor, marketplace, accounts } = deps
-
-  // After the user confirmed (the moved-out notice's Install, a switch in Home's first welcome): installs a community
-  // extension from the Marketplace and turns it on, community extensions too, as the Marketplace's Install and Turn on
-  // would. It runs from the next start.
-  const installAndTurnOn = (id: string, reply: Reply) => {
-    const kind = 'extension'
-    if (!deps.marketplaceOn()) return reply({ type: 'market.installFailed', kind, id, error: MARKETPLACE_OFF })
-    return void marketplace.install(kind, id).then(
-      ({ added }) => {
-        deps.communityChanged(id, added)
-        deps.marketChanged(kind)
-        deps.setCommunityExtensions(true)
-        deps.setExtensionEnabled(deps.extensionFor(id), true)
-      },
-      (error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }),
-    )
-  }
-
-  // A folder whose manifest takes a core extension's id is refused; a broken manifest is the marketplace's to explain.
-  const refuseBuiltInId = (path: string) => {
-    const id = (() => {
-      try {
-        return (readJson(join(path.trim(), 'manifest.json')) as { id?: unknown }).id
-      } catch {
-        return undefined
-      }
-    })()
-    if (typeof id === 'string' && deps.builtInIds.has(id)) throw new Error(`A built-in extension is already called "${id}"`)
-  }
-
-  const handlers = {
-    'connectivity.report': (message, reply) => void deps.reportOnline?.(reply, message.online === true),
-    // Chats
+function chatHandlers(deps: ChatDeps) {
+  const { broadcast, chatFor } = deps
+  return {
     'chat.create': (message) =>
       void deps.createChat({
         name: message.name,
@@ -265,26 +114,6 @@ export function openProtocol(deps: ProtocolDeps) {
         folders: message.folders,
         files: message.files,
       }),
-    'projects.suggest': (_message, reply) =>
-      void deps.scanSetup().then(
-        ({ folders, setup }) => reply({ type: 'projects.suggested', folders, setup }),
-        (error) => reply({ type: 'error', message: messageOf(error) }),
-      ),
-    'setup.import': (message, reply) =>
-      void deps.importSetup(checkChoice(message as unknown as Record<string, unknown>)).then(
-        (imported) => reply({ type: 'setup.imported', ...imported }),
-        (error) => reply({ type: 'error', message: messageOf(error) }),
-      ),
-    'carryover.parse': (message, reply) => reply({ type: 'carryover.parsed', carryover: deps.parseCarryover(String(message.text ?? '')) }),
-    'instructions.unlink': (message) => deps.unlinkInstructions(message.path),
-    'toolCost.get': (message, reply) => {
-      try {
-        const chatId = typeof message.chatId === 'string' ? message.chatId : undefined
-        reply({ type: 'toolCost', cost: deps.toolCost(chatId), ...(chatId && { for: chatId }) })
-      } catch (error) {
-        reply({ type: 'error', message: messageOf(error) })
-      }
-    },
     'chat.rename': (message) => deps.renameChat(chatFor(message.chatId), message.name),
     'chat.reopen': (message) => deps.reopenSpace(String(message.chatId)),
     'chat.show': (message) => broadcast({ type: 'chat.show', chatId: chatFor(message.chatId).info.id }),
@@ -383,8 +212,30 @@ export function openProtocol(deps: ProtocolDeps) {
       const found = findInChat(chatFor(message.chatId).entries, query)
       return reply({ type: 'find.results', id: Number(message.id), chatId: message.chatId, query, ...found })
     },
+  } satisfies Partial<Handlers>
+}
 
-    // Turns
+// Turns: messages, the queue, and the cards a running turn waits on.
+type TurnDeps = Pick<SharedDeps, 'chatFor'> & {
+  sendMessage: (chat: Chat, text: unknown, uploads: unknown, steering?: boolean, modes?: unknown) => void
+  /** Whether a streamed file is still staged (uploads.ts), so a refused message can hand it back. */
+  uploadStaged: (id: string) => boolean
+  retryFailed: (chat: Chat, entry: number) => void
+  deleteMessage: (chat: Chat, entry: unknown) => void
+  editMessage: (chat: Chat, entry: unknown, text: unknown) => void
+  undoMessage: (chat: Chat, entry: unknown) => CoreMessage
+  setQueue: (chat: Chat, queue: QueuedMessage[]) => void
+  editQueued: (chat: Chat, id: string, text?: string, hold?: boolean) => void
+  interrupt: (chat: Chat, force: boolean) => void
+  respond: (chat: Chat, requestId: string, allow: boolean, trust?: unknown) => void
+  answer: (chat: Chat, requestId: string, answers: unknown) => void
+  /** Whether the card was answered already (another window got there first). */
+  answeredAlready: (chat: Chat, requestId: string, kind: 'permission' | 'question') => boolean
+}
+
+function turnHandlers(deps: TurnDeps) {
+  const { chatFor } = deps
+  return {
     // A refused draft goes back to its sender, text and files, to put back in the composer; any other send that's
     // refused throws, as before.
     'chat.send': (message, reply) => {
@@ -446,8 +297,26 @@ export function openProtocol(deps: ProtocolDeps) {
       if (deps.answeredAlready(chat, message.requestId, 'question')) return reply({ type: 'request.answered', chatId: chat.info.id, requestId: message.requestId })
       return deps.answer(chat, message.requestId, message.answers)
     },
+  } satisfies Partial<Handlers>
+}
 
-    // Context
+// A chat's context: its folders, files and instructions.
+type ContextDeps = Pick<SharedDeps, 'chatFor'> & {
+  contextItems: (chat: Chat) => ContextItem[]
+  addContext: (chat: Chat, section: 'folders' | 'files', path: unknown, restore?: ContextRestore) => void
+  removeContext: (chat: Chat, section: 'folders' | 'files', path: unknown) => void
+  setFolderMode: (chat: Chat, path: unknown, mode: unknown) => void
+  setChatGitMode: (chat: Chat, path: unknown, mode: unknown) => void
+  copyChanges: (chat: Chat, path: unknown) => Promise<CopyChange[]>
+  copyBack: (chat: Chat, path: unknown, files: unknown, overwrite: boolean) => Promise<number>
+  writeInstructions: (text: string, base?: string) => void
+  extensionsOf: (chat: Chat) => Extract<CoreMessage, { type: 'chat.extensions' }>
+  unlinkInstructions: (path: unknown) => void
+}
+
+function contextHandlers(deps: ContextDeps) {
+  const { chatFor } = deps
+  return {
     'context.get': (message, reply) => {
       const chat = chatFor(message.chatId)
       reply({ type: 'chat.context', chatId: chat.info.id, items: withTokens(deps.contextItems(chat)) })
@@ -483,8 +352,57 @@ export function openProtocol(deps: ProtocolDeps) {
         if (typeof message.text !== 'string') throw new Error('Instructions text is missing')
         deps.writeInstructions(message.text, optionalString(message.base))
       }),
+    'instructions.unlink': (message) => deps.unlinkInstructions(message.path),
+  } satisfies Partial<Handlers>
+}
 
-    // Extensions in a chat
+// Import projects, and what an old agent knows.
+type ImportDeps = {
+  // Import projects (import-projects.ts)
+  scanSetup: () => Promise<{ folders: SuggestedFolder[]; setup: DetectedSetup }>
+  importSetup: (choice: SetupChoice) => Promise<SetupImported>
+  // Bring what your old agent knows: its pasted answer, read (carryover.ts).
+  parseCarryover: (text: string) => CarryOver
+}
+
+function importHandlers(deps: ImportDeps) {
+  return {
+    'projects.suggest': (_message, reply) =>
+      void deps.scanSetup().then(
+        ({ folders, setup }) => reply({ type: 'projects.suggested', folders, setup }),
+        (error) => reply({ type: 'error', message: messageOf(error) }),
+      ),
+    'setup.import': (message, reply) =>
+      void deps.importSetup(checkChoice(message as unknown as Record<string, unknown>)).then(
+        (imported) => reply({ type: 'setup.imported', ...imported }),
+        (error) => reply({ type: 'error', message: messageOf(error) }),
+      ),
+    'carryover.parse': (message, reply) => reply({ type: 'carryover.parsed', carryover: deps.parseCarryover(String(message.text ?? '')) }),
+  } satisfies Partial<Handlers>
+}
+
+// Extensions in a chat: panels, commands, message actions, pages and waits.
+type ExtensionInChatDeps = Pick<SharedDeps, 'broadcast' | 'chatFor' | 'extensionFor'> & {
+  openPanel: (chat: Chat, extensionId: unknown, panelId: unknown, opened?: boolean) => void | Promise<void>
+  /** A window shows a panel, or stopped showing it (panel-holds.ts), keyed by its socket's reply. */
+  panelShown?: (client: Reply, chatId: string, extensionId: string, panelId: string, place: string, shown: boolean) => void
+  panelOf: (chat: Chat, extensionId: unknown, panelId: unknown) => unknown
+  panelAction: (chat: Chat, extensionId: unknown, panelId: unknown, action: ExtensionAction) => Promise<void>
+  setSpaceValue: (extension: Extension, chat: Chat, key: string, value: unknown) => void
+  runCommand: (chat: Chat, extensionId: unknown, commandId: unknown) => void
+  runMessageAction: (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown) => Promise<Extract<CoreMessage, { type: 'extension.message.naming' }> | undefined>
+  nameMessage: (chat: Chat, extensionId: unknown, actionId: unknown, entry: unknown, text: unknown) => Promise<void>
+  renderDetail: (chat: Chat, extensionId: unknown, detailId: unknown, entry: unknown) => Promise<Extract<CoreMessage, { type: 'extension.detail' }>>
+  toolFrames: Pick<ToolFrames, 'page' | 'request'>
+  renderNoteView: (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown) => Promise<Extract<CoreMessage, { type: 'extension.noteView' }>>
+  noteViewAction: (chat: Chat, extensionId: unknown, viewId: unknown, key: unknown, action: ExtensionAction) => Promise<void>
+  flipToggle: (chat: Chat, extensionId: unknown, toggleId: unknown, on: unknown, also?: boolean) => Promise<void>
+  answerWait: (chat: Chat, extensionId: string, answer: ExtensionWaitAnswer) => void
+}
+
+function extensionInChatHandlers(deps: ExtensionInChatDeps) {
+  const { broadcast, chatFor } = deps
+  return {
     'extension.panel.get': (message, reply) => {
       const chat = chatFor(message.chatId)
       const drawn = deps.openPanel(chat, message.extension, message.panel, message.opened === true)
@@ -547,14 +465,64 @@ export function openProtocol(deps: ProtocolDeps) {
     'extension.toggle': (message) => deps.flipToggle(chatFor(message.chatId), message.extension, message.toggle, message.on, message.also === true),
     'extension.wait.answer': (message) =>
       deps.answerWait(chatFor(message.chatId), String(message.extension), { button: String(message.button) }),
+  } satisfies Partial<Handlers>
+}
 
-    // Settings
+// Engines, their tools and the models they run.
+type EngineDeps = {
+  setEngineEnabled: (engine: string, enabled: boolean) => void
+  detectEngines: () => Promise<void>
+  acpAgents: { save: (agent: unknown) => Promise<unknown>; remove: (engine: string) => void }
+  setMemory: (engine?: string, model?: string) => void
+  engineTools: Pick<EngineTools, 'setEnabled' | 'setTool' | 'reset'>
+  models: Pick<ReturnType<typeof openModels>, 'setList'>
+  followModels: () => void
+}
+
+function engineHandlers(deps: EngineDeps) {
+  return {
     'engine.setEnabled': (message) => deps.setEngineEnabled(String(message.engine), message.enabled === true),
     'engines.detect': () => deps.detectEngines(),
     'acpAgent.save': async (message) => {
       await deps.acpAgents.save(message.agent)
     },
     'acpAgent.remove': (message) => deps.acpAgents.remove(String(message.engine)),
+    'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),
+    'engineTools.setEnabled': (message) => deps.engineTools.setEnabled(message.engine, message.enabled),
+    'engineTools.setTool': (message) => deps.engineTools.setTool(message.engine, message.tool, message.on),
+    'engineTools.reset': (message) => deps.engineTools.reset(message.engine),
+    'models.setList': (message) => {
+      deps.models.setList(message.role, message.models)
+      return deps.followModels()
+    },
+  } satisfies Partial<Handlers>
+}
+
+// Kothar's other settings.
+type SettingsDeps = {
+  setWorkFolder: (path: unknown) => void
+  setPermissionDefault: (name: unknown, enabled: boolean) => void
+  setSshHostsDefault: (hosts: unknown) => void
+  profiles: {
+    setProfiles: (profiles: unknown) => void
+    setDefault: (profile: unknown) => void
+  }
+  setGitMode: (mode: unknown) => void
+  dismissGitModeNotice: () => void
+  dismissMovedOut: (id: string) => void
+  workers: Pick<Workers, 'set' | 'setInstructions'>
+  corePrompts: Pick<CorePrompts, 'set'>
+  // Settings → Tools and context (tool-cost.ts).
+  toolCost: (chatId?: string) => ToolCost
+  setAttachmentLimit: (bytes: unknown) => void
+  setShowTokens: (shown: unknown) => void
+  setDebugMode: (on: unknown) => void
+  setSpacesSeeEachOther: (on: unknown) => void
+  noteSetup: (what: unknown) => void
+}
+
+function settingsHandlers(deps: SettingsDeps) {
+  return {
     'workFolder.set': (message) => {
       try {
         deps.setWorkFolder(message.path)
@@ -567,42 +535,47 @@ export function openProtocol(deps: ProtocolDeps) {
     'permission.setSshHosts': (message) => deps.setSshHostsDefault(message.hosts),
     'profiles.set': (message) => deps.profiles.setProfiles(message.profiles),
     'profiles.setDefault': (message) => deps.profiles.setDefault(message.profile),
-    'terminal.set': (message) => deps.setTerminal(message.terminal),
     'gitMode.set': (message) => deps.setGitMode(message.mode),
     'gitMode.dismissNotice': () => deps.dismissGitModeNotice(),
     'movedOut.dismiss': (message) => deps.dismissMovedOut(String(message.id)),
-    'editor.set': (message) => deps.setEditor(message.editor, message.command),
-    'openWith.set': (message) => deps.setOpenWith(message.row, message.app),
-    // macOS's chooser waits on the user, so the reply doesn't: a failure comes back as an error toast.
-    'openWith.choose': (message, reply) =>
-      void deps.chooseOpenWith(message.row).catch((error) => reply({ type: 'error', message: messageOf(error) })),
-    'openWith.add': (message) => deps.addOpenWithType(message.ext),
-    'openWith.rename': (message) => deps.renameOpenWithType(message.from, message.to),
-    'openWith.remove': (message) => deps.removeOpenWithType(message.ext),
     'attachmentLimit.set': (message) => deps.setAttachmentLimit(message.bytes),
     'tokens.show': (message) => deps.setShowTokens(message.shown),
     'debugMode.set': (message) => deps.setDebugMode(message.on),
-    'debug.scroll': (message) => deps.scrollDebug(message.chatId, message.lines),
     'spacesSeeEachOther.set': (message) => deps.setSpacesSeeEachOther(message.on),
     'setup.note': (message) => deps.noteSetup(message.what),
-    'memory.set': (message) => deps.setMemory(optionalText(message.engine), optionalText(message.model)),
     'workers.set': (message) => deps.workers.set({ start: message.start, limit: message.limit, ownCheckouts: message.ownCheckouts, pickModels: message.pickModels }),
     'workers.prompt.set': (message) => deps.workers.setInstructions(typeof message.text === 'string' ? message.text : undefined),
-    'engineTools.setEnabled': (message) => deps.engineTools.setEnabled(message.engine, message.enabled),
-    'engineTools.setTool': (message) => deps.engineTools.setTool(message.engine, message.tool, message.on),
-    'engineTools.reset': (message) => deps.engineTools.reset(message.engine),
     'corePrompt.set': (message) => deps.corePrompts.set(String(message.id), typeof message.text === 'string' ? message.text : undefined),
-    'models.setList': (message) => {
-      deps.models.setList(message.role, message.models)
-      return deps.followModels()
+    'toolCost.get': (message, reply) => {
+      try {
+        const chatId = typeof message.chatId === 'string' ? message.chatId : undefined
+        reply({ type: 'toolCost', cost: deps.toolCost(chatId), ...(chatId && { for: chatId }) })
+      } catch (error) {
+        reply({ type: 'error', message: messageOf(error) })
+      }
     },
-    'app.restart': () => {
-      if (!deps.restart) throw new Error('This Kothar can\'t restart itself. Stop it and start it again.')
-      if (deps.isQuitting()) return
-      return deps.restart()
-    },
+  } satisfies Partial<Handlers>
+}
 
-    // Extensions in Settings
+// Extensions in Settings.
+type ExtensionSettingsDeps = Pick<SharedDeps, 'extensionFor' | 'setExtensionEnabled' | 'setCommunityExtensions'> & {
+  /** A window shows an extension's settings view, or stopped showing it (panel-holds.ts), keyed by its socket's reply. */
+  settingsViewShown?: (client: Reply, extensionId: string, place: 'settings' | 'market', shown: boolean) => void
+  setExtensionValue: (extension: Extension, key: string, value: unknown) => void
+  setPrompt: (extension: Extension, id: string, text: string | undefined) => void
+  install: (extension: Extension) => void
+  cancelInstall: (extension: Extension) => void
+  upgrade: (extension: Extension, action: UpgradeAction) => void
+  settingsViewChanged: (extension: Extension) => void
+  settingsViewAction: (extension: Extension, action: ExtensionAction) => Promise<void>
+  marketView: (extension: Extension, item: string) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
+  marketAction: (extension: Extension, item: string, action: ExtensionAction) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
+  marketUninstall: (extension: Extension, item: string) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
+  setMarketplace: (enabled: boolean) => void
+}
+
+function extensionSettingsHandlers(deps: ExtensionSettingsDeps) {
+  return {
     'extension.setEnabled': (message) =>
       deps.setExtensionEnabled(deps.extensionFor(String(message.extensionId)), message.enabled === true),
     'extension.setValue': (message) =>
@@ -638,8 +611,16 @@ export function openProtocol(deps: ProtocolDeps) {
     'extension.cancelInstall': (message) => deps.cancelInstall(deps.extensionFor(String(message.extensionId))),
     'communityExtensions.setEnabled': (message) => deps.setCommunityExtensions(message.enabled === true),
     'marketplace.setEnabled': (message) => deps.setMarketplace(message.enabled === true),
+  } satisfies Partial<Handlers>
+}
 
-    // Accounts
+// Accounts.
+type AccountDeps = {
+  accounts: Pick<Accounts, 'login' | 'addApiKey' | 'submitCode' | 'signInAgain' | 'cancelLogin' | 'use' | 'remove'>
+}
+
+function accountHandlers({ accounts }: AccountDeps) {
+  return {
     'account.login': (message) =>
       accounts.login(String(message.engine), optionalText(message.provider), optionalText(message.method)),
     'account.addApiKey': (message) =>
@@ -655,8 +636,56 @@ export function openProtocol(deps: ProtocolDeps) {
     'account.use': (message) => accounts.use(String(message.engine), String(message.accountId)),
     'account.remove': (message, reply) =>
       accounts.remove(String(message.engine), String(message.accountId), reply),
+  } satisfies Partial<Handlers>
+}
 
-    // Marketplace
+// The Marketplace.
+type MarketDeps = Pick<SharedDeps, 'extensionFor' | 'setExtensionEnabled' | 'setCommunityExtensions'> & {
+  // The catalog's tools and skills were read again: the extensions filling those tabs list them.
+  marketListedChanged?: () => void
+  marketplaceOn: () => boolean
+  // Settings → General → Advanced → Debug mode: the Marketplace lists its developer examples too.
+  debugMode: () => boolean
+  marketplace: Pick<Marketplace, 'listing' | 'savedListing' | 'checkedAt' | 'installed' | 'install' | 'installLocal' | 'checkLocal' | 'uninstall'>
+  builtInIds: ReadonlySet<string>
+  communityChanged: (id: string, added: ExtensionUse[], confirmed?: ConfirmedUpdate) => void
+  marketChanged: (kind: MarketKind) => void
+  uninstallExtension: (id: string) => void
+}
+
+function marketHandlers(deps: MarketDeps) {
+  const { marketplace } = deps
+
+  // After the user confirmed (the moved-out notice's Install, a switch in Home's first welcome): installs a community
+  // extension from the Marketplace and turns it on, community extensions too, as the Marketplace's Install and Turn on
+  // would. It runs from the next start.
+  const installAndTurnOn = (id: string, reply: Reply) => {
+    const kind = 'extension'
+    if (!deps.marketplaceOn()) return reply({ type: 'market.installFailed', kind, id, error: MARKETPLACE_OFF })
+    return void marketplace.install(kind, id).then(
+      ({ added }) => {
+        deps.communityChanged(id, added)
+        deps.marketChanged(kind)
+        deps.setCommunityExtensions(true)
+        deps.setExtensionEnabled(deps.extensionFor(id), true)
+      },
+      (error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }),
+    )
+  }
+
+  // A folder whose manifest takes a core extension's id is refused; a broken manifest is the marketplace's to explain.
+  const refuseBuiltInId = (path: string) => {
+    const id = (() => {
+      try {
+        return (readJson(join(path.trim(), 'manifest.json')) as { id?: unknown }).id
+      } catch {
+        return undefined
+      }
+    })()
+    if (typeof id === 'string' && deps.builtInIds.has(id)) throw new Error(`A built-in extension is already called "${id}"`)
+  }
+
+  return {
     // While the Marketplace is off it can't be browsed or installed from; uninstalling still works.
     'marketplace.list': (message, reply) => {
       const shown = (entries: MarketEntry[]) => (deps.debugMode() ? entries : entries.filter((entry) => !isExample(entry)))
@@ -745,8 +774,27 @@ export function openProtocol(deps: ProtocolDeps) {
       else marketplace.uninstall(message.kind, message.id)
       return deps.marketChanged(message.kind)
     },
+  } satisfies Partial<Handlers>
+}
 
-    // The computer
+// The computer: opening files and folders, and the apps they open with.
+type ComputerDeps = Pick<SharedDeps, 'chatFor'> & {
+  setTerminal: (terminal: unknown) => void
+  openFileIn: (chat: Chat, file: ExtensionFileSpot) => Promise<{ extension: string; panel: string } | undefined>
+  reveal: (path: unknown) => Promise<void>
+  terminalFor: (chat: Chat, path: unknown) => Promise<void>
+  fileLinks: ReturnType<typeof openFileLinks>
+  setEditor: (editor: unknown, command?: unknown) => void
+  setOpenWith: (row: unknown, app: unknown) => void
+  chooseOpenWith: (row: unknown) => Promise<void>
+  addOpenWithType: (ext: unknown) => void
+  renameOpenWithType: (from: unknown, to: unknown) => void
+  removeOpenWithType: (ext: unknown) => void
+}
+
+function computerHandlers(deps: ComputerDeps) {
+  const { chatFor } = deps
+  return {
     // Show in Finder, from an extension's view (a text with reveal). Refused paths come back as an error.
     reveal: (message, reply) =>
       void deps.reveal(message.path).catch((error) => reply({ type: 'error', message: messageOf(error) })),
@@ -783,6 +831,70 @@ export function openProtocol(deps: ProtocolDeps) {
             : deps.fileLinks.openFile(chat, message.path, message.line, message.col, message.in === 'app' ? 'default' : undefined, message.outside === true)
       return void opened.catch((error) => reply({ type: 'error', message: messageOf(error) }))
     },
+    'terminal.set': (message) => deps.setTerminal(message.terminal),
+    'editor.set': (message) => deps.setEditor(message.editor, message.command),
+    'openWith.set': (message) => deps.setOpenWith(message.row, message.app),
+    // macOS's chooser waits on the user, so the reply doesn't: a failure comes back as an error toast.
+    'openWith.choose': (message, reply) =>
+      void deps.chooseOpenWith(message.row).catch((error) => reply({ type: 'error', message: messageOf(error) })),
+    'openWith.add': (message) => deps.addOpenWithType(message.ext),
+    'openWith.rename': (message) => deps.renameOpenWithType(message.from, message.to),
+    'openWith.remove': (message) => deps.removeOpenWithType(message.ext),
+  } satisfies Partial<Handlers>
+}
+
+// The window and the app itself.
+type AppDeps = {
+  /** A window's navigator.onLine (connectivity.ts), keyed by its socket's reply, which the server keeps per socket. */
+  reportOnline?: (client: Reply, online: boolean) => void
+  isQuitting: () => boolean
+  /** Restarts Kothar; without it, the user restarts it themselves. */
+  restart?: () => void
+  /** Debug mode's scroll recorder: keeps a chat's batch of lines in its folder (scroll-debug.ts). */
+  scrollDebug: (chatId: unknown, lines: unknown) => void
+}
+
+function appHandlers(deps: AppDeps) {
+  return {
+    'connectivity.report': (message, reply) => void deps.reportOnline?.(reply, message.online === true),
+    'app.restart': () => {
+      if (!deps.restart) throw new Error('This Kothar can\'t restart itself. Stop it and start it again.')
+      if (deps.isQuitting()) return
+      return deps.restart()
+    },
+    'debug.scroll': (message) => deps.scrollDebug(message.chatId, message.lines),
+  } satisfies Partial<Handlers>
+}
+
+/** What the core passes in: every group's deps. */
+export type ProtocolDeps = ChatDeps &
+  TurnDeps &
+  ContextDeps &
+  ImportDeps &
+  ExtensionInChatDeps &
+  EngineDeps &
+  SettingsDeps &
+  ExtensionSettingsDeps &
+  AccountDeps &
+  MarketDeps &
+  ComputerDeps &
+  AppDeps
+
+export function openProtocol(deps: ProtocolDeps) {
+  // A new message goes in one group, which says what it needs.
+  const handlers = {
+    ...chatHandlers(deps),
+    ...turnHandlers(deps),
+    ...contextHandlers(deps),
+    ...importHandlers(deps),
+    ...extensionInChatHandlers(deps),
+    ...engineHandlers(deps),
+    ...settingsHandlers(deps),
+    ...extensionSettingsHandlers(deps),
+    ...accountHandlers(deps),
+    ...marketHandlers(deps),
+    ...computerHandlers(deps),
+    ...appHandlers(deps),
   } satisfies Handlers
 
   type Handled = ReturnType<(typeof handlers)[keyof typeof handlers]>

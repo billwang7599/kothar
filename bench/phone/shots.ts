@@ -121,7 +121,7 @@ async function startKothar() {
   const { startCore } = await import(url('packages/core/src/main.ts'))
   const { createFakeAdapter } = await import(url('packages/core/src/adapters/fake.ts'))
   const { sandboxingMachine } = await import(url('packages/core/src/adapters/test-machine.ts'))
-  const { seedNewInstall } = await import(url('packages/core/src/chat-store.ts'))
+  const { seedNewInstall } = await import(url('packages/core/src/settings-file.ts'))
   seedNewInstall(garage, 'always-ask')
   const settings = JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))
   writeFileSync(join(garage, 'settings.json'), JSON.stringify({ ...settings, gitMode: 'folder', setup: { done: true } }))

@@ -32,7 +32,7 @@ const RECONNECTING = 'Reconnecting to Kothar'
 const { startCore } = await import(url('packages/core/src/main.ts'))
 const { createFakeAdapter } = await import(url('packages/core/src/adapters/fake.ts'))
 const { sandboxingMachine } = await import(url('packages/core/src/adapters/test-machine.ts'))
-const { seedNewInstall } = await import(url('packages/core/src/chat-store.ts'))
+const { seedNewInstall } = await import(url('packages/core/src/settings-file.ts'))
 const { openRemoteAccess } = await import(url('packages/core/src/remote-access.ts'))
 // Where it was before request-access.ts, for an older checkout.
 const { DEVICE_COOKIE } = await import(url('packages/core/src/request-access.ts')).catch(() => import(url('packages/core/src/server.ts')))

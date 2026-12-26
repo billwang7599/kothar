@@ -36,9 +36,15 @@ const stable = (value: unknown): string =>
           .join(',')}}`
       : (JSON.stringify(value) ?? 'null')
 
-/** Whether an engine's name for a tool is Kothar's tool name: mcp__kothar__<name> (Claude Code, Codex, pi), kothar_<name> and the like. */
-export const isKotharTool = (engineName: string, name: string) =>
-  engineName === name || new RegExp(`kothar\\W*_*${escapeRegExp(name)}$`, 'i').test(engineName)
+/**
+ * Whether an engine's name for a tool names Kothar's server too: mcp__kothar__<name> (Claude Code, Codex, pi),
+ * kothar_<name> and the like. A bare <name> doesn't say whose tool it is, so it isn't one.
+ */
+export const namesKotharTool = (engineName: string, name: string) =>
+  new RegExp(`kothar\\W*_*${escapeRegExp(name)}$`, 'i').test(engineName)
+
+/** The same, taking a bare <name> as Kothar's: for matching a call Kothar's own server is answering. */
+export const isKotharTool = (engineName: string, name: string) => engineName === name || namesKotharTool(engineName, name)
 
 /**
  * The engine's id for the call Kothar's MCP server is answering: the latest call to that tool still open in the chat's

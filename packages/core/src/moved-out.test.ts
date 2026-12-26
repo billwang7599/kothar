@@ -5,10 +5,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Extension, ExtensionManifest } from '@kothar/extension-api'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
-import { seedNewInstall } from './chat-store.ts'
+import { seedNewInstall } from './settings-file.ts'
 import { openCore, type Core } from './core.ts'
 import { loadCommunityExtensions } from './extensions.ts'
 import { MOVED_OUT, retireCommunityCopies } from './moved-out.ts'
@@ -25,7 +25,6 @@ afterEach(async () => {
   dirs = []
   cores = []
   delete (globalThis as { kotharNotesSaw?: unknown }).kotharNotesSaw
-  vi.unstubAllEnvs()
 })
 
 function tempGarage() {
@@ -132,8 +131,7 @@ it("doesn't offer one the install had turned off, and Not now is for good", asyn
 })
 
 it('installs Notes from the Marketplace on Install, and from the next start it has every note and setting back', async () => {
-  // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
-  vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
+  // The restart path: with extensionProcesses this extension would start without one (extension-hot-swap.test.ts).
   const garage = tempGarage()
   write(garage, 'extensions/notes/Groceries.md', 'Eggs\n')
   write(garage, 'extensions/notes/Ideas.md', 'More\n')
@@ -307,8 +305,7 @@ it('startCore uninstalls the Marketplace copy of a built-in Home itself', () => 
 })
 
 it("installs and turns on one Home's first welcome suggests, from a new install, and nothing it doesn't suggest", async () => {
-  // The restart path: with KOTHAR_EXTENSION_RPC=1 this extension would start without one (extension-hot-swap.test.ts).
-  vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
+  // The restart path: with extensionProcesses this extension would start without one (extension-hot-swap.test.ts).
   const garage = tempGarage()
   seedNewInstall(garage, 'standard')
   const t = start(garage)

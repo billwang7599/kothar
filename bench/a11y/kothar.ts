@@ -90,7 +90,7 @@ export async function startKothar({ setUp = true }: { setUp?: boolean } = {}): P
   const at = (path: string) => new URL(path, REPO).href
   const { startCore } = await import(at('packages/core/src/main.ts'))
   const { createFakeAdapter } = await import(at('packages/core/src/adapters/fake.ts'))
-  const { seedNewInstall } = await import(at('packages/core/src/chat-store.ts'))
+  const { seedNewInstall } = await import(at('packages/core/src/settings-file.ts'))
   if (setUp) {
     seedNewInstall(garage, 'allow-all')
     const settings = JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))

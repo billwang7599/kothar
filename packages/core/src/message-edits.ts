@@ -11,6 +11,7 @@ import type { Chat } from './chat.ts'
 import { rewriteLog } from './chat-store.ts'
 import { messageEntries, messagesOf } from './memory.ts'
 import { INLINE_ATTACHMENT_BYTES, type Attachment, type ChatEntry, type CoreMessage, type EngineEvent as CoreEvent, type QueuedMessage, type Upload } from './shared.ts'
+import { namesKotharTool } from './tool-frames.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
 import { attachmentsHere } from './attachment-paths.ts'
 
@@ -85,16 +86,13 @@ const FORGET_MAX_IDS = 5000
 const FORGET_CARD_LINES = 20
 const PREVIEW_CHARS = 90
 
-// The engine's name for Kothar's forget tool: mcp__kothar__forget (Claude Code, Codex, pi), or kothar_forget and the
-// like.
-const isForgetCall = (name: string) => /kothar\W*_*forget$/i.test(name) || name === 'mcp__kothar__forget'
-
 /**
  * A forget call as the log keeps it: the ids only. Its reason, which may say what was forgotten, never reaches the
  * log, the UI or the engine's next view.
  */
 export function scrubForgetCall<E extends Extract<Entry, { type: 'tool.started' }> | Extract<CoreEvent, { type: 'tool.started' }>>(event: E): E {
-  if (!isForgetCall(event.name)) return event
+  // Only a name that says it's Kothar's: another server's forget keeps its input.
+  if (!namesKotharTool(event.name, 'forget')) return event
   const raw = (event.input as { ids?: unknown } | null)?.ids
   const ids = Array.isArray(raw) ? raw.filter((id) => typeof id === 'number' || typeof id === 'string').map((id) => (typeof id === 'string' ? id.slice(0, 24) : id)) : []
   return { ...event, input: { ids }, summary: `forget ${ids.join(', ')}` }
@@ -205,7 +203,7 @@ export type MessageEditsDeps = {
   checkActive: (chat: Chat) => void
   // Why the chat can't start a turn now (turn.ts whyCantStart), or undefined: Edit asks before it removes anything.
   whyCantStart: (chat: Chat) => string | undefined
-  // Asks the user alone, on a card in the chat's running turn (turn.ts, userOnly): no rule or extension answers it, and
+  // Asks the user alone, on a card in the chat's running turn (turn-asks.ts, userOnly): no rule or extension answers it, and
   // of the switches only Allow all does.
   askUser: (chat: Chat, request: ForgetRequest, requestId: string) => Promise<{ allow: boolean }>
   // Logs a line in the chat (an extension.note with no extension).
@@ -223,7 +221,7 @@ type ForgetRequest = {
 export const QUEUED_BEFORE_EDIT = 'Messages are waiting to send. Edit once they have gone, or remove them from the queue first.'
 
 export function openMessageEdits(deps: MessageEditsDeps) {
-  // The whole log written again holds every entry, so none waits to be written any more (core.ts append).
+  // The whole log written again holds every entry, so none waits to be written any more (chat-saves.ts append).
   const rewrite = (chat: Chat) => {
     rewriteLog(chat.dir, chat.entries)
     chat.unwritten = undefined

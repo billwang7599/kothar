@@ -9,6 +9,7 @@ import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { approvalsFile, historyFile } from './approvals.ts'
 import { openCore, type Core } from './core.ts'
+import { extensionsOverRpc } from './extension-rpc.ts'
 import { loadCommunityExtensions } from './extensions.ts'
 import { savedOn, savedSwitch } from './main.ts'
 import { communityDir, sha256 } from './marketplace.ts'
@@ -19,7 +20,6 @@ let dirs: string[] = []
 let cores: Core[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
-  vi.unstubAllEnvs()
   await Promise.all(cores.map((core) => core.close(true)))
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
   dirs = []
@@ -52,7 +52,7 @@ const shownAs = (id: string, version: string, change: Partial<ConfirmedUpdate> =
 })
 
 // Kothar with these installed at 1.0.0 (on unless named in off), and the releases their repos have now.
-async function start(repos: Record<string, FakeRepo>, { off = [] as string[], community = true, repoOf = (id: string) => `someone/${id}` } = {}) {
+async function start(repos: Record<string, FakeRepo>, { off = [] as string[], community = true, repoOf = (id: string) => `someone/${id}`, extensionProcesses = extensionsOverRpc(process.env) } = {}) {
   const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-updates-')))
   dirs.push(garage)
   const ids = Object.keys(repos)
@@ -74,7 +74,8 @@ async function start(repos: Record<string, FakeRepo>, { off = [] as string[], co
     defaultEngine: adapter.id,
     machine: sandboxingMachine,
     extensions: [],
-    community: await loadCommunityExtensions(garage, (id) => savedOn(garage, id), (id) => savedSwitch(garage, id)),
+    community: await loadCommunityExtensions(garage, (id) => savedOn(garage, id), (id) => savedSwitch(garage, id), { extensionProcesses }),
+    extensionProcesses,
     marketplaceUrl: CATALOG_URL,
     fetch: github.fetch,
   })
@@ -96,8 +97,7 @@ async function start(repos: Record<string, FakeRepo>, { off = [] as string[], co
 
 describe('an extension that is on, updated', () => {
   it('stays on when exactly what the user was shown arrives, asking for the same', async () => {
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '')
-    const t = await start({ counter: release('counter', '1.1.0') })
+    const t = await start({ counter: release('counter', '1.1.0') }, { extensionProcesses: false })
     await t.update({ id: 'counter', confirmed: shownAs('counter', '1.1.0') })
     expect(t.info('counter')).toMatchObject({ enabled: true, community: { version: '1.1.0', running: '1.0.0', approved: { version: '1.1.0', tag: 'v1.1.0' } } })
     expect(t.errors()).toEqual([])
@@ -148,8 +148,7 @@ describe('an extension that is on, updated', () => {
   })
 
   it('runs the new version at once where extensions start without a restart', async () => {
-    vi.stubEnv('KOTHAR_EXTENSION_RPC', '1')
-    const t = await start({ counter: release('counter', '1.1.0') })
+    const t = await start({ counter: release('counter', '1.1.0') }, { extensionProcesses: true })
     await t.update({ id: 'counter', confirmed: shownAs('counter', '1.1.0') })
     await t.core.extensionSwapsDone()
     expect(t.info('counter')).toMatchObject({ enabled: true, community: { running: '1.1.0' } })

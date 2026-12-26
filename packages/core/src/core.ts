@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Readable } from 'node:stream'
-import type { ChatDetail, Extension, ExtensionContext, SentTurn, SpaceDetail, Usage } from '@kothar/extension-api'
+import type { ChatDetail, Extension, ExtensionContext, SentTurn } from '@kothar/extension-api'
 import { randomUUID } from 'node:crypto'
 import { openAccounts } from './accounts.ts'
 import { retireChat, retireSettings } from './retired-engines.ts'
@@ -21,7 +21,7 @@ import { windowView } from './memory.ts'
 import { type Fetch, openMarketplace } from './marketplace.ts'
 import { readApprovals } from './approvals.ts'
 import { type CommunityExtension, type ExtensionHook, valuesOf } from './extensions.ts'
-import { connectionOf, extensionsOverRpc, whenAnswered } from './extension-rpc.ts'
+import { connectionOf, whenAnswered } from './extension-rpc.ts'
 import { gatherExtensions } from './community-load.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import {
@@ -29,19 +29,15 @@ import {
   editsAnywhere,
   type SshHost,
   type Adapter,
-  type ChatEntry,
   type ChatInfo,
   type ChatState,
-  type CompletionRequest,
   type CoreMessage,
-  type EngineInfo,
   type Machine,
   type MarketKind,
   type MemoryMessage,
   type ExtensionInfo,
-  subagentName,
 } from './shared.ts'
-import { followModels as followChatModels, nameModels, openModels, subagentModels } from './models.ts'
+import { followModels as followChatModels, openModels, subagentModels } from './models.ts'
 import { openModelRoles } from './model-roles.ts'
 import { openProtocol } from './protocol.ts'
 import { openExtensionSwitches } from './extension-switches.ts'
@@ -63,7 +59,7 @@ import { reaches } from './reach.ts'
 import { openSpaceMessages, readReplied, saveReplied, UNANSWERED } from './space-messages.ts'
 import { lockGarage } from './garage-lock.ts'
 import { recordingMachine, stopLeftovers } from './process-records.ts'
-import { watchedCall } from './machine.ts'
+import { openOneShotCalls } from './one-shot-calls.ts'
 import { openKeepAwake, type KeepAwakeHold } from './keep-awake.ts'
 import { openConnectivity } from './connectivity.ts'
 import { openFolderAccess, realOr } from './folder-access.ts'
@@ -72,25 +68,29 @@ import { keepPictures, PICTURES_DIR } from './chat-pictures.ts'
 import { openCheckouts } from './checkouts.ts'
 import { openSubagentReview } from './subagent-review.ts'
 import { openFolderCopies } from './folder-copies.ts'
-import { gitModeOf, placeAccess, placesOf } from './folder-modes.ts'
+import { placeAccess, placesOf } from './folder-modes.ts'
+import { checkedOut, spaceDetailOf } from './space-detail.ts'
 import { migrateToInPlace } from './git-mode-migration.ts'
 import { dropMovedOut, MOVED_OUT } from './moved-out.ts'
 import { extensionPicture, extensionStorageDir } from './extension-files.ts'
 import { openExtensionHosts } from './extension-host.ts'
 import { openTurnChanges } from './turn-changes.ts'
 import { openTurnFiles } from './turn-files.ts'
-import { appendEntries, openSettings, saveChatFile, shareWithStep } from './chat-store.ts'
+import { openChatSaves } from './chat-saves.ts'
+import { openChatTree } from './chat-tree.ts'
+import { openEngineStatus } from './engine-status.ts'
+import { openExtensionRunning } from './extension-running.ts'
+import { openSettings } from './settings-file.ts'
 import { landSaves } from './safe-save.ts'
 import { TOOL_IMAGES_DIR } from './tool-image-files.ts'
-import { QUEUE_FILE, saveQueue } from './queue-store.ts'
+import { QUEUE_FILE } from './queue-store.ts'
 import { HELD_FILE } from './held-store.ts'
 import { messageOf } from './util.ts'
 import { attachmentHere, isAttachmentName } from './attachment-paths.ts'
 import { plainFsError } from './fs-errors.ts'
-import { errorKindOf } from './adapters/error-kind.ts'
 import { openUsageCommand } from './usage-command.ts'
 import { COMMAND_SANDBOX_REFUSAL, openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
-import { openUsage, USAGE_FILE, usedText } from './usage.ts'
+import { openUsage, USAGE_FILE } from './usage.ts'
 import { openMessageEdits } from './message-edits.ts'
 import { openUploads } from './uploads.ts'
 import { openAcpAgents } from './acp-agents.ts'
@@ -170,6 +170,9 @@ function assembleCore(options: {
   brokenExtensions?: { id: string; loadError: string }[]
   // Extensions installed in the garage from the marketplace or a folder; see loadCommunityExtensions.
   community?: CommunityExtension[]
+  // Whether community extensions run behind the extension protocol (KOTHAR_EXTENSION_RPC=1), as community was loaded
+  // with; off unless said. On, those that can start, update and stop without a restart (extension-hot-swap.ts).
+  extensionProcesses?: boolean
   stopGraceMs?: number
   // How often a reply's streamed text is saved at most, so a crash keeps it (streamed-text.ts); tests pass a short one.
   streamSaveMs?: number
@@ -206,8 +209,6 @@ function assembleCore(options: {
   // Kept in place: the ACP agents the user adds join and leave it (acp-agents.ts), and every module holds this list.
   const adapters = [...options.adapters]
   const adapterFor = (engine: string) => adapters.find((adapter) => adapter.id === engine)
-  // How messages the user reads name an engine: "Claude Code", not its id "claude-code".
-  const engineLabel = (engine: string) => adapterFor(engine)?.name ?? engine
   const checkEngine = (engine: string) => {
     if (!adapterFor(engine)) {
       throw new Error(`Unknown engine "${engine}". Pick one of: ${adapters.map((a) => a.id).join(', ')}`)
@@ -237,90 +238,38 @@ function assembleCore(options: {
   const brokenExtensions = options.brokenExtensions ?? []
   // Extensions whose saved settings failed to migrate at load, and why; shown on the extension like a load error.
   const settingsErrors = new Map<string, string>()
-  const extensionFor = (id: string) => {
-    const extension = extensions.find((m) => m.id === id)
-    if (extension) return extension
-    const broken = brokenExtensions.find((m) => m.id === id)
-    throw new Error(broken ? `The extension ${id} couldn't load: ${broken.loadError}` : `Unknown extension "${id}"`)
-  }
-  const communityOn = () => settings.communityExtensions === true
-  // A community extension's own switch: off until the user turns it on, whatever it says.
-  const ownSwitch = (extension: Extension) => settings.extensions?.[extension.id]?.enabled === true
-  // Whether an extension runs: a community extension only while community extensions are on too.
-  const switchedOn = (extension: Extension) => {
-    const saved = settings.extensions?.[extension.id]?.enabled
-    if (community.has(extension.id)) return communityOn() && saved === true
-    if (extension.alwaysOn) return true
-    return typeof saved === 'boolean' ? saved : extension.enabledByDefault
-  }
-  // Whether an extension runs: its switch is on (switchedOn), and so is every extension it requires, all the way down.
-  // A loop of requires runs none of them.
-  const runs = (extension: Extension, seen: ReadonlySet<string>): boolean => {
-    if (!switchedOn(extension)) return false
-    if (!extension.requires?.length) return true
-    if (seen.has(extension.id)) return false
-    const next = new Set([...seen, extension.id])
-    return extension.requires.every((id) => {
-      const needed = extensions.find((m) => m.id === id)
-      return needed !== undefined && runs(needed, next)
-    })
-  }
-  const isOn = (extension: Extension) => runs(extension, new Set())
-  const isOnById = (id: string) => {
-    const extension = extensions.find((m) => m.id === id)
-    return extension !== undefined && isOn(extension)
-  }
-  // Why something that needs the extension with this id can't be used now, or undefined while it runs.
-  const neededBy = (id: string) => {
-    if (isOnById(id)) return undefined
-    const name = extensions.find((m) => m.id === id)?.name ?? brokenExtensions.find((m) => m.id === id)?.id ?? id
-    return `Needs the ${name} extension`
-  }
+  const { extensionById, extensionFor, communityOn, ownSwitch, switchedOn, isOn, isOnById, neededBy } = openExtensionRunning({
+    extensions,
+    community,
+    brokenExtensions,
+    settings,
+  })
   const extensionValues = (extension: Extension) =>
     valuesOf(extension, settings.extensions?.[extension.id], extension.settings, isOnById)
-  const detected = new Map<string, Omit<EngineInfo, 'id' | 'enabled'>>()
-  const isEnabled = (engine: string) => settings.engines[engine] === true
-  const engineInfo = (id: string): EngineInfo => {
-    const status = detected.get(id) ?? { installed: false, signedIn: false }
-    const { name, steering, install, complete, limits, limitResets, usage } = adapterFor(id) ?? {}
-    const acp = acpAgents.agentOf(id)
-    return {
-      id,
-      ...(name && { name }),
-      enabled: isEnabled(id),
-      ...status,
-      ...(steering && { steering }),
-      ...(acp && { acp }),
-      ...(install && { install }),
-      ...(complete && { completes: true }),
-      ...(limits && { limits: true as const }),
-      ...(limitResets && { limitResets }),
-      ...(usage && { usageCommand: true as const }),
-    }
-  }
-  const engineInfos = () => adapters.map((adapter) => engineInfo(adapter.id))
-  const detectEngine = async (adapter: Adapter) => {
-    try {
-      detected.set(adapter.id, nameModels(await adapter.detect(machine)))
-    } catch (error) {
-      detected.set(adapter.id, { installed: false, signedIn: false, detail: messageOf(error) })
-    }
-    broadcast({ type: 'engine.updated', engine: engineInfo(adapter.id) })
-  }
+  const chats = new Map<string, Chat>()
+  const { parentOf, chainOf, spaceChatOf, childrenOf, familyOf, switchesOf, engineBusy } = openChatTree({ chats, settings })
+  const { engineLabel, checkEnabled, engineInfo, engineInfos, detectEngine, forgetEngine, offersModel } = openEngineStatus({
+    adapters,
+    adapterFor,
+    machine,
+    settings,
+    acpAgentOf: (engine) => acpAgents.agentOf(engine),
+    broadcast: (message) => broadcast(message),
+  })
   // The user's ACP agents; detection and chats come in through functions, as they open further down.
   const acpAgents = openAcpAgents({
     settings,
     saveSettings,
     adapters,
     home,
-    isBusy: (engine) => [...chats.values()].some((chat) => chat.info.engine === engine && chat.status !== 'idle'),
+    isBusy: engineBusy,
     async detect(adapter) {
       await detectEngine(adapter)
       models.settle()
       followModels()
     },
     forget(engine) {
-      detected.delete(engine)
+      forgetEngine(engine)
       models.settle()
       followModels()
     },
@@ -382,10 +331,6 @@ function assembleCore(options: {
   // Settings that name an engine Kothar no longer offers fall back first (retired-engines.ts).
   if (retireSettings(settings, new Set(adapters.map((a) => a.id)))) saveSettings()
   const models = openModels({ settings, save: saveSettings, engines: engineInfos, defaultEngine, broadcast, roles: modelRoles, now: () => now().getTime() })
-  const offersModel = (engine: string, model?: string) => detected.get(engine)?.models?.some((m) => m.id === model) === true
-  const checkEnabled = (engine: string) => {
-    if (!isEnabled(engine)) throw new Error(`${engineLabel(engine)} is off. Turn it on in Settings.`)
-  }
   // Sidebar groups of spaces (groups.json).
   const spaceGroups = openGroups({ garage, broadcast, now })
   const chatsDir = join(garage, 'chats')
@@ -437,7 +382,6 @@ function assembleCore(options: {
   const sessionKeys = openSessionKeys(garage)
   const keyDirs = new Map<string, string>()
   const sandboxIn = (dir: string) => (machine.canSandbox ? { writable: [dir], tmpDir: join(dir, '.tmp') } : undefined)
-  const chats = new Map<string, Chat>()
   let quitting = false
   let mcpUrl: string | undefined
   // An engine skipped in model choice until a time (host.skipEngine): chats move off it now, and back once it's over.
@@ -558,89 +502,7 @@ function assembleCore(options: {
     return { ...state(chat), entries, ...(from > 0 && { from }) }
   }
 
-  // Saving a chat that fails (a full disk, a permission taken away, a read-only drive) never stops it: what couldn't be
-  // written stays in memory (Chat.unwritten, infoUnsaved) and goes with the next save that works, and the user is told
-  // once, in plain words. Only a chat whose folder is gone throws, so its turn stops the way lostChat (turn.ts) says.
-  const couldntSave = (chat: Chat, error: unknown) => {
-    if (!existsSync(chat.dir)) throw error
-    if (chat.saveTold) return
-    chat.saveTold = true
-    const why = plainFsError(error, chat.dir) ?? messageOf(error)
-    broadcast({
-      type: 'error',
-      message: `Couldn't save "${chat.info.name}": ${why} Kothar keeps what it couldn't save while it's open and saves it as soon as it can.`,
-    })
-  }
-  const saved = (chat: Chat) => {
-    chat.saveTold = undefined
-  }
-  // later: the disk is flushed without holding up everything else (writeFileLater), only for a change that costs nothing
-  // if Kothar crashes a moment after it.
-  const saveChat = (chat: Chat, { later = false } = {}) => {
-    const failed = (error: unknown) => {
-      chat.infoUnsaved = true
-      couldntSave(chat, error)
-    }
-    try {
-      if (later) {
-        return saveChatFile(chat.dir, chat.info, {
-          landed: () => {
-            if (!chat.infoUnsaved) saved(chat)
-          },
-          failed: (error) => {
-            // Its folder is gone: the chat was removed, or its next log entry stops the turn (lostChat).
-            if (existsSync(chat.dir)) failed(error)
-          },
-        })
-      }
-      saveChatFile(chat.dir, chat.info)
-      chat.infoUnsaved = undefined
-      saved(chat)
-    } catch (error) {
-      failed(error)
-    }
-  }
-  // Writes what's still waiting (Chat.unwritten, then entry), oldest first, in one append.
-  const writeLog = (chat: Chat, entry?: ChatEntry) => {
-    const waiting = [...(chat.unwritten ?? []), ...(entry ? [entry] : [])]
-    if (!waiting.length) return
-    try {
-      appendEntries(chat.dir, waiting)
-      chat.unwritten = undefined
-      if (!chat.infoUnsaved) saved(chat)
-    } catch (error) {
-      chat.unwritten = waiting
-      couldntSave(chat, error)
-    }
-  }
-  // A queue.json left behind (Chat.queueUnsaved) is written again first, so a message already sent from memory can't
-  // be read back from the old file and sent a second time on the next launch.
-  const saveQueueBehind = (chat: Chat) => {
-    if (!chat.queueUnsaved) return
-    try {
-      saveQueue(chat.dir, chat.queue)
-      chat.queueUnsaved = undefined
-    } catch {
-      // Still can't be written; tried again with the next save.
-    }
-  }
-  const saveBehind = (chat: Chat) => {
-    try {
-      saveQueueBehind(chat)
-      writeLog(chat)
-      if (chat.infoUnsaved) saveChat(chat)
-    } catch {
-      // Its folder is gone.
-    }
-  }
-  const append = (chat: Chat, entry: ChatEntry) => {
-    shareWithStep(chat.entries, entry)
-    chat.entries.push(entry)
-    saveQueueBehind(chat)
-    writeLog(chat, entry)
-    if (chat.infoUnsaved) saveChat(chat)
-    broadcast({ type: 'chat.entry', chatId: chat.info.id, entry })
-  }
+  const { append, saveChat, saveBehind } = openChatSaves({ broadcast })
 
   // What each turn changed, for the changes line under its reply (turn-changes.ts).
   const turnFiles = openTurnFiles({ machine })
@@ -651,7 +513,7 @@ function assembleCore(options: {
     adapters,
     machine,
     broadcast,
-    isBusy: (engine) => [...chats.values()].some((chat) => chat.info.engine === engine && chat.status !== 'idle'),
+    isBusy: engineBusy,
   })
   void accounts.refresh()
 
@@ -671,65 +533,6 @@ function assembleCore(options: {
     return settings.workFolder
   }
 
-  // A one-shot call on the model picked for summaries, for extensions (host.complete), run in Home's scratch folder.
-  // Each call is listed in the Activity (activity.ts) under request.chatId, with what was sent and the reply.
-  const completeFor = async (request: CompletionRequest, from?: Extension) => {
-    const { engine, model } = models.memory()
-    const chatId = typeof request.chatId === 'string' && chats.has(request.chatId) ? request.chatId : undefined
-    const { chatId: _chatId, ...call } = request
-    const started = Date.now()
-    // What the call used, if the engine says, for its Activity line.
-    const used: Usage[] = []
-    const record = (outcome: { result?: string; error?: unknown }) =>
-      activity.emit(chatId, () => ({
-        kind: 'model',
-        ...(from && { by: from }),
-        title: `Called ${model ?? 'a model'}${engine ? ` on ${adapterFor(engine)?.name ?? engine}` : ''}`,
-        ...(model && { model }),
-        detail: `${((Date.now() - started) / 1000).toFixed(1)} s${request.schema ? ', asked for JSON' : ''}${usedText(used)}`,
-        sections: [
-          { label: 'Instructions (system)', text: request.system },
-          { label: 'Prompt', text: request.prompt },
-        ],
-        ...(outcome.result !== undefined && { result: outcome.result }),
-        ...(outcome.error !== undefined && { error: outcome.error instanceof Error ? outcome.error.message : String(outcome.error) }),
-      }))
-    try {
-      const adapter = engine === undefined ? undefined : adapterFor(engine)
-      if (!adapter?.complete || model === undefined) throw new Error('No engine that is on can write summaries')
-      checkEnabled(adapter.id)
-      const cwd = join(chosenWorkFolder(), 'home')
-      mkdirSync(cwd, { recursive: true })
-      const sandbox = sandboxIn(cwd)
-      const onUsage = (usage: Usage) => {
-        used.push(usage)
-        recordUsage(chatId === undefined ? undefined : chats.get(chatId), { model, ...usage }, {
-          engine: adapter.id,
-          source: 'complete',
-          extension: from?.id,
-        })
-      }
-      const options = { ...call, cwd, model, ...accounts.sessionFor(adapter.id), ...(sandbox && { sandbox }), onUsage }
-      // The computer says it's offline: the call isn't made, and the caller waits for host.whenOnline.
-      if (connectivity.osOffline()) throw Object.assign(new Error("You're offline"), { kind: 'offline' })
-      // A call the computer slept through rejects with kind 'slept', so callers retry it rather than count a failure;
-      // one that failed on the network, with kind 'offline', so they wait until Kothar is back online.
-      const result = await keepAwake.during(() => watchedCall(() => adapter.complete!(machine, options), call.timeoutMs)).catch((error: unknown) => {
-        const kind = error instanceof Object ? (error as { kind?: unknown }).kind : undefined
-        if (kind === undefined && errorKindOf(messageOf(error)) === 'network') {
-          connectivity.networkError()
-          throw Object.assign(error instanceof Error ? error : new Error(String(error)), { kind: 'offline' })
-        }
-        throw error
-      })
-      connectivity.success()
-      record({ result })
-      return result
-    } catch (error) {
-      record({ error })
-      throw error
-    }
-  }
   let enginesDetected = false
   // Extensions' background work (onStart) waits until model calls can run: engines detected and a work folder chosen.
   const startedExtensions = new Set<string>()
@@ -762,7 +565,7 @@ function assembleCore(options: {
     for (const chat of chats.values()) {
       if (!chat.held) continue
       for (const extensionId of [...chat.waits.keys()]) {
-        const extension = extensions.find((e) => e.id === extensionId)
+        const extension = extensionById(extensionId)
         if (!extension || !isOn(extension)) setWait(chat, extensionId, undefined)
       }
     }
@@ -802,27 +605,11 @@ function assembleCore(options: {
   const extensionChatOf = (chat: Chat) => extensionChats.find((declared) => declared.id === chat.info.id)
 
   const shown = (chat: Chat) => {
-    const owner = extensionChatOf(chainOf(chat)[0]!)?.extension
+    const owner = extensionChatOf(spaceChatOf(chat))?.extension
     return !owner || isOn(owner)
   }
 
   const shownChats = () => [...chats.values()].filter(shown)
-
-  const parentOf = (chat: Chat) => (chat.info.parentId === undefined ? undefined : chats.get(chat.info.parentId))
-
-  const chainOf = (chat: Chat): Chat[] => {
-    const parent = parentOf(chat)
-    return parent ? [...chainOf(parent), chat] : [chat]
-  }
-
-  // A chat's permission switches, nearest first: its own, then each chat above it (a worker follows its space live),
-  // then the defaults in settings.
-  const switchesOf = (chat: Chat) => [...chainOf(chat).reverse().map((c) => c.info), settings]
-
-  const familyOf = (chat: Chat): Chat[] => [
-    chat,
-    ...[...chats.values()].filter((c) => c.info.parentId === chat.info.id).flatMap(familyOf),
-  ]
 
   // model: what its next message runs on, as model choice works it out (models.runOf), with runEngine when that's not
   // its engine: a chat busy with a turn when its model list moves stays on its engine until its next message starts
@@ -836,7 +623,7 @@ function assembleCore(options: {
       status: chat.status,
       archived: chat.info.archived,
       ...(chat.info.extension && { extension: chat.info.extension }),
-      keepsContext: !chainOf(chat)[0]!.info.extension,
+      keepsContext: !spaceChatOf(chat).info.extension,
       folders: chat.info.folders,
       files: chat.info.files,
       createdAt: chat.info.createdAt,
@@ -844,50 +631,7 @@ function assembleCore(options: {
     }
   }
 
-  // Whether the space's git folder is checked out (Where agents edit: worktree), as its own pick or the setting says.
-  const checkedOut = (space: Chat, folder: string) => gitModeOf([space.info], folder, settings.gitMode) === 'worktree'
-
-  const spaceOf = (chat: Chat): SpaceDetail => {
-    const space = chainOf(chat)[0]!
-    const { id, name, workDir, folders, worktrees = {}, workerBranches = {} } = space.info
-    const workerCheckouts = Object.entries(workerBranches).flatMap(([worker, entry]) =>
-      entry.repos.map(({ folder, path, branch, into }) => {
-        const counted = entry.changes?.find((c) => c.folder === folder)
-        const countFrom = counted?.from
-        // Its short name, also for subagents named before names were cut at a word; the rest in about.
-        const { name, cut } = subagentName(entry.name)
-        return {
-          folder,
-          path,
-          branch,
-          from: into,
-          worker,
-          name,
-          ...(cut && { about: entry.name }),
-          state: entry.state,
-          ...(countFrom && { countFrom }),
-          // Where it lands: the branch it sent for review on, and the others' branches it sits on.
-          ...(counted?.head !== undefined && { head: counted.head }),
-          ...(counted?.pr !== undefined && { pr: counted.pr }),
-          ...(counted?.under && { under: counted.under }),
-        }
-      }),
-    )
-    return {
-      id,
-      name,
-      ...(workDir && { workDir }),
-      folders: folders.map((path) => ({ path, git: existsSync(join(path, '.git')) })),
-      // A folder switched to In the folder keeps its old worktree on disk, but the space works in the folder now.
-      checkouts: Object.entries(worktrees).filter(([folder]) => checkedOut(space, folder)).map(([folder, { path, branch, from }]) => ({
-        folder,
-        path,
-        branch,
-        ...(from && { from }),
-      })),
-      ...(workerCheckouts.length && { workerCheckouts }),
-    }
-  }
+  const spaceOf = (chat: Chat) => spaceDetailOf(spaceChatOf(chat).info, settings.gitMode)
 
   // Background errors that retry on their own show only in Debug mode (debug-notice.ts); every other one shows.
   const notice = openDebugNotices({
@@ -937,6 +681,21 @@ function assembleCore(options: {
     },
     watchers: () => (quitting ? [] : watchersOf('onActivity')),
     deliver: (extension, event) => callExtension(extension, () => extension.onActivity!(event, contextOf(extension))),
+  })
+  const { complete } = openOneShotCalls({
+    chats,
+    machine,
+    now,
+    models,
+    adapterFor,
+    checkEnabled,
+    chosenWorkFolder,
+    sandboxIn,
+    accounts,
+    connectivity,
+    keepAwake,
+    activity,
+    recordUsage,
   })
   const callExtensions = (hook: ExtensionHook, run: (extension: Extension, context: ExtensionContext) => unknown) => {
     if (quitting) return
@@ -1106,7 +865,7 @@ function assembleCore(options: {
     spaceTurnEnded: (chat, error) => spaceMessages.turnEnded(chat, error),
     // Every chat in a space keeps the pictures its replies link in the space's own folder; Home in chats/main.
     keepPictures: (chat, text) =>
-      keepPictures(text, { locate: (path) => fileLinks.locate(chat, path), into: join(chainOf(chat)[0]!.dir, PICTURES_DIR), home }),
+      keepPictures(text, { locate: (path) => fileLinks.locate(chat, path), into: join(spaceChatOf(chat).dir, PICTURES_DIR), home }),
     copyOf: (space, folder, workDir) =>
       copies.copyOf(space, folder, workDir).finally(() => broadcastContext(space)),
     viewOf,
@@ -1161,7 +920,7 @@ function assembleCore(options: {
     interrupt: (chat) => interrupt(chat, false),
     // As the buttons under a subagent's report (protocol.ts's worker.review): no card, since the user clicked.
     reviewSubagent: (chat, subagentId, action) => {
-      const space = chainOf(chat)[0]!
+      const space = spaceChatOf(chat)
       checkActive(space)
       return reviewWorker(space, subagentId, action)
     },
@@ -1184,7 +943,7 @@ function assembleCore(options: {
     skipEngine,
     engineName: engineLabel,
     run: () => runFor(),
-    complete: completeFor,
+    complete,
     whenOnline: () => connectivity.whenOnline(),
     usage: chatUsage,
     activity,
@@ -1219,7 +978,7 @@ function assembleCore(options: {
 
   // Which panels each window shows: an extension in a process of its own isn't stopped for idling while one of its
   // panels is on screen.
-  const panelHolds = openPanelHolds({ extensionWithId: (id) => extensions.find((extension) => extension.id === id) })
+  const panelHolds = openPanelHolds({ extensionWithId: extensionById })
 
   const { loadAll, awayChats, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
@@ -1236,6 +995,7 @@ function assembleCore(options: {
     checkEnabled,
     chatFor,
     parentOf,
+    childrenOf,
     familyOf,
     checkActive: (chat) => checkActive(chat),
     saveChat,
@@ -1342,7 +1102,7 @@ function assembleCore(options: {
       needs: neededBy,
       callExtension,
       contextOf,
-      swapLive: extensionsOverRpc(),
+      swapLive: options.extensionProcesses === true,
       // A swapped-in extension's new connection hears whether a window shows its panels.
       refreshExtension: (extension) => {
         panelHolds.sync(extension)
@@ -1371,7 +1131,7 @@ function assembleCore(options: {
       const add = (list: SshHost[]) => checkSshHosts(list.some((e) => e.host === host.host && e.key === host.key) ? list : [...list, host])
       if (trust === 'global') setSshHostsDefault(add(settings.sshHosts ?? []))
       else {
-        const space = chainOf(chat)[0]!
+        const space = spaceChatOf(chat)
         updateChat(space, { sshHosts: add(space.info.sshHosts ?? []) })
       }
     }
@@ -1417,7 +1177,7 @@ function assembleCore(options: {
 
   // A space keeps the folder it got first, so changing the setting moves only new spaces.
   const workDirOf = (chat: Chat) => {
-    const space = chainOf(chat)[0]!
+    const space = spaceChatOf(chat)
     if (space.info.extension) return join(chosenWorkFolder(), 'home')
     if (!space.info.workDir) updateChat(space, { workDir: join(chosenWorkFolder(), space.info.id) })
     return space.info.workDir!
@@ -1449,6 +1209,7 @@ function assembleCore(options: {
     chats,
     current: (chat) => chats.get(chat.info.id) === chat,
     chainOf,
+    childrenOf,
     gitMode: () => settings.gitMode,
     updateChat,
     append,
@@ -1487,11 +1248,11 @@ function assembleCore(options: {
     mkdirSync(workDir, { recursive: true })
     const sandbox = editAnywhere ? undefined : sandboxIn(workDir)
     if (!sandbox) return { workDir }
-    const space = chainOf(chat)[0]!
+    const space = spaceChatOf(chat)
     const worktrees = Object.entries(space.info.worktrees ?? {})
     const access = await Promise.all(
       worktrees
-        .filter(([folder, { path }]) => checkedOut(space, folder) && existsSync(folder) && existsSync(path))
+        .filter(([folder, { path }]) => checkedOut(space.info, folder, settings.gitMode) && existsSync(folder) && existsSync(path))
         .map(([folder]) => gitAccess(folder, workDir).catch(() => ({ writable: [], readOnly: [] }))),
     )
     const folders = placeAccess(placesOf(contextItems(chat)), home, garage)
@@ -1508,12 +1269,12 @@ function assembleCore(options: {
     chatFor: (chatId) => chats.get(chatId),
     summaryOf: (chat) => summaryOf(chat.info),
     toolOf: (chat, extensionId, name) => {
-      const extension = extensions.find((e) => e.id === extensionId)
+      const extension = extensionById(extensionId)
       if (!extension || !isOn(extension)) return undefined
       const tool = toolsOf(extension, chat).find((t) => t.name === name)
       return tool && { tool, extension: extension.id, values: extensionValues(extension), host: hostFor(extension) }
     },
-    extensionOf: (id) => extensions.find((e) => e.id === id),
+    extensionOf: extensionById,
     error: (extension, error) => (extension ? extensionError(extension, error) : console.error('Kothar could not show a tool page:', error)),
   })
 
@@ -1599,7 +1360,7 @@ function assembleCore(options: {
     let sent: SentTurn
     try {
       sent = sentTurnOf(summaryOf(chat.info), now().toISOString(), randomUUID(), input, {
-        extension: (id) => extensions.find((extension) => extension.id === id),
+        extension: extensionById,
         promptsOf: prompts.infoOf,
         engineName: engineLabel,
         memoryOf: () => memoryExtension()?.id,
@@ -1634,7 +1395,7 @@ function assembleCore(options: {
     const spaces = shownChats().filter((c) => !c.info.parentId && !c.info.worker && !c.info.archived && !extensionChatOf(c))
     const newest = spaces.sort((a, b) => (b.info.doneAt ?? b.info.createdAt).localeCompare(a.info.doneAt ?? a.info.createdAt))[0]
     const chat = (chatId === undefined ? undefined : chats.get(chatId)) ?? newest ?? shownChats().find((c) => !!extensionChatOf(c))
-    const nameOf = (id: string) => extensions.find((e) => e.id === id)?.name ?? id
+    const nameOf = (id: string) => extensionById(id)?.name ?? id
     const declaredOf = (extension: Extension) =>
       (chat && isOn(extension) ? toolsOf(extension, chat, true) : (extension.tools ?? [])).map((tool) => ({
         name: tool.name,
@@ -1931,7 +1692,7 @@ function assembleCore(options: {
     // A picture in one of an extension's own folders, for the window to show (extension-files.ts); undefined if it may
     // not be served, or the extension is unknown or off.
     extensionFile(extensionId: string, path: string) {
-      const extension = extensions.find((e) => e.id === extensionId)
+      const extension = extensionById(extensionId)
       if (!extension || !isOn(extension)) return undefined
       const found = extensionPicture(path, {
         storage: extensionStorageDir(garage, extension.id),

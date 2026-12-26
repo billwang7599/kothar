@@ -4,7 +4,7 @@
 // that's off, no work folder) always shows, retrying or not, since waiting won't fix it.
 import { errorKindOf } from './adapters/error-kind.ts'
 
-// Kothar's own errors that only the user can fix (core.ts completeFor, checkEnabled), and the Settings page that fixes
+// Kothar's own errors that only the user can fix (one-shot-calls.ts, engine-status.ts checkEnabled), and the Settings page that fixes
 // each, as a kothar:settings link: the summaries model (Engines › Models › Summaries), the engines, the work folder.
 const FIXED_IN: [RegExp, string][] = [
   [/no engine that(?: is|'s) on/i, 'kothar:settings/models#setting-models-summaries'],

@@ -138,7 +138,7 @@ export function openHotSwap(deps: HotSwapDeps) {
     if (reviewOf(deps.approval(id), install)) return false
     let fresh: Extension
     try {
-      fresh = await importCommunityExtension(garage, install)
+      fresh = await importCommunityExtension(garage, install, { extensionProcesses: true })
     } catch (error) {
       console.error(`Couldn't start the community extension ${id}: ${error instanceof Error ? error.message : error}`)
       // Uninstalled (or Kothar closed) while it loaded: nothing to show it on.

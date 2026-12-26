@@ -1,6 +1,6 @@
 // Starts Kothar's core in this process for the perf suite: a fresh seeded main folder, the fake engine only (no real
 // engine or model is ever called), and the built UI (packages/ui/dist) served by the core itself.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -47,7 +47,9 @@ export async function startKothar(root: URL = REPO, { spaces, script = streamedR
   const at = (path: string) => new URL(path, root).href
   const { startCore } = await import(at('packages/core/src/main.ts'))
   const { createFakeAdapter } = await import(at('packages/core/src/adapters/fake.ts'))
-  const { seedNewInstall } = await import(at('packages/core/src/chat-store.ts'))
+  // A base commit from before settings-file.ts keeps seedNewInstall in chat-store.ts.
+  const settingsFile = at('packages/core/src/settings-file.ts')
+  const { seedNewInstall } = await import(existsSync(new URL(settingsFile)) ? settingsFile : at('packages/core/src/chat-store.ts'))
   seedNewInstall(garage, 'allow-all')
   const settings = JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))
   // Memory off: with no summaries model it shows a toast over the transcript, and its own cost has its own budget

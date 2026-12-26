@@ -10,11 +10,12 @@ import { codex } from './adapters/codex.ts'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { opencode } from './adapters/opencode.ts'
 import { pi } from './adapters/pi.ts'
-import { seedNewInstall } from './chat-store.ts'
+import { seedNewInstall } from './settings-file.ts'
 import { newCliToken, writeCliAccess } from './cli-access.ts'
 import { openCore } from './core.ts'
 import { enginePath } from './engine-path.ts'
 import { defaultGarage } from './garage-path.ts'
+import { extensionsOverRpc } from './extension-rpc.ts'
 import { loadCommunityExtensions, loadExtensions } from './extensions.ts'
 import { caffeinateHold, type KeepAwakeHold } from './keep-awake.ts'
 import { keepFromSandbox, keepListFromSandbox } from './kept-paths.ts'
@@ -124,10 +125,12 @@ export async function startCore(
   finishInterruptedInstalls(garage)
   // Home, built in again: a copy installed from the Marketplace while it was out is uninstalled before it can load.
   if (!options.extensions) retireCommunityCopies(garage, extensions.map((extension) => extension.id))
+  const extensionProcesses = extensionsOverRpc(env)
   const community = options.extensions ? [] : await loadCommunityExtensions(
     garage,
     (id) => savedOn(garage, id),
     (id) => savedSwitch(garage, id),
+    { extensionProcesses },
   )
   const core = openCore({
     garage,
@@ -137,6 +140,7 @@ export async function startCore(
     extensions,
     brokenExtensions,
     community,
+    extensionProcesses,
     ...(home && { home }),
     marketplaceUrl,
     githubToken,

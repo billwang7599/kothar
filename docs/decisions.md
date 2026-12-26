@@ -211,7 +211,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   for what costs nothing to lose in a crash a moment later. Everything else (the queue, settings, keys, worktrees,
   new chats, names) keeps `writeFileAtomic`, which returns once it's on disk.
 - **A chat that can't be saved keeps going.** A full disk, lost permission or read-only drive never throws out of a
-  turn: what couldn't be written waits in memory (`Chat.unwritten`, `infoUnsaved`, core.ts `append`), the user is told
+  turn: what couldn't be written waits in memory (`Chat.unwritten`, `infoUnsaved`, chat-saves.ts `append`), the user is told
   once in plain words, and the next save that works writes it first. Only a chat whose folder is gone stops
   (`lostChat`).
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
@@ -264,8 +264,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   grow by every chunk and Memory would read each as a reply.
 - **Deleting a message leaves an `entry.removed` marker** (`message-edits.ts`), so log indexes, which extensions keep
   as keys, never move. Memory ids skip markers and close up; extensions hear `onMessagesRemoved`.
-- **`forget` is asked of the user alone** (`userOnly` in `turn.ts`), since an agent that could erase its own history
-  could hide mistakes. Only Allow all answers it, as it already allows deleting files.
+- **`forget` is asked of the user alone** (`userOnly` in `turn-asks.ts`), since an agent that could erase its own
+  history could hide mistakes. Only Allow all answers it, as it already allows deleting files.
 - **Allow all is a full bypass that folds the other switches** rather than resetting them, so turning it off restores
   them. Read-only folders and read-only turns still hold.
 - **Accounts switch any time, even mid-reply** (`accounts.use`). Each session reads the account as it starts, so a

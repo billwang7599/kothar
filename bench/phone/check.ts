@@ -107,7 +107,7 @@ async function startKothar({ accounts = false } = {}) {
   const { createFakeAdapter } = await import(url('packages/core/src/adapters/fake.ts'))
   // Fake engines start no process, so this machine claims a sandbox anywhere: Always ask works on a Linux box with no bwrap.
   const { sandboxingMachine } = await import(url('packages/core/src/adapters/test-machine.ts'))
-  const { seedNewInstall } = await import(url('packages/core/src/chat-store.ts'))
+  const { seedNewInstall } = await import(url('packages/core/src/settings-file.ts'))
   seedNewInstall(garage, 'always-ask')
   const settings = JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))
   writeFileSync(join(garage, 'settings.json'), JSON.stringify({ ...settings, gitMode: 'folder', setup: { done: true } }))

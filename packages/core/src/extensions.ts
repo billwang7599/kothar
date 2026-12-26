@@ -7,7 +7,7 @@ import { type CommunityInstall, installedExtensions, EXTENSION_MAIN } from './ma
 import { approvalsFor, logHistory, reviewOf } from './approvals.ts'
 import { checkIcons, iconRef } from './icons.ts'
 import type { Described } from '@kothar/extension-api/protocol'
-import { extensionsOverRpc, inProcessExtension, processBlocker, rpcExtension } from './extension-rpc.ts'
+import { inProcessExtension, processBlocker, rpcExtension } from './extension-rpc.ts'
 import { describeInProcess, processLaunch } from './extension-process.ts'
 import { localMachine } from './machine.ts'
 import type { Machine } from './shared.ts'
@@ -474,12 +474,13 @@ export type CommunityExtension = CommunityInstall & { extension?: Extension; loa
 // turned on (see approvals.ts). An extension that's off is never imported, so installing one runs none of its code.
 // switchedOn is the extension's own switch alone (isOn also needs the Community extensions switch); it decides which
 // extensions a garage without approvals yet carries over.
-// It runs at startup, before the core opens, so the clock defaults here; tests pass their own.
+// It runs at startup, before the core opens, so the clock defaults here; tests pass their own. extensionProcesses: they
+// run behind the extension protocol (KOTHAR_EXTENSION_RPC=1), as the core is then told too.
 export async function loadCommunityExtensions(
   garage: string,
   isOn: (id: string) => boolean,
   switchedOn: (id: string) => boolean = isOn,
-  now: () => Date = () => new Date(),
+  { now = () => new Date(), extensionProcesses = false }: { now?: () => Date; extensionProcesses?: boolean } = {},
 ): Promise<CommunityExtension[]> {
   const loaded: CommunityExtension[] = []
   const installs = installedExtensions(garage)
@@ -498,7 +499,7 @@ export async function loadCommunityExtensions(
       continue
     }
     try {
-      loaded.push({ ...install, extension: await importCommunityExtension(garage, install) })
+      loaded.push({ ...install, extension: await importCommunityExtension(garage, install, { extensionProcesses }) })
     } catch (error) {
       console.error(`Skipped the community extension in ${dir}: ${error instanceof Error ? error.message : error}`)
       loaded.push({ ...install, loadError: loadErrorOf(error, true) })
@@ -511,7 +512,11 @@ export async function loadCommunityExtensions(
 // running, and returns the Extension the core uses: behind the extension protocol with KOTHAR_EXTENSION_RPC=1. Throws
 // why it can't run. loadCommunityExtensions calls it at startup; with the protocol on, the core also calls it to start
 // or update an extension without a restart (extension-hot-swap.ts). The caller checks the user turned these files on.
-export async function importCommunityExtension(garage: string, install: CommunityInstall, machine: Machine = localMachine): Promise<Extension> {
+export async function importCommunityExtension(
+  garage: string,
+  install: CommunityInstall,
+  { extensionProcesses, machine = localMachine }: { extensionProcesses: boolean; machine?: Machine },
+): Promise<Extension> {
   const { manifest, dir } = install
   // Checked before import, so an extension that would break its list runs none of its code.
   const source = readFileSync(join(dir, EXTENSION_MAIN), 'utf8')
@@ -534,7 +539,7 @@ export async function importCommunityExtension(garage: string, install: Communit
   const storageDir = join(garage, 'extensions', manifest.id)
   // With KOTHAR_EXTENSION_RPC=1, one whose hooks can all wait for an answer runs in a process of its own (step 4), and
   // none of its code runs in Kothar's: what it is comes from its hello, heard once per version (describedOf).
-  if (extensionsOverRpc()) {
+  if (extensionProcesses) {
     const wire = { id: manifest.id, version: manifest.version, api: 1 as const, uses: manifest.uses, ...(manifest.background === true && { background: true }) }
     const launchOf = () => processLaunch({ machine, id: manifest.id, main: join(dir, EXTENSION_MAIN), manifest: wire, cwd: storageDir })
     const described = await describedOf(garage, manifest.id, at, () => {
@@ -560,7 +565,7 @@ export async function importCommunityExtension(garage: string, install: Communit
   checkLoaded(extension, manifest)
   // Off by default: with KOTHAR_EXTENSION_RPC=1 it runs behind the extension protocol, in this process for now
   // (docs/plans/out-of-process-extensions.md, step 2).
-  return extensionsOverRpc()
+  return extensionProcesses
     ? inProcessExtension(extension, manifest, {
         allows: listedIn(manifest.uses),
         storageDir,

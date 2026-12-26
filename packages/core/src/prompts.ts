@@ -1,7 +1,7 @@
 // Extensions' named prompts (Extension.prompts) and their tools' descriptions: each one's default, the user's edit if
 // any (saved in settings.json under prompts, with the default it was made against), and the text agents are sent.
 import type { Extension, ExtensionPrompt, ExtensionTool } from '@kothar/extension-api'
-import type { Settings } from './chat-store.ts'
+import type { Settings } from './settings-type.ts'
 import type { PromptInfo } from './shared.ts'
 
 export const TOOL_PROMPT = 'tool:'

@@ -5,7 +5,7 @@
 // notice. A switch changed by hand drops the chat's profile. The user's profiles and the default live in settings.json
 // as plain JSON. The default profile is also what every chat without switches of its own follows: picking it (or
 // editing it) writes its values onto Settings' own switches and SSH hosts, the layer below every chat.
-import type { Settings } from './chat-store.ts'
+import type { Settings } from './settings-type.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import {
   BUILT_IN_PROFILES,

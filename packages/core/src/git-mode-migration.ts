@@ -1,11 +1,11 @@
 // Older installs move to In the folder (Settings → General → Where agents edit), once: a garage from before the setting
-// was pinned to On a separate branch (chat-store.ts), and a space's panel then showed a stale copy of the repo while the
+// was pinned to On a separate branch (settings-file.ts), and a space's panel then showed a stale copy of the repo while the
 // user worked in the real one. Nothing is stranded or deleted: a space whose old checkout of a folder still holds work
 // (edits not committed, commits not in the folder's branch, or a subagent's copy waiting to merge into it) keeps
 // working on that copy, as a pick for that folder, until the user switches it. Its worktree and branch stay on disk
 // either way. Picks the user set stay as they were. The user is told once (settings.gitModeNotice), until dismissed.
 import { existsSync } from 'node:fs'
-import type { Settings } from './chat-store.ts'
+import type { Settings } from './settings-type.ts'
 import type { ChatInfo, Machine } from './shared.ts'
 
 // 1: older installs moved to In the folder.
