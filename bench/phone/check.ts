@@ -11,7 +11,7 @@
 //   node phone/check.ts --shots <folder>     also saves a screenshot of each step
 //   node phone/check.ts --only chromium      one browser
 //   node phone/check.ts --size 390           one window width, so the sizes can run side by side
-//   node phone/check.ts --part keyboard      one part: main, keyboard, swipe or sizes
+//   node phone/check.ts --part keyboard      one part: main, keyboard, swipe, sizes or pictures
 //   node phone/check.ts --part sizes --dark         the sizes part's screenshots in the dark
 //   node phone/check.ts --part sizes --text 22      the sizes part at that Font size
 //   node phone/check.ts --part sizes --sizes-out <file>   also writes every control's size, as JSON
@@ -23,6 +23,7 @@ import { chromium, webkit, type BrowserType, type Locator, type Page } from 'pla
 import { browserLock } from '../../scripts/ci-lock.mjs'
 import { checkComposer } from './composer.ts'
 import { FAKE_KEYBOARD, keyboardPass } from './keyboard.ts'
+import { picturesPass, png } from './pictures.ts'
 import { SIZES_GROUPS, sizesPass, smallIcon, tooSmall, type SizesGroup } from './sizes.ts'
 import { swipePass } from './swipes.ts'
 
@@ -39,6 +40,7 @@ if (shots) mkdirSync(shots, { recursive: true })
 
 const SPACE = { id: 'phonespace', name: 'Invoices' }
 const OTHER = { id: 'phoneother', name: 'Recipes' }
+const PICTURES = { id: 'phonepictures', name: 'Charts' }
 const WIDE = 'export function renderInvoiceTable(rows: InvoiceRow[], options: { currency: string; locale: string; showTax: boolean }) { return rows }'
 const SUB = { id: 'phonesub', name: 'Check rounding' }
 
@@ -73,8 +75,9 @@ const freePort = () =>
     })
   })
 
-/** accounts: two on the engine, one with its usage limits known, so the header shows the ring and the account's button. */
-async function startKothar({ accounts = false } = {}) {
+/** accounts: two on the engine, one with its usage limits known, so the header shows the ring and the account's button.
+ *  pictures: one more space, whose replies end with a picture. */
+async function startKothar({ accounts = false, pictures = false } = {}) {
   const garage = mkdtempSync(join(tmpdir(), 'kothar-phone-'))
   mkdirSync(join(garage, 'work'), { recursive: true })
   if (accounts) {
@@ -97,6 +100,32 @@ async function startKothar({ accounts = false } = {}) {
     ]
     writeFileSync(join(dir, 'log.jsonl'), log.map((e) => JSON.stringify(e) + '\n').join(''))
   })
+  if (pictures) {
+    const dir = join(garage, 'chats', PICTURES.id)
+    mkdirSync(dir, { recursive: true })
+    const picture = join(garage, 'work', 'chart.png')
+    writeFileSync(picture, png(600, 560))
+    // A tool result's pictures, over the first reply: one smaller than its thumbnail, one wider than it's tall.
+    const thumbs = ([[16, 16], [200, 100]] as const).map(([w, h]) => {
+      const path = join(garage, 'work', `thumb-${w}.png`)
+      writeFileSync(path, png(w, h))
+      return { path, mimeType: 'image/png' }
+    })
+    writeFileSync(join(dir, 'chat.json'), JSON.stringify({ id: PICTURES.id, name: PICTURES.name, folders: [join(garage, 'work')], files: [], engine: 'fake', archived: false, createdAt: at(0), order: 2 }))
+    const log = [1, 2].flatMap((n) => [
+      { at: at(n * 4), type: 'user.message', text: 'How did it go?' },
+      { at: at(n * 4 + 1), type: 'turn.started' },
+      ...(n === 1
+        ? [
+            { at: at(n * 4 + 1), type: 'tool.started', toolId: 'look', name: 'Look', kind: 'other', summary: 'Look at the page', input: {} },
+            { at: at(n * 4 + 1), type: 'tool.completed', toolId: 'look', output: 'Two pictures', isError: false, images: thumbs },
+          ]
+        : []),
+      { at: at(n * 4 + 2), type: 'text.completed', text: `${'It went well, and there is more to say about it. '.repeat(12)}\n\n![Chart](${picture})\n\nThat is all of it.` },
+      { at: at(n * 4 + 3), type: 'turn.completed' },
+    ])
+    writeFileSync(join(dir, 'log.jsonl'), log.map((e) => JSON.stringify(e) + '\n').join(''))
+  }
   // A finished subagent under the first space, so its row has the fold toggle beside its ⋯.
   const sub = join(garage, 'chats', SUB.id)
   mkdirSync(sub, { recursive: true })
@@ -560,6 +589,31 @@ async function swipeRun(engine: BrowserType, name: string, size: { width: number
   await browser.close()
 }
 
+/** Going back to a chat with a picture (pictures.ts): at its newest message each time. */
+async function picturesRun(engine: BrowserType, name: string, size: { width: number; height: number }) {
+  const kothar = await startKothar({ pictures: true })
+  const browser = await engine.launch()
+  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  const tag = `${name} ${size.width}×${size.height} pictures`
+  try {
+    await page.goto(kothar.url)
+    await page.locator('[data-composer] textarea').waitFor()
+    await page.waitForFunction(() => !document.querySelector('[data-setup-screen]'), undefined, { timeout: 20_000 })
+    const open = async (id: string) => {
+      await page.locator(LIST_BUTTON).tap()
+      await page.locator(`[data-chat-id="${id}"]`).tap()
+      await page.locator('[data-sheet]').waitFor({ state: 'detached' })
+    }
+    await picturesPass(page, open, { pictures: PICTURES.id, other: OTHER.id }, (ok, what) => expectThat(ok, `${tag}: ${what}`))
+  } catch (e) {
+    expectThat(false, `${tag}: ${String(e).split('\n')[0]}`)
+  }
+  await browser.close()
+  await kothar.close()
+}
+
 /** Every control on every screen (sizes.ts): a finger's 44 px, none over a neighbour, no icon too small to read. */
 async function sizesRun(engine: BrowserType, name: string, size: { width: number; height: number }, group: SizesGroup) {
   const kothar = await startKothar({ accounts: true })
@@ -610,6 +664,7 @@ try {
         if ((!part || part === 'main') && size.width !== 820) await run(engine, name, size, kothar.url)
         if (!part || part === 'keyboard') await keyboardRun(engine, name, size, kothar.url)
         if (!part || part === 'sizes') await Promise.all(SIZES_GROUPS.map((group) => sizesRun(engine, name, size, group)))
+        if ((!part || part === 'pictures') && size.width !== 820) await picturesRun(engine, name, size)
         if (!part || part === 'swipe') await swipeRun(engine, name, size, kothar.url)
       } finally {
         await kothar.close()
