@@ -7,6 +7,7 @@ import type { ClientMessage, ToolFramePage } from '@kothar/core/shared'
 import { appCsp, appOrigins } from '../html-frame.tsx'
 import { foldSteps, type Item } from '../state.ts'
 import { fromPage, messageTextOf, ToolFrameView } from './tool-frame.tsx'
+import { ToolFrameView as LateFrame } from './tool-frame-late.tsx'
 import { dropToolFrameRequests, toolFrameReplied } from './tool-frame-requests.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -61,6 +62,23 @@ async function shown(running = false, page: ToolFramePage | string = PAGE) {
   return { id, iframe, posted, fromPageRpc }
 }
 const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === name)
+
+test("in a chat, the page's label holds its place until the page's code is in", async () => {
+  await act(async () => {
+    root.render(
+      <Tooltip.Provider>
+        <LateFrame chatId="c1" frame={{ id: 'late-000000000000', extension: 'mcp', label: PAGE.label }} send={(m) => sent.push(m)} connected running={false} />
+      </Tooltip.Provider>,
+    )
+  })
+  if (!LateFrame.late.get()) {
+    expect(host.querySelector('[data-tool-frame-loading]')!.textContent).toBe(PAGE.label)
+    await act(() => LateFrame.late.start())
+  }
+  expect(host.querySelector('[data-tool-frame-loading]')).toBeNull()
+  expect(host.querySelector('[data-tool-frame-label]')!.textContent).toBe(PAGE.label)
+  expect(sent).toEqual([{ type: 'toolFrame.get', chatId: 'c1', frame: 'late-000000000000' }])
+})
 
 test('runs the page sandboxed, with only the origins its server declared', async () => {
   const { iframe } = await shown()

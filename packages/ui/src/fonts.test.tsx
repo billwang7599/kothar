@@ -4,6 +4,7 @@ import { Tooltip } from 'radix-ui'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { SystemFont } from '@kothar/core/shared'
@@ -36,7 +37,8 @@ vi.mock('./connection.ts', async (original) => ({ ...(await original<typeof impo
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 // jsdom lacks it; Radix's menu scrolls the checked row into view as it opens.
 Element.prototype.scrollIntoView = vi.fn()
-const styles = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8')
+const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8')
+const styles = source('styles.css')
 
 const html = document.documentElement
 let root: Root
@@ -100,8 +102,23 @@ test('defaults leave existing windows exactly as before: no inline font, scale o
 test('bundled fonts only, nothing from the web; px sizes around the 13 px default; named weights', () => {
   expect(FONT_CHOICES[0]).toMatchObject({ value: 'default', label: 'Default' })
   expect(SIZE_CHOICES).toContain(13)
-  expect(styles).toContain("@import '@fontsource-variable/inter/wght.css'")
-  expect(styles).not.toMatch(/@import url\(['"]?https?:/)
+  expect(source('fonts-late.css')).toContain("@import '@fontsource-variable/inter/wght.css'")
+  for (const css of [styles, source('fonts-mono.css'), source('fonts-late.css')]) expect(css).not.toMatch(/https?:/)
+})
+
+test("IBM Plex Mono's rules are the package's own: Latin at launch, every other range once idle", () => {
+  const require = createRequire(import.meta.url)
+  // What a rule covers and the file it takes: 'ibm-plex-mono-latin-400-normal 400 U+0000-00FF,…'.
+  const rules = (css: string) =>
+    css.split('@font-face').slice(1).map((rule) => {
+      const [, file] = /\/([\w-]+)\.woff2/.exec(rule)!
+      return [file, /font-weight: (\d+)/.exec(rule)![1], /unicode-range: ([^;]+)/.exec(rule)![1]].join(' ')
+    })
+  const wanted = [400, 500, 600].flatMap((weight) => rules(readFileSync(require.resolve(`@fontsource/ibm-plex-mono/${weight}.css`), 'utf8')))
+  const latin = (rule: string) => /-latin-\d/.test(rule)
+  expect(wanted.filter(latin)).toHaveLength(3)
+  expect(rules(source('fonts-mono.css'))).toEqual(wanted.filter(latin))
+  expect(rules(source('fonts-late.css'))).toEqual(wanted.filter((rule) => !latin(rule)))
 })
 
 test('a choice applies at once to <html>: font through --sans, size through --text-scale, weight through --weight', () => {

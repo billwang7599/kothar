@@ -5,13 +5,8 @@
 /* The website's fonts (website/DESIGN.md), self-hosted from npm: Archivo for everything, IBM Plex Mono for code and
    labels. Both SIL OFL 1.1; nothing loads from the web. */
 @import '@fontsource-variable/archivo/wdth.css';
-@import '@fontsource/ibm-plex-mono/400.css';
-@import '@fontsource/ibm-plex-mono/500.css';
-@import '@fontsource/ibm-plex-mono/600.css';
-/* Settings → Appearance → Font (fonts.ts): Inter and Atkinson Hyperlegible Next, both SIL OFL 1.1. A font's files load
-   only once it shows. */
-@import '@fontsource-variable/inter/wght.css';
-@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+@import './fonts-mono.css';
+/* The rules launch can do without, Inter's and Atkinson's among them, are in fonts-late.css (fonts.ts). */
 /* KaTeX's styles load with KaTeX itself (katex.css), not at launch. */
 
 :root {
