@@ -93,6 +93,17 @@ describe('CdpClient', () => {
     expect(await client.waitFor('Never.comes', () => true, 30)).toBeUndefined()
   })
 
+  it('leaves out a message that is not a DevTools one, and goes on', async () => {
+    const { endpoint, peer } = await fakeBrowser(() => ({ ok: true }), { anyCall: true })
+    const client = await CdpClient.connect(endpoint)
+    cleanups.push(() => client.close())
+    const all: unknown[] = []
+    client.on('*', (event) => all.push(event))
+    for (const odd of ['not JSON', 'null', '1', '"text"', '[]', '[null]', 'true']) peer.say(odd)
+    expect(await client.send('Any.call')).toEqual({ ok: true })
+    expect(all).toEqual([])
+  })
+
   it('fails the calls in flight when the browser goes, and every call after', async () => {
     const { endpoint, peer } = await fakeBrowser((method) => (method === 'Slow.call' ? 'never' : {}), { anyCall: true })
     const client = await CdpClient.connect(endpoint)

@@ -5,21 +5,20 @@
 //   user pasted into the extension (Settings → Browser shows it), and the Origin must be the extension's
 //   own chrome-extension:// address, so no web page can connect even if it learned the code. One at a time: a newer
 //   one replaces the old.
-// - Kothar's own CDP client's (client.ts), one per space, at http://127.0.0.1:<port>/<cdpToken>/<space>. Its
-//   /json/version points it at a WebSocket here that speaks enough of a browser's DevTools protocol to drive the
-//   space's tabs: its tabs in the one Kothar tab group, each driven with chrome.debugger in the extension. Calls that
-//   would read, change or end the user's own browser (every cookie, closing it, new profiles) are refused (safety.ts).
+// - Kothar's own CDP client's (client.ts), one per space, at the endpoint in cdp-endpoint.ts. Its WebSocket speaks
+//   enough of a browser's DevTools protocol to drive the space's tabs: its tabs in the one Kothar tab group, each
+//   driven with chrome.debugger in the extension. Calls that would read, change or end the user's own browser (every
+//   cookie, closing it, new profiles) are refused (safety.ts).
 //
 // The model follows Playwright's extension relay (playwright-core's cdpRelay and browserModel), with the one tab group
 // (each tab a space's) and pairing of Kothar's own.
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto'
+import { randomBytes, createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { createServer, STATUS_CODES, type IncomingMessage, type Server } from 'node:http'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { WebSocket, WebSocketServer } from 'ws'
-import { RawResult, replyText, resultText } from './client.ts'
-import { endpointRefuses } from './safety.ts'
+import { WebSocket } from 'ws'
+import { type Client, createCdpEndpoint, type OtherConnection, same } from './cdp-endpoint.ts'
+import { RawResult, resultText } from './client.ts'
 import { readSaved, save as saveFile } from './saved.ts'
 
 // The Kothar Chrome extension as it ships with Kothar.
@@ -170,8 +169,7 @@ export type RelayOptions = {
 }
 
 type TabState = { tabId: number; sessionId: string; targetInfo: Record<string, unknown>; children: Set<string> }
-type Client = { ws: WebSocket; space: string; autoAttach: boolean }
-type SpaceState = { tabs: Map<number, TabState>; attaching: Map<number, Promise<TabState>>; clients: Set<Client> }
+type SpaceState = { tabs: Map<number, TabState>; attaching: Map<number, Promise<TabState>> }
 type Pending = { resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>; raw?: boolean }
 
 type RelaySaved = { port?: number; token?: string; paired?: boolean; everPaired?: boolean }
@@ -192,27 +190,10 @@ const startingState = ({ stateFile, otherCopy, onLost }: RelayOptions): RelaySav
   return {}
 }
 
-const same = (a: string, b: string) => {
-  const x = Buffer.from(a)
-  const y = Buffer.from(b)
-  return x.length === y.length && timingSafeEqual(x, y)
-}
-
-/** What a request to this server or direct.ts's asks for, or undefined for an address that can't be read (`//`, `/%`). */
-export function requestParts(request: IncomingMessage) {
-  try {
-    const url = new URL(request.url ?? '/', 'http://127.0.0.1')
-    return { url, segments: url.pathname.split('/').filter(Boolean).map(decodeURIComponent) }
-  } catch {
-    return undefined
-  }
-}
-
 export async function startRelay(options: RelayOptions): Promise<Relay> {
   const saved = startingState(options)
   let token = saved.token ?? randomBytes(24).toString('base64url')
   const origin = options.origin ?? `chrome-extension://${extensionId()}`
-  const cdpToken = randomBytes(18).toString('base64url')
   const callMs = options.callMs ?? CALL_MS
   const spaces = new Map<string, SpaceState>()
   let extension: WebSocket | undefined
@@ -241,15 +222,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
 
   const spaceOf = (id: string) => {
     let space = spaces.get(id)
-    if (!space) spaces.set(id, (space = { tabs: new Map(), attaching: new Map(), clients: new Set() }))
+    if (!space) spaces.set(id, (space = { tabs: new Map(), attaching: new Map() }))
     return space
-  }
-
-  const toClient = (client: Client, message: object) => {
-    if (client.ws.readyState === WebSocket.OPEN) client.ws.send(JSON.stringify(message))
-  }
-  const toAttached = (space: SpaceState, message: object) => {
-    for (const client of space.clients) if (client.autoAttach) toClient(client, message)
   }
 
   // A call to the extension, answered or timed out. raw: its result as the extension sent it, unparsed (RawResult), for
@@ -283,7 +257,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       .then(({ targetInfo }) => {
         const tab: TabState = { tabId, sessionId: `kothar-tab-${tabId}`, targetInfo, children: new Set() }
         space.tabs.set(tabId, tab)
-        toAttached(space, attachedFor(tab))
+        endpoint.sendToSpace(spaceId, attachedFor(tab))
         return tab
       })
       .finally(() => space.attaching.delete(tabId))
@@ -296,7 +270,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     const tab = space?.tabs.get(tabId)
     if (!space || !tab) return
     space.tabs.delete(tabId)
-    toAttached(space, {
+    endpoint.sendToSpace(spaceId, {
       method: 'Target.detachedFromTarget',
       params: { sessionId: tab.sessionId, targetId: tab.targetInfo.targetId },
     })
@@ -328,6 +302,8 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     } catch {
       return
     }
+    // Reading null's fields would throw with nobody to catch it, and end the core.
+    if (typeof message !== 'object' || message === null) return
     if (message.id !== undefined) {
       const call = pending.get(message.id)
       if (!call) return
@@ -352,7 +328,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         const child = params.params?.sessionId
         if (params.method === 'Target.attachedToTarget' && child) tab.children.add(child)
         if (params.method === 'Target.detachedFromTarget' && child) tab.children.delete(child)
-        toAttached(spaceOf(spaceId), {
+        endpoint.sendToSpace(spaceId, {
           sessionId: params.sessionId || tab.sessionId,
           method: params.method,
           params: params.params,
@@ -360,8 +336,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         return
       }
       case 'tabAdded': {
-        const space = spaces.get(params.space)
-        if (space && [...space.clients].some((c) => c.autoAttach)) void attach(params.space, params.tabId).catch(() => {})
+        if (endpoint.isWatched(params.space)) void attach(params.space, params.tabId).catch(() => {})
         return
       }
       case 'tabRemoved':
@@ -386,16 +361,13 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       call.reject(new Error(notConnected(state(), port)))
       pending.delete(id)
     }
-    for (const space of spaces.values()) {
-      space.tabs.clear()
-      for (const client of space.clients) client.ws.close(1011, "Kothar's Chrome extension disconnected")
-    }
+    for (const space of spaces.values()) space.tabs.clear()
+    endpoint.closeClients("Kothar's Chrome extension disconnected")
     options.onChange?.()
   }
 
   // A DevTools call from Kothar's client: some answered here, the rest sent to the tab its session is.
   const handle = async (client: Client, method: string, params: any, sessionId?: string): Promise<unknown> => {
-    if (endpointRefuses(method, !!sessionId)) throw new Error(`${method} isn't allowed in your own Chrome`)
     const spaceId = client.space
     const space = spaceOf(spaceId)
     if (!sessionId) {
@@ -416,7 +388,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
           await Promise.all(
             tabs.map(({ tabId }) => {
               const known = space.tabs.get(tabId)
-              if (known) return void toClient(client, attachedFor(known))
+              if (known) return void endpoint.send(client, attachedFor(known))
               return attach(spaceId, tabId).catch(() => {})
             }),
           )
@@ -458,112 +430,36 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     throw new Error(`No tab in this space for session ${sessionId}`)
   }
 
-  const onClient = (ws: WebSocket, spaceId: string) => {
-    const client: Client = { ws, space: spaceId, autoAttach: false }
-    const space = spaceOf(spaceId)
-    space.clients.add(client)
-    ws.on('message', async (data) => {
-      let message: { id: number; method: string; params?: unknown; sessionId?: string }
-      try {
-        message = JSON.parse(String(data))
-      } catch {
-        return
+  // The Chrome extension connecting, in place of any before it.
+  const onExtension = ({ url, request, refuse, accept }: OtherConnection) => {
+    if (request.headers.origin !== origin) return refuse(403)
+    if (!same(url.searchParams.get('token') ?? '', token)) return accept((ws) => ws.close(WRONG_CODE, 'Wrong pairing code'))
+    accept((ws) => {
+      const old = extension
+      if (old) {
+        extensionGone(old)
+        old.close(1000, 'Replaced by a newer connection')
       }
-      try {
-        const result = await handle(client, message.method, message.params, message.sessionId)
-        if (client.ws.readyState === WebSocket.OPEN) client.ws.send(replyText(message.id, message.sessionId, result))
-      } catch (error) {
-        const text = error instanceof Error ? error.message : String(error)
-        toClient(client, { id: message.id, sessionId: message.sessionId, error: { code: -32000, message: text } })
+      extension = ws
+      ws.on('message', (data) => onExtensionMessage(String(data)))
+      ws.on('close', () => extensionGone(ws))
+      if (!paired || !everPaired) {
+        paired = everPaired = true
+        saveIfItCan()
       }
+      for (const wake of [...waiting]) wake()
+      options.onChange?.()
     })
-    ws.on('close', () => space.clients.delete(client))
-    // A broken frame: ws closes this socket itself. Unheard, its error would end the core.
-    ws.on('error', () => {})
   }
 
+  // The port Chrome is told: the paired one even while something else holds it.
   let port = 0
-  const server: Server = createServer((request, response) => {
-    // /<cdpToken>/<space>/json/version etc., as a browser's DevTools endpoint answers them.
-    const asked = requestParts(request)
-    if (!asked) return void response.writeHead(400).end()
-    const [given, spaceId, ...rest] = asked.segments
-    const path = rest.join('/')
-    if (!given || !same(given, cdpToken) || !spaceId || !/^json(\/(version|list))?$/.test(path)) {
-      return void response.writeHead(404).end()
-    }
-    // A web page could make this request; Kothar's own client sends no Origin.
-    if (request.headers.origin) return void response.writeHead(403).end()
-    if (!extension) return void response.writeHead(503, { 'content-type': 'text/plain' }).end(notConnected(state(), port))
-    const body =
-      path === 'json/version'
-        ? {
-            Browser: 'Chrome/Kothar-Extension',
-            'Protocol-Version': '1.3',
-            webSocketDebuggerUrl: `ws://127.0.0.1:${port}/${encodeURIComponent(given)}/${encodeURIComponent(spaceId)}/cdp`,
-          }
-        : []
-    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  const endpoint = createCdpEndpoint({
+    browser: 'Chrome/Kothar-Extension',
+    whyNot: () => (extension ? undefined : notConnected(state(), port)),
+    handle,
+    others: { extension: onExtension },
   })
-
-  const wss = new WebSocketServer({ noServer: true })
-  server.on('upgrade', (request, socket, head) => {
-    const refuse = (status: number) => {
-      socket.write(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\n\r\n`)
-      socket.destroy()
-    }
-    const asked = requestParts(request)
-    if (!asked) return refuse(400)
-    const { url, segments } = asked
-    if (segments.length === 1 && segments[0] === 'extension') {
-      if (request.headers.origin !== origin) return refuse(403)
-      if (!same(url.searchParams.get('token') ?? '', token)) {
-        return wss.handleUpgrade(request, socket, head, (ws) => {
-          ws.on('error', () => {})
-          ws.close(WRONG_CODE, 'Wrong pairing code')
-        })
-      }
-      return wss.handleUpgrade(request, socket, head, (ws) => {
-        const old = extension
-        if (old) {
-          extensionGone(old)
-          old.close(1000, 'Replaced by a newer connection')
-        }
-        extension = ws
-        ws.on('message', (data) => onExtensionMessage(String(data)))
-        ws.on('close', () => extensionGone(ws))
-        ws.on('error', () => {})
-        if (!paired || !everPaired) {
-          paired = everPaired = true
-          saveIfItCan()
-        }
-        for (const wake of [...waiting]) wake()
-        options.onChange?.()
-      })
-    }
-    const [given, spaceId, last] = segments
-    if (segments.length !== 3 || last !== 'cdp' || !given || !same(given, cdpToken) || !spaceId) return refuse(404)
-    if (request.headers.origin) return refuse(403)
-    if (!extension) return refuse(404)
-    wss.handleUpgrade(request, socket, head, (ws) => onClient(ws, spaceId))
-  })
-
-  const listen = (at: number) =>
-    new Promise<number>((resolve, reject) => {
-      // Both go once either happens: a port tried again every few seconds mustn't pile up listeners.
-      const failed = (error: Error) => {
-        server.off('listening', listening)
-        reject(error)
-      }
-      const listening = () => {
-        server.off('error', failed)
-        const address = server.address()
-        resolve(typeof address === 'object' && address ? address.port : at)
-      }
-      server.once('error', failed)
-      server.once('listening', listening)
-      server.listen(at, '127.0.0.1')
-    })
   const wanted = options.port ?? saved.port ?? DEFAULT_PORT
   let retry: ReturnType<typeof setTimeout> | undefined
   let closed = false
@@ -571,9 +467,9 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const tryAgain = () => {
     retry = setTimeout(() => {
       if (closed || !portBusy) return
-      listen(wanted).then(
+      endpoint.listen(wanted).then(
         (at) => {
-          if (closed) return void server.close()
+          if (closed) return void endpoint.close()
           port = at
           portBusy = false
           options.onChange?.()
@@ -584,13 +480,13 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     retry.unref?.()
   }
   try {
-    port = await listen(wanted)
+    port = await endpoint.listen(wanted)
   } catch {
     if (everPaired && wanted !== 0) {
       port = wanted
       portBusy = true
       tryAgain()
-    } else port = await listen(0)
+    } else port = await endpoint.listen(0)
   }
   const save = (as = { port, token, paired }) =>
     saveFile(options.stateFile, { port: as.port, token: as.token, ...(as.paired && { paired: true }), ...(everPaired && { everPaired }) }, isWhole, { flush: true })
@@ -607,7 +503,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
     portBusy = false
     clearTimeout(retry)
     try {
-      port = await listen(0)
+      port = await endpoint.listen(0)
     } catch (error) {
       portBusy = true
       tryAgain()
@@ -677,7 +573,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       options.onChange?.()
     },
     movePort,
-    cdpUrl: (spaceId) => `http://127.0.0.1:${port}/${cdpToken}/${encodeURIComponent(spaceId)}`,
+    cdpUrl: (spaceId) => endpoint.url(spaceId, port),
     async focus(spaceId, targetId) {
       const tab = targetId === undefined ? undefined : [...(spaces.get(spaceId)?.tabs.values() ?? [])].find((t) => t.targetInfo.targetId === targetId)
       const { focused } = await call<{ focused: boolean }>('focus', { space: spaceId, ...(tab && { tabId: tab.tabId }) })
@@ -687,15 +583,10 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       const tabs = await call<RelayTab[]>('tabs', { space: spaceId })
       return tabs.map(({ url, title, active, popup }) => ({ url, title, active, ...(popup === true && { popup }) }))
     },
-    close: () =>
-      new Promise<void>((resolve) => {
-        closed = true
-        clearTimeout(retry)
-        for (const client of wss.clients) client.terminate()
-        server.closeAllConnections()
-        // Not listening (the port stayed busy): nothing to close.
-        if (!server.listening) return resolve()
-        server.close(() => resolve())
-      }),
+    close() {
+      closed = true
+      clearTimeout(retry)
+      return endpoint.close()
+    },
   }
 }
