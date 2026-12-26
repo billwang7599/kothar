@@ -1455,6 +1455,8 @@ export type ChatState = ChatInfo & {
   usage?: UsageTotals
   // What its workers that have since been removed used (carried up to it). Absent: none.
   workersUsage?: UsageTotals
+  // What a window took back or undid and hasn't said it has, by id (chat.handedBack). Absent: none.
+  handedBack?: string[]
 }
 
 export type ChatWait = ExtensionWait & { extension: string }
@@ -1538,8 +1540,12 @@ export type ClientMessage =
   // modes: the composer modes picked when it was sent, as QueuedMessage.modes, [] for none: for a message the window held
   // while offline, which arrives late. Without it, the modes picked as it arrives go with it.
   | { type: 'chat.send'; chatId: string; text: string; attachments?: Upload[]; steer?: boolean; draft?: boolean; modes?: string[] }
-  // The user's own message (QueuedMessage.byUser) comes back as chat.takenBack; anything else is only removed.
-  | { type: 'chat.unqueue'; chatId: string; id: string }
+  // The user's own message (QueuedMessage.byUser) comes back as chat.takenBack; anything else is only removed. confirms:
+  // the window will say it has it (chat.handedBack). An older one doesn't, and its files wait 30 days (hand-backs.ts).
+  | { type: 'chat.unqueue'; chatId: string; id: string; confirms?: boolean }
+  // About what came with `kept` (chat.takenBack, chat.undone). saved: this window has it, so the core's copies may go.
+  // Otherwise the answer never came (the connection dropped), and ChatState.handedBack still names it: give it again.
+  | { type: 'chat.handedBack'; chatId: string; id: string; saved: boolean }
   // The user's queued message (QueuedMessage.byUser), edited where it waits. text: saved in place, keeping its files,
   // modes and place, and the queue lets go; the sender hears chat.queueEdited. Without it, hold: the edit opens (the
   // queue waits) or is cancelled. A steered one is asked back from the engine first (QueuedMessage.resteer).
@@ -1550,8 +1556,9 @@ export type ClientMessage =
   // The user's message at entry, edited: it and everything after it are removed, and text runs as a new turn with the
   // message's attachments. Only on a stopped chat.
   | { type: 'chat.editMessage'; chatId: string; entry: number; text: string }
-  // Removes the user's message at entry and everything after it; replies with chat.undone, for the composer.
-  | { type: 'chat.undoMessage'; chatId: string; entry: number }
+  // Removes the user's message at entry and everything after it; replies with chat.undone, for the composer. undo: an id
+  // the window made up for it, to say it has it by (chat.handedBack); an older window sends none.
+  | { type: 'chat.undoMessage'; chatId: string; entry: number; undo?: string }
   | { type: 'chat.interrupt'; chatId: string; force?: boolean }
   // Sends the failed turn that ended at entry again (failedTurn), while the chat is idle with nothing queued; otherwise,
   // or once anything has run since, it does nothing, so a second click never sends it twice.
@@ -1820,8 +1827,9 @@ export type ShareChange = { allow: string } | { forgetExcept: string[]; entriesG
 export type PhoneProblem = { kind: string; message: string; link?: string; command?: string }
 
 // The files of a message that goes back in the message box (take-back.ts). missing: ones that were gone. unread: ones that
-// couldn't be read or staged just now, which stay where they are.
-export type FilesBack = { attachments: Upload[]; missing?: string[]; unread?: { name: string; path: string }[] }
+// couldn't be read or staged just now, which stay where they are. kept: the core keeps the message until it hears, by this
+// id, that the window has it saved (chat.handedBack).
+export type FilesBack = { kept?: string; attachments: Upload[]; missing?: string[]; unread?: { name: string; path: string }[] }
 
 export type CoreMessage =
   | {
@@ -1865,7 +1873,9 @@ export type CoreMessage =
   | { type: 'chat.usageCheck'; chatId: string; checking: boolean }
   | { type: 'chat.added'; chat: ChatState }
   | { type: 'chat.updated'; chat: ChatInfo & { run?: Run } }
-  | { type: 'chat.removed'; chatId: string }
+  // away: it wasn't deleted, only left out while its extension is off (chat.added brings it back), so a window keeps
+  // what's unsent for it.
+  | { type: 'chat.removed'; chatId: string; away?: true }
   // A window opens this chat and comes to the front (asked for with chat.show, as kothar space does).
   | { type: 'chat.show'; chatId: string }
   | { type: 'chat.entry'; chatId: string; entry: ChatEntry }

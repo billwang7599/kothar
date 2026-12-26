@@ -11,6 +11,7 @@
 // intro where the K should land. Reduced motion: the K fades in plainly, and there's no particle exit (`exit` says so,
 // and the screen crossfades instead).
 
+import { introUsed } from './early-keys.ts'
 import { holdIdle } from './idle-gate.ts'
 import { introRests } from './intro-news.ts'
 import { reducedMotion } from './reduced-motion.ts'
@@ -784,7 +785,9 @@ export function createField(): Field {
   const play = (variant: ExitVariant, moving: Mote[], k: Rect | undefined, ink: string, handlers: ExitHandlers) => {
     const time = now()
     const press = (event: Event) => {
-      if (isGoOn(event)) end()
+      if (!isGoOn(event)) return
+      introUsed(event)
+      end()
     }
     window.addEventListener('keydown', press)
     window.addEventListener('pointerdown', press)

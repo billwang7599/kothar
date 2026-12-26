@@ -2,13 +2,15 @@
 // written over or added to: when it holds something, the message is set aside as a stashed draft instead (drafts.ts), and
 // a toast says so. A message the core has comes back only once the core says it's out of the queue (chat.takenBack), so
 // one the engine took in first is never both sent and in the box. Loaded late, with the queue (queued-messages.tsx).
-import type { ChatEntry, ClientMessage, CoreMessage, QueuedMessage, Upload } from '@kothar/core/shared'
+import type { ChatEntry, ChatState, ClientMessage, CoreMessage, QueuedMessage, Upload } from '@kothar/core/shared'
+import { AWAY_MS } from '../away-chats.ts'
 import { wantComposerFocus } from '../composer-focus.ts'
 import { computerKey } from '../computer-key.ts'
 import { showToast } from '../controls.tsx'
 import { draftOf, draftQuotesOf, draftsKept, offerDraft, saveDraftQuotes, stashDraft, takeBacks, turnOnModes } from '../drafts.ts'
 import { pendingOf, setPendingOf } from '../pending-attachments.ts'
 import { endOf, type ChatView } from '../state.ts'
+import { asked, askedEarly, fillAgain, forgetAsked, keepAsked, leaveOthers, stored, wasPutBack, type Asked } from './handed-back.ts'
 import { splitQuotes } from './quote.tsx'
 import { pendingFrom } from './use-attachments.ts'
 
@@ -16,15 +18,6 @@ type Send = (m: ClientMessage) => void
 
 /** Where what's typed in a waiting message's edit box is kept (queued-messages.tsx). */
 export const typedKey = (id: string) => computerKey(`kothar.queueEdit.${id}`)
-
-/** What storage says or keeps; undefined without storage, or with no room: only a reload loses it then. */
-export const stored = <T,>(use: () => T) => {
-  try {
-    return use()
-  } catch {
-    return undefined
-  }
-}
 
 export const SET_ASIDE = { message: 'Your message is set aside', detail: 'The message box isn’t empty. Once it is, Stashed brings it back.' } as const
 /** Shown when this window has no room to save it: it's in the box or under Stashed, but only while the window is open. */
@@ -51,7 +44,7 @@ function sayLeftBehind({ missing = [], at, unread = [] }: LeftBehind) {
 type PutBack = LeftBehind & { text: string; attachments?: readonly Upload[]; modes?: string[] }
 
 /** Puts a message back in its chat's box, or sets it aside with its modes when the box holds something. Whether it's in
- * the box; its modes are then the caller's to turn on. */
+ * the box; its modes are then the caller's to turn on. files: its files, where they wait. */
 export function putBack(chatId: string, { text, attachments = [], modes, ...left }: PutBack) {
   const { quotes, rest } = splitQuotes(text)
   const cards = quotes.map((quote) => ({ text: quote }))
@@ -69,85 +62,109 @@ export function putBack(chatId: string, { text, attachments = [], modes, ...left
   if (!draftsKept()) showToast(NOT_SAVED)
   // Not on a touch screen, where it would open the keyboard (composer-focus.ts).
   wantComposerFocus(chatId)
-  return empty
+  return { inBox: empty, files }
 }
 
-// Messages the core was asked to take back, by id, until it answers or they leave the queue unanswered (sent first).
-// logEnd: where the chat's log ended as × was pressed, so only an entry after it can be this message being sent; absent
-// when that isn't known. Each is saved until then too: Kothar may quit first, and its answer with it.
-// back: the core's answer, kept until putting it back worked.
-type Back = Pick<Extract<CoreMessage, { type: 'chat.takenBack' }>, 'text' | 'attachments' | 'missing' | 'unread'> & { at?: string[] }
-type Asked = { chatId: string; message: QueuedMessage; logEnd?: number; back?: Back }
-const ASKED = computerKey('kothar.takeBack.')
-const asked = new Map<string, Asked>(
-  stored(() =>
-    Object.keys(localStorage).filter((key) => key.startsWith(ASKED)).flatMap((key): [string, Asked][] => {
-      const ask = stored(() => JSON.parse(localStorage.getItem(key)!) as Asked)
-      return ask?.message?.id ? [[ask.message.id, ask]] : []
-    }),
-  ),
-)
-const letGo = (id: string) => {
-  asked.delete(id)
-  stored(() => localStorage.removeItem(ASKED + id))
-}
+// One taken back with × that isn't back in this window yet.
+type Taken = Asked & { message: QueuedMessage }
+const isTaken = (ask: Asked): ask is Taken => ask.message !== undefined && !ask.files
 
 /** Asks the core to take the message out of the queue; its words come back once it has. */
 export function takeBack(chat: Pick<ChatView, 'id' | 'from' | 'entries'>, message: QueuedMessage, send: Send) {
   const chatId = chat.id
-  const ask: Asked = { chatId, message, ...(chat.entries && { logEnd: endOf(chat) }) }
-  asked.set(message.id, ask)
-  stored(() => localStorage.setItem(ASKED + message.id, JSON.stringify(ask)))
-  send({ type: 'chat.unqueue', chatId, id: message.id })
+  const ask: Asked = { chatId, message, ...(chat.entries && { logEnd: endOf(chat) }), askedAt: Date.now() }
+  keepAsked(message.id, ask)
+  send({ type: 'chat.unqueue', chatId, id: message.id, confirms: true })
 }
 
 // A sent message is logged on its own, word for word, with its files where they were (turn.ts logTurn, turn-queue.ts
 // landSteer). An older one can say the same ("yes"), so it doesn't count; one the loaded entries can't show is given back.
 const filesOf = (message: { attachments?: { path: string }[] }) => (message.attachments ?? []).map((a) => a.path).join('\n')
-const wasSent = ({ message, logEnd }: Asked, chat: { from?: number; entries: readonly ChatEntry[] }) =>
+const wasSent = ({ message, logEnd }: Taken, chat: { from?: number; entries: readonly ChatEntry[] }) =>
   logEnd !== undefined && chat.entries.some((e, i) => (chat.from ?? 0) + i >= logEnd && e.type === 'user.message' && e.text === message.text && filesOf(e) === filesOf(message))
 
 /** Puts it back, and only then lets go of it: if that fails, the next word on its chat tries again. */
-function returned(ask: Asked, back: Back, send: Send) {
+function returned(ask: Taken, back: NonNullable<Asked['back']>, send: Send) {
   const { chatId, message } = ask
   ask.back = back
   // Left open to edit before a restart: what was typed there is the user's latest.
   const typed = message.editing && stored(() => localStorage.getItem(typedKey(message.id)))
   // Sending it used up its mode (Plan first): it's sent in it again, from the box now or from Stashed later.
   const { modes } = message
-  const inBox = putBack(chatId, { ...back, text: typed || back.text, ...(modes && { modes }) })
-  letGo(message.id)
+  const { inBox, files } = putBack(chatId, { ...back, text: typed || back.text, ...(modes && { modes }) })
+  if (back.kept === undefined) forgetAsked(message.id)
+  else wasPutBack(message.id, files, send)
   stored(() => localStorage.removeItem(typedKey(message.id)))
   if (inBox) turnOnModes(chatId, modes, send)
 }
 
-takeBacks.on = (message, send) => {
-  // An undone message goes back in the box in chat.tsx; only what didn't come with it is said here, as this loads late.
+/** What became of one that went unanswered. Kept by the core, or still queued: asked for again. Gone, and not sent since:
+ * it was taken back, and its words are still here, though not its files. */
+function settle(id: string, ask: Asked, chat: ChatState, send: Send) {
+  const { chatId, message } = ask
+  const kept = chat.handedBack?.includes(id)
+  if (ask.done) {
+    // The connection may have dropped before the core heard.
+    if (kept) send({ type: 'chat.handedBack', chatId, id, saved: true })
+    return forgetAsked(id)
+  }
+  if (isTaken(ask) && ask.back) return returned(ask, ask.back, send)
+  if (kept) {
+    ask.again = true
+    return send({ type: 'chat.handedBack', chatId, id, saved: false })
+  }
+  // An undo that never happened, or one the core has nothing left of.
+  if (!isTaken(ask)) return forgetAsked(id)
+  const { text, attachments } = message!
+  if (chat.queue.some((q) => q.id === id)) send({ type: 'chat.unqueue', chatId, id, confirms: true })
+  else if (wasSent(ask, chat)) forgetAsked(id)
+  else returned(ask, { text, attachments: [], missing: attachments?.map((a) => a.name), at: attachments?.map((a) => a.path) }, send)
+}
+
+const hear = (message: CoreMessage, send: Send, among?: ReadonlySet<string>) => {
+  // An undone message goes back in the box in come-back.ts; only what didn't come with it is said here, as this loads late.
   if (message.type === 'chat.undone') return sayLeftBehind(message)
   if (!asked.size) return
   if (message.type === 'chat.takenBack') {
     const ask = asked.get(message.id)
-    if (ask) returned(ask, message, send)
+    if (!ask || ask.done) return
+    if (isTaken(ask)) return returned(ask, message, send)
+    // Put back already, before a reload cut off saving its files.
+    fillAgain(ask, message.attachments)
+    wasPutBack(message.id, undefined, send)
   } else if (message.type === 'chat.queue') {
     // The answer comes before the queue without it: gone unanswered, it was sent.
     for (const [id, ask] of asked) {
-      if (ask.chatId !== message.chatId || message.queue.some((q) => q.id === id)) continue
+      if (ask.chatId !== message.chatId || !isTaken(ask) || ask.again || message.queue.some((q) => q.id === id)) continue
       if (ask.back) returned(ask, ask.back, send)
-      else letGo(id)
+      else forgetAsked(id)
     }
   } else if (message.type === 'snapshot') {
-    // The connection dropped before the answer, or Kothar quit. Still queued: asked again. Gone, and not sent since: it
-    // was taken back, and its words are still here, though not its files.
+    // The connection dropped before the answer, or Kothar quit.
     for (const [id, ask] of asked) {
+      if (among && !among.has(id)) continue
       const chat = message.chats.find((c) => c.id === ask.chatId)
-      const { text, attachments } = ask.message
-      if (ask.back) returned(ask, ask.back, send)
-      else if (chat?.queue.some((q) => q.id === id)) send({ type: 'chat.unqueue', chatId: ask.chatId, id })
-      else if (!chat || wasSent(ask, chat)) letGo(id)
-      else returned(ask, { text, attachments: [], missing: attachments?.map((a) => a.name), at: attachments?.map((a) => a.path) }, send)
+      // One an older Kothar saved without its time counts from now.
+      if (!ask.askedAt) keepAsked(id, { ...ask, askedAt: Date.now() })
+      if (chat) settle(id, ask, chat, send)
+      // Not there now (a space that couldn't be opened): kept for when it's back.
+      else if (Date.now() - ask.askedAt > AWAY_MS) forgetAsked(id)
     }
+  } else if (message.type === 'chat.added') {
+    // Back without a snapshot: a damaged space opened again, or its extension is on again.
+    for (const [id, ask] of asked) if (ask.chatId === message.chat.id) settle(id, ask, message.chat, send)
+  } else if (message.type === 'chat.removed' && !message.away) {
+    // Deleted. One that only went away (its extension was turned off) keeps its message for when it's back.
+    for (const [id, ask] of asked) if (ask.chatId === message.chatId) forgetAsked(id)
   }
 }
-// What was asked before a restart goes by the first snapshot, which came before this loaded.
-takeBacks.missed?.()
-takeBacks.missed = undefined
+// What was asked before a restart goes by the first snapshot, which came before this loaded; what was asked since, on the
+// same connection, is still to be answered.
+const start = () => {
+  takeBacks.on = (message, send) => hear(message, send, askedEarly())
+  takeBacks.missed?.()
+  takeBacks.missed = undefined
+  takeBacks.on = hear
+}
+if (leaveOthers) void leaveOthers.then(start)
+else start()

@@ -291,17 +291,25 @@ describe('editing and undoing in a long chat', () => {
     expect(t.onDisk().slice(entry).every((e) => e.type === 'entry.removed')).toBe(true)
   })
 
-  it.each([true, false])('undo deletes the file only once the window has it (window still open: %s)', async (open) => {
+  it.each([true, false])('undo deletes the file only once the window has it (its connection dropped meanwhile: %s)', async (dropped) => {
     const t = longChat()
+    const id = 'undo-1234'
     disk.held = true
-    const heard: CoreMessage[] = []
-    const undone = t.core.handle({ type: 'chat.undoMessage', chatId: ID, entry: 4 }, (answer) => (open ? heard.push(answer) : false))
+    const first: CoreMessage[] = []
+    const second: CoreMessage[] = []
+    const undone = t.core.handle({ type: 'chat.undoMessage', chatId: ID, entry: 4, undo: id }, (answer) => first.push(answer))
     await flushing()
-    expect(existsSync(t.file)).toBe(true)
+    expect(t.state().handedBack).toEqual([id])
+    // Connected again while the undo is on its way: it's answered as that lands, on the new connection alone.
+    if (dropped) t.core.handle({ type: 'chat.handedBack', chatId: ID, id, saved: false }, (answer) => second.push(answer))
+    expect(second).toEqual([])
     letGo()
     await undone
-    expect(heard).toMatchObject(open ? [{ text: 'ask 1.', attachments: [{ name: 'notes.txt', base64: Buffer.from('private').toString('base64') }] }] : [])
-    expect(existsSync(t.file)).toBe(!open)
+    const answer = [{ kept: id, text: 'ask 1.', attachments: [{ name: 'notes.txt', base64: Buffer.from('private').toString('base64') }] }]
+    expect([first, second]).toMatchObject(dropped ? [[], answer] : [answer, []])
+    expect(existsSync(t.file)).toBe(true)
+    void t.handle({ type: 'chat.handedBack', chatId: ID, id, saved: true })
+    expect(existsSync(t.file)).toBe(false)
   })
 
   it('undo leaves a file an earlier message still uses', async () => {

@@ -1,10 +1,11 @@
 // A chat as the core keeps it while it runs: what's saved (info, entries) plus its live turn state. The core's
 // modules share this type; only the core makes and holds chats.
 import type { ExtensionWait, TurnSummary, UsageTotals } from '@kothar/extension-api'
+import type { HandBack } from './hand-backs.ts'
 import type { ChatEntry, ChatInfo, ChatStatus, QueuedMessage, Session } from './shared.ts'
 
-// returned: answers the window that took it back, once. given: the files that may be deleted since (take-back.ts).
-export type TakenBackSteer = QueuedMessage & { returned: () => void; given?: string[] }
+// returned: answers the window that took it back, once. over: the turn is done with it; landed: it took it in after all.
+export type TakenBackSteer = QueuedMessage & { returned: () => void; over: (landed: boolean) => void }
 
 export type Chat = {
   info: ChatInfo
@@ -42,6 +43,8 @@ export type Chat = {
   queue: QueuedMessage[]
   // Steers the user took back during the running turn, by id: logged after all if the engine says the turn took one in.
   takenBack?: Map<string, TakenBackSteer>
+  // What was given back to a window that hasn't said it has it (hand-backs.ts).
+  handedBack?: HandBack[]
   turns: number
   // The account, engine and model the running turn started on, and the limit it ran into, if any.
   account?: string

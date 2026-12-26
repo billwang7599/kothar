@@ -6,7 +6,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { Chat } from './chat.ts'
 import { withAttachments, type Report } from './memory.ts'
 import { saveQueue } from './queue-store.ts'
-import { deleteCopies } from './take-back.ts'
 import { plainFsError } from './fs-errors.ts'
 import { IMAGE_TYPES, LARGE_ATTACHMENT_BYTES, type Adapter, type Attachment, type QueuedMessage } from './shared.ts'
 import type { TurnDeps, Typed } from './turn.ts'
@@ -135,6 +134,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     const waiting = chat.queue.find((q) => q.id === id && (q.steering || q.resteer))
     const landed = waiting ?? chat.takenBack?.get(id)
     if (!landed) return
+    chat.takenBack?.get(id)?.over(true)
     chat.takenBack?.delete(id)
     markAside(chat, false)
     setQueue(chat, chat.queue.filter((q) => q !== landed))
@@ -152,8 +152,9 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     const dropped = returned.filter((q) => chat.takenBack?.has(q.id))
     for (const { id } of dropped) chat.takenBack?.get(id)?.returned()
     if (id === undefined) {
-      for (const { given } of chat.takenBack?.values() ?? []) deleteCopies(given ?? [])
+      const taken = [...(chat.takenBack?.values() ?? [])]
       chat.takenBack = undefined
+      for (const steer of taken) steer.over(false)
     }
     if (!returned.length) return
     const [one] = returned

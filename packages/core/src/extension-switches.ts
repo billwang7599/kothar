@@ -223,7 +223,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     if (enabled) startExtension(extension)
     else stopExtension(extension)
     if (enabled) family.toReversed().forEach((chat) => broadcast({ type: 'chat.added', chat: shownState(chat) }))
-    else family.forEach((chat) => broadcast({ type: 'chat.removed', chatId: chat.info.id }))
+    else family.forEach((chat) => broadcast({ type: 'chat.removed', chatId: chat.info.id, away: true }))
     if (extension.panels?.length || extension.commands?.length || extension.statusLine || extension.messageActions?.length || extension.composerToggles?.length || extension.noteViews?.length) shownChats().forEach((chat) => broadcast(extensionsOf(chat)))
   }
   const familyOfExtension = (extension: Extension) =>

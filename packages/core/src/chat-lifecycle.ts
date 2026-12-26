@@ -18,6 +18,7 @@ import type { openModels } from './models.ts'
 import { isUnread } from './damaged-file.ts'
 import { HELD_FILE, readHeld, saveHeld } from './held-store.ts'
 import { readQueue } from './queue-store.ts'
+import { readHandedBack, type HandBacks } from './hand-backs.ts'
 import {
   bySpaceOrder,
   withoutBidiControls,
@@ -73,6 +74,7 @@ export type ChatLifecycleDeps = {
   familyOf: (chat: Chat) => Chat[]
   checkActive: (chat: Chat) => void
   saveChat: (chat: Chat) => void
+  handBacks: Pick<HandBacks, 'loaded'>
   updateChat: (chat: Chat, change: Partial<ChatInfo>) => void
   append: (chat: Chat, entry: ChatEntry) => void
   shownState: (chat: Chat) => ChatState
@@ -209,10 +211,12 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       pendingRequests: new Map(),
       waits: new Map(),
       queue: readQueue(dir, (text) => lost.push(text)),
+      handedBack: readHandedBack(dir),
       turns: 0,
     }
     if (resave) deps.saveChat(chat)
     chats.set(info.id, chat)
+    deps.handBacks.loaded(chat)
     // What the cut-off reply had streamed is kept as its partial reply, before the note (streamed-text.ts). A file left
     // by a turn that did end (Kothar stopped between logging the end and removing it) is only removed.
     const cutOff = quitMidTurn(entries)
@@ -598,5 +602,8 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     return [...damaged.values()].map((space) => ({ ...space }))
   }
 
-  return { loadAll, awayChats, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat }
+  /** A chat that's still on disk but not open here: damaged, or left for an extension that isn't here. */
+  const leftOut = (id: string) => (damagedIds.has(id) || awayIds.has(id) ? { name: damaged.get(id)?.name } : undefined)
+
+  return { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat }
 }

@@ -180,6 +180,23 @@ describe('a damaged chat.json', () => {
     expect(core.chats().map((c) => c.id)).toEqual(['aaaa0001'])
   })
 
+  it('says a message sent to it waits there, in plain words, but not for a space that is gone', () => {
+    const garage = tempDir()
+    saveChat(garage, 'aaaa0001', {}, [said('hi'), ended])
+    writeFileSync(join(chatDir(garage, 'aaaa0001'), 'chat.json'), '{"id":"aaaa0001","name":"Website","na')
+    const core = start(garage)
+    const refused = (chatId: string) => {
+      const replies: unknown[] = []
+      core.handle({ type: 'chat.send', chatId, text: 'fix the header', draft: true }, (m) => replies.push(m))
+      return replies
+    }
+    expect(refused('aaaa0001')).toEqual([{
+      type: 'chat.refused', chatId: 'aaaa0001', text: 'fix the header', attachments: [], error: '“Website” can’t be opened just now',
+      detail: 'Your message wasn’t sent. It waits in the message box there until it opens again.',
+    }])
+    expect(refused('gone')).toEqual([{ type: 'chat.refused', chatId: 'gone', text: 'fix the header', attachments: [], error: 'Unknown chat "gone"' }])
+  })
+
   it('Try again opens the space and its subagents once its file reads, and says why while it doesn’t', () => {
     const garage = tempDir()
     saveChat(garage, 'aaaa0001', {}, [said('hi'), replied('Hello'), ended])

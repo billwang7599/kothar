@@ -3,7 +3,7 @@
 // (uploadFile), with progress on their chip. Large ones get a warning (attachmentNotes), and a huge one (possible only
 // with the limit past it, or none) is attached only once the user confirms.
 // A failed upload keeps its chip, marked, with Try again (retry) while the file is still at hand: held in this window,
-// or kept (for a chat) in the keeper across a reload. A file the core refused for its size can't go as it is, so it
+// or kept (for a chat) in the keeper across a reload. So is a small one too big for localStorage, which is read in again. A file the core refused for its size can't go as it is, so it
 // gets no Try again and is let go at once.
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import {
@@ -20,7 +20,7 @@ import { dropUpload, uploadFile, UploadRefused, type FileUpload } from '../conne
 import { confirm } from '../controls.tsx'
 import { formatBytes } from '../format.ts'
 import type { Pending } from './attachments.tsx'
-import { cutOff, forgetLocal, pendingOf, setPendingOf, subscribePending, uploading } from '../pending-attachments.ts'
+import { bytesOf, cutOff, forgetLocal, pendingOf, setPendingOf, subscribePending, uploading } from '../pending-attachments.ts'
 import { keptUploads, type UploadKeeper } from './kept-uploads.ts'
 
 export type AttachmentDeps = {
@@ -47,12 +47,15 @@ export function uploadOf(p: Pending): Upload | undefined {
 export const pendingFrom = (uploads: readonly Upload[]) =>
   uploads.map((upload): Pending => {
     if (!('base64' in upload)) return { ...upload, id: crypto.randomUUID() }
-    const bytes = Uint8Array.from(atob(upload.base64), (c) => c.charCodeAt(0))
-    const preview = IMAGE_TYPES.includes(upload.mimeType) && typeof URL.createObjectURL === 'function'
-      ? URL.createObjectURL(new Blob([bytes], { type: upload.mimeType }))
-      : undefined
-    return { ...upload, id: crypto.randomUUID(), size: bytes.length, preview }
+    const bytes = bytesOf(upload.base64)
+    const file = new Blob([bytes], { type: upload.mimeType })
+    const preview = IMAGE_TYPES.includes(upload.mimeType) && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : undefined
+    return { ...upload, id: crypto.randomUUID(), size: bytes.length, preview, file }
   })
+
+/** Whether a file of this size can ride the message itself, beside the waiting ones that do. */
+const fitsInline = (size: number, waiting: readonly Pending[]) =>
+  size <= INLINE_ATTACHMENT_BYTES && size + waiting.reduce((sum, p) => sum + (p.base64 !== undefined ? p.size : 0), 0) <= INLINE_ATTACHMENTS_TOTAL_BYTES
 
 /** Whether a waiting file is big enough to warn about. */
 export const isLarge = (p: Pick<Pending, 'size'>) => p.size > LARGE_ATTACHMENT_BYTES
@@ -159,14 +162,22 @@ export function useAttachments(
     update(id, { preview, progress: 0, failed: undefined, lost: undefined })
     stream(id, file, false)
   }
-  /** Looks for a file the window no longer holds (a reload let go of it) in the keeper; missing, its chip is lost. */
+  /**
+   * Looks for a file the window no longer holds (a reload let go of it) in the keeper: a small one is read in, a big one
+   * uploads again. Missing, its chip is lost.
+   */
   const find = (id: string, keeper: UploadKeeper) => {
     resuming.add(id)
-    void keeper.get(id).then((file) => {
+    void keeper.get(id).then(async (file) => {
+      const base64 = file && file.size <= INLINE_ATTACHMENT_BYTES ? await readBase64(file).catch(() => undefined) : undefined
       resuming.delete(id)
-      if (!pendingOf(key).some((q) => q.id === id)) return
+      const p = pendingOf(key).find((q) => q.id === id)
+      // Gone, or filled again meanwhile (refillPending).
+      if (!p || p.base64 !== undefined || p.uploadId !== undefined) return
       if (!file) return update(id, { lost: true, failed: undefined, progress: undefined })
-      restart(id, file)
+      if (base64 === undefined || !fitsInline(file.size, pendingOf(key))) return restart(id, file)
+      const preview = p.preview ?? (IMAGE_TYPES.includes(p.mimeType) ? URL.createObjectURL(file) : undefined)
+      update(id, { base64, file, preview, progress: undefined, failed: undefined, lost: undefined })
     })
   }
   useEffect(() => {
@@ -175,8 +186,8 @@ export function useAttachments(
       if (!cutOff(p) || uploading.has(p.id) || resuming.has(p.id)) continue
       find(p.id, deps.keeper)
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per chat, after a reload
-  }, [chatId])
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- after a reload, and when a set-aside draft brings its files
+  }, [chatId, pending])
   /** Try again: the same file uploads again in the same chip. Once only, however many clicks; × stops it. */
   const retry = (file: Pending) => {
     const p = pendingOf(key).find((q) => q.id === file.id)
@@ -199,7 +210,6 @@ export function useAttachments(
     setPending((list) => list.filter((p) => !ids.has(p.id)))
   }
   const attach = async (files: File[]) => {
-    let inlineBytes = pendingOf(key).reduce((sum, p) => sum + (p.base64 !== undefined ? p.size : 0), 0)
     for (const file of files) {
       const name = file.name || 'attachment'
       const tooBig = tooBigReason(name, file.size, limit)
@@ -219,12 +229,10 @@ export function useAttachments(
       const preview = IMAGE_TYPES.includes(mimeType) ? URL.createObjectURL(file) : undefined
       const id = crypto.randomUUID()
       const base = { id, name, mimeType, size: file.size, preview }
-      const inline = file.size <= INLINE_ATTACHMENT_BYTES && inlineBytes + file.size <= INLINE_ATTACHMENTS_TOTAL_BYTES
       try {
-        if (inline) {
-          inlineBytes += file.size
+        if (fitsInline(file.size, pendingOf(key))) {
           const base64 = await readBase64(file)
-          setPending((list) => [...list, { ...base, base64 }])
+          setPending((list) => [...list, { ...base, file, base64 }])
           continue
         }
         setPending((list) => [...list, { ...base, progress: 0 }])

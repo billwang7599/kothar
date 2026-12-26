@@ -94,11 +94,12 @@ export function chooseSideTab(side: Side, id: string, space = currentSpace) {
   for (const listener of listeners) listener()
 }
 
-/** Forgets the tabs of spaces that are gone. Subagents never have their own, so only top-level ids need be given. */
-export function pruneSpaceTabs(spaceIds: Iterable<string>) {
+/** Forgets the tabs of spaces that are gone. Subagents never have their own, so only top-level ids need be given. away: as
+ * pruneDrafts'. */
+export function pruneSpaceTabs(spaceIds: Iterable<string>, away = (_id: string) => false) {
   const kept = new Set(spaceIds)
   const spaces = readSpaces()
-  const stale = Object.keys(spaces).filter((id) => !kept.has(id))
+  const stale = Object.keys(spaces).filter((id) => !kept.has(id) && !away(id))
   if (!stale.length) return
   const next = { ...spaces }
   for (const id of stale) delete next[id]

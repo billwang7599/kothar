@@ -375,7 +375,10 @@ export function useCore(dispatch: (action: Action) => void) {
           }
         }
         if (takeBacks.on) hear()
-        else if (message.type === 'snapshot') takeBacks.missed = hear
+        else if (message.type === 'snapshot') {
+          takeBacks.missed = hear
+          takeBacks.need?.()
+        }
         batch.push(message)
       }
       socket.onclose = (e) => {

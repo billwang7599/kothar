@@ -6,6 +6,7 @@ import type { EngineEvent } from '@kothar/extension-api'
 import { afterEach, expect, it } from 'vitest'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
+import { DEVICE_WAITING_BYTES } from './device-sockets.ts'
 import { INLINE_ATTACHMENT_BYTES, type Adapter, type CoreMessage, type Session } from './shared.ts'
 import { until } from './test-wait.ts'
 
@@ -57,13 +58,15 @@ async function running() {
 
 const file = { name: 'a.txt', mimeType: 'text/plain', base64: Buffer.from('hello').toString('base64') }
 
-it('gives a queued message back with its files, and deletes the queue’s copies', async () => {
+it('gives a queued message back with its files, and deletes the queue’s copies once the window has them', async () => {
   const t = await running()
   t.handle({ type: 'chat.send', chatId: t.chatId, text: 'later', attachments: [file] })
   const [queued] = t.chat().queue
-  t.handle({ type: 'chat.unqueue', chatId: t.chatId, id: queued!.id })
-  expect(t.back()).toEqual([{ type: 'chat.takenBack', chatId: t.chatId, id: queued!.id, text: 'later', attachments: [file] }])
+  t.handle({ type: 'chat.unqueue', chatId: t.chatId, id: queued!.id, confirms: true })
+  expect(t.back()).toEqual([{ type: 'chat.takenBack', chatId: t.chatId, id: queued!.id, kept: queued!.id, text: 'later', attachments: [file] }])
   expect(t.chat().queue).toEqual([])
+  expect(existsSync(queued!.attachments![0]!.path)).toBe(true)
+  t.handle({ type: 'chat.handedBack', chatId: t.chatId, id: queued!.id, saved: true })
   expect(existsSync(queued!.attachments![0]!.path)).toBe(false)
 })
 
@@ -75,6 +78,17 @@ it('gives a big file back as a staged upload, and names one that is gone', async
   rmSync(queued!.attachments![1]!.path)
   t.handle({ type: 'chat.unqueue', chatId: t.chatId, id: queued!.id })
   expect(t.back()).toMatchObject([{ attachments: [{ name: 'big.bin', uploadId: expect.any(String), size: big.length }], missing: ['a.txt'] }])
+})
+
+it('gives many files back as uploads past what a paired device’s connection can hold, none lost', async () => {
+  const t = await running()
+  const photos = Array.from({ length: 8 }, (_, i) => ({ name: `${i}.jpg`, mimeType: 'image/jpeg', base64: Buffer.alloc(8_000_000, i).toString('base64') }))
+  t.handle({ type: 'chat.send', chatId: t.chatId, text: 'later', attachments: photos })
+  t.handle({ type: 'chat.unqueue', chatId: t.chatId, id: t.chat().queue[0]!.id })
+  const [answer] = t.back()
+  expect(JSON.stringify(answer).length).toBeLessThan(DEVICE_WAITING_BYTES)
+  const contents = answer!.attachments.map((a) => ('base64' in a ? Buffer.from(a.base64, 'base64') : readFileSync(join(t.garage, 'uploads', a.uploadId))))
+  expect(contents.map((c) => [c.length, c[0]])).toEqual(photos.map((_, i) => [8_000_000, i]))
 })
 
 it('gives a steered message back only once the engine says it dropped it', async () => {
@@ -122,12 +136,13 @@ async function withUnstageable(steer: boolean) {
   const { id, attachments } = t.chat().queue[0]!
   rmSync(join(t.garage, 'uploads'), { recursive: true, force: true })
   writeFileSync(join(t.garage, 'uploads'), 'in the way')
-  t.handle({ type: 'chat.unqueue', chatId: t.chatId, id })
+  t.handle({ type: 'chat.unqueue', chatId: t.chatId, id, confirms: true })
   return { t, id, kept: attachments![0]!.path, given: attachments![1]!.path }
 }
 
 it('a queued message’s file that can’t be staged just now stays on disk, and the window hears where', async () => {
-  const { t, kept, given } = await withUnstageable(false)
+  const { t, id, kept, given } = await withUnstageable(false)
+  t.handle({ type: 'chat.handedBack', chatId: t.chatId, id, saved: true })
   expect(existsSync(kept)).toBe(true)
   expect(existsSync(given)).toBe(false)
   expect(t.back()).toMatchObject([{ attachments: [file], unread: [{ name: 'big.bin', path: kept }] }])
@@ -136,9 +151,13 @@ it('a queued message’s file that can’t be staged just now stays on disk, and
 
 it.each(['answers', 'never answers'])('a steered message’s file that can’t be staged stays on disk after the turn, when the engine %s', async (how) => {
   const { t, id, kept, given } = await withUnstageable(true)
-  if (how === 'answers') t.emit({ type: 'steer.returned', id })
+  if (how === 'answers') {
+    t.emit({ type: 'steer.returned', id })
+    t.handle({ type: 'chat.handedBack', chatId: t.chatId, id, saved: true })
+  }
   t.emit({ type: 'turn.completed' })
   await until(() => t.chat().status === 'idle')
+  if (how === 'never answers') t.handle({ type: 'chat.handedBack', chatId: t.chatId, id, saved: true })
   expect(existsSync(kept)).toBe(true)
   expect(existsSync(given)).toBe(false)
   expect(t.back()).toMatchObject([{ attachments: [file], unread: [{ name: 'big.bin', path: kept }] }])

@@ -4,6 +4,7 @@
 // a field elsewhere they're typing in, a touch screen (where focus brings up the keyboard), or a box that's disabled.
 // A view-only chat (a subagent's) has no composer, so the request just lapses.
 
+import { giveEarlyKeys } from './early-keys.ts'
 import { typesByTouch } from './layout.ts'
 
 /** How long a request waits for its composer, and for a closing dialog to finish closing. */
@@ -58,16 +59,15 @@ export function takeComposerFocus(chatId: string, box: () => HTMLTextAreaElement
     const node = box()
     if (!node || node.disabled) return
     const block = blocker()
-    if (block === 'open') {
-      wanted = undefined
-      return
-    }
     // A dialog closing hands focus back to where it was when it closes, so wait until it's gone.
     if (block === 'closing') {
       frame = requestAnimationFrame(attempt)
       return
     }
     wanted = undefined
+    // What was typed under the startup intro goes in first, wherever the cursor ends up.
+    giveEarlyKeys(node)
+    if (block === 'open') return
     if (typesByTouch()) return
     const active = document.activeElement
     if (active !== node && isEditable(active) && !node.closest('[data-composer]')?.contains(active)) return

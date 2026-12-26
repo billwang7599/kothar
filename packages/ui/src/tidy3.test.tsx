@@ -68,7 +68,7 @@ describe('a file still uploading when the window reloads', () => {
   const memoryKeeper = () => {
     const files = new Map<string, Blob>()
     const keeper: UploadKeeper = {
-      keep: (id, file) => void files.set(id, file),
+      keep: async (id, file) => !!files.set(id, file),
       forget: (id) => void files.delete(id),
       get: async (id) => files.get(id),
     }

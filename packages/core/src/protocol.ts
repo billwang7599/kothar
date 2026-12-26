@@ -4,7 +4,7 @@
 import { join } from 'node:path'
 import type { Extension, ExtensionAction, ExtensionFileSpot, ExtensionWaitAnswer } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
-import type { Chat, TakenBackSteer } from './chat.ts'
+import type { Chat } from './chat.ts'
 import { type Asks, asksOf } from './extension-asks.ts'
 import { withTokens } from './instructions.ts'
 import { readJson } from './chat-store.ts'
@@ -45,7 +45,8 @@ import {
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
 import { checkSwitch } from './settings.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
-import { deleteCopies, giveBack } from './take-back.ts'
+import { deleteCopies } from './take-back.ts'
+import type { HandBacks } from './hand-backs.ts'
 import { WITH_ENGINE } from './turn-queue.ts'
 import { messageOf } from './util.ts'
 import { AgentsChanged } from './context.ts'
@@ -227,14 +228,16 @@ function chatHandlers(deps: ChatDeps) {
 // Turns: messages, the queue, and the cards a running turn waits on.
 type TurnDeps = Pick<SharedDeps, 'chatFor'> & {
   sendMessage: (chat: Chat, text: unknown, uploads: unknown, steering?: boolean, modes?: unknown) => void
+  /** A chat that can't be opened just now, though it wasn't deleted: damaged, or its extension is off or gone. */
+  notOpen: (chatId: string) => { name?: string } | undefined
   /** Whether a streamed file is still staged (uploads.ts), so a refused message can hand it back. */
   uploadStaged: (id: string) => boolean
-  stageUpload: (path: string) => { id: string; size: number }
+  handBacks: HandBacks
   retryFailed: (chat: Chat, entry: number) => void
   // A long chat's take a moment and give a promise (message-edits.ts); undefined when the chat was deleted meanwhile.
   deleteMessage: (chat: Chat, entry: unknown) => unknown
   editMessage: (chat: Chat, entry: unknown, text: unknown) => unknown
-  undoMessage: (chat: Chat, entry: unknown, reply: Reply) => unknown
+  undoMessage: (chat: Chat, entry: unknown, reply: Reply, undo?: unknown) => unknown
   setQueue: (chat: Chat, queue: QueuedMessage[]) => void
   editQueued: (chat: Chat, id: string, text?: string, hold?: boolean) => void
   interrupt: (chat: Chat, force: boolean) => void
@@ -243,6 +246,9 @@ type TurnDeps = Pick<SharedDeps, 'chatFor'> & {
   /** Whether the card was answered already (another window got there first). */
   answeredAlready: (chat: Chat, requestId: string, kind: 'permission' | 'question') => boolean
 }
+
+const notOpenWords = (name?: string) => `${name ? `“${name}”` : 'That space'} can’t be opened just now`
+const NOT_OPEN_DETAIL = 'Your message wasn’t sent. It waits in the message box there until it opens again.'
 
 function turnHandlers(deps: TurnDeps) {
   const { chatFor } = deps
@@ -254,13 +260,16 @@ function turnHandlers(deps: TurnDeps) {
       try {
         deps.sendMessage(chatFor(message.chatId), message.text, message.attachments, message.steer === true, message.modes)
       } catch (error) {
-        const detail = (error as { detail?: unknown }).detail
+        const chatId = String(message.chatId)
+        // Held while its window was offline: the window puts it in that chat's box and keeps it there (ui away-chats.ts).
+        const closed = deps.notOpen(chatId)
+        const detail = closed ? NOT_OPEN_DETAIL : (error as { detail?: unknown }).detail
         reply({
           type: 'chat.refused',
-          chatId: String(message.chatId),
+          chatId,
           text: typeof message.text === 'string' ? message.text : '',
           attachments: keptUploads(message.attachments, deps.uploadStaged),
-          error: messageOf(error),
+          error: closed ? notOpenWords(closed.name) : messageOf(error),
           ...(typeof detail === 'string' && { detail }),
           ...(message.modes?.length && { modes: message.modes }),
         })
@@ -270,17 +279,39 @@ function turnHandlers(deps: TurnDeps) {
       const chat = chatFor(message.chatId)
       const removed = chat.queue.find((q) => q.id === message.id)
       if (!removed) return
-      // The user's own words go back to the window that asked, only once they're out of the queue (take-back.ts).
-      // The files that may go then: the window has them, or nobody typed the message.
-      const letGo = () => (removed.byUser ? giveBack(removed.attachments, deps.stageUpload, (files) => reply({ type: 'chat.takenBack', chatId: chat.info.id, id: removed.id, text: removed.text, ...files })) : (removed.attachments ?? []).map((a) => a.path))
+      // The user's own words go back to the window that asked, only once they're out of the queue (take-back.ts), and are
+      // kept until it says it has them (hand-backs.ts). Nobody typed any other message, so its files just go.
+      const { id, text, attachments: files = [] } = removed
+      const giveBack = () => {
+        if (!removed.byUser) return
+        try {
+          deps.handBacks.keep(chat, { id, text, files, confirms: message.confirms === true }, reply)
+        } catch (error) {
+          // A full disk: it's given back all the same, and kept in memory.
+          console.error(`Kothar couldn't save what it gave back: ${messageOf(error)}`)
+        }
+        deps.handBacks.give(chat, id)
+      }
+      const dropFiles = () => !removed.byUser && deleteCopies(files.map((a) => a.path))
       if (removed.steering) {
         if (!removed.takeBack || !chat.session?.unsteer) throw new Error(WITH_ENGINE)
-        const back: TakenBackSteer = { ...removed, returned: () => void (back.given = letGo()) }
-        ;(chat.takenBack ??= new Map()).set(removed.id, back)
-        return chat.session.unsteer(removed.id)
+        const over = (landed: boolean) => {
+          if (landed) return deps.handBacks.drop(chat, id)
+          deps.handBacks.turnOver(chat, id)
+          dropFiles()
+        }
+        ;(chat.takenBack ??= new Map()).set(id, { ...removed, returned: giveBack, over })
+        return chat.session.unsteer(id)
       }
-      deleteCopies(letGo())
+      giveBack()
+      dropFiles()
       return deps.setQueue(chat, chat.queue.filter((q) => q !== removed))
+    },
+    'chat.handedBack': (message, reply) => {
+      const chat = chatFor(message.chatId)
+      const id = String(message.id)
+      if (message.saved === true) deps.handBacks.saved(chat, id)
+      else deps.handBacks.again(chat, id, reply)
     },
     // A save hears how it went: one that can't land (sent or removed meanwhile, from another window or the phone)
     // goes back to the window that made it, which keeps what was typed. A cancel that finds it gone has nothing to do.
@@ -297,7 +328,7 @@ function turnHandlers(deps: TurnDeps) {
     },
     'chat.deleteMessage': (message) => deps.deleteMessage(chatFor(message.chatId), message.entry),
     'chat.editMessage': (message) => deps.editMessage(chatFor(message.chatId), message.entry, message.text),
-    'chat.undoMessage': (message, reply) => deps.undoMessage(chatFor(message.chatId), message.entry, reply),
+    'chat.undoMessage': (message, reply) => deps.undoMessage(chatFor(message.chatId), message.entry, reply, message.undo),
     'chat.interrupt': (message) => deps.interrupt(chatFor(message.chatId), message.force === true),
     'chat.retry': (message) => deps.retryFailed(chatFor(message.chatId), Number(message.entry)),
     // A card another window answered first: this window's click is a step behind, so it hears that, only it, and

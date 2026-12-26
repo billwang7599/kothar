@@ -5,6 +5,7 @@ import type { ClientMessage } from '@kothar/core/shared'
 import { Button, confirm, COPY_REVEAL } from '../controls.tsx'
 import { MoreMenu, type MenuItem } from '../menu.tsx'
 import type { ChatView, Item } from '../state.ts'
+import { askUndo } from './handed-back.ts'
 
 // local: it works without the connection to Kothar (opening a chat); every other item asks the core for something.
 export type MessageMenuItem = { label: string; run: () => void; danger?: boolean; disabledReason?: string; local?: boolean }
@@ -70,7 +71,7 @@ export function undoItem(chat: ChatView, entry: number, send: (m: ClientMessage)
         body: `The agent forgets this message and its reply, they're removed from the chat, and your text goes back to the message box. ${FILES_STAY}`,
         ok: 'Undo',
       })
-      if (ok) send({ type: 'chat.undoMessage', chatId: chat.id, entry })
+      if (ok) askUndo(chat.id, entry, send)
     },
   }
 }

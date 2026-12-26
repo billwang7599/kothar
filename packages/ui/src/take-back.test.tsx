@@ -9,6 +9,7 @@ import type { ChatEntry, ClientMessage, ComposerToggleInfo, CoreMessage, QueuedM
 import { Chat, QueuedMessages as LateQueue, resetChatForTests } from './chat.tsx'
 import { comeBack } from './chat/come-back.ts'
 import { missingFiles, NOT_SAVED, SET_ASIDE, unreadFiles } from './chat/take-back.ts'
+import { keptUploads } from './chat/kept-uploads.ts'
 import { outbox } from './chat/outbox.ts'
 import { useCore } from './connection.ts'
 import { setToastSink } from './controls.tsx'
@@ -102,7 +103,7 @@ const unqueues = () => sent.filter((m) => m.type === 'chat.unqueue')
 test('Take back puts the text, quotes and files in the empty box once the core has answered, and focuses it', async () => {
   show([mine()])
   press('Take back')
-  expect(unqueues()).toEqual([{ type: 'chat.unqueue', chatId: 'space', id: 'q1' }])
+  expect(unqueues()).toEqual([{ type: 'chat.unqueue', chatId: 'space', id: 'q1', confirms: true }])
   expect(box().value).toBe('')
   answer({ text: '> the old header\n\nfix the header', attachments: [file] })
   show([])
@@ -426,7 +427,7 @@ test('with no room left to save, the words are in the box all the same, and the 
   expect(box().value).toBe('fix the header')
   expect(host.querySelector('[data-composer]')!.textContent).toContain('the old header')
   expect(pendingOf('space')).toMatchObject([{ name: 'a.txt' }])
-  expect(toasts).toEqual([{ kind: 'info', ...NOT_SAVED }])
+  expect(toasts).toMatchObject([{ message: 'Couldn’t save a.txt' }, NOT_SAVED])
   // Room again: the next change saves it, and nothing more is said.
   full.mockRestore()
   act(() => saveDraft('space', 'fix the header now'))
@@ -499,14 +500,15 @@ test('an error while putting a message back doesn’t keep what the core said fr
 })
 
 /** Kothar opens again: the window starts from what's saved, and its first snapshot comes before the queue's code. */
-async function reopen(chat: Partial<ChatView> = {}) {
+async function reopen(chat?: (Partial<ChatView> & { handedBack?: string[] }) | 'away', then?: CoreMessage) {
   vi.resetModules()
   const after = await import('./drafts.ts')
   const asks: ClientMessage[] = []
-  const said = { type: 'snapshot', chats: [{ ...view({ entries: [] }), ...chat }] } as unknown as CoreMessage
+  const said = { type: 'snapshot', chats: chat === 'away' ? [] : [{ ...view({ entries: [] }), ...chat }] } as unknown as CoreMessage
   after.takeBacks.missed = () => after.takeBacks.on!(said, (m) => asks.push(m))
   await import('./chat/take-back.ts')
-  expect(after.takeBacks.missed).toBeUndefined()
+  await vi.waitFor(() => expect(after.takeBacks.missed).toBeUndefined())
+  if (then) after.takeBacks.on!(then, (m) => asks.push(m))
   return { asks, inBox: after.draftOf('space'), stashed: after.stashedCount('space') }
 }
 const keptAsks = () => Object.keys(localStorage).filter((key) => key.startsWith('kothar.takeBack.'))
@@ -542,7 +544,7 @@ test('Kothar quits before the engine answers, and where the log ended isn’t kn
 test('still queued after the restart, it’s asked for again and kept until the answer', async () => {
   show([mine()], { entries: [] })
   press('Take back')
-  expect(await reopen({ queue: [mine()] })).toEqual({ asks: [{ type: 'chat.unqueue', chatId: 'space', id: 'q1' }], inBox: '', stashed: 0 })
+  expect(await reopen({ queue: [mine()] })).toEqual({ asks: [{ type: 'chat.unqueue', chatId: 'space', id: 'q1', confirms: true }], inBox: '', stashed: 0 })
   expect(keptAsks()).toHaveLength(1)
 })
 
@@ -583,4 +585,177 @@ test('a file Kothar couldn’t read just now is said to be where it was kept, no
     { kind: 'info', ...missingFiles(['b.txt']) },
     { kind: 'error', message: 'Couldn’t bring back shot.png', detail: 'Kothar couldn’t read or copy it just now. Attach again from /chats/1/attachments/shot.png' },
   ])
+})
+
+const here = (change: Partial<ChatView> = {}) => ({ ...view({ entries: [] }), ...change })
+const back = {
+  'a later snapshot': (change?: Partial<ChatView>) => ({ type: 'snapshot', chats: [here(change)] }) as unknown as CoreMessage,
+  'the space opening again': (change?: Partial<ChatView>) => ({ type: 'chat.added', chat: here(change) }) as unknown as CoreMessage,
+}
+
+test.each(Object.entries(back))('a space missing after the restart keeps its message, and %s puts it back in its mode', async (_how, returns) => {
+  show([mine({ steering: true, takeBack: true, modes: ['plan\nfirst'] })], { entries: [] })
+  press('Take back')
+  expect(await reopen('away')).toEqual({ asks: [], inBox: '', stashed: 0 })
+  expect(keptAsks()).toHaveLength(1)
+  expect(await reopen('away', returns())).toEqual({ asks: [PLAN_ON], inBox: 'fix the header', stashed: 0 })
+  expect(keptAsks()).toEqual([])
+})
+
+test.each(Object.entries(back))('a space missing after the restart, whose message was sent after all: %s gives nothing back', async (_how, returns) => {
+  show([mine({ steering: true, takeBack: true })], { entries: [said('first')] })
+  press('Take back')
+  await reopen('away')
+  expect(keptAsks()).toHaveLength(1)
+  expect(await reopen('away', returns({ entries: [said('first'), said('fix the header')] }))).toEqual({ asks: [], inBox: '', stashed: 0 })
+  expect(keptAsks()).toEqual([])
+})
+
+test('a space that opens again with the message still queued is asked for it again', async () => {
+  show([mine()], { entries: [] })
+  press('Take back')
+  expect(await reopen('away', back['the space opening again']({ queue: [mine()] }))).toMatchObject({ asks: [{ type: 'chat.unqueue', chatId: 'space', id: 'q1', confirms: true }], inBox: '' })
+  expect(keptAsks()).toHaveLength(1)
+})
+
+test('a removed space lets go of its message; another one’s stays', async () => {
+  show([mine()], { entries: [] })
+  press('Take back')
+  await reopen('away', { type: 'chat.removed', chatId: 'other' })
+  expect(keptAsks()).toHaveLength(1)
+  await reopen('away', { type: 'chat.removed', chatId: 'space' })
+  expect(keptAsks()).toEqual([])
+})
+
+test('turning off a space’s extension keeps its message, and turning it on again puts it back', async () => {
+  show([mine({ modes: ['plan\nfirst'] })], { entries: [] })
+  press('Take back')
+  await reopen('away', { type: 'chat.removed', chatId: 'space', away: true })
+  expect(keptAsks()).toHaveLength(1)
+  expect(await reopen('away', back['the space opening again']())).toEqual({ asks: [PLAN_ON], inBox: 'fix the header', stashed: 0 })
+  expect(keptAsks()).toEqual([])
+})
+
+test('a message whose space stays away is let go of after 30 days, counted from now when it was saved without its time', async () => {
+  const day = 24 * 60 * 60 * 1000
+  const start = Date.now()
+  const now = vi.spyOn(Date, 'now').mockReturnValue(start)
+  localStorage.setItem('kothar.takeBack.q1', JSON.stringify({ chatId: 'space', message: mine() }))
+  await reopen('away')
+  now.mockReturnValue(start + 29 * day)
+  await reopen('away')
+  expect(keptAsks()).toHaveLength(1)
+  now.mockReturnValue(start + 31 * day)
+  await reopen('away')
+  expect(keptAsks()).toEqual([])
+})
+
+const ack = { type: 'chat.handedBack', chatId: 'space', id: 'q1', saved: true }
+const askAgain = { ...ack, saved: false }
+
+test('the core hears the message is back only once its files are saved here', async () => {
+  let saved = (_: boolean) => {}
+  vi.spyOn(keptUploads, 'keep').mockImplementation(() => new Promise((done) => (saved = done)))
+  show([mine()])
+  press('Take back')
+  answer({ kept: 'q1', attachments: [{ ...file, name: 'big.txt', base64: btoa('x'.repeat(2_000_001)) }] })
+  await act(async () => {})
+  expect(sent).not.toContainEqual(ack)
+  await act(async () => saved(true))
+  expect(sent.filter((m) => m.type === 'chat.handedBack')).toEqual([ack])
+})
+
+test('the connection drops before the answer: it’s asked for again, and comes back once, with its file', async () => {
+  show([mine({ attachments: [{ name: 'a.txt', mimeType: 'text/plain', size: 5, path: '/a.txt' }] })], { entries: [] })
+  press('Take back')
+  const { asks, inBox } = await reopen({ handedBack: ['q1'] })
+  expect([asks, inBox]).toEqual([[askAgain], ''])
+  const after = await reopen({ handedBack: ['q1'] }, { type: 'chat.takenBack', chatId: 'space', id: 'q1', kept: 'q1', text: 'fix the header', attachments: [file] })
+  await vi.waitFor(() => expect(after.asks).toEqual([askAgain, ack]))
+  expect(after.inBox).toBe('fix the header')
+  expect((await import('./pending-attachments.ts')).pendingOf('space')).toMatchObject([{ name: 'a.txt', base64: file.base64 }])
+  // The core never heard: told once more, and nothing comes back a second time.
+  expect(await reopen({ handedBack: ['q1'] })).toEqual({ asks: [ack], inBox: 'fix the header', stashed: 0 })
+  expect(keptAsks()).toEqual([])
+})
+
+test('a queue without it, said before the core hears it’s asked for again, doesn’t let go of it', async () => {
+  show([mine()], { entries: [] })
+  press('Take back')
+  await reopen({ handedBack: ['q1'] }, { type: 'chat.queue', chatId: 'space', queue: [] })
+  expect(keptAsks()).toHaveLength(1)
+})
+
+test('a reload while its file was still being saved fills the file in, and adds nothing twice', async () => {
+  let saved = (_: boolean) => {}
+  vi.spyOn(keptUploads, 'keep').mockImplementation(() => new Promise((done) => (saved = done)))
+  const big = { ...file, name: 'big.txt', base64: btoa('x'.repeat(2_000_001)) }
+  show([mine()])
+  press('Take back')
+  answer({ kept: 'q1', attachments: [big] })
+  const after = await reopen({ handedBack: ['q1'] }, { type: 'chat.takenBack', chatId: 'space', id: 'q1', kept: 'q1', text: 'fix the header', attachments: [big] })
+  expect(after).toMatchObject({ inBox: 'fix the header', stashed: 0 })
+  expect((await import('./pending-attachments.ts')).pendingOf('space')).toMatchObject([{ name: 'big.txt', base64: big.base64 }])
+  // The page before the reload still waits for it, and so would every later test's files.
+  await act(async () => saved(true))
+})
+
+test('another window open beside the one that asked leaves it alone', async () => {
+  const held = new Set<string>()
+  const locks = {
+    request: async (name: string, a: { signal: AbortSignal } | (() => unknown), b?: () => unknown) => {
+      if (!b) return held.add(name) && (a as () => unknown)()
+      if (held.has(name)) throw new DOMException('timed out', 'TimeoutError')
+      return b()
+    },
+  }
+  vi.stubGlobal('navigator', new Proxy(navigator, { get: (real, key) => (key === 'locks' ? locks : Reflect.get(real, key, real)) }))
+  vi.resetModules()
+  const first = await import('./chat/take-back.ts')
+  first.takeBack({ id: 'space', entries: [] }, mine(), () => {})
+  const beside = await reopen({ handedBack: ['q1'] })
+  expect([beside.asks, beside.inBox, keptAsks().length]).toEqual([[], '', 1])
+  // The first one is gone, as after a quit: whoever opens next takes it over.
+  held.clear()
+  expect((await reopen({ handedBack: ['q1'] })).asks).toEqual([askAgain])
+})
+
+test('connected again with an undo unanswered, the code that asks again loads at once, not when the window is idle', async () => {
+  vi.stubGlobal('WebSocket', FakeSocket)
+  const Live = () => (useCore(() => {}), null)
+  act(() => root.render(<Live />))
+  const { on, need } = takeBacks
+  takeBacks.on = undefined
+  takeBacks.need = vi.fn()
+  try {
+    FakeSocket.last.onmessage!({ data: JSON.stringify({ type: 'snapshot', chats: [] }) })
+    expect(takeBacks.need).toHaveBeenCalledOnce()
+  } finally {
+    Object.assign(takeBacks, { on, need, missed: undefined })
+  }
+  vi.resetModules()
+  const { takeBacks: fresh } = await import('./drafts.ts')
+  const { askUndo } = await import('./chat/handed-back.ts')
+  fresh.need!()
+  await vi.dynamicImportSettled()
+  expect(fresh.on).toBeUndefined()
+  askUndo('space', 3, () => {})
+  await vi.waitFor(() => expect(fresh.on).toBeDefined())
+})
+
+test('an undo asked for before that code loaded isn’t let go of by the snapshot from before it', async () => {
+  vi.resetModules()
+  const { takeBacks: fresh } = await import('./drafts.ts')
+  const { askUndo, asked } = await import('./chat/handed-back.ts')
+  const said = { type: 'snapshot', chats: [view({ entries: [] })] } as unknown as CoreMessage
+  const asks: ClientMessage[] = []
+  const say = (m: ClientMessage) => asks.push(m)
+  fresh.missed = () => fresh.on!(said, say)
+  fresh.need!()
+  askUndo('space', 3, say)
+  await vi.waitFor(() => expect(fresh.missed).toBeUndefined())
+  expect(asked.size).toBe(1)
+  // The next connection's does say: the undo never reached the core.
+  fresh.on!(said, say)
+  expect(asked.size).toBe(0)
 })

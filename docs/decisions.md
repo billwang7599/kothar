@@ -615,6 +615,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   installed; the engine banner over the chat signs in or shows the install command in place. Setup kept their spaces
   out of reach behind one expired login. New users, and anyone with every engine off, still get setup.
   `setUpDone` (an engine ready too) still decides Settings → Engines' Setup.
+- **What's typed under the intro goes into the message box** (`early-keys.ts`), after any draft and never sent: nothing
+  there can take keys until the app shows, so they're kept and handed over with the cursor. A letter that moves the intro
+  on or jumps to its end is kept only when more typing follows, in the intro or within a second (`SAME_WORDS_MS`) in the
+  box: "hello world" arrives whole, and a letter pressed just to skip leaves nothing. Space, Enter and Esc used that way
+  never add anything.
 - **The intro asks for a key only when setup is next** (`Intro`, setup-screen.tsx): a returning user sees the K settle
   and the welcome, and ~0.5 s after the light has passed (`INTRO_TIMES.go`) it goes into the workspace by itself, with
   no "Press any key to continue". A key goes on sooner. A new user (or engines not known yet) still gets the prompt and
@@ -862,17 +867,33 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   the sidebar marks an idle chat held this way as waiting on you (`dotStatus`), so it's never silently stuck.
 - **× gives the user's own waiting message back, never deletes it** (core `take-back.ts`, ui `chat/take-back.ts`): the
   core answers `chat.takenBack` to the window that asked, once the message is really out of the queue, so a steer the
-  engine took in first is never both sent and in the box. The answer carries the files, since the core deletes its
-  copies. Don't fill the box as × is pressed, and don't merge into what's typed as Undo does: it's set aside instead,
+  engine took in first is never both sent and in the box. The answer carries the files, since the core's copies go once
+  the window has them (below). Don't fill the box as × is pressed, and don't merge into what's typed as Undo does: it's set aside instead,
   with its modes, which are on again once it's back in the box, so a Plan first message is never sent without it. If the
   connection drops before the answer, only an entry logged after × was pressed, with the same words and files, means it
   was sent. When that can't be told, the words come back: said twice is better than lost. The window saves what it asked
-  for until the answer, so that holds after a quit too. A file is deleted only once its contents were sent to an open
-  window or staged; one that can't be read just now stays, and the window says where (only ENOENT and ENOTDIR mean gone).
-  Undo on a sent message hands its files back by the same rule (`giveBack`), after the message has left the log.
+  for until the answer, so that holds after a quit too, and while the space is missing (damaged, or its extension
+  off): up to 30 days, or until it's deleted. A file that can't be read just now stays, and the window says where (only
+  ENOENT and ENOTDIR mean gone).
   Undo does merge into what's typed, and turns the mode it was sent in on for the whole. A message can have run in more
   than one, taken into a turn that had others: all of them are on again together (`extension.toggle` with `also`), though
   the picker allows one. The core knows modes, not which of them makes a turn read only, so leaving any out could let it edit.
+- **What × or Undo gave back stays with the core until the window says it's saved** (core `hand-backs.ts`, ui
+  `chat/handed-back.ts`): the words and files are written to the chat's `handed-back.json` before the message leaves the
+  queue or the log, and go on `chat.handedBack`, which the window sends once they're in its own storage (or in its
+  message box, when that's full). Don't delete once the socket took the bytes: a paired device dropping its connection
+  halfway lost files that way, and an undone message's words. `ChatState.handedBack` names what waits, so the window that
+  asked, and only it, asks again as it connects; nothing is polled or resent unasked. It says "saved" again on its next
+  connection, in case that was lost too. A window that never answers (an older one, one that's gone) leaves its files for
+  30 days, as `uploads.ts` does; an older one's words aren't kept, since it can't ask for them and undone text should
+  leave the disk. A steered message's files also wait for its turn to end, as the turn may still say it took it in.
+- **What's unsent in a chat goes only when the chat is deleted, not when it's missing** (ui `away-chats.ts`): the draft,
+  its quote cards, stashed drafts, waiting files and the space's open tab. A space whose files couldn't be read, or whose
+  extension is off, isn't in the window's list either, and may be back. So the core says which it is: `chat.removed` has
+  `away` when the chat was only left out. A chat missing for any other reason, such as one deleted while this window was
+  closed, can't be told from those, so its things wait up to 30 days from when the window first missed it. A message
+  held while offline and refused because its space is missing waits there as its draft. Big files wait in the
+  core instead (`uploads.ts`), so it sweeps what no message took after 30 days too, counted from when each was staged.
 - **A steered message is edited only once the engine gave it back** (core `turn-queue.ts` `editQueued`, `steerAgain`):
   `Session.unsteer` answers `steer.returned` after the engine confirms, never on asking, because the message goes in
   again, edited, and an early answer would let the agent read both. The steers after it are taken back too and follow

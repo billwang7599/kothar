@@ -9,11 +9,11 @@ import { connect as netConnect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import WebSocket from 'ws'
+import WebSocket, { WebSocketServer } from 'ws'
 import type { Core } from './core.ts'
 import { PRESENCE_EVERY_MS, type PresenceClock } from './phone-presence.ts'
 import { openRemoteAccess } from './remote-access.ts'
-import { DEVICE_WAITING_BYTES } from './device-sockets.ts'
+import { DEVICE_WAITING_BYTES, openDeviceSockets } from './device-sockets.ts'
 import { startServer } from './server.ts'
 import type { CoreMessage } from './shared.ts'
 import { until } from './test-wait.ts'
@@ -252,4 +252,23 @@ it('doesn’t cut a phone still taking in a big first frame on a slow link, and 
   }
   expect(phone.ended()).toBe(false)
   expect(state.closed).toBe(0)
+})
+
+// take-back.ts deletes the core's copies of a message's files once they're sent, so a false "sent" would lose them.
+it('a message its device is cut over counts as not sent, and one within the limit as sent', async () => {
+  const sockets = openDeviceSockets({ holdAwake: () => {} })
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  cleanups.push(() => void server.close())
+  const access = { isPublicOrigin: () => false, hello: () => ({ type: 'hello' }), list: () => [] } as unknown as Parameters<typeof sockets.addDevice>[3]
+  const sent = new Promise<boolean[]>((resolve) =>
+    server.on('connection', (socket, request) => {
+      sockets.addDevice(socket, 'phone', request, access)
+      const say = (size: number) => sockets.send(socket, { type: 'error', message: 'x'.repeat(size) })
+      resolve([say(10), say(DEVICE_WAITING_BYTES + 1), say(10)])
+    }),
+  )
+  await until(() => server.address() !== null)
+  const device = new WebSocket(`ws://127.0.0.1:${(server.address() as { port: number }).port}`)
+  device.on('error', () => {})
+  expect(await sent).toEqual([true, false, false])
 })
