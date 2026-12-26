@@ -168,6 +168,7 @@ describe('output', () => {
 
   it('strips colours and turns carriage returns into lines', () => {
     expect(plain('\x1b[1m\x1b[32mok\x1b[0m\rnext')).toBe('ok\nnext')
+    expect(plain('a\r\nb\r\n')).toBe('a\nb\n')
   })
 
   it('says how long something ran', () => {
