@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { ClientMessage, ComposerToggleInfo, CoreMessage } from '@kothar/core/shared'
 import type { Pending } from './chat/attachments.tsx'
 import { computerKey } from './computer-key.ts'
-import { pendingOf, setPendingOf, stashKey } from './pending-attachments.ts'
+import { dropStashed, pendingOf, setPendingOf, stashKey } from './pending-attachments.ts'
 
 /** Unsent composer text per chat id, kept across chat switches and reloads. */
 const KEY = computerKey('kothar.drafts')
@@ -85,20 +85,21 @@ export function flushDrafts() {
   write(drafts)
 }
 
-/** Drops the drafts of chats that no longer exist. */
-export function pruneDrafts(chatIds: Iterable<string>) {
+/** Drops the drafts of chats that no longer exist. away: whether one not in chatIds may come back (away-chats.ts). */
+export function pruneDrafts(chatIds: Iterable<string>, away = (_id: string) => false) {
   flushDrafts()
   const drafts = read()
   const kept = new Set(chatIds)
-  const stale = Object.keys(drafts).filter((id) => !kept.has(id))
+  const gone = (id: string) => !kept.has(id) && !away(id)
+  const stale = Object.keys(drafts).filter(gone)
   const quotes = readQuotes()
-  const staleQuotes = Object.keys(quotes).filter((id) => !kept.has(id))
+  const staleQuotes = Object.keys(quotes).filter(gone)
   if (staleQuotes.length) {
     for (const id of staleQuotes) delete quotes[id]
     writeQuotes(quotes)
   }
   const stash = readStash()
-  const staleStash = Object.keys(stash).filter((id) => !kept.has(id))
+  const staleStash = Object.keys(stash).filter(gone)
   if (staleStash.length) {
     for (const id of staleStash) delete stash[id]
     writeStash(stash)
@@ -205,7 +206,7 @@ export function stashDraft(chatId: string, draft: Omit<StashedDraft, 'files'>, w
   if (files) setPendingOf(files, () => waiting)
   const all = readStash()
   const list = [...(all[chatId] ?? []), { text: draft.text, quotes: draft.quotes.map((q) => ({ text: q.text, ...(q.entry !== undefined && { entry: q.entry }) })), ...(files && { files }), ...(draft.modes?.length && { modes: draft.modes }) }]
-  for (const old of list.slice(0, -MAX_STASHED)) if (old.files) setPendingOf(old.files, () => [])
+  for (const old of list.slice(0, -MAX_STASHED)) if (old.files) dropStashed(old.files)
   all[chatId] = list.slice(-MAX_STASHED)
   writeStash(all)
   return all[chatId].length
@@ -295,8 +296,9 @@ export function useDraftOffers(chatId: string) {
 /**
  * What the core says, for a message being taken back (chat/take-back.ts, which loads late and sets this): the answer, and
  * what became of the message when the connection dropped first. An undone one's too, for the files it lost. missed: hears the snapshot that came before it loaded.
+ * need: loads it now if anything asked for is still unanswered (chat/handed-back.ts), however busy the window is.
  */
-export const takeBacks: { on?: (message: CoreMessage, send: (m: ClientMessage) => void) => void; missed?: () => void } = {}
+export const takeBacks: { on?: (message: CoreMessage, send: (m: ClientMessage) => void) => void; missed?: () => void; need?: () => void } = {}
 
 /** Tests: drops every draft, quote, stash and offer, kept or still waiting on its timer, so no test sees another's text. */
 export function resetDraftsForTests() {

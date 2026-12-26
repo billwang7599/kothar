@@ -280,8 +280,9 @@ it('× drops it, file and all, while it is held and while it is being given back
   const held = t.queued('use x')
   t.edit(held.id, { hold: true })
   t.engine.answer()
-  t.handle({ type: 'chat.unqueue', chatId: t.chatId, id: held.id })
+  t.handle({ type: 'chat.unqueue', chatId: t.chatId, id: held.id, confirms: true })
   expect(t.chat().queue).toEqual([])
+  t.handle({ type: 'chat.handedBack', chatId: t.chatId, id: held.id, saved: true })
   expect(existsSync(held.attachments![0]!.path)).toBe(false)
 
   t.send('use z', true)

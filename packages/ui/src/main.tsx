@@ -14,12 +14,9 @@ import { macPickers, onServer, useCore } from './connection.ts'
 import { isPhonePage } from './phone/page.ts'
 import { holdIdleUntilApp } from './phone/idle-until-app.ts'
 import { computerKey } from './computer-key.ts'
-import { pruneDrafts } from './drafts.ts'
 import { contextReplied, dropWaiting } from './context-saves.ts'
 import { dropLocalChecks, localChecked } from './local-install.ts'
 import { catalogAnswered, dropLookUps } from './market-lookup.ts'
-import { prunePending } from './pending-attachments.ts'
-import { letGo } from './chat/use-attachments.ts'
 import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, KeptSheet, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
 import type { SettingsPage } from './settings.tsx'
 import type { ServersBridge } from './computers/types.ts'
@@ -53,7 +50,7 @@ import { inboxEntries, openNotice, setWaiting, toggleInbox } from './inbox.ts'
 import { PermissionViewContext, waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
 import { Inbox } from './inbox-late.tsx'
-import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, pruneSpaceTabs, selectDockChat, selectTabSpace, setSideOpener, spaceOf, showPanelTab, showsFor, useDock } from './panel-tab.ts'
+import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, selectTabSpace, setSideOpener, spaceOf, showPanelTab, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
 import type { ClientMessage, CommandInfo, PanelTab } from '@kothar/core/shared'
 import { RestartButton, restartText } from './restart.tsx'
@@ -96,6 +93,8 @@ retireSetupKeys()
 if (localStorage.getItem('kothar.computers.removing')) void import('./computers/removing.ts').then((m) => m.settleAtLaunch())
 
 const SELECTED_KEY = computerKey('kothar.selectedChat')
+// What's unsent for chats that are gone, or missing for now.
+const awayChats = () => import('./away-chats.ts')
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
 const NO_PANELS: PanelTab[] = []
 const NO_COMMANDS: CommandInfo[] = []
@@ -319,6 +318,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         if (action.placement === 'dock' && currentDock(selectedId).open === id) openDock(null, selectedId)
         return
       }
+      if (action.type === 'chat.removed') void awayChats().then(({ heard }) => heard(action))
       dispatch(action)
       if (action.type === 'chat.undone' || action.type === 'chat.refused') comeBack(action, sendRef.current)
     },
@@ -352,9 +352,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   useEffect(() => localStorage.setItem(SELECTED_KEY, state.selectedId), [state.selectedId])
   useEffect(() => {
     if (!state.loaded) return
-    pruneDrafts(chrome.map((c) => c.id))
-    pruneSpaceTabs(chrome.filter((c) => c.parentId === undefined).map((c) => c.id))
-    letGo(prunePending(chrome.map((c) => c.id)), true)
+    void awayChats().then(({ pruneUnsent }) => pruneUnsent(chrome))
   }, [state.loaded, chrome])
   const [nameRequest, setNameRequest] = useState<NameRequest | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)

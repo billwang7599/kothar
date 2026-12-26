@@ -419,16 +419,19 @@ describe('undoing a message', () => {
     const [attachment] = (t.entries()[entry] as Extract<ChatEntry, { type: 'user.message' }>).attachments!
     const prompts = t.prompts.length
 
-    t.handle({ type: 'chat.undoMessage', chatId: t.chatId, entry })
+    t.handle({ type: 'chat.undoMessage', chatId: t.chatId, entry, undo: 'undo-1234' })
 
     expect(t.replies.at(-1)).toEqual({
       type: 'chat.undone',
       chatId: t.chatId,
+      kept: 'undo-1234',
       text: 'oops, wrong chat',
       attachments: [upload('a.txt', 'contents')],
     })
     expect(t.log()).not.toContain('oops')
     expect(t.log()).toContain('"keep"')
+    expect(existsSync(attachment!.path)).toBe(true)
+    t.handle({ type: 'chat.handedBack', chatId: t.chatId, id: 'undo-1234', saved: true })
     expect(existsSync(attachment!.path)).toBe(false)
     expect(t.prompts).toHaveLength(prompts)
     expect(t.state().status).toBe('idle')
@@ -441,7 +444,7 @@ describe('undoing a message', () => {
     await t.send('look at this', files)
     const entry = t.entryOf(userAt('look at this'))
     const paths = (t.entries()[entry] as Extract<ChatEntry, { type: 'user.message' }>).attachments!.map((a) => a.path)
-    const undo = (open = true) => t.core.handle({ type: 'chat.undoMessage', chatId: t.chatId, entry }, (r) => (open ? t.replies.push(r) : false))
+    const undo = (open = true) => t.core.handle({ type: 'chat.undoMessage', chatId: t.chatId, entry, undo: 'undo-1234' }, (r) => (open ? t.replies.push(r) : false))
     return { ...t, garage, paths, undo, undone: () => t.replies.filter((r) => r.type === 'chat.undone') }
   }
   const big = { name: 'big.bin', mimeType: 'application/octet-stream', base64: Buffer.alloc(INLINE_ATTACHMENT_BYTES + 1).toString('base64') }
@@ -454,8 +457,9 @@ describe('undoing a message', () => {
     t.undo()
 
     expect(t.undone()).toEqual([
-      { type: 'chat.undone', chatId: t.chatId, text: 'look at this', attachments: [upload('a.txt', 'contents')], unread: [{ name: 'big.bin', path: t.paths[0] }] },
+      { type: 'chat.undone', chatId: t.chatId, kept: 'undo-1234', text: 'look at this', attachments: [upload('a.txt', 'contents')], unread: [{ name: 'big.bin', path: t.paths[0] }] },
     ])
+    t.handle({ type: 'chat.handedBack', chatId: t.chatId, id: 'undo-1234', saved: true })
     expect(t.paths.map((path) => existsSync(path))).toEqual([true, false])
     expect(t.log()).not.toContain('look at this')
   })

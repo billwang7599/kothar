@@ -13,7 +13,8 @@ import { holdsMessages, OFFLINE_WORDS, OfflineIcon } from './above-composer.tsx'
 import { PaperclipIcon } from './attachments.tsx'
 import { EditBox } from './message-menu.tsx'
 import { LOST_IN_RELOAD, type Held } from './outbox.ts'
-import { putBack, stored, takeBack, typedKey } from './take-back.ts'
+import { stored } from './handed-back.ts'
+import { putBack, takeBack, typedKey } from './take-back.ts'
 
 type Send = (m: ClientMessage) => void
 
@@ -138,7 +139,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
         if (!unhold?.(h.id)) return
         const { text, attachments, modes } = h.message
         // Its mode (Plan first) is on again with it: sending used it up.
-        if (putBack(chat.id, { text, attachments, modes, missing: attachments ? [] : h.names })) turnOnModes(chat.id, modes, send)
+        if (putBack(chat.id, { text, attachments, modes, missing: attachments ? [] : h.names }).inBox) turnOnModes(chat.id, modes, send)
       },
       // With a mode, only while the core can hear that it's on again: the words alone, sent once it's back, could edit.
       canRemove: !!unhold && (connected || !h.message.modes?.length),

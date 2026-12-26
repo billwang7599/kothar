@@ -39,7 +39,7 @@ const REVEAL =
 /**
  * A file waiting in the composer: its contents (base64) for a small one, or for a big one the id of its upload to
  * the core (uploadId), with progress (0 to 1) while it's still streaming. lost: its upload was cut off by a reload and
- * its file can't be found again. failed: its upload failed; reason is the core's own words when it refused the file
+ * its file can't be found again. file: a small one's contents as they came, to keep through a reload. failed: its upload failed; reason is the core's own words when it refused the file
  * (past the largest attachment), and retry says whether trying again as it is can work.
  */
 export type Pending = {
@@ -48,6 +48,7 @@ export type Pending = {
   mimeType: string
   size: number
   preview?: string
+  file?: Blob
   base64?: string
   uploadId?: string
   progress?: number

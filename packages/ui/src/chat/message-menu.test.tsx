@@ -253,7 +253,7 @@ test('Undo asks first, says files stay, then asks the core for the message back'
   expect(dialog()!.textContent).toContain('The agent forgets this message and its reply')
   expect(dialog()!.textContent).toContain('Files the agent changed stay as they are.')
   await answer(true)
-  expect(sent).toEqual([{ type: 'chat.undoMessage', chatId: 'c1', entry: 6 }])
+  expect(sent).toEqual([{ type: 'chat.undoMessage', chatId: 'c1', entry: 6, undo: expect.any(String) }])
 })
 
 test('Esc in the edit box gives focus back to the message’s More, not the page', async () => {

@@ -30,6 +30,7 @@ import { settingAnchor } from './settings/search.ts'
 import { SuggestedExtensions, type SuggestedExtensionsProps } from './chat/suggested-extensions.tsx'
 import { setupCount, useDetectedSetup, useSuggested } from './setup-store.ts'
 import { markIntroPlayed, saveSetupStep } from './setup-session.ts'
+import { earlyKeysLapse, forgetEarlyKeys, introUsed, keepEarlyKeys } from './early-keys.ts'
 import { holdIdle } from './idle-gate.ts'
 import { introRests } from './intro-news.ts'
 import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
@@ -97,6 +98,7 @@ export function SetupScreen({ open, close: closeScreen, instant, start = 'intro'
   const close = useCallback(
     (done: boolean) => {
       saveSetupStep(undefined)
+      earlyKeysLapse()
       closeScreen(done)
     },
     [closeScreen],
@@ -450,6 +452,8 @@ function Intro({ field, done, looking, heading, going, setExit }: IntroProps) {
   const begin = useCallback(
     (node: HTMLElement | null) => {
       if (!node || !going) return
+      // Setup has no message box: what was typed under the intro was for nothing there.
+      if (going === 'ai') forgetEarlyKeys()
       const played = field.exit({
         variant: INTRO_EXIT,
         words: [title.current, prompt.current],
@@ -472,6 +476,7 @@ function Intro({ field, done, looking, heading, going, setExit }: IntroProps) {
     (node: HTMLElement | null) => {
       if (!node) return
       markIntroPlayed()
+      keepEarlyKeys()
       const times = reducedMotion() ? INTRO_TIMES.reduced : INTRO_TIMES
       // The window's idle-time loads wait while the intro plays (idle-gate.ts): until it waits for a key, or goes (its
       // exit holds them on until the canvas has gone).
@@ -493,10 +498,13 @@ function Intro({ field, done, looking, heading, going, setExit }: IntroProps) {
       const press = (event: Event) => {
         if (!isGoOn(event)) return
         if (ready || intoAppNow.current) {
-          if (!went) done()
+          if (went) return
           went = true
+          introUsed(event)
+          done()
           return
         }
+        introUsed(event)
         clearTimeout(title)
         clearTimeout(prompt)
         clearTimeout(early)

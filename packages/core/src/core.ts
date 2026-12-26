@@ -95,6 +95,7 @@ import { openUsageCommand } from './usage-command.ts'
 import { COMMAND_SANDBOX_REFUSAL, openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
 import { openUsage, USAGE_FILE, USAGE_KEPT_DIR } from './usage.ts'
 import { openMessageEdits } from './message-edits.ts'
+import { openHandBacks, owedIds } from './hand-backs.ts'
 import { openUploads } from './uploads.ts'
 import { openAcpAgents } from './acp-agents.ts'
 import { openImportProjects } from './import-projects.ts'
@@ -204,6 +205,7 @@ function assembleCore(options: {
   // Context paths are saved resolved, so attachment paths must be too for a pin to match its file.
   const garage = realpathSync(options.garage)
   const uploads = openUploads(garage, now)
+  const handBacks = openHandBacks({ stage: uploads.stage, now })
   const keepAwake = openKeepAwake(options.keepAwake, options.keepAwakeGraceMs)
   uploads.sweep()
   // Kept in place: the ACP agents the user adds join and leave it (acp-agents.ts), and every module holds this list.
@@ -492,6 +494,7 @@ function assembleCore(options: {
       draft: chat.unsavedText,
       queue: chat.queue,
       ...(chat.waits.size && { waits: waitsOf(chat) }),
+      ...(owedIds(chat).length && { handedBack: owedIds(chat) }),
       ...(own.turns + own.calls > 0 && { usage: { ...own } }),
       ...(carried.turns + carried.calls > 0 && { workersUsage: { ...carried } }),
     }
@@ -985,7 +988,7 @@ function assembleCore(options: {
   // panels is on screen.
   const panelHolds = openPanelHolds({ extensionWithId: extensionById })
 
-  const { loadAll, awayChats, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
+  const { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
     spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
     chats,
@@ -1004,6 +1007,7 @@ function assembleCore(options: {
     familyOf,
     checkActive: (chat) => checkActive(chat),
     saveChat,
+    handBacks,
     updateChat: (chat, change) => updateChat(chat, change),
     append,
     shownState,
@@ -1384,7 +1388,7 @@ function assembleCore(options: {
     broadcast,
     shownLog: (chat) => pageOf(chat.entries),
     attachmentsDirOf,
-    stageUpload: uploads.stage,
+    handBacks,
     removed: (chat, removed) => {
       const detail = detailOf(chat)
       callExtensions('onMessagesRemoved', (extension, context) => extension.onMessagesRemoved!({ chat: detail, ...removed }, context))
@@ -1507,8 +1511,13 @@ function assembleCore(options: {
     sendMessage: (chat, text, uploads, steering, modes) => {
       if (!usageCommand.run(chat, text, uploads)) sendMessage(chat, text, uploads, steering, true, modes)
     },
+    notOpen: (id) => {
+      const chat = chats.get(id)
+      if (chat) return shown(chat) ? undefined : { name: chat.info.name }
+      return leftOut(id)
+    },
     uploadStaged: (id) => uploads.sizeOf(id) !== undefined,
-    stageUpload: uploads.stage,
+    handBacks,
     retryFailed,
     deleteMessage,
     editMessage,

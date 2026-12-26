@@ -351,7 +351,7 @@ describe('pending rows', () => {
     act(() => takeBack.click())
     act(() => remove.click())
     expect(sent).toEqual([
-      { type: 'chat.unqueue', chatId: 'c1', id: 's1' },
+      { type: 'chat.unqueue', chatId: 'c1', id: 's1', confirms: true },
       { type: 'chat.unqueue', chatId: 'c1', id: 'q1' },
     ])
   })

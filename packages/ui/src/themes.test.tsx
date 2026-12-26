@@ -181,6 +181,11 @@ describe('theme table', () => {
     expect(bare).toEqual([])
   })
 
+  it('keeps the × on a waiting picture readable over any picture: solid in every theme', () => {
+    const composer = readFileSync(new URL('./chat/composer.tsx', import.meta.url), 'utf8')
+    expect(composer.match(/className="([^"]*)"\s+aria-label=\{`Remove \$\{p\.name\}`\}/)?.[1]).toMatch(/\bbg-panel-solid\b/)
+  })
+
   it('blurs and dims the app under a lone dialog on the see-through window, and tints the dialog', () => {
     const vibrancy = `:root[data-glass='vibrancy']`
     const open = `[role$='dialog'][data-state='open']`
