@@ -36,6 +36,17 @@
   ) {
     min-height: var(--control);
   }
+  /* The grip a list's row is dragged by is that tall too, its lines in the middle: the first line of the row's name, its
+     pencil and its switch or button centre on the same line, whether or not more lines follow. */
+  [data-grip] + div > .py-4 {
+    padding-block: max(4px, calc((var(--control) - 1lh) / 2));
+  }
+  [data-grip] + div > [data-row-pencil] {
+    height: var(--control);
+  }
+  [data-grip] ~ [data-row-actions] {
+    min-height: var(--control);
+  }
   /* An empty chat's shortcut is a button too: a finger taps its name, and has no keys to press. */
   [data-key-hint] kbd {
     display: none;

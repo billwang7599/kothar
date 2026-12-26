@@ -17,6 +17,10 @@ test('punctuation before the … goes', () => {
   expect(fitWords('Yes, worth it, really. More words here', (s) => s.length <= 6)).toBe('Yes…')
 })
 
-test('a first word too long for the row keeps … after it alone', () => {
-  expect(fitWords('supercalifragilisticexpialidocious and more', fits)).toBe('supercalifragilisticexpialidocious…')
+test('a first word too long for the row is cut to fit, so its … shows', () => {
+  expect(fitWords('someone.with.a.long.address@example.com', fits)).toBe('someone.with.a.long…')
+  expect(fitWords('supercalifragilisticexpialidocious and more', fits)).toBe('supercalifragilisti…')
+  // Never half an emoji, and always something before the ….
+  expect(fitWords('🙂🙂🙂', (s) => s.length <= 4)).toBe('🙂…')
+  expect(fitWords('wide', () => false)).toBe('w…')
 })
