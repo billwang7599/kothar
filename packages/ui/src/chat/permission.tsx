@@ -75,6 +75,54 @@ export type PromptProps = {
   apart?: boolean
 }
 
+/** A command longer than this, or of several lines, gets a block of its own rather than running on in the sentence. */
+const LONG_COMMAND = 60
+
+/**
+ * The characters that don't show but change which way the text around them reads (core's withoutBidiControls): with one,
+ * a command can read differently from what runs.
+ */
+const TURNS = /([\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069])/
+
+/**
+ * Text with each such character shown by its code, and held so it turns nothing: what's read is what's there, in its
+ * own order. The code isn't part of the text: copying leaves it out.
+ */
+function Unturned({ text }: { text: string }) {
+  return text.split(TURNS).map((part, i) =>
+    i % 2 ? (
+      <Hint key={i} text="Hidden character that can reorder text">
+        <span className="inline-block cursor-help rounded-sm bg-red/10 px-4 text-red" data-hidden-character>
+          <bdi>{part}</bdi>
+          <span style={{ userSelect: 'none', WebkitUserSelect: 'none' }}>U+{part.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}</span>
+        </span>
+      </Hint>
+    ) : (
+      part
+    ),
+  )
+}
+
+/**
+ * A command, whole, breaking only between its words: browsers also break after a hyphen, which cut "-X POST" in two
+ * where the user decides whether it's safe. Each word that could break holds together, and breaks inside itself only when
+ * it's wider than the card. Its text is the command's exactly, spaces and lines too.
+ *
+ * Right-to-left words stay in the line's own text: held apart, a phrase of them read in the wrong order.
+ */
+const holds = (word: string) => !/^\w*$|^[ \t\n]|[\u0590-\u08FF\uFB1D-\uFEFC]/.test(word)
+function CommandWords({ command }: { command: string }) {
+  return command.split(/([ \t\n]+)/).map((word, i) =>
+    holds(word) ? (
+      <span key={i} className="inline-block max-w-full">
+        <Unturned text={word} />
+      </span>
+    ) : (
+      <Unturned key={i} text={word} />
+    ),
+  )
+}
+
 /** What Approve answers: this request only; the same one asks again next time. */
 const ONCE = 'Only this once'
 
@@ -105,6 +153,8 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
   const placed = permission.toolKind === 'edit' || permission.toolKind === 'read'
   const diffs = apart ? diffsAsked(chat, permission.requestId) : undefined
   const reason = askReason(permission, chat, useContext(PermissionViewContext))
+  // A path or address with a hidden character gets the block too: it can mislead as a command can.
+  const boxed = !!words.code && (TURNS.test(words.code) || (permission.toolKind === 'shell' && (words.code.length > LONG_COMMAND || words.code.includes('\n'))))
   const answerable = !space && chat.status === 'waiting'
   const danger = !!permission.buttons?.danger
   const landing = (safe: boolean) => (answerable && safe === danger ? { [CARD_FOCUS]: '' } : {})
@@ -130,27 +180,32 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
           ) : (
             <>
               {words.what}
-              {words.code && (
+              {words.code && !boxed && (
                 <>
                   {' '}
                   <code className="rounded-sm bg-bg px-4 font-mono text-[0.9em]">{words.code}</code>
                 </>
               )}
               {words.where && <> {words.where}</>}
+              {boxed && (
+                <code className="my-4 block rounded border bg-bg px-10 py-8 font-mono text-sm whitespace-pre-wrap wrap-anywhere" data-command>
+                  <CommandWords command={words.code!} />
+                </code>
+              )}
             </>
           )}
         </div>
         {reason && <div className="text-sm text-muted">{reason}</div>}
       </div>
       {/* The request's own summary, unless the lead line already says it: an edit's or read's path is there. */}
-      {permission.summary !== words.code && !(placed && (permission.path === undefined || permission.summary === permission.path)) && <pre className="rounded border bg-bg px-10 py-8">{permission.summary}</pre>}
+      {permission.summary !== words.code && !(placed && (permission.path === undefined || permission.summary === permission.path)) && <pre className="rounded border bg-bg px-10 py-8"><Unturned text={permission.summary} /></pre>}
       {diffs && <EditDiffs diffs={diffs.diffs} chatId={chat.id} toolId={diffs.toolId} />}
       <details className="group">
         <summary className="flex w-fit list-none items-center gap-6 text-sm text-muted hover:text-text">
           <Chevron />
           Full input
         </summary>
-        <pre className={`${BODY} mt-6 rounded border bg-bg pl-10`}>{JSON.stringify(permission.input, null, 2)}</pre>
+        <pre className={`${BODY} mt-6 rounded border bg-bg pl-10`}><Unturned text={JSON.stringify(permission.input, null, 2)} /></pre>
       </details>
       {space && chat.status === 'waiting' ? (
         <div className={MUTED_ROW} data-waiting-in={space.id}>
