@@ -3,7 +3,7 @@
 // whatever the core says about the chat in between.
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
 import type { Action } from './state.ts'
 
@@ -79,6 +79,8 @@ beforeEach(async () => {
   localStorage.clear()
   await start()
 }, 120_000)
+// The last window closes too, so nothing it still had planned runs once the page is gone.
+afterAll(() => act(() => core.roots.splice(0).forEach((root) => root.unmount())))
 
 test.each([
   ['nothing', []],
@@ -158,4 +160,19 @@ test.each(['chat.refused', 'chat.undone'])('one back by %s turns the modes it wa
   await receive(back('planned', ['plan\nplan', 'other\nmode']))
   const on = { type: 'extension.toggle', chatId: 'space', on: true }
   expect(toggled()).toEqual([{ ...on, extension: 'plan', toggle: 'plan' }, { ...on, extension: 'other', toggle: 'mode', also: true }])
+})
+
+test('with no room left to save, what comes back is still in the box, words, quotes and files', async () => {
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError')
+  })
+  await receive(undone('> quoted\n\nfirst'))
+  await receive(refused('second'))
+  expect([box(), files()]).toEqual(['first\n\nsecond', 1])
+  expect(document.querySelector('[data-composer]')!.textContent).toContain('quoted')
+  // Room again: the next change saves it all.
+  vi.restoreAllMocks()
+  await receive(refused('third'))
+  await start()
+  expect(box()).toBe('first\n\nsecond\n\nthird')
 })
