@@ -5,7 +5,7 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, CommandInfo, ContextItem, EngineAccounts, EngineInfo, ExtensionInfo } from '@kothar/core/shared'
 import { appCommands, type AppCommandsContext } from './app-commands.ts'
@@ -32,7 +32,7 @@ import { settingsIndex } from './settings/search-index.ts'
 import { ANCHORS } from './settings/search.ts'
 import { EngineCard } from './setup-parts.tsx'
 import { EngineAccountsSection } from './settings/accounts.tsx'
-import { SIGN_IN_ON_COMPUTER, SignInAgain, signsInElsewhere } from './sign-in-again.tsx'
+import { Progress, SIGN_IN_ON_COMPUTER, SignInAgain, signsInElsewhere } from './sign-in-again.tsx'
 import { CHROME_ON_COMPUTER } from './settings/parts.tsx'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
 import { ChatNav } from './sidebar.tsx'
@@ -43,6 +43,8 @@ const page = vi.hoisted(() => ({ paired: false }))
 vi.mock('./phone/page.ts', async (original) => ({ ...(await original<typeof import('./phone/page.ts')>()), isPhonePage: () => page.paired }))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+beforeAll(async () => void (await Progress.late.start()))
 
 let root: Root
 let container: HTMLElement
@@ -142,6 +144,16 @@ describe('an engine whose sign-in goes back to localhost', () => {
       expect(container.textContent).toBe(SIGN_IN_ON_COMPUTER)
     }
   })
+  test('one started on the computer in its browser offers no link here, though the engine can sign in here; a one-time code does', async () => {
+    const browser = { accountId: 'default', url: 'https://example.test/', noCode: true }
+    await as(true, again({ ...coded, login: browser }))
+    expect(container.textContent).toBe(`${SIGN_IN_ON_COMPUTER}Cancel`)
+    await as(false, again({ ...coded, login: browser }))
+    expect(container.querySelector('a')).not.toBeNull()
+    await as(true, again({ ...coded, login: { ...browser, away: true, userCode: 'WXYZ-12AB3' } }))
+    expect(container.querySelector('[data-sign-in-code] code')!.textContent).toBe('WXYZ-12AB3')
+    expect(words()).not.toContain(SIGN_IN_ON_COMPUTER)
+  })
   test('goes by the way the account’s own provider signs in, when the engine has several', () => {
     page.paired = true
     const method = (id: string, more = {}) => ({ id, name: id, methods: [{ id: 'm', label: 'M', kind: 'login' as const, ...more }] })
@@ -190,7 +202,7 @@ describe('Add account… in Settings', () => {
     HTMLElement.prototype.hasPointerCapture = () => false
   })
 
-  test('Codex: only an API key on a paired device, with where to sign in under it', async () => {
+  test('an engine with only that way: just an API key on a paired device, with where to sign in under it', async () => {
     await as(true, section(codex))
     await click(add())
     expect(labels()).toEqual([])
@@ -224,6 +236,11 @@ describe('Add account… in Settings', () => {
     expect(words()).toContain(SIGN_IN_ON_COMPUTER)
     expect(buttons().filter((b) => /^(Sign in|Add$)/.test(b!))).toEqual([])
   })
+  test('Codex, which gives a one-time code when asked from here, offers its sign-in', async () => {
+    await as(true, section({ ...codex, localSignIn: undefined }))
+    await openMenu(add()!)
+    expect(labels()).toEqual(['Sign in with ChatGPT', 'Use an API key'])
+  })
   test('Claude Code, whose sign-in takes a code, and an engine with keys only are as on the computer', async () => {
     const claude: EngineAccounts = { ...codex, engine: 'claude-code', localSignIn: undefined }
     const keys: EngineAccounts = { ...claude, engine: 'keys', keysOnly: true }
@@ -248,7 +265,7 @@ describe('Add account… in Settings', () => {
     expect(labels()).toEqual(['In the browser', 'With a code', 'API key'])
     expect(words()).not.toContain(SIGN_IN_ON_COMPUTER)
   })
-  test('one started on the computer offers no link here, unless its page only takes a code', async () => {
+  test('one started on the computer offers no link here, unless its page takes a one-time code', async () => {
     const url = 'https://example.test/'
     const link = () => container.querySelector('[data-account-login] a')
     for (const accounts of [codex, opencode]) {
@@ -258,9 +275,9 @@ describe('Add account… in Settings', () => {
       await as(false, section({ ...accounts, login: { url, noCode: true } }))
       expect(link()).not.toBeNull()
     }
-    await as(true, section({ ...opencode, login: { url, noCode: true, instructions: 'Enter code: AB12' } }))
-    expect(link()).not.toBeNull()
-    expect(words()).toContain('enter code: AB12')
+    await as(true, section({ ...opencode, login: { url, noCode: true, userCode: 'AB12-CD34' } }))
+    expect(container.querySelector('[data-sign-in-code] code')!.textContent).toBe('AB12-CD34')
+    expect(buttons()).toContain('Open sign-in page ↗')
   })
 })
 

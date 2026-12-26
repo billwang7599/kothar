@@ -219,6 +219,24 @@ describe('a phone pairs once and is known by its two halves', () => {
     expect(await socketTo(port, { origin: PUBLIC }).closed).toBe(BAD_TOKEN_CLOSE_CODE)
   })
 
+  it('marks a sign-in a phone asks for as away from this computer’s browser, and never the window’s', async () => {
+    const { port, core, access } = await serve({ access: 'on' })
+    core.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true }, () => {})
+    const login = () => core.accounts().find((a) => a.engine === 'fake')!.login
+    const paired = await phonePair(port, access().createPairingCode().code)
+    const phone = socketTo(port, { origin: PUBLIC, headers: cookie(paired.read), protocols: offer(paired.key) })
+    await typesOf(phone, 2)
+    phone.socket.send(JSON.stringify({ type: 'account.login', engine: 'fake' }))
+    await until(() => login() !== undefined)
+    expect(login()!.away).toBe(true)
+    core.handle({ type: 'account.cancelLogin', engine: 'fake' }, () => {})
+    const window = socketTo(port, { origin: UI, token: WINDOW_TOKEN })
+    await typesOf(window, 1)
+    window.socket.send(JSON.stringify({ type: 'account.signInAgain', engine: 'fake', accountId: 'default' }))
+    await until(() => login() !== undefined)
+    expect(login()!.away).toBeUndefined()
+  })
+
   it('refuses both halves from any other Origin, and with no Origin on the socket', async () => {
     const { port, access } = await serve({ access: 'on' })
     const paired = await phonePair(port, access().createPairingCode().code)

@@ -1,12 +1,19 @@
 // Signing a saved account in again after its login expired: one button, then the sign-in's progress in place (a link
 // to the sign-in page, a code to paste when the engine asks for one, Cancel). The chat's failed turn and the Accounts
 // page both use it, so they say the same thing.
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, type ComponentProps } from 'react'
 import { m, useReducedMotionConfig } from 'motion/react'
 import type { Account, ClientMessage, EngineAccounts } from '@kothar/core/shared'
-import { Button, ErrorText, MOTION, motionTransition, useEscCancels } from './controls.tsx'
+import { Button, ErrorText, MOTION, motionTransition } from './controls.tsx'
+import { lateView } from './late.ts'
 import { onPairedDevice } from './paired-device.ts'
 import { WRAP_ROW } from './shared-classes.ts'
+import type { SignInProgress as View } from './sign-in-code.tsx'
+
+/** The sign-in as it runs, loaded when one starts: it's in long before the engine has a link to show. */
+export const Progress = lateView<ComponentProps<typeof View>>(() => import('./sign-in-code.tsx').then(({ SignInProgress }) => SignInProgress), {
+  fallback: ({ opening, cancel }) => <>{opening}{cancel}</>,
+})
 
 /** An account the user can sign in again from Kothar: a login (not a key) Kothar's sign-in reaches, now signed out. */
 export function needsSignIn(accounts: EngineAccounts | undefined, account: Account | undefined): account is Account {
@@ -45,91 +52,53 @@ export function SignInAgain({ accounts, account, connected, send, size = 'small'
   const engine = accounts.engine
   const login = accounts.login?.accountId === account.id ? accounts.login : undefined
   const busy = !!accounts.login && !login
-  const [code, setCode] = useState('')
-  const codeRef = useEscCancels<HTMLFormElement>(() => setCode(''), { active: code !== '', dirty: code.trim() !== '' })
-  // The button this user pressed here to start the sign-in: the code box, which comes when the sign-in page's address
-  // does (a while after the press), takes focus only then, and only if focus is still on that button or fell to the page
-  // as it went. A sign-in started elsewhere (another window) never moves focus, nor one the user has moved on from.
+  // The button this user pressed here to start the sign-in (sign-in-code.tsx says what for).
   const pressed = useRef<HTMLElement | null>(null)
-  const cancel = () => {
+  const takePressed = () => {
+    const by = pressed.current
     pressed.current = null
+    return by
+  }
+  const cancel = () => {
+    takePressed()
     send({ type: 'account.cancelLogin', engine })
   }
-  const codeBox = (box: HTMLInputElement | null) => {
-    const by = pressed.current
-    if (!box || !by) return
-    pressed.current = null
-    const active = document.activeElement
-    if (!active || active === document.body || active === by) box.focus({ preventScroll: true })
-  }
-  const submitCode = (e: FormEvent) => {
-    e.preventDefault()
-    if (!code.trim()) return
-    send({ type: 'account.code', engine, code: code.trim() })
-    setCode('')
-  }
   if (signsInElsewhere(accounts, account)) return <span className="text-sm text-muted">{SIGN_IN_ON_COMPUTER}</span>
-  // Each step fades in over the last, keyed, so the swap is smooth without waiting for the old one to leave.
-  const motionProps = { initial: MOTION.fade.initial, animate: MOTION.fade.animate, transition: motionTransition(reduced) }
+  // One live region from start to end, so a screen reader hears the link or the code as it comes. Each step fades in over
+  // the last, keyed, so the swap is smooth without waiting for the old one to leave.
+  const role = !login ? undefined : login.error ? 'alert' : 'status'
   return (
-    <>
+    <m.span key={role} className={login ? WRAP_ROW : 'inline-flex'} role={role} {...MOTION.fade} transition={motionTransition(reduced)}>
       {!login ? (
-        <m.span key="start" className="inline-flex" {...motionProps}>
-          <Button
-            size={size}
-            variant="primary"
-            disabled={!connected || busy}
-            onClick={(e) => {
-              pressed.current = e.currentTarget
-              send({ type: 'account.signInAgain', engine, accountId: account.id })
-            }}
-          >
-            {label}
-          </Button>
-        </m.span>
+        <Button
+          size={size}
+          variant="primary"
+          disabled={!connected || busy}
+          onClick={(e) => {
+            pressed.current = e.currentTarget
+            send({ type: 'account.signInAgain', engine, accountId: account.id })
+          }}
+        >
+          {label}
+        </Button>
       ) : login.error ? (
-        <m.span key="error" className={WRAP_ROW} role="alert" {...motionProps}>
+        <>
           <ErrorText>{login.error}</ErrorText>
           <Button size={size} onClick={cancel}>
             Dismiss
           </Button>
-        </m.span>
+        </>
       ) : (
-        <m.span key="running" className={WRAP_ROW} role="status" {...motionProps}>
-          <span className="text-sm text-muted">
-            {login.url ? (
-              <>
-                Finish in your browser, or{' '}
-                <a className="text-accent underline" href={login.url} target="_blank" rel="noreferrer">
-                  open the sign-in page
-                </a>
-                {login.instructions ? ` and ${login.instructions.replace(/^Enter/, 'enter')}` : ''}.
-              </>
-            ) : (
-              'Opening the sign-in page…'
-            )}
-          </span>
-          {login.url && !login.noCode && (
-            <form ref={codeRef} className="flex min-w-0 gap-6" onSubmit={submitCode}>
-              <input
-                ref={codeBox}
-                className="w-120"
-                value={code}
-                placeholder="Paste code"
-                aria-label="Sign-in code"
-                spellCheck={false}
-                onChange={(e) => setCode(e.target.value)}
-              />
-              <Button size={size} variant="primary" disabled={!connected || !code.trim()}>
-                Submit
-              </Button>
-            </form>
-          )}
-          <Button size={size} disabled={!connected} onClick={cancel}>
-            Cancel
-          </Button>
-        </m.span>
+        <Progress
+          {...{ engine, login, connected, send, size, takePressed }}
+          opening={<span className="text-sm text-muted">Opening the sign-in page…</span>}
+          cancel={
+            <Button size={size} disabled={!connected} onClick={cancel}>
+              Cancel
+            </Button>
+          }
+        />
       )}
-    </>
+    </m.span>
   )
 }

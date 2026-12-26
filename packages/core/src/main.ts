@@ -20,7 +20,7 @@ import { loadCommunityExtensions } from './community-import.ts'
 import { loadExtensions } from './extensions.ts'
 import type { KeepAwakeHold } from './keep-awake.ts'
 import { keepFromSandbox, keepListFromSandbox } from './kept-paths.ts'
-import { localMachine } from './machine.ts'
+import { headlessMachine, localMachine } from './machine.ts'
 import { moveOldFreezeLog } from './freeze-log.ts'
 import { finishInterruptedInstalls, installedExtensions } from './installed-items.ts'
 import { retireCommunityCopies } from './moved-out.ts'
@@ -108,7 +108,10 @@ export async function startCore(
     extensionErrors?: ExtensionErrors
   } = {},
 ) {
-  const { env = process.env, home, machine = localMachine } = options
+  const { env = process.env, home } = options
+  const asServer = options.server || envVar(env, 'SERVER') === '1'
+  // No one is at a browser on a server, so engines that can sign in with a one-time code do (Machine.headless).
+  const machine = asServer ? headlessMachine(options.machine ?? localMachine) : (options.machine ?? localMachine)
   // KOTHAR_UI_DIR: the built UI a server serves, so a phone can open it (core-process.ts finds a packaged server's).
   const uiDir = options.uiDir ?? envVar(env, 'UI_DIR')
   keepRunningOnStrayRejections()
@@ -169,7 +172,7 @@ export async function startCore(
     signal.throwIfAborted()
   }
   const cliToken = newCliToken()
-  const access = openAccess(garage, options.server || envVar(env, 'SERVER') === '1', options.version)
+  const access = openAccess(garage, asServer, options.version)
   const server = await startServer({
     core,
     port,

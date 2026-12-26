@@ -707,7 +707,7 @@ describe('OpenCode accounts', () => {
     expect(fake.written()).toBe('\r')
     fake.stdout('│\n●  Go to: https://github.com/login/device\n│\n●  Enter code: AB12-CD34\n')
     expect(events).toEqual([
-      { type: 'url', url: 'https://github.com/login/device', noCode: true, instructions: 'Enter code: AB12-CD34' },
+      { type: 'url', url: 'https://github.com/login/device', noCode: true, userCode: 'AB12-CD34' },
     ])
     flow.submitCode(' code-1 ')
     expect(fake.written()).toBe('\rcode-1\r')

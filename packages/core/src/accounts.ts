@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isUnread, readSavedJson } from './damaged-file.ts'
+import { headlessMachine } from './machine.ts'
 import { writeFileLater } from './safe-save.ts'
 import { accountName } from './shared.ts'
 import { isRecord, messageOf, readSaved, writeFileAtomic } from './util.ts'
@@ -220,12 +221,12 @@ export function openAccounts(options: {
     if (engine.login?.flow) throw new Error('A sign-in is already running for this engine')
   }
 
-  const login = (engine: Engine, provider?: string, method?: string) => {
+  const login = (engine: Engine, provider?: string, method?: string, away = false) => {
     canSignIn(engine)
     const choice = choiceOf(engine, 'login', provider, method)
     if (engine.login) cancelLogin(engine)
     const { id, dir } = newAccountDir(engine, 'login')
-    runLogin(engine, {}, dir, choice, (status) => {
+    runLogin(engine, {}, away, dir, choice, (status) => {
       const account: Account = { id, kind: 'login', ...whoOf(status), signedIn: true, ...providerOf(choice) }
       update(engine, { accounts: [...engine.state.accounts, account], login: undefined }, true)
     })
@@ -233,7 +234,7 @@ export function openAccounts(options: {
 
   // The same sign-in, into an account already saved (its login expired, say): its folder, id, name, settings and usage
   // history stay; only the login inside is replaced. The Default account signs in where the engine keeps its own.
-  const signInAgain = (engine: Engine, id: string) => {
+  const signInAgain = (engine: Engine, id: string, away = false) => {
     const account = accountFor(engine, id)
     if (account.kind !== 'login') throw new Error(`${accountName(account)} is an API key: remove it and add the new key`)
     canSignIn(engine)
@@ -241,7 +242,7 @@ export function openAccounts(options: {
     if (engine.login) cancelLogin(engine)
     const dir = id === DEFAULT_ID ? undefined : dirOf(engine.state.engine, id)
     if (dir) mkdirSync(dir, { recursive: true, mode: 0o700 })
-    runLogin(engine, { accountId: id }, undefined, choice, (status) => {
+    runLogin(engine, { accountId: id }, away, undefined, choice, (status) => {
       const signedIn = (a: Account): Account => {
         const { expired: _, note: __, ...rest } = a
         return { ...rest, signedIn: true, ...whoOf(status) }
@@ -257,30 +258,36 @@ export function openAccounts(options: {
   }
 
   // Runs the engine's sign-in and shows it in the login slot. owned: a new account's folder, removed if it fails;
-  // into: where the engine signs in, when that's a folder kept either way (signing in again).
+  // into: where the engine signs in, when that's a folder kept either way (signing in again). away: asked for from a
+  // paired device, so no one is at this computer's browser, as on a server.
   const runLogin = (
     engine: Engine,
-    slot: { accountId?: string },
+    account: { accountId?: string },
+    away: boolean,
     owned: string | undefined,
     choice: AccountChoice | undefined,
     done: (status: AccountStatus) => void,
     into: string | undefined = owned,
   ) => {
     const attempt: NonNullable<Engine['login']> = owned ? { dir: owned } : {}
+    const on = away && !machine.headless ? headlessMachine(machine) : machine
+    const slot: EngineAccounts['login'] = { ...account, ...(on.headless && { away: true }) }
     const current = () => engine.login === attempt && attempt.flow !== undefined
     const fail = (error: string) => {
       attempt.flow = undefined
       if (owned) rmSync(owned, { recursive: true, force: true })
-      update(engine, { login: { ...engine.state.login!, error } })
+      update(engine, { login: { ...slot, error } })
     }
     engine.login = attempt
     update(engine, { login: slot })
-    attempt.flow = engine.adapter.accounts.login!(machine, into, (event) => {
+    attempt.flow = engine.adapter.accounts.login!(on, into, (event) => {
       if (!current()) return
+      // Each link replaces the last one whole, so an old code never stays beside a new link, nor any code after an error.
       if (event.type === 'url') {
         const noCode = event.noCode && { noCode: true }
         const instructions = event.instructions && { instructions: event.instructions }
-        return update(engine, { login: { ...engine.state.login!, url: event.url, ...noCode, ...instructions } })
+        const userCode = event.userCode && { userCode: event.userCode }
+        return update(engine, { login: { ...slot, url: event.url, ...noCode, ...userCode, ...instructions } })
       }
       if (event.type === 'failed') return fail(event.error)
       void engine.adapter.accounts
@@ -440,7 +447,7 @@ export function openAccounts(options: {
         }),
       )
     },
-    login: (engine: string, provider?: string, method?: string) => login(engineFor(engine), provider, method),
+    login: (engine: string, provider?: string, method?: string, away?: boolean) => login(engineFor(engine), provider, method, away),
     submitCode(engine: string, code: string) {
       const flow = engineFor(engine).login?.flow
       if (!flow) throw new Error('No sign-in is waiting for a code')
@@ -449,7 +456,7 @@ export function openAccounts(options: {
     },
     addApiKey: (engine: string, key: string, provider?: string, method?: string) =>
       addApiKey(engineFor(engine), key, provider, method),
-    signInAgain: (engine: string, id: string) => signInAgain(engineFor(engine), id),
+    signInAgain: (engine: string, id: string, away?: boolean) => signInAgain(engineFor(engine), id, away),
     cancelLogin: (engine: string) => cancelLogin(engineFor(engine)),
     // Any time, even mid-turn: each session reads the account as it starts (sessionFor), so turns already running keep
     // the one they started on and the next message uses the new one. Refusing while busy left the header's account

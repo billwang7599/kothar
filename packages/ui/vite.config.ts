@@ -26,6 +26,9 @@ export default defineConfig({
       // Radix labels each of its functions with __name(fn, 'Name'), for stack traces only. Counted as a side effect, those
       // calls kept code nothing uses (a whole second collection library), ~12 KB of what the window reads at launch.
       treeshake: { manualPureFunctions: ['__name'] },
+      // By default a constant is copied into every place that reads it: a sentence or a row of class names used twice was
+      // in the files twice. One copy each is ~3 KB less JavaScript, and the size limits count every byte.
+      optimization: { inlineConst: false },
       output: {
         // Big libraries in files of their own. KaTeX and CodeMirror load only when math or a note first needs them
         // (src/late.ts), so they stay out of what the window reads at launch; React is named so it's one stable file.

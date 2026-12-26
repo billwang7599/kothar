@@ -381,7 +381,7 @@ async function authStatus(machine: Machine, accountDir?: string): Promise<Accoun
 }
 
 const LOGIN_URL = /Go to:\s*(https?:\/\/\S+)/
-const LOGIN_INSTRUCTIONS = /(Enter code:\s*\S+)/
+const LOGIN_CODE = /Enter code:\s*(\S+)/
 const LOGIN_DONE = /Login successful/
 const LOGIN_FAILED = /(Failed to authorize[^\n]*|Unknown (?:method|provider)[^\n]*)/
 // GitHub Copilot asks GitHub.com or Enterprise first; Enter takes GitHub.com.
@@ -449,13 +449,13 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
             proc.write('\r')
           }
           const url = text.match(LOGIN_URL)?.[1]
-          const instructions = text.match(LOGIN_INSTRUCTIONS)?.[1]
-          const key = `${url} ${instructions}`
+          const userCode = text.match(LOGIN_CODE)?.[1]
+          const key = `${url} ${userCode}`
           if (!url || key === sent) return
           sent = key
           // The provider's page finishes the sign-in (a redirect or a device code typed in there); nothing comes back to
           // paste.
-          emit({ type: 'url', url, noCode: true, ...(instructions && { instructions }) })
+          emit({ type: 'url', url, noCode: true, ...(userCode && { userCode }) })
         })
         proc.onExit((code, stderrTail) => {
           const text = strip(output + stderrTail)

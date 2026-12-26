@@ -347,3 +347,25 @@ it('when one old Tailscale entry comes down and the next fails, forgets the addr
   // Kept, so the next start tries the one left again.
   expect(publishedPorts(garage)).toEqual([4400, 4401])
 })
+
+it('tells engines no one is at a browser on a server (Machine.headless), and nothing on a desktop', async () => {
+  const seen = new Map<boolean, (boolean | undefined)[]>()
+  for (const server of [true, false]) {
+    const fake = createFakeAdapter()
+    const runs: (boolean | undefined)[] = []
+    seen.set(server, runs)
+    const watching = { ...fake, detect: async (machine: Machine) => (runs.push(machine.headless), fake.detect(machine)) }
+    const kothar = await startCore({
+      env: { KOTHAR_GARAGE: tempDir(), KOTHAR_PORT: '0' },
+      adapters: [watching],
+      extensions: [],
+      startProfile: null,
+      version: '9.9.9',
+      server,
+    })
+    cleanups.push(() => kothar.close())
+  }
+  expect(seen.get(true)!.length).toBeGreaterThan(0)
+  expect(seen.get(true)!.every((h) => h === true)).toBe(true)
+  expect(seen.get(false)!.every((h) => h === undefined)).toBe(true)
+})

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ComponentProps } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
@@ -15,6 +15,7 @@ import { conflictsOf, normalize, parseBinding, refusal, registerShortcut, shortc
 import type { TabEntry } from './panel-tabs.tsx'
 import type { Side, SideItem } from './panel-sides.ts'
 import { panelKey, type State } from './state.ts'
+import { useDrag } from './use-drag.ts'
 import { rememberExtensionIcons } from './panel-icons.tsx'
 import { rememberPanelIcons } from './icon-visibility.ts'
 import { PANEL_HEAD, TITLE_TRUNCATE } from './shared-classes.ts'
@@ -377,7 +378,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
  * or focus it and use the arrows. Double-click goes back to the default size.
  */
 function PopupResizer({ id, title, box, saved }: { id: string; title: string; box: React.RefObject<HTMLDivElement | null>; saved: PopupSize }) {
-  const [dragging, setDragging] = useState(false)
+  const [dragging, drag] = useDrag('nwse-resize')
   const windowSize = () => ({ width: innerWidth, height: innerHeight })
   // Its size on screen (the saved one may be more than the window allows), else the saved or default size.
   const measure = () => {
@@ -396,22 +397,7 @@ function PopupResizer({ id, title, box, saved }: { id: string; title: string; bo
         if (e.button !== 0) return
         e.preventDefault()
         const start = { x: e.clientX, y: e.clientY, ...measure() }
-        setDragging(true)
-        const body = document.body.style
-        const saved = { userSelect: body.userSelect, cursor: body.cursor }
-        body.userSelect = 'none'
-        body.cursor = 'nwse-resize'
-        const onMove = (m: PointerEvent) => resize(start.width + 2 * (m.clientX - start.x), start.height + (m.clientY - start.y))
-        const onUp = () => {
-          setDragging(false)
-          Object.assign(body, saved)
-          removeEventListener('pointermove', onMove)
-          removeEventListener('pointerup', onUp)
-          removeEventListener('pointercancel', onUp)
-        }
-        addEventListener('pointermove', onMove)
-        addEventListener('pointerup', onUp)
-        addEventListener('pointercancel', onUp)
+        drag((m) => resize(start.width + 2 * (m.clientX - start.x), start.height + (m.clientY - start.y)))
       }}
       onDoubleClick={() => resetPopupSize(id)}
       onKeyDown={(e) => {

@@ -1,5 +1,6 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { BY_FINGER, PANEL_PX } from './layout.ts'
+import { useDrag } from './use-drag.ts'
 
 /** The left sidebar and the right panel, each resized by dragging its inner edge; widths saved in localStorage. */
 export type Panel = keyof typeof PANEL_PX | 'dock'
@@ -68,7 +69,7 @@ export function ResizeHandle({ panel, label }: { panel: Panel; label?: string })
   const { min, max } = PANEL_LIMITS[panel]
   // The sidebar's handle is on its right edge, so dragging right widens it; the right panel's is on its left.
   const grow = panel === 'sidebar' ? 1 : -1
-  const [dragging, startDrag] = useDrag()
+  const [dragging, startDrag] = useDrag('col-resize')
   // A finger at a phone's or tablet's edge means the browser's back swipe, and resizing by drag is a mouse thing: on a
   // touch screen there's no handle (DESIGN.md → Touch).
   if (BY_FINGER) return null
@@ -88,7 +89,7 @@ export function ResizeHandle({ panel, label }: { panel: Panel; label?: string })
         e.preventDefault()
         const startX = e.clientX
         const startWidth = width
-        startDrag((x) => setPanelWidth(panel, startWidth + grow * (x - startX)))
+        startDrag((e) => setPanelWidth(panel, startWidth + grow * (e.clientX - startX)))
       }}
       onDoubleClick={() => setPanelWidth(panel, PANEL_LIMITS[panel].default)}
       onKeyDown={(e) => {
@@ -103,28 +104,4 @@ export function ResizeHandle({ panel, label }: { panel: Panel; label?: string })
       }}
     />
   )
-}
-
-/** Follows the pointer across the whole window until release, with text selection off meanwhile. */
-function useDrag() {
-  const [dragging, setDragging] = useState(false)
-  const start = (move: (x: number) => void) => {
-    setDragging(true)
-    const body = document.body.style
-    const saved = { userSelect: body.userSelect, cursor: body.cursor }
-    body.userSelect = 'none'
-    body.cursor = 'col-resize'
-    const onMove = (e: PointerEvent) => move(e.clientX)
-    const onUp = () => {
-      setDragging(false)
-      Object.assign(body, saved)
-      removeEventListener('pointermove', onMove)
-      removeEventListener('pointerup', onUp)
-      removeEventListener('pointercancel', onUp)
-    }
-    addEventListener('pointermove', onMove)
-    addEventListener('pointerup', onUp)
-    addEventListener('pointercancel', onUp)
-  }
-  return [dragging, start] as const
 }

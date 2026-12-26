@@ -442,6 +442,10 @@ comes and goes while the user looks elsewhere, so it never moves what's around i
 - A notice offers the next step in place when it can, rather than a trip to Settings: the engine banner's **Sign in…**
   runs the sign-in right in the banner (`SignInAgain`, as on the Accounts page), and a missing engine shows its install
   command with Copy and **Check again**. Kothar never runs an install itself. Open Engines is only the fallback.
+- A sign-in finished in another browser (an engine on a server, or one started from a paired device) is one step wherever
+  a sign-in shows (`SignInCode`, sign-in-code.tsx): "Enter this code on the sign-in page", the code in mono `text-page`,
+  whole on one line and selected by one click, with Copy, then primary **Open sign-in page ↗** (a new tab) and
+  **Cancel**, and the engine's own words about it in one muted line under them. It never says a browser opened.
 - While the chat's engine can't run (on, but not installed or not signed in), the message box says why in its
   placeholder ("Sign in to Claude Code to send") and Send's hint, looks unready (flat, no lift), and stays typeable so
   nothing is lost. Enter keeps the text and shows a toast saying why, never an unrelated error from a turn that can't
@@ -499,8 +503,9 @@ works at the computer Kothar runs on.
   Browser).
 - **A sign-in that needs a browser on the computer** (its page goes back to localhost, `localSignIn` on the engine's
   accounts) is the words **Sign in on your computer** where its button would be (`signsInElsewhere`, sign-in-again.tsx),
-  and the message box says the same. One that takes a code keeps its button. **Add account…** offers what's left: a code
-  or an API key, with the words under the key's field, or alone when nothing is left.
+  and the message box says the same. One that takes a code, or gives one to type into its page (Codex), keeps its
+  button. **Add account…** offers what's left: a code or an API key, with the words under the key's field, or alone when
+  nothing is left.
 - **Keys to press** next to a button go by touch, not device (`touch.css`): a paired laptop has a keyboard.
 - **By device, never width:** ask `onPairedDevice()` (`paired-device.ts`); a narrow window on the computer keeps
   everything. Extensions' views go through `deviceView` (`phone/device-view.ts`).

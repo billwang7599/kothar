@@ -134,6 +134,10 @@ export interface Machine {
   canSandbox: boolean
   // Why it can't sandbox, in a short line for the user, when it knows (Linux: bubblewrap missing, too old or failing).
   whyNoSandbox?: string
+  // No one is at a browser on this computer: Kothar runs as a server here, or a paired device asked. A sign-in that waits
+  // for a browser to come back to this computer (a localhost redirect) would never finish, so an engine that has another
+  // way (a device code) uses it.
+  headless?: true
   spawn(command: string, args: string[], options: SpawnOptions): EngineProcess
   // slept in the result: it timed out, and the computer slept while it ran (machine.ts watchSleep).
   run(
@@ -354,9 +358,11 @@ export interface Session {
 export type AccountStatus = { signedIn: boolean; label?: string; plan?: string; note?: string }
 
 // noCode: the sign-in finishes on its own once the browser redirects back, with no code for the user to paste.
-// instructions: what the sign-in page will ask for, such as a device code to type in.
+// userCode: a one-time code the user types into that page, finished from any browser (a device sign-in). It's shown and
+// kept in memory only: never in a log, a chat or an error.
+// instructions: the engine's words about that code, such as how long it works.
 export type LoginEvent =
-  | { type: 'url'; url: string; noCode?: boolean; instructions?: string }
+  | { type: 'url'; url: string; noCode?: boolean; userCode?: string; instructions?: string }
   | { type: 'done' }
   | { type: 'failed'; error: string }
 
@@ -412,7 +418,8 @@ export interface Adapter {
     // Without it, new accounts can only be API keys (an engine whose sign-in Kothar can't run, such as Antigravity CLI's).
     // No accountDir: the engine's own login (the Default account), signed in again where the engine keeps it.
     login?(machine: Machine, accountDir: string | undefined, emit: (event: LoginEvent) => void, choice?: AccountChoice): LoginFlow
-    // Its sign-in page sends the browser back to localhost, so only a browser on this computer can finish it.
+    // Its sign-in page sends the browser back to localhost, so only a browser on this computer can finish it, and it has
+    // no other way on a headless Machine.
     localSignIn?: true
     logout(machine: Machine, accountDir: string): Promise<void>
     apiKeys?: boolean
@@ -466,9 +473,10 @@ export type EngineAccounts = {
   // A paired device says to sign in on the computer instead (Adapter.accounts.localSignIn).
   localSignIn?: true
   accounts: Account[]
-  // instructions: what the sign-in page asks for, such as a device code. adding: a key being saved, with no link.
-  // accountId: an account already saved being signed in again, rather than a new one.
-  login?: { accountId?: string; url?: string; noCode?: boolean; instructions?: string; error?: string; adding?: boolean }
+  // userCode and instructions: as in LoginEvent. adding: a key being saved, with no link. away: no browser opens on the
+  // computer Kothar runs on (Machine.headless). accountId: an account already saved being signed in again, rather than a
+  // new one.
+  login?: { accountId?: string; away?: true; url?: string; noCode?: boolean; userCode?: string; instructions?: string; error?: string; adding?: boolean }
   providers?: AccountProvider[]
 }
 
@@ -1674,12 +1682,14 @@ export type ClientMessage =
   | { type: 'app.restart' }
   | { type: 'models.setList'; role: ModelRole; models: ModelRow[] }
   | { type: 'memory.set'; engine?: string; model?: string }
-  | { type: 'account.login'; engine: string; provider?: string; method?: string }
+  // away, here and in signInAgain: asked from a paired device, so no one is at this computer's browser. The core's server
+  // sets it (server.ts); a window needn't.
+  | { type: 'account.login'; engine: string; provider?: string; method?: string; away?: true }
   | { type: 'account.code'; engine: string; code: string }
   | { type: 'account.addApiKey'; engine: string; key: string; provider?: string; method?: string }
   | { type: 'account.cancelLogin'; engine: string }
   // Reruns the engine's sign-in into the same account's folder: same id and usage history.
-  | { type: 'account.signInAgain'; engine: string; accountId: string }
+  | { type: 'account.signInAgain'; engine: string; accountId: string; away?: true }
   | { type: 'account.use'; engine: string; accountId: string }
   | { type: 'account.remove'; engine: string; accountId: string }
   // Replies with marketplace.catalog. saved: what the last check found, read from disk with nothing asked of the network;

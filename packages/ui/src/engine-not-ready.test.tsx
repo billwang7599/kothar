@@ -8,7 +8,7 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineAccounts, EngineInfo } from '@kothar/core/shared'
 import { Banner, EngineBanner, TopBanners } from './banners.tsx'
 import { Composer } from './chat/composer.tsx'
@@ -17,9 +17,12 @@ import { setToastSink, type ToastRequest } from './controls.tsx'
 import { blockedWords, EngineBlockContext, engineBlockOf } from './engine-state.tsx'
 import { KeyHints } from './key-hints.tsx'
 import { reloadShortcuts } from './shortcuts.ts'
+import { Progress } from './sign-in-again.tsx'
 import type { ChatView, modelMenu } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+beforeAll(async () => void (await Progress.late.start()))
 
 let root: Root
 let host: HTMLElement

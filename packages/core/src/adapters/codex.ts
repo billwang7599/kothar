@@ -5,6 +5,8 @@ import {
   type EditDiff,
   type EngineEvent,
   type ImageInput,
+  type LoginEvent,
+  type LoginFlow,
   type Machine,
   type Question,
   type Sandbox,
@@ -93,6 +95,14 @@ const STILL_OPEN = 'Codex didn’t report a result before the turn ended.'
 
 const DETECT_TIMEOUT_MS = 20_000
 const LOGIN_URL = /https:\/\/auth\.openai\.com\/\S+/
+// Device-code sign-in (`codex login --device-auth`, codex-cli 0.180): step 1 gives the page, step 2 the one-time code on
+// the line after "Enter this one-time code (expires in 15 minutes)", such as ABCD-EFGHI. Read to the end of
+// its line: output comes in pieces, and half a code looks like a whole one.
+const DEVICE_CODE = /one-time code[^\n]*\n\s*([A-Z0-9]{4,}(?:-[A-Z0-9]{4,})+)\s/
+// It's off for a ChatGPT account until the user (or a workspace's admin) turns it on. Codex then either says so or
+// prints a code the page refuses, so how to turn it on is said either way.
+const DEVICE_CODE_SETTING =
+  'If ChatGPT says device code sign-in is off, turn it on for Codex in ChatGPT → Settings → Security (for a workspace, an admin turns it on in its permissions), then sign in again.'
 
 // Codex reads its config, login and state from CODEX_HOME. Each run gets a fresh one, made by the launched process so
 // it's on the machine that runs Codex: Kothar's config.toml, and the account's auth.json linked in (an API key account
@@ -435,6 +445,30 @@ const inputOf = (text: string, images: ImageInput[] = []) => [
   ...images.map(({ mimeType, base64 }) => ({ type: 'image', url: `data:${mimeType};base64,${base64}` })),
 ]
 
+// `codex login --device-auth`: prints a page and a one-time code, then asks OpenAI for up to 15 minutes whether the user
+// has typed it in there, from any browser. Nothing comes back to paste.
+function deviceLogin(user: UserEnv, machine: Machine, accountDir: string | undefined, emit: (event: LoginEvent) => void): LoginFlow {
+  const command = 'exec codex login --device-auth -c cli_auth_credentials_store=\'"file"\' 2>&1'
+  const proc = machine.spawn('/bin/sh', ['-c', command], { cwd: accountDir ?? '/', env: { CODEX_HOME: loginDir(user, accountDir) } })
+  watchLogin(proc, emit, {
+    name: 'Codex',
+    linkIn(output) {
+      const text = output.replace(ANSI, '')
+      const url = text.match(LOGIN_URL)?.[0]
+      const userCode = text.match(DEVICE_CODE)?.[1]
+      return url && userCode ? { url, noCode: true, userCode, instructions: `The code works for 15 minutes. ${DEVICE_CODE_SETTING}` } : undefined
+    },
+    errorIn(output) {
+      // Never the code, nor the start of one.
+      const text = oneLine(output.replace(/one-time code[^\n]*\n\s*\S*/, ''))
+      if (/device code login is not enabled/i.test(text)) return `Codex couldn't start a device code sign-in. ${DEVICE_CODE_SETTING}`
+      if (/timed out/i.test(text)) return 'The one-time code ran out after 15 minutes. Sign in again for a new one.'
+      return text.match(/error[^.]*\.?/i)?.[0]
+    },
+  })
+  return { submitCode: () => {}, cancel: () => proc.kill() }
+}
+
 export function createCodex(user: UserEnv = processUserEnv()): Adapter {
   return {
     id: 'codex',
@@ -474,7 +508,9 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
       // Codex's browser sign-in: it prints a link (and opens it), then waits on localhost for the redirect. Its messages
       // go to stderr, so they're joined to stdout to catch the link as it comes. Codex opens the browser through macOS
       // LaunchServices, which no flag or variable turns off (codex-cli 0.167), so Kothar only shows the link as a fallback.
+      // With no one at this computer's browser, the redirect would never come back: it signs in by device code instead.
       login(machine, accountDir, emit) {
+        if (machine.headless) return deviceLogin(user, machine, accountDir, emit)
         const command = 'exec codex login -c cli_auth_credentials_store=\'"file"\' 2>&1'
         const proc = machine.spawn('/bin/sh', ['-c', command], { cwd: accountDir ?? '/', env: { CODEX_HOME: loginDir(user, accountDir) } })
         watchLogin(proc, emit, {
@@ -488,7 +524,6 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
         // The redirect finishes the sign-in; there's no code to paste.
         return { submitCode: () => {}, cancel: () => proc.kill() }
       },
-      localSignIn: true,
 
       async logout(machine, accountDir) {
         await machine.run('codex', ['logout'], { cwd: '/', env: { CODEX_HOME: accountDir } })
