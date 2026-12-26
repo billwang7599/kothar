@@ -41,7 +41,7 @@ import { ImportSetupDialog, SetupScreen } from './setup-views.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import type { NameRequest } from './sidebar.tsx'
-import type { NameDialog } from './name-dialog.tsx'
+import type { NameDialog, SpaceRefused } from './name-dialog.tsx'
 import { Sidebar } from './app-sidebar.tsx'
 import type { Side } from './panel-sides.ts'
 import { nthSpace, stepSpace } from './nav.ts'
@@ -250,6 +250,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const openRef = useRef((_chatId: string) => {})
   // oxlint-disable-next-line react/refs -- read when a notification is clicked, never during render
   const [notifier] = useState(() => createNotifier((shown) => deliver(shown, (chatId) => openRef.current(chatId))))
+  const [spaceRefused, setSpaceRefused] = useState<SpaceRefused>()
   const sendRef = useRef((_message: ClientMessage) => {})
   const receive = useCallback(
     (action: Action) => {
@@ -259,6 +260,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         const { chats, selectedId } = latest()
         notifier.observe(action, { chats, selectedId, looking: isLooking() })
       }
+      // New space's folder was refused: its dialog says so, with no toast beside it.
+      if (action.type === 'error' && action.request !== undefined) return setSpaceRefused({ request: action.request, message: action.message })
       if (action.type === 'files.checked') return fileLinksChecked(action)
       // A file link the user clicked, now shown by the extension that opens the chat's files: its popup opens.
       if (action.type === 'file.shown') {
@@ -971,7 +974,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
           <Naming
             request={nameRequest}
             chats={chrome}
-            toasts={state.toasts}
+            refused={spaceRefused}
             pickFolder={macPickers()?.pickFolder}
             connected={connected}
             send={send}

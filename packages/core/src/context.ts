@@ -59,6 +59,9 @@ export function openContext(deps: ContextDeps) {
   const { garage, home, settings, saveSettings, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
   const globalAgentsFile = join(garage, 'AGENTS.md')
 
+  // Chats a folder or file was last seen missing in, for refreshMissing.
+  const sawMissing = new WeakSet<Chat>()
+
   const contextItems = (chat: Chat): ContextItem[] => {
     const owned = chainOf(chat).flatMap(({ info }) =>
       info.extension
@@ -79,7 +82,11 @@ export function openContext(deps: ContextDeps) {
         const linked = { section: 'agents' as const, path: item.path, from: GLOBAL_CONTEXT, linked: true as const }
         return [realOf(item.path) ? { ...linked, text: readBytes(item.path).toString('utf8') } : { ...linked, text: '', missing: true as const }]
       }
-      if (item.section !== 'agents' && !onDisk(item.path, item.section)) return [{ ...item, text: '', missing: true }]
+      if (item.section !== 'agents' && !onDisk(item.path, item.section)) {
+        sawMissing.add(chat)
+        const worktree = item.section === 'folders' ? chainOf(chat)[0]!.info.worktrees?.[item.path]?.path : undefined
+        return [{ ...item, text: '', missing: true, ...(item.section === 'folders' && { was: withTilde(item.path, home) }), ...(worktree && { worktree }) }]
+      }
       const bytes = readBytes(item.section === 'folders' ? join(item.path, 'AGENTS.md') : item.path)
       const binary = item.section === 'files' && looksBinary(bytes)
       const text = binary ? '' : bytes.toString('utf8')
@@ -165,6 +172,15 @@ export function openContext(deps: ContextDeps) {
       broadcast(extensionsOf(c))
     })
 
+  // A turn starts, its items just read: with a folder or file gone or just back, the windows hear it, since nothing
+  // watches the disk. Costs nothing for a chat with none.
+  const refreshMissing = (chat: Chat) => {
+    if (!sawMissing.has(chat)) return
+    const items = contextItems(chat)
+    if (!items.some((item) => item.missing && item.section !== 'agents')) sawMissing.delete(chat)
+    broadcast({ type: 'chat.context', chatId: chat.info.id, items: withTokens(items) })
+  }
+
   const checkOwnsContext = (chat: Chat) => {
     if (chat.info.extension) throw new Error(`${chat.info.name} keeps no folders or files of its own`)
   }
@@ -244,6 +260,7 @@ export function openContext(deps: ContextDeps) {
 
   return {
     contextItems,
+    refreshMissing,
     addContext,
     removeContext,
     setFolderMode,
@@ -275,6 +292,8 @@ const realOf = (path: string) => {
     return undefined
   }
 }
+
+const withTilde = (path: string, home: string) => (path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path)
 
 // Whether a context folder or file is still there, as the kind it was added as.
 const onDisk = (path: string, section: 'folders' | 'files') => {

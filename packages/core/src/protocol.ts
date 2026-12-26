@@ -114,13 +114,14 @@ type ChatDeps = Pick<SharedDeps, 'broadcast' | 'chatFor'> & {
 function chatHandlers(deps: ChatDeps) {
   const { broadcast, chatFor } = deps
   return {
-    'chat.create': (message) =>
-      void deps.createChat({
-        name: message.name,
-        engine: optionalText(message.engine),
-        folders: message.folders,
-        files: message.files,
-      }),
+    'chat.create': (message, reply) => {
+      try {
+        deps.createChat({ name: message.name, engine: optionalText(message.engine), folders: message.folders, files: message.files })
+      } catch (error) {
+        if (typeof message.request !== 'number') throw error
+        reply({ type: 'error', message: messageOf(error), request: message.request })
+      }
+    },
     'chat.rename': (message) => deps.renameChat(chatFor(message.chatId), message.name),
     'chat.reopen': (message) => deps.reopenSpace(String(message.chatId)),
     'chat.show': (message) => broadcast({ type: 'chat.show', chatId: chatFor(message.chatId).info.id }),

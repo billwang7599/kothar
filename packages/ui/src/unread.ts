@@ -5,7 +5,8 @@ import type { ChatView } from './state.ts'
 // The user is looking at this window: it's focused and not hidden. The open chat counts as seen only then.
 export const isLooking = () => document.visibilityState === 'visible' && document.hasFocus()
 
-function subscribe(changed: () => void) {
+/** Calls changed whenever isLooking may have changed, until the returned function is called. */
+export function onLooking(changed: () => void) {
   addEventListener('focus', changed)
   addEventListener('blur', changed)
   document.addEventListener('visibilitychange', changed)
@@ -16,7 +17,7 @@ function subscribe(changed: () => void) {
   }
 }
 
-export const useLooking = () => useSyncExternalStore(subscribe, isLooking)
+export const useLooking = () => useSyncExternalStore(onLooking, isLooking)
 
 /**
  * Bold in the sidebar: a space (or Home) finished a turn the user hasn't seen. Workers never are; running and

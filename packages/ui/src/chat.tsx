@@ -45,6 +45,7 @@ import {
 } from './state.ts'
 import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './reveal.ts'
 import { useCardsInView } from './chat/cards-in-view.ts'
+import { MissingFolders } from './chat/missing-folders.tsx'
 import { ArchivedNote, EngineNote, OFFLINE_WORDS, OfflineIcon, OfflineNote, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { isOnline, useOffline } from './online.ts'
 import { NOT_KEPT, outbox, useHeld } from './chat/outbox.ts'
@@ -1932,6 +1933,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
           {/* Not while the window has lost Kothar (what it knew of the network is stale, and the top says so), nor
               while Reconnect's own bar above the box says the turn waits for the connection: one line, not two. */}
           {connected && waitsOn !== 'connection' && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
+          {!archived && !viewOnly && <MissingFolders chatId={chat.id} items={contextItems} connected={connected} send={send} />}
           <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={outbox.drop} />
           {heldSends.length > 0 && <HeldLine />}
           {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}

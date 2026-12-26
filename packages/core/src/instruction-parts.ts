@@ -85,7 +85,9 @@ export function openInstructionParts(deps: InstructionPartsDeps) {
     })
 
   const instructionPartsOf = (chat: Chat, { zoomable, listing = false }: SessionPartsOptions): SessionParts => {
-    const items = deps.contextItems(chat).filter((item) => !item.missing)
+    const all = deps.contextItems(chat)
+    const items = all.filter((item) => !item.missing)
+    const missingFolders = all.filter((item) => item.missing && item.section === 'folders')
     const role = deps.roleOf(chat)
     const parentView = readBytes(join(chat.dir, PARENT_VIEW_FILE)).toString('utf8')
     const forSession = { chat: deps.detailOf(chat), tools: zoomable }
@@ -102,7 +104,7 @@ export function openInstructionParts(deps: InstructionPartsDeps) {
     const memoryId = memory.length ? deps.memoryExtension()?.id : undefined
     const roleId = role ? deps.roleOwnerOf?.(chat) : undefined
     const sources = { extensions: ids, ...(memoryId && { memory: memoryId }), ...(roleId && { role: roleId }) }
-    return { role, ...(toolbox && { toolbox }), extensions, workers, memory, ...(blocks.length > 0 && { blocks }), parentView, ...(chat.info.worker && { worker: true }), items, sources }
+    return { role, ...(toolbox && { toolbox }), extensions, workers, memory, ...(blocks.length > 0 && { blocks }), parentView, ...(chat.info.worker && { worker: true }), items, ...(missingFolders.length > 0 && { missingFolders }), sources }
   }
 
   return { instructionPartsOf }
