@@ -120,6 +120,16 @@
   --elevated: var(--panel);
 }
 
+/* On a lifted surface in the dark the theme's --raised and --hover are nearly the surface's own colour, so a hovered,
+   open or picked row, a button's face or Send's circle vanished there. On it, both are steps up from that surface:
+   --raised about as far as the ink wash (--color-wash) goes, --hover further. The light's --raised already shows
+   on its near-white sheet, and Glass's is see-through. A relative colour, not color-mix(), which the build would write
+   twice. */
+:root[data-scheme='dark']:not([data-glass]) :is(.bg-elevated, .material) {
+  --raised: rgb(from var(--elevated) calc(r + 12) calc(g + 12) calc(b + 12));
+  --hover: rgb(from var(--elevated) calc(r + 22) calc(g + 22) calc(b + 22));
+}
+
 /* Over a see-through window nothing blurs what's under a floating layer, so it goes solid. surface-over marks a layer
    drawn over other content without a shadow, such as a dock panel filling the chat pane. */
 :root[data-glass='vibrancy'] :is(.shadow-floating, .shadow-overlay, .surface-over, .material) {
@@ -625,7 +635,8 @@
     place-items: center;
     width: 14px;
     height: 14px;
-    border: 1px solid var(--border);
+    /* --muted, not a hairline: an empty mark is a control, so its edge shows at 3:1 on any surface (themes.test.tsx). */
+    border: 1px solid var(--muted);
     border-radius: var(--radius-sm);
     background: var(--panel);
     box-shadow: var(--shadow-sunken);

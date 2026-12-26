@@ -1,7 +1,7 @@
 {
   "id": "gruvbox",
   "name": "Gruvbox",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Kothar",
   "description": "The Gruvbox palette by morhetz.",
   "variants": {
@@ -15,27 +15,27 @@
     "hover": "#504945",
     "border": "#3c3836",
     "text": "#ebdbb2",
-    "muted": "#a89984",
-    "faint": "#7c6f64",
+    "muted": "#b4a590",
+    "faint": "#998c80",
     "accent": "#fe8019",
     "on-accent": "#282828",
     "green": "#b8bb26",
     "amber": "#fabd2f",
-    "red": "#fb4934"
+    "red": "#ff6e59"
   },
   "light": {
     "bg": "#fbf1c7",
     "panel": "#f2e5bc",
     "raised": "#ebdbb2",
-    "hover": "#d5c4a1",
+    "hover": "#ecd79f",
     "border": "#d5c4a1",
     "text": "#3c3836",
     "muted": "#675d55",
     "faint": "#6d6359",
     "accent": "#af3a03",
     "on-accent": "#fbf1c7",
-    "green": "#79740e",
-    "amber": "#b57614",
+    "green": "#6c6700",
+    "amber": "#905b01",
     "red": "#9d0006"
   }
 }

@@ -741,8 +741,13 @@ keeps four:
 - **What's read sits in, what's acted on stands up.** A code block is a sunken well; cards, the composer and controls
   are lifted. Never a lifted box inside a lifted box ([Group with space first](#group-with-space-first)).
 - **A row lit on a lifted surface** uses the ink wash, `bg-wash` (the text's colour at 7%): it shows on any surface,
-  where `--raised` can match a lifted dark one. Hover glides in menus, ⌘O, the Actions list and selects, and ghost
+  where the page's `--raised` can match a lifted dark one. Hover glides in menus, ⌘O, the Actions list and selects, and ghost
   buttons, use it; the sidebar and lists on `--panel` keep `row-states.ts`.
+- **`--raised` and `--hover` on a lifted surface, in the dark,** are worked out from that surface (`--elevated` 12 and 22
+  steps lighter in each channel), set once on `.bg-elevated` and `.material` in styles.css, so every button's face,
+  open menu trigger, picked row and Send's empty circle inside one shows without a class of its own. The theme's own
+  `--raised` was one or two shades from the surface there. In the light nothing changes, and Glass keeps its see-through
+  fills.
 - **Moving between heights.** A card clicked whole (`CARD_LIFT`) rises 1 px to `shadow-floating` under the pointer
   over `--base` and settles back while pressed; the composer lifts from `shadow-raised` to `shadow-floating` while you
   type, its border turning accent at once. Reduce Motion: no rise, the shadow still changes.
@@ -849,6 +854,8 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
   A character that doesn't show but turns the text around it (U+061C, U+200E-200F, U+202A-202E, U+2066-2069) gives any
   command, path or address the block, and is shown there by its code in red, holding its turn to itself: what's read is
   what runs. Ordinary Arabic and Hebrew stay as they are.
+- **Empty radios and checkboxes** (a question's options, permission profiles, task lists) are outlined in `--muted`, not
+  a hairline: they're controls, so the outline is at least 3:1 on any surface, in every opaque theme (`themes.test.tsx`).
 - **Icons** are one set, drawn by one renderer (`Icon` in panel-icons.tsx): 16 × 16 outlines, 1.4 px lines with round
   ends, in `currentColor`; 16 px in tabs and beside text, 14 px in the composer and on messages. Any extension may use
   any of them anywhere. An extension's own SVG (`Extension.icons`) is drawn as a mask filled with the text's colour, so

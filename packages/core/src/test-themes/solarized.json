@@ -1,0 +1,41 @@
+{
+  "id": "solarized",
+  "name": "Solarized",
+  "version": "1.1.0",
+  "author": "Kothar",
+  "description": "The Solarized palette by Ethan Schoonover.",
+  "variants": {
+    "dark": "Dark",
+    "light": "Light"
+  },
+  "dark": {
+    "bg": "#002b36",
+    "panel": "#073642",
+    "raised": "#073642",
+    "hover": "#1f4751",
+    "border": "#1f4751",
+    "text": "#c2d1d1",
+    "muted": "#a8b6b6",
+    "faint": "#8ba3aa",
+    "accent": "#46a6ef",
+    "on-accent": "#002b36",
+    "green": "#94a924",
+    "amber": "#c59925",
+    "red": "#ff7468"
+  },
+  "light": {
+    "bg": "#fdf6e3",
+    "panel": "#eee8d5",
+    "raised": "#eee8d5",
+    "hover": "#ddddcf",
+    "border": "#d3d3c5",
+    "text": "#3d5961",
+    "muted": "#4a656e",
+    "faint": "#4f6b70",
+    "accent": "#026dad",
+    "on-accent": "#fdf6e3",
+    "green": "#606f00",
+    "amber": "#846302",
+    "red": "#c7141b"
+  }
+}
