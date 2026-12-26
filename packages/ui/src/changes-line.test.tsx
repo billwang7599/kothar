@@ -70,6 +70,9 @@ test('the line counts kinds in order and totals the lines', () => {
   expect(totalsOf([note])).toBeUndefined()
   // A file whose lines weren't counted (a turn that changed a great deal): no total, as it would be too low.
   expect(totalsOf([file('a.ts'), { kind: 'file', label: 'b.ts', path: '/repo/b.ts', diff: 1 }])).toBeUndefined()
+  // Nor with one that couldn't be read; a binary has no lines to miss.
+  expect(totalsOf([file('a.ts'), { kind: 'file', label: 'b.ts', path: '/repo/b.ts' }])).toBeUndefined()
+  expect(totalsOf([file('a.ts'), { kind: 'file', label: 'b.png', path: '/repo/b.png', binary: true }])).toBeDefined()
   expect(wholeOf(file('src/pager.ts'))).toBe('Edited pager.ts')
   expect(wholeOf(file('n.ts', { state: 'new' }))).toBe('New file n.ts')
   expect(wholeOf(note)).toBe('New note: Release checklist')
@@ -117,11 +120,21 @@ test('a file row asks for its diff in the click and draws it when it comes; it s
 })
 
 test('a file with no kept copy says why instead of a diff', () => {
-  show([file('logo.png', { binary: true, added: undefined, removed: undefined, diff: undefined }), file('x.ts')])
+  const none = { added: undefined, removed: undefined, diff: undefined }
+  show([file('logo.png', { binary: true, ...none }), file('locked.ts', none)])
   act(() => line().click())
   expect(rows()[0]!.textContent).toContain('changed')
   act(() => rows()[0]!.click())
   expect(container.textContent).toContain('A binary file')
+  // One that couldn't be read never had a diff, so it isn't said to be gone.
+  act(() => rows()[1]!.click())
+  expect(container.textContent).toContain('No diff kept')
+})
+
+test('a lone changed file with no counts says Edited and nothing of its lines', () => {
+  show([file('slow.ts', { added: undefined, removed: undefined, diff: undefined, by: 'command' })])
+  expect(line().textContent).toBe('Edited slow.ts')
+  expect(container.querySelector('[data-change-counts]')).toBeNull()
 })
 
 test('an extension row opens its panel; one whose extension is off or gone is faint, with why, and opens nothing', () => {

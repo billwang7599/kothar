@@ -3,7 +3,7 @@
 // would change, and a community extension installed, updated or uninstalled. Turning a community extension on approves
 // its exact files (approvals.ts); those approvals are kept here. The core passes in its extensions, chats and the rest.
 import type { Extension, ExtensionContext } from '@kothar/extension-api'
-import { type Approval, approve, coversUpdate, forget, logHistory, logInstall, reviewOf } from './approvals.ts'
+import { type Approval, approvalsUnread, approve, coversUpdate, forget, logHistory, logInstall, readApprovals, reviewOf } from './approvals.ts'
 import type { Chat } from './chat.ts'
 import { type Asks, asksBeyond, asksForMore } from './extension-asks.ts'
 import type { Settings } from './settings-type.ts'
@@ -294,6 +294,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
   // A community extension was installed or updated. It runs from the next start, and only as the files the user turned
   // on: an update (any change to its files) turns it off until they review it and turn it on again, unless it's exactly
   // the update they confirmed (coversUpdate), which counts as turning it on. One that was off stays off either way.
+  // While the list of approvals can't be read, none can be added: the switch is left as it is, and the new files wait.
   const communityChanged = (id: string, confirmed?: ConfirmedUpdate) => {
     const install = installedExtensions(garage).find((m) => m.manifest.id === id)
     if (!install) return
@@ -305,13 +306,27 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     if (at < 0) extensions.push(stubOf(install.manifest))
     else if (!known?.running) extensions[at] = stubOf(install.manifest)
     const extension = extensions.find((m) => m.id === id)!
-    const kept = ownSwitch(extension) && coversUpdate(approvals[id], confirmed, install)
+    // Read again: a list that couldn't be read at start may be back, and one that could may not be there now.
+    approvals = { ...readApprovals(garage), ...approvals }
+    const unread = approvalsUnread(garage)
+    const kept = !unread && ownSwitch(extension) && coversUpdate(approvals[id], confirmed, install)
     if (kept) {
       approvals = { ...approvals, [id]: approve(garage, now, install, 'confirmed with its update') }
       // Why the old version failed to load says nothing about this one.
       delete community.get(id)!.loadError
     }
-    if (ownSwitch(extension) && reviewOf(approvals[id], install)) {
+    const review = ownSwitch(extension) && reviewOf(garage, approvals[id], install) !== undefined
+    const waits = review && unread
+    if (waits) {
+      // The version still running may do only what it was turned on with, not what the new one asks for.
+      if (known?.running) community.set(id, { ...community.get(id)!, manifest: { ...install.manifest, uses: known.manifest.uses } })
+      broadcast({
+        type: 'error',
+        message:
+          `${extension.name} ${install.manifest.version} is installed, but Kothar can't read its list of the extensions you turned on just now, ` +
+          `so the new version won't run yet. Restart Kothar, then turn it on again in Settings → ${extension.name}.`,
+      })
+    } else if (review) {
       setExtensionEnabled(extension, false)
       const { added, background } = asksBeyond(install.manifest, approvals[id])
       const more = [...added.map((use) => EXTENSION_USES[use].toLowerCase()), ...(background ? ["keeps running while it's on"] : [])].join('; ')
@@ -325,7 +340,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     }
     // Still on with new files the user's approval covers: they replace the old ones now, or start if nothing of it ran,
     // if they can.
-    const swapping = reinstalled.has(id) && hot?.changed(id)
+    const swapping = !waits && reinstalled.has(id) && hot?.changed(id)
     if (kept && !swapping && isOn(extension)) hot?.turnedOn(id)
     broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
     restartChanged()

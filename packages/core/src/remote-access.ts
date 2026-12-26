@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { closeSync, constants, fchmodSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DEVICE_NAME_MAX, type AccessReply, type AccessRequest, type DeviceInfo, type HelloMessage, type KotharDescriptor, type PairError } from './shared.ts'
+import { checkNotUnread, readSavedJson } from './damaged-file.ts'
+import { DEVICE_NAME_MAX, isRecord, type AccessReply, type AccessRequest, type DeviceInfo, type HelloMessage, type KotharDescriptor, type PairError } from './shared.ts'
 
 // The front door of a Kothar core reached from another computer (docs: the self-host design, job A). The core still
 // binds 127.0.0.1 only; something private (Tailscale Serve, or the user's own SSH tunnel) carries other computers to
@@ -12,7 +13,7 @@ import { DEVICE_NAME_MAX, type AccessReply, type AccessRequest, type DeviceInfo,
 //   and renamed, so a power cut leaves the old file or the new one, never an empty one that locks every device out.
 //   A signed-out device is dropped from it, not kept.
 // - When each device was last seen goes to devices-seen.json instead: written often, so not flushed, and only a hint,
-//   so a damaged one is ignored.
+//   so a damaged one is set aside without a word.
 // - A device token comes from a one-time pairing code (POST /pair, for Tailscale) or straight from a socket that's
 //   already trusted (the CLI over SSH: SSH proved who the user is). Codes live in memory only: at least 40 random
 //   bits, 10 minutes, single use. Redeem attempts are limited per caller and for the whole core (spend). Behind Serve
@@ -126,15 +127,11 @@ function saveFile(file: string, text: string, durable: boolean) {
   }
 }
 
-/** devices-seen.json: when each device was last seen. Anything unreadable is no hint at all. */
+/** devices-seen.json: when each device was last seen. A damaged one is moved aside, and is no hint at all. */
 function loadSeen(file: string): Record<string, number> {
-  try {
-    const json: unknown = JSON.parse(readFileSync(file, 'utf8'))
-    if (typeof json !== 'object' || json === null || Array.isArray(json)) return {}
-    return Object.fromEntries(Object.entries(json).filter(([, at]) => typeof at === 'number' && Number.isFinite(at)))
-  } catch {
-    return {}
-  }
+  const saved = readSavedJson(file, (value) => (isRecord(value) ? value : undefined))
+  if (saved.is !== 'read') return {}
+  return Object.fromEntries(Object.entries(saved.value).filter((entry): entry is [string, number] => Number.isFinite(entry[1])))
 }
 
 // A phone (pairPhone) has two halves instead of one token: `read`, in its HttpOnly cookie, and `key`, which its page
@@ -307,6 +304,7 @@ export function openRemoteAccess(options: {
     if (at - (lastWritten.get(device.id) ?? -Infinity) >= LAST_SEEN_WRITE_MS) {
       lastWritten.set(device.id, at)
       try {
+        checkNotUnread(seenFile)
         const seenAt = Object.fromEntries(saved.devices.flatMap((d) => (d.lastSeenAt === null ? [] : [[d.id, d.lastSeenAt]])))
         saveFile(seenFile, JSON.stringify(seenAt) + '\n', false)
       } catch {

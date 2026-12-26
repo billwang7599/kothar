@@ -60,7 +60,7 @@ import { pageOf } from './history.ts'
 import { reaches } from './reach.ts'
 import { openSpaceMessages, readReplied, saveReplied, UNANSWERED } from './space-messages.ts'
 import { lockGarage } from './garage-lock.ts'
-import { recordingMachine, stopLeftovers } from './process-records.ts'
+import { leftoverProblem, recordingMachine, stopLeftovers } from './process-records.ts'
 import { openOneShotCalls } from './one-shot-calls.ts'
 import { openKeepAwake, type KeepAwakeHold } from './keep-awake.ts'
 import { openConnectivity } from './connectivity.ts'
@@ -93,7 +93,7 @@ import { attachmentHere, isAttachmentName } from './attachment-paths.ts'
 import { plainFsError } from './fs-errors.ts'
 import { openUsageCommand } from './usage-command.ts'
 import { COMMAND_SANDBOX_REFUSAL, openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
-import { openUsage, USAGE_FILE } from './usage.ts'
+import { openUsage, USAGE_FILE, USAGE_KEPT_DIR } from './usage.ts'
 import { openMessageEdits } from './message-edits.ts'
 import { openUploads } from './uploads.ts'
 import { openAcpAgents } from './acp-agents.ts'
@@ -110,7 +110,7 @@ const STOP_GRACE_MS = 60_000
 const UNBLOCKS = new Set<CoreMessage['type']>(['engine.updated', 'engines.updated', 'accounts.updated', 'models.updated', 'chat.updated', 'workFolder.updated'])
 // A chat's own files, which extensions' chat storage can't touch. A chat's AGENTS.md isn't one: a space keeps no
 // instructions of its own any more, and the memory extension moves an old one into the space's Learned once.
-const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, HELD_FILE, STREAMED_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE]
+const CHAT_OWN_FILES = ['chat.json', 'log.jsonl', PARENT_VIEW_FILE, QUEUE_FILE, HELD_FILE, STREAMED_FILE, 'attachments', TOOL_IMAGES_DIR, USAGE_FILE, USAGE_KEPT_DIR]
 
 
 export type Core = ReturnType<typeof openCore>
@@ -125,10 +125,7 @@ export function openCore(options: CoreOptions) {
   try {
     // What a core that crashed left running stops before anything loads (process-records.ts); this core's own
     // processes are recorded from here on.
-    const stopped = stopLeftovers(garage)
-    if (stopped.length) {
-      console.warn(`Kothar stopped ${stopped.length} process${stopped.length === 1 ? '' : 'es'} an earlier Kothar left running: ${stopped.map((r) => `${r.command} (${r.pgid})`).join(', ')}`)
-    }
+    stopLeftovers(garage)
     core = assembleCore({ ...options, machine: recordingMachine(garage, options.machine) })
   } catch (error) {
     release()
@@ -943,7 +940,7 @@ function assembleCore(options: {
     askUser: (chat, questions) => askQuestions(chat, questions),
     addContextFile: (chat, path) => addContext(chat, 'files', path),
     addInstruction: (text) => addInstruction(text),
-    globalInstructions: () => globalInstructions().text,
+    globalInstructions: () => globalInstructions()?.text ?? '',
     accounts,
     skipEngine,
     engineName: engineLabel,
@@ -1148,7 +1145,7 @@ function assembleCore(options: {
     if (chat.info.archived) throw new Error('This chat is archived. Unarchive it first.')
   }
 
-  const copies = openFolderCopies<Chat>({ now })
+  const copies = openFolderCopies<Chat>({ now, note: (chat, text) => append(chat, { at: now().toISOString(), type: 'extension.note', text }) })
   const {
     contextItems,
     refreshMissing,
@@ -1711,8 +1708,9 @@ function assembleCore(options: {
     resume: resumeQueues,
     // Whether Kothar can reach the internet, for a window that connects (connectivity.ts).
     connectivity: () => connectivity.state(),
-    // What couldn't be loaded at start (a damaged chat), shown to each window that connects until it's fixed.
-    startupProblems,
+    // What couldn't be loaded at start (a damaged chat) or checked (an engine left running), shown to each window that
+    // connects until it's fixed.
+    startupProblems: () => [...startupProblems(), spaceGroups.problem(), leftoverProblem(garage)].filter((problem) => problem !== undefined),
     // Spaces whose files couldn't be read, for the sidebar's "Couldn't open" rows (chat.reopen tries them again).
     damagedSpaces,
     // A window's socket closed: its online report goes with it.

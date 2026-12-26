@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, renameSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import type { Chat } from './chat.ts'
+import { checkNotUnread, copyAside, isUnread, readSavedText, setAside } from './damaged-file.ts'
 import { writeFileAtomic } from './util.ts'
 import { bySpaceOrder, MAX_GROUP_NAME, type ChatInfo, type CoreMessage, type SpaceGroup } from './shared.ts'
 
@@ -21,21 +22,23 @@ const isGroup = (value: unknown): value is SpaceGroup =>
   (value as SpaceGroup).name.trim() !== ''
 
 /** The groups in a groups.json, in order. A missing or broken file has none; bad or repeated entries are skipped. */
-export const parseGroups = (text: string | undefined): SpaceGroup[] => readGroups(text) ?? []
+export const parseGroups = (text: string | undefined): SpaceGroup[] => readGroups(text)?.groups ?? []
 
-// The groups in a groups.json; undefined when there's text but it isn't a groups file (damaged).
-function readGroups(text: string | undefined): SpaceGroup[] | undefined {
-  if (!text) return []
+// The groups in a groups.json, and whether it holds entries that aren't one; undefined when there's text but it isn't a
+// groups file (damaged).
+function readGroups(text: string | undefined): { groups: SpaceGroup[]; partly: boolean } | undefined {
+  if (!text) return { groups: [], partly: false }
   try {
     const parsed: unknown = JSON.parse(text)
     const list = Array.isArray(parsed) ? parsed : (parsed as { groups?: unknown })?.groups
     if (!Array.isArray(list)) return undefined
     const seen = new Set<string>()
-    return list.filter(isGroup).flatMap((g) => {
+    const groups = list.filter(isGroup).flatMap((g) => {
       if (seen.has(g.id)) return []
       seen.add(g.id)
       return [{ id: g.id, name: g.name.trim().slice(0, MAX_GROUP_NAME) }]
     })
+    return { groups, partly: groups.length < list.length }
   } catch {
     return undefined
   }
@@ -53,29 +56,30 @@ function groupName(name: unknown): string {
 
 export function openGroups({ garage, broadcast, now = () => new Date() }: { garage: string; broadcast: (message: CoreMessage) => void; now?: () => Date }) {
   const file = join(garage, GROUPS_FILE)
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : undefined
+  const saved = readSavedText(file)
+  const text = saved.is === 'read' ? saved.text : undefined
   // A groups.json that's there but empty (a power cut before an older version's save reached the disk) holds nothing
   // to keep, but its groups are gone all the same: rebuild brings back the ones spaces still name. No file is no groups.
   const empty = text !== undefined && text.trim() === ''
-  const read = empty ? [] : readGroups(text)
-  let groups = read ?? []
+  const read = readGroups(empty ? '' : text)
+  let groups = read?.groups ?? []
+  // Some entries aren't groups: the file is copied aside before the first save leaves them out for good.
+  let partly = read?.partly ?? false
   // A groups.json that won't read (a disk error, a sync tool, a hand edit) is kept aside, never over one kept earlier,
   // rather than written over by the next change; rebuild then brings back the groups spaces still name.
-  let damaged = empty
+  // One that can't be read just now is left alone: its groups come back in memory only, and changing them is refused.
+  let damaged = empty || partly || saved.is === 'unreadable'
   if (!read) {
-    const stamp = now().toISOString().replace(/[:.]/g, '-')
-    let aside = `${file}.damaged-${stamp}`
-    for (let n = 2; existsSync(aside); n++) aside = `${file}.damaged-${stamp}-${n}`
-    try {
-      renameSync(file, aside)
-    } catch {
-      // Left where it is; the groups the spaces name still come back.
-    }
+    // Left where it is if it can't be moved; the groups the spaces name still come back.
+    setAside(file, now())
     damaged = true
   }
 
   // Flushed to disk before it replaces the old file. A save that fails throws and changes nothing, in memory or on disk.
   const save = (next: SpaceGroup[]) => {
+    checkNotUnread(file)
+    if (partly && existsSync(file)) copyAside(file, now())
+    partly = false
     writeFileAtomic(file, JSON.stringify({ groups: next }, null, 2) + '\n')
     groups = next
     broadcast({ type: 'groups.updated', groups })
@@ -89,16 +93,18 @@ export function openGroups({ garage, broadcast, now = () => new Date() }: { gara
   return {
     list: (): SpaceGroup[] => groups,
     /**
-     * After a damaged groups.json: a group, called RESTORED_GROUP for the user to rename, for each id spaces still name,
-     * in sidebar order, so the spaces stay grouped together. Does nothing when the file read fine.
+     * After a damaged or unread groups.json: a group, called RESTORED_GROUP for the user to rename, for each id spaces
+     * still name, in sidebar order, so the spaces stay grouped together. Does nothing when the file read fine.
      */
     rebuild(chats: ChatInfo[]) {
       if (!damaged) return
       const named = chats.filter((info) => !info.parentId && !info.extension).sort(bySpaceOrder).map((info) => info.group)
       const missing = [...new Set(named)].filter((id): id is string => typeof id === 'string' && /^[a-z0-9]{1,32}$/.test(id) && !groups.some((g) => g.id === id))
       if (missing.length) {
+        const next = [...groups, ...missing.map((id, i) => ({ id, name: i ? `${RESTORED_GROUP} ${i + 1}` : RESTORED_GROUP }))]
         try {
-          save([...groups, ...missing.map((id, i) => ({ id, name: i ? `${RESTORED_GROUP} ${i + 1}` : RESTORED_GROUP }))])
+          if (isUnread(file)) groups = next
+          else save(next)
         } catch {
           // Can't be written now (it runs at startup, which mustn't stop for it); the spaces keep the ids they name.
           return
@@ -106,6 +112,11 @@ export function openGroups({ garage, broadcast, now = () => new Date() }: { gara
       }
       damaged = false
     },
+    /** What to tell the user while groups.json can't be read, or undefined. */
+    problem: () =>
+      isUnread(file)
+        ? `Kothar can't read the names of your space groups just now, so it left ${file} as it is. They come back the next time Kothar starts and can read it.`
+        : undefined,
     has: (id: string | undefined) => id !== undefined && groups.some((g) => g.id === id),
 
     /** Adds a group at `index` (else at the bottom) and returns it. id: a deleted group's, to bring it back. */

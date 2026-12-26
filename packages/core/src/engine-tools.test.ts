@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Extension, ExtensionChat } from '@kothar/extension-api'
@@ -93,6 +93,18 @@ describe('openEngineTools', () => {
     expect(JSON.parse(readFileSync(join(garage, 'engine-tools.json'), 'utf8'))).toEqual({ fake: ['Bash', 'Shiny'] })
     const again = open(undefined, garage).tools
     expect(again.rowsOf('fake', WORKERS).at(-1)).toMatchObject({ name: 'Shiny', isNew: true })
+  })
+
+  it.each(['{"fake":["Ba', '["Bash"]'])('moves a damaged engine-tools.json (%s) aside, and keeps the next list an engine reports', (text) => {
+    const garage = tempDir()
+    const file = join(garage, 'engine-tools.json')
+    writeFileSync(file, text)
+    const { tools } = open(undefined, garage)
+    expect(tools.reported('fake')).toBeUndefined()
+    tools.record('fake', ['Bash'])
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ fake: ['Bash'] })
+    const aside = readdirSync(garage).filter((name) => name.startsWith('engine-tools.json.damaged-'))
+    expect(aside.map((name) => readFileSync(join(garage, name), 'utf8'))).toEqual([text])
   })
 
   it('saves a tool choice, any tool core ones included, drops one back at its default, and resets an engine', () => {

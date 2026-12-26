@@ -1,9 +1,11 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fakeMachine, fakeProc } from './adapters/test-machine.ts'
 import { createLocalMachine } from './machine.ts'
 import {
+  leftoverProblem,
   PROCESSES_FILE,
   type ProcessRecord,
   type PsRow,
@@ -96,12 +98,6 @@ describe('stopLeftovers', () => {
     expect(stopped).toEqual([])
     expect(readRecords(dir)).toHaveLength(1)
   })
-
-  it('reads a broken file as no records', () => {
-    const dir = garage()
-    writeFileSync(join(dir, PROCESSES_FILE), '[{"pgid": 1}, "x", {oops')
-    expect(stopLeftovers(dir, { list: () => [], kill: () => true })).toEqual([])
-  })
 })
 
 describe('recordingMachine', () => {
@@ -125,5 +121,152 @@ describe('recordingMachine', () => {
     expect(stopped.map((r) => r.pgid)).toEqual([sleeper.pid])
     await until(() => exited)
     expect(existsSync(join(dir, PROCESSES_FILE))).toBe(false)
+  })
+})
+
+const root = process.getuid?.() === 0
+
+describe('a processes.json that is damaged or can’t be read', () => {
+  // A crashed core's engine is group 100, still running; this core's own processes get the pids after 900.
+  const open = (options: { bootedAt?: number } = {}) => {
+    const dir = garage()
+    const file = join(dir, PROCESSES_FILE)
+    const killed: [number, string][] = []
+    const list = vi.fn(() => [row(100, 100, T), row(200, 200, T, 'vim notes.md'), row(901, 901, T + 60_000)])
+    const start = () =>
+      stopLeftovers(dir, {
+        list,
+        kill: (pgid, signal) => killed.push([pgid, signal]) > 0,
+        graceMs: 0,
+        now: () => T + 30_000,
+        log: () => {},
+        bootedAt: 0,
+        ...options,
+      }).map((r) => r.pgid)
+    let pid = 900
+    const machine = recordingMachine(dir, { ...fakeMachine().machine, spawn: () => running.at(-1)!.proc })
+    const running: ReturnType<typeof fakeProc>[] = []
+    const run = () => {
+      const fake = fakeProc()
+      fake.proc.pid = ++pid
+      running.push(fake)
+      machine.spawn('claude', [], { cwd: dir })
+      return { pid, exit: () => fake.exit(0) }
+    }
+    const asides = () => readdirSync(dir).filter((name) => name.startsWith(`${PROCESSES_FILE}.damaged-`)).map((name) => readFileSync(join(dir, name), 'utf8'))
+    const saved = () => (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as ProcessRecord[]).map((r) => r.pgid) : [])
+    return { dir, file, killed, list, start, run, asides, saved }
+  }
+  const terms = (killed: [number, string][]) => killed.filter(([, signal]) => signal === 'SIGTERM').map(([pgid]) => pgid)
+
+  it.each([
+    ['cut off', `${JSON.stringify([record(100), record(300)], null, 2).slice(0, -30)}`],
+    ['not a list', JSON.stringify({ processes: [record(100)] })],
+    ['one bad entry among good ones', JSON.stringify([record(100), { pgid: 'x' }, null, record(300)])],
+  ])('%s: kept aside, its whole records still checked, and the user told', (_, text) => {
+    const t = open()
+    writeFileSync(t.file, text)
+    expect(t.start()).toEqual([100])
+    expect(terms(t.killed)).toEqual([100])
+    t.run()
+    expect(t.saved()).toEqual([901])
+    expect(t.asides()).toEqual([text])
+    expect(leftoverProblem(t.dir)).toContain("couldn't check whether an agent from last time is still running")
+  })
+
+  it.each([['nothing whole in it', '[{"pgid": 100, "command": "claude", "star'], ['empty', ''], ['a record with a damaged pid', '[{"pgid":1,"command":"claude","startedAt":0,"owner":5}]']])(
+    '%s: stops nothing on a guess, and is kept aside',
+    (_, text) => {
+      const t = open()
+      writeFileSync(t.file, text)
+      expect(t.start()).toEqual([])
+      t.run()
+      expect(t.killed).toEqual([])
+      expect(t.list).not.toHaveBeenCalled()
+      expect(t.asides()).toEqual([text])
+      expect(leftoverProblem(t.dir)).toBeDefined()
+    },
+  )
+
+  it('says nothing about a file damaged before the computer last started: nothing in it still runs', () => {
+    const t = open({ bootedAt: T })
+    writeFileSync(t.file, '[{')
+    utimesSync(t.file, new Date(T - 60_000), new Date(T - 60_000))
+    expect(t.start()).toEqual([])
+    expect(t.asides()).toEqual(['[{'])
+    expect(leftoverProblem(t.dir)).toBeUndefined()
+  })
+
+  it('keeps the whole records of a damaged file for the next start when ps fails', () => {
+    const t = open()
+    writeFileSync(t.file, `${JSON.stringify([record(100)]).slice(0, -1)},{"pg`)
+    t.list.mockImplementation(() => {
+      throw new Error('no ps')
+    })
+    expect(t.start()).toEqual([])
+    expect(t.saved()).toEqual([100])
+  })
+
+  it.skipIf(root)('can’t be read just now: left alone, and checked with the first change after it reads again', () => {
+    const t = open()
+    save(t.dir, [record(100), record(200)])
+    const was = readFileSync(t.file, 'utf8')
+    chmodSync(t.file, 0)
+    expect(t.start()).toEqual([])
+    expect(leftoverProblem(t.dir)).toBeDefined()
+    const first = t.run()
+    const second = t.run()
+    first.exit()
+    expect(t.list).not.toHaveBeenCalled()
+    chmodSync(t.file, 0o600)
+    expect(readFileSync(t.file, 'utf8')).toBe(was)
+    expect(t.asides()).toEqual([])
+
+    const third = t.run()
+    // Only the crashed core's engine: not a reused pid, and none of this core's own.
+    expect(terms(t.killed)).toEqual([100])
+    expect(t.saved()).toEqual([second.pid, third.pid])
+    expect(leftoverProblem(t.dir)).toBeUndefined()
+    // Made once: later changes ask ps nothing.
+    t.list.mockClear()
+    second.exit()
+    third.exit()
+    expect(t.list).not.toHaveBeenCalled()
+    expect(existsSync(t.file)).toBe(false)
+  })
+
+  it.skipIf(root)('a late check leaves a process of this core alone, even under a pid the old file names', () => {
+    const t = open()
+    save(t.dir, [record(901), record(902, { startedAt: T + 60_000 })])
+    chmodSync(t.file, 0)
+    t.start()
+    t.run()
+    chmodSync(t.file, 0o600)
+    t.run()
+    expect(t.killed).toEqual([])
+    expect(t.saved()).toEqual([901, 902])
+  })
+
+  it.skipIf(root)('one that stops being readable while Kothar runs is brought up to date once it reads again', () => {
+    const t = open()
+    t.start()
+    const first = t.run()
+    chmodSync(t.file, 0)
+    first.exit()
+    t.run()
+    expect(statSync(t.file).mode & 0o777).toBe(0)
+    chmodSync(t.file, 0o600)
+    t.run()
+    expect(t.saved()).toEqual([902, 903])
+  })
+
+  it('a good file costs one ps at most, none without leftovers, and isn’t written at a start with none', () => {
+    const t = open()
+    save(t.dir, [record(300, { owner: process.pid })])
+    const { ino, mtimeMs } = statSync(t.file)
+    expect(t.start()).toEqual([])
+    expect(t.list).not.toHaveBeenCalled()
+    expect(statSync(t.file)).toMatchObject({ ino, mtimeMs })
+    expect(leftoverProblem(t.dir)).toBeUndefined()
   })
 })

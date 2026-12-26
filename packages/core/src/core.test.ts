@@ -531,6 +531,13 @@ describe('chats', () => {
     expect(existsSync(join(garage, PROCESSES_FILE))).toBe(false)
   })
 
+  it('starts with a damaged list of processes, and tells each window an agent may still be running', () => {
+    const garage = tempDir()
+    writeFileSync(join(garage, PROCESSES_FILE), '[{"pgid": 4')
+    const t = setup(textScript, garage)
+    expect(t.core.startupProblems()).toEqual([expect.stringContaining("couldn't check whether an agent from last time is still running")])
+  })
+
   describe('queued messages across a restart', () => {
     it('keeps what was queued when Kothar quit, and sends it once Kothar resumes', async () => {
       const t = setup(permissionScript)
@@ -3799,7 +3806,11 @@ describe('accounts', () => {
       t.handle({ type: 'chat.send', chatId: chat.id, text: 'Go' })
       await until(() => settled(t.core, chat.id) && entriesOf(t.core, chat.id).some((e) => e.type === 'turn.completed'))
       expect(types(entriesOf(t.core, chat.id))).not.toContain('usage.updated')
-      const saved = JSON.parse(readFileSync(join(accountDir(t.garage, 'default'), 'usage.json'), 'utf8'))
+      // On disk a moment after it's reported (writeFileLater), the last report's a moment after the first's.
+      const file = join(accountDir(t.garage, 'default'), 'usage.json')
+      const read = () => JSON.parse(readFileSync(file, 'utf8'))
+      await until(() => existsSync(file) && read().windows.some((w: { status?: string }) => w.status === 'warning'))
+      const saved = read()
       expect(saved).toEqual({ windows: [weekly, short], at: expect.any(String) })
       const sent = t.messages.filter((m) => m.type === 'accounts.updated').at(-1) as any
       expect(sent.accounts.accounts[0].limits).toEqual(saved)
@@ -3829,7 +3840,7 @@ describe('accounts', () => {
       const [first, work] = accountsOf(t.core).accounts
       expect(first!.limits).toBeUndefined()
       expect(work!.limits?.windows).toEqual([weekly, short])
-      expect(existsSync(join(accountDir(t.garage, 'account'), 'usage.json'))).toBe(true)
+      await until(() => existsSync(join(accountDir(t.garage, 'account'), 'usage.json')))
     })
   })
 

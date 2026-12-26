@@ -164,6 +164,32 @@ test('the line leaves out empty files and copies, and a folder with none read ha
   expect(container.querySelector('[data-read-files]')).toBeNull()
 })
 
+test('a file that can’t be read says so on its row, never Pasted in full or Empty; one that’s empty still does', async () => {
+  const attached = (more: Partial<ContextItem>): ContextItem => ({ section: 'files', path: '/p/notes.txt', from: 'c1', text: '', ...more })
+  const row = () => container.querySelector<HTMLElement>('[data-path-row="files"]')!
+  body([attached({ unreadable: true })])
+  const note = 'Kothar can\'t read this file just now. Agents work without it until it can.'
+  expect(row().querySelector('[data-unread]')!.textContent).toBe(note)
+  act(() => row().querySelector<HTMLButtonElement>('button[aria-expanded]')!.click())
+  await vi.waitFor(() => expect(row().querySelector('[aria-label="Remove /p/notes.txt"]')).not.toBeNull())
+  expect(row().textContent).not.toMatch(/Pasted in full|Empty|Contents/)
+  // It reads again: the note goes, and the row says what the file is.
+  body([attached({})])
+  expect(row().querySelector('[data-unread]')).toBeNull()
+  expect(row().textContent).toMatch(/Pasted in full.*Empty/)
+})
+
+test('a folder names its instruction files that can’t be read, apart from those agents read', () => {
+  const closed = { text: '', unreadable: true as const }
+  body([folder([file('AGENTS.md', closed), file('CLAUDE.md')])])
+  const row = container.querySelector<HTMLElement>('[data-path-row="folders"]')!
+  expect(row.querySelector('[data-read-files]')!.textContent).toBe('Agents also read CLAUDE.md')
+  expect(row.querySelector('[data-unread]')!.textContent).toBe('Kothar can\'t read AGENTS.md just now. Agents work without it until it can.')
+  body([folder([file('AGENTS.md', closed), file('CLAUDE.md', closed)])])
+  expect(row.querySelector('[data-read-files]')).toBeNull()
+  expect(row.querySelector('[data-unread]')!.textContent).toBe('Kothar can\'t read AGENTS.md, CLAUDE.md just now. Agents work without them until it can.')
+})
+
 test('one Add row under folders and files; a typed path with an extension is taken for a file', () => {
   body([])
   expect(container.querySelectorAll('[data-add-row]')).toHaveLength(1)

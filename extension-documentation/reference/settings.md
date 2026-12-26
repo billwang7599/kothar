@@ -304,8 +304,11 @@ export default {
       title: 'Sort saved rules into topics',
       done: 'Saved rules sorted into topics',
       per: 'space',
-      // Quick and read-only: is there anything to do here?
-      pending: ({ spaceId }, { host }) => !!spaceId && (host.chatStorage(spaceId).read('rules.md') ?? '').includes('- '),
+      // Quick and read-only: is there anything to do here? Not once it has run, which left a backup.
+      pending({ spaceId }, { host }) {
+        const storage = host.chatStorage(spaceId!)
+        return storage.read('rules.before-update.md') === undefined && (storage.read('rules.md') ?? '').includes('- ')
+      },
       async run({ spaceId }, { host }) {
         const storage = host.chatStorage(spaceId!)
         const text = storage.read('rules.md') ?? ''
@@ -332,6 +335,8 @@ export default {
   plain files: `extensions/<id>/upgrades.json` in the main folder, and `chats/<space id>/<id>/upgrades.json` per space.
 - `pending` says whether a place has anything to do. Leave it out and every place counts. Keep it quick and synchronous,
   with no model calls: it's asked whenever Settings draws. A place with nothing to do is still marked done on Update.
+- Make `pending` say no once the upgrade has run. If Kothar's record of what's done is ever damaged, `pending` alone
+  decides whether it's offered again; an upgrade without one isn't.
 - A space made after a version shipped starts with it done.
 - `run` may take a while and call `host.complete`: the user asked for it. Keep a backup of what it changes. Return
   `{ changed: false }` when it found nothing to change. `progress(text)` shows a short line while it runs; for
