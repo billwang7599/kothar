@@ -582,6 +582,83 @@ describe('codex adapter', () => {
       expect(fails('Starting…\n', 'gone')).toEqual([{ type: 'failed', error: 'Codex sign-in exited with code 1' }])
     })
 
+    // codex-cli 0.180's own words for `codex login --device-auth`, piped (with its colours), code made up.
+    const DEVICE_OUTPUT = [
+      '',
+      'Welcome to Codex [v\x1b[90m0.180.0\x1b[0m]',
+      "\x1b[90mOpenAI's command-line coding agent\x1b[0m",
+      '',
+      'Follow these steps to sign in with ChatGPT using device code authorization:',
+      '',
+      '1. Open this link in your browser and sign in to your account',
+      '   \x1b[94mhttps://auth.openai.com/codex/device\x1b[0m',
+      '',
+      '2. Enter this one-time code \x1b[90m(expires in 15 minutes)\x1b[0m',
+      '   \x1b[94mWXYZ-12AB3\x1b[0m',
+      '',
+      '\x1b[90mContinue only if you started this login in Codex. If a website or another person gave you this code, cancel.\x1b[0m',
+      '',
+    ].join('\n')
+    const headless = (fake: ReturnType<typeof fakeMachine>) => ({ ...fake.machine, headless: true as const })
+
+    it('on a server, signs in by device code and shows the page and the code, with how to turn it on', () => {
+      const fake = fakeMachine()
+      const login: any[] = []
+      codex.accounts!.login!(headless(fake), '/acc', (e) => login.push(e))
+      expect(fake.spawned[0]).toMatchObject({ command: '/bin/sh', cwd: '/acc', env: { CODEX_HOME: '/acc' } })
+      expect(fake.spawned[0]!.args[1]).toContain('codex login --device-auth')
+      expect(fake.spawned[0]!.args[1]).toContain('cli_auth_credentials_store')
+      // The code comes in a later chunk than the link, cut in half: nothing is shown until all of it is there, then once.
+      const [step, half] = [DEVICE_OUTPUT.indexOf('2. Enter'), DEVICE_OUTPUT.indexOf('B3\x1b')]
+      fake.stdout(DEVICE_OUTPUT.slice(0, step))
+      expect(login).toEqual([])
+      fake.stdout(DEVICE_OUTPUT.slice(step, half - 1))
+      fake.stdout(DEVICE_OUTPUT.slice(half - 1, half + 1))
+      expect(login).toEqual([])
+      fake.stdout(DEVICE_OUTPUT.slice(half + 1))
+      fake.stdout('\n')
+      fake.exit(0)
+      expect(login).toHaveLength(2)
+      expect(login[0]).toMatchObject({ type: 'url', url: 'https://auth.openai.com/codex/device', noCode: true, userCode: 'WXYZ-12AB3' })
+      expect(login[0].instructions).not.toContain('WXYZ-12AB3')
+      expect(login[0].instructions).toContain('15 minutes')
+      expect(login[0].instructions).toContain('ChatGPT → Settings → Security')
+      expect(login[1]).toEqual({ type: 'done' })
+    })
+
+    it('on a server, says how to turn device code sign-in on when ChatGPT has it off, and when the code ran out', () => {
+      const off = fakeMachine()
+      const failed: any[] = []
+      codex.accounts!.login!(headless(off), undefined, (e) => failed.push(e))
+      off.stdout('Error logging in with device code: device code login is not enabled for this Codex server. Use the browser login or verify the server URL.\n')
+      off.exit(1)
+      expect(failed[0].type).toBe('failed')
+      expect(failed[0].error).toContain('turn it on for Codex in ChatGPT → Settings → Security')
+
+      const late = fakeMachine()
+      const timedOut: any[] = []
+      codex.accounts!.login!(headless(late), '/acc', (e) => timedOut.push(e))
+      late.stdout(DEVICE_OUTPUT)
+      late.exit(1, 'Error logging in with device code: device auth timed out after 15 minutes')
+      expect(timedOut.at(-1)).toEqual({ type: 'failed', error: 'The one-time code ran out after 15 minutes. Sign in again for a new one.' })
+    })
+
+    it('on a server, never puts the code in an error', () => {
+      const fake = fakeMachine()
+      const login: any[] = []
+      codex.accounts!.login!(headless(fake), '/acc', (e) => login.push(e))
+      fake.stdout(DEVICE_OUTPUT.replace('Follow these steps', 'No error so far: follow these steps'))
+      fake.exit(1)
+      expect(login.at(-1).type).toBe('failed')
+      expect(login.at(-1).error).not.toContain('WXYZ')
+    })
+
+    it('on a Mac with a browser, keeps the browser sign-in', () => {
+      const fake = fakeMachine()
+      codex.accounts!.login!(fake.machine, '/acc', () => {})
+      expect(fake.spawned[0]!.args[1]).not.toContain('--device-auth')
+    })
+
     it('signs out with codex logout', async () => {
       const fake = fakeMachine({ 'codex logout': { code: 0, stdout: '', stderr: '' } })
       await codex.accounts!.logout(fake.machine, '/acc')

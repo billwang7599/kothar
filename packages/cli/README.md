@@ -42,3 +42,8 @@ says so.
 the main folder (chats, settings, paired computers) stays, and it says where. On Linux without sudo, a bwrap 0.5.0 or
 newer at `~/.local/bin/bwrap` gives the sandbox, and without `loginctl enable-linger` (root's to run) the server stops
 when you log out.
+
+Signing in works from another computer or a phone: Claude Code's sign-in gives a link and takes the code it shows, and
+on a server Codex signs in by device code (`codex login --device-auth`): Kothar shows the page and the one-time code. A
+ChatGPT account must have device code sign-in turned on first (ChatGPT → Settings → Security, or a workspace admin's
+permissions); the sign-in says so.

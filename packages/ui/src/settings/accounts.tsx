@@ -11,7 +11,9 @@ import { GLIDE_ROW, HoverGlide } from '../hover-glide.tsx'
 import { ROW_GLIDE } from '../row-states.ts'
 import { accountDetail, accountName, listedAccounts } from '../accounts.ts'
 import { Text } from '../text-row.tsx'
+import { onPairedDevice } from '../paired-device.ts'
 import { needsSignIn, SIGN_IN_ON_COMPUTER, SignInAgain, wayIsElsewhere } from '../sign-in-again.tsx'
+import { ENTER_CODE, finishesElsewhere, PasteCode, SignInCode } from '../sign-in-code.tsx'
 
 type EngineAccountsProps = { accounts: EngineAccounts; connected: boolean; send: (m: ClientMessage) => void }
 
@@ -151,6 +153,8 @@ function AccountRow({ account, inUse, detail, connected, use, remove, children }
 
 // A form's Cancel and Add wrap together, to the right on a narrow window.
 const FORM_BUTTONS = 'flex shrink-0 items-center gap-8 max-[480px]:ml-auto'
+// The width of a row's icon, so what's under it lines up.
+const INDENT = <span className="w-14 shrink-0" aria-hidden />
 const ADD_ROW = 'flex min-h-36 min-w-0 items-center gap-8 rounded-md py-6 pl-8 pr-6'
 
 /**
@@ -180,27 +184,22 @@ function AddAccount({ accounts, engineName, connected, send }: EngineAccountsPro
   if (!accounts.providers && !canSignIn && !canKey)
     return elsewhere ? (
       <div className={ADD_ROW}>
-        <span className="w-14 shrink-0" aria-hidden />
+        {INDENT}
         <SignInOnComputer />
       </div>
     ) : null
 
-  const face = (
-    <>
+  const row = (onClick?: () => void) => (
+    <button type="button" className={`${ADD_ROW} text-left disabled:text-faint`} disabled={!connected} onClick={onClick} {...GLIDE_ROW} data-account-add>
       <span className="grid w-14 shrink-0 place-items-center text-muted" aria-hidden>
         <Plus size={14} strokeWidth={2} />
       </span>
       <span>Add account…</span>
-    </>
-  )
-  const plain = (run: () => void) => (
-    <button type="button" className={`${ADD_ROW} text-left disabled:text-faint`} disabled={!connected} onClick={run} {...GLIDE_ROW} data-account-add>
-      {face}
     </button>
   )
-  if (accounts.providers) return plain(() => setAdding('provider'))
-  if (!canKey) return plain(signIn)
-  if (!canSignIn) return plain(() => setAdding('key'))
+  if (accounts.providers) return row(() => setAdding('provider'))
+  if (!canKey) return row(signIn)
+  if (!canSignIn) return row(() => setAdding('key'))
   return (
     <Menu
       disabled={!connected}
@@ -209,9 +208,7 @@ function AddAccount({ accounts, engineName, connected, send }: EngineAccountsPro
         { label: 'Use an API key', data: { 'data-add-key': '' }, run: () => setAdding('key') },
       ]}
     >
-      <button type="button" className={`${ADD_ROW} text-left disabled:text-faint`} {...GLIDE_ROW} data-account-add>
-        {face}
-      </button>
+      {row()}
     </Menu>
   )
 }
@@ -226,47 +223,76 @@ const SignInOnComputer = () => (
 /** The same on a line of its own under a form's fields, lined up with them. */
 const ElsewhereLine = () => (
   <span className="flex w-full gap-8">
-    <span className="w-14 shrink-0" aria-hidden />
+    {INDENT}
     <SignInOnComputer />
   </span>
 )
 
-type KeyFieldProps = { engine: string; elsewhere: boolean; connected: boolean; send: (m: ClientMessage) => void; done: () => void }
+type AddFormProps = {
+  /** What was typed so far; Esc asks before dropping it. */
+  typed: string
+  ask: string
+  /** The adding button's word; none hides it. */
+  add?: string
+  ready: boolean
+  submit: () => void
+  done: () => void
+  children: ReactNode
+  after?: ReactNode
+}
 
-/** Pasting a new API key in the Add account row: Add saves it, Cancel or Esc puts the row back. */
-function KeyField({ engine, elsewhere, connected, send, done }: KeyFieldProps) {
-  const [key, setKey] = useState('')
-  const ref = useEscCancels<HTMLFormElement>(done, { dirty: key.trim() !== '', ask: 'Discard this API key?' })
-  const add = (e: FormEvent) => {
+/** What Add account… turns into: its fields, then Cancel (or Esc), which puts the row back, and Add. */
+function AddForm({ typed, ask, add, ready, submit, done, children, after, ...data }: AddFormProps) {
+  const ref = useEscCancels<HTMLFormElement>(done, { dirty: typed.trim() !== '', ask })
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (!key.trim()) return
-    send({ type: 'account.addApiKey', engine, key })
+    if (!ready) return
+    submit()
     done()
   }
   return (
-    <form ref={ref} className={`${ADD_ROW} flex-wrap`} onSubmit={add} data-account-key>
-      <span className="w-14 shrink-0" aria-hidden />
-      <input
-        className="min-w-[min(200px,100%)] flex-1"
-        type="password"
-        value={key}
-        placeholder="Paste an API key"
-        aria-label="API key"
-        autoComplete="off"
-        spellCheck={false}
-        autoFocus
-        onChange={(e) => setKey(e.target.value)}
-      />
+    <form ref={ref} className={`${ADD_ROW} flex-wrap`} onSubmit={onSubmit} {...data}>
+      {INDENT}
+      {children}
       <span className={FORM_BUTTONS}>
         <Button size="small" type="button" onClick={done}>
           Cancel
         </Button>
-        <Button size="small" variant="primary" disabled={!connected || !key.trim()}>
-          Add
-        </Button>
+        {add && (
+          <Button size="small" variant="primary" disabled={!ready}>
+            {add}
+          </Button>
+        )}
       </span>
-      {elsewhere && <ElsewhereLine />}
+      {after}
     </form>
+  )
+}
+
+type KeyInputProps = { className: string; value: string; set: (key: string) => void; autoFocus?: boolean }
+
+const KeyInput = ({ set, ...input }: KeyInputProps) => (
+  <input {...input} type="password" placeholder="Paste an API key" aria-label="API key" autoComplete="off" spellCheck={false} onChange={(e) => set(e.target.value)} />
+)
+
+type KeyFieldProps = { engine: string; elsewhere: boolean; connected: boolean; send: (m: ClientMessage) => void; done: () => void }
+
+/** Pasting a new API key in the Add account row. */
+function KeyField({ engine, elsewhere, connected, send, done }: KeyFieldProps) {
+  const [key, setKey] = useState('')
+  return (
+    <AddForm
+      typed={key}
+      ask="Discard this API key?"
+      add="Add"
+      ready={connected && !!key.trim()}
+      submit={() => send({ type: 'account.addApiKey', engine, key })}
+      done={done}
+      after={elsewhere && <ElsewhereLine />}
+      data-account-key
+    >
+      <KeyInput className="min-w-[min(200px,100%)] flex-1" value={key} set={setKey} autoFocus />
+    </AddForm>
   )
 }
 
@@ -275,14 +301,6 @@ type Login = NonNullable<EngineAccounts['login']>
 /** A new account's sign-in as it runs: where to finish it, a code to paste when the engine wants one, and Cancel. */
 function LoginProgress({ accounts, login, connected, send, cancel }: EngineAccountsProps & { login: Login; cancel: ReactNode }) {
   const id = accounts.engine
-  const [code, setCode] = useState('')
-  const codeRef = useEscCancels<HTMLFormElement>(() => setCode(''), { active: code !== '', dirty: code.trim() !== '' })
-  const submitCode = (e: FormEvent) => {
-    e.preventDefault()
-    if (!code.trim()) return
-    send({ type: 'account.code', engine: id, code: code.trim() })
-    setCode('')
-  }
   const link = (text: string) =>
     login.url && (
       <a className="text-accent underline" href={login.url} target="_blank" rel="noreferrer">
@@ -291,7 +309,7 @@ function LoginProgress({ accounts, login, connected, send, cancel }: EngineAccou
     )
   const step = (title: ReactNode, detail?: ReactNode, actions?: ReactNode) => (
     <div className={`${ADD_ROW} flex-wrap`} role={login.error ? 'alert' : 'status'} data-account-login>
-      <span className="w-14 shrink-0" aria-hidden />
+      {INDENT}
       <span className="flex min-w-[min(180px,100%)] flex-1 flex-col">
         <span>{title}</span>
         {detail && <span className="text-sm text-muted">{detail}</span>}
@@ -308,21 +326,11 @@ function LoginProgress({ accounts, login, connected, send, cancel }: EngineAccou
       </Button>,
     )
   if (login.adding) return step('Adding the API key…', undefined, cancel)
-  // Started on the computer, its page is no use here. A provider's own way isn't known, but one with a code to type in
-  // says so (instructions) along with its page.
-  if (wayIsElsewhere(accounts) && !login.instructions && (login.url || !accounts.providers)) return step('Signing in…', SIGN_IN_ON_COMPUTER, cancel)
-  if (accounts.providers)
-    return step(
-      'Signing in…',
-      login.url && (
-        <>
-          Open {link('the sign-in page')}
-          {login.instructions ? ` and ${login.instructions.replace(/^Enter/, 'enter')}` : ''}
-        </>
-      ),
-      cancel,
-    )
-  if (!login.url) return step('Signing in…', 'Finish in the browser window that opened.', cancel)
+  if (login.url && login.userCode)
+    return step(ENTER_CODE, <SignInCode code={login.userCode} url={login.url} help={login.instructions} actions={cancel} />)
+  if (finishesElsewhere(login)) return step('Signing in…', SIGN_IN_ON_COMPUTER, cancel)
+  if (accounts.providers) return step('Signing in…', login.url && <>Open {link('the sign-in page')}</>, cancel)
+  if (!login.url) return step('Signing in…', login.away || onPairedDevice() ? 'Opening the sign-in page…' : 'Finish in the browser window that opened.', cancel)
   if (login.noCode) return step('Signing in…', <>Finish in the browser window that opened. No window? {link('Open the sign-in link')}</>, cancel)
   return step(
     'Signing in…',
@@ -330,20 +338,9 @@ function LoginProgress({ accounts, login, connected, send, cancel }: EngineAccou
       Finish in the browser, then paste the code it shows. No window, or the wrong account? Open {link('this sign-in link')} in
       a private window.
     </>,
-    <form ref={codeRef} className="flex min-w-0 gap-6" onSubmit={submitCode}>
-      <input
-        className="w-120"
-        value={code}
-        placeholder="Code"
-        aria-label="Sign-in code"
-        spellCheck={false}
-        onChange={(e) => setCode(e.target.value)}
-      />
-      <Button size="small" variant="primary" disabled={!connected || !code.trim()}>
-        Submit code
-      </Button>
+    <PasteCode engine={id} connected={connected} send={send} placeholder="Code" submit="Submit code">
       {cancel}
-    </form>,
+    </PasteCode>,
   )
 }
 
@@ -365,21 +362,22 @@ function ProviderAccountForm({ accounts, connected, send, done }: EngineAccounts
     setProviderId(value)
     setMethodId('')
   }
-  const ready = connected && provider !== undefined && method !== undefined
-  const formRef = useEscCancels<HTMLFormElement>(done, { dirty: key.trim() !== '', ask: 'Discard this account?' })
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    if (!ready) return
-    const choice = { engine: id, provider: provider.id, method: method.id }
-    if (method.kind === 'apiKey') {
-      if (!key.trim()) return
-      send({ type: 'account.addApiKey', ...choice, key })
-    } else send({ type: 'account.login', ...choice })
-    done()
+  const byKey = method?.kind === 'apiKey'
+  const submit = () => {
+    const choice = { engine: id, provider: providerId, method: method?.id }
+    send(byKey ? { type: 'account.addApiKey', ...choice, key } : { type: 'account.login', ...choice })
   }
   return (
-    <form ref={formRef} className={`${ADD_ROW} flex-wrap`} onSubmit={submit} data-account-provider>
-      <span className="w-14 shrink-0" aria-hidden />
+    <AddForm
+      typed={key}
+      ask="Discard this account?"
+      add={byKey ? 'Add' : elsewhere && !method ? undefined : 'Sign in…'}
+      ready={connected && !!method && (!byKey || !!key.trim())}
+      submit={submit}
+      done={done}
+      after={elsewhere && <ElsewhereLine />}
+      data-account-provider
+    >
       <Select
         label="Provider"
         value={providerId}
@@ -399,29 +397,7 @@ function ProviderAccountForm({ accounts, connected, send, done }: EngineAccounts
           onChange={setMethodId}
         />
       )}
-      {method?.kind === 'apiKey' && (
-        <input
-          className="w-160"
-          type="password"
-          value={key}
-          placeholder="Paste an API key"
-          aria-label="API key"
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => setKey(e.target.value)}
-        />
-      )}
-      <span className={FORM_BUTTONS}>
-        <Button size="small" type="button" onClick={done}>
-          Cancel
-        </Button>
-        {(!elsewhere || method) && (
-          <Button size="small" variant="primary" disabled={!ready || (method.kind === 'apiKey' && !key.trim())}>
-            {method?.kind === 'apiKey' ? 'Add' : 'Sign in…'}
-          </Button>
-        )}
-      </span>
-      {elsewhere && <ElsewhereLine />}
-    </form>
+      {byKey && <KeyInput className="w-160" value={key} set={setKey} />}
+    </AddForm>
   )
 }

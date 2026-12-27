@@ -5,12 +5,15 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, EngineAccounts } from '@kothar/core/shared'
 import { ConfirmDialog } from '../controls.tsx'
+import { Progress } from '../sign-in-again.tsx'
 import { EngineAccountsSection } from './accounts.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+beforeAll(async () => void (await Progress.late.start()))
 
 let root: Root
 let container: HTMLElement
@@ -180,6 +183,60 @@ test('a new sign-in shows in the Add row: where to finish it, a code to paste, a
   ])
 })
 
+// A server's Codex sign-in, by device code: no browser opens on the server, so the card is the code and its page.
+const DEVICE_HELP = 'The code works for 15 minutes. If ChatGPT says device code sign-in is off, turn it on, then sign in again.'
+const codex: EngineAccounts = { ...base, engine: 'codex', apiKeys: false }
+const device = { url: 'https://auth.openai.com/codex/device', noCode: true, userCode: 'WXYZ-12AB3', instructions: DEVICE_HELP }
+
+test('a device sign-in shows the code to type, Copy, the page in a new tab and its words, and never a browser window', () => {
+  const sent: ClientMessage[] = []
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+  show({ ...codex, login: device }, sent, 'Codex')
+  const status = container.querySelector<HTMLElement>('[data-account-login]')!
+  expect(status.getAttribute('role')).toBe('status')
+  expect(status.textContent).toContain('Enter this code on the sign-in page')
+  expect(status.textContent).not.toMatch(/browser window|opened/)
+  const code = status.querySelector('[data-sign-in-code] code')!
+  expect(code.textContent).toBe('WXYZ-12AB3')
+  // Whole on one line and selected by one click; a screen reader hears it a character at a time.
+  expect(code.classList).toContain('whitespace-nowrap')
+  expect((code as HTMLElement).style.userSelect).toBe('all')
+  expect(status.querySelector('.sr-only')!.textContent).toBe('W X Y Z - 1 2 A B 3')
+  expect(status.querySelector('[aria-label="Copy the code"]')).not.toBeNull()
+  expect(status.textContent).toContain(DEVICE_HELP)
+  expect(container.querySelector('input[aria-label="Sign-in code"]')).toBeNull()
+  act(() => button('Open sign-in page ↗')[0]!.click())
+  expect(opened).toHaveBeenCalledWith('https://auth.openai.com/codex/device', '_blank', 'noopener,noreferrer')
+  act(() => button('Cancel')[0]!.click())
+  expect(sent).toEqual([{ type: 'account.cancelLogin', engine: 'codex' }])
+  opened.mockRestore()
+})
+
+test('a Mac’s browser sign-in is as it was: finish in the window that opened, with the link as a fallback', () => {
+  show({ ...codex, login: { url: 'https://auth.openai.com/oauth/authorize', noCode: true } }, [], 'Codex')
+  const status = container.querySelector<HTMLElement>('[data-account-login]')!
+  expect(status.textContent).toBe('Signing in…Finish in the browser window that opened. No window? Open the sign-in linkCancel')
+  expect(status.querySelector('a[href="https://auth.openai.com/oauth/authorize"]')!.getAttribute('target')).toBe('_blank')
+  expect(status.querySelector('[data-sign-in-code]')).toBeNull()
+})
+
+test('before the link comes: the Mac says its window opened, and a sign-in with no browser there doesn’t', () => {
+  show({ ...codex, login: {} }, [], 'Codex')
+  expect(container.querySelector('[data-account-login]')!.textContent).toBe('Signing in…Finish in the browser window that opened.Cancel')
+  show({ ...codex, login: { away: true } }, [], 'Codex')
+  expect(container.querySelector('[data-account-login]')!.textContent).toBe('Signing in…Opening the sign-in page…Cancel')
+})
+
+test('an engine with providers shows a device code the same way', () => {
+  const providers = [{ id: 'github-copilot', name: 'GitHub Copilot', methods: [{ id: 'gh', label: 'GitHub', kind: 'login' as const }] }]
+  show({ ...base, engine: 'opencode', providers, login: { url: 'https://github.com/login/device', noCode: true, userCode: 'AB12-CD34' } }, [], 'OpenCode')
+  const status = container.querySelector<HTMLElement>('[data-account-login]')!
+  expect(status.querySelector('[data-sign-in-code] code')!.textContent).toBe('AB12-CD34')
+  // Without a code, its link and words are as they were.
+  show({ ...base, engine: 'opencode', providers, login: { url: 'https://example.com/p', noCode: true } }, [], 'OpenCode')
+  expect(container.querySelector('[data-account-login]')!.textContent).toBe('Signing in…Open the sign-in pageCancel')
+})
+
 const expired: EngineAccounts = {
   ...base,
   accounts: [base.accounts[0]!, { id: 'work', kind: 'login', signedIn: false, expired: true, label: 'me@work.test' }],
@@ -204,6 +261,22 @@ test('signing in again shows on its row, and leaves Add account free', () => {
   type(input, ' abc ')
   act(() => input.form!.requestSubmit())
   expect(sent).toEqual([{ type: 'account.code', engine: 'claude-code', code: 'abc' }])
+})
+
+test('signing in again by device code shows the code on its row, in the same live region', () => {
+  const sent: ClientMessage[] = []
+  show({ ...expired, login: { accountId: 'work', away: true } }, sent)
+  const status = row('work').querySelector<HTMLElement>('[role="status"]')!
+  expect(status.textContent).toContain('Opening the sign-in page…')
+  show({ ...expired, login: { accountId: 'work', ...device } }, sent)
+  // The same element, so a screen reader announces the code as it arrives.
+  expect(row('work').querySelector('[role="status"]')).toBe(status)
+  expect(status.textContent).toContain('Enter this code on the sign-in page')
+  expect(status.textContent).not.toMatch(/Finish in your browser/)
+  expect(status.querySelector('[data-sign-in-code] code')!.textContent).toBe('WXYZ-12AB3')
+  expect(status.textContent).toContain(DEVICE_HELP)
+  act(() => button('Cancel', status)[0]!.click())
+  expect(sent).toEqual([{ type: 'account.cancelLogin', engine: 'claude-code' }])
 })
 
 test('a signed-in account, an API key, or an engine Kothar can only add keys to, gets no Sign in again', () => {

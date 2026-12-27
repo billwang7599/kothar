@@ -37,6 +37,7 @@ import { resetReveals } from './smooth.ts'
 import { stubResizeObserver, fakeClock } from './test-layout.ts'
 import { reloadSteps, showReportsByDefault, showStepsByDefault, showStepsIn } from './steps.ts'
 import { ChatNav } from './sidebar.tsx'
+import { Progress as SignInProgress } from './sign-in-again.tsx'
 import { openSpaceItem, openSubagentItem, SPACE_GONE, SUBAGENT_CLOSED } from './chat/transcript-items.tsx'
 import {
   PERMISSION_SWITCHES,
@@ -94,6 +95,7 @@ let container: HTMLElement
 
 // The folders panel's body loads late (late.ts); in before any test opens the panel.
 beforeAll(async () => void (await FoldersPanelBody.late.start()))
+beforeAll(async () => void (await SignInProgress.late.start()))
 
 beforeEach(() => {
   page.scrollHeight = 2000

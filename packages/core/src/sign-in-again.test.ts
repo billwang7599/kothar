@@ -6,6 +6,7 @@ import { CLAUDE_ERRORS, claudeCode } from './adapters/claude-code.ts'
 import { createCodex } from './adapters/codex.ts'
 import { errorKindOf } from './adapters/error-kind.ts'
 import { createFakeAdapter, type FakeStep } from './adapters/fake.ts'
+import { createOpencode } from './adapters/opencode.ts'
 import { PI_ERRORS } from './adapters/pi.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
@@ -77,12 +78,12 @@ function start(garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-signin-'
 }
 
 describe('a sign-in only a browser on this computer can finish', () => {
-  it('is said with the engine’s accounts: Codex’s, which goes back to localhost, and not Claude Code’s, which takes a code', () => {
+  it('is said with the engine’s accounts: OpenCode’s, which goes back to localhost, and not Claude Code’s or Codex’s, which have a code', () => {
     const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-signin-')))
     dirs.push(garage)
-    const core = openCore({ garage, adapters: [createCodex(), claudeCode], defaultEngine: 'codex', machine: sandboxingMachine })
+    const core = openCore({ garage, adapters: [createCodex(), claudeCode, createOpencode()], defaultEngine: 'codex', machine: sandboxingMachine })
     cores.push(core)
-    expect(core.accounts().map((a) => [a.engine, a.localSignIn])).toEqual([['codex', true], ['claude-code', undefined]])
+    expect(core.accounts().map((a) => [a.engine, a.localSignIn])).toEqual([['codex', undefined], ['claude-code', undefined], ['opencode', true]])
   })
 })
 

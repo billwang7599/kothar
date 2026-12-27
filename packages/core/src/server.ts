@@ -238,7 +238,9 @@ export async function startServer(options: {
         const { type, chatId } = message as { type?: unknown; chatId?: unknown }
         const done = doing('handling a request from a window', typeof chatId === 'string' ? chatId : undefined, typeof type === 'string' ? type : undefined, undefined, 'request')
         try {
-          const handled: unknown = core.handle(message as Parameters<Core['handle']>[0], reply)
+          // A sign-in asked for on a device can't finish in a browser on this computer.
+          const away = caller.kind === 'device' && (type === 'account.login' || type === 'account.signInAgain')
+          const handled: unknown = core.handle((away ? { ...(message as object), away: true } : message) as Parameters<Core['handle']>[0], reply)
           if (isThenable(handled)) handled.then(undefined, failed)
         } finally {
           done()

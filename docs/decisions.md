@@ -1050,6 +1050,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
     debuggers, Jupyter) and `ssh localhost` with a key in ~/.ssh. Closing the abstract ones needs Landlock's scope
     (Linux 6.12+) in a small helper; localhost needs its own network namespace, which cuts the network unless a
     user-mode proxy (pasta) carries it.
+- **Where no browser can come back to, an engine signs in by one-time code.** A server's core runs on a `headless`
+  Machine (core `machine.ts`), and a sign-in asked for from a paired device is marked `away` by the server, never by the
+  device. Both only say "no browser here"; the adapter decides what that means (Codex runs `codex login --device-auth`)
+  and answers with a page and a `userCode`. The Mac's own sign-ins don't change. The code lives in the running sign-in
+  alone: never in a log, a saved chat, Memory or an error's words, and each new link replaces the last one's code.
 - **A phone's credential is two halves, and neither alone acts** (request-access.ts `DEVICE_COOKIE`, remote-access.ts
   `redeemPhone`/`verifyPhone`, phone/page.ts `deviceKey`). A cookie is scoped to a host, not a port: phone access
   falls back to 8443 and up exactly when another program holds 443 on the same ts.net name, and the phone's browser

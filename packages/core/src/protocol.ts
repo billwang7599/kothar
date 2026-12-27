@@ -671,7 +671,7 @@ type AccountDeps = {
 function accountHandlers({ accounts }: AccountDeps) {
   return {
     'account.login': (message) =>
-      accounts.login(String(message.engine), optionalText(message.provider), optionalText(message.method)),
+      accounts.login(String(message.engine), optionalText(message.provider), optionalText(message.method), message.away === true),
     'account.addApiKey': (message) =>
       accounts.addApiKey(
         String(message.engine),
@@ -681,7 +681,7 @@ function accountHandlers({ accounts }: AccountDeps) {
       ),
     'account.code': (message) => accounts.submitCode(String(message.engine), String(message.code ?? '')),
     'account.cancelLogin': (message) => accounts.cancelLogin(String(message.engine)),
-    'account.signInAgain': (message) => accounts.signInAgain(String(message.engine), String(message.accountId)),
+    'account.signInAgain': (message) => accounts.signInAgain(String(message.engine), String(message.accountId), message.away === true),
     'account.use': (message) => accounts.use(String(message.engine), String(message.accountId)),
     'account.remove': (message, reply) =>
       accounts.remove(String(message.engine), String(message.accountId), reply),

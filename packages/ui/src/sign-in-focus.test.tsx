@@ -4,11 +4,13 @@
 // where the press left it.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { Account, EngineAccounts } from '@kothar/core/shared'
-import { SignInAgain } from './sign-in-again.tsx'
+import { Progress, SignInAgain } from './sign-in-again.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+beforeAll(async () => void (await Progress.late.start()))
 
 let root: Root
 let container: HTMLElement
@@ -31,7 +33,7 @@ const show = (login?: EngineAccounts['login']) => act(() => root.render(<SignInA
 const button = (label: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === label)
 const codeBox = () => container.querySelector<HTMLInputElement>('[aria-label="Sign-in code"]')
 const WAITING = { accountId: 'a1' }
-const ADDRESS = { accountId: 'a1', url: 'https://example.com/device', instructions: 'Enter code ABCD' }
+const ADDRESS = { accountId: 'a1', url: 'https://example.com/device' }
 
 test('after Sign in… by keyboard, the code box takes focus when the address arrives', () => {
   show()
@@ -81,4 +83,11 @@ test('Cancel before the address comes: a later sign-in from elsewhere doesn’t 
   show(WAITING)
   show(ADDRESS)
   expect(document.activeElement).toBe(document.body)
+})
+
+test('until its code is in, the sign-in as it runs says the page is opening, with Cancel', async () => {
+  vi.resetModules()
+  const { SignInAgain: Fresh } = await import('./sign-in-again.tsx')
+  act(() => root.render(<Fresh accounts={accounts(WAITING)} account={account} connected send={() => {}} />))
+  expect(container.textContent).toBe('Opening the sign-in page…Cancel')
 })

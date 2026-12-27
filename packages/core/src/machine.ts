@@ -522,3 +522,19 @@ export function createLocalMachine({
 }
 
 export const localMachine = createLocalMachine()
+
+/** The same machine, said to have no one at a browser on it (Machine.headless). */
+export function headlessMachine(machine: Machine): Machine {
+  return {
+    get canSandbox() {
+      return machine.canSandbox
+    },
+    get whyNoSandbox() {
+      return machine.whyNoSandbox
+    },
+    headless: true,
+    spawn: (command, args, options) => machine.spawn(command, args, options),
+    run: (command, args, options) => machine.run(command, args, options),
+    stopAll: () => machine.stopAll(),
+  }
+}
