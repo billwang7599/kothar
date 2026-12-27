@@ -23,10 +23,14 @@
 // one is in memory only and shows nowhere (track). Unanswered for SLOW_MS, it's saved and shows as a row; so is one whose
 // socket closed first (land), which goes again with the same id, and the core never runs an id twice. An older core gets
 // what it got before: sent and forgotten.
+//
+// Kothar 0.6.0 also ignores a message's modes: it goes in whatever is picked as it arrives. So an older core is first asked
+// what the chat has picked and offers (context.get). Then a message's own modes go on just before it, and what was picked
+// is back right after, all at once, so nothing comes between. One whose mode isn't offered now waits: it would run without.
 import { useMemo, useSyncExternalStore } from 'react'
-import type { ClientMessage, Upload } from '@kothar/core/shared'
+import type { ClientMessage, ComposerToggleInfo, Upload } from '@kothar/core/shared'
 import { computerKey } from '../computer-key.ts'
-import { turnOffModes } from '../drafts.ts'
+import { pickedOf, turnOffModes, turnOnModes } from '../drafts.ts'
 import { fileStore } from './kept-uploads.ts'
 
 export type HeldSend = Extract<ClientMessage, { type: 'chat.send' }>
@@ -38,6 +42,9 @@ export type HeldSend = Extract<ClientMessage, { type: 'chat.send' }>
  * the core may have it. picked: the modes it was sent in, for the core still to turn off as it takes the message.
  */
 export type Held = { id: string; message: HeldSend; names?: string[]; parked?: true; lost?: true; flying?: true; unsaved?: true; maybe?: true; picked?: string[] }
+
+/** What an older core answered context.get with: the modes a chat offers, and which are picked (chat.extensions). */
+type Told = { chatId: string; toggles?: readonly ComposerToggleInfo[] }
 
 type Storage = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
 
@@ -203,21 +210,48 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
   }
   // Saves what's held after a change, its files parked when they don't fit.
   const keep = (next: Held[]) => (write(next) ? Promise.resolve(true) : park())
-  const flush = (send: (message: ClientMessage) => unknown, answers = false) => {
+  const flush = (send: (message: ClientMessage) => unknown, answers = false, told?: Told) => {
     const out = read()
     // After the parked files are back; the window may have gone offline or lost its socket meanwhile, and the caller's
     // send then says it couldn't (false), which keeps them.
     if (restoring) return void restoring.then(() => flush(send, answers))
     // Sent in order; a lost one stays (its row says so), and whatever the socket couldn't take stays too.
     const sent = new Map<string, Held>()
+    // For an older core: the chats just asked about, whose messages wait for the answer, and what's picked in told's.
+    const asked = new Set<string>()
+    let on = pickedOf(told?.toggles)
     for (const { picked, ...h } of out) {
-      if (h.lost || h.flying || (h.maybe && !answers)) continue
+      const { chatId } = h.message
+      if (h.lost || h.flying || (h.maybe && !answers) || asked.has(chatId) || (told && told.chatId !== chatId)) continue
+      const modes = answers ? undefined : (h.message.modes ?? picked)
+      if (modes && !told) {
+        const asks = send({ type: 'context.get', chatId })
+        if (asks === false) break
+        // A chat that core doesn't have: a message in no mode goes, for the core to give back.
+        if (asks !== 'gone') {
+          asked.add(chatId)
+          continue
+        }
+      }
+      if (modes?.some((mode) => !told?.toggles?.some((t) => mode === `${t.extension}\n${t.id}`))) continue
       if (picked && answers) {
         // It goes in the modes it was sent in, whatever is picked by now, and they're off for the next message.
         h.message = { ...h.message, modes: picked }
-        turnOffModes(h.message.chatId, picked, send)
+        turnOffModes(chatId, picked, send)
+      }
+      if (modes && told) {
+        // Never steered in a mode: 0.6.0 would put it in a running turn that isn't in it.
+        h.message = { ...h.message, modes, ...(modes.length && { steer: undefined }) }
+        turnOffModes(chatId, on, send)
+        turnOnModes(chatId, modes, send)
       }
       if (send(h.message) === false) break
+      if (modes && told) {
+        // What's picked for the next message is on again; picked is this one's own.
+        if (picked) on = on.filter((mode) => !picked.includes(mode))
+        turnOffModes(chatId, modes, send)
+        turnOnModes(chatId, on, send)
+      }
       sent.set(h.id, { ...h, flying: true })
     }
     if (!sent.size) return
@@ -264,6 +298,8 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
      * Sends every held message, every chat's, in the order they were sent. send returns false when it couldn't (the
      * socket closed), which keeps that one and the ones after it held. answers: the core answers each, so it's let go of
      * only then. Another core's are forgotten once sent, and one it may have already stays: it can't tell a repeat.
+     * There, those whose modes are known go only once told has what the core says of their chat, which a call without it
+     * asks for (send answers 'gone' for a chat the core doesn't have).
      */
     flush,
   }

@@ -422,6 +422,85 @@ describe('a message sent as the connection drops', () => {
     expect(socket.sent.filter((m) => m.type === 'extension.toggle').at(-1)).toEqual(off)
   })
 
+  describe('to an older core, which may go only by what’s picked as a message arrives', () => {
+    const older = (socket: FakeSocket) => {
+      opens(socket)
+      socket.hear({ type: 'snapshot', chats: [view()] })
+    }
+    /** The core's answer to one context.get. */
+    const answers = (socket: FakeSocket, on: boolean) => {
+      socket.hear({ type: 'chat.context', chatId: 'space', items: [] })
+      socket.hear({ type: 'chat.extensions', ...ui(on) })
+    }
+    const asks = (socket: FakeSocket) => socket.sent.filter((m) => m.type === 'context.get').length
+    const goes = (socket: FakeSocket) => socket.sent.flatMap<string | boolean>((m) => (m.type === 'chat.send' ? [m.text] : m.type === 'extension.toggle' ? [m.on] : []))
+    /** Two sent before the snapshot, the second in Plan first; every context.get but the last answered. */
+    const waiting = () => {
+      const socket = showLive({ extensionUi: ui(false) })
+      opens(socket)
+      typeAndSend('one')
+      typeAndSend('/plan fix it')
+      const before = goes(socket).length
+      socket.hear({ type: 'snapshot', chats: [view()] })
+      expect(socketSends(socket)).toEqual([])
+      for (let i = asks(socket); i > 1; i--) answers(socket, false)
+      return { socket, since: () => goes(socket).slice(before) }
+    }
+
+    test('Plan first is on for only its own message, once the core has said what’s picked', () => {
+      const { socket, since } = waiting()
+      // Only the last answer counts, and one the core sends unasked doesn't.
+      socket.hear({ type: 'chat.extensions', ...ui(true) })
+      expect(since()).toEqual([])
+      answers(socket, false)
+      expect(since()).toEqual(['one', true, 'fix it', false])
+      expect(outbox.all()).toEqual([])
+    })
+
+    test('Plan first picked while the core is being asked: it’s asked again, and the pick stays', async () => {
+      onLine = false
+      const socket = showLive({ extensionUi: ui(false) })
+      older(socket)
+      typeAndSend('just do it')
+      goOnline()
+      const first = asks(socket)
+      const mode = host.querySelector<HTMLElement>('[data-mode-picker]')!
+      act(() => void mode.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+      const item = await vi.waitFor(() => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((i) => i.textContent!.includes('Plan first'))!)
+      act(() => item.click())
+      expect(asks(socket)).toBe(first + 1)
+      for (let i = 0; i < first; i++) answers(socket, false)
+      expect(goes(socket)).toEqual([true])
+      answers(socket, true)
+      expect(goes(socket)).toEqual([true, false, 'just do it', true])
+    })
+
+    test('given back without its mode, as 0.6.0 does: it’s heard with it', () => {
+      const heard: Action[] = []
+      onLine = false
+      const socket = showLive({ extensionUi: ui(true), hear: (a) => heard.push(a) })
+      older(socket)
+      typeAndSend('plan it')
+      goOnline()
+      for (let i = asks(socket); i > 0; i--) answers(socket, false)
+      expect(goes(socket)).toEqual([false, true, 'plan it', false])
+      socket.hear({ type: 'chat.refused', chatId: 'space', text: 'plan it', attachments: [], error: 'No' })
+      return vi.waitFor(() => expect(heard).toContainEqual(expect.objectContaining({ type: 'chat.refused', modes: ['plan\nplan'] })))
+    })
+
+    test('for a chat it doesn’t have: one in no mode goes, to be given back, and one in Plan first waits', () => {
+      onLine = false
+      const socket = showLive({ extensionUi: ui(false) })
+      opens(socket)
+      socket.hear({ type: 'snapshot', chats: [] })
+      typeAndSend('/plan fix it')
+      typeAndSend('one')
+      goOnline()
+      expect(goes(socket).filter((g) => typeof g === 'string')).toEqual(['one'])
+      expect(outbox.all().map((h) => h.message.text)).toEqual(['fix it'])
+    })
+  })
+
   test('/usage sent right after picking Plan first takes none, so the next message still goes in it', async () => {
     const first = showLive({ extensionUi: ui(false) })
     open(first)
