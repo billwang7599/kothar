@@ -28,12 +28,14 @@ const folder = () => {
 /** A Kothar server stand-in: pairs code ABCD-1234, takes DEVICE on its socket (else 4401), sends hello, echoes. */
 async function fakeKothar(expectedOrigin: (port: number) => string) {
   let port = 0
+  let silent = false
   const sockets: { origin?: string; url?: string }[] = []
   let token = DEVICE
   const http: Server = createServer((req, res) => {
     let body = ''
     req.on('data', (c) => (body += c))
     req.on('end', () => {
+      if (silent) return res.writeHead(503).end()
       if (req.url === '/.well-known/kothar') return res.writeHead(200).end('{"app":"0.7.0","protocol":1,"name":"Bill’s box","pairing":"code"}')
       if (req.url === '/pair' && JSON.parse(body).code === 'ABCD-1234') return res.writeHead(200).end(JSON.stringify({ token, deviceId: 'dev1' }))
       if (req.url === '/pair') return res.writeHead(400).end('{"error":"expired"}')
@@ -56,7 +58,7 @@ async function fakeKothar(expectedOrigin: (port: number) => string) {
     http.closeAllConnections()
     http.close()
   })
-  return { port, sockets, revoke: () => (token = 'revoked') }
+  return { port, sockets, revoke: () => (token = 'revoked'), silence: (on: boolean) => void (silent = on) }
 }
 
 function computers(dir: string, extra: { ssh?: Record<string, string>; startBroker?: typeof startBroker } = {}) {
@@ -170,6 +172,32 @@ describe('computers', () => {
     await vi.waitFor(() => expect(c.status().connection).toBe('failed'))
     expect(c.status().error).toEqual({ kind: 'signed-out', message: 'Signed out of Bill’s box. Pair it again.' })
     expect(states.map((s) => s.connection)).not.toContain('connected')
+  })
+
+  it('starts the SSH tunnel again at once when the broker finds the link dead', async () => {
+    const server = await fakeKothar((port) => `http://127.0.0.1:${port}`)
+    let stale: (() => void) | undefined
+    const { c, opened, sshRuns } = computers(folder(), {
+      ssh: { FAKE_SSH_REPLY: JSON.stringify({ token: DEVICE, deviceId: 'dev1' }) },
+      startBroker: (options) => {
+        stale = options.onRemoteStale
+        return startBroker(options)
+      },
+    })
+    const added = await c.add({ kind: 'ssh', host: 'me@box', remotePort: server.port })
+    await c.connect(added.ok ? added.computer.id : '')
+    await vi.waitFor(async () => {
+      const window = windowSocketFor(opened.at(-1)!)
+      const hello = await Promise.race([firstMessage(window), closeCode(window).then(String)])
+      window.close()
+      expect(hello).toBe(HELLO)
+    })
+    const tunnels = () => sshRuns().filter((run) => run.args.includes('-L'))
+    expect(tunnels()).toHaveLength(1)
+    server.silence(true)
+    stale?.()
+    await vi.waitFor(() => expect(tunnels()).toHaveLength(2), { timeout: 10_000 })
+    expect(alive(tunnels()[0]!.pid)).toBe(false)
   })
 
   it('pairs over SSH, tunnels, and quitting ends the ssh child', async () => {
