@@ -3,7 +3,7 @@
 // and the chat asks the user as before.
 import { existsSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
-import { fold, globNamesSecret, globStartsSecret, isSecretName, KEY_NAMES, namesSecret } from './secret-names.ts'
+import { fold, globNamesSecret, globStartsSecret, isSecretName, KEY_NAMES, namesSecret, runLoginsAt } from './secret-names.ts'
 import { within } from './util.ts'
 
 export type ReadContext = {
@@ -45,10 +45,13 @@ const placesOf = (path: string, context: ReadContext) => {
 // The secret paths and where their links lead, folded. A caller with many paths to check works them out once.
 const secretsIn = (context: ReadContext) => [...new Set(context.secrets.flatMap((secret) => [fold(secret), fold(realOf(secret))]))]
 
+// Those, and the logins linked into the engine's run folder this path (folded) is in.
+const secretsBy = (path: string, secrets: string[]) => [...secrets, ...runLoginsAt(path)]
+
 // True if reading this file could read a login or key.
 export const isSecret = (path: string, context: ReadContext, secrets = secretsIn(context)) =>
   placesOf(path, context).some(
-    (p) => secrets.some((secret) => within(fold(p), secret)) || p.split(sep).some((segment) => isSecretName(segment, context.envFiles)),
+    (p) => secretsBy(fold(p), secrets).some((secret) => within(fold(p), secret)) || p.split(sep).some((segment) => isSecretName(segment, context.envFiles)),
   )
 
 // True if searching under this folder could read a login or key: it is one, or one lies inside it. A path may end in
@@ -62,7 +65,7 @@ export const searchReachesSecret = (path: string, context: ReadContext, secrets 
     if (segments.slice(wild).some((segment) => dotted(segment) || isSecretName(segment, context.envFiles) || globNamesSecret(segment, context.envFiles))) return true
     return searchReachesSecret(segments.slice(0, wild).join('/') || (path.startsWith('/') ? '/' : '.'), context, secrets)
   }
-  return isSecret(path, context, secrets) || placesOf(path, context).some((p) => secrets.some((secret) => within(secret, fold(p))))
+  return isSecret(path, context, secrets) || placesOf(path, context).some((p) => secretsBy(fold(p), secrets).some((secret) => within(secret, fold(p))))
 }
 
 export const expandHome = (path: string, home: string) => path.replace(/^~(?=$|\/)/, home)
@@ -503,7 +506,8 @@ export const isReadOnlyCommand = (command: string, context: ReadContext) => {
         if ((word.globbed || program.text !== 'find') && value.split('/').some((name) => globNamesSecret(name, context.envFiles))) return false
         for (const cwd of folders) {
           const here = { ...context, cwd }
-          if (program.text !== 'find' && globStartsSecret(fold(resolve(cwd, value)), secrets)) return false
+          const at = fold(resolve(cwd, value))
+          if (program.text !== 'find' && globStartsSecret(at, secretsBy(at, secrets))) return false
           if (word.globbed && globReachesSecret(value, here, secrets)) return false
           if (isSecret(value, here, secrets)) return false
         }
@@ -564,7 +568,7 @@ const globReachesSecret = (value: string, context: ReadContext, secrets: string[
   // A key file asks wherever it is, so look for one beside the glob.
   if (KEY_NAMES.some((name) => pattern.test(name) && dirs.some((dir) => existsSync(join(dir, name))))) return true
   return dirs.map(fold).some((base) =>
-    secrets.some((secret) => {
+    secretsBy(base, secrets).some((secret) => {
       if (secret === base || !within(secret, base)) return false
       return pattern.test(secret.slice(base.replace(/\/?$/, sep).length).split(sep)[0]!)
     }),
