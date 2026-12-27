@@ -577,6 +577,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   It's kept across a reload: in sessionStorage, and when a pasted picture makes it too big for that (about 5 MB), its
   inline files in IndexedDB. If neither can keep it, the user is told at once (`NOT_KEPT`), and a file gone after a
   reload leaves its message held and marked lost, never sent without it. Nothing held is ever dropped without a word.
+- **A message counts as sent only once the core says it has it** (`chat.send` `id`, `chat.accepted`). A socket that took
+  it proves nothing: it can die with the message half sent. The window keeps each one until the answer (`chat/outbox.ts`),
+  in memory only, so an ordinary send writes nothing; a picture unanswered for 0.1 s is parked early, since a page that's
+  going has no time to. If the socket closes first, the message goes again under the same id, and the core never runs an
+  id twice (`sends.ts`): the id is saved on the queued or logged message, not in a file of its own. The first send goes in
+  the mode picked as it arrives, as always; one sent again names the mode the user saw picked, so Plan first never runs
+  as an edit. Nothing goes ahead of a socket's snapshot, whose `accepts` tells an older core apart: that one gets each
+  message once, as before.
 - **A turn's agent waits for extensions still busy in `onTurnStarted`, for half a second at most** (`turn-start-wait.ts`):
   Git counts a turn's files against how they were at its start, and an agent quicker than git made the count wrong. The
   wait runs beside the worktrees' making, and only a returned promise starts it: with none, the session still opens in

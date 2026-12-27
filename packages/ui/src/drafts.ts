@@ -227,14 +227,24 @@ export function turnOnModes(chatId: string, modes: readonly string[] | undefined
   }
 }
 
+/** Turns off the modes a message takes with it, so what's typed next isn't sent in a mode picked for another message. */
+export function turnOffModes(chatId: string, modes: readonly string[], send?: (m: ClientMessage) => unknown) {
+  for (const mode of modes) {
+    const [extension = '', toggle = ''] = mode.split('\n')
+    send?.({ type: 'extension.toggle', chatId, extension, toggle, on: false })
+  }
+}
+
+/** The modes picked, as QueuedMessage.modes. toggles: the chat's, undefined when the core hasn't said yet. */
+export const pickedOf = (toggles: readonly ComposerToggleInfo[] = []) => toggles.filter((t) => t.on).map((t) => `${t.extension}\n${t.id}`)
+
 /**
- * The box's ⌘S: sets its draft aside with the mode that's on (Plan first). The mode goes with it, so what's typed next
- * isn't sent in a mode picked for another message. toggles: the chat's modes, undefined when the core hasn't said yet.
+ * The box's ⌘S: sets its draft aside with the mode that's on (Plan first). The mode goes with it.
  */
 export function stashFromBox(chatId: string, draft: Pick<StashedDraft, 'text' | 'quotes'>, { send, toggles }: ModesOf = {}) {
-  const on = (toggles ?? []).filter((t) => t.on)
-  stashDraft(chatId, { ...draft, modes: on.map((t) => `${t.extension}\n${t.id}`) })
-  for (const { extension, id } of on) send?.({ type: 'extension.toggle', chatId, extension, toggle: id, on: false })
+  const modes = pickedOf(toggles)
+  stashDraft(chatId, { ...draft, modes })
+  turnOffModes(chatId, modes, send)
 }
 
 /** Takes back the chat's newest stashed draft, if it has one; its files join the box's, and its modes are on again. */

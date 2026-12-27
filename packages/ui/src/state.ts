@@ -883,6 +883,8 @@ const aboutYouItem = (path: string, text: string): ContextItem => ({
 })
 
 function reduceAll(state: State, action: Action): State {
+  // For an action about one chat: that chat, changed.
+  const changeChat = (update: (c: ChatView) => ChatView) => updateChat(state, (action as { chatId: string }).chatId, update)
   switch (action.type) {
     case 'snapshot':
       return keepSelection({
@@ -955,7 +957,7 @@ function reduceAll(state: State, action: Action): State {
       return keepSelection({ ...state, chats, selectedId: parentId ?? state.selectedId })
     }
     case 'chat.entry':
-      return updateChat(state, action.chatId, (c) => {
+      return changeChat((c) => {
         const next: ChatView = {
           ...c,
           items: applyEntry(c.items, action.entry, c.entries && (c.from ?? 0) + logged(c.entries)),
@@ -968,15 +970,15 @@ function reduceAll(state: State, action: Action): State {
         return away && endsText(action.entry) && tailStart(next, TAIL_KEEP) !== undefined ? { ...trimmed(next), window: c.window } : next
       })
     case 'chat.history':
-      return updateChat(state, action.chatId, (c) => {
+      return changeChat((c) => {
         const way = action.after === undefined ? 'before' : 'after'
         return { ...withPage(c, action), paged: { before: 0, after: 0, ...c.paged, [way]: (c.paged?.[way] ?? 0) + 1 } }
       })
     case 'chat.unload':
-      return updateChat(state, action.chatId, (c) => unloaded(c, action.from, action.to))
+      return changeChat((c) => unloaded(c, action.from, action.to))
     // Messages were deleted: the latest page again, built anew, in place of every page loaded so far.
     case 'chat.log':
-      return updateChat(state, action.chatId, (c) => ({
+      return changeChat((c) => ({
         ...c,
         window: undefined,
         entries: action.entries,
@@ -992,35 +994,35 @@ function reduceAll(state: State, action: Action): State {
       return withToast(state, { message: action.error, detail: action.detail, kind: 'error', ...(offer && { action: allowAllAction(action.chatId) }) })
     }
     case 'chat.delta':
-      return updateChat(state, action.chatId, (c) => ({ ...c, draft: c.draft + action.text }))
+      return changeChat((c) => ({ ...c, draft: c.draft + action.text }))
     case 'chat.thinking':
-      return updateChat(state, action.chatId, (c) => ({
+      return changeChat((c) => ({
         ...c,
         items: applyEntry(c.items, { type: 'thinking.shown', text: action.text }),
         ...(c.entries && { entries: withThinking(c.entries, action.text) }),
       }))
     case 'chat.status':
-      return updateChat(state, action.chatId, ({ steers: _, ...c }) => ({ ...c, status: action.status, ...(action.steers && { steers: true }) }))
+      return changeChat(({ steers: _, ...c }) => ({ ...c, status: action.status, ...(action.steers && { steers: true }) }))
     // A /usage being checked shows as a card that says so, until its report arrives.
     case 'chat.usageCheck':
-      return updateChat(state, action.chatId, (c) => {
+      return changeChat((c) => {
         const items = c.items.filter((i) => !(i.kind === 'usage' && i.checking))
         const engine = c.run?.engine ?? c.engine
         return { ...c, items: action.checking ? [...items, { kind: 'usage', engine, checking: true }] : items }
       })
     case 'chat.queue':
-      return updateChat(state, action.chatId, (c) => ({ ...c, queue: action.queue }))
+      return changeChat((c) => ({ ...c, queue: action.queue }))
     case 'chat.queueEdited': {
       const { id, error } = action
-      return updateChat(state, action.chatId, (c) => ({ ...c, queueEdited: { id, ...(error && { error }), nonce: (c.queueEdited?.nonce ?? 0) + 1 } }))
+      return changeChat((c) => ({ ...c, queueEdited: { id, ...(error && { error }), nonce: (c.queueEdited?.nonce ?? 0) + 1 } }))
     }
     case 'chat.usage': {
       const { usage, workers } = action
-      return updateChat(state, action.chatId, (c) => ({ ...c, usage, ...(workers && { workersUsage: workers }) }))
+      return changeChat((c) => ({ ...c, usage, ...(workers && { workersUsage: workers }) }))
     }
     case 'chat.waits': {
       const { waits } = action
-      return updateChat(state, action.chatId, ({ waits: _, ...c }) => (waits.length ? { ...c, waits } : c))
+      return changeChat(({ waits: _, ...c }) => (waits.length ? { ...c, waits } : c))
     }
     case 'chat.context': {
       const { chatId, items } = action
@@ -1173,7 +1175,7 @@ function reduceAll(state: State, action: Action): State {
       return withToast(state, { message: action.message, kind: 'error' })
     // Another window answered this card first: no toast, the card itself says so (answeredElsewhere).
     case 'request.answered':
-      return updateChat(state, action.chatId, (c) => ({ ...c, items: answeredElsewhere(c.items, action.requestId) }))
+      return changeChat((c) => ({ ...c, items: answeredElsewhere(c.items, action.requestId) }))
     case 'toast':
       return withToast(state, action.toast)
     case 'connection':
@@ -1188,6 +1190,8 @@ function reduceAll(state: State, action: Action): State {
     case 'spaces.damaged':
     // Straight into its chat's message box (chat/come-back.ts).
     case 'chat.undone':
+    // The outbox's (connection.ts).
+    case 'chat.accepted':
       return state
     // A message from a newer Kothar than this window.
     default:
@@ -1345,9 +1349,6 @@ export const storedFlag = (value: string | null, fallback: boolean) =>
   value === 'true' || value === 'false' ? value === 'true' : fallback
 
 export const folderName = (path: string) => path.split('/').filter(Boolean).at(-1) ?? path
-
-export const engineProblem = (engine: EngineInfo) =>
-  !engine.installed ? 'not installed' : !engine.signedIn ? 'not signed in' : undefined
 
 export const engineName = (engine?: Pick<EngineInfo, 'id' | 'name'>) => engine?.name ?? engine?.id ?? ''
 

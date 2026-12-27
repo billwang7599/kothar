@@ -9,7 +9,7 @@ import { SortControl } from './extension-sort.tsx'
 import { Search } from './extension-search.tsx'
 import { Markdown } from './markdown.tsx'
 import { Icicle, LoadingBox, MarkdownEditor } from './extension-viewer.tsx'
-import { macPickers, windowChatFileUrl, windowExtensionFileUrl } from './connection.ts'
+import { macPickers, pageUrl, windowCoreUrl } from './connection.ts'
 import { Dots } from './chat/parts.tsx'
 import { Callout } from './banners.tsx'
 import { DiffInPage, DiffView } from './diff-view.tsx'
@@ -86,6 +86,13 @@ const MAX_CODE_LINES = 400
 // How long a search box waits after the last key before it sends.
 export { SEARCH_VIEW_MS } from './extension-search.tsx'
 
+
+/** Where a file an extension's file view shows is served (core.chatFile, a PDF); the core finds it in the chat's places. */
+const windowChatFileUrl = (chatId: string, path: string) => pageUrl(windowCoreUrl(), `/chats/${encodeURIComponent(chatId)}/file`, path)
+
+/** Where a picture in an extension's own folders is served (core.extensionFile); the core checks the path. */
+const windowExtensionFileUrl = (extension: string, path: string) =>
+  pageUrl(windowCoreUrl(), `/extensions/${encodeURIComponent(extension)}/files`, path)
 
 type Act = (action: ExtensionAction) => void
 // A view's children, drawn in order.

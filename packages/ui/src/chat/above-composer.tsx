@@ -1,6 +1,6 @@
 // What shows between the transcript and the message box: the archived and engine notes, the queue, workers'
 // permission requests, extensions waiting on the user, and a worker's view-only bar.
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, Connectivity, ExtensionInfo, ModelLists } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, Hint, MOTION } from '../controls.tsx'
@@ -74,6 +74,10 @@ export const OFFLINE_WORDS = {
   errorsHint: 'Kothar’s last calls failed on the network. Messages still send; background work waits until one gets through.',
 } as const
 
+// The queue's last line for messages Kothar hasn't said it has yet (outbox.ts). back never says "reconnecting": the top of
+// the chat and the message box do.
+export const SENDS_ONCE_BACK = 'Sends once Kothar is back.'
+
 // Messages wait in the queue only while the computer says it's offline; on network errors alone they still send.
 export const holdsMessages = (offline?: Connectivity) => offline?.offline === true && offline.reason === 'os'
 
@@ -107,13 +111,20 @@ export const OfflineNote = memo(function OfflineNote({ chat, offline, held = fal
   )
 }, sameOfflineNote)
 
-/** A cloud with a slash: offline. Drawn in currentColor, quiet like the words beside it. */
+/** A small glyph at the start of a line, drawn in currentColor, quiet like the words beside it. */
+const LineIcon = ({ children }: { children: ReactNode }) => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+    {children}
+  </svg>
+)
+
+/** A cloud with a slash: offline. */
 export function OfflineIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+    <LineIcon>
       <path d="M5.2 5.4A3.6 3.6 0 0 1 11.3 6.6 2.6 2.6 0 0 1 12.6 11.5M10 12.5H4.6a2.6 2.6 0 0 1-.6-5.1" />
       <path d="M2.5 2.5l11 11" />
-    </svg>
+    </LineIcon>
   )
 }
 
@@ -205,13 +216,13 @@ function PausedLines({ chat, waits, connected, send }: { chat: ChatView; waits: 
   )
 }
 
-/** Two upright bars: paused, going on by itself. Drawn in currentColor, quiet like the words beside it. */
+/** Two upright bars: paused, going on by itself. */
 function PauseIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true" className="shrink-0">
+    <LineIcon>
       <circle cx="8" cy="8" r="6.3" />
       <path d="M6.6 5.8v4.4M9.4 5.8v4.4" />
-    </svg>
+    </LineIcon>
   )
 }
 

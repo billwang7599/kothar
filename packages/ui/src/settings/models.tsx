@@ -15,9 +15,12 @@ import {
 import type { ReactNode } from 'react'
 import { Button, GROUP, Select } from '../controls.tsx'
 import { Icon } from '../panel-icons.tsx'
-import { engineName, engineProblem, MODEL_SEARCH, modelChoices, modelKey, fromModelKey, modelRolesOf } from '../state.ts'
+import { engineName, MODEL_SEARCH, modelChoices, modelKey, fromModelKey, modelRolesOf } from '../state.ts'
 import { SettingRow } from './rows.tsx'
 import { settingAnchor } from './search.ts'
+
+const engineProblem = (engine: EngineInfo) =>
+  !engine.installed ? 'not installed' : !engine.signedIn ? 'not signed in' : undefined
 
 type ModelListsProps = {
   engines: EngineInfo[]

@@ -138,10 +138,10 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     chat.takenBack?.delete(id)
     markAside(chat, false)
     setQueue(chat, chat.queue.filter((q) => q !== landed))
-    const { text, attachments } = landed
+    const { text, attachments, sent } = landed
     // It ran in every mode the turn is in, its own among them, so edited it runs in them again.
     const modes = chat.modes?.size ? [...chat.modes] : undefined
-    append(chat, { at, type: 'user.message', text, ...(attachments && { attachments }), ...(modes && { modes }), midTurn: true })
+    append(chat, { at, type: 'user.message', text, ...(attachments && { attachments }), ...(modes && { modes }), midTurn: true, ...(sent !== undefined && { sent }) })
   }
 
   // A steered message the turn didn't take in waits in its place in the queue, as typed, unless the user took it back.
@@ -211,7 +211,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     chat.startingOwn = parts.some((part) => !part.report && part.from === undefined)
     try {
       const text = typed.flatMap((part) => (part.text ? [part.text] : [])).join('\n\n')
-      const each = typed.map(({ text, attachments, from, modes }) => ({ text, ...(attachments && { attachments }), ...(from !== undefined && { from }), ...(modes?.length && { modes }) }))
+      const each = typed.map(({ text, attachments, from, modes, sent }) => ({ text, ...(attachments && { attachments }), ...(from !== undefined && { from }), ...(modes?.length && { modes }), ...(sent !== undefined && { sent }) }))
       send(chat, text, typed.flatMap((part) => part.attachments ?? []), reports, undefined, each)
       told.delete(chat.info.id)
       return undefined

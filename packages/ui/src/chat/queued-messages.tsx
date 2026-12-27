@@ -9,10 +9,10 @@ import { turnOnModes } from '../drafts.ts'
 import { NO_HOVER } from '../layout.ts'
 import { PanelIcon } from '../panel-icons.tsx'
 import type { ChatView } from '../state.ts'
-import { holdsMessages, OFFLINE_WORDS, OfflineIcon } from './above-composer.tsx'
+import { holdsMessages, OFFLINE_WORDS, OfflineIcon, SENDS_ONCE_BACK } from './above-composer.tsx'
 import { PaperclipIcon } from './attachments.tsx'
 import { EditBox } from './message-menu.tsx'
-import { LOST_IN_RELOAD, type Held } from './outbox.ts'
+import type { Held } from './outbox.ts'
 import { stored } from './handed-back.ts'
 import { putBack, takeBack, typedKey } from './take-back.ts'
 
@@ -53,6 +53,18 @@ const keepEdit = (chatId: string, next?: QueueEdit) => {
   stored(() => (next?.typed === undefined ? id && localStorage.removeItem(typedKey(id)) : localStorage.setItem(typedKey(next.id), next.typed)))
 }
 
+/** On a held message's row whose files were lost in a reload. */
+export const LOST_IN_RELOAD = "Lost in a reload, so it won't send. Take it back and attach again:"
+
+// What a message Kothar hasn't said it has yet says (outbox.ts), in the queue's last line; maybe: on its ×. unsure: an
+// older Kothar can't tell a repeat, so it isn't sent again.
+export const SEND_WORDS = {
+  sending: 'Sending…',
+  back: SENDS_ONCE_BACK,
+  unsure: 'Kothar may already have this. Check the chat before sending it again.',
+  maybe: 'Take back. Kothar may already have it',
+} as const
+
 // What Edit on a queued message says: the box, and a row open to edit elsewhere (another window, or left open before a
 // restart).
 export const QUEUE_EDIT_WORDS = {
@@ -69,6 +81,13 @@ export const QUEUE_EDIT_WORDS = {
 const PENCIL =
   'transition-opacity duration-120 ease-out motion-reduce:transition-none opacity-0 group-hover/row:opacity-100 ' +
   'group-has-[:focus-visible]/row:opacity-100 [@media(hover:none)]:opacity-100'
+
+const Files = ({ names, className }: { names: readonly { name: string }[]; className: string }) => (
+  <span className={`flex min-w-0 items-center gap-4 text-faint ${className}`}>
+    <PaperclipIcon />
+    <span className="truncate">{names.map((a) => a.name).join(', ')}</span>
+  </span>
+)
 
 /** Messages waiting for the turn to end, or steered ones for its next step, each with × while it can still be taken back:
  * the user's own go back in the message box (take-back.ts), the rest are only removed. The user's own can be edited in place (the pencil), and the queue waits while one is open; a steered one is taken back
@@ -134,20 +153,24 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
       ...(h.names?.length && { attachments: h.names.map((name) => ({ name })) }),
       held: true as const,
       ...(h.lost && { lost: true as const }),
+      ...(h.maybe && { maybe: true as const }),
       byUser: true as const,
       remove: () => {
         if (!unhold?.(h.id)) return
-        const { text, attachments, modes } = h.message
+        const { text, attachments } = h.message
+        const modes = h.message.modes ?? h.picked
         // Its mode (Plan first) is on again with it: sending used it up.
         if (putBack(chat.id, { text, attachments, modes, missing: attachments ? [] : h.names }).inBox) turnOnModes(chat.id, modes, send)
       },
-      // With a mode, only while the core can hear that it's on again: the words alone, sent once it's back, could edit.
-      canRemove: !!unhold && (connected || !h.message.modes?.length),
+      // Not one on its way. With a mode, only while the core can hear that it's on again: the words alone, sent once it's
+      // back, could edit.
+      canRemove: !!unhold && !h.flying && (connected || !(h.message.modes ?? h.picked)?.length),
     })),
   ] as (Pick<QueuedMessage, 'id' | 'text' | 'byUser' | 'report' | 'steering' | 'takeBack' | 'resteer' | 'editing'> & {
     attachments?: { name: string }[]
     held?: true
     lost?: true
+    maybe?: true
     remove: () => void
     canRemove: boolean
     edit?: () => void
@@ -163,12 +186,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                 <m.li key={q.id} {...MOTION.collapse} data-held={q.held ? '' : undefined}>
                   {edit?.id === q.id ? (
                     <div className="mb-8 flex flex-col items-end gap-6">
-                      {q.attachments && (
-                        <span className="flex max-w-full min-w-0 items-center gap-4 text-faint">
-                          <PaperclipIcon />
-                          <span className="truncate">{q.attachments.map((a) => a.name).join(', ')}</span>
-                        </span>
-                      )}
+                      {q.attachments && <Files names={q.attachments} className="max-w-full" />}
                       <EditBox
                         text={edit.typed ?? edit.original}
                         note={
@@ -216,12 +234,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                               {q.text}
                             </span>
                           )}
-                          {q.attachments && (
-                            <span className="flex min-w-0 shrink-0 items-center gap-4 text-faint last:shrink">
-                              <PaperclipIcon />
-                              <span className="truncate">{q.attachments.map((a) => a.name).join(', ')}</span>
-                            </span>
-                          )}
+                          {q.attachments && <Files names={q.attachments} className="shrink-0 last:shrink" />}
                         </span>
                       </Hint>
                       {q.edit && (
@@ -248,7 +261,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                       {q.steering && !q.takeBack ? (
                         <span className="shrink-0 text-faint">With the engine, can't be taken back</span>
                       ) : (
-                        <Hint text={q.byUser ? 'Take back' : 'Remove queued message'}>
+                        <Hint text={q.maybe ? SEND_WORDS.maybe : q.byUser ? 'Take back' : 'Remove queued message'}>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -268,11 +281,13 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
             </AnimatePresence>
             {(held.length > 0 || chat.queue.some((q) => !q.steering && !q.resteer)) && (
               <li className="flex items-center gap-6 text-sm text-faint">
-                {held.length > 0 || (holdsMessages(offline) && chat.status === 'idle') ? (
+                {holdsMessages(offline) && (held.length > 0 || chat.status === 'idle') ? (
                   <>
                     <OfflineIcon />
                     {OFFLINE_WORDS.queued}
                   </>
+                ) : held.length > 0 ? (
+                  SEND_WORDS[!connected ? 'back' : held.some((h) => h.maybe && !h.flying) ? 'unsure' : 'sending']
                 ) : waitsForEdit ? (
                   QUEUE_EDIT_WORDS.waits
                 ) : (

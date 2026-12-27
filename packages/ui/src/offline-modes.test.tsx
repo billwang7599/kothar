@@ -12,7 +12,7 @@ import type { EngineEvent, Extension } from '@kothar/extension-api'
 import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { openCore } from '../../core/src/core.ts'
 import { Chat, QueuedMessages } from './chat.tsx'
 import { createOutbox, outbox } from './chat/outbox.ts'
@@ -75,11 +75,21 @@ async function offline() {
   })
   cleanups.push(() => core.close(true))
   let extensionUi: State['extensionUi']
+  const heard: CoreMessage[] = []
   const hear = (m: CoreMessage) => {
+    heard.push(m)
     if (m.type === 'chat.extensions') extensionUi = m
   }
   core.onMessage(hear)
-  const send = (m: ClientMessage) => void core.handle(m, hear)
+  // What the core throws goes to its window as an error (server.ts).
+  const refused = (error: unknown) => heard.push({ type: 'error', message: String(error) })
+  const send = (m: ClientMessage) => {
+    try {
+      void Promise.resolve(core.handle(m, hear)).catch(refused)
+    } catch (error) {
+      refused(error)
+    }
+  }
   send({ type: 'engine.setEnabled', engine: 'fake', enabled: true })
   send({ type: 'workFolder.set', path: join(garage, 'work') })
   send({ type: 'chat.create', name: 'Space' })
@@ -137,8 +147,9 @@ async function offline() {
     draw()
   }
   /** Back online: what each message sent then ran in, turn after turn. */
-  const ran = async (count: number, box = outbox) => {
-    act(() => box.flush((m) => (send(m), true)))
+  const ran = async (count: number, box = outbox, answers = false) => {
+    act(() => box.flush((m) => (send(m), true), answers))
+    for (const m of heard) if (m.type === 'chat.accepted') box.drop(m.id)
     for (let turn = 1; turn <= count; turn++) {
       await until(() => readOnly.length === turn)
       emit({ type: 'turn.completed' })
@@ -148,7 +159,7 @@ async function offline() {
     return { readOnly, logged: entries.flatMap((e) => (e.type === 'user.message' ? [[e.text, e.modes]] : [])) }
   }
   draw()
-  return { draw, pick, picked, says, write, type, ran }
+  return { chatId, send, heard, draw, pick, picked, says, write, type, ran }
 }
 
 test('Plan first picked for both: both are read only, and sending each turns it off in the picker', async () => {
@@ -222,4 +233,32 @@ test('while the picker still shows another chat’s modes, none of those are hel
   t.draw({ stale: true })
   await t.type('soon', true)
   expect(outbox.all().map((h) => 'modes' in h.message)).toEqual([false])
+})
+
+describe('the connection dropping before the core answers', () => {
+  const planned = { type: 'chat.send', text: 'planned', draft: true, id: 'p1' } as const
+
+  test.each([[false], [true]])('Plan first, the core having taken it already: %s. It runs once, read only, and Plan first is off after', async (arrived) => {
+    const t = await offline()
+    await t.pick()
+    const box = createOutbox(() => undefined, undefined)
+    const message = { ...planned, chatId: t.chatId }
+    box.track(message, [PLAN])
+    if (arrived) t.send(message)
+    box.land()
+    expect(await t.ran(1, box, true)).toEqual({ readOnly: [true], logged: [['planned', [PLAN]]] })
+    await t.says(false)
+    expect(box.all()).toEqual([])
+  })
+
+  test('its mode’s extension turned off meanwhile: it comes back rather than run and edit', async () => {
+    const t = await offline()
+    await t.pick()
+    const box = createOutbox(() => undefined, undefined)
+    box.track({ ...planned, chatId: t.chatId }, [PLAN])
+    box.land()
+    t.send({ type: 'extension.setEnabled', extensionId: 'plan', enabled: false })
+    expect(await t.ran(0, box, true)).toEqual({ readOnly: [], logged: [] })
+    expect(t.heard).toContainEqual(expect.objectContaining({ type: 'chat.refused', id: 'p1', text: 'planned', modes: [PLAN] }))
+  })
 })

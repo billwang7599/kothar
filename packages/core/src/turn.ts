@@ -214,7 +214,7 @@ export type SentInput =
 
 // typed: the user's messages as each was sent, logged one entry each; text and attachments carry them all to the engine.
 type TurnInput = { text: string; attachments: Attachment[]; reports: Report[]; continuation?: string; typed?: Typed[] }
-export type Typed = { text: string; attachments?: Attachment[]; from?: string; modes?: string[] }
+export type Typed = { text: string; attachments?: Attachment[]; from?: string; modes?: string[]; sent?: string }
 
 /** A turn ready to start: what it runs on, its prompt, what its session is told, and where it may reach. */
 export type TurnPlan = {
@@ -973,8 +973,8 @@ export function openTurns(deps: TurnDeps) {
       for (const { text, report } of reports) append(chat, { at, type: 'worker.report', text, ...report })
       const messages: Typed[] = typed?.length ? typed : text || attachments.length || !reports.length ? [{ text, attachments }] : []
       for (const m of messages) {
-        const { text, attachments, from, modes } = m
-        append(chat, { at, type: 'user.message', text, ...(attachments?.length && { attachments }), ...(from !== undefined && { from }), ...(modes && { modes }) })
+        const { text, attachments, from, modes, sent } = m
+        append(chat, { at, type: 'user.message', text, ...(attachments?.length && { attachments }), ...(from !== undefined && { from }), ...(modes && { modes }), ...(sent !== undefined && { sent }) })
       }
     }
     chat.turn = { text: '', tools: [] }
@@ -1215,13 +1215,15 @@ export function openTurns(deps: TurnDeps) {
 
   // byUser: typed by the user (protocol.ts chat.send), so it can be edited while it waits; not an agent's deliver.
   // sent: the modes it was sent with, for one that arrives late (chat.send's modes); the picked ones are left alone then.
+  // sendId: the window's id for it (chat.send's id), kept on what's queued and logged (sends.ts).
   // Returns whether it was steered into the running turn.
-  const sendMessage = (chat: Chat, rawText: unknown, uploads: unknown, steering = false, byUser = false, sent?: unknown): boolean => {
+  const sendMessage = (chat: Chat, rawText: unknown, uploads: unknown, steering = false, byUser = false, sent?: unknown, sendId?: string): boolean => {
     const withModes = deps.extensions.filter((e) => e.composerToggles?.length && deps.isOn(e))
     const own = sent === undefined ? undefined : sentModes(sent, withModes)
     if (uploads !== undefined && !Array.isArray(uploads)) throw new Error('Attachments must be a list')
     // Checked in full before anything is saved, each file against the largest attachment in Settings. A file streamed
     // ahead (uploadId) is moved into place, never read.
+    const gone: string[] = []
     const files = (uploads ?? []).map((upload: Record<string, unknown> | undefined) => {
       const { name, mimeType, base64, uploadId } = upload ?? {}
       if (typeof name !== 'string' || typeof mimeType !== 'string' || (typeof base64 !== 'string' && typeof uploadId !== 'string')) {
@@ -1239,10 +1241,12 @@ export function openTurns(deps: TurnDeps) {
         return { name, mimeType: type, size: bytes.length, uploadId: undefined as string | undefined, save: (path: string) => writeFileSync(path, bytes, { flag: 'wx' }) }
       }
       const size = deps.uploads.sizeOf(uploadId)
-      if (size === undefined) throw new Error(`${name} is no longer waiting to be sent. Attach it again`)
-      checkSize(size)
-      return { name, mimeType: type, size, uploadId: String(uploadId), save: (path: string) => deps.uploads.take(uploadId, path) }
+      if (size === undefined) gone.push(name)
+      else checkSize(size)
+      return { name, mimeType: type, size: size ?? 0, uploadId: String(uploadId), save: (path: string) => deps.uploads.take(uploadId, path) }
     })
+    // Every one named: the message goes back to the window without them.
+    if (gone.length) throw new Error(`${gone.join(', ')} ${gone.length > 1 ? 'are' : 'is'} no longer waiting to be sent. Attach ${gone.length > 1 ? 'them' : 'it'} again`)
     const text = typeof rawText === 'string' && rawText.trim() ? rawText : ''
     if (!text && !files.length) throw new Error('Message is empty')
 
@@ -1285,7 +1289,7 @@ export function openTurns(deps: TurnDeps) {
       setModes(toggles)
     }
     try {
-      const message = { text, ...(attachments.length && { attachments }), ...(modes.length && { modes }), ...(byUser && { byUser: true as const }) }
+      const message = { text, ...(attachments.length && { attachments }), ...(modes.length && { modes }), ...(byUser && { byUser: true as const }), ...(sendId !== undefined && { sent: sendId }) }
       // A chat held after its turn queues the message first, so it runs once the extension lets go.
       takeModes()
       if (chat.held) {

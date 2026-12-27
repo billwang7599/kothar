@@ -44,6 +44,8 @@ export type Chat = {
   queue: QueuedMessage[]
   // Steers the user took back during the running turn, by id: logged after all if the engine says the turn took one in.
   takenBack?: Map<string, TakenBackSteer>
+  // The ids of the latest messages windows sent it since Kothar started (sends.ts).
+  sends?: Set<string>
   // What was given back to a window that hasn't said it has it (hand-backs.ts).
   handedBack?: HandBack[]
   turns: number

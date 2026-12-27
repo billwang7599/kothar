@@ -3,7 +3,7 @@
 import type { ExtensionAction } from '@kothar/extension-api'
 import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject, type WheelEvent as ReactWheelEvent } from 'react'
 import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
-import { useDraftOffers } from './drafts.ts'
+import { pickedOf, turnOffModes, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   attachmentLimitOf,
@@ -46,7 +46,7 @@ import {
 import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './reveal.ts'
 import { useCardsInView } from './chat/cards-in-view.ts'
 import { MissingFolders } from './chat/missing-folders.tsx'
-import { ArchivedNote, EngineNote, OFFLINE_WORDS, OfflineIcon, OfflineNote, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
+import { ArchivedNote, EngineNote, holdsMessages, OFFLINE_WORDS, OfflineIcon, SENDS_ONCE_BACK, OfflineNote, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { LostConnection } from './banners.tsx'
 import { isOnline, useOffline } from './online.ts'
 import { NOT_KEPT, outbox, useHeld } from './chat/outbox.ts'
@@ -98,13 +98,12 @@ export const QueuedMessages = lateView<ComponentProps<typeof Queue>>(() => impor
   fallback: () => null,
 })
 
-/** While the queue's code is loading or didn't load, a message held offline still says it's waiting: the queue's own last line. */
-function HeldLine() {
+/** While the queue's code is loading or didn't load, a held message still says it's waiting: the queue's own last line. */
+function HeldLine({ offline }: { offline: Connectivity }) {
   if (QueuedMessages.late.use(false)) return null
   return (
     <div className="mx-auto mb-8 flex max-w-column items-center gap-6 text-sm text-faint">
-      <OfflineIcon />
-      {OFFLINE_WORDS.queued}
+      {holdsMessages(offline) ? <><OfflineIcon /> {OFFLINE_WORDS.queued}</> : SENDS_ONCE_BACK}
     </div>
   )
 }
@@ -1517,16 +1516,19 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // socket that may not deliver it until the network's back (chat/outbox.ts). It goes once this window is back. One
     // too big to keep through a reload says so, never lost without a word.
     const holding = !isOnline()
+    // It keeps the mode picked now (Plan first), which sending uses up. Unknown while the picker still shows another
+    // chat's (stale); /usage takes none.
+    const ui = props.extensionUi
+    const known = ui?.chatId === chat.id && !ui.stale && !answeredByCard(text, attachments.length)
+    const modes = known ? pickedOf(ui.toggles) : undefined
     if (holding) {
-      // It keeps the mode picked now (Plan first), which sending uses up. Unknown while the picker still shows another
-      // chat's (stale); /usage takes none.
-      const ui = props.extensionUi
-      const known = ui?.chatId === chat.id && !ui.stale && !answeredByCard(text, attachments.length)
-      const picked = known ? (ui.toggles ?? []).filter((t) => t.on) : []
-      const held = { ...message, ...(known && { modes: picked.map((t) => `${t.extension}\n${t.id}`) }) }
-      void outbox.hold(held, attachments.map((a) => a.name)).then((kept) => kept || props.notify(NOT_KEPT))
-      for (const { extension, id } of picked) send({ type: 'extension.toggle', chatId: chat.id, extension, toggle: id, on: false })
-    } else send(message)
+      void outbox.hold({ ...message, ...(modes && { modes }) }).then((kept) => kept || props.notify(NOT_KEPT))
+      turnOffModes(chat.id, modes ?? [], send)
+    } else {
+      // Sent as it is, the core takes the mode picked; sent again after a dropped connection, it goes in this one.
+      const sending = { ...message, ...(modes && { picked: modes }) }
+      send(sending)
+    }
     // Sending goes back to the latest output: a window far back is let go of, and whatever had the view lets go of
     // it: the ↓ button's glide, a message a bookmark, search or quote brought into view (held or still on its way), and
     // a jump far back still waiting for its page, which would otherwise pull the view back up when it lands.
@@ -1960,7 +1962,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
             {connected && !reconnects && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
             {!archived && !viewOnly && <MissingFolders chatId={chat.id} items={contextItems} connected={connected} send={send} />}
             <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={outbox.drop} />
-            {heldSends.length > 0 && <HeldLine />}
+            {heldSends.length > 0 && <HeldLine offline={offline} />}
             {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}
             {waits.length > 0 && <Waits chat={chat} waits={waits} connected={connected} send={send} />}
             {viewOnly && !archived && (

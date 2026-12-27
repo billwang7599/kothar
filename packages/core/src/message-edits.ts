@@ -370,11 +370,11 @@ export function openMessageEdits(deps: MessageEditsDeps) {
       }
       if (e.type !== 'user.message') return []
       const files = attachmentsHere(here, e.attachments)
-      return [{ text: e.text, ...(files && { attachments: files }), ...(e.from !== undefined && { from: e.from }), ...(e.modes && { modes: e.modes }) }]
+      return [{ text: e.text, ...(files && { attachments: files }), ...(e.from !== undefined && { from: e.from }), ...(e.modes && { modes: e.modes }), ...(e.sent !== undefined && { sent: e.sent }) }]
     })
     const kept = [...attachments, ...before.flatMap((m) => m.attachments ?? [])].map((a) => a.path)
     const then = () => {
-      const waits = deps.enqueue(chat, { text, ...(attachments.length && { attachments }), ...(message.modes && { modes: message.modes }) }, before, true)
+      const waits = deps.enqueue(chat, { text, ...(attachments.length && { attachments }), ...(message.modes && { modes: message.modes }), ...(message.sent !== undefined && { sent: message.sent }) }, before, true)
       if (waits) deps.broadcast({ type: 'error', message: `Your edit waits in the queue and goes once the chat can run. ${waits}` })
     }
     return remove(chat, entriesFrom(chat.entries, start), { keep: kept, still, then })

@@ -3,7 +3,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { updateNotice, updateStatus, type UpdateInfo, type UpdatesBridge } from './updates.ts'
+import { updateNotice, type UpdateInfo, type UpdatesBridge } from './updates.ts'
+import { updateStatus } from './settings/updates.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

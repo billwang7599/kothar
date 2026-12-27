@@ -63,24 +63,6 @@ export function updateNotice(info: UpdateInfo | undefined, running = 0): UpdateN
   }
 }
 
-/** The Settings row's status line. */
-export function updateStatus(info: UpdateInfo): string {
-  const { state } = info
-  switch (state.status) {
-    case 'checking':
-      return 'Checking…'
-    case 'available':
-      return `Kothar ${state.version} is available`
-    case 'downloading':
-      return `Downloading… ${state.percent}%`
-    case 'ready':
-      return 'Ready, restart to finish'
-    default:
-      if (state.error) return `Couldn’t check: ${state.error}`
-      return state.checked ? 'Up to date' : 'Not checked yet'
-  }
-}
-
 // One store for the window: the bridge's latest info, fetched once and then pushed by the shell.
 let latest: UpdateInfo | undefined
 let started = false

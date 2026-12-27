@@ -17,17 +17,27 @@
 // that id; the tab it was copied from answers, and the copy lets them go (never their parked files, which are shared)
 // and takes an id of its own. A reload finds nobody to answer and keeps them. Two tabs restoring the same id at once
 // (both reopened) answer each other, and the one with the lower load id keeps it. Nothing is sent until that's settled.
+//
+// A socket that took a message hasn't delivered it: it can die with the message half sent. So with a core that answers
+// (the snapshot's accepts), every message carries an id and stays here until the core has it (chat.accepted). An ordinary
+// one is in memory only and shows nowhere (track). Unanswered for SLOW_MS, it's saved and shows as a row; so is one whose
+// socket closed first (land), which goes again with the same id, and the core never runs an id twice. An older core gets
+// what it got before: sent and forgotten.
 import { useMemo, useSyncExternalStore } from 'react'
 import type { ClientMessage, Upload } from '@kothar/core/shared'
 import { computerKey } from '../computer-key.ts'
+import { turnOffModes } from '../drafts.ts'
+import { fileStore } from './kept-uploads.ts'
 
 export type HeldSend = Extract<ClientMessage, { type: 'chat.send' }>
 
 /**
  * A message the window holds until it's back online: what to send, and the names of its attachments for its row.
  * parked: its inline files wait in IndexedDB (they didn't fit in sessionStorage). lost: they were gone after a reload.
+ * flying: on the socket, unanswered. unsaved: that, and in memory only. maybe: its socket closed before the answer, so
+ * the core may have it. picked: the modes it was sent in, for the core still to turn off as it takes the message.
  */
-export type Held = { id: string; message: HeldSend; names?: string[]; parked?: true; lost?: true }
+export type Held = { id: string; message: HeldSend; names?: string[]; parked?: true; lost?: true; flying?: true; unsaved?: true; maybe?: true; picked?: string[] }
 
 type Storage = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
 
@@ -43,14 +53,15 @@ export const OUTBOX_KEY = 'kothar.outbox'
 const OUTBOX_TAB_KEY = 'kothar.outbox.tab'
 /** How long a restoring window waits for another tab to say it holds the same messages. */
 export const CLAIM_MS = 150
+/** How long a sent message waits for the core's answer before it's saved and shows as a row. */
+export const SLOW_MS = 1000
+const PARK_MS = 100
 
 /** The window's other tabs on the same origin (a BroadcastChannel). */
 export type Tabs = { postMessage(message: unknown): void; addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void }
 type Claim = { kind: 'ask'; tab: string; from: string } | { kind: 'have'; tab: string; to: string }
 /** Told when a message sent offline can't be kept if the window reloads (no room for it). */
 export const NOT_KEPT = "This message is too big to keep if the window reloads. Keep it open, and it sends when you're back online."
-/** On a held message's row whose files were lost in a reload. */
-export const LOST_IN_RELOAD = "Lost in a reload, so it won't send. Take it back and attach again:"
 const NONE: Held[] = []
 
 const browserStorage = (): Storage | undefined => (typeof sessionStorage === 'undefined' ? undefined : sessionStorage)
@@ -58,7 +69,14 @@ const browserStorage = (): Storage | undefined => (typeof sessionStorage === 'un
 const inline = (h: Held) => h.message.attachments?.some((a) => 'base64' in a) === true
 
 // Not crypto.randomUUID: made as the window loads, and that's missing outside a secure context (a page over plain http).
-const fresh = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+export const fresh = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+
+/** A message as it's held, under the id it's sent with; made one here if it has none. */
+const entry = (message: HeldSend, picked?: string[]): Held => {
+  const id = message.id ?? fresh()
+  const names = message.attachments?.map((a) => a.name)
+  return { id, message: { ...message, id }, ...(names?.length && { names }), ...(picked && { picked }) }
+}
 
 /** tabs: the window's other tabs, to tell a duplicated tab's copy of held messages from a reload (none: not checked). */
 export function createOutbox(storage: () => Storage | undefined = browserStorage, parked: Parked | undefined = browserParked(), tabs?: Tabs) {
@@ -138,10 +156,11 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
     return { ...h, message, parked: true }
   }
   // Saves what's held; false if it didn't fit.
-  const save = (next: Held[]) => {
+  const save = (all: Held[]) => {
+    const next = all.filter((h) => !h.unsaved)
     try {
       if (next.length) {
-        storage()?.setItem(heldKey, JSON.stringify(next.map(stored)))
+        storage()?.setItem(heldKey, JSON.stringify(next.map(({ flying, ...h }) => stored(flying ? { ...h, maybe: true } : h))))
         storage()?.setItem(tabKey, tab)
       } else {
         storage()?.removeItem(heldKey)
@@ -152,55 +171,66 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
       return false
     }
   }
-  const write = (next: Held[]) => {
+  // keep: false when only an unsaved one changed, so an ordinary send writes nothing.
+  const write = (next: Held[], keep = true) => {
     held = next.length ? next : NONE
-    const saved = save(held)
+    const saved = !keep || save(held)
     changed()
     return saved
   }
   const letGo = (ids: Iterable<string>) => {
     for (const id of ids) if (parkedIds.delete(id)) parked?.drop(id)
   }
-  // Didn't fit: parks the inline files of what's held and saves the rest. Whether it's all kept now.
+  // Didn't fit: the words are saved without the inline files at once, as the page may be going, and then the files are
+  // parked. Whether it's all kept now; when the files can't be, a reload says they're lost (restore).
   const park = async () => {
-    if (!parked) return false
     const toPark = read().filter((h) => inline(h) && !parkedIds.has(h.id))
+    for (const h of toPark) parkedIds.add(h.id)
+    const saved = save(read())
     try {
-      for (const h of toPark) await parked.put(h.id, h.message.attachments!)
+      await Promise.all(toPark.map((h) => parked!.put(h.id, h.message.attachments!)))
     } catch {
       return false
     }
     // Any taken back or sent meanwhile isn't parked after all.
     const still = new Set(read().map((h) => h.id))
-    for (const h of toPark) {
-      if (still.has(h.id)) parkedIds.add(h.id)
-      else parked.drop(h.id)
-    }
-    return toPark.length > 0 && save(read())
+    for (const h of toPark) if (!still.has(h.id)) parked!.drop(h.id)
+    return toPark.length > 0 && saved
   }
   const subscribe = (listener: () => void) => {
     listeners.add(listener)
     return () => listeners.delete(listener)
   }
-  const flush = (send: (message: ClientMessage) => unknown) => {
+  // Saves what's held after a change, its files parked when they don't fit.
+  const keep = (next: Held[]) => (write(next) ? Promise.resolve(true) : park())
+  const flush = (send: (message: ClientMessage) => unknown, answers = false) => {
     const out = read()
-    if (restoring) {
-      // After the parked files are back; the window may have gone offline or lost its socket meanwhile, and the
-      // caller's send then says it couldn't (false), which keeps them.
-      void restoring.then(() => flush(send))
-      return
-    }
-    if (!out.some((h) => !h.lost)) return
+    // After the parked files are back; the window may have gone offline or lost its socket meanwhile, and the caller's
+    // send then says it couldn't (false), which keeps them.
+    if (restoring) return void restoring.then(() => flush(send, answers))
     // Sent in order; a lost one stays (its row says so), and whatever the socket couldn't take stays too.
-    const sent = new Set<string>()
-    for (const h of out) {
-      if (h.lost) continue
+    const sent = new Map<string, Held>()
+    for (const { picked, ...h } of out) {
+      if (h.lost || h.flying || (h.maybe && !answers)) continue
+      if (picked && answers) {
+        // It goes in the modes it was sent in, whatever is picked by now, and they're off for the next message.
+        h.message = { ...h.message, modes: picked }
+        turnOffModes(h.message.chatId, picked, send)
+      }
       if (send(h.message) === false) break
-      sent.add(h.id)
+      sent.set(h.id, { ...h, flying: true })
     }
     if (!sent.size) return
-    write(read().filter((h) => !sent.has(h.id)))
-    letGo(sent)
+    write(read().flatMap((h) => (!sent.has(h.id) ? [h] : answers ? [sent.get(h.id)!] : [])))
+    if (!answers) letGo(sent.keys())
+  }
+  /** Lets go of a message: the core answered it, or the user took it back (its row's ×). False when it's gone already. */
+  const drop = (id: string) => {
+    const gone = read().find((h) => h.id === id)
+    if (!gone) return false
+    write(read().filter((h) => h !== gone), !gone.unsaved)
+    letGo([id])
+    return true
   }
   return {
     /** Every held message, oldest first (the same array until one is held, dropped or sent). */
@@ -210,22 +240,30 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
      * Holds a message, shown at once. Whether it's kept if the window reloads: false when there's no room for it even
      * with its files parked (the caller tells the user, NOT_KEPT); it still sends while the window stays open.
      */
-    hold(message: HeldSend, names?: string[]): Promise<boolean> {
-      // Unique across reloads too: a parked file is found by it.
-      const id = `held-${crypto.randomUUID()}`
-      if (write([...read(), { id, message, ...(names?.length && { names }) }])) return Promise.resolve(true)
-      return park()
+    hold(message: HeldSend, picked?: string[]): Promise<boolean> {
+      return keep([...read(), entry(message, picked)])
     },
-    /** Takes a held message back before it's sent (its row's ×); false when it's gone already. */
-    drop(id: string) {
-      if (!read().some((h) => h.id === id)) return false
-      write(read().filter((h) => h.id !== id))
-      letGo([id])
-      return true
+    /** Keeps a message the socket just took until the core answers it (drop) or the socket closes (land). */
+    track(message: HeldSend, picked?: string[]) {
+      const h: Held = { ...entry(message, picked), flying: true, unsaved: true }
+      write([...read(), h], false)
+      // A picture takes longer to park than a page that's going has: started early, but not for a quick answer.
+      if (inline(h)) setTimeout(() => read().includes(h) && park(), PARK_MS)
+      setTimeout(() => {
+        if (read().includes(h)) void keep(read().map((other) => (other === h ? { ...h, unsaved: undefined } : other)))
+      }, SLOW_MS)
     },
+    /** The socket closed, or the page is going: what the core hasn't answered may not have arrived. Saved, to go again. */
+    land() {
+      if (read().some((h) => h.flying)) void keep(read().map((h) => (h.flying ? { ...h, flying: undefined, unsaved: undefined, maybe: true } : h)))
+    },
+    /** Whether any waits to go: a new message then goes after it. */
+    waiting: () => read().some((h) => !h.flying && !h.lost),
+    drop,
     /**
-     * Sends every held message, every chat's, in the order they were sent, and forgets them. send returns false when
-     * it couldn't (the socket closed), which keeps that one and the ones after it held.
+     * Sends every held message, every chat's, in the order they were sent. send returns false when it couldn't (the
+     * socket closed), which keeps that one and the ones after it held. answers: the core answers each, so it's let go of
+     * only then. Another core's are forgotten once sent, and one it may have already stays: it can't tell a repeat.
      */
     flush,
   }
@@ -233,35 +271,8 @@ export function createOutbox(storage: () => Storage | undefined = browserStorage
 
 type Outbox = ReturnType<typeof createOutbox>
 
-/** The window's parked files, in IndexedDB, which holds far more than sessionStorage; none where it's missing. */
-function browserParked(): Parked | undefined {
-  if (typeof indexedDB === 'undefined') return undefined
-  const STORE = 'held'
-  let opening: Promise<IDBDatabase> | undefined
-  const database = () =>
-    (opening ??= new Promise((resolve, reject) => {
-      const request = indexedDB.open(computerKey('kothar-outbox'), 1)
-      request.onupgradeneeded = () => request.result.createObjectStore(STORE)
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => reject(request.error)
-    }))
-  const run = async <T>(mode: IDBTransactionMode, make: (store: IDBObjectStore) => IDBRequest<T>) => {
-    const db = await database()
-    return new Promise<T>((resolve, reject) => {
-      const transaction = db.transaction(STORE, mode)
-      const request = make(transaction.objectStore(STORE))
-      // Written only once the transaction is done, so a reload right after finds it.
-      transaction.oncomplete = () => resolve(request.result)
-      transaction.onerror = () => reject(transaction.error ?? request.error)
-      transaction.onabort = () => reject(transaction.error ?? request.error)
-    })
-  }
-  return {
-    put: async (id, attachments) => void (await run('readwrite', (s) => s.put(attachments, id))),
-    get: (id) => run<Upload[] | undefined>('readonly', (s) => s.get(id) as IDBRequest<Upload[] | undefined>),
-    drop: (id) => void run('readwrite', (s) => s.delete(id)).catch(() => {}),
-  }
-}
+/** The window's parked files, in IndexedDB; none where it's missing. */
+const browserParked = (): Parked | undefined => (typeof indexedDB === 'undefined' ? undefined : fileStore<Upload[]>('kothar-outbox', 'held'))
 
 /** The window's other tabs, where the browser has BroadcastChannel. */
 const browserTabs = (): Tabs | undefined =>
@@ -269,11 +280,11 @@ const browserTabs = (): Tabs | undefined =>
 
 export const outbox = createOutbox(browserStorage, browserParked(), browserTabs())
 
-/** The messages this window holds for one chat, kept current. */
+/** The messages this window holds for one chat, kept current: an ordinary send only once it's slow to be answered. */
 export function useHeld(chatId: string, box: Outbox = outbox): Held[] {
   const all = useSyncExternalStore(box.subscribe, box.all, () => NONE)
   return useMemo(() => {
-    const mine = all.filter((h) => h.message.chatId === chatId)
+    const mine = all.filter((h) => h.message.chatId === chatId && !h.unsaved)
     return mine.length ? mine : NONE
   }, [all, chatId])
 }
