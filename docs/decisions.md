@@ -824,10 +824,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   timeline code into the launch code; a one-off spring is the browser's `el.animate()` with `springCss()`.
   **Never pass a Radix namespace as a value** (`kit={DropdownMenu}`): it keeps every part of that library in the app.
   menu.tsx passes the four parts its rows use, by name, which cut ~9.8 KB from the launch code.
-- **The build gives Markdown a table of two SVG attribute names, not all of them** (`svg-names.ts`): the whole one is
-  ~10 kB of launch code, and the only SVGs in Kothar's Markdown are KaTeX's, whose names are right as written but for
-  those two. `svg-names.test.ts` draws every kind of KaTeX SVG with both and compares. If Markdown ever draws other SVGs
-  (raw HTML), add the names they need or drop it.
+- **The build gives Markdown the few attribute names it uses, not all of them** (`attribute-names.ts`): the whole tables
+  are ~20 kB of launch code. Markdown's nodes already carry React's names, raw HTML is shown as text, and the only SVGs
+  are KaTeX's, so only `class`, `stroke-width`, `aria…` and `data…` need a rule. `attribute-names.test.ts` draws Markdown
+  and every kind of KaTeX SVG with both and compares. If Markdown ever draws raw HTML, add the names it needs or drop it.
 - **A long list still streaming is drawn item by item** (`markdown-list.ts`, loaded late), as tables are by row: only the
   item being typed is parsed each frame. It takes only the plain case and hands anything else back to be parsed whole;
   `markdown-list-stream.test.tsx` checks it draws the same as that, at every character and for lists made at random.
