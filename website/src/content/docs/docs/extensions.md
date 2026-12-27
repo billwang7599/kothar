@@ -253,7 +253,7 @@ and each project's), `~/.cursor/mcp.json`, and the `.mcp.json` and `.cursor/mcp.
 instructions, and reads Codex's `~/.codex/config.toml` (`[mcp_servers]`, or `$CODEX_HOME`), Antigravity's
 `~/.gemini/config/mcp_config.json` and Gemini CLI's `~/.gemini/settings.json` too. Cursor's servers
 (`~/.cursor/mcp.json`) are listed there as **Cursor**, and **Also the servers in the projects you import** adds each
-imported project's `.cursor/mcp.json`, read only when you click Import. It reads only config files in your
-home folder's app folders. Servers imported there are turned on straight away. Whether each is on in every space is
+imported project's `.mcp.json` and `.cursor/mcp.json`, read only when you click Import. It reads only config files
+in your home folder's app folders. Servers imported there are turned on straight away. Whether each is on in every space is
 still your choice under [Which spaces get a server](#which-spaces-get-a-server). A key the other app took from your
 shell (`${GITHUB_TOKEN}`) isn't copied: the row says **Needs GITHUB_TOKEN** and you set it under its keys.

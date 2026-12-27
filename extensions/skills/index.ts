@@ -4,7 +4,7 @@ import type { ChatDetail, Extension, ExtensionAction, ExtensionContext, Extensio
 import { mergedSkills, type CatalogSkill } from './catalog.ts'
 import { createLibrary, type ImportResult, type InvalidSkill, type Library, type LinkedFolder, type ShadowedSkill, type Skill } from './library.ts'
 import { parseSkill, skillId } from './skill-md.ts'
-import { commandSkillBody } from './commands.ts'
+import { commandSkillBody, cursorCommands } from './commands.ts'
 import { engineSources, expandHome, importAny, importGitHub, ON_FROM_INTERNET, type Fetch } from './sources.ts'
 
 // Skills, in the open Agent Skills format: a folder with a SKILL.md (name and description in its front matter, then
@@ -631,12 +631,16 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     enabledByDefault: true,
     // Part of Kothar: always on, with no switch.
     alwaysOn: true,
-    // Import from your setup: Cursor's own skills folder (no engine reads Cursor's files), unless it's linked already.
+    // Import from your setup: Cursor's own skills folder (no engine reads Cursor's files), unless it's linked already,
+    // and its commands, copied as skills like Claude Code's.
     findSetup(context) {
-      const dir = join(homeOf(context.host), '.cursor', 'skills')
+      const home = homeOf(context.host)
+      const dir = join(home, '.cursor', 'skills')
       const count = skillCount(dir)
-      if (!count || libraryOf(context.host).links().includes(dir)) return undefined
-      return { source: 'Cursor', skills: [{ path: dir, count }] }
+      const skills = count && !libraryOf(context.host).links().includes(dir) ? [{ path: dir, count }] : []
+      const commands = cursorCommands(home)
+      if (!skills.length && !commands.length) return undefined
+      return { source: 'Cursor', ...(skills.length && { skills }), ...(commands.length && { commands }) }
     },
     // Import from your setup: each picked skills folder linked, read live as the Skills tab's Link does.
     importSetup(picked, context) {
@@ -661,12 +665,12 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       const copied: string[] = []
       for (const command of picked.commands) {
         try {
-          copied.push(library.create(command.name, command.description, commandSkillBody(command), `Claude Code command ${homePath(command.file, home)}`))
+          copied.push(library.create(command.name, command.description, commandSkillBody(command), `${command.app ?? 'Claude Code'} command ${homePath(command.file, home)}`))
         } catch (error) {
           skipped.push(`/${command.name}: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
-      if (copied.length) done.push(`Copied ${copied.length === 1 ? `/${copied[0]}` : `${copied.length} commands`} as skills (copies: later edits in Claude Code don’t follow)`)
+      if (copied.length) done.push(`Copied ${copied.length === 1 ? `/${copied[0]}` : `${copied.length} commands`} as skills (copies: later edits to the originals don’t follow)`)
       if (done.length) context.host.refresh()
       return { done, skipped }
     },

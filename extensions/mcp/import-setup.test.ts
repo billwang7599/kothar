@@ -41,6 +41,17 @@ async function start(home: string) {
         return []
       }
     })
+  // A project's own servers, as Claude Code's adapter finds them in .mcp.json (read for real in its own tests).
+  const serversIn: Adapter['serversIn'] = async (_machine, folders) =>
+    folders.flatMap((folder) => {
+      const file = join(folder, '.mcp.json')
+      try {
+        const map = JSON.parse(readFileSync(file, 'utf8')).mcpServers as Record<string, { command: string; args: string[] }>
+        return Object.entries(map).map(([name, one]) => ({ name, file, transport: 'stdio' as const, command: one.command, args: one.args }))
+      } catch {
+        return []
+      }
+    })
   const garage = temp('kothar-import-setup-')
   const sessions: SessionOptions[] = []
   const held: Adapter = {
@@ -48,6 +59,7 @@ async function start(home: string) {
     kotharMcp: true,
     detect: async () => ({ installed: true, signedIn: true }),
     commandsIn,
+    serversIn,
     start(_machine, options, emit) {
       sessions.push(options)
       return { prompt: () => emit({ type: 'turn.started' }), interrupt: () => emit({ type: 'turn.completed', error: 'Interrupted' }), respond() {}, close() {} }
@@ -158,7 +170,7 @@ it('copies the picked Claude Code commands, and the imported projects’ own, as
   t.handle({ type: 'setup.import', folders: [project], servers: [], skills: [], instructions: [], commands: [command], projectCommands: true })
   await until(() => t.messages.some((m) => m.type === 'setup.imported'))
   const result = t.messages.find((m) => m.type === 'setup.imported')!
-  expect(result.type === 'setup.imported' && result.done).toEqual(['Made 1 space', 'Copied 2 commands as skills (copies: later edits in Claude Code don’t follow)'])
+  expect(result.type === 'setup.imported' && result.done).toEqual(['Made 1 space', 'Copied 2 commands as skills (copies: later edits to the originals don’t follow)'])
   // Each is a skill of Kothar's own, in the agents' skill list.
   const space = t.core.chats().find((c) => c.name === 'shop')!
   t.handle({ type: 'chat.send', chatId: space.id, text: 'Hi' })
@@ -231,6 +243,62 @@ it('offers Cursor’s servers and skills, and a picked project’s Cursor server
   const again = t.messages.findLast((m) => m.type === 'projects.suggested')!
   expect(again.type === 'projects.suggested' && again.setup?.skills).toEqual([])
   expect(snapshot(cursor)).toEqual(before)
+})
+
+it('brings a picked project’s own servers for its engine and for Cursor on one tick, and neither without it', async () => {
+  const home = temp('kothar-import-home-')
+  const project = join(home, 'code', 'api')
+  put(join(project, '.mcp.json'), JSON.stringify({ mcpServers: { sentry: { command: 'npx', args: ['-y', 'sentry-mcp'] } } }))
+  put(join(project, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { db: { command: 'npx', args: ['-y', 'db-mcp'] } } }))
+  const before = snapshot(project)
+  const t = await start(home)
+  t.handle({ type: 'setup.import', folders: [project], servers: [], skills: [], instructions: [] })
+  await until(() => t.messages.some((m) => m.type === 'setup.imported'))
+  expect(t.mcp.state().store?.servers() ?? []).toEqual([])
+
+  const other = join(home, 'code', 'web')
+  put(join(other, '.mcp.json'), JSON.stringify({ mcpServers: { sentry: { command: 'npx', args: ['-y', 'sentry-mcp'] } } }))
+  put(join(other, '.cursor', 'mcp.json'), JSON.stringify({ mcpServers: { db: { command: 'npx', args: ['-y', 'db-mcp'] } } }))
+  t.handle({ type: 'setup.import', folders: [other], servers: [], skills: [], instructions: [], projectServers: true })
+  await until(() => t.messages.filter((m) => m.type === 'setup.imported').length === 2)
+  expect(t.mcp.state().store!.servers().map((s) => [s.name, s.publisher])).toEqual([
+    ['sentry', 'held'],
+    ['db', 'Cursor'],
+  ])
+  expect(snapshot(project)).toEqual(before)
+})
+
+it('offers Cursor’s commands and imports them as skills, naming Cursor', async () => {
+  const home = temp('kothar-import-home-')
+  mkdirSync(join(home, '.cursor'), { recursive: true })
+  const webapp = join(home, 'dev', 'webapp')
+  const landing = join(home, 'dev', 'landing')
+  mkdirSync(join(webapp, '.git'), { recursive: true })
+  mkdirSync(landing, { recursive: true })
+  const storage = join(home, '.config', 'Cursor', 'User', 'workspaceStorage')
+  put(join(storage, 'a1', 'workspace.json'), JSON.stringify({ folder: `file://${webapp}` }))
+  put(join(storage, 'b2', 'workspace.json'), JSON.stringify({ folder: `file://${landing}` }))
+  put(join(storage, 'c3', 'workspace.json'), JSON.stringify({ folder: 'vscode-remote://ssh-remote+box/srv/app' }))
+  put(join(home, '.cursor', 'commands', 'refactor.md'), '# Refactor for readability\nKeep behaviour the same.\n')
+  const before = snapshot(join(home, '.cursor'))
+  const t = await start(home)
+
+  t.handle({ type: 'projects.suggest' })
+  await until(() => t.messages.some((m) => m.type === 'projects.suggested'))
+  const found = t.messages.find((m) => m.type === 'projects.suggested')!
+  if (found.type !== 'projects.suggested' || !found.setup) throw new Error('no answer')
+  // The projects come too (cursorFolders, imports.test.ts), but a temporary folder is never suggested, as here.
+  expect(found.setup.commands.map((c) => [c.name, c.description, c.app, c.engines])).toEqual([['refactor', 'Refactor for readability', 'Cursor', ['Cursor']]])
+
+  const [command] = found.setup.commands
+  const { engines: _, ...picked } = command!
+  t.handle({ type: 'setup.import', folders: [webapp], servers: [], skills: [], instructions: [], commands: [picked] })
+  await until(() => t.messages.some((m) => m.type === 'setup.imported'))
+  const result = t.messages.findLast((m) => m.type === 'setup.imported')!
+  expect(result.type === 'setup.imported' && result.done).toEqual(['Made 1 space', 'Copied /refactor as skills (copies: later edits to the originals don’t follow)'])
+  const skill = readFileSync(join(t.garage, 'extensions', 'skills', 'skills', 'refactor', 'SKILL.md'), 'utf8')
+  expect(skill).toContain('This was the Cursor command /refactor')
+  expect(snapshot(join(home, '.cursor'))).toEqual(before)
 })
 
 it('offers nothing from Cursor when it isn’t set up', async () => {

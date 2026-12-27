@@ -1466,6 +1466,13 @@ function assembleCore(options: {
       const found = await Promise.all(adapters.map((adapter) => adapter.commandsIn?.(machine, folders).catch(() => []) ?? []))
       return found.flat()
     },
+    projectServers: async (folders) => {
+      // Each under its engine's name, as Import lists the engines' other servers.
+      const found = await Promise.all(
+        adapters.map(async (adapter) => ((await adapter.serversIn?.(machine, folders).catch(() => [])) ?? []).map((s) => ({ ...s, app: s.app ?? adapter.name ?? adapter.id }))),
+      )
+      return found.flat()
+    },
   })
 
   const handle = openProtocol({

@@ -21,7 +21,7 @@ import { askOnce } from './ask-once.ts'
 import { watchLogin } from './browser-login.ts'
 import { MCP_CALL_TIMEOUT_S, withFolders } from './session-inputs.ts'
 import { recentFoldersIn } from './history.ts'
-import { codexServers, readSetupFiles } from './setup.ts'
+import { codexServers, commandsFrom, readSetupFiles } from './setup.ts'
 import { rpcClient } from './rpc.ts'
 import { codexUsageError, codexUsageReport, usageWindowsOf } from './codex-usage.ts'
 import { openLaunchFiles, PUT } from './launch-files.ts'
@@ -479,20 +479,23 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
     steering: true,
     limits: true,
 
-    // Its history, MCP servers (config.toml's [mcp_servers]), skills folders (its own and the shared ~/.agents/skills)
-    // and global AGENTS.md (AGENTS.override.md first, as Codex reads it).
+    // Its history, MCP servers (config.toml's [mcp_servers]), skills folders (its own and the shared ~/.agents/skills),
+    // global AGENTS.md (AGENTS.override.md first, as Codex reads it), and its custom prompts (offered as skills).
     userSetup: async (machine) => {
       const home = user.env.CODEX_HOME ?? join(user.home, '.codex')
       const config = join(home, 'config.toml')
+      const prompts = join(home, 'prompts')
       const [recentFolders, files] = await Promise.all([
         recentFoldersIn(machine, { kind: 'newestFiles', root: join(home, 'sessions'), pattern: 'rollout-*.jsonl' }),
         readSetupFiles(machine, {
           configs: [config],
           instructions: [join(home, 'AGENTS.override.md'), join(home, 'AGENTS.md')],
           skills: [join(home, 'skills'), join(user.home, '.agents', 'skills')],
+          commands: [prompts],
         }),
       ])
-      return { recentFolders, mcpServers: codexServers(files.configs.get(config), config), skills: files.skills, instructions: files.instructions.slice(0, 1) }
+      const commands = commandsFrom([prompts], files.commands).map((command) => ({ ...command, app: 'Codex' }))
+      return { recentFolders, mcpServers: codexServers(files.configs.get(config), config), skills: files.skills, instructions: files.instructions.slice(0, 1), commands }
     },
 
     async detect(machine) {

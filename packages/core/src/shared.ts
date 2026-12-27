@@ -410,6 +410,9 @@ export interface Adapter {
   // The slash commands these project folders keep for the engine (Claude Code's .claude/commands), read only once the
   // user picked the folders to import, as they may be in a folder macOS guards.
   commandsIn?(machine: Machine, folders: string[]): Promise<SetupImportCommand[]>
+  // The MCP servers these project folders keep for the engine (UserSetup.projectServers), read only once the user
+  // picked the folders and ticked their servers.
+  serversIn?(machine: Machine, folders: string[]): Promise<SetupServer[]>
   // The engine's built-in tools it knows, which Kothar can switch on and off per session (SessionOptions.tools,
   // noTools). Without it, the engine's tools can't be switched.
   tools?: EngineToolSpec[]
@@ -1121,23 +1124,29 @@ export type ContextItem = {
   // An instructions file of another app's (~/.claude/CLAUDE.md), linked for every chat by Import from your setup: read
   // live and read-only (Settings.linkedInstructions).
   linked?: true
-  // Folders only: the instruction files at the folder's root (FOLDER_INSTRUCTION_FILES, in that order) that exist,
-  // each read-only and read fresh every session. Unset on an item built
-  // before these existed: then text is the folder's AGENTS.md.
+  // Folders only: the instruction files at the folder's root (FOLDER_INSTRUCTION_FILES, in that order, then Cursor's
+  // always-applied rules) that exist, each read-only and read fresh every session. Unset on an item built before these
+  // existed: then text is the folder's AGENTS.md.
   instructions?: FolderInstruction[]
   // ≈tokens it adds to every message (estimateTokens, of the text the session gets).
   tokens?: number
 }
 
 /** The instruction files a folder's root may hold, in the order agents get them. Kothar reads each; engines don't. */
-export const FOLDER_INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'] as const
+// CLAUDE.local.md: Claude Code's personal one, kept out of git; .cursorrules: Cursor's older single file. Cursor's
+// .cursor/rules/*.mdc that apply always come after these (context.ts).
+export const FOLDER_INSTRUCTION_FILES = ['AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', '.cursorrules'] as const
+
+// Where a folder keeps Cursor's rules; each .mdc file there whose front matter says alwaysApply: true is read too.
+export const CURSOR_RULES_DIR = '.cursor/rules'
 
 /**
  * One instruction file at a folder's root. sameAs: the name of an earlier file it's a link to or a byte-for-byte copy
  * of, so agents get that one only (its text is then empty).
  */
 export type FolderInstruction = {
-  name: (typeof FOLDER_INSTRUCTION_FILES)[number]
+  // The file's path in the folder: one of FOLDER_INSTRUCTION_FILES, or .cursor/rules/<name>.mdc.
+  name: string
   path: string
   text: string
   sameAs?: string
@@ -1210,6 +1219,10 @@ export type UserSetup = {
   // Claude Code's own slash commands (~/.claude/commands), offered as skills.
   commands?: SetupImportCommand[]
   left?: SetupLeft[]
+  // The file, inside a project folder, where the engine keeps that project's own MCP servers (Claude Code's
+  // .mcp.json). Import offers it as one tick beside the other apps' (DetectedSetup.projectServers); Adapter.serversIn
+  // reads it, only from the folders picked and only on Import.
+  projectServers?: string
 }
 
 // Import from your setup → Bring what your old agent knows: a prompt the user pastes into their old agent, and what

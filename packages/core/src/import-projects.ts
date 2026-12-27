@@ -80,19 +80,24 @@ export function openImportProjects(deps: ImportProjectsDeps) {
     const extra: UserSetup[] = apps.map((app) => ({
       mcpServers: (app.mcpServers ?? []).map((server) => ({ ...server, app: server.app ?? app.source })),
       skills: app.skills ?? [],
+      commands: (app.commands ?? []).map((command) => ({ ...command, app: command.app ?? app.source })),
     }))
     const [folders, setup] = await Promise.all([
-      foldersOf(adapters, setups.map((one) => one.recentFolders ?? [])),
+      foldersOf(sources, [...setups.map((one) => one.recentFolders ?? []), ...apps.map((app) => (app.folders ?? []).filter((f) => f.path.startsWith('/')))]),
       joinSetups(sources, [...setups, ...extra], { machine: deps.machine, home: deps.home, prompted: promptedFolders(deps.home, platform) }),
     ])
-    const projectServers = apps.flatMap((app) => (app.projectServers ? [{ source: app.source, file: app.projectServers }] : []))
+    const projectServers = [
+      ...setups.flatMap((one, i) => (one.projectServers ? [{ source: adapters[i]!.name ?? adapters[i]!.id, file: one.projectServers }] : [])),
+      ...apps.flatMap((app) => (app.projectServers ? [{ source: app.source, file: app.projectServers }] : [])),
+    ]
     return { folders, setup: { ...setup, ...(projectServers.length && { projectServers }) } }
   }
 
   /** What Import projects offers, newest first. */
   const suggest = async (): Promise<SuggestedFolder[]> => (await scan()).folders
 
-  const foldersOf = async (adapters: Adapter[], histories: RecentFolder[][]): Promise<SuggestedFolder[]> => {
+  // Each history is a source's: an engine, or an app an extension found (Extension.findSetup), by its id or name.
+  const foldersOf = async (adapters: Pick<Adapter, 'id'>[], histories: RecentFolder[][]): Promise<SuggestedFolder[]> => {
     const found = new Map<string, { engines: string[]; at: string }>()
     histories.forEach((folders, i) => {
       for (const { path, at } of folders) {

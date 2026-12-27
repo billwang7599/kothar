@@ -429,6 +429,9 @@ const contentOf = (text: string, images: { mimeType: string; base64: string }[] 
   return blocks.length ? [{ type: 'text', text }, ...blocks] : text
 }
 
+// Where a project keeps its own MCP servers for Claude Code, checked into the repo.
+const PROJECT_SERVERS = '.mcp.json'
+
 export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
   return {
     id: 'claude-code',
@@ -471,10 +474,19 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       ]
       const commands = commandsFrom([join(configDir, 'commands')], files.commands)
       const left = claudeLeft(jsonOf(files.configs.get(settings)), own, files.counted.get(agents) ?? 0)
-      return { recentFolders, mcpServers, skills: files.skills, instructions: files.instructions, commands, left }
+      return { recentFolders, mcpServers, skills: files.skills, instructions: files.instructions, commands, left, ...(recentFolders.length > 0 && { projectServers: PROJECT_SERVERS }) }
     },
     // A project's own commands, in its .claude/commands.
     commandsIn: (machine, folders) => readCommands(machine, folders.map((folder) => join(folder, '.claude', 'commands'))),
+    // A project's own servers, in its .mcp.json (Claude Code's project scope).
+    serversIn: async (machine, folders) => {
+      const files = folders.map((folder) => join(folder, PROJECT_SERVERS))
+      const { configs } = await readSetupFiles(machine, { configs: files })
+      return files.flatMap((file) => {
+        const json = jsonOf(configs.get(file))
+        return serversFromMap(json && typeof json === 'object' && 'mcpServers' in json ? json.mcpServers : undefined, file)
+      })
+    },
 
     async detect(machine) {
       const options = { cwd: '/' }

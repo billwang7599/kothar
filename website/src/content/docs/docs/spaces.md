@@ -236,10 +236,10 @@ the space's first folder (**+2** if there are more), or says **Add a folder** in
 
 1. The space's **folders**. Click a folder to see where agents edit it, its checkout, **Open in Terminal** and
    **Remove**. Under each folder, a quiet line names the instruction files agents read from it, such as **Agents also
-   read AGENTS.md, CLAUDE.md**. Each name opens the file. Kothar reads a folder's own `AGENTS.md`, `CLAUDE.md` and
-   `GEMINI.md`, in that order, fresh for every message, so a repo set up for Claude Code or Gemini works as it is. A file
-   that's a link to, or a copy of, one above it is read once. Only the folder's top level counts. Edit them in the
-   folder.
+   read AGENTS.md, CLAUDE.md**. Each name opens the file. Kothar reads a folder's own `AGENTS.md`, `CLAUDE.md`,
+   `CLAUDE.local.md`, `GEMINI.md` and `.cursorrules`, in that order, then Cursor's rules in `.cursor/rules` that apply
+   always, fresh for every message, so a repo set up for Claude Code, Gemini or Cursor works as it is. A file that's a
+   link to, or a copy of, one above it is read once. Only the folder's top level counts. Edit them in the folder.
 2. Its **files**. Text files are pasted in full; other files go by path.
 3. **Add folder…** and **Add files…** (or a typed path in a browser tab). You can also drop folders and files on the
    button or the panel.

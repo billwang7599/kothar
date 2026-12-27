@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ExtensionContext, ExtensionHost } from '@kothar/extension-api'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, test } from 'vitest'
 import { BUNDLED } from './catalog.ts'
 import { openClients } from './clients.ts'
-import { appsOf, findImports, openImportChoice } from './imports.ts'
+import { appsOf, cursorFolders, findImports, openImportChoice } from './imports.ts'
 import { marketSection } from './market.ts'
 import { pageAction } from './settings-actions.ts'
 import { renderPage, type PageDeps, type PageState } from './settings-view.ts'
@@ -206,4 +206,28 @@ describe('importing', () => {
     expect(section.items([], context).some((item) => item.id === 'add-own')).toBe(false)
     expect(JSON.stringify(await section.render('add-own', context))).toContain('Import from other apps…')
   })
+})
+
+test('the projects Cursor opened: local folders only, newest first, one row per folder', () => {
+  const home = mkdtempSync(join(tmpdir(), 'kothar-cursor-'))
+  try {
+    const storage = join(home, 'Library', 'Application Support', 'Cursor', 'User', 'workspaceStorage')
+    const write = (dir: string, folder: unknown, at: number) => {
+      mkdirSync(join(storage, dir), { recursive: true })
+      writeFileSync(join(storage, dir, 'workspace.json'), JSON.stringify({ folder }))
+      utimesSync(join(storage, dir), at, at)
+    }
+    write('old', 'file:///Users/me/dev/landing', 1_000)
+    write('new', 'file:///Users/me/dev/web%20app', 3_000)
+    write('again', 'file:///Users/me/dev/landing', 2_000)
+    write('remote', 'vscode-remote://ssh-remote+box/srv/app', 4_000)
+    write('broken', 42, 5_000)
+    expect(cursorFolders(home)).toEqual([
+      { path: '/Users/me/dev/web app', at: new Date(3_000_000).toISOString() },
+      { path: '/Users/me/dev/landing', at: new Date(2_000_000).toISOString() },
+    ])
+    expect(cursorFolders(join(home, 'nobody'))).toEqual([])
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })

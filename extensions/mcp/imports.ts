@@ -1,8 +1,9 @@
 // Import from apps the user already uses: the MCP servers set up in Claude Desktop, Claude Code and Cursor, found
 // read-only and offered once. Importing is a copy the user chooses: Kothar never writes to these files, and never reads
 // them at session start (sessions start clean), only when the Tools tab or the Settings page is drawn.
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { SetupFound, SetupImportResult, SetupImportServer } from '@kothar/extension-api'
 import { addDraft, sameServer } from './add-servers.ts'
 import { fromObject, type Draft } from './paste.ts'
@@ -80,12 +81,65 @@ export const setupServerOf = (one: Found): SetupImportServer => ({
   ...(Object.keys(one.draft.headers).length && { headers: one.draft.headers }),
 })
 
-/** What Cursor has set up in this home folder, for Import from your setup. */
+/** What Cursor has set up in this home folder, for Import from your setup: its servers and the projects it opened. */
 export function cursorSetup(home: string): SetupFound | undefined {
   if (!existsSync(join(home, '.cursor'))) return undefined
   const file = join(home, CURSOR_MCP_FILE)
   const json = readJson(file)
-  return { source: 'Cursor', mcpServers: serversIn(isRecord(json) ? json.mcpServers : undefined, 'Cursor', file).map(setupServerOf), projectServers: CURSOR_MCP_FILE }
+  const folders = cursorFolders(home)
+  return {
+    source: 'Cursor',
+    mcpServers: serversIn(isRecord(json) ? json.mcpServers : undefined, 'Cursor', file).map(setupServerOf),
+    projectServers: CURSOR_MCP_FILE,
+    ...(folders.length && { folders }),
+  }
+}
+
+// Where Cursor keeps a folder per window it opened, each with a workspace.json naming the project (as VS Code does):
+// in Application Support on a Mac, ~/.config elsewhere. Not a folder macOS guards.
+const CURSOR_WORKSPACES = [join('Library', 'Application Support', 'Cursor', 'User', 'workspaceStorage'), join('.config', 'Cursor', 'User', 'workspaceStorage')]
+// More than anyone opened lately; the newest are kept.
+const MAX_CURSOR_WORKSPACES = 200
+
+/**
+ * The project folders Cursor opened, newest first, each when it was last used (its workspace folder's last change).
+ * Only local folders (file:// URIs), not remote ones; only workspace.json is read, never Cursor's state database.
+ */
+export function cursorFolders(home: string): { path: string; at: string }[] {
+  const found = new Map<string, number>()
+  for (const root of CURSOR_WORKSPACES.map((dir) => join(home, dir))) {
+    let names: string[]
+    try {
+      names = readdirSync(root)
+    } catch {
+      continue
+    }
+    const dirs = names
+      .map((name) => ({ dir: join(root, name), at: changedAt(join(root, name)) }))
+      .sort((a, b) => b.at - a.at)
+      .slice(0, MAX_CURSOR_WORKSPACES)
+    for (const { dir, at } of dirs) {
+      const saved = readJson(join(dir, 'workspace.json'))
+      const uri = isRecord(saved) && typeof saved.folder === 'string' ? saved.folder : undefined
+      if (!uri?.startsWith('file://')) continue
+      let path: string
+      try {
+        path = fileURLToPath(uri)
+      } catch {
+        continue
+      }
+      if ((found.get(path) ?? 0) < at) found.set(path, at)
+    }
+  }
+  return [...found].sort((a, b) => b[1] - a[1]).map(([path, at]) => ({ path, at: new Date(at).toISOString() }))
+}
+
+const changedAt = (path: string) => {
+  try {
+    return statSync(path).mtimeMs
+  } catch {
+    return 0
+  }
 }
 
 /** The servers these project folders keep for Cursor, read when the user imports them. */

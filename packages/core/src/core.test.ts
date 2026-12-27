@@ -4308,6 +4308,18 @@ describe('context', () => {
       expect(await instructionsOf(t, chat.id)).toBe('SHARED RULES\n\nCOPIED RULES')
     })
 
+    it('reads CLAUDE.local.md, .cursorrules and the Cursor rules that apply always, after the rest', async () => {
+      const t = setup(textScript)
+      const repo = folderOf({ 'CLAUDE.md': 'CLAUDE RULES', 'CLAUDE.local.md': 'MY LOCAL RULES', '.cursorrules': 'CURSOR RULES' })
+      mkdirSync(join(repo, '.cursor', 'rules'), { recursive: true })
+      writeFileSync(join(repo, '.cursor', 'rules', 'b-base.mdc'), '---\ndescription: base\nalwaysApply: true\n---\nALWAYS RULE\n')
+      writeFileSync(join(repo, '.cursor', 'rules', 'a-react.mdc'), '---\nglobs: "**/*.tsx"\nalwaysApply: false\n---\nONLY FOR TSX\n')
+      writeFileSync(join(repo, '.cursor', 'rules', 'notes.md'), 'NOT A RULE')
+      const chat = createChat(t, { name: 'App', folders: [repo] })
+      expect(filesOf(t, chat.id, repo)?.map((f) => f.name)).toEqual(['CLAUDE.md', 'CLAUDE.local.md', '.cursorrules', '.cursor/rules/b-base.mdc'])
+      expect(await instructionsOf(t, chat.id)).toBe('CLAUDE RULES\n\nMY LOCAL RULES\n\nCURSOR RULES\n\nALWAYS RULE')
+    })
+
     it('reads edits fresh, for the chat and the subagents below it', async () => {
       const first = setup(textScript)
       const repo = folderOf({ 'AGENTS.md': 'AGENTS RULES', 'CLAUDE.md': 'CLAUDE RULES' })

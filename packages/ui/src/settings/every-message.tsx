@@ -35,7 +35,7 @@ export function messageParts(cost: ToolCost, folders: readonly string[], aboutYo
   const joins = Math.max(0, (context?.tokens ?? 0) - sum(items))
   const rules = sum(items.filter((item) => item.source === 'core' || (item.source === 'extension' && !item.block))) + joins
   const yours = items.filter((item) => item.source === 'context')
-  // A folder's own instruction files (AGENTS.md, CLAUDE.md, GEMINI.md), read silently; a file attached from inside a
+  // A folder's own instruction files (AGENTS.md, CLAUDE.md, .cursorrules…), read silently; a file attached from inside a
   // folder is an attached file, not one of these.
   const instructionFile = (item: ToolCostItem) => item.name.startsWith('Instructions file: ')
   const folderOf = (item: ToolCostItem) => {

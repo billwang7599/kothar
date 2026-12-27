@@ -33,6 +33,8 @@ export type ImportSetupDeps = {
   contextChanged: () => void
   // The commands these folders keep for their engines (Adapter.commandsIn), read once they're picked.
   projectCommands: (folders: string[]) => Promise<SetupImportCommand[]>
+  // The MCP servers these folders keep for their engines (Adapter.serversIn), read once they're picked and ticked.
+  projectServers?: (folders: string[]) => Promise<SetupServer[]>
 }
 
 const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && !!item.trim()) : [])
@@ -99,8 +101,15 @@ export function openImportSetup(deps: ImportSetupDeps) {
       const found = await deps.projectCommands(choice.folders).catch(() => [])
       commands.push(...found.filter((c) => !commands.some((picked) => picked.name === c.name)))
     }
+    // A project's own servers for its engines join the picked ones; one already picked (same name, same file) isn't
+    // added twice. Extensions read their apps' project files themselves (SetupImport.projectFolders).
+    const mcpServers = choice.servers.map(({ attention: _, shown: _shown, ...server }: SetupServer & { shown?: string }) => server)
+    if (choice.projectServers && choice.folders.length && deps.projectServers) {
+      const found = await deps.projectServers(choice.folders).catch(() => [])
+      mcpServers.push(...found.filter((s) => !mcpServers.some((picked) => picked.name === s.name && picked.file === s.file)))
+    }
     const picked: SetupImport = {
-      mcpServers: choice.servers.map(({ attention: _, shown: _shown, ...server }: SetupServer & { shown?: string }) => server),
+      mcpServers,
       skillFolders: choice.skills,
       commands,
       projectFolders: choice.projectServers ? choice.folders : [],
