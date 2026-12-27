@@ -266,6 +266,13 @@ export function useCore(dispatch: (action: Action) => void) {
     let answers = false
     // Modes switched here that the core hasn't said back yet: a message sent right after goes in them too.
     let switched: Extract<ClientMessage, { type: 'extension.toggle' }>[] = []
+    // For an older core (chat/outbox.ts): each chat's context.get still to be answered, as only the last answer has
+    // everything sent before it; the chat whose answer is coming in (chat.context, then chat.extensions); the chats
+    // it has; and the modes of what was sent, as 0.6.0 gives a refused message back without them.
+    let asks = new Map<string, number>()
+    let answering: string | undefined
+    let there = new Set<string>()
+    const sentModes = new Map<string, string[]>()
     let retryMs = MIN_RETRY_MS
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
@@ -276,11 +283,13 @@ export function useCore(dispatch: (action: Action) => void) {
     const post = (message: ClientMessage) => {
       if (current?.readyState !== WebSocket.OPEN) return false
       current.send(JSON.stringify(message))
+      if (message.type === 'context.get') asks.set(message.chatId, (asks.get(message.chatId) ?? 0) + 1)
+      if (message.type === 'chat.send' && message.modes && !answers) sentModes.set(`${message.chatId}\n${message.text}`, message.modes)
       return true
     }
     // False keeps a message held: after a reload its picture is read back first, and by then the socket may have closed.
     const deliver = (message: ClientMessage) => ready && isOnline() && post(message)
-    const flush = () => outbox.flush(deliver, answers)
+    const flush = () => outbox.flush((m) => (m.type === 'context.get' && !there.has(m.chatId) ? 'gone' : deliver(m)), answers)
     const reportOnline = () => {
       post({ type: 'connectivity.report', online: isOnline() })
       flush()
@@ -291,7 +300,10 @@ export function useCore(dispatch: (action: Action) => void) {
     sendRef.current = (sending) => {
       if (sending.type !== 'chat.send') {
         if (sending.type === 'extension.toggle') switched.push(sending)
-        return post(sending)
+        post(sending)
+        // Picked while an older core is asked: asked again, so the answer has it.
+        if (sending.type === 'extension.toggle' && !answers) flush()
+        return
       }
       let { picked, ...message } = { picked: undefined, draft: true, id: fresh(), ...sending }
       for (const { chatId, extension, toggle, on } of switched) {
@@ -316,6 +328,7 @@ export function useCore(dispatch: (action: Action) => void) {
       current = socket
       ready = false
       switched = []
+      asks = new Map()
       // The last one may have been let go of without a close (phone/socket.ts).
       outbox.land()
       watch?.opening(socket)
@@ -362,6 +375,11 @@ export function useCore(dispatch: (action: Action) => void) {
         // One answered already isn't heard of twice: it was sent again before its first answer was known.
         if (message.type === 'chat.accepted') return outbox.drop(message.id)
         if (message.type === 'chat.refused' && message.id && !outbox.drop(message.id)) return
+        if (message.type === 'chat.added') there.add(message.chat.id)
+        if (message.type === 'chat.removed') there.delete(message.chatId)
+        if (message.type === 'chat.refused' && !answers) message.modes ??= sentModes.get(`${message.chatId}\n${message.text}`)
+        const answered = message.type === 'chat.extensions' && answering === message.chatId
+        answering = message.type === 'chat.context' ? message.chatId : undefined
         if (message.type === 'chat.extensions') {
           switched = switched.filter((s) => s.chatId !== message.chatId || message.toggles?.some((t: ComposerToggleInfo) => t.extension === s.extension && t.id === s.toggle && t.on !== s.on))
         }
@@ -385,7 +403,13 @@ export function useCore(dispatch: (action: Action) => void) {
         if (first) {
           ready = true
           answers = message.accepts === true
+          there = new Set(message.chats.map((c: { id: string }) => c.id))
           flush()
+        }
+        if (answered) {
+          const left = (asks.get(message.chatId) ?? 1) - 1
+          asks.set(message.chatId, left)
+          if (!left && !answers) outbox.flush(deliver, false, message)
         }
       }
       socket.onclose = (e) => {

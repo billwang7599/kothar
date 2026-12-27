@@ -22,6 +22,8 @@ import type { State } from './state.ts'
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 const PLAN = 'plan\nplan'
+/** now: it confirms messages. 0.6.1 doesn't, and 0.6.0 also ignores the modes a message came with, and a toggle's also. */
+type Core = 'now' | '0.6.1' | '0.6.0'
 const plan: Extension = {
   id: 'plan',
   name: 'Plan',
@@ -148,8 +150,16 @@ async function offline() {
     draw()
   }
   /** Back online: what each message sent then ran in, turn after turn. */
-  const ran = async (count: number, box = outbox, answers = false) => {
-    act(() => box.flush((m) => (send(m), true), answers))
+  const ran = async (count: number, box = outbox, kind: Core = '0.6.1') => {
+    const answers = kind === 'now'
+    const deliver = (m: ClientMessage) => {
+      const { modes: _, also: __, ...known } = m as Record<string, unknown>
+      send(kind === '0.6.0' ? (known as ClientMessage) : m)
+      return true
+    }
+    act(() => box.flush(deliver, answers))
+    // An older core is asked first, and answers at once (connection.ts).
+    if (!answers) act(() => box.flush(deliver, answers, heard.findLast((m) => m.type === 'chat.extensions')))
     for (const m of heard) if (m.type === 'chat.accepted') box.drop(m.id)
     for (let turn = 1; turn <= count; turn++) {
       await until(() => readOnly.length === turn)
@@ -217,6 +227,77 @@ test('/plan with a message uses up a Plan first already picked', async () => {
   expect(await t.ran(2)).toEqual({ readOnly: [true, false], logged: [['fix it', [PLAN]], ['next', undefined]] })
 })
 
+describe.each(['0.6.1', '0.6.0'] as const)('a core on Kothar %s, which doesn’t confirm messages', (core) => {
+  const [on, off] = [true, false].map((on) => ({ type: 'extension.toggle' as const, extension: 'plan', toggle: 'plan', on }))
+
+  test.each([[[true, false]], [[false, true]], [[true, false, true]]])('held in Plan first or not (%j): the first runs as it was sent, and none loses its Plan first', async (planned) => {
+    const t = await offline()
+    for (const [i, plan] of planned.entries()) {
+      if (plan) await t.pick()
+      await t.type(`m${i}`)
+    }
+    // The ones after the first wait for its turn, and go together.
+    expect((await t.ran(2, outbox, core)).readOnly).toEqual([planned[0], planned.slice(1).includes(true)])
+    await t.says(false)
+    expect(outbox.all()).toEqual([])
+  })
+
+  test.each([[true], [false]])('sent in Plan first: %s. Plan first picked since for the next message stays picked', async (planned) => {
+    const t = await offline()
+    if (planned) await t.pick()
+    await t.type('held')
+    await t.pick()
+    expect((await t.ran(1, outbox, core)).readOnly).toEqual([planned])
+    await t.says(true)
+  })
+
+  test.each([[true], [false]])('waiting without being offline, Plan first picked for it: %s. It goes as it was sent, and the pick is used up', async (planned) => {
+    const t = await offline()
+    if (planned) await t.pick()
+    const box = createOutbox(() => undefined, undefined)
+    void box.hold({ type: 'chat.send', chatId: t.chatId, text: 'held', draft: true }, planned ? [PLAN] : [])
+    // Picked for the next one, not for it.
+    if (!planned) await t.pick()
+    expect((await t.ran(1, box, core)).readOnly).toEqual([planned])
+    await t.says(!planned)
+  })
+
+  test('its mode’s extension turned off meanwhile: it waits rather than run and edit, and goes once it’s on again', async () => {
+    const t = await offline()
+    await t.pick()
+    await t.type('planned')
+    t.send({ type: 'extension.setEnabled', extensionId: 'plan', enabled: false })
+    t.send({ type: 'context.get', chatId: t.chatId })
+    expect((await t.ran(0, outbox, core)).logged).toEqual([])
+    expect(outbox.all().map((h) => h.message.text)).toEqual(['planned'])
+    t.send({ type: 'extension.setEnabled', extensionId: 'plan', enabled: true })
+    expect((await t.ran(1, outbox, core)).readOnly).toEqual([true])
+    expect(outbox.all()).toEqual([])
+  })
+
+  test('the socket closing before the answer, or before it could go: it stays, and Plan first isn’t left on', async () => {
+    const t = await offline()
+    await t.pick()
+    await t.type('planned')
+    const sent: ClientMessage[] = []
+    outbox.flush((m) => void sent.push(m))
+    expect(sent).toEqual([{ type: 'context.get', chatId: t.chatId }])
+    const closed = vi.fn(() => false)
+    outbox.flush(closed, false, { chatId: t.chatId, toggles: [{ extension: 'plan', id: 'plan', label: 'Plan first', on: false }] })
+    expect(outbox.all().map((h) => h.message.modes)).toEqual([[PLAN]])
+    expect((await t.ran(1, outbox, core)).readOnly).toEqual([true])
+    await t.says(false)
+  })
+
+  test('sent to steer the running turn, in Plan first: it waits for a turn of its own', () => {
+    const box = createOutbox(() => undefined, undefined)
+    void box.hold({ type: 'chat.send', chatId: 'space', text: 'planned', steer: true, modes: [PLAN] })
+    const sent: ClientMessage[] = []
+    box.flush((m) => sent.push(m), false, { chatId: 'space', toggles: [{ extension: 'plan', id: 'plan', label: 'Plan first', on: false }] })
+    expect(JSON.parse(JSON.stringify(sent))).toEqual([{ ...on, chatId: 'space' }, { type: 'chat.send', chatId: 'space', text: 'planned', modes: [PLAN], id: expect.any(String) }, { ...off, chatId: 'space' }])
+  })
+})
+
 const takeBack = () => host.querySelector<HTMLButtonElement>('button[aria-label="Take back"]')!
 const box = () => host.querySelector<HTMLTextAreaElement>('[data-composer] textarea')!.value
 
@@ -265,7 +346,7 @@ describe('the connection dropping before the core answers', () => {
     box.track(message, [PLAN])
     if (arrived) t.send(message)
     box.land()
-    expect(await t.ran(1, box, true)).toEqual({ readOnly: [true], logged: [['planned', [PLAN]]] })
+    expect(await t.ran(1, box, 'now')).toEqual({ readOnly: [true], logged: [['planned', [PLAN]]] })
     await t.says(false)
     expect(box.all()).toEqual([])
   })
@@ -277,7 +358,7 @@ describe('the connection dropping before the core answers', () => {
     box.track({ ...planned, chatId: t.chatId }, [PLAN])
     box.land()
     t.send({ type: 'extension.setEnabled', extensionId: 'plan', enabled: false })
-    expect(await t.ran(0, box, true)).toEqual({ readOnly: [], logged: [] })
+    expect(await t.ran(0, box, 'now')).toEqual({ readOnly: [], logged: [] })
     expect(t.heard).toContainEqual(expect.objectContaining({ type: 'chat.refused', id: 'p1', text: 'planned', modes: [PLAN] }))
   })
 })
