@@ -355,7 +355,7 @@ test('a report, another space’s message or an extension’s is only removed', 
 
 test('a message held while offline comes back with its files; ones lost in a reload are named', async () => {
   show([])
-  await act(() => outbox.hold({ type: 'chat.send', chatId: 'space', text: 'when you’re back', attachments: [file], draft: true }, ['a.txt']).then(() => {}))
+  await act(() => outbox.hold({ type: 'chat.send', chatId: 'space', text: 'when you’re back', attachments: [file], draft: true }).then(() => {}))
   press('Take back')
   expect(outbox.all()).toEqual([])
   expect(box().value).toBe('when you’re back')
@@ -363,7 +363,9 @@ test('a message held while offline comes back with its files; ones lost in a rel
 
   act(() => saveDraft('space', ''))
   setPendingOf('space', () => [])
-  await act(() => outbox.hold({ type: 'chat.send', chatId: 'space', text: 'see this', draft: true }, ['shot.png']).then(() => {}))
+  await act(() => outbox.hold({ type: 'chat.send', chatId: 'space', text: 'see this', attachments: [{ ...file, name: 'shot.png' }], draft: true }).then(() => {}))
+  // As a reload finds it with its files gone.
+  delete outbox.all()[0]!.message.attachments
   await vi.waitFor(() => expect(button('Take back')).not.toBeNull())
   press('Take back')
   expect(box().value).toBe('see this')

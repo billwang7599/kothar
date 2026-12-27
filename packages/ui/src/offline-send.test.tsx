@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // A message sent while the computer is offline stays in view as a queued row and goes once it's back (sweep2 OF-01).
-import { act, type ReactNode } from 'react'
+import { act, useCallback, useState, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
@@ -9,9 +9,9 @@ import type { ClientMessage, Upload } from '@kothar/core/shared'
 import { Chat, QueuedMessages as LateQueue } from './chat.tsx'
 import { useCore } from './connection.ts'
 import { OFFLINE_WORDS, OfflineNote } from './chat/above-composer.tsx'
-import { QueuedMessages } from './chat/queued-messages.tsx'
-import { createOutbox, LOST_IN_RELOAD, NOT_KEPT, outbox, OUTBOX_KEY } from './chat/outbox.ts'
-import type { ChatView } from './state.ts'
+import { LOST_IN_RELOAD, QueuedMessages, SEND_WORDS } from './chat/queued-messages.tsx'
+import { createOutbox, NOT_KEPT, outbox, OUTBOX_KEY, SLOW_MS } from './chat/outbox.ts'
+import type { Action, ChatView, State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -50,7 +50,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
-  act(() => outbox.flush(() => {}))
+  act(() => outbox.all().forEach((h) => outbox.drop(h.id)))
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -117,25 +118,47 @@ class FakeSocket {
     this.sent.push(JSON.parse(data))
   }
   close() {}
+  hear(message: object) {
+    act(() => this.onmessage?.({ data: JSON.stringify(message) }))
+  }
 }
-const open = (socket: FakeSocket) =>
+const opens = (socket: FakeSocket) =>
   act(() => {
     socket.readyState = FakeSocket.OPEN
     socket.onopen?.()
   })
+/** Opens with the core's snapshot; accepts: false for an older core. */
+const open = (socket: FakeSocket, accepts = true) => {
+  opens(socket)
+  socket.hear({ type: 'snapshot', chats: [], ...(accepts && { accepts }) })
+}
+/** The socket dies: the network, or the core restarting. */
+const drop = (socket: FakeSocket) =>
+  act(() => {
+    socket.readyState = 3
+    socket.onclose?.({ code: 1006 })
+  })
 const socketSends = (socket: FakeSocket) => socket.sent.filter((m) => m.type === 'chat.send')
+const accept = (socket: FakeSocket) => socketSends(socket).forEach((m) => socket.hear({ type: 'chat.accepted', chatId: m.chatId, id: m.id }))
 /** The chat wired to a real useCore over a FakeSocket, as main.tsx wires it. */
-function showLive() {
+function showLive({ hear = () => {}, extensionUi }: { hear?: (action: Action) => void; extensionUi?: State['extensionUi'] } = {}) {
   FakeSocket.made = []
   vi.stubGlobal('WebSocket', FakeSocket)
   function Live() {
-    const send = useCore(() => {})
+    const [connected, setConnected] = useState(true)
+    const send = useCore(
+      useCallback((action: Action) => {
+        if (action.type === 'connection') setConnected(action.connected)
+        hear(action)
+      }, []),
+    )
     return (
       <Chat
         chat={view()}
         chats={[view()]}
         engines={[{ id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true }]}
-        connected
+        connected={connected}
+        extensionUi={extensionUi}
         send={send}
         openSettings={() => {}}
         sidebarOpen
@@ -184,8 +207,11 @@ describe('a message sent while the computer is offline', () => {
     goOnline()
     expect(socket.sent.slice(-2)).toEqual([
       { type: 'connectivity.report', online: true },
-      { type: 'chat.send', chatId: 'space', text: 'Still there?', draft: true },
+      { type: 'chat.send', chatId: 'space', text: 'Still there?', draft: true, id: expect.any(String) },
     ])
+    // Its row stays until Kothar has it.
+    expect(queueList()!.textContent).toContain(SEND_WORDS.sending)
+    accept(socket)
     await gone(queueList)
     goOnline()
     expect(socketSends(socket)).toHaveLength(1)
@@ -225,6 +251,191 @@ describe('a message sent while the computer is offline', () => {
   })
 })
 
+// The window keeps each message until the core says it has it, and sends it again under the same id if the connection
+// drops first.
+describe('a message sent as the connection drops', () => {
+  const reconnected = async () => {
+    const before = FakeSocket.made.length
+    await vi.waitFor(() => expect(FakeSocket.made.length).toBeGreaterThan(before), { timeout: 3000 })
+    return FakeSocket.made.at(-1)!
+  }
+  const ids = (socket: FakeSocket) => socketSends(socket).map((m) => [m.text, m.id])
+  const saved = () => JSON.parse(sessionStorage.getItem(OUTBOX_KEY) ?? '[]')
+
+  test('goes again under the same id once reconnected, its row in view meanwhile', async () => {
+    const first = showLive()
+    open(first)
+    typeAndSend('Still there?')
+    // Nothing shows while the answer is quick, and nothing is saved.
+    expect([queueList(), box().value, saved()]).toEqual([null, '', []])
+    drop(first)
+    expect(queueList()!.textContent).toContain(`Still there?×${SEND_WORDS.back}`)
+    expect(saved()).toMatchObject([{ message: { text: 'Still there?' }, maybe: true }])
+    // The top of the chat and the message box say it's reconnecting; the row doesn't say so a third time.
+    expect(queueList()!.textContent).not.toMatch(/reconnecting/i)
+    const second = await reconnected()
+    open(second)
+    expect(ids(second)).toEqual(ids(first))
+    accept(second)
+    await gone(queueList)
+    expect([outbox.all(), saved()]).toEqual([[], []])
+  })
+
+  test('cut again and again, it still goes, in order and ahead of one sent since', async () => {
+    const first = showLive()
+    open(first)
+    typeAndSend('one')
+    typeAndSend('two')
+    drop(first)
+    const second = await reconnected()
+    open(second)
+    drop(second)
+    const third = await reconnected()
+    // Open, but its snapshot isn't in: this one waits behind the two.
+    opens(third)
+    typeAndSend('three')
+    expect(socketSends(third)).toEqual([])
+    third.hear({ type: 'snapshot', chats: [], accepts: true })
+    expect(ids(third).map(([text]) => text)).toEqual(['one', 'two', 'three'])
+    expect(ids(third).slice(0, 2)).toEqual(ids(first))
+  })
+
+  test('a refused one comes back once, however often it was sent', async () => {
+    const hear = vi.fn()
+    const first = showLive({ hear })
+    open(first)
+    typeAndSend('no')
+    drop(first)
+    const second = await reconnected()
+    open(second)
+    const refusal = { type: 'chat.refused', chatId: 'space', text: 'no', attachments: [], error: 'Archived', id: socketSends(second)[0]!.id }
+    second.hear(refusal)
+    second.hear(refusal)
+    drop(second)
+    expect(hear.mock.calls.filter(([a]) => a.type === 'chat.refused')).toHaveLength(1)
+    expect(outbox.all()).toEqual([])
+  })
+
+  test('unanswered for a second, it’s saved and shows as sending, with no taking it back', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const socket = showLive()
+    open(socket)
+    typeAndSend('slow')
+    act(() => vi.advanceTimersByTime(SLOW_MS - 1))
+    expect(queueList()).toBeNull()
+    act(() => vi.advanceTimersByTime(1))
+    expect(queueList()!.textContent).toBe(`slow×${SEND_WORDS.sending}`)
+    expect(queueList()!.querySelector('button')!.disabled).toBe(true)
+    expect(saved()).toMatchObject([{ message: { text: 'slow' }, maybe: true }])
+    accept(socket)
+    expect([outbox.all(), saved()]).toEqual([[], []])
+  })
+
+  test('an older core gets it once, and it’s forgotten, as before', async () => {
+    const first = showLive()
+    open(first, false)
+    typeAndSend('hello')
+    expect([socketSends(first).length, outbox.all()]).toEqual([1, []])
+    drop(first)
+    const second = await reconnected()
+    open(second, false)
+    expect([socketSends(second), queueList()]).toEqual([[], null])
+  })
+
+  const PLAN = { extension: 'plan', id: 'plan', label: 'Plan first' }
+  const ui = (on: boolean) => ({ chatId: 'space', panels: [], commands: [], toggles: [{ ...PLAN, on }] }) as State['extensionUi']
+  const off = { type: 'extension.toggle', chatId: 'space', extension: 'plan', toggle: 'plan', on: false }
+
+  test('sent in Plan first, it goes again in Plan first, which is then off for the next one', async () => {
+    const first = showLive({ extensionUi: ui(true) })
+    open(first)
+    typeAndSend('plan it')
+    expect(socketSends(first)[0]).not.toHaveProperty('modes')
+    expect(socketSends(first)[0]).not.toHaveProperty('picked')
+    drop(first)
+    const second = await reconnected()
+    open(second)
+    expect(second.sent.slice(-2)).toEqual([off, { ...socketSends(first)[0], modes: ['plan\nplan'] }])
+    // Again: turned off only once, so a pick made since for another message stands.
+    drop(second)
+    const third = await reconnected()
+    open(third)
+    expect(socketSends(third)).toMatchObject([{ modes: ['plan\nplan'] }])
+    expect(third.sent).not.toContainEqual(off)
+  })
+
+  test('sent in no mode, it goes again in none, whatever is picked by then', async () => {
+    const first = showLive({ extensionUi: ui(false) })
+    open(first)
+    typeAndSend('just do it')
+    drop(first)
+    const second = await reconnected()
+    open(second)
+    expect(socketSends(second)).toMatchObject([{ modes: [] }])
+  })
+
+  test('Plan first picked right before, the core not having said so yet: it goes again in Plan first', async () => {
+    const first = showLive({ extensionUi: ui(false) })
+    open(first)
+    const mode = host.querySelector<HTMLElement>('[data-mode-picker]')!
+    act(() => void mode.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    const item = await vi.waitFor(() => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((i) => i.textContent!.includes('Plan first'))!)
+    act(() => item.click())
+    expect(first.sent).toContainEqual({ ...off, on: true })
+    typeAndSend('plan it')
+    drop(first)
+    const second = await reconnected()
+    open(second)
+    expect(socketSends(second)).toMatchObject([{ text: 'plan it', modes: ['plan\nplan'] }])
+  })
+})
+
+describe('outbox: unanswered', () => {
+  const storage = () => {
+    const map = new Map<string, string>()
+    return { getItem: (k: string) => map.get(k) ?? null, setItem: vi.fn((k: string, v: string) => void map.set(k, v)), removeItem: (k: string) => void map.delete(k), map }
+  }
+
+  test('an ordinary send writes nothing to storage', () => {
+    const kept = storage()
+    const box = createOutbox(() => kept)
+    box.track({ type: 'chat.send', chatId: 'a', text: 'hi', id: 's1' })
+    expect([box.drop('s1'), box.drop('s1')]).toEqual([true, false])
+    expect(kept.setItem).not.toHaveBeenCalled()
+  })
+
+  test('the page reloading mid-send with a large picture: it goes again whole, under its id', async () => {
+    const kept = storage()
+    const small = { ...kept, setItem: (k: string, v: string) => { if (v.length > 1000) throw new DOMException('full', 'QuotaExceededError'); kept.setItem(k, v) } }
+    const files = new Map<string, Upload[]>()
+    const parked = { put: async (id: string, a: Upload[]) => void files.set(id, a), get: async (id: string) => files.get(id), drop: (id: string) => void files.delete(id) }
+    const picture: Upload = { name: 'shot.png', mimeType: 'image/png', base64: 'A'.repeat(5000) }
+    const box = createOutbox(() => small, parked)
+    box.track({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture], id: 'pic' })
+    box.land()
+    // The page may be gone before the picture is parked: the words are saved at once.
+    expect(kept.map.get(OUTBOX_KEY)).toContain('look')
+    await vi.waitFor(() => expect(files.size).toBe(1))
+    const reloaded = createOutbox(() => small, parked)
+    const sent: ClientMessage[] = []
+    reloaded.flush((m) => void sent.push(m), true)
+    await vi.waitFor(() => expect(sent).toMatchObject([{ id: 'pic', attachments: [picture] }]))
+    reloaded.drop('pic')
+    expect(files.size).toBe(0)
+  })
+
+  test('one the core may have isn’t sent again to a core that can’t tell a repeat, and its row says so', () => {
+    const box = createOutbox(() => storage())
+    box.track({ type: 'chat.send', chatId: 'space', text: 'maybe', id: 'm1' })
+    box.land()
+    const send = vi.fn()
+    box.flush(send)
+    expect(send).not.toHaveBeenCalled()
+    show(<QueuedMessages chat={view()} connected send={() => {}} held={box.all()} unhold={() => true} />)
+    expect(host.textContent).toBe(`maybe×${SEND_WORDS.unsure}`)
+  })
+})
+
 describe('outbox', () => {
   const memory = () => {
     const map = new Map<string, string>()
@@ -240,7 +451,7 @@ describe('outbox', () => {
     const storage = memory()
     const first = createOutbox(() => storage)
     first.hold({ type: 'chat.send', chatId: 'a', text: 'one' })
-    first.hold({ type: 'chat.send', chatId: 'b', text: 'two' }, ['notes.md'])
+    first.hold({ type: 'chat.send', chatId: 'b', text: 'two', attachments: [{ name: 'notes.md', mimeType: 'text/plain', base64: 'eA==' }] })
     expect(JSON.parse(storage.map.get(OUTBOX_KEY)!)).toHaveLength(2)
     const reloaded = createOutbox(() => storage)
     expect(reloaded.all().map((h) => [h.message.text, h.names])).toEqual([['one', undefined], ['two', ['notes.md']]])
@@ -278,7 +489,7 @@ describe('outbox', () => {
     const parked = parkedInMemory()
     const first = createOutbox(() => storage, parked)
     await first.hold({ type: 'chat.send', chatId: 'a', text: 'first' })
-    const kept = await first.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] }, ['shot.png'])
+    const kept = await first.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] })
     // The window reloads.
     const reloaded = createOutbox(() => storage, parked)
     expect(reloaded.all().map((h) => [h.message.text, h.names])).toEqual([['first', undefined], ['look', ['shot.png']]])
@@ -287,8 +498,8 @@ describe('outbox', () => {
     reloaded.flush((m) => void sent.push(m))
     await vi.waitFor(() => expect(sent).toHaveLength(2))
     expect(sent).toEqual([
-      { type: 'chat.send', chatId: 'a', text: 'first' },
-      { type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] },
+      { type: 'chat.send', chatId: 'a', text: 'first', id: expect.any(String) },
+      { type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture], id: expect.any(String) },
     ])
     expect(reloaded.all()).toEqual([])
     expect(storage.map.has(OUTBOX_KEY)).toBe(false)
@@ -298,7 +509,7 @@ describe('outbox', () => {
   test('taking back a held picture message lets go of its parked picture too', async () => {
     const parked = parkedInMemory()
     const box = createOutbox(() => small(), parked)
-    await box.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] }, ['shot.png'])
+    await box.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] })
     expect(parked.map.size).toBe(1)
     box.drop(box.all()[0]!.id)
     expect(parked.map.size).toBe(0)
@@ -308,8 +519,10 @@ describe('outbox', () => {
     const storage = small()
     const nowhere = { put: async () => Promise.reject(new Error('no room')), get: async () => undefined, drop: () => {} }
     const box = createOutbox(() => storage, nowhere)
-    expect(await box.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] }, ['shot.png'])).toBe(false)
-    expect(await box.hold({ type: 'chat.send', chatId: 'a', text: 'ok' })).toBe(false)
+    expect(await box.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] })).toBe(false)
+    // The words are kept all the same: after a reload the row says its picture is lost.
+    expect(createOutbox(() => storage, nowhere).all()).toMatchObject([{ message: { text: 'look' }, names: ['shot.png'], parked: true }])
+    expect(await box.hold({ type: 'chat.send', chatId: 'a', text: 'ok' })).toBe(true)
     const sent: ClientMessage[] = []
     box.flush((m) => void sent.push(m))
     await vi.waitFor(() => expect(sent).toHaveLength(2))
@@ -318,14 +531,14 @@ describe('outbox', () => {
   test('a picture lost between a reload and sending (its parked copy gone) isn’t sent without it: the row says so', async () => {
     const storage = small()
     const parked = parkedInMemory()
-    await createOutbox(() => storage, parked).hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] }, ['shot.png'])
+    await createOutbox(() => storage, parked).hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] })
     await createOutbox(() => storage, parked).hold({ type: 'chat.send', chatId: 'a', text: 'after' })
     parked.map.clear()
     const reloaded = createOutbox(() => storage, parked)
     const sent: ClientMessage[] = []
     reloaded.flush((m) => void sent.push(m))
     await vi.waitFor(() => expect(sent).toHaveLength(1))
-    expect(sent).toEqual([{ type: 'chat.send', chatId: 'a', text: 'after' }])
+    expect(sent).toEqual([{ type: 'chat.send', chatId: 'a', text: 'after', id: expect.any(String) }])
     expect(reloaded.all()).toMatchObject([{ message: { text: 'look' }, lost: true }])
     // It stays lost after another reload, until the user takes it back.
     expect(createOutbox(() => storage, parked).all()).toMatchObject([{ lost: true }])

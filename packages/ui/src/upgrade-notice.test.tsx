@@ -3,7 +3,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test } from 'vitest'
 import type { ClientMessage, ExtensionInfo, UpgradeInfo } from '@kothar/core/shared'
-import { UpgradeNotice, UpgradeSection, upgradeStatus } from './upgrade-notice.tsx'
+import { UpgradeNotice, upgradeStatus } from './upgrade-notice.tsx'
+import { UpgradeSection } from './settings/upgrade-section.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

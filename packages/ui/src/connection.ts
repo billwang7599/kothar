@@ -1,10 +1,10 @@
 import { startTransition, useCallback, useEffect, useRef } from 'react'
-import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, type ClientMessage, type SystemFont } from '@kothar/core/shared'
+import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, type ClientMessage, type ComposerToggleInfo, type SystemFont } from '@kothar/core/shared'
 import type { Action } from './state.ts'
 import { receiveTokenCounts } from './token-counts.ts'
 import { receiveDamagedSpaces } from './damaged-spaces-store.ts'
 import { isOnline, subscribeOnline } from './online.ts'
-import { outbox } from './chat/outbox.ts'
+import { fresh, outbox, type HeldSend } from './chat/outbox.ts'
 import { takeBacks } from './drafts.ts'
 import { introNews } from './intro-news.ts'
 import { watchCore } from './core-busy.ts'
@@ -17,7 +17,7 @@ const CORE_KEY = 'kothar.core'
 
 /** What one useCore socket hands its watch: the window's (core-busy.ts) or a phone page's (phone/socket.ts). */
 type Watched = {
-  socket: () => WebSocket | null
+  socket: () => WebSocket | undefined
   connect: () => void
   stopped: () => boolean
   /** Drops the backoff's wait and starts it again from the shortest. */
@@ -49,20 +49,20 @@ export function coreUrl(
   return url.href
 }
 
-export function attachmentUrl(socketUrl: string, chatId: string, path: string) {
+/** A page of the core behind a socket's address, with its token. path: the file it's asked for. */
+export function pageUrl(socketUrl: string, pathname: string, path?: string) {
   const url = new URL(socketUrl)
   url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
-  url.pathname = `/chats/${encodeURIComponent(chatId)}/attachments/${encodeURIComponent(path.split('/').at(-1) ?? '')}`
+  url.pathname = pathname
+  if (path !== undefined) url.searchParams.set('path', path)
   return url.href
 }
 
+export const attachmentUrl = (socketUrl: string, chatId: string, path: string) =>
+  pageUrl(socketUrl, `/chats/${encodeURIComponent(chatId)}/attachments/${encodeURIComponent(path.split('/').at(-1) ?? '')}`)
+
 /** Where files are streamed ahead of their message (core uploads.ts): POST to it, or DELETE with the upload's id. */
-export function uploadUrl(socketUrl: string, id?: string) {
-  const url = new URL(socketUrl)
-  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
-  url.pathname = id ? `/uploads/${encodeURIComponent(id)}` : '/uploads'
-  return url.href
-}
+export const uploadUrl = (socketUrl: string, id?: string) => pageUrl(socketUrl, id ? `/uploads/${encodeURIComponent(id)}` : '/uploads')
 
 export type FileUpload = { done: Promise<{ id: string; size: number }>; abort: () => void }
 
@@ -114,43 +114,7 @@ export function dropUpload(id: string) {
 }
 
 /** Where a picture a chat's reply shows is served (core.chatImage); the core finds the path in the chat's places. */
-function chatImageUrl(socketUrl: string, chatId: string, path: string) {
-  const url = new URL(socketUrl)
-  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
-  url.pathname = `/chats/${encodeURIComponent(chatId)}/image`
-  url.searchParams.set('path', path)
-  return url.href
-}
-
-/** The URL of a picture a chat's reply shows, from this window (its core and token). */
-export const windowChatImageUrl = (chatId: string, path: string) =>
-  chatImageUrl(windowCoreUrl(), chatId, path)
-
-/** Where a file an extension's file view shows is served (core.chatFile, a PDF); the core finds it in the chat's places. */
-function chatFileUrl(socketUrl: string, chatId: string, path: string) {
-  const url = new URL(socketUrl)
-  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
-  url.pathname = `/chats/${encodeURIComponent(chatId)}/file`
-  url.searchParams.set('path', path)
-  return url.href
-}
-
-/** The URL of a file an extension's file view shows, from this window (its core and token). */
-export const windowChatFileUrl = (chatId: string, path: string) =>
-  chatFileUrl(windowCoreUrl(), chatId, path)
-
-/** Where a picture in an extension's own folders is served (core.extensionFile); the core checks the path. */
-function extensionFileUrl(socketUrl: string, extension: string, path: string) {
-  const url = new URL(socketUrl)
-  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
-  url.pathname = `/extensions/${encodeURIComponent(extension)}/files`
-  url.searchParams.set('path', path)
-  return url.href
-}
-
-/** The URL of a picture in an extension's own folders, from this window (its core and token). */
-export const windowExtensionFileUrl = (extension: string, path: string) =>
-  extensionFileUrl(windowCoreUrl(), extension, path)
+export const windowChatImageUrl = (chatId: string, path: string) => pageUrl(windowCoreUrl(), `/chats/${encodeURIComponent(chatId)}/image`, path)
 
 // Read once: each `import.meta.env` is built into the code as its own copy of the whole object.
 const ENV = import.meta.env
@@ -289,31 +253,56 @@ export function frameBatcher<T>(deliver: (messages: T[]) => void, frames: Frames
   return { push, flush }
 }
 
+/** picked: the modes the user saw picked as they sent it (Plan first), for a message that may have to go again. */
+type Sending = ClientMessage | (HeldSend & { picked?: string[] })
+
 export function useCore(dispatch: (action: Action) => void) {
-  const socketRef = useRef<WebSocket | null>(null)
+  const sendRef = useRef<(message: Sending) => void>(undefined)
   useEffect(() => {
+    let current: WebSocket | undefined
+    // Whether the socket's snapshot is in, which nothing the user sends goes ahead of, and whether its core answers a
+    // message's id (chat/outbox.ts).
+    let ready = false
+    let answers = false
+    // Modes switched here that the core hasn't said back yet: a message sent right after goes in them too.
+    let switched: Extract<ClientMessage, { type: 'extension.toggle' }>[] = []
     let retryMs = MIN_RETRY_MS
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
     const token = readToken(location.hash, sessionStorage, shellHere())
     const core = coreHere(location.hash)
     // The computer's online state goes to the core as the socket opens and on each change (core connectivity.ts).
-    // Online and open, the messages this window held while offline go too, after the report (chat/outbox.ts).
+    // The messages this window holds go once it's online and the snapshot is in, after the report (chat/outbox.ts).
+    const post = (message: ClientMessage) => {
+      if (current?.readyState !== WebSocket.OPEN) return false
+      current.send(JSON.stringify(message))
+      return true
+    }
+    // False keeps a message held: after a reload its picture is read back first, and by then the socket may have closed.
+    const deliver = (message: ClientMessage) => ready && isOnline() && post(message)
+    const flush = () => outbox.flush(deliver, answers)
     const reportOnline = () => {
-      const socket = socketRef.current
-      if (socket?.readyState !== WebSocket.OPEN) return
-      const online = isOnline()
-      socket.send(JSON.stringify({ type: 'connectivity.report', online } satisfies ClientMessage))
-      if (!online) return
-      // After a reload a held picture is read back first, and by then this socket may have closed or the computer gone
-      // offline again: false keeps it held.
-      outbox.flush((message) => {
-        if (socket.readyState !== WebSocket.OPEN || !isOnline()) return false
-        socket.send(JSON.stringify(message))
-        return true
-      })
+      post({ type: 'connectivity.report', online: isOnline() })
+      flush()
     }
     const stopOnline = subscribeOnline(reportOnline)
+    // The page may be going for good: what's unanswered goes again after a reload.
+    window.addEventListener('pagehide', outbox.land)
+    sendRef.current = (sending) => {
+      if (sending.type !== 'chat.send') {
+        if (sending.type === 'extension.toggle') switched.push(sending)
+        return post(sending)
+      }
+      let { picked, ...message } = { picked: undefined, draft: true, id: fresh(), ...sending }
+      for (const { chatId, extension, toggle, on } of switched) {
+        const mode = `${extension}\n${toggle}`
+        if (chatId === message.chatId) picked = on ? [...(picked ?? []), mode] : picked?.filter((m) => m !== mode)
+      }
+      if (!outbox.waiting() && deliver(message)) return answers && outbox.track(message, picked)
+      // Behind the ones that wait, in order.
+      void outbox.hold(message, picked)
+      flush()
+    }
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)
     // A phone page's socket (phone/socket.ts): set before the app was drawn, only there.
     const phone = phoneSockets.current
@@ -322,7 +311,11 @@ export function useCore(dispatch: (action: Action) => void) {
       // A phone offers its key as the subprotocol after DEVICE_PROTOCOL; the core names back only DEVICE_PROTOCOL.
       const key = phone ? phone.key() : ''
       const socket = new WebSocket(coreUrl(ENV, location, token, core), key ? [DEVICE_PROTOCOL, key] : undefined)
-      socketRef.current = socket
+      current = socket
+      ready = false
+      switched = []
+      // The last one may have been let go of without a close (phone/socket.ts).
+      outbox.land()
       watch?.opening(socket)
       const say = (serverFrames.send = (m) => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(m)))
       // A message the window can't take in is logged, and the rest of its frame still arrives.
@@ -364,6 +357,12 @@ export function useCore(dispatch: (action: Action) => void) {
           return serverFrames.on?.(message)
         }
         if (stopped) return
+        // One answered already isn't heard of twice: it was sent again before its first answer was known.
+        if (message.type === 'chat.accepted') return outbox.drop(message.id)
+        if (message.type === 'chat.refused' && message.id && !outbox.drop(message.id)) return
+        if (message.type === 'chat.extensions') {
+          switched = switched.filter((s) => s.chatId !== message.chatId || message.toggles?.some((t: ComposerToggleInfo) => t.extension === s.extension && t.id === s.toggle && t.on !== s.on))
+        }
         receiveTokenCounts(message, say)
         receiveDamagedSpaces(message)
         // A message being taken back never keeps the rest of what the core said from the window.
@@ -374,17 +373,24 @@ export function useCore(dispatch: (action: Action) => void) {
             console.error("Kothar: a taken back message couldn't be put back yet", error)
           }
         }
+        const first = message.type === 'snapshot'
         if (takeBacks.on) hear()
-        else if (message.type === 'snapshot') {
+        else if (first) {
           takeBacks.missed = hear
           takeBacks.need?.()
         }
         batch.push(message)
+        if (first) {
+          ready = true
+          answers = message.accepts === true
+          flush()
+        }
       }
       socket.onclose = (e) => {
         watch?.closed()
         batch.flush()
         news.end()
+        outbox.land()
         const rejected = e.code === BAD_TOKEN_CLOSE_CODE
         // A phone signed out, or phone access turned off: the page starts again, and says which (phone/start.tsx).
         if (rejected && phone) return location.reload()
@@ -395,7 +401,7 @@ export function useCore(dispatch: (action: Action) => void) {
       }
     }
     watch = (phone?.watch ?? watchCore)({
-      socket: () => socketRef.current,
+      socket: () => current,
       connect,
       stopped: () => stopped,
       retryNow: () => {
@@ -409,24 +415,14 @@ export function useCore(dispatch: (action: Action) => void) {
       stopped = true
       watch?.stop()
       stopOnline()
+      window.removeEventListener('pagehide', outbox.land)
       clearTimeout(timer)
-      socketRef.current?.close()
+      current?.close()
     }
   }, [dispatch])
-  return useCallback((message: ClientMessage) => {
-    const socket = socketRef.current
-    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
-  }, [])
+  return useCallback((message: Sending) => void sendRef.current?.(message), [])
 }
 
-/** Where the core lists the fonts installed on this machine (core system-fonts.ts). */
-function fontsUrl(socketUrl: string) {
-  const url = new URL(socketUrl)
-  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
-  url.pathname = '/fonts'
-  return url.href
-}
-
-/** The installed fonts, from this window's core: family names and their weights. */
+/** The installed fonts, from this window's core (core system-fonts.ts): family names and their weights. */
 export const fetchInstalledFonts = (): Promise<SystemFont[]> =>
-  fetch(fontsUrl(windowCoreUrl())).then((r) => (r.ok ? r.json() : []))
+  fetch(pageUrl(windowCoreUrl(), '/fonts')).then((r) => (r.ok ? r.json() : []))

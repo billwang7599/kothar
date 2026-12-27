@@ -277,7 +277,8 @@ export type ChatEntry = { at: string } & (
   // from: sent by an extension (ExtensionHost.send), by that extension's id, not typed by the user.
   // modes: the composer modes it was sent with, each "<extension id>\n<toggle id>"; for a midTurn one, those on for the
   // turn it joined.
-  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true; from?: string; modes?: string[] }
+  // sent: the id the window gave it, so the same message sent again after a dropped connection doesn't run twice.
+  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true; from?: string; modes?: string[]; sent?: string }
   // quiet: a quiet child's report, logged for the user (NewChatSpec.showReport); it didn't start a turn.
   // from: an extension's report (ExtensionHost.report), by that extension's id; chatId is then the extension's id too.
   // changes: a subagent with its own checkouts changed something there, one line per repo; it waits for review.

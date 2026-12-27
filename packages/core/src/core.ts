@@ -1510,8 +1510,8 @@ function assembleCore(options: {
     updateChat,
     checkActive,
     setModel,
-    sendMessage: (chat, text, uploads, steering, modes) => {
-      if (!usageCommand.run(chat, text, uploads)) sendMessage(chat, text, uploads, steering, true, modes)
+    sendMessage: (chat, text, uploads, steering, modes, id) => {
+      if (!usageCommand.run(chat, text, uploads)) sendMessage(chat, text, uploads, steering, true, modes, id)
     },
     notOpen: (id) => {
       const chat = chats.get(id)

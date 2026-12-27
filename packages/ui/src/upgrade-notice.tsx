@@ -2,13 +2,9 @@
 // update is (update-notice.tsx, settings/updates.tsx): a notice at the top of the extension's sidebar tab with Update and
 // Not now, and an Updates row on its Settings page that always keeps Update until it's done. Nothing runs until the user
 // clicks Update. Once done, "Updated: …" offers Undo and OK; once a window showed it, it goes at the next start.
-import type { ReactNode } from 'react'
 import type { ClientMessage, ExtensionInfo, UpgradeAction, UpgradeInfo } from '@kothar/core/shared'
-import { Button, ErrorText } from './controls.tsx'
-import { Section, SettingRow } from './settings/rows.tsx'
+import { Button } from './controls.tsx'
 import { Banner } from './banners.tsx'
-
-const UPGRADES_HINT = 'Runs only when you click Update, and keeps a backup.'
 
 /** The update's status as one line, as the app's own says "Kothar X is available". */
 export function upgradeStatus(upgrade: UpgradeInfo): string {
@@ -33,13 +29,13 @@ const noticeShown = (upgrade: UpgradeInfo | undefined): upgrade is Exclude<Upgra
 // "Updated" goes at the next start once a window has shown it: each is told once per window.
 const told = new Set<string>()
 
-type Props = { extension: ExtensionInfo; connected: boolean; send: (message: ClientMessage) => void }
+export type UpgradeProps = { extension: ExtensionInfo; connected: boolean; send: (message: ClientMessage) => void }
 
-const actOn = ({ extension, send }: Pick<Props, 'extension' | 'send'>) => (action: UpgradeAction) =>
+export const actOn = ({ extension, send }: Pick<UpgradeProps, 'extension' | 'send'>) => (action: UpgradeAction) =>
   send({ type: 'extension.upgrade', extensionId: extension.id, action })
 
 /** At the top of the extension's sidebar tab, full width, as the app's update notice tops the chat. */
-export function UpgradeNotice({ extension, connected, send }: Props) {
+export function UpgradeNotice({ extension, connected, send }: UpgradeProps) {
   const upgrade = extension.upgrade
   if (!noticeShown(upgrade)) return null
   const act = actOn({ extension, send })
@@ -64,7 +60,7 @@ export function UpgradeNotice({ extension, connected, send }: Props) {
   )
 }
 
-function UpgradeButtons({ upgrade, connected, act, notice }: { upgrade: UpgradeInfo; connected: boolean; act: (action: UpgradeAction) => void; notice?: boolean }) {
+export function UpgradeButtons({ upgrade, connected, act, notice }: { upgrade: UpgradeInfo; connected: boolean; act: (action: UpgradeAction) => void; notice?: boolean }) {
   const { status } = upgrade
   if (status === 'available' || status === 'failed') {
     return (
@@ -94,28 +90,5 @@ function UpgradeButtons({ upgrade, connected, act, notice }: { upgrade: UpgradeI
         </Button>
       )}
     </span>
-  )
-}
-
-/**
- * Its Settings page's Updates section, shaped like Settings → General → Updates. newVersion: the row of a waiting new
- * version, first; "Up to date" then goes unsaid.
- */
-export function UpgradeSection({ extension, connected, send, newVersion }: Props & { newVersion?: ReactNode }) {
-  const upgrade = newVersion && extension.upgrade?.status === 'current' ? undefined : extension.upgrade
-  if (!upgrade) return newVersion ? <Section title="Updates">{newVersion}</Section> : null
-  const name = extension.community ? `${extension.name} ${extension.community.version}` : extension.name
-  return (
-    <Section title="Updates">
-      {newVersion}
-      <SettingRow
-        name={name}
-        hint={UPGRADES_HINT}
-        description={<span data-upgrade-status={upgrade.status}>{upgradeStatus(upgrade)}</span>}
-        below={upgrade.status === 'failed' && <ErrorText>{upgrade.error}</ErrorText>}
-      >
-        <UpgradeButtons upgrade={upgrade} connected={connected} act={actOn({ extension, send })} />
-      </SettingRow>
-    </Section>
   )
 }

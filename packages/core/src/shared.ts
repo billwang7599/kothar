@@ -1382,6 +1382,8 @@ export type QueuedMessage = {
   // Typed by the user (chat.send), so it can be edited while it waits (chat.editQueued). Not a report, an extension's or
   // another space's message, or a subagent's task.
   byUser?: true
+  // The window's id for the send (chat.send's id), logged with it, so the same one sent again is known (sends.ts).
+  sent?: string
   // A window has it open to edit: the whole queue waits until it's saved or cancelled, even once the turn ends. Saved,
   // so a restart mid-edit doesn't send the old wording either.
   editing?: true
@@ -1566,7 +1568,9 @@ export type ClientMessage =
   // instead of a thrown error, so nothing typed is lost.
   // modes: the composer modes picked when it was sent, as QueuedMessage.modes, [] for none: for a message the window held
   // while offline, which arrives late. Without it, the modes picked as it arrives go with it.
-  | { type: 'chat.send'; chatId: string; text: string; attachments?: Upload[]; steer?: boolean; draft?: boolean; modes?: string[] }
+  // id: made by the window, which keeps the message until the core answers chat.accepted (it's queued or logged) or
+  // chat.refused with it. The same id sent again, after a dropped connection, is answered again and never runs twice.
+  | { type: 'chat.send'; chatId: string; text: string; attachments?: Upload[]; steer?: boolean; draft?: boolean; modes?: string[]; id?: string }
   // The user's own message (QueuedMessage.byUser) comes back as chat.takenBack; anything else is only removed. confirms:
   // the window will say it has it (chat.handedBack). An older one doesn't, and its files wait 30 days (hand-backs.ts).
   | { type: 'chat.unqueue'; chatId: string; id: string; confirms?: boolean }
@@ -1890,6 +1894,8 @@ export type CoreMessage =
       connectivity?: Connectivity
       // Spaces whose files couldn't be read at start, shown in the sidebar as "Couldn't open"; absent from an older core.
       damaged?: DamagedSpace[]
+      // This core answers a chat.send's id and knows it again; absent from an older core, which does neither.
+      accepts?: true
     }
   // The damaged spaces changed: one opened again (chat.reopen).
   | { type: 'spaces.damaged'; spaces: DamagedSpace[] }
@@ -1922,8 +1928,10 @@ export type CoreMessage =
   // and the modes it was sent in (QueuedMessage.modes), to turn on again.
   | ({ type: 'chat.undone'; chatId: string; text: string; modes?: string[] } & FilesBack)
   // The answer to a chat.send with draft the core refused, to its sender: why, and the message to put back in the composer.
-  // modes: those the send came with, to turn on again.
-  | { type: 'chat.refused'; chatId: string; text: string; attachments: Upload[]; error: string; detail?: string; modes?: string[] }
+  // modes: those the send came with, to turn on again. id: the send's, if it had one.
+  | { type: 'chat.refused'; chatId: string; text: string; attachments: Upload[]; error: string; detail?: string; modes?: string[]; id?: string }
+  // The answer to a chat.send with an id, to its sender: the core has it (queued or logged), or had it already.
+  | { type: 'chat.accepted'; chatId: string; id: string }
   | { type: 'chat.delta'; chatId: string; text: string }
   | { type: 'chat.thinking'; chatId: string; text: string }
   // steers: see ChatState. Sent again when the turn's session opens or closes.

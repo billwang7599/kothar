@@ -2,7 +2,7 @@
 // found, Check now, and Update for any version found, including one the user said Not now to in the notice; then the
 // Check for updates automatically switch, off by default, since Kothar never contacts GitHub on its own unless asked.
 import { Button, Switch } from '../controls.tsx'
-import { updateStatus, updatesBridge, useUpdates } from '../updates.ts'
+import { updatesBridge, useUpdates, type UpdateInfo } from '../updates.ts'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 
@@ -11,6 +11,24 @@ const UPDATES_MORE = 'Updates install only when you click Update.'
 export const AUTO_LABEL = 'Check for updates automatically'
 export const AUTO_HINT = 'At launch and every few hours.'
 const AUTO_MORE = 'Off, Kothar never contacts GitHub by itself: it checks only when you click Check now.'
+
+/** The Settings row's status line. */
+export function updateStatus(info: UpdateInfo): string {
+  const { state } = info
+  switch (state.status) {
+    case 'checking':
+      return 'Checking…'
+    case 'available':
+      return `Kothar ${state.version} is available`
+    case 'downloading':
+      return `Downloading… ${state.percent}%`
+    case 'ready':
+      return 'Ready, restart to finish'
+    default:
+      if (state.error) return `Couldn’t check: ${state.error}`
+      return state.checked ? 'Up to date' : 'Not checked yet'
+  }
+}
 
 export function UpdatesSection() {
   const info = useUpdates()

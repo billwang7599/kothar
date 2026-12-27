@@ -45,6 +45,7 @@ import {
 } from './shared.ts'
 import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
 import { checkSwitch } from './settings.ts'
+import { hasSend, sendIdOf, tookSend } from './sends.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import { deleteCopies } from './take-back.ts'
 import type { HandBacks } from './hand-backs.ts'
@@ -230,7 +231,7 @@ function chatHandlers(deps: ChatDeps) {
 
 // Turns: messages, the queue, and the cards a running turn waits on.
 type TurnDeps = Pick<SharedDeps, 'chatFor'> & {
-  sendMessage: (chat: Chat, text: unknown, uploads: unknown, steering?: boolean, modes?: unknown) => void
+  sendMessage: (chat: Chat, text: unknown, uploads: unknown, steering?: boolean, modes?: unknown, id?: string) => void
   /** A chat that can't be opened just now, though it wasn't deleted: damaged, or its extension is off or gone. */
   notOpen: (chatId: string) => { name?: string } | undefined
   /** Whether a streamed file is still staged (uploads.ts), so a refused message can hand it back. */
@@ -259,9 +260,17 @@ function turnHandlers(deps: TurnDeps) {
     // A refused draft goes back to its sender, text and files, to put back in the composer; any other send that's
     // refused throws, as before.
     'chat.send': (message, reply) => {
-      if (message.draft !== true) return deps.sendMessage(chatFor(message.chatId), message.text, message.attachments, message.steer === true, message.modes)
+      const id = sendIdOf(message.id)
+      const take = () => {
+        const chat = chatFor(message.chatId)
+        if (id === undefined || !hasSend(chat, id)) deps.sendMessage(chat, message.text, message.attachments, message.steer === true, message.modes, id)
+        if (id === undefined) return
+        tookSend(chat, id)
+        reply({ type: 'chat.accepted', chatId: chat.info.id, id })
+      }
+      if (message.draft !== true) return take()
       try {
-        deps.sendMessage(chatFor(message.chatId), message.text, message.attachments, message.steer === true, message.modes)
+        take()
       } catch (error) {
         const chatId = String(message.chatId)
         // Held while its window was offline: the window puts it in that chat's box and keeps it there (ui away-chats.ts).
@@ -275,6 +284,7 @@ function turnHandlers(deps: TurnDeps) {
           error: closed ? notOpenWords(closed.name) : messageOf(error),
           ...(typeof detail === 'string' && { detail }),
           ...(message.modes?.length && { modes: message.modes }),
+          ...(id !== undefined && { id }),
         })
       }
     },

@@ -97,3 +97,18 @@ test('two tabs restoring the same held messages at once: exactly one keeps them'
   await claimed()
   expect(a.all().length + b.all().length).toBe(1)
 })
+
+test('a tab duplicated mid-send, the first already answered: both use one id, which the core runs once', async () => {
+  const tab = channel()
+  const storage = memory()
+  const first = createOutbox(() => storage, undefined, tab())
+  first.track({ type: 'chat.send', chatId: 'a', text: 'one', id: 'one' })
+  first.land()
+  const sent: ClientMessage[] = []
+  first.flush((m) => sent.push(m), true)
+  const copy = createOutbox(() => memory(storage.map), undefined, tab())
+  copy.flush((m) => sent.push(m), true)
+  first.drop('one')
+  await claimed()
+  expect(new Set(sent.map((m) => m.type === 'chat.send' && m.id))).toEqual(new Set(['one']))
+})
