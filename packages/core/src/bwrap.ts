@@ -524,11 +524,11 @@ export const onPath = (env: Record<string, string | undefined>) => {
  */
 /**
  * Why Kothar can't sandbox, short for the user's toast (no path, no bwrap output: those stay in `why`, on the console).
- * Linux looks once per server start, so each says to restart Kothar once bubblewrap is fixed.
+ * Linux looks once per server start, so a fixed bubblewrap needs the service restarted.
  */
 export const NO_BWRAP_HINT = {
-  missing: 'Install bubblewrap 0.5.0 or newer, then restart Kothar.',
-  old: 'bubblewrap is too old here. Update it to 0.5.0 or newer, then restart Kothar.',
+  missing: 'Install bubblewrap 0.5.0 or newer, then restart the kothar-server service.',
+  old: 'bubblewrap is too old here. Update it to 0.5.0 or newer, then restart the kothar-server service.',
   broken: 'bubblewrap can’t make a sandbox here. The server’s log says why.',
 }
 

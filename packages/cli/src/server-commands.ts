@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import { parseArgs } from 'node:util'
 import { readCliAccess } from '@kothar/core/cli-access'
+import { enginePath } from '@kothar/core/engine-path'
 import { share, stopSharing, type ShareDeps, type ShareFailure } from '@kothar/core/share-on-tailscale'
 import type { AccessReply, AccessRequest, DeviceInfo, KotharDescriptor, Machine } from '@kothar/core/shared'
 import { publishedCore, publishedPorts, type TailscaleOptions } from '@kothar/core/tailscale'
@@ -61,7 +62,7 @@ const SUBCOMMANDS: Record<string, { options: Options; positionals: [number, numb
 export type ServerIo = Io & {
   // Reads stdin up to `limit` bytes plus one, so a caller can tell it was longer (pair --name-stdin).
   stdin?: (limit: number) => Promise<string>
-  // Runs tailscale; tests pass a fake. Defaults to the real one, found on PATH.
+  // Runs tailscale; tests pass a fake. Defaults to the real one, found where the server finds it.
   tailscale?: Pick<Machine, 'run'>
   // Starts the core in this process (server run); tests pass a stub.
   runCore?: () => Promise<void>
@@ -267,14 +268,15 @@ async function revoke(ask: Ask, io: Io, id: string) {
 
 // --- Tailscale ---
 
-// Runs tailscale with no shell, its output kept in memory only (tailscale.ts never shows it).
-export const realTailscale: Pick<Machine, 'run'> = {
+// Runs tailscale with no shell, its output kept in memory only (tailscale.ts never shows it). Looked for where the server
+// looks (engine-path.ts): over a non-interactive ssh, a tailscale in ~/.local/bin often isn't on this shell's PATH.
+export const tailscaleRunner = (env: Record<string, string | undefined>, home: string): Pick<Machine, 'run'> => ({
   run: (command, args, options) =>
     new Promise((resolve) => {
       const child = execFile(
         command,
         args,
-        { cwd: options?.cwd, timeout: options?.timeoutMs, signal: options?.signal, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
+        { env: { ...env, PATH: enginePath(env.PATH, home) }, cwd: options?.cwd, timeout: options?.timeoutMs, signal: options?.signal, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
         (error, stdout, stderr) => {
           const errno = (error as NodeJS.ErrnoException | null)?.code
           if (errno === 'ENOENT') return resolve({ code: 127, stdout: '', stderr: '' })
@@ -284,10 +286,10 @@ export const realTailscale: Pick<Machine, 'run'> = {
       )
       child.stdout?.on('data', (chunk) => options?.onStdout?.(String(chunk)))
     }),
-}
+})
 
 const tailscaleOptions = (io: ServerIo): TailscaleOptions => ({
-  machine: io.tailscale ?? realTailscale,
+  machine: io.tailscale ?? tailscaleRunner(process.env, homedir()),
   cwd: homedir(),
   platform: io.platform ?? process.platform,
 })
