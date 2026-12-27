@@ -14,7 +14,7 @@
 //   install-server.sh    the installer
 //
 // It needs Node.js 26 or newer on the server (the extensions are TypeScript Node strips as it loads them). Nothing is
-// uploaded or published.
+// uploaded or published. No engine is in it: each comes from its maker, through `kothar server engines install`.
 import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'

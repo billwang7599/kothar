@@ -434,6 +434,8 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
     id: 'claude-code',
     name: 'Claude Code',
     install: 'curl -fsSL https://claude.ai/install.sh | bash',
+    // Claude Code's own installer puts claude in ~/.local/bin (macOS and Linux; Windows has a PowerShell one).
+    installOn: ['darwin', 'linux'],
     imageInput: true,
     kotharMcp: true,
     steering: true,

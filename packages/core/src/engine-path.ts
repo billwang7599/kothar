@@ -1,13 +1,13 @@
-// Where a headless Kothar (a Linux service under systemd) looks for engines. systemd starts it with a short PATH
-// (/usr/local/bin:/usr/bin:/bin...) and no login shell, so engines installed the usual ways (Claude Code's installer in
-// ~/.local/bin, npm under nvm or a user prefix, bun, cargo, OpenCode's installer) wouldn't be found. Their folders go
-// after the PATH it was given, so a PATH set on purpose still wins. The macOS app gets its PATH from the login shell
-// instead (packages/desktop shell-path.ts).
+// Where a headless Kothar (a Linux service under systemd, or a server under launchd) looks for engines. A service manager
+// starts it with a short PATH (/usr/local/bin:/usr/bin:/bin...) and no login shell, so engines installed the usual ways
+// (Claude Code's and Antigravity's installers in ~/.local/bin, npm under nvm or a user prefix, bun, cargo, OpenCode's
+// installer) wouldn't be found. Their folders go after the PATH it was given, so a PATH set on purpose still wins. The
+// macOS app gets its PATH from the login shell instead (packages/desktop shell-path.ts).
 import { existsSync, readdirSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 
 const USER_DIRS = ['.local/bin', 'bin', '.npm-global/bin', '.npm/bin', '.bun/bin', '.cargo/bin', '.volta/bin', '.deno/bin', '.opencode/bin']
-const SYSTEM_DIRS = ['/usr/local/bin', '/usr/bin', '/bin', '/snap/bin']
+const SYSTEM_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/snap/bin']
 
 // nvm's Node versions, newest first ("v22.3.0" before "v20.11.1").
 const nvmBins = (home: string, list: (dir: string) => string[]) => {
