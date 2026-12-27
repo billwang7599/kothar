@@ -75,8 +75,8 @@ function renderComposer({ status = 'idle', steers = false, skills = SKILLS }: { 
 }
 
 const box = () => container.querySelector<HTMLTextAreaElement>('textarea')!
-const picker = () => container.querySelector('[role="listbox"][aria-label="Skills"]')
-const rows = () => [...container.querySelectorAll('[role="listbox"][aria-label="Skills"] [role="option"]')].map((o) => o.textContent)
+const picker = () => container.querySelector('[role="listbox"][aria-label="Skills and commands"]')
+const rows = () => [...container.querySelectorAll('[role="listbox"][aria-label="Skills and commands"] [role="option"]')].map((o) => o.textContent)
 const selected = () => container.querySelector('[role="option"][aria-selected="true"]')?.textContent
 function type(text: string) {
   act(() => {

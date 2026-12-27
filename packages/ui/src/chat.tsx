@@ -3,7 +3,7 @@
 import type { ExtensionAction } from '@kothar/extension-api'
 import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject, type WheelEvent as ReactWheelEvent } from 'react'
 import { sameButDraft, useQuiet, useSteady } from './quiet.ts'
-import { pickedOf, turnOffModes, useDraftOffers } from './drafts.ts'
+import { pickedOf, turnOffModes, turnOnModes, useDraftOffers } from './drafts.ts'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   attachmentLimitOf,
@@ -1501,7 +1501,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const reconnects = waitsOn === 'connection' || waitsOn === 'service'
   const canAttach = canSend || canQueue
   const { dragging, dropHandlers } = useFileDrop(canAttach, attach)
-  const submit = (text: string, steer = false) => {
+  const submit = (text: string, steer = false, own?: string[]) => {
     if (!canAttach || (text.trim() === '' && !pending.length)) return false
     const still = pending.find((p) => !uploadOf(p))
     if (still) {
@@ -1520,11 +1520,15 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // chat's (stale); /usage takes none.
     const ui = props.extensionUi
     const known = ui?.chatId === chat.id && !ui.stale && !answeredByCard(text, attachments.length)
-    const modes = known ? pickedOf(ui.toggles) : undefined
+    const picked = known ? pickedOf(ui.toggles) : undefined
+    // own: `/plan fix it` goes in Plan, whatever is picked.
+    const modes = own ?? picked
     if (holding) {
       void outbox.hold({ ...message, ...(modes && { modes }) }).then((kept) => kept || props.notify(NOT_KEPT))
-      turnOffModes(chat.id, modes ?? [], send)
+      turnOffModes(chat.id, picked ?? [], send)
     } else {
+      // Picked for it here, as an older core takes only that.
+      turnOnModes(chat.id, own, send)
       // Sent as it is, the core takes the mode picked; sent again after a dropped connection, it goes in this one.
       const sending = { ...message, ...(modes && { picked: modes }) }
       send(sending)
@@ -2000,7 +2004,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                 submit={steady.submit}
                 interrupt={steady.interrupt}
                 toggles={props.extensionUi?.chatId === chat.id ? props.extensionUi.toggles : undefined}
-                togglesStale={props.extensionUi?.stale}
+                togglesStale={props.extensionUi?.stale || props.extensionUi?.chatId !== chat.id}
                 permissions={permissions}
                 send={send}
                 commands={engineCommands(engines.find((e) => e.id === (chat.run?.engine ?? chat.engine)))}

@@ -15,6 +15,7 @@ import { until } from '@kothar/core/test-wait'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { openCore } from '../../core/src/core.ts'
 import { Chat, QueuedMessages } from './chat.tsx'
+import { knownCommands } from './chat/composer.tsx'
 import { createOutbox, outbox } from './chat/outbox.ts'
 import type { State } from './state.ts'
 
@@ -33,7 +34,7 @@ const plan: Extension = {
 let root: Root
 let host: HTMLDivElement
 const cleanups: (() => unknown)[] = []
-beforeAll(() => QueuedMessages.late.start())
+beforeAll(() => Promise.all([QueuedMessages.late.start(), knownCommands.start()]))
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
@@ -196,6 +197,24 @@ test('the mode is still with it after a reload', async () => {
   await t.pick()
   await t.type('planned')
   expect((await t.ran(1, createOutbox(() => sessionStorage, undefined))).readOnly).toEqual([true])
+})
+
+test.each([
+  [['one', '/plan fix it'], [['one', undefined], ['fix it', [PLAN]]]],
+  [['/plan fix it', 'next'], [['fix it', [PLAN]], ['next', undefined]]],
+])('/plan with a message goes in Plan first with one Enter, and only it does: %j', async (texts, logged) => {
+  const t = await offline()
+  for (const text of texts) await t.type(text)
+  expect(t.picked()).toBe('')
+  expect(await t.ran(2)).toEqual({ readOnly: logged.map(([, modes]) => !!modes), logged })
+})
+
+test('/plan with a message uses up a Plan first already picked', async () => {
+  const t = await offline()
+  await t.pick()
+  await t.type('/plan fix it')
+  await t.type('next')
+  expect(await t.ran(2)).toEqual({ readOnly: [true, false], logged: [['fix it', [PLAN]], ['next', undefined]] })
 })
 
 const takeBack = () => host.querySelector<HTMLButtonElement>('button[aria-label="Take back"]')!

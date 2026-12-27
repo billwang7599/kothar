@@ -7,6 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ClientMessage, Upload } from '@kothar/core/shared'
 import { Chat, QueuedMessages as LateQueue } from './chat.tsx'
+import { knownCommands } from './chat/composer.tsx'
 import { useCore } from './connection.ts'
 import { OFFLINE_WORDS, OfflineNote } from './chat/above-composer.tsx'
 import { LOST_IN_RELOAD, QueuedMessages, SEND_WORDS } from './chat/queued-messages.tsx'
@@ -35,7 +36,7 @@ let host: HTMLDivElement
 let onLine = true
 
 // The queue loads late (chat.tsx): in before any test, so none leans on an earlier one having loaded it.
-beforeAll(() => LateQueue.late.start())
+beforeAll(() => Promise.all([LateQueue.late.start(), knownCommands.start()]))
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
@@ -387,6 +388,50 @@ describe('a message sent as the connection drops', () => {
     const second = await reconnected()
     open(second)
     expect(socketSends(second)).toMatchObject([{ text: 'plan it', modes: ['plan\nplan'] }])
+  })
+
+  test('/plan with a message: Plan first goes on just before it, and it goes again in it, once; the next goes in none', async () => {
+    const first = showLive({ extensionUi: ui(false) })
+    open(first)
+    typeAndSend('/plan fix it')
+    expect(first.sent.slice(-2)).toEqual([{ ...off, on: true }, { type: 'chat.send', chatId: 'space', text: 'fix it', draft: true, id: expect.any(String) }])
+    // Before the core has said anything back.
+    typeAndSend('next')
+    drop(first)
+    const second = await reconnected()
+    open(second)
+    expect(ids(second)).toEqual(ids(first))
+    expect(socketSends(second)).toMatchObject([{ text: 'fix it', modes: ['plan\nplan'] }, { text: 'next', modes: [] }])
+    accept(second)
+    typeAndSend('later')
+    drop(second)
+    const third = await reconnected()
+    open(third)
+    expect(socketSends(third)).toMatchObject([{ text: 'later', modes: [] }])
+  })
+
+  test('/plan with a message, behind one still waiting to go: only it goes in Plan first', async () => {
+    const socket = showLive({ extensionUi: ui(false) })
+    // Its snapshot isn't in, so both wait.
+    opens(socket)
+    typeAndSend('one')
+    typeAndSend('/plan fix it')
+    expect(socketSends(socket)).toEqual([])
+    socket.hear({ type: 'snapshot', chats: [], accepts: true })
+    expect(socketSends(socket)).toMatchObject([{ text: 'one', modes: [] }, { text: 'fix it', modes: ['plan\nplan'] }])
+    expect(socket.sent.filter((m) => m.type === 'extension.toggle').at(-1)).toEqual(off)
+  })
+
+  test('/usage sent right after picking Plan first takes none, so the next message still goes in it', async () => {
+    const first = showLive({ extensionUi: ui(false) })
+    open(first)
+    typeAndSend('/plan')
+    typeAndSend('/usage')
+    typeAndSend('plan it')
+    drop(first)
+    const second = await reconnected()
+    open(second)
+    expect(socketSends(second).at(-1)).toMatchObject({ text: 'plan it', modes: ['plan\nplan'] })
   })
 })
 
