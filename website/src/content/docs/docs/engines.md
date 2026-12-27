@@ -10,7 +10,7 @@ UI. You do everything in Kothar.
 |---|---|
 | **Claude Code** | Asks before tools run, so permission cards work fully. Reports tokens and cost. |
 | **Codex** | Reports tokens, not cost. |
-| **OpenCode** | Runs with providers and API keys you add in Kothar. Reports tokens and cost. |
+| **OpenCode** | Runs with providers and API keys you add in Kothar, or [local models](#local-models). Reports tokens and cost. |
 | **Antigravity CLI** | Google's agent that replaces Gemini CLI for personal accounts. Asks before edits, commands and extension tools. Runs with the Google sign-in you made with `agy` in a terminal, or a Gemini API key you add in Kothar. Reports tokens, not cost. |
 | **Any ACP agent** | Any agent that speaks the [Agent Client Protocol](https://agentclientprotocol.com), added by you. |
 
@@ -75,6 +75,36 @@ like picking a Wi-Fi network.
 
 Saved accounts stay in Kothar's main folder. Accounts saved with a name by an earlier version keep working; only the
 name is gone.
+
+### Local models
+
+OpenCode can run models from a server on your computer: [Ollama](https://ollama.com), LM Studio, llama.cpp's server,
+vLLM or anything else with an OpenAI-compatible API. There's nothing to sign in to.
+
+1. Start the server and get a model that can use tools, such as `ollama pull qwen3`.
+2. In **Settings → Engines → Accounts**, under OpenCode, click **Add account…** and pick **Local models**.
+3. The address is filled in for Ollama (`http://localhost:11434`). Change it for another server, then click **Save**.
+
+Kothar reads the server's models only when you click **Save**, or **Check again** in the row's **⋯** menu, never in the
+background. They show in the model picker under OpenCode, whichever OpenCode account is in use. To pick up a model you
+added later, use **Check again**. If the server wants a key, click **Needs a key?**. Kothar sends the key to that address
+only; change the address and you type it again.
+
+- **localhost is the computer Kothar runs on.** If you opened Kothar from your phone or another computer, or it runs on
+  a server, `localhost` still means Kothar's computer, not the one in front of you. For a model server on another
+  machine, type that machine's address, and set the server to accept connections from your network.
+- **Models that can't use tools are left out.** Agents need tools to read and edit files. The row says how many were
+  left out; point at it to see which. Ollama says which models can; other servers don't, so all of theirs are offered.
+  Models Ollama runs in its own cloud aren't listed, since they aren't local.
+- **Give your models a long context.** Many servers start with about 4k tokens, too short for an agent: the start of the
+  chat is dropped or the message fails. Set it to 64k: **Context length** in Ollama's settings (or
+  `OLLAMA_CONTEXT_LENGTH=65536 ollama serve`), the context length you load the model with in LM Studio, or `-c 65536` for
+  llama.cpp. Kothar can't change it for you. The row warns when the server says a model gets less than it should; Ollama
+  and LM Studio say so only for a model that's loaded when Kothar checks.
+- **Memory may use another model.** Chats with a local model go to your server, but Memory writes its summaries with the
+  model in **Settings → Engines → Models → Summaries**. Pick a local one there to keep those on your computer too.
+- **If something's wrong, the row says what:** the server isn't running, it has no models, it turned down the key, or
+  none of its models can use tools.
 
 ### When a sign-in expires
 

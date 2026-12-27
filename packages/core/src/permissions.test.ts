@@ -446,7 +446,7 @@ describe('logins linked into an engine’s run folder', () => {
   }
 
   const account = write(join(garage, 'accounts', 'opencode', 'account', 'auth.json'))
-  const localKey = write(join(garage, 'accounts', 'opencode', 'local-key-1'))
+  const localKey = write(join(garage, 'accounts', 'opencode', 'local-key-0a1b2c3d4e5f'))
   const run = join(temp, 'kothar-opencode.Ab12Cd')
   link(account, join(run, 'data', 'opencode', 'auth.json'))
   link(localKey, join(run, 'config', 'opencode', 'local-key'))
@@ -488,6 +488,8 @@ describe('logins linked into an engine’s run folder', () => {
       'cat ${XDG_DATA_HOME:-${HOME}/.local/share}/opencode/auth.json',
       'cat $XDG_DATA_HOME/opencode/auth*',
       'cat "$XDG_CONFIG_HOME/opencode/local-key"',
+      `cat "${localKey}"`,
+      `cat "${dirname(localKey)}/"local-key-*`,
       `cat "${codexRun}/auth.json"`,
       'cat "$CODEX_HOME/auth.json"',
       'cat ${CODEX_HOME:-~/.codex}/auth.json',
@@ -508,6 +510,7 @@ describe('logins linked into an engine’s run folder', () => {
     })
 
     it('so does the read tool, a search of the folder or a wildcard over it, wherever the link leads', () => {
+      expect([byTool('read', localKey), byTool('read', join(run, 'config', 'opencode', 'local-key'))]).toEqual(['asks', 'asks'])
       for (const folder of [run, elsewhere]) {
         expect(byTool('read', join(folder, 'data', 'opencode', 'auth.json')), folder).toBe('asks')
         expect([byTool('search', folder), byTool('search', join(folder, 'data'))], folder).toEqual(['asks', 'asks'])

@@ -815,7 +815,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                   Stopping engines…
                 </Banner>
               )}
-              {engine?.enabled && (!engine.installed || !signedIn) && (
+              {engine && engineBlock(engine.id) && (
                 <EngineBanner engine={engine} accounts={accounts} account={activeAccount} connected={connected} send={send} openEngines={() => openSettings('engines')} signInBelow={signInBelow} />
               )}
               {state.connected && !quitting && state.restart.changes.length > 0 && (

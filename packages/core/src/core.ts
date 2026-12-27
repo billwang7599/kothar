@@ -258,6 +258,7 @@ function assembleCore(options: {
     machine,
     settings,
     acpAgentOf: (engine) => acpAgents.agentOf(engine),
+    localModelsOf: (engine) => accounts.localModelsOf(engine),
     broadcast: (message) => broadcast(message),
   })
   // The user's ACP agents; detection and chats come in through functions, as they open further down.
@@ -519,6 +520,11 @@ function assembleCore(options: {
     machine,
     broadcast,
     isBusy: engineBusy,
+    localModelsChanged(engine) {
+      broadcast({ type: 'engine.updated', engine: engineInfo(engine) })
+      models.settle()
+      followModels()
+    },
   })
   void accounts.refresh()
 

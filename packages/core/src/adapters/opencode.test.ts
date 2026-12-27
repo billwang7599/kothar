@@ -517,6 +517,119 @@ describe('OpenCode one-shot completions', () => {
   })
 })
 
+describe('OpenCode with local models', () => {
+  const localModels = {
+    url: 'http://localhost:11434',
+    models: [
+      { id: 'qwen3:8b', context: 40_960, tools: true },
+      { id: 'gemma:2b', context: 8192, tools: false },
+    ],
+  }
+  const model = 'kothar-local/qwen3:8b'
+  const home = { home: '/Users/me', platform: 'darwin' as const }
+
+  it("adds Kothar's OpenAI-compatible provider to the run's config, each model with its context and tool calling", () => {
+    const { fake } = startSession({ localModels, model })
+    expect(configOf(fake.spawned[0]?.env).provider).toEqual({
+      'kothar-local': {
+        npm: '@ai-sdk/openai-compatible',
+        name: 'Local models',
+        options: { baseURL: 'http://localhost:11434/v1' },
+        models: {
+          'qwen3:8b': { name: 'qwen3:8b', tool_call: true, limit: { context: 40_960, output: 8192 } },
+          'gemma:2b': { name: 'gemma:2b', tool_call: false, limit: { context: 8192, output: 2048 } },
+        },
+      },
+    })
+    expect(opencode.localModels?.modelId('qwen3:8b')).toBe(model)
+  })
+
+  it('says nothing of the server to a run on any other model', () => {
+    const { fake } = startSession({ localModels: { ...localModels, keyFile: '/keys/one' }, model: 'openai/gpt-5.5' })
+    expect(JSON.stringify(fake.spawned)).not.toContain('11434')
+    expect(JSON.stringify(fake.spawned)).not.toContain('/keys/one')
+  })
+
+  it("links the key's file beside the config, which names it, so the key is in no config or environment", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kothar-local-key-'))
+    try {
+      const keyFile = join(dir, 'key file')
+      writeFileSync(keyFile, 'sk-local-secret')
+      const { fake } = startSession({ localModels: { ...localModels, keyFile }, model })
+      const { args, env } = fake.spawned[0]!
+      expect(JSON.stringify({ args, env })).not.toContain('sk-local-secret')
+      expect(configOf(env).provider['kothar-local'].options.apiKey).toBe('{file:./local-key}')
+      // The launch script itself, with an opencode that prints what its config folder has.
+      const bin = join(dir, 'opencode')
+      writeFileSync(bin, '#!/bin/sh\ncat "$XDG_CONFIG_HOME/opencode/local-key"\nenv | grep -c LOCAL_KEY\nprintf %s "$XDG_CONFIG_HOME/opencode/local-key"\n')
+      chmodSync(bin, 0o755)
+      const ran = await localMachine.run('/bin/sh', args, { cwd: '/', env: { ...env, PATH: `${dir}:${process.env.PATH}`, TMPDIR: dir } })
+      const [printed, link] = ran.stdout.split('\n')
+      expect(printed).toBe('sk-local-secret0')
+      // The permission rules know the link by its name, so a command that reads the key by it asks.
+      expect(runLoginsAt(fold(dirname(dirname(dirname(link!)))))).toContain(fold(link!))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("keeps the user's proxy away from the local server, and leaves the environment alone without one", () => {
+    const proxied = createOpencode({ ...home, env: { HTTPS_PROXY: 'http://proxy:8080', NO_PROXY: 'corp.example' } })
+    expect(startSession({ localModels, model }, proxied).fake.spawned[0]?.env).toMatchObject({ NO_PROXY: 'corp.example,127.0.0.1,localhost', no_proxy: 'corp.example,127.0.0.1,localhost' })
+    expect(startSession({ localModels }, proxied).fake.spawned[0]?.env).not.toHaveProperty('NO_PROXY')
+    expect(startSession({ localModels, model }, createOpencode({ ...home, env: {} })).fake.spawned[0]?.env).not.toHaveProperty('NO_PROXY')
+  })
+
+  it('one-shot calls get the provider too, and a model without tools says so plainly', async () => {
+    const stdout = JSON.stringify({ type: 'error', error: { name: 'APIError', data: { message: 'registry.ollama.ai/library/gemma:2b does not support tools' } } }) + '\n'
+    const fake = fakeMachine({ '/bin/sh': { code: 1, stdout, stderr: '' } })
+    const request = { cwd: '/', system: 's', prompt: 'p', model: 'kothar-local/gemma:2b', timeoutMs: 1, localModels }
+    await expect(opencode.complete!(fake.machine, request)).rejects.toThrow("This model can't call tools")
+    expect(configOf(fake.ran[0]?.env).provider['kothar-local'].models['qwen3:8b']).toBeDefined()
+  })
+
+  it.each([
+    ['Unable to connect. Is the computer able to access the url?', "Can't reach your local model server at localhost:11434. Is it running?"],
+    ['401 Unauthorized: invalid api key', 'Your local model server turned down the key. Change it in Settings → Engines, under Local models.'],
+    ['429 too many requests', '429 too many requests'],
+  ])('says what went wrong at the local server (%s), as no sign-in, limit or offline error', async (logged, error) => {
+    const { fake, events, session } = startSession({ localModels, model })
+    fake.stdout(INITIALIZED)
+    await tick()
+    fake.stdout(created([{ ...MODEL_OPTIONS[0], currentValue: model, options: [{ value: model }] }]))
+    await tick()
+    session.prompt('hi')
+    fake.stdout(`timestamp=1 level=ERROR message="stream error" error.error="AI_APICallError: ${logged}"\n`)
+    const { id } = fake.sent().find((m) => m.method === 'session/prompt')
+    fake.stdout(line({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } }))
+    await tick()
+    expect(events.findLast((e) => e.type === 'turn.completed')).toEqual({ type: 'turn.completed', error, errorKind: 'other' })
+    expect(types(events)).not.toContain('limit.reached')
+  })
+
+  it('stops a turn whose local server is off, which OpenCode would retry forever, and can take the next one', async () => {
+    const { fake, events, session } = startSession({ localModels, model })
+    fake.stdout(INITIALIZED)
+    await tick()
+    fake.stdout(created([{ ...MODEL_OPTIONS[0], currentValue: model, options: [{ value: model }] }]))
+    await tick()
+    const cancels = () => fake.sent().filter((m) => m.method === 'session/cancel').length
+    const prompts = () => fake.sent().filter((m) => m.method === 'session/prompt')
+    const off = 'timestamp=1 level=ERROR message="stream error" error.error="AI_APICallError: Cannot connect to API: Unable to connect."\n'
+    session.prompt('hi')
+    fake.stdout(off + off)
+    expect(cancels()).toBe(1)
+    fake.stdout(line({ jsonrpc: '2.0', id: prompts()[0].id, result: { stopReason: 'cancelled' } }))
+    await tick()
+    const error = "Can't reach your local model server at localhost:11434. Is it running?"
+    expect(events.at(-1)).toEqual({ type: 'turn.completed', error, errorKind: 'other' })
+    session.prompt('again')
+    fake.stdout(line({ jsonrpc: '2.0', id: prompts()[1].id, result: { stopReason: 'end_turn' } }))
+    await tick()
+    expect(events.at(-1)).toEqual({ type: 'turn.completed' })
+  })
+})
+
 describe('OpenCode in a sandbox', () => {
   const sandbox = { writable: ['/work/space'], tmpDir: '/work/space/.tmp' }
   // The user's own environment, without XDG_DATA_HOME.

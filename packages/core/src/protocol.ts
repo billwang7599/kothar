@@ -675,7 +675,10 @@ function extensionSettingsHandlers(deps: ExtensionSettingsDeps) {
 
 // Accounts.
 type AccountDeps = {
-  accounts: Pick<Accounts, 'login' | 'addApiKey' | 'submitCode' | 'signInAgain' | 'cancelLogin' | 'use' | 'remove'>
+  accounts: Pick<
+    Accounts,
+    'login' | 'addApiKey' | 'submitCode' | 'signInAgain' | 'cancelLogin' | 'use' | 'remove' | 'saveLocalModels' | 'removeLocalModels'
+  >
 }
 
 function accountHandlers({ accounts }: AccountDeps) {
@@ -695,6 +698,9 @@ function accountHandlers({ accounts }: AccountDeps) {
     'account.use': (message) => accounts.use(String(message.engine), String(message.accountId)),
     'account.remove': (message, reply) =>
       accounts.remove(String(message.engine), String(message.accountId), reply),
+    'localModels.save': (message) =>
+      accounts.saveLocalModels(String(message.engine), String(message.url ?? ''), optionalText(message.apiKey)),
+    'localModels.remove': (message) => accounts.removeLocalModels(String(message.engine)),
   } satisfies Partial<Handlers>
 }
 

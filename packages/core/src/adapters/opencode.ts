@@ -7,6 +7,7 @@ import {
   type EditDiff,
   type Adapter,
   type EngineToolSpec,
+  type LocalModels,
   type Machine,
   type Sandbox,
   type SessionOptions,
@@ -132,6 +133,7 @@ trap 'exit 143' HUP INT TERM
 mkdir -p "$dir/config/opencode" "$dir/data/opencode" "$dir/state" "$dir/bin" || exit
 auth=\${KOTHAR_OPENCODE_AUTH:-\${XDG_DATA_HOME:-$HOME/.local/share}/opencode/auth.json}
 { [ -f "$auth" ] || [ -n "$KOTHAR_OPENCODE_SIGNIN" ]; } && ln -s "$auth" "$dir/data/opencode/auth.json"
+[ -z "$KOTHAR_OPENCODE_LOCAL_KEY" ] || ln -s "$KOTHAR_OPENCODE_LOCAL_KEY" "$dir/config/opencode/local-key"
 put "$KOTHAR_OPENCODE_CONFIG" "$KOTHAR_OPENCODE_CONFIG_FILE" > "$dir/config/opencode/opencode.json"
 if [ -n "$KOTHAR_OPENCODE_INSTRUCTIONS_FILE" ]; then ln -s "$KOTHAR_OPENCODE_INSTRUCTIONS_FILE" "$dir/config/opencode/AGENTS.md" || exit; else printf %s "$KOTHAR_OPENCODE_INSTRUCTIONS" > "$dir/config/opencode/AGENTS.md"; fi
 printf %s "$KOTHAR_OPENCODE_RESTORE" > "$dir/restore.sh"
@@ -143,7 +145,7 @@ chmod +x "$dir/bin/\${shell##*/}"
 [ -n "\${XDG_STATE_HOME+x}" ] && export KOTHAR_XDG_STATE_HOME="$XDG_STATE_HOME"
 export KOTHAR_SHELL="$shell" KOTHAR_OPENCODE_DIR="$dir"
 merge=$KOTHAR_OPENCODE_MERGE
-unset KOTHAR_OPENCODE_AUTH KOTHAR_OPENCODE_CONFIG KOTHAR_OPENCODE_CONFIG_FILE KOTHAR_OPENCODE_INSTRUCTIONS KOTHAR_OPENCODE_INSTRUCTIONS_FILE KOTHAR_OPENCODE_RESTORE KOTHAR_OPENCODE_MERGE KOTHAR_OPENCODE_SIGNIN
+unset KOTHAR_OPENCODE_AUTH KOTHAR_OPENCODE_CONFIG KOTHAR_OPENCODE_CONFIG_FILE KOTHAR_OPENCODE_INSTRUCTIONS KOTHAR_OPENCODE_INSTRUCTIONS_FILE KOTHAR_OPENCODE_LOCAL_KEY KOTHAR_OPENCODE_RESTORE KOTHAR_OPENCODE_MERGE KOTHAR_OPENCODE_SIGNIN
 export XDG_CONFIG_HOME="$dir/config" XDG_DATA_HOME="$dir/data" XDG_STATE_HOME="$dir/state" SHELL="$dir/bin/\${shell##*/}"
 if [ -n "$merge" ]; then opencode "$@" 2>&1; else opencode "$@"; fi`
 
@@ -187,6 +189,55 @@ function launch(config: object, { files = openLaunchFiles(), instructions = '', 
 }
 
 const BASE_CONFIG = { autoupdate: false, share: 'disabled', snapshot: false, plugin: [] }
+
+// Local models (Settings → Accounts → Local models) run through a provider of Kothar's own in each run's config, OpenCode's
+// way for any OpenAI-compatible server. Each model says how long its context is, so OpenCode shortens the chat before the
+// server would cut its start off. The key isn't in the config or the environment: OpenCode reads it from Kothar's file,
+// linked beside the config (LAUNCH), as it does auth.json.
+export const LOCAL_PROVIDER = 'kothar-local'
+const LOCAL_OUTPUT_TOKENS = 8192
+const localConfig = (local?: LocalModels) =>
+  local && {
+    provider: {
+      [LOCAL_PROVIDER]: {
+        npm: '@ai-sdk/openai-compatible',
+        name: 'Local models',
+        options: { baseURL: `${local.url}/v1`, ...(local.keyFile && { apiKey: '{file:./local-key}' }) },
+        models: Object.fromEntries(
+          local.models.map(({ id, context, tools }) => [
+            id,
+            { name: id, tool_call: tools, limit: { context, output: Math.min(LOCAL_OUTPUT_TOKENS, Math.floor(context / 4)) } },
+          ]),
+        ),
+      },
+    },
+  }
+
+// OpenCode's requests go through the user's proxy, if one is set. The local server's never do: prompts and key are for it
+// alone.
+const PROXIES = ['http_proxy', 'https_proxy', 'all_proxy'].flatMap((name) => [name, name.toUpperCase()])
+function localEnv(user: UserEnv, local?: LocalModels): Record<string, string> {
+  if (!local) return {}
+  const key = local.keyFile && { KOTHAR_OPENCODE_LOCAL_KEY: local.keyFile }
+  if (!PROXIES.some((name) => user.env[name])) return { ...key }
+  const { hostname } = new URL(local.url)
+  // 127.0.0.1 too: OpenCode talks to itself there, and a run whose proxy catches that never starts.
+  const direct = [user.env.NO_PROXY, user.env.no_proxy, '127.0.0.1', hostname, hostname.replace(/^\[|\]$/g, '')]
+  const list = [...new Set(direct.filter(Boolean))].join(',')
+  return { ...key, NO_PROXY: list, no_proxy: list }
+}
+
+// What went wrong on a local model, in words that say what to do. Its errors have no kind (LOCAL_ERRORS): a key the local
+// server refuses doesn't expire the account in use, and a server that isn't running isn't Kothar being offline.
+const LOCAL_ERRORS: EngineErrors = { notNetwork: /[^]/ }
+const isLocal = (model?: string) => model?.startsWith(`${LOCAL_PROVIDER}/`) === true
+const UNREACHABLE = /unable to connect|ECONNREFUSED|ConnectionRefused|FailedToOpenSocket|fetch failed/i
+function localError(error: string, { url }: LocalModels): string {
+  if (/does not support tools/i.test(error)) return "This model can't call tools, which agents need to read and edit files. Pick another model."
+  if (UNREACHABLE.test(error)) return `Can't reach your local model server at ${new URL(url).host}. Is it running?`
+  if (/\b401\b|\b403\b|unauthorized|forbidden|invalid (?:api[ _-]?)?key/i.test(error)) return 'Your local model server turned down the key. Change it in Settings → Engines, under Local models.'
+  return error
+}
 
 // OpenCode names an MCP server's tools <server>_<tool>, with anything but letters, digits, _ and - made _.
 const toolPrefix = (server: string) => server.replace(/[^a-zA-Z0-9_-]/g, '_') + '_'
@@ -396,6 +447,7 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
     imageInput: true,
     kotharMcp: true,
     tools: OPENCODE_TOOLS,
+    localModels: { modelId: (id) => `${LOCAL_PROVIDER}/${id}` },
 
     async detect(machine) {
       const options = { cwd: '/' }
@@ -485,10 +537,12 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
       },
     },
 
-    async complete(machine, { cwd, system, prompt, schema, model, timeoutMs, accountDir, sandbox }) {
+    async complete(machine, { cwd, system, prompt, schema, model, timeoutMs, accountDir, sandbox, localModels }) {
+      const local = isLocal(model) ? localModels : undefined
       const agent = { mode: 'primary', prompt: withSchema(system, schema), tools: { '*': false } }
       const files = openLaunchFiles()
-      const env = launch({ ...BASE_CONFIG, agent: { title: { disable: true }, [COMPLETE_AGENT]: agent } }, { files, accountDir })
+      const config = { ...BASE_CONFIG, agent: { title: { disable: true }, [COMPLETE_AGENT]: agent }, ...localConfig(local) }
+      const env = { ...launch(config, { files, accountDir }), ...localEnv(user, local) }
       const args = ['-c', LAUNCH, 'opencode', 'run', ...CLEAN_ARGS, '--format', 'json', '--agent', COMPLETE_AGENT]
       args.push('--model', model)
       const options = { cwd, env, input: prompt, timeoutMs, ...(sandbox && { sandbox: jailed(user, sandbox, accountDir) }) }
@@ -505,7 +559,7 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
         if (event.type === 'text' && typeof event.part?.text === 'string') texts.push(event.part.text)
         if (event.type === 'error') error ??= event.error?.data?.message || event.error?.name || 'OpenCode failed'
       }
-      if (error) throw new Error(error)
+      if (error) throw new Error(local ? localError(error, local) : error)
       if (code !== 0) throw new Error(stderr.trim() || `OpenCode exited with code ${code}`)
       return texts.join('')
     },
@@ -513,6 +567,8 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
     start(machine, options, emit) {
       const { cwd, instructions, accountDir, kotharMcp, mcpServers = [], extraDirs = [], model, thinking, sandbox } =
         options
+      // Only a chat on a local model hears of the server: the others have no use for its address or key.
+      const local = isLocal(model) ? options.localModels : undefined
       const servers: AcpMcpServer[] = []
       if (kotharMcp) servers.push(acpKotharServer(kotharMcp))
       for (const server of mcpServers) {
@@ -541,10 +597,11 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
         agent: { title: { disable: true } },
         permission,
         experimental: { mcp_timeout: MCP_CALL_TIMEOUT_S * 1000 },
+        ...localConfig(local),
       }
       const text = withFolders(instructions, extraDirs)
       const files = openLaunchFiles(kotharMcp?.dir)
-      const env = launch(config, { files, instructions: text, accountDir, merge: true })
+      const env = { ...launch(config, { files, instructions: text, accountDir, merge: true }), ...localEnv(user, local) }
       const args = ['-c', LAUNCH, 'opencode', ...LOG_ARGS, 'acp', ...CLEAN_ARGS, '--cwd', cwd]
       const proc = files.spawn(machine, '/bin/sh', args, { cwd, env, ...(sandbox && { sandbox: jailed(user, sandbox, accountDir) }) })
 
@@ -565,11 +622,13 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
           line(line, turn) {
             const error = errorOfLine(line)
             if (!error || !turn.running) return
-            lastError = error
-            if (LIMIT_ERROR.test(error)) turn.limit(error)
+            lastError = local ? localError(error, local) : error
+            // OpenCode would retry forever, saying nothing, while the user's own server is off.
+            if (local && UNREACHABLE.test(error)) turn.fail(localError(error, local))
+            if (!local && LIMIT_ERROR.test(error)) turn.limit(error)
           },
           turnError: () => lastError,
-          errors: OPENCODE_ERRORS,
+          errors: local ? LOCAL_ERRORS : OPENCODE_ERRORS,
         },
         (event) => {
           if (event.type === 'text.delta' || event.type === 'thinking.delta') lastError = undefined

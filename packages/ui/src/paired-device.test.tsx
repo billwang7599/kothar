@@ -236,6 +236,14 @@ describe('Add account… in Settings', () => {
     expect(words()).toContain(SIGN_IN_ON_COMPUTER)
     expect(buttons().filter((b) => /^(Sign in|Add$)/.test(b!))).toEqual([])
   })
+  test('OpenCode: Local models are added from a paired device too', async () => {
+    await as(true, section({ ...opencode, local: { models: [] } }))
+    await click(add())
+    await pick('Provider', 'Local models')
+    expect(words()).toContain('localhost means the computer Kothar runs on')
+    await act(async () => container.querySelector<HTMLFormElement>('[data-local-form]')!.requestSubmit())
+    expect(sent).toEqual([{ type: 'localModels.save', engine: 'opencode', url: 'http://localhost:11434' }])
+  })
   test('Codex, which gives a one-time code when asked from here, offers its sign-in', async () => {
     await as(true, section({ ...codex, localSignIn: undefined }))
     await openMenu(add()!)
