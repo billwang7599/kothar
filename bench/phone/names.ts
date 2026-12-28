@@ -60,6 +60,8 @@ export async function marketNames(page: Page, expect: Expect, shot: Shot) {
     return top
   }
   const showsTop = async (what: string) => {
+    // The list may only grow shorter once its row highlight has faded (hover-glide.tsx).
+    await page.waitForFunction((el) => { const rows = el!.querySelectorAll('[role=option]'); const last = rows[rows.length - 1]; return !last || el!.scrollHeight <= Math.max(el!.clientHeight, last.getBoundingClientRect().bottom - el!.getBoundingClientRect().top + el!.scrollTop + 40) }, await list.elementHandle(), { timeout: 3000 }).catch(() => expect(false, `${what}, with no empty room under it`))
     await frames(page)
     const at = await list.evaluate((el) => {
       const row = el.querySelector('[role=option]')?.getBoundingClientRect()
