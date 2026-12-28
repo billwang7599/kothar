@@ -8,6 +8,8 @@ import { savedOn } from './main.ts'
 
 const garage = process.argv[2]!
 const community = await loadCommunityExtensions(garage, (id) => savedOn(garage, id))
+// Sent before going on: an onStart that never ends would keep it from leaving.
+await new Promise((sent) => process.send!('imported', sent))
 const core = openCore({ garage, adapters: [createFakeAdapter([], 0)], defaultEngine: 'fake', machine: sandboxingMachine, extensions: [], community })
 core.setWorkFolder(`${garage}/work`)
 await core.refreshEngines()
