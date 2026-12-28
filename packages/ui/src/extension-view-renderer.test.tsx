@@ -214,6 +214,61 @@ test('a panel that never answers says so after a while, with Retry, and draws th
   expect(host.textContent).toBe('Here at last')
 })
 
+// A frame later, focus is handed on (handFocusOnIfGone); jsdom's frames are real, and so is the observer that asks for one.
+const inPanel = async (props: Parameters<typeof show>[0], press: MouseEventInit) => {
+  const panel = document.createElement('div')
+  panel.setAttribute('role', 'tabpanel')
+  document.body.append(panel)
+  panel.append(host)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  setLinked(true)
+  show(props)
+  pass(NO_ANSWER_MS)
+  button('Retry').focus()
+  act(() => void button('Retry').dispatchEvent(new MouseEvent('click', { bubbles: true, ...press })))
+  return panel
+}
+const twoFrames = () => act(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
+
+test('Retry pressed by keyboard keeps focus in the panel, before and after its view comes, and says it’s trying again', async () => {
+  const panel = await inPanel({ name: 'Files', retry: () => {} }, { detail: 0 })
+  try {
+    await twoFrames()
+    expect(document.activeElement).toBe(panel)
+    // Said by a line that was there before its words, which is what makes a screen reader say them.
+    expect(host.querySelector('[role="status"]')!.textContent).toBe('Trying again…')
+    show({ name: 'Files', view: { type: 'text', text: 'Here at last' } })
+    await twoFrames()
+    expect(document.activeElement).toBe(panel)
+  } finally {
+    document.body.append(host)
+    panel.remove()
+  }
+})
+
+test('Retry pressed with the mouse moves focus nowhere', async () => {
+  const panel = await inPanel({ name: 'Files', retry: () => {} }, { detail: 1 })
+  try {
+    await twoFrames()
+    expect(document.activeElement).toBe(document.body)
+  } finally {
+    document.body.append(host)
+    panel.remove()
+  }
+})
+
+test('the line that says a panel is trying again is there, empty, while it first waits', () => {
+  vi.useFakeTimers()
+  setLinked(true)
+  show({ name: 'Files', retry: () => {} })
+  const line = host.querySelector('[role="status"]')!
+  expect(line.textContent).toBe('')
+  pass(NO_ANSWER_MS)
+  act(() => button('Retry').click())
+  expect(line.isConnected).toBe(true)
+  expect(line.textContent).toBe('Trying again…')
+})
+
 test('a panel isn’t blamed for a lost connection: the wait counts only while connected, and starts again after', () => {
   vi.useFakeTimers()
   show({ name: 'Files' })

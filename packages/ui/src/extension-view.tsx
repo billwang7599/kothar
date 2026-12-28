@@ -2001,15 +2001,24 @@ function Loading({ name, retry }: Pick<ViewerProps, 'name' | 'retry'>) {
     setAsked(asked + 1)
     retry!()
   }
-  if (late > 1) return <NotShown name={name} retry={retry && again} />
   return (
-    <LoadingBox>
-      {late > 0 && (
-        <span aria-hidden="true" data-loading-dots>
-          <Dots label="Loading" className="text-faint" />
-        </span>
+    <>
+      {/* On the page before its words come, or a screen reader doesn't read them out. */}
+      <span className="sr-only" role="status">
+        {asked > 0 && late < 2 && 'Trying again…'}
+      </span>
+      {late > 1 ? (
+        <NotShown name={name} retry={retry && again} />
+      ) : (
+        <LoadingBox>
+          {late > 0 && (
+            <span aria-hidden="true" data-loading-dots>
+              <Dots label="Loading" className="text-faint" />
+            </span>
+          )}
+        </LoadingBox>
       )}
-    </LoadingBox>
+    </>
   )
 }
 
@@ -2029,7 +2038,15 @@ function NotShown({ name, error, retry }: Pick<ViewerProps, 'name' | 'error' | '
         </details>
       )}
       {retry && (
-        <Button size="small" variant="ghost" onClick={retry}>
+        <Button
+          size="small"
+          variant="ghost"
+          onClick={(e) => {
+            retry()
+            // Pressed by keyboard (a click with no count), focus stays in the panel when the button goes.
+            if (e.detail === 0) handFocusOnIfGone(e.currentTarget)
+          }}
+        >
           Retry
         </Button>
       )}
