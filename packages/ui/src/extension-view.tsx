@@ -965,13 +965,14 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
         // Label and badges share the first line (the badges wrap under it when the row is narrow); the excerpt and the
         // description sit below. Nothing in a row keeps its width, so a long text is cut or wrapped, never pushed past
         // the row's end over the buttons after it.
+        const renameable = canRename(item)
         const body = (
           <>
             {item.dot && <span className={`size-7 shrink-0 self-start mt-7 rounded-full ${DOTS[item.dot]}`} data-tone={item.dot} />}
             <span className="flex min-w-0 flex-1 flex-col gap-2">
               {/* A path's row stays one line, its folders giving way, unless the list is narrow: then its badges wrap under it. */}
               <span
-                className={`flex min-w-0 items-center gap-x-8 gap-y-4 ${item.oneLine ? '' : item.path ? '@max-[360px]:flex-wrap' : 'flex-wrap'}`}
+                className={`flex min-w-0 items-center gap-x-8 gap-y-4 ${item.oneLine ? '' : item.path ? '@max-[360px]:flex-wrap' : 'flex-wrap'} ${renameable ? pencilRoom(item) : ''}`}
                 data-row-head
               >
                 {item.path ? (
@@ -1009,16 +1010,16 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
               )}
             </span>
             {item.since !== undefined ? (
-              <Elapsed since={item.since} className="shrink-0 self-start mt-2 font-mono text-xs text-faint" />
+              <Elapsed since={item.since} className={`shrink-0 self-start mt-2 font-mono text-xs text-faint ${renameable ? UNDER_PENCIL : ''}`} />
             ) : (
               item.detail &&
               (item.oneLine ? (
-                <span className={`shrink-0 whitespace-nowrap text-xs text-faint tabular-nums ${canRename(item) ? UNDER_PENCIL : ''}`} data-detail>
+                <span className={`shrink-0 whitespace-nowrap text-xs text-faint tabular-nums ${renameable ? UNDER_PENCIL : ''}`} data-detail>
                   {item.detail}
                 </span>
               ) : (
                 <span
-                  className={`min-w-0 max-w-[30%] shrink self-start mt-2 truncate text-xs text-faint @max-[360px]:hidden ${canRename(item) ? UNDER_PENCIL : ''}`}
+                  className={`max-w-[30%] shrink self-start mt-2 truncate text-xs text-faint @max-[360px]:hidden ${renameable ? UNDER_PENCIL : 'min-w-0'}`}
                   data-detail
                 >
                   {item.detail}
@@ -1031,7 +1032,6 @@ function List({ node, act }: { node: Extract<ExtensionView, { type: 'list' }>; a
         // A row with url follows it instead of sending its action; one this window can't open is plain, as a link is.
         const go = item.url === undefined ? undefined : linkOf(item.url)
         const actions = item.button || item.link
-        const renameable = canRename(item)
         const li = (
           // A prose row in a narrow list puts its actions under the text instead of beside it, so the text keeps the width.
           // A switch stays at the row's end: it's narrow, and a switch on a line of its own reads as a row of its own.
@@ -1141,9 +1141,13 @@ const ROW_PRESSED = ROW_PRESSABLE.split(' ')
 
 // A renameable row (list.rename) shows its Rename pencil where its time is, on hover and on keyboard focus, so the pencil
 // takes no width of its own: the time fades out under it, and back when the pointer leaves. Keyboard focus only
-// (:focus-visible), as a sidebar row's ⋯, so a clicked row doesn't keep it up.
+// (:focus-visible), as a sidebar row's ⋯, so a clicked row doesn't keep it up. A time is at least as wide as the pencil
+// reaches (20 + the row's 6); a row with none there keeps that room at the end of its first line, always, so the pencil
+// never covers a word and the text never moves.
 const PENCIL_SHOWN = 'group-hover/listrow:opacity-100 group-has-[:focus-visible]/listrow:opacity-100'
-const UNDER_PENCIL = 'transition-opacity duration-120 ease-out motion-reduce:transition-none group-hover/listrow:opacity-0 group-has-[:focus-visible]/listrow:opacity-0'
+const UNDER_PENCIL = 'min-w-20 text-right transition-opacity duration-120 ease-out motion-reduce:transition-none group-hover/listrow:opacity-0 group-has-[:focus-visible]/listrow:opacity-0'
+const pencilRoom = (item: ExtensionListItem) =>
+  item.since !== undefined || (item.detail && item.oneLine) ? '' : item.detail ? '@max-[360px]:pr-22' : 'pr-22'
 // The row keeps its hover wash while the pointer is on its pencil, which sits over the row but isn't part of its button.
 const ROW_WASH_WITH_PENCIL = 'group-hover/listrow:not-aria-pressed:bg-raised/50'
 
