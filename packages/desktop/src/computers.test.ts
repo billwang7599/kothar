@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { WAIT_MS } from '@kothar/core/test-wait'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket, { WebSocketServer } from 'ws'
 import { startBroker } from './broker.ts'
@@ -95,6 +96,19 @@ function windowSocketFor(url: string) {
 }
 const firstMessage = (socket: WebSocket) => new Promise<string>((resolve) => socket.once('message', (d) => resolve(String(d))))
 const closeCode = (socket: WebSocket) => new Promise<number>((resolve) => socket.once('close', (code) => resolve(code)))
+/**
+ * Waits for work of real processes (the fake ssh is a node of its own: starting it takes seconds on a busy computer) by
+ * the suite's shared budget, not vi.waitFor's 1 s. A wait that holds returns at once.
+ */
+const eventually = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: WAIT_MS })
+/** The window retries until its computer answers, as connection.ts does (over SSH: until the tunnel is up). */
+const answered = (url: string) =>
+  eventually(async () => {
+    const window = windowSocketFor(url)
+    const first = await Promise.race([firstMessage(window), closeCode(window).then(String)])
+    window.close()
+    expect(first).toBe(HELLO)
+  })
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0)
@@ -131,7 +145,7 @@ describe('computers', () => {
 
     const window = windowSocketFor(opened.at(-1)!)
     expect(await firstMessage(window)).toBe(HELLO)
-    await vi.waitFor(() => expect(c.status().connection).toBe('connected'))
+    await eventually(() => expect(c.status().connection).toBe('connected'))
     expect(server.sockets[0]!.origin).toBe(`http://127.0.0.1:${server.port}`)
 
     // Remembered: the next launch opens on it.
@@ -169,7 +183,7 @@ describe('computers', () => {
     // The server takes the socket, then closes it with 4401: never shown as connected, not even for a moment, however
     // often the window tries.
     for (let i = 0; i < 2; i++) expect(await closeCode(windowSocketFor(opened.at(-1)!))).toBe(4401)
-    await vi.waitFor(() => expect(c.status().connection).toBe('failed'))
+    await eventually(() => expect(c.status().connection).toBe('failed'))
     expect(c.status().error).toEqual({ kind: 'signed-out', message: 'Signed out of Bill’s box. Pair it again.' })
     expect(states.map((s) => s.connection)).not.toContain('connected')
   })
@@ -186,17 +200,12 @@ describe('computers', () => {
     })
     const added = await c.add({ kind: 'ssh', host: 'me@box', remotePort: server.port })
     await c.connect(added.ok ? added.computer.id : '')
-    await vi.waitFor(async () => {
-      const window = windowSocketFor(opened.at(-1)!)
-      const hello = await Promise.race([firstMessage(window), closeCode(window).then(String)])
-      window.close()
-      expect(hello).toBe(HELLO)
-    })
+    await answered(opened.at(-1)!)
     const tunnels = () => sshRuns().filter((run) => run.args.includes('-L'))
     expect(tunnels()).toHaveLength(1)
     server.silence(true)
     stale?.()
-    await vi.waitFor(() => expect(tunnels()).toHaveLength(2), { timeout: 10_000 })
+    await eventually(() => expect(tunnels()).toHaveLength(2))
     expect(alive(tunnels()[0]!.pid)).toBe(false)
   })
 
@@ -207,14 +216,7 @@ describe('computers', () => {
     const added = await c.add({ kind: 'ssh', host: 'me@box', remotePort: server.port })
     expect(added).toMatchObject({ ok: true, computer: { name: 'box', kind: 'ssh', address: 'me@box' } })
     await c.connect(added.ok ? added.computer.id : '')
-    // The window retries until the tunnel is up, as connection.ts does.
-    let hello = ''
-    await vi.waitFor(async () => {
-      const window = windowSocketFor(opened.at(-1)!)
-      hello = await Promise.race([firstMessage(window), closeCode(window).then(String)])
-      window.close()
-      expect(hello).toBe(HELLO)
-    })
+    await answered(opened.at(-1)!)
     expect(server.sockets.at(-1)!.origin).toBe(`http://127.0.0.1:${server.port}`)
     const runs = sshRuns()
     expect(runs.map((r) => r.args.includes('-L'))).toEqual([false, true])
@@ -226,6 +228,8 @@ describe('computers', () => {
     expect(alive(tunnelPid)).toBe(false)
   })
 
+  // A switch, a remove and a quit each wait until the ssh they stopped has exited, so what's left running is checked at
+  // once: a wait would hide a tunnel that lingers.
   describe('switching quickly', () => {
     /** Two SSH computers, each to its own server. */
     async function twoOverSsh() {
@@ -241,14 +245,6 @@ describe('computers', () => {
       const toPort = (run: { args: string[] }) => Number(run.args[run.args.indexOf('-L') + 1]!.split(':').at(-1))
       return { ...setup, a: await add(one.port), b: await add(two.port), one, two, tunnels, toPort }
     }
-    const answered = async (url: string) => {
-      await vi.waitFor(async () => {
-        const window = windowSocketFor(url)
-        const first = await Promise.race([firstMessage(window), closeCode(window).then(String)])
-        window.close()
-        expect(first).toBe(HELLO)
-      })
-    }
 
     it('A then B at once: B is shown, and only B’s tunnel is left', async () => {
       const { c, a, b, two, opened, tunnels, toPort } = await twoOverSsh()
@@ -256,7 +252,7 @@ describe('computers', () => {
       expect(new URL(opened.at(-1)!).searchParams.get('computer')).toBe(b)
       expect(c.status().current).toBe(b)
       await answered(opened.at(-1)!)
-      await vi.waitFor(() => expect(tunnels().filter((run) => alive(run.pid)).map(toPort)).toEqual([two.port]))
+      expect(tunnels().filter((run) => alive(run.pid)).map(toPort)).toEqual([two.port])
     })
 
     it('This Mac asked while a server is still starting: This Mac wins, and nothing is left running', async () => {
@@ -264,7 +260,7 @@ describe('computers', () => {
       expect(await Promise.all([c.connect(a), c.connect(null)])).toEqual([{ ok: true }, { ok: true }])
       expect(opened.at(-1)).toBe(LOCAL_URL)
       expect(c.status()).toEqual({ current: null, connection: 'here' })
-      await vi.waitFor(() => expect(tunnels().filter((run) => alive(run.pid))).toEqual([]))
+      expect(tunnels().filter((run) => alive(run.pid))).toEqual([])
     })
 
     it('quitting in the middle of a switch leaves no tunnel and no broker', async () => {
@@ -273,7 +269,7 @@ describe('computers', () => {
       await c.close()
       await switching
       expect(c.status().current).toBeNull()
-      await vi.waitFor(() => expect(tunnels().filter((run) => alive(run.pid))).toEqual([]))
+      expect(tunnels().filter((run) => alive(run.pid))).toEqual([])
       // Whatever the window was sent, the broker behind it is gone.
       for (const url of opened.filter((u) => u !== LOCAL_URL)) expect(await closeCode(windowSocketFor(url))).toBe(1006)
     })
@@ -285,7 +281,7 @@ describe('computers', () => {
       expect(opened.at(-1)).toBe(LOCAL_URL)
       expect(c.status().current).toBeNull()
       expect(c.list().computers.map((computer) => computer.id)).not.toContain(a)
-      await vi.waitFor(() => expect(tunnels().filter((run) => alive(run.pid))).toEqual([]))
+      expect(tunnels().filter((run) => alive(run.pid))).toEqual([])
     })
   })
 
