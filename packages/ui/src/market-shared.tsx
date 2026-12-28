@@ -4,7 +4,7 @@
 // links) or by Settings.
 import type { ExtensionUse } from '@kothar/extension-api'
 import { type Asks, asksBeyond, asksOf } from '@kothar/core/extension-asks'
-import type { CatalogKind, ClientMessage, ExtensionInfo } from '@kothar/core/shared'
+import { FROZE_KOTHAR, type CatalogKind, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
 import { confirm, Tags, type ConfirmRequest } from './controls.tsx'
 import { asksFor, BACKGROUND_TAG, extensionTags, useTag } from './market-tags.ts'
 import { runShortcut } from './shortcuts.ts'
@@ -69,9 +69,10 @@ export const STARTS_LATER = 'Starts when Kothar restarts.'
 // communityExtensions: the master switch; an extension runs only while it and the extension's own switch are on.
 export function extensionStatus(info: ExtensionInfo | undefined, communityExtensions: boolean) {
   if (!info?.community) return undefined
-  const { version, running, held } = info.community
+  const { version, running, held, froze } = info.community
   const stays = running ? ' Its code stays loaded until Kothar restarts.' : ''
-  if (!info.enabled && held) return `Off: ${held}. Turn it on again to run ${version}.`
+  const why = [froze && FROZE_KOTHAR, held].filter(Boolean).join(', and ')
+  if (!info.enabled && why) return `Off: ${why}. Turn it on again to run ${version}.`
   if (!info.enabled) return `Off.${stays}`
   if (!communityExtensions) return `Off while community extensions are off.${stays}`
   if (info.loadError) return undefined
@@ -118,13 +119,14 @@ export const EXTENSION_WARNING =
 
 /**
  * The one confirm that turns a community extension on, from the Marketplace or its switch in Settings: where it's from,
- * what it says it uses (as tags) and what changed, and, while community extensions are off, that it turns them on too.
+ * what it says it uses (as tags), whether it froze Kothar and what changed, and, while community extensions are off, that it turns them on too.
  */
 export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean): ConfirmRequest {
   const { version, uses, repo, path, background } = info.community!
   const changes = changesSinceApproved(info)
   const body = [
     `From ${repo ? `github.com/${repo}` : (path ?? 'a folder on this computer')}. It runs code on your computer with your permissions.`,
+    info.community!.froze && 'It froze Kothar last time it started, and may again.',
     changes?.text,
   ]
   const after = [

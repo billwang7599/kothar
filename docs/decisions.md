@@ -339,8 +339,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   for a problem extensions haven't caused yet. Reconsider it if they start freezing or crashing Kothar.
 - **An extension that froze Kothar as it started is left off at the next start** (`extension-starting.ts`): which one is
   being imported, or is in `onStart`, is noted in `community/starting.json` and the note goes once it gives the turn
-  back. One start is enough, since the next would freeze too; its row and a message say so, and turning it on again
-  tries it again. The note isn't flushed to disk, so a power cut rarely leaves one, and nothing about it stops a start.
+  back. One start is enough, since the next would freeze too; a message says so once, in the first window of that run, and
+  turning it on again tries it again. Its row and the turn-on confirm say it until then, or until another version is
+  installed: it's kept as `froze` on the approval in `community/approvals.json`, which turning on replaces and
+  uninstalling removes, and which an older Kothar skips. The note isn't flushed to disk, so a power cut rarely leaves
+  one, and nothing about it stops a start.
 - **What the check of an extension's code found is kept between starts** (`scan-cache.ts`, `community/scans.json`), by the
   file's sha256 and Kothar's version: reading the official ones again took about 2 seconds of every start. While you
   change the check itself (`main-scan.ts`) without a new version, delete that file to see it read them again.

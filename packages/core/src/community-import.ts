@@ -5,21 +5,22 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Extension, ExtensionManifest } from '@kothar/extension-api'
-import { approvalsFor, approvalsUnread, logHistory, reviewOf } from './approvals.ts'
+import { approvalsFor, approvalsUnread, frozeBefore, logHistory, reviewOf } from './approvals.ts'
 import { allowedBy } from './extension-asks.ts'
-import { NEVER_STARTED, noteStarting, stuckExtensions } from './extension-starting.ts'
+import { noteStarting, stuckExtensions } from './extension-starting.ts'
 import { doesUnasked, usesOf } from './extension-uses.ts'
 import { loadErrorOf } from './extensions.ts'
 import { checkIcons } from './icons.ts'
 import { type CommunityInstall, installedExtensions } from './installed-items.ts'
 import { EXTENSION_MAIN } from './market-release.ts'
 import { openScanCache } from './scan-cache.ts'
-import { EXTENSION_USES, type InstalledItem } from './shared.ts'
+import { EXTENSION_USES, FROZE_KOTHAR, type InstalledItem } from './shared.ts'
 
 // A community extension installed in the garage. extension is set when this run of Kothar loaded it, which happens at
-// startup and only for extensions the user turned on; loadError says why one that's on didn't load, and held why one
-// that's on wasn't imported at all: its files aren't the ones the user turned on, or it froze the last start.
-export type CommunityExtension = CommunityInstall & { extension?: Extension; loadError?: string; held?: string }
+// startup and only for extensions the user turned on; loadError says why one that's on didn't load. held and froze say why
+// one wasn't imported at all: its files aren't the ones the user turned on, or it froze Kothar as it last started (kept
+// while it's off, too).
+export type CommunityExtension = CommunityInstall & { extension?: Extension; loadError?: string; held?: string; froze?: true }
 
 // Kothar quitting while an extension's import still has less than this is no sign that it's stuck.
 const SLOW_IMPORT_MS = 5000
@@ -49,12 +50,18 @@ export async function loadCommunityExtensions(
   const scans = openScanCache(garage, version)
   for (const install of installs) {
     const { manifest, dir } = install
-    if (!isOn(manifest.id)) {
-      loaded.push(install)
+    const approval = approvals[manifest.id]
+    // One replaced by another version since it froze Kothar says nothing about that: this version never tried.
+    const froze =
+      frozeBefore(approval, manifest.version) || (stuck.includes(manifest.id) && (!approval || approval.version === manifest.version))
+    const on = isOn(manifest.id)
+    // Off, its files are only looked at when its row has more to say than "Off".
+    const review = on || froze ? reviewOf(garage, approval, install) : undefined
+    const why = { ...(review && !unread && { held: review }), ...(froze && { froze: true as const }) }
+    if (!on) {
+      loaded.push({ ...install, ...why })
       continue
     }
-    const review = reviewOf(garage, approvals[manifest.id], install)
-    const held = review ?? (stuck.includes(manifest.id) ? NEVER_STARTED : undefined)
     if (review && unread) {
       // It may well be on the list, so its switch stays on (a held one's goes off) and the next start looks again.
       console.error(`Didn't start the community extension in ${dir}: ${UNREAD_LIST}`)
@@ -62,10 +69,11 @@ export async function loadCommunityExtensions(
       loaded.push({ ...install, loadError: UNREAD_LIST })
       continue
     }
-    if (held) {
-      console.error(`Didn't start the community extension in ${dir}: ${held}`)
-      logHistory(garage, now, { id: manifest.id, event: 'held', version: manifest.version, reason: held })
-      loaded.push({ ...install, held })
+    if (review || froze) {
+      const reason = [froze && FROZE_KOTHAR, review].filter(Boolean).join(', and ')
+      console.error(`Didn't start the community extension in ${dir}: ${reason}`)
+      logHistory(garage, now, { id: manifest.id, event: 'held', version: manifest.version, reason })
+      loaded.push({ ...install, ...why })
       continue
     }
     const startedAt = now().getTime()
@@ -125,7 +133,7 @@ async function importCommunityExtension({ manifest, dir }: CommunityInstall, sca
 }
 
 /** A community extension as the core keeps it: what's installed, the version running, and why it didn't load or start. */
-export type CommunityEntry = { manifest: ExtensionManifest; item: InstalledItem; running?: string; loadError?: string; held?: string }
+export type CommunityEntry = { manifest: ExtensionManifest; item: InstalledItem; running?: string; loadError?: string; held?: string; froze?: true }
 
 /** An extension that didn't load (off, or broken) as a stub with no hooks, so it can still be turned on or off. */
 export const stubOf = ({ id, name, description }: ExtensionManifest): Extension => ({ id, name, description, enabledByDefault: false })

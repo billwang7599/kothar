@@ -215,7 +215,9 @@ export async function startServer(options: {
       damaged: core.damagedSpaces(),
       accepts: true,
     })
-    for (const message of core.startupProblems()) send(socket, { type: 'error', message })
+    // The CLI shows no notices, so it never takes one meant for a window.
+    const notices = caller.kind === 'cli' ? [] : core.startupNotices()
+    for (const message of [...core.startupProblems(), ...notices]) send(socket, { type: 'error', message })
     // One reply per socket, so the core can tell windows apart (connectivity.ts keys each window's report by it).
     const reply = (message: CoreMessage) => send(socket, message)
     const failed = (error: unknown) => send(socket, { type: 'error', message: messageOf(error) })

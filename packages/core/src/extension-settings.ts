@@ -155,6 +155,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
           },
         }),
         ...(from.held && { held: from.held }),
+        ...(from.froze && { froze: true as const }),
       },
       ...(from.loadError && { loadError: from.loadError }),
     }

@@ -4,13 +4,17 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import WebSocket from 'ws'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { loadCommunityExtensions } from './community-import.ts'
 import { openCore } from './core.ts'
-import { NEVER_STARTED, noteStarting, startingFile, stuckExtensions } from './extension-starting.ts'
+import { noteStarting, startingFile, stuckExtensions } from './extension-starting.ts'
+import { approvalsFile } from './approvals.ts'
 import { communityDir } from './installed-items.ts'
 import { savedOn } from './main.ts'
+import { startServer } from './server.ts'
+import type { CoreMessage } from './shared.ts'
 import { until } from './test-wait.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -72,16 +76,20 @@ describe('an extension that never finishes starting', () => {
     await freezeOn(garage, 'stuck')
 
     const t = await start(garage)
-    expect(t.info('stuck')).toMatchObject({ enabled: false, community: { held: NEVER_STARTED } })
+    expect(t.info('stuck')).toMatchObject({ enabled: false, community: { froze: true } })
+    expect(t.info('stuck').community).not.toHaveProperty('held')
     expect(t.info('ok')).toMatchObject({ enabled: true, community: { running: '1.0.0' } })
-    expect(t.core.startupProblems()).toEqual([
-      'Extension stuck is off: it never finished starting last time, and Kothar froze. You can turn it on again in Settings → Extension stuck.',
-    ])
+    expect(t.core.startupNotices()).toEqual(['Extension stuck is off: it froze Kothar last time it started. Turn it on again in Settings.'])
     expect(existsSync(startingFile(garage))).toBe(false)
 
-    // Off for good until the user says otherwise.
+    // Off for good until the user says otherwise, and every later start still knows why, without telling them again.
     await t.core.close(true)
-    expect((await start(garage)).info('stuck').enabled).toBe(false)
+    for (let n = 0; n < 2; n++) {
+      const later = await start(garage)
+      expect(later.info('stuck')).toMatchObject({ enabled: false, community: { froze: true } })
+      expect(later.core.startupNotices()).toEqual([])
+      await later.core.close(true)
+    }
   })
 
   it('runs again once fixed or turned on again', async () => {
@@ -90,10 +98,15 @@ describe('an extension that never finishes starting', () => {
     const t = await start(garage)
     t.core.handle({ type: 'extension.setEnabled', extensionId: 'stuck', enabled: true }, () => {})
     expect(t.info('stuck')).toMatchObject({ enabled: true })
-    expect(t.info('stuck').community).not.toHaveProperty('held')
-    expect(t.core.startupProblems()).toEqual([])
+    expect(t.info('stuck').community).not.toHaveProperty('froze')
+    expect(t.core.startupNotices()).toEqual([])
     await t.core.close(true)
-    expect((await start(garage)).info('stuck')).toMatchObject({ enabled: true, community: { running: '1.0.0' } })
+    const next = await start(garage)
+    expect(next.info('stuck')).toMatchObject({ enabled: true, community: { running: '1.0.0' } })
+    // Off by the user's own switch now, which needs no reason.
+    next.core.handle({ type: 'extension.setEnabled', extensionId: 'stuck', enabled: false }, () => {})
+    await next.core.close(true)
+    expect((await start(garage)).info('stuck').community).not.toHaveProperty('froze')
   })
 
   it('two of them: each freezes one start, then both stay off', async () => {
@@ -102,6 +115,86 @@ describe('an extension that never finishes starting', () => {
     await freezeOn(garage, 'two')
     const t = await start(garage)
     expect([t.info('one').enabled, t.info('two').enabled]).toEqual([false, false])
+  })
+})
+
+describe('why it is off', () => {
+  // Left off by one start, then closed: what a later start finds.
+  async function leftOff() {
+    const garage = garageWith({ stuck: { body: HEALTHY } })
+    await (await start(garage)).core.close(true)
+    noteStarting(garage, ['stuck'])
+    await (await start(garage)).core.close(true)
+    const edit = (name: string, change: (text: string) => string) => {
+      const file = join(communityDir(garage), 'stuck', name)
+      writeFileSync(file, change(readFileSync(file, 'utf8')))
+    }
+    return { garage, edit, newVersion: () => edit('manifest.json', (text) => text.replace('"1.0.0"', '"1.1.0"')) }
+  }
+
+  it('says its files changed too, once they have, and nothing once it is another version', async () => {
+    const { garage, edit, newVersion } = await leftOff()
+    edit('main.mjs', (text) => `${text}// edited\n`)
+    const edited = await start(garage)
+    expect(edited.info('stuck').community).toMatchObject({ froze: true, held: 'its files changed since you turned on 1.0.0' })
+    await edited.core.close(true)
+    newVersion()
+    const updated = (await start(garage)).info('stuck')
+    expect(updated).toMatchObject({ enabled: false, community: { version: '1.1.0' } })
+    expect(updated.community).not.toHaveProperty('froze')
+    expect(updated.community).not.toHaveProperty('held')
+  })
+
+  it('goes as another version is installed while Kothar runs, and stays for the same one', async () => {
+    const { garage } = await leftOff()
+    const t = await start(garage)
+    const from = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-starting-from-')))
+    cleanups.push(() => rmSync(from, { recursive: true, force: true }))
+    const install = (version: string) => {
+      for (const name of ['manifest.json', 'main.mjs']) {
+        writeFileSync(join(from, name), readFileSync(join(communityDir(garage), 'stuck', name), 'utf8').replace(/"version":"[^"]+"/, `"version":"${version}"`))
+      }
+      const replies: CoreMessage[] = []
+      t.core.handle({ type: 'market.installLocal', path: from }, (reply) => replies.push(reply))
+      expect(replies.at(-1)).toMatchObject({ type: 'market.localInstalled', ids: ['stuck'] })
+      expect(t.info('stuck').community!.version).toBe(version)
+    }
+    install('1.0.0')
+    expect(t.info('stuck').community).toMatchObject({ froze: true })
+    install('1.1.0')
+    expect(t.info('stuck').community).not.toHaveProperty('froze')
+  })
+
+  it('goes with the extension when it is uninstalled', async () => {
+    const { garage } = await leftOff()
+    expect(JSON.parse(readFileSync(approvalsFile(garage), 'utf8'))).toMatchObject({ stuck: { version: '1.0.0', froze: true } })
+    const t = await start(garage)
+    t.core.handle({ type: 'market.uninstall', kind: 'extension', id: 'stuck' }, () => {})
+    expect(JSON.parse(readFileSync(approvalsFile(garage), 'utf8'))).toEqual({})
+  })
+
+  it('is told once per run, to the first window that opens, and never to the CLI', async () => {
+    const garage = garageWith({ stuck: { body: HEALTHY } })
+    noteStarting(garage, ['stuck'])
+    const { core } = await start(garage)
+    const origin = 'http://localhost:4318'
+    const server = await startServer({ core, port: 0, uiOrigin: origin, token: 'window-token-0123456789', cliToken: 'cli-token-0123456789' })
+    cleanups.push(() => server.close())
+    // What a client that connects is told: everything up to the answer to its own first message.
+    const told = async (token: string, headers: { origin?: string }) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${server.port}/?token=${token}`, headers)
+      const messages: CoreMessage[] = []
+      socket.on('message', (data) => messages.push(JSON.parse(String(data))))
+      await new Promise((resolve) => socket.once('open', resolve))
+      socket.send(JSON.stringify({ type: 'access.ping' }))
+      await until(() => messages.some((m) => (m.type as string) === 'access.pong'))
+      socket.terminate()
+      return messages.flatMap((m) => (m.type === 'error' ? [m.message] : []))
+    }
+    const notice = 'Extension stuck is off: it froze Kothar last time it started. Turn it on again in Settings.'
+    expect(await told('cli-token-0123456789', {})).toEqual([])
+    expect(await told('window-token-0123456789', { origin })).toEqual([notice])
+    expect(await told('window-token-0123456789', { origin })).toEqual([])
   })
 })
 

@@ -3,7 +3,7 @@
 // would change, and a community extension installed, updated or uninstalled. Turning a community extension on approves
 // its exact files (approvals.ts); those approvals are kept here. The core passes in its extensions, chats and the rest.
 import type { Extension, ExtensionContext } from '@kothar/extension-api'
-import { type Approval, approvalsUnread, approve, coversUpdate, forget, logHistory, logInstall, readApprovals, reviewOf } from './approvals.ts'
+import { type Approval, approvalsUnread, approve, coversUpdate, forget, frozeBefore, logHistory, logInstall, readApprovals, reviewOf } from './approvals.ts'
 import type { Chat } from './chat.ts'
 import { type Asks, asksBeyond, asksForMore } from './extension-asks.ts'
 import type { Settings } from './settings-type.ts'
@@ -131,6 +131,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       }
       if (install) approvals = { ...approvals, [extension.id]: approve(garage, now, install) }
       delete from.held
+      delete from.froze
     }
     saveExtension(extension, { enabled })
     if (enabled) void checkSetup(extension)
@@ -256,6 +257,17 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       approvals = { ...approvals, [id]: approve(garage, now, install, 'confirmed with its update') }
       // Why the old version failed to load says nothing about this one.
       delete community.get(id)!.loadError
+    }
+    // That the last one froze Kothar says nothing about another version. Other files under the same version may still.
+    const entry = community.get(id)!
+    const { version } = install.manifest
+    if (entry.froze || frozeBefore(approvals[id], version)) {
+      const froze = frozeBefore(approvals[id], version) || known?.manifest.version === version
+      const changed = froze && !unread && reviewOf(garage, approvals[id], install)
+      delete entry.held
+      delete entry.froze
+      if (froze) entry.froze = true
+      if (changed) entry.held = changed
     }
     const review = ownSwitch(extension) && reviewOf(garage, approvals[id], install) !== undefined
     if (review && unread) {

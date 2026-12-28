@@ -20,12 +20,13 @@ import { openInstructionParts, PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { windowView } from './memory.ts'
 import type { Fetch } from './market-source.ts'
 import { openMarketplace } from './marketplace.ts'
-import { readApprovals } from './approvals.ts'
+import { readApprovals, recordFroze } from './approvals.ts'
 import type { CommunityExtension } from './community-import.ts'
 import { type ExtensionHook, valuesOf } from './extensions.ts'
 import { gatherExtensions } from './community-load.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import {
+  FROZE_KOTHAR,
   attachmentLimitOf,
   editsAnywhere,
   type SshHost,
@@ -41,7 +42,7 @@ import {
 import { followModels as followChatModels, openModels, subagentModels } from './models.ts'
 import { openModelRoles } from './model-roles.ts'
 import { openProtocol } from './protocol.ts'
-import { NEVER_STARTED, noteStarting } from './extension-starting.ts'
+import { noteStarting, stuckExtensions } from './extension-starting.ts'
 import { openExtensionSwitches } from './extension-switches.ts'
 import { migrateExtensionSettings, openExtensionSettings } from './extension-settings.ts'
 import { openUpgrades } from './extension-upgrades.ts'
@@ -232,11 +233,14 @@ function assembleCore(options: {
   if (MOVED_OUT.filter(({ id }) => community.get(id)?.running !== undefined && dropMovedOut(settings, id)).length) saveSettings()
   // What the user turned on, per community extension (approvals.ts). One whose files aren't those, or that froze the last
   // start, didn't start; its switch goes off, so turning it on again is the user reviewing the new files, or trying again.
-  const savedApprovals = readApprovals(garage) ?? {}
-  const heldOn = [...community].filter(([id, c]) => c.held && settings.extensions?.[id]?.enabled === true)
+  const heldOn = [...community].filter(([id, c]) => (c.held || c.froze) && settings.extensions?.[id]?.enabled === true)
   for (const [id] of heldOn) settings.extensions = { ...settings.extensions, [id]: { ...settings.extensions?.[id], enabled: false } }
   if (heldOn.length) saveSettings()
+  // Those the last start never got past, told once (startupNotices). Why they're off is kept before the note of it goes.
+  let frozeLastStart = stuckExtensions(garage).filter((id) => community.get(id)?.froze)
+  recordFroze(garage, frozeLastStart)
   if (community.size) noteStarting(garage, [])
+  const savedApprovals = readApprovals(garage) ?? {}
   const brokenExtensions = options.brokenExtensions ?? []
   // Extensions whose saved settings failed to migrate at load, and why; shown on the extension like a load error.
   const settingsErrors = new Map<string, string>()
@@ -577,11 +581,6 @@ function assembleCore(options: {
     startedExtensions.add(extension.id)
     callExtension(extension, () => extension.onStart!(contextOf(extension)))
   }
-  // Community extensions left off because the last start never got past them, until the user turns them on again.
-  const leftOff = () =>
-    [...community.values()].flatMap(({ held, manifest: { name } }) =>
-      held === NEVER_STARTED ? [`${name} is off: ${NEVER_STARTED}. You can turn it on again in Settings → ${name}.`] : [],
-    )
   const startExtensions = () => extensions.forEach(startExtension)
   // A hold kept through a restart (ExtensionWait.keep) whose extension isn't on now, or isn't here, ends as endWait
   // would: a subagent reports with its turn's error, queued messages run. One that's on picks its hold up in onStart.
@@ -1756,7 +1755,14 @@ function assembleCore(options: {
     connectivity: () => connectivity.state(),
     // What couldn't be loaded at start (a damaged chat) or checked (an engine left running), shown to each window that
     // connects until it's fixed.
-    startupProblems: () => [...startupProblems(), ...leftOff(), spaceGroups.problem(), leftoverProblem(garage)].filter((problem) => problem !== undefined),
+    startupProblems: () => [...startupProblems(), spaceGroups.problem(), leftoverProblem(garage)].filter((problem) => problem !== undefined),
+    // What the user hears once, in the first window that opens in this run: the community extensions the last start never
+    // got past, now off. Settings keeps saying why.
+    startupNotices() {
+      const off = frozeLastStart.map((id) => community.get(id)).filter((entry) => entry?.froze)
+      frozeLastStart = []
+      return off.map((entry) => `${entry!.manifest.name} is off: ${FROZE_KOTHAR}. Turn it on again in Settings.`)
+    },
     // Spaces whose files couldn't be read, for the sidebar's "Couldn't open" rows (chat.reopen tries them again).
     damagedSpaces,
     // A window's socket closed: its online report goes with it.
