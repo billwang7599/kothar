@@ -16,10 +16,50 @@ export type Release = { tag: string; assets: Asset[]; notes?: string; readAt?: n
 
 export const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 
+// "…" on a line of its own after whole lines, or right after the last whole word.
+const MORE = '\n\n…'
+// Whole lines, unless that leaves less than this: a first paragraph so long is cut after a word instead.
+const MIN_NOTES_CHARS = 200
+
 export function trimNotes(value: unknown): { notes?: string } {
   const body = typeof value === 'string' ? value.trim() : ''
-  const notes = body.length > MAX_NOTES_CHARS ? `${body.slice(0, MAX_NOTES_CHARS - 1).trimEnd()}…` : body
+  const notes = body.length > MAX_NOTES_CHARS ? shortened(body.slice(0, MAX_NOTES_CHARS - MORE.length)) : body
   return notes ? { notes } : {}
+}
+
+/** The start of notes too long to list, never ending inside a word, a link or code. */
+function shortened(start: string) {
+  const end = start.lastIndexOf('\n')
+  const lines = wholeBlocks(start.slice(0, Math.max(0, end)))
+  if (lines.length >= MIN_NOTES_CHARS) return lines + MORE
+  // In a code block there's no good place to stop, so only what comes before it stays.
+  const last = wholeBlocks(start) === start.trimEnd() ? wholeWords(start.slice(end + 1)) : ''
+  if (last) return `${start.slice(0, end + 1)}${last}…`
+  return lines ? lines + MORE : `${start.trimEnd()}…`
+}
+
+/** Lines without a code block whose end is missing, nor a heading left with nothing under it. */
+function wholeBlocks(text: string) {
+  const lines = text.split('\n')
+  let open: { at: number; fence: string } | undefined
+  lines.forEach((line, at) => {
+    const fence = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
+    if (!fence) return
+    if (!open) open = { at, fence }
+    else if (fence.startsWith(open.fence)) open = undefined
+  })
+  const kept = lines.slice(0, open?.at)
+  while (kept.length && /^\s*(#{1,6}\s.*)?$/.test(kept.at(-1)!)) kept.pop()
+  return kept.join('\n').trimEnd()
+}
+
+/** A line up to its last whole word, stopping before a link, code or bold text whose end is missing. */
+function wholeWords(line: string) {
+  let words = line.slice(0, Math.max(0, line.search(/\s\S*$/)))
+  for (const mark of ['`', '**']) if (words.split(mark).length % 2 === 0) words = words.slice(0, words.lastIndexOf(mark))
+  words = words.replace(/!?\[[^\][]*(\]\([^)]*)?$/, '').trimEnd()
+  // A bullet or number with nothing after it says nothing.
+  return /^\s*([-*+]|\d+[.)])?$/.test(words) ? '' : words
 }
 
 // Only what Kothar uses of GitHub's answer, and only links that stay on GitHub.

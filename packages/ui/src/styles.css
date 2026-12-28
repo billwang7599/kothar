@@ -407,6 +407,11 @@
     scrollbar-color: var(--border) transparent;
   }
 
+  /* Text longer than a search field stops short of the browser's × in it, not right against it. */
+  input[type='search']::-webkit-search-cancel-button {
+    margin-inline-start: 6px;
+  }
+
   :is(button, select, input[type='range'], input[type='checkbox'], input[type='radio']):not(:disabled),
   label:has(> :is(input[type='checkbox'], input[type='radio']):not(:disabled)),
   :is([role='option'], [role='menuitem']):not([data-disabled]),
