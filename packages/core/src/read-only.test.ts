@@ -389,8 +389,9 @@ describe('read-only commands', () => {
     expect(reached.filter((glob) => isReadOnlyCommand(`cat ${glob}`, there))).toEqual([])
   }, LIMIT_MS + 15_000)
   it('stops a shell that hangs, and says so', () => {
-    // Waits on a pipe nobody writes to, as a read of one left in a shared folder does.
-    const script = 'mkfifo stuck && cat stuck\n'
+    // Waits on a pipe nobody writes to, as a read of one left in a shared folder does. exec: the kill reaches only the
+    // shell, so a cat of its own would wait on forever.
+    const script = 'mkfifo stuck && exec cat stuck\n'
     expect(() => printed('bash', ['--norc', '--noprofile'], mkdtempSync(join(root, 'pipe-')), script, 500)).toThrow("bash didn't finish")
   })
   it.each(SHELLS.filter(([shell]) => !spawnSync(shell, ['-c', 'true'], { timeout: LIMIT_MS }).error))('asks for every chain of folder changes that reads a secret in %s', (shell, args) => {
