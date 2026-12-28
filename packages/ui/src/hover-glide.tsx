@@ -120,6 +120,9 @@ export function HoverGlide({ follow, className = 'bg-raised/50', shape, spring =
         // On at once (it lights in place); off over --fast, or at once with reduced motion.
         opacity: box?.shown || reduce ? { duration: 0 } : { duration: 0.15, ease: EASE_OUT },
       }}
+      // Faded out, it takes no room: left where the last row was, it held a list open that a search had since made
+      // shorter, so the list stayed scrolled down to nothing.
+      onAnimationComplete={() => setBox((b) => (b?.h && !b.shown ? { x: 0, y: 0, w: 0, h: 0, shown: false, jump: true } : b))}
     />
   )
 }

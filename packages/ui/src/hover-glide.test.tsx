@@ -3,6 +3,7 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { until } from '@kothar/core/test-wait'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { stubResizeObserver } from './test-layout.ts'
 
@@ -84,6 +85,28 @@ test('one wash per list follows the pointer from row to row, hides over a headin
   expect(shown()).toBe(true)
   pointer('pointerleave', list)
   expect(shown()).toBe(false)
+})
+
+// Left invisible where the last row was, it held a searched list open, scrolled down to nothing.
+test('once faded out, the wash takes no room in the list, and lights again where the pointer comes back', async () => {
+  draw(
+    <ul className="relative isolate">
+      <HoverGlide />
+      <li {...GLIDE_ROW}>One</li>
+      <li {...GLIDE_ROW}>Two</li>
+    </ul>,
+  )
+  const list = host.querySelector('ul')!
+  const rows = [...list.querySelectorAll<HTMLElement>('li')]
+  place(rows, list)
+  pointer('pointerover', rows[1]!)
+  pointer('pointerleave', list)
+  const settles = (what: string, done: () => boolean) => until(async () => (await act(async () => {}), done()), { what })
+  await settles('the hidden wash to give up its room', () => wash().dataset.glideTo === '0 0 0 0' && wash().style.height === '0px')
+  pointer('pointerover', rows[1]!)
+  expect(shown()).toBe(true)
+  expect(wash().dataset.glideTo).toBe('0 28 200 28')
+  await settles('the wash to be drawn there', () => wash().style.height === '28px')
 })
 
 test('the wash stays on its row while rows above it fold away, and goes with a row that leaves', async () => {
