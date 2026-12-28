@@ -45,3 +45,19 @@ test('an error from Kothar’s own frame scripts reaches the window with its mes
   postFrameError('plain text')
   expect(frameErrorOf(post.mock.calls[1]![0])).toBe('plain text')
 })
+
+test('a diagram with a mistake says what the mistake is, and nothing thrown ever reads "[object Object]"', () => {
+  const post = vi.spyOn(window, 'postMessage').mockImplementation(() => {})
+  const said = (error: unknown) => {
+    postFrameError(error)
+    return frameErrorOf(post.mock.calls.at(-1)![0])
+  }
+  // What Mermaid 12 rejects with: a plain object around the real error.
+  const parse = 'Parse error on line 2:\nflowchart TD  A --\n------------------^\nExpecting \'NODE_STRING\', got \'EOF\''
+  expect(said({ str: parse, message: parse, hash: { line: 1 }, error: new Error(parse) })).toBe(parse)
+  expect(said({ code: 404 })).toBe('{"code":404}')
+  const loop: Record<string, unknown> = {}
+  loop.self = loop
+  for (const nothing of [{}, loop, undefined, null, '', { message: '' }]) expect(said(nothing)).not.toMatch(/\[object|undefined|null|^\{\}$/)
+  expect(said(0)).toBe('0')
+})
