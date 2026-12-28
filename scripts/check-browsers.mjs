@@ -206,19 +206,56 @@ const SMOKE = {
     if (!spans) return 'no highlighted runs in any code block'
   },
   'a scroll up stays where it lands': async ({ page }) => {
-    const scroller = page.locator('[data-transcript-scroller]')
-    const top = () => scroller.evaluate((el) => Math.round(el.scrollTop))
-    const bottom = await scroller.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight))
-    await page.locator('[data-feed-article]').first().hover()
-    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -300)
-    await page.waitForFunction(() => document.querySelector('[data-transcript-scroller]').scrollTop < document.querySelector('[data-transcript-scroller]').scrollHeight - document.querySelector('[data-transcript-scroller]').clientHeight - 600, null, { timeout: 3000 }).catch(() => {})
-    const landed = await top()
+    // From the chat's end, once the plan's card has drawn there: the check before leaves the list at its first code
+    // block, the very top, where a scroll up goes nowhere.
+    const wheels = 6
+    const step = 300
+    await page.getByRole('button', { name: 'Approve' }).first().waitFor({ timeout: 10000 })
+    await page.evaluate(() => {
+      const list = document.querySelector('[data-transcript-scroller]')
+      list.scrollTop = list.scrollHeight
+    })
+    await page.waitForFunction(() => {
+      const list = document.querySelector('[data-transcript-scroller]')
+      return list.scrollHeight - list.clientHeight - list.scrollTop <= 1
+    }, null, { timeout: 5000 })
     await settle(page)
-    // The drift this catches comes after a pause: watch 60 frames for it (no fixed sleep).
-    await page.evaluate(() => new Promise((r) => { let n = 0; const tick = () => (++n >= 60 ? r() : requestAnimationFrame(tick)); requestAnimationFrame(tick) }))
-    const after = await top()
-    if (landed > bottom - 600) return `the wheel didn't move it up (at ${landed} of ${bottom})`
-    if (Math.abs(after - landed) > 2) return `it moved by itself from ${landed} to ${after} (bottom ${bottom})`
+    // How far the wheels moved the page is read from the first message, above it all: something growing at the chat's
+    // end moves the last one, and not what's read.
+    await page.evaluate(() => {
+      const first = document.querySelector('[data-transcript-scroller] [data-feed-article]')
+      const from = first.getBoundingClientRect().top
+      const watch = (window.__scrollUp = { wheels: 0, by: () => Math.round(first.getBoundingClientRect().top - from) })
+      addEventListener('wheel', () => watch.wheels++, { capture: true, passive: true })
+    })
+    await page.mouse.move(500, 300)
+    for (let i = 0; i < wheels; i++) await page.mouse.wheel(0, -step)
+    // Playwright doesn't wait for a wheel to scroll, and one can come late on a busy machine: read before it, the place
+    // looked like the chat moving by itself. So it has landed once every wheel has moved the page.
+    const landed = await page
+      .waitForFunction(([n, px]) => window.__scrollUp.wheels >= n && window.__scrollUp.by() >= px - 2, [wheels, wheels * step], { timeout: 10000 })
+      .then(() => true, () => false)
+    if (!landed) return `${wheels} wheels up moved it ${await page.evaluate(() => window.__scrollUp.by())} px, not ${wheels * step}`
+    // The drift this catches comes after a pause: watch the message being read for 60 frames (no fixed sleep), each of
+    // them, so a jump there and back counts too. Its place on screen, not scrollTop, which a row above changing size moves.
+    const drift = await page.evaluate(
+      () =>
+        new Promise((r) => {
+          const list = document.querySelector('[data-transcript-scroller]').getBoundingClientRect()
+          const read = [...document.querySelectorAll('[data-feed-article]')].find((row) => row.getBoundingClientRect().bottom > list.top + list.height / 3)
+          const from = read.getBoundingClientRect().top
+          let worst = 0
+          let n = 0
+          const tick = () => {
+            const by = read.getBoundingClientRect().top - from
+            if (Math.abs(by) > Math.abs(worst)) worst = by
+            if (++n >= 60) r(Math.round(worst))
+            else requestAnimationFrame(tick)
+          }
+          requestAnimationFrame(tick)
+        }),
+    )
+    if (Math.abs(drift) > 2) return `what's read moved by itself, by ${drift} px`
   },
   'composer grows with its text': async ({ page }) => {
     const box = page.locator('[data-composer] textarea')
