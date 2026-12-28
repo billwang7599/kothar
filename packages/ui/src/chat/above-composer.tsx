@@ -10,6 +10,7 @@ import type { SettingsPage } from '../settings.tsx'
 import { FORCE_STOP_HINT } from './composer.tsx'
 import { PermissionPrompt } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
+import { Text } from '../text-row.tsx'
 import { CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 
 // A quiet line above the message box, in the chat column.
@@ -313,9 +314,11 @@ export function WorkerBar({ chat, parentName, model, busy, connected, stop }: Wo
       className="mx-auto flex max-w-column items-center gap-12 rounded-lg border border-dashed px-14 py-10 text-muted"
       aria-label="Subagent"
     >
-      <span className="min-w-0 flex-1 truncate">
-        Subagent of {parentName ?? 'another chat'}
-        {model && ` · ${model}`} · view only
+      {/* One line: the lead's name gives way first, to a few letters; a model is cut only past 40% of the line, "view only" never. */}
+      <span className="flex min-w-0 flex-1 gap-4">
+        <Text kind="preview" className="min-w-[3em]!">{`Subagent of ${parentName ?? 'another chat'}`}</Text>
+        {model && <Text kind="preview" className="max-w-[40%] shrink-0">{` · ${model}`}</Text>}
+        <Text kind="value"> · view only</Text>
       </span>
       {busy && (
         <Hint text={chat.status === 'stopping' ? FORCE_STOP_HINT : 'Stops this subagent · Esc'}>

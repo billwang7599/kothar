@@ -127,6 +127,9 @@ test('a subagent left idle by a restart can be removed; one with a message waiti
   expect(has({ ...sub, queue: [{ id: 'q', text: 'Go on' }] })).toBe(false)
   expect(has(sub, [sub, chat('t', { worker: true, parentId: 's' })])).toBe(false)
   expect(has(chat('a'))).toBe(false)
+  // One the core says no restart cut off is only finishing: it goes by itself.
+  expect(has({ ...sub, cutOff: true })).toBe(true)
+  expect(has({ ...sub, cutOff: false })).toBe(false)
 })
 
 test('Rename turns the header’s name into a field where it stands; Enter saves and focus goes back', async () => {

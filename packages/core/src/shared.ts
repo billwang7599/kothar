@@ -1423,6 +1423,9 @@ export const DISK_FULL_WORDS = 'Your disk is full. Free some space, then try aga
 export const saysDiskFull = (text: string) =>
   /\bENOSPC\b|\bEDQUOT\b|no space left on device|disk quota exceeded|database or disk is full/i.test(text) && !/file watchers/i.test(text)
 
+// The error a turn gets at the next start when Kothar crashed or was killed during it. Kept in logs, so keep it as it is.
+export const QUIT_MID_TURN = 'Kothar quit during this turn'
+
 // How a report's error starts when Kothar's quit or crash cut the subagent off. Instructions for its lead follow it, so the window says it in the user's words instead (transcript-items.tsx ReportCard). Reports are saved with
 // it: keep this sentence as it is, or older ones show the instructions again.
 export const CUT_OFF_BY_RESTART_START = 'Kothar quit or restarted while it worked, so it was cut off.'
@@ -1551,6 +1554,9 @@ export type ChatState = ChatInfo & {
   workersUsage?: UsageTotals
   // What a window took back or undid and hasn't said it has, by id (chat.handedBack). Absent: none.
   handedBack?: string[]
+  // A subagent only: whether Kothar closing or crashing cut it off, with nothing run in it since. Its log can't say: a
+  // quit ends its turn as "Interrupted", as the user's Stop does. Absent from an older core.
+  cutOff?: boolean
 }
 
 export type ChatWait = ExtensionWait & { extension: string }

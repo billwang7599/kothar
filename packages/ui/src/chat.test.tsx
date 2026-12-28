@@ -1215,6 +1215,16 @@ test("a subagent's bar names the model it runs on, as its engine lists it, since
   expect(bar()).not.toContain('Sonnet')
 })
 
+test("in a subagent's bar the lead's name is cut first, then a long model, and view only never", () => {
+  const engines: EngineInfo[] = [{ id: 'cc', name: 'Claude Code', enabled: true, installed: true, signedIn: true, models: [{ id: 'sonnet', label: 'Sonnet' }] }]
+  render({ worker: true, parentId: 'p1', engine: 'cc', run: { engine: 'cc', model: 'sonnet' } }, () => {}, { engines, chats: [viewOf({ id: 'p1', name: 'Garden planner' })] })
+  const parts = [...container.querySelectorAll('[aria-label="Subagent"] [data-text]')].map((e) => [e.getAttribute('data-text'), e.textContent!.trim()])
+  expect(parts).toEqual([['preview', 'Subagent of Garden planner'], ['preview', '· Sonnet'], ['value', '· view only']])
+  const [name, model] = container.querySelectorAll('[aria-label="Subagent"] [data-text]')
+  expect(name!.className).not.toContain('shrink-0')
+  expect(model!.className).toContain('shrink-0')
+})
+
 test('while busy, the empty composer shows its status as a sweeping highlight instead of a plain placeholder', () => {
   const box = () => container.querySelector('textarea')!
   const shimmer = () => container.querySelector('[data-composer] .shimmer')
@@ -1556,8 +1566,58 @@ test("a report cut off by a restart says so in the user's words, one saved befor
   const report = (name: string, error: string) => ({ kind: 'report', chatId: name, name, text: 'Half done', error }) as const
   render({ items: [USER, report('Old', old), report('Now', now), report('Other', other)] })
   const words = [...container.querySelectorAll('[data-report-error]')].map((e) => e.textContent)
-  const cut = 'Ended early: Kothar closed while it was working. Its work is kept.'
+  const cut = 'Kothar closed while it was working. Its work is kept.'
   expect(words).toEqual([cut, cut, `Ended early: ${other}`])
+})
+
+test("a report's reason that's a sentence stands alone under its heading, which already says it failed", () => {
+  const report = (name: string, error: string, more = {}) => ({ kind: 'report', chatId: name, name, text: 'Half done', error, ...more }) as const
+  render({
+    items: [
+      USER,
+      report('Sentence', 'Claude Code stopped before it finished.'),
+      report('Bare', 'Interrupted'),
+      report('Code', 'exited with code 1.'),
+      report('Space', 'It stopped before it finished.', { space: { reply: true } }),
+      report('Research', 'The search failed.', { from: 'research' }),
+    ],
+  })
+  expect(container.querySelector('[data-report-heading]')!.textContent).toBe('Subagent Sentence · failed')
+  expect([...container.querySelectorAll('[data-report-error]')].map((e) => e.textContent)).toEqual([
+    'Claude Code stopped before it finished.',
+    'Ended early: Interrupted',
+    'Ended early: exited with code 1.',
+    // These headings don't say it failed.
+    'Ended early: It stopped before it finished.',
+    'Failed: The search failed.',
+  ])
+})
+
+test('a subagent Kothar closed on says so in its chat, not "Interrupted", and who can carry it on', () => {
+  const lead = viewOf({ id: 'p1', name: 'Garden planner' })
+  const closed = 'Kothar closed while it was working. Ask “Garden planner” to carry it on.'
+  const says = (chat: Partial<ChatView>, chats = [lead]) => {
+    render({ worker: true, parentId: 'p1', ...chat }, () => {}, { chats })
+    return container.textContent!
+  }
+  // A quit logs the turn as Interrupted, as a Stop does; a crash is logged at the next start.
+  const quit = { kind: 'error', text: 'Interrupted', errorKind: 'interrupted', entry: 1 } as const
+  const crash = { kind: 'error', text: 'Kothar quit during this turn', entry: 1 } as const
+  for (const end of [quit, crash]) {
+    const text = says({ cutOff: true, items: [USER, end] })
+    expect(text).toContain(closed)
+    expect(text).not.toContain(end.text)
+  }
+  // Its lead isn't in this window: no id shown.
+  expect(says({ cutOff: true, items: [USER, quit] }, [])).toContain('Ask its lead to carry it on.')
+  // A Stop, an older core that doesn't say, and a failure of the engine's own stay as they were.
+  expect(says({ cutOff: false, items: [USER, quit] })).not.toContain('Kothar closed')
+  expect(says({ items: [USER, quit] })).toContain('Interrupted')
+  expect(says({ cutOff: true, items: [USER, { kind: 'error', text: 'Out of tokens' }] })).toContain('Out of tokens')
+  // Only the end it was cut off at: an earlier Stop in its log was the user's.
+  const both = says({ cutOff: true, items: [USER, { ...quit, entry: 1 }, { ...USER, entry: 2 }, { ...quit, entry: 3 }] as Item[] })
+  expect(both).toContain('Interrupted')
+  expect(both.split('Kothar closed')).toHaveLength(2)
 })
 
 test("shows a subagent's report as a report card, not as the user's message", () => {

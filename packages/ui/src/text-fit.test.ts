@@ -11,7 +11,7 @@ const GRANDFATHERED: Record<string, number> = {
   'banners.tsx': 5,
   'carryover.tsx': 1,
   'chat-image.tsx': 2,
-  'chat/above-composer.tsx': 2,
+  'chat/above-composer.tsx': 1,
   'chat/attachments.tsx': 3,
   'chat/changes-line.tsx': 12,
   'chat/composer.tsx': 4,

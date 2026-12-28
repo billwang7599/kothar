@@ -577,6 +577,13 @@ describe('reduce', () => {
     expect(items(ended)[0]).toBe(items(state)[0])
   })
 
+  it('keeps that a restart cut a subagent off through updates, until it runs again', () => {
+    const before = run(snapshot([{ ...chat('a'), cutOff: true }]), { type: 'chat.updated', chat: { ...chat('a'), name: 'Renamed' } } as Action)
+    expect(before.chats[0]).toMatchObject({ name: 'Renamed', cutOff: true })
+    expect(reduce(before, { type: 'chat.status', chatId: 'a', status: 'idle' }).chats[0]).toMatchObject({ cutOff: true })
+    expect(reduce(before, { type: 'chat.status', chatId: 'a', status: 'running' }).chats[0]).toMatchObject({ cutOff: false })
+  })
+
   it('tracks chat status', () => {
     const state = run(
       snapshot([chat('a')]),

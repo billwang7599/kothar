@@ -179,6 +179,8 @@ export type ChatView = ChatInfo & {
   // space's.
   usage?: UsageTotals
   workersUsage?: UsageTotals
+  // Whether a restart cut this subagent off, with nothing run in it since (ChatState.cutOff).
+  cutOff?: boolean
   // How this window's last save of a queued message went (chat.queueEdited), for its edit box (queued-messages.tsx).
   queueEdited?: { id: string; error?: string; nonce: number }
 }
@@ -933,7 +935,7 @@ function reduceAll(state: State, action: Action): State {
     case 'chat.updated':
       // The core sends the chat's whole info, and JSON drops a cleared field (pinned, model, thinking, run…), so the
       // update replaces the info outright; only what the UI keeps of its own carries over.
-      return updateChat(state, action.chat.id, ({ status, steers, items, entries, from, shift, window, paged, draft, queue, queueEdited, waits, usage, workersUsage }) => ({
+      return updateChat(state, action.chat.id, ({ status, steers, items, entries, from, shift, window, paged, draft, queue, queueEdited, waits, usage, workersUsage, cutOff }) => ({
         ...action.chat,
         status,
         ...(steers && { steers }),
@@ -949,6 +951,7 @@ function reduceAll(state: State, action: Action): State {
         waits,
         usage,
         workersUsage,
+        ...(cutOff !== undefined && { cutOff }),
       }))
     case 'chat.removed': {
       const chats = state.chats.filter((c) => c.id !== action.chatId)
@@ -1004,7 +1007,13 @@ function reduceAll(state: State, action: Action): State {
         ...(c.entries && { entries: withThinking(c.entries, action.text) }),
       }))
     case 'chat.status':
-      return changeChat(({ steers: _, ...c }) => ({ ...c, status: action.status, ...(action.steers && { steers: true }) }))
+      return changeChat(({ steers: _, ...c }) => ({
+        ...c,
+        status: action.status,
+        ...(action.steers && { steers: true }),
+        // Carried on, a subagent is no longer one a restart cut off.
+        ...(c.cutOff && action.status !== 'idle' && { cutOff: false }),
+      }))
     // A /usage being checked shows as a card that says so, until its report arrives.
     case 'chat.usageCheck':
       return changeChat((c) => {

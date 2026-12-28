@@ -176,6 +176,19 @@ describe('a subagent cut off by a restart', () => {
     expect(existsSync(t.entry(spaceId, id)!.repos[0]!.path)).toBe(true)
   })
 
+  it('is told apart from a stopped one for windows, though its log says the same, until it runs again', async () => {
+    const { garage, spaceId, id } = await cutOff()
+    const t = await start(garage)
+    expect(t.chat(id)!.entries.at(-1)).toMatchObject({ error: 'Interrupted', errorKind: 'interrupted' })
+    expect(t.chat(id)).toMatchObject({ cutOff: true })
+    expect(t.chat(spaceId)).not.toHaveProperty('cutOff')
+
+    t.planned.push(held('Carried on'))
+    t.handle({ type: 'chat.send', chatId: id, text: 'Go on' })
+    await until(() => t.chat(id)?.status === 'waiting')
+    expect(t.chat(id)).toMatchObject({ cutOff: false })
+  })
+
   for (const [what, edit, counts] of [
     ['uncommitted changes', uncommitted, { files: 1, uncommitted: 1, commits: 0 }],
     ['commits', committed, { files: 1, uncommitted: 0, commits: 1 }],
