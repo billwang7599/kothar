@@ -41,6 +41,7 @@ import {
 import { followModels as followChatModels, openModels, subagentModels } from './models.ts'
 import { openModelRoles } from './model-roles.ts'
 import { openProtocol } from './protocol.ts'
+import { NEVER_STARTED, noteStarting } from './extension-starting.ts'
 import { openExtensionSwitches } from './extension-switches.ts'
 import { migrateExtensionSettings, openExtensionSettings } from './extension-settings.ts'
 import { openUpgrades } from './extension-upgrades.ts'
@@ -229,12 +230,13 @@ function assembleCore(options: {
   const { settings, save: saveSettings } = openSettings(garage)
   // An extension that left Kothar running again, installed from the Marketplace: its "now in the Marketplace" notice is done with.
   if (MOVED_OUT.filter(({ id }) => community.get(id)?.running !== undefined && dropMovedOut(settings, id)).length) saveSettings()
-  // What the user turned on, per community extension (approvals.ts). One whose files aren't those didn't start; its
-  // switch goes off, so turning it on again is the user reviewing the new files.
+  // What the user turned on, per community extension (approvals.ts). One whose files aren't those, or that froze the last
+  // start, didn't start; its switch goes off, so turning it on again is the user reviewing the new files, or trying again.
   const savedApprovals = readApprovals(garage) ?? {}
   const heldOn = [...community].filter(([id, c]) => c.held && settings.extensions?.[id]?.enabled === true)
   for (const [id] of heldOn) settings.extensions = { ...settings.extensions, [id]: { ...settings.extensions?.[id], enabled: false } }
   if (heldOn.length) saveSettings()
+  if (community.size) noteStarting(garage, [])
   const brokenExtensions = options.brokenExtensions ?? []
   // Extensions whose saved settings failed to migrate at load, and why; shown on the extension like a load error.
   const settingsErrors = new Map<string, string>()
@@ -557,6 +559,16 @@ function assembleCore(options: {
   })
   const startExtension = (extension: Extension) => {
     if (quitting || !enginesDetected || !settings.workFolder || !isOn(extension) || startedExtensions.has(extension.id)) return
+    // Noted until its code gives the turn back, so one that never does is left off at the next start.
+    const noted = community.has(extension.id) && !!(extension.onStart || extension.upgrades)
+    if (noted) noteStarting(garage, [extension.id])
+    try {
+      runStart(extension)
+    } finally {
+      if (noted) noteStarting(garage, [])
+    }
+  }
+  const runStart = (extension: Extension) => {
     if (!upgradesStarted.has(extension.id)) {
       upgradesStarted.add(extension.id)
       upgrades.started(extension)
@@ -565,6 +577,11 @@ function assembleCore(options: {
     startedExtensions.add(extension.id)
     callExtension(extension, () => extension.onStart!(contextOf(extension)))
   }
+  // Community extensions left off because the last start never got past them, until the user turns them on again.
+  const leftOff = () =>
+    [...community.values()].flatMap(({ held, manifest: { name } }) =>
+      held === NEVER_STARTED ? [`${name} is off: ${NEVER_STARTED}. You can turn it on again in Settings → ${name}.`] : [],
+    )
   const startExtensions = () => extensions.forEach(startExtension)
   // A hold kept through a restart (ExtensionWait.keep) whose extension isn't on now, or isn't here, ends as endWait
   // would: a subagent reports with its turn's error, queued messages run. One that's on picks its hold up in onStart.
@@ -1739,7 +1756,7 @@ function assembleCore(options: {
     connectivity: () => connectivity.state(),
     // What couldn't be loaded at start (a damaged chat) or checked (an engine left running), shown to each window that
     // connects until it's fixed.
-    startupProblems: () => [...startupProblems(), spaceGroups.problem(), leftoverProblem(garage)].filter((problem) => problem !== undefined),
+    startupProblems: () => [...startupProblems(), ...leftOff(), spaceGroups.problem(), leftoverProblem(garage)].filter((problem) => problem !== undefined),
     // Spaces whose files couldn't be read, for the sidebar's "Couldn't open" rows (chat.reopen tries them again).
     damagedSpaces,
     // A window's socket closed: its online report goes with it.

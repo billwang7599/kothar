@@ -138,6 +138,7 @@ export async function startCore(
     garage,
     (id) => savedOn(garage, id),
     (id) => savedSwitch(garage, id),
+    { ...(options.signal && { quit: options.signal }) },
   )
   const core = openCore({
     garage,

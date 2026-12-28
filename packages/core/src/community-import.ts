@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import type { Extension, ExtensionManifest } from '@kothar/extension-api'
 import { approvalsFor, approvalsUnread, logHistory, reviewOf } from './approvals.ts'
 import { allowedBy } from './extension-asks.ts'
+import { NEVER_STARTED, noteStarting, stuckExtensions } from './extension-starting.ts'
 import { doesUnasked, usesOf } from './extension-uses.ts'
 import { loadErrorOf } from './extensions.ts'
 import { checkIcons } from './icons.ts'
@@ -17,8 +18,11 @@ import { EXTENSION_USES, type InstalledItem } from './shared.ts'
 
 // A community extension installed in the garage. extension is set when this run of Kothar loaded it, which happens at
 // startup and only for extensions the user turned on; loadError says why one that's on didn't load, and held why one
-// that's on wasn't imported at all: its files aren't the ones the user turned on.
+// that's on wasn't imported at all: its files aren't the ones the user turned on, or it froze the last start.
 export type CommunityExtension = CommunityInstall & { extension?: Extension; loadError?: string; held?: string }
+
+// Kothar quitting while an extension's import still has less than this is no sign that it's stuck.
+const SLOW_IMPORT_MS = 5000
 
 const UNREAD_LIST = "Kothar can't read its list of the extensions you turned on just now. Restart Kothar to try again."
 
@@ -31,20 +35,25 @@ export async function loadCommunityExtensions(
   garage: string,
   isOn: (id: string) => boolean,
   switchedOn: (id: string) => boolean = isOn,
-  { now = () => new Date() }: { now?: () => Date } = {},
+  // quit: aborted when the user quits before Kothar is up.
+  { now = () => new Date(), quit }: { now?: () => Date; quit?: AbortSignal } = {},
 ): Promise<CommunityExtension[]> {
   const loaded: CommunityExtension[] = []
   const installs = installedExtensions(garage)
   const approvals = approvalsFor(garage, now, installs, switchedOn)
   const unread = approvalsUnread(garage)
+  // Kept in the note until their switches are off (core.ts), so a second one that freezes this start doesn't bring the
+  // first back.
+  const stuck = stuckExtensions(garage)
   for (const install of installs) {
     const { manifest, dir } = install
     if (!isOn(manifest.id)) {
       loaded.push(install)
       continue
     }
-    const held = reviewOf(garage, approvals[manifest.id], install)
-    if (held && unread) {
+    const review = reviewOf(garage, approvals[manifest.id], install)
+    const held = review ?? (stuck.includes(manifest.id) ? NEVER_STARTED : undefined)
+    if (review && unread) {
       // It may well be on the list, so its switch stays on (a held one's goes off) and the next start looks again.
       console.error(`Didn't start the community extension in ${dir}: ${UNREAD_LIST}`)
       logHistory(garage, now, { id: manifest.id, event: 'held', version: manifest.version, reason: UNREAD_LIST })
@@ -57,11 +66,20 @@ export async function loadCommunityExtensions(
       loaded.push({ ...install, held })
       continue
     }
+    const startedAt = now().getTime()
+    const quitting = () => {
+      if (now().getTime() - startedAt < SLOW_IMPORT_MS) noteStarting(garage, stuck)
+    }
+    quit?.addEventListener('abort', quitting)
+    noteStarting(garage, [...stuck, manifest.id])
     try {
       loaded.push({ ...install, extension: await importCommunityExtension(install) })
     } catch (error) {
       console.error(`Skipped the community extension in ${dir}: ${error instanceof Error ? error.message : error}`)
       loaded.push({ ...install, loadError: loadErrorOf(error, true) })
+    } finally {
+      quit?.removeEventListener('abort', quitting)
+      noteStarting(garage, stuck)
     }
   }
   return loaded
