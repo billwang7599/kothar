@@ -568,3 +568,46 @@ test('spelling is checked as you type, but not in code, URLs, link targets, tags
   // Prose, including a link's own words, stays checked.
   expect(off([1]).join(' ')).not.toMatch(/teh|Sum/)
 })
+
+const ARABIC = [
+  '# خطة',
+  'فقرة فيها `npm test` ورابط [الموقع](https://a.test)',
+  '- [x] تم',
+  '- [[Deploy|النشر]]',
+  '> اقتباس',
+  'English line',
+  '```js',
+  'const a = "مرحبا"',
+  '```',
+  '',
+  'نص $x+y$ نص',
+].join('\n')
+
+test('each line takes its direction from its own text, and code blocks stay left to right', () => {
+  const { view } = mount({ text: ARABIC, docKey: 'rtl' })
+  parsedView(view())
+  // CodeMirror reads each line's own direction, so the cursor lands and moves as the line is drawn.
+  expect(view().state.facet(EditorView.perLineTextDirection)).toBe(true)
+  const lines = [...host.querySelectorAll('.cm-line')].map((l) => l.getAttribute('dir'))
+  expect(lines).toEqual(['auto', 'auto', 'auto', 'auto', 'auto', 'auto', 'ltr', 'ltr', 'ltr', 'auto', 'auto'])
+})
+
+test('in a right-to-left line, code, addresses, a task’s [x], a link’s target and formulas keep their own order', () => {
+  const { view } = mount({ text: ARABIC, docKey: 'rtl' })
+  const v = view()
+  parsedView(v)
+  const isolated = () => [...host.querySelectorAll('.cm-line[dir="auto"] [dir]')].map((e) => [e.getAttribute('dir'), e.classList.contains('cm-md-math') ? 'formula' : e.textContent])
+  expect(isolated()).toContainEqual(['ltr', 'npm test'])
+  expect(isolated()).toContainEqual(['ltr', 'formula'])
+  // With every line's marks showing, none of them decides its line's direction or runs into the text beside it.
+  act(() => {
+    v.focus()
+    v.dispatch({ selection: { anchor: 0, head: v.state.doc.length } })
+  })
+  for (const part of [['ltr', '`npm test`'], ['ltr', 'https://a.test'], ['ltr', '[x]'], ['auto', 'Deploy|'], ['ltr', '$x+y$']]) expect(isolated()).toContainEqual(part)
+})
+
+test('a table runs the way its text does', () => {
+  mount({ text: 'Top\n\n| اسم | عدد |\n|---|---|\n| تفاح | 2 |\n\nEnd', docKey: 'rtl-table' })
+  expect(host.querySelector('.cm-md-table')?.getAttribute('dir')).toBe('auto')
+})

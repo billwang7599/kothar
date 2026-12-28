@@ -3,6 +3,7 @@ import { EditorSelection, EditorState, type Extension, Facet, Prec, type Range, 
 import {
   Decoration,
   type DecorationSet,
+  Direction,
   EditorView,
   keymap,
   placeholder as placeholderText,
@@ -11,7 +12,8 @@ import {
   WidgetType,
 } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands'
-import { defineLanguageFacet, Language, syntaxTree } from '@codemirror/language'
+import { bidiIsolates, defineLanguageFacet, Language, syntaxTree } from '@codemirror/language'
+import { NodeProp } from '@lezer/common'
 import { GFM, type MarkdownConfig, parser as baseParser } from '@lezer/markdown'
 import katex from 'katex'
 import './katex.css'
@@ -81,8 +83,14 @@ const Tags: MarkdownConfig = {
   ],
 }
 
+// Parts that keep an order of their own inside a right-to-left line, and don't decide its direction (the x of a done
+// task, a link's hidden target): bidiIsolates draws them so, and moves the cursor to match.
+const Isolates: MarkdownConfig = {
+  props: [NodeProp.isolate.add({ InlineCode: 'ltr', URL: 'ltr', TaskMarker: 'ltr', WikiLinkTarget: 'auto' })],
+}
+
 // Only Lezer's Markdown parser, with GFM, links and tags; no nested languages in code blocks.
-const markdown = new Language(defineLanguageFacet(), baseParser.configure([GFM, WikiLinks, Tags]), [], 'markdown')
+const markdown = new Language(defineLanguageFacet(), baseParser.configure([GFM, WikiLinks, Tags, Isolates]), [], 'markdown')
 
 /** A wikilink's target: what's before any | (alias) or # (heading), trimmed. */
 export const linkTarget = (inner: string) => inner.split('|')[0]!.split('#')[0]!.trim()
@@ -441,6 +449,7 @@ class MathWidget extends WidgetType {
   toDOM() {
     const el = document.createElement(this.display ? 'div' : 'span')
     el.className = this.display ? 'cm-md-math cm-md-math-block' : 'cm-md-math'
+    el.dir = 'ltr'
     el.innerHTML = mathHtml(this.tex, this.display)
     return el
   }
@@ -482,12 +491,15 @@ export function mathDecorations(state: EditorState, spans: MathSpan[]): Decorati
     let touched = false
     if (span.display) for (let n = first.number; n <= last.number && !touched; n++) touched = lines.has(n)
     else touched = ranges.some((r) => r.from <= span.to && r.to >= span.from)
-    if (touched) found.push(mark('cm-md-math-source').range(span.from, span.to))
+    if (touched) found.push(mathSource.range(span.from, span.to))
     else if (span.display) found.push(Decoration.replace({ widget: new MathWidget(span.tex, true), block: true }).range(first.from, span.to))
     else found.push(Decoration.replace({ widget: new MathWidget(span.tex, false) }).range(span.from, span.to))
   }
   return Decoration.set(found, true)
 }
+
+// A formula's source, left to right in any line, as the drawn one is.
+const mathSource = Decoration.mark({ class: 'cm-md-math-source', attributes: { dir: 'ltr' }, bidiIsolate: Direction.LTR })
 
 type MathState = { spans: MathSpan[]; decorations: DecorationSet }
 const mathOf = (state: EditorState, spans = mathSpans(state.doc.toString(), keptFromTree(state))): MathState => ({
@@ -504,7 +516,10 @@ const math = StateField.define<MathState>({
     if (tr.selection) return mathOf(tr.state, value.spans)
     return value
   },
-  provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
+  provide: (field) => [
+    EditorView.decorations.from(field, (value) => value.decorations),
+    EditorView.bidiIsolatedRanges.from(field, (value) => value.decorations),
+  ],
 })
 
 /** The decorations outside every formula: Markdown read inside TeX (a_1 b_2 as emphasis) isn't Markdown. */
@@ -543,6 +558,58 @@ const preview = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 )
 
+const LINE_AUTO = Decoration.line({ attributes: { dir: 'auto' } })
+const LINE_LTR = Decoration.line({ attributes: { dir: 'ltr' } })
+
+/**
+ * Each line's direction: from its first strong letter, as chat's dir="auto" (Arabic and Hebrew run right to left), and
+ * code blocks always left to right. An attribute, not CSS (unicode-bidi: plaintext): CodeMirror reads each line's
+ * computed direction to place and move the cursor (perLineTextDirection), and only dir sets that.
+ */
+export function lineDirections(state: EditorState, from = 0, to = state.doc.length): Range<Decoration>[] {
+  const code = new Set<number>()
+  syntaxTree(state).iterate({
+    from,
+    to,
+    enter(node) {
+      if (!KEPT_BLOCK.has(node.name)) return
+      const last = state.doc.lineAt(node.to).number
+      for (let n = state.doc.lineAt(node.from).number; n <= last; n++) code.add(n)
+      return false
+    },
+  })
+  const found: Range<Decoration>[] = []
+  for (let pos = from; pos <= to; ) {
+    const l = state.doc.lineAt(pos)
+    found.push((code.has(l.number) ? LINE_LTR : LINE_AUTO).range(l.from))
+    pos = l.to + 1
+  }
+  return found
+}
+
+const directions: Extension = [
+  EditorView.perLineTextDirection.of(true),
+  bidiIsolates(),
+  ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet
+      constructor(view: EditorView) {
+        this.decorations = this.build(view)
+      }
+      update(update: ViewUpdate) {
+        if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) this.decorations = this.build(update.view)
+      }
+      build(view: EditorView) {
+        return Decoration.set(
+          view.visibleRanges.flatMap(({ from, to }) => lineDirections(view.state, from, to)),
+          true,
+        )
+      }
+    },
+    { decorations: (plugin) => plugin.decorations },
+  ),
+]
+
 /** A GFM table's rows of cells, the header first, the --- row left out. */
 export function tableRows(text: string): string[][] {
   const rows = text.split('\n').filter((row) => row.trim() && !/^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/.test(row))
@@ -576,6 +643,8 @@ class Table extends WidgetType {
   toDOM() {
     const wrap = document.createElement('div')
     wrap.className = 'cm-md-table'
+    // An Arabic or Hebrew table's columns run right to left too; each cell's text follows its own letters (the CSS).
+    wrap.dir = 'auto'
     wrap.dataset.tableFrom = String(this.from)
     const table = document.createElement('table')
     const [head, ...body] = tableRows(this.text)
@@ -808,7 +877,8 @@ export type EditorProps = {
 
 export const EDITOR_SAVE_MS = 400
 
-type Suggest = { from: number; items: string[]; index: number; left: number; top: number }
+// at: where its corner is, from the left, or from the right on a right-to-left line, so it opens over the text.
+type Suggest = { from: number; items: string[]; index: number; at: { left: number } | { right: number }; top: number }
 
 export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, completions, onChange, onLink, onTag, onKeep, jump, files, onPaste, width, size, fenced: codeOnly }: EditorProps) {
   const wrap = useRef<HTMLDivElement>(null)
@@ -860,7 +930,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
       from: typed.from,
       items,
       index: previous && previous.from === typed.from ? Math.min(previous.index, items.length - 1) : 0,
-      left: coords.left - box.left,
+      at: editor.textDirectionAt(editor.state.selection.main.head) === Direction.RTL ? { right: box.right - coords.right } : { left: coords.left - box.left },
       top: coords.bottom - box.top + 4,
     })
   }
@@ -986,6 +1056,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
             ...historyKeymap,
           ]),
           EditorView.lineWrapping,
+          directions,
           EditorView.contentAttributes.of({ 'aria-label': label ?? 'Editor', spellcheck: 'true' }),
           ...(placeholder ? [placeholderText(placeholder)] : []),
           math,
@@ -1183,7 +1254,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
           role="listbox"
           aria-label="Link to a note"
           className="absolute z-10 max-h-240 min-w-200 overflow-y-auto rounded-lg border material py-4 text-sm shadow-floating"
-          style={{ left: suggest.left, top: suggest.top }}
+          style={{ ...suggest.at, top: suggest.top }}
         >
           {suggest.items.map((item, i) => (
             <li

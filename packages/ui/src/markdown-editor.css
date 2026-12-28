@@ -96,8 +96,8 @@
   background: var(--raised);
 }
 .markdown-editor .cm-md-quote {
-  border-left: 3px solid var(--border);
-  padding-left: 12px;
+  border-inline-start: 3px solid var(--border);
+  padding-inline-start: 12px;
   color: var(--muted);
 }
 .markdown-editor .cm-md-mark,
@@ -138,6 +138,10 @@
   accent-color: var(--accent);
   cursor: pointer;
 }
+/* By the line's direction, not its own: the box stands in for [x], which is left to right in any line. */
+.markdown-editor .cm-line:dir(rtl) .cm-md-task {
+  margin: 0 0 0 6px;
+}
 .markdown-editor .cm-md-done {
   color: var(--faint);
   text-decoration: line-through;
@@ -162,7 +166,8 @@
 .markdown-editor .cm-md-table td {
   border: 1px solid var(--border);
   padding: 3px 10px;
-  text-align: left;
+  text-align: start;
+  unicode-bidi: plaintext;
   vertical-align: top;
 }
 .markdown-editor .cm-md-table th {
