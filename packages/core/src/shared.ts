@@ -1042,6 +1042,9 @@ export type ExtensionInfo = {
     approved?: { version: string; uses: ExtensionUse[]; tag?: string; background?: true }
     // Why it was turned off at startup: its files aren't the ones the user turned on.
     held?: string
+    // It never finished starting the last time it ran, so it was turned off: until the user turns it on again, or
+    // another version is installed. Both this and held when its files changed as well.
+    froze?: true
   }
 }
 
@@ -1411,6 +1414,9 @@ export const MAX_SPACE_HOPS = 3
 // upTo: how many entries the subagent's log held when it reported, so a restart can tell whether it has worked since
 // without comparing clock times (a clock set back would make an old report look newer, or a new one older).
 export type WorkerReport = { chatId: string; name: string; task?: string; error?: string; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage; upTo?: number }
+
+/** Why an extension with community.froze is off, in the notice and on its row ("Off: … Turn it on again to run 1.0.0."). */
+export const FROZE_KOTHAR = 'it froze Kothar last time it started'
 
 export const DISK_FULL_WORDS = 'Your disk is full. Free some space, then try again.'
 /** Whether an error says a disk is full, as Node, a shell or SQLite puts it. Linux says ENOSPC for file watchers too. */

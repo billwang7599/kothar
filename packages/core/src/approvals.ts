@@ -26,6 +26,9 @@ export type Approval = {
   path?: string
   // Approved by the Kothar that first kept approvals, because the extension was already on.
   carriedOver?: true
+  // These files never finished starting, and Kothar froze (extension-starting.ts). Turning the extension on again, or
+  // uninstalling it, replaces or removes the entry, and this with it. An older Kothar skips the field.
+  froze?: true
 }
 
 // Every install, update, approval and removal, one JSON object a line, oldest first: what ran when, for the user to read.
@@ -143,6 +146,22 @@ export function reviewOf(garage: string, approval: Approval | undefined, install
   const { version } = install.manifest
   if (approval.version !== version) return `it changed from ${approval.version}, which you turned on, to ${version}`
   return `its files changed since you turned on ${version}`
+}
+
+/** Whether this version is known to have frozen Kothar as it started since the user last turned it on. */
+export const frozeBefore = (approval: Approval | undefined, version: string) => approval?.froze === true && approval.version === version
+
+/** Keeps that these extensions froze Kothar as they started, for every later start to say. */
+export function recordFroze(garage: string, ids: readonly string[]) {
+  const approvals = readApprovals(garage) ?? {}
+  const news = ids.filter((id) => approvals[id] && !approvals[id].froze)
+  if (!news.length || approvalsUnread(garage)) return
+  try {
+    writeApprovals(garage, { ...approvals, ...Object.fromEntries(news.map((id) => [id, { ...approvals[id]!, froze: true as const }])) })
+  } catch (error) {
+    // A full disk: this run still says why they're off.
+    console.error(`Couldn't save why an extension is off: ${messageOf(error)}`)
+  }
 }
 
 const aboutOf = ({ manifest, item }: CommunityInstall) => ({

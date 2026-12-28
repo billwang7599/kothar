@@ -393,6 +393,23 @@ test('turning an extension on again names what changed since the version the use
   expect(text).toContain('https://github.com/someone/counter/compare/v1.0.0...v2.0.0')
 })
 
+test('turning on an extension that froze Kothar says so, and says its files changed only if they did', async () => {
+  settings([counter({}, { froze: true, approved: { version: '1.0.0', uses: ['run', 'panels'] } })], [], { communityExtensions: true }, PAGE)
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Off: it froze Kothar last time it started. Turn it on again to run 1.0.0.')
+  await act(async () => extensionSwitch().click())
+  expect(confirmText()).toContain('It froze Kothar last time it started, and may again.')
+  expect(confirmText()).not.toContain('Its files changed')
+  await answer(false)
+
+  const held = 'its files changed since you turned on 1.0.0'
+  settings([counter({}, { froze: true, held, approved: { version: '1.0.0', uses: ['run', 'panels'] } })], [], { communityExtensions: true }, PAGE)
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain(`Off: it froze Kothar last time it started, and ${held}. Turn it on again to run 1.0.0.`)
+  await act(async () => extensionSwitch().click())
+  expect(confirmText()).toContain('It froze Kothar last time it started, and may again.')
+  expect(confirmText()).toContain('Its files changed since you turned on 1.0.0.')
+  await answer(false)
+})
+
 test('updating an extension that is on asks first, says whether it stays on, and links the changes', async () => {
   const sent = market({
     catalog: { entries: [{ ...entry, latest: { ...entry.latest!, tag: 'v2.0.0', version: '2.0.0' } }] },

@@ -67,6 +67,7 @@ export function gatherExtensions(builtIn: Extension[], found: CommunityExtension
       ...(extension && { running: manifest.version }),
       ...(loadError && { loadError }),
       ...(entry.held && { held: entry.held }),
+      ...(entry.froze && { froze: true as const }),
     })
     if (!extension) {
       extensions.push(stubOf(manifest))
