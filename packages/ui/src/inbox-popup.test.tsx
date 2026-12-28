@@ -216,7 +216,7 @@ test('a space’s name heads its group as the user wrote it: sans semibold, not 
   expect(heading.className).toContain('text-text')
 })
 
-test('each card is one short row: who or what, one line cut at a word, and its time; the card itself waits for Enter', () => {
+test('each card is one short row: who or what, one line that fills the row, and its time; the card itself waits for Enter', () => {
   const long = chat('b', {
     name: 'Billing',
     status: 'waiting',
@@ -230,10 +230,10 @@ test('each card is one short row: who or what, one line cut at a word, and its t
   expect(rows.map((r) => r.querySelector('[data-inbox-head]')!.textContent)).toEqual(['Approval', 'Approval'])
   expect(rows[0]!.querySelector('[data-inbox-line]')!.textContent).toBe('Run ls -la')
   expect(rows[0]!.querySelector('[data-waited]')!.textContent).toBe('now')
-  // One line, cut between words by the browser's own line clamp, never mid-word (truncate cuts inside a word).
+  // One line that fills the row before its "…": cut between words, "Run cd /a/long/path" read just "Run cd…".
   const line = rows[1]!.querySelector('[data-inbox-line]')!
-  expect(line.className).toContain('line-clamp-1')
-  expect(line.className).not.toMatch(/\btruncate\b/)
+  expect(line.innerHTML).not.toContain('line-clamp')
+  expect(line.querySelector('[data-text="preview"]')!.textContent).toBe('Run npm run test -- --watch=false --reporter=verbose')
   // Closed: no card and no Approve until a row opens.
   expect(rows.every((r) => r.getAttribute('aria-expanded') === 'false')).toBe(true)
   expect(buttonIn(popup()!, 'Approve')).toBeUndefined()

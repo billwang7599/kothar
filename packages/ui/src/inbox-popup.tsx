@@ -24,6 +24,7 @@ import { openPopup, usePopup } from './panel-tab.ts'
 import { LiveTime } from './live-time.tsx'
 import type { ChatView } from './state.ts'
 import { MUTED_WRAP } from './shared-classes.ts'
+import { Text } from './text-row.tsx'
 
 // How long an answered card stays as one folded line before it leaves.
 export const FOLDED_MS = 1_600
@@ -233,9 +234,12 @@ function InboxRow({ entry, open, toggle, goTo, connected, send }: RowProps) {
           {head}
         </span>
         {line && <span className="sr-only">,</span>}
-        {/* One line, cut between words: it wraps by words and only the first line shows, with its own ellipsis. */}
-        <span className="line-clamp-1 min-w-0 flex-1 basis-0 text-muted" data-inbox-line>
-          {line}
+        {/* One line that fills the row before it's cut: cut between words, a command ended at its first long path ("Run
+            cd…"), leaving out the very thing being approved. */}
+        <span className="min-w-0 flex-1 basis-0" data-inbox-line>
+          <Text kind="preview" className="text-muted">
+            {line}
+          </Text>
         </span>
         {/* Read aloud as "Plan ready, Plan handed in. Waiting now": one pause, never ". ," after a full stop. */}
         <span className="sr-only">{line && /[.!?…]$/.test(line) ? ' Waiting ' : ', waiting '}</span>
