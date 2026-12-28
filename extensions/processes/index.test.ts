@@ -145,6 +145,7 @@ async function start(options: { logMaxBytes?: number; undoMs?: number; settleMs?
     terminals,
     terminal,
     messages,
+    replies,
     host: () => host!,
   }
 }
@@ -550,6 +551,22 @@ describe('the Processes tab', () => {
     // New output draws the popup again by itself.
     writeFileSync(gate, '')
     await until(() => (code(t.lastView(t.spaceId, OUTPUT)) as { text?: string } | undefined)?.text === 'first\nsecond')
+  })
+
+  it('offers the output popup only once there is a process, and opened with none picked it shows the last one started', async () => {
+    const t = await start()
+    const offered = () => {
+      t.handle({ type: 'context.get', chatId: t.spaceId })
+      const listed = t.replies.findLast((m) => m.type === 'chat.extensions' && m.chatId === t.spaceId)
+      return listed?.type === 'chat.extensions' && listed.panels.some((p) => p.id === OUTPUT)
+    }
+    expect(offered()).toBe(false)
+    await t.tool('start_process', { command: 'sleep 300', name: 'web' })
+    await t.tool('start_process', { command: 'echo hi', name: 'once' })
+    await until(() => t.made.processes(t.spaceId).some((proc) => proc.status === 'exited'))
+    expect(offered()).toBe(true)
+    // A running one comes before one that has ended.
+    expect(JSON.stringify(await t.panel(undefined, undefined, OUTPUT))).toContain('"text":"web"')
   })
 
   it('opens the terminal at a process’s folder, and says so inline when it can’t', async () => {
