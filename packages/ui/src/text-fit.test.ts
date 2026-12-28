@@ -20,7 +20,6 @@ const GRANDFATHERED: Record<string, number> = {
   'chat/find.tsx': 1,
   'chat/header-gives-way.ts': 1,
   'chat/header.tsx': 2,
-  'chat/message-actions.tsx': 1,
   'chat/message-menu.tsx': 1,
   'chat/missing-folders.tsx': 1,
   'chat/model-picker.tsx': 1,
