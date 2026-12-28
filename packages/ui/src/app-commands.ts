@@ -10,6 +10,9 @@ import { commandsHere } from './paired-device.ts'
 import { marketplaceName } from './shortcuts.ts'
 import { stashInOpenBox } from './drafts.ts'
 
+/** The docs' front page, as the Mac app's Help menu opens it too (desktop main.ts). */
+export const DOCS_URL = 'https://kothar.sh/docs/'
+
 type Scheme = 'system' | 'light' | 'dark'
 
 export type AppCommandsContext = {
@@ -99,6 +102,7 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
     ...(c.openSkills ? [{ id: 'skills', label: 'Open Skills', group: 'General', words: 'skill write import add library', run: c.openSkills }] : []),
     ...(c.openTools ? [{ id: 'tools', label: 'Open MCP servers', group: 'General', words: 'mcp server tools add connect', run: c.openTools }] : []),
     { id: 'setup', label: 'Open setup', group: 'General', words: 'get started welcome pick your ai engine sign in onboarding', run: c.setup },
+    { id: 'docs', label: 'Kothar docs ↗', group: 'General', words: 'help documentation guide manual learn support faq website', run: () => void window.open(DOCS_URL, '_blank', 'noopener,noreferrer') },
     { id: 'reportBug', label: 'Report a bug…', group: 'General', shortcut: 'reportBug', words: 'issue problem crash feedback', run: c.reportBug },
     { id: 'requestFeature', label: 'Request a feature…', group: 'General', shortcut: 'requestFeature', words: 'idea suggest feedback', run: c.requestFeature },
   ]

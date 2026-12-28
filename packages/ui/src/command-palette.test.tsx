@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, PanelTab } from '@kothar/core/shared'
-import { appCommands, type AppCommandsContext } from './app-commands.ts'
+import { appCommands, type AppCommandsContext, DOCS_URL } from './app-commands.ts'
 import { CommandPalette, commandScore, rankCommands, recentCommands, rememberCommand, type PaletteCommand } from './command-palette.tsx'
 import { currentPopup, openPopup, setSideOpener } from './panel-tab.ts'
 import { actionFor, bindings, conflictsOf, reloadShortcuts, shortcutActions } from './shortcuts.ts'
@@ -69,6 +71,17 @@ test('the list is built from what the chat has: its panels, its extensions’ co
   expect(none).not.toContain('Show or hide the right sidebar')
   expect(none).not.toContain('New space')
   expect(none).not.toContain('Fetch from remote')
+})
+
+test('help and docs find Kothar’s docs, which open in the browser, at the address the Mac app’s Help menu opens', () => {
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+  const all = appCommands(context())
+  for (const typed of ['help', 'docs', 'documentation']) expect(labels(rankCommands(all, typed).rest)[0]).toBe('Kothar docs ↗')
+  all.find((c) => c.id === 'docs')!.run()
+  expect(opened).toHaveBeenCalledWith(DOCS_URL, '_blank', 'noopener,noreferrer')
+  opened.mockRestore()
+  const menu = readFileSync(join(import.meta.dirname, '../../desktop/src/main.ts'), 'utf8')
+  expect(menu).toContain(`{ label: 'Kothar docs', click: () => void shell.openExternal('${DOCS_URL}') }`)
 })
 
 test('recently run commands come first when nothing is typed', () => {
