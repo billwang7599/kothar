@@ -130,3 +130,20 @@ test("the opener keys line up with the rows' keys: the footer ends where a row d
   expect(end(row)).toBe('pr-8')
   expect(row.querySelector('kbd')).not.toBeNull()
 })
+
+test('the dots stand only between keys: one before a key that starts a line, the first or one that wrapped, is clipped', () => {
+  draw(<CommandPalette open close={() => {}} commands={[{ id: 'a', label: 'Alpha', group: 'App', run: () => {} }]} />)
+  const dots = [...document.querySelectorAll('[data-list-key] > [aria-hidden]')]
+  expect(dots.map((dot) => dot.textContent)).toEqual(['', '·', '·'])
+  // Each dot's room is just what the row starts further left by, in a box that clips there.
+  for (const dot of dots) expect(dot.classList).toContain('w-20')
+  const row = dots[0]!.parentElement!.parentElement!
+  expect(row.classList).toContain('-ml-20')
+  expect(row.parentElement!.classList).toContain('overflow-x-clip')
+})
+
+test("in a window as narrow as a phone's, the keys keep the line and the one that opens the palette goes", () => {
+  draw(<CommandPalette open close={() => {}} commands={[{ id: 'a', label: 'Alpha', group: 'App', run: () => {} }]} />)
+  expect(document.querySelector('[data-palette-opener]')!.classList).toContain('max-[420px]:hidden')
+  expect(document.querySelector('[data-list-keys]')!.parentElement!.classList).toContain('min-w-0')
+})

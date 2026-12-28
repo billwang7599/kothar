@@ -333,9 +333,12 @@ export function PaletteShell({ open, close, title, placeholder, query, setQuery,
                 {/* The same right edge as the rows' keys: the list's scrollbar gutter (scroll-inset, kept here though nothing
                     scrolls) plus a row's 8 px, so the opener's keys sit in the rows' key column in every browser. */}
                 <div className={`flex shrink-0 items-center gap-8 border-t py-6 pl-14 ${ROW_END}`} data-palette-footer>
-                  <ListKeyHints keys={keys} />
+                  <div className="min-w-0 flex-1">
+                    <ListKeyHints keys={keys} />
+                  </div>
+                  {/* Not in a window as narrow as a phone's, where the keys that work the list need the line. */}
                   {binding && (
-                    <span className="ml-auto flex shrink-0 items-center gap-4 text-xs whitespace-nowrap text-faint select-none" data-palette-opener>
+                    <span className="ml-auto flex shrink-0 items-center gap-4 text-xs whitespace-nowrap text-faint select-none max-[420px]:hidden" data-palette-opener>
                       <kbd className={`${KEY_CAP} text-2xs`}>{formatBinding(binding)}</kbd>
                       <span>{title}</span>
                     </span>
@@ -435,8 +438,10 @@ function PaletteRow({ index, result, active, first, hover, choose }: RowProps) {
         {...(hit && { 'data-palette-hit': chat.id })}
       >
         {hit ? (
-          <div className="min-w-0 flex-1 basis-0 truncate text-sm" data-snippet>
-            <span className="sr-only">{chat.name}: </span>
+          // dir: text in Arabic or Hebrew is cut at its own end, not its start, and still begins where the rows do. The
+          // chat's name, only read aloud, has its own, so it doesn't decide the snippet's.
+          <div dir="auto" className="min-w-0 flex-1 basis-0 truncate text-left text-sm" data-snippet>
+            <span dir="auto" className="sr-only">{chat.name}: </span>
             {hit.snippet.slice(0, hit.match.start)}
             <mark className="rounded-sm bg-accent/20 text-text">
               {hit.snippet.slice(hit.match.start, hit.match.start + hit.match.length)}
@@ -444,7 +449,7 @@ function PaletteRow({ index, result, active, first, hover, choose }: RowProps) {
             {hit.snippet.slice(hit.match.start + hit.match.length)}
           </div>
         ) : (
-          <span className="min-w-0 flex-1 basis-0 truncate">
+          <span dir="auto" className="min-w-0 flex-1 basis-0 truncate text-left" data-palette-name>
             {chat.name}
             {archived}
           </span>
