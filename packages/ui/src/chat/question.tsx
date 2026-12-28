@@ -6,6 +6,7 @@ import { jumpHint, unansweredWords, type PromptProps } from './permission.tsx'
 import { useBindings } from '../shortcuts.ts'
 import { CARD_CLASS, CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
 import { MUTED_ROW } from '../shared-classes.ts'
+import { Text } from '../text-row.tsx'
 import { BY_FINGER } from '../layout.ts'
 
 type QuestionItem = Extract<Item, { kind: 'question' }>
@@ -128,7 +129,8 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
       data-chat={chat.id}
       data-request={item.requestId}
       {...(live && { [WAITING_CARD]: '' })}
-      className={CARD_CLASS}
+      // A word longer than the card breaks at its edge; every other wraps whole.
+      className={`wrap-break-word ${CARD_CLASS}`}
     >
       {questions.length > 1 && (
         <div role="tablist" aria-label="Questions" className="-mx-6 -mt-2 flex flex-wrap gap-2">
@@ -139,7 +141,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
               role="tab"
               aria-selected={i === shown}
               aria-label={answerOf(i).length > 0 ? `${q.header} (answered)` : undefined}
-              className="flex min-h-24 items-center gap-4 rounded px-6 py-2 text-sm font-semibold text-muted transition-[background-color,color] hover:bg-hover hover:text-text aria-selected:bg-hover aria-selected:text-text"
+              className="flex max-w-full min-h-24 items-center gap-4 rounded px-6 py-2 text-left text-sm font-semibold text-muted transition-[background-color,color] hover:bg-hover hover:text-text aria-selected:bg-hover aria-selected:text-text"
               onClick={() => setShown(i)}
             >
               {answerOf(i).length > 0 && (
@@ -147,7 +149,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
                   ✓
                 </span>
               )}
-              {q.header}
+              <Text kind="name">{q.header}</Text>
             </button>
           ))}
         </div>

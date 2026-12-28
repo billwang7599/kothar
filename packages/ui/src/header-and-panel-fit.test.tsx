@@ -130,10 +130,11 @@ test('a long name takes the row before the folders button\'s words, then wraps b
   // And only that cap: a second one (max-w-full) can win in the stylesheet and let the name push the folder icon out
   // over the chips beside it.
   expect(cls.filter((c) => c.startsWith('max-w-'))).toEqual(['max-w-[calc(100%-42px)]'])
-  // Wraps rather than cutting to one line, only between words, and is cut with "…" only after two lines.
+  // Wraps rather than cutting to one line, between words (inside one only when it's longer than the whole row), and is
+  // cut with "…" only after two lines.
   expect(cls).not.toContain('truncate')
-  expect(cls).toEqual(expect.arrayContaining(['line-clamp-2', 'whitespace-normal', 'break-normal', '[overflow-wrap:normal]']))
-  expect(cls).not.toEqual(expect.arrayContaining(['break-all']))
+  expect(cls).toEqual(expect.arrayContaining(['line-clamp-2', 'whitespace-normal', 'wrap-break-word']))
+  expect(cls.join(' ')).not.toMatch(/break-all|anywhere/)
   expect(cls).not.toContain('break-words')
 })
 

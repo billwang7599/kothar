@@ -512,7 +512,7 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
       <div className="flex min-w-0 items-center gap-6 text-sm text-muted">
         <button
           type="button"
-          className="group -ml-4 flex h-24 min-w-24 items-center justify-center rounded px-4 hover:bg-raised"
+          className="group -ml-4 flex h-24 min-w-24 items-center justify-center rounded px-4 hover:bg-raised touch-hit"
           aria-label={shown ? 'Fold report' : 'Unfold report'}
           aria-expanded={shown}
           data-open={shown || undefined}
@@ -522,16 +522,17 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
         </button>
         {/* The heading comes first: "Subagent" as a kicker, the name on one line, then "· reported". Only the name
             shrinks. The heading keeps about 34ch (room for the kicker, 16ch of name and "· reported"), so the preview
-            gives up its room first and the name never collapses into a column. Its min-width is set, not automatic: a
-            one-line name's natural minimum is all of it, which would push the card's edge out instead of cutting. The
-            spaces between the parts are for screen readers and copying; the gap draws them. */}
-        <span className="flex min-w-[min(34ch,100%)] items-baseline gap-4" data-report-heading>
+            gives up its room first and the name never collapses into a column; less on a phone, where the arrow and the
+            buttons beside it (144 px by touch) need theirs, and the name has a line of its own. Its min-width is set, not
+            automatic: a one-line name's natural minimum is all of it, which would push the card's edge out instead of
+            cutting. The spaces between the parts are for screen readers and copying; the gap draws them. */}
+        <span className="flex min-w-[min(34ch,calc(100%-144px))] items-baseline gap-x-4 max-[480px]:flex-wrap" data-report-heading>
           {(subagent || fromSpace) && (
             <>
               <span className="label-k shrink-0 text-faint">{fromSpace ?? 'Subagent'}</span>{' '}
             </>
           )}
-          <span className="flex min-w-0">{name}</span>
+          <span className="flex min-w-0 max-[480px]:order-1 max-[480px]:w-full">{name}</span>
           {subagent && (
             <>
               {' '}

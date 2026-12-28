@@ -227,6 +227,18 @@
       }
     }
   }
+  /* Cancel and Save keep their words' width beside a long note: the small button's own minimum (above) is less. */
+  [data-edit-box] button {
+    flex-shrink: 0;
+  }
+  /* A report's small buttons sit 44 px apart, clear of its name and preview. */
+  [data-report-heading] ~ button {
+    margin-left: 14px;
+  }
+  /* A question's answers, ticked or picked. */
+  button[data-label] {
+    min-height: var(--control);
+  }
   /* Small buttons side by side in a bar or a list's row are 44 px each, edge to edge, so none reaches into the next. */
   :is([data-find-bar], [data-sort], [data-popup] li.h-28, [data-model-row], [aria-label='Queued messages']) .touch-hit {
     min-width: 44px;
