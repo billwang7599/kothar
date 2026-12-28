@@ -60,7 +60,8 @@ and copy your projects over too. Then put the **Kothar** folder in the same plac
 You may have to sign in to your engines again, since some keep their logins outside it.
 
 Use the same Mac username and keep projects at the same paths, because Kothar remembers folders by their full path. With a
-different username you can still read your old chats, but sending in those spaces fails: make new spaces to carry on.
+different username you can still read your old chats, but sending in those spaces fails: choose a new work folder in
+**Settings → General**, then make new spaces to carry on.
 
 ## How do I uninstall Kothar?
 

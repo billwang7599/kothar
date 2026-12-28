@@ -498,7 +498,7 @@ describe('start a subagent', () => {
       rmSync(join(t.garage, 'work'), { recursive: true, force: true })
       writeFileSync(join(t.garage, 'work'), 'a file, not a folder')
     })
-    expect(error).toMatch(/ENOTDIR|EEXIST/)
+    expect(error).toMatch(/can't use this space's work folder\. Part of .* is a file, not a folder\.$/)
     expect(rest).toEqual(nothingLeft)
   })
 
