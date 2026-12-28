@@ -156,16 +156,20 @@ async function start(name, { setUp, memory = false }) {
 // Pages
 
 const MOD = 'Control' // Linux: Mod is Ctrl (shortcuts.ts).
-async function openPage(browser, url, { width = 1000, height = 800, scheme = 'dark', intro = false } = {}) {
+async function openPage(browser, url, { width = 1000, height = 800, scheme = 'dark', intro = false, before } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' })
   const page = await context.newPage()
   const errors = []
-  page.on('pageerror', (e) => errors.push(String(e.message ?? e).split('\n')[0]))
-  page.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load resource|ERR_/.test(m.text()) && errors.push(`console: ${m.text().slice(0, 200)}`))
+  // Leaving a page cancels whatever it's still fetching (a font, a part of the window loaded when idle), and Firefox
+  // reports that like a failure. So nothing counts once the check itself closes the page, and a check never reloads one.
+  let closing = false
+  page.on('pageerror', (e) => !closing && errors.push(String(e.message ?? e).split('\n')[0]))
+  page.on('console', (m) => !closing && m.type() === 'error' && !/WebSocket|Failed to load resource|ERR_/.test(m.text()) && errors.push(`console: ${m.text().slice(0, 200)}`))
   // Runs in every frame; a sandboxed extension frame has no storage, and throws for asking.
   if (!intro) await page.addInitScript(() => { try { sessionStorage.setItem('kothar.intro.played', 'true') } catch {} })
+  if (before) await page.addInitScript(...before)
   await page.goto(url)
-  return { page, errors, close: () => context.close() }
+  return { page, errors, close: () => ((closing = true), context.close()) }
 }
 
 async function openSpace(page, name = 'Cross-browser') {
@@ -287,43 +291,57 @@ const SMOKE = {
   },
 }
 
-// Computers, in the sidebar's footer, shows only in the desktop app: a stand-in for its bridge, on a page of its own.
+// Computers, in the sidebar's footer, shows only in the desktop app: a stand-in for its bridge, on pages of its own.
 // The sidebar at its narrowest, its default and its widest (panel-width.tsx PANEL_LIMITS), and the larger text sizes.
 async function computersFit(browser, url) {
   const problems = []
-  const { page, errors, close } = await openPage(browser, url)
+  for (const size of ['13', '20']) for (const width of ['180', '232', '420']) problems.push(...(await computersFitAt(browser, url, width, size)))
+  return [...new Set(problems)]
+}
+
+function desktopStandIn([width, size]) {
+  const computer = { id: 's1', name: 'Build machine in the office', kind: 'ssh', address: 'me@build-machine.office.example.com', deviceId: 'd1', addedAt: 1 }
+  const state = { computers: [computer], current: 's1', connection: 'failed', error: { kind: 'signed-out', message: 'Signed out of Build machine in the office. Pair it again.' } }
+  const none = () => () => {}
+  window.kothar = { setAppearance: none, onQuitting: none, servers: { list: async () => state, status: async () => state, onChange: none } }
   try {
-    await page.addInitScript(() => {
-      const computer = { id: 's1', name: 'Build machine in the office', kind: 'ssh', address: 'me@build-machine.office.example.com', deviceId: 'd1', addedAt: 1 }
-      const state = { computers: [computer], current: 's1', connection: 'failed', error: { kind: 'signed-out', message: 'Signed out of Build machine in the office. Pair it again.' } }
-      const none = () => () => {}
-      window.kothar = { setAppearance: none, onQuitting: none, servers: { list: async () => state, status: async () => state, onChange: none } }
-      try { localStorage.setItem('kothar.computers', '1') } catch {}
-    })
-    for (const size of ['13', '20'])
-      for (const width of ['180', '232', '420']) {
-        await page.evaluate(([w, s]) => (localStorage.setItem('kothar.sidebarWidth', w), localStorage.setItem('kothar.fontSize', s)), [width, size])
-        await page.reload()
-        // Sent to the button itself, so one past the edge is reported below and not as a click that never landed.
-        await page.locator('[data-computers]').getByRole('button', { name: 'Pair again' }).dispatchEvent('click', {}, { timeout: 10000 })
-        for (const choice of ['SSH', 'Tailscale']) {
-          await page.getByRole('radio', { name: choice }).dispatchEvent('click', {}, { timeout: 5000 })
-          const out = await page.locator('[data-computers]').evaluate((section) => {
-            const { left, right } = section.getBoundingClientRect()
-            return [...section.querySelectorAll('button, input, p')].filter((el) => {
-              const box = el.getBoundingClientRect()
-              return box.right > right + 0.5 || box.left < left - 0.5
-            }).map((el) => el.textContent || el.getAttribute('aria-label'))
-          })
-          if (out.length) problems.push(`${out.join(', ')} past the edge of a ${width} px sidebar (text ${size}, ${choice})`)
-        }
-      }
+    localStorage.setItem('kothar.computers', '1')
+    localStorage.setItem('kothar.sidebarWidth', width)
+    localStorage.setItem('kothar.fontSize', size)
+  } catch {}
+}
+
+/** Waits for the fonts the page draws with: its text has its real width, and one that can't load has been reported. */
+async function fontsIn(page) {
+  await settle(page)
+  const done = await page.evaluate(() => Promise.race([document.fonts.ready.then(() => true), new Promise((r) => setTimeout(r, 10000, false))]))
+  if (!done) throw new Error('fonts still loading after 10 s')
+}
+
+async function computersFitAt(browser, url, width, size) {
+  const problems = []
+  const { page, errors, close } = await openPage(browser, url, { before: [desktopStandIn, [width, size]] })
+  try {
+    // Sent to the button itself, so one past the edge is reported below and not as a click that never landed.
+    await page.locator('[data-computers]').getByRole('button', { name: 'Pair again' }).dispatchEvent('click', {}, { timeout: 10000 })
+    for (const choice of ['SSH', 'Tailscale']) {
+      await page.getByRole('radio', { name: choice }).dispatchEvent('click', {}, { timeout: 5000 })
+      await fontsIn(page)
+      const out = await page.locator('[data-computers]').evaluate((section) => {
+        const { left, right } = section.getBoundingClientRect()
+        return [...section.querySelectorAll('button, input, p')].filter((el) => {
+          const box = el.getBoundingClientRect()
+          return box.right > right + 0.5 || box.left < left - 0.5
+        }).map((el) => el.textContent || el.getAttribute('aria-label'))
+      })
+      if (out.length) problems.push(`${out.join(', ')} past the edge of a ${width} px sidebar (text ${size}, ${choice})`)
+    }
   } catch (e) {
     problems.push(String(e.message ?? e).split('\n')[0])
   } finally {
     await close()
   }
-  return [...new Set([...problems, ...errors])]
+  return [...problems, ...errors]
 }
 
 async function smoke(browserName, browser, workspace, setup) {
