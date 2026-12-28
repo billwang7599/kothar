@@ -214,6 +214,19 @@
       }
     }
   }
+  /* The Marketplace's categories scroll sideways where they don't fit, fading out where there are more, and on a phone its
+     search box has a line of its own, long enough for its hint. */
+  [data-market-toolbar] {
+    > [role='group'] {
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    @media (max-width: 430px) {
+      > input {
+        flex-basis: 100%;
+      }
+    }
+  }
   /* Small buttons side by side in a bar or a list's row are 44 px each, edge to edge, so none reaches into the next. */
   :is([data-find-bar], [data-sort], [data-popup] li.h-28, [data-model-row], [aria-label='Queued messages']) .touch-hit {
     min-width: 44px;

@@ -164,3 +164,28 @@ test('Tab runs header, toolbar, list, then detail, with the resize corner last',
   const order = stops.map(where).filter((part, i, all) => part !== all[i - 1])
   expect(order.filter((part) => part !== 'other')).toEqual(['header', 'toolbar', 'list', 'detail', 'grip'])
 })
+
+// Left scrolled past the end of a shorter list, a search showed an empty page.
+test('a search or another category starts the list at its top; the arrows and a refreshed list leave it alone', () => {
+  show()
+  const list = document.querySelector<HTMLElement>('[role="listbox"]')!
+  const search = document.querySelector<HTMLInputElement>('input[type="search"]')!
+  const type = (text: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, text)
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  list.scrollTop = 400
+  type('nord')
+  expect(list.scrollTop).toBe(0)
+  list.scrollTop = 400
+  type('')
+  expect(list.scrollTop).toBe(0)
+  list.scrollTop = 400
+  key(search, { key: 'ArrowDown' })
+  show({ ...market, catalog: { ...market.catalog } })
+  expect(list.scrollTop).toBe(400)
+  const other = [...document.querySelectorAll('[aria-label="Category"] button')].find((b) => b.textContent === 'Extensions')!
+  act(() => (other as HTMLElement).click())
+  expect(list.scrollTop).toBe(0)
+})
