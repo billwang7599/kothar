@@ -350,6 +350,8 @@ test('Settings → General → Open files with adds a row for a file type in pla
   // Add a file type: a field where the button was, no dialog.
   act(() => dialog().querySelector<HTMLButtonElement>('[data-open-with-add]')!.click())
   const field = dialog().querySelector<HTMLInputElement>('input[aria-label="New file type"]')!
+  // As tall as every other field, not as a name renamed in its row.
+  expect(field.className).toContain('min-h-control')
   expect(document.activeElement).toBe(field)
   expect(field.placeholder).toBe('.md')
   type(field, 'csv')
