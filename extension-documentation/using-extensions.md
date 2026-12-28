@@ -438,6 +438,8 @@ restarts the core in place and the window reconnects.
 
 Each extension's row shows its state, such as **Starts when Kothar restarts** or **Running 1.0.0. Restart Kothar to run
 1.1.0**. If an extension fails to load, its row says why.
+One that never finishes starting freezes Kothar. Force-quit it and open it again: Kothar leaves that extension off and says
+so, and you can turn it on again to try once more.
 
 ### Update an extension
 

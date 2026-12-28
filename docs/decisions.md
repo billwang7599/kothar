@@ -329,6 +329,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **Extensions run in Kothar's own process; giving each its own was tried and dropped** (December 2026): it was built
   behind a switch nobody turned on, with a wire protocol and starting without a restart. It was a large, risky change
   for a problem extensions haven't caused yet. Reconsider it if they start freezing or crashing Kothar.
+- **An extension that froze Kothar as it started is left off at the next start** (`extension-starting.ts`): which one is
+  being imported, or is in `onStart`, is noted in `community/starting.json` and the note goes once it gives the turn
+  back. One start is enough, since the next would freeze too; its row and a message say so, and turning it on again
+  tries it again. The note isn't flushed to disk, so a power cut rarely leaves one, and nothing about it stops a start.
 - **A window says when it stops showing a panel, and where** (`panel-holds.ts`): `extension.panel.close` or its socket
   closing lets go, so a panel nobody sees isn't drawn on each `host.refresh`. A dock hidden but still mounted counts as
   open: it keeps its view and scroll, and shows again at once. Kept per place in the window (`place`: right or left
