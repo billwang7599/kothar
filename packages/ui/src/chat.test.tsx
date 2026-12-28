@@ -1442,11 +1442,11 @@ test('an SSH card offers Always allow for its host, in this space or all spaces;
     ...(sshHost && { sshHost }),
   })
   const sent: ClientMessage[] = []
-  const host = 'linux.student.cs.uwaterloo.ca'
-  render({ status: 'waiting', items: [USER, card({ host, key: '~/.ssh/keys/uwstudent' })] }, (m) => sent.push(m))
+  const host = 'linux.build.eu.example.org'
+  render({ status: 'waiting', items: [USER, card({ host, key: '~/.ssh/keys/work' })] }, (m) => sent.push(m))
   const trigger = container.querySelector<HTMLButtonElement>(`[data-always-allow="${host}"]`)!
   expect(trigger.textContent).toContain(`Always allow ${host}`)
-  expect(await hintOf(trigger)).toContain(`${host} with the key ~/.ssh/keys/uwstudent`)
+  expect(await hintOf(trigger)).toContain(`${host} with the key ~/.ssh/keys/work`)
   for (const [label, trustHost] of [['This space', 'space'], ['All spaces', 'global']] as const) {
     act(() => void trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
     const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
@@ -2437,7 +2437,7 @@ test('a forget card asks in its own words, lists what goes, and answers with For
     requestId: 'f1',
     name: 'Forget 2 messages',
     toolKind: 'other',
-    summary: 'You: TallyVotes quiz notes\nReply: Saved the notes.',
+    summary: 'You: PineLedger budget notes\nReply: Saved the notes.',
     input: { ids: [0, 1] },
     outcome: 'pending',
     buttons: { allow: 'Forget', deny: 'Cancel' },

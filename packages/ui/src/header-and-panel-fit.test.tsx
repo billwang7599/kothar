@@ -54,8 +54,8 @@ const render = (node: React.ReactNode) =>
 
 const space: ChatView = {
   id: 'space',
-  name: 'cs348 operating systems',
-  folders: ['/code/cs348', '/code/notes'],
+  name: 'shop inventory planning',
+  folders: ['/code/store', '/code/notes'],
   files: [],
   engine: 'fake',
   archived: false,
@@ -83,7 +83,7 @@ function renderHeader() {
     <ChatHeader
       chat={space}
       line={[space]}
-      folder="~/code/cs348"
+      folder="~/code/store"
       workFolder={{ defaultPath: '/w', canSandbox: true }}
       accounts={accounts}
       engineOff={false}
@@ -138,7 +138,7 @@ test('a long name takes the row before the folders button\'s words, then wraps b
 test("a short name's folders button sits right after it, with no width held for 16 characters", () => {
   const header = renderHeader()
   const name = header.querySelector('[data-chat-name]')!
-  // A min-width would hold 16 characters of empty room after a short name like "cs489 nlp" (Bill's screenshot).
+  // A min-width would hold 16 characters of empty room after a short name like "shop site" (Bill's screenshot).
   expect(classes(name)).not.toMatch(/(^|\s|:)min-w-/)
   expect(name.nextElementSibling).toBe(header.querySelector('[data-header-folders]'))
 })

@@ -1522,9 +1522,9 @@ describe('commands', () => {
   })
 
   describe('Always allow on an SSH card', () => {
-    const HOST = 'linux.student.cs.uwaterloo.ca'
-    const COPY = `scp -i ~/.ssh/keys/uwstudent notes.txt ${HOST}:a5/`
-    const ENTRY = { host: HOST, key: '~/.ssh/keys/uwstudent' }
+    const HOST = 'linux.build.eu.example.org'
+    const COPY = `scp -i ~/.ssh/keys/work notes.txt ${HOST}:may/`
+    const ENTRY = { host: HOST, key: '~/.ssh/keys/work' }
     // Starts a turn and leaves it waiting on the card: the request as logged.
     const ask = async (t: ReturnType<typeof setup>, chatId: string) => {
       t.handle({ type: 'chat.send', chatId, text: 'run' })
