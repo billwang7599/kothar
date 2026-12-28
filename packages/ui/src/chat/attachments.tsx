@@ -92,7 +92,12 @@ export function FileName({ name, className = '' }: { name: string; className?: s
 function FileLabel({ name, size, actions }: { name: string; size: number; actions?: ReactNode }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col gap-4 leading-[1.35]">
-      <FileName name={name} className="text-ui" />
+      {/* On the name alone: around the whole chip it showed beside Pin's own tooltip. */}
+      <Hint text={name} whenCut>
+        <span className="flex min-w-0">
+          <FileName name={name} className="text-ui" />
+        </span>
+      </Hint>
       <span className="grid items-center text-sm text-faint *:col-start-1 *:row-start-1">
         {/* Click-through and below the buttons that share its cell (see REVEAL); on touch screens it gives way to them. */}
         <span className="pointer-events-none transition-opacity duration-150 group-hover/file:opacity-0 group-has-[:focus-visible]/file:opacity-0 group-has-data-[state=open]/file:opacity-0 motion-reduce:transition-none [@media(hover:none)]:opacity-0">
@@ -347,11 +352,9 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
   )
   return (
     <div className="group/file relative">
-      <Hint text={name} whenCut>
-        <div className={`${FILE_CHIP} bg-panel py-8 shadow-raised`}>
-          <FileLabel name={name} size={size} actions={<span className={`relative z-1 -ml-6 flex gap-4 ${REVEAL}`}>{actions}</span>} />
-        </div>
-      </Hint>
+      <div className={`${FILE_CHIP} bg-panel py-8 shadow-raised`}>
+        <FileLabel name={name} size={size} actions={<span className={`relative z-1 -ml-6 flex gap-4 ${REVEAL}`}>{actions}</span>} />
+      </div>
       {pin === 'pinned' && <PinnedBadge />}
     </div>
   )

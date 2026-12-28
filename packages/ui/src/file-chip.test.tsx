@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Attachment, ClientMessage, ContextItem } from '@kothar/core/shared'
 import { FILES_SHOWN, FILES_UNFOLDED, SentAttachment, SentAttachments } from './chat/attachments.tsx'
 import { forgetFolds } from './chat/folds.ts'
@@ -49,12 +49,12 @@ afterEach(() => {
   forgetFolds()
 })
 
-function render(attachment: Attachment, contextItems: ContextItem[] = []) {
+function render(attachment: Attachment, contextItems: ContextItem[] = [], delay = 0) {
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
-          <Tooltip.Provider delayDuration={0}>
+          <Tooltip.Provider delayDuration={delay}>
             <SentAttachment
               chat={space}
               attachment={attachment}
@@ -222,6 +222,60 @@ test('Escape closes an image opened full size', () => {
   })
   // Closed, and fading out: jsdom never ends the exit animation.
   expect(document.querySelector('[role="dialog"]')?.getAttribute('data-state') ?? 'closed').toBe('closed')
+})
+
+// jsdom lays nothing out and has no stylesheet, so the name's box is told it's cut.
+const cutName = () => {
+  const name = host.querySelector<HTMLElement>('.truncate')!
+  name.style.overflow = 'hidden'
+  Object.defineProperty(name, 'scrollWidth', { value: 300 })
+  return name
+}
+const tips = () => [...document.querySelectorAll('[data-radix-popper-content-wrapper]')].map((e) => e.querySelector('[data-state]')?.firstChild?.nextSibling?.firstChild?.textContent)
+const point = (at: Element, type = 'pointermove', related?: Element) =>
+  act(async () => void at.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: related ?? null })))
+const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(50)))
+
+test('hovering Pin shows Pin’s tooltip alone, and the name’s comes once the pointer is back on the file', async () => {
+  vi.useFakeTimers()
+  try {
+    render(video)
+    const name = cutName()
+    const pin = button(`Pin ${video.name}`)
+    await point(pin)
+    await tick()
+    expect(tips()).toEqual(["Add to this chat's context, for every message"])
+    await point(pin, 'pointerout', name)
+    await point(name)
+    await tick()
+    expect(tips()).toEqual([video.name])
+    // And from the name onto Pin.
+    await point(name, 'pointerout', pin)
+    await point(pin)
+    await tick()
+    expect(tips()).toEqual(["Add to this chat's context, for every message"])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a pointer that crosses a file’s name on its way to Pin never shows the name’s tooltip', async () => {
+  vi.useFakeTimers()
+  try {
+    render(video, [], 600)
+    const name = cutName()
+    const pin = button(`Pin ${video.name}`)
+    await point(name)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)))
+    await point(name, 'pointerout', pin)
+    await point(pin)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(400)))
+    expect(tips()).toEqual([])
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)))
+    expect(tips()).toEqual(["Add to this chat's context, for every message"])
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 const files = (n: number): Attachment[] => Array.from({ length: n }, (_, i) => (i % 2 ? { ...image, name: `shot ${i}.png`, path: `attachments/${i}.png` } : { ...video, name: `clip ${i}.mp4`, path: `attachments/${i}.mp4` }))
