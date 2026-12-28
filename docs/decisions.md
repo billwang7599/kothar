@@ -333,6 +333,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   being imported, or is in `onStart`, is noted in `community/starting.json` and the note goes once it gives the turn
   back. One start is enough, since the next would freeze too; its row and a message say so, and turning it on again
   tries it again. The note isn't flushed to disk, so a power cut rarely leaves one, and nothing about it stops a start.
+- **What the check of an extension's code found is kept between starts** (`scan-cache.ts`, `community/scans.json`), by the
+  file's sha256 and Kothar's version: reading the official ones again took about 2 seconds of every start. While you
+  change the check itself (`main-scan.ts`) without a new version, delete that file to see it read them again.
 - **A window says when it stops showing a panel, and where** (`panel-holds.ts`): `extension.panel.close` or its socket
   closing lets go, so a panel nobody sees isn't drawn on each `host.refresh`. A dock hidden but still mounted counts as
   open: it keeps its view and scroll, and shows again at once. Kept per place in the window (`place`: right or left
