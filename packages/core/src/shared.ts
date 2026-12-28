@@ -207,6 +207,8 @@ export type EngineInfo = Omit<EngineStatus, 'models'> & {
   install?: string
   // What it takes to use it (Adapter.needs), shown beside that command.
   needs?: string
+  // The adapter's command that updates it (Adapter.update), shown when it seems too old for Kothar.
+  update?: string
   // The engine can make one-shot calls (Adapter.complete), so it can write memory summaries.
   completes?: boolean
   // Its sessions report the account's usage limits (Adapter.limits).
@@ -420,7 +422,9 @@ export interface Adapter {
   // What someone picking an engine needs for it, in a short line: the account or key, and anything the install command
   // itself needs first.
   needs?: string
-  // The OSes that command installs on, as Node names them (process.platform). Without it, any.
+  // A terminal command that updates it, for an engine too old to know the options Kothar starts it with.
+  update?: string
+  // The OSes the install command works on, as Node names them (process.platform). Without it, any.
   installOn?: string[]
   // What the engine knows about the user's own setup, from its files on the Machine, for bringing it into Kothar
   // (Import from your setup): recent project folders, MCP servers, skill folders and global instruction files. Read

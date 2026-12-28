@@ -445,6 +445,7 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
     name: 'OpenCode',
     install: 'npm install -g opencode-ai',
     needs: 'Has free models, and takes accounts or API keys for others. Installing it needs Node.js (nodejs.org).',
+    update: 'opencode upgrade',
     imageInput: true,
     kotharMcp: true,
     tools: OPENCODE_TOOLS,

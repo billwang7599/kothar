@@ -31,7 +31,8 @@ import { AnsweredElsewhere, PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VER
 import { QuestionCard } from './question.tsx'
 import { QuoteCards, showQuoted, splitQuotes } from './quote.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
-import { errorWords } from './error-words.ts'
+import { engineTooOld, errorWords } from './error-words.ts'
+import { CommandLine } from '../engine-state.tsx'
 import { SignInAgain } from '../sign-in-again.tsx'
 import { UsageCard } from './usage-card.tsx'
 import { ChangesLine, type ChangeTargets } from './changes-line.tsx'
@@ -143,6 +144,8 @@ export type FailedTurnActions = {
   useReset?: () => void
   // The turn failed for its account's login, and that account is signed out: Sign in again, in place of Try again.
   signIn?: ComponentProps<typeof SignInAgain>
+  // The command that updates the turn's engine, shown when it seems too old for Kothar.
+  update?: string
   // That account is signed in again: the note just says Signed in!, with no Try again.
   signedIn?: true
 }
@@ -186,10 +189,10 @@ function RetryButtons({ stopped, actions, className = '' }: { stopped: boolean; 
  * A turn's error: a plain sentence, with the engine's own words folded under it. live: it just arrived in this view,
  * so screen readers announce it; one loaded from history isn't. failed: set on the chat's latest failed turn only.
  */
-function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error' }>; live: boolean; failed?: FailedTurnActions }) {
+function TurnError({ item, live, failed, tooOld }: { item: Extract<Item, { kind: 'error' }>; live: boolean; failed?: FailedTurnActions; tooOld: boolean }) {
   const [announce] = useState(live)
   const reduced = useReducedMotionConfig()
-  const { sentence, details, quiet } = errorWords(item.text, item.errorKind, failed?.resetsAt, undefined, !failed || failed.goesOn)
+  const { sentence, details, quiet } = errorWords(item.text, item.errorKind, failed?.resetsAt, undefined, !failed || failed.goesOn, tooOld)
   if (failed?.signedIn) {
     // The expired login is back: a quiet line in its place, faded in over the error it replaces.
     return (
@@ -216,6 +219,11 @@ function TurnError({ item, live, failed }: { item: Extract<Item, { kind: 'error'
   return (
     <div className="flex min-w-0 flex-col gap-4" role={announce ? 'alert' : undefined}>
       <ErrorText quiet={quiet}>{sentence}</ErrorText>
+      {tooOld && failed?.update && (
+        <div className="ml-15 flex max-w-full pb-2">
+          <CommandLine command={failed.update} does="updates the engine" />
+        </div>
+      )}
       {failed && <RetryButtons stopped={false} actions={failed} className="ml-15" />}
       {details && (
         <details className="group ml-15 min-w-0">
@@ -1062,6 +1070,7 @@ function ItemBody(props: ItemProps) {
         <TurnError
           item={item}
           live={liveFacts(chat).last === item && chat.status !== 'idle'}
+          tooOld={engineTooOld(chat.items, item)}
           {...(failed && item.entry === failed.entry && { failed })}
         />
       )

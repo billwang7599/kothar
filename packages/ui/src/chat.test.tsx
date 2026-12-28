@@ -2522,6 +2522,20 @@ describe('Try again', () => {
     expect(red()).not.toMatch(/try again/i)
   })
 
+  test('an engine too old for Kothar gives the command that updates it, with Try again', () => {
+    const engines = [{ id: 'fake', enabled: true, installed: true, signedIn: true, update: 'fake update' }]
+    const raw = "error: unknown option '--include-partial-messages'"
+    render(failedChat(raw, { errorKind: 'other' }), () => {}, { engines })
+    const error = container.querySelector('[data-item-kind="error"]')!
+    expect(error.textContent).toContain('This engine may be too old for Kothar. Update it in a terminal, then try again.')
+    expect(error.querySelector('[data-install-command] code')!.textContent).toBe('fake update')
+    expect(error.querySelector('details')!.textContent).toContain(raw)
+    expect(button('Try again')).toBeDefined()
+    // Any other error offers no update.
+    render(failedChat('Something else broke', { errorKind: 'other' }), () => {}, { engines })
+    expect(container.querySelector('[data-item-kind="error"] [data-install-command]')).toBeNull()
+  })
+
   test('says Send again after a Stop', () => {
     render(failedChat('Interrupted', { errorKind: 'interrupted' }))
     expect(button('Send again')).toBeDefined()

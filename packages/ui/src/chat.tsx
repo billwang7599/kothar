@@ -117,7 +117,7 @@ const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a
 function useFailedTurn(
   chat: ChatView,
   accounts: EngineAccounts | undefined,
-  limitResets: EngineInfo['limitResets'],
+  engine: EngineInfo | undefined,
   canRetry: boolean,
   goesOn: boolean,
   connected: boolean,
@@ -129,6 +129,7 @@ function useFailedTurn(
     const logged = (chat.entries ?? []).filter((e) => e.type !== 'thinking.shown')
     return failedTurn(logged, chat.from ?? 0)
   }, [chat.entries, chat.from])
+  const { limitResets, update } = engine ?? {}
   const end = turn?.end
   const several = accounts?.engine === chat.engine && accounts.accounts.length > 1
   const reason = chat.items.find((i) => i.kind === 'error' && i.entry === end)
@@ -159,12 +160,13 @@ function useFailedTurn(
       ...(resetsAt && { resetsAt }),
       ...(goesOn && { goesOn }),
       ...(signedIn && { signedIn: true as const }),
+      ...(update && { update }),
       ...(offer && !early && { retry }),
       ...(offer && several && limited && { switchAccount: () => (setFreed(end), openSettings(`engines#accounts-${chat.engine}`)) }),
       ...(offer && limitResets && limited && { useReset: () => void openLimitReset(limitResets).then((went) => went && setFreed(end)) }),
       ...(own && signedOut && { signIn: { accounts: own, account: signedOut, connected, send } }),
     }
-  }, [end, resetsAt, canRetry, goesOn, early, sentFor, several, limited, limitResets, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
+  }, [end, resetsAt, canRetry, goesOn, early, sentFor, several, limited, limitResets, update, chat.id, chat.engine, send, openSettings, own, signedOut, signedIn, connected])
 }
 
 export const JUMP_BELOW_PX = 240
@@ -1613,7 +1615,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   // A dock that fills the pane stops above the bars waiting on the user, so an approval is never covered.
   const bottomRef = useRef<HTMLDivElement>(null)
   const bottomPx = useHeight(bottomRef, asking || waits.length > 0)
-  const failed = useFailedTurn(chat, accounts, offers?.limitResets, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, busy, connected, send, openSettings)
+  const failed = useFailedTurn(chat, accounts, offers, canSend && !viewOnly && !chat.queue.length && !chat.waits?.length, busy, connected, send, openSettings)
   // The transcript's rows are memoized (transcript-items.tsx, sameRow), so what they're given stays the same object
   // until it changes: chat names and which chats exist (not every streamed chunk), and a panel opener that's always
   // this render's.
