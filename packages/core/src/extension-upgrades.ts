@@ -331,7 +331,12 @@ export function openUpgrades(deps: UpgradesDeps) {
       for (const extension of deps.extensions()) {
         const latest = stepsOf(extension).filter((step) => step.per === 'space').at(-1)
         if (!latest) continue
-        writeJson(spaceFileOf(dir, extension), { done: latest.version })
+        try {
+          writeJson(spaceFileOf(dir, extension), { done: latest.version })
+        } catch (error) {
+          // A full disk: the space is made all the same, and at worst is offered an upgrade it has no need of.
+          console.error(`Kothar couldn't note ${extension.name}'s upgrades as done in ${dir}: ${messageOf(error)}`)
+        }
         known.delete(extension.id)
       }
     },

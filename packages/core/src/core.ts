@@ -504,7 +504,7 @@ function assembleCore(options: {
     return { ...state(chat), entries, ...(from > 0 && { from }) }
   }
 
-  const { append, saveChat, saveBehind } = openChatSaves({ broadcast })
+  const { append, saveChat, saveBehind, retryLater, stopRetrying } = openChatSaves({ broadcast, chats: () => chats.values() })
 
   // What each turn changed, for the changes line under its reply (turn-changes.ts).
   const turnFiles = openTurnFiles({ machine })
@@ -823,6 +823,7 @@ function assembleCore(options: {
     chats,
     broadcast,
     append,
+    retrySave: retryLater,
     detailOf,
     parentOf,
     chainOf,
@@ -1775,6 +1776,7 @@ function assembleCore(options: {
       // What was saved since, then one last try at what couldn't be saved; whatever still can't be is lost with this
       // run, as the user was told.
       landSaves()
+      stopRetrying()
       for (const chat of chats.values()) saveBehind(chat)
       await machine.stopAll()
       sessionKeys.close()

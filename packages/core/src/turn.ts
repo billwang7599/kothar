@@ -95,6 +95,8 @@ export type TurnDeps = {
   chats: ReadonlyMap<string, Chat>
   broadcast: (message: CoreMessage) => void
   append: (chat: Chat, entry: ChatEntry) => void
+  // A chat's queue couldn't be saved: tried again soon (chat-saves.ts retryLater).
+  retrySave: () => void
 
   // Chats
   detailOf: (chat: Chat) => ChatDetail
@@ -1220,6 +1222,7 @@ export function openTurns(deps: TurnDeps) {
     turnSent: deps.turnSent,
     activity: deps.activity,
     workerLimit: deps.workerLimit,
+    retrySave: deps.retrySave,
     offline,
     send: (chat, text, attachments, reports, continuation, typed) => send(chat, text, attachments, reports, continuation, typed),
     transformed,

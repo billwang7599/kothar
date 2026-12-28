@@ -21,11 +21,12 @@ vi.mock('./queue-store.ts', async (original) => {
   const store = await original<typeof import('./queue-store.ts')>()
   return { ...store, saveQueue: writes('queue', store.saveQueue) }
 })
-const { openChatSaves } = await import('./chat-saves.ts')
+const { openChatSaves, RETRY_SAVES_MS } = await import('./chat-saves.ts')
 const { landSaves } = await import('./safe-save.ts')
 
 const dirs: string[] = []
 afterEach(() => {
+  vi.useRealTimers()
   landSaves()
   disk.full.clear()
   disk.wrote = []
@@ -39,11 +40,12 @@ function start() {
   dirs.push(dir)
   const chat = { info: { id: 'c1', name: 'Trip' }, dir, entries: [], queue: [] } as unknown as Chat
   const messages: CoreMessage[] = []
-  const saves = openChatSaves({ broadcast: (message) => messages.push(message) })
+  const chats = new Set([chat])
+  const saves = openChatSaves({ broadcast: (message) => messages.push(message), chats: () => chats })
   const errors = () => messages.flatMap((m) => (m.type === 'error' ? [m.message] : []))
   const logged = () =>
     existsSync(join(dir, 'log.jsonl')) ? readFileSync(join(dir, 'log.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line).text) : []
-  return { ...saves, chat, dir, messages, errors, logged }
+  return { ...saves, chat, chats, dir, messages, errors, logged }
 }
 
 describe('append', () => {
@@ -177,5 +179,75 @@ describe('saveBehind', () => {
     t.chat.unwritten = [said('one')]
     rmSync(t.dir, { recursive: true })
     expect(() => t.saveBehind(t.chat)).not.toThrow()
+  })
+})
+
+describe('trying again on its own', () => {
+  it('saves everything that waits soon after the disk has room, in order, with no new message and no second word to the user', () => {
+    vi.useFakeTimers()
+    const t = start()
+    disk.full = new Set(['queue', 'log', 'info'])
+    t.append(t.chat, said('one'))
+    t.saveChat(t.chat)
+    t.chat.queueUnsaved = true
+    vi.advanceTimersByTime(RETRY_SAVES_MS * 10)
+    expect(disk.wrote).toEqual([])
+    expect(t.errors()).toHaveLength(1)
+    disk.full.clear()
+    vi.advanceTimersByTime(RETRY_SAVES_MS)
+    expect(disk.wrote).toEqual(['queue', 'log', 'info'])
+    expect(t.logged()).toEqual(['one'])
+    expect(t.errors()).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('saves a queue that alone was behind', () => {
+    vi.useFakeTimers()
+    const t = start()
+    t.chat.queueUnsaved = true
+    t.retryLater()
+    vi.advanceTimersByTime(RETRY_SAVES_MS)
+    expect(t.chat.queueUnsaved).toBeUndefined()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('says nothing more when only part of it fits on a nearly full disk', () => {
+    vi.useFakeTimers()
+    const t = start()
+    disk.full = new Set(['log', 'info'])
+    t.append(t.chat, said('one'))
+    t.saveChat(t.chat)
+    disk.full.delete('info')
+    vi.advanceTimersByTime(RETRY_SAVES_MS * 5)
+    expect(t.chat).toMatchObject({ infoUnsaved: undefined, unwritten: [said('one')] })
+    expect(t.errors()).toHaveLength(1)
+  })
+
+  it('runs no timer while saves work, for a chat deleted since, for one whose folder is gone, or once Kothar quits', () => {
+    vi.useFakeTimers()
+    const t = start()
+    t.append(t.chat, said('one'))
+    t.saveChat(t.chat)
+    expect(vi.getTimerCount()).toBe(0)
+
+    disk.full.add('log')
+    t.append(t.chat, said('two'))
+    t.chats.delete(t.chat)
+    vi.advanceTimersByTime(RETRY_SAVES_MS)
+    expect(vi.getTimerCount()).toBe(0)
+
+    t.chats.add(t.chat)
+    t.append(t.chat, said('three'))
+    expect(vi.getTimerCount()).toBe(1)
+    t.stopRetrying()
+    expect(vi.getTimerCount()).toBe(0)
+    t.append(t.chat, said('four'))
+    expect(vi.getTimerCount()).toBe(0)
+
+    const gone = start()
+    gone.append(gone.chat, said('one'))
+    rmSync(gone.dir, { recursive: true })
+    vi.advanceTimersByTime(RETRY_SAVES_MS)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
