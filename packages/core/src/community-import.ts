@@ -12,8 +12,8 @@ import { doesUnasked, usesOf } from './extension-uses.ts'
 import { loadErrorOf } from './extensions.ts'
 import { checkIcons } from './icons.ts'
 import { type CommunityInstall, installedExtensions } from './installed-items.ts'
-import { hostUsesOf, nodeUsesOf } from './main-scan.ts'
 import { EXTENSION_MAIN } from './market-release.ts'
+import { openScanCache } from './scan-cache.ts'
 import { EXTENSION_USES, type InstalledItem } from './shared.ts'
 
 // A community extension installed in the garage. extension is set when this run of Kothar loaded it, which happens at
@@ -35,8 +35,9 @@ export async function loadCommunityExtensions(
   garage: string,
   isOn: (id: string) => boolean,
   switchedOn: (id: string) => boolean = isOn,
-  // quit: aborted when the user quits before Kothar is up.
-  { now = () => new Date(), quit }: { now?: () => Date; quit?: AbortSignal } = {},
+  // quit: aborted when the user quits before Kothar is up. version: Kothar's, for what it keeps between starts
+  // (scan-cache.ts).
+  { now = () => new Date(), quit, version }: { now?: () => Date; quit?: AbortSignal; version?: string } = {},
 ): Promise<CommunityExtension[]> {
   const loaded: CommunityExtension[] = []
   const installs = installedExtensions(garage)
@@ -45,6 +46,7 @@ export async function loadCommunityExtensions(
   // Kept in the note until their switches are off (core.ts), so a second one that freezes this start doesn't bring the
   // first back.
   const stuck = stuckExtensions(garage)
+  const scans = openScanCache(garage, version)
   for (const install of installs) {
     const { manifest, dir } = install
     if (!isOn(manifest.id)) {
@@ -73,7 +75,7 @@ export async function loadCommunityExtensions(
     quit?.addEventListener('abort', quitting)
     noteStarting(garage, [...stuck, manifest.id])
     try {
-      loaded.push({ ...install, extension: await importCommunityExtension(install) })
+      loaded.push({ ...install, extension: await importCommunityExtension(install, scans) })
     } catch (error) {
       console.error(`Skipped the community extension in ${dir}: ${error instanceof Error ? error.message : error}`)
       loaded.push({ ...install, loadError: loadErrorOf(error, true) })
@@ -82,21 +84,24 @@ export async function loadCommunityExtensions(
       noteStarting(garage, stuck)
     }
   }
+  scans.save()
   return loaded
 }
 
 // Imports one installed community extension's main.mjs, after the checks that keep code that breaks its manifest from
 // running, and returns its Extension. Throws why it can't run. The caller checks the user turned these files on.
-async function importCommunityExtension({ manifest, dir }: CommunityInstall): Promise<Extension> {
+async function importCommunityExtension({ manifest, dir }: CommunityInstall, scans: ReturnType<typeof openScanCache>): Promise<Extension> {
   // Checked before import, so an extension that would break its list runs none of its code.
   const source = readFileSync(join(dir, EXTENSION_MAIN), 'utf8')
-  const unlistedNode = nodeUsesOf(source).filter((use) => !manifest.uses.includes(use))
+  const hash = createHash('sha256').update(source).digest('hex')
+  const found = scans.usesIn(source, hash)
+  const unlistedNode = found.node.filter((use) => !manifest.uses.includes(use))
   if (unlistedNode.length) {
     const list = unlistedNode.map((use) => `"${use}" (${EXTENSION_USES[use].toLowerCase()})`).join(', ')
     throw new Error(`its main.mjs uses Node's own APIs for ${list} without listing it in its manifest`)
   }
   // Its host calls too, so one that would be refused mid-chat says so here, in Settings, before it runs.
-  const unlistedHost = hostUsesOf(source).filter((use) => !allowedBy(manifest.uses)(use))
+  const unlistedHost = found.host.filter((use) => !allowedBy(manifest.uses)(use))
   if (unlistedHost.length) {
     const list = unlistedHost.map((use) => `"${use}"`).join(', ')
     throw new Error(
@@ -105,7 +110,7 @@ async function importCommunityExtension({ manifest, dir }: CommunityInstall): Pr
   }
   // Node keeps every module it imported, so a core restarted in the same process (npm run dev) would get the old main.mjs
   // back; the file's time and contents ask for the one on disk now.
-  const at = `${statSync(join(dir, EXTENSION_MAIN)).mtimeMs}-${createHash('sha256').update(source).digest('hex').slice(0, 16)}`
+  const at = `${statSync(join(dir, EXTENSION_MAIN)).mtimeMs}-${hash.slice(0, 16)}`
   const url = `${pathToFileURL(join(dir, EXTENSION_MAIN)).href}?at=${at}`
   const extension: Extension | undefined = (await import(url)).default
   if (!extension || typeof extension !== 'object') throw new Error('main.mjs has no default export')
