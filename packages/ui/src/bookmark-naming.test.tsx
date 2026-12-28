@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, MessageActionInfo } from '@kothar/core/shared'
 import { Tooltip } from 'radix-ui'
@@ -48,9 +48,9 @@ function drawMark(sent: ClientMessage[]) {
 test('bookmarking opens a focused name field with the words the row says greyed in it; Enter saves what was typed', () => {
   const sent: ClientMessage[] = []
   drawMark(sent)
-  expect(host.querySelector('[data-message-naming]')).toBeNull()
+  expect(document.querySelector('[data-message-naming]')).toBeNull()
   act(() => receiveNaming(naming))
-  const field = host.querySelector<HTMLInputElement>('[data-message-naming]')!
+  const field = document.querySelector<HTMLInputElement>('[data-message-naming]')!
   expect(field).not.toBeNull()
   expect(document.activeElement).toBe(field)
   expect(field.placeholder).toBe('How do I deploy?')
@@ -58,7 +58,7 @@ test('bookmarking opens a focused name field with the words the row says greyed 
   type(field, '  Deploy steps ')
   press(field, 'Enter')
   expect(sent).toEqual([{ type: 'extension.message.name', chatId: 'c1', extension: 'bookmarks', action: 'bookmark', entry: 7, text: 'Deploy steps' }])
-  expect(host.querySelector('[data-message-naming]')).toBeNull()
+  expect(document.querySelector('[data-message-naming]')).toBeNull()
   // The bookmark itself stays marked: naming never takes it away.
   expect(host.querySelector('[data-marked]')).not.toBeNull()
 })
@@ -67,22 +67,37 @@ test('Esc, or Enter with nothing typed, closes the field and keeps the words the
   const sent: ClientMessage[] = []
   drawMark(sent)
   act(() => receiveNaming(naming))
-  const field = host.querySelector<HTMLInputElement>('[data-message-naming]')!
+  const field = document.querySelector<HTMLInputElement>('[data-message-naming]')!
   type(field, 'half a name')
   press(field, 'Escape')
-  expect(host.querySelector('[data-message-naming]')).toBeNull()
+  expect(document.querySelector('[data-message-naming]')).toBeNull()
   act(() => receiveNaming(naming))
-  press(host.querySelector('[data-message-naming]')!, 'Enter')
-  expect(host.querySelector('[data-message-naming]')).toBeNull()
+  press(document.querySelector('[data-message-naming]')!, 'Enter')
+  expect(document.querySelector('[data-message-naming]')).toBeNull()
   expect(sent).toEqual([])
 })
 
 test('the field opens only beside the message it was offered for', () => {
   drawMark([])
   act(() => receiveNaming({ ...naming, entry: 8 }))
-  expect(host.querySelector('[data-message-naming]')).toBeNull()
+  expect(document.querySelector('[data-message-naming]')).toBeNull()
   act(() => receiveNaming({ ...naming, chatId: 'other' }))
-  expect(host.querySelector('[data-message-naming]')).toBeNull()
+  expect(document.querySelector('[data-message-naming]')).toBeNull()
+})
+
+test('the field floats over the window: the message row gains nothing, its button stays, and focus goes back to it', async () => {
+  drawMark([])
+  const before = host.innerHTML
+  const button = host.querySelector('[data-message-action]')
+  act(() => receiveNaming(naming))
+  const field = document.querySelector<HTMLInputElement>('[data-message-naming]')!
+  expect(document.activeElement).toBe(field)
+  expect(host.contains(field)).toBe(false)
+  expect(host.innerHTML).toBe(before)
+  expect(host.querySelector('[data-message-action]')).toBe(button)
+  press(field, 'Enter')
+  expect(document.querySelector('[data-message-naming]')).toBeNull()
+  await vi.waitFor(() => expect(document.activeElement).toBe(button))
 })
 
 const list = (rename?: string): ExtensionView => ({

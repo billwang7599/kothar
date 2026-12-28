@@ -1,6 +1,7 @@
 // Extensions' buttons on a message in the transcript (ExtensionMessageAction), beside Copy: shown on hover or keyboard
 // focus, and kept in view, filled, on a message the extension marks (such as a bookmarked one).
-import { useRef, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useRef, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react'
+import { Popover } from 'radix-ui'
 import type { ClientMessage, CoreMessage, MessageActionInfo } from '@kothar/core/shared'
 import { COPY_REVEAL, Hint } from '../controls.tsx'
 import { Icon } from '../panel-icons.tsx'
@@ -20,7 +21,7 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
-/** The core offers to name what an action just marked: the field opens beside its button. */
+/** The core offers to name what an action just marked: the field opens by its button. */
 export const receiveNaming = (message: Naming) => setNaming({ ...message, seq: ++seq })
 const useNaming = () => useSyncExternalStore(subscribe, () => naming)
 const namingFor = (n: Naming | undefined, chatId: string, entry: number, a: MessageActionInfo) =>
@@ -28,9 +29,11 @@ const namingFor = (n: Naming | undefined, chatId: string, entry: number, a: Mess
 
 /**
  * The name field: focused as it opens, the placeholder showing what the mark says without a name. Enter with words
- * saves them; Enter with none, Esc or clicking away closes it and leaves the mark as it is.
+ * saves them; Enter with none, Esc or clicking away closes it and leaves the mark as it is. It floats by the mark, off the
+ * message being named, so nothing in the transcript moves or gives up width for it; a row clips what hangs outside it
+ * (row-heights.ts), so it's drawn over the window, not in the row.
  */
-function NameField({ naming: n, send }: { naming: Naming; send: (m: ClientMessage) => void }) {
+function NameField({ naming: n, anchor, side, send }: { naming: Naming; anchor: RefObject<HTMLButtonElement | null>; side: 'top' | 'bottom'; send: (m: ClientMessage) => void }) {
   // Closed once: Enter or Esc unmounts the field, and the blur that follows mustn't act again.
   const done = useRef(false)
   const close = (text?: string) => {
@@ -52,19 +55,39 @@ function NameField({ naming: n, send }: { naming: Naming; send: (m: ClientMessag
     }
   }
   return (
-    <input
-      type="text"
-      aria-label={n.label}
-      placeholder={n.placeholder}
-      spellCheck={false}
-      autoComplete="off"
-      maxLength={200}
-      className="field-in h-24 w-[min(220px,50vw)] min-w-0 rounded px-6 text-sm focus:border-accent"
-      data-message-naming
-      ref={(node) => node?.focus({ preventScroll: true })}
-      onKeyDown={onKeyDown}
-      onBlur={() => close()}
-    />
+    <Popover.Root open onOpenChange={(open) => !open && close()}>
+      <Popover.Anchor virtualRef={anchor as RefObject<HTMLButtonElement>} />
+      <Popover.Portal>
+        <Popover.Content
+          side={side}
+          align="start"
+          sideOffset={4}
+          collisionPadding={8}
+          hideWhenDetached
+          aria-label={n.label}
+          className="z-50 rounded-lg border material p-4 shadow-floating outline-none"
+          // Back to the mark, unless a click elsewhere took focus.
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            if (document.activeElement === document.body) anchor.current?.focus({ preventScroll: true })
+          }}
+        >
+          <input
+            type="text"
+            aria-label={n.label}
+            placeholder={n.placeholder}
+            spellCheck={false}
+            autoComplete="off"
+            maxLength={200}
+            className="field-in h-24 w-[min(220px,50vw)] rounded px-6 text-sm focus:border-accent"
+            data-message-naming
+            ref={(node) => node?.focus({ preventScroll: true })}
+            onKeyDown={onKeyDown}
+            onBlur={() => close()}
+          />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }
 
@@ -97,43 +120,57 @@ export function MessageActions({ actions, chatId, entry, kind, connected, send, 
   if (entry === undefined) return null
   return actions
     .filter((a) => a.kinds.includes(kind) && a.marked.includes(entry) === (only === 'marked'))
-    .map((a) => {
-      const active = a.marked.includes(entry)
-      const label = active ? (a.activeLabel ?? a.label) : a.label
-      const hint = (active ? a.activeHint : a.hint) ?? label
-      const id = `${chatId}\n${entry}\n${a.extension}\n${a.id}`
-      const named = active ? namingFor(open, chatId, entry, a) : undefined
-      const button = (
-        <Hint key={`${a.extension}\n${a.id}`} text={hint}>
-          <button
-            type="button"
-            className={`grid size-24 shrink-0 place-items-center rounded transition-[opacity,background-color,color] duration-150 hover:bg-raised disabled:cursor-default touch-hit ${className} ${
-              active ? 'text-accent' : `text-muted hover:text-text ${COPY_REVEAL}`
-            }`}
-            aria-label={label}
-            data-message-action={a.id}
-            data-marked={active || undefined}
-            disabled={!connected}
-            ref={(node) => {
-              if (!node || pressed !== id || node === document.activeElement) return
-              pressed = undefined
-              if (document.activeElement === document.body || !document.activeElement) node.focus()
-            }}
-            onClick={(e) => {
-              if (e.currentTarget === document.activeElement) pressed = id
-              send({ type: 'extension.message.action', chatId, extension: a.extension, action: a.id, entry })
-            }}
-          >
-            <ActionIcon icon={a.icon} filled={active} />
-          </button>
-        </Hint>
-      )
-      if (!named) return button
-      return (
-        <span key={`${a.extension}\n${a.id}`} className="inline-flex items-center gap-4">
-          {button}
-          <NameField key={named.seq} naming={named} send={send} />
-        </span>
-      )
-    })
+    .map((a) => (
+      <ActionButton
+        key={`${a.extension}\n${a.id}`}
+        action={a}
+        chatId={chatId}
+        entry={entry}
+        kind={kind}
+        connected={connected}
+        send={send}
+        className={className}
+        naming={only === 'marked' ? namingFor(open, chatId, entry, a) : undefined}
+      />
+    ))
+}
+
+type ActionButtonProps = Omit<Props, 'actions' | 'entry' | 'only' | 'className'> & { action: MessageActionInfo; entry: number; className: string; naming?: Naming }
+
+function ActionButton({ action: a, chatId, entry, kind, connected, send, className, naming: named }: ActionButtonProps) {
+  const button = useRef<HTMLButtonElement>(null)
+  const active = a.marked.includes(entry)
+  const label = active ? (a.activeLabel ?? a.label) : a.label
+  const hint = (active ? a.activeHint : a.hint) ?? label
+  const id = `${chatId}\n${entry}\n${a.extension}\n${a.id}`
+  return (
+    <>
+      <Hint text={hint}>
+        <button
+          type="button"
+          className={`grid size-24 shrink-0 place-items-center rounded transition-[opacity,background-color,color] duration-150 hover:bg-raised disabled:cursor-default touch-hit ${className} ${
+            active ? 'text-accent' : `text-muted hover:text-text ${COPY_REVEAL}`
+          }`}
+          aria-label={label}
+          data-message-action={a.id}
+          data-marked={active || undefined}
+          disabled={!connected}
+          ref={(node) => {
+            button.current = node
+            if (!node || pressed !== id || node === document.activeElement) return
+            pressed = undefined
+            if (document.activeElement === document.body || !document.activeElement) node.focus()
+          }}
+          onClick={(e) => {
+            if (e.currentTarget === document.activeElement) pressed = id
+            send({ type: 'extension.message.action', chatId, extension: a.extension, action: a.id, entry })
+          }}
+        >
+          <ActionIcon icon={a.icon} filled={active} />
+        </button>
+      </Hint>
+      {/* Under a reply's mark, which is at the reply's foot; over the others', which are at the message's top. */}
+      {named && <NameField key={named.seq} naming={named} anchor={button} side={kind === 'talk' ? 'bottom' : 'top'} send={send} />}
+    </>
+  )
 }
