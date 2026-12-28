@@ -14,12 +14,11 @@ rest run faster?
 1. **The core is already fast.** Everything the core does per message is sub-millisecond to a few milliseconds.
    The expensive part of a turn is the model and engine work the core *waits on*, which is 1,000×–100,000× larger.
    Rewriting millisecond code in Rust saves microseconds nobody will feel.
-2. **The good part of the idea is the extensions, not the language.** Running extensions out of their own process,
-   talking to the core over a request/stream protocol, buys crash isolation, any-language extensions, and clearer
-   permissions. That doesn't need Rust, and it fits our "small core" rule.
+2. **Moving extensions out of the core's process doesn't need Rust either.** It was tried in TypeScript in December
+   2026 and dropped: a large, risky change for a problem extensions haven't caused yet
+   ([decisions](../decisions.md)).
 
-So: don't rewrite the core. Measure, and move only a proven hot spot to native code if one ever appears. Separately,
-plan (for later) to move extensions out of process over a streaming protocol — not REST, because replies stream.
+So: don't rewrite the core. Measure, and move only a proven hot spot to native code if one ever appears.
 
 ## Where time goes today (the profile)
 
@@ -122,79 +121,12 @@ So the policy's practical answer today is: **nothing moves.** The table is the b
   the boundary. Best when the work is a self-contained, CPU-bound transform with small inputs and outputs. Cost:
   prebuilt binaries per platform, and native code in the build.
 - **Sidecar process (for something long-running or isolatable.)** A separate binary the core talks to over a socket,
-  the same shape as the extension host below. Best when the work should be killable, sandboxed, or crash-isolated
+  as it does to engines. Best when the work should be killable, sandboxed, or crash-isolated
   (e.g. a heavy indexer), where paying IPC per call is fine. Worse for tiny, frequent calls.
 
 **What stays TypeScript regardless:** the event stream, sessions and machines, chat and garage storage, the server,
 adapters, instruction assembly, and anything that shares types with the UI. The core stays small and TS; native code,
 if it ever lands, is a leaf the core calls — never the spine.
-
-## Out-of-process extensions (the part worth doing later)
-
-This is the genuinely good idea inside Bill's question, and it's a product/architecture change, not a speed one.
-Today extensions load inside the core: a slow or crashing extension can freeze or take down Kothar, every extension
-must be TypeScript, and an extension technically has the core's reach. Moving each extension (or group) into its own
-process fixes all three.
-
-**Design sketch:**
-
-- **One host process per extension, or per trust group.** The core spawns an extension host; the extension runs there.
-  Grouping several trusted stock extensions into one host trades a little isolation for fewer processes; untrusted
-  aftermarket extensions each get their own.
-- **Protocol over stdio or a local socket, not REST.** Replies stream (text deltas, tool output, progress), so the
-  wire is a long-lived, two-way connection carrying JSON-RPC-style **requests** (call a host method, get a result) and
-  **streams/notifications** (events in both directions) — the shape MCP and the VS Code extension host already use,
-  and the shape our adapters already speak to engines. REST's one-request/one-response model is the wrong fit.
-- **The wire is the public mod API, serialized.** The host surface (`@kothar/extension-api`) becomes the message
-  schema: every host method is a request, every lifecycle hook (`onStarted`, `onTurnCompleted`, `onProcessesChanged`,
-  …) is a notification. Nothing new to invent — we already have the interface; we move it across a pipe.
-- **Capability-based permissions.** An extension declares what it uses (it already does: `ExtensionUse[]`, enforced by
-  `guardHost`). Out of process, the host simply refuses requests outside that declaration at the boundary, so an
-  extension can reach only what it asked for. This makes the existing guard a hard wall instead of a soft one.
-- **Crash isolation and restart.** If an extension host dies, the core notes it, surfaces it in that extension's
-  settings/sidebar, and offers restart. The core and every other extension keep running. A wedged extension can be
-  killed without touching Kothar.
-- **Any language.** Because the contract is a documented wire protocol, an extension can be written in Python, Rust or
-  anything that can speak it — not only erasable TypeScript. TS stays the paved path with the typed API package.
-- **Latency budget.** The profile sets the bar: a host round-trip adds ≈1.2 µs of serialization plus the socket hop
-  (realistically tens to low-hundreds of µs under load). Budget **< 1 ms per host call** and keep calls coarse (avoid
-  chatty per-token round-trips; stream instead). At that budget a turn's handful of host calls is invisible next to
-  the seconds of model time.
-
-**Migration path:**
-
-- **Existing stock extensions** keep the same `@kothar/extension-api` surface; the move from in-process to a host
-  process is behind that API, so most extensions need no code change — they're loaded by a host runner instead of
-  `import`ed by the core.
-- **Rollout in stages:** run the host in-process first (same code path, measured), then flip one low-risk extension to
-  its own process behind a flag, measure, then the rest. Stock extensions must keep passing their existing tests
-  unchanged.
-- **Marketplace / aftermarket.** Out-of-process is what makes third-party extensions safe to install at all, so this
-  is a prerequisite for the aftermarket, not a nice-to-have. Published extensions declare their capabilities and their
-  language/runtime; the host enforces the declaration.
-
-**How it fits the design rules:**
-
-- **Small core.** The core gains a host-runner and a protocol; it loses the job of being every extension's sandbox.
-  Net, the core stays about the same size and sheds risk.
-- **Stock mods use only the public API.** Serializing that exact API is the whole mechanism, so this *enforces* the
-  rule instead of trusting it. Anything a stock extension can't express over the wire is a finding for `findings.md`.
-- **State is plain files.** Unchanged. An out-of-process extension still reads and writes its files in the garage
-  through host storage calls; the files stay plain Markdown/JSON/JSONL.
-
-**Open questions and risks:**
-
-- **Shared types across the wire.** Today UI and core share TS types directly. A wire protocol needs a versioned
-  schema and a compatibility story so a newer core and an older extension still talk. This is the main new cost.
-- **Streaming back-pressure.** A fast-streaming extension mustn't flood the core; the protocol needs flow control.
-- **Chatty APIs.** Any host method called per token or per frame must be redesigned to stream or batch, or the latency
-  budget blows. Audit the current API for hot calls before moving.
-- **Process cost.** Dozens of extensions shouldn't mean dozens of idle Node processes eating memory; grouping trusted
-  extensions and lazy-starting hosts matter.
-- **Debugging.** Crossing a process boundary makes stack traces and logs harder; the host needs good error forwarding
-  from day one.
-- **Permissions correctness.** The boundary is now a security boundary; the capability check has to be complete, since
-  a gap is an escape rather than a bug.
 
 ## Phases, with go/no-go (nothing scheduled)
 
@@ -203,20 +135,10 @@ Each phase is gated on a measurement, and we stop if the gate isn't met.
 - **Phase 0 — Keep the baseline honest (cheap, ongoing).** Re-run this profile when histories or memory grow, or when
   someone reports slowness. **Go to native work only if** something crosses the hot-spot threshold (§ Hot-spot policy).
   Expected result: it doesn't, and nothing moves.
-- **Phase 1 — Out-of-process extension host, in-process first.** Build the host runner and wire protocol, but run the
-  host inside the core process. **Go/no-go:** the full extension test suite passes unchanged, and per-call overhead
-  stays under the 1 ms budget. If either fails, stop and fix the protocol before going further.
-- **Phase 2 — One extension in its own process, behind a flag.** Move a single low-risk stock extension out. **Go/no-go:**
-  crash isolation demonstrably works (kill the host, Kothar survives, restart works), no user-visible latency
-  regression, tests green. If not, it stays in-process.
-- **Phase 3 — Roll out and open the door.** Move the rest, make capability enforcement a hard wall, and only then ship
-  the aftermarket marketplace on top. **Go/no-go:** a deliberately hostile test extension can't exceed its declared
-  capabilities and can't take down the core.
 - **Native modules — only on demand.** No phase of its own. If and when Phase 0 flags a real hot spot, add exactly one
   N-API module or sidecar for it, prebuilt per platform, and re-measure. Never pre-emptively.
 
 ## In one line
 
 The core is already fast and already split; don't rewrite it in Rust. Keep measuring, move a piece to native only if
-it ever proves to be a real CPU hot spot, and invest instead in moving extensions out of process over a streaming
-protocol — which buys isolation, any-language extensions and a safe marketplace, and needs no rewrite.
+it ever proves to be a real CPU hot spot.

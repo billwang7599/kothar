@@ -66,13 +66,12 @@ export const STARTS_LATER = 'Starts when Kothar restarts.'
 // communityExtensions: the master switch; an extension runs only while it and the extension's own switch are on.
 export function extensionStatus(info: ExtensionInfo | undefined, communityExtensions: boolean) {
   if (!info?.community) return undefined
-  const { version, running, starting, held } = info.community
+  const { version, running, held } = info.community
   const stays = running ? ' Its code stays loaded until Kothar restarts.' : ''
   if (!info.enabled && held) return `Off: ${held}. Turn it on again to run ${version}.`
   if (!info.enabled) return `Off.${stays}`
   if (!communityExtensions) return `Off while community extensions are off.${stays}`
   if (info.loadError) return undefined
-  if (starting) return 'Starting…'
   if (!running) return STARTS_LATER
   if (running !== version) return `Running ${running}. Restart Kothar to run ${version}.`
   return undefined
@@ -84,7 +83,7 @@ export function extensionStatus(info: ExtensionInfo | undefined, communityExtens
 export function changesSinceApproved(info: ExtensionInfo): { text: string; added: ExtensionUse[]; backgroundAdded?: true } | undefined {
   const { version, uses, approved, repo, tag, held, background } = info.community ?? {}
   if (!approved || !version || !uses) return undefined
-  // Runs in background counts as an ask here: the version turned on stopped when idle, this one keeps running.
+  // Runs in background counts as an ask here: the version turned on didn't say so, this one does.
   const { added, background: backgroundAdded } = asksBeyond({ uses, background }, approved)
   const { added: dropped, background: backgroundDropped } = asksBeyond(approved, { uses, background })
   const asksTheSame = !added.length && !backgroundAdded && !dropped.length && !backgroundDropped
@@ -137,7 +136,7 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
   ]
   const tags = [
     ...uses.map((use) => ({ ...useTag(use), ...(changes?.added.includes(use) && { added: true }) })),
-    // Last, as it isn't an ask of the extension API; a dot when the version turned on before stopped when idle.
+    // Last, as it isn't an ask of the extension API; a dot when the version turned on before didn't say so.
     ...(background ? [{ ...BACKGROUND_TAG, ...(changes?.backgroundAdded && { added: true }) }] : []),
   ]
   return {

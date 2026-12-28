@@ -146,7 +146,6 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
         ...(tag && { tag }),
         ...(path && { path }),
         ...(from.running && { running: from.running }),
-        ...(from.starting && { starting: true as const }),
         ...(approval && {
           approved: {
             version: approval.version,

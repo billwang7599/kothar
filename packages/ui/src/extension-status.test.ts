@@ -13,12 +13,9 @@ const info = (community: Partial<NonNullable<ExtensionInfo['community']>>, enabl
     community: { version: '1.1.0', author: 'Someone', uses: [], source: 'local', ...community },
   }) as ExtensionInfo
 
-test('says an extension starting without a restart is starting, not that it waits for one', () => {
-  expect(extensionStatus(info({ starting: true }), true)).toBe('Starting…')
-  expect(extensionStatus(info({ starting: true, running: '1.0.0' }), true)).toBe('Starting…')
+test('says what an extension waits for: its first start, or its new version', () => {
   expect(extensionStatus(info({}), true)).toBe('Starts when Kothar restarts.')
   expect(extensionStatus(info({ running: '1.0.0' }), true)).toBe('Running 1.0.0. Restart Kothar to run 1.1.0.')
   expect(extensionStatus(info({ running: '1.1.0' }), true)).toBeUndefined()
-  // Stopped without a restart: its code no longer counts as loaded.
   expect(extensionStatus(info({}, false), true)).toBe('Off.')
 })

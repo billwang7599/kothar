@@ -149,7 +149,7 @@ export function PanelBody(props: SidebarProps & { tab: string; wide?: boolean; s
   useEffect(() => {
     if (!connected || !tabExtension || !tabPanel) return
     send({ type: 'extension.panel.get', chatId, extension: tabExtension, panel: tabPanel, place })
-    // Closed, or showing another: Kothar may stop its extension for idling again (a lost connection says so itself).
+    // Closed, or showing another: Kothar no longer draws it again as it changes (a lost connection says so itself).
     return () => send({ type: 'extension.panel.close', chatId, extension: tabExtension, panel: tabPanel, place })
   }, [chatId, connected, tabExtension, tabPanel, place, send])
   if (!extensionTab) return null

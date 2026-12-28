@@ -65,7 +65,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **No core rewrite for now.** The backend stays TypeScript; we do not rewrite the core in Rust/C. The core's
   per-message work is already sub-millisecond and dwarfed by model/engine waits, so there's no CPU hot spot to chase.
   Revisit per [docs/plans/core-architecture.md](plans/core-architecture.md): move a piece to native only if it ever
-  proves to be a real hot spot, and separately plan out-of-process extensions over a streaming protocol.
+  proves to be a real hot spot.
 - **Memory points agents past summaries for exact details.** The zoom instructions say summary lines drop exact
   paths, numbers, names, wording and reasons, to zoom down to the message for them, and to say it isn't sure rather
   than answer from a summary; a zoom result holding a summary ends with the same pointer. It lives only in the fixed
@@ -136,9 +136,6 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **kothar-ci's cleanup deletes only direct children of the jobs folder or of /tmp** (`scripts/ci-job.mjs`), resolved
   and checked before each delete, with job names limited to letters, digits, `.`, `_` and `-`. An empty shell variable
   once turned a scoped `rm` into one that wiped the server's home folder; don't replace it with a shell script.
-- **An idle extension's own memory is its anonymous pages, not its private ones** (`bench/perf/extension-process.ts`):
-  a page of Node's binary counts as private whenever no other process has it mapped, which once moved the number from
-  19.9 to 42.7 MB with the same resident size. Don't go back to `Private_Clean + Private_Dirty`.
 - **An extension's `host.callTool` calls fold under the agent's call that ran them** (`activity-steps.ts`): one
   Activity event per agent call, sent when it ends, so a page read through Browser is one step, not six with an
   18,000-character script in view. Don't go back to one event per call; a call outside any agent call still gets one.
@@ -328,33 +325,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   like the app's updates: a notice in the extension's tab with Update and Not now (which mutes that version), and an
   Update in its Settings until done. Kothar sends nothing the user didn't ask for, and an upgrade may call a model.
   Done versions are plain files: the extension's folder, and `chats/<space id>/<id>/` per space.
-- **Extensions will talk to the core by newline-delimited JSON-RPC over a local socket, not gRPC, one process per
-  extension started on demand** ([extension-protocol.md](extension-protocol.md), `@kothar/extension-api/protocol`):
-  no codegen or build step for authors in any language, and no shared host whose crash takes every extension down.
-- **A runner answers synchronous host reads from a snapshot the core pushes (chats, global instructions, home), sends
-  writes that return nothing without waiting, and a stopped-for-idle extension gets `onStop` and then `onStart` when
-  woken** (`extension-rpc.ts`, `@kothar/extension-api/runner`; off unless `KOTHAR_EXTENSION_RPC=1`): no API 2 with
-  async reads, and a failed write is a background error (Debug mode only) rather than a wait on every write.
-- **Only a community extension with panels, commands, tools and settings (no events, turn or session hooks, chats,
-  `migrateSettings` or `background`) starts, updates and stops without a restart** (`extension-hot-swap.ts`, off unless
-  `KOTHAR_EXTENSION_RPC=1`): swapping one that hears turns could drop or double an event; those keep the restart notice
-  until each runs in its own process.
-- **A community extension's synchronous host reads block its own process's thread** (`@kothar/extension-api/node-runner`,
-  up to 5 s, then a clear error) instead of a wider snapshot: one rule answers every read, never stale, with no copy of
-  chats to keep fresh; only the extension's own process waits, never Kothar's.
-- **The runner's plain-JavaScript folder in /tmp is named per user, and the speed check refuses to measure the
-  TypeScript fallback** (`extension-process.ts` `makeRunnerScript`, `bench/perf/extension-process.ts`): with one
-  name per runner version, whoever ran Kothar first on a machine owned it and every other user silently started
-  extensions from TypeScript (+28 MB, +33 ms each). That's how the perf runner's user (gha-perf) read 89.6 MB against
-  kothar-ci's 61.2 MB baseline. One baseline still serves both, so don't add a per-machine baseline or loosen the
-  extension margins for this.
-- **An open panel keeps its extension's process awake, per window** (`panel-holds.ts`): asking for a panel's view holds
-  it, `extension.panel.close` or the window's socket closing lets go, so a window that vanishes can't leak a hold. A
-  dock hidden but still mounted counts as open: it keeps its view and scroll, and shows again at once. Held per place
-  in the window (`place`: right or left sidebar, dock, popup, header), since a dock panel is a sidebar tab too and can
-  show in both; closing one place leaves the other's hold. An open
-  settings view holds it the same way (`extension.settingsView.close`), per place (its Settings page, a Marketplace tab
-  it fills); a page with only plain settings holds nothing, as drawing and saving them calls nothing in its process.
+- **Extensions run in Kothar's own process; giving each its own was tried and dropped** (December 2026): it was built
+  behind a switch nobody turned on, with a wire protocol and starting without a restart. It was a large, risky change
+  for a problem extensions haven't caused yet. Reconsider it if they start freezing or crashing Kothar.
+- **A window says when it stops showing a panel, and where** (`panel-holds.ts`): `extension.panel.close` or its socket
+  closing lets go, so a panel nobody sees isn't drawn on each `host.refresh`. A dock hidden but still mounted counts as
+  open: it keeps its view and scroll, and shows again at once. Kept per place in the window (`place`: right or left
+  sidebar, dock, popup, header), since a dock panel is a sidebar tab too and can show in both.
 - **`background` lives in the extension's manifest, never in the Marketplace catalog** (`ExtensionManifest.background`):
   the listing reads it from the release's `manifest.json`, as it does `uses`, so the catalog stays pointers and older
   Kothars, whose catalog check refuses unknown fields, keep reading it. An older Kothar refuses a manifest that sets it.

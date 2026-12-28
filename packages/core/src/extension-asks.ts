@@ -1,5 +1,5 @@
 // What an extension asks for, and whether a version asks for more than the user said yes to. The one place that decides
-// it, for the core (approvals.ts, marketplace.ts, extension-rpc.ts) and the window's confirmations alike: always against
+// it, for the core (approvals.ts, marketplace.ts) and the window's confirmations alike: always against
 // what the user approved, never against what happens to be installed. Pure, as the window loads it too.
 import type { ExtensionUse } from '@kothar/extension-api'
 

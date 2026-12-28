@@ -23,7 +23,6 @@ import { openMarketplace } from './marketplace.ts'
 import { readApprovals } from './approvals.ts'
 import type { CommunityExtension } from './community-import.ts'
 import { type ExtensionHook, valuesOf } from './extensions.ts'
-import { connectionOf, whenAnswered } from './extension-rpc.ts'
 import { gatherExtensions } from './community-load.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import {
@@ -171,9 +170,6 @@ function assembleCore(options: {
   brokenExtensions?: { id: string; loadError: string }[]
   // Extensions installed in the garage from the marketplace or a folder; see loadCommunityExtensions.
   community?: CommunityExtension[]
-  // Whether community extensions run behind the extension protocol (KOTHAR_EXTENSION_RPC=1), as community was loaded
-  // with; off unless said. On, those that can start, update and stop without a restart (extension-hot-swap.ts).
-  extensionProcesses?: boolean
   stopGraceMs?: number
   // The longest a turn's agent waits for extensions still busy in onTurnStarted (turn-start-wait.ts).
   turnStartWaitMs?: number
@@ -992,9 +988,8 @@ function assembleCore(options: {
       updateChat: (chat, change) => updateChat(chat, change),
     })
 
-  // Which panels each window shows: an extension in a process of its own isn't stopped for idling while one of its
-  // panels is on screen.
-  const panelHolds = openPanelHolds({ extensionWithId: extensionById })
+  // Which panels each window shows: one is drawn again on host.refresh only while some window shows it.
+  const panelHolds = openPanelHolds()
 
   const { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
@@ -1087,7 +1082,7 @@ function assembleCore(options: {
     updateChat: (chat, change) => updateChat(chat as Chat, change),
   })
 
-  const { setExtensionEnabled, setCommunityExtensions, marketplaceOn, setMarketplace, restartState, communityChanged, uninstallExtension, approvalOf, swapsDone } =
+  const { setExtensionEnabled, setCommunityExtensions, marketplaceOn, setMarketplace, restartState, communityChanged, uninstallExtension, approvalOf } =
     openExtensionSwitches({
       garage,
       now,
@@ -1120,12 +1115,6 @@ function assembleCore(options: {
       needs: neededBy,
       callExtension,
       contextOf,
-      swapLive: options.extensionProcesses === true,
-      // A swapped-in extension's new connection hears whether a window shows its panels.
-      refreshExtension: (extension) => {
-        panelHolds.sync(extension)
-        refreshExtension(extension)
-      },
     })
 
   const setModel = (chat: Chat, engine?: string, model?: string, thinking?: string) => {
@@ -1298,14 +1287,6 @@ function assembleCore(options: {
   })
 
   const mcp = openKotharMcp({
-    // Extensions in processes of their own answer later: ask them once for this chat's tools, then wait (up to
-    // SESSION_HOOK_TIMEOUT_MS) only for what had no answer yet. Nothing to wait for with KOTHAR_EXTENSION_RPC off.
-    extensionsReady: async (_chatId, ask) => {
-      const behind = extensions.filter((extension) => isOn(extension) && connectionOf(extension))
-      if (!behind.length) return
-      ask()
-      await Promise.all(behind.map((extension) => whenAnswered(extension, undefined, true)))
-    },
     frameMade: (chatId, call, input, result) => toolFrames.made(chatId, call, input, result),
     chats: () => shownChats().map(state),
     chat: (chatId, chat = chats.get(chatId)) => (chat && shown(chat) ? state(chat) : undefined),
@@ -1585,8 +1566,6 @@ function assembleCore(options: {
       panelHolds.closed(client, chatId, extensionId, panelId, place)
       if (!panelHolds.showing(chatId, extensionId, panelId)) panelClosed(chatId, extensionId, panelId)
     },
-    settingsViewShown: (client, extensionId, place, shown) =>
-      shown ? panelHolds.settingsShown(client, extensionId, place) : panelHolds.settingsClosed(client, extensionId, place),
     openFileIn,
     panelOf,
     panelAction,
@@ -1696,8 +1675,6 @@ function assembleCore(options: {
       const extension = extensionById(id)
       if (extension) extensionError(extension, error)
     },
-    /** Resolves once community extensions starting without a restart (KOTHAR_EXTENSION_RPC=1) have loaded. */
-    extensionSwapsDone: swapsDone,
     accounts: accounts.list,
     refreshAccounts: accounts.refresh,
     onMessage: (listener: (message: CoreMessage) => void) => listeners.push(listener),
@@ -1769,8 +1746,6 @@ function assembleCore(options: {
       // Before anything is waited on: running turns may take a minute to end, and Kothar may be killed meanwhile.
       landSaves()
       for (const extension of extensions) stopExtension(extension)
-      // Extensions in processes of their own end with Kothar, whether or not they have a stop step.
-      const extensionProcesses = Promise.all(extensions.map((extension) => connectionOf(extension)?.close()))
       for (const chat of chats.values()) {
         if (chat.status === 'idle') stopSession(chat)
         else interrupt(chat, force)
@@ -1787,7 +1762,6 @@ function assembleCore(options: {
       // run, as the user was told.
       landSaves()
       for (const chat of chats.values()) saveBehind(chat)
-      await extensionProcesses
       await machine.stopAll()
       sessionKeys.close()
       stopStreamErrors()

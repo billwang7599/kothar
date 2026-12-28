@@ -15,7 +15,6 @@ import { newCliToken, writeCliAccess } from './cli-access.ts'
 import { openCore } from './core.ts'
 import { defaultGarage } from './garage-path.ts'
 import type { ExtensionErrors } from './extension-errors.ts'
-import { extensionsOverRpc } from './extension-rpc.ts'
 import { loadCommunityExtensions } from './community-import.ts'
 import { loadExtensions } from './extensions.ts'
 import type { KeepAwakeHold } from './keep-awake.ts'
@@ -133,14 +132,12 @@ export async function startCore(
   finishInterruptedInstalls(garage)
   // Home, built in again: a copy installed from the Marketplace while it was out is uninstalled before it can load.
   if (!options.extensions) retireCommunityCopies(garage, extensions.map((extension) => extension.id))
-  const extensionProcesses = extensionsOverRpc(env)
   const { extensionErrors } = options
   extensionErrors?.watch(installedExtensions(garage).flatMap(({ manifest: { id, name }, dir }) => (savedOn(garage, id) ? [{ id, name, dir }] : [])))
   const community = options.extensions ? [] : await loadCommunityExtensions(
     garage,
     (id) => savedOn(garage, id),
     (id) => savedSwitch(garage, id),
-    { extensionProcesses },
   )
   const core = openCore({
     garage,
@@ -150,7 +147,6 @@ export async function startCore(
     extensions,
     brokenExtensions,
     community,
-    extensionProcesses,
     ...(home && { home }),
     marketplaceUrl,
     githubToken,

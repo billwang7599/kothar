@@ -51,7 +51,7 @@ export function takeUserOpened(id: string) {
 
 /**
  * Asks the core for a popup's or dock's view while it shows (marked opened when the user just opened it), and tells it
- * when it stops: closed, or showing another, Kothar may stop its extension for idling again (a lost connection says so
+ * when it stops: closed, or showing another, Kothar no longer draws it again as it changes (a lost connection says so
  * itself).
  */
 export function usePanelAsked(chatId: string, extension: string | undefined, id: string | undefined, place: 'popup' | 'dock', connected: boolean, send: (m: ClientMessage) => void) {

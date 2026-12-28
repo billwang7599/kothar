@@ -28,7 +28,7 @@ Every field is required except `background`. Kothar refuses a manifest with any 
 | `description` | One line, 1 to 200 characters. |
 | `api` | The extension API version the extension is written for. Today that's `1`. |
 | `uses` | Everything the extension does through the extension API. See below. |
-| `background` | Optional. `true` keeps the extension running while it's on, such as a watcher; otherwise Kothar may stop it after a minute with nothing to do, and start it again when it's needed. People see it as **Runs in background** before they install it or turn it on. |
+| `background` | Optional. `true` says the extension keeps working while it's on, with nothing on screen, such as a watcher. It changes nothing about how Kothar runs it. People see it as **Runs in background** before they install it or turn it on. |
 
 The manifest may be up to 64 KB.
 
@@ -86,5 +86,4 @@ module name outside `import`, `from` or `require` (`['fs', 'net']`).
 
 This catches a forgotten entry. It isn't a sandbox: community extensions still run inside Kothar, and code can reach
 Node in ways a text check can't see. Reviewers check that an extension's `uses` is honest when it joins the
-Marketplace. See [Publishing](../publishing.md). Running each community extension in its own locked-down process is
-planned for a later extension API version.
+Marketplace. See [Publishing](../publishing.md).
