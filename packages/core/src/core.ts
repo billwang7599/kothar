@@ -511,7 +511,7 @@ function assembleCore(options: {
     return { ...state(chat), entries, ...(from > 0 && { from }) }
   }
 
-  const { append, saveChat, saveBehind, retryLater, stopRetrying } = openChatSaves({ broadcast, chats: () => chats.values() })
+  const { append, saveChat, saveBehind, couldntSave, saved, unsaved, stopRetrying } = openChatSaves({ broadcast, chats: () => chats.values() })
 
   // What each turn changed, for the changes line under its reply (turn-changes.ts).
   const turnFiles = openTurnFiles({ machine })
@@ -840,7 +840,7 @@ function assembleCore(options: {
     chats,
     broadcast,
     append,
-    retrySave: retryLater,
+    saves: { couldntSave, saved },
     detailOf,
     parentOf,
     chainOf,
@@ -1752,6 +1752,8 @@ function assembleCore(options: {
     },
     // Runs what was queued before Kothar last quit; startCore calls it once the server is up (turn.ts resumeQueues).
     resume: resumeQueues,
+    // What windows say while a chat can't be saved (chat-saves.ts); undefined when every one is.
+    unsaved,
     // Whether Kothar can reach the internet, for a window that connects (connectivity.ts).
     connectivity: () => connectivity.state(),
     // What couldn't be loaded at start (a damaged chat) or checked (an engine left running), shown to each window that

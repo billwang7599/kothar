@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import type { Chat } from './chat.ts'
+import type { openChatSaves } from './chat-saves.ts'
 import { withAttachments, type Report } from './memory.ts'
 import { saveQueue } from './queue-store.ts'
 import { plainFsError } from './fs-errors.ts'
@@ -19,8 +20,8 @@ export type TurnQueueDeps = Pick<
 > & {
   // Whether Kothar is offline now (TurnDeps.offline): messages then wait in the queue.
   offline: () => boolean
-  // A queue couldn't be saved: tried again soon (chat-saves.ts retryLater).
-  retrySave: () => void
+  // A queue couldn't be saved, or now is: tried again soon, and windows say so meanwhile (chat-saves.ts).
+  saves: Pick<ReturnType<typeof openChatSaves>, 'couldntSave' | 'saved'>
   // openTurns' own: starts a turn with what was sent, the message's text as the extensions transform it, a mode's
   // prefixes.
   send: (chat: Chat, text: string, attachments: Attachment[], reports: Report[], continuation: undefined, typed: Typed[]) => void
@@ -40,7 +41,7 @@ const plain = ({ steering, takeBack, resteer, ...message }: QueuedMessage): Queu
 const isQuestion = ({ report }: Omit<QueuedMessage, 'id'>) => report?.space !== undefined && !report.space.reply
 
 export function openTurnQueue(deps: TurnQueueDeps) {
-  const { chats, broadcast, append, updateChat, adapterFor, isQuitting, checkActive, turnSent, activity, workerLimit, retrySave } = deps
+  const { chats, broadcast, append, updateChat, adapterFor, isQuitting, checkActive, turnSent, activity, workerLimit, saves } = deps
   const { offline, send, transformed, withModePrefixes, whyCantStart } = deps
   // Chats whose queue waits because a turn couldn't start (engine off, signed out, no model that runs, the sandbox):
   // they're tried again when something that could unblock them changes (resumeBlocked), never in a loop.
@@ -176,13 +177,14 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     try {
       saveQueue(chat.dir, queue)
       chat.queueUnsaved = undefined
+      saves.saved(chat)
     } catch (error) {
       chat.queueUnsaved = true
-      retrySave()
-      // Told once, as a log that can't be written is (chat-saves.ts append): the queue still runs from memory.
-      if (chat.saveTold) return
-      chat.saveTold = true
+      if (existsSync(chat.dir)) return saves.couldntSave(chat, error)
+      // Its folder is gone: said once, as it can't be saved again.
+      if (chat.saveTold !== undefined) return
       const why = plainFsError(error, chat.dir) ?? messageOf(error)
+      chat.saveTold = why
       broadcast({ type: 'error', message: `Couldn't save "${chat.info.name}": ${why} Its queued messages still run while Kothar is open.` })
     }
   }

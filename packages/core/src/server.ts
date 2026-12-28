@@ -213,6 +213,7 @@ export async function startServer(options: {
       restart: core.restart(),
       connectivity: core.connectivity(),
       damaged: core.damagedSpaces(),
+      unsaved: core.unsaved(),
       accepts: true,
     })
     // The CLI shows no notices, so it never takes one meant for a window.

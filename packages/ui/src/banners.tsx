@@ -7,6 +7,7 @@ import { Dots } from './chat/parts.tsx'
 import { onServer } from './connection.ts'
 import { useCoreBusy } from './core-busy.ts'
 import { CheckAgainButton, ENGINE_STATUS, useCheckAgain } from './engine-state.tsx'
+import { useUnsaved } from './unsaved-store.ts'
 import { needsSignIn, SIGN_IN_ON_COMPUTER, SignInAgain, signsInElsewhere } from './sign-in-again.tsx'
 import { engineName } from './state.ts'
 
@@ -85,9 +86,12 @@ export const lostConnection = (state: { connected: boolean; loaded: boolean; rej
  * with the pane as a sidebar opens, closes or is dragged. It sits where the pane's header starts, as a zero-height
  * anchor, 8 px under the header. While it shows, the transcript beside it fades out under it (`data-shown`, styles.css),
  * so no message's words sit under the pill. Still connected to a core that has stopped
- * answering (core-busy.ts), the same place says so quietly until it answers. Memoized: a streamed word skips it. */
+ * answering (core-busy.ts), the same place says so quietly until it answers. While chats can't be saved it says that,
+ * until they are (unsaved-store.ts): that can last and take a few lines, so the transcript isn't faded for it, as a mask
+ * costs every frame it's on. Memoized: a streamed word skips it. */
 export const LostConnection = memo(function LostConnection({ show }: { show: boolean }) {
   const busy = useCoreBusy() && !show
+  const unsaved = useUnsaved()
   return (
     <div className="relative h-0 shrink-0" data-overlay="lost-connection" data-shown={show || busy || undefined}>
       <div className="pointer-events-none absolute inset-x-0 top-52 z-20 flex justify-center px-12">
@@ -103,6 +107,13 @@ export const LostConnection = memo(function LostConnection({ show }: { show: boo
             <m.div key="busy" className="flex min-w-0 max-w-full" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
               <Banner tone="info" dot={false} lead={<Dots label="Waiting" className="text-accent" />} floating className="flex-nowrap!" data-core-busy>
                 {onServer() ? 'The server isn’t answering…' : 'Kothar is busy…'}
+              </Banner>
+            </m.div>
+          )}
+          {unsaved && !show && !busy && (
+            <m.div key="unsaved" className="flex min-w-0 max-w-full" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+              <Banner tone="warning" urgent floating className="rounded-xl!" data-unsaved>
+                {unsaved}
               </Banner>
             </m.div>
           )}

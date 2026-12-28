@@ -81,6 +81,6 @@ export type Chat = {
   // queue.json is behind chat.queue (turn-queue.ts setQueue): written with the next save or retry that works, so a
   // message already sent from memory isn't read back from an old file and sent again on the next launch.
   queueUnsaved?: boolean
-  // The user was told this chat can't be saved; told again only after a save works and a later one fails.
-  saveTold?: boolean
+  // Why this chat couldn't be saved, once the user was told; told again only after a save works and a later one fails.
+  saveTold?: string
 }

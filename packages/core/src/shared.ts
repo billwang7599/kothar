@@ -1968,11 +1968,15 @@ export type CoreMessage =
       connectivity?: Connectivity
       // Spaces whose files couldn't be read at start, shown in the sidebar as "Couldn't open"; absent from an older core.
       damaged?: DamagedSpace[]
+      // Chats that can't be saved now, in words (the unsaved message); absent when every one is, and from an older core.
+      unsaved?: string
       // This core answers a chat.send's id and knows it again; absent from an older core, which does neither.
       accepts?: true
     }
   // The damaged spaces changed: one opened again (chat.reopen).
   | { type: 'spaces.damaged'; spaces: DamagedSpace[] }
+  // Chats can't be saved now (a full disk, no permission), in words to keep on screen; without them, every one is saved.
+  | { type: 'unsaved'; message?: string }
   // Kothar went offline or came back (connectivity.ts).
   | { type: 'connectivity'; connectivity: Connectivity }
   | { type: 'engine.updated'; engine: EngineInfo }
@@ -2086,7 +2090,8 @@ export type CoreMessage =
   | { type: 'changes.diffed'; id: number; chatId: string; key: string; diff: number; patch?: string; gone?: true }
   // settings: where the user fixes it, as a kothar:settings/<page>#<anchor> link, for the toast's button (debug-notice.ts).
   // request: the chat.create it answers, to the window that sent it; that window's dialog shows it, not a toast.
-  | { type: 'error'; message: string; settings?: string; request?: number }
+  // unsaved: the same news as the unsaved message, for a window that doesn't know that one.
+  | { type: 'error'; message: string; settings?: string; request?: number; unsaved?: true }
   // To the one window whose click on a permission or question card came after another window had answered it.
   | { type: 'request.answered'; chatId: string; requestId: string }
   // An extension's notification (host.notify); chatId: clicking it opens that chat.
