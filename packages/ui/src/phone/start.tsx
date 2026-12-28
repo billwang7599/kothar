@@ -242,7 +242,7 @@ const OUT_OF_REACH: Record<'off' | 'not-running' | 'unreachable' | 'old', { titl
   },
   old: {
     title: 'An older Kothar is open',
-    text: 'Your computer has an older Kothar open that phones can’t use. Quit it there and open the new one. This page keeps trying.',
+    text: 'Your computer has an older Kothar open that paired devices can’t use. Quit it there and open the new one. This page keeps trying.',
   },
 }
 

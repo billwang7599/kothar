@@ -93,6 +93,8 @@ describe('the phone’s first screen', () => {
     expect(deviceKey()).toBe('page-key')
     render(<OutOfReach kind="old" retry={() => {}} />)
     expect(text()).toContain('An older Kothar is open')
+    // A tablet or another computer may be the one reading it.
+    expect(text()).toContain('that paired devices can’t use')
   })
 
   test('a computer that answers nothing (asleep) is given up on at the deadline, so the next try comes soon', async () => {
