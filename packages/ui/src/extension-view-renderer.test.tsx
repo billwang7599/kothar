@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { Tooltip } from 'radix-ui'
-import { ExtensionViewer, LOADING_DELAY_MS } from './extension-view.tsx'
+import { setLinked } from './connection.ts'
+import { ExtensionViewer, LOADING_DELAY_MS, NO_ANSWER_MS } from './extension-view.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -20,6 +21,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  setLinked(false)
   vi.useRealTimers()
 })
 
@@ -183,6 +185,57 @@ test('loading shows nothing for a moment, then quiet dots', () => {
   expect(host.querySelector('[data-loading-dots]')).toBeNull()
   act(() => vi.advanceTimersByTime(LOADING_DELAY_MS))
   expect(host.querySelector('[data-loading-dots]')).not.toBeNull()
+})
+
+const waiting = () => host.querySelector('[data-loading]') !== null
+const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+
+test('a panel that never answers says so after a while, with Retry, and draws the moment its view comes', () => {
+  vi.useFakeTimers()
+  setLinked(true)
+  const retry = vi.fn()
+  show({ name: 'Files', retry })
+  pass(NO_ANSWER_MS - 1)
+  expect(waiting()).toBe(true)
+  pass(1)
+  expect(host.textContent).toBe('Files hasn’t answered yet.Retry')
+  // Not an alarm: it hasn't failed.
+  expect(host.querySelector('[role="status"]')).not.toBeNull()
+  expect(host.querySelector('[role="alert"]')).toBeNull()
+  // Retry asks once and goes back to the dots, then says it again after as long.
+  act(() => button('Retry').click())
+  expect(retry).toHaveBeenCalledOnce()
+  expect(waiting()).toBe(true)
+  pass(LOADING_DELAY_MS)
+  expect(host.querySelector('[data-loading-dots]')).not.toBeNull()
+  pass(NO_ANSWER_MS)
+  expect(host.textContent).toContain('hasn’t answered yet')
+  show({ name: 'Files', retry, view: { type: 'text', text: 'Here at last' } })
+  expect(host.textContent).toBe('Here at last')
+})
+
+test('a panel isn’t blamed for a lost connection: the wait counts only while connected, and starts again after', () => {
+  vi.useFakeTimers()
+  show({ name: 'Files' })
+  pass(NO_ANSWER_MS * 3)
+  expect(waiting()).toBe(true)
+  act(() => setLinked(true))
+  pass(NO_ANSWER_MS)
+  expect(host.textContent).toBe('Files hasn’t answered yet.')
+  act(() => setLinked(false))
+  expect(waiting()).toBe(true)
+  act(() => setLinked(true))
+  pass(NO_ANSWER_MS - 1)
+  expect(waiting()).toBe(true)
+})
+
+test('another panel in the same place gets its own wait', () => {
+  vi.useFakeTimers()
+  setLinked(true)
+  show({ name: 'Files' })
+  pass(NO_ANSWER_MS)
+  show({ name: 'Tasks' })
+  expect(waiting()).toBe(true)
 })
 
 const split = (open: boolean | undefined): ExtensionView => ({

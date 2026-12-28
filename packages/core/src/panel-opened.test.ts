@@ -84,3 +84,33 @@ it('never calls it for a tab, and draws the panel even when onOpen throws', asyn
   expect(t.drawn('broken')).toBe('drawn anyway')
   expect(t.messages).toContainEqual(expect.objectContaining({ type: 'error', message: 'Test extension: boom' }))
 })
+
+it('shows a slow panel’s first view though it was asked again, and never an older one over a newer', async () => {
+  const garage = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-panel-slow-')))
+  cleanups.push(() => rmSync(garage, { recursive: true, force: true }))
+  const answers: ((text: string) => void)[] = []
+  const render: ExtensionPanel['render'] = () => new Promise((done) => answers.push((text) => done({ type: 'text', text })))
+  const extension: Extension = { id: 'slow', name: 'Slow', description: '', enabledByDefault: true, panels: [{ id: 'tab', title: 'Slow', placement: 'tab', render }] }
+  const core = openCore({ garage, adapters: [createFakeAdapter(() => [])], defaultEngine: 'fake', machine: sandboxingMachine, extensions: [extension] })
+  cleanups.push(() => core.close(true))
+  const drawn: string[] = []
+  core.onMessage((m) => void (m.type === 'extension.panel' && m.view?.type === 'text' && drawn.push(m.view.text)))
+  const handle = (m: ClientMessage) => core.handle(m, () => {}) as unknown as Promise<void>
+  void handle({ type: 'chat.create', name: 'Site' })
+  const chatId = core.chats().findLast((c) => c.name === 'Site')!.id
+  const get = () => handle({ type: 'extension.panel.get', chatId, extension: 'slow', panel: 'tab' })
+  // Asked, then asked again by Retry: the first answer shows at once.
+  const asks = [get(), get(), get(), get()]
+  answers[0]!('first')
+  await asks[0]
+  expect(drawn).toEqual(['first'])
+  // Drawn once, only the newest answer shows.
+  answers[1]!('second')
+  await asks[1]
+  expect(drawn).toEqual(['first'])
+  answers[3]!('newest')
+  await asks[3]
+  answers[2]!('third')
+  await asks[2]
+  expect(drawn).toEqual(['first', 'newest'])
+})
