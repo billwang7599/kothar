@@ -9,6 +9,8 @@ import { ImageLightbox, VIEWER_BOX } from '../chat-image.tsx'
 import { Button, Hint, MOTION } from '../controls.tsx'
 import { MAX_PREVIEW_BYTES, pinState, previewText, type ChatView } from '../state.ts'
 import { formatBytes } from '../format.ts'
+import { foldKey, useFold } from './folds.ts'
+import { showNearest } from './view-owner.ts'
 import { TITLE_TRUNCATE, VIEWER_HEAD, ZOOM_THUMB } from '../shared-classes.ts'
 
 /**
@@ -133,6 +135,43 @@ type SentAttachmentProps = {
   contextItems?: ContextItem[]
   connected: boolean
   send: (m: ClientMessage) => void
+}
+
+/** A message with more files than this folds, to its first FILES_SHOWN: the button never stands in for just one or two. */
+export const FILES_UNFOLDED = 8
+export const FILES_SHOWN = 6
+
+/** A sent message's files, folded past a few, with Show all N files after them. */
+export function SentAttachments({ attachments, ...rest }: Omit<SentAttachmentProps, 'attachment'> & { attachments: Attachment[] }) {
+  const [chosen, setOpen] = useFold(foldKey(rest.chat.id, 'files', attachments[0]?.path))
+  const folds = attachments.length > FILES_UNFOLDED
+  const open = !folds || !!chosen
+  return (
+    <>
+      {(open ? attachments : attachments.slice(0, FILES_SHOWN)).map((a) => (
+        <SentAttachment key={a.path} attachment={a} {...rest} />
+      ))}
+      {folds && (
+        // On a line of its own, so opening moves none of the files before it.
+        <div className="flex w-full justify-end">
+          <Button
+            size="small"
+            variant="ghost"
+            aria-expanded={open}
+            onClick={(e) => {
+              // The view stays on a file that stays: opening at the chat's end would follow the new end past them all,
+              // and folding from below them would leave the reader far past the message.
+              const line = e.currentTarget.parentElement!
+              showNearest((open ? line.parentElement!.firstElementChild : line.previousElementSibling) as HTMLElement)
+              setOpen(!open)
+            }}
+          >
+            {open ? 'Show less' : `Show all ${attachments.length} files`}
+          </Button>
+        </div>
+      )}
+    </>
+  )
 }
 
 export function SentAttachment({ chat, attachment, contextItems, connected, send }: SentAttachmentProps) {

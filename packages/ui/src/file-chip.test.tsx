@@ -5,7 +5,8 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { Attachment, ClientMessage, ContextItem } from '@kothar/core/shared'
-import { SentAttachment } from './chat/attachments.tsx'
+import { FILES_SHOWN, FILES_UNFOLDED, SentAttachment, SentAttachments } from './chat/attachments.tsx'
+import { forgetFolds } from './chat/folds.ts'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -45,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  forgetFolds()
 })
 
 function render(attachment: Attachment, contextItems: ContextItem[] = []) {
@@ -220,4 +222,44 @@ test('Escape closes an image opened full size', () => {
   })
   // Closed, and fading out: jsdom never ends the exit animation.
   expect(document.querySelector('[role="dialog"]')?.getAttribute('data-state') ?? 'closed').toBe('closed')
+})
+
+const files = (n: number): Attachment[] => Array.from({ length: n }, (_, i) => (i % 2 ? { ...image, name: `shot ${i}.png`, path: `attachments/${i}.png` } : { ...video, name: `clip ${i}.mp4`, path: `attachments/${i}.mp4` }))
+const renderAll = (attachments: Attachment[]) =>
+  act(() =>
+    root.render(
+      <Tooltip.Provider>
+        <SentAttachments chat={space} attachments={attachments} contextItems={[]} connected send={() => {}} />
+      </Tooltip.Provider>,
+    ),
+  )
+const shownFiles = () => host.querySelectorAll('.group\\/file').length
+const fold = () => host.querySelector<HTMLButtonElement>('button[aria-expanded]:not([aria-haspopup])')
+
+test('a message with many files shows the first few, and all of them on asking', () => {
+  renderAll(files(60))
+  expect(shownFiles()).toBe(FILES_SHOWN)
+  expect(fold()!.textContent).toBe('Show all 60 files')
+  expect(fold()!.getAttribute('aria-expanded')).toBe('false')
+  const pressed = fold()!
+  pressed.focus()
+  act(() => pressed.click())
+  expect(shownFiles()).toBe(60)
+  expect(fold()!.textContent).toBe('Show less')
+  expect(fold()!.getAttribute('aria-expanded')).toBe('true')
+  // The same button, after the files, so the keyboard's place is kept.
+  expect(document.activeElement).toBe(fold())
+  // Still open when the row leaves the page and comes back.
+  act(() => root.unmount())
+  root = createRoot(host)
+  renderAll(files(60))
+  expect(shownFiles()).toBe(60)
+  act(() => fold()!.click())
+  expect(shownFiles()).toBe(FILES_SHOWN)
+})
+
+test('a message with a handful of files shows them all, with no button', () => {
+  renderAll(files(FILES_UNFOLDED))
+  expect(shownFiles()).toBe(FILES_UNFOLDED)
+  expect(fold()).toBeNull()
 })
