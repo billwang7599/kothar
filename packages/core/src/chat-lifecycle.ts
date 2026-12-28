@@ -357,8 +357,9 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   //   queued for the lead keeps the worker as it is.
   // - its last turn ended well and wasn't reported (Kothar quit as it finished): it reports, as it would have, and goes.
   // - it was cut off mid-task: it stays, idle, with its log, and its lead gets a report saying so, which wakes it to
-  //   carry the worker on with send_message or start another. Once that report is in the lead's log, the next start
-  //   takes the worker away unless it has worked since.
+  //   carry the worker on with send_message or start another. It then stays through every later start, unreported, as
+  //   the report promised: it goes once it's carried on and reports, or is cleared (stop_chat, Remove subagent, or its
+  //   space deleted).
   // A quiet worker (an extension's) goes as before: its extension, which hasn't started yet, owns its work. One that
   // never started (no log, as when it waited for a slot) stays, with its first message in its queue.
   // A worker with subagents of its own still here, or their reports queued for it, stays rather than going: they
@@ -386,8 +387,10 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     if (parent.queue.some((q) => q.report?.chatId === id)) return
     // Its lead has read a report made once its log was as it is now: nothing since. By the log's length, not by time,
     // so a clock set back between the two can't report it twice. A report from before upTo existed falls back to time.
-    const covers = (e: ChatEntry) => e.type === 'worker.report' && e.chatId === id && (e.upTo === undefined ? e.at >= lastAt : e.upTo >= length)
-    if (parent.entries.some(covers)) return gone()
+    const covers = (e: ChatEntry): e is Extract<ChatEntry, { type: 'worker.report' }> =>
+      e.type === 'worker.report' && e.chatId === id && (e.upTo === undefined ? e.at >= lastAt : e.upTo >= length)
+    const read = parent.entries.findLast(covers)
+    if (read) return read.error?.startsWith(CUT_OFF_BY_RESTART_START) ? undefined : gone()
     const asked = chat.entries.findLastIndex((e) => e.type === 'user.message')
     const reply = chat.entries.slice(asked + 1).findLast((e) => e.type === 'text.completed')
     const text = reply?.type === 'text.completed' ? reply.text : ''
