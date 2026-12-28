@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { resetWords } from '@kothar/core/shared'
-import { errorReason, errorWords } from './error-words.ts'
+import type { Item } from '../state.ts'
+import { engineTooOld, errorReason, errorWords } from './error-words.ts'
 
 test('the logged errorKind comes first; the text is read only for old logs that lack it', () => {
   expect(errorReason('401 Unauthorized while rate limited', 'rate_limit')).toBe('rate_limit')
@@ -44,4 +45,32 @@ test('a plain 500 from the engine reads as a sentence, with the raw text under D
 
 test.each(['ENOSPC: no space left on device, write', 'claude exited with code 1: Error: spawn ENOSPC', 'Error: database or disk is full'])('a full disk reads in plain words: %s', (raw) => {
   expect(errorWords(raw)).toEqual({ sentence: 'Your disk is full. Free some space, then try again.', details: raw })
+})
+
+const said: Item = { kind: 'user', text: 'Hello' }
+const ran: Item = { kind: 'tool', toolId: 't', name: 'Bash', summary: 'npm test', state: 'error', output: "error: unknown option '--foo'" }
+const failure = (text: string, errorKind?: 'other' | 'network'): Item => ({ kind: 'error', text, ...(errorKind && { errorKind }) })
+
+test.each([
+  "error: unknown option '--include-partial-messages'",
+  "error: unexpected argument '--listen' found\nUsage: codex [OPTIONS]\nFor more information, try '--help'.",
+  "  tip: to pass '--listen' as a value, use '-- --listen'\nUsage: codex [OPTIONS]\nFor more information, try '--help'.",
+  'flags provided but not defined: -output-format\nUsage of agy:',
+  'opencode acp\n\nstart ACP (Agent Client Protocol) server\n\nOptions:\n  -h, --help        show help        [boolean]\n      --port         port to listen on',
+])('an engine that turns down the options Kothar starts it with is likely too old: %s', (text) => {
+  const error = failure(text, 'other')
+  expect(engineTooOld([said, error], error)).toBe(true)
+  expect(errorWords(text, 'other', undefined, undefined, false, true)).toEqual({ sentence: 'This engine may be too old for Kothar. Update it in a terminal, then try again.', details: text })
+  // Tried again without updating: the same.
+  expect(engineTooOld([said, failure(text, 'other'), error], error)).toBe(true)
+  // Once the turn is past, it only says what happened.
+  expect(errorWords(text, 'other', undefined, undefined, true, true).sentence).toBe('This engine may be too old for Kothar.')
+})
+
+test('the same words are not an old engine when anything ran first, when they come later in an error, or when it was something else', () => {
+  const error = failure("error: unknown option '--foo'", 'other')
+  expect(engineTooOld([said, ran, error], error)).toBe(false)
+  expect(engineTooOld([said, { kind: 'text', text: 'On it.' }, error], error)).toBe(false)
+  for (const other of [failure("The build stopped: error: unknown option '--foo'"), failure("npm test said:\nerror: unknown option '--foo'"), failure("error: unknown option '--foo'", 'network'), failure('Something else')])
+    expect(engineTooOld([said, other], other)).toBe(false)
 })

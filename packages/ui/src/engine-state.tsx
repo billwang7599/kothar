@@ -71,27 +71,28 @@ export function EngineStatus({ state, detail }: { state: EngineReadiness; detail
   )
 }
 
+/** The adapter's install command, to copy into a terminal. */
+export const InstallCommand = ({ engine }: { engine: EngineInfo }) =>
+  engine.install ? <CommandLine command={engine.install} does={`installs ${engineName(engine)}`} /> : null
+
 /**
- * The adapter's install command, to copy into a terminal. Always shown whole: in a narrow card it wraps between its
- * words (each word kept in one piece, so "opencode-ai" never splits at its hyphen); only a word wider than the whole
- * line breaks inside. Copy copies the command as one line.
+ * A command to copy into a terminal; does: what it does, for a screen reader ("installs Codex"). One line, as a terminal
+ * takes it: never broken inside a word (a URL split over three lines reads as three things). Wider than its box, it
+ * scrolls sideways and fades at the edge where there's more; Copy always copies it whole.
  */
-export function InstallCommand({ engine }: { engine: EngineInfo }) {
+export function CommandLine({ command, does }: { command: string; does: string }) {
   const [fade, overflows] = useEdgeFade<HTMLElement>()
-  if (!engine.install) return null
-  // One line, as a terminal takes it: never broken inside a word (a URL split over three lines reads as three things).
-  // Wider than the card, it scrolls sideways and fades at the edge where there's more; Copy always copies it whole.
   return (
     <div className="flex min-w-0 items-start gap-6 rounded border bg-panel py-2 pr-2 pl-8" data-install-command>
       <code
         ref={fade}
         className="edge-fade min-w-0 flex-1 overflow-x-auto py-2 font-mono text-sm leading-[20px] whitespace-pre [scrollbar-width:none]"
         tabIndex={overflows ? 0 : undefined}
-        aria-label={overflows ? `The command that installs ${engineName(engine)}: ${engine.install}` : undefined}
+        aria-label={overflows ? `The command that ${does}: ${command}` : undefined}
       >
-        {engine.install}
+        {command}
       </code>
-      <CopyButton text={engine.install} label={`Copy the command that installs ${engineName(engine)}`} className="opacity-100!" />
+      <CopyButton text={command} label={`Copy the command that ${does}`} className="opacity-100!" />
     </div>
   )
 }
