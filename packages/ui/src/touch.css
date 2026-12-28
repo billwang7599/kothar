@@ -44,6 +44,10 @@
   [data-grip] + div > [data-row-pencil] {
     height: var(--control);
   }
+  /* The pencil is 2 px from its row's end, so its square reaches in over the row: past the end, the list scrolled sideways. */
+  [data-row-pencil] .touch-hit::after {
+    inset: calc(50% - 22px) -2px calc(50% - 22px) calc(100% - 42px);
+  }
   [data-grip] ~ [data-row-actions] {
     min-height: var(--control);
   }

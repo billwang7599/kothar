@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // Naming in place: the field a message action opens after marking a message (a new bookmark's name), and a list row
 // renamed where it is. Both keep their keys to themselves and never block the mark.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -194,4 +196,42 @@ test('a list without rename never opens a field, and has no pencil', () => {
   press(row, 'F2')
   act(() => row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
   expect(host.querySelector('[data-row-rename]')).toBeNull()
+})
+
+// jsdom lays nothing out, so this holds the room by its classes: 22 px at the end of the row's first line, plus the row's
+// own 6, clears the pencil (24 px, 2 from the end).
+test('a row keeps room for its pencil wherever no time holds it, at rest too, so it never covers the title', () => {
+  const rename = { value: '' }
+  const items = [
+    { key: 'bare', label: 'A long title about the design of a macOS app that keeps on going', rename },
+    { key: 'arabic', label: 'ملاحظات حول صفحة الدفع الجديدة في المتجر الإلكتروني', rename },
+    { key: 'detail', label: 'Edited note', detail: '3m', rename },
+    { key: 'line', label: 'Bookmark', detail: '3m', oneLine: true, rename },
+    { key: 'since', label: 'Running', since: Date.now(), rename },
+    { key: 'fixed', label: 'Not mine to name' },
+  ]
+  drawList({ type: 'list', label: 'Notes', rename: 'rename', items }, [])
+  const room = items.map(({ key }, i) => {
+    const head = host.querySelectorAll('[data-row-head]')[i]!
+    return [key, head.className.split(' ').filter((name) => name.endsWith('pr-22'))]
+  })
+  expect(Object.fromEntries(room)).toEqual({
+    bare: ['pr-22'],
+    arabic: ['pr-22'],
+    // Its time goes under the title in a narrow list, and takes the room with it.
+    detail: ['@max-[360px]:pr-22'],
+    line: [],
+    since: [],
+    fixed: [],
+  })
+  // A short time ("3m") still reaches as far in as the pencil does.
+  for (const time of host.querySelectorAll('[data-detail]')) expect(time.className.split(' ')).toContain('min-w-20')
+})
+
+test("a finger's square around the pencil ends where its row does, so a list never scrolls sideways", () => {
+  const rule = readFileSync(join(import.meta.dirname, 'touch.css'), 'utf8').match(/\[data-row-pencil\] \.touch-hit::after \{\s*inset: ([^;]+);/)
+  // The pencil is 2 px (right-2) from the row's end; the square is still 44 px wide.
+  expect(rule?.[1]).toBe('calc(50% - 22px) -2px calc(50% - 22px) calc(100% - 42px)')
+  drawList(list('rename'), [])
+  expect(host.querySelector('[data-row-pencil]')!.className.split(' ')).toContain('right-2')
 })

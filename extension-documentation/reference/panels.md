@@ -707,7 +707,7 @@ new, the panel gets that action with `value` the rows' keys in their new order, 
 in that order, as the Bookmarks extension does.
 
 A `list` with `rename` (an action name) lets the user rename the rows that have a `rename` field. A pencil over the
-row's end (shown in place of its `detail` on hover or keyboard focus, so it takes no width), Rename on a right-click,
+row's end (shown on hover or keyboard focus in place of its `detail`; a row without one keeps room for it), Rename on a right-click,
 or F2 on the row turns its label into a text field in place, starting with `rename.value` (the name the user gave it,
 `''` for none), with `rename.placeholder` greyed in it while it's empty. Enter, or clicking away, sends the action with
 `value` `{ key, text }`, `text` trimmed (`''` when the user cleared it: go back to the row's own words); Esc puts the
