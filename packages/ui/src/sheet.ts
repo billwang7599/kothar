@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useState, type RefObject } from 'react'
 /** Kept usable while a sheet is open: the backdrop that closes it, and live regions such as the toasts. */
 const KEEP = '[data-sheet-keep], [aria-live]'
 /** Layers that take Esc for themselves before a sheet does. A tooltip isn't one: Esc closes the sheet under it. */
-const LAYERS = '[role="listbox"], [role="menu"], [role="alertdialog"], [role="dialog"][data-state="open"]:not([data-sheet])'
+export const LAYERS = '[role="listbox"], [role="menu"], [role="alertdialog"], [role="dialog"][data-state="open"]:not([data-sheet])'
 
 const open: HTMLElement[] = []
 const openers = new WeakMap<HTMLElement, HTMLElement | null>()

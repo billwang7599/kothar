@@ -582,6 +582,11 @@ the pane's edge. Density is for when the user wants to see many items at once an
   screen 560 px beside a 280 px sidebar: from 840 and 1160, [Touch](#touch)). Narrower,
   it slides shut (width to 0, no motion with Reduce motion on) and its header button and shortcut open it over the
   chat; widen the window and it docks again, open or closed as the user last left it.
+- **A closed left sidebar peeks** (`edge-peek.tsx`, mouse only): resting at the window's left edge (8 px, 120 ms) or on
+  the header's sidebar button (300 ms) slides the same panel out over the chat, under the header, with `shadow-overlay`
+  and no scrim. The chat never moves for it. It goes 300 ms after the mouse leaves, on Esc, or once a space is picked,
+  and stays while something in it is in use. The button or the shortcut pins it: the panel stays put and the chat makes
+  room. A peek never changes the saved open or closed choice.
 - **A sidebar over the chat gets out of the way of a jump.** Too narrow to dock, a sidebar opens over the chat; any jump
   to a message (a bookmark, a quote, search) closes it, so the message it lands on shows (`PanelBody`'s
   `closeOnJump`, `right-sidebar.tsx`).

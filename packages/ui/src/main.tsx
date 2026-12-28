@@ -18,7 +18,7 @@ import { contextReplied, dropWaiting } from './context-saves.ts'
 import { dropLocalChecks, localChecked } from './local-install.ts'
 import { catalogAnswered, dropLookUps } from './market-lookup.ts'
 import { installAnswered } from './market-sent.ts'
-import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, KeptSheet, SidePanel, Toasts, unsavedChanges } from './controls.tsx'
+import { Button, confirm, ConfirmDialog, MOTION, PanelToggle, setToastSink, motionTransition, KeptSheet, Toasts, unsavedChanges } from './controls.tsx'
 import type { SettingsPage } from './settings.tsx'
 import type { ServersBridge } from './computers/types.ts'
 import { SettingsDialog } from './settings-dialog.tsx'
@@ -38,6 +38,7 @@ import { extensionsSetUp, retireSetupKeys, setUpDone } from './setup-parts.tsx'
 import { useSetupGate } from './setup-gate.ts'
 import { ImportSetupDialog, SetupScreen } from './setup-views.tsx'
 import { NoSpaceOpen } from './no-space-open.tsx'
+import { closePeek, LeftPanel } from './edge-peek.tsx'
 import { ResizeHandle, usePanelWidths } from './panel-width.tsx'
 import type { NameRequest } from './sidebar.tsx'
 import type { NameDialog, SpaceRefused } from './name-dialog.tsx'
@@ -452,6 +453,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     dispatch({ type: 'select', chatId })
     wantComposerFocus(chatId)
     setOverlay((open) => (open === 'sidebar' ? null : open))
+    closePeek()
   }, [dispatch])
   // A notification clicked: its chat opens, if it's still there.
   // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
@@ -708,10 +710,12 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
 
   // A phone's list fills the window over the chat; anywhere else the sidebar keeps its width.
   const listFills = phone && !sidebarDocks
+  // Its own close button, while it's open over the chat. Peeking (edge-peek.tsx), it has none: the chat header's stays in reach.
+  const hideSidebar = sidebarDocks || (!phone && !sidebarShown) ? undefined : closeOverlay
   const sidebar = (
     <aside className="relative flex shrink-0 flex-col border-r bg-panel" style={{ width: listFills ? '100%' : widths.sidebar }} data-hairline="right">
       <Sidebar
-        hide={sidebarDocks ? undefined : closeOverlay}
+        hide={hideSidebar}
         panels={panels}
         nav={{
           chats: chrome,
@@ -737,7 +741,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
             readOnly: selected.archived,
             connected,
             send,
-            hide: sidebarDocks ? undefined : closeOverlay,
+            hide: hideSidebar,
             extensionUi: state.extensionUi,
             extensions: state.extensions,
             panelViews: state.panelViews,
@@ -777,21 +781,19 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
           </AnimatePresence>
           {/* Under the startup intro's flying dots it's made ready but not laid out (intro-news.ts). */}
           <Activity mode={underIntro ? 'hidden' : 'visible'}>
-          {/* On a phone the list is kept, drawn, while it's away (KeptSheet). presenceAffectsLayout off: on, every draw of
-              App (about 50 a second while a reply streams) handed the sidebar a new presence value, redrawing every
-              row; nothing beside it uses Motion's layout animations. */}
+          {/* On a phone the list is kept, drawn, while it's away (KeptSheet). */}
           {listFills ? (
             <KeptSheet side="left" open={sidebarShown}>
               {sidebar}
             </KeptSheet>
           ) : (
-            <AnimatePresence initial={false} presenceAffectsLayout={false}>
-              {sidebarShown && (
-                <SidePanel key="sidebar" side="left" overlay={!sidebarDocks}>
-                  {sidebar}
-                </SidePanel>
-              )}
-            </AnimatePresence>
+            <LeftPanel
+              shown={sidebarShown}
+              overlay={!sidebarDocks}
+              canPeek={!sidebarShown && !overlay && !BY_FINGER && !settingsOpen && !marketplace && !setupScreen}
+            >
+              {sidebar}
+            </LeftPanel>
           )}
           <div className="flex min-w-0 flex-1 flex-col">
             {/* One banner at a time, most urgent first (TopBanners): two stacked pushed the chat down 66 px. The next
