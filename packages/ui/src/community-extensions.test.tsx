@@ -288,7 +288,10 @@ test('turning an extension off, uninstalling it, and an extension that failed to
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'counter', enabled: false }])
   await act(async () => buttons('Uninstall…')[0]!.click())
   expect(confirmText()).toContain('Uninstall Counter?')
-  expect(confirmText()).toContain('its settings and saved data stay')
+  // What the user made with it comes first, and nothing says "deleted".
+  expect(confirmText()).toContain('Everything you made with it stays, and so do its settings. Only the extension goes')
+  expect(confirmText()).toContain('Install it again to get them back.')
+  expect(confirmText()).not.toContain('deleted')
   expect(sent.at(-1)).toEqual({ type: 'extension.setEnabled', extensionId: 'counter', enabled: false })
   await answer(true)
   expect(sent.at(-1)).toEqual({ type: 'market.uninstall', kind: 'extension', id: 'counter' })
