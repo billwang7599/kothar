@@ -82,6 +82,9 @@ const PENCIL =
   'transition-opacity duration-120 ease-out motion-reduce:transition-none opacity-0 group-hover/row:opacity-100 ' +
   'group-has-[:focus-visible]/row:opacity-100 [@media(hover:none)]:opacity-100'
 
+// What a row says before the message. On a phone it has its own line, so the message's words get a whole one too.
+const LABEL = 'shrink-0 wrap-break-word max-[480px]:w-full'
+
 const Files = ({ names, className }: { names: readonly { name: string }[]; className: string }) => (
   <span className={`flex min-w-0 items-center gap-4 text-faint ${className}`}>
     <PaperclipIcon />
@@ -219,16 +222,16 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                       />
                     </div>
                   ) : (
-                    // On a touch screen its two buttons stand far enough apart for a finger's square each (touch-hit).
-                    <div className={`group/row mb-4 flex items-center rounded border border-dashed py-2 pr-4 pl-10 text-muted ${NO_HOVER ? 'gap-20' : 'gap-8'}`}>
+                    // On a touch screen its two buttons are 44 px wide each, side by side (touch.css).
+                    <div className={`group/row mb-4 flex items-center max-[480px]:flex-wrap rounded border border-dashed py-2 pr-4 pl-10 text-muted ${NO_HOVER ? '' : 'gap-x-8'}`}>
                       <Hint text={q.text} whenCut>
-                        <span className="flex min-w-0 flex-1 items-center gap-6">
-                          {q.steering && <span className="shrink-0 text-faint">Steering in at the next step:</span>}
-                          {q.report && <span className="shrink-0 text-faint">Subagent {q.report.name} reported:</span>}
+                        <span className="flex min-w-0 flex-1 items-center gap-x-6 max-[480px]:flex-wrap">
+                          {q.steering && <span className={`${LABEL} text-faint`}>Steering in at the next step:</span>}
+                          {q.report && <span className={`${LABEL} text-faint`}>Subagent {q.report.name} reported:</span>}
                           {/* Open in another window (or left open there before a restart): Edit here picks it up. */}
-                          {q.editing && <span className="shrink-0 text-faint">{QUEUE_EDIT_WORDS.others}</span>}
+                          {q.editing && <span className={`${LABEL} text-faint`}>{QUEUE_EDIT_WORDS.others}</span>}
                           {/* Its pasted files were gone after a reload: it won't send, and the row says why (outbox.ts). */}
-                          {q.lost && <span className="shrink-0 text-amber">{LOST_IN_RELOAD}</span>}
+                          {q.lost && <span className={`${LABEL} text-amber`}>{LOST_IN_RELOAD}</span>}
                           {q.text && (
                             <span className="truncate" dir="auto">
                               {q.text}
@@ -259,7 +262,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                         </Hint>
                       )}
                       {q.steering && !q.takeBack ? (
-                        <span className="shrink-0 text-faint">With the engine, can't be taken back</span>
+                        <span className={`${LABEL} text-faint`}>With the engine, can't be taken back</span>
                       ) : (
                         <Hint text={q.maybe ? SEND_WORDS.maybe : q.byUser ? 'Take back' : 'Remove queued message'}>
                           <Button

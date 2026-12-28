@@ -134,7 +134,7 @@ export function EditBox({ text: initial, save, cancel: close, canSave, note, sav
           }
         }}
       />
-      <div className="flex items-center justify-end gap-8">
+      <div className="flex items-center justify-end gap-8 max-[480px]:flex-wrap">
         <span className="mr-auto min-w-0 text-xs text-muted">{note ?? <>Sends again from here; later messages go. {FILES_STAY}</>}</span>
         <Button variant="ghost" size="small" onClick={cancel}>
           Cancel

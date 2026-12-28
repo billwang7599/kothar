@@ -573,7 +573,7 @@ the pane's edge. Density is for when the user wants to see many items at once an
   sidebars open the column is narrow in a wide window. The cost goes first, then the folders button, then the reset
   time beside the usage ring (`chat/header-gives-way.ts`). The name comes before all of them: as wide as its text, up
   to the row less the folder icon, with the folders button's words giving way to it at any width; past that it wraps
-  between words onto a second line (never mid-word) and is cut with "…" only after two. Nothing is pushed past the
+  between words onto a second line (inside a word only when it alone is longer than the row) and is cut with "…" only after two. Nothing is pushed past the
   column's edge over the right sidebar.
 - **Row actions sit on the name's first line**: their box is one line of the row's text plus its padding
   (`min-h-[calc(1lh+8px)]`), centred, so they line up at any text size, however the name wraps.
@@ -661,8 +661,8 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
   buttons that wrap leave 20 px between lines; a reply's bar sits 10 px up in a 10 px taller end, and a chat row is 10 px
   wider each side, since a row clips what hangs outside it; an ⓘ's square sits higher than its icon, clear of the field
   under it. `phone:check`'s sizes part (`bench/phone/sizes.ts`) opens every screen and holds 44 × 44 and no overlap for
-  every control on it. Its names part (`bench/phone/names.ts`) opens the Marketplace from 320 px up and holds that its
-  controls fit and a search shows its matches.
+  every control on it. Its names part (`bench/phone/names.ts`) opens the Marketplace and the chat's cards from 320 px up
+  with one-word names longer than the screen, and holds that text stays in its card and can be read.
 - **Nothing waits on hover.** What a mouse reveals on hover shows at rest on a touch screen (`[@media(hover:none)]:opacity-100`,
   as the sidebar's ⋯ and a reply's Copy already did). Tooltips don't open on touch, so a tooltip never holds the only way
   to something.

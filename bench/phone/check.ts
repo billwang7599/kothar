@@ -25,7 +25,7 @@ import { browserLock } from '../../scripts/ci-lock.mjs'
 import { checkComposer } from './composer.ts'
 import { FAKE_KEYBOARD, keyboardPass } from './keyboard.ts'
 import { picturesPass, png } from './pictures.ts'
-import { marketNames, NAMES_SIZES, namesMessages } from './names.ts'
+import { chatNames, marketNames, NAMES_SIZES, NAMES_SPACE, namesMessages, namesQuestion, seedNames } from './names.ts'
 import { returnsPass, seedReturns, withoutToken } from './returns.ts'
 import { SIZES_GROUPS, sizesPass, smallIcon, tooSmall, type SizesGroup } from './sizes.ts'
 import { swipePass } from './swipes.ts'
@@ -66,6 +66,7 @@ const SCRIPTS: Record<string, () => object[]> = {
     { type: 'kothar', toolId: 'p1', tool: 'submit_plan', input: { goal: 'Format every amount with the reader’s currency.', files: ['src/invoices.ts'], steps: ['Add the formatter', 'Use it in the table', 'Test it'], risks: [], tests: 'npm test' } },
     { type: 'text.completed', text: 'Plan handed in.' },
   ],
+  names: namesQuestion,
 }
 const next = { script: 'reply' }
 
@@ -80,8 +81,9 @@ const freePort = () =>
   })
 
 /** accounts: two on the engine, one with its usage limits known, so the header shows the ring and the account's button.
- *  pictures: one more space, whose replies end with a picture. returns: two more, ending with what grows as it loads. */
-async function startKothar({ accounts = false, pictures = false, returns = false } = {}) {
+ *  pictures: one more space, whose replies end with a picture. returns: two more, ending with what grows as it loads.
+ *  names: one more, whose name is one long word, on an engine that steers. */
+async function startKothar({ accounts = false, pictures = false, returns = false, names = false } = {}) {
   const garage = mkdtempSync(join(tmpdir(), 'kothar-phone-'))
   mkdirSync(join(garage, 'work'), { recursive: true })
   if (accounts) {
@@ -131,6 +133,7 @@ async function startKothar({ accounts = false, pictures = false, returns = false
     writeFileSync(join(dir, 'log.jsonl'), log.map((e) => JSON.stringify(e) + '\n').join(''))
   }
   if (returns) seedReturns(garage, at)
+  if (names) seedNames(garage, at)
   // A finished subagent under the first space, so its row has the fold toggle beside its ⋯.
   const sub = join(garage, 'chats', SUB.id)
   mkdirSync(sub, { recursive: true })
@@ -151,7 +154,7 @@ async function startKothar({ accounts = false, pictures = false, returns = false
     next.script = 'reply'
     return SCRIPTS[name]!()
   }
-  const start = async () => startCore({ env: { ...env, KOTHAR_PORT: String(await freePort()) }, home: garage, uiDir: new URL('packages/ui/dist', REPO).pathname, machine: sandboxingMachine, adapters: [createFakeAdapter(script, 15, { kotharMcp: true })], startProfile: 'always-ask' })
+  const start = async () => startCore({ env: { ...env, KOTHAR_PORT: String(await freePort()) }, home: garage, uiDir: new URL('packages/ui/dist', REPO).pathname, machine: sandboxingMachine, adapters: [createFakeAdapter(script, 15, { kotharMcp: true, steering: names })], startProfile: 'always-ask' })
   // Several start at once, here and in other runs: one may take the port just found free.
   const again = (error: unknown) => (String(error).includes('is in use') ? start() : Promise.reject(error))
   const kothar = await start().catch(again).catch(again)
@@ -660,9 +663,9 @@ async function sizesRun(engine: BrowserType, name: string, size: { width: number
   await kothar.close()
 }
 
-/** Controls and lists on small screens (names.ts). */
+/** Long names, labels and lists on small screens (names.ts). */
 async function namesRun(engine: BrowserType, name: string, size: { width: number; height: number }) {
-  const kothar = await startKothar()
+  const kothar = await startKothar({ names: true })
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light' })
   const page = await context.newPage()
@@ -687,6 +690,12 @@ async function namesRun(engine: BrowserType, name: string, size: { width: number
     await page.locator('[data-composer] textarea').waitFor({ timeout: 30_000 })
     await page.waitForFunction(() => !document.querySelector('[data-setup-screen]'), undefined, { timeout: 20_000 })
     await part('market', () => marketNames(page, expect, shot))
+    await part('chat', async () => {
+      await page.locator(LIST_BUTTON).tap()
+      await page.locator(`[data-chat-id="${NAMES_SPACE.id}"]`).tap()
+      await page.locator('[data-sheet]').waitFor({ state: 'detached' })
+      await chatNames(page, (script) => (next.script = script), expect, shot)
+    })
   } catch (e) {
     expect(false, String(e).split('\n')[0]!)
   }

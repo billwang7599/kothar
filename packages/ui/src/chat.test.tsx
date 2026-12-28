@@ -1029,6 +1029,8 @@ test('a pending question is a card: a tab per question, option rows, number keys
   const tabs = [...card()!.querySelectorAll('[role="tab"]')]
   expect(tabs.map((t) => t.textContent)).toEqual(['Format', 'Sections'])
   expect(card()!.textContent).toContain(FORMAT)
+  // A word longer than the card, such as a tool's name, breaks rather than running off a phone's screen.
+  expect(card()!.className).toMatch(/\bwrap-break-word\b/)
   expect(choices().map((c) => c.getAttribute('role'))).toEqual(['radio', 'radio', 'radio'])
   const [summary] = choices()
   expect(summary!.querySelector('strong')?.textContent).toBe('Summary')
@@ -1708,8 +1710,8 @@ test('the transcript never scrolls sideways, and a long report heading is cut on
   expect(list.className).toContain('[scrollbar-gutter:stable_both-edges]')
   const name = container.querySelector('[data-report-name]')!
   // The name shrinks and is cut (…) on one line; the heading keeps room for 16ch of it, so it never collapses into a
-  // column of word pieces, and its set min-width lets the one-line name be cut instead of widening the card.
-  expect(container.querySelector('[data-report-heading]')!.className).toContain('min-w-[min(34ch,100%)]')
+  // column of word pieces (on a phone it has a line of its own), and its set min-width lets the one-line name be cut instead of widening the card.
+  expect(container.querySelector('[data-report-heading]')!.className).toContain('min-w-[min(34ch,calc(100%-144px))]')
   expect(name.parentElement!.className).toMatch(/\bmin-w-0\b/)
   expect(name.className).toMatch(/\btruncate\b/)
   expect(name.className).not.toMatch(/anywhere|break-all/)
@@ -1727,7 +1729,7 @@ test('a folded report gives its name the room first: the preview takes only what
   const heading = container.querySelector('[data-report-heading]')!
   const preview = container.querySelector('[data-report-preview]')!
   expect(heading.textContent).toBe(name)
-  expect(heading.className).toContain('min-w-[min(34ch,100%)]')
+  expect(heading.className).toContain('min-w-[min(34ch,calc(100%-144px))]')
   expect(heading.className).not.toMatch(/\bmin-w-0\b|anywhere|break-all/)
   // Basis 0 and grow: the preview never competes with the name for its width, and it's cut off rather than wrapped.
   expect(preview.className).toMatch(/\bbasis-0\b/)

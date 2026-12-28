@@ -1,5 +1,8 @@
-// Small screens, for check.ts (--part names): controls that don't fit, and a list scrolled before it's searched.
-import type { Page } from 'playwright'
+// Small screens with the names people really have, for check.ts (--part names): one word longer than the screen, long
+// labels, a list scrolled before it's searched. Everything must stay in its card, be readable, and take a finger.
+import type { Locator, Page } from 'playwright'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 export const NAMES_SIZES = [{ width: 320, height: 568 }, { width: 375, height: 667 }, { width: 390, height: 844 }, { width: 844, height: 390 }]
 
@@ -95,4 +98,130 @@ export async function marketNames(page: Page, expect: Expect, shot: Shot) {
   await showsTop('another category starts at its top')
   await page.keyboard.press('Escape')
   await market.waitFor({ state: 'detached' })
+}
+
+// ---- chat
+
+const TOKEN = 'payments_platform_staging__list_customer_subscription_invoices_with_line_items'
+export const NAMES_SPACE = { id: 'phonenames', name: TOKEN }
+const REPORT = 'Check: design philosophy research for a desktop app that drives coding agents'
+const WIDE = `export function ${TOKEN}(rows: InvoiceRow[], options: { currency: string; locale: string; showTax: boolean }) { return rows }`
+
+export const namesQuestion = () => [
+  { type: 'question', toolId: 'n1', questions: [
+    { question: `Which currency first when ${TOKEN} returns more than one?`, header: TOKEN, options: [{ label: TOKEN, description: `Because of ${TOKEN}` }, { label: 'Dollar', description: 'The old default' }], multiSelect: true },
+    { question: 'When?', header: 'Release timing', options: [{ label: 'Now', description: '' }, { label: 'Later', description: '' }], multiSelect: false },
+  ] },
+  { type: 'text.completed', text: 'Going with that.' },
+]
+
+/** A space whose name is one long word, with wide code, a wide table and a subagent's report that ended early. */
+export function seedNames(garage: string, at: (n: number) => string) {
+  const dir = join(garage, 'chats', NAMES_SPACE.id)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'chat.json'), JSON.stringify({ ...NAMES_SPACE, folders: [], files: [], engine: 'fake', archived: false, createdAt: at(0), order: 9 }))
+  const log = [
+    { type: 'user.message', text: `Why does ${TOKEN} fail?` },
+    { type: 'turn.started' },
+    { type: 'text.completed', text: `The code:\n\n\`\`\`ts\n${WIDE}\n\`\`\`\n\n| File | Lines | Owner | Notes |\n|---|---|---|---|\n| src/invoices/render-table.ts | 412 | frontend | uses the new formatter everywhere it can |\n` },
+    { type: 'turn.completed' },
+    { type: 'worker.report', chatId: 'phonegone', name: REPORT, text: 'All of it is fine.', error: 'Interrupted' },
+    { type: 'turn.started' },
+    { type: 'text.completed', text: 'Stopped it.' },
+    { type: 'turn.completed' },
+  ]
+  writeFileSync(join(dir, 'log.jsonl'), log.map((e, i) => JSON.stringify({ at: at(i + 1), ...e }) + '\n').join(''))
+}
+
+/** Text in a card that runs past the card's or the screen's side, or out of a button; cut with … is fine. */
+const runsOut = (card: Locator) =>
+  card.evaluate((root) => {
+    const out: string[] = []
+    const edge = root.getBoundingClientRect()
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const own = node.parentElement!
+      if (!node.textContent!.trim() || !own.checkVisibility({ visibilityProperty: true }) || own.closest('.sr-only, textarea')) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const text = range.getBoundingClientRect()
+      let box = { left: Math.max(0, edge.left), right: Math.min(innerWidth, edge.right) }
+      const button = own.closest('button')
+      if (button) box = { left: Math.max(box.left, button.getBoundingClientRect().left), right: Math.min(box.right, button.getBoundingClientRect().right) }
+      let cut = false
+      for (let p: HTMLElement | null = own; p && root.contains(p); p = p.parentElement) cut ||= getComputedStyle(p).textOverflow === 'ellipsis'
+      const by = Math.max(text.right - box.right, box.left - text.left)
+      if (!cut && by > 1) out.push(`${Math.round(by)} px: ${node.textContent!.trim().slice(0, 40)}`)
+    }
+    return out
+  })
+
+/** The chat: its header, a subagent's report, a question, and messages waiting their turn. */
+export async function chatNames(page: Page, script: (name: string) => void, expect: Expect, shot: Shot) {
+  const width = page.viewportSize()!.width
+  const inSight = (el: Locator) => el.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  const name = await page.locator('[data-chat-header] [data-chat-name]').evaluate((el) => ({ needs: el.scrollWidth, has: el.clientWidth, right: el.getBoundingClientRect().right }))
+  expect(name.needs <= name.has + 1 && name.right <= width, `a one-word name wraps, then ends in … (${JSON.stringify(name)})`)
+  const wide = await page.evaluate(() => [document.scrollingElement!.scrollWidth, ...[...document.querySelectorAll('.code-block, .markdown table')].map((el) => Math.round(el.getBoundingClientRect().right))])
+  expect(wide.length > 2 && wide.every((right) => right <= width), `wide code and a wide table scroll in their own box (${wide.join(', ')})`)
+
+  const report = page.locator('section[aria-label^="Report from subagent"]').first()
+  await inSight(report)
+  await frames(page)
+  const card = await report.evaluate((el) => {
+    const box = (e: Element) => e.getBoundingClientRect()
+    const more = box(el.querySelector('[data-message-menu], button[aria-haspopup]')!)
+    const shown = box(el.querySelector('[data-report-name]')!)
+    return { over: Math.round(more.right - box(el).right + 1), name: Math.round(shown.width / (parseFloat(getComputedStyle(el.querySelector('[data-report-name]')!).fontSize) * 0.5)) }
+  })
+  expect(card.over <= 0, `a report's ⋯ is inside its card (${card.over} px past its edge)`)
+  expect(card.name >= 16, `a report's name keeps 16 letters' room (${card.name})`)
+  const cut = await runsOut(report)
+  expect(!cut.length, `a report stays in its card ${cut.join('; ')}`)
+  await shot('names-report')
+
+  const box = page.locator('[data-composer] textarea')
+  const send = async (text: string, reply: string) => {
+    script(reply)
+    await box.fill(text)
+    await page.locator('[data-send]:enabled').tap()
+  }
+  await send('Ask me', 'names')
+  const question = page.locator('[data-question]').last()
+  await question.waitFor()
+  await inSight(question)
+  await frames(page)
+  const out = await runsOut(question)
+  expect(!out.length, `a question stays in its card ${out.join('; ')}`)
+  const small = await question.locator('[data-label]').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)).filter((h) => h < 44))
+  expect(!small.length, `a question's answers are 44 px tall ${small.join(', ')}`)
+  await shot('names-question')
+  await question.getByRole('button', { name: 'Skip', exact: true }).tap()
+  await page.getByText('Going with that.').last().waitFor()
+
+  await send('Write a long one', 'slow')
+  await page.locator('[data-send-or-stop="stop"]').waitFor()
+  const waiting = ['A second message, waiting its turn, long enough to be cut', 'Short one', `Look at ${TOKEN}`]
+  for (const text of waiting) await send(text, 'reply')
+  const rows = page.getByRole('list', { name: 'Queued messages' })
+  await rows.locator('li').nth(waiting.length - 1).waitFor()
+  await rows.getByText(waiting[2]!).waitFor({ state: 'attached' })
+  await frames(page)
+  // What of its words shows: all of them, or 150 px at least.
+  for (const text of waiting) {
+    const shown = await rows.getByText(text, { exact: true }).evaluate((el) => ({ px: Math.round(el.getBoundingClientRect().width), whole: el.scrollWidth <= el.clientWidth + 1 }))
+    expect(shown.whole ? shown.px > 20 : shown.px >= 150, `a waiting message shows its words: ${text.slice(0, 16)}… (${shown.px} px${shown.whole ? ', whole' : ''})`)
+  }
+  const past = await runsOut(rows)
+  expect(!past.length, `waiting messages stay in their rows ${past.join('; ')}`)
+  await shot('names-queued')
+  await rows.getByRole('button', { name: /^Edit / }).first().tap()
+  const edit = page.locator('[data-edit-box]')
+  await edit.waitFor()
+  await frames(page)
+  const inEdit = await runsOut(edit)
+  expect(!inEdit.length, `Cancel and Save hold their words ${inEdit.join('; ')}`)
+  await shot('names-edit')
+  await edit.getByRole('button', { name: 'Cancel', exact: true }).tap()
+  await page.locator('[data-stop]').first().tap()
 }

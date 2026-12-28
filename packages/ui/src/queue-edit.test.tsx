@@ -112,6 +112,17 @@ test('only the user’s own queued messages have Edit; a report doesn’t', asyn
   expect(container.querySelectorAll('button[aria-label="Edit queued message"]')).toHaveLength(3)
 })
 
+// On a 320 px screen "Steering in at the next step:" took the row, and none of the message showed.
+test('on a phone, what a row says before the message has a line of its own', () => {
+  renderQueue({ queue: [{ id: 's1', text: 'use y', steering: true }, { id: 'r1', text: 'done', report: { name: 'Helper', chatId: 'w1' } as QueuedMessage['report'] }, { id: 'e1', text: 'mine', byUser: true, editing: true }] })
+  const labels = [...container.querySelectorAll('li [dir="auto"]')].map((text) => text.previousElementSibling!)
+  expect(labels.map((el) => el.textContent)).toEqual(['Steering in at the next step:', 'Subagent Helper reported:', ROW_WORDS.others])
+  for (const el of labels) {
+    expect(el.className).toMatch(/max-\[480px\]:w-full/)
+    expect(el.parentElement!.className).toMatch(/max-\[480px\]:flex-wrap/)
+  }
+})
+
 test('Edit opens the box in place with its text and files, and holds the queue', async () => {
   const { sent } = renderQueue()
   act(() => editButton('q2')!.click())
