@@ -338,7 +338,7 @@ and `search` each take `parent: true` for that.
 
 ## Forget something
 
-Ask an agent to forget something, such as "forget the CS343 thing". Its `forget` tool shows a card listing each
+Ask an agent to forget something, such as "forget the Q3 budget thing". Its `forget` tool shows a card listing each
 message it would remove. Click **Forget** or **Cancel**. With **Allow all** on for the chat, the card is approved
 without asking.
 

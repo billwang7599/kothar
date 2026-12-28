@@ -32,8 +32,8 @@ afterEach(() => {
 
 const chat: ChatView = {
   id: 'c1',
-  name: 'cs343 concurrency',
-  folders: ['/p/csc343 concurrency'],
+  name: 'ledger app',
+  folders: ['/p/ledger app'],
   files: [],
   engine: 'fake',
   archived: false,
@@ -42,19 +42,19 @@ const chat: ChatView = {
   items: [],
   draft: '',
   queue: [],
-  workDir: '/garage/work/8bf93e84',
+  workDir: '/garage/work/a1b2c3d4',
 }
 const folder: ContextItem = {
   section: 'folders',
-  path: '/p/csc343 concurrency',
+  path: '/p/ledger app',
   from: 'c1',
   text: '',
   mode: 'edit',
   tokens: 2200,
-  instructions: [{ name: 'AGENTS.md', path: '/p/csc343 concurrency/AGENTS.md', text: 'Rules', tokens: 2200 }],
+  instructions: [{ name: 'AGENTS.md', path: '/p/ledger app/AGENTS.md', text: 'Rules', tokens: 2200 }],
 }
 const cost: ToolCost = {
-  chat: { id: 'c1', name: 'cs343 concurrency', engine: 'fake', engineName: 'Fake' },
+  chat: { id: 'c1', name: 'ledger app', engine: 'fake', engineName: 'Fake' },
   tokens: 10_000,
   sections: [{ id: 'context', source: 'context', label: 'Instructions', tokens: 4000, items: [] }],
   declared: {},

@@ -11,7 +11,7 @@ import type { Adapter, EngineEvent, SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { createMemoryExtension } from './index.ts'
 
-const SECRET = 'TallyVotes quiz notes for CS343'
+const SECRET = 'PineLedger budget notes for Q3'
 const PNG = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -95,10 +95,10 @@ async function start(mode: 'tree' | 'rolling' = 'rolling') {
   // A space where messages 0 to 3 are: the secret (with a picture), its reply, a message to keep and its reply. The
   // third turn runs, its agent about to call forget.
   const seeded = async () => {
-    const chatId = space('School')
-    send(chatId, SECRET, [{ name: 'quiz.png', mimeType: 'image/png', base64: PNG }]).end(`Saved the ${SECRET}.`)
+    const chatId = space('Planning')
+    send(chatId, SECRET, [{ name: 'budget.png', mimeType: 'image/png', base64: PNG }]).end(`Saved the ${SECRET}.`)
     send(chatId, 'Keep this one').end('Kept')
-    const running = send(chatId, 'forget the CS343 thing')
+    const running = send(chatId, 'forget the Q3 thing')
     running.emit({ type: 'tool.started', toolId: 'f1', name: 'mcp__kothar__forget', kind: 'mcp', summary: `forget: ${SECRET}`, input: { ids: [0, 1], reason: `the ${SECRET}` } })
     return { chatId, running }
   }
@@ -120,7 +120,7 @@ describe('forget', () => {
     expect((await result).text).toMatch(/^Forgot 2 messages\./)
 
     const log = t.logFile(chatId)
-    expect(log).not.toContain('TallyVotes')
+    expect(log).not.toContain('PineLedger')
     expect(log).toContain('Keep this one')
     expect(existsSync(path)).toBe(false)
     expect(t.entries(chatId).filter((e) => e.type === 'entry.removed')).toHaveLength(2)
@@ -132,7 +132,7 @@ describe('forget', () => {
     running.end('Done')
     const next = t.send(chatId, 'what do you remember?')
     expect(next.prompt).toContain('Keep this one')
-    expect(next.prompt).not.toContain('TallyVotes')
+    expect(next.prompt).not.toContain('PineLedger')
   })
 
   it('leaves everything as it was when the user cancels', async () => {
@@ -147,7 +147,7 @@ describe('forget', () => {
 
   it('lets Allow all approve it: the card shows, resolved at once, and the messages go', async () => {
     const t = await start()
-    const chatId = t.space('School')
+    const chatId = t.space('Planning')
     t.handle({ type: 'chat.setPermission', chatId, name: 'allowAll', enabled: true })
     t.send(chatId, SECRET).end('ok')
     const running = t.send(chatId, 'forget it')
@@ -155,7 +155,7 @@ describe('forget', () => {
     expect((await result).text).toMatch(/^Forgot 1 message\./)
     expect(t.card(chatId)).toBeDefined()
     expect(t.entries(chatId).find((e) => e.type === 'permission.resolved')).toMatchObject({ allow: true, auto: true })
-    expect(t.logFile(chatId)).not.toContain('TallyVotes')
+    expect(t.logFile(chatId)).not.toContain('PineLedger')
   })
 
   it("refuses the turn that's running, ids out of range and ones already gone", async () => {
@@ -196,8 +196,8 @@ describe('forget', () => {
     await result
     running.end('Done')
     const file = join(t.garage, 'chats', chatId, 'summaries.jsonl')
-    if (existsSync(file)) expect(readFileSync(file, 'utf8')).not.toContain('TallyVotes')
+    if (existsSync(file)) expect(readFileSync(file, 'utf8')).not.toContain('PineLedger')
     const next = t.send(chatId, 'again')
-    expect(next.prompt).not.toContain('TallyVotes')
+    expect(next.prompt).not.toContain('PineLedger')
   })
 })
