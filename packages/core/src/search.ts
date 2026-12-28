@@ -13,6 +13,8 @@ const SNIPPET_LENGTH = 160
 const MAX_QUERY = 200
 
 const textOf = (entry: ChatEntry): { kind: SearchHit['kind']; text: string } | undefined => {
+  // A copy the turn ran again with shows nowhere: the message itself is found.
+  if ('again' in entry && entry.again) return undefined
   if (entry.type === 'user.message') return { kind: 'user', text: entry.text }
   if (entry.type === 'text.completed') return { kind: 'text', text: entry.text }
   if (entry.type === 'worker.report') return { kind: 'report', text: entry.text }

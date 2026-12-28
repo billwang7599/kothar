@@ -1441,6 +1441,8 @@ export type QueuedMessage = {
   byUser?: true
   // The window's id for the send (chat.send's id), logged with it, so the same one sent again is known (sends.ts).
   sent?: string
+  // The turn's own input, run again (turn.ts retry): logged as a copy of the message already there (ChatEntry again).
+  again?: true
   // A window has it open to edit: the whole queue waits until it's saved or cancelled, even once the turn ends. Saved,
   // so a restart mid-edit doesn't send the old wording either.
   editing?: true

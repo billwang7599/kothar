@@ -5,7 +5,7 @@
 // they are.
 import { randomBytes } from 'node:crypto'
 import { rmSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import type { MessagesRemoved } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
 import { rewriteLogAtOnce, rewriteLogInPieces, writesInPieces } from './log-rewrite.ts'
@@ -22,6 +22,10 @@ type Entry = ChatEntry
 type Input = Extract<Entry, { type: 'user.message' | 'worker.report' }>
 
 const isInput = (e: Entry | undefined): e is Input => e?.type === 'user.message' || e?.type === 'worker.report'
+// A message (or report) the turn ran again with: it shows nothing, so it goes with the one it copies, and doesn't end a
+// reply.
+const isCopy = (e: Entry | undefined) => isInput(e) && e.again === true
+const isShownInput = (e: Entry | undefined) => isInput(e) && !e.again
 // The entries a turn's end leaves to say how it went. A deleted reply keeps them, so a chat whose last reply is deleted
 // still reads as finished, not as quit mid-turn (quitMidTurn), and isn't run again at the next start.
 const MARKERS = new Set<Entry['type']>(['turn.started', 'turn.completed', 'session.ended'])
@@ -34,19 +38,40 @@ const MARKERS = new Set<Entry['type']>(['turn.started', 'turn.completed', 'sessi
 export function entriesToDelete(entries: readonly Entry[], entry: number): number[] {
   const found = entries[entry]
   if (!found || found.type === 'entry.removed') throw new Error('That message is already gone')
-  if (isInput(found)) return [entry]
+  if (isInput(found)) return withCopies(entries, entry)
   if (found.type !== 'text.completed') throw new Error('Only messages and replies can be deleted')
   return turnAround(entries, entry)
+}
+
+// The message at entry with every copy of it the turn ran again with, up to where the same words were sent anew: deleting
+// one the user sees must take the text off the disk, not leave it in a copy they can't see.
+function withCopies(entries: readonly Entry[], entry: number): number[] {
+  const found = entries[entry] as Input
+  // What tells one from another: its words, and its files by name (their folder may have moved) or whose report it is.
+  const mark = (e: Input) => [e.type, e.text, ...(e.type === 'worker.report' ? [e.chatId] : (e.attachments ?? []).map((a) => basename(a.path)))].join('\n')
+  const own = mark(found)
+  const same = (e: Entry): e is Input => isInput(e) && mark(e) === own
+  let start = entry
+  if (isCopy(found)) while (start > 0 && !(same(entries[start]!) && !isCopy(entries[start]))) start--
+  // Its original is gone: the copies alone.
+  const taken = same(entries[start]!) ? [start] : []
+  for (let i = start + 1; i < entries.length; i++) {
+    const e = entries[i]!
+    if (!same(e)) continue
+    if (!e.again) break
+    taken.push(i)
+  }
+  return taken
 }
 
 // The agent's turn around entry: everything between the message before it and the one after, except the markers.
 function turnAround(entries: readonly Entry[], entry: number): number[] {
   let start = entry
-  while (start > 0 && !isInput(entries[start - 1])) start--
+  while (start > 0 && !isShownInput(entries[start - 1])) start--
   let end = entry + 1
-  while (end < entries.length && !isInput(entries[end])) end++
+  while (end < entries.length && !isShownInput(entries[end])) end++
   const taken: number[] = []
-  for (let i = start; i < end; i++) if (entries[i]!.type !== 'entry.removed' && !MARKERS.has(entries[i]!.type)) taken.push(i)
+  for (let i = start; i < end; i++) if (entries[i]!.type !== 'entry.removed' && !isInput(entries[i]) && !MARKERS.has(entries[i]!.type)) taken.push(i)
   return taken
 }
 
@@ -168,7 +193,7 @@ export function planForget(entries: readonly Entry[], seen: readonly number[], i
     const found = entries[entry]
     if (!found || found.type === 'entry.removed') throw new Error(`Message ${id} is already gone: it was forgotten or deleted`)
     if (entry >= runningAt) throw new Error(`Message ${id} is in the turn that's running, which can't be forgotten while it runs`)
-    const taken = isInput(found) ? [entry] : turnAround(entries, entry)
+    const taken = isInput(found) ? withCopies(entries, entry) : turnAround(entries, entry)
     if (taken.some((i) => i >= runningAt)) throw new Error(`Message ${id} is in the turn that's running, which can't be forgotten while it runs`)
     if (!taken.length) throw new Error(`Message ${id} only says a turn ended early; there's nothing to forget there`)
     groups.set(taken[0]!, taken)
@@ -365,12 +390,12 @@ export function openMessageEdits(deps: MessageEditsDeps) {
     const start = groupStart(chat.entries, entry)
     const before = chat.entries.slice(start, entry).flatMap((e): Omit<QueuedMessage, 'id'>[] => {
       if (e.type === 'worker.report' && e.quiet !== true) {
-        const { chatId, name, error, from, space } = e
-        return [{ text: e.text, report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) } }]
+        const { chatId, name, error, from, space, again } = e
+        return [{ text: e.text, ...(again && { again }), report: { chatId, name, ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) } }]
       }
       if (e.type !== 'user.message') return []
       const files = attachmentsHere(here, e.attachments)
-      return [{ text: e.text, ...(files && { attachments: files }), ...(e.from !== undefined && { from: e.from }), ...(e.modes && { modes: e.modes }), ...(e.sent !== undefined && { sent: e.sent }) }]
+      return [{ text: e.text, ...(files && { attachments: files }), ...(e.from !== undefined && { from: e.from }), ...(e.modes && { modes: e.modes }), ...(e.sent !== undefined && { sent: e.sent }), ...(e.again && { again: e.again }) }]
     })
     const kept = [...attachments, ...before.flatMap((m) => m.attachments ?? [])].map((a) => a.path)
     const then = () => {

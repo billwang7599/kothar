@@ -219,7 +219,7 @@ export type SentInput =
 
 // typed: the user's messages as each was sent, logged one entry each; text and attachments carry them all to the engine.
 type TurnInput = { text: string; attachments: Attachment[]; reports: Report[]; continuation?: string; typed?: Typed[] }
-export type Typed = { text: string; attachments?: Attachment[]; from?: string; modes?: string[]; sent?: string }
+export type Typed = { text: string; attachments?: Attachment[]; from?: string; modes?: string[]; sent?: string; again?: true }
 
 /** A turn ready to start: what it runs on, its prompt, what its session is told, and where it may reach. */
 export type TurnPlan = {
@@ -668,7 +668,8 @@ export function openTurns(deps: TurnDeps) {
     }
   }
 
-  // A turn's input is the worker reports and the message it started with, logged together at its start.
+  // A turn's input is the worker reports and the message it started with, logged together at its start. Sent again, it's
+  // logged again too (what reads the log finds each turn's input at its start), marked as a copy, so it shows once.
   const retry = (chat: Chat) => {
     // A message steered into the turn isn't what started it.
     const isInput = (e: ChatEntry) => (e.type === 'user.message' && !e.midTurn) || (e.type === 'worker.report' && !e.quiet)
@@ -688,6 +689,7 @@ export function openTurns(deps: TurnDeps) {
         return {
           id,
           text: e.text,
+          again: true,
           ...(modes && { modes }),
           report: { chatId, name, ...(task !== undefined && { task }), ...(error !== undefined && { error }), ...(from !== undefined && { from }), ...(space && { space }) },
         }
@@ -695,7 +697,7 @@ export function openTurns(deps: TurnDeps) {
       const { text, from } = e as Extract<ChatEntry, { type: 'user.message' }>
       // Its files where they are now, should the main folder have moved since it was sent.
       const attachments = attachmentsHere(attachmentsDirOf(chat), (e as Extract<ChatEntry, { type: 'user.message' }>).attachments)
-      return { id, text, ...(attachments && { attachments }), ...(from !== undefined && { from }), ...(modes && { modes }) }
+      return { id, text, again: true, ...(attachments && { attachments }), ...(from !== undefined && { from }), ...(modes && { modes }) }
     })
     setQueue(chat, [...again, ...chat.queue])
     release(chat, false)
@@ -987,11 +989,18 @@ export function openTurns(deps: TurnDeps) {
     const at = now().toISOString()
     if (!continuation) {
       chat.produced = false
-      for (const { text, report } of reports) append(chat, { at, type: 'worker.report', text, ...report })
+      // A copy shows nowhere, so it's one only while the message it copies is there: that may have been deleted while this
+      // waited in the queue.
+      const copies = (type: 'user.message' | 'worker.report', text: string) => chat.entries.some((e) => e.type === type && e.text === text && !e.again)
+      for (const { text, report, again } of reports) {
+        const copy = again && copies('worker.report', text)
+        append(chat, { at, type: 'worker.report', text, ...report, ...(copy && { again }) })
+      }
       const messages: Typed[] = typed?.length ? typed : text || attachments.length || !reports.length ? [{ text, attachments }] : []
       for (const m of messages) {
-        const { text, attachments, from, modes, sent } = m
-        append(chat, { at, type: 'user.message', text, ...(attachments?.length && { attachments }), ...(from !== undefined && { from }), ...(modes && { modes }), ...(sent !== undefined && { sent }) })
+        const { text, attachments, from, modes, sent, again } = m
+        const copy = again && copies('user.message', text)
+        append(chat, { at, type: 'user.message', text, ...(attachments?.length && { attachments }), ...(from !== undefined && { from }), ...(modes && { modes }), ...(sent !== undefined && { sent }), ...(copy && { again }) })
       }
     }
     chat.turn = { text: '', tools: [] }

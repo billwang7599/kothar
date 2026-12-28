@@ -1267,3 +1267,23 @@ describe('attachments', () => {
     expect(previewText(bytes(`${long}éz`))).toBe(long)
   })
 })
+
+describe('a message the turn ran again with', () => {
+  const sent = (change: object = {}): ChatEntry => ({ at, type: 'user.message', text: 'Water the ferns', ...change })
+  const limit: ChatEntry = { at, type: 'turn.completed', error: 'Out of usage', errorKind: 'rate_limit' }
+  const moved = (text: string): ChatEntry => ({ at, type: 'extension.note', text, replacesError: true })
+  const itemsOf = (entries: ChatEntry[]) => run({ type: 'snapshot', chats: [chat('a', entries)], engines } as unknown as Action).chats[0]!.items
+
+  it('shows once, with each switch’s note under it and the reply after them', () => {
+    const items = itemsOf([sent(), limit, moved('Switched to B'), sent({ again: true }), limit, moved('Moved to Codex'), sent({ again: true }), { at, type: 'text.completed', text: 'Done' }])
+    expect(items.map((i) => ('text' in i ? i.text : i.kind))).toEqual(['Water the ferns', 'Switched to B', 'Moved to Codex', 'Done'])
+    // What a click on a row names is still its place in the log.
+    expect(items.map((i) => ('entry' in i ? i.entry : undefined))).toEqual([0, 2, 5, 7])
+  })
+
+  it('shows a subagent’s report once too, and the same words sent anew as a message of their own', () => {
+    const report = (change: object = {}): ChatEntry => ({ at, type: 'worker.report', chatId: 'w', name: 'Helper', text: 'Found it', ...change })
+    expect(itemsOf([report(), limit, report({ again: true })]).filter((i) => i.kind === 'report')).toHaveLength(1)
+    expect(itemsOf([sent(), limit, sent()]).filter((i) => i.kind === 'user')).toHaveLength(2)
+  })
+})

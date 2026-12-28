@@ -278,7 +278,9 @@ export type ChatEntry = { at: string } & (
   // modes: the composer modes it was sent with, each "<extension id>\n<toggle id>"; for a midTurn one, those on for the
   // turn it joined.
   // sent: the id the window gave it, so the same message sent again after a dropped connection doesn't run twice.
-  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true; from?: string; modes?: string[]; sent?: string }
+  // again: Kothar ran the turn again with this message (ExtensionHost.retry, the user's Try again): a copy of one earlier
+  // in the log, which is the one that shows. Also on a worker.report.
+  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true; from?: string; modes?: string[]; sent?: string; again?: true }
   // quiet: a quiet child's report, logged for the user (NewChatSpec.showReport); it didn't start a turn.
   // from: an extension's report (ExtensionHost.report), by that extension's id; chatId is then the extension's id too.
   // changes: a subagent with its own checkouts changed something there, one line per repo; it waits for review.
@@ -289,7 +291,7 @@ export type ChatEntry = { at: string } & (
   // answer to a message this chat sent. hops: how many space-to-space messages led to it, counting this one.
   // upTo: how many entries the subagent's log held when it reported (a restart tells by it, not the clock, whether the
   // subagent has worked since).
-  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage; upTo?: number }
+  | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage; upTo?: number; again?: true }
   | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true }
   | { type: 'question.resolved'; requestId: string; answers?: Answers }
   // panel: clicking the note opens that panel of the extension's, then sends it action. card: drawn as a card.

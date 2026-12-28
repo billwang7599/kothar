@@ -286,6 +286,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   grow by every chunk and Memory would read each as a reply.
 - **Deleting a message leaves an `entry.removed` marker** (`message-edits.ts`), so log indexes, which extensions keep
   as keys, never move. Memory ids skip markers and close up; extensions hear `onMessagesRemoved`.
+- **A message a turn runs again with is logged again, marked `again`** (Try again, `host.retry`; `turn.ts` `retry`). What
+  reads the log finds each turn's input where the turn starts, and an older Kothar still opens it (it just shows both).
+  The copy shows nowhere and isn't searched; memory puts one short note in its place, so ids don't move and the text
+  isn't paid for each time. Deleting or forgetting the message takes its copies too, or a deleted secret would stay on
+  disk unseen.
 - **An edit of a log over 1 MB is written in pieces** (`log-rewrite.ts`), since one go froze Kothar for a second or more
   in a 58 MB chat. The chat's entries change only once the new log is in place, never before: until then appends go to
   the old log, so a crash loses nothing and a failed write leaves the message there to delete again. Quitting waits for

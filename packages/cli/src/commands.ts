@@ -337,6 +337,8 @@ const describe = (entry: Extract<ChatEntry, { type: 'permission.requested' | 'qu
 
 // What read prints for an entry, or nothing for one it skips.
 function render(entry: ChatEntry, tools: boolean): string | undefined {
+  // The turn ran again with a message already printed.
+  if ('again' in entry && entry.again) return undefined
   switch (entry.type) {
     case 'user.message':
       return `you: ${entry.text}`

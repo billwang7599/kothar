@@ -337,6 +337,8 @@ function applyEntry(items: Item[], entry: Shown, logged?: number): Item[] {
 
 function withEntry(items: Item[], entry: Shown, logged?: number): Item[] {
   const at = logged === undefined ? {} : { entry: logged }
+  // The turn ran again with a message that already shows.
+  if ('again' in entry && entry.again) return items
   switch (entry.type) {
     case 'thinking.shown': {
       const last = items.at(-1)
@@ -600,7 +602,7 @@ export const endOf = (part: { from?: number; entries?: readonly Shown[] }) => (p
 export const TAIL_KEEP = 100
 
 /** Whether an entry starts a turn, where a loaded part may start or end (as the core's pages do). */
-const startsTurn = (e: Shown) => e.type === 'user.message' || (e.type === 'worker.report' && e.quiet !== true)
+const startsTurn = (e: Shown) => (e.type === 'user.message' || (e.type === 'worker.report' && e.quiet !== true)) && !e.again
 
 /** Where log entry `at` is in a part's entries, which hold streamed thinking too (none for a log entry past its end). */
 function indexOf(entries: readonly Shown[], from: number, at: number) {
