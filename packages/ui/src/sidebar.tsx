@@ -223,8 +223,10 @@ function ChatRow(props: RowProps) {
           ) : (
             <span ref={roving?.ref} aria-hidden className={`size-7 shrink-0 rounded-full ${DOT_IN_COLUMN} ${dotOf(status, unread)}`} data-status={status} />
           )}
-          {/* The name takes the rest of the row and keeps a few letters. */}
+          {/* The name takes the rest of the row and keeps a few letters. An Arabic or Hebrew one reads from its own side
+              (dir), so it's cut at its end too, and stays beside the dot like the rest. */}
           <span
+            dir="auto"
             className={`min-w-[2.5em] flex-1 truncate ${unread ? 'font-semibold' : ''}`}
             data-unread={unread || undefined}
           >
@@ -904,7 +906,7 @@ function GroupRow(props: GroupRowProps) {
               {...(props.startRename ? renameKeys<HTMLButtonElement>(props.startRename, drag?.onKeyDown) : { onKeyDown: drag?.onKeyDown })}
             >
               <ChevronColumn />
-              <span ref={roving?.ref} className={`min-w-0 flex-1 truncate ${unread && collapsed ? 'font-semibold text-text' : ''}`}>
+              <span ref={roving?.ref} dir="auto" className={`min-w-0 flex-1 truncate ${unread && collapsed ? 'font-semibold text-text' : ''}`}>
                 {group.name}
               </span>
               {/* Three fixed slots: count, dot, then the ⋯ after the button. Only a folded group fills the first two. */}
