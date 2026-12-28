@@ -137,6 +137,20 @@ test('a value from the extension shows its whole filters as chips; Enter without
   expect(chips()).toEqual(['#writing'])
 })
 
+test('a long tag reads whole, in the list and as a chip: it wraps, never cut, and the box grows with it', () => {
+  const long = 'quarterly-planning-and-budget-review-2027'
+  const node = { ...view(), suggest: [{ prefix: '#', options: [{ value: long, count: 3 }] }] } as ExtensionView
+  const input = draw(node, [])
+  type(input, '#')
+  // Text's "name" kind wraps and is never cut (text-row.tsx).
+  expect(host.querySelector('[data-suggest] [data-text="name"]')?.textContent).toBe(`#${long}`)
+  key(input, 'Enter')
+  expect(host.querySelector('[data-chip] [data-text="name"]')?.textContent).toBe(`#${long}`)
+  // The chips and the typing field share as many lines as they need.
+  expect(input.parentElement!.className).toMatch(/(^| )flex-wrap( |$)/)
+  expect(host.querySelector('[data-search] .truncate')).toBeNull()
+})
+
 test('Esc closes the list first, then clears the box', () => {
   const sent: ExtensionAction[] = []
   const input = draw(view(), sent)
