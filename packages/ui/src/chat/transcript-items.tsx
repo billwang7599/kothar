@@ -21,7 +21,7 @@ import { UserText } from '../lists.tsx'
 import { useReveal, type RevealFrom } from '../smooth.ts'
 import { openReportCard, reportCardKey, ReportsOpen, useReportCardChoice } from '../steps.ts'
 import { deniedStep, failedStep, type ChatView, type Item, type PanelView } from '../state.ts'
-import { SentAttachment } from './attachments.tsx'
+import { SentAttachments } from './attachments.tsx'
 import { MessageActions } from './message-actions.tsx'
 import { deleteItem, EditBox, editItem, isLastMessage, MessageMenu, undoItem, type MessageMenuItem } from './message-menu.tsx'
 import { detailsFor, MessageDetails } from './message-details.tsx'
@@ -610,9 +610,7 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, ma
         {item.attachments && (
           <div className="flex flex-wrap items-center justify-end gap-6">
             {!item.text && !editable && menu(undefined, more)}
-            {item.attachments.map((a) => (
-              <SentAttachment key={a.path} chat={chat} attachment={a} contextItems={contextItems} connected={connected} send={send} />
-            ))}
+            <SentAttachments chat={chat} attachments={item.attachments} contextItems={contextItems} connected={connected} send={send} />
           </div>
         )}
         {item.midTurn && <span className="text-xs text-faint">Sent mid-turn</span>}
