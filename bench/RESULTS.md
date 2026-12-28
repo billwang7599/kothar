@@ -1,14 +1,15 @@
 # Results
 
 What the benchmark found so far, comparing Kothar's memory with plain Claude Code. The method is in
-[README.md](README.md) and [QUALITY.md](QUALITY.md). Every number on this page comes from recordings in `fixtures/`,
-so anyone can replay it for free with no Claude account ([set up once](#replay-it-yourself), then the commands under
-each section). Where Kothar loses, it says so.
+[README.md](README.md) and [QUALITY.md](QUALITY.md). Unless a section says otherwise, the numbers come from recordings
+in `fixtures/`, so anyone can replay them for free with no Claude account ([set up once](#replay-it-yourself), then the
+commands under each section). Where Kothar loses, it says so.
 
 **In short:**
 
 - **Cost:** long chats cost less on Kothar, about 30% less at 500 and at 2,000 messages. Short ones cost more, about
-  50% more at 38 messages. Kothar became the cheaper one somewhere between message 136 and 240.
+  50% more at 38 messages. Kothar became the cheaper one somewhere between message 136 and 240. In a small live test of
+  7 messages, Kothar cost about twice as much.
 - **Recall:** about even. Asked for 26 detailed facts, Kothar got 25 and 24 exactly right in two runs, and plain Claude
   Code 25 in one.
 - **Work quality:** even, on a test too easy to separate the two.
@@ -44,6 +45,27 @@ which costs more than normal input. In a long chat, sending so much less outweig
 **Where plain Claude Code can be cheaper.** The replay also runs it with its compaction threshold lowered to 40k, a
 setting it doesn't really use. It then costs $2.01 at 278 messages, less than Kothar, because it throws its history
 away early. It still recalled the 10 easy facts there; it wasn't tested on detailed ones.
+
+### A very short chat, live
+
+The replay works costs out from a model of the prompt cache. This ran the real thing instead: the same 7 messages, three
+times per side, with dollars as Claude Code reported them. The last message asked for 5 facts from earlier.
+
+| Median of 3 runs (lowest–highest) | Plain Claude Code | Kothar |
+|---|---|---|
+| Cost | **$0.087** ($0.083–0.095) | $0.182 ($0.180–0.183) |
+| Input tokens, cached ones included | 350k | **189k** |
+| Written to the cache | **6k** | 34k |
+| Facts recalled, every run | 5 of 5 | 5 of 5 |
+
+- **Kothar loses clearly on cost:** about twice as much, with no overlap between the runs. It sent 46% fewer tokens but
+  wrote over five times as many to the cache, for the reason above: every message is a fresh session.
+- **Part of the gap is a head start.** Plain Claude Code's setup was already in the cache at the first message of every
+  run. Starting cold would have cost it more.
+- **It's small and older:** 3 runs a side on Kothar 0.5.0, with Claude Sonnet 5.5 at low effort. The model picks its own
+  tool calls, so the numbers move between runs.
+- **It doesn't replay.** Live runs aren't recorded in `fixtures/`. [Run your own](README.md#the-live-check); it uses
+  your Claude account.
 
 ### Replay it yourself
 
