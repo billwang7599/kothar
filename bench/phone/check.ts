@@ -25,7 +25,7 @@ import { browserLock } from '../../scripts/ci-lock.mjs'
 import { checkComposer } from './composer.ts'
 import { FAKE_KEYBOARD, keyboardPass } from './keyboard.ts'
 import { picturesPass, png } from './pictures.ts'
-import { chatNames, marketNames, NAMES_SIZES, NAMES_SPACE, namesMessages, namesQuestion, seedNames } from './names.ts'
+import { chatNames, marketNames, NAMES_SIZES, NAMES_SPACE, namesMessages, namesQuestion, seedNames, settingsNames } from './names.ts'
 import { returnsPass, seedReturns, withoutToken } from './returns.ts'
 import { SIZES_GROUPS, sizesPass, smallIcon, tooSmall, type SizesGroup } from './sizes.ts'
 import { swipePass } from './swipes.ts'
@@ -690,6 +690,7 @@ async function namesRun(engine: BrowserType, name: string, size: { width: number
     await page.locator('[data-composer] textarea').waitFor({ timeout: 30_000 })
     await page.waitForFunction(() => !document.querySelector('[data-setup-screen]'), undefined, { timeout: 20_000 })
     await part('market', () => marketNames(page, expect, shot))
+    await part('settings', () => settingsNames(page, expect, shot))
     await part('chat', async () => {
       await page.locator(LIST_BUTTON).tap()
       await page.locator(`[data-chat-id="${NAMES_SPACE.id}"]`).tap()

@@ -178,7 +178,7 @@
   button[data-row-more]::after {
     inset: calc(1lh - 42px) -14px -2px;
   }
-  section > .pb-4:has(> button) + p {
+  section > .pb-4:has(button) + p {
     padding-top: 20px;
   }
   /* A popup's ✕ is 10 px from the screen's side, so its square is whole. */

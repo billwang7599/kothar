@@ -225,3 +225,46 @@ export async function chatNames(page: Page, script: (name: string) => void, expe
   await edit.getByRole('button', { name: 'Cancel', exact: true }).tap()
   await page.locator('[data-stop]').first().tap()
 }
+
+// ---- Settings
+
+/** Settings: the rule text's explanation, and shortcut names beside their keys. */
+export async function settingsNames(page: Page, expect: Expect, shot: Shot) {
+  await page.keyboard.press('Control+,')
+  const popup = page.locator('[data-popup="settings"]')
+  await popup.waitFor()
+  const open = async (name: string) => {
+    const pick = popup.getByRole('combobox', { name: 'Page' })
+    if (await pick.isVisible()) {
+      await pick.tap()
+      await page.getByRole('option').filter({ hasText: new RegExp(`^✓?${name}✓?$`) }).tap()
+    } else await popup.getByRole('tab', { name, exact: true }).tap()
+  }
+  await open('Memory')
+  const fold = popup.locator('details').filter({ hasText: 'Edit what counts as a rule' }).last()
+  await fold.evaluate((el: HTMLDetailsElement) => (el.open = true))
+  const words = await fold.evaluate((el) => {
+    const field = el.querySelector('textarea')!
+    const text = field.parentElement!.querySelector('.text-muted')!
+    text.scrollIntoView({ block: 'center' })
+    return { text: Math.round(text.getBoundingClientRect().width), field: Math.round(field.getBoundingClientRect().width) }
+  })
+  expect(words.text > words.field * 0.7, `the rule text's explanation has the page's width (${words.text} of ${words.field} px)`)
+  await shot('names-memory')
+  await open('Shortcuts')
+  await popup.locator('[data-action]').first().waitFor()
+  const narrow = await popup.locator('[data-action]').evaluateAll((rows) =>
+    rows.flatMap((row) => {
+      const name = row.querySelector('span')!
+      const range = document.createRange()
+      range.selectNodeContents(name)
+      const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+      const past = [...row.querySelectorAll('button')].some((b) => b.getBoundingClientRect().right > row.getBoundingClientRect().right + 9)
+      return lines > 2 || past ? [`${name.textContent} (${lines} lines${past ? ', keys past the edge' : ''})`] : []
+    }),
+  )
+  expect(!narrow.length, `a shortcut's name takes two lines at most ${narrow.join('; ')}`)
+  await popup.locator('[data-action]').nth(6).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await shot('names-shortcuts')
+  await page.keyboard.press('Escape')
+}
