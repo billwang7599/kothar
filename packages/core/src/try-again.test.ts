@@ -1,10 +1,13 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { EngineEvent, Extension } from '@kothar/extension-api'
 import { afterEach, describe, expect, it } from 'vitest'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
+import { pageOf } from './history.ts'
+import { messageEntries, messagesOf, SENT_AGAIN } from './memory.ts'
+import { findInChat } from './search.ts'
 import { failedTurn, type Adapter, type ChatEntry, type CoreMessage } from './shared.ts'
 import { until } from './test-wait.ts'
 
@@ -185,5 +188,103 @@ describe('failedTurn', () => {
     expect(failedTurn([...log, user('next')])).toBeUndefined()
     expect(failedTurn([user('go'), ended()])).toBeUndefined()
     expect(failedTurn([user('a'), ended('x'), user('b'), ended('y')])).toEqual({ end: 3, input: 2 })
+  })
+})
+
+describe('a message the turn ran again with', () => {
+  const inputs = (entries: readonly ChatEntry[]) => entries.flatMap((e, at) => (e.type === 'user.message' ? [{ at, text: e.text, again: e.again === true }] : []))
+  // Fails twice, then answers: the log holds the message and two copies of it.
+  async function failedTwice() {
+    const t = start()
+    await failOnce(t)
+    for (const last of [false, true]) {
+      t.handle({ type: 'chat.retry', chatId: t.chatId, entry: t.failed()!.end })
+      await until(() => t.chat().status === 'running')
+      t.engine.emit({ type: 'text.completed', text: last ? 'Fixed it' : 'Half of it' })
+      t.engine.end(last ? {} : { error: 'Overloaded', errorKind: 'overloaded' })
+      await until(() => t.chat().status === 'idle')
+    }
+    return t
+  }
+
+  it('is logged as a copy, by Try again and by an extension’s retry, and a new message with the same words isn’t', async () => {
+    const t = await failedTwice()
+    expect(inputs(t.chat().entries).map((e) => e.again)).toEqual([false, true, true])
+    t.handle({ type: 'chat.send', chatId: t.chatId, text: 'Fix the build' })
+    await until(() => t.chat().status === 'running')
+    expect(inputs(t.chat().entries).at(-1)!.again).toBe(false)
+  })
+
+  it('is in memory once, with ids where they were, and every try still gets it as its message', async () => {
+    const t = await failedTwice()
+    const { entries } = t.chat()
+    const messages = messagesOf(entries)
+    expect(messages.filter((m) => m.text === 'Fix the build')).toHaveLength(1)
+    expect(messages.filter((m) => m.text === SENT_AGAIN).map((m) => m.kind)).toEqual(['note', 'note'])
+    // As a Kothar from before copies were marked numbers the same log.
+    const unmarked = entries.map((e) => (e.type === 'user.message' ? { ...e, again: undefined } : e)) as ChatEntry[]
+    expect(messageEntries(entries)).toEqual(messageEntries(unmarked))
+    // Two in the last try's prompt: the one in its history and the one it answers. Three before copies were marked.
+    expect(t.engine.prompts[2]).toMatch(/New message from the user:\n\nFix the build$/)
+    expect(t.engine.prompts[2]!.split('Fix the build')).toHaveLength(3)
+  })
+
+  it('is found once, and doesn’t start a page of the chat', async () => {
+    const t = await failedTwice()
+    const { entries } = t.chat()
+    expect(findInChat(entries, 'fix the build').hits).toEqual([{ entry: 0, count: 1 }])
+    const last = inputs(entries).at(-1)!.at
+    const long: ChatEntry[] = [...entries.slice(0, last + 1), ...Array.from({ length: 95 }, (): ChatEntry => ({ at: entries[last]!.at, type: 'text.completed', text: 'More' }))]
+    expect(pageOf(long).from).toBe(0)
+  })
+
+  it('goes with the message: deleted, no copy keeps its words on disk', async () => {
+    const t = await failedTwice()
+    t.handle({ type: 'chat.send', chatId: t.chatId, text: 'Thanks' })
+    await until(() => t.chat().status === 'running')
+    t.engine.end()
+    await until(() => t.chat().status === 'idle')
+    t.handle({ type: 'chat.deleteMessage', chatId: t.chatId, entry: 0 })
+    expect(inputs(t.chat().entries).map((e) => e.text)).toEqual(['Thanks'])
+    expect(readFileSync(join(dirs[0]!, 'chats', t.chatId, 'log.jsonl'), 'utf8')).not.toContain('Fix the build')
+  })
+
+  it('doesn’t split the reply: deleting it takes what every try said', async () => {
+    const t = await failedTwice()
+    t.handle({ type: 'chat.deleteMessage', chatId: t.chatId, entry: t.chat().entries.findLastIndex((e) => e.type === 'text.completed') })
+    expect(t.chat().entries.some((e) => e.type === 'text.completed')).toBe(false)
+    expect(inputs(t.chat().entries)).toHaveLength(3)
+  })
+
+  it('edited, it runs once as the new message, with every copy gone', async () => {
+    const t = await failedTwice()
+    t.handle({ type: 'chat.editMessage', chatId: t.chatId, entry: 0, text: 'Fix the tests' })
+    await until(() => t.engine.prompts.length === 4)
+    expect(inputs(t.chat().entries).map(({ text, again }) => ({ text, again }))).toEqual([{ text: 'Fix the tests', again: false }])
+  })
+
+  it('is still a copy after waiting in the queue while offline', async () => {
+    const t = start()
+    await failOnce(t)
+    const window = () => {}
+    t.core.handle({ type: 'connectivity.report', online: false }, window)
+    t.handle({ type: 'chat.retry', chatId: t.chatId, entry: t.failed()!.end })
+    expect(t.chat().queue).toMatchObject([{ text: 'Fix the build', again: true }])
+    expect(JSON.parse(readFileSync(join(dirs[0]!, 'chats', t.chatId, 'queue.json'), 'utf8'))).toMatchObject([{ again: true }])
+    t.core.handle({ type: 'connectivity.report', online: true }, window)
+    await until(() => t.engine.prompts.length === 2)
+    expect(inputs(t.chat().entries).map((e) => e.again)).toEqual([false, true])
+  })
+
+  it('shows as a message of its own when the one it copies was deleted while it waited', async () => {
+    const t = start()
+    await failOnce(t)
+    const window = () => {}
+    t.core.handle({ type: 'connectivity.report', online: false }, window)
+    t.handle({ type: 'chat.retry', chatId: t.chatId, entry: t.failed()!.end })
+    t.handle({ type: 'chat.deleteMessage', chatId: t.chatId, entry: 0 })
+    t.core.handle({ type: 'connectivity.report', online: true }, window)
+    await until(() => t.engine.prompts.length === 2)
+    expect(inputs(t.chat().entries)).toMatchObject([{ text: 'Fix the build', again: false }])
   })
 })

@@ -9,7 +9,8 @@ import type { Attachment, ChatEntry, MemoryMessage, MessageKind, WorkerReport } 
 // most as much with the extension off as with it on.
 export const WINDOW_MAX_CHARS = 88_000
 
-export type Report = { text: string; report: WorkerReport }
+// again: a copy the turn runs again with (ChatEntry again).
+export type Report = { text: string; report: WorkerReport; again?: true }
 
 // How a worker's report reads to its lead, in memory and in the prompt that delivers it.
 export const CHANGES_WAITING =
@@ -85,6 +86,11 @@ function numbered(entries: ChatEntry[]) {
   return kept
 }
 
+// What stands in memory for a message the turn ran again with (ChatEntry again): the message is just above. It keeps its
+// place, so ids are the same as in a Kothar from before copies were marked, and a note, so the last message asked is
+// still the real one.
+export const SENT_AGAIN = 'Kothar ran the turn again with the same message.'
+
 // The messages in entries from start on, numbered from firstId.
 function numberedFrom(entries: ChatEntry[], start: number, firstId: number) {
   const messages: MemoryMessage[] = []
@@ -96,6 +102,10 @@ function numberedFrom(entries: ChatEntry[], start: number, firstId: number) {
   }
   for (; index < entries.length; index++) {
     const entry = entries[index]!
+    if ((entry.type === 'user.message' || entry.type === 'worker.report') && entry.again) {
+      add('note', entry.at, SENT_AGAIN)
+      continue
+    }
     if (entry.type === 'user.message') {
       const kind = entry.text.startsWith('[subagent "') ? 'work' : 'user'
       add(kind, entry.at, withAttachments(entry.text, entry.attachments))

@@ -30,9 +30,9 @@ export const takeReveal = (chatId: string): Reveal | null => {
 }
 
 /** Which match on screen the reveal's message is: how many loaded messages before it (from `from` on) match too. */
-export function localNth(entries: readonly { type: string; text?: string }[], from: number, reveal: Reveal & { query: string }) {
+export function localNth(entries: readonly { type: string; text?: string; again?: true }[], from: number, reveal: Reveal & { query: string }) {
   const q = reveal.query.toLowerCase()
-  const message = (e: { type: string }) => ['user.message', 'text.completed', 'worker.report'].includes(e.type)
+  const message = (e: { type: string; again?: true }) => !e.again && ['user.message', 'text.completed', 'worker.report'].includes(e.type)
   return entries
     .slice(0, Math.max(0, (reveal.entry ?? 0) - from))
     .filter((e) => message(e) && (e.text ?? '').toLowerCase().includes(q)).length

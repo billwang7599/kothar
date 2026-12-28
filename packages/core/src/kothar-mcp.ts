@@ -84,6 +84,7 @@ export const workerName = (task: string) => subagentName(task).name
 // A chat as read_chat gives it: its messages only. Tool calls come only when asked for (tools), as zoom gives them.
 function messages(chat: ChatState, tools = false) {
   return chat.entries.flatMap((entry) => {
+    if ('again' in entry && entry.again) return []
     if (entry.type === 'user.message') return [`User: ${entry.text}`]
     if (entry.type === 'worker.report' && entry.space) {
       return [`${entry.space.reply ? 'Reply from space' : 'Message from space'} "${entry.name}": ${entry.text || '(No reply)'}`]

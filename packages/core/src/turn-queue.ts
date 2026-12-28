@@ -199,7 +199,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     const queue = chat.queue
     if (queue.length) setQueue(chat, [])
     const parts = message ? [...queue, message] : queue
-    const reports = parts.flatMap(({ text, report }) => (report ? [{ text, report }] : []))
+    const reports = parts.flatMap(({ text, report, again }) => (report ? [{ text, report, ...(again && { again }) }] : []))
     const typed = parts.filter((part) => !part.report)
     const before = chat.info.turnModes
     const wasAside = chat.info.asideTurn === true
@@ -214,7 +214,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     chat.startingOwn = parts.some((part) => !part.report && part.from === undefined)
     try {
       const text = typed.flatMap((part) => (part.text ? [part.text] : [])).join('\n\n')
-      const each = typed.map(({ text, attachments, from, modes, sent }) => ({ text, ...(attachments && { attachments }), ...(from !== undefined && { from }), ...(modes?.length && { modes }), ...(sent !== undefined && { sent }) }))
+      const each = typed.map(({ text, attachments, from, modes, sent, again }) => ({ text, ...(attachments && { attachments }), ...(from !== undefined && { from }), ...(modes?.length && { modes }), ...(sent !== undefined && { sent }), ...(again && { again }) }))
       send(chat, text, typed.flatMap((part) => part.attachments ?? []), reports, undefined, each)
       told.delete(chat.info.id)
       return undefined
