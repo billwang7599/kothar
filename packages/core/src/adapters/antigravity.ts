@@ -228,6 +228,7 @@ export function createAntigravity(user: UserEnv = processUserEnv()): Adapter {
     id: 'antigravity',
     name: 'Antigravity CLI',
     install: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+    needs: 'Needs a Google account or a Gemini API key.',
     // Its installer puts agy in ~/.local/bin, on macOS and glibc Linux (it refuses Alpine's musl itself).
     installOn: ['darwin', 'linux'],
     imageInput: true,

@@ -44,7 +44,7 @@ afterEach(() => {
 const engine = (change: Partial<EngineInfo>): EngineInfo =>
   ({ id: 'fake', name: 'Fake', enabled: true, installed: true, signedIn: true, ...change }) as EngineInfo
 const readyEngine = engine({})
-const missingEngine = engine({ id: 'alpha', name: 'Alpha', installed: false, install: 'npm i -g alpha' })
+const missingEngine = engine({ id: 'alpha', name: 'Alpha', installed: false, install: 'npm i -g alpha', needs: 'Needs an Alpha account. Installing it needs Node.js.' })
 const home = { id: 'main', name: 'Home', folders: [], files: [], engine: 'fake', archived: false, extension: 'home' } as unknown as ChatInfo
 
 type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; accounts?: EngineAccounts[]; chats?: ChatInfo[]; canImport?: boolean; setup?: FirstRunState }
@@ -468,8 +468,9 @@ test('Pick your AI has one way past, not two: Skip for now, and no Skip setup in
   const skips = [...screen().querySelectorAll('button')].filter((b) => /skip/i.test(b.textContent ?? ''))
   expect(skips.map((b) => b.textContent)).toEqual(['Skip for now'])
   expect(button('Continue')).toBeUndefined()
-  expect(screen().textContent).toContain('Turn on one.')
+  expect(screen().textContent).toContain('Install one you have an account for.')
   draw([readyEngine])
+  expect(screen().textContent).toContain('Turn on one.')
   expect(button('Skip for now')).toBeUndefined()
   expect(button('Continue')).toBeTruthy()
   draw([missingEngine])
@@ -483,7 +484,8 @@ test('a Not installed card is never a dead end: it says what to do and offers th
   const bare = engine({ id: 'bare', name: 'Bare', installed: false })
   const { openSettings } = show({ start: 'ai', engines: [missingEngine, agent, bare] })
   const card = (name: string) => screen().querySelector<HTMLElement>(`li[aria-label="${name}"]`)!
-  // An install command to copy, with how to use it.
+  // An install command to copy, with what it needs and how to use it.
+  expect(card('Alpha').querySelector('[data-install-needs]')?.textContent).toBe('Needs an Alpha account. Installing it needs Node.js.')
   expect(card('Alpha').textContent).toContain(INSTALL_WORDS.command)
   expect(card('Alpha').querySelector('[data-install-command] code')?.textContent).toBe('npm i -g alpha')
   // An ACP agent whose command isn't found: what detection said, and the way to its row in Settings.
