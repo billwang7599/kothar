@@ -856,7 +856,7 @@ export function MarketplaceDialog(props: DialogProps) {
                     data-market-list-pane
                   >
                     {catalog?.error && !loading && (
-                      <CatalogFailed error={catalog.error} listed={rows.length > 0} connected={connected} retry={list} />
+                      <CatalogFailed error={catalog.error} listed={rows.some(isInstalled)} connected={connected} retry={list} />
                     )}
                     {!loading && <SavedNote entries={catalog?.entries} />}
                     {add && (
@@ -917,7 +917,7 @@ export function MarketplaceDialog(props: DialogProps) {
                       {!searching && isSectionKind(kind) && <SectionState market={market} kind={kind} connected={connected} send={send} />}
                       {/* Not under a catalog that failed to load: the failure above already says why the list is empty. */}
                       {!(loading && (searching || !isSectionKind(kind))) && !rows.length && (!groups || searching) && (searching || sectionRunning(market, kind)) && !(catalog?.error && !searching && !isSectionKind(kind)) && (
-                        <p className="col-span-full px-8 py-12 text-sm text-muted">
+                        <p className="col-span-full px-8 py-12 text-sm wrap-break-word text-muted">
                           {emptyText(query, kind, show, catalog?.entries !== undefined, sectionEmpty(market, kind))}
                         </p>
                       )}
@@ -1348,7 +1348,13 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
       {row.notes && (
         <section className="flex flex-col gap-6">
           <h4 className="text-sm font-semibold">Release notes{row.latest && `, ${row.latest}`}</h4>
-          <Markdown text={row.notes} className="text-sm leading-[1.5] text-muted" />
+          <Markdown text={row.notes.replace(/\n+…$/, '')} className="text-sm leading-[1.5] text-muted" />
+          {/* Kothar lists only the start of long notes (trimNotes in the core), ending in "…". */}
+          {row.notes.endsWith('…') && row.latestTag && (
+            <PageLink href={`https://github.com/${row.repo}/releases/tag/${encodeURIComponent(row.latestTag)}`} data-market-notes-rest>
+              Read the rest on GitHub ↗
+            </PageLink>
+          )}
         </section>
       )}
     </ItemPage>

@@ -158,3 +158,37 @@ test("release notes keep the change lines and drop GitHub's generated boilerplat
     expect(pane.textContent).not.toContain(gone)
   }
 })
+
+test('notes too long to list link to the rest on GitHub; whole ones have no link', () => {
+  const link = () => document.querySelector<HTMLAnchorElement>('[data-market-notes-rest]')
+  show({ catalog: { entries: [extension('git', 'Git', '- One fix\n\n…')] } })
+  expect(link()!.href).toBe('https://github.com/someone/git/releases/tag/v1.0.1')
+  // The link says there's more, so no "…" stands alone above it.
+  expect(link()!.closest('section')!.textContent).toBe('Release notes, 1.0.1\nOne fix\nRead the rest on GitHub ↗')
+  show({ catalog: { entries: [extension('git', 'Git', '- One fix')] } })
+  expect(link()).toBeNull()
+})
+
+test('a long search that matches nothing wraps in its line instead of scrolling the list sideways', () => {
+  show()
+  const search = document.querySelector<HTMLInputElement>('input[type="search"]')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'https-example-com-'.repeat(6))
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const line = [...document.querySelectorAll('[role="listbox"] p')].find((p) => p.textContent?.startsWith('Nothing matches'))!
+  expect(line.classList).toContain('wrap-break-word')
+})
+
+test("offline, it says what's installed is listed only when something is", () => {
+  const failed = (installed: boolean) => {
+    const items = [{ id: 'files', name: 'Files', description: 'Reads files', installed }]
+    const mcp = { id: 'mcp', name: 'MCP servers', description: '', enabled: true, settings: [], values: {}, market: { kind: 'tool' as const, items } }
+    // The first is what it opens with; the second answers the list it asks for.
+    for (const _ of [1, 2])
+      render(<MarketplaceDialog open startKind="tool" close={() => {}} market={{ marketFailures: {}, themes: [], installed: [], extensions: [mcp], catalog: { error: "Couldn't reach GitHub: fetch failed" } }} connected send={() => {}} />)
+    return document.querySelector('[role="alert"]')!.textContent
+  }
+  expect(failed(false)).not.toContain('listed below')
+  expect(failed(true)).toContain("What's installed is listed below.")
+})
