@@ -414,7 +414,8 @@ function HintBubble({ children, ref, ...radix }: HintBubbleProps) {
     >
       {/* The box's face, drawn apart from its text so it can take the old box's size without the text reflowing. */}
       <div ref={skin} className="absolute top-0 left-0 size-full rounded border bg-elevated shadow-floating" />
-      <div ref={words} className="relative">
+      {/* Words wrap whole; only one too long for the box, such as a path or a URL, breaks. */}
+      <div ref={words} className="relative wrap-break-word">
         {children}
       </div>
     </m.div>

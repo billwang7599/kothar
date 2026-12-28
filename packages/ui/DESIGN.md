@@ -1375,6 +1375,8 @@ when the user moved it there (Tab, the arrows): focus a view moves by itself, su
 first tab as it opens, shows no tooltip. A card or row that
 opens something gets no tooltip: what it is and what it does are on it, and the details are where it opens.
 
+A tooltip is at most 280 px wide. Its words wrap whole; only a path, URL or other word too long for the box breaks.
+
 Give a control a tooltip only for one of these:
 
 - **No visible label:** an icon-only control gets its name, plus its shortcut if it has one. A text control whose
