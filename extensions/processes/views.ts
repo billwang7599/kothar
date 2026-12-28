@@ -203,9 +203,11 @@ export function openViews({ listOf }: Lists, { cleared }: Cleared, { selected, a
     return { type: 'stack', gap: 'normal', children }
   }
 
-  // The output popup: the process its row opened, with its command, buttons and log.
+  // The output popup: the process its row opened, with its command, buttons and log. Opened from ⌘P with none picked,
+  // the last one started, a running one first.
   const outputView = (spaceId: string, chatId: string): ExtensionView => {
-    const proc = listOf(spaceId).find((p) => p.id === selected.get(chatId))
+    const newest = listOf(spaceId).toSorted((a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt)
+    const proc = newest.find((p) => p.id === selected.get(chatId)) ?? newest[0]
     if (!proc) return { type: 'empty', title: 'No process open', text: 'A row in the Processes tab opens its output here.' }
     return { type: 'stack', gap: 'normal', children: [{ type: 'stack', gap: 'tight', children: [{ type: 'heading', text: proc.name }, statusOf(proc)] }, detailOf(proc, chatId)] }
   }

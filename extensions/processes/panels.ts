@@ -85,6 +85,11 @@ export function processPanels(lists: Lists, { stop, restart }: Runner, held: Cle
       title: 'Process output',
       icon: 'terminal',
       placement: 'popup',
+      // ⌘P lists it too, so only while there's output to show.
+      shown(chat, { host }) {
+        const spaceId = spaceIdOf(host, chat.id)
+        return spaceId !== undefined && listOf(spaceId).length > 0
+      },
       render(chat, { host }) {
         const spaceId = spaceIdOf(host, chat.id)
         return spaceId === undefined ? { type: 'empty', text: 'No processes' } : outputView(spaceId, chat.id)
