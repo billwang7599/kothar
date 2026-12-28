@@ -27,8 +27,10 @@ const alive = (pid: number) => {
   }
 }
 
+// No background maintenance after a commit: its lock file comes and goes while `age` walks the checkout.
+const GIT_CONFIG = ['user.name=t', 'user.email=t@example.com', 'commit.gpgsign=false', 'maintenance.auto=false']
 const git = (cwd: string, ...args: string[]) =>
-  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' })
+  spawnSync('git', [...GIT_CONFIG.flatMap((c) => ['-c', c]), ...args], { cwd, encoding: 'utf8' })
 
 beforeEach(() => {
   base = mkdtempSync(join(tmpdir(), 'ci-job-test-'))
