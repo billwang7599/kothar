@@ -7,3 +7,6 @@ export function engineStopped(name: string, code: number | null): string {
   if (code === null || KILLED.has(code)) return `${name} stopped before it finished: something outside Kothar ended it, such as macOS running low on memory.`
   return `${name} stopped unexpectedly (exit code ${code}).`
 }
+
+/** An engine that quit during a turn as if all was well (exit code 0), so nothing says why (turn.ts). */
+export const engineQuit = (name: string) => `${name} stopped before it finished.`

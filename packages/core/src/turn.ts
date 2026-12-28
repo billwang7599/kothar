@@ -16,6 +16,7 @@ import type {
   ToolFrameRef,
 } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
+import { engineQuit } from './adapters/exit-words.ts'
 import type { Chat } from './chat.ts'
 import type { Checkout } from './checkouts.ts'
 import type { ExtensionHook } from './extensions.ts'
@@ -1124,6 +1125,12 @@ export function openTurns(deps: TurnDeps) {
         lostChat(chat, error)
       }
     }
+    // An engine that quits by itself during a turn left it unfinished, even with exit code 0, which its adapter reports
+    // as no error. One Kothar is stopping (Stop, a limit an extension takes on, quitting) was asked to.
+    const quitEarly = (event: Extract<EngineEvent, { type: 'session.ended' }>): EngineEvent =>
+      event.error || chat.status === 'stopping'
+        ? event
+        : { ...event, error: engineQuit(adapterFor(engine)?.name ?? engine), errorKind: 'other' }
     const handleEvent = (sent: EngineEvent) => {
       if (chat.session !== ref.session) return
       // A tool result's pictures go to the chat's folder first, so extensions, the log and the window get paths.
@@ -1135,7 +1142,9 @@ export function openTurns(deps: TurnDeps) {
             })(sent)
           : sent.type === 'tool.started'
             ? scrubForgetCall(sent)
-            : sent
+            : sent.type === 'session.ended'
+              ? quitEarly(sent)
+              : sent
       const at = now().toISOString()
       for (const extension of watchersOf('onEvent')) callExtension(extension, () => extension.onEvent!(detailOf(chat), event, contextOf(extension)))
       if (event.type === 'tools.listed') return deps.toolsListed?.(engine, event.names)
