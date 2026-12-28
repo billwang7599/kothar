@@ -10,8 +10,8 @@ Kothar's core holds what nearly everyone needs, such as Browser, MCP servers and
 **extensions**. An extension is written once and works with every
 engine.
 
-**New to Kothar?** [Getting started](/docs/getting-started/) takes you from the download to a first reply in nine
-steps, each with a screenshot of what you'll see.
+**New to Kothar?** [Getting started](/docs/getting-started/) takes you from the download to a first reply, step
+by step, with pictures of what you'll see.
 
 ## Words used in these docs
 
@@ -23,7 +23,7 @@ steps, each with a screenshot of what you'll see.
 | **Home** | Your personal assistant and Kothar's help: one chat that sees every space, makes new ones and answers how Kothar works. Part of Kothar, always on. |
 | **Lead** | The agent behind a space. It does small tasks itself and hands bigger ones to subagents. |
 | **Subagent** | A chat an agent starts to handle one task beside it. Its report comes back to the agent that started it. |
-| **Worktree** | A git checkout of its own, on its own branch, in your work folder. Agents work in one, so your own checkout stays untouched. |
+| **Worktree** | A git checkout of its own, on its own branch, in your work folder. Each subagent gets one. A space's own agent edits your folder itself, unless you pick **On a separate branch** in **Settings → General → Where agents edit**. |
 | **Setup** | A saved model, thinking level, extensions and instructions for a kind of job. Pick one for a space from the model menu in its message box. |
 | **MCP** | The [Model Context Protocol](https://modelcontextprotocol.io): how agents reach outside tools and services, such as GitHub or Linear, through an MCP server. |
 | **Extension** | Adds panels, commands, tools or rules to Kothar, for every engine at once. |
@@ -37,5 +37,5 @@ steps, each with a screenshot of what you'll see.
 - [Writing an extension](/docs/writing-an-extension/): build your own, with the full API reference.
 - [Contribute](/docs/contribute/): run Kothar from source and send a pull request.
 
-Kothar is in early development. It runs on macOS. The core and UI also run on Linux from source, but without the
-sandbox.
+Kothar is in early development. The app runs on macOS. The core and UI also run on Linux from source, where the sandbox
+needs [bubblewrap](/docs/permissions/#the-sandbox).

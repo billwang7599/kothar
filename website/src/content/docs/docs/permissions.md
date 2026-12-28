@@ -14,12 +14,16 @@ From the keyboard, **⌘⇧↩︎** (**Ctrl+Shift+Enter** on Windows and Linux) 
 focuses **Approve**; press **Enter** to approve. On a red card, such as **Forget**, it focuses the safe button instead.
 With nothing waiting in the open chat, it opens the Inbox. **Shift+Tab** from the message box also reaches the card.
 
-## The sandbox (macOS)
+## The sandbox
 
-Agents work in a sandboxed work folder. A space's agent writes only in its own folder in the work folder, in its git
-checkouts there, and in folders you set to **Edit in place**. It can read elsewhere.
+Agents work in a sandboxed work folder. A space's agent writes only in its own folder in the work folder, in the space's
+git folders (or its worktrees of them) and in folders set to **Edit in place**. It can read elsewhere.
 
-Nothing an agent runs can put up a macOS authorization or keychain dialog. Keychain logins keep working.
+On macOS the sandbox is part of the system. On Linux Kothar uses [bubblewrap](https://github.com/containers/bubblewrap)
+0.5.0 or newer: install it (`sudo apt install bubblewrap` on Debian and Ubuntu), then restart Kothar. Where Kothar can't
+sandbox, an engine runs only once you turn on **Allow edits outside the work folder, asking first** or **Allow all**.
+
+On a Mac, nothing an agent runs can put up a macOS authorization or keychain dialog. Keychain logins keep working.
 
 ### macOS folder prompts
 
@@ -33,9 +37,6 @@ To stop these prompts, turn on Full Disk Access for Kothar once: **Settings → 
 shows whether it's on, and **Open System Settings…** opens the page that turns it on. If Kothar isn't in the list, click
 **+** and choose it in Applications. Kothar's sandbox still limits where agents write.
 
-Sandboxing is macOS only. On other systems, an engine runs only once you turn on **Allow edits outside the work
-folder, asking first**, and then commands ask before they run.
-
 ## Folder modes
 
 Each attached folder that isn't a git repo has a mode, picked in the space's folders panel (the folder button at the
@@ -47,9 +48,17 @@ top of the chat):
 | **Work on a copy** | Work on a copy in the work folder. **Copy changes back** shows what changed and copies your pick back. |
 | **Read only** | Read the folder, never write in it. |
 
-Git folders are always checked out as worktrees in the work folder instead. A folder inside Kothar's main folder, or
-one that holds it, is always read only, and its mode says so: "Read only: inside Kothar's main folder (…). Move the
-project out to let agents write."
+Git folders have no mode. Where agents edit them is set in **Settings → General → Where agents edit**, or for one folder
+by its **Agents edit** choice in the folders panel:
+
+- **In the folder** (the default): agents edit and commit in the folder itself, on the branch it has checked out.
+- **On a separate branch**: agents work in a worktree in the work folder, so your own checkout stays untouched until you
+  merge.
+
+A git repo with no commits yet has a mode, like any other folder. See [Spaces](/docs/spaces/#spaces).
+
+A folder inside Kothar's main folder, or one that holds it, is always read only, and its mode says so: "Read only: inside
+Kothar's main folder (…). Move the project out to let agents write."
 
 ## Switches
 
@@ -71,7 +80,7 @@ their real paths, so a path that leads out through `..` or a symlink counts as o
 folders.
 
 - **Without asking:** reads and searches in the space (a search with no path searches where the session runs); edits
-  in the work folder and in folders set to Edit in place; shell commands, while the chat is sandboxed; web pages and
+  in the work folder and in folders agents edit in place; shell commands, while the chat is sandboxed; web pages and
   web searches; tools of the MCP servers turned on in the space.
 - **Asks:** reads and searches outside the space, and reads with no path; shell commands while the chat isn't
   sandboxed; commands that publish or reach the network; logins, keys and `.env` files, even inside the space; the
