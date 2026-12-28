@@ -928,10 +928,21 @@
     font-size: var(--text-ui);
   }
 
+  /* A column stays readable, and a table that's then wider than its box scrolls in it: a short value ("210 ms") keeps to
+     one line, other text about a dozen letters a line, a long cell more, so it isn't a tower of single words. */
   .markdown :is(th, td) {
-    min-width: 4em;
+    min-width: 12ch;
     padding: 4px 10px;
     border: 1px solid var(--border);
+  }
+
+  .markdown [data-cell='short'] {
+    min-width: 4em;
+    white-space: nowrap;
+  }
+
+  .markdown [data-cell='long'] {
+    min-width: 20ch;
   }
 
   /* The agent's own words, in its case: sans semibold at the table's size, never mono capitals. */
@@ -1015,6 +1026,13 @@
     flex: 1 1 16ch;
     min-width: min(16ch, 100%);
   }
+}
+
+/* The chat header's name (header-gives-way.ts): two lines while both fit the header's fixed 44 px, one from text size 18
+   up, where two would be cut top and bottom. The header never grows instead: it stays level with the bars beside it.
+   --text-scale is the text size over 13, so this is 2 up to 17 and 1 from 18 on; the browser rounds between them. */
+@utility header-name-lines {
+  -webkit-line-clamp: clamp(1, calc(1.5 + (17.5 / 13 - var(--text-scale)) * 100), 2);
 }
 
 /* The room Steady (steady.tsx) keeps: the texts that could stand there, unseen, in the cell of what does. */

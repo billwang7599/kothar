@@ -234,3 +234,14 @@ test('the / list is a solid tray growing out of the box’s top edge, not a see-
   // Grows out of the edge (styles.css), which Reduce Motion turns into a fade.
   expect(tray.className).toContain('slash-tray')
 })
+
+test('a long name is cut with its whole in a tooltip, and leaves the description room', () => {
+  renderComposer({ skills: [{ name: 'payments-platform-staging-us-east-1-internal-gateway-smoke-tests', description: 'Check the gateway' }] })
+  type('/')
+  const row = container.querySelector('[role="listbox"][aria-label="Skills and commands"] [role="option"]')!
+  const [name, description] = [...row.querySelectorAll('[data-text="preview"]')]
+  expect(name!.textContent).toBe('/payments-platform-staging-us-east-1-internal-gateway-smoke-tests')
+  expect(name!.closest('[data-hint-cut]')).not.toBeNull()
+  expect(name!.parentElement!.closest('.shrink-0')!.className).toContain('max-w-[60%]')
+  expect(description!.textContent).toBe('Check the gateway')
+})

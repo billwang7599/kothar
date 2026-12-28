@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { EngineInfo, ExtensionInfo } from '@kothar/core/shared'
+import { Text } from '../text-row.tsx'
 
 /** name: what's typed after `/`; title: what the user knows it as, when that differs. */
 export type SlashSkill = { name: string; title?: string; description?: string }
@@ -117,9 +118,20 @@ export function SlashPicker({ shown, active, pick, browse, setActive, listId }: 
           onMouseEnter={() => setActive(i)}
           onClick={() => pick(i)}
         >
-          <span className="shrink-0 font-mono text-sm">/{skill.name}</span>
-          {skill.title && <span className="max-w-[40%] shrink-0 truncate text-sm">{skill.title}</span>}
-          {skill.description && <span className="min-w-0 truncate text-sm text-muted">{skill.description}</span>}
+          {/* The description gives way first; a name is cut only past most of the row, whole in its tooltip. */}
+          <span className={`shrink-0 ${skill.title || skill.description ? 'max-w-[60%]' : 'max-w-full'}`}>
+            <Text kind="preview" className="font-mono text-sm">{`/${skill.name}`}</Text>
+          </span>
+          {skill.title && (
+            <span className="min-w-0 max-w-[40%]">
+              <Text kind="preview" className="text-sm">{skill.title}</Text>
+            </span>
+          )}
+          {skill.description && (
+            <span className="min-w-0 flex-1 basis-0">
+              <Text kind="preview" className="text-sm text-muted">{skill.description}</Text>
+            </span>
+          )}
         </li>
       ))}
       {browse && (

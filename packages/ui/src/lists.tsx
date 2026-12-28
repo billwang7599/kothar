@@ -83,7 +83,8 @@ function blocksOf(text: string): Block[] {
 }
 
 // Indents from the side the text starts on, so an Arabic or Hebrew list keeps its bullets inside the bubble (U-05).
-const LIST_CLASS = 'my-2 ps-20 [&_li+li]:mt-2'
+// In em (20 px at the default size), so the numbers, which grow with the text, never hang out of the bubble or card.
+const LIST_CLASS = 'my-2 ps-[calc(20em/13)] [&_li+li]:mt-2'
 
 function ListView({ list, depth }: { list: List; depth: number }): ReactNode {
   const items = list.items.map((item, i) => (

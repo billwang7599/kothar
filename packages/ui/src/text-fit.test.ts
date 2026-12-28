@@ -27,7 +27,6 @@ const GRANDFATHERED: Record<string, number> = {
   'chat/permission.tsx': 2,
   'chat/queued-messages.tsx': 3,
   'chat/quote.tsx': 2,
-  'chat/slash-skills.tsx': 3,
   'chat/space-folders.tsx': 3,
   'chat/tool-frame-late.tsx': 2,
   'chat/tool-frame.tsx': 3,

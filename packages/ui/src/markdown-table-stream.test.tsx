@@ -45,7 +45,8 @@ function drawer() {
   return {
     html(text: string, draft?: boolean) {
       act(() => root.render(wrap(text, draft)))
-      return host.innerHTML
+      // A cell aligned after it was first drawn has its attributes in another order, which draws the same.
+      return host.innerHTML.replace(/(<t[hd]\b[^>]*) (data-cell="\w+") (style="[^"]*")/g, '$1 $3 $2')
     },
     done: () => act(() => root.unmount()),
   }
@@ -193,4 +194,10 @@ test('rows arriving keep the table, its finished rows and a selection in them as
   expect(host.innerHTML).toBe(drawn)
   act(() => root.unmount())
   host.remove()
+})
+
+test('each cell says how much it holds, which sets how narrow its column may get', () => {
+  const long = 'Retries twice, then gives up and says so in the log'
+  const cells = [...html(`| ms | Region |\n|---|---|\n| 210 ms | us-east-1 gateway |\n| **3** | ${long} |`).matchAll(/<t[hd]\b([^>]*)>/g)].map((m) => /data-cell="(\w+)"/.exec(m[1]!)?.[1])
+  expect(cells).toEqual(['short', 'short', 'short', undefined, 'short', 'long'])
 })

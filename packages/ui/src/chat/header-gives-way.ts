@@ -19,8 +19,9 @@ export const HEADER_GIVES_WAY = {
   folderCount: '@max-[560px]/header:hidden',
   // A space's name leaves room for the folder icon (its button and the gap before it), and nothing else.
   name: 'max-w-[calc(100%-42px)]',
-  // Two lines at most, broken only between words; a single word too long for the row is clipped, never split.
-  nameWraps: 'line-clamp-2 whitespace-normal break-normal [overflow-wrap:normal] leading-tight',
+  // Two lines at most (one at the largest text sizes, where two are taller than the header: header-name-lines in
+  // styles.css), broken only between words; a single word too long for the row is clipped, never split.
+  nameWraps: 'line-clamp-2 header-name-lines whitespace-normal break-normal [overflow-wrap:normal] leading-tight',
   // The session's "62%" beside the usage ring: before the reset time, which says something more urgent.
   percent: '@max-[560px]/header:hidden',
   reset: '@max-[480px]/header:hidden',

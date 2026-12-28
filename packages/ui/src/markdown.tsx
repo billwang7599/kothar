@@ -97,10 +97,16 @@ const DIRECTIONS: Record<string, 'auto' | 'ltr'> = {
   pre: 'ltr',
   code: 'ltr',
 }
+// How much a table's cell holds, which sets how narrow its column may get (styles.css, data-cell).
+const SHORT_CELL_CHARS = 12
+const LONG_CELL_CHARS = 48
+const charsIn = (node: HastEl): number => (node.children ?? []).reduce((sum, child) => sum + charsIn(child), node.value?.length ?? 0)
+const cellSize = (chars: number) => (chars <= SHORT_CELL_CHARS ? 'short' : chars > LONG_CELL_CHARS ? 'long' : undefined)
 const trimTaskItems = (node: HastEl) => {
   for (const child of node.children ?? []) {
     const dir = child.tagName && DIRECTIONS[child.tagName]
     if (dir && !(child.tagName === 'p' && (node.tagName === 'li' || node.tagName === 'blockquote'))) (child.properties ??= {}).dir = dir
+    if (child.tagName === 'td' || child.tagName === 'th') (child.properties ??= {}).dataCell = cellSize(charsIn(child))
     const classes = child.properties?.className
     if (child.tagName === 'li' && Array.isArray(classes) && classes.includes('task-list-item')) {
       const first = child.children?.find((c) => c.type === 'element')
