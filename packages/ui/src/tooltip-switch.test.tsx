@@ -128,3 +128,24 @@ test('a hint whose text comes and goes stays controlled: no warning, shut while 
   const flips = said.filter((call) => /controlled/i.test(call.map(String).join(' ')))
   expect(flips).toEqual([])
 })
+
+test('a tooltip wraps between words, and breaks only a path or URL too long for its box', async () => {
+  const path = '/Users/someone/Library/Application-Support/a-folder-name-that-keeps-on-going/and-on/notes.md'
+  await act(async () =>
+    root.render(
+      <LazyMotion features={domAnimation}>
+        <Tooltip.Provider delayDuration={0}>
+          <Hint text={path} open>
+            <button>A</button>
+          </Hint>
+        </Tooltip.Provider>
+      </LazyMotion>,
+    ),
+  )
+  const box = document.querySelector('[data-radix-popper-content-wrapper] > *')!
+  const words = [...box.querySelectorAll('div')].find((el) => el.textContent === path)!
+  // The box is capped, so the words need a way to break: break-word, never anywhere or break-all, which split any word.
+  expect(box.className).toContain('max-w-280')
+  expect(words.className.split(' ')).toContain('wrap-break-word')
+  expect(words.className).not.toMatch(/wrap-anywhere|break-all/)
+})
