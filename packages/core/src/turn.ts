@@ -130,6 +130,8 @@ export type TurnDeps = {
 
   // Where a session runs
   workDirOf: (chat: Chat) => string
+  // The same folder, made if it isn't there; throws why it can't be, in plain words.
+  makeWorkDir: (chat: Chat) => string
   sandboxIn: (dir: string) => Sandbox | undefined
   attachmentsDirOf: (chat: Chat) => string
   /** Files the window streamed ahead of their message (uploads.ts). */
@@ -704,7 +706,7 @@ export function openTurns(deps: TurnDeps) {
     if (chat.status !== 'idle' || chat.held || chat.queue.length || chat.waits.size) return
     if (failedTurn(chat.entries)?.end !== entry) return
     // Refused before anything is queued, so a turn that can't start leaves nothing behind to run later by surprise.
-    const why = whyCantStart(chat)
+    const why = whyCantSend(chat)
     if (why) throw new Error(why)
     retry(chat)
   }
@@ -863,8 +865,7 @@ export function openTurns(deps: TurnDeps) {
   ) => {
     const { readOnly, role, by } = turnOptionsOf(chat)
     const { run, adapter, editAnywhere, roleUsed } = checkCanStart(chat, role)
-    const workDir = workDirOf(chat)
-    mkdirSync(workDir, { recursive: true })
+    const workDir = deps.makeWorkDir(chat)
     const { prompt, zoomable, parts, memoryPart, rewritten, looking } = logTurn(chat, adapter, { text, attachments, reports, continuation, typed })
     const session = planSession(chat, workDir, { zoomable, editAnywhere })
     deps.refreshMissing?.(chat)
@@ -952,6 +953,19 @@ export function openTurns(deps: TurnDeps) {
       } catch (error) {
         return messageOf(error)
       }
+    }
+  }
+
+  // The same with the work folder a send makes, for what the user asks for (Edit, Try again): refused before anything is
+  // removed or queued. A waiting queue goes by whyCantStart alone, so its send says what's wrong with the folder.
+  const whyCantSend = (chat: Chat) => {
+    const why = whyCantStart(chat)
+    if (why !== undefined) return why
+    try {
+      deps.makeWorkDir(chat)
+      return undefined
+    } catch (error) {
+      return messageOf(error)
     }
   }
 
@@ -1372,7 +1386,7 @@ export function openTurns(deps: TurnDeps) {
     sendMessage,
     enqueue,
     deliver,
-    whyCantStart,
+    whyCantSend,
     setQueue,
     editQueued,
     letGo,

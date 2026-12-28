@@ -224,7 +224,7 @@ export type MessageEditsDeps = {
   isQuitting: () => boolean
   // The chat was deleted, as may happen while its log is written again.
   isGone: (chat: Chat) => boolean
-  // Why the chat can't start a turn now (turn.ts whyCantStart), or undefined: Edit asks before it removes anything.
+  // Why the chat can't start a turn now (turn.ts whyCantSend), or undefined: Edit asks before it removes anything.
   whyCantStart: (chat: Chat) => string | undefined
   // Asks the user alone, on a card in the chat's running turn (turn-asks.ts, userOnly): no rule or extension answers it, and
   // of the switches only Allow all does.

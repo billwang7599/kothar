@@ -23,7 +23,7 @@ export type UsageCommandDeps = {
     list: () => EngineAccounts[]
     recordLimits: (engine: string, account: string | undefined, windows: readonly UsageWindow[], at: string, asked?: string) => void
   }
-  workDirOf: (chat: Chat) => string
+  makeWorkDir: (chat: Chat) => string
   // What the chat has used so far, as its engines reported it (usage.jsonl): for a card with no limits to show.
   usedIn: (chat: Chat) => UsageTotals | undefined
   append: (chat: Chat, entry: ChatEntry) => void
@@ -55,7 +55,7 @@ export function openUsageCommand(deps: UsageCommandDeps) {
     const { accountDir, apiKey } = deps.accounts.sessionFor(engine)
     const usage = adapter?.usage?.bind(adapter)
     const said = Promise.resolve().then(() =>
-      usage?.(deps.machine, { cwd: deps.workDirOf(chat), ...(accountDir && { accountDir }), ...(apiKey && { apiKey }) }),
+      usage?.(deps.machine, { cwd: deps.makeWorkDir(chat), ...(accountDir && { accountDir }), ...(apiKey && { apiKey }) }),
     )
     const asked = deps.now().toISOString()
     void said

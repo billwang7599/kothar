@@ -89,7 +89,7 @@ import { QUEUE_FILE } from './queue-store.ts'
 import { HELD_FILE } from './held-store.ts'
 import { messageOf } from './util.ts'
 import { attachmentHere, isAttachmentName } from './attachment-paths.ts'
-import { plainFsError } from './fs-errors.ts'
+import { plainFsError, workFolderError } from './fs-errors.ts'
 import { openUsageCommand } from './usage-command.ts'
 import { COMMAND_SANDBOX_REFUSAL, openTurns, UNSANDBOXED_NEEDS_EDIT_ANYWHERE } from './turn.ts'
 import { openUsage, USAGE_FILE, USAGE_KEPT_DIR } from './usage.ts'
@@ -781,7 +781,7 @@ function assembleCore(options: {
     sendMessage,
     enqueue,
     deliver,
-    whyCantStart,
+    whyCantSend,
     setQueue,
     editQueued,
     letGo,
@@ -865,6 +865,7 @@ function assembleCore(options: {
     },
     extensionServers,
     workDirOf: (chat) => workDirOf(chat),
+    makeWorkDir: (chat) => makeWorkDir(chat),
     sandboxIn,
     attachmentsDirOf: (chat) => attachmentsDirOf(chat),
     uploads,
@@ -1190,6 +1191,20 @@ function assembleCore(options: {
     if (!space.info.workDir) updateChat(space, { workDir: join(chosenWorkFolder(), space.info.id) })
     return space.info.workDir!
   }
+  // The chat's work folder, made if it isn't there yet: what everything that runs in it asks for. One that can't be made
+  // throws in plain words; the saved path stays as it is, so it works again once the folder can be made.
+  const makeWorkDir = (chat: Chat) => {
+    const workDir = workDirOf(chat)
+    try {
+      mkdirSync(workDir, { recursive: true })
+      return workDir
+    } catch (error) {
+      const { info } = spaceChatOf(chat)
+      const follows = info.extension !== undefined
+      const why = workFolderError(error, workDir, { whose: follows ? info.name : 'this space', follows, chosen: settings.workFolder, home, exists: existsSync })
+      throw why ? new Error(why, { cause: error }) : error
+    }
+  }
 
   // /usage typed on its own (usage-command.ts), on any engine: only from the user's own send, never an extension's.
   const usageCommand = openUsageCommand({
@@ -1197,7 +1212,7 @@ function assembleCore(options: {
     adapterFor,
     engineOf: (chat) => models.runOf(chat.info)?.engine ?? chat.info.engine,
     accounts,
-    workDirOf: (chat) => workDirOf(chat),
+    makeWorkDir,
     usedIn: (chat) => ({ ...usageOf(chat).own }),
     append: (chat, entry) => append(chat, entry),
     broadcast: (message) => broadcast(message),
@@ -1252,8 +1267,7 @@ function assembleCore(options: {
     if (!machine.canSandbox && !editAnywhere && UNSANDBOXED_NEEDS_EDIT_ANYWHERE) {
       throw new Error(COMMAND_SANDBOX_REFUSAL)
     }
-    const workDir = workDirOf(chat)
-    mkdirSync(workDir, { recursive: true })
+    const workDir = makeWorkDir(chat)
     const sandbox = editAnywhere ? undefined : sandboxIn(workDir)
     if (!sandbox) return { workDir }
     const space = spaceChatOf(chat)
@@ -1386,7 +1400,7 @@ function assembleCore(options: {
     checkActive,
     isQuitting: () => quitting,
     isGone: (chat) => chats.get(chat.info.id) !== chat,
-    whyCantStart,
+    whyCantStart: whyCantSend,
     askUser: (chat, request, requestId) => requestPermission(chat, request, true, { userOnly: true, requestId }),
     note: (chat, text) => append(chat, { at: now().toISOString(), type: 'extension.note', text }),
   })
