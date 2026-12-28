@@ -14,7 +14,7 @@ Run Claude Code, Codex, OpenCode and Antigravity in one place, with memory and e
 </p>
 
 <p align="center">
-  <a href="https://github.com/billwang7599/kothar/releases/latest"><strong>Download for macOS</strong></a> (Apple silicon)
+  <a href="https://github.com/billwang7599/kothar/releases/latest"><strong>Download for macOS</strong></a> (macOS 13 or later, Apple silicon)
   · <a href="https://kothar.sh">kothar.sh</a>
   · <a href="https://kothar.sh/docs/">Docs</a>
 </p>
@@ -51,7 +51,7 @@ scripted chats; the [full results](bench/RESULTS.md) cover the method, the limit
 
 ## Get started
 
-1. [Download Kothar](https://github.com/billwang7599/kothar/releases/latest) for a Mac with Apple silicon.
+1. [Download Kothar](https://github.com/billwang7599/kothar/releases/latest) for a Mac with Apple silicon, on macOS 13 or later.
 2. Have at least one agent installed and signed in: Claude Code, Codex, OpenCode or Antigravity.
 3. Open Kothar and pick your AI. Then make a space for a project folder, or just ask Home.
 
@@ -65,7 +65,7 @@ Or [run it from source](CONTRIBUTING.md#running-from-source).
 - **Browser:** agents browse in your own Chrome, with your logins, once you connect it in Settings → Browser.
 - **Plan, Skills and MCP servers:** the same ones for every agent.
 - **Inbox:** every question and permission request waiting on you, in one place.
-- **Permissions:** you decide what agents may do without asking. On macOS they work in a sandbox.
+- **Permissions:** you decide what agents may do without asking. They work in a sandbox unless you turn it off.
 - **Usage meter:** tokens, cost and how close you are to your plan's limits. A chat that hits a limit carries on by
   itself once it resets.
 - **Command line:** [`kothar`](https://kothar.sh/docs/cli/) drives the app from a terminal or a script.

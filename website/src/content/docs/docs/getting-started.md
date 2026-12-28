@@ -157,8 +157,8 @@ approval** and a card shows under it. The card's first line says what the agent 
 `ls -R` in storefront", and the line under it says why it asks. The space's dot in the sidebar turns amber, and the
 Inbox row at the top of the left sidebar counts it.
 
-Click **Approve** to let it run, or **Deny** to refuse. As **Only this once** under the buttons says, **Approve**
-allows just this request. From the keyboard, **⌘⇧↩︎** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card and
+Click **Approve** to let it run, or **Deny** to refuse. **Approve** allows only this request, so the next one asks
+again. From the keyboard, **⌘⇧↩︎** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card and
 focuses **Approve** without approving it; press **Enter** to approve. To let some things run without asking, see
 [Permissions](/docs/permissions/).
 

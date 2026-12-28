@@ -234,7 +234,7 @@ export default lookOnly
 ```
 
 - `readOnly: true` makes the turn read only, and Kothar enforces it rather than asking the agent:
-  - **Sandboxed chats** (the usual case on macOS): the sandbox has nothing writable but the session's scratch `.tmp`
+  - **Sandboxed chats** (the usual case on macOS, and on Linux with bubblewrap): the sandbox has nothing writable but the session's scratch `.tmp`
     folder and the engine's own state, so nothing in the work folder, checkouts or folders can change, whatever runs.
   - **Every chat:** edit requests are refused, and so is any command Kothar can't tell only reads (`git log`, `git
     diff`, `ls`, `grep`, `cat` and the like pass). Reads, searches and fetches are answered as the chat's switches say.

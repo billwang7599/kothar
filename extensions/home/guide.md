@@ -72,7 +72,7 @@ Extensions add panels, commands, tools and rules to Kothar, and each one works w
 - Settings lists each extension you installed from the Marketplace under Installed, by name, each with a page of its
   own (its switch, settings, updates and Uninstall). The switches for community extensions and the Marketplace are in
   Settings → Marketplace.
-- Everything else comes from the **Marketplace** (⌘⇧X): Git, Notes, Browser, Artifacts, Research, Bookmarks,
+- Everything else comes from the **Marketplace** (⌘⇧X): Git, Notes, Artifacts, Research, Bookmarks,
   Inspector, Podcast, Second opinion, account switching, and community extensions and themes. Install one, then
   **Turn on…**; some start after Kothar restarts.
 - **MCP servers** connect GitHub, Linear, Notion and others to every engine. Add your own in Settings, and turn each
@@ -100,7 +100,7 @@ A **subagent** is a chat an agent starts to handle one task beside it, so the le
 ## Permissions and the Inbox
 
 - The shield in the message box picks what agents may do without asking. **Settings → Permissions** keeps profiles.
-- On macOS, agents run in a sandbox: they write only in their work folder and the folders you gave the space.
+- Agents run in a sandbox (on Linux it needs bubblewrap 0.5.0 or newer): they write only in their work folder and the folders you gave the space.
 - The **Inbox** (⌘⇧I) holds every card waiting for you, from every space, Home and subagent.
 
 ## Your phone or tablet

@@ -10,9 +10,9 @@ Kothar drives them.
 
 ## Does it run on Windows or Linux?
 
-The app is built for macOS on Apple Silicon. The core and UI also run on Linux from source, but sandboxing is macOS
-only. There an engine runs only once you turn on **Allow edits outside the work folder, asking first**, and commands
-ask before they run.
+The app is built for macOS 13 or later on Apple silicon. The core and UI also run on Linux from source. There Kothar
+sandboxes engines with bubblewrap 0.5.0 or newer. Without it, an engine runs only once you turn on **Allow edits outside
+the work folder, asking first** or **Allow all**. See [The sandbox](/docs/permissions/#the-sandbox).
 
 ## Is there a released build?
 
@@ -42,11 +42,61 @@ The changes line under a reply keeps a copy of each file the reply changed, from
 `changes/` folder, so its diffs stay as they were. Each chat keeps at most 50 MB of these; the oldest go first, and
 their rows keep their line counts.
 
+## How do I back up or move my chats?
+
+Everything is in the main folder, so copy that folder.
+
+1. Quit Kothar (**⌘Q**), so nothing is written while you copy.
+2. In Finder, choose **Go → Go to Folder…**, paste `~/Library/Application Support/`, and copy the **Kothar** folder
+   somewhere safe. If you picked another work folder in **Settings → General**, copy that too. Your own project folders
+   aren't in either one.
+
+Keep the copy private: it holds your chats, and any API keys you saved in Kothar.
+
+To bring it back, quit Kothar and put the folder back in the same place, in place of the one there.
+
+To move to another Mac, merge or commit what agents left in [worktrees](/docs/subagents/#a-worktree-for-each-subagent)
+and copy your projects over too. Then put the **Kothar** folder in the same place there before you first open Kothar.
+You may have to sign in to your engines again, since some keep their logins outside it.
+
+Use the same Mac username and keep projects at the same paths, because Kothar remembers folders by their full path. With a
+different username you can still read your old chats, but sending in those spaces fails: make new spaces to carry on.
+
+## How do I uninstall Kothar?
+
+To remove only the app, quit Kothar (**⌘Q**) and drag it from Applications to the Trash. Your chats and settings stay, and
+they're there if you install Kothar again.
+
+To erase everything as well:
+
+1. **Clean up inside Kothar first,** if you used these. Turn off **Let paired devices open Kothar** in **Settings →
+   Paired devices**, which takes Kothar out of Tailscale. Turn Browser off in **Settings →
+   Browser**, then remove the Kothar extension at `chrome://extensions`. Remove accounts you added in **Settings → Engines → Accounts**, which signs them out.
+2. **Save agents' unfinished work.** The main folder holds the work folder, where worktrees and folder copies live.
+   Commit or merge what you want from them, and copy out anything agents made in a space with no folder.
+3. **Quit Kothar** and drag it to the Trash.
+4. **Delete the main folder,** `~/Library/Application Support/Kothar/`. **This deletes every chat, setting and saved
+   account, and any uncommitted work in those worktrees.** Emptying the Trash makes it final, so
+   [back it up](#how-do-i-back-up-or-move-my-chats) first if you're unsure.
+5. **Delete what's left:** `~/Library/Application Support/Kothar Desktop/` (the window's own settings), the work folder if
+   you picked another, and in `~/Library/Caches/` the folders with `kothar` in their name.
+
+Your projects, their branches and your engines stay. If a project still lists an old worktree, run `git worktree prune` in
+it. On a computer where you installed Kothar's server, run `install-server.sh` again with `--uninstall`. It keeps the chats there and
+says which folder to delete.
+
 ## Will agents change my own folders?
 
-Only if you let them. Git folders are checked out as worktrees in the work folder, so your checkout, its branch and
-config stay untouched. Other folders follow their mode: **Edit in place**, **Work on a copy** or **Read only**. See
-[Permissions](/docs/permissions/).
+Yes, the folders you add to a space. By default its agent edits them directly, git folders included, on whatever branch
+is checked out. So commit work you care about first.
+
+- **Git folders:** to keep your own checkout untouched, set **Settings → General → Where agents edit** to **On a separate
+  branch** before you send a message. Agents then work in a worktree, on a branch you merge. One folder can differ from
+  the rest: use its **Agents edit** choice in the space's folders panel. Subagents get worktrees of their own either way,
+  unless you turn that off.
+- **Other folders** follow their mode: **Edit in place** (the default), **Work on a copy** or **Read only**.
+
+See [Spaces](/docs/spaces/#spaces) and [Permissions](/docs/permissions/#folder-modes).
 
 ## Will my Mac sleep while agents work?
 
@@ -104,8 +154,11 @@ asking first** on, from the shield in its message box. See [Permissions](/docs/p
 
 ### On Linux: "Kothar can't sandbox engines on this system yet"
 
-The sandbox is macOS only. To run an engine without it, pick **Allow all** from the shield in the chat's message box,
-or a profile of your own with **Allow edits outside the work folder, asking first** on. You can make either the default
+Kothar sandboxes with bubblewrap on Linux, and it's missing, older than 0.5.0 or not allowed to run here. Install or
+update it (`sudo apt install bubblewrap` on Debian and Ubuntu), then restart Kothar. If it still fails, the
+terminal or log Kothar runs in says why.
+
+To run an engine without the sandbox, pick **Allow all** from the shield in the chat's message box, or a profile of your own with **Allow edits outside the work folder, asking first** on. You can make either the default
 in **Settings → Permissions**. The message you tried to send stays in the message box, so send it again once you've
 picked.
 
