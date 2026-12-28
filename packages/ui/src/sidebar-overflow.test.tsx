@@ -94,7 +94,10 @@ test('names truncate but keep a few letters, and nothing else in a row keeps its
   for (const id of ['s', 'w1', 'w2', 'w3', 'w4']) {
     const name = row(id).querySelector('[data-unread], span.truncate')!
     expect(classes(name)).toEqual(expect.arrayContaining(['truncate', 'min-w-[2.5em]']))
+    // An Arabic or Hebrew name reads from its own side, so its end is cut, not its beginning.
+    expect(name.getAttribute('dir')).toBe('auto')
   }
+  expect(container.querySelector('button[data-group-id] span.truncate')!.getAttribute('dir')).toBe('auto')
   // Inside a row's button, only the dot and icons keep their width.
   for (const el of container.querySelectorAll('nav button[data-chat-id] > *')) {
     if (classes(el).includes('shrink-0')) expect(el.textContent).toBe('')
