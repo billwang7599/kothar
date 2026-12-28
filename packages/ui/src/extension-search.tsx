@@ -3,6 +3,7 @@ import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { AnimatePresence, m } from 'motion/react'
 import { escapeClaimed, MOTION, useEscCancels } from './controls.tsx'
 import { FAINT_COUNT } from './shared-classes.ts'
+import { Text } from './text-row.tsx'
 
 // How long typing pauses before a search box sends what's typed.
 export const SEARCH_VIEW_MS = 150
@@ -180,8 +181,10 @@ export function Search({ node, act }: { node: SearchNode; act: Act }) {
       className="relative min-w-0 flex-1"
       data-search
     >
+      {/* One control tall, and as many lines as its chips need: a long tag wraps whole rather than being cut, and the
+          typing field takes a line of its own once under 80 px is left beside them. */}
       <div
-        className="flex h-(--control) min-w-0 cursor-text items-center gap-4 rounded border bg-bg pl-4 shadow-sunken transition-colors duration-150 focus-within:border-accent"
+        className="flex min-h-(--control) min-w-0 cursor-text flex-wrap items-center gap-x-4 rounded border bg-bg pl-4 shadow-sunken transition-colors duration-150 focus-within:border-accent"
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) {
             e.preventDefault()
@@ -196,14 +199,14 @@ export function Search({ node, act }: { node: SearchNode; act: Act }) {
               layout
               {...MOTION.pop}
               transition={{ duration: 0.12 }}
-              className="flex shrink-0 items-center gap-2 rounded-sm bg-hover pl-6 text-xs text-muted"
+              className="my-2 flex max-w-[calc(100%-4px)] items-center gap-2 rounded-sm bg-hover pl-6 text-xs text-muted"
               data-chip={word}
             >
-              <span className="max-w-120 truncate">{chipLabel(word, node.suggest)}</span>
+              <Text kind="name">{chipLabel(word, node.suggest)}</Text>
               <button
                 type="button"
                 tabIndex={-1}
-                className="flex h-18 w-16 items-center justify-center rounded-sm text-faint hover:text-text"
+                className="flex h-18 w-16 shrink-0 items-center justify-center rounded-sm text-faint hover:text-text"
                 aria-label={`Remove ${chipLabel(word, node.suggest)}`}
                 onClick={() => unchip(word)}
               >
@@ -224,7 +227,7 @@ export function Search({ node, act }: { node: SearchNode; act: Act }) {
           aria-activedescendant={open ? `${listId}-${index}` : undefined}
           // The popup that draws it focuses it as it opens (extension-popups.tsx).
           data-autofocus={node.autofocus || undefined}
-          className="h-full min-w-48 flex-1 border-0 bg-transparent pl-4 text-sm shadow-none"
+          className="h-[calc(var(--control)-2px)] min-w-80 flex-1 border-0 bg-transparent pl-4 text-sm shadow-none"
           aria-label={node.label ?? node.placeholder ?? 'Search'}
           placeholder={chips.length ? undefined : node.placeholder}
           spellCheck={false}
@@ -271,16 +274,16 @@ export function Search({ node, act }: { node: SearchNode; act: Act }) {
                 id={`${listId}-${i}`}
                 role="option"
                 aria-selected={i === index}
-                className={`flex h-28 cursor-default items-center justify-between gap-8 rounded px-8 text-sm transition-colors duration-100 ${i === index ? 'bg-hover text-text' : 'text-muted'}`}
+                className={`flex min-h-28 cursor-default items-center justify-between gap-8 rounded px-8 py-4 text-sm transition-colors duration-100 ${i === index ? 'bg-hover text-text' : 'text-muted'}`}
                 onMouseMove={() => i !== index && setPick({ word: list.word, index: i })}
                 // Keeps the box focused, so the click puts the option in rather than closing the list.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => complete(option)}
               >
-                <span className="min-w-0 truncate">
+                <Text kind="name">
                   {list.prefix === '#' ? '#' : ''}
                   {option.label ?? option.value}
-                </span>
+                </Text>
                 {option.count !== undefined && <span className={FAINT_COUNT}>{option.count.toLocaleString('en-US')}</span>}
               </li>
             ))}

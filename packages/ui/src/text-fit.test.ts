@@ -43,7 +43,6 @@ const GRANDFATHERED: Record<string, number> = {
   'engine-state.tsx': 1,
   'extension-breadcrumb.tsx': 7,
   'extension-icicle.tsx': 6,
-  'extension-search.tsx': 2,
   'extension-view.tsx': 37,
   'folder-copies.tsx': 3,
   'html-frame.tsx': 4,
