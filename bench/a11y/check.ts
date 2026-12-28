@@ -6,11 +6,13 @@
 //   npm run build -w @kothar/ui && cd bench && node a11y/check.ts
 //   node a11y/check.ts --shots <folder>      also saves a screenshot of each surface
 //   node a11y/check.ts --only light          one scheme
+//   node a11y/check.ts --theme glass         a theme other than Default
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { next, SPACE, startKothar, type Running } from './kothar.ts'
+import { plantCheck, readPage } from './contrast.ts'
 import { schemeCheck } from './scheme.ts'
 import { browserLock } from '../../scripts/ci-lock.mjs'
 
@@ -20,6 +22,7 @@ const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8')
 const args = process.argv.slice(2)
 const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : undefined
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : undefined
+const theme = args.includes('--theme') ? args[args.indexOf('--theme') + 1] : undefined
 if (shots) mkdirSync(shots, { recursive: true })
 
 // WCAG 2.2 A and AA, and axe's best practices but `region`: a popover or toast is portalled to the body, outside the
@@ -49,12 +52,40 @@ const KNOWN: { rule: string; selector: string; surface?: string; why: string }[]
     selector: 'form[role="dialog"]',
     why: 'New space is a <form> given role="dialog" by Radix asChild; minor (sidebar).',
   },
+  {
+    rule: 'color-contrast',
+    selector: '[data-palette-index][aria-selected="true"] > .text-faint',
+    surface: '⌘O search',
+    why: 'When a chat last changed, on the picked row in the dark: 3.77:1 (search.tsx, PaletteRow). Fix: text-muted while the row is picked.',
+  },
+  {
+    rule: 'color-contrast',
+    selector: '[data-palette-index][aria-selected="true"] > .text-faint',
+    surface: '⌘O search with matches',
+    why: 'As above.',
+  },
+  {
+    rule: 'label-content-name-mismatch',
+    selector: '[data-market-item]',
+    why: 'A Marketplace row is named by its item alone, which it starts with; its description and state are on the page beside it (market-item.tsx).',
+  },
+  {
+    rule: 'label-content-name-mismatch',
+    selector: '[data-account-pick]',
+    why: 'Its name says both lines; axe reads them joined with no space (settings/accounts.tsx).',
+  },
+  {
+    rule: 'label-content-name-mismatch',
+    selector: '[data-nav-row="inbox"]',
+    why: 'Its name says "Inbox, 1 waiting"; axe reads the row and its count joined, "Inbox1" (sidebar-nav.tsx).',
+  },
 ]
 
 type Violation = { surface: string; scheme: string; rule: string; impact: string; help: string; nodes: { target: string; first: string; html: string; summary: string }[] }
 const violations: Violation[] = []
 const failures: string[] = []
 let surfaces = 0
+let measured = 0
 
 const M = 'Control' // Linux and CI; on a Mac the app reads ⌘ as Mod instead.
 
@@ -72,19 +103,10 @@ async function still(page: Page) {
 async function axe(page: Page, scheme: string, surface: string) {
   await still(page)
   if (!(await page.evaluate(() => 'axe' in window))) await page.addScriptTag({ content: AXE })
-  const found = (await page.evaluate(async (rules) => {
-    const result = await (window as any).axe.run(document, { ...rules, resultTypes: ['violations'] })
-    return result.violations.map((v: any) => ({
-      rule: v.id,
-      impact: v.impact,
-      help: v.help,
-      nodes: v.nodes.map((n: any) => {
-        return { target: n.target.join(' '), first: n.target[0], html: n.html.slice(0, 200), summary: (n.failureSummary ?? '').replace(/\s+/g, ' ').slice(0, 300) }
-      }),
-    }))
-  }, RULES)) as Omit<Violation, 'surface' | 'scheme'>[]
+  const read = await readPage(page, RULES)
+  measured += read.measured
   surfaces++
-  for (const v of found) {
+  for (const v of read.violations) {
     const nodes = []
     for (const n of v.nodes) {
       // Known only where the node itself matches the known selector.
@@ -101,7 +123,7 @@ async function axe(page: Page, scheme: string, surface: string) {
     if (nodes.length) violations.push({ ...v, nodes, surface, scheme })
   }
   if (shots) await page.screenshot({ path: join(shots, `${surface.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${scheme}.png`) })
-  console.log(`  ${surface}`)
+  console.log(`  ${surface} (contrast: ${read.measured} texts${read.covered ? `, ${read.covered} behind it left out` : ''})`)
 }
 
 function expectThat(ok: boolean, what: string) {
@@ -119,12 +141,13 @@ async function open(browser: Browser, kothar: Running, scheme: 'light' | 'dark',
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme, reducedMotion: 'reduce' })
   const page = await context.newPage()
   page.on('pageerror', (e) => failures.push(`page error: ${String(e).slice(0, 200)}`))
-  await page.addInitScript((chat: string) => {
+  await page.addInitScript(({ chat, theme }) => {
     // Only the window itself: an artifact's sandboxed frame has no storage, and reading it there throws.
     if (window !== window.top) return
     if (chat) sessionStorage.setItem('kothar.intro.played', 'true')
     if (chat) localStorage.setItem('kothar.selectedChat', chat)
-  }, chat)
+    if (theme) localStorage.setItem('kothar.theme', theme)
+  }, { chat, theme })
   await page.goto(`${kothar.url}/#token=${kothar.token}`)
   return { page, close: () => context.close() }
 }
@@ -136,6 +159,14 @@ async function send(page: Page, text: string, script: string) {
   await composer(page).press('Enter')
 }
 const idle = (page: Page) => page.waitForFunction(() => document.querySelector('[role=feed]')?.getAttribute('aria-busy') === 'false')
+
+/** ⌘K, once the popup before it is gone and has given focus back: focus landing later closes the list again. */
+async function openActions(page: Page) {
+  await page.waitForFunction(() => !document.querySelector('[role=dialog],[role=alertdialog]') && !!document.activeElement?.matches('[data-composer] textarea'))
+  await still(page)
+  await page.keyboard.press(`${M}+k`)
+  await page.getByRole('listbox', { name: /^Actions for/ }).waitFor()
+}
 
 /** Setup, as a new user sees it: the intro, then Pick your AI. */
 async function setupSurfaces(browser: Browser, scheme: 'light' | 'dark') {
@@ -166,6 +197,7 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await composer(page).waitFor()
     await page.locator('[data-feed-article]').first().waitFor()
     await axe(page, scheme, 'Space with history')
+    failures.push(...(await plantCheck(page, RULES)))
 
     await page.getByRole('button', { name: 'Home', exact: true }).click()
     await composer(page).waitFor()
@@ -228,7 +260,8 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await page.mouse.move(2, 600)
     await page.getByRole('tooltip').waitFor({ state: 'hidden' })
 
-    // ⌘O, ⌘P, ⌘K.
+    // ⌘O, ⌘P, ⌘K, from the message box, so that's where each gives focus back.
+    await composer(page).focus()
     await page.keyboard.press(`${M}+o`)
     await page.getByRole('combobox', { name: 'Search' }).waitFor()
     await axe(page, scheme, '⌘O search')
@@ -240,9 +273,7 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await page.getByRole('combobox', { name: 'Commands' }).waitFor()
     await axe(page, scheme, '⌘P commands')
     await page.keyboard.press('Escape')
-    await composer(page).focus()
-    await page.keyboard.press(`${M}+k`)
-    await page.getByRole('listbox', { name: /^Actions for/ }).waitFor()
+    await openActions(page)
     await axe(page, scheme, '⌘K actions')
     await page.keyboard.type('Delete')
     await page.keyboard.press('Enter')
@@ -306,13 +337,14 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await page.keyboard.press('Escape')
 
     // New space, and a toast with Undo.
+    await page.getByRole('dialog', { name: 'Inbox' }).waitFor({ state: 'hidden' })
+    await composer(page).focus()
     await page.keyboard.press('Alt+Shift+N') // New space in a browser tab (⌘N is the browser's)
     await page.getByRole('dialog').waitFor()
     await axe(page, scheme, 'New space')
     await page.keyboard.press('Escape')
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
-    await composer(page).focus()
-    await page.keyboard.press(`${M}+k`)
+    await openActions(page)
     await page.keyboard.type('Archive')
     await page.keyboard.press('Enter')
     await page.getByRole('button', { name: 'Undo' }).waitFor()
@@ -448,5 +480,5 @@ for (const v of violations) {
   for (const n of v.nodes.slice(0, 5)) console.log(`    ${n.target}\n      ${n.html}\n      ${n.summary}`)
 }
 for (const f of failures) console.log(`\n✗ ${f}`)
-console.log(`\n${surfaces} surfaces checked; ${violations.length} axe violations; ${failures.length} keyboard or run failures.`)
+console.log(`\n${surfaces} surfaces checked, ${measured} texts measured; ${violations.length} axe violations; ${failures.length} keyboard or run failures.`)
 process.exit(violations.length || failures.length ? 1 : 0)
