@@ -356,8 +356,9 @@ scrolling sideways. Each file's code gets syntax colours by its name's extension
 the words that changed are marked. With `comment`, the user can comment on a line or a range: saving sends
 `{ name: comment, value: { start, end, text } }` (line indexes from 0, as `text.split('\n')` counts them), or
 `{ id, text }` for an edit, and `remove` gets the id of one deleted. `comments` are drawn under their end line; a new
-`key` drops a half-written one. Deleting a comment shows a toast with **Undo**, which sends `comment` with `{ id, text }`
-of the deleted one: put it back where it was.
+`key` drops a half-written one. **Esc** keeps what was typed on its line, marked Not saved, and **Cancel** drops it with
+an **Undo**; your extension hears of a comment only once it's saved. Deleting a comment shows a toast with **Undo**,
+which sends `comment` with `{ id, text }` of the deleted one: put it back where it was.
 
 A long run of unchanged lines folds to one row, such as **⋯ 42 unchanged lines**, keeping three lines
 beside each change; clicking the row, or Enter on it, opens it. A run with a comment in it stays open. So you can get

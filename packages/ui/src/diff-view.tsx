@@ -1,9 +1,10 @@
-import { createContext, memo, startTransition, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from 'react'
+import { createContext, memo, startTransition, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import type { ExtensionAction, ExtensionDiffAnnotation, ExtensionDiffComment, ExtensionView } from '@kothar/extension-api'
 import { Button, Hint, showToast } from './controls.tsx'
 import { Callout, type NoticeTone } from './banners.tsx'
 import { useColours } from './code-colours.ts'
+import { Text, TextRow } from './text-row.tsx'
 import { gitPath, paintDiff, type Colour, type DiffLine, type Painted } from './diff-paint.ts'
 
 export { paintDiff, type DiffLine, type Painted, type Piece } from './diff-paint.ts'
@@ -179,6 +180,7 @@ const paintedOf = (text: string, end: number, colour: Colour | undefined) => {
 }
 
 const NO_PAINT = new Map<number, Painted>()
+const NO_DRAFTS: Draft[] = []
 
 const MARK: Partial<Record<DiffLine['kind'], string>> = { add: 'bg-green/20', del: 'bg-red/20' }
 
@@ -222,21 +224,58 @@ const lineName = (line: DiffLine) =>
   line.kind === 'add' ? `added line ${line.new}` : line.kind === 'del' ? `removed line ${line.old}` : `line ${line.new}`
 
 // A comment half written survives the panel drawing again and the popup closing, until its diff's key changes.
-type Draft = { start: number; end: number; text: string }
+// back: counts each time kept words come back, so the box starts over with them even on the lines it was already open on.
+type Draft = { start: number; end: number; text: string; back?: number }
 const drafts = new Map<string, Draft>()
+
+/**
+ * What Esc closed with words in it, kept until it's saved or cancelled: new comments by their diff's key, and a comment's
+ * unsaved edit by its diff's key and its id. Only in this window: nothing here reaches the extension until Save.
+ */
+function keptStore<T>() {
+  const all = new Map<string, T>()
+  const listeners = new Set<() => void>()
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+  return {
+    get: (key: string) => all.get(key),
+    set(key: string, value: T | undefined) {
+      if (value === undefined) all.delete(key)
+      else all.set(key, value)
+      for (const listener of listeners) listener()
+    },
+    use: (key: string) => useSyncExternalStore(subscribe, () => all.get(key), () => all.get(key)),
+    clear: () => all.clear(),
+  }
+}
+let comeBacks = 0
+const kept = keptStore<Draft[]>()
+const edits = keptStore<string>()
+
+const keep = (key: string, draft: Draft | undefined) => draft?.text.trim() && kept.set(key, [...(kept.get(key) ?? []), draft])
+const unkeep = (key: string, draft: Draft) => {
+  const rest = (kept.get(key) ?? []).filter((d) => d !== draft)
+  kept.set(key, rest.length ? rest : undefined)
+}
 
 function CommentBox({
   initial,
   label,
   onSave,
+  onClose,
   onCancel,
   onChange,
 }: {
   initial: string
   label: string
   onSave: (text: string) => void
+  /** Esc: closes the box and keeps the words. */
+  onClose: () => void
+  /** Cancel: closes it and drops them, with an Undo. */
   onCancel: () => void
-  onChange?: (text: string) => void
+  onChange: (text: string) => void
 }) {
   const [text, setText] = useState(initial)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -246,14 +285,17 @@ function CommentBox({
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
       save()
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      onCancel()
     }
   }
+  // On the box, so Esc on Save or Cancel closes it too.
+  const escape = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    e.stopPropagation()
+    onClose()
+  }
   return (
-    <div className="flex min-w-0 flex-col gap-6 border-y bg-panel px-8 py-6 font-sans" data-comment-box>
+    <div className="flex min-w-0 flex-col gap-6 border-y bg-panel px-8 py-6 font-sans" data-comment-box onKeyDown={escape}>
       <textarea
         ref={box}
         aria-label={label}
@@ -262,7 +304,7 @@ function CommentBox({
         value={text}
         onChange={(e) => {
           setText(e.target.value)
-          onChange?.(e.target.value)
+          onChange(e.target.value)
         }}
         onKeyDown={keys}
       />
@@ -278,18 +320,32 @@ function CommentBox({
   )
 }
 
+// Cancel says what it does, so it drops the words, but a slip is one click to take back, as deleting a comment is.
+const cancelled = (what: string, undo: () => void) => showToast({ message: `${what} discarded`, action: { label: 'Undo', run: undo } })
+
 function Comment({ comment, node, act }: { comment: ExtensionDiffComment; node: DiffNode; act: Act }) {
   const [editing, setEditing] = useState(false)
+  const id = `${node.key}\n${comment.id}`
+  const unsaved = edits.use(id)
   if (editing && node.comment) {
+    const close = (text?: string) => {
+      edits.set(id, text)
+      setEditing(false)
+    }
     return (
       <CommentBox
-        initial={comment.text}
+        initial={unsaved ?? comment.text}
         label="Edit comment"
+        onChange={(text) => edits.set(id, text.trim() && text.trim() !== comment.text.trim() ? text : undefined)}
         onSave={(text) => {
           act({ name: node.comment!, value: { id: comment.id, text } })
-          setEditing(false)
+          close()
         }}
-        onCancel={() => setEditing(false)}
+        onClose={() => close(unsaved)}
+        onCancel={() => {
+          close()
+          if (unsaved !== undefined) cancelled('Edit', () => close(unsaved))
+        }}
       />
     )
   }
@@ -305,7 +361,7 @@ function Comment({ comment, node, act }: { comment: ExtensionDiffComment; node: 
         <div className="flex items-center gap-4">
           {node.comment && (
             <Button size="small" variant="ghost" onClick={() => setEditing(true)}>
-              Edit
+              {unsaved === undefined ? 'Edit' : 'Continue editing'}
             </Button>
           )}
           {node.remove && (
@@ -313,6 +369,7 @@ function Comment({ comment, node, act }: { comment: ExtensionDiffComment; node: 
               Delete
             </Button>
           )}
+          {unsaved !== undefined && <span className="text-xs text-faint">Edit not saved</span>}
         </div>
       )}
     </div>
@@ -388,9 +445,12 @@ function Problem({ a, k, node, act, at }: { a: ExtensionDiffAnnotation; k: numbe
 // The way N last left a diff, so the next file's diff starts on its first problem (or Shift+N's on its last).
 let jumping: { by: 1 | -1; until: number } | undefined
 
-/** Tests: forgets how N last left a diff, so the next test's diff doesn't start on a problem. */
+/** Tests: forgets how N last left a diff, so the next test's diff doesn't start on a problem, and every draft. */
 export function resetDiffViewForTests() {
   jumping = undefined
+  drafts.clear()
+  kept.clear()
+  edits.clear()
 }
 
 const COMMENT_HINT = 'Comment on this line (C). Shift-click another, or Shift+↑/↓, to take the lines between.'
@@ -445,6 +505,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const page = node.maxLines ?? MAX_DIFF_LINES
   const [limit, setLimit] = useState(page)
   const [draft, setDraftState] = useState<Draft | undefined>(() => drafts.get(node.key))
+  const waiting = kept.use(node.key) ?? NO_DRAFTS
   const [anchor, setAnchor] = useState<number>()
   const [cursor, setCursor] = useState<number>()
   const [range, setRange] = useState<number>()
@@ -461,7 +522,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     setLimit(page)
     setOpened(new Set())
   }
-  const reach = Math.max(-1, draft?.end ?? -1, goToRow ?? -1, ...(node.comments ?? []).map((c) => c.end ?? -1))
+  const reach = Math.max(-1, draft?.end ?? -1, goToRow ?? -1, ...waiting.map((d) => d.end), ...(node.comments ?? []).map((c) => c.end ?? -1))
   // A page counts the file's own lines, not git's headers.
   let end = lines.length
   for (let i = 0, body = 0; i < lines.length; i++) if (commentable(lines[i]!) && ++body === limit) {
@@ -486,6 +547,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   const commented = (i: number) =>
     i === goToRow ||
     (draft !== undefined && i >= draft.start && i <= draft.end) ||
+    waiting.some((d) => i >= d.start && i <= d.end) ||
     (node.comments ?? []).some((c) => c.start !== undefined && i >= c.start && i <= c.end!)
   const folds = new Map([...foldRuns(shown, shown.length, commented)].filter(([from]) => !opened.has(foldId(shown[from]!))))
   const inFold = new Set<number>()
@@ -617,7 +679,16 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     else drafts.delete(node.key)
     setDraftState(next)
   }
-  const open = (start: number, end: number) => setDraft({ start, end, text: drafts.get(node.key)?.text ?? '' })
+  // The kept comment on any of these lines comes back, on the lines it was written for unless a range was picked now, and
+  // the one being written waits in its place. With none there, the words being written move to the lines picked.
+  const open = (start: number, end: number) => {
+    const now = drafts.get(node.key)
+    const back = waiting.find((d) => d.start <= end && d.end >= start)
+    if (!back) return setDraft({ start, end, text: now?.text ?? '' })
+    unkeep(node.key, back)
+    keep(node.key, now)
+    setDraft({ ...(start === end ? back : { start, end, text: back.text }), back: ++comeBacks })
+  }
   const pick = (i: number, e: MouseEvent) => {
     if (!can(i)) return
     // Selecting text to copy isn't a click on the line.
@@ -635,6 +706,28 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
     setRange(undefined)
     setCursor(line)
     setFocusing(line)
+  }
+  const closeBox = (line: number) => {
+    keep(node.key, drafts.get(node.key))
+    done(line)
+  }
+  const cancel = (line: number) => {
+    const { key } = node
+    const dropped = drafts.get(key)
+    done(line)
+    if (!dropped?.text.trim()) return
+    cancelled('Comment', () => {
+      keep(key, dropped)
+      live.current.resume(key, dropped)
+    })
+  }
+  // Opens a kept comment again, if this diff is still the one drawn; else it waits on its line.
+  const resume = (key: string, d: Draft) => {
+    if (key !== node.key || !box.current) return
+    const now = drafts.get(key)
+    unkeep(key, d)
+    keep(key, now)
+    setDraft({ ...d, back: ++comeBacks })
   }
   const step = (i: number, by: 1 | -1) => {
     for (let next = i + by; next >= 0 && next < shown.length; next += by) if (stop(next)) return next
@@ -807,7 +900,7 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
         {byEnd.get(i)?.map((c) => <Comment key={c.id} comment={c} node={node} act={liveAct} />)}
         {draft && draft.end === i && node.comment && (
           <CommentBox
-            key={`${draft.start}:${draft.end}`}
+            key={`${draft.start}:${draft.end}:${draft.back}`}
             initial={draft.text}
             label={draft.start === draft.end ? 'Comment on this line' : 'Comment on these lines'}
             onChange={(text) => drafts.set(node.key, { ...draft, text })}
@@ -815,16 +908,34 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
               live.current.act({ name: node.comment!, value: { start: draft.start, end: draft.end, text } })
               live.current.done(draft.end)
             }}
-            onCancel={() => live.current.done(draft.end)}
+            onClose={() => live.current.closeBox(draft.end)}
+            onCancel={() => live.current.cancel(draft.end)}
           />
         )}
+        {node.comment &&
+          waiting.map(
+            (d, k) =>
+              d.end === i && (
+                <button
+                  key={`w${k}`}
+                  type="button"
+                  className="block w-full border-y bg-panel px-8 py-6 text-left font-sans text-sm text-text hover:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                  data-comment-kept
+                  onClick={() => live.current.resume(node.key, d)}
+                >
+                  <TextRow as="span" before={<span className="shrink-0 text-xs text-faint">Not saved</span>}>
+                    <Text kind="preview">{d.text}</Text>
+                  </TextRow>
+                </button>
+              ),
+          )}
       </div>
     )
   }
   // Blocks a draw skips keep the handlers they were drawn with, so each calls through to this draw's.
-  const live = useRef({ pick, keys, openFold, openLine, act, done, focus: (i: number) => i !== at && setCursor(i) })
+  const live = useRef({ pick, keys, openFold, openLine, act, done, closeBox, cancel, resume, focus: (i: number) => i !== at && setCursor(i) })
   // oxlint-disable-next-line react/refs -- the handlers of this draw, for blocks it skips
-  live.current = { pick, keys, openFold, openLine, act, done, focus: (i: number) => i !== at && setCursor(i) }
+  live.current = { pick, keys, openFold, openLine, act, done, closeBox, cancel, resume, focus: (i: number) => i !== at && setCursor(i) }
   const liveAct = useMemo<Act>(() => (action) => live.current.act(action), [])
   // What each block shows besides its lines' paint, so one redraws when, and only when, any of it changed.
   const blockCount = Math.ceil(shown.length / BLOCK)
@@ -837,7 +948,8 @@ export function DiffView({ node, act }: { node: DiffNode; act: Act }) {
   if (at >= 0) note(at, at, `a${at}`)
   if (lo >= 0) note(lo, hi, `r${lo}-${hi}`)
   if (goToRow !== undefined) note(goToRow, goToRow, `g${goToRow}`)
-  if (draft) note(draft.start, draft.end, `d${draft.start}-${draft.end}`)
+  if (draft) note(draft.start, draft.end, `d${draft.start}-${draft.end}:${draft.back}`)
+  for (const d of waiting) note(d.start, d.end, `w${d.start}-${d.end}:${d.text}`)
   for (const c of node.comments ?? []) if (c.start !== undefined && c.end !== undefined) note(c.start, c.end, `c${c.id}:${c.start}-${c.end}:${c.label}:${c.text}`)
   for (const [from, to] of folds) note(from, to, `f${from}-${to}:${foldProblems(from, to)}`)
   for (const [i, ks] of inline) note(i, i, `p${i}:${JSON.stringify(ks.map((k) => node.annotations![k]))}`)
