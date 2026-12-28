@@ -230,7 +230,9 @@ test('Shortcuts is a page of its own, not folded, and ⌘/ is its key; old Gener
   const section = document.getElementById('section-shortcuts')!
   expect(section).not.toBeNull()
   expect(section.closest('details')).toBeNull()
-  expect(section.querySelector('button[aria-label="Keys for Keyboard shortcuts"]')).not.toBeNull()
+  // The button says its keys too, not only whose they are.
+  const spoken = section.querySelector('button[aria-label^="Keys for Keyboard shortcuts: "]')!
+  expect(spoken.getAttribute('aria-label')).toBe(`Keys for Keyboard shortcuts: ${spoken.textContent}`)
   expect(shortcutActions().find((a) => a.id === 'shortcuts')).toMatchObject({ label: 'Keyboard shortcuts', defaultKeys: 'Mod+/', menu: true })
   expect(pageOf('shortcuts')).toEqual({ page: 'shortcuts' })
   expect(pageOf('general#section-shortcuts')).toEqual({ page: 'shortcuts', anchor: 'section-shortcuts' })
