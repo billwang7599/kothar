@@ -6,13 +6,14 @@ import tailwindcss from '@tailwindcss/vite'
 import { attributeNames } from './attribute-names.ts'
 import { frameLibraries } from './frame-libraries.ts'
 import { reactExports } from './react-exports.ts'
+import { tighterCode } from './tighter-code.ts'
 
 // The app's version, for the issue forms the Help menu opens (report-issue.ts).
 const { version } = JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8')) as { version: string }
 
 export default defineConfig({
   define: { __KOTHAR_VERSION__: JSON.stringify(version) },
-  plugins: [reactExports(), attributeNames(), react(), tailwindcss(), frameLibraries()],
+  plugins: [reactExports(), attributeNames(), react(), tailwindcss(), frameLibraries(), tighterCode()],
   // Two of markdown's libraries that Kothar's window needs next to nothing of: small copies stand in (see each file).
   resolve: {
     alias: [
