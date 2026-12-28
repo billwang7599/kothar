@@ -9,7 +9,7 @@ import { SortControl } from './extension-sort.tsx'
 import { Search } from './extension-search.tsx'
 import { Markdown } from './markdown.tsx'
 import { Icicle, LoadingBox, MarkdownEditor } from './extension-viewer.tsx'
-import { macPickers, pageUrl, windowCoreUrl } from './connection.ts'
+import { macPickers, pageUrl, useLinked, windowCoreUrl } from './connection.ts'
 import { Dots } from './chat/parts.tsx'
 import { Callout } from './banners.tsx'
 import { DiffInPage, DiffView } from './diff-view.tsx'
@@ -1980,17 +1980,31 @@ type ViewerProps = {
 
 // How long a panel may take to draw before it shows it's loading, so a quick one never flashes.
 export const LOADING_DELAY_MS = 150
+// How long before it says the view hasn't come. It may still: whenever it does, it draws in the message's place.
+export const NO_ANSWER_MS = 10_000
 
-// Nothing for a moment, then the quiet dots where the view will draw.
-function Loading() {
-  const [late, setLate] = useState(false)
+// Nothing for a moment, then the quiet dots where the view will draw, then that it hasn't answered. Only time connected
+// to the core counts: a view that can't arrive isn't late. Keyed by the view it waits for, so the next one starts afresh.
+function Loading({ name, retry }: Pick<ViewerProps, 'name' | 'retry'>) {
+  const linked = useLinked()
+  const [asked, setAsked] = useState(0)
+  const [late, setLate] = useState(0)
   useEffect(() => {
-    const timer = setTimeout(() => setLate(true), LOADING_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [])
+    const timers = [setTimeout(() => setLate(1), LOADING_DELAY_MS)]
+    if (linked) timers.push(setTimeout(() => setLate(2), NO_ANSWER_MS))
+    return () => {
+      timers.forEach(clearTimeout)
+      setLate(0)
+    }
+  }, [linked, asked])
+  const again = () => {
+    setAsked(asked + 1)
+    retry!()
+  }
+  if (late > 1) return <NotShown name={name} retry={retry && again} />
   return (
     <LoadingBox>
-      {late && (
+      {late > 0 && (
         <span aria-hidden="true" data-loading-dots>
           <Dots label="Loading" className="text-faint" />
         </span>
@@ -1999,16 +2013,21 @@ function Loading() {
   )
 }
 
-function Failed({ name, error, retry }: { name?: string; error: string; retry?: () => void }) {
+/** In a view's place: why it couldn't be drawn (error), or without one, that it hasn't come yet. */
+function NotShown({ name, error, retry }: Pick<ViewerProps, 'name' | 'error' | 'retry'>) {
   return (
-    <div role="alert" className="flex min-w-0 flex-col items-start gap-6" data-panel-failed>
-      <p className="text-sm text-red">Couldn’t show {name ?? 'this panel'}.</p>
-      <details className="min-w-0 max-w-full text-sm">
-        <summary className="w-fit cursor-pointer text-muted hover:text-text">Details</summary>
-        <pre className="mt-4 max-h-240 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
-          {error}
-        </pre>
-      </details>
+    <div role={error ? 'alert' : 'status'} className="flex min-w-0 flex-col items-start gap-6" data-panel-failed={error && ''}>
+      <p className={`max-w-full text-sm wrap-break-word ${error ? 'text-red' : 'text-muted'}`}>
+        {error ? `Couldn’t show ${name ?? 'this panel'}.` : `${name ?? 'This panel'} hasn’t answered yet.`}
+      </p>
+      {error && (
+        <details className="min-w-0 max-w-full text-sm">
+          <summary className="w-fit cursor-pointer text-muted hover:text-text">Details</summary>
+          <pre className="mt-4 max-h-240 overflow-auto rounded border bg-bg px-8 py-6 font-mono text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+            {error}
+          </pre>
+        </details>
+      )}
       {retry && (
         <Button size="small" variant="ghost" onClick={retry}>
           Retry
@@ -2017,7 +2036,6 @@ function Failed({ name, error, retry }: { name?: string; error: string; retry?: 
     </div>
   )
 }
-
 
 export function ExtensionViewer({ view, error, act, set, reveal, extension, showMessage, name, retry, panel, chatCard = false }: ViewerProps) {
   if (panel && extension) {
@@ -2031,8 +2049,8 @@ export function ExtensionViewer({ view, error, act, set, reveal, extension, show
   act ??= () => {}
   // Which renamable heading's field is open (HeadingRenameContext), by its rename action.
   const [renaming, setRenaming] = useState<string | undefined>(undefined)
-  if (error) return <Failed name={name} error={error} retry={retry} />
-  if (!view) return <Loading />
+  if (error) return <NotShown name={name} error={error} retry={retry} />
+  if (!view) return <Loading key={[panel?.chatId, extension, panel?.id, name].join()} name={name} retry={retry} />
   const shown = onPairedDevice() ? deviceView(view) : view
   return (
     <HeadingRenameContext.Provider value={{ open: renaming, start: setRenaming, stop: () => setRenaming(undefined) }}>

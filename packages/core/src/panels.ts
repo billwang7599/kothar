@@ -248,6 +248,7 @@ export function openPanels(deps: PanelDeps) {
   }
   const openPanels = new Map<string, Set<string>>()
   const renders = new Map<string, number>()
+  const drawnPanels = new Set<string>()
   // The live cards (noteViews) a window has drawn, per chat, by cardId. A refresh draws them again and sends them, as it
   // does open panels: windows hear the chat's extensions only when they change, so that alone wouldn't redraw a card.
   const drawnCards = new Map<string, Set<string>>()
@@ -302,8 +303,12 @@ export function openPanels(deps: PanelDeps) {
       if (failed) extensionError(extension, failed.error)
       shownView = { ...base, error: messageOf(error) }
     }
-    // An older render that finishes late doesn't replace a newer one.
-    if (renders.get(key) === turn && chats.has(chat.info.id)) broadcast(shownView)
+    // An older render that finishes late doesn't replace a newer one. A panel's first view shows even so: a slow panel
+    // asked again (Retry) is still blank, and its first answer is nearer than its second.
+    const first = !!shownView.view && !drawnPanels.has(key)
+    if ((renders.get(key) !== turn && !first) || !chats.has(chat.info.id)) return
+    drawnPanels.add(key)
+    broadcast(shownView)
   }
   // opened: the user opened it from its launcher or keys, which onOpen hears before it draws.
   const openPanel = (chat: Chat, extensionId: unknown, panelId: unknown, opened = false) => {

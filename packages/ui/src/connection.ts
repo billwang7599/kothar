@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useRef } from 'react'
+import { startTransition, useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, type ClientMessage, type ComposerToggleInfo, type SystemFont } from '@kothar/core/shared'
 import { answeredByCard, type Action } from './state.ts'
 import { receiveTokenCounts } from './token-counts.ts'
@@ -253,6 +253,19 @@ export function frameBatcher<T>(deliver: (messages: T[]) => void, frames: Frames
   return { push, flush }
 }
 
+// Whether the window's socket is open, for a view that waits on the core and may not know (extension-view.tsx's Loading).
+let linked = false
+const linkHeard = new Set<() => void>()
+export function setLinked(on: boolean) {
+  linked = on
+  linkHeard.forEach((heard) => heard())
+}
+const onLink = (heard: () => void) => {
+  linkHeard.add(heard)
+  return () => void linkHeard.delete(heard)
+}
+export const useLinked = () => useSyncExternalStore(onLink, () => linked)
+
 /** picked: the modes the user saw picked as they sent it (Plan first), for a message that may have to go again. */
 type Sending = ClientMessage | (HeldSend & { picked?: string[] })
 
@@ -356,6 +369,7 @@ export function useCore(dispatch: (action: Action) => void) {
       socket.onopen = () => {
         retryMs = MIN_RETRY_MS
         watch?.heard()
+        setLinked(true)
         dispatch({ type: 'connection', connected: true })
         reportOnline()
       }
@@ -420,6 +434,7 @@ export function useCore(dispatch: (action: Action) => void) {
         const rejected = e.code === BAD_TOKEN_CLOSE_CODE
         // A phone signed out, or phone access turned off: the page starts again, and says which (phone/start.tsx).
         if (rejected && phone) return location.reload()
+        setLinked(false)
         dispatch({ type: 'connection', connected: false, rejected })
         if (stopped || rejected) return
         timer = setTimeout(connect, retryMs)
