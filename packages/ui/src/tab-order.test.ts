@@ -17,8 +17,8 @@ it("puts the sidebar's resize handle after its rows, so Tab reaches the handle l
   const chat = at('<OpenChat\n')
   expect(rows).toBeLessThan(handle)
   // Beside the chat, over it, or a phone's: each holds the same sidebar, before the chat.
-  for (const panel of ['<SidePanel key="sidebar" side="left"', '<KeptSheet side="left"']) {
-    expect(shell.slice(at(panel), at(panel) + 200)).toContain('{sidebar}')
+  for (const panel of ['<LeftPanel\n', '<KeptSheet side="left"']) {
+    expect(shell.slice(at(panel), at(panel) + 260)).toContain('{sidebar}')
     expect(at(panel)).toBeLessThan(chat)
   }
 })

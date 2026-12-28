@@ -81,6 +81,7 @@ type Side = 'left' | 'right'
 // transformed box.
 const sheetAway = (side: Side) => ({ transform: `translateX(${side === 'left' ? -100 : 100}%)` })
 const SHEET_IN = { transform: 'translateX(0%)', transitionEnd: { transform: 'none' } }
+const peekRoom = ({ top, width }: { top: number; width: number }) => ({ marginTop: top, marginRight: -width, width: 'auto', overflow: 'visible' })
 const sheetProps = (side: Side, open: boolean) => ({
   role: 'dialog',
   'aria-modal': true,
@@ -89,28 +90,56 @@ const sheetProps = (side: Side, open: boolean) => ({
   'data-state': open ? 'open' : 'closed',
 })
 
+type SidePanelProps = {
+  side: Side
+  overlay: boolean
+  /** The closed left sidebar floating over the chat under the mouse (edge-peek.tsx): how far down it starts, and its width. */
+  peek?: { top: number; width: number }
+  /** Opened as a sheet from a peek: it's already out, so it doesn't slide in again. */
+  inPlace?: boolean
+  children: ReactNode
+}
+
 /** A sidebar beside the chat, or, with `overlay`, over it as a modal sheet (sheet.ts). */
-export function SidePanel({ side, overlay, children }: { side: Side; overlay: boolean; children: ReactNode }) {
+export function SidePanel({ side, overlay, peek, inPlace, children }: SidePanelProps) {
   const ref = useRef<HTMLDivElement>(null)
   const present = useIsPresent()
   useSheet(ref, overlay && present)
   // Above the chat header's panel toggles (z-20, so they stay clickable over the backdrop): the open sheet covers them.
-  const position = overlay ? `absolute inset-y-0 z-30 shadow-overlay ${side === 'left' ? 'left-0' : 'right-0'}` : 'shrink-0'
+  const sheet = `absolute inset-y-0 z-30 shadow-overlay ${side === 'left' ? 'left-0' : 'right-0'}`
+  // A peek is out of the row, so the chat never moves for it. Pinned, the same panel joins the row with a margin that
+  // takes back its width, which then opens: the panel stays put, over the chat until the chat has made room.
+  const [pin, setPin] = useState<'never' | 'over' | 'done'>('never')
+  if (peek && pin !== 'over') setPin('over')
+  const docked = `shrink-0 transition-[box-shadow] duration-(--base) motion-reduce:transition-none ${pin === 'over' ? 'relative z-30' : ''}`
+  const position = overlay ? sheet : peek ? `${sheet} ${present ? '' : 'pointer-events-none'}` : docked
   return (
     <m.div
       // A sheet and a docked sidebar move by different values, so one never turns into the other midway.
       key={overlay ? 'sheet' : 'docked'}
       ref={ref}
       className={`flex ${position}`}
-      data-side-panel={side}
+      {...(peek ? { 'data-peek': '' } : { 'data-side-panel': side })}
+      onAnimationComplete={() => !peek && pin === 'over' && setPin('done')}
       {...(overlay
-        ? { initial: sheetAway(side), animate: SHEET_IN, exit: sheetAway(side), ...sheetProps(side, present) }
-        : {
-            // Clipped only while sliding, so a resize handle can reach past the edge once open.
-            initial: { width: 0, overflow: 'hidden' },
-            animate: { width: 'auto', overflow: 'hidden', transitionEnd: { overflow: 'visible' } },
-            exit: { width: 0, overflow: 'hidden' },
-          })}
+        ? { initial: !inPlace && sheetAway(side), animate: SHEET_IN, exit: sheetAway(side), ...sheetProps(side, present) }
+        : peek
+          ? {
+              initial: { ...sheetAway(side), ...peekRoom(peek) },
+              animate: { ...SHEET_IN, ...peekRoom(peek) },
+              exit: sheetAway(side),
+            }
+          : {
+              // Clipped only while sliding, so a resize handle can reach past the edge once open.
+              initial: { width: 0, overflow: 'hidden' },
+              animate: {
+                ...(pin !== 'never' && { ...SHEET_IN, marginTop: 0, marginRight: 0 }),
+                width: 'auto',
+                overflow: 'hidden',
+                transitionEnd: { overflow: 'visible', ...(pin !== 'never' && SHEET_IN.transitionEnd) },
+              },
+              exit: { width: 0, overflow: 'hidden' },
+            })}
     >
       {children}
     </m.div>
@@ -516,6 +545,8 @@ export function PanelToggle({ side, label, noun, open, toggle, action, back }: P
         // A disclosure: screen readers say whether the sidebar it shows is open.
         aria-expanded={open}
         onClick={toggle}
+        // The mouse resting on it while the sidebar is closed peeks at it (edge-peek.tsx).
+        data-peek-toggle={side === 'left' && !open ? '' : undefined}
       >
         <svg
           className={side === 'left' ? '-scale-x-100' : ''}
