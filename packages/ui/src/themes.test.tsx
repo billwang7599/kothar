@@ -228,6 +228,26 @@ describe('theme table', () => {
     }
   })
 
+  it('keeps text readable on a Glass popup in the browser, over the dimmed page, on its panes and lit rows', () => {
+    expect(declarations(`:root[data-glass='blur'] :is(.material, :is(.bg-bg, .bg-panel, .bg-elevated):is(.shadow-floating, .shadow-overlay, .surface-over))`)).toMatch(
+      /background-color: var\(--glass-sheet\);/,
+    )
+    const backdrop = Number(css.match(/--color-backdrop: rgb\(0 0 0 \/ ([\d.]+)\);/)![1])
+    for (const scheme of SCHEMES) {
+      const { bg, panel, raised, text, muted, faint, green, amber } = THEMES.glass[scheme]
+      for (const material of THEMES.glass.backdrop[scheme]) {
+        const page = over(bg, material)
+        for (const under of [page, over(fade('#000000', backdrop), page)]) {
+          const sheet = over(THEMES.glass.sheet[scheme], under)
+          for (const pane of [sheet, over(panel, sheet), over(bg, sheet)])
+            for (const surface of [pane, over(raised, pane)])
+              for (const [name, color] of Object.entries({ text, muted, faint, green, amber }))
+                expect(contrast(color, surface), `${scheme} ${name} on ${surface}`).toBeGreaterThanOrEqual(name === 'faint' && surface !== pane ? 4 : 4.5)
+        }
+      }
+    }
+  })
+
   it('keeps secondary text readable on light pages and panels', () => {
     for (const [id, theme] of EVERY) {
       const { bg, panel, muted, faint } = theme.light
@@ -491,10 +511,12 @@ describe('appearance', () => {
     // The solid base is there for headings over scrolling rows (bg-panel-solid); the dialog tint is the window's only.
     expect(browser.props.get('--glass-base')).toBe(THEMES.glass.backdrop.dark.at(-1))
     expect(browser.props.has('--glass-dialog')).toBe(false)
+    expect(browser.props.get('--glass-sheet')).toBe(THEMES.glass.sheet.dark)
     chooseAppearance({ theme: 'default' })
     expect(browser.attrs.has('data-glass')).toBe(false)
     expect(browser.props.has('background')).toBe(false)
     expect(browser.props.has('--glass-base')).toBe(false)
+    expect(browser.props.has('--glass-sheet')).toBe(false)
 
     const desktop = fakePage({ desktop: true })
     startAppearance()
@@ -523,6 +545,9 @@ describe('appearance', () => {
     for (const token of TOKENS) expect(mac.props.get(`--${token}`)).toBe(tinted[token])
     expect(mac.props.get('--glass-base')).toBe(THEMES.glass.backdrop.dark.at(-1))
     expect(mac.props.get('--glass-dialog')).toBe(THEMES.glass.dialog.dark)
+    // The gradient's popup sheet and its text colours aren't the window's.
+    expect(mac.props.has('--glass-sheet')).toBe(false)
+    expect(mac.props.get('--faint')).toBe('#7b808c')
 
     setInstalledThemes([gruvbox])
     chooseAppearance({ theme: 'gruvbox' })

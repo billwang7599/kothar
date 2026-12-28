@@ -14,6 +14,7 @@ export type Theme = {
   backdrop?: { dark: readonly string[]; light: readonly string[] }
   vibrancy?: { dark: Partial<Palette>; light: Partial<Palette> }
   dialog?: { dark: string; light: string }
+  sheet?: { dark: string; light: string }
 }
 
 // One light from above for every theme. Each level is paper stacked on a desk: a hard 1 px contact line where the
@@ -88,7 +89,7 @@ export const THEMES = {
       border: '#ffffff1f',
       text: '#eef0f4',
       muted: '#a9adb8',
-      faint: '#7b808c',
+      faint: '#9196a1',
       accent: '#8a9dc4',
       'on-accent': '#0e1016',
       green: '#3fb67c',
@@ -106,7 +107,7 @@ export const THEMES = {
       faint: '#5b5e65',
       accent: '#2563d9',
       'on-accent': '#ffffff',
-      green: '#1f8a55',
+      green: '#166c42',
       amber: '#825406',
       red: '#c9302c',
     },
@@ -116,11 +117,13 @@ export const THEMES = {
     },
     // Over the OS blur, which already tints: a light tint for the window, and panels only shade it.
     vibrancy: {
-      dark: { bg: '#0c0d1266', panel: '#ffffff0a' },
-      light: { bg: '#ffffff66', panel: '#0000000a' },
+      dark: { bg: '#0c0d1266', panel: '#ffffff0a', faint: '#7b808c' },
+      light: { bg: '#ffffff66', panel: '#0000000a', green: '#1f8a55' },
     },
     // A lone dialog over the blurred app; light text has the thinner contrast margin, so its tint is thicker.
     dialog: { dark: '#0c0d1266', light: '#ffffffcc' },
+    // Popups and menus over the gradient, where the app behind them is dimmed: nearly solid, or it greys their text.
+    sheet: { dark: '#171920eb', light: '#fbfcfeeb' },
   },
 } as const satisfies Record<string, Theme>
 
@@ -193,6 +196,9 @@ function update(change: Partial<Pick<Appearance, 'wanted' | 'scheme'>>) {
   const dialog = theme.dialog?.[scheme]
   if (vibrancy && dialog) root.style.setProperty('--glass-dialog', dialog)
   else root.style.removeProperty('--glass-dialog')
+  const sheet = theme.sheet?.[scheme]
+  if (!vibrancy && sheet) root.style.setProperty('--glass-sheet', sheet)
+  else root.style.removeProperty('--glass-sheet')
   // The status bar, and wherever a browser colours it by the page, the strip behind the home gesture.
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')) meta.content = edgeOf(theme, scheme)
   localStorage.setItem(BARS_KEY, `${edgeOf(theme, 'light')} ${edgeOf(theme, 'dark')}`)
