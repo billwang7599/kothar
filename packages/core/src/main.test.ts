@@ -68,6 +68,15 @@ it("gives the development fake engine Kothar's MCP server, so plans and subagent
   expect(registeredAdapters({ KOTHAR_DEV: '1' }).find((a) => a.id === 'fake')?.kotharMcp).toBe(true)
 })
 
+it('every engine setup offers to install says what it needs, and Node.js where the command is npm', () => {
+  const engines = registeredAdapters({}).filter((a) => a.install)
+  expect(engines.map((a) => a.id)).toEqual(['claude-code', 'codex', 'opencode', 'antigravity'])
+  for (const { needs, install } of engines) {
+    expect(needs).toMatch(/account|plan/)
+    expect(needs!.includes('Node.js')).toBe(install!.startsWith('npm '))
+  }
+})
+
 it('hides pi but keeps its adapter', () => {
   expect(registeredAdapters({}).map((a) => a.id)).not.toContain('pi')
   expect(HIDDEN_ENGINES.map((a) => a.id)).toEqual(['pi'])

@@ -159,6 +159,11 @@ export function EngineCard({ engine, accounts, connected, primary, send, openAcc
             {accounts.keysOnly ? 'Add an API key…' : 'Add account…'}
           </Button>
         ))}
+      {install && engine.needs && (
+        <span className="text-sm text-pretty" data-install-needs>
+          {engine.needs}
+        </span>
+      )}
       {missing && (
         <span className="text-sm text-muted text-pretty" data-install-how>
           {install ? INSTALL_WORDS.command : fixAgent ? INSTALL_WORDS.agent : INSTALL_WORDS.other}

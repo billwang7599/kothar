@@ -610,7 +610,7 @@ function AiStep({ engines, accounts, connected, send, openSettings, next, extens
   )
   return (
     <>
-      <Heading title="Pick your AI" sub="Turn on one. You can add more later." />
+      <Heading title="Pick your AI" sub={engines.some((e) => e.installed) ? 'Turn on one. You can add more later.' : 'Install one you have an account for. You can add more later.'} />
       <ul ref={watchFocus} className="flex flex-col gap-8" aria-label="Engines">
         {engines.map((engine) => (
           <EngineCard

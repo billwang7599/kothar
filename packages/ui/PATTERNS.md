@@ -531,6 +531,8 @@ works at the computer Kothar runs on.
 - **An engine is a card as wide as the step,** one under the other, so a sign-in's steps or an install command fit on it.
   **Sign in…** signs in right there (`SignInAgain`, as the chat's banner does) and turns the engine on. Only an engine
   that takes just a key, or asks which provider first, opens its accounts in Settings.
+- **Not installed is never a dead end:** the card says what account the engine needs, and what its install command needs
+  first (`Adapter.needs`, so engines' own words stay in their adapters), then the whole command with Copy.
 - **Step dots** sit over the step's heading, in its column, and come and go with the step: never apart in a corner.
   They count only the steps that will show; with one step they keep their room but don't show. The bar above keeps
   its height on the intro, so nothing shifts when Skip setup appears.
