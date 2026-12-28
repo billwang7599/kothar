@@ -30,8 +30,6 @@ const subscribeOpen = (listener: () => void) => {
   return () => openListeners.delete(listener)
 }
 const openAsked = () => openAsks
-// The squeezed-away words take no room, so the gap before them goes too, leaving the icon centred.
-const NO_GAP = '@max-[560px]/header:-ml-6'
 /** The button's words for a space with no folder yet. */
 export const NO_FOLDER_LABEL = 'Add a folder'
 /** The same where one can't be added: on a paired device, and in a subagent's view-only chat. */
@@ -95,16 +93,19 @@ export function SpaceFolders(props: SpaceFoldersProps) {
           <Button
             variant="ghost"
             size="small"
-            className={`relative flex max-w-full min-w-0 shrink items-center gap-6 text-muted hover:text-text ${drop.over ? 'bg-raised text-text' : ''}`}
+            className={`relative flex max-w-full min-w-0 shrink items-center text-muted hover:text-text ${drop.over ? 'bg-raised text-text' : ''}`}
             aria-label={`${FOLDERS_TITLE}: ${first ? [label, ...folders.slice(1).map(folderName)].join(', ') : none}`}
             data-space-folders-button
             {...drop.handlers}
           >
             <FolderIcon />
-            <span className={`min-w-0 truncate ${first && paths.header ? 'font-mono' : ''} ${props.narrows ? `${HEADER_GIVES_WAY.folderWords} ${NO_GAP}` : ''}`}>
-              {label}
+            {/* One line of what fits: the name shortens to a few letters, then the count drops onto a second line, which
+                doesn't show, and last the name goes, with the gaps before them (margins, so they're clipped too). The
+                icon keeps its size and its place throughout. */}
+            <span className={`flex h-[1lh] min-w-0 flex-wrap overflow-hidden ${props.narrows ? HEADER_GIVES_WAY.folderWords : ''}`} data-folder-words>
+              <span className={`ml-6 max-w-max min-w-0 flex-[1_1_3ch] truncate ${first && paths.header ? 'font-mono' : ''}`}>{label}</span>
+              {folders.length > 1 && <span className={`ml-6 shrink-0 text-faint ${props.narrows ? HEADER_GIVES_WAY.folderCount : ''}`}>+{folders.length - 1}</span>}
             </span>
-            {folders.length > 1 && <span className={`shrink-0 text-faint ${props.narrows ? HEADER_GIVES_WAY.folderCount : ''}`}>+{folders.length - 1}</span>}
           </Button>
         </Popover.Trigger>
       </Hint>

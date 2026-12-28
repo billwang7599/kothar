@@ -76,3 +76,10 @@ test("a table's heads are the agent's words: sans semibold in their own case, ne
   expect(th['letter-spacing']).toBeUndefined()
   expect(JSON.stringify(th)).not.toContain('--mono')
 })
+
+// A table of many columns squeezed each to one word a line, though it can scroll sideways in its own box.
+test("a table's columns stay readable: short values on one line, other text a dozen letters or more", () => {
+  expect(rule('.markdown :is(th, td)')['min-width']).toBe('12ch')
+  expect(rule(".markdown [data-cell='short']")).toEqual({ 'min-width': '4em', 'white-space': 'nowrap' })
+  expect(rule(".markdown [data-cell='long']")['min-width']).toBe('20ch')
+})

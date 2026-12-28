@@ -33,6 +33,8 @@ describe('a sent message', () => {
     expect(ol.getAttribute('start')).toBe('3')
     expect(items(ol)).toHaveLength(2)
     expect(container.firstElementChild!.textContent).toBe('Steps:')
+    // Its room for the numbers grows with the text, or 10 and up hang out of the card at the largest sizes.
+    expect(ol.className).toMatch(/ps-\[calc\(20em\/13\)\]/)
   })
 
   test('nests lists by indent, a numbered list inside a bulleted one', () => {

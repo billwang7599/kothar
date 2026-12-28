@@ -4,6 +4,8 @@
 // sidebar's toggle pushed out of the header over the sidebar's first row, and the MCP tab's switches cut off at the
 // panel's right edge, sitting above their server's name. jsdom lays nothing out, so these check the classes that keep
 // it from happening; scripts/check-squeeze.mjs and real screenshots check the layout itself.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -233,10 +235,11 @@ test("below the folders' breakpoint the folder button keeps its icon, so a space
   expect(classes(folders)).not.toMatch(/(^|\s)@max-\[\d+px\]\/header:hidden(\s|$)/)
   expect(classes(folders)).toContain(HEADER_GIVES_WAY.folders)
   const button = folders.querySelector('[data-space-folders-button]')!
-  const [words, count] = [...button.querySelectorAll('span')]
+  const words = button.querySelector('[data-folder-words]')
+  const [label, count] = [...words!.children]
   // The words squeeze to nothing (still cut off, so the tooltip names the folder); the +N count goes.
   expect(classes(words!)).toContain(HEADER_GIVES_WAY.folderWords)
-  expect(classes(words!)).toContain('truncate')
+  expect(classes(label!)).toContain('truncate')
   expect(classes(count!)).toContain(HEADER_GIVES_WAY.folderCount)
   for (const cls of [HEADER_GIVES_WAY.folderWords, HEADER_GIVES_WAY.folderCount]) expect(breakpoint(cls)).toBe(breakpoint(HEADER_GIVES_WAY.folders))
   // The name leaves the icon its room at every width, rather than pushing it out of the header.
@@ -297,4 +300,27 @@ test('the sidebar toggles tell screen readers whether their sidebar is open', ()
     // Not also a pressed toggle, which a screen reader would read out as well.
     expect(toggle.hasAttribute('aria-pressed')).toBe(false)
   }
+})
+
+// At text size 18 and up two lines are taller than the header's fixed 44 px, which cut them top and bottom.
+test('a long name takes two lines only while both fit the header, and one from text size 18 up', () => {
+  const name = renderHeader().querySelector('[data-chat-name]')!
+  expect(classes(name)).toMatch(/(^|\s)header-name-lines(\s|$)/)
+  const css = readFileSync(join(import.meta.dirname, 'styles.css'), 'utf8')
+  const lines = /@utility header-name-lines \{\s*-webkit-line-clamp: clamp\(1, calc\(([\d.]+) \+ \(([\d.]+) \/ 13 - var\(--text-scale\)\) \* (\d+)\), 2\);/.exec(css)
+  const [base, limit, steep] = lines!.slice(1).map(Number)
+  const at = (size: number) => Math.min(2, Math.max(1, base! + (limit! / 13 - size / 13) * steep!))
+  expect([12, 13, 14, 15, 16, 17].map(at)).toEqual([2, 2, 2, 2, 2, 2])
+  expect([18, 19, 20].map(at)).toEqual([1, 1, 1])
+})
+
+test("the folder icon keeps its size however little room the name leaves it, and +1 is whole or not there", () => {
+  const button = renderHeader().querySelector('[data-space-folders-button]')!
+  expect(classes(button.querySelector('svg')!)).toMatch(/(^|\s)shrink-0(\s|$)/)
+  // The count drops onto a second line that doesn't show, rather than being cut.
+  const words = button.querySelector('[data-folder-words]')!
+  expect(classes(words)).toMatch(/(^|\s)flex-wrap(\s|$)/)
+  expect(classes(words)).toMatch(/(^|\s)h-\[1lh\](\s|$)/)
+  expect(classes(words)).toMatch(/(^|\s)overflow-hidden(\s|$)/)
+  expect(classes(words.lastElementChild!)).toMatch(/(^|\s)shrink-0(\s|$)/)
 })
