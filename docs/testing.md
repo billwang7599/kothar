@@ -52,8 +52,12 @@ tooltips), light and dark, and runs axe-core on each. Then it walks the keyboard
 closes it from any button, focus goes back, and focus shows on every Tab stop. Any new violation fails; known ones are
 listed in its `KNOWN` with why. axe is loaded into the page by the check, never bundled.
 
+Contrast is read by `bench/a11y/contrast.ts`. Where axe can't tell a text's background (a gradient, a sliding highlight, a
+see-through layer), the text is measured from a screenshot instead of being passed over, and each run plants two faint
+texts and fails if either gets through. The number of texts measured is printed beside each surface.
+
 ```sh
-npm run a11y:check                     # add -- --shots <folder> for a screenshot of each surface
+npm run a11y:check                     # add -- --shots <folder> for a screenshot of each surface, --theme glass for another theme
 ```
 
 ## Text that fits
