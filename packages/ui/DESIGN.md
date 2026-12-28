@@ -661,7 +661,8 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
   buttons that wrap leave 20 px between lines; a reply's bar sits 10 px up in a 10 px taller end, and a chat row is 10 px
   wider each side, since a row clips what hangs outside it; an ⓘ's square sits higher than its icon, clear of the field
   under it. `phone:check`'s sizes part (`bench/phone/sizes.ts`) opens every screen and holds 44 × 44 and no overlap for
-  every control on it.
+  every control on it. Its names part (`bench/phone/names.ts`) opens the Marketplace from 320 px up and holds that its
+  controls fit and a search shows its matches.
 - **Nothing waits on hover.** What a mouse reveals on hover shows at rest on a touch screen (`[@media(hover:none)]:opacity-100`,
   as the sidebar's ⋯ and a reply's Copy already did). Tooltips don't open on touch, so a tooltip never holds the only way
   to something.

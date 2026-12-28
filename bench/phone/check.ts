@@ -11,7 +11,7 @@
 //   node phone/check.ts --shots <folder>     also saves a screenshot of each step
 //   node phone/check.ts --only chromium      one browser
 //   node phone/check.ts --size 390           one window width, so the sizes can run side by side
-//   node phone/check.ts --part keyboard      one part: main, keyboard, swipe, sizes, pictures or returns
+//   node phone/check.ts --part keyboard      one part: main, keyboard, swipe, sizes, pictures, returns or names
 //   node phone/check.ts --part returns --returns 30   goes back to each chat 30 times rather than 5
 //   node phone/check.ts --part sizes --dark         the sizes part's screenshots in the dark
 //   node phone/check.ts --part sizes --text 22      the sizes part at that Font size
@@ -25,6 +25,7 @@ import { browserLock } from '../../scripts/ci-lock.mjs'
 import { checkComposer } from './composer.ts'
 import { FAKE_KEYBOARD, keyboardPass } from './keyboard.ts'
 import { picturesPass, png } from './pictures.ts'
+import { marketNames, NAMES_SIZES, namesMessages } from './names.ts'
 import { returnsPass, seedReturns, withoutToken } from './returns.ts'
 import { SIZES_GROUPS, sizesPass, smallIcon, tooSmall, type SizesGroup } from './sizes.ts'
 import { swipePass } from './swipes.ts'
@@ -659,10 +660,46 @@ async function sizesRun(engine: BrowserType, name: string, size: { width: number
   await kothar.close()
 }
 
+/** Controls and lists on small screens (names.ts). */
+async function namesRun(engine: BrowserType, name: string, size: { width: number; height: number }) {
+  const kothar = await startKothar()
+  const browser = await engine.launch()
+  const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(10_000)
+  const tag = `${name} ${size.width}×${size.height} names`
+  const shot = (step: string) => (shots ? page.screenshot({ path: join(shots, `${name}-${size.width}${dark ? '-dark' : ''}-${step}.png`) }) : undefined)
+  const expect = (ok: boolean, what: string) => expectThat(ok, `${tag}: ${what}`)
+  const part = async (what: string, go: () => Promise<void>) => {
+    try {
+      await go()
+    } catch (e) {
+      expect(false, `${what}: ${String(e).split('\n').slice(0, 3).join(' ')}`)
+      await shot(`names-${what}-error`)
+      // Whatever it left open stays out of the next part's way.
+      await page.reload()
+      await page.locator('[data-composer] textarea').waitFor({ timeout: 30_000 })
+    }
+  }
+  try {
+    await namesMessages(page)
+    await page.goto(kothar.url, { timeout: 30_000 })
+    await page.locator('[data-composer] textarea').waitFor({ timeout: 30_000 })
+    await page.waitForFunction(() => !document.querySelector('[data-setup-screen]'), undefined, { timeout: 20_000 })
+    await part('market', () => marketNames(page, expect, shot))
+  } catch (e) {
+    expect(false, String(e).split('\n')[0]!)
+  }
+  await browser.close()
+  await kothar.close()
+}
+
 const lock = await browserLock()
 try {
   for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]] as const) {
     if (only && only !== name) continue
+    if (!part || part === 'names') for (const size of NAMES_SIZES.filter((s) => !width || width === s.width)) await namesRun(engine, name, size)
+    if (part === 'names') continue
     // A phone upright, a small one, and one on its side (wider than 600 px, still a phone); an upright iPad for the
     // keyboard and the swipes, whose sidebars open over the chat there too.
     for (const size of [{ width: 390, height: 844 }, { width: 360, height: 800 }, { width: 844, height: 390 }, { width: 820, height: 1180 }]) {

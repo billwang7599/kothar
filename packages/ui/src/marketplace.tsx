@@ -10,7 +10,7 @@ import {
   type RestartState,
   type ThemePreview,
 } from '@kothar/core/shared'
-import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, type ConfirmRequest } from './controls.tsx'
+import { Button, Chevron, confirm, ErrorText, Hint, Meter, showToast, useEdgeFade, type ConfirmRequest } from './controls.tsx'
 import { HoverGlide } from './hover-glide.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon as Glyph, PanelIcon } from './panel-icons.tsx'
@@ -581,6 +581,8 @@ export function MarketplaceDialog(props: DialogProps) {
   const [folder, setFolder] = useState<FolderMode | null>(null)
   const local = useLocalInstall(market, send)
   const listRef = useRef<HTMLDivElement>(null)
+  // The categories scroll sideways on a phone (touch.css), fading out where there are more.
+  const [fade] = useEdgeFade<HTMLDivElement>()
   // Under the two-pane width the list fills the popup and a pick pushes its detail in, with a back arrow (macOS-style
   // drill-in), rather than stacking both with the list squeezed to two rows. drilled: the detail is the one showing
   // there. Wider, both panes show and it changes nothing.
@@ -597,7 +599,17 @@ export function MarketplaceDialog(props: DialogProps) {
     flushSync(() => setDrilled(false))
     listRef.current?.focus()
   }
+  // What's listed is about to change: back to the top first, or a scrolled list could stay past the end of a shorter one
+  // and look empty.
+  const toTop = () => {
+    if (listRef.current) listRef.current.scrollTop = 0
+  }
+  const chooseShow = (next: ShowFilter) => {
+    toTop()
+    setShow(next)
+  }
   const chooseView = (next: MarketView) => {
+    toTop()
     setView(next)
     saveView(next)
   }
@@ -612,6 +624,7 @@ export function MarketplaceDialog(props: DialogProps) {
   // Turned off while open on a category it no longer shows: the first it does.
   if (!kinds.includes(kind)) setKind(kinds[0]!)
   const pickKind = (next: MarketKindFilter) => {
+    toTop()
     setKind(next)
     saveKind(next)
     setQuery('')
@@ -780,7 +793,8 @@ export function MarketplaceDialog(props: DialogProps) {
             </Hint>
           )}
           <MoreActions
-            {...{ connected, pickFolder, catalogOn, show, setShow, updates, view }}
+            {...{ connected, pickFolder, catalogOn, show, updates, view }}
+            setShow={chooseShow}
             open={(mode) => void openFolder(mode)}
             setView={chooseView}
           />
@@ -790,7 +804,7 @@ export function MarketplaceDialog(props: DialogProps) {
       {/* One row: the categories first, where the eye lands, then the search, then the order. What the list shows
           (Everything / Installed / Updates) and how it's drawn (List / Grid / Compact) are in the ⋯. */}
       <div className="flex shrink-0 flex-wrap items-center gap-x-12 gap-y-6 border-b px-16 py-8" data-market-toolbar>
-        <div className="flex shrink-0 rounded border bg-panel p-2 shadow-sunken" role="group" aria-label="Category">
+        <div ref={fade} className="edge-fade flex max-w-full shrink-0 rounded border bg-panel p-2 shadow-sunken" role="group" aria-label="Category">
           {KIND_FILTERS.filter((f) => kinds.includes(f.value)).map((f) => {
             // While searching, no tab is picked: each says how many it matched, and picking one ends the search.
             const matched = found?.find((group) => group.id === f.value)?.rows.length ?? 0
@@ -822,12 +836,13 @@ export function MarketplaceDialog(props: DialogProps) {
           autoFocus
           spellCheck={false}
           onChange={(e) => {
+            toTop()
             setQuery(e.target.value)
             setDrilled(false)
           }}
           onKeyDown={move}
         />
-        <ShowChip show={show} updates={updates} setShow={setShow} />
+        <ShowChip show={show} updates={updates} setShow={chooseShow} />
         <SortControl
           node={{ type: 'sort', value: order.by, direction: order.direction, action: 'sort', options: [...SORTS] }}
           act={({ value }) => {
