@@ -1,12 +1,13 @@
 // What first run knows and shows, shared by the setup screen (setup-screen.tsx), the one first-run surface, and
 // Settings: whether setup is done, and an engine as a card on Pick your AI. Engine status comes from the adapters' own
 // detection (EngineInfo), never from engine names.
-import type { ChatInfo, DetectedSetup, EngineAccounts, EngineInfo, FirstRunState } from '@kothar/core/shared'
+import type { ChatInfo, ClientMessage, DetectedSetup, EngineAccounts, EngineInfo, FirstRunState } from '@kothar/core/shared'
 import { Button, CARD } from './controls.tsx'
-import { EngineStatus, InstallCommand, readiness, type EngineReadiness } from './engine-state.tsx'
+import { EngineStatus, InstallCommand, readiness } from './engine-state.tsx'
 import { engineName } from './state.ts'
 import { MUTED_WRAP } from './shared-classes.ts'
-import { SIGN_IN_ON_COMPUTER } from './sign-in-again.tsx'
+import { SIGN_IN_ON_COMPUTER, SignInAgain, signsInElsewhere, signsInHere } from './sign-in-again.tsx'
+import { Text, TextRow } from './text-row.tsx'
 
 // Setup's own state lives in the main folder's settings.json (WorkFolder.setup, changed with setup.note), never in the
 // window's storage: an empty main folder is never set up, whichever browser opens it. Keys this window kept before
@@ -55,15 +56,14 @@ export const opensWorkspace = (engines: EngineInfo[], chats: ChatInfo[], setup: 
 
 type EngineCardProps = {
   engine: EngineInfo
-  state: EngineReadiness
-  canSignIn: boolean
-  /** It signs in only on the computer, and this is a paired device: words in place of the button. */
-  signInElsewhere?: boolean
+  /** Its accounts, so a signed-out login signs in right on the card. */
+  accounts?: EngineAccounts
   connected: boolean
   /** Its action is the next thing to do. */
   primary: boolean
-  signIn: () => void
-  turnOn: () => void
+  send: (m: ClientMessage) => void
+  /** Opens its accounts in Settings, for an engine that takes only a key, or asks which provider first. */
+  openAccounts: () => void
   /** Opens the engine's row in Settings → Engines: where an ACP agent's command is fixed when it isn't found. */
   openEngine?: () => void
 }
@@ -75,13 +75,24 @@ export const INSTALL_WORDS = {
   other: 'Install it, then Check again.',
 } as const
 
-/** One engine as a card: its name, where it stands, and the one thing to do next. A ready one has a green edge. */
-export function EngineCard({ engine, state, canSignIn, signInElsewhere = false, connected, primary, signIn, turnOn, openEngine }: EngineCardProps) {
+/**
+ * One engine as a card across the step: its name, where it stands, and the one thing to do next. A ready one has a green
+ * edge. Sign in… runs the sign-in on the card, as the chat's banner does, and turns the engine on, so once it's through
+ * the card reads Ready.
+ */
+export function EngineCard({ engine, accounts, connected, primary, send, openAccounts, openEngine }: EngineCardProps) {
   const name = engineName(engine)
+  const state = readiness(engine, accounts)
   const missing = state === 'missing'
+  const signedOut = state === 'signedOut'
+  const active = accounts?.accounts.find((a) => a.id === accounts.active)
+  // It signs in only on the computer, and this is a paired device: words in place of the button.
+  const elsewhere = signedOut && signsInElsewhere(accounts, active)
+  const turnOn = () => send({ type: 'engine.setEnabled', engine: engine.id, enabled: true })
+  const variant = primary ? 'primary' : 'default'
   const install = missing && !!engine.install
   // Without an install command (an ACP agent), what detection said, such as "x not found", and the way to fix it.
-  const note = missing && !install ? engine.detail : state === 'signedOut' && !canSignIn ? engine.detail : undefined
+  const note = (missing && !install) || (signedOut && (!accounts || accounts.keysOnly)) ? engine.detail : undefined
   const fixAgent = missing && !install && !!engine.acp && !!openEngine
   const ready = state === 'ready'
   return (
@@ -91,27 +102,63 @@ export function EngineCard({ engine, state, canSignIn, signInElsewhere = false, 
       data-ready={ready || undefined}
       data-hairline="outline"
     >
-      <div className="flex min-w-0 items-start gap-8">
-        <span className="min-w-0 flex-1 font-semibold wrap-break-word">{name}</span>
-        {ready && (
-          <span aria-hidden="true" className="grid size-20 shrink-0 place-items-center rounded-full bg-green text-xs text-on-accent">
-            ✓
-          </span>
-        )}
-      </div>
-      <EngineStatus state={state} />
-      {state === 'signedOut' && signInElsewhere && <span className={MUTED_WRAP}>{SIGN_IN_ON_COMPUTER}</span>}
-      {state === 'signedOut' && canSignIn && !signInElsewhere && (
-        <Button size="small" className="w-fit" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={signIn}>
-          Sign in…
-        </Button>
-      )}
+      <TextRow
+        className="min-h-20"
+        after={
+          <>
+            <EngineStatus state={state} />
+            {ready && (
+              <span aria-hidden="true" className="grid size-20 shrink-0 place-items-center rounded-full bg-green text-xs text-on-accent">
+                ✓
+              </span>
+            )}
+          </>
+        }
+      >
+        <Text kind="name" className="font-semibold">
+          {name}
+        </Text>
+      </TextRow>
+      {elsewhere && <span className={MUTED_WRAP}>{SIGN_IN_ON_COMPUTER}</span>}
       {state === 'off' && (
-        <Button size="small" className="w-fit" variant={primary ? 'primary' : 'default'} disabled={!connected} onClick={turnOn}>
+        <Button size="small" className="w-fit" variant={variant} disabled={!connected} onClick={turnOn}>
           Turn on
         </Button>
       )}
       {note && <span className={MUTED_WRAP}>{note}</span>}
+      {signedOut &&
+        accounts &&
+        !elsewhere &&
+        (signsInHere(accounts, active) ? (
+          // As tall as the box for a code, so the card keeps its height as the sign-in starts.
+          <div className="flex min-h-28 min-w-0 items-center">
+            <SignInAgain
+              accounts={accounts}
+              account={active}
+              connected={connected}
+              variant={variant}
+              label="Sign in…"
+              send={(m) => {
+                if (m.type === 'account.signInAgain' && !engine.enabled) turnOn()
+                send(m)
+              }}
+            />
+          </div>
+        ) : (
+          <Button
+            size="small"
+            className="w-fit"
+            variant={variant}
+            disabled={!connected}
+            onClick={() => {
+              // Settings lists the accounts of engines that are on.
+              if (!engine.enabled) turnOn()
+              openAccounts()
+            }}
+          >
+            {accounts.keysOnly ? 'Add an API key…' : 'Add account…'}
+          </Button>
+        ))}
       {missing && (
         <span className="text-sm text-muted text-pretty" data-install-how>
           {install ? INSTALL_WORDS.command : fixAgent ? INSTALL_WORDS.agent : INSTALL_WORDS.other}

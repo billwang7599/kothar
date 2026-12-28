@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ChatInfo, ClientMessage, DetectedSetup, EngineInfo, FirstRunState } from '@kothar/core/shared'
+import type { ChatInfo, ClientMessage, DetectedSetup, EngineAccounts, EngineInfo, FirstRunState } from '@kothar/core/shared'
 import { INSTALL_WORDS, retireSetupKeys } from './setup-parts.tsx'
 import mainSource from './main.tsx?raw'
 import { FORM_MS } from './intro-field.ts'
@@ -14,6 +14,7 @@ import { resetIdleGate } from './idle-gate.ts'
 import { introNews, resetIntroNews } from './intro-news.ts'
 import { receiveSuggestions, resetSuggestions } from './import-projects.tsx'
 import { useSetupGate } from './setup-gate.ts'
+import { Progress } from './sign-in-again.tsx'
 import { INTRO_TIMES, introPlayed, SetupScreen, START_STEP, WELCOME, type SetupStep } from './setup-screen.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -46,18 +47,18 @@ const readyEngine = engine({})
 const missingEngine = engine({ id: 'alpha', name: 'Alpha', installed: false, install: 'npm i -g alpha' })
 const home = { id: 'main', name: 'Home', folders: [], files: [], engine: 'fake', archived: false, extension: 'home' } as unknown as ChatInfo
 
-type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; chats?: ChatInfo[]; canImport?: boolean; setup?: FirstRunState }
+type ShowOptions = { start?: SetupStep; engines?: EngineInfo[]; accounts?: EngineAccounts[]; chats?: ChatInfo[]; canImport?: boolean; setup?: FirstRunState }
 
-function show({ start, engines = [readyEngine], chats = [home], canImport = false, setup }: ShowOptions = {}) {
+function show({ start, engines = [readyEngine], accounts = [], chats = [home], canImport = false, setup }: ShowOptions = {}) {
   const sent: ClientMessage[] = []
   const actions = { close: vi.fn(), openSettings: vi.fn(), ...(canImport && { importProjects: vi.fn() }) }
-  const draw = (engines: EngineInfo[], open = true) => {
+  const draw = (engines: EngineInfo[], open = true, now = accounts) => {
     act(() =>
       root.render(
         <LazyMotion features={domAnimation} strict>
           <MotionConfig transition={{ duration: 0 }}>
             <Tooltip.Provider>
-              <SetupScreen open={open} start={start} engines={engines} accounts={[]} chats={chats} setup={setup} connected send={(m) => sent.push(m)} {...actions} />
+              <SetupScreen open={open} start={start} engines={engines} accounts={now} chats={chats} setup={setup} connected send={(m) => sent.push(m)} {...actions} />
             </Tooltip.Provider>
           </MotionConfig>
         </LazyMotion>,
@@ -494,6 +495,53 @@ test('a Not installed card is never a dead end: it says what to do and offers th
   // Neither: still a line saying what to do, with Check again beside the cards.
   expect(card('Bare').textContent).toContain(INSTALL_WORDS.other)
   expect(button('Check again')).toBeTruthy()
+})
+
+test('Sign in… on a card signs in right there and turns the engine on; the card shows each step, then Ready', async () => {
+  await Progress.late.start()
+  const signedOut = engine({ id: 'claude-code', name: 'Claude Code', enabled: false, signedIn: false })
+  const accounts: EngineAccounts = { engine: 'claude-code', active: 'default', apiKeys: true, accounts: [{ id: 'default', kind: 'login', signedIn: false }] }
+  const { sent, draw, openSettings } = show({ start: 'ai', engines: [signedOut], accounts: [accounts] })
+  const card = () => screen().querySelector<HTMLElement>('li[aria-label="Claude Code"]')!
+  click(button('Sign in…'))
+  expect(sent).toEqual([
+    { type: 'engine.setEnabled', engine: 'claude-code', enabled: true },
+    { type: 'account.signInAgain', engine: 'claude-code', accountId: 'default' },
+  ])
+  expect(openSettings).not.toHaveBeenCalled()
+  const on = { ...signedOut, enabled: true }
+  const during = (login: EngineAccounts['login']) => draw([on], true, [{ ...accounts, login: { accountId: 'default', ...login } }])
+  during({})
+  expect(card().textContent).toContain('Opening the sign-in page…')
+  during({ url: 'https://example.test/sign-in' })
+  expect(card().querySelector('a[href="https://example.test/sign-in"]')).not.toBeNull()
+  expect(card().querySelector('input[aria-label="Sign-in code"]')).not.toBeNull()
+  sent.length = 0
+  click(button('Cancel'))
+  expect(sent).toEqual([{ type: 'account.cancelLogin', engine: 'claude-code' }])
+  during({ error: 'Signing in took too long.' })
+  expect(card().querySelector('[role="alert"]')!.textContent).toContain('Signing in took too long.')
+  expect(button('Dismiss')).toBeTruthy()
+  draw([on], true, [{ ...accounts, accounts: [{ id: 'default', kind: 'login', signedIn: true, label: 'me@home.test' }] }])
+  expect(card().textContent).toContain('Ready')
+  expect(button('Sign in…')).toBeUndefined()
+  expect(button('Continue')).toBeTruthy()
+})
+
+test('an engine that takes only a key, or asks which provider first, opens its accounts instead of a sign-in that would fail', () => {
+  const accounts = (id: string, change: Partial<EngineAccounts>): EngineAccounts => ({ engine: id, active: 'default', apiKeys: true, accounts: [{ id: 'default', kind: 'login', signedIn: false }], ...change })
+  const { sent, openSettings } = show({
+    start: 'ai',
+    engines: [engine({ id: 'keys', name: 'Keys', signedIn: false, detail: 'Run keys in a terminal and sign in' }), engine({ id: 'many', name: 'Many', signedIn: false })],
+    accounts: [accounts('keys', { keysOnly: true }), accounts('many', { providers: [] })],
+  })
+  expect(button('Sign in…')).toBeUndefined()
+  expect(screen().textContent).toContain('Run keys in a terminal and sign in')
+  click(button('Add an API key…'))
+  expect(openSettings).toHaveBeenLastCalledWith('accounts', 'accounts-keys')
+  click(button('Add account…'))
+  expect(openSettings).toHaveBeenLastCalledWith('accounts', 'accounts-many')
+  expect(sent).toEqual([])
 })
 
 test('main opens it on the intro each time the app opens, from the first frame; reopened, it starts on Pick your AI', () => {

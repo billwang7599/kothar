@@ -516,15 +516,21 @@ works at the computer Kothar runs on.
   ━ ·
   PICK YOUR AI
   Turn on one. You can add more later.
-  ┌────────────────────┐ ┌────────────────────┐
-  │ Claude Code        │ │ Codex              │
-  │ Ready              │ │ Not signed in      │
-  └────────────────────┘ └────────────────────┘
+  ┌────────────────────────────────────────────────────────┐
+  │ Claude Code                                    Ready ✓ │
+  └────────────────────────────────────────────────────────┘
+  ┌────────────────────────────────────────────────────────┐
+  │ Codex                                    Not signed in │
+  │ [Sign in…]                                             │
+  └────────────────────────────────────────────────────────┘
   Check again   Add another agent…                         Continue
 ```
 
 - **Setup asks only what Kothar can't work without:** an engine. Where do you want to start? follows only when there's
   something to import. Extensions, tools and Memory are never a setup step; the Marketplace has them later.
+- **An engine is a card as wide as the step,** one under the other, so a sign-in's steps or an install command fit on it.
+  **Sign in…** signs in right there (`SignInAgain`, as the chat's banner does) and turns the engine on. Only an engine
+  that takes just a key, or asks which provider first, opens its accounts in Settings.
 - **Step dots** sit over the step's heading, in its column, and come and go with the step: never apart in a corner.
   They count only the steps that will show; with one step they keep their room but don't show. The bar above keeps
   its height on the intro, so nothing shifts when Skip setup appears.

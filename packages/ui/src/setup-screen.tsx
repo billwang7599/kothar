@@ -608,25 +608,19 @@ function AiStep({ engines, accounts, connected, send, openSettings, next, extens
     },
     [ready, connected, checking, checkAgain],
   )
-  const turnOn = (engine: EngineInfo) => send({ type: 'engine.setEnabled', engine: engine.id, enabled: true })
   return (
     <>
       <Heading title="Pick your AI" sub="Turn on one. You can add more later." />
-      <ul ref={watchFocus} className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-8" aria-label="Engines">
+      <ul ref={watchFocus} className="flex flex-col gap-8" aria-label="Engines">
         {engines.map((engine) => (
           <EngineCard
             key={engine.id}
             engine={engine}
-            state={readiness(engine, accountsOf(engine))}
-            canSignIn={!!accountsOf(engine)}
-            signInElsewhere={signsInElsewhere(accountsOf(engine))}
+            accounts={accountsOf(engine)}
             connected={connected}
             primary={engine.id === primary}
-            signIn={() => {
-              if (!engine.enabled) turnOn(engine)
-              openSettings('accounts', `accounts-${engine.id}`)
-            }}
-            turnOn={() => turnOn(engine)}
+            send={send}
+            openAccounts={() => openSettings('accounts', `accounts-${engine.id}`)}
             openEngine={() => openSettings('engines', settingAnchor('engine', engine.id))}
           />
         ))}

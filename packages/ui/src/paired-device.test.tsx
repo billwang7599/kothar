@@ -121,7 +121,7 @@ describe('an engine whose sign-in goes back to localhost', () => {
   const again = (accounts: EngineAccounts) => <SignInAgain accounts={accounts} account={account} connected send={send} />
   const banner = (accounts: EngineAccounts) => <EngineBanner engine={engine} accounts={accounts} account={account} send={send} openEngines={() => {}} />
   const card = (accounts: EngineAccounts) => (
-    <EngineCard engine={engine} state="signedOut" canSignIn signInElsewhere={signsInElsewhere(accounts)} connected primary signIn={() => {}} turnOn={() => {}} />
+    <EngineCard engine={engine} accounts={accounts} connected primary send={send} openAccounts={() => {}} />
   )
 
   test.each([['the failed message and Settings', again], ['the banner', banner], ['setup', card]])('%s say where to sign in, with no button', async (_, node) => {

@@ -20,6 +20,14 @@ export function needsSignIn(accounts: EngineAccounts | undefined, account: Accou
   return !!accounts && !accounts.keysOnly && !!account && account.kind === 'login' && account.signedIn === false
 }
 
+/**
+ * The same, for one that may never have been signed in: an engine with several providers (OpenCode) has to be told which
+ * first, so its own login starts from Add account… instead.
+ */
+export function signsInHere(accounts: EngineAccounts | undefined, account: Account | undefined): account is Account {
+  return needsSignIn(accounts, account) && (!accounts?.providers || !!account.provider)
+}
+
 /** What stands in for a sign-in button on a paired device that can't finish that sign-in. */
 export const SIGN_IN_ON_COMPUTER = 'Sign in on your computer'
 
@@ -44,10 +52,12 @@ type Props = {
   size?: 'small' | 'normal'
   /** The button's words: "Sign in again" for an account that was signed in, "Sign in…" where it may never have been. */
   label?: string
+  /** The button's look: filled, unless something else in view is the next thing to do. */
+  variant?: 'primary' | 'default'
 }
 
 /** Sign in again, or the sign-in it started while it runs; only words where it can't be done from here. */
-export function SignInAgain({ accounts, account, connected, send, size = 'small', label = 'Sign in again' }: Props) {
+export function SignInAgain({ accounts, account, connected, send, size = 'small', label = 'Sign in again', variant = 'primary' }: Props) {
   const reduced = useReducedMotionConfig()
   const engine = accounts.engine
   const login = accounts.login?.accountId === account.id ? accounts.login : undefined
@@ -72,7 +82,7 @@ export function SignInAgain({ accounts, account, connected, send, size = 'small'
       {!login ? (
         <Button
           size={size}
-          variant="primary"
+          variant={variant}
           disabled={!connected || busy}
           onClick={(e) => {
             pressed.current = e.currentTarget

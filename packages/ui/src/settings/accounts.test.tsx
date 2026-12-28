@@ -253,6 +253,21 @@ test('a signed-out account says so quietly and offers Sign in again for that acc
   expect(sent).toEqual([{ type: 'account.signInAgain', engine: 'claude-code', accountId: 'work' }])
 })
 
+test('a terminal login that was never signed in offers Sign in… on its row, unless the engine asks which provider first', () => {
+  const sent: ClientMessage[] = []
+  const signedOut: EngineAccounts = { ...base, active: 'default', accounts: [{ id: 'default', kind: 'login', signedIn: false }] }
+  show(signedOut, sent)
+  act(() => button('Sign in…', row('default'))[0]!.click())
+  expect(sent).toEqual([{ type: 'account.signInAgain', engine: 'claude-code', accountId: 'default' }])
+  // Its steps take a line of their own, so they never squeeze the name.
+  show({ ...signedOut, login: { accountId: 'default', url: 'https://example.com/sign-in' } })
+  expect(row('default').querySelector('[role="status"]')!.parentElement!.className).toContain('basis-full')
+  show({ ...signedOut, providers: [] })
+  expect(button('Sign in…')).toHaveLength(0)
+  show({ ...signedOut, keysOnly: true })
+  expect(button('Sign in…')).toHaveLength(0)
+})
+
 test('signing in again shows on its row, and leaves Add account free', () => {
   const sent: ClientMessage[] = []
   show({ ...expired, login: { accountId: 'work', url: 'https://example.com/sign-in' } }, sent)
