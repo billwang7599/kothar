@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { Extension, ExtensionHost, ExtensionManifest } from '@kothar/extension-api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeAdapter, type FakeStep } from './adapters/fake.ts'
@@ -506,8 +506,17 @@ describe('the core', () => {
 
     t.handle({ type: 'communityExtensions.setEnabled', enabled: true })
     t.handle({ type: 'extension.setEnabled', extensionId: 'counter', enabled: true })
+    // Uninstall promises that what was made with it, and its settings, stay (uninstallQuestion in the UI).
+    const made = [join(t.garage, 'extensions', 'counter', 'notes', 'one.md'), join(t.garage, 'chats', 'a-space', 'counter', 'two.md')]
+    for (const file of made) {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, 'Mine')
+    }
+    const settingsBefore = settingsOf(t.garage).extensions.counter
     t.handle({ type: 'market.uninstall', kind: 'extension', id: 'counter' })
     expect(existsSync(dir)).toBe(false)
+    expect(made.map((file) => readFileSync(file, 'utf8'))).toEqual(['Mine', 'Mine'])
+    expect({ ...settingsOf(t.garage).extensions.counter, enabled: settingsBefore.enabled }).toEqual(settingsBefore)
     expect(settingsOf(t.garage).extensions.counter.enabled).toBeUndefined()
     expect(t.messages).toContainEqual({ type: 'extension.removed', extensionId: 'counter' })
     expect(t.core.extensions().some((m) => m.id === 'counter')).toBe(false)

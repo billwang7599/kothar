@@ -493,7 +493,8 @@ your extension, build it again and press **Reinstall** to copy it again, then re
 ### Uninstall
 
 Click **Uninstall…** on the extension's page in Settings (its row under **Installed**), or on its entry in the Marketplace. Kothar
-deletes the extension's code. Files the extension saved for itself stay in Kothar's main folder, in `extensions/<id>/`.
+deletes the extension's code and nothing else: what you made with it stays, in `extensions/<id>/` in Kothar's main folder and in
+each space's own folder, and so do its settings. Install it again to use them.
 
 ## The risks
 

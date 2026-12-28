@@ -39,17 +39,20 @@ export function marketFailure(error: string, online: boolean) {
         : "Couldn't reach the Marketplace. Check your connection and try again."
 }
 
-/** What Uninstall asks: what goes and what stays. Nothing installed can be put back without installing it again. */
+/**
+ * What Uninstall asks: what goes and what stays. Nothing installed can be put back without installing it again. An
+ * extension's own data stays, all of it: its settings, its folder (host.storage), its files in each space
+ * (host.chatStorage) and its chats. Only community/<id>, the code, is deleted.
+ */
 export function uninstallQuestion({ kind, name, local, inUse }: { kind: CatalogKind; name: string; local?: boolean; inUse?: boolean }) {
-  const again = local ? 'Reinstalling copies it from its folder again.' : 'Installing it again downloads it afresh.'
   const body =
     kind === 'extension'
-      ? `It's turned off, and its panels, tools and commands go. Its files are deleted; its settings and saved data stay. ${again}`
+      ? `Everything you made with it stays, and so do its settings. Only the extension goes, with its panels, tools and commands. Install it ${local ? 'from its folder ' : ''}again to get them back.`
       : kind === 'tool'
         ? 'Chats stop getting its tools from their next message. Its settings and saved keys are deleted.'
         : kind === 'skill'
           ? 'Agents stop seeing it. Its folder and everything in it are deleted.'
-          : `${inUse ? 'It’s the theme in use, so the window goes back to Default. ' : ''}Its files are deleted. ${again}`
+          : `${inUse ? 'It’s the theme in use, so the window goes back to Default. ' : ''}Only Kothar's copy of it is deleted. ${local ? 'You can install it from its folder again.' : 'You can install it again.'}`
   return { text: `Uninstall ${name}?`, body, ok: 'Uninstall', danger: true }
 }
 
