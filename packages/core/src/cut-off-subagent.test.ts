@@ -252,6 +252,44 @@ describe('a subagent cut off by a restart', () => {
     expect(third.queued(spaceId, id)).toEqual([])
     expect(third.reports(spaceId, id)).toHaveLength(1)
     expect(third.entry(spaceId, id)?.state).toBe('review')
+    // Still there to carry on, as its lead was told.
+    expect(third.chat(id)).toMatchObject({ status: 'idle' })
+  })
+
+  // A subagent cut off two starts ago, whose lead has read that it was.
+  const readLongAgo = async () => {
+    const left = await cutOff(uncommitted)
+    const t = await start(left.garage)
+    t.core.resume()
+    await until(() => t.reports(left.spaceId, left.id).length === 1)
+    await t.idle(left.spaceId)
+    await t.quit()
+    return { ...left, t: await start(left.garage) }
+  }
+
+  it('carried on after a second restart, works where it stopped, reports, and is gone for good', async () => {
+    const { t, garage, spaceId, id, path } = await readLongAgo()
+    await until(() => t.entry(spaceId, id)?.state === 'review')
+    t.planned.push([{ type: 'text.completed', text: 'Finished' }])
+    t.handle({ type: 'chat.send', chatId: id, text: 'Go on' })
+    await until(() => t.reports(spaceId, id).length === 2)
+    expect(t.reports(spaceId, id)[1]).toMatchObject({ text: 'Finished' })
+    expect(t.reports(spaceId, id)[1]).not.toHaveProperty('error')
+    expect(t.cwds).toContain(path)
+    await until(() => !t.chat(id))
+    await t.idle(spaceId)
+    await t.quit()
+    expect((await start(garage)).chat(id)).toBeUndefined()
+  })
+
+  it('cleared after a second restart, is gone for good, its changes left for review', async () => {
+    const { t, garage, spaceId, id, path } = await readLongAgo()
+    t.handle({ type: 'chat.interrupt', chatId: id })
+    expect(t.chat(id)).toBeUndefined()
+    await until(() => t.entry(spaceId, id)?.state === 'review')
+    await t.quit()
+    expect((await start(garage)).chat(id)).toBeUndefined()
+    expect(existsSync(join(path, 'wip.txt'))).toBe(true)
   })
 
   it('left `working` in chat.json by an older version recovers on the next start, its chat still there or not', async () => {
@@ -268,6 +306,8 @@ describe('a subagent cut off by a restart', () => {
     kept.core.resume()
     await until(() => kept.reports(spaceId, id).length === 1)
     await kept.idle(spaceId)
+    kept.handle({ type: 'chat.interrupt', chatId: id })
+    await until(() => kept.entry(spaceId, id)?.state === 'review')
     await kept.quit()
     stuck()
 

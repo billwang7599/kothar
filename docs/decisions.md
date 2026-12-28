@@ -267,7 +267,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   before the computer last started, or whose pid now runs a process that started at another time, is stale: after a
   crash and a restart the old pid often belongs to something else, and Kothar refused to open for good.
 - **A restart picks up where Kothar stopped.** A cut-off subagent stays idle, its lead is told and its changes
-  wait for review; a message carries it on, and Stop clears it. Whether a subagent runs is asked of its chat, never of
+  wait for review; a message carries it on, and Stop clears it. Until one of those, it stays through every later
+  start, without a second report: its lead was told it's kept. Whether a subagent runs is asked of its chat, never of
   the state saved in `workerBranches`, which a quit leaves at `working`. Queues (`queue.json`) run after
   startup. Leftover processes from an earlier core are stopped only when pid start time and command match
   (`process-records.ts`), so a reused pid is never killed.

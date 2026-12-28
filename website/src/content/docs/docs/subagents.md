@@ -150,4 +150,4 @@ find on the diff:
 ## After a restart
 
 A subagent cut off by a quit or crash stays. Its lead gets a report saying so, so it can carry the subagent on or start
-another.
+another. The subagent stays until it's carried on and reports, or you pick **Remove subagent** in its ⋯ menu.

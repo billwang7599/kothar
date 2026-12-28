@@ -440,14 +440,16 @@ describe('chats', () => {
       expect(t.calls[0]!.prompt).toContain('Half done')
       expect(t.calls[0]!.prompt).toContain('cut off')
       expect(existsSync(join(dirOf(space.id), QUEUE_FILE))).toBe(false)
-      // The lead can carry it on: it's still there until the lead's read its report and a start finds it unchanged.
+      // The lead was told its chat is kept, so it's there at every later start, and isn't reported again.
       expect(chatOf(t.core, 'cut')).toBeDefined()
       await t.core.close()
-
-      const again = setup(textScript, garage)
-      expect(chatOf(again.core, 'cut')).toBeUndefined()
-      expect(existsSync(dirOf('cut'))).toBe(false)
-      expect(queueOf(again, space.id)).toEqual([])
+      for (let start = 0; start < 2; start++) {
+        const again = setup(textScript, garage)
+        expect(chatOf(again.core, 'cut')).toMatchObject({ status: 'idle' })
+        expect(entriesOf(again.core, 'cut')).toContainEqual(expect.objectContaining({ type: 'text.completed', text: 'Half done' }))
+        expect(queueOf(again, space.id)).toEqual([])
+        await again.core.close()
+      }
     })
 
     it('reports a subagent once, even with the clock set back between its last entry and its report', async () => {
@@ -463,8 +465,6 @@ describe('chats', () => {
 
       const again = setup(textScript, garage)
       expect(queueOf(again, space.id)).toEqual([])
-      expect(chatOf(again.core, 'cut')).toBeUndefined()
-      expect(existsSync(dirOf('cut'))).toBe(false)
       expect(entriesOf(again.core, space.id).filter((e) => e.type === 'worker.report')).toHaveLength(1)
     })
 
