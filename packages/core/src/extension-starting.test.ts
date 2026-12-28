@@ -44,17 +44,22 @@ function garageWith(extensions: Record<string, { body?: string; before?: string 
   return garage
 }
 
-// Kothar in a process of its own: starts, or freezes on the extension named, and is then force-quit.
-async function freezeOn(garage: string, id: string) {
+// Kothar in a process of its own: starts, or freezes on the extension named, and is then force-quit. where: the code of
+// it that never ends.
+async function freezeOn(garage: string, id: string, where: 'import' | 'onStart' = 'import') {
   const proc = fork(join(import.meta.dirname, 'extension-starting.child.ts'), [garage], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
   const exited = new Promise((resolve) => proc.once('exit', resolve))
-  let started = false
-  proc.on('message', () => (started = true))
-  // Its note names it only while its code runs, and this one's never ends.
-  await until(() => started || stuckExtensions(garage).at(-1) === id)
+  const said: unknown[] = []
+  proc.on('message', (message) => said.push(message))
+  // Its note names it only while its code runs. One that loops in onStart is named during its import too, which ends: a
+  // quit between the two leaves no note, so wait until every import is over.
+  const reached = () => where === 'import' || said.includes('imported')
+  await until(() => said.includes('started') || (reached() && stuckExtensions(garage).at(-1) === id))
   proc.kill('SIGKILL')
   await exited
-  expect(started).toBe(false)
+  expect(said).not.toContain('started')
+  // Without its note, the next start would run its endless loop in this process, and hang the tests.
+  expect(stuckExtensions(garage)).toContain(id)
 }
 
 async function start(garage: string) {
@@ -69,11 +74,11 @@ async function start(garage: string) {
 
 describe('an extension that never finishes starting', () => {
   it.each([
-    ['in onStart', { body: LOOPS }],
-    ['as it is imported', { before: 'for (;;);' }],
-  ])('%s: freezes one start, and the next opens with it off, saying why; the others run', async (_where, stuck) => {
+    ['in onStart', 'onStart', { body: LOOPS }],
+    ['as it is imported', 'import', { before: 'for (;;);' }],
+  ] as const)('%s: freezes one start, and the next opens with it off, saying why; the others run', async (_name, where, stuck) => {
     const garage = garageWith({ ok: { body: HEALTHY }, stuck })
-    await freezeOn(garage, 'stuck')
+    await freezeOn(garage, 'stuck', where)
 
     const t = await start(garage)
     expect(t.info('stuck')).toMatchObject({ enabled: false, community: { froze: true } })
