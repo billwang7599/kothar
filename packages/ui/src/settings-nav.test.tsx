@@ -300,3 +300,10 @@ test('the Setup row shows only until first run is done, and search finds it by G
   expect(document.getElementById('setting-setup')).toBeNull()
   expect(searchSettings(settingsIndex({ engines: [engine], extensions: [], setUp: true }), 'get started').map((e) => e.anchor)).not.toContain('setting-setup')
 })
+
+test('the list of pages is as much wider as the text is larger, so their names fit at every text size', () => {
+  render('general')
+  const pane = dialog().querySelector('[role="tablist"]')!.parentElement!
+  expect(pane.className).toContain('w-[min(200px*var(--text-scale),40%)]')
+  expect(pane.className).toContain('max-[720px]:w-[min(170px*var(--text-scale),40%)]')
+})

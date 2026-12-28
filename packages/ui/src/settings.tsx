@@ -330,7 +330,8 @@ export function SettingsDialog({ open, page, openPage, close, back = false, land
                     e.currentTarget.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')?.focus()
                   }}
                 >
-                  <div className="flex w-200 shrink-0 flex-col border-r bg-panel max-[720px]:w-170 max-[600px]:w-auto max-[600px]:border-r-0 max-[600px]:border-b">
+                  {/* As much wider as the text is larger, so its pages' names still fit; never over two fifths of the window. */}
+                  <div className="flex w-[min(200px*var(--text-scale),40%)] shrink-0 flex-col border-r bg-panel max-[720px]:w-[min(170px*var(--text-scale),40%)] max-[600px]:w-auto max-[600px]:border-r-0 max-[600px]:border-b">
                     <SearchBox query={query} setQuery={setQuery} first={results[0]} go={go} />
                     {query.trim() ? (
                       <Results results={results} titleOf={titleOf} go={go} />

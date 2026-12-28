@@ -102,7 +102,8 @@ export function OpenWithSection({ workFolder, connected, send }: Props) {
               label="New file type"
               initial=""
               placeholder=".md"
-              className="max-w-160 font-mono"
+              // A field on a line of its own, so as tall as every other field, not as a name renamed in its row.
+              className="min-h-control max-w-160 px-8 font-mono"
               done={(ext) => {
                 setAdding(false)
                 send({ type: 'openWith.add', ext })
