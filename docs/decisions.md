@@ -261,7 +261,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   (`LIMIT_MARGIN_MS`); Kothar never asks a service. Unknown, it tries after 15 min, doubling to 2 h, 8 tries in all. The
   timer re-reads the clock at least every minute (`CLOCK_CHECK_MS`), because Node's timers stop while the Mac sleeps.
   The hold outlives a restart, so a paused subagent isn't reported cut off to its lead. An extension that takes the
-  chat past the limit (Account switching's retry or continue) ends the hold. It lives in Reconnect, not Account
+  chat past the limit (Account switching's retry or continue) ends the hold. One that knows another account or engine
+  resets sooner moves the hold's time up through a capability Reconnect provides (`LIMIT_PAUSE`, `host.use`), so the
+  line shows one time, the one the chat goes on at, and Reconnect keeps it across a restart. An extension's own wait
+  beside it would show a second line with its own Cancel. It lives in Reconnect, not Account
   switching, because that one is a community extension and a user without it still needs the wake.
 - **The main folder's lock names its process's start time, not only its pid** (`garage-lock.ts`). A lock written
   before the computer last started, or whose pid now runs a process that started at another time, is stale: after a

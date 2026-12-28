@@ -21,7 +21,8 @@ moving it to another account), the chat pauses. One quiet line above the message
 > Paused for usage limit · resumes at 7:31 AM
 
 That's a minute after the time the engine said the limit resets. Kothar only uses what the engine reported; it never
-asks a service. At that time the chat continues where it stopped. A subagent reports to its lead only after that, so
+asks a service. If Account switching (1.2.2 or later) is on and another of your accounts or engines resets sooner, the
+line shows that time instead. At that time the chat continues where it stopped. A subagent reports to its lead only after that, so
 its lead isn't woken early.
 
 - **Resume now** tries at once, such as after you used a free limit reset. If the limit hasn't reset, it pauses again.

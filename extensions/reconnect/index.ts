@@ -53,6 +53,18 @@ export const CLOCK_CHECK_MS = 60_000
 // Where pauses for a usage limit are kept (host.storage), so a restart picks them up: chat id → LimitWait.
 export const LIMIT_FILE = 'limit-waits.json'
 
+// What another extension gets with host.use(LIMIT_PAUSE): how it says a chat paused for a usage limit goes on sooner than
+// the engine that stopped it resets, such as on another account or engine (Account switching). The pause's line then
+// shows that time, and the chat goes on then, also after a restart or with that extension off.
+export const LIMIT_PAUSE = 'usage-limit-pause'
+export type LimitPause = {
+  /** Moves the chat's pause up to at (epoch ms). False, and nothing changes: it isn't paused, or goes on by then anyway. */
+  resumeBy(chatId: string, at: number): boolean
+}
+// The extension that moved a pause up goes on first, as it knows which account or engine is free. Reconnect carries the
+// chat on this much later if it's still paused.
+export const HANDOVER_MS = 5_000
+
 export type ReconnectOptions = {
   now?: () => number
   firstMs?: number
@@ -61,6 +73,7 @@ export type ReconnectOptions = {
   limitFirstMs?: number
   limitCapMs?: number
   clockCheckMs?: number
+  handoverMs?: number
 }
 
 // A pause for a usage limit as saved: when to resume (epoch ms), whether that's the engine's reset time (else a
@@ -76,6 +89,8 @@ type Pending = {
   host: ExtensionHost
   maxWaitMs: number
   limit?: LimitWait
+  // How much later than limit.at it resumes: HANDOVER_MS for one another extension moved up.
+  after?: number
 }
 
 export function createReconnect(options: ReconnectOptions = {}): Extension {
@@ -86,6 +101,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
   const limitFirst = options.limitFirstMs ?? LIMIT_FIRST_MS
   const limitCap = options.limitCapMs ?? LIMIT_CAP_MS
   const clockCheck = options.clockCheckMs ?? CLOCK_CHECK_MS
+  const handover = options.handoverMs ?? HANDOVER_MS
   const pending = new Map<string, Pending>()
   // Continuations sent for each chat's current message.
   const tries = new Map<string, number>()
@@ -210,7 +226,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     if (wait.limit) {
       // Until the time, re-reading the clock at least every CLOCK_CHECK_MS, so sleep can't make it late or fire twice.
       showLimit(chatId, wait as Pending & { limit: LimitWait })
-      const at = wait.limit.at
+      const at = wait.limit.at + (wait.after ?? 0)
       const arm = () => {
         if (pending.get(chatId) !== wait) return
         const rest = at - now()
@@ -259,6 +275,19 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     schedule(chatId, wait)
   }
 
+  // LimitPause.resumeBy: the same pause with an earlier time, shown and saved.
+  const resumeBy = (chatId: string, at: number) => {
+    const wait = pending.get(chatId)
+    if (!wait?.limit || !Number.isFinite(at) || at >= wait.limit.at || wait.host.chat(chatId)?.status !== 'waiting') return false
+    clearTimeout(wait.timer)
+    const limit: LimitWait = { ...wait.limit, at, known: true }
+    const moved: Pending = { ...wait, limit, after: handover }
+    pending.set(chatId, moved)
+    saveLimit(wait.host, chatId, limit)
+    schedule(chatId, moved)
+    return true
+  }
+
   return {
     id: 'reconnect',
     name: 'Reconnect',
@@ -271,6 +300,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     enabledByDefault: true,
     // Part of Kothar: always on, with no switch.
     alwaysOn: true,
+    provides: [LIMIT_PAUSE],
     prompts: [
       { id: 'continue', label: 'Sent to carry on once the connection is back', text: CONTINUE_PROMPT, where: 'message' },
       { id: 'limit', label: 'Sent to carry on once a usage limit resets', text: LIMIT_PROMPT, where: 'message' },
@@ -342,6 +372,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     // must too.
     onStart({ host }) {
       stopped = false
+      host.provide(LIMIT_PAUSE, { resumeBy } satisfies LimitPause)
       for (const [chatId, limit] of Object.entries(savedLimits(host))) {
         const chat = host.chat(chatId)
         if (!chat || chat.status !== 'waiting' || pending.has(chatId)) {
