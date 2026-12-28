@@ -88,6 +88,32 @@ test('Esc with no tooltip showing closes the popup once', async () => {
   expect(closed).toHaveBeenCalledTimes(1)
 })
 
+test('a tooltip that left the page with its button does not hold back the next Esc', async () => {
+  const closed = vi.fn()
+  const page = (button: boolean, popup: boolean) => (
+    <LazyMotion features={domAnimation}>
+      <Tooltip.Provider delayDuration={0}>
+        {button && (
+          <Hint text="Stop this subagent">
+            <button>Stop</button>
+          </Hint>
+        )}
+        {popup && <Popup closed={closed} />}
+      </Tooltip.Provider>
+    </LazyMotion>
+  )
+  await act(async () => root.render(page(true, false)))
+  const stop = host.querySelector('button')!
+  await act(async () => void stop.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })))
+  await vi.waitFor(() => expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Stop this subagent'))
+  // The button goes by itself, with no click or key, and then a popup opens.
+  await act(async () => root.render(page(false, false)))
+  await act(async () => root.render(page(false, true)))
+  key(document.querySelector('input')!, 'Escape')
+  // At once, not on the next frame.
+  expect(closed).toHaveBeenCalledTimes(1)
+})
+
 // A tooltip that opens over an open menu (a reply's ⋯ under the message box's + menu, on a phone) must not take the tap
 // meant for a row: neither its own box, which Radix gives pointer events over a modal menu, nor the one it's placed with.
 test('a tooltip over an open menu takes no tap', async () => {
