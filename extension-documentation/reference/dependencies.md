@@ -177,6 +177,11 @@ export const user = {
 - **Hear when a provider comes or goes:** list the capability name in `optionalDependencies`. `onDependencyChanged`
   gets `{ id: 'search', enabled }`, where `enabled` says whether `host.use` finds it now.
 - `provide` and `use` need nothing listed in a community extension's manifest.
+- **Kothar's own:** Reconnect provides `usage-limit-pause`, `{ resumeBy(chatId, at) }`. If your extension knows a chat
+  paused for a usage limit can go on sooner than Reconnect shows (on another account, say), call it from
+  `onLimitReached` with that time in epoch ms. The pause's line then shows it, and Reconnect continues the chat a few
+  seconds after it unless you did. It returns `false`, and changes nothing, for a chat that isn't paused or a later
+  time.
 
 Use a capability when one extension's code must call another's, such as a notes extension asking whichever search
 extension is installed to index a note. When the agent could do the combining itself, give both extensions tools

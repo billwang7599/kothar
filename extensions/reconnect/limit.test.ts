@@ -6,13 +6,13 @@
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { Extension, ExtensionHost } from '@kothar/extension-api'
 import { createFakeAdapter, type FakeStep } from '@kothar/core/fake'
 import { startCore } from '@kothar/core/main'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
-import { CONTINUE_PROMPT, createReconnect, LIMIT_FILE, LIMIT_MAX_TRIES, LIMIT_PROMPT, reasonOf } from './index.ts'
+import { CONTINUE_PROMPT, createReconnect, LIMIT_FILE, LIMIT_MAX_TRIES, LIMIT_PAUSE, LIMIT_PROMPT, type LimitPause, reasonOf } from './index.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -24,6 +24,7 @@ const RESET = '2026-12-19T07:30:00Z'
 const MARGIN = 60_000
 const FIRST = 1_000
 const CAP = 3_000
+const HANDOVER = 5_000
 
 const replied: FakeStep[] = [{ type: 'text.completed', text: 'Done' }]
 // A turn that ran into the account's usage limit, as Claude Code's adapter reports one: the limit (with when it resets,
@@ -47,6 +48,7 @@ async function boot({ garage, clock = { now: START, reads: 0 }, withReconnect = 
     limitFirstMs: FIRST,
     limitCapMs: CAP,
     clockCheckMs: 2,
+    handoverMs: HANDOVER,
   })
   let host: ExtensionHost | undefined
   const helper: Extension = { id: 'helper', name: 'Helper', description: '', enabledByDefault: true }
@@ -347,4 +349,100 @@ it('leaves the limit to an extension that takes the chat past it (Account switch
   expect(t.resumes()).toBe(0)
   expect(t.prompts.some((p) => p.includes(CONTINUE_PROMPT))).toBe(false)
   expect(t.shown().at(-1)).toBe('Done')
+})
+
+describe('a pause another extension moves up (Account switching, when another account or engine resets first)', () => {
+  const SOONER = Date.parse('2026-12-19T06:45:00Z')
+  // Says each limited chat goes on at `at`, as Account switching does once it has nowhere to move it now.
+  const mover = (at: number, said: (boolean | undefined)[] = []): Extension => ({
+    id: 'mover',
+    name: 'Mover',
+    description: '',
+    enabledByDefault: true,
+    onLimitReached({ chat }, { host }) {
+      // Not the sentinel's.
+      if (chat.name === 'Space') said.push(host.use<LimitPause>(LIMIT_PAUSE)?.resumeBy(chat.id, at))
+    },
+  })
+  const lineFor = (t: Awaited<ReturnType<typeof boot>>, at: number) => `Paused for usage limit · resumes ${t.host().time.reset(at, t.clock.now)}`
+  const paused = (t: Awaited<ReturnType<typeof boot>>) => until(() => t.chat().status === 'waiting' && t.pausedWait() !== undefined)
+
+  it('shows that time and goes on then, not at the last engine’s own reset', async () => {
+    const said: (boolean | undefined)[] = []
+    const t = await boot({ more: [mover(SOONER, said)] })
+    t.plans.push(limited())
+    t.send('Build it')
+    await paused(t)
+    expect(said).toEqual([true])
+    expect(t.pausedWait()!.text).toBe(lineFor(t, SOONER))
+    expect(t.pausedWait()!.text).not.toBe(lineFor(t, Date.parse(RESET) + MARGIN))
+    expect(t.saved()[t.chatId]).toEqual({ at: SOONER, known: true, tries: 0 })
+
+    // The extension that moved it has its moment to go first.
+    t.clock.now = SOONER + HANDOVER - 1
+    await t.looked()
+    expect(t.prompts).toHaveLength(1)
+    t.clock.now = SOONER + HANDOVER
+    await until(() => t.prompts.length === 2)
+    await t.settled()
+    expect(t.prompts[1]).toContain(LIMIT_PROMPT)
+    expect(t.saved()).toEqual({})
+  })
+
+  it('leaves it to that extension when it goes on first', async () => {
+    const t = await boot({ more: [mover(SOONER)] })
+    t.plans.push(limited())
+    t.send('Build it')
+    await paused(t)
+    t.clock.now = SOONER
+    t.host().continue(t.chatId, 'On another account')
+    await until(() => t.prompts.length === 2)
+    await t.settled()
+    await t.sentinel()
+    t.clock.now = Date.parse(RESET) + 2 * MARGIN
+    await t.looked()
+    expect(t.resumes()).toBe(0)
+  })
+
+  it('keeps that time after a restart, with the extension gone too', async () => {
+    const clock = { now: START, reads: 0 }
+    const first = await boot({ clock, more: [mover(SOONER)] })
+    first.plans.push(limited())
+    first.send('Build it')
+    await paused(first)
+    await first.close()
+    const t = await boot({ garage: first.garage, clock })
+    await until(() => t.pausedWait()?.text === lineFor(t, SOONER))
+    clock.now = SOONER
+    await until(() => t.prompts.length === 1)
+    await t.settled()
+    expect(t.resumes()).toBe(1)
+  })
+
+  it('Cancel ends it, and Resume now goes on at once and pauses for the same time again', async () => {
+    const t = await boot({ more: [mover(SOONER)] })
+    t.plans.push(limited(), limited())
+    t.send('Build it')
+    await paused(t)
+    t.handle({ type: 'extension.wait.answer', chatId: t.chatId, extension: 'reconnect', button: 'now' })
+    await until(() => t.prompts.length === 2 && t.pausedWait()?.text === lineFor(t, SOONER))
+    t.handle({ type: 'extension.wait.answer', chatId: t.chatId, extension: 'reconnect', button: 'cancel' })
+    await t.settled()
+    expect(t.saved()).toEqual({})
+    await t.sentinel()
+    t.clock.now = SOONER + 2 * MARGIN
+    await t.looked()
+    expect(t.resumes()).toBe(1)
+  })
+
+  it('takes no later time, and none for a chat that isn’t paused', async () => {
+    const said: (boolean | undefined)[] = []
+    const t = await boot({ more: [mover(Date.parse(RESET) + 2 * MARGIN, said)] })
+    expect(t.host().use<LimitPause>(LIMIT_PAUSE)!.resumeBy(t.chatId, SOONER)).toBe(false)
+    t.plans.push(limited())
+    t.send('Build it')
+    await paused(t)
+    expect(said).toEqual([false])
+    expect(t.pausedWait()!.text).toBe(lineFor(t, Date.parse(RESET) + MARGIN))
+  })
 })
