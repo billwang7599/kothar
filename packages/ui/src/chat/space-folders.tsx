@@ -96,7 +96,7 @@ export function SpaceFolders(props: SpaceFoldersProps) {
             variant="ghost"
             size="small"
             className={`relative flex max-w-full min-w-0 shrink items-center gap-6 text-muted hover:text-text ${drop.over ? 'bg-raised text-text' : ''}`}
-            aria-label={`${FOLDERS_TITLE}: ${first ? folders.map(folderName).join(', ') : 'none yet'}`}
+            aria-label={`${FOLDERS_TITLE}: ${first ? [label, ...folders.slice(1).map(folderName)].join(', ') : none}`}
             data-space-folders-button
             {...drop.handlers}
           >

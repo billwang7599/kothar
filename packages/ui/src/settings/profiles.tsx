@@ -20,7 +20,7 @@ import {
 import { ALLOW_ALL_ON, FOLDED_SWITCHES, PERMISSIONS, setAllowAll } from '../context-panel.tsx'
 import { Button, CHAT_NOUN, confirm, Hint, Switch } from '../controls.tsx'
 import { SshHostsEditor } from '../ssh-hosts.tsx'
-import { switchesSummary } from '../chat/permission-chip.tsx'
+import { ShieldIcon, switchesSummary } from '../chat/permission-chip.tsx'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, REVEAL_EVENT, settingAnchor } from './search.ts'
 
@@ -219,7 +219,15 @@ function ProfileRow({ entry, picked, isDefault, pick }: RowProps) {
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="flex flex-wrap items-center gap-8">
-          <span className={entry.switches.allowAll ? 'text-amber' : ''}>{entry.name}</span>
+          <span className="flex items-center gap-6">
+            {entry.name}
+            {/* The amber shield the message box shows for it, not an amber name: on a picked or hovered row that was too faint. */}
+            {entry.switches.allowAll && (
+              <span className="shrink-0 text-amber" data-loose-profile>
+                <ShieldIcon />
+              </span>
+            )}
+          </span>
           {isDefault && <span className={`${PILL} border-accent text-accent`}>Default</span>}
         </span>
         <span className="text-sm text-muted">{entry.about}</span>

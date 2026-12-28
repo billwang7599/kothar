@@ -259,7 +259,7 @@ export function ProfileNotice({ chat, send }: { chat: ChatView; send: (m: Client
   )
 }
 
-function ShieldIcon() {
+export function ShieldIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true" className="shrink-0">
       <path d="M8 2.5l4.5 1.6v3.6c0 2.8-1.9 4.9-4.5 5.8-2.6-.9-4.5-3-4.5-5.8V4.1z" strokeWidth="1.4" strokeLinejoin="round" />

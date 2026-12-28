@@ -53,6 +53,9 @@ const FIXED_KEYS: { where: string; keys: { label: string; keys: Binding }[] }[] 
 /** A conflict, said as a question the button answers: "Ctrl+Shift+O is used by New space. Use it here instead?" */
 export const takenBy = (keys: Binding, names: string[]) => `${formatBinding(keys)} is used by ${names.join(' and ')}. Use it here instead?`
 
+/** On a row's button while it waits for new keys. */
+const RECORDING = 'Press keys…'
+
 type Pending = { id: string; keys: Binding; problem: string; conflict?: string[] }
 
 /** Settings → Shortcuts: every action with its keys. Click a row's keys and press new ones to change them. */
@@ -96,6 +99,7 @@ export function ShortcutsPage() {
       <div ref={listRef} className={GROUP}>
         {shown.map((action) => {
           const isRecording = recording === action.id
+          const binding = keys[action.id] ?? null
           const problem = pending?.id === action.id ? pending : undefined
           return (
             <div
@@ -108,7 +112,7 @@ export function ShortcutsPage() {
                 <span className="min-w-0 flex-1">{action.label}</span>
                 <button
                   type="button"
-                  aria-label={`Keys for ${action.label}`}
+                  aria-label={`Keys for ${action.label}: ${isRecording ? RECORDING : binding ? formatBinding(binding) : 'None'}`}
                   aria-pressed={isRecording}
                   className={`flex h-26 min-w-90 items-center justify-center rounded border px-8 transition-colors ${isRecording ? 'border-accent bg-bg text-accent' : 'bg-raised hover:bg-hover'}`}
                   onClick={() => {
@@ -118,7 +122,7 @@ export function ShortcutsPage() {
                   onKeyDownCapture={isRecording ? record(action.id) : undefined}
                   onBlur={() => isRecording && setRecording(null)}
                 >
-                  {isRecording ? <span className="text-sm">Press keys…</span> : <Keys binding={keys[action.id] ?? null} />}
+                  {isRecording ? <span className="text-sm">{RECORDING}</span> : <Keys binding={binding} />}
                 </button>
                 <Button
                   variant="ghost"

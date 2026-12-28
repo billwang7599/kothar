@@ -80,6 +80,13 @@ test('lists the profiles; the default is picked at first and shows what it allow
   expect(container.querySelector('input[aria-label="Profile name"]')).toBeNull()
 })
 
+test('Allow all reads as the risky one by an amber shield, its name in the text’s own colour so it reads on a picked row', () => {
+  show(asking, [])
+  expect([...container.querySelectorAll<HTMLElement>('[data-profile]')].filter((row) => row.querySelector('[data-loose-profile].text-amber svg')).map((row) => row.dataset.profile)).toEqual(['allow-all'])
+  const name = [...container.querySelectorAll('[data-profile="allow-all"] span')].find((e) => e.firstChild?.nodeValue === 'Allow all')!
+  expect(name.closest('.text-amber')).toBeNull()
+})
+
 test('changing a switch on a built-in saves a Custom copy and picks it; the built-in is never changed', () => {
   const sent: ClientMessage[] = []
   show(base, sent)
