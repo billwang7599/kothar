@@ -108,8 +108,9 @@ export function ShortcutsPage() {
               className="flex scroll-mt-12 flex-col gap-6 rounded-sm py-12 transition-[background-color,box-shadow] not-first:border-t"
               data-action={action.id}
             >
-              <div className="flex items-center gap-12">
-                <span className="min-w-0 flex-1">{action.label}</span>
+              {/* On a phone the keys go under the name. */}
+              <div className="flex flex-wrap items-center gap-x-12 gap-y-6">
+                <span className="min-w-0 flex-1 @max-[400px]/settings:basis-full">{action.label}</span>
                 <button
                   type="button"
                   aria-label={`Keys for ${action.label}: ${isRecording ? RECORDING : binding ? formatBinding(binding) : 'None'}`}

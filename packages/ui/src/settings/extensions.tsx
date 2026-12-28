@@ -511,7 +511,7 @@ export function PromptRow({ prompt, anchor, disabled, save, titled = true }: Pro
   // Its room is kept while there's nothing to reset, so typing the first letter moves nothing.
   const resettable = prompt.edited || draft !== prompt.default
   const resetButton = (
-    <Steady button room="Reset to default" className="ml-auto shrink-0">
+    <Steady button room="Reset to default" className="order-1 ml-auto shrink-0">
       {resettable && (
         <Button size="small" disabled={disabled} onClick={() => reset(draft.trim() ? draft : prompt.text)}>
           Reset to default
@@ -533,7 +533,8 @@ export function PromptRow({ prompt, anchor, disabled, save, titled = true }: Pro
           {titled && resetButton}
         </div>
       )}
-      <div className="flex items-start gap-8">
+      {/* On a narrow page the text has the whole line, and the button (its room) goes under the field. */}
+      <div className="flex items-start gap-8 @max-[400px]/settings:contents">
         <span className="min-w-0 flex-1 text-sm text-muted">{prompt.description ? linked(prompt.description) : WHERE[prompt.where]}</span>
         {!titled && resetButton}
       </div>
