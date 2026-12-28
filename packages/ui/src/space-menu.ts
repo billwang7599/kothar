@@ -74,6 +74,16 @@ export function spaceMenu(chat: ChatView, c: SpaceMenuContext): MenuItem[] {
 }
 
 /**
+ * A subagent's entries: Remove subagent, once a restart left it over (nothing in it runs or waits to run, and no
+ * subagent of its own is there), else none. Stop on one of those lets it go; its changes stay for review. An older core
+ * doesn't say which ones a restart cut off (cutOff), so there an idle one counts.
+ */
+export function subagentMenu(chat: ChatView, { chats, send, offline }: Pick<SpaceMenuContext, 'chats' | 'send' | 'offline'>): MenuItem[] {
+  const leftOver = chat.worker && chat.cutOff !== false && chat.status === 'idle' && !chat.queue.length && !chats.some((c) => c.parentId === chat.id)
+  return leftOver ? [{ label: 'Remove subagent', disabled: offline, run: () => send({ type: 'chat.interrupt', chatId: chat.id }) }] : []
+}
+
+/**
  * Move to…'s list: the other groups in their order, No group while it's in one, then New group… when the place it
  * opens can name one in place (newGroup).
  */

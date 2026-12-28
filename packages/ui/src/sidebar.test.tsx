@@ -9,7 +9,7 @@ import { NameDialog } from './name-dialog.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
 import { reloadSides } from './panel-sides.ts'
 import { currentPopup, openPopup } from './panel-tab.ts'
-import type { PanelTab } from '@kothar/core/shared'
+import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -44,9 +44,9 @@ const chat = (change: Partial<ChatView>): ChatView => ({
 
 const HOME = chat({ id: 'main', name: 'Home', extension: 'home', createdAt: '2025-01-01T00:00:00.000Z' })
 const SPACE = chat({ id: 's1', name: 'Kothar' })
-const WORKER = chat({ id: 'w1', name: 'Worker', parentId: 's1', worker: true })
+const WORKER = chat({ id: 'w1', name: 'Worker', parentId: 's1', worker: true, cutOff: false })
 
-function render(chats: ChatView[], selected: string[] = []) {
+function render(chats: ChatView[], selected: string[] = [], send: (m: ClientMessage) => void = () => {}) {
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
@@ -56,7 +56,7 @@ function render(chats: ChatView[], selected: string[] = []) {
               chats={chats}
               selectedId=""
               connected
-              send={() => {}}
+              send={send}
               select={(id) => selected.push(id)}
               askName={() => {}}
             />
@@ -71,6 +71,26 @@ const spaces = () => container.querySelector('[role="group"][aria-labelledby="sp
 const names = (el: Element) => [...el.querySelectorAll('button[aria-description]')].map((b) => b.textContent)
 const rowOf = (name: string) =>
   [...container.querySelectorAll('button[aria-description]')].find((b) => b.textContent === name) as HTMLButtonElement
+
+test('a subagent a restart left over has a ⋯ with Remove subagent on its row; no other subagent’s row has one', () => {
+  const sent: ClientMessage[] = []
+  const more = (id: string) => container.querySelector(`[data-chat-id="${id}"]`)!.closest('[data-list-row]')!.querySelector<HTMLElement>('[data-row-action] button')
+  const left = { ...WORKER, name: 'Water the beds', cutOff: true }
+  render([HOME, SPACE, left, { ...WORKER, id: 'w2', name: 'Finishing', cutOff: false }, { ...WORKER, id: 'w3', name: 'Running', status: 'running', cutOff: false }], [], (m) => sent.push(m))
+  expect(more('w2')).toBeNull()
+  expect(more('w3')).toBeNull()
+  const button = more('w1')!
+  expect(button.getAttribute('aria-label')).toBe('More for Water the beds')
+  // Its place is kept at rest and it's always there by touch, so the name never moves for it.
+  const slot = button.closest('[data-row-action]')!
+  expect(slot.className).toContain('[@media(hover:none)]:opacity-100')
+  expect(slot.className).not.toMatch(/\bhidden\b/)
+  act(() => button.click())
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+  expect(options.map((o) => o.textContent)).toEqual(['Remove subagent'])
+  act(() => options[0]!.click())
+  expect(sent).toEqual([{ type: 'chat.interrupt', chatId: 'w1' }])
+})
 
 test('Home sits above the spaces, outside their section, and still selects; Home and workers get no row menu', () => {
   const selected: string[] = []

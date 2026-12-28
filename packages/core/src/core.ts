@@ -500,6 +500,7 @@ function assembleCore(options: {
       queue: chat.queue,
       ...(chat.waits.size && { waits: waitsOf(chat) }),
       ...(owedIds(chat).length && { handedBack: owedIds(chat) }),
+      ...(chat.info.worker && { cutOff: chat.cutOff === true }),
       ...(own.turns + own.calls > 0 && { usage: { ...own } }),
       ...(carried.turns + carried.calls > 0 && { workersUsage: { ...carried } }),
     }

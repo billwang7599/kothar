@@ -2,7 +2,7 @@
 import type { ExtensionAction, ExtensionNoteCard, ExtensionNoteCardButton } from '@kothar/extension-api'
 import { createContext, Fragment, memo, useContext, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
-import { CUT_OFF_BY_RESTART_START, reviewedWords, type ClientMessage, type ContextItem, type MessageActionInfo, type MessageDetailInfo, type NoteViewInfo } from '@kothar/core/shared'
+import { CUT_OFF_BY_RESTART_START, QUIT_MID_TURN, reviewedWords, type ClientMessage, type ContextItem, type MessageActionInfo, type MessageDetailInfo, type NoteViewInfo } from '@kothar/core/shared'
 import { NoteView } from './note-view.tsx'
 import { WorkerReview } from './worker-review.tsx'
 import { Button, CARD, Chevron, CopyBlock, CopyButton, ErrorText, Hint, MOTION, motionTransition } from '../controls.tsx'
@@ -31,7 +31,7 @@ import { AnsweredElsewhere, PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VER
 import { QuestionCard } from './question.tsx'
 import { QuoteCards, showQuoted, splitQuotes } from './quote.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
-import { engineTooOld, errorWords } from './error-words.ts'
+import { engineTooOld, errorReason, errorWords } from './error-words.ts'
 import { CommandLine } from '../engine-state.tsx'
 import { SignInAgain } from '../sign-in-again.tsx'
 import { UsageCard } from './usage-card.tsx'
@@ -188,8 +188,9 @@ function RetryButtons({ stopped, actions, className = '' }: { stopped: boolean; 
 /**
  * A turn's error: a plain sentence, with the engine's own words folded under it. live: it just arrived in this view,
  * so screen readers announce it; one loaded from history isn't. failed: set on the chat's latest failed turn only.
+ * closed: what to say instead when Kothar closing ended it, not an error or a Stop (closedWords).
  */
-function TurnError({ item, live, failed, tooOld }: { item: Extract<Item, { kind: 'error' }>; live: boolean; failed?: FailedTurnActions; tooOld: boolean }) {
+function TurnError({ item, live, failed, tooOld, closed }: { item: Extract<Item, { kind: 'error' }>; live: boolean; failed?: FailedTurnActions; tooOld: boolean; closed?: string }) {
   const [announce] = useState(live)
   const reduced = useReducedMotionConfig()
   const { sentence, details, quiet } = errorWords(item.text, item.errorKind, failed?.resetsAt, undefined, !failed || failed.goesOn, tooOld)
@@ -208,6 +209,7 @@ function TurnError({ item, live, failed, tooOld }: { item: Extract<Item, { kind:
       </m.div>
     )
   }
+  if (closed) return <div className="text-sm text-muted">{closed}</div>
   if (sentence === INTERRUPTED) {
     return (
       <div className="flex min-w-0 flex-wrap items-center gap-8 text-sm text-muted">
@@ -238,6 +240,17 @@ function TurnError({ item, live, failed, tooOld }: { item: Extract<Item, { kind:
       )}
     </div>
   )
+}
+
+/**
+ * What the end of a cut-off subagent's chat says: Kothar closed (cutOff, from the core), which nobody stopped, and the
+ * lead can carry it on. A quit logs "Interrupted" as a Stop does; a crash is logged at the next start (QUIT_MID_TURN).
+ */
+function closedWords(chat: ChatView, item: Extract<Item, { kind: 'error' }>, chatName?: (chatId: string) => string): string | undefined {
+  if (!chat.cutOff || !(errorReason(item.text, item.errorKind) === 'interrupted' || item.text === QUIT_MID_TURN)) return undefined
+  if (chat.items.findLast((i) => i.kind === 'error') !== item) return undefined
+  const lead = chat.parentId && chatName?.(chat.parentId)
+  return `Kothar closed while it was working. Ask ${lead && lead !== chat.parentId ? `“${lead}”` : 'its lead'} to carry it on.`
 }
 
 /** How a streamed text is named across elements and where it starts typing; undefined shows it whole. */
@@ -466,6 +479,18 @@ const endedWhy = (error: string) =>
 const endedHow = (error: string | undefined) =>
   !error ? 'reported' : error === INTERRUPTED || error.startsWith(CUT_OFF_BY_RESTART_START) ? 'stopped' : 'failed'
 
+/**
+ * The line under a report that ended early. A subagent's heading already says "failed" or "stopped", so a reason that's
+ * a sentence of its own ("Claude Code stopped before it finished.") stands alone; a bare one ("Interrupted") says what
+ * it is. A space's reply with nothing said: why no answer came.
+ */
+const endedLine = (item: Report & { error: string }) => {
+  const why = endedWhy(item.error)
+  if (item.space?.reply && !item.text) return `No reply: ${why}`
+  if (item.from !== undefined) return `Failed: ${why}`
+  return !item.space && /^\p{Lu}.* .*[.!?]$/su.test(why.trim()) ? why : `Ended early: ${why}`
+}
+
 /** A worker's report: unfolded or folded by the chat's setting until the user opens or closes it. */
 // review: a worker's changes waiting on its own branch (WorkerReview), shown folded or not.
 // id: what its open or closed choice is kept under: its log entry, else its place in the items.
@@ -551,8 +576,7 @@ function ReportCard({ item, chatId, id, open, actions, review, task }: ReportPro
       {/* Why it ended early on its own line, whole: it's what the user needs to read, so it never shares the heading's cut. */}
       {item.error && (
         <div className="text-sm text-muted" data-report-error>
-          {/* A space's reply with nothing said: why no answer came, which reads on its own. */}
-          {item.space?.reply && !item.text ? 'No reply' : item.from === undefined ? 'Ended early' : 'Failed'}: {endedWhy(item.error)}
+          {endedLine({ ...item, error: item.error })}
         </div>
       )}
       {review}
@@ -1070,6 +1094,7 @@ function ItemBody(props: ItemProps) {
           item={item}
           live={liveFacts(chat).last === item && chat.status !== 'idle'}
           tooOld={engineTooOld(chat.items, item)}
+          closed={closedWords(chat, item, chatName)}
           {...(failed && item.entry === failed.entry && { failed })}
         />
       )

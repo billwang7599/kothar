@@ -22,6 +22,7 @@ import { readHandedBack, type HandBacks } from './hand-backs.ts'
 import {
   bySpaceOrder,
   CUT_OFF_BY_RESTART_START,
+  QUIT_MID_TURN,
   withoutBidiControls,
   UNPIN_NEIGHBOURS,
   type UnpinSpot,
@@ -224,7 +225,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     if (cutOff) {
       const at = now().toISOString()
       if (streamed.trim()) deps.append(chat, { at, type: 'text.completed', text: streamed })
-      deps.append(chat, { at, type: 'turn.completed', error: 'Kothar quit during this turn' })
+      deps.append(chat, { at, type: 'turn.completed', error: QUIT_MID_TURN })
     }
     // A hold an extension asked to keep (ExtensionWait.keep, held-store.ts) comes back as it was: waiting, its bar
     // shown, a subagent not reporting, until the extension ends it (or isn't on, and core.ts lets go).

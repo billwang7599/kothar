@@ -16,7 +16,7 @@ import { ContextMenu, MoreMenu, PickerList, type MenuItem } from './menu.tsx'
 import { NameField, renameKeys } from './name-field.tsx'
 import { DamagedSpaceRows } from './damaged-spaces.tsx'
 import { useDamagedSpaces } from './damaged-spaces-store.ts'
-import { moveSpace, moveTargets as spaceMoveTargets, spaceMenu } from './space-menu.ts'
+import { moveSpace, moveTargets as spaceMoveTargets, spaceMenu, subagentMenu } from './space-menu.ts'
 import { Icon } from './panel-icons.tsx'
 import { RovingContext, stopProps, useRoving, type Roving } from './sidebar-nav.tsx'
 import { onServer } from './connection.ts'
@@ -479,6 +479,11 @@ export function ChatNav({
       rename: () => setRenamingSpace(chat.id),
       moveTo: () => setMovingSpace(chat.id),
     })
+  // A subagent's row has a ⋯ only once a restart left it over, to remove it.
+  const leftOverMenu = (chat: ChatView): MenuItem[] | undefined => {
+    const items = subagentMenu(chat, { chats, send, offline })
+    return items.length ? items : undefined
+  }
   const moveTargets = (chat: ChatView): MenuItem[] =>
     spaceMoveTargets(chat, { groups, send, offline, newGroup: () => setNaming({ kind: 'new', chatId: chat.id }) })
   const spaceRename = (chat: ChatView): Rename => ({
@@ -510,7 +515,7 @@ export function ChatNav({
         status={asksBelow ? 'waiting' : dotStatus(chat)}
         unread={showsUnread(chat, looking && chat.id === selectedId)}
         select={() => select(chat.id)}
-        menu={chat.extension || chat.worker ? undefined : chatMenu(chat)}
+        menu={chat.extension ? undefined : chat.worker ? leftOverMenu(chat) : chatMenu(chat)}
         // Kept mounted, so closing hands focus back to the row; the list is worked out only while open.
         moveTo={
           chat.extension || chat.worker

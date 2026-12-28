@@ -150,4 +150,5 @@ find on the diff:
 ## After a restart
 
 A subagent cut off by a quit or crash stays. Its lead gets a report saying so, so it can carry the subagent on or start
-another. The subagent stays until it's carried on and reports, or you pick **Remove subagent** in its ⋯ menu.
+another. The subagent stays until it's carried on and reports, or you pick **Remove subagent** in the ⋯ menu of its row
+in the sidebar. Its own chat ends with a line saying Kothar closed while it was working.
