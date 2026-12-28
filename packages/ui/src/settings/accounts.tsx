@@ -13,7 +13,7 @@ import { Text } from '../text-row.tsx'
 import { onPairedDevice } from '../paired-device.ts'
 import { ADD_ROW, AddForm, INDENT, PICK, ROW, ROW_ACTION } from './account-rows.tsx'
 import { LocalServerForm, LocalServerRow } from './local-models.tsx'
-import { needsSignIn, SIGN_IN_ON_COMPUTER, SignInAgain, wayIsElsewhere } from '../sign-in-again.tsx'
+import { needsSignIn, SIGN_IN_ON_COMPUTER, SignInAgain, signsInHere, wayIsElsewhere } from '../sign-in-again.tsx'
 import { ENTER_CODE, finishesElsewhere, PasteCode, SignInCode } from '../sign-in-code.tsx'
 
 type EngineAccountsProps = { accounts: EngineAccounts; connected: boolean; send: (m: ClientMessage) => void }
@@ -65,12 +65,19 @@ export function EngineAccountsSection({ accounts, engineName = accounts.engine, 
             account={a}
             inUse={a.id === listed.active}
             detail={accountDetail(a, providerName(a))}
+            signingIn={accounts.login?.accountId === a.id}
             connected={connected}
             use={() => use(a)}
             remove={a.id !== 'default' ? () => void remove(a) : undefined}
           >
-            {needsSignIn(accounts, a) && (a.expired || a.id !== 'default') && (
-              <SignInAgain accounts={accounts} account={a} connected={connected} send={send} />
+            {(a.expired || a.id !== 'default' ? needsSignIn(accounts, a) : signsInHere(accounts, a)) && (
+              <SignInAgain
+                accounts={accounts}
+                account={a}
+                connected={connected}
+                send={send}
+                {...(a.id === 'default' && !a.expired && { label: 'Sign in…' })}
+              />
             )}
           </AccountRow>
         ))}
@@ -86,18 +93,20 @@ type RowProps = {
   account: Account
   inUse: boolean
   detail: string
+  /** Its sign-in runs: the steps take a line of their own under it. */
+  signingIn: boolean
   connected: boolean
   use: () => void
   remove?: () => void
   children?: ReactNode
 }
 
-/** An account: a check if it's in use, its email over what it is, then Sign in again when it needs it, and ⋯. */
-function AccountRow({ account, inUse, detail, connected, use, remove, children }: RowProps) {
+/** An account: a check if it's in use, its email over what it is, then its sign-in when it needs one, and ⋯. */
+function AccountRow({ account, inUse, detail, signingIn, connected, use, remove, children }: RowProps) {
   const name = accountName(account)
   const removeItems: MenuEntry[] = remove ? [{ label: 'Remove…', danger: true, data: { 'data-account-remove': '' }, run: remove }] : []
   const row = (
-    <div className={ROW} {...GLIDE_ROW} data-account={account.id}>
+    <div className={`${ROW} ${signingIn ? 'flex-wrap' : ''}`} {...GLIDE_ROW} data-account={account.id}>
       <button
         type="button"
         className={PICK}
@@ -125,7 +134,7 @@ function AccountRow({ account, inUse, detail, connected, use, remove, children }
           </Text>
         </span>
       </button>
-      {children && <span className="flex shrink-0 items-center">{children}</span>}
+      {children && <span className={signingIn ? 'order-last basis-full pb-8 pl-30' : 'flex shrink-0 items-center'}>{children}</span>}
       {remove ? (
         <div className={`shrink-0 ${ROW_ACTION}`} data-row-action>
           <MoreMenu label={`More for ${name}`} disabled={!connected} items={removeItems} />
