@@ -19,6 +19,8 @@ export type TurnQueueDeps = Pick<
 > & {
   // Whether Kothar is offline now (TurnDeps.offline): messages then wait in the queue.
   offline: () => boolean
+  // A queue couldn't be saved: tried again soon (chat-saves.ts retryLater).
+  retrySave: () => void
   // openTurns' own: starts a turn with what was sent, the message's text as the extensions transform it, a mode's
   // prefixes.
   send: (chat: Chat, text: string, attachments: Attachment[], reports: Report[], continuation: undefined, typed: Typed[]) => void
@@ -38,7 +40,7 @@ const plain = ({ steering, takeBack, resteer, ...message }: QueuedMessage): Queu
 const isQuestion = ({ report }: Omit<QueuedMessage, 'id'>) => report?.space !== undefined && !report.space.reply
 
 export function openTurnQueue(deps: TurnQueueDeps) {
-  const { chats, broadcast, append, updateChat, adapterFor, isQuitting, checkActive, turnSent, activity, workerLimit } = deps
+  const { chats, broadcast, append, updateChat, adapterFor, isQuitting, checkActive, turnSent, activity, workerLimit, retrySave } = deps
   const { offline, send, transformed, withModePrefixes, whyCantStart } = deps
   // Chats whose queue waits because a turn couldn't start (engine off, signed out, no model that runs, the sandbox):
   // they're tried again when something that could unblock them changes (resumeBlocked), never in a loop.
@@ -176,6 +178,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
       chat.queueUnsaved = undefined
     } catch (error) {
       chat.queueUnsaved = true
+      retrySave()
       // Told once, as a log that can't be written is (chat-saves.ts append): the queue still runs from memory.
       if (chat.saveTold) return
       chat.saveTold = true
