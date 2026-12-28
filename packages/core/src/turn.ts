@@ -18,6 +18,7 @@ import type {
 import type { openAccounts } from './accounts.ts'
 import { engineQuit } from './adapters/exit-words.ts'
 import type { Chat } from './chat.ts'
+import type { openChatSaves } from './chat-saves.ts'
 import type { Checkout } from './checkouts.ts'
 import type { ExtensionHook } from './extensions.ts'
 import { placeAccess, placesOf, type FolderPlace } from './folder-modes.ts'
@@ -96,8 +97,8 @@ export type TurnDeps = {
   chats: ReadonlyMap<string, Chat>
   broadcast: (message: CoreMessage) => void
   append: (chat: Chat, entry: ChatEntry) => void
-  // A chat's queue couldn't be saved: tried again soon (chat-saves.ts retryLater).
-  retrySave: () => void
+  // A chat's queue couldn't be saved, or now is (TurnQueueDeps.saves).
+  saves: Pick<ReturnType<typeof openChatSaves>, 'couldntSave' | 'saved'>
 
   // Chats
   detailOf: (chat: Chat) => ChatDetail
@@ -1240,7 +1241,7 @@ export function openTurns(deps: TurnDeps) {
     turnSent: deps.turnSent,
     activity: deps.activity,
     workerLimit: deps.workerLimit,
-    retrySave: deps.retrySave,
+    saves: deps.saves,
     offline,
     send: (chat, text, attachments, reports, continuation, typed) => send(chat, text, attachments, reports, continuation, typed),
     transformed,

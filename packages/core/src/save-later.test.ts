@@ -378,7 +378,7 @@ describe("a chat's end-of-turn save", () => {
     disk.failBlocking = FULL()
     disk.waiting.splice(0).forEach((go) => go(FULL()))
     expect(errors).toHaveLength(1)
-    expect(errors[0]).toMatch(/^Couldn't save "Space": /)
+    expect(errors[0]).toMatch(/^Your disk is full, so "Space" isn't saved yet\. /)
     // Still failing: not told again, and nothing lost.
     await turn()
     expect(errors).toHaveLength(1)

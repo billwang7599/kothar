@@ -1,7 +1,7 @@
 // Saving a chat's files when the disk may refuse. Saving a chat that fails (a full disk, a permission taken away, a
 // read-only drive) never stops it: what couldn't be written stays in memory (Chat.unwritten, infoUnsaved, queueUnsaved),
-// goes with the next save that works or the next retry, and the user is told once, in plain words. Only a chat whose
-// folder is gone throws, so its turn stops the way lostChat (turn.ts) says.
+// goes with the next save that works or the next retry, and every window says so, in plain words, until it's saved (one
+// notice for all such chats). Only a chat whose folder is gone throws, so its turn stops the way lostChat (turn.ts) says.
 //
 // What's behind is written in one order: the queue, then the log, then chat.json.
 import { existsSync } from 'node:fs'
@@ -9,7 +9,7 @@ import type { Chat } from './chat.ts'
 import { appendEntries, saveChatFile, shareWithStep } from './chat-store.ts'
 import { plainFsError } from './fs-errors.ts'
 import { saveQueue } from './queue-store.ts'
-import type { ChatEntry, CoreMessage } from './shared.ts'
+import { saysDiskFull, type ChatEntry, type CoreMessage } from './shared.ts'
 import { messageOf } from './util.ts'
 
 /** How often what couldn't be saved is tried again, while anything is waiting. */
@@ -23,6 +23,19 @@ type ChatSavesDeps = {
 
 const isBehind = (chat: Chat) => !!(chat.unwritten?.length || chat.infoUnsaved || chat.queueUnsaved)
 
+// What windows say while these chats can't be saved (the first one's reason, when they differ).
+function unsavedWords(chats: Chat[]): string | undefined {
+  const [first, second] = chats
+  if (!first) return undefined
+  const name = (chat: Chat) => `"${chat.info.name}"`
+  const names = !second ? name(first) : `${name(first)} and ${chats.length === 2 ? name(second) : `${chats.length - 1} more`}`
+  const them = second ? 'them' : 'it'
+  if (saysDiskFull(first.saveTold!)) {
+    return `Your disk is full, so ${names} ${second ? "aren't" : "isn't"} saved yet. Free some space before you quit, and Kothar saves ${them} by itself.`
+  }
+  return `Couldn't save ${names}: ${first.saveTold} Keep Kothar open: it saves ${them} by itself once it can.`
+}
+
 export function openChatSaves({ broadcast, chats }: ChatSavesDeps) {
   let retry: ReturnType<typeof setTimeout> | undefined
   let closed = false
@@ -33,6 +46,7 @@ export function openChatSaves({ broadcast, chats }: ChatSavesDeps) {
     retry = setTimeout(() => {
       retry = undefined
       for (const chat of chats()) if (isBehind(chat)) saveBehind(chat)
+      tellWindows()
       // A chat whose folder is gone has nowhere to be saved.
       for (const chat of chats()) if (isBehind(chat) && existsSync(chat.dir)) return retryLater()
     }, RETRY_SAVES_MS)
@@ -44,20 +58,32 @@ export function openChatSaves({ broadcast, chats }: ChatSavesDeps) {
     clearTimeout(retry)
     retry = undefined
   }
+  // What every window shows now, also one that connects later (its snapshot): sent only when it changes.
+  let shown: string | undefined
+  const unsaved = () => shown
+  const tellWindows = () => {
+    const words = unsavedWords([...chats()].filter((chat) => chat.saveTold !== undefined && isBehind(chat) && existsSync(chat.dir)))
+    if (words === shown) return
+    shown = words
+    broadcast({ type: 'unsaved', ...(words !== undefined && { message: words }) })
+  }
+  // The caller marks what's behind first.
   const couldntSave = (chat: Chat, error: unknown) => {
     if (!existsSync(chat.dir)) throw error
     retryLater()
-    if (chat.saveTold) return
-    chat.saveTold = true
-    const why = plainFsError(error, chat.dir) ?? messageOf(error)
-    broadcast({
-      type: 'error',
-      message: `Couldn't save "${chat.info.name}": ${why} Kothar keeps what it couldn't save while it's open and saves it as soon as it can.`,
-    })
+    // Said already; its name may have changed since.
+    if (chat.saveTold !== undefined) return tellWindows()
+    const code = (error as { code?: unknown } | undefined)?.code
+    chat.saveTold = code === 'ENOSPC' || code === 'EDQUOT' ? code : (plainFsError(error, chat.dir) ?? messageOf(error))
+    // For a window from before `unsaved`, once, as it always was; a newer one passes over it.
+    broadcast({ type: 'error', message: unsavedWords([chat])!, unsaved: true })
+    tellWindows()
   }
   // Only once nothing of the chat waits: part of it landing on a nearly full disk isn't worth telling the user again.
   const saved = (chat: Chat) => {
-    if (!isBehind(chat)) chat.saveTold = undefined
+    if (chat.saveTold === undefined || isBehind(chat)) return
+    chat.saveTold = undefined
+    tellWindows()
   }
   // later: the disk is flushed without holding up everything else (writeFileLater), only for a change that costs nothing
   // if Kothar crashes a moment after it.
@@ -128,5 +154,5 @@ export function openChatSaves({ broadcast, chats }: ChatSavesDeps) {
     broadcast({ type: 'chat.entry', chatId: chat.info.id, entry })
   }
 
-  return { append, saveChat, saveBehind, retryLater, stopRetrying }
+  return { append, saveChat, saveBehind, couldntSave, saved, unsaved, retryLater, stopRetrying }
 }

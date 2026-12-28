@@ -1183,6 +1183,8 @@ function reduceAll(state: State, action: Action): State {
     case 'search.results':
       return { ...state, search: { id: action.id, query: action.query, hits: action.hits } }
     case 'error':
+      // On screen until it's saved instead (unsaved-store.ts).
+      if (action.unsaved) return state
       return withToast(state, { message: action.message, kind: 'error' })
     // Another window answered this card first: no toast, the card itself says so (answeredElsewhere).
     case 'request.answered':
@@ -1199,6 +1201,8 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, toasts: state.toasts.filter((t) => t.id !== action.id) }
     // Kept apart, for the sidebar's "Couldn't open" rows (damaged-spaces-store.ts).
     case 'spaces.damaged':
+    // Kept apart, for the notice over the chat (unsaved-store.ts).
+    case 'unsaved':
     // Straight into its chat's message box (chat/come-back.ts).
     case 'chat.undone':
     // The outbox's (connection.ts).

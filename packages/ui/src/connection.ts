@@ -3,6 +3,7 @@ import { BAD_TOKEN_CLOSE_CODE, DEVICE_KEY_HEADER, DEVICE_PROTOCOL, type ClientMe
 import { answeredByCard, type Action } from './state.ts'
 import { receiveTokenCounts } from './token-counts.ts'
 import { receiveDamagedSpaces } from './damaged-spaces-store.ts'
+import { receiveUnsaved } from './unsaved-store.ts'
 import { isOnline, subscribeOnline } from './online.ts'
 import { fresh, outbox, type HeldSend } from './chat/outbox.ts'
 import { takeBacks } from './drafts.ts'
@@ -399,6 +400,7 @@ export function useCore(dispatch: (action: Action) => void) {
         }
         receiveTokenCounts(message, say)
         receiveDamagedSpaces(message)
+        receiveUnsaved(message)
         // A message being taken back never keeps the rest of what the core said from the window.
         const hear = () => {
           try {

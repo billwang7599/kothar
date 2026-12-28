@@ -111,7 +111,7 @@ describe('what the user is told', () => {
     t.append(t.chat, said('one'))
     t.append(t.chat, said('two'))
     expect(t.errors()).toEqual([
-      `Couldn't save "Trip": The disk that holds ${t.dir} is full. Kothar keeps what it couldn't save while it's open and saves it as soon as it can.`,
+      'Your disk is full, so "Trip" isn\'t saved yet. Free some space before you quit, and Kothar saves it by itself.',
     ])
     disk.full.clear()
     t.append(t.chat, said('three'))
@@ -128,6 +128,66 @@ describe('what the user is told', () => {
     t.append(t.chat, said('two'))
     expect(t.logged()).toEqual(['one', 'two'])
     expect(t.errors()).toHaveLength(1)
+  })
+})
+
+describe('what windows keep on screen', () => {
+  const words = (t: ReturnType<typeof start>) => t.messages.flatMap((m) => (m.type === 'unsaved' ? [m.message] : []))
+  const another = (t: ReturnType<typeof start>, id: string, name: string) => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kothar-saves-')))
+    dirs.push(dir)
+    const chat = { info: { id, name }, dir, entries: [], queue: [] } as unknown as Chat
+    t.chats.add(chat)
+    return chat
+  }
+
+  it('one notice for every unsaved chat, until the last is saved by a retry', () => {
+    vi.useFakeTimers()
+    const t = start()
+    const [beans, soil] = [another(t, 'c2', 'Beans'), another(t, 'c3', 'Soil')]
+    expect(t.unsaved()).toBeUndefined()
+    disk.full.add('log')
+    t.append(t.chat, said('one'))
+    expect(t.unsaved()).toBe('Your disk is full, so "Trip" isn\'t saved yet. Free some space before you quit, and Kothar saves it by itself.')
+    t.append(beans, said('one'))
+    expect(t.unsaved()).toBe('Your disk is full, so "Trip" and "Beans" aren\'t saved yet. Free some space before you quit, and Kothar saves them by itself.')
+    t.append(soil, said('one'))
+    expect(t.unsaved()).toContain('"Trip" and 2 more aren\'t saved yet')
+    t.chat.info.name = 'Trip to Rome'
+    t.append(t.chat, said('renamed'))
+    expect(t.unsaved()).toContain('"Trip to Rome" and 2 more')
+    // Nothing is sent again while nothing changes.
+    t.append(t.chat, said('two'))
+    vi.advanceTimersByTime(RETRY_SAVES_MS * 3)
+    expect(words(t)).toHaveLength(4)
+    disk.full.clear()
+    vi.advanceTimersByTime(RETRY_SAVES_MS)
+    expect(t.unsaved()).toBeUndefined()
+    expect(t.messages.at(-1)).toEqual({ type: 'unsaved' })
+  })
+
+  it('an older window gets an error it can show, marked for a newer one to pass over', () => {
+    const t = start()
+    disk.full.add('log')
+    t.append(t.chat, said('one'))
+    expect(t.messages.filter((m) => m.type === 'error')).toEqual([{ type: 'error', message: t.unsaved(), unsaved: true }])
+  })
+
+  it('any other reason is said as it is', () => {
+    const t = start()
+    t.chat.infoUnsaved = true
+    t.couldntSave(t.chat, Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES', path: '/k/chat.json' }))
+    expect(t.unsaved()).toBe(`Couldn't save "Trip": Kothar doesn't have permission to use /k/chat.json. Keep Kothar open: it saves it by itself once it can.`)
+  })
+
+  it('a chat deleted while it waited is no longer named', () => {
+    vi.useFakeTimers()
+    const t = start()
+    disk.full.add('log')
+    t.append(t.chat, said('one'))
+    t.chats.delete(t.chat)
+    vi.advanceTimersByTime(RETRY_SAVES_MS)
+    expect(t.unsaved()).toBeUndefined()
   })
 })
 

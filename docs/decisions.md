@@ -222,9 +222,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   for what costs nothing to lose in a crash a moment later. Everything else (the queue, settings, keys, worktrees,
   new chats, names) keeps `writeFileAtomic`, which returns once it's on disk.
 - **A chat that can't be saved keeps going.** A full disk, lost permission or read-only drive never throws out of a
-  turn: what couldn't be written waits in memory (`Chat.unwritten`, `infoUnsaved`, chat-saves.ts `append`), the user is told
-  once in plain words, and the next save that works writes it first. Only a chat whose folder is gone stops
-  (`lostChat`).
+  turn: what couldn't be written waits in memory (`Chat.unwritten`, `infoUnsaved`, chat-saves.ts `append`), and the next
+  save that works writes it first. Every window says so in one notice until all of it is saved (`unsaved`): a toast went
+  after ten seconds, and quitting then loses the work. Only a chat whose folder is gone stops (`lostChat`).
 - **Subagents are core** (`chat-lifecycle.ts`, `workers.ts`), so any agent or extension can rely on them. One limit
   counts every running child; over it, `spawn_subagent` fails but an extension's subagent waits for a slot.
   One whose task can't be sent (its engine is off, a full disk) is removed again and the caller hears why
