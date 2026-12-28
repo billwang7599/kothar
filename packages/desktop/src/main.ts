@@ -488,6 +488,7 @@ async function start() {
         {
           role: 'help',
           submenu: [
+            { label: 'Kothar docs', click: () => void shell.openExternal('https://kothar.sh/docs/') },
             item('shortcuts', 'Keyboard shortcuts'),
             { type: 'separator' },
             item('reportBug', 'Report a bug…'),
