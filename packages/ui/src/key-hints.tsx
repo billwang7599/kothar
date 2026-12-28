@@ -84,20 +84,24 @@ export const LIST_KEYS: readonly ListKey[] = [
  */
 export function ListKeyHints({ keys = LIST_KEYS, className = '' }: { keys?: readonly ListKey[]; className?: string }) {
   return (
-    <p className={`flex shrink-0 flex-wrap items-center gap-x-8 gap-y-4 text-xs text-faint select-none ${className}`} data-list-keys>
-      {keys.map((k, i) => (
-        <span key={k.keys} className="flex items-center gap-4 whitespace-nowrap" data-list-key={k.does}>
-          {i > 0 && (
-            <span aria-hidden="true" className="mr-4">
-              ·
+    <p className={`text-xs text-faint select-none ${className}`} data-list-keys>
+      {/* Each key brings the dot before it, and the row starts one dot's room further left, clipped there: so whichever
+          key starts a line, the first or one that wrapped, shows none. */}
+      <span className="block overflow-x-clip">
+        <span className="-ml-20 flex flex-wrap items-center gap-y-4">
+          {keys.map((k, i) => (
+            <span key={k.keys} className="flex items-center gap-4 whitespace-nowrap" data-list-key={k.does}>
+              <span aria-hidden="true" className="-mr-4 w-20 text-center">
+                {i > 0 && '·'}
+              </span>
+              <kbd className={`${KEY_CAP} text-2xs`} aria-label={k.label}>
+                {k.keys}
+              </kbd>
+              <span>{k.does}</span>
             </span>
-          )}
-          <kbd className={`${KEY_CAP} text-2xs`} aria-label={k.label}>
-            {k.keys}
-          </kbd>
-          <span>{k.does}</span>
+          ))}
         </span>
-      ))}
+      </span>
     </p>
   )
 }

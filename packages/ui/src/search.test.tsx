@@ -282,3 +282,13 @@ test('centring a revealed row scrolls only its own scroller, not the window', ()
   expect(intoView).not.toHaveBeenCalled()
   scroller.remove()
 })
+
+test('a name or snippet in Arabic or Hebrew is cut at its own end, and still starts where the rows do', () => {
+  render({}, [], [], [])
+  const names = [...document.querySelectorAll('[data-palette-name]')]
+  expect(names).toHaveLength(3)
+  for (const name of names) {
+    expect(name.getAttribute('dir')).toBe('auto')
+    expect(name.classList).toContain('text-left')
+  }
+})
