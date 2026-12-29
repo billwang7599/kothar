@@ -14,6 +14,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { AnimatePresence, m, useIsPresent, useReducedMotionConfig, type Transition } from 'motion/react'
@@ -297,8 +298,11 @@ const bubbles = {
   last: null as DOMRect | null,
   ghost: null as HTMLElement | null,
   pressedAt: -Infinity,
-  /** How to close each tooltip open now on its own (not one its caller holds open): a click or key closes them all. */
-  closers: new Set<() => void>(),
+  /**
+   * How to close each tooltip open now on its own (not one its caller holds open), with its trigger: a click or key
+   * closes them all. One whose trigger left the page while it showed is still in here, but isn't open.
+   */
+  closers: new Map<() => void, RefObject<HTMLElement | null>>(),
 }
 const dropGhost = () => {
   bubbles.ghost?.remove()
@@ -326,7 +330,7 @@ if (typeof document !== 'undefined') {
   const press = (e: Event) => {
     bubbles.pressedAt = performance.now()
     dropGhost()
-    const open = [...bubbles.closers]
+    const open = [...bubbles.closers].flatMap(([close, trigger]) => (trigger.current?.isConnected ? [close] : []))
     bubbles.closers.clear()
     // Only an Esc inside a layer of its own (a popup, dialog or menu) is held back: anywhere else, nothing under the
     // tooltip listens for layers, so the key goes on at once, as before.
@@ -472,7 +476,7 @@ export function Hint({ text, side, align, open, onOpenChange, whenCut, children,
       onOpenChange={(next) => {
         const showing = !!text && next && (!whenCut || isCut(trigger.current))
         setOwn(showing)
-        if (showing) bubbles.closers.add(shut)
+        if (showing) bubbles.closers.set(shut, trigger)
         else bubbles.closers.delete(shut)
         if (!whenCut) onOpenChange?.(next)
       }}
@@ -1644,9 +1648,7 @@ export function unsavedChanges(within?: HTMLElement | null): string | undefined 
 /**
  * Tests: this module's shared state back to a fresh window's, so no test leans on what an earlier one left: an open
  * question answered no, no form claiming Esc, and no key held down (a keydown with no keyup leaves hints opening on
- * focus, so the next test's first Esc closes a tooltip rather than its popup), and no tooltip still counted as open (a
- * tooltip unmounted while showing leaves its closer behind, and the next Esc inside a popup is then held for a frame
- * while that "tooltip" closes, so a test checking right after the key sees the popup still open).
+ * focus, so the next test's first Esc closes a tooltip rather than its popup), and no tooltip still counted as open.
  */
 export function resetControlsForTests() {
   settleConfirm(false)
