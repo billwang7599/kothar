@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ExtensionUse } from '@kothar/extension-api'
 import { communityDir } from './installed-items.ts'
-import { hostUsesOf, nodeUsesOf } from './main-scan.ts'
+import { mainUsesOf } from './main-scan.ts'
 import { writeFileAtomic } from './safe-save.ts'
 import { isExtensionUse, isRecord } from './shared.ts'
 
@@ -27,7 +27,7 @@ export function openScanCache(garage: string, version: string | undefined) {
     /** The uses main.mjs needs for what it does through Node (node) and the host (host). hash: the sha256 of source. */
     usesIn(source: string, hash: string): Scan {
       const known = Object.hasOwn(saved, hash) ? saved[hash] : undefined
-      return (used[hash] = isScan(known) ? known : { node: nodeUsesOf(source), host: hostUsesOf(source) })
+      return (used[hash] = isScan(known) ? known : mainUsesOf(source))
     },
     /** Writes what changed, and nothing when nothing did. */
     save() {
