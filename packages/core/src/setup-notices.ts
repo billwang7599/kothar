@@ -1,8 +1,9 @@
 // What Kothar tells the user about an extension's extra download (Extension.setup) without being asked: the question
-// once they turn it on, and its card in the Inbox while something is still missing. The card is made only from a check
-// that finished, so nothing shows while one runs. What has to outlive a restart (Not now, what was seen, turned on but
-// not loaded yet) is in settings.json, one record per extension; the rest is kept here. extension-settings.ts runs the
-// checks and installs, tells this what came of them, and sends the window what noticeOf says.
+// once they turn it on, and its card in the Inbox while something is still missing or, after a failure, out of date.
+// The card is made only from a check that finished, so nothing shows while one runs. What has to outlive a restart (Not
+// now, what was seen, turned on but not loaded yet) is in settings.json, one record per extension; the rest is kept
+// here. extension-settings.ts runs the checks and installs, tells this what came of them, and sends the window what
+// noticeOf says.
 import type { Settings } from './settings-type.ts'
 import type { SavedSetupNotice, SetupNotice } from './shared.ts'
 
@@ -19,7 +20,11 @@ export function failureWords(error: string) {
   return error.trim() || "The download didn't finish."
 }
 
-export function openSetupNotices({ settings, saveSettings }: { settings: Settings; saveSettings: () => void }) {
+// What was downloaded this recently isn't out of date: a failure right after an update has another cause, and offering
+// the same update again would send the user round in circles.
+const FRESH_MS = 24 * 3_600_000
+
+export function openSetupNotices({ settings, saveSettings, now }: { settings: Settings; saveSettings: () => void; now: () => Date }) {
   // What each extension's last finished check found it lacks, and whether its last download failed.
   const lacks = new Map<string, Why>()
   const failed = new Set<string>()
@@ -85,22 +90,32 @@ export function openSetupNotices({ settings, saveSettings }: { settings: Setting
     checkStarted: (id: string) => void checking.add(id),
     /**
      * A check finished. needed: an agent needed the download just before it, and what for. downloadFailed: the check
-     * follows a download that failed. Gives the other extensions whose question came or went.
+     * follows a download or update that failed; fresh, one that ended well. Gives the other extensions whose question
+     * came or went.
      */
-    checked(id: string, ready: boolean, { needed, downloadFailed = false }: { needed?: string; downloadFailed?: boolean } = {}): string[] {
-      const { turnedOn, seen } = saved(id)
+    checked(id: string, ready: boolean, { needed, downloadFailed = false, fresh = false }: { needed?: string; downloadFailed?: boolean; fresh?: boolean } = {}): string[] {
+      const { turnedOn, seen, notNow, outdated } = saved(id)
       checking.delete(id)
       if (downloadFailed) failed.add(id)
       else failed.delete(id)
       if (ready) {
         drop(id)
-        lacks.delete(id)
-        save(id, { turnedOn: undefined, notNow: undefined, seen: undefined, needed: undefined })
+        const stale = outdated !== undefined && !fresh
+        if (stale) lacks.set(id, 'outdated')
+        else lacks.delete(id)
+        save(id, {
+          turnedOn: undefined,
+          needed: undefined,
+          notNow: stale && notNow === 'outdated' ? notNow : undefined,
+          seen: stale && seen === 'outdated' && !downloadFailed ? seen : undefined,
+          ...(fresh && { outdated: undefined, freshAt: now().toISOString() }),
+        })
       } else {
         lacks.set(id, 'missing')
         if (turnedOn) toAsk.push(id)
         save(id, {
           turnedOn: undefined,
+          outdated: undefined,
           ...(needed !== undefined && { needed, notNow: undefined }),
           // They asked for this download, so its failing is news.
           ...(downloadFailed && seen && { seen: undefined }),
@@ -108,11 +123,27 @@ export function openSetupNotices({ settings, saveSettings }: { settings: Setting
       }
       return settle().filter((other) => other !== id)
     },
+    /**
+     * What it downloaded failed at what it's for, and may be out of date (host.setupNeeded). True if that's news: not
+     * while something is missing, right after a download, or while its card says so.
+     */
+    outdated(id: string, problem: { what?: string; needed: string }): boolean {
+      const { freshAt, notNow, outdated } = saved(id)
+      const age = freshAt === undefined ? Infinity : now().getTime() - Date.parse(freshAt)
+      if (lacks.get(id) === 'missing' || (age >= 0 && age < FRESH_MS) || (outdated && notNow !== 'outdated')) return false
+      save(id, { outdated: problem, ...(notNow === 'outdated' && { notNow: undefined }) })
+      // A check still running says so as it ends.
+      if (checking.has(id)) return false
+      lacks.set(id, 'outdated')
+      return true
+    },
+    /** Why it has something to download, whatever the user said to that. */
+    whyOf: (id: string) => lacks.get(id),
     /** The user started the download. */
     downloading(id: string) {
       drop(id)
       failed.delete(id)
-      save(id, { turnedOn: undefined, notNow: undefined, seen: 'missing' })
+      save(id, { turnedOn: undefined, notNow: undefined, seen: lacks.get(id) ?? 'missing' })
     },
     /** The user said Not now. */
     notNow(id: string) {
@@ -130,16 +161,23 @@ export function openSetupNotices({ settings, saveSettings }: { settings: Setting
       return true
     },
     /** Whether its card already says an agent needed it, so hearing it again changes nothing. */
-    saysNeeded: (id: string) => lacks.has(id) && !saved(id).notNow && saved(id).needed !== undefined,
+    saysNeeded: (id: string) => lacks.get(id) === 'missing' && !saved(id).notNow && saved(id).needed !== undefined,
     /** Its card, or undefined for none. summary: the extension's few words for what it needs. */
     noticeOf(id: string, summary?: string): SetupNotice | undefined {
       const why = lacks.get(id)
-      const { notNow, seen, needed } = saved(id)
+      const { notNow, seen, outdated, ...missing } = saved(id)
       if (!why || notNow === why) return undefined
+      const stale = why === 'outdated'
+      const { needed } = stale ? outdated! : missing
+      const line = failed.has(id)
+        ? `The ${stale ? 'update' : 'download'} didn't finish`
+        : stale
+          ? `${outdated!.what ?? 'What it downloaded'} may be out of date`
+          : `Needs ${summary || 'an extra download'}`
       return {
         why,
-        line: failed.has(id) ? "The download didn't finish" : `Needs ${summary || 'an extra download'}`,
-        ...(needed !== undefined && { needed: needed || 'An agent needed it.' }),
+        line,
+        ...(needed !== undefined && { needed: needed || (stale ? 'It failed for an agent.' : 'An agent needed it.') }),
         ...(failed.has(id) && { failed: true as const }),
         ...(seen !== why && asking !== id && { unseen: true as const }),
         ...(asking === id && { ask: true as const }),

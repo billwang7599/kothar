@@ -43,10 +43,11 @@ type SetupProps = { extension: ExtensionInfo; connected: boolean; send: (m: Clie
 
 function ExtensionSetupRow({ extension, connected, send }: SetupProps) {
   const { status, error, description } = extension.setup!
-  const ready = status === 'ready'
+  const outdated = extension.setupNotice?.why === 'outdated' ? extension.setupNotice.line : undefined
+  const ready = status === 'ready' && !outdated
   return (
     <SettingRow
-      name={<span className={ready ? '' : 'text-amber'}>{setupTitle(extension)}</span>}
+      name={<span className={ready ? '' : 'text-amber'}>{outdated ?? setupTitle(extension)}</span>}
       description={linked(description)}
       below={
         (status === 'installing' || error) && (
@@ -60,7 +61,7 @@ function ExtensionSetupRow({ extension, connected, send }: SetupProps) {
       {ready ? (
         <span className="rounded-full bg-green/14 px-8 py-2 text-xs text-green">Ready</span>
       ) : (
-        <SetupButton extension={extension} connected={connected} send={send} words="Install" />
+        <SetupButton extension={extension} connected={connected} send={send} words={outdated ? 'Update' : 'Install'} />
       )}
     </SettingRow>
   )

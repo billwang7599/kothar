@@ -1095,11 +1095,11 @@ export type SetupState = {
 
 /**
  * An extension's extra download the user should hear of, as its card in the Inbox (setup-notices.ts). why: 'missing',
- * it isn't there. line: that in a few words. needed: an agent just needed it, and what for. failed: the last download
- * did. unseen: a quiet mark on the Inbox's row until the user has seen it. ask: they just turned the extension on, so
- * the window asks once.
+ * it isn't there; 'outdated', it's there, but what it was used for just failed and a newer one may fix that. line: that
+ * in a few words. needed: an agent just needed it, and what for. failed: the last download did. unseen: a quiet mark on
+ * the Inbox's row until the user has seen it. ask: they just turned the extension on, so the window asks once.
  */
-export type SetupNotice = { why: 'missing'; line: string; needed?: string; failed?: true; unseen?: true; ask?: true }
+export type SetupNotice = { why: 'missing' | 'outdated'; line: string; needed?: string; failed?: true; unseen?: true; ask?: true }
 
 /** What settings.json keeps of one extension's extra download (setup-notices.ts). */
 export type SavedSetupNotice = {
@@ -1111,6 +1111,10 @@ export type SavedSetupNotice = {
   seen?: SetupNotice['why']
   // An agent needed it since; the text is what for, '' when the extension didn't say.
   needed?: string
+  // What's there may be out of date: its name and what failed, as the extension says them.
+  outdated?: { what?: string; needed: string }
+  // When its last download or update ended well (ISO).
+  freshAt?: string
 }
 
 export function settingProblem(setting: ExtensionSetting, value: unknown) {

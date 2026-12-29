@@ -115,7 +115,7 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
   const listed: Listed[] = [...entries.map((entry) => ({ key: entry.key, entry })), ...cards.map((card) => ({ key: setupKey(card), card }))]
   const before = useRef(listed)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
-  const keys = listed.map((l) => l.key).join('\n')
+  const keys = listed.map((l) => l.key + (l.card?.setup.status ?? '')).join('\n')
   useEffect(() => {
     const gone = before.current.filter((b) => !listed.some((l) => l.key === b.key))
     before.current = listed

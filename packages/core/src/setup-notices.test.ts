@@ -59,9 +59,9 @@ function program(id: string, installed = false, parts: Partial<Extension> = {}) 
   return { disk, extension }
 }
 
-function open(garage: string, extensions: Extension[]) {
+function open(garage: string, extensions: Extension[], now?: () => Date) {
   const adapter = createFakeAdapter([], 0)
-  const core = openCore({ garage, adapters: [adapter], defaultEngine: adapter.id, machine: sandboxingMachine, extensions })
+  const core = openCore({ garage, adapters: [adapter], defaultEngine: adapter.id, machine: sandboxingMachine, extensions, ...(now && { now }) })
   let closed = false
   const close = async () => {
     if (!closed) await core.close(true)
@@ -453,6 +453,124 @@ describe('turning an extension off', () => {
   })
 })
 
+describe('a download that may be out of date', () => {
+  const REPORT = { reason: 'outdated', name: 'clips-dl', message: 'YouTube refused it.' } as const
+  const CARD = { why: 'outdated', needed: 'YouTube refused it.' }
+  /** One that's installed and on, with an update step, and a clock the test moves. */
+  async function stale(garage = tempGarage(), update = true) {
+    const clock = { at: Date.parse('2026-12-29T12:00:00.000Z') }
+    const { disk, extension } = program('clips', true)
+    const updates: string[] = []
+    const setup = { ...extension.setup!, ...(update && { update: (...args: Parameters<NonNullable<Extension['setup']>['install']>) => (updates.push('update'), extension.setup!.install(...args)) }) }
+    const servers: Extension = { ...extension, setup }
+    const t = open(garage, [servers], () => new Date(clock.at))
+    if (!t.info('clips').enabled) t.turn('clips', true)
+    await t.checked('clips')
+    return { ...t, disk, updates, clock }
+  }
+
+  it('shows a card only once the extension says it failed, over a restart too, with no check and no download', async () => {
+    const garage = tempGarage()
+    const t = await stale(garage)
+    expect(t.notice('clips')).toBeUndefined()
+    t.disk.host.setupNeeded!(REPORT)
+    expect(t.notice('clips')).toEqual({ ...CARD, unseen: true })
+    expect(t.info('clips').setup!.status).toBe('ready')
+    const sent = t.messages.length
+    t.disk.host.setupNeeded!(REPORT)
+    expect(t.messages.length).toBe(sent)
+    expect([t.disk.checks, t.disk.downloads]).toEqual([1, 0])
+    await t.close()
+    const again = await stale(garage)
+    expect(again.notice('clips')).toEqual({ ...CARD, unseen: true })
+  })
+
+  it('updates with its own step, staying ready meanwhile, and is not asked again for a day', async () => {
+    const t = await stale()
+    t.disk.host.setupNeeded!(REPORT)
+    const before = t.messages.length
+    t.send('extension.install', 'clips')
+    expect(t.updates).toEqual(['update'])
+    expect(t.info('clips').setup!.status).toBe('installing')
+    expect(() => t.send('extension.install', 'clips')).toThrow('already installing')
+    // Said again while it updates: nothing new.
+    t.disk.host.setupNeeded!(REPORT)
+    t.disk.end()
+    await t.checked('clips')
+    expect(t.notice('clips')).toBeUndefined()
+    // No "checking" on the way, which would put its servers aside.
+    expect(t.messages.slice(before).filter((m) => m.type === 'extension.updated' && m.extension.setup?.status === 'checking')).toEqual([])
+    t.clock.at += 23 * 3_600_000
+    t.disk.host.setupNeeded!(REPORT)
+    expect(t.notice('clips')).toBeUndefined()
+    t.clock.at += 2 * 3_600_000
+    t.disk.host.setupNeeded!(REPORT)
+    expect(t.notice('clips')).toMatchObject(CARD)
+  })
+
+  it('runs install when it has no update step', async () => {
+    const t = await stale(undefined, false)
+    t.disk.host.setupNeeded!({ reason: 'outdated' })
+    expect(t.notice('clips')).toEqual({ why: 'outdated', needed: 'It failed for an agent.', unseen: true })
+    t.send('extension.install', 'clips')
+    expect(t.disk.downloads).toBe(1)
+    t.disk.end()
+    await until(() => t.notice('clips') === undefined)
+  })
+
+  it('keeps the card when the update fails or is cancelled, still ready', async () => {
+    const t = await stale()
+    t.disk.host.setupNeeded!(REPORT)
+    t.send('extension.install', 'clips')
+    t.disk.end('GitHub is down')
+    await t.checked('clips')
+    expect(t.info('clips').setup).toMatchObject({ status: 'ready', error: 'GitHub is down' })
+    expect(t.notice('clips')).toEqual({ ...CARD, failed: true, unseen: true })
+    t.send('extension.install', 'clips')
+    t.send('extension.cancelInstall', 'clips')
+    t.disk.end('Cancelled')
+    await t.checked('clips')
+    expect(t.notice('clips')).toEqual(CARD)
+    expect(t.info('clips').setup).not.toHaveProperty('error')
+  })
+
+  it('hides on Not now, over a restart, until it fails for an agent again, without a mark', async () => {
+    const garage = tempGarage()
+    const t = await stale(garage)
+    t.disk.host.setupNeeded!(REPORT)
+    t.send('extension.setup.notNow', 'clips')
+    expect(t.notice('clips')).toBeUndefined()
+    await t.close()
+    const again = await stale(garage)
+    expect(again.notice('clips')).toBeUndefined()
+    again.disk.host.setupNeeded!(REPORT)
+    expect(again.notice('clips')).toEqual(CARD)
+  })
+
+  it('gives way to a program that is gone, which is the bigger problem', async () => {
+    const t = await stale()
+    t.disk.host.setupNeeded!(REPORT)
+    t.disk.installed = false
+    t.disk.host.setupNeeded!({ reason: 'missing' })
+    await until(() => t.notice('clips')?.why === 'missing')
+    t.disk.host.setupNeeded!(REPORT)
+    expect(t.notice('clips')).toMatchObject({ why: 'missing' })
+    expect(t.info('clips').setup!.status).toBe('missing')
+  })
+
+  it('stops the update when the extension is turned off, and still says so once it is on again', async () => {
+    const t = await stale()
+    t.disk.host.setupNeeded!(REPORT)
+    t.send('extension.install', 'clips')
+    t.turn('clips', false)
+    expect(t.notice('clips')).toBeUndefined()
+    t.disk.end('Cancelled')
+    t.turn('clips', true)
+    await until(() => t.notice('clips')?.why === 'outdated')
+    expect(t.notice('clips')).not.toHaveProperty('ask')
+  })
+})
+
 it('says why a download failed in plain words, and keeps the extension’s own', () => {
   expect(failureWords('fetch failed')).toContain('Check this computer')
   expect(failureWords('ENOSPC: no space left on device, write')).toContain("isn't enough room")
@@ -460,14 +578,25 @@ it('says why a download failed in plain words, and keeps the extension’s own',
   expect(failureWords(' ')).toBe("The download didn't finish.")
 })
 
-it('a card says in one line what is needed, or that a download failed', () => {
-  const notices = openSetupNotices({ settings: {} as Settings, saveSettings: () => {} })
+it('a card says in one line what is needed, what may be out of date, or that a download failed', () => {
+  const notices = openSetupNotices({ settings: {} as Settings, saveSettings: () => {}, now: () => new Date(0) })
   const line = (summary?: string) => notices.noticeOf('clips', summary)?.line
   notices.checked('clips', false)
   expect(line('clips-dl, about 40 MB')).toBe('Needs clips-dl, about 40 MB')
   expect(line()).toBe('Needs an extra download')
   notices.checked('clips', false, { downloadFailed: true })
   expect(line()).toBe("The download didn't finish")
+  notices.checked('clips', true)
+  notices.outdated('clips', { needed: '' })
+  expect(line()).toBe('What it downloaded may be out of date')
+  notices.checked('clips', true, { fresh: true })
+  notices.outdated('clips', { what: 'clips-dl', needed: '' })
+  expect(line()).toBeUndefined()
+  notices.checked('other', true)
+  notices.outdated('other', { what: 'other-dl', needed: '' })
+  expect(notices.noticeOf('other')?.line).toBe('other-dl may be out of date')
+  notices.checked('other', true, { downloadFailed: true })
+  expect(notices.noticeOf('other')?.line).toBe("The update didn't finish")
 })
 
 it('an extension that knows nothing of this still gets the question and its card', async () => {

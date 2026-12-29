@@ -741,7 +741,10 @@ export type ExtensionHost = {
   // Kothar checks the setup again and, if it really isn't ready, shows its card in the Inbox with a Download button,
   // even if the user said Not now before. message: what for, in a few plain words for the user ("An agent tried to read
   // a YouTube video."), at most 160 characters. Nothing downloads until the user clicks. Calling it again while the card
-  // shows does nothing. Needs "setup" in the manifest's uses. Optional: hosts before it don't have it, so call it as
+  // shows does nothing. reason 'outdated' is for a download that's there but just failed at what it's for in a way a newer
+  // version often fixes: the card then says name "may be out of date", with an Update button (ExtensionSetup.update).
+  // Only after a real failure; never check for new versions on your own. Kothar ignores it for a day after a download or
+  // update, as what's there is new. Needs "setup" in the manifest's uses. Optional: hosts before it don't have it, so call it as
   // host.setupNeeded?.(…).
   setupNeeded?(problem: ExtensionSetupProblem): void
   // Puts the chat in waiting for the user, as an unanswered permission request does: amber in the sidebar, with a bar
@@ -1269,10 +1272,15 @@ export type ExtensionSetup = {
     values: ExtensionValues,
     context: ExtensionContext,
   ): Promise<void>
+  // Replaces what's installed with its newest version, once the user clicks Update (host.setupNeeded with 'outdated').
+  // Called as install is; what's there should keep working until the new one is in place, as agents may use it
+  // meanwhile. Returning with nothing newer to get is fine. Without it, Update runs install.
+  update?: ExtensionSetup['install']
 }
 
 // Why an extension's setup is in the way right now (host.setupNeeded). 'missing': what it downloads isn't there.
-export type ExtensionSetupProblem = { reason: 'missing'; message?: string }
+// 'outdated': it's there, but just failed, and may be out of date. name: what may be, such as "yt-dlp".
+export type ExtensionSetupProblem = { reason: 'missing'; message?: string } | { reason: 'outdated'; name?: string; message?: string }
 
 // A panel's UI, as data: the extension's core side builds it and the UI draws it with Kothar's own controls, so a panel
 // looks like the rest of Kothar in every theme and runs no code in the window. Actions come back to the panel's

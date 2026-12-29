@@ -42,7 +42,7 @@ export function setupQuestion(extensions: readonly ExtensionInfo[], send: (m: Cl
 /** "42%", once the download says how far it is. */
 export const percentOf = ({ setup }: ExtensionInfo) => (setup?.progress === undefined ? undefined : `${Math.round(setup.progress * 100)}%`)
 
-/** How far a download is, for its Inbox card and its page in Settings. verb: "Installing" or "Downloading". */
+/** How far a download is, for its Inbox card and its page in Settings. verb: "Installing", "Downloading" or "Updating". */
 export function SetupProgress({ extension, verb }: { extension: ExtensionInfo; verb: string }) {
   const { name, setup } = extension
   return (

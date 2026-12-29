@@ -392,6 +392,7 @@ export default formatter
 | `description` | Text, or a function of the extension's values that returns text. |
 | `summary` | Optional. What it downloads and how big, in a few words that follow "needs": `'yt-dlp and Whisper, about 300 MB'`. Text, or a function of the values. The question and the card use it; without it they say "needs an extra download" and show the description. |
 | `check(run, values, { host })` | Returns `{ ready, message? }`. A throw counts as not ready, with the error shown. |
+| `update(run, report, values, { host })` | Optional. Replaces what's installed with its newest version, when you click **Update**. Called as `install` is. See [below](#when-its-download-is-out-of-date). |
 | `install(run, report, values, { host })` | Installs. Call `report({ text?, progress? })` as it goes; `progress` runs from 0 to 1. A throw shows as the install's error. |
 
 How setup behaves:
@@ -435,6 +436,39 @@ const tool: ExtensionTool = {
 
 export default tool
 ```
+
+### When its download is out of date
+
+A program that follows other people's sites stops working when they change. When yours fails in a way a newer version
+often fixes, say so with `host.setupNeeded({ reason: 'outdated', name, message })`. Its card then says "yt-dlp may be out
+of date", with **Update**, which calls `setup.update(run, report, values, { host })`. Without an `update`, it runs
+`install`.
+
+```ts
+import type { ExtensionHost, ExtensionSetup } from '@kothar/extension-api'
+
+declare function downloadNewest(dir: string, report: (update: { text?: string; progress?: number }) => void): Promise<void>
+declare const installed: (dir: string) => Promise<boolean>
+
+export const setup: ExtensionSetup = {
+  summary: 'yt-dlp, about 40 MB',
+  description: 'For videos: yt-dlp. Web pages need nothing installed.',
+  check: async (_run, _values, { host }) => ({ ready: await installed(host.storage.dir) }),
+  install: (_run, report, _values, { host }) => downloadNewest(host.storage.dir, report),
+  update: (_run, report, _values, { host }) => downloadNewest(host.storage.dir, report),
+}
+
+// Where the program's own error is read.
+export function siteRefused(host: ExtensionHost) {
+  host.setupNeeded?.({ reason: 'outdated', name: 'yt-dlp', message: 'YouTube refused a video.' })
+}
+```
+
+- Say it only after a real failure. Never look for new versions in the background.
+- Keep what's there working until the new version is in place: agents may use it during the update, and the extension's
+  MCP servers keep running.
+- Kothar ignores it for a day after a download or update: what's there is new, so the failure has another cause.
+- An `update` that finds nothing newer just returns, and the card goes.
 
 Kothar 0.6.2 and older don't have the call, so write `host.setupNeeded?.(…)`. An extension whose `mcpServers` are left out
 until its setup is ready can't tell when an agent wanted them, so its card doesn't come back after **Not now** by itself;
