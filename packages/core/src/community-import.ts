@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { setImmediate as nextEventLoopTurn } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import type { Extension, ExtensionManifest } from '@kothar/extension-api'
 import { approvalsFor, approvalsUnread, frozeBefore, logHistory, reviewOf } from './approvals.ts'
@@ -76,6 +77,8 @@ export async function loadCommunityExtensions(
       loaded.push({ ...install, ...why })
       continue
     }
+    // As the built-in ones (extensions.ts), one at a time.
+    await nextEventLoopTurn()
     const startedAt = now().getTime()
     const quitting = () => {
       if (now().getTime() - startedAt < SLOW_IMPORT_MS) noteStarting(garage, stuck)

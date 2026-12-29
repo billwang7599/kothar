@@ -507,10 +507,11 @@ async function start() {
 
   // From here on Kothar needs its core. Opening it holds this process, which would hold the window's first page back until
   // the core is up, so the page goes first, for a moment at most.
-  await Promise.all([path, Promise.race([shown, new Promise((resolve) => setTimeout(resolve, START_PAGE_MS))])])
+  await Promise.race([shown, new Promise((resolve) => setTimeout(resolve, START_PAGE_MS))])
   if (starting.signal.aborted) return
   opening = startCore({
     signal: starting.signal,
+    ...(path && { path }),
     extensionErrors,
     uiDir,
     ...(extensionsDir && { extensionsDir }),

@@ -3,6 +3,7 @@
 // settings-file.ts's.
 import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, truncateSync, writeFileSync, writeSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import type { LogsAhead } from './logs-ahead.ts'
 import { withoutBidiControls, type ChatEntry, type ChatInfo } from './shared.ts'
 import { writeFileLater } from './safe-save.ts'
 import { isRecord, messageOf, readJsonFile, writeFileAtomic } from './util.ts'
@@ -66,6 +67,8 @@ function writeEntries(dir: string, entries: readonly ChatEntry[]) {
 export const rewriteLog = (dir: string, entries: readonly ChatEntry[], changes: ReadonlyMap<number, ChatEntry> = new Map()) =>
   writeFileAtomic(join(dir, 'log.jsonl'), entries.map((entry, i) => JSON.stringify(changes.get(i) ?? entry) + '\n').join(''))
 
+export const logFileOf = (dir: string) => join(dir, 'log.jsonl')
+
 /** The ids of the chats stored under chatsDir: each folder with a chat.json. */
 export const storedChatIds = (chatsDir: string) =>
   readdirSync(chatsDir).filter((id) => existsSync(join(chatsDir, id, 'chat.json')))
@@ -75,9 +78,9 @@ export const storedChatIds = (chatsDir: string) =>
  * whose name and extension are its declaration's and which keeps no folders or files. resave says chat.json should be
  * written again: it's new, an extension's, or in an older form. away is the extension a chat.json says owns the chat
  * when no extension declares it now (uninstalled, or turned off and so not loaded): the chat is that extension's, and
- * waits for it.
+ * waits for it. logs: those read before the core opened; the log is read here when it isn't among them.
  */
-export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: string; extension: string }) => {
+export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: string; extension: string }, logs?: LogsAhead) => {
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'chat.json')
   const read: unknown = readJsonFile(file)
@@ -96,7 +99,7 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
   }
   // A name saved before Kothar took out text-direction controls shows as typed, not reversed (shared.ts).
   if (typeof info.name === 'string') info.name = withoutBidiControls(info.name)
-  const entries = readLog(join(dir, 'log.jsonl'))
+  const entries = logs?.take(dir) ?? readLog(logFileOf(dir))
   const resave = !existsSync(file) || !!declared || (parentId !== undefined && !info.parentId) || context !== undefined
   const away = !declared && typeof extension === 'string' && extension ? extension : undefined
   return { info, entries, resave, ...(away && { away }) }
@@ -211,15 +214,23 @@ const shareLong = (entry: Fields, pool: string[]) => {
  * never hashed, so reading a log stays about as fast.
  */
 function shareStrings<T extends object>(entries: T[]): T[] {
+  const share = stringSharer()
+  entries.forEach(share)
+  return entries
+}
+
+// shareStrings for one entry at a time, given in the log's order.
+function stringSharer() {
   const started = new Map<string, Fields>()
-  for (const entry of entries as unknown as Fields[]) {
+  return (fresh: object) => {
+    const entry = fresh as Fields
     const type = entry.type
     if (typeof type === 'string') {
       const kept = TYPES.get(type)
       if (kept !== undefined) entry.type = kept
       else if (TYPES.size < TYPES_KEPT) TYPES.set(type, type)
     }
-    if (typeof entry.toolId !== 'string') continue
+    if (typeof entry.toolId !== 'string') return
     if (type === 'tool.started') {
       started.set(entry.toolId, entry)
       shareLong(entry, [])
@@ -228,7 +239,21 @@ function shareStrings<T extends object>(entries: T[]): T[] {
       shareLong(entry, step ? longOf(step) : [])
     }
   }
-  return entries
+}
+
+/** Reads a log line by line, as readLog does one with nothing wrong in it; add throws at a line that's damaged. */
+export function logParser() {
+  const entries: ChatEntry[] = []
+  const share = stringSharer()
+  return {
+    entries,
+    add(line: string) {
+      if (!line) return
+      const entry = renameEntry<ChatEntry>(JSON.parse(line))
+      share(entry)
+      entries.push(entry)
+    },
+  }
 }
 
 /**

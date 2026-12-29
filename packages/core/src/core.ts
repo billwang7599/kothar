@@ -84,6 +84,7 @@ import { openChatSaves } from './chat-saves.ts'
 import { openChatTree } from './chat-tree.ts'
 import { openEngineStatus } from './engine-status.ts'
 import { openEnginesSeen } from './engines-seen.ts'
+import { type LogsAhead, readLogsAhead } from './logs-ahead.ts'
 import { openExtensionRunning } from './extension-running.ts'
 import { openSettings } from './settings-file.ts'
 import { landSaves } from './safe-save.ts'
@@ -145,6 +146,20 @@ export function openCore(options: CoreOptions) {
   return core
 }
 
+/**
+ * Takes the garage and reads its chats' logs in small pieces (logs-ahead.ts), for openCore's logs. Kothar holds the
+ * garage from here on; release it once openCore, which holds it for itself, is done or won't be called.
+ */
+export async function holdAndReadLogs(path: string, signal?: AbortSignal) {
+  const { garage, release } = holdGarage(path)
+  try {
+    return { logs: await readLogsAhead(join(garage, 'chats'), signal), release }
+  } catch (error) {
+    release()
+    throw error
+  }
+}
+
 // Makes the garage and takes its lock. A main folder Kothar can't write to (a read-only drive, permissions taken away,
 // a full disk) fails here in one plain sentence, for the window Kothar shows when it can't start, not Node's "EACCES:
 // permission denied, open …".
@@ -166,6 +181,8 @@ function holdGarage(path: string) {
 // further down, which runs only after everything is open.
 function assembleCore(options: {
   garage: string
+  // The chats' logs, when the host read them first (holdAndReadLogs).
+  logs?: LogsAhead
   adapters: Adapter[]
   defaultEngine: string
   machine: Machine
@@ -1046,6 +1063,7 @@ function assembleCore(options: {
     spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
     chats,
     chatsDir,
+    ...(options.logs && { logs: options.logs }),
     home,
     now,
     broadcast,

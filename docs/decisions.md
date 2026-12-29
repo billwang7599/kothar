@@ -662,6 +662,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   met, or on but not installed or signed out then, so neither shows and is taken back a second later; and for all of them
   while none is on, as setup comes next. Extensions start (`onStart`) before the window, as before; queued messages wait
   for this run's answers. An answer cut off by a quit is never kept.
+- **The chats' logs are read before the core opens, in small pieces** (`logs-ahead.ts`): openCore reading 257 MB of them
+  at once held the process for 0.8 s, and the start page's frames with it. They're read under the main folder's lock, and
+  while the login shell is still asked for its PATH, which nothing before the extensions needs. A log with anything wrong
+  in it is left to `readLog`, the one place that mends or reports one. Between a start's other long steps the event loop
+  gets a turn (`nextEventLoopTurn`), for the same frames.
 - **The intro's frames come first while it moves** (`idle-gate.ts`, `intro-field.ts`): a frame reads no sizes, boxes or
   styles (measured once, again on a resize), the travelling dots are a dozen fills (one per step of faintness), the
   light fills only the K's box, and the window's idle loads (Settings, the Markdown editor, syntax highlighting) wait.
