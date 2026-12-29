@@ -4,7 +4,7 @@
 //   large    60 spaces, one of them a very long chat (~40 MB)
 //   cutoff   the large one, whose last quit cut twelve subagents off under four leads
 //
-// `moving.*` counts only the frames in which something moves: the dots forming the K and the light over it (2.4 s), then
+// `moving.*` counts only the frames in which something moves: the ring, the dots forming the K and the light over it, then
 // the hand-off. Between them the K stands still for about half a second, and a long frame there shows nowhere.
 //
 // The core starts, then the window opens, as the desktop app does it. Two threads can hold the dots up, so both are read:
@@ -81,10 +81,11 @@ const freePort = () =>
 
 // In the page, before Kothar's code: every frame's time from the intro's first canvas until its screen has gone.
 const PROBE = `(() => {
-  const intro = { frames: [], tasks: [], first: 0, exit: 0, over: 0, usable: 0 }
+  const intro = { frames: [], tasks: [], first: 0, k: 0, exit: 0, over: 0, usable: 0 }
   const tick = (t) => {
     const screen = document.querySelector('[data-setup-screen]')
     if (!intro.first && document.querySelector('[data-intro-canvas]')) intro.first = t
+    if (intro.first && !intro.k && document.querySelector('[data-intro-canvas=k]')) intro.k = t
     if (intro.first && !intro.over) intro.frames.push(t)
     if (intro.first && !intro.exit && document.querySelector('[data-intro][data-exit]')) intro.exit = t
     if (intro.first && !intro.over && !screen) intro.over = t
@@ -98,8 +99,9 @@ const PROBE = `(() => {
 
 type Numbers = Record<string, number>
 const FRAME_MS = 1000 / 60
-/** When the light has passed over the K and nothing moves (SHIMMER_MS, packages/ui/src/intro-field.ts). */
-const FORMED_MS = 2400
+/** When the light has passed over the K and nothing moves (SHIMMER_MS, packages/ui/src/intro-field.ts), from the ring's
+ * breaking up; or from the first dot, in a Kothar from before there was a ring. */
+const formedAt = (intro: { first: number; k: number }) => (intro.k ? intro.k + 1650 : intro.first + 2400)
 /** Frames as lengths: the longest, how many over 50 ms (a hitch anyone sees), and all the time past a frame's own 16.7 ms. */
 const judge = (lengths: number[], prefix: string): Numbers => ({
   [`${prefix}.worstMs`]: Math.max(0, ...lengths),
@@ -138,7 +140,7 @@ async function once(browser: any, bench: Awaited<ReturnType<typeof openBench>>, 
     const held = blocks.map((b: any) => [Math.max(first, b.from - origin), Math.min(over, b.to - origin)]).filter(([a, b]: number[]) => b! > a!)
     // A frame that would have come while the core was blocked comes when it lets go.
     const shown = [...new Set(frames.map((t) => held.find(([a, b]: number[]) => t > a! && t < b!)?.[1] ?? t))].sort((a, b) => a - b)
-    const formed = first + FORMED_MS
+    const formed = formedAt(intro)
     // The still stretch ends with the last frame before the hand-off's first.
     const leaving = intro.exit ? (frames.findLast((t) => t < intro.exit) ?? over) : over
     const moving = shown.slice(1).flatMap((t, i) => (shown[i]! < formed || t > leaving + 1 ? [t - shown[i]!] : []))

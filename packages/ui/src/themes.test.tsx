@@ -1,4 +1,6 @@
 /// <reference types="node" />
+import { DEFAULT_ACCENTS } from '../../desktop/src/appearance.ts'
+import { introScript } from '../intro-page.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { checkTheme } from '@kothar/core/catalog-check'
 import type { ThemeFile } from '@kothar/core/shared'
@@ -111,6 +113,33 @@ function fakePage({ dark = true, desktop = false, vibrancy = false } = {}) {
     },
   }
 }
+
+describe('the startup intro', () => {
+  it("has the window's colour and the theme's accent, light and dark, to draw the ring in before the app's code runs", () => {
+    const { light, dark } = THEMES.default
+    const colours = `${light.bg} ${dark.bg} ${light.accent} ${dark.accent}`
+    const { store } = fakePage()
+    startAppearance()
+    expect(store.get('kothar.ring')).toBe(colours)
+    // Over a see-through window the page is see-through too; elsewhere Glass starts on its solid colour.
+    chooseAppearance({ theme: 'glass' })
+    expect(store.get('kothar.ring')).toMatch(`${THEMES.glass.backdrop.light.at(-1)} ${THEMES.glass.backdrop.dark.at(-1)} #`)
+    const mac = fakePage({ desktop: true, vibrancy: true })
+    chooseAppearance({ theme: 'glass' })
+    expect(mac.store.get('kothar.ring')).toMatch('#0000 #0000 #')
+    // The pages that start with none saved have Default's written in.
+    expect(introScript()).toContain(`'${colours}'`)
+    expect(DEFAULT_ACCENTS).toEqual({ light: THEMES.default.light.accent, dark: THEMES.default.dark.accent })
+  })
+
+  it('draws the K and its dots plainly on every built-in theme', () => {
+    for (const [id, theme] of Object.entries(THEMES))
+      for (const scheme of ['light', 'dark'] as const) {
+        const under = 'backdrop' in theme ? theme.backdrop[scheme] : [theme[scheme].bg]
+        for (const bg of under) expect(contrast(theme[scheme].accent, bg), `${id} ${scheme} on ${bg}`).toBeGreaterThanOrEqual(3)
+      }
+  })
+})
 
 describe('theme table', () => {
   it('has a token for every color the stylesheet maps', () => {
@@ -514,7 +543,7 @@ describe('appearance', () => {
     expect(browser.props.get('--glass-sheet')).toBe(THEMES.glass.sheet.dark)
     chooseAppearance({ theme: 'default' })
     expect(browser.attrs.has('data-glass')).toBe(false)
-    expect(browser.props.has('background')).toBe(false)
+    expect(browser.props.get('background')).toBe(THEMES.default.dark.bg)
     expect(browser.props.has('--glass-base')).toBe(false)
     expect(browser.props.has('--glass-sheet')).toBe(false)
 
@@ -527,6 +556,7 @@ describe('appearance', () => {
       scheme: 'light',
       vibrancy: false,
       background: THEMES.glass.backdrop.light.at(-1),
+      accents: { light: THEMES.glass.light.accent, dark: THEMES.glass.dark.accent },
     })
   })
 
@@ -539,6 +569,7 @@ describe('appearance', () => {
       scheme: 'dark',
       vibrancy: true,
       background: '#00000000',
+      accents: { light: THEMES.glass.light.accent, dark: THEMES.glass.dark.accent },
     })
     expect(mac.props.has('background')).toBe(false)
     const tinted = { ...THEMES.glass.dark, ...THEMES.glass.vibrancy.dark }
@@ -558,6 +589,7 @@ describe('appearance', () => {
       scheme: 'dark',
       vibrancy: false,
       background: gruvbox.dark.bg,
+      accents: { light: gruvbox.light.accent, dark: gruvbox.dark.accent },
     })
   })
 

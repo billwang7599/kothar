@@ -39,6 +39,9 @@ contextBridge.exposeInMainWorld('kothar', {
   // For a bug report's macOS field. A sandboxed preload's process still has getSystemVersion.
   macosVersion: process.platform === 'darwin' ? process.getSystemVersion() : undefined,
   setAppearance: (/** @type {unknown} */ appearance) => ipcRenderer.send('set-appearance', appearance),
+  // The start page says when its ring began (src/start-page.ts), and the page after it asks, to carry on with the same one.
+  ringStarted: (/** @type {number} */ at) => ipcRenderer.send('ring-started', at),
+  ringStart: () => ipcRenderer.sendSync('ring-start'),
   // Computers (src/computers.ts): the servers this Mac paired with. No reply or event ever holds a device token.
   // connect(id) reloads the window on that computer, connect(null) or disconnect() on This Mac.
   servers: {

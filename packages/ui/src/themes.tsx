@@ -140,6 +140,9 @@ const SCHEME_KEY = 'kothar.scheme'
 const THEME_FILE_KEY = 'kothar.themeFile'
 // The colour at the window's edge in light and in dark, for index.html to start the next load in.
 const BARS_KEY = 'kothar.bars'
+// The window's colour in light and in dark, then the accent in each, for index.html to draw the startup ring in before
+// the app's code runs (intro-page.ts).
+const RING_KEY = 'kothar.ring'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 // Themes that were built in before they moved to the marketplace, under the ids they had then.
 const MOVED: Record<string, string> = { tokyoNight: 'tokyo-night', rosePine: 'rose-pine' }
@@ -179,6 +182,8 @@ function update(change: Partial<Pick<Appearance, 'wanted' | 'scheme'>>) {
   const vibrancy = !!base && !!window.kothar?.vibrancy
   const palette = { ...theme[scheme], ...(vibrancy && theme.vibrancy?.[scheme]) }
   const root = document.documentElement
+  /** Sets a style of the page's root, or takes it away. */
+  const style = (name: string, value: string | false | undefined) => (value ? root.style.setProperty(name, value) : root.style.removeProperty(name))
   for (const token of TOKENS) root.style.setProperty(`--${token}`, palette[token])
   for (const [level, shadow] of Object.entries(ELEVATION[scheme])) root.style.setProperty(`--shadow-${level}`, shadow)
   root.style.setProperty('color-scheme', scheme)
@@ -187,27 +192,32 @@ function update(change: Partial<Pick<Appearance, 'wanted' | 'scheme'>>) {
   root.setAttribute('data-scheme', scheme)
   if (stops) root.setAttribute('data-glass', vibrancy ? 'vibrancy' : 'blur')
   else root.removeAttribute('data-glass')
-  if (stops && !vibrancy) root.style.setProperty('background', backdropOf(stops))
-  else root.style.removeProperty('background')
+  // Behind the app from its first frame: a page with none shows the browser's own grey until the app has drawn.
+  style('background', !vibrancy && (stops ? backdropOf(stops) : theme[scheme].bg))
   // --glass-base is the theme's solid backdrop colour: floating layers fill with it over a see-through window, and a
   // heading that stays put over scrolling rows (bg-panel-solid) sits on it in either glass mode.
-  if (base) root.style.setProperty('--glass-base', base)
-  else root.style.removeProperty('--glass-base')
-  const dialog = theme.dialog?.[scheme]
-  if (vibrancy && dialog) root.style.setProperty('--glass-dialog', dialog)
-  else root.style.removeProperty('--glass-dialog')
-  const sheet = theme.sheet?.[scheme]
-  if (!vibrancy && sheet) root.style.setProperty('--glass-sheet', sheet)
-  else root.style.removeProperty('--glass-sheet')
+  style('--glass-base', base)
+  style('--glass-dialog', vibrancy && theme.dialog?.[scheme])
+  style('--glass-sheet', !vibrancy && theme.sheet?.[scheme])
   // The status bar, and wherever a browser colours it by the page, the strip behind the home gesture.
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')) meta.content = edgeOf(theme, scheme)
   localStorage.setItem(BARS_KEY, `${edgeOf(theme, 'light')} ${edgeOf(theme, 'dark')}`)
+  const accents = { light: theme.light.accent, dark: theme.dark.accent }
+  const opens = (scheme: 'dark' | 'light') => (theme.backdrop && window.kothar?.vibrancy ? '#0000' : edgeOf(theme, scheme))
+  localStorage.setItem(RING_KEY, `${opens('light')} ${opens('dark')} ${accents.light} ${accents.dark}`)
   window.kothar?.setAppearance({
     scheme: current.scheme,
     vibrancy,
     background: vibrancy ? '#00000000' : (base ?? theme[scheme].bg),
+    accents,
   })
   for (const listener of listeners) listener()
+}
+
+/** Keeps a picked theme's file for the next load to open in, or none for one that's part of Kothar. */
+function keepFile(file: ThemeFile | undefined) {
+  if (file) localStorage.setItem(THEME_FILE_KEY, JSON.stringify(file))
+  else localStorage.removeItem(THEME_FILE_KEY)
 }
 
 function cachedFile(id: string) {
@@ -241,17 +251,14 @@ export function startAppearance() {
 export function setInstalledThemes(themes: ThemeFile[]) {
   installed = new Map(themes.map((theme) => [theme.id, theme]))
   const file = installed.get(current.wanted)
-  if (file) localStorage.setItem(THEME_FILE_KEY, JSON.stringify(file))
-  else if (!isBuiltIn(current.wanted)) localStorage.removeItem(THEME_FILE_KEY)
+  if (file || !isBuiltIn(current.wanted)) keepFile(file)
   update({})
 }
 
 export function chooseAppearance(change: { theme?: string; scheme?: Scheme }) {
   if (change.theme) {
     localStorage.setItem(THEME_KEY, change.theme)
-    const file = installed?.get(change.theme)
-    if (file) localStorage.setItem(THEME_FILE_KEY, JSON.stringify(file))
-    else localStorage.removeItem(THEME_FILE_KEY)
+    keepFile(installed?.get(change.theme))
   }
   if (change.scheme) localStorage.setItem(SCHEME_KEY, change.scheme)
   update({ ...(change.theme && { wanted: change.theme }), ...(change.scheme && { scheme: change.scheme }) })
@@ -271,24 +278,27 @@ function shownThemes(): [string, Theme][] {
   return [...Object.entries(THEMES), ...files.map((file): [string, Theme] => [file.id, themeOf(file.id)!])]
 }
 
+const Bar = ({ className }: { className: string }) => <span className={`h-4 rounded-full ${className}`} />
+const PreviewDot = ({ className }: { className: string }) => <span className={`size-8 rounded-full ${className}`} />
+
 function Preview({ theme, scheme }: { theme: Theme; scheme: 'dark' | 'light' }) {
   const vars = Object.fromEntries(TOKENS.map((token) => [`--${token}`, theme[scheme][token]]))
   const style = { ...vars, background: theme.backdrop ? backdropOf(theme.backdrop[scheme]) : undefined }
   return (
     <div className="flex h-80 overflow-hidden rounded border bg-bg" style={style as CSSProperties} aria-hidden="true">
       <div className="flex w-36 flex-col gap-5 border-r bg-panel px-6 py-8">
-        <span className="h-4 rounded-full bg-accent" />
-        <span className="h-4 rounded-full bg-faint" />
-        <span className="h-4 rounded-full bg-faint" />
+        <Bar className="bg-accent" />
+        <Bar className="bg-faint" />
+        <Bar className="bg-faint" />
       </div>
       <div className="flex flex-1 flex-col gap-5 p-8">
         <span className="ml-auto h-12 w-3/5 rounded bg-raised" />
-        <span className="h-4 w-4/5 rounded-full bg-text" />
-        <span className="h-4 w-3/5 rounded-full bg-muted" />
+        <Bar className="w-4/5 bg-text" />
+        <Bar className="w-3/5 bg-muted" />
         <span className="mt-auto flex gap-4">
-          <span className="h-8 w-8 rounded-full bg-green" />
-          <span className="h-8 w-8 rounded-full bg-amber" />
-          <span className="h-8 w-8 rounded-full bg-red" />
+          <PreviewDot className="bg-green" />
+          <PreviewDot className="bg-amber" />
+          <PreviewDot className="bg-red" />
         </span>
       </div>
     </div>

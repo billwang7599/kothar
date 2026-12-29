@@ -2,9 +2,10 @@
 // The first-launch particle field: it draws only while something moves, plays the intro backwards on the way out, and
 // then stops for good: nothing idles once the exit is over.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createField, EXIT_MS, FORM_MS, type ExitVariant, type Shape } from './intro-field.ts'
+import { createField, EXIT_MS, FORM_MS, resetRing, type ExitVariant, type Shape } from './intro-field.ts'
 import { holdIdle, idleHeld, resetIdleGate, whenIdleFree } from './idle-gate.ts'
 import { introNews, resetIntroNews } from './intro-news.ts'
+import { RING } from './intro-ring.ts'
 
 let frames: Map<number, FrameRequestCallback>
 let nextFrame = 0
@@ -20,6 +21,7 @@ const fakeContext = () =>
 beforeEach(() => {
   resetIdleGate()
   resetIntroNews()
+  resetRing()
   frames = new Map()
   clock = 0
   vi.stubGlobal('Path2D', class {})
@@ -46,14 +48,16 @@ function runFrames(until: number) {
   }
 }
 
-function setUp() {
+/** An intro whose ring breaks up at once, unless the app isn't ready. */
+function setUp(ready = true) {
   const canvas = document.createElement('canvas')
   vi.spyOn(canvas, 'getContext').mockReturnValue(fakeContext() as never)
   const box = document.createElement('div')
   const field = createField()
   const stopCanvas = field.canvas(canvas)!
   const release = field.mark(box)!
-  return { field, stopCanvas, release }
+  if (ready) field.form()
+  return { field, stopCanvas, release, canvas }
 }
 
 test('forms the mark, then stops asking for frames once the shimmer has passed', () => {
@@ -61,6 +65,67 @@ test('forms the mark, then stops asking for frames once the shimmer has passed',
   runFrames(FORM_MS)
   expect(frames.size).toBe(1)
   runFrames(4000)
+  expect(frames.size).toBe(0)
+})
+
+test('the ring stays until the app is ready, however long; then its dots form the K, and all of it stops', () => {
+  const { field, canvas } = setUp(false)
+  // Without the browser's own animations (jsdom), the ring draws its frames itself.
+  runFrames(60_000)
+  expect(frames.size).toBe(1)
+  expect(canvas.dataset.introCanvas).toBeUndefined()
+  field.form()
+  expect(canvas.dataset.introCanvas).toBe('k')
+  runFrames(clock + FORM_MS)
+  expect(frames.size).toBe(1)
+  runFrames(clock + 4000)
+  expect(frames.size).toBe(0)
+})
+
+test('the ring has a dot for each of the K\'s, so none is left over as it breaks up', () => {
+  // The K's outline and grid, as intro-field.ts has them: even-odd over its corners.
+  const corners = [[251.8, 712.4], [251.8, 299.6], [400, 299.6], [400, 482], [599.8, 299.6], [783.4, 299.6], [601, 468.2], [788.2, 712.4], [607.6, 712.4], [491.8, 557], [400, 631.4], [400, 712.4]] as const
+  const inside = (x: number, y: number) =>
+    corners.reduce((within, [ax, ay], i) => {
+      const [bx, by] = corners.at(i - 1)!
+      return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !within : within
+    }, false)
+  const { context, counts } = countingContext()
+  Object.assign(counts.target, { isPointInPath: (_: unknown, x: number, y: number) => inside(x, y) })
+  const canvas = document.createElement('canvas')
+  vi.spyOn(canvas, 'getContext').mockReturnValue(context as never)
+  const field = createField()
+  field.canvas(canvas)
+  field.mark(document.createElement('div'))
+  runFrames(RING.form + 100)
+  const ringArcs = counts.arc
+  runFrames(clock + 16)
+  expect(counts.arc - ringArcs).toBe(RING.dots)
+  field.form()
+  runFrames(clock + 16)
+  expect(counts.arc - ringArcs).toBe(RING.dots * 2)
+})
+
+test('a key during the ring, setup done: its dots go straight to the app\'s lines, with no K in between', () => {
+  const { field } = setUp(false)
+  runFrames(RING.form)
+  const end = vi.fn()
+  expect(field.exit({ variant: 'lines', words: [], targets: () => [line], reveal: () => {}, end })).toBe(true)
+  // The app says it's ready after all: too late to form anything.
+  field.form()
+  runFrames(clock + 1250)
+  expect(end).toHaveBeenCalledTimes(1)
+  expect(frames.size).toBe(0)
+})
+
+test('Reduce Motion: the still ring fades to the K, and no dot moves', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+  const { field } = setUp(false)
+  expect(frames.size).toBe(0)
+  field.form()
+  runFrames(clock + 300)
+  expect(frames.size).toBe(1)
+  runFrames(clock + 200)
   expect(frames.size).toBe(0)
 })
 
@@ -248,7 +313,7 @@ function countingContext() {
     get: (t, key) => (key in t ? t[key as string] : () => {}),
     set: () => true,
   }) as unknown as CanvasRenderingContext2D
-  return { context, counts }
+  return { context, counts: Object.assign(counts, { target }) }
 }
 
 function setUpMeasured() {
@@ -262,6 +327,7 @@ function setUpMeasured() {
   const field = createField()
   const stopCanvas = field.canvas(canvas)!
   const release = field.mark(box)!
+  field.form()
   return { field, counts, stopCanvas, release, canvas, box }
 }
 
@@ -293,7 +359,7 @@ test('the travelling dots are drawn a few fills a frame, not one per dot', () =>
 
 test('the light passes over the K only, not the whole window', () => {
   const { counts } = setUpMeasured()
-  runFrames(2000)
+  runFrames(1300)
   // Nothing fills the window: the light's band covers the K's box (and the K's cut, in the K's own units, its width).
   expect(counts.fillRect.length).toBeGreaterThan(0)
   for (const [, , width, height] of counts.fillRect) {

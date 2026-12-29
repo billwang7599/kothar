@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { attributeNames } from './attribute-names.ts'
 import { frameLibraries } from './frame-libraries.ts'
+import { introPage } from './intro-page.ts'
 import { reactExports } from './react-exports.ts'
 import { tighterCode } from './tighter-code.ts'
 
@@ -13,7 +14,7 @@ const { version } = JSON.parse(readFileSync(new URL('../desktop/package.json', i
 
 export default defineConfig({
   define: { __KOTHAR_VERSION__: JSON.stringify(version) },
-  plugins: [reactExports(), attributeNames(), react(), tailwindcss(), frameLibraries(), tighterCode()],
+  plugins: [reactExports(), attributeNames(), react(), tailwindcss(), frameLibraries(), introPage(), tighterCode()],
   // Two of markdown's libraries that Kothar's window needs next to nothing of: small copies stand in (see each file).
   resolve: {
     alias: [

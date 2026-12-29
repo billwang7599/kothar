@@ -9,13 +9,14 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatInfo, ClientMessage, DetectedSetup, EngineAccounts, EngineInfo, FirstRunState } from '@kothar/core/shared'
 import { INSTALL_WORDS, retireSetupKeys } from './setup-parts.tsx'
 import mainSource from './main.tsx?raw'
-import { FORM_MS } from './intro-field.ts'
+import { FORM_MS, resetRing } from './intro-field.ts'
+import { RING } from './intro-ring.ts'
 import { resetIdleGate } from './idle-gate.ts'
 import { introNews, resetIntroNews } from './intro-news.ts'
 import { receiveSuggestions, resetSuggestions } from './import-projects.tsx'
 import { useSetupGate } from './setup-gate.ts'
 import { Progress } from './sign-in-again.tsx'
-import { INTRO_TIMES, introPlayed, SetupScreen, START_STEP, WELCOME, type SetupStep } from './setup-screen.tsx'
+import { INTRO_TIMES, introPlayed, RING_WAIT_MS, SetupScreen, START_STEP, WELCOME, type SetupStep } from './setup-screen.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -24,6 +25,7 @@ let container: HTMLElement
 
 beforeEach(() => {
   resetSuggestions()
+  resetRing()
   localStorage.clear()
   sessionStorage.clear()
   // jsdom has no canvas: the particles find no 2D context and draw nothing.
@@ -79,14 +81,17 @@ const settle = (ms = 50) => act(() => new Promise((resolve) => setTimeout(resolv
 const phase = () => intro()?.getAttribute('data-phase')
 const prompt = () => screen().querySelector('[data-intro-prompt]')
 const press = (key: string) => act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key })))
+/** The ring's shortest stay, the engines known; it breaks up at the end of it. */
+const ringOver = () => act(async () => vi.advanceTimersByTime(RING.least))
 const space = { id: 's1', name: 'kothar', folders: [], files: [], engine: 'fake', archived: false } as unknown as ChatInfo
 
 test('opens on the intro: the heading once the K has settled, the prompt a beat later, then it waits for a key', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const { close } = show()
   // The welcome is the dialog's title from the start, for screen readers; it shows after the K and its light pass.
   expect(title()).toBe(WELCOME.title)
   expect(phase()).toBe('forming')
+  await ringOver()
   await act(async () => vi.advanceTimersByTime(FORM_MS))
   expect(phase()).toBe('forming')
   await act(async () => vi.advanceTimersByTime(INTRO_TIMES.title - FORM_MS))
@@ -171,9 +176,10 @@ test('intro: a key once the engines are known but setup is done goes straight in
 })
 
 test('intro: setup done, it shows no prompt and goes into the workspace by itself half a second after the K settles', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const { close } = show({ chats: [home, space] })
   // The welcome comes in under the light; the prompt never does.
+  await ringOver()
   await act(async () => vi.advanceTimersByTime(INTRO_TIMES.early))
   expect(phase()).toBe('title')
   expect(prompt()?.getAttribute('aria-hidden')).toBe('true')
@@ -187,10 +193,28 @@ test('intro: setup done, it shows no prompt and goes into the workspace by itsel
   expect(INTRO_TIMES.go - FORM_MS).toBeGreaterThanOrEqual(1100)
 })
 
-test('intro: setup done but the engines not known yet, it waits until they are, then goes on by itself', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+test('intro: while the engines are not known the ring stays; once they are it breaks up, and the intro goes on by itself', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const { close, draw } = show({ engines: [], chats: [home, space] })
-  await act(async () => vi.advanceTimersByTime(INTRO_TIMES.go))
+  await act(async () => vi.advanceTimersByTime(RING_WAIT_MS - 1000))
+  expect(phase()).toBe('forming')
+  draw([readyEngine])
+  await act(async () => vi.advanceTimersByTime(INTRO_TIMES.early))
+  expect(phase()).toBe('title')
+  expect(close).not.toHaveBeenCalled()
+  await act(async () => vi.advanceTimersByTime(INTRO_TIMES.go - INTRO_TIMES.early))
+  vi.useRealTimers()
+  await settle()
+  expect(close).toHaveBeenCalledWith(true)
+})
+
+test('intro: a core that never lists its engines does not keep the ring for ever: the K comes, and the prompt', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const { close, draw } = show({ engines: [], chats: [home, space] })
+  await act(async () => vi.advanceTimersByTime(RING_WAIT_MS))
+  await act(async () => vi.advanceTimersByTime(INTRO_TIMES.prompt))
+  expect(phase()).toBe('ready')
+  expect(prompt()?.getAttribute('aria-hidden')).toBe('false')
   expect(close).not.toHaveBeenCalled()
   draw([readyEngine])
   vi.useRealTimers()
@@ -200,8 +224,9 @@ test('intro: setup done but the engines not known yet, it waits until they are, 
 
 test('intro under reduced motion, setup done: the same rule, no prompt and on by itself', async () => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const { close } = show({ chats: [home, space] })
+  await ringOver()
   await act(async () => vi.advanceTimersByTime(INTRO_TIMES.reduced.go - 1))
   expect(close).not.toHaveBeenCalled()
   expect(prompt()?.getAttribute('aria-hidden')).toBe('true')
@@ -254,8 +279,9 @@ test('intro: a key before the engines are known says it is looking, then goes on
 
 test('intro under reduced motion: everything fades in early, and it still waits for a key', async () => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   const { close } = show()
+  await ringOver()
   await act(async () => vi.advanceTimersByTime(INTRO_TIMES.reduced.prompt))
   expect(phase()).toBe('ready')
   await act(async () => vi.advanceTimersByTime(60_000))
