@@ -17,6 +17,7 @@ function start(adapters: Adapter[], engines: Record<string, boolean> = {}, acp?:
     acpAgentOf: () => acp,
     localModelsOf: () => undefined,
     broadcast: (message) => messages.push(message),
+    seen: { last: () => new Map(), keep: () => {} },
   })
   return { ...status, messages, settings }
 }

@@ -1,5 +1,6 @@
 // What Kothar knows of each engine: whether it's installed, signed in and which models it has, as it was last detected,
 // and whether the user has it on. Which engine and model a chat runs on is models.ts's.
+import type { Detected, openEnginesSeen } from './engines-seen.ts'
 import type { Adapter, CoreMessage, EngineInfo, LocalModels, Machine } from './shared.ts'
 import type { Settings } from './settings-type.ts'
 import { nameModels } from './models.ts'
@@ -16,12 +17,12 @@ export type EngineStatusDeps = {
   /** The local model server added for an engine (accounts.ts), if it runs local models and has one. */
   localModelsOf: (engine: string) => LocalModels | undefined
   broadcast: (message: CoreMessage) => void
+  /** What engines answered at the last start (engines-seen.ts). */
+  seen: ReturnType<typeof openEnginesSeen>
 }
 
-type Detected = Omit<EngineInfo, 'id' | 'enabled'>
-
-export function openEngineStatus({ adapters, adapterFor, machine, settings, acpAgentOf, localModelsOf, broadcast }: EngineStatusDeps) {
-  const detected = new Map<string, Detected>()
+export function openEngineStatus({ adapters, adapterFor, machine, settings, acpAgentOf, localModelsOf, broadcast, seen }: EngineStatusDeps) {
+  const detected = seen.last()
   // How messages the user reads name an engine: "Claude Code", not its id "claude-code".
   const engineLabel = (engine: string) => adapterFor(engine)?.name ?? engine
   const isEnabled = (engine: string) => settings.engines[engine] === true
@@ -68,6 +69,15 @@ export function openEngineStatus({ adapters, adapterFor, machine, settings, acpA
     }
     broadcast({ type: 'engine.updated', engine: engineInfo(adapter.id) })
   }
+  // An engine that's on counts on its answer: one not ready last time may be now, and a window mustn't open on "not
+  // installed" or "not signed in" that is gone a second later. With none on, setup comes next, which shows them all.
+  const unsure = () => {
+    if (!adapters.some(({ id }) => isEnabled(id))) return [...adapters]
+    return adapters.filter(({ id }) => {
+      const { installed, signedIn } = statusOf(id)
+      return !detected.has(id) || (isEnabled(id) && !(installed && signedIn))
+    })
+  }
   const offersModel = (engine: string, model?: string) => statusOf(engine).models?.some((m) => m.id === model) === true
 
   return {
@@ -76,6 +86,10 @@ export function openEngineStatus({ adapters, adapterFor, machine, settings, acpA
     engineInfo,
     engineInfos,
     detectEngine,
+    /** The engines whose last answer isn't enough to open a window on. */
+    unsure,
+    /** Keeps what engines answered for the next start. */
+    keepSeen: () => seen.keep(new Map(adapters.flatMap(({ id }) => (detected.has(id) ? [[id, detected.get(id)!] as const] : [])))),
     /** Drops what was detected of an engine the user removed. */
     forgetEngine: (engine: string) => void detected.delete(engine),
     offersModel,

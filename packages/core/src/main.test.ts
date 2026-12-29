@@ -147,6 +147,29 @@ it('stops where it is when its host quits while it starts, and leaves the main f
   await again.close()
 })
 
+it('is up on the engines it knows from the last start, before they answer again, and closes meanwhile', async () => {
+  const garage = tempDir()
+  const env = { KOTHAR_ENGINE: 'fake', KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port), KOTHAR_UI_ORIGIN: 'http://ui.test' }
+  await (await startCore({ env, adapters: [createFakeAdapter()] })).close()
+  let answer = () => {}
+  let asks = 0
+  const slow: Adapter = { ...createFakeAdapter(), detect: () => (asks++, new Promise((resolve) => (answer = () => resolve({ installed: false, signedIn: false })))) }
+  const again = await startCore({ env, adapters: [slow] })
+  expect(await firstMessage('http://ui.test', again.token)).toMatchObject({ type: 'snapshot', engines: [{ id: 'fake', installed: true, signedIn: true }] })
+  answer()
+  await again.resumed
+  expect(again.core.engines()).toMatchObject([{ id: 'fake', installed: false }])
+  await again.close()
+  // Not installed any more, and on: the next start waits for it.
+  let up = false
+  const third = startCore({ env, adapters: [slow] }).then((kothar) => ((up = true), kothar))
+  await until(() => asks === 2)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(up).toBe(false)
+  answer()
+  await (await third).close()
+})
+
 it('leaves the main folder free when its port is taken', async () => {
   const garage = tempDir()
   const other = createServer()

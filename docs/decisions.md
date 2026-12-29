@@ -656,6 +656,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   line that's gone at once. The core waits up to 0.3 s for that page, since opening it holds the process and would hold
   the page back with it. Shown once the page is drawn, not sooner, or it flashes the system's grey. A quit meanwhile
   doesn't ask: nothing is at work yet.
+- **A start opens on what engines answered last time** (`engines-seen.ts`, `engines.json`; `askEngines` in core.ts):
+  asking takes as long as the slowest engine (1.3–1.9 s for Antigravity on a Mac), and the answers are nearly always
+  the same. Every engine is still asked at every start. A window waits for one it can't go by the last answer of: never
+  met, or on but not installed or signed out then, so neither shows and is taken back a second later; and for all of them
+  while none is on, as setup comes next. Extensions start (`onStart`) before the window, as before; queued messages wait
+  for this run's answers. An answer cut off by a quit is never kept.
 - **The intro's frames come first while it moves** (`idle-gate.ts`, `intro-field.ts`): a frame reads no sizes, boxes or
   styles (measured once, again on a resize), the travelling dots are a dozen fills (one per step of faintness), the
   light fills only the K's box, and the window's idle loads (Settings, the Markdown editor, syntax highlighting) wait.

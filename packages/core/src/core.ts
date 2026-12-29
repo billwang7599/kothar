@@ -83,6 +83,7 @@ import { openTurnFiles } from './turn-files.ts'
 import { openChatSaves } from './chat-saves.ts'
 import { openChatTree } from './chat-tree.ts'
 import { openEngineStatus } from './engine-status.ts'
+import { openEnginesSeen } from './engines-seen.ts'
 import { openExtensionRunning } from './extension-running.ts'
 import { openSettings } from './settings-file.ts'
 import { landSaves } from './safe-save.ts'
@@ -254,7 +255,7 @@ function assembleCore(options: {
     valuesOf(extension, settings.extensions?.[extension.id], extension.settings, isOnById)
   const chats = new Map<string, Chat>()
   const { parentOf, chainOf, spaceChatOf, childrenOf, familyOf, switchesOf, engineBusy } = openChatTree({ chats, settings })
-  const { engineLabel, checkEnabled, engineInfo, engineInfos, detectEngine, forgetEngine, offersModel } = openEngineStatus({
+  const { engineLabel, checkEnabled, engineInfo, engineInfos, detectEngine, unsure, keepSeen, forgetEngine, offersModel } = openEngineStatus({
     adapters,
     adapterFor,
     machine,
@@ -262,6 +263,7 @@ function assembleCore(options: {
     acpAgentOf: (engine) => acpAgents.agentOf(engine),
     localModelsOf: (engine) => accounts.localModelsOf(engine),
     broadcast: (message) => broadcast(message),
+    seen: openEnginesSeen(garage),
   })
   // The user's ACP agents; detection and chats come in through functions, as they open further down.
   const acpAgents = openAcpAgents({
@@ -272,13 +274,11 @@ function assembleCore(options: {
     isBusy: engineBusy,
     async detect(adapter) {
       await detectEngine(adapter)
-      models.settle()
-      followModels()
+      enginesAnswered()
     },
     forget(engine) {
       forgetEngine(engine)
-      models.settle()
-      followModels()
+      enginesAnswered()
     },
     engineInfos,
     broadcast: (message) => broadcast(message),
@@ -286,8 +286,15 @@ function assembleCore(options: {
   // Every engine detected again, for Check again on the setup screen and in Settings → Engines.
   const detectEngines = async () => {
     await Promise.all(adapters.map(detectEngine))
+    enginesAnswered()
+  }
+  // Model lists and chats turn to what the engines answered, and the next start opens on it. Not once Kothar is quitting:
+  // an engine stopped before it could answer would count as not installed.
+  const enginesAnswered = () => {
+    if (quitting) return
     models.settle()
     followModels()
+    keepSeen()
   }
   const listeners: ((message: CoreMessage) => void)[] = []
   // A chat's extensions (its panels, commands, status lines…) are built again after many changes that leave them as
@@ -323,7 +330,7 @@ function assembleCore(options: {
     ...(options.onlineRetryMs !== undefined && { retryFirstMs: options.onlineRetryMs, retryMaxMs: options.onlineRetryMs * 4 }),
     changed: (state) => broadcast({ type: 'connectivity', connectivity: state }),
     online: () => {
-      if (!quitting) resumeQueues()
+      if (!quitting && !askingEngines) resumeQueues()
     },
   })
   // Every window hears what's installed now, and the themes it can show.
@@ -547,8 +554,11 @@ function assembleCore(options: {
     return settings.workFolder
   }
 
-  let enginesDetected = false
-  // Extensions' background work (onStart) waits until model calls can run: engines detected and a work folder chosen.
+  let enginesKnown = false
+  // From the start's first question to an engine until all have answered: queues wait (resume).
+  let askingEngines = false
+  // Extensions' background work (onStart) waits until model calls can run: engines known (now, or from the last start) and
+  // a work folder chosen.
   const startedExtensions = new Set<string>()
   // Extensions' one-off upgrades (extension-upgrades.ts): offered in their tab and Settings, run when the user says.
   const upgradesStarted = new Set<string>()
@@ -563,7 +573,7 @@ function assembleCore(options: {
     now,
   })
   const startExtension = (extension: Extension) => {
-    if (quitting || !enginesDetected || !settings.workFolder || !isOn(extension) || startedExtensions.has(extension.id)) return
+    if (quitting || !enginesKnown || !settings.workFolder || !isOn(extension) || startedExtensions.has(extension.id)) return
     // Noted until its code gives the turn back, so one that never does is left off at the next start.
     const noted = community.has(extension.id) && !!(extension.onStart || extension.upgrades)
     if (noted) noteStarting(garage, [extension.id])
@@ -583,6 +593,27 @@ function assembleCore(options: {
     callExtension(extension, () => extension.onStart!(contextOf(extension)))
   }
   const startExtensions = () => extensions.forEach(startExtension)
+  // At start. known: once every engine is, by its answer now or, for one that was ready, its last one: a window can open
+  // and extensions have started. answered: once all have answered now, so what they said may run (resume).
+  const askEngines = () => {
+    askingEngines = true
+    const waitFor = unsure()
+    const asked = new Map(adapters.map((adapter) => [adapter, detectEngine(adapter)]))
+    const known = Promise.all(waitFor.map((adapter) => asked.get(adapter))).then(() => {
+      if (quitting) return
+      models.settle()
+      followModels()
+      enginesKnown = true
+      startExtensions()
+    })
+    const answered = known.then(() => Promise.all(asked.values())).then(() => {
+      askingEngines = false
+      if (quitting) return
+      enginesAnswered()
+      letGoOfAwayHolds()
+    })
+    return { known, answered }
+  }
   // A hold kept through a restart (ExtensionWait.keep) whose extension isn't on now, or isn't here, ends as endWait
   // would: a subagent reports with its turn's error, queued messages run. One that's on picks its hold up in onStart.
   const letGoOfAwayHolds = () => {
@@ -1666,12 +1697,9 @@ function assembleCore(options: {
 
   return {
     engines: engineInfos,
-    async refreshEngines() {
-      await detectEngines()
-      enginesDetected = true
-      startExtensions()
-      letGoOfAwayHolds()
-    },
+    askEngines,
+    /** askEngines, waiting for every answer. */
+    refreshEngines: () => askEngines().answered,
     setEngineEnabled,
     // Keeps the computer from idle-sleeping while a phone uses it (device-sockets.ts, phone-presence.ts), by the socket's key.
     holdAwakeForPhone: (key: string, on: boolean) => keepAwake.set(`phone:${key}`, on),
