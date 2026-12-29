@@ -1,9 +1,8 @@
-import { memo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { AnimatePresence, m } from 'motion/react'
-import { spanWords, type ClientMessage } from '@kothar/core/shared'
-import { Button, Chevron, MOTION } from './controls.tsx'
+import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { m } from 'motion/react'
+import { spanWords, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
+import { Button } from './controls.tsx'
 import { askText, askWords } from './chat/waiting-card.ts'
-import { ROW_HOVER } from './row-states.ts'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { QuestionCard } from './chat/question.tsx'
 import { Waits } from './chat/above-composer.tsx'
@@ -24,7 +23,9 @@ import { openPopup, usePopup } from './panel-tab.ts'
 import { LiveTime } from './live-time.tsx'
 import type { ChatView } from './state.ts'
 import { MUTED_WRAP } from './shared-classes.ts'
-import { Text } from './text-row.tsx'
+import { goneWords, SetupRow, setupKey } from './inbox-extensions.tsx'
+import { InboxRowFrame } from './inbox-row.tsx'
+import { setupCards, type SetupCard } from './setup-notice.tsx'
 
 // How long an answered card stays as one folded line before it leaves.
 export const FOLDED_MS = 1_600
@@ -34,13 +35,18 @@ const FRAME_MS = 16
 
 type InboxProps = {
   chats: ChatView[]
+  // Kothar's extensions, for those with something to download.
+  extensions: ExtensionInfo[]
   selectedId: string
   connected: boolean
   send: (m: ClientMessage) => void
   select: (chatId: string) => void
 }
 
-type Folded = { entry: InboxEntry; words: string }
+/** What the Inbox lists: a card an agent waits on, or an extension's. */
+type Listed = { key: string; entry: InboxEntry; card?: undefined } | { key: string; card: SetupCard; entry?: undefined }
+/** One that went while the Inbox was open, and what it says until it leaves. */
+type Folded = Listed & { words: string }
 
 /**
  * A card as its one Inbox row says it: who or what (a subagent's name, else "Approval", "Question" or the wait's own
@@ -100,25 +106,32 @@ export function focusCard(entry: InboxEntry, wait = FIND_MS) {
  * oldest first. Each card is the same one the chat shows, so an answer here or there sends one respond and both go.
  * Memoized: the window draws every frame while a reply streams, and its chats (main.tsx's, quiet.ts) stay the same then.
  */
-export const InboxPopup = memo(function InboxPopup({ chats, selectedId, connected, send, select }: InboxProps) {
+export const InboxPopup = memo(function InboxPopup({ chats, extensions, selectedId, connected, send, select }: InboxProps) {
   const open = usePopup() === INBOX_ID
   const entries = inboxEntries(chats)
+  const cards = setupCards(extensions)
   const handedOff = useRef(false)
   const [folded, setFolded] = useState<Folded[]>([])
-  const before = useRef<InboxEntry[]>(entries)
+  const listed: Listed[] = [...entries.map((entry) => ({ key: entry.key, entry })), ...cards.map((card) => ({ key: setupKey(card), card }))]
+  const before = useRef(listed)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
-  const keys = entries.map((e) => e.key).join('\n')
+  const keys = listed.map((l) => l.key).join('\n')
   useEffect(() => {
-    const gone = before.current.filter((e) => !entries.some((n) => n.key === e.key))
-    before.current = entries
+    const gone = before.current.filter((b) => !listed.some((l) => l.key === b.key))
+    before.current = listed
     if (!open || !gone.length) return
-    setFolded((list) => [...list, ...gone.map((e) => ({ entry: e, words: answeredWords(e, chats) }))])
+    const lines = gone.flatMap((g): Folded[] => {
+      const words = g.card ? goneWords(g.card, extensions) : answeredWords(g.entry, chats)
+      return words ? [{ ...g, words }] : []
+    })
+    // One line for each: a card can come back and go again before its last line left.
+    setFolded((list) => [...list.filter((f) => !lines.some((l) => l.key === f.key)), ...lines])
     const timer = setTimeout(() => {
       timers.current.delete(timer)
-      setFolded((list) => list.filter((f) => !gone.some((e) => e.key === f.entry.key)))
+      setFolded((list) => list.filter((f) => !lines.includes(f)))
     }, FOLDED_MS)
     timers.current.add(timer)
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- by the entries' keys: the arrays are new on every message
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- by what's listed: the arrays are new on every message
   }, [keys])
   useEffect(() => {
     const pending = timers.current
@@ -133,12 +146,23 @@ export const InboxPopup = memo(function InboxPopup({ chats, selectedId, connecte
       setOpened(undefined)
     }
   }, [open])
-  const words = new Map(folded.map((f) => [f.entry.key, f.words]))
   // An answered card keeps its place as one line until it leaves.
-  const shown = [...entries, ...folded.map((f) => f.entry).filter((e) => !entries.some((n) => n.key === e.key))].sort((a, b) => a.since - b.since)
+  const words = new Map(folded.map((f) => [f.key, f.words]))
+  const left = folded.filter((f) => !listed.some((l) => l.key === f.key))
+  const shown = [...entries, ...left.flatMap((f) => f.entry ?? [])].sort((a, b) => a.since - b.since)
   const groups = inboxGroups(shown)
-  // A lone card shows open until the user closes it; otherwise rows start closed.
-  const openKey = opened === undefined ? (entries.length === 1 ? entries[0]!.key : null) : opened
+  const setups = [...cards, ...left.flatMap((f) => f.card ?? [])]
+  const empty = groups.length + setups.length === 0
+  // A lone card shows open until the user closes it; otherwise rows start closed. An extension's never takes that from
+  // the one card an agent waits on.
+  const lone = entries.length === 1 ? entries[0]!.key : !entries.length && cards.length === 1 ? setupKey(cards[0]!) : null
+  const openKey = opened === undefined ? lone : opened
+  const row = (key: string) => ({ open: openKey === key, toggle: () => setOpened(openKey === key ? null : key), connected, send })
+  // Drawn in the open Inbox, an extension's card has been seen: its mark on the Inbox's row goes.
+  const seen = (group: HTMLElement | null) => {
+    if (!group || !open || !connected) return
+    for (const { id, setupNotice } of cards) if (setupNotice.unseen || setupNotice.ask) send({ type: 'extension.setup.seen', extensionId: id })
+  }
   const goTo = (entry: InboxEntry) => {
     handedOff.current = true
     openPopup(null)
@@ -148,49 +172,37 @@ export const InboxPopup = memo(function InboxPopup({ chats, selectedId, connecte
   return (
     <>
       {/* Empty, it's a small sheet sized to what it says; with a few rows, only as tall as they are. */}
-      <PopupFrame id={open ? INBOX_ID : undefined} title="Inbox" chatId={selectedId} focusTaken={() => handedOff.current} firstFocus={firstRow} compact={groups.length === 0} fit>
+      <PopupFrame id={open ? INBOX_ID : undefined} title="Inbox" chatId={selectedId} focusTaken={() => handedOff.current} firstFocus={firstRow} compact={empty} fit>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-16" data-inbox>
-          {groups.length === 0 ? (
+          {empty ? (
             <EmptyState icon="inbox" title={NOTHING_WAITS} line={INBOX_FILLS} className="py-32">
               <EmptyKey id="inbox" does="opens it from anywhere" className="mt-12" />
             </EmptyState>
           ) : (
             <div className="mx-auto flex w-full max-w-column flex-col gap-20" onKeyDown={moveBetweenRows} data-inbox-rows>
               {groups.map((group) => (
-                <section key={group.space.id} aria-label={group.space.name} className="flex min-w-0 flex-col gap-4">
-                  {/* The user's own name for the space: content in their case, not a mono capital kicker. */}
-                  <h3 className="wrap-break-word px-8 text-pretty text-sm font-semibold text-text" data-inbox-space>
-                    {group.space.name}
-                  </h3>
-                  <ul className="flex flex-col gap-2">
-                    {group.entries.map((entry) =>
-                      words.has(entry.key) ? (
-                        <m.li
-                          key={entry.key}
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          className="flex min-h-32 min-w-0 items-center gap-8 px-8 py-6 text-sm text-muted"
-                          role="status"
-                          data-inbox-folded={entry.key}
-                        >
-                          <strong className="shrink-0 font-semibold text-text">{words.get(entry.key)}</strong>
-                          {fromInSpace(entry) && <span className="min-w-0 truncate">{fromInSpace(entry)}</span>}
-                        </m.li>
-                      ) : (
-                        <InboxRow
-                          key={entry.key}
-                          entry={entry}
-                          open={openKey === entry.key}
-                                          toggle={() => setOpened(openKey === entry.key ? null : entry.key)}
-                          goTo={() => goTo(entry)}
-                          connected={connected}
-                          send={send}
-                        />
-                      ),
-                    )}
-                  </ul>
-                </section>
+                <Group key={group.space.id} name={group.space.name}>
+                  {group.entries.map((entry) =>
+                    words.has(entry.key) ? (
+                      <FoldedRow key={entry.key} id={entry.key} words={words.get(entry.key)!} from={fromInSpace(entry)} />
+                    ) : (
+                      <InboxRow key={entry.key} entry={entry} goTo={() => goTo(entry)} {...row(entry.key)} />
+                    ),
+                  )}
+                </Group>
               ))}
+              {setups.length > 0 && (
+                <Group name="Extensions" quiet ref={seen}>
+                  {setups.map((card) => {
+                    const key = setupKey(card)
+                    return cards.includes(card) ? (
+                      <SetupRow key={key} card={card} {...row(key)} />
+                    ) : (
+                      <FoldedRow key={key} id={key} words={words.get(key)!} from={card.name} />
+                    )
+                  })}
+                </Group>
+              )}
             </div>
           )}
         </div>
@@ -198,6 +210,32 @@ export const InboxPopup = memo(function InboxPopup({ chats, selectedId, connecte
     </>
   )
 })
+
+type GroupProps = { name: string; quiet?: boolean; ref?: Ref<HTMLElement>; children: ReactNode }
+
+/** Rows under their space's name, in the user's own case and not a mono capital kicker. quiet: extensions', which nobody waits on. */
+const Group = ({ name, quiet, ref, children }: GroupProps) => (
+  <section ref={ref} aria-label={name} className="flex min-w-0 flex-col gap-4" data-inbox-extensions={quiet}>
+    <h3 className={`wrap-break-word px-8 text-pretty text-sm font-semibold ${quiet ? 'text-muted' : 'text-text'}`} data-inbox-space={quiet ? undefined : ''}>
+      {name}
+    </h3>
+    <ul className="flex flex-col gap-2">{children}</ul>
+  </section>
+)
+
+/** A card once it's answered: one line, until it leaves. */
+const FoldedRow = ({ id, words, from }: { id: string; words: string; from?: string }) => (
+  <m.li
+    initial={{ opacity: 0 }}
+    animate={{ opacity: 1 }}
+    className="flex min-h-32 min-w-0 items-center gap-8 px-8 py-6 text-sm text-muted"
+    role="status"
+    data-inbox-folded={id}
+  >
+    <strong className="shrink-0 font-semibold text-text">{words}</strong>
+    {from && <span className="min-w-0 truncate">{from}</span>}
+  </m.li>
+)
 
 type RowProps = {
   entry: InboxEntry
@@ -214,54 +252,33 @@ type RowProps = {
  * ↑↓ move between the rows (moveBetweenRows). The first row takes focus as the popup opens (firstRow).
  */
 function InboxRow({ entry, open, toggle, goTo, connected, send }: RowProps) {
-  const panel = useId()
   const { head, line } = rowWords(entry)
   // The agent's last words above the card, unless the row's line already is them.
   const context = entry.context && entry.context !== line ? entry.context : undefined
   return (
-    <li className="flex min-w-0 flex-col" data-inbox-entry={entry.key}>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panel}
-        onClick={toggle}
-        className={`group flex min-h-32 w-full min-w-0 cursor-default items-center gap-8 rounded px-8 py-6 text-left text-sm transition-colors duration-(--fast) ${ROW_HOVER} ${open ? 'text-text' : ''}`}
-        data-inbox-row
-        data-open={open || undefined}
-      >
-        <Chevron />
-        <span className="min-w-[min(12ch,40%)] shrink-0 font-semibold wrap-break-word" data-inbox-head>
-          {head}
-        </span>
-        {line && <span className="sr-only">,</span>}
-        {/* One line that fills the row before it's cut: cut between words, a command ended at its first long path ("Run
-            cd…"), leaving out the very thing being approved. */}
-        <span className="min-w-0 flex-1 basis-0" data-inbox-line>
-          <Text kind="preview" className="text-muted">
-            {line}
-          </Text>
-        </span>
-        {/* Read aloud as "Plan ready, Plan handed in. Waiting now": one pause, never ". ," after a full stop. */}
-        <span className="sr-only">{line && /[.!?…]$/.test(line) ? ' Waiting ' : ', waiting '}</span>
-        <LiveTime className="shrink-0 text-xs text-faint" since={entry.since} words={waitedShort} data-waited />
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <m.div id={panel} role="region" aria-label={`${head}: ${line ?? ''}`} {...MOTION.collapse} data-inbox-panel={entry.key}>
-            <div className="flex flex-col gap-8 pt-4 pb-12 pl-26">
-              {context && <p className={MUTED_WRAP}>{context}</p>}
-              <InboxCard entry={entry} connected={connected} send={send} />
-              <div>
-                {/* Its words, not its unseen edge, line up with the card's. */}
-                <Button size="small" variant="ghost" className="-ml-8" onClick={goTo}>
-                  Open chat
-                </Button>
-              </div>
-            </div>
-          </m.div>
-        )}
-      </AnimatePresence>
-    </li>
+    <InboxRowFrame
+      id={entry.key}
+      head={head}
+      line={line}
+      open={open}
+      toggle={toggle}
+      end={
+        <>
+          {/* Read aloud as "Plan ready, Plan handed in. Waiting now": one pause, never ". ," after a full stop. */}
+          <span className="sr-only">{line && /[.!?…]$/.test(line) ? ' Waiting ' : ', waiting '}</span>
+          <LiveTime className="shrink-0 text-xs text-faint" since={entry.since} words={waitedShort} data-waited />
+        </>
+      }
+    >
+      {context && <p className={MUTED_WRAP}>{context}</p>}
+      <InboxCard entry={entry} connected={connected} send={send} />
+      <div>
+        {/* Its words, not its unseen edge, line up with the card's. */}
+        <Button size="small" variant="ghost" className="-ml-8" onClick={goTo}>
+          Open chat
+        </Button>
+      </div>
+    </InboxRowFrame>
   )
 }
 

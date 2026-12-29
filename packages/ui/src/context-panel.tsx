@@ -20,6 +20,7 @@ import { CopyRow } from './folder-copies.tsx'
 import { usePathsShown } from './paths.ts'
 import { ESTIMATE_HINT, Tokens } from './settings/tool-cost.tsx'
 import { Steady } from './steady.tsx'
+import { LineIcon } from './line-icon.tsx'
 import { folderName, terminalKey, type State } from './state.ts'
 import { dropFailureText, FolderIcon, guessSection, type DropFailure, type Pickers } from './context-parts.tsx'
 
@@ -94,10 +95,10 @@ type TerminalErrors = State['terminalErrors']
 
 function TerminalIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+    <LineIcon>
       <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" />
       <path d="M4.5 6.25 6.75 8 4.5 9.75M8.5 10h3" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    </LineIcon>
   )
 }
 

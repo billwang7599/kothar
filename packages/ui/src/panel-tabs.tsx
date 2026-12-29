@@ -36,6 +36,8 @@ export type TabEntry = {
   movable?: boolean
   // A count shown on the icon or row (the Inbox's cards); `name` should say it too.
   badge?: number
+  // A quiet dot in the count's place while there's no count: something new that nobody waits on. `name` says what.
+  mark?: boolean
   // The accessible name, when it says more than the label (the Inbox's "Inbox, 3 waiting").
   name?: string
 }
@@ -266,6 +268,7 @@ function TabRow({ tabs: given, active, choose, side = 'right', move }: PanelTabs
       >
         <PanelIcon icon={t.icon} title={t.label} />
         <CountBadge count={t.badge ?? 0} on="panel" data-badge />
+        {t.mark && !t.badge && <span aria-hidden="true" className="pointer-events-none absolute top-2 right-2 size-6 rounded-full bg-accent" data-mark />}
       </button>
     )
     const name = t.keys ? (

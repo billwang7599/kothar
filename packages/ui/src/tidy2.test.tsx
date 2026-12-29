@@ -88,7 +88,7 @@ test("an Inbox entry under its space's heading names only a worker, never the sp
     status: 'waiting',
     items: [{ kind: 'permission', ...ask('r2') }],
   })
-  render(<InboxPopup chats={[space, worker]} selectedId="space" connected send={() => {}} select={() => {}} />)
+  render(<InboxPopup extensions={[]} chats={[space, worker]} selectedId="space" connected send={() => {}} select={() => {}} />)
   act(() => openPopup(INBOX_ID))
   const popup = document.querySelector<HTMLElement>(`[data-popup="${INBOX_ID}"]`)!
   expect([...popup.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments'])

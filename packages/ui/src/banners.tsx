@@ -80,6 +80,8 @@ export function Banner({ tone, children, action, lead, urgent, dot = true, float
 export const lostConnection = (state: { connected: boolean; loaded: boolean; rejected?: boolean }, quitting = false) =>
   state.loaded && !state.connected && !state.rejected && !quitting
 
+const DROP_IN = { className: 'flex min-w-0 max-w-full', initial: { opacity: 0, y: -6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 } }
+
 /** The window lost Kothar: a floating warning just under the chat column's header, over the transcript, so the work
  * doesn't jump down when it comes or up when it goes. It drops 6 px in and fades; with Reduce Motion it only fades
  * (the app's MotionConfig). It's in the chat's own pane, so it's centred over the chat whatever is beside it, and moves
@@ -97,21 +99,21 @@ export const LostConnection = memo(function LostConnection({ show }: { show: boo
       <div className="pointer-events-none absolute inset-x-0 top-52 z-20 flex justify-center px-12">
         <AnimatePresence initial={false}>
           {show && (
-            <m.div key="lost" className="flex min-w-0 max-w-full" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+            <m.div key="lost" {...DROP_IN}>
               <Banner tone="warning" urgent floating>
                 Lost connection to Kothar. Reconnecting…
               </Banner>
             </m.div>
           )}
           {busy && (
-            <m.div key="busy" className="flex min-w-0 max-w-full" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+            <m.div key="busy" {...DROP_IN}>
               <Banner tone="info" dot={false} lead={<Dots label="Waiting" className="text-accent" />} floating className="flex-nowrap!" data-core-busy>
                 {onServer() ? 'The server isn’t answering…' : 'Kothar is busy…'}
               </Banner>
             </m.div>
           )}
           {unsaved && !show && !busy && (
-            <m.div key="unsaved" className="flex min-w-0 max-w-full" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}>
+            <m.div key="unsaved" {...DROP_IN}>
               <Banner tone="warning" urgent floating className="rounded-xl!" data-unsaved>
                 {unsaved}
               </Banner>

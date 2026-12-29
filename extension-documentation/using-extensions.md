@@ -18,7 +18,7 @@ or off without a restart. Chats pick up the change at their next message.
 
 Every community extension gets a page of its own under **Installed** in Settings, as in Obsidian: click its row. Each
 page starts with what the extension is (a community extension's
-version and author, or for a part of Kothar just its **Learn more** link), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser. Its page shows whether the extension is ready,
+version and author, or for a part of Kothar just its **Learn more** link), its switch, and what it does through the extension API. A setup step installs something the extension needs, such as a browser; Kothar asks about it when you turn the extension on, and keeps a card in the Inbox while it's missing. Its page shows whether the extension is ready,
 with an **Install** button when it isn't.
 
 Kothar's core features today (Git, Notes, Bookmarks, Artifacts, Research, Inspector, Podcast, Second opinion and

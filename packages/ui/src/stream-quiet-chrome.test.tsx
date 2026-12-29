@@ -69,7 +69,7 @@ function App({ state }: { state: State }) {
         openSettings={noop}
         body={undefined}
       />
-      <Inbox chats={chrome} selectedId="s1" connected send={noop} select={noop} />
+      <Inbox extensions={initialState.extensions} chats={chrome} selectedId="s1" connected send={noop} select={noop} />
     </>
   )
 }

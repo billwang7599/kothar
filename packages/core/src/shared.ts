@@ -991,6 +991,8 @@ export type ExtensionInfo = {
   settings: ExtensionSetting[]
   values: ExtensionValues
   setup?: SetupState
+  // Its extra download, while the user should hear of it (setup-notices.ts); absent while a first check runs.
+  setupNotice?: SetupNotice
   // What it still needs from the user before it works, while it's on (Extension.needs), such as "Needs the Chrome
   // extension".
   needs?: string
@@ -1087,6 +1089,28 @@ export type SetupState = {
   progressText?: string
   progress?: number
   error?: string
+  // What it downloads, in a few words (ExtensionSetup.summary): "yt-dlp and Whisper, about 300 MB".
+  summary?: string
+}
+
+/**
+ * An extension's extra download the user should hear of, as its card in the Inbox (setup-notices.ts). why: 'missing',
+ * it isn't there. line: that in a few words. needed: an agent just needed it, and what for. failed: the last download
+ * did. unseen: a quiet mark on the Inbox's row until the user has seen it. ask: they just turned the extension on, so
+ * the window asks once.
+ */
+export type SetupNotice = { why: 'missing'; line: string; needed?: string; failed?: true; unseen?: true; ask?: true }
+
+/** What settings.json keeps of one extension's extra download (setup-notices.ts). */
+export type SavedSetupNotice = {
+  // Turned on, and its first check since then hasn't finished: it may need a restart to load first.
+  turnedOn?: true
+  // The user said Not now to this; it stays hidden until an agent needs it.
+  notNow?: SetupNotice['why']
+  // The Inbox showed them this one, or they answered it, so it leaves no mark on the Inbox's row again.
+  seen?: SetupNotice['why']
+  // An agent needed it since; the text is what for, '' when the extension didn't say.
+  needed?: string
 }
 
 export function settingProblem(setting: ExtensionSetting, value: unknown) {
@@ -1735,6 +1759,9 @@ export type ClientMessage =
   | { type: 'corePrompt.set'; id: string; text?: string }
   | { type: 'extension.install'; extensionId: string }
   | { type: 'extension.cancelInstall'; extensionId: string }
+  // An extension's extra download (ExtensionInfo.setupNotice): Not now, and that the Inbox showed its card.
+  | { type: 'extension.setup.notNow'; extensionId: string }
+  | { type: 'extension.setup.seen'; extensionId: string }
   // The user's answer to an extension's one-off upgrade (ExtensionInfo.upgrade), answered with extension.updated.
   | { type: 'extension.upgrade'; extensionId: string; action: UpgradeAction }
   // Draws the extension's settings view again (the page opened), answered with extension.updated.

@@ -53,6 +53,7 @@ import { inboxEntries, openNotice, setWaiting, toggleInbox } from './inbox.ts'
 import { PermissionViewContext, waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
 import { Inbox } from './inbox-late.tsx'
+import { setupQuestion, setupUnseen } from './setup-notice.tsx'
 import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, selectTabSpace, setSideOpener, spaceOf, showPanelTab, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
 import type { ClientMessage, CommandInfo, PanelTab } from '@kothar/core/shared'
@@ -69,7 +70,7 @@ import { setAllowAllAsker } from './chat/allow-all-request.ts'
 import { chooseProfile } from './chat/permission-chip.tsx'
 import { Banner, EngineBanner, LostConnection, lostConnection, TopBanners } from './banners.tsx'
 import { engineBlockOf, EngineBlockContext, ModelPickerContext } from './engine-state.tsx'
-import { BY_FINGER, dockedPanels, MIN_WINDOW_PX, useColumnPx, usePhone } from './layout.ts'
+import { BY_FINGER, dockedPanels, MIN_WINDOW_PX, subscribeResize, useColumnPx, usePhone } from './layout.ts'
 import { fileLinksChecked } from './file-links.tsx'
 import { receiveCopyChanges } from './folder-copies-store.ts'
 import { receiveCarryover, receiveImported, receiveSuggestions } from './setup-store.ts'
@@ -127,11 +128,6 @@ const SIDEBAR_OPEN_KEY = 'kothar.sidebarOpen'
 const HINT_DELAY_MS = 600
 
 type Overlay = 'sidebar' | 'context' | null
-
-const subscribeResize = (listener: () => void) => {
-  addEventListener('resize', listener)
-  return () => removeEventListener('resize', listener)
-}
 
 declare global {
   interface Window {
@@ -651,10 +647,13 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   useShortcuts(shortcuts)
   const keys = useBindings()
   const waiting = useMemo(() => inboxEntries(chrome).length, [chrome])
+  const inboxMark = setupUnseen(extensions)
   useEffect(() => {
-    setWaiting(waiting)
+    setWaiting(waiting, inboxMark)
     window.kothar?.setBadge?.(waiting)
-  }, [waiting])
+  }, [waiting, inboxMark])
+  // Not over first-run setup: the Inbox has it after.
+  const question = connected && !setupScreen ? setupQuestion(extensions, send) : undefined
   const [quitting, setQuitting] = useState(false)
   useEffect(() => window.kothar?.onQuitting(() => setQuitting(true)), [])
   const updates = useUpdates()
@@ -926,7 +925,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
             )}
           </div>
           </Activity>
-          <Toasts toasts={state.toasts} dismiss={dismissToast} />
+          <Toasts toasts={question ? [...state.toasts, question] : state.toasts} dismiss={dismissToast} />
           {/* ⌘K in the open chat: its Actions under its name (chat/chat-actions.tsx). */}
           {selected && !settingsOpen && !marketplace && (
             <QuietChatActions chat={chrome.find((c) => c.id === selected.id) ?? selected} chats={chrome} groups={state.groups} connected={connected} send={send} commands={(state.extensionUi?.chatId === selected.id && state.extensionUi.commands) || NO_COMMANDS} />
@@ -976,7 +975,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               send={send}
             />
           )}
-          <Inbox chats={chrome} selectedId={state.selectedId} connected={connected} send={send} select={select} />
+          <Inbox chats={chrome} extensions={extensions} selectedId={state.selectedId} connected={connected} send={send} select={select} />
           <Search
             open={searching}
             close={() => setSearching(false)}

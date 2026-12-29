@@ -36,6 +36,10 @@ export type ExtensionSwitchDeps = {
   extensionInfo: (extension: Extension) => ExtensionInfo
   saveExtension: (extension: Extension, change: Record<string, unknown>) => void
   checkSetup: (extension: Extension) => Promise<void>
+  /** The user turned it on, so its extra download is asked about once it's checked (setup-notices.ts). */
+  setupTurnedOn: (extension: Extension) => void
+  /** It stopped running: a download it's in the middle of stops, and what the user was told about it goes. */
+  stopSetup: (extension: Extension) => void
   startExtension: (extension: Extension) => void
   stopExtension: (extension: Extension) => void
   /** Stops the commands the extension started. */
@@ -81,6 +85,8 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     extensionInfo,
     saveExtension,
     checkSetup,
+    setupTurnedOn,
+    stopSetup,
     startExtension,
     stopExtension,
     stopSpawned,
@@ -133,6 +139,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       delete from.held
       delete from.froze
     }
+    if (enabled && changed) setupTurnedOn(extension)
     saveExtension(extension, { enabled })
     if (enabled) void checkSetup(extension)
     if (changed) extensionSwitched(extension, enabled, family)
@@ -156,6 +163,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
         runningNow.set(other.id, now)
         changes.push({ extension: other, enabled: now })
         switched(other, now, familyOfExtension(other))
+        if (now) void checkSetup(other)
       }
     }
     // Then those that still run hear of each switch they depend on, and every dependent's page redraws.
@@ -170,6 +178,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
   }
   const switched = (extension: Extension, enabled: boolean, family: Chat[]) => {
     if (!enabled) stopSpawned(extension)
+    if (!enabled) stopSetup(extension)
     if (!enabled) chats.forEach((chat) => setWait(chat, extension.id, undefined))
     if (enabled) startExtension(extension)
     else stopExtension(extension)
@@ -309,6 +318,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     logHistory(garage, now, { id, event: 'uninstalled', ...(version && { version }) })
     const { enabled: _, ...kept } = settings.extensions?.[id] ?? {}
     settings.extensions = { ...settings.extensions, [id]: kept }
+    if (settings.setupNotices) delete settings.setupNotices[id]
     saveSettings()
     community.delete(id)
     forgetHost(id)

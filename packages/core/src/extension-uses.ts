@@ -112,6 +112,7 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   requestPermission: 'permissions',
   toggled: 'commands',
   setToggle: 'commands',
+  setupNeeded: 'setup',
 }
 
 // Host calls any extension may make: its own storage, notes and errors in chats, notifications, redrawing its panels,

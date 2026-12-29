@@ -1,17 +1,17 @@
 // Files on a message: ones waiting to be sent from the message box, and sent ones. A sent file has Open and Pin; a
 // sent picture opens full size on a click, with Add to context on hover.
 import { useEffect, useState, type ReactNode } from 'react'
-import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import { IMAGE_TYPES, type Attachment, type ClientMessage, type ContextItem } from '@kothar/core/shared'
 import { attachmentUrl, windowCoreUrl } from '../connection.ts'
-import { ImageLightbox, VIEWER_BOX } from '../chat-image.tsx'
-import { Button, Hint, MOTION } from '../controls.tsx'
+import { ImageLightbox, Viewer } from '../chat-image.tsx'
+import { Button, Hint } from '../controls.tsx'
 import { MAX_PREVIEW_BYTES, pinState, previewText, type ChatView } from '../state.ts'
 import { formatBytes } from '../format.ts'
+import { LineIcon } from '../line-icon.tsx'
 import { foldKey, useFold } from './folds.ts'
 import { showNearest } from './view-owner.ts'
-import { TITLE_TRUNCATE, VIEWER_HEAD, ZOOM_THUMB } from '../shared-classes.ts'
+import { ZOOM_THUMB } from '../shared-classes.ts'
 
 /**
  * A file's box, sent or waiting: 12 at the sides, growing with its two lines rather than held to a fixed height. A
@@ -60,12 +60,12 @@ export type Pending = {
 
 export function PaperclipIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+    <LineIcon>
       <path
         d="M13.5 7.5 8 13a3.5 3.5 0 0 1-5-5l6-6a2.3 2.3 0 0 1 3.3 3.3l-6 6a1.2 1.2 0 0 1-1.7-1.7L10 4"
         strokeWidth="1.4"
       />
-    </svg>
+    </LineIcon>
   )
 }
 
@@ -111,9 +111,9 @@ function FileLabel({ name, size, actions }: { name: string; size: number; action
 
 function PinIcon() {
   return (
-    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+    <LineIcon width="10" height="10">
       <path d="M5 1.5h6M6.5 1.5v4.5L3.5 9.5h9L9.5 6V1.5M8 9.5v5" strokeWidth="1.8" strokeLinejoin="round" />
-    </svg>
+    </LineIcon>
   )
 }
 
@@ -280,61 +280,39 @@ export function SentAttachment({ chat, attachment, contextItems, connected, send
             Open
           </button>
         </Dialog.Trigger>
-        <AnimatePresence>
-          {open && (
-            <Dialog.Portal forceMount>
-              <Dialog.Overlay forceMount asChild>
-                <m.div className="fixed inset-0 bg-backdrop" {...MOTION.fade} />
-              </Dialog.Overlay>
-              <Dialog.Content forceMount asChild aria-describedby={undefined}>
-                <m.div
-                  className={VIEWER_BOX}
-                  {...MOTION.pop}
-                >
-                  <header className={VIEWER_HEAD}>
-                    <Dialog.Title className={TITLE_TRUNCATE}>{name}</Dialog.Title>
-                    <Dialog.Close asChild>
-                      <Button variant="ghost" size="icon" aria-label="Close">
-                        ×
-                      </Button>
-                    </Dialog.Close>
-                  </header>
-                  {kind === 'pdf' && (
-                    <iframe src={url} title={name} className="h-[calc(100vh-74px)] w-[min(900px,calc(100vw-34px))]" />
-                  )}
-                  {kind === 'file' && (
-                    <>
-                      {typeof text === 'string' ? (
-                        <pre className="min-h-0 w-[min(880px,calc(100vw-34px))] flex-1 overflow-auto px-12 py-10 text-sm leading-[1.5] whitespace-pre-wrap [word-break:break-word]">
-                          {text}
-                        </pre>
-                      ) : (
-                        <p className="px-12 py-16 text-muted">
-                          {text === undefined ? 'Loading…' : 'No preview for this kind of file.'}
-                        </p>
-                      )}
-                      <div className="flex shrink-0 items-center gap-8 border-t py-8 pr-8 pl-12 text-sm text-muted">
-                        <span className="min-w-0 flex-1 truncate">
-                          {mimeType} · {formatBytes(size)}
-                          {typeof text === 'string' &&
-                            size > MAX_PREVIEW_BYTES &&
-                            ` · showing the first ${formatBytes(MAX_PREVIEW_BYTES)}`}
-                        </span>
-                        <a
-                          href={url}
-                          download={name}
-                          className="flex h-24 items-center rounded border bg-raised px-8 text-text shadow-raised hover:bg-hover active:shadow-sunken"
-                        >
-                          Download
-                        </a>
-                      </div>
-                    </>
-                  )}
-                </m.div>
-              </Dialog.Content>
-            </Dialog.Portal>
+        <Viewer open={open} title={name}>
+          {kind === 'pdf' && (
+            <iframe src={url} title={name} className="h-[calc(100vh-74px)] w-[min(900px,calc(100vw-34px))]" />
           )}
-        </AnimatePresence>
+          {kind === 'file' && (
+            <>
+              {typeof text === 'string' ? (
+                <pre className="min-h-0 w-[min(880px,calc(100vw-34px))] flex-1 overflow-auto px-12 py-10 text-sm leading-[1.5] whitespace-pre-wrap [word-break:break-word]">
+                  {text}
+                </pre>
+              ) : (
+                <p className="px-12 py-16 text-muted">
+                  {text === undefined ? 'Loading…' : 'No preview for this kind of file.'}
+                </p>
+              )}
+              <div className="flex shrink-0 items-center gap-8 border-t py-8 pr-8 pl-12 text-sm text-muted">
+                <span className="min-w-0 flex-1 truncate">
+                  {mimeType} · {formatBytes(size)}
+                  {typeof text === 'string' &&
+                    size > MAX_PREVIEW_BYTES &&
+                    ` · showing the first ${formatBytes(MAX_PREVIEW_BYTES)}`}
+                </span>
+                <a
+                  href={url}
+                  download={name}
+                  className="flex h-24 items-center rounded border bg-raised px-8 text-text shadow-raised hover:bg-hover active:shadow-sunken"
+                >
+                  Download
+                </a>
+              </div>
+            </>
+          )}
+        </Viewer>
       </Dialog.Root>
       {pin && (
         <Hint text={pinHint}>

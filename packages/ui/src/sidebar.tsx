@@ -4,6 +4,7 @@ import { HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatStatus, type ClientMessage, type EngineInfo, type SpaceGroup } from '@kothar/core/shared'
 import { collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
 import { Button, CHAT_NOUN, Chevron, Hint, MOTION, NAV_LABEL, showToast, useCollapse, useSettled } from './controls.tsx'
+import { LineIcon } from './line-icon.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
 import { chatTree, dotStatus, familyOf, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
 import { Keys } from './shortcuts-page.tsx'
@@ -1019,13 +1020,13 @@ function ChevronColumn() {
 
 function FolderPlusIcon() {
   return (
-    <svg className="size-14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+    <LineIcon>
       <path
         d="M2 4.5V12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3.5H3a1 1 0 0 0-1 1ZM8 7.5v3.5M6.25 9.25h3.5"
         strokeLinejoin="round"
         strokeLinecap="round"
       />
-    </svg>
+    </LineIcon>
   )
 }
 

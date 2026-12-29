@@ -1,5 +1,6 @@
 import { memo, useState, type ComponentProps } from 'react'
-import { INBOX_ID, inboxAnnouncement, inboxEntries } from './inbox.ts'
+import { INBOX_ID, inboxAnnouncement, inboxEntries, inboxLabel } from './inbox.ts'
+import { setupUnseen } from './setup-notice.tsx'
 import type { InboxPopup as Popup } from './inbox-popup.tsx'
 import { lateView } from './late.ts'
 import { openPopup, usePopup } from './panel-tab.ts'
@@ -25,16 +26,21 @@ export const Inbox = memo(function Inbox(props: InboxProps) {
   const open = usePopup() === INBOX_ID
   return (
     <>
-      <InboxAnnouncer count={inboxEntries(props.chats).length} />
+      <InboxAnnouncer count={inboxEntries(props.chats).length} mark={setupUnseen(props.extensions)} />
       <LatePopup {...props} open={open} close={close} />
     </>
   )
 })
 
-/** A polite live region that says so when more cards need the user; it stays quiet when the count goes down. */
-export function InboxAnnouncer({ count }: { count: number }) {
-  const [{ last, said }, setSaid] = useState({ last: count, said: '' })
-  if (count !== last) setSaid({ last: count, said: inboxAnnouncement(last, count) ?? said })
+/**
+ * A polite live region that says so when more cards need the user; it stays quiet when the count goes down. mark: there's
+ * an extension's card they haven't seen.
+ */
+export function InboxAnnouncer({ count, mark = false }: { count: number; mark?: boolean }) {
+  const [{ last, had, said }, setSaid] = useState({ last: count, had: mark, said: '' })
+  if (count !== last || mark !== had) {
+    setSaid({ last: count, had: mark, said: inboxAnnouncement(last, count) ?? (mark && !had ? inboxLabel(0, mark) : said) })
+  }
   return (
     <div className="sr-only" role="status" aria-live="polite" data-inbox-announcer>
       {said}

@@ -200,6 +200,7 @@ export function NavRows({ side, entries, active, choose, move }: Required<Pick<S
                   {entry.badge > 99 ? '99+' : entry.badge}
                 </span>
               )}
+              {entry.mark && !entry.badge && <span aria-hidden="true" className="mr-6 size-6 shrink-0 rounded-full bg-accent" data-mark />}
             </button>
           </Hint>
         )

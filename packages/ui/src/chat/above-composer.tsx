@@ -1,9 +1,10 @@
 // What shows between the transcript and the message box: the archived and engine notes, the queue, workers'
 // permission requests, extensions waiting on the user, and a worker's view-only bar.
-import { memo, useCallback, useState, type ReactNode } from 'react'
+import { memo, useCallback, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, Connectivity, ExtensionInfo, ModelLists } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, Hint, MOTION } from '../controls.tsx'
+import { LineIcon } from '../line-icon.tsx'
 import { useSteady } from '../quiet.ts'
 import { engineName, listNameOf, type ChatView, type State, type WorkerRequest } from '../state.ts'
 import type { SettingsPage } from '../settings.tsx'
@@ -113,16 +114,12 @@ export const OfflineNote = memo(function OfflineNote({ chat, offline, held = fal
 }, sameOfflineNote)
 
 /** A small glyph at the start of a line, drawn in currentColor, quiet like the words beside it. */
-const LineIcon = ({ children }: { children: ReactNode }) => (
-  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
-    {children}
-  </svg>
-)
+const GLYPH = { strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round', className: 'shrink-0' } as const
 
 /** A cloud with a slash: offline. */
 export function OfflineIcon() {
   return (
-    <LineIcon>
+    <LineIcon {...GLYPH}>
       <path d="M5.2 5.4A3.6 3.6 0 0 1 11.3 6.6 2.6 2.6 0 0 1 12.6 11.5M10 12.5H4.6a2.6 2.6 0 0 1-.6-5.1" />
       <path d="M2.5 2.5l11 11" />
     </LineIcon>
@@ -220,7 +217,7 @@ function PausedLines({ chat, waits, connected, send }: { chat: ChatView; waits: 
 /** Two upright bars: paused, going on by itself. */
 function PauseIcon() {
   return (
-    <LineIcon>
+    <LineIcon {...GLYPH}>
       <circle cx="8" cy="8" r="6.3" />
       <path d="M6.6 5.8v4.4M9.4 5.8v4.4" />
     </LineIcon>

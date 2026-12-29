@@ -5,7 +5,7 @@
 // A failed upload keeps its chip, marked, with Try again (retry) while the file is still at hand: held in this window,
 // or kept (for a chat) in the keeper across a reload. So is a small one too big for localStorage, which is read in again. A file the core refused for its size can't go as it is, so it
 // gets no Try again and is let go at once.
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
 import {
   HUGE_ATTACHMENT_BYTES,
   IMAGE_TYPES,
@@ -18,6 +18,7 @@ import {
 } from '@kothar/core/shared'
 import { dropUpload, uploadFile, UploadRefused, type FileUpload } from '../connection.ts'
 import { confirm } from '../controls.tsx'
+import { useFilesOver } from '../file-drop.ts'
 import { formatBytes } from '../format.ts'
 import type { Pending } from './attachments.tsx'
 import { bytesOf, cutOff, forgetLocal, pendingOf, setPendingOf, subscribePending, uploading } from '../pending-attachments.ts'
@@ -251,27 +252,8 @@ export function useAttachments(
  * dropHandlers go on the element that takes the drop.
  */
 export function useFileDrop(canAttach: boolean, attach: (files: File[]) => Promise<void>) {
-  const dragDepth = useRef(0)
-  const [dragging, setDragging] = useState(false)
-  const carriesFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
-  const dropHandlers = {
-    onDragEnter: (e: DragEvent) => {
-      if (!carriesFiles(e)) return
-      dragDepth.current++
-      setDragging(true)
-    },
-    onDragLeave: (e: DragEvent) => {
-      if (!carriesFiles(e) || --dragDepth.current > 0) return
-      setDragging(false)
-    },
-    onDragOver: (e: DragEvent) => carriesFiles(e) && e.preventDefault(),
-    onDrop: (e: DragEvent) => {
-      if (!carriesFiles(e)) return
-      e.preventDefault()
-      dragDepth.current = 0
-      setDragging(false)
-      if (canAttach) void attach([...e.dataTransfer.files])
-    },
-  }
+  const { over: dragging, handlers: dropHandlers } = useFilesOver((data) => {
+    if (canAttach) void attach([...data.files])
+  })
   return { dragging, dropHandlers }
 }

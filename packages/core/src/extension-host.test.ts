@@ -46,6 +46,7 @@ const hostsWith = (chat: HostChat, overrides: Partial<HostDeps<HostChat>> = {}) 
     extensionError: unused,
     processesChanged: unused,
     refresh: unused,
+    setupNeeded: unused,
     tokensShown: () => true,
     chat: (id) => (id === chat.info.id ? chat : undefined),
     chatFor: (id) => {

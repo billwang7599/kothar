@@ -10,6 +10,7 @@ import type { CommunityEntry } from './community-import.ts'
 import { usesOf } from './extension-uses.ts'
 import { valuesOf } from './extensions.ts'
 import { withOwnIcons } from './icons.ts'
+import { failureWords, openSetupNotices, shortWords } from './setup-notices.ts'
 import { settingProblem, type ChatInfo, type CoreMessage, type ExtensionInfo, type Machine, type PromptInfo, type SetupState, type UpgradeInfo } from './shared.ts'
 import { messageOf } from './util.ts'
 
@@ -71,7 +72,9 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     updateChat,
     needs,
   } = deps
-  const setups = new Map<string, Omit<SetupState, 'description'>>()
+  type SetupStatus = Omit<SetupState, 'description' | 'summary'>
+  const setups = new Map<string, SetupStatus>()
+  const notices = openSetupNotices({ settings, saveSettings })
   const upgradeField = (extension: Extension) => {
     const upgrade = deps.upgradeOf?.(extension)
     return upgrade ? { upgrade } : {}
@@ -81,10 +84,14 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     const { id, name, description, settings: declared = [] } = extension
     const values = extensionValues(extension)
     const about = extension.setup?.description
+    const short = extension.setup?.summary
+    const setupSummary = shortWords(typeof short === 'function' ? short(values) : short)
     const setup = extension.setup && {
       description: typeof about === 'function' ? about(values) : about!,
+      ...(setupSummary && { summary: setupSummary }),
       ...(setups.get(id) ?? { status: 'checking' }),
     }
+    const setupNotice = setup && isOn(extension) ? notices.noticeOf(id, setupSummary) : undefined
     // A community extension shows its own switch; the master switch is beside it in the UI.
     // A built-in one shows its own switch too: one that requires an extension that's off keeps it, greyed (blocked).
     const enabled = community.has(id) ? ownSwitch(extension) : deps.switchedOn(extension)
@@ -159,7 +166,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       },
       ...(from.loadError && { loadError: from.loadError }),
     }
-    return { ...info, ...(setup && { setup }), ...communityFields }
+    return { ...info, ...(setup && { setup }), ...(setupNotice && { setupNotice }), ...communityFields }
   }
   // An extension's settings view, drawn now: a built-in extension's even while it's off, a community one's only while
   // it runs.
@@ -264,9 +271,10 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     saveSettings()
     broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
   }
-  const setSetup = (extension: Extension, state: Omit<SetupState, 'description'>) => {
+  const updated = (extension: Extension) => broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
+  const setSetup = (extension: Extension, state: SetupStatus) => {
     setups.set(extension.id, state)
-    broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
+    updated(extension)
   }
   const runFor =
     (signal?: AbortSignal): ExtensionRun =>
@@ -275,19 +283,39 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
       signal?.aborted
         ? Promise.reject(new Error('Cancelled'))
         : machine.run(command, args, { cwd: '/', ...options, ...(signal && { signal }) })
-  const checkSetup = async (extension: Extension, installError?: string) => {
-    if (!extension.setup || installs.has(extension.id)) return
-    const { message } = setups.get(extension.id) ?? {}
-    setSetup(extension, { status: 'checking', ...(message && { message }) })
-    let checked: Omit<SetupState, 'description'>
+  // Each extension's latest check, so an earlier one that ends later changes nothing; and what an agent needed while
+  // one ran (host.setupNeeded), for the check's end to say.
+  const checks = new Map<string, symbol>()
+  const neededNow = new Map<string, string>()
+  // The extension object an id stands for now, for a question that moves from one extension to another.
+  const withSetup = new Map<string, Extension>()
+  const updateAll = (ids: string[]) => ids.forEach((id) => updated(withSetup.get(id)!))
+  // quiet: it checks behind what shows (an agent just needed it), so a setup that's ready stays ready meanwhile.
+  const checkSetup = async (extension: Extension, { failure, quiet = false }: { failure?: string; quiet?: boolean } = {}) => {
+    const { id, setup } = extension
+    if (!setup || installs.has(id) || !isOn(extension)) return
+    const check = Symbol(id)
+    checks.set(id, check)
+    withSetup.set(id, extension)
+    notices.checkStarted(id)
+    const { message } = setups.get(id) ?? {}
+    if (!quiet) setSetup(extension, { status: 'checking', ...(message && { message }) })
+    let checked: SetupStatus
     try {
-      const result = await extension.setup.check(runFor(), extensionValues(extension), contextOf(extension))
+      const result = await setup.check(runFor(), extensionValues(extension), contextOf(extension))
       checked = { status: result.ready ? 'ready' : 'missing', ...(result.message && { message: result.message }) }
     } catch (error) {
       checked = { status: 'missing', error: messageOf(error) }
     }
-    if (checked.status === 'missing' && installError) checked.error = installError
-    if (!installs.has(extension.id)) setSetup(extension, checked)
+    if (checks.get(id) !== check || installs.has(id)) return
+    checks.delete(id)
+    const missing = checked.status === 'missing'
+    if (missing && failure) checked.error = failure
+    const needed = neededNow.get(id)
+    neededNow.delete(id)
+    const others = notices.checked(id, !missing, { ...(needed !== undefined && { needed }), downloadFailed: missing && failure !== undefined })
+    setSetup(extension, checked)
+    updateAll(others)
   }
   const install = (extension: Extension) => {
     if (!extension.setup) throw new Error(`${extension.name} has nothing to install`)
@@ -295,23 +323,23 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     if (setups.get(extension.id)?.status === 'ready') throw new Error(`${extension.name} is already installed`)
     const controller = new AbortController()
     installs.set(extension.id, controller)
+    checks.delete(extension.id)
+    neededNow.delete(extension.id)
     const { message } = setups.get(extension.id) ?? {}
+    notices.downloading(extension.id)
     setSetup(extension, { status: 'installing', ...(message && { message }) })
     const report = ({ text, progress }: { text?: string; progress?: number }) => {
-      if (installs.get(extension.id) !== controller) return
+      if (installs.get(extension.id) !== controller || controller.signal.aborted) return
       const update = { ...(text && { progressText: text }), ...(progress !== undefined && { progress }) }
       setSetup(extension, { ...setups.get(extension.id)!, ...update })
     }
-    void extension.setup.install(runFor(controller.signal), report, extensionValues(extension), contextOf(extension)).then(
-      () => {
-        installs.delete(extension.id)
-        return checkSetup(extension)
-      },
-      (error) => {
-        installs.delete(extension.id)
-        return checkSetup(extension, controller.signal.aborted ? undefined : messageOf(error))
-      },
-    )
+    const ended = (failure?: string) => {
+      installs.delete(extension.id)
+      return checkSetup(extension, controller.signal.aborted ? {} : { failure })
+    }
+    // Async, so an install that throws at once ends as one that fails later does.
+    const run = async () => extension.setup!.install(runFor(controller.signal), report, extensionValues(extension), contextOf(extension))
+    void run().then(() => ended(), (error) => ended(failureWords(messageOf(error))))
   }
   const setExtensionValue = (extension: Extension, key: string, value: unknown) => {
     const setting = extension.settings?.find((s) => s.key === key)
@@ -347,6 +375,44 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     refreshExtension(extension)
   }
   const cancelInstall = (extension: Extension) => installs.get(extension.id)?.abort()
+  // The extension stopped running: its download stops, and what the user was told about it goes. A check still running
+  // finds itself replaced, so it can't bring back an extension that was uninstalled meanwhile.
+  const stopSetup = (extension: Extension) => {
+    if (!extension.setup) return
+    const { id } = extension
+    installs.get(id)?.abort()
+    checks.delete(id)
+    neededNow.delete(id)
+    setups.delete(id)
+    withSetup.set(id, extension)
+    updateAll(notices.stopped(id))
+  }
+  // A community extension turned on for the first time loads at the next start, so its manifest says it has a setup.
+  const setupTurnedOn = (extension: Extension) => {
+    if (extension.setup || community.get(extension.id)?.manifest.uses.includes('setup')) notices.turnedOn(extension.id)
+  }
+  const setupNotNow = (extension: Extension) => {
+    if (installs.has(extension.id)) return
+    try {
+      notices.notNow(extension.id)
+    } finally {
+      updated(extension)
+    }
+  }
+  const setupSeen = (extension: Extension) => {
+    if (notices.see(extension.id)) updated(extension)
+  }
+  // An agent just needed what the setup downloads (host.setupNeeded). Checked before the user hears of it, so the card
+  // never says something is missing that's there; while it already says so, there's nothing to check.
+  const setupNeeded = (extension: Extension, problem: unknown) => {
+    const { id, name, setup } = extension
+    const { reason, message } = (problem ?? {}) as { reason?: unknown; message?: unknown }
+    if (!setup) throw new Error(`${name} has no setup`)
+    if (reason !== 'missing') throw new Error('host.setupNeeded takes a reason: "missing"')
+    if (!isOn(extension) || installs.has(id) || notices.saysNeeded(id)) return
+    neededNow.set(id, shortWords(message))
+    if (!checks.has(id)) void checkSetup(extension, { quiet: true })
+  }
   // Whether an extension with a setup is ready: its MCP servers run only then.
   const setupReady = (extension: Extension) => setups.get(extension.id)?.status === 'ready'
 
@@ -363,6 +429,11 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     install,
     cancelInstall,
     setupReady,
+    setupTurnedOn,
+    stopSetup,
+    setupNotNow,
+    setupSeen,
+    setupNeeded,
     setExtensionValue,
     spaceValuesOf,
     setSpaceValue,

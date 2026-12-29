@@ -355,6 +355,11 @@ A `setup` checks for something the extension needs, such as a program, and insta
 setup on the extension's page in Settings: the description, whether it's ready, an **Install** button when it isn't, and
 a progress bar while it installs.
 
+You also hear of it without opening Settings. Once you turn the extension on and Kothar has checked it, a small question
+says what else it needs, with **Download** and **Not now**. Until it's ready it has a card in the Inbox, in a group of its
+own under the cards agents wait on. The card shows the download's progress, or why it failed with **Try again**. **Not
+now** hides it until an agent needs it. Nothing downloads until you click.
+
 ```ts
 import type { Extension } from '@kothar/extension-api'
 
@@ -365,6 +370,7 @@ const formatter: Extension = {
   enabledByDefault: false,
   setup: {
     description: 'Needs the dprint command. Install downloads it with npm.',
+    summary: 'dprint, about 20 MB',
     async check(run) {
       const { code } = await run('dprint', ['--version'])
       return code === 0 ? { ready: true, message: 'dprint is installed' } : { ready: false }
@@ -384,6 +390,7 @@ export default formatter
 | Field | What it is |
 |---|---|
 | `description` | Text, or a function of the extension's values that returns text. |
+| `summary` | Optional. What it downloads and how big, in a few words that follow "needs": `'yt-dlp and Whisper, about 300 MB'`. Text, or a function of the values. The question and the card use it; without it they say "needs an extra download" and show the description. |
 | `check(run, values, { host })` | Returns `{ ready, message? }`. A throw counts as not ready, with the error shown. |
 | `install(run, report, values, { host })` | Installs. Call `report({ text?, progress? })` as it goes; `progress` runs from 0 to 1. A throw shows as the install's error. |
 
@@ -398,6 +405,40 @@ How setup behaves:
   same `uses` as anywhere else.
 
 List `setup` in the manifest's `uses`.
+
+### When an agent needs it
+
+If your tool still runs without its download and only some calls fail, tell Kothar when one does, with
+`host.setupNeeded({ reason: 'missing', message })`. Kothar checks the setup again, so a program deleted since is noticed
+too, and shows the card if it isn't ready, even after **Not now**. `message` says what for in a few plain words, at most
+160 characters. Call it again as often as you like: while the card shows, it does nothing.
+
+```ts
+import type { ExtensionTool } from '@kothar/extension-api'
+
+declare function readVideo(url: string): Promise<string>
+declare const installed: () => boolean
+
+const tool: ExtensionTool = {
+  name: 'read_video',
+  description: 'Reads a video.',
+  inputSchema: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
+  offered: () => true,
+  async run({ url }, { host }) {
+    if (!installed()) {
+      host.setupNeeded?.({ reason: 'missing', message: 'An agent tried to read a video.' })
+      return "The video reader isn't installed yet. The user can download it from Kothar's Inbox."
+    }
+    return readVideo(String(url))
+  },
+}
+
+export default tool
+```
+
+Kothar 0.6.2 and older don't have the call, so write `host.setupNeeded?.(…)`. An extension whose `mcpServers` are left out
+until its setup is ready can't tell when an agent wanted them, so its card doesn't come back after **Not now** by itself;
+call `setupNeeded` from a tool or command of its own if it has one.
 
 ## Needs
 
