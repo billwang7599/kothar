@@ -63,12 +63,12 @@ const red = (b: HTMLButtonElement) => b.className.includes('enabled:text-red')
 const primary = (b: HTMLButtonElement) => b.className.includes('enabled:bg-accent')
 
 describe("an ask's own buttons", () => {
-  const ask = (buttons: Permission['buttons']) => {
+  const ask = (buttons: Permission['buttons'], summary = 'the secret') => {
     const permission: Permission = {
       requestId: 'r1',
       name: 'Forget 2 messages',
       toolKind: 'other',
-      summary: 'the secret',
+      summary,
       input: {},
       outcome: 'pending',
       buttons,
@@ -87,6 +87,18 @@ describe("an ask's own buttons", () => {
     expect(primary(button(container, 'Merge'))).toBe(true)
     expect(red(button(container, 'Merge'))).toBe(false)
     expect(red(button(container, 'Cancel')) || primary(button(container, 'Cancel'))).toBe(false)
+  })
+
+  test('a long summary scrolls in its box, by keyboard too, so its start stays in view with the buttons; a short one has no box to scroll', () => {
+    const box = () => container.querySelector<HTMLElement>('pre')!
+    const text = `Folders it can work in:\n/etc\n\nFirst message:\n${'Be helpful.\n'.repeat(60)}`
+    ask({ allow: 'Make space', deny: 'Don’t make it' }, text)
+    expect(box().textContent).toBe(text)
+    expect(box().className).toContain('max-h-320 overflow-y-auto')
+    expect(box().tabIndex).toBe(0)
+    ask({ allow: 'Make space', deny: 'Don’t make it' }, 'No folders or files.')
+    expect(box().className).not.toContain('overflow')
+    expect(box().tabIndex).toBe(-1)
   })
 })
 

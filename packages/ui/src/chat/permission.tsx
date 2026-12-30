@@ -157,6 +157,20 @@ function CommandWords({ command }: { command: string }) {
   )
 }
 
+/**
+ * A request's own words. Long ones scroll in a box of their own, so what they lead with (a new space's folders) and
+ * what the card asks stay in view with its buttons, however much an agent wrote below them. The keyboard scrolls it too.
+ */
+const isLong = (text: string) => text.length > 600 || text.split('\n').length > 12
+function Summary({ text }: { text: string }) {
+  const long = isLong(text)
+  return (
+    <pre className={`rounded border bg-bg px-10 py-8 ${long ? 'max-h-320 overflow-y-auto' : ''}`} tabIndex={long ? 0 : undefined}>
+      <Unturned text={text} />
+    </pre>
+  )
+}
+
 /** What Approve answers: this request only; the same one asks again next time. */
 const ONCE = 'Only this once'
 
@@ -235,7 +249,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
         {reason && <div className="text-sm text-muted">{reason}</div>}
       </div>
       {/* The request's own summary, unless the lead line already says it: an edit's or read's path is there. */}
-      {permission.summary !== words.code && !(placed && (permission.path === undefined || permission.summary === permission.path)) && <pre className="rounded border bg-bg px-10 py-8"><Unturned text={permission.summary} /></pre>}
+      {permission.summary !== words.code && !(placed && (permission.path === undefined || permission.summary === permission.path)) && <Summary text={permission.summary} />}
       {diffs && <EditDiffs diffs={diffs.diffs} chatId={chat.id} toolId={diffs.toolId} />}
       <details className="group">
         <summary className="flex w-fit list-none items-center gap-6 text-sm text-muted hover:text-text">
