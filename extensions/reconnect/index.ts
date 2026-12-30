@@ -179,17 +179,38 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     return wait
   }
 
-  const resume = (chatId: string) => {
-    const wait = drop(chatId)
-    if (!wait) return
-    if (wait.limit) {
-      limitTries.set(chatId, wait.limit.tries + 1)
-      wait.host.note(chatId, wait.limit.known ? 'Usage limit reset, continued' : 'Trying again after the usage limit, continued')
-      return wait.host.continue(chatId, promptOf(wait.host, 'limit', LIMIT_PROMPT))
+  const continuedText = ({ reason, limit }: Pending) => {
+    if (limit) return limit.known ? 'Usage limit reset, continued' : 'Trying again after the usage limit, continued'
+    return reason === 'network' ? 'Connection back, continued' : 'Trying again, continued'
+  }
+
+  // Carries the chat on, then says so. Throws if Kothar refuses (its engine was turned off meanwhile): nothing is said
+  // or counted then, and the wait stays as it was while the chat is still held.
+  const resume = (chatId: string, wait: Pending) => {
+    const prompt = wait.limit ? promptOf(wait.host, 'limit', LIMIT_PROMPT) : promptOf(wait.host, 'continue', CONTINUE_PROMPT)
+    const counts = wait.limit ? limitTries : tries
+    const done = wait.limit?.tries ?? tries.get(chatId) ?? 0
+    // Counted before it runs, so a turn that fails at once already sees it.
+    counts.set(chatId, done + 1)
+    try {
+      wait.host.continue(chatId, prompt)
+    } catch (error) {
+      counts.set(chatId, done)
+      throw error
     }
-    tries.set(chatId, (tries.get(chatId) ?? 0) + 1)
-    wait.host.note(chatId, wait.reason === 'network' ? 'Connection back, continued' : 'Trying again, continued')
-    wait.host.continue(chatId, promptOf(wait.host, 'continue', CONTINUE_PROMPT))
+    if (pending.get(chatId) === wait) drop(chatId)
+    wait.host.note(chatId, continuedText(wait))
+  }
+
+  // The same when its time comes, with nobody there to try again: refused, the wait ends with why.
+  const resumeAlone = (chatId: string, wait: Pending) => {
+    try {
+      resume(chatId, wait)
+    } catch (error) {
+      // No longer held: Kothar ended it already, so the error is all that's left to tell.
+      if (pending.get(chatId) !== wait) throw error
+      giveUp(chatId, `Couldn’t continue: ${error instanceof Error ? error.message : String(error)}`, true)
+    }
   }
 
   // alone: Kothar gave up by itself, not at the user's word, so they hear of it even if they're away.
@@ -202,15 +223,19 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     wait.host.endWait(chatId)
   }
 
-  // Time to try (the service waited out, the connection back, or Try now): continue, unless the hold ended some other way.
-  const check = (chatId: string, ready: boolean) => {
+  // The wait on a chat that's still held. Released some other way (Stop, the extension turned off), nothing holds it for
+  // us any more.
+  const held = (chatId: string) => {
     const wait = pending.get(chatId)
+    if (wait && wait.host.chat(chatId)?.status !== 'waiting') return void drop(chatId)
+    return wait
+  }
+
+  // Time to try (the service waited out, the connection back), or to stop waiting.
+  const check = (chatId: string, ready: boolean) => {
+    const wait = held(chatId)
     if (!wait) return
-    clearTimeout(wait.timer)
-    wait.timer = undefined
-    // Released some other way (Stop, the extension turned off): nothing holds it for us any more.
-    if (wait.host.chat(chatId)?.status !== 'waiting') return void drop(chatId)
-    if (ready) return resume(chatId)
+    if (ready) return resumeAlone(chatId, wait)
     return giveUp(chatId, `Still offline after ${wait.host.time.span(wait.maxWaitMs)}, so Kothar stopped waiting. Send a message to try again.`, true)
   }
 
@@ -355,8 +380,9 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
       if (answer.button === 'cancel') {
         return giveUp(chat.id, pending.get(chat.id)?.limit ? 'Not resuming after the usage limit' : 'Not continuing the dropped turn')
       }
-      // Try now: the continuation is the check.
-      check(chat.id, true)
+      // Try now: the continuation is the check. Refused, the user sees why, and the wait goes on.
+      const wait = held(chat.id)
+      if (wait) resume(chat.id, wait)
     },
     // Stop, or anything else that ended the hold: nothing to resume.
     onStatusChanged(chat: ChatDetail, status) {

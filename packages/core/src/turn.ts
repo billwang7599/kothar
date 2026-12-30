@@ -74,6 +74,8 @@ export { COMMAND_SANDBOX_REFUSAL, SANDBOX_REFUSAL }
 // Why a finished subagent kept for its own subagents reported again: it was stopped before they all reported back.
 export const STOPPED_AWAITING = 'It was stopped while subagents it started were still working, so they were stopped too and their results are lost.'
 
+const ALREADY_RUNNING = 'A turn is already running in this chat'
+
 type Sandbox = { writable: string[]; tmpDir: string; readOnly?: string[] }
 
 export type TurnDeps = {
@@ -718,9 +720,12 @@ export function openTurns(deps: TurnDeps) {
   }
 
   // Carries on a turn that stopped part way, as a turn of its own in the modes that one ran in; queued messages wait for
-  // it.
+  // it. One that can't start (its engine is off) is refused while the chat is still held, so it can be tried again.
   const continueTurn = (chat: Chat, text: string) => {
     if (!text.trim()) throw new Error('A continuation needs a prompt')
+    const { held } = chat
+    const why = held && whyCantCarryOn(chat)
+    if (why) throw new Error(why)
     release(chat, false)
     if (chat.status !== 'idle') throw new Error(`${chat.info.name} is still running`)
     afterChanges(chat, () => {
@@ -730,7 +735,11 @@ export function openTurns(deps: TurnDeps) {
       try {
         send(chat, '', [], [], text)
       } catch (error) {
-        if (chat.status === 'idle') chat.modes = undefined
+        if (chat.status === 'idle') {
+          chat.modes = undefined
+          // Let go of already, with nothing left to carry it on: it ends as it would have without the hold.
+          if (held) finishTurn(chat, held.error ?? messageOf(error))
+        }
         throw error
       }
     })
@@ -931,8 +940,12 @@ export function openTurns(deps: TurnDeps) {
   }
   // checkCanStart's checks alone, changing nothing.
   const startChecks = (chat: Chat, role?: ModelRole) => {
+    if (chat.status !== 'idle') throw new Error(ALREADY_RUNNING)
+    return runChecks(chat, role)
+  }
+  // The same whatever the chat does now: whether its engine, model and permissions let a turn run.
+  const runChecks = (chat: Chat, role?: ModelRole) => {
     if (isQuitting()) throw new Error('Kothar is quitting')
-    if (chat.status !== 'idle') throw new Error('A turn is already running in this chat')
     checkActive(chat)
     const roleRun = role && models.lists()[role]?.length ? models.runOf({ engine: chat.info.engine, role }) : undefined
     const run = roleRun ?? models.runOf(chat.info)
@@ -948,13 +961,14 @@ export function openTurns(deps: TurnDeps) {
   // Why the chat can't start a turn now, or undefined if it can: asked before something is taken out to be sent (Edit),
   // or before a waiting queue is tried. Its own model first; only if that can't run, the list an extension picks for
   // the turn (TurnOptions.role), as send would use it.
-  const whyCantStart = (chat: Chat) => {
+  const whyCantStart = (chat: Chat) => (chat.status !== 'idle' ? ALREADY_RUNNING : whyCantRun(chat))
+  const whyCantRun = (chat: Chat) => {
     try {
-      startChecks(chat)
+      runChecks(chat)
       return undefined
     } catch {
       try {
-        startChecks(chat, turnOptionsOf(chat).role)
+        runChecks(chat, turnOptionsOf(chat).role)
         return undefined
       } catch (error) {
         return messageOf(error)
@@ -964,14 +978,23 @@ export function openTurns(deps: TurnDeps) {
 
   // The same with the work folder a send makes, for what the user asks for (Edit, Try again): refused before anything is
   // removed or queued. A waiting queue goes by whyCantStart alone, so its send says what's wrong with the folder.
-  const whyCantSend = (chat: Chat) => {
-    const why = whyCantStart(chat)
-    if (why !== undefined) return why
+  const whyCantSend = (chat: Chat) => whyCantStart(chat) ?? whyNoWorkDir(chat)
+  const whyNoWorkDir = (chat: Chat) => {
     try {
       deps.makeWorkDir(chat)
       return undefined
     } catch (error) {
       return messageOf(error)
+    }
+  }
+
+  // The same for a held chat's last turn, in the modes it would be carried on in: they may pick another model list.
+  const whyCantCarryOn = (chat: Chat) => {
+    chat.modes = new Set(carriedModes(chat))
+    try {
+      return whyCantRun(chat) ?? whyNoWorkDir(chat)
+    } finally {
+      chat.modes = undefined
     }
   }
 
