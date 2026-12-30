@@ -1563,8 +1563,18 @@ export type ComposerToggleInfo = {
   activeHint?: string
 }
 
-export type ChatState = ChatInfo & {
-  run?: Run
+/**
+ * What a finished turn was about, for the Inbox (core last-turn.ts), each text cut between words. asked: the user's last
+ * words, or with askedBy, those of the space of that name, which asked for it. answer: the start of the final reply, as
+ * Markdown. stopped: the turn was stopped. error: why it failed.
+ */
+export type LastTurn = { asked?: string; askedBy?: string; answer?: string; stopped?: true; error?: string }
+
+// A chat's info as the UI gets it, with what the core alone works out and never saves. run: what it runs now. lastTurn:
+// only for a space the user hasn't seen since its turn ended (isUnread), so its history needn't be loaded.
+export type ShownChatInfo = ChatInfo & { run?: Run; lastTurn?: LastTurn }
+
+export type ChatState = ShownChatInfo & {
   status: ChatStatus
   // A message sent with steer now goes into the running turn; otherwise it waits for the turn to end.
   steers?: true
@@ -2017,7 +2027,7 @@ export type CoreMessage =
   // A /usage the user typed in the chat is being checked (checking), or is done and logged (usage.report).
   | { type: 'chat.usageCheck'; chatId: string; checking: boolean }
   | { type: 'chat.added'; chat: ChatState }
-  | { type: 'chat.updated'; chat: ChatInfo & { run?: Run } }
+  | { type: 'chat.updated'; chat: ShownChatInfo }
   // away: it wasn't deleted, only left out while its extension is off (chat.added brings it back), so a window keeps
   // what's unsent for it.
   | { type: 'chat.removed'; chatId: string; away?: true }

@@ -1,11 +1,13 @@
-import { useId, type ReactNode } from 'react'
-import { AnimatePresence, m } from 'motion/react'
+import { useId, useRef, type ReactNode } from 'react'
+import { AnimatePresence, frame, m } from 'motion/react'
 import { Chevron, MOTION } from './controls.tsx'
 import { ROW_HOVER } from './row-states.ts'
 import { Text } from './text-row.tsx'
 
 type InboxRowFrameProps = {
   id: string
+  /** The space it's about, by id: data-inbox-of on the row, to find a space's rows by. */
+  space?: string
   /** Who or what, and one line of what it's about. */
   head: string
   line?: string
@@ -17,14 +19,30 @@ type InboxRowFrameProps = {
   children: ReactNode
 }
 
+// Opens and closes as every fold does, but clipped rather than `hidden`, which would make the panel a scroller of its own:
+// what sticks to the Inbox's bottom inside it (ReplyBox) would then jump there only once the row had opened.
+const { initial, animate, exit } = MOTION.collapse
+const PANEL = { initial: { ...initial, overflow: 'clip' }, animate: { ...animate, overflow: 'clip' }, exit: { ...exit, overflow: 'clip' } }
+
 /**
  * One card as one short row (PATTERNS.md → Inbox rows): who or what, one line cut at a word, and its end. Enter or a
  * click opens it to the card itself; ↑↓ move between the rows (inbox-popup.tsx).
  */
-export function InboxRowFrame({ id, head, line, end, open, toggle, children }: InboxRowFrameProps) {
+export function InboxRowFrame({ id, space, head, line, end, open, toggle, children }: InboxRowFrameProps) {
   const panel = useId()
+  const row = useRef<HTMLLIElement>(null)
+  // A row opening near the bottom comes into view as it grows: all of it, or from its name when it's taller than that.
+  // The one closing for it moves it too, so that one keeps it in view as well; one that only closes moves nothing.
+  const follow = () => {
+    const list = row.current?.closest('[data-inbox]')
+    const opened = list?.querySelector('[data-inbox-row][aria-expanded="true"]')?.closest('li')
+    // `nearest` leaves a row that sticks out at both ends where it is, its name out of view.
+    if (list && opened) opened.scrollIntoView?.({ block: opened.offsetHeight > list.clientHeight ? 'start' : 'nearest' })
+  }
+  // Motion says so before it draws the step.
+  const drawn = () => frame.postRender(follow)
   return (
-    <li className="flex min-w-0 flex-col" data-inbox-entry={id}>
+    <li ref={row} className="flex min-w-0 flex-col" data-inbox-entry={id} data-inbox-of={space}>
       <button
         type="button"
         aria-expanded={open}
@@ -50,7 +68,7 @@ export function InboxRowFrame({ id, head, line, end, open, toggle, children }: I
       </button>
       <AnimatePresence initial={false}>
         {open && (
-          <m.div id={panel} role="region" aria-label={`${head}: ${line ?? ''}`} {...MOTION.collapse} data-inbox-panel={id}>
+          <m.div id={panel} role="region" aria-label={line ? `${head}: ${line}` : head} {...PANEL} onUpdate={drawn} onAnimationComplete={drawn} data-inbox-panel={id}>
             <div className="flex flex-col gap-8 pt-4 pb-12 pl-26">{children}</div>
           </m.div>
         )}

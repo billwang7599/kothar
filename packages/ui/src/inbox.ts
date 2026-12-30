@@ -1,6 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { ChatWait } from '@kothar/core/shared'
-import { spanWords } from '@kothar/core/shared'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { isUnread, type ChatWait, type ClientMessage } from '@kothar/core/shared'
 import { currentPopup, openPopup } from './panel-tab.ts'
 import { goesOnByItself, lineOf, pendingIn, type ChatView, type Item, type Permission } from './state.ts'
 
@@ -19,11 +18,7 @@ export type InboxEntry = {
   space: ChatView
   // When it started waiting (epoch ms).
   since: number
-  // The agent's last line of text before it, for context.
-  context?: string
 } & ({ kind: 'permission'; permission: Permission } | { kind: 'question'; question: QuestionItem } | { kind: 'wait'; wait: ChatWait })
-
-type InboxGroup = { space: ChatView; entries: InboxEntry[] }
 
 // When each wait was first seen: waits carry no time of their own.
 const waitSeen = new Map<string, number>()
@@ -41,16 +36,6 @@ const latestAt = (chat: ChatView) => {
   return Number.isNaN(at) ? undefined : at
 }
 
-/** The last line of the agent's latest reply, as one line of plain text. */
-export function lastLine(chat: ChatView): string | undefined {
-  const text = chat.items.findLast((i): i is Extract<Item, { kind: 'text' }> => i.kind === 'text')?.text
-  const line = text
-    ?.split('\n')
-    .map((l) => l.replace(/^[#>*\-\s]+/, '').replace(/[*_`]/g, '').trim())
-    .findLast(Boolean)
-  return line || undefined
-}
-
 /** Every card waiting on the user, in every chat that isn't archived, oldest first. */
 export function inboxEntries(chats: ChatView[], now = Date.now()): InboxEntry[] {
   const entries: InboxEntry[] = []
@@ -59,8 +44,7 @@ export function inboxEntries(chats: ChatView[], now = Date.now()): InboxEntry[] 
     const line = lineOf(chats, chat)
     const space = line.at(-1)!
     if (line.some((c) => c.archived)) continue
-    const context = lastLine(chat)
-    const base = { chat, space, ...(context && { context }) }
+    const base = { chat, space }
     for (const permission of pendingIn(chat)) {
       const key = `${chat.id}\u0000${permission.requestId}`
       entries.push({ ...base, key, kind: 'permission', permission, since: askedAt(chat, 'permission.requested', permission.requestId) ?? now })
@@ -86,55 +70,67 @@ export function inboxEntries(chats: ChatView[], now = Date.now()): InboxEntry[] 
   return entries.sort((a, b) => a.since - b.since)
 }
 
-/** The entries by space, the space waiting longest first. */
-export function inboxGroups(entries: InboxEntry[]): InboxGroup[] {
-  const groups = new Map<string, InboxGroup>()
-  for (const entry of entries) {
-    const group = groups.get(entry.space.id) ?? { space: entry.space, entries: [] }
-    group.entries.push(entry)
-    groups.set(entry.space.id, group)
-  }
-  return [...groups.values()]
+// Not done yet: at work, waiting on something (the user, a usage limit), or with a message still to go.
+const goingOn = (chat: ChatView) => chat.status !== 'idle' || !!chat.queue.length || !!chat.waits?.length
+
+// Spaces whose subagents are still at work, or about to be: they hear back from those and go on, so they aren't done.
+function busyBelow(chats: ChatView[]) {
+  const busy = new Set<string>()
+  for (const chat of chats) if (chat.worker && !chat.quiet && goingOn(chat)) busy.add(lineOf(chats, chat).at(-1)!.id)
+  return busy
 }
 
-/** The icon's accessible name: "Inbox, 2 waiting", or "Inbox" when nothing waits. mark: it has its quiet mark. */
-export const inboxLabel = (count: number, mark = false) =>
-  `Inbox${count ? `, ${count} waiting` : ''}${mark ? ', an extension needs a download' : ''}`
+// Replies the user is done with here, by chat, as the turn they answered (doneAt): gone at once, and while the core can't
+// be told (chat.read is dropped with no connection). A later turn brings the space back.
+const cleared = new Map<string, string>()
+let clears = 0
+const clearListeners = new Set<() => void>()
+const onClears = (listener: () => void) => (clearListeners.add(listener), () => void clearListeners.delete(listener))
+
+/** The user is done with the space's reply (sent an answer, Done, Open chat): its row goes, and it's read. */
+export function clearReply({ id, doneAt = '' }: ChatView, send: (m: ClientMessage) => void) {
+  cleared.set(id, doneAt)
+  clears++
+  clearListeners.forEach((listener) => listener())
+  send({ type: 'chat.read', chatId: id })
+}
+
+/**
+ * The spaces that finished something the user hasn't seen, newest first. doneAt marks every turn's end, so of the
+ * sidebar's unread ones this leaves out any still going (its subagents at work, a message queued, a wait) and any the
+ * user stopped, which has no answer to read. One that failed stays, and says so. watched: the chat they're looking at now. kept: the one whose row is open,
+ * which stays even if the space starts working again, so a reply being typed isn't pulled away.
+ */
+export function inboxReplies(chats: ChatView[], watched?: string, kept?: string): ChatView[] {
+  const unseen = chats.filter((c) => c.id !== watched && !c.worker && !c.parentId && !c.archived && isUnread(c) && cleared.get(c.id) !== c.doneAt)
+  if (!unseen.length) return unseen
+  const busy = busyBelow(chats)
+  return unseen
+    .filter((c) => c.id === kept || (!goingOn(c) && !busy.has(c.id) && !c.lastTurn?.stopped))
+    .sort((a, b) => b.doneAt!.localeCompare(a.doneAt!))
+}
+
+/** inboxReplies, kept current as the user clears them. */
+export function useReplies(chats: ChatView[], watched?: string, kept?: string) {
+  const count = useSyncExternalStore(onClears, () => clears)
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- count: what's cleared is kept outside React
+  return useMemo(() => inboxReplies(chats, watched, kept), [chats, watched, kept, count])
+}
+
+const newReplies = (n: number) => `${n} new ${n === 1 ? 'reply' : 'replies'}`
+
+/**
+ * The icon's accessible name: "Inbox, 2 waiting, 1 new reply", or "Inbox" when there's nothing. download: an extension
+ * the user hasn't seen the card of needs one.
+ */
+export const inboxLabel = (count: number, download = false, replies = 0) =>
+  ['Inbox', count && `${count} waiting`, replies && newReplies(replies), download && 'an extension needs a download'].filter(Boolean).join(', ')
 
 /** What the live region says when the count changes: only when it goes up. */
 export const inboxAnnouncement = (before: number, after: number) =>
   after > before ? `${after} ${after === 1 ? 'card needs' : 'cards need'} you in the Inbox` : undefined
-
-/** "space › subagent" for a card from a chat below its space, else the space's name. */
-/** Who the card is from under its space's own heading: a subagent's name, or nothing when it's the space's lead. */
-export const fromInSpace = (entry: InboxEntry) => (entry.chat.id === entry.space.id ? undefined : entry.chat.name)
-
-export const whereFrom = (entry: InboxEntry) =>
-  entry.chat.id === entry.space.id ? entry.space.name : `${entry.space.name} › ${entry.chat.name}`
-
-/** How long a card has waited, in words: "waiting under a minute", "waiting 5m", "waiting 3h", "waiting 2d". */
-export const waitedFor = (since: number, now: number): string => `waiting ${spanWords(now - since).replace(/^(\d+h) \d+m$/, '$1')}`
-
-/**
- * Where Open goes: the chat that shows the card. A subagent's permission requests and waits show in its space; its
- * questions only in its own view.
- */
-export const openTarget = (entry: InboxEntry) => (entry.kind !== 'question' && entry.chat.worker ? entry.space : entry.chat)
-
-/** The one line a card folds to once it's answered, by how it was answered. */
-export function answeredWords(entry: InboxEntry, chats: ChatView[]): string {
-  if (entry.kind === 'wait') return 'Answered'
-  const chat = chats.find((c) => c.id === entry.chat.id)
-  if (entry.kind === 'question') {
-    const outcome = chat?.items.find((i): i is QuestionItem => i.kind === 'question' && i.requestId === entry.question.requestId)?.outcome
-    return outcome === 'skipped' ? 'Skipped' : outcome === 'cancelled' ? 'Cancelled' : 'Answered'
-  }
-  const id = entry.permission.requestId
-  const outcome = chat?.items
-    .flatMap((i) => (i.kind === 'permission' ? [i] : i.kind === 'tool' && i.permission ? [i.permission] : []))
-    .find((p) => p.requestId === id)?.outcome
-  return outcome === 'denied' ? 'Denied' : outcome === 'cancelled' ? 'Cancelled' : 'Approved'
-}
+/** The same for replies. */
+export const repliesAnnouncement = (before: number, after: number) => (after > before ? `${newReplies(after)} in the Inbox` : undefined)
 
 /** The current time, every `ms`, for words like "waiting 4 min" that age. */
 export function useNow(ms = 30_000) {
@@ -153,20 +149,17 @@ export const toggleInbox = () => openPopup(currentPopup() === INBOX_ID ? null : 
 export const openNotice = (target: string, openChat: (chatId: string) => void) =>
   target === INBOX_TARGET ? openInbox() : openChat(target)
 
-export const NOTHING_WAITS = 'Nothing needs you.'
-/** What fills the Inbox, under its empty line. */
-export const INBOX_FILLS = 'Approvals and questions from every space land here.'
-
-let waitingNow = { count: 0, mark: false }
+let waitingNow = { count: 0, download: false, replies: 0 }
 const waitingListeners = new Set<() => void>()
 
 /**
- * The Inbox's count, for its row at the top of the left sidebar (inbox-badge.tsx). mark: it holds an extension's card the
- * user hasn't seen, which waits on nobody, so it's a quiet mark and never part of the count.
+ * What the Inbox holds, for its row at the top of the left sidebar (inbox-badge.tsx). count: the cards blocked on the
+ * user. download (an extension's card they haven't seen) and replies (spaces that finished) wait on nobody, so they're a
+ * quiet mark there and never part of the count.
  */
-export function setWaiting(count: number, mark = false) {
-  if (count === waitingNow.count && mark === waitingNow.mark) return
-  waitingNow = { count, mark }
+export function setWaiting(count: number, download = false, replies = 0) {
+  if (count === waitingNow.count && download === waitingNow.download && replies === waitingNow.replies) return
+  waitingNow = { count, download, replies }
   waitingListeners.forEach((listener) => listener())
 }
 

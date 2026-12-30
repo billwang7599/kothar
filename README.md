@@ -64,7 +64,7 @@ Or [run it from source](CONTRIBUTING.md#running-from-source).
   changes.
 - **Browser:** agents browse in your own Chrome, with your logins, once you connect it in Settings → Browser.
 - **Plan, Skills and MCP servers:** the same ones for every agent.
-- **Inbox:** every question and permission request waiting on you, in one place.
+- **Inbox:** every question, permission request and new reply, in one place. Answer from there.
 - **Permissions:** you decide what agents may do without asking. They work in a sandbox unless you turn it off.
 - **Usage meter:** tokens, cost and how close you are to your plan's limits. A chat that hits a limit carries on by
   itself once it resets.

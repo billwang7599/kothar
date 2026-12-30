@@ -88,8 +88,8 @@ export function wanted(notice: Notice, seen: Seen, settings: NotificationPrefs):
 type Shown = { title: string; body: string; open?: string }
 
 /**
- * Several notices as the one notification that shows them. Clicking opens the most urgent one's chat, or the Inbox
- * when they all need the user.
+ * Several notices as the one notification that shows them. Clicking opens the Inbox when they all need the user, or all
+ * finished; else the most urgent one's chat.
  */
 export function merged(notices: Notice[]): Shown {
   const first = [...notices].sort((a, b) => URGENCY[b.kind] - URGENCY[a.kind])[0]!
@@ -107,7 +107,7 @@ export function merged(notices: Notice[]): Shown {
           : kinds.has('errors')
             ? `${n} ended with an error`
             : `${n} notifications`
-  const inbox = kinds.size === 1 && kinds.has('needsYou')
+  const inbox = kinds.size === 1 && (kinds.has('needsYou') || kinds.has('finished'))
   return { title, body: excerpt(notices.map((notice) => notice.title).join(', ')), ...(inbox ? { open: INBOX_TARGET } : open) }
 }
 

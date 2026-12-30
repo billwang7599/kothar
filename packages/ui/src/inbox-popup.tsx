@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import { m } from 'motion/react'
 import { spanWords, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
 import { Button } from './controls.tsx'
@@ -8,17 +9,11 @@ import { QuestionCard } from './chat/question.tsx'
 import { Waits } from './chat/above-composer.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { EmptyKey, EmptyState } from './empty-state.tsx'
-import {
-  answeredWords,
-  fromInSpace,
-  INBOX_ID,
-  inboxEntries,
-  inboxGroups,
-  INBOX_FILLS,
-  NOTHING_WAITS,
-  openTarget,
-  type InboxEntry,
-} from './inbox.ts'
+import { clearReply, INBOX_ID, inboxEntries, useReplies, type InboxEntry } from './inbox.ts'
+import { answeredWords, fromInSpace, INBOX_FILLS, inboxGroups, lastLine, NOTHING_WAITS, openTarget } from './inbox-cards.ts'
+import { answerTo, replyKey, ReplyRow } from './inbox-reply.tsx'
+import { isOnline } from './online.ts'
+import { useLooking } from './unread.ts'
 import { openPopup, usePopup } from './panel-tab.ts'
 import { LiveTime } from './live-time.tsx'
 import type { ChatView } from './state.ts'
@@ -43,8 +38,8 @@ type InboxProps = {
   select: (chatId: string) => void
 }
 
-/** What the Inbox lists: a card an agent waits on, or an extension's. */
-type Listed = { key: string; entry: InboxEntry; card?: undefined } | { key: string; card: SetupCard; entry?: undefined }
+/** What the Inbox lists: a card an agent waits on, a space's reply, or an extension's card. */
+type Listed = { key: string; entry?: InboxEntry; reply?: ChatView; card?: SetupCard }
 /** One that went while the Inbox was open, and what it says until it leaves. */
 type Folded = Listed & { words: string }
 
@@ -65,7 +60,8 @@ function rowWords(entry: InboxEntry): { head: string; line?: string } {
     return { head: who ?? 'Question', ...(line && { line }) }
   }
   if (who) return { head: who, line: entry.wait.text }
-  return { head: entry.wait.text, ...(entry.context && { line: entry.context }) }
+  const line = lastLine(entry.chat)
+  return { head: entry.wait.text, ...(line && { line }) }
 }
 
 /** How long a row's card has waited, short for its time column: "now", "5m", "1h 20m", "3h", "2d". */
@@ -103,7 +99,9 @@ export function focusCard(entry: InboxEntry, wait = FIND_MS) {
 
 /**
  * The Inbox: every card that blocks an agent, from every space and Home, in the popup frame, grouped by space and
- * oldest first. Each card is the same one the chat shows, so an answer here or there sends one respond and both go.
+ * oldest first; then each space that finished something the user hasn't seen, newest first, answered in place; then
+ * extensions' downloads. Each card is the same one the chat shows, so an answer here or there sends one respond and
+ * both go.
  * Memoized: the window draws every frame while a reply streams, and its chats (main.tsx's, quiet.ts) stay the same then.
  */
 export const InboxPopup = memo(function InboxPopup({ chats, extensions, selectedId, connected, send, select }: InboxProps) {
@@ -112,7 +110,18 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
   const cards = setupCards(extensions)
   const handedOff = useRef(false)
   const [folded, setFolded] = useState<Folded[]>([])
-  const listed: Listed[] = [...entries.map((entry) => ({ key: entry.key, entry })), ...cards.map((card) => ({ key: setupKey(card), card }))]
+  // The row opened to its card: undefined until the user picks one (then a lone card shows open), null for none.
+  const [opened, setOpened] = useState<string | null>()
+  const looking = useLooking()
+  const keptSpace = opened ? chats.find((c) => replyKey(c.id) === opened)?.id : undefined
+  const replies = useReplies(chats, looking ? selectedId : undefined, open ? keptSpace : undefined)
+  // What a reply sent from here says as its row goes, by its key; one cleared any other way just goes.
+  const sentWords = useRef(new Map<string, string>())
+  const listed: Listed[] = [
+    ...entries.map((entry) => ({ key: entry.key, entry })),
+    ...replies.map((reply) => ({ key: replyKey(reply.id), reply })),
+    ...cards.map((card) => ({ key: setupKey(card), card })),
+  ]
   const before = useRef(listed)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   const keys = listed.map((l) => l.key + (l.card?.setup.status ?? '')).join('\n')
@@ -121,7 +130,8 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
     before.current = listed
     if (!open || !gone.length) return
     const lines = gone.flatMap((g): Folded[] => {
-      const words = g.card ? goneWords(g.card, extensions) : answeredWords(g.entry, chats)
+      const words = g.card ? goneWords(g.card, extensions) : g.entry ? answeredWords(g.entry, chats) : sentWords.current.get(g.key)
+      sentWords.current.delete(g.key)
       return words ? [{ ...g, words }] : []
     })
     // One line for each: a card can come back and go again before its last line left.
@@ -137,8 +147,6 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
     const pending = timers.current
     return () => pending.forEach(clearTimeout)
   }, [])
-  // The row opened to its card: undefined until the user picks one (then a lone card shows open), null for none.
-  const [opened, setOpened] = useState<string | null>()
   useEffect(() => {
     if (open) handedOff.current = false
     else {
@@ -152,10 +160,12 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
   const shown = [...entries, ...left.flatMap((f) => f.entry ?? [])].sort((a, b) => a.since - b.since)
   const groups = inboxGroups(shown)
   const setups = [...cards, ...left.flatMap((f) => f.card ?? [])]
-  const empty = groups.length + setups.length === 0
-  // A lone card shows open until the user closes it; otherwise rows start closed. An extension's never takes that from
-  // the one card an agent waits on.
-  const lone = entries.length === 1 ? entries[0]!.key : !entries.length && cards.length === 1 ? setupKey(cards[0]!) : null
+  const answers = [...replies, ...left.flatMap((f) => f.reply ?? [])].sort((a, b) => b.doneAt!.localeCompare(a.doneAt!))
+  const empty = groups.length + answers.length + setups.length === 0
+  // A lone card shows open until the user closes it; otherwise rows start closed. A reply never takes that from the one
+  // card an agent waits on, nor an extension's from either.
+  const first = entries.length ? entries : replies.length ? replies.map((r) => ({ key: replyKey(r.id) })) : cards.map((c) => ({ key: setupKey(c) }))
+  const lone = first.length === 1 ? first[0]!.key : null
   const openKey = opened === undefined ? lone : opened
   const row = (key: string) => ({ open: openKey === key, toggle: () => setOpened(openKey === key ? null : key), connected, send })
   // Drawn in the open Inbox, an extension's card has been seen: its mark on the Inbox's row goes.
@@ -169,17 +179,47 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
     select(openTarget(entry).id)
     focusCard(entry)
   }
+  const rows = useRef<HTMLDivElement>(null)
+  // The user is done with a reply: its row goes. Sent, the next one down opens with its box ready (from the last, the
+  // first); otherwise focus goes to that row, so ↑↓ and Enter go on from there.
+  const finish = (space: ChatView, text?: string) => {
+    const at = replies.findIndex((r) => r.id === space.id)
+    const others = replies.filter((r) => r.id !== space.id)
+    const next = others[at] ?? others[0]
+    const nextKey = next && replyKey(next.id)
+    if (text !== undefined) sentWords.current.set(replyKey(space.id), connected && isOnline() ? 'Sent' : 'Sends when you’re back online')
+    flushSync(() => {
+      clearReply(space, send)
+      if (text !== undefined) send(answerTo(space, text))
+      setOpened(text !== undefined && nextKey ? nextKey : null)
+    })
+    const all = [...(rows.current?.querySelectorAll<HTMLElement>('[data-inbox-entry]') ?? [])]
+    const row = all.find((r) => r.dataset.inboxEntry === nextKey) ?? all[0]
+    row?.querySelector<HTMLElement>(text !== undefined && nextKey ? '[data-reply-box]' : '[data-inbox-row]')?.focus({ preventScroll: true })
+    row?.scrollIntoView?.({ block: 'nearest' })
+  }
+  const openChat = (space: ChatView) => {
+    handedOff.current = true
+    openPopup(null)
+    clearReply(space, send)
+    select(space.id)
+  }
+  // Said only while there's something it sets apart from: cards that wait on the user above, replies that don't below.
+  const both = groups.length > 0 && answers.length > 0
   return (
     <>
       {/* Empty, it's a small sheet sized to what it says; with a few rows, only as tall as they are. */}
       <PopupFrame id={open ? INBOX_ID : undefined} title="Inbox" chatId={selectedId} focusTaken={() => handedOff.current} firstFocus={firstRow} compact={empty} fit>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-16" data-inbox>
+        {/* Its bottom padding is the list's own: a reply's box pinned there would leave the answer showing under it. */}
+        {/* relative holds in the rows' sr-only words: outside it they'd make the popup itself scroll, its title bar out of view. */}
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-16 pt-16" data-inbox>
           {empty ? (
-            <EmptyState icon="inbox" title={NOTHING_WAITS} line={INBOX_FILLS} className="py-32">
+            <EmptyState icon="inbox" title={NOTHING_WAITS} line={INBOX_FILLS} className="pt-32 pb-48">
               <EmptyKey id="inbox" does="opens it from anywhere" className="mt-12" />
             </EmptyState>
           ) : (
-            <div className="mx-auto flex w-full max-w-column flex-col gap-20" onKeyDown={moveBetweenRows} data-inbox-rows>
+            <div className="mx-auto flex w-full max-w-column flex-col gap-20 pb-16" ref={rows} onKeyDown={moveBetweenRows} data-inbox-rows>
+              {both && <Kicker>Needs you</Kicker>}
               {groups.map((group) => (
                 <Group key={group.space.id} name={group.space.name}>
                   {group.entries.map((entry) =>
@@ -191,6 +231,26 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
                   )}
                 </Group>
               ))}
+              {answers.length > 0 && (
+                <Group name="Replies" quiet>
+                  {answers.map((space) => {
+                    const key = replyKey(space.id)
+                    return replies.includes(space) ? (
+                      <ReplyRow
+                        key={key}
+                        space={space}
+                        {...row(key)}
+                        typing={() => setOpened(key)}
+                        goTo={() => openChat(space)}
+                        done={() => finish(space)}
+                        reply={(text) => finish(space, text)}
+                      />
+                    ) : (
+                      <FoldedRow key={key} id={key} words={words.get(key)!} from={space.name} />
+                    )
+                  })}
+                </Group>
+              )}
               {setups.length > 0 && (
                 <Group name="Extensions" quiet ref={seen}>
                   {setups.map((card) => {
@@ -211,11 +271,14 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
   )
 })
 
+/** The heading over the spaces' own, only for the cards that wait on the user. */
+const Kicker = ({ children }: { children: ReactNode }) => <p className="-mb-12 px-8 text-sm font-semibold text-muted">{children}</p>
+
 type GroupProps = { name: string; quiet?: boolean; ref?: Ref<HTMLElement>; children: ReactNode }
 
-/** Rows under their space's name, in the user's own case and not a mono capital kicker. quiet: extensions', which nobody waits on. */
+/** Rows under their space's name, in the user's own case and not a mono capital kicker. quiet: replies and extensions', which nobody waits on. */
 const Group = ({ name, quiet, ref, children }: GroupProps) => (
-  <section ref={ref} aria-label={name} className="flex min-w-0 flex-col gap-4" data-inbox-extensions={quiet}>
+  <section ref={ref} aria-label={name} className="flex min-w-0 flex-col gap-4" data-inbox-group={quiet && name}>
     <h3 className={`wrap-break-word px-8 text-pretty text-sm font-semibold ${quiet ? 'text-muted' : 'text-text'}`} data-inbox-space={quiet ? undefined : ''}>
       {name}
     </h3>
@@ -254,10 +317,12 @@ type RowProps = {
 function InboxRow({ entry, open, toggle, goTo, connected, send }: RowProps) {
   const { head, line } = rowWords(entry)
   // The agent's last words above the card, unless the row's line already is them.
-  const context = entry.context && entry.context !== line ? entry.context : undefined
+  const last = lastLine(entry.chat)
+  const context = last !== line ? last : undefined
   return (
     <InboxRowFrame
       id={entry.key}
+      space={entry.space.id}
       head={head}
       line={line}
       open={open}

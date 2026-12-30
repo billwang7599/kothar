@@ -133,12 +133,14 @@ The left sidebar starts with the launchers: **Inbox** first, then any that commu
 
 ## Inbox
 
-The **Inbox** holds every card that stops an agent until you answer it, from every space, Home and every subagent:
-permission requests, questions, and bars an extension shows while it waits for you (such as a plan to approve).
+The **Inbox** is the one place to catch up and answer. First come the cards that stop an agent until you answer, from
+every space, Home and every subagent: permission requests, questions, and bars an extension shows while it waits for you
+(such as a plan to approve). Under them, **Replies** lists the spaces that finished something you haven't seen.
 
 - Open it with the **Inbox** row, the first row at the top of the left sidebar (above Artifacts, Research and Notes),
   or **⌘⇧I** (**Ctrl+Shift+E** on Windows and Linux, where Ctrl+Shift+I opens the developer tools). The row shows
-  how many cards wait, and so does its name for screen readers. It's there with or without a chat open, and it can't be hidden.
+  how many cards wait. With none waiting, a small dot means there are new replies, or an extension needs a download. It's
+  there with or without a chat open, and it can't be hidden.
 - **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
   elsewhere. See [Permissions](/docs/permissions/).
 - Cards are grouped by space, the one waiting longest first. Each is one short row: what it is (**Approval**,
@@ -148,8 +150,19 @@ permission requests, questions, and bars an extension shows while it waits for y
   **Approve**, beside **Show plan**, so you can approve it without opening the chat; to edit it, choose steps or
   cancel it, use **Show plan**.
 - **Open chat**, under an open card, goes to the card in its chat.
-- When several chats need you at once, the one notification they share opens the Inbox.
-- Finished and unread chats stay in the sidebar, not the Inbox.
+- When several chats need you, or several finish, the one notification they share opens the Inbox.
+
+### Replies
+
+- Each space has one row with its latest answer, newest first. Open it to see what you asked, the start of the answer and
+  a box to reply in. Your reply goes to that space's own chat, as if you had typed it there.
+- **Send** clears the row and opens the next one, so you can go through them all without leaving the Inbox. **Done** clears
+  a row without replying, and **Open chat** goes to the full answer. Only opening a row doesn't clear it.
+- A reply you started and didn't send is kept, and is in that space's message box too. To attach files, use **Open chat**.
+- A space isn't listed while it's still working or waiting, if you stopped it, or if you were watching when it finished.
+  One that failed is listed, and says what went wrong.
+  Subagents report to their space, so they have no row of their own.
+- The start of the answer is taken from the chat as it is. Kothar doesn't ask a model for a summary, so it costs nothing.
 
 ## Chats never run out
 

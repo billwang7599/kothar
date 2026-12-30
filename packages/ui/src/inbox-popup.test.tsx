@@ -190,7 +190,7 @@ test('empty, the Inbox is a small sheet with a glyph, what lands there and its k
   expect(sheet.querySelector('[aria-label^="Resize"], [aria-label^="Maximise"]')).toBeNull()
   const empty = sheet.querySelector('[data-empty-state]')!
   expect(empty.querySelector('svg')).not.toBeNull()
-  expect(empty.textContent).toContain('Approvals and questions from every space land here.')
+  expect(empty.textContent).toContain('Approvals, questions and replies from your spaces land here.')
   expect(empty.querySelector('[data-empty-key="inbox"] kbd')!.textContent).not.toBe('')
   render([waiting('a', 'r1')])
   expect(popup()!.hasAttribute('data-compact')).toBe(false)

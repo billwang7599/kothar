@@ -1,0 +1,402 @@
+// @vitest-environment jsdom
+// The Inbox's Replies: what each space finished, answered in place.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { act, useState } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ClientMessage, ExtensionInfo } from '@kothar/core/shared'
+import { outbox } from './chat/outbox.ts'
+import { useCore } from './connection.ts'
+import { draftOf, resetDraftsForTests } from './drafts.ts'
+import { useInboxEntry } from './inbox-badge.tsx'
+import { InboxAnnouncer } from './inbox-late.tsx'
+import { FOLDED_MS, InboxPopup } from './inbox-popup.tsx'
+import { INBOX_ID, setWaiting } from './inbox.ts'
+import { currentPopup, openPopup } from './panel-tab.ts'
+import { initialState, reduce, type ChatView } from './state.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
+// Replies cleared here are remembered by chat for as long as the window lives, so each test's spaces are its own.
+let run = 0
+const id = (name: string) => `${name}-${run}`
+const chat = (name: string, over: Partial<ChatView> = {}): ChatView => ({
+  id: id(name),
+  name,
+  folders: [],
+  files: [],
+  engine: 'fake',
+  archived: false,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  status: 'idle',
+  items: [],
+  draft: '',
+  queue: [],
+  ...over,
+})
+const finished = (name: string, minute: number, over: Partial<ChatView> = {}) =>
+  chat(name, { doneAt: `2026-01-02T00:${String(minute).padStart(2, '0')}:00.000Z`, lastTurn: { asked: `Do ${name}`, answer: `**${name}** is done.` }, ...over })
+const asks = (name: string) =>
+  chat(name, { status: 'waiting', items: [{ kind: 'permission', requestId: `r-${name}`, name: 'Bash', toolKind: 'shell', summary: 'ls', input: {}, outcome: 'pending' }] })
+const needsDownload: ExtensionInfo = {
+  id: 'clips', name: 'Clips', description: '', enabled: true, enabledByDefault: true, settings: [], values: {}, builtIn: false,
+  setup: { status: 'needed', description: 'a video reader' }, setupNotice: { unseen: true },
+} as never
+
+let root: Root
+let host: HTMLDivElement
+let sent: ClientMessage[]
+let picked: string[]
+let onLine = true
+
+beforeEach(() => {
+  run++
+  localStorage.clear()
+  sessionStorage.clear()
+  onLine = true
+  vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => onLine)
+  openPopup(null)
+  sent = []
+  picked = []
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  act(() => outbox.all().forEach((h) => outbox.drop(h.id)))
+  setWaiting(0)
+  resetDraftsForTests()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const show = (node: React.ReactNode) =>
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }} reducedMotion="always">
+          <Tooltip.Provider delayDuration={0}>{node}</Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+const render = (chats: ChatView[], { extensions = [] as ExtensionInfo[], connected = true, selectedId = '' } = {}) =>
+  show(<InboxPopup chats={chats} extensions={extensions} selectedId={selectedId} connected={connected} send={(m) => sent.push(m)} select={(c) => picked.push(c)} />)
+const openWith = (chats: ChatView[], options?: Parameters<typeof render>[1]) => {
+  render(chats, options)
+  act(() => openPopup(INBOX_ID))
+}
+const popup = () => document.querySelector<HTMLElement>(`[data-popup="${INBOX_ID}"]`)!
+const row = (name: string) => popup().querySelector<HTMLElement>(`[data-inbox-of="${id(name)}"]`)
+const head = (name: string) => row(name)!.querySelector<HTMLButtonElement>('[data-inbox-row]')!
+const box = (name?: string) => (name ? row(name) : popup())?.querySelector<HTMLTextAreaElement>('[data-reply-box]') ?? null
+const names = () => [...popup().querySelectorAll('[data-inbox-of] [data-inbox-head]')].map((h) => h.textContent)
+const press = (name: string, within: ParentNode = popup()) => act(() => [...within.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === name)!.click())
+const type = (text: string, into = box()!) =>
+  act(() => {
+    into.focus()
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(into, text)
+    into.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+const key = (at: Element, name: string, more: object = {}) => act(() => void at.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more })))
+const gone = (find: () => unknown) => vi.waitFor(() => expect(find()).toBeNull())
+
+test('what needs the user comes first, then replies newest first, then extensions', () => {
+  openWith([finished('Older', 1), asks('Payments'), finished('Newer', 5)], { extensions: [needsDownload] })
+  const heads = [...popup().querySelectorAll('[data-inbox-head]')].map((h) => h.textContent)
+  expect(heads).toEqual(['Approval', 'Newer', 'Older', 'Clips'])
+  expect([...popup().querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments', 'Replies', 'Extensions'])
+  // The one card an agent waits on still shows open, and no reply takes that from it.
+  expect(popup().textContent).toContain('Approve')
+  expect(box()).toBeNull()
+})
+
+test('a row says the space, what came back and when; opened, what was asked, by whom, and a box that names the space', () => {
+  openWith([finished('Website', 1), finished('Shop', 2, { lastTurn: { asked: 'Which port?', askedBy: 'Website', answer: '4318' } })])
+  expect(head('Website').textContent).toMatch(/^Website, ?Website is done\., finished Jan \d$/)
+  expect(head('Website').getAttribute('aria-expanded')).toBe('false')
+  act(() => head('Website').click())
+  expect(head('Website').getAttribute('aria-expanded')).toBe('true')
+  expect(row('Website')!.querySelector('[data-reply-asked]')!.textContent).toBe('You askedDo Website')
+  expect(row('Website')!.querySelector('[data-reply-answer] strong')!.textContent).toBe('Website')
+  expect(box('Website')!.getAttribute('aria-label')).toBe('Reply to Website')
+  act(() => head('Shop').click())
+  expect(row('Shop')!.querySelector('[data-reply-asked]')!.textContent).toBe('Website askedWhich port?')
+})
+
+test('a turn that failed or said nothing says so, and one the user stopped has no row', () => {
+  openWith([
+    finished('Failed', 1, { lastTurn: { asked: 'x', error: 'Out of credit' } }),
+    finished('Stopped', 2, { lastTurn: { asked: 'x', stopped: true } }),
+    finished('Silent', 3, { lastTurn: {} }),
+  ])
+  expect(['Failed', 'Silent'].map((n) => row(n)!.querySelector('[data-inbox-line]')!.textContent)).toEqual([
+    'Didn’t finish: Out of credit',
+    'Finished without a message',
+  ])
+  expect(row('Stopped')).toBeFalsy()
+})
+
+test('opening a row, or closing it, clears nothing', () => {
+  openWith([finished('A', 1), finished('B', 2)])
+  act(() => head('A').click())
+  act(() => head('A').click())
+  act(() => openPopup(null))
+  expect(sent).toEqual([])
+  act(() => openPopup(INBOX_ID))
+  expect(names()).toEqual(['B', 'A'])
+})
+
+test('Enter sends to that space, clears its row and opens the next one with its box ready', () => {
+  vi.useFakeTimers()
+  openWith([finished('A', 1), finished('B', 2), finished('C', 3)])
+  act(() => head('B').click())
+  type('yes, go')
+  key(box('B')!, 'Enter')
+  expect(sent).toEqual([
+    { type: 'chat.read', chatId: id('B') },
+    { type: 'chat.send', chatId: id('B'), text: 'yes, go', draft: true },
+  ])
+  expect(names()).toEqual(['C', 'A'])
+  expect(popup().querySelector('[data-inbox-folded]')!.textContent).toBe('SentB')
+  expect(document.activeElement).toBe(box('A'))
+  expect(box('A')!.value).toBe('')
+  // From the last one, the first left opens; from the only one, nothing's left.
+  type('ok', box('A')!)
+  press('Send', row('A')!)
+  expect(document.activeElement).toBe(box('C'))
+  type('fine', box('C')!)
+  key(box('C')!, 'Enter')
+  expect(names()).toEqual([])
+  act(() => void vi.advanceTimersByTime(FOLDED_MS + 50))
+  expect(popup().textContent).toContain('Nothing needs you.')
+  expect(sent.flatMap((m) => (m.type === 'chat.send' ? [[m.chatId, m.text]] : []))).toEqual([[id('B'), 'yes, go'], [id('A'), 'ok'], [id('C'), 'fine']])
+})
+
+test('Shift+Enter, an empty box and a word still being composed send nothing', () => {
+  openWith([finished('A', 1)])
+  key(box()!, 'Enter')
+  type('  ')
+  key(box()!, 'Enter')
+  type('half')
+  key(box()!, 'Enter', { shiftKey: true })
+  key(box()!, 'Enter', { isComposing: true })
+  expect(sent).toEqual([])
+})
+
+test('on a touch keyboard Return only adds a line, and Send sends', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: /coarse/.test(query), addEventListener() {}, removeEventListener() {} }))
+  openWith([finished('A', 1)])
+  type('two lines')
+  key(box()!, 'Enter')
+  expect(sent).toEqual([])
+  press('Send')
+  expect(sent.at(-1)).toMatchObject({ type: 'chat.send', text: 'two lines' })
+})
+
+test('the box and its three buttons stay in reach: pinned as one to the Inbox’s own scroller, with nothing showing under them', () => {
+  openWith([finished('A', 1)])
+  const bar = box()!.closest('.reply-bar')!
+  expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Open chat', 'Done', 'Send'])
+  // Its answer isn't in it, and scrolls under it.
+  expect(bar.querySelector('[data-reply-answer]')).toBeNull()
+  const scrollers = []
+  for (let el = bar.parentElement; el && el !== popup(); el = el.parentElement) if (/overflow-(y-)?(auto|scroll|hidden)/.test(el.className)) scrollers.push(el)
+  expect(scrollers).toEqual([popup().querySelector('[data-inbox]')])
+  // Bottom padding on the scroller would leave a strip under the pinned box where the answer shows.
+  expect(scrollers[0]!.className).not.toMatch(/(^| )(p|py|pb)-/)
+  expect(readFileSync(join(import.meta.dirname, 'inbox.css'), 'utf8')).toMatch(/\.reply-bar \{\s*position: sticky;\s*bottom: 0;/)
+})
+
+// jsdom lays nothing out, so this reads the class that does it. Without it, bringing a long reply into view scrolled the
+// popup by its title bar's height, ✕ and all.
+test('the rows’ words for screen readers stay inside the Inbox’s scroller, so only it scrolls', () => {
+  openWith([finished('A', 1), finished('B', 2)])
+  const list = popup().querySelector('[data-inbox]')!
+  expect(list.querySelector('.sr-only')).toBeTruthy()
+  expect(list.className.split(' ')).toContain('relative')
+})
+
+test('a row that opens comes into view; one that closes moves nothing', async () => {
+  const into = vi.fn()
+  Object.assign(HTMLElement.prototype, { scrollIntoView: into })
+  openWith([finished('A', 1), finished('B', 2)])
+  act(() => head('A').click())
+  await vi.waitFor(() => expect(into.mock.contexts).toContain(row('A')))
+  into.mockClear()
+  act(() => head('A').click())
+  await gone(() => box())
+  expect(into).not.toHaveBeenCalled()
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+})
+
+test('Done clears the row and moves to the next without opening it', () => {
+  openWith([finished('A', 1), finished('B', 2)])
+  act(() => head('B').click())
+  press('Done', row('B')!)
+  expect(sent).toEqual([{ type: 'chat.read', chatId: id('B') }])
+  expect(names()).toEqual(['A'])
+  expect(document.activeElement).toBe(head('A'))
+  expect(head('A').getAttribute('aria-expanded')).toBe('false')
+})
+
+test('Open chat goes there with what was typed, and clears the row', () => {
+  openWith([finished('A', 1), finished('B', 2)])
+  act(() => head('A').click())
+  type('half a thought')
+  press('Open chat', row('A')!)
+  expect(picked).toEqual([id('A')])
+  expect(currentPopup()).toBeNull()
+  expect(sent).toEqual([{ type: 'chat.read', chatId: id('A') }])
+  expect(draftOf(id('A'))).toBe('half a thought')
+})
+
+test('unsent text is there when the Inbox opens again, and each space keeps its own', async () => {
+  const chats = [finished('A', 1), finished('B', 2)]
+  openWith(chats)
+  act(() => head('A').click())
+  type('for A')
+  act(() => head('B').click())
+  expect(box('B')!.value).toBe('')
+  act(() => openPopup(null))
+  await gone(popup)
+  act(() => openPopup(INBOX_ID))
+  act(() => head('A').click())
+  await vi.waitFor(() => expect(box('A')!.value).toBe('for A'))
+})
+
+test('a space that starts again while the user types keeps its row, and the reply goes into the running turn', () => {
+  const a = finished('A', 1)
+  openWith([a, finished('B', 2)])
+  act(() => head('A').click())
+  type('one more thing')
+  render([{ ...a, status: 'running', steers: true }, finished('B', 2)])
+  expect(box('A')!.value).toBe('one more thing')
+  expect(head('A').textContent).toContain('Working again')
+  key(box('A')!, 'Enter')
+  expect(sent.at(-1)).toEqual({ type: 'chat.send', chatId: id('A'), text: 'one more thing', steer: true, draft: true })
+})
+
+test('a lone reply shows open, and another arriving doesn’t close it under the user', () => {
+  const a = finished('A', 1)
+  openWith([a])
+  type('typing')
+  render([a, finished('B', 2)])
+  expect(box('A')!.value).toBe('typing')
+  expect(names()).toEqual(['B', 'A'])
+})
+
+test('a space cleared here comes back with its next answer', () => {
+  openWith([finished('A', 1)])
+  press('Done')
+  render([finished('A', 1)])
+  expect(names()).toEqual([])
+  render([finished('A', 4)])
+  expect(names()).toEqual(['A'])
+})
+
+test('↑↓ walk from what needs the user into the replies', () => {
+  openWith([asks('Payments'), finished('A', 1), finished('B', 2)])
+  const rows = [...popup().querySelectorAll<HTMLElement>('[data-inbox-row]')]
+  expect(document.activeElement).toBe(rows[0])
+  key(rows[0]!, 'ArrowDown')
+  expect(document.activeElement).toBe(head('B'))
+  key(head('B'), 'End')
+  expect(document.activeElement).toBe(head('A'))
+})
+
+test('the count leaves replies out: they’re a quiet mark, said in its name', () => {
+  let entry!: ReturnType<typeof useInboxEntry>
+  function Probe() {
+    entry = useInboxEntry()
+    return null
+  }
+  show(<Probe />)
+  act(() => setWaiting(0, false, 2))
+  expect(entry).toMatchObject({ badge: 0, mark: true, name: 'Inbox, 2 new replies' })
+  act(() => setWaiting(1, false, 2))
+  expect(entry).toMatchObject({ badge: 1, name: 'Inbox, 1 waiting, 2 new replies' })
+  act(() => setWaiting(0))
+  expect(entry).toMatchObject({ badge: 0, mark: false, name: 'Inbox' })
+})
+
+test('a new reply is announced; one that’s cleared isn’t', () => {
+  const said = () => host.querySelector('[data-inbox-announcer]')!.textContent
+  show(<InboxAnnouncer count={0} replies={0} />)
+  show(<InboxAnnouncer count={0} replies={1} />)
+  expect(said()).toBe('1 new reply in the Inbox')
+  show(<InboxAnnouncer count={1} replies={1} />)
+  expect(said()).toBe('1 card needs you in the Inbox')
+  show(<InboxAnnouncer count={1} replies={0} />)
+  expect(said()).toBe('1 card needs you in the Inbox')
+})
+
+// The Inbox on the window's own socket and state, as main.tsx wires them.
+class FakeSocket {
+  static OPEN = 1
+  static made: FakeSocket[] = []
+  readyState = 0
+  sent: ClientMessage[] = []
+  onopen?: () => void
+  onclose?: (e: { code: number }) => void
+  onmessage?: (e: { data: string }) => void
+  constructor() {
+    FakeSocket.made.push(this)
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data))
+  }
+  close() {}
+}
+function live(chats: ChatView[]) {
+  FakeSocket.made = []
+  vi.stubGlobal('WebSocket', FakeSocket)
+  function Live() {
+    const [state, setState] = useState({ ...initialState, chats })
+    const [dispatch] = useState(() => (action: Parameters<typeof reduce>[1]) => setState((s) => (action.type === 'snapshot' ? s : reduce(s, action) as typeof s)))
+    const send = useCore(dispatch)
+    return <InboxPopup chats={state.chats} extensions={[]} selectedId="" connected={state.connected} send={send} select={() => {}} />
+  }
+  show(<Live />)
+  const socket = FakeSocket.made[0]!
+  act(() => {
+    socket.readyState = 1
+    socket.onopen?.()
+    socket.onmessage?.({ data: JSON.stringify({ type: 'snapshot', chats: [], accepts: true }) })
+  })
+  act(() => openPopup(INBOX_ID))
+  return socket
+}
+
+test('offline, a reply is held and says so, its row stays gone, and it goes once when the computer is back', () => {
+  const socket = live([finished('A', 1)])
+  onLine = false
+  act(() => void window.dispatchEvent(new Event('offline')))
+  type('when you’re back')
+  key(box()!, 'Enter')
+  expect(names()).toEqual([])
+  expect(popup().querySelector('[data-inbox-folded]')!.textContent).toBe('Sends when you’re back onlineA')
+  const sends = () => socket.sent.filter((m) => m.type === 'chat.send')
+  expect(sends()).toEqual([])
+  expect(outbox.all().map((h) => [h.message.chatId, h.message.text])).toEqual([[id('A'), 'when you’re back']])
+  onLine = true
+  act(() => void window.dispatchEvent(new Event('online')))
+  expect(sends()).toMatchObject([{ chatId: id('A'), text: 'when you’re back' }])
+})
+
+test('with the connection to Kothar down, a reply is held for when it’s back', () => {
+  const socket = live([finished('A', 1)])
+  act(() => {
+    socket.readyState = 3
+    socket.onclose?.({ code: 1006 })
+  })
+  type('still here')
+  key(box()!, 'Enter')
+  expect(outbox.all().map((h) => h.message.text)).toEqual(['still here'])
+  expect(names()).toEqual([])
+})

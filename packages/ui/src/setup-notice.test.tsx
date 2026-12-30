@@ -143,7 +143,7 @@ test('extensions’ cards sit in a group of their own below what agents wait on,
   expect(sent).toEqual([])
   openInbox()
   expect([...popup().querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments', 'Extensions'])
-  expect([...popup().querySelectorAll('[data-inbox-extensions] [data-inbox-head]')].map((h) => h.textContent)).toEqual(['Clips', 'Sounds'])
+  expect([...popup().querySelectorAll('[data-inbox-group="Extensions"] [data-inbox-head]')].map((h) => h.textContent)).toEqual(['Clips', 'Sounds'])
   expect(sent).toEqual([{ type: 'extension.setup.seen', extensionId: 'clips' }])
   // The one card an agent waits on is the one that shows open.
   const rows = [...popup().querySelectorAll<HTMLElement>('[data-inbox-row]')]

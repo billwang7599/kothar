@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { INBOX_TARGET, inboxAnnouncement, inboxEntries, inboxGroups, inboxLabel, lastLine, openTarget, waitedFor, whereFrom } from './inbox.ts'
+import { INBOX_TARGET, inboxAnnouncement, inboxEntries, inboxLabel, inboxReplies, repliesAnnouncement } from './inbox.ts'
+import { inboxGroups, lastLine, openTarget, replyWords, waitedFor, whereFrom } from './inbox-cards.ts'
 import { merged } from './notifications.ts'
 import type { ChatView, Permission } from './state.ts'
 
@@ -98,6 +99,8 @@ test('a wait keeps the time it was first seen', () => {
 test('the count is in the accessible name', () => {
   expect(inboxLabel(0)).toBe('Inbox')
   expect(inboxLabel(2)).toBe('Inbox, 2 waiting')
+  expect(inboxLabel(0, false, 1)).toBe('Inbox, 1 new reply')
+  expect(inboxLabel(2, true, 3)).toBe('Inbox, 2 waiting, 3 new replies, an extension needs a download')
 })
 
 test('the live region speaks only when the count rises', () => {
@@ -105,6 +108,8 @@ test('the live region speaks only when the count rises', () => {
   expect(inboxAnnouncement(1, 3)).toBe('3 cards need you in the Inbox')
   expect(inboxAnnouncement(3, 2)).toBeUndefined()
   expect(inboxAnnouncement(2, 2)).toBeUndefined()
+  expect(repliesAnnouncement(0, 1)).toBe('1 new reply in the Inbox')
+  expect(repliesAnnouncement(2, 1)).toBeUndefined()
 })
 
 test('the context line is the reply’s last line, as plain text', () => {
@@ -132,4 +137,52 @@ test('a merged notification of cards that need the user opens the Inbox; one not
   expect(merged([need('a'), need('b'), need('c')])).toMatchObject({ title: '3 need you', open: INBOX_TARGET })
   expect(merged([need('a')]).open).toBe('a')
   expect(merged([need('a'), { kind: 'errors', chatId: 'b', open: 'b', title: 'b', body: '' }]).open).toBe('a')
+})
+
+const finished = (id: string, minutesAgo: number, over: Partial<ChatView> = {}) => chat(id, { doneAt: at(minutesAgo), lastTurn: { answer: 'Done.' }, ...over })
+const replied = (chats: ChatView[], watched?: string, kept?: string) => inboxReplies(chats, watched, kept).map((c) => c.id)
+
+test('replies are the spaces that finished unseen, Home too, once each and newest first', () => {
+  const seen = finished('seen', 1, { readAt: at(0) })
+  expect(replied([finished('old', 9), finished('main', 5, { extension: 'home' }), finished('new', 2), seen, chat('never')])).toEqual(['new', 'main', 'old'])
+})
+
+test('no reply for a subagent, an archived space, the chat being looked at, or a space still going', () => {
+  const lead = finished('lead', 3)
+  const sub = (over: Partial<ChatView>) => finished('sub', 1, { worker: true, parentId: 'mid', ...over })
+  const mid = chat('mid', { worker: true, parentId: 'lead' })
+  expect(replied([finished('gone', 1, { archived: true }), finished('open', 1)], 'open')).toEqual([])
+  expect(replied([finished('a', 1, { status: 'running' }), finished('b', 1, { status: 'waiting' }), finished('c', 1, { queue: [{ id: 'q', text: 'next' }] })])).toEqual([])
+  // Its subagent's subagent runs, or waits for its turn to start: the space hears back from it, so it isn't done.
+  expect(replied([lead, mid, sub({ status: 'running' })])).toEqual([])
+  expect(replied([lead, mid, sub({ queue: [{ id: 'q', text: 'task' }] })])).toEqual([])
+  // One that reports to nobody, or was cut off and stays, holds nothing up.
+  expect(replied([lead, mid, sub({ status: 'running', quiet: true })])).toEqual(['lead'])
+  expect(replied([lead, mid, sub({})])).toEqual(['lead'])
+})
+
+// doneAt is set however a turn ends, so on its own it says nothing about there being a reply.
+test.each<[string, Partial<ChatView>, ChatView[], boolean]>([
+  ['a normal turn', { lastTurn: { asked: 'x', answer: 'Done.' } }, [], true],
+  ['a failed turn, which says it failed', { lastTurn: { asked: 'x', error: 'Out of credit' } }, [], true],
+  ['a Stop', { lastTurn: { asked: 'x', answer: 'I was about to', stopped: true } }, [], false],
+  ['a usage-limit pause', { status: 'waiting', waits: [{ extension: 'reconnect', text: 'Usage limit', buttons: [] }] }, [], false],
+  ['a turn whose subagent still runs', {}, [chat('sub', { worker: true, parentId: 'a', status: 'running' })], false],
+  ['a turn whose queue is carrying on', { status: 'running' }, [], false],
+  ['a plan waiting for approval, which is a card above', { waits: [{ extension: 'plan', text: 'Plan ready', buttons: [] }] }, [], false],
+])('a reply after %s', (_name, over, others, listed) => {
+  expect(replied([finished('a', 1, over), ...others])).toEqual(listed ? ['a'] : [])
+})
+
+test('the reply whose row is open stays when its space starts again, until it’s seen', () => {
+  const again = finished('a', 1, { status: 'running' })
+  expect(replied([again], undefined, 'a')).toEqual(['a'])
+  expect(replied([{ ...again, readAt: at(0) }], undefined, 'a')).toEqual([])
+})
+
+test('a reply’s one line is its words, without Markdown’s marks, code fences or table rules', () => {
+  expect(replyWords('## Done\n\n- Fixed **the header**\n1. See [the page](https://x.y)\n\n---\n\n```ts\nconst my_name = 1\n```')).toBe(
+    'Done Fixed the header See the page const my_name = 1',
+  )
+  expect(replyWords('| a | b |\n|---|---|\n| 1 | 2 |')).toBe('a   b 1   2')
 })

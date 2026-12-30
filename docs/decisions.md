@@ -717,6 +717,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **The Inbox is one short row per card, opened in place** (`InboxRow`, inbox-popup.tsx): whole cards stacked in a
   long column read as a wall, and three of them filled the popup. A row opens to the card itself, so answering still
   needs no trip to the chat. Its line is cut between words by `line-clamp-1`, not `truncate`, which cuts inside one.
+- **The Inbox's replies are read off the chat, not stored or written by a model** (core `last-turn.ts`): what was asked
+  and the start of the answer come from the log each time an unread chat is sent to the window. A stored copy would miss
+  chats left unread before the update and outlive messages the user made Kothar forget; a written summary would spend
+  usage on every finished turn. Replies are never counted, so a number on the Inbox always means an agent is stuck. The
+  Inbox has no message box or agent of its own: each reply goes to its space's chat, which is what remembers it.
 - **An extension's extra download is a card in the Inbox, with one question when it's turned on** (core
   `setup-notices.ts`). The question comes after the extension loads and is checked (for most, after the restart that
   starts it), since Kothar can't know sooner; it's a toast with two answers, not a second dialog. Several turned on

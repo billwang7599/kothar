@@ -97,7 +97,7 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
     ...(chatOpen
       ? [{ id: 'stashDraft', label: 'Stash the draft, or bring it back', group: 'General', shortcut: 'stashDraft', words: 'save draft aside restore message box', run: stashInOpenBox }]
       : []),
-    { id: 'inbox', label: 'Open Inbox', group: 'General', shortcut: 'inbox', words: 'waiting approvals cards', run: c.inbox },
+    { id: 'inbox', label: 'Open Inbox', group: 'General', shortcut: 'inbox', words: 'waiting approvals cards replies', run: c.inbox },
     { id: 'marketplace', label: `Open ${marketplaceName(c.marketplaceOn ?? true)}`, group: 'General', shortcut: 'marketplace', words: 'marketplace extensions themes skills tools mcp servers install browse', run: c.openMarketplace },
     ...(c.openSkills ? [{ id: 'skills', label: 'Open Skills', group: 'General', words: 'skill write import add library', run: c.openSkills }] : []),
     ...(c.openTools ? [{ id: 'tools', label: 'Open MCP servers', group: 'General', words: 'mcp server tools add connect', run: c.openTools }] : []),

@@ -18,6 +18,7 @@ import { firstSentence, openCorePrompts, toolboxText, type ToolboxGroup } from '
 import { toolCostOf } from './tool-cost.ts'
 import { openInstructionParts, PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { windowView } from './memory.ts'
+import { lastTurnOf } from './last-turn.ts'
 import type { Fetch } from './market-source.ts'
 import { openMarketplace } from './marketplace.ts'
 import { readApprovals, recordFroze } from './approvals.ts'
@@ -29,10 +30,12 @@ import {
   FROZE_KOTHAR,
   attachmentLimitOf,
   editsAnywhere,
+  isUnread,
   type SshHost,
   type Adapter,
   type ChatInfo,
   type ChatState,
+  type ShownChatInfo,
   type CoreMessage,
   type Machine,
   type MarketKind,
@@ -514,10 +517,12 @@ function assembleCore(options: {
     marketListed: (kind) => (settings.marketplace === false ? [] : marketplace.listedFor(kind)),
   })
   // A chat as the UI gets it: its saved info plus what it runs now, which the core alone works out.
-  const withRun = (chat: Chat) => {
+  // While its last turn is unseen, also what that was about, for the Inbox (last-turn.ts).
+  const withRun = (chat: Chat): ShownChatInfo => {
     const run = models.runOf(chat.info)
     chat.shownRun = JSON.stringify(run)
-    return { ...chat.info, ...(run && { run }) }
+    const lastTurn = !chat.info.worker && isUnread(chat.info) ? lastTurnOf(chat.entries) : undefined
+    return { ...chat.info, ...(run && { run }), ...(lastTurn && { lastTurn }) }
   }
   const state = (chat: Chat): ChatState => {
     const { own, carried } = usageOf(chat)
@@ -1471,6 +1476,8 @@ function assembleCore(options: {
     removed: (chat, removed) => {
       const detail = detailOf(chat)
       callExtensions('onMessagesRemoved', (extension, context) => extension.onMessagesRemoved!({ chat: detail, ...removed }, context))
+      // The Inbox may quote what's gone.
+      if (isUnread(chat.info)) broadcast({ type: 'chat.updated', chat: withRun(chat) })
     },
     enqueue,
     checkActive,

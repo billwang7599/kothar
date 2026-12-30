@@ -155,6 +155,7 @@ describe('spaces that see each other', () => {
     const storefrontTurns = t.turns(a)
     await t.replies(b, 'A signing secret, in STRIPE_SECRET.')
     await until(() => t.chat(a).queue.length === 1)
+    expect(t.chat(b).lastTurn).toEqual({ asked: 'What does the webhook need from us?', askedBy: 'Storefront', answer: 'A signing secret, in STRIPE_SECRET.' })
     await t.replies(a, 'Asked Payments.')
     await t.woken(a, storefrontTurns)
     expect(t.reports(a).at(-1)).toMatchObject({ chatId: b, name: 'Payments', text: 'A signing secret, in STRIPE_SECRET.', space: { hops: 1, reply: true } })
@@ -162,6 +163,7 @@ describe('spaces that see each other', () => {
     // Its reply to the reply goes nowhere: a reply asked nothing.
     await t.replies(a, 'Payments needs a signing secret.')
     await until(() => t.chat(a).status === 'idle')
+    expect(t.chat(a).lastTurn).toEqual({ asked: 'Ask Payments about its webhook', answer: 'Payments needs a signing secret.' })
     expect(t.reports(b)).toHaveLength(1)
   })
 

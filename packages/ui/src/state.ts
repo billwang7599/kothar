@@ -17,6 +17,7 @@ import type {
   ChatInfo,
   ChatState,
   ChatStatus,
+  LastTurn,
   CommandInfo,
   StatusLineInfo,
   MessageActionInfo,
@@ -156,6 +157,8 @@ export type Item =
 type Shown = ChatEntry | { type: 'thinking.shown'; text: string }
 
 export type ChatView = ChatInfo & {
+  // What its latest turn was about, only while the user hasn't seen it (core last-turn.ts), for the Inbox.
+  lastTurn?: LastTurn
   // What the chat runs now, as the core picked it; absent when nothing can run.
   run?: Run
   status: ChatStatus

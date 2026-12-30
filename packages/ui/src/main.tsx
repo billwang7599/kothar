@@ -49,7 +49,7 @@ import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater } from './reveal.ts'
 import { openIssue } from './report-issue.ts'
 import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
-import { inboxEntries, openNotice, setWaiting, toggleInbox } from './inbox.ts'
+import { inboxEntries, openNotice, setWaiting, toggleInbox, useReplies } from './inbox.ts'
 import { PermissionViewContext, waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
 import { Inbox } from './inbox-late.tsx'
@@ -648,10 +648,11 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const keys = useBindings()
   const waiting = useMemo(() => inboxEntries(chrome).length, [chrome])
   const inboxMark = setupUnseen(extensions)
+  const { length: replies } = useReplies(chrome, looking ? selectedId : undefined)
   useEffect(() => {
-    setWaiting(waiting, inboxMark)
+    setWaiting(waiting, inboxMark, replies)
     window.kothar?.setBadge?.(waiting)
-  }, [waiting, inboxMark])
+  }, [waiting, inboxMark, replies])
   // Not over first-run setup: the Inbox has it after.
   const question = connected && !setupScreen ? setupQuestion(extensions, send) : undefined
   const [quitting, setQuitting] = useState(false)

@@ -1,3 +1,4 @@
+import { INBOX_TARGET } from './inbox.ts'
 import { describe, expect, it } from 'vitest'
 import type { ChatEntry, CoreMessage } from '@kothar/core/shared'
 import { createNotifier, DEFAULT_NOTIFICATIONS, excerpt, merged, type NotificationPrefs, type Seen } from './notifications.ts'
@@ -102,6 +103,17 @@ describe('notifications', () => {
     t.notifier.observe(asks('b'), away)
     t.flush()
     expect(t.shown).toEqual([{ title: '3 updates in Kothar', body: 'Alpha, Home, Beta', open: 'b' }])
+  })
+
+  it('open the Inbox for several finished spaces, and the space itself for one', () => {
+    const t = harness()
+    t.notifier.observe(done('a'), away)
+    t.notifier.observe(done('b'), away)
+    t.flush()
+    t.notifier.observe(entry('b', { type: 'turn.started' }), away)
+    t.notifier.observe(done('b'), away)
+    t.flush()
+    expect(t.shown.map(({ title, open }) => [title, open])).toEqual([['2 finished', INBOX_TARGET], ['Beta', 'b']])
   })
 
   it('keep the more urgent of two about one chat: a hold after an error asks instead', () => {

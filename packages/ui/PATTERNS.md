@@ -303,9 +303,25 @@ the way in stays visible and shows its keys.
   opens (`PopupFrame firstFocus`). Inside an open card the keys are the card's. An extension's wait card under its row
   holds only its buttons, at the card's end: the row already says what waits. Its one primary is the Inbox-only answer
   marked primary (Plan's **Approve**), with the bar's own primary (**Show plan**) a ghost beside it.
+- **The Inbox's Replies group** (`ReplyRow`, inbox-reply.tsx) sits under the cards, newest first, under a muted heading:
+  a row per space with an answer the user hasn't seen, holding only its latest. None for a space still at work or waiting,
+  or one the user stopped; a turn that failed says "Didn't finish" and why. The row is the space's name, the start
+  of the answer in plain words and when it finished. It opens to what was asked, the start of the answer as Markdown and
+  a box named for the space ("Reply to Storefront"), with ghost **Open chat** and **Done** and primary **Send**. While
+  there are both cards and replies, a muted **Needs you** heads the cards. Sending, Done and Open chat clear the row;
+  opening it doesn't. After Send the next reply opens with its box focused; after Done focus goes to the next row. The
+  sent row folds to one line ("Sent", or that it goes once back online). The box holds the space's own draft, so text
+  left in it is in the chat's composer too. The Inbox has no message box of its own.
+- **A reply's box stays in reach** (`.reply-bar`, inbox.css): under an answer taller than the Inbox, the box and its
+  buttons are pinned to the Inbox's bottom on the popup's own colour, the answer scrolling under them, and never leave
+  their row. One scroller, no nested one. The box grows to a quarter of what shows of the window, so the answer stays
+  readable over a long draft and a phone's keyboard; in a window under 280 px tall it isn't pinned. Any Inbox row that
+  opens comes into view as it grows: all of it, or from its name when it's taller than the Inbox.
+- **Only what blocks the user is counted**, on the Inbox row and the Dock. An unseen reply or download is a 6 px accent
+  dot where the count goes, only while there's no count; the row's name for screen readers says which.
 - **The Inbox's Extensions group** (`SetupRow`, inbox-extensions.tsx) comes last, under a muted heading: a row per
-  extension with something to download. Nobody waits on these, so they aren't in the count. One the user hasn't seen puts
-  a 6 px accent dot where the count goes, only while there's no count, and never again for one they said **Not now** to.
+  extension with something to download. Nobody waits on these, so they aren't in the count, and one the user said **Not
+  now** to never shows the dot again.
   The row says what it needs, then "Downloading…" with the percentage at its end. What it's for, the progress and a
   failure's reason share one place in the open card, so a download starting or stopping moves nothing.
 - **A question that isn't a dialog** (`decline` on a toast): both answers under the words, no ×, and no time limit. Only
@@ -348,7 +364,7 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
                  │ ⌂  │            a glyph on a lifted tile
                  └────┘
            Nothing needs you.
- Approvals and questions from every space land here.
+ Approvals, questions and replies from your spaces land here.
        [⇧⌘I] opens it from anywhere
 ```
 
