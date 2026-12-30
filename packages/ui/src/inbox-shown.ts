@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { computerKey } from './computer-key.ts'
+import { typesByTouch } from './layout.ts'
 
 /**
  * Whether the main area shows the Inbox (inbox-view.tsx) in place of the open chat, which stays selected behind it, to
@@ -36,9 +37,16 @@ export const setInboxOpener = (open: () => void) => {
 /** Opens the Inbox, from anywhere: its row, a key, a notification, a toast. */
 export const openInbox = () => opener()
 
-/** Puts focus on the Inbox's first row, so ↓ and Enter work at once, or on the Inbox itself when it's empty. */
+/** The Inbox's first row, or the Inbox itself when it's empty. */
+export const inboxTop = () => document.querySelector<HTMLElement>('[data-inbox-row]') ?? document.querySelector<HTMLElement>('[data-inbox]')
+
+/**
+ * Puts focus on the Inbox's first row, so ↓ and Enter work at once and what needs the user comes first. With no rows, in
+ * its message box, so they can just type; not by touch, where that would bring up the keyboard.
+ */
 export function focusInbox() {
-  const to = document.querySelector<HTMLElement>('[data-inbox-row]') ?? document.querySelector<HTMLElement>('[data-inbox]')
+  const empty = !document.querySelector('[data-inbox-row]') && !typesByTouch()
+  const to = (empty && document.querySelector<HTMLElement>('[data-inbox-compose] textarea')) || inboxTop()
   to?.focus({ preventScroll: true })
   return !!to && document.activeElement === to
 }

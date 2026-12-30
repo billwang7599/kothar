@@ -93,7 +93,7 @@ test('the Inbox’s “waiting” time ages without the list rendering again', (
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }} reducedMotion="always">
           <Tooltip.Provider delayDuration={0}>
-            <InboxList extensions={[]} chats={[chat]} connected send={() => {}} select={() => {}} />
+            <InboxList loaded newSpace={() => {}} extensions={[]} chats={[chat]} connected send={() => {}} select={() => {}} />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,

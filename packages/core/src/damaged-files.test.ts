@@ -192,7 +192,7 @@ describe('a damaged chat.json', () => {
     }
     expect(refused('aaaa0001')).toEqual([{
       type: 'chat.refused', chatId: 'aaaa0001', text: 'fix the header', attachments: [], error: '“Website” can’t be opened just now',
-      detail: 'Your message wasn’t sent. It waits in the message box there until it opens again.',
+      detail: 'Your message wasn’t sent. It waits in your message box until it opens again.',
     }])
     expect(refused('gone')).toEqual([{ type: 'chat.refused', chatId: 'gone', text: 'fix the header', attachments: [], error: 'Unknown chat "gone"' }])
   })

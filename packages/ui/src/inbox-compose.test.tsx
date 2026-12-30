@@ -1,0 +1,359 @@
+// @vitest-environment jsdom
+// The Inbox's message box: something new to any space, from the Inbox.
+import { act, type ComponentProps } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
+import { Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ClientMessage } from '@kothar/core/shared'
+import { CANT_SEND_YET } from './chat/composer.tsx'
+import { draftOf, offerDraft, resetDraftsForTests, saveDraft } from './drafts.ts'
+import { EngineBlockContext } from './engine-state.tsx'
+import { InboxList } from './inbox-list.tsx'
+import { refusedBox, setInboxTo, wroteTo } from './inbox-to.ts'
+import { INBOX_TARGET, setWaiting } from './inbox.ts'
+import { InboxView } from './inbox-view.tsx'
+import type { ChatView } from './state.ts'
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+Element.prototype.scrollIntoView ??= () => {}
+Element.prototype.hasPointerCapture ??= () => false
+Element.prototype.releasePointerCapture ??= () => {}
+
+const space = (name: string, over: Partial<ChatView> = {}): ChatView => ({
+  id: name.toLowerCase(),
+  name,
+  folders: [],
+  files: [],
+  engine: 'fake',
+  archived: false,
+  createdAt: '2026-01-01T12:00:00.000Z',
+  status: 'idle',
+  items: [],
+  draft: '',
+  queue: [],
+  ...over,
+})
+const home = space('Home', { id: 'main' })
+const replied = (name: string) => space(name, { doneAt: `2026-01-02T00:00:${String(++run).padStart(2, '0')}.000Z`, lastTurn: { asked: `Do ${name}`, answer: 'Done.' } })
+const asks = (name: string) =>
+  space(name, { status: 'waiting', items: [{ kind: 'permission', requestId: `r-${name}`, name: 'Bash', toolKind: 'shell', summary: 'ls', input: {}, outcome: 'pending' }] })
+
+let run = 0
+let root: Root
+let host: HTMLDivElement
+let sent: ClientMessage[]
+let opened: string[]
+let made: number
+let onLine: boolean
+
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+  onLine = true
+  vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => onLine)
+  setInboxTo()
+  wroteTo('nothing')
+  sent = []
+  opened = []
+  made = 0
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  setWaiting(0)
+  resetDraftsForTests()
+  vi.restoreAllMocks()
+})
+
+const show = (node: React.ReactNode) =>
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig transition={{ duration: 0 }} reducedMotion="always">
+          <Tooltip.Provider delayDuration={0}>{node}</Tooltip.Provider>
+        </MotionConfig>
+      </LazyMotion>,
+    ),
+  )
+const props = (chats: ChatView[], over: Partial<ComponentProps<typeof InboxList>> = {}): ComponentProps<typeof InboxList> => ({
+  chats,
+  loaded: true,
+  extensions: [],
+  connected: true,
+  send: (m) => sent.push(m),
+  select: (id) => opened.push(id),
+  newSpace: () => made++,
+  ...over,
+})
+const render = (chats: ChatView[], over?: Partial<ComponentProps<typeof InboxList>>) => show(<InboxList {...props(chats, over)} />)
+const bar = () => document.querySelector<HTMLElement>('[data-inbox-compose]')!
+const box = () => bar().querySelector('textarea')
+const picker = () => bar().querySelector<HTMLElement>('[role="combobox"]')
+const note = () => bar().querySelector('[role="status"]')!.textContent
+const button = (name: string) => [...bar().querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === name)
+const type = (text: string) =>
+  act(() => {
+    box()!.focus()
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box(), text)
+    box()!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+const key = (at: Element, name: string, more: object = {}) => act(() => void at.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more })))
+const openPicker = () => {
+  act(() => picker()!.focus())
+  key(picker()!, 'Enter')
+  return [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+}
+// Without the chosen one's tick.
+const named = (option: HTMLElement) => option.textContent!.replace('✓', '')
+const pick = async (name: string) => {
+  const option = openPicker().find((o) => named(o) === name)!
+  act(() => option.focus())
+  key(option, 'Enter')
+  // The menu gives focus back a moment after it closes.
+  await vi.waitFor(() => expect(document.activeElement).toBe(box()))
+}
+const texts = () => sent.filter((m) => m.type === 'chat.send').map((m) => [m.chatId, m.text])
+
+test('it names its space, in the picker and to a screen reader, and Enter sends there once and stays', () => {
+  render([home, space('Blog')])
+  expect(box()!.getAttribute('aria-label')).toBe('Message Home')
+  wroteTo('blog')
+  render([home, space('Blog')])
+  expect(box()!.placeholder).toBe('Message Blog')
+  expect(picker()!.textContent).toBe('Blog')
+  type('Fix the title')
+  key(box()!, 'Enter')
+  expect(sent).toEqual([expect.objectContaining({ type: 'chat.send', chatId: 'blog', text: 'Fix the title', draft: true, id: expect.stringMatching(/^inbox-/) })])
+  expect(box()!.value).toBe('')
+  expect(draftOf(INBOX_TARGET)).toBe('')
+  expect(note()).toBe('Sent to Blog')
+  expect(opened).toEqual([])
+  act(() => button('Open chat')!.click())
+  expect(opened).toEqual(['blog'])
+})
+
+test('what it says goes once the user types, and Shift+Enter is only a new line', () => {
+  render([home])
+  type('One')
+  key(box()!, 'Enter', { shiftKey: true })
+  expect(sent).toEqual([])
+  key(box()!, 'Enter')
+  expect(note()).toBe('Sent to Home')
+  type('Two')
+  expect(note()).toBe('')
+})
+
+test('a running space queues it, and offline it says it goes later', () => {
+  render([space('Blog', { status: 'running' })])
+  type('Next')
+  key(box()!, 'Enter')
+  expect(note()).toBe('Queued in Blog')
+  onLine = false
+  render([space('Blog')])
+  type('Later')
+  key(box()!, 'Enter')
+  expect(note()).toBe('Goes to Blog when you’re back online')
+  expect(texts()).toEqual([['blog', 'Next'], ['blog', 'Later']])
+})
+
+test('with the core away nothing goes, and the text stays', () => {
+  render([home], { connected: false })
+  type('Hold on')
+  key(box()!, 'Enter')
+  expect(sent).toEqual([])
+  expect(box()!.value).toBe('Hold on')
+  expect(note()).toBe(CANT_SEND_YET)
+})
+
+test('the space stays the one typed to, whatever is written elsewhere', () => {
+  wroteTo('blog')
+  render([home, space('Blog'), space('Shop')])
+  type('For the blog')
+  wroteTo('shop')
+  render([home, space('Blog'), space('Shop')])
+  expect(box()!.getAttribute('aria-label')).toBe('Message Blog')
+  key(box()!, 'Enter')
+  expect(texts()).toEqual([['blog', 'For the blog']])
+})
+
+test('the picker has Home, each space and New space, no archived ones or subagents; a pick keeps the text', async () => {
+  render([home, space('Blog'), space('Old', { archived: true }), space('Helper', { parentId: 'blog' })])
+  type('Hello')
+  expect(openPicker().map(named)).toEqual(['Home', 'Blog', 'New space…'])
+  key(document.activeElement!, 'Escape')
+  await pick('Blog')
+  expect(box()!.value).toBe('Hello')
+  key(box()!, 'Enter')
+  expect(texts()).toEqual([['blog', 'Hello']])
+})
+
+test('New space… opens its dialog and keeps the text and the space', async () => {
+  render([home, space('Blog')])
+  type('Hello')
+  await pick('New space…')
+  expect(made).toBe(1)
+  expect(box()!.value).toBe('Hello')
+  expect(picker()!.textContent).toBe('Home')
+})
+
+test('two spaces of one name are told apart', () => {
+  render([space('App', { id: 'a', folders: ['/code/web'] }), space('App', { id: 'b' })])
+  expect(openPicker().map(named)).toEqual(['App · web', expect.stringMatching(/^App · \D*1/), 'New space…'])
+})
+
+test('its space archived or deleted meanwhile: it says so, sends nowhere, and takes another', async () => {
+  render([home, space('Blog')])
+  await pick('Blog')
+  type('For the blog')
+  render([home, space('Blog', { archived: true })])
+  expect(note()).toBe('Blog is archived. Choose another space.')
+  expect(picker()!.textContent).toBe('Choose a space')
+  expect(button('Send')!.hasAttribute('disabled') || button('Send')!.getAttribute('aria-disabled') === 'true').toBe(true)
+  key(box()!, 'Enter')
+  expect(sent).toEqual([])
+  expect(document.activeElement).toBe(picker())
+  render([home])
+  expect(note()).toBe('Blog is gone. Choose another space.')
+  expect(box()!.value).toBe('For the blog')
+  await pick('Home')
+  expect(note()).toBe('')
+  key(box()!, 'Enter')
+  expect(texts()).toEqual([['main', 'For the blog']])
+})
+
+test('before the list of spaces is in, a missing one is not called gone', () => {
+  setInboxTo({ id: 'blog', name: 'Blog' })
+  render([], { loaded: false })
+  expect(note()).toBe('')
+  expect(picker()!.textContent).toBe('Blog')
+})
+
+test('its draft is its own: apart from the chat’s, and there again after a reload', () => {
+  saveDraft('main', 'In the chat')
+  render([home])
+  expect(box()!.value).toBe('')
+  type('In the Inbox')
+  show(null)
+  render([home])
+  expect(box()!.value).toBe('In the Inbox')
+  expect(draftOf('main')).toBe('In the chat')
+})
+
+test('a refused message comes back in the box, set to its space', () => {
+  render([home, space('Blog')])
+  type('Hello')
+  key(box()!, 'Enter')
+  const [message] = sent as { chatId: string; id: string; text: string }[]
+  act(() => offerDraft(refusedBox(message!), message!.text))
+  expect(box()!.value).toBe('Hello')
+  expect(box()!.getAttribute('aria-label')).toBe('Message Home')
+  expect(note()).toBe('')
+  // Sent from the chat itself, or with other words in the Inbox's box for another space: the chat's own box has it.
+  expect(refusedBox({ chatId: 'main', id: 'abc' })).toBe('main')
+  expect(refusedBox({ chatId: 'blog', id: 'inbox-1' })).toBe('blog')
+})
+
+test('a command of Kothar’s own is not sent as text', async () => {
+  render([home])
+  type('/plan delete it all')
+  await vi.waitFor(() => key(box()!, 'Enter'))
+  expect(sent).toEqual([])
+  expect(note()).toBe('/plan works in the chat’s own message box.')
+  expect(box()!.value).toBe('/plan delete it all')
+})
+
+test('an engine that is signed out says so, and keeps the text', () => {
+  show(
+    <EngineBlockContext value={() => ({ name: 'Claude Code', state: 'signed-out' }) as never}>
+      <InboxList {...props([home])} />
+    </EngineBlockContext>,
+  )
+  type('Hello')
+  key(box()!, 'Enter')
+  expect(sent).toEqual([])
+  expect(note()).toBe('Claude Code isn’t signed in. Your message stays here.')
+})
+
+test('pasted or dropped pictures are declined, with the text kept', () => {
+  render([home])
+  type('Look at')
+  const files = { types: ['Files'], files: [new File([''], 'a.png')] }
+  const paste = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: files })
+  act(() => void box()!.dispatchEvent(paste))
+  expect(paste.defaultPrevented).toBe(true)
+  expect(note()).toBe('Pictures and files go in the chat itself. Your text stays here.')
+  type('Look at this')
+  expect(note()).toBe('')
+  act(() => void document.querySelector('[data-inbox]')!.dispatchEvent(Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: files })))
+  expect(note()).toContain('Pictures and files')
+  expect(box()!.value).toBe('Look at this')
+})
+
+test('a reply’s box puts this one aside, and the line it leaves brings it back with its text', async () => {
+  render([replied('Website'), replied('Shop')])
+  type('Unsent')
+  act(() => document.querySelector<HTMLElement>('[data-inbox-row]')!.click())
+  expect(document.querySelectorAll('textarea')).toHaveLength(1)
+  expect(document.querySelector('[data-reply-box]')).not.toBeNull()
+  const line = bar().querySelector<HTMLElement>('[data-inbox-aside]')!
+  expect(line.textContent).toMatch(/^Unsent message to (Website|Shop)…$/)
+  act(() => line.click())
+  await vi.waitFor(() => expect(document.querySelector('[data-reply-box]')).toBeNull())
+  expect(document.activeElement).toBe(box())
+  expect(box()!.value).toBe('Unsent')
+})
+
+test('a lone reply opens by itself, but not once the user is in the message box; an approval still does', () => {
+  render([replied('Website')])
+  expect(document.querySelector('[data-reply-box]')).not.toBeNull()
+  show(null)
+  render([home])
+  act(() => box()!.focus())
+  render([home, replied('Website')])
+  expect(document.querySelector('[data-reply-box]')).toBeNull()
+  render([home, asks('Website')])
+  expect(document.querySelector('[data-inbox-row]')!.getAttribute('aria-expanded')).toBe('true')
+  expect(box()).not.toBeNull()
+})
+
+test('↓ goes from the last row to the box and ↑ back; Esc steps out of text, and leaves from an empty box', async () => {
+  let left = 0
+  show(<InboxView {...props([replied('Website'), replied('Shop')])} lost={false} sidebarOpen toggleSidebar={() => {}} columnPx={800} leave={() => left++} />)
+  // The list loads late.
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-inbox-row]')))
+  const rows = [...document.querySelectorAll<HTMLElement>('[data-inbox-row]')]
+  key(rows[0]!, 'ArrowDown')
+  key(rows[1]!, 'ArrowDown')
+  expect(document.activeElement).toBe(box())
+  key(box()!, 'ArrowUp')
+  expect(document.activeElement).toBe(rows[1])
+  type('Words')
+  key(box()!, 'ArrowUp')
+  expect(document.activeElement).toBe(box())
+  key(box()!, 'Escape')
+  expect(document.activeElement).toBe(rows[0])
+  expect(left).toBe(0)
+  type('')
+  key(box()!, 'Escape')
+  expect(left).toBe(1)
+})
+
+test('with no rows, opening the Inbox puts the cursor in the box', () => {
+  render([home])
+  expect(document.activeElement).toBe(box())
+})
+
+test('with no spaces it leads to making one, with the text kept', () => {
+  render([])
+  expect(picker()).toBeNull()
+  type('My first')
+  key(box()!, 'Enter')
+  expect(made).toBe(1)
+  expect(sent).toEqual([])
+  expect(box()!.value).toBe('My first')
+  act(() => button('New space…')!.click())
+  expect(made).toBe(2)
+})

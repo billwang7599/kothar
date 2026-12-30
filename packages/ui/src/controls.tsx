@@ -1028,7 +1028,7 @@ const selectItem = (o: SelectOption, text: string) => (
     value={o.value}
     disabled={o.disabled}
     {...GLIDE_ROW}
-    className={`flex h-26 items-center gap-8 rounded-sm pr-12 pl-8 text-sm whitespace-nowrap outline-none data-disabled:text-faint ${o.style ? '[contain-intrinsic-size:auto_26px] [content-visibility:auto]' : ''}`}
+    className={`flex min-h-26 items-center gap-8 rounded-sm py-2 pr-12 pl-8 text-sm outline-none data-disabled:text-faint ${o.style ? '[contain-intrinsic-size:auto_26px] [content-visibility:auto]' : ''}`}
   >
     <span className="w-12 shrink-0 text-accent">
       <SelectPrimitive.ItemIndicator>✓</SelectPrimitive.ItemIndicator>
@@ -1038,7 +1038,8 @@ const selectItem = (o: SelectOption, text: string) => (
         <SelectPrimitive.ItemText>{text}</SelectPrimitive.ItemText>
       </span>
     ) : (
-      <SelectPrimitive.ItemText>{text}</SelectPrimitive.ItemText>
+      // A long name (a space's) wraps between words at the menu's widest, rather than running out of it.
+      <SelectPrimitive.ItemText className="min-w-0 wrap-break-word">{text}</SelectPrimitive.ItemText>
     )}
   </SelectPrimitive.Item>
 )

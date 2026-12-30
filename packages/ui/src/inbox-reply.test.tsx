@@ -88,7 +88,7 @@ const show = (node: React.ReactNode) =>
 // The main area: the list while the Inbox shows.
 const Main = (props: ComponentProps<typeof InboxList>) => (useInboxShown() ? <InboxList {...props} /> : null)
 const render = (chats: ChatView[], { extensions = [] as ExtensionInfo[], connected = true } = {}) =>
-  show(<Main chats={chats} extensions={extensions} connected={connected} send={(m) => sent.push(m)} select={(c) => (showInbox(false), picked.push(c))} />)
+  show(<Main loaded newSpace={() => {}} chats={chats} extensions={extensions} connected={connected} send={(m) => sent.push(m)} select={(c) => (showInbox(false), picked.push(c))} />)
 const openWith = (chats: ChatView[], options?: Parameters<typeof render>[1]) => {
   render(chats, options)
   act(() => showInbox(true))
@@ -224,7 +224,7 @@ test('the rows’ words for screen readers stay inside the Inbox’s scroller, s
   expect(list().className.split(' ')).toContain('relative')
 })
 
-test('a row that opens comes into view; one that closes moves nothing', async () => {
+test('a row that opens comes into view; one that closes moves only if the message box, back under it, would cover its row', async () => {
   const into = vi.fn()
   Object.assign(HTMLElement.prototype, { scrollIntoView: into })
   openWith([finished('A', 1), finished('B', 2)])
@@ -233,7 +233,8 @@ test('a row that opens comes into view; one that closes moves nothing', async ()
   into.mockClear()
   act(() => head('A').click())
   await gone(() => box())
-  expect(into).not.toHaveBeenCalled()
+  expect(into.mock.calls).toEqual([[{ block: 'nearest' }]])
+  expect(into.mock.contexts).toEqual([head('A')])
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
 })
 
@@ -363,7 +364,7 @@ function live(chats: ChatView[]) {
     const [state, setState] = useState({ ...initialState, chats })
     const [dispatch] = useState(() => (action: Parameters<typeof reduce>[1]) => setState((s) => (action.type === 'snapshot' ? s : reduce(s, action) as typeof s)))
     const send = useCore(dispatch)
-    return <Main chats={state.chats} extensions={[]} connected={state.connected} send={send} select={() => {}} />
+    return <Main loaded newSpace={() => {}} chats={state.chats} extensions={[]} connected={state.connected} send={send} select={() => {}} />
   }
   show(<Live />)
   const socket = FakeSocket.made[0]!

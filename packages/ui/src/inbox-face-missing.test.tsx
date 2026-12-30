@@ -33,7 +33,7 @@ test('the list is there at once with the sphere’s room kept; when its code nev
     root.render(
       <LazyMotion features={domAnimation} strict>
         <Tooltip.Provider>
-          <InboxList chats={[space]} extensions={[]} connected send={() => {}} select={() => {}} />
+          <InboxList loaded newSpace={() => {}} chats={[space]} extensions={[]} connected send={() => {}} select={() => {}} />
         </Tooltip.Provider>
       </LazyMotion>,
     ),

@@ -39,7 +39,17 @@ const QuietModePicker = memo(ModePicker)
 const QuietProfileNotice = memo(ProfileNotice)
 const QuietQuoteCards = memo(QuoteCards)
 
-const SEND_HINT = 'Enter to send · Shift+Enter for a new line'
+/** The box itself, shared with the Inbox's (inbox-compose.tsx): a raised sheet that lifts to the floating shadow while you
+ * type (DESIGN.md → Surfaces). The border turns accent at once (focus never animates), the shadow follows over --base. */
+export const BOX = '@container relative z-1 rounded-xl border transition-[box-shadow] duration-(--base) has-[textarea:focus]:border-accent'
+export const BOX_READY = 'bg-elevated shadow-raised has-[textarea:focus]:shadow-floating'
+/** The text in it. */
+export const BOX_TEXT =
+  'block max-h-[calc(12lh+16px)] min-h-[calc(1lh+16px)] w-full resize-none border-none bg-transparent px-12 shadow-none py-8 text-body leading-[1.5] field-sizing-content'
+/** The row under the text. */
+export const BOX_ROW = 'flex flex-wrap items-center gap-x-4 gap-y-4 px-6 pb-6'
+
+export const SEND_HINT = 'Enter to send · Shift+Enter for a new line'
 export const FORCE_STOP_HINT = 'Click Stopping… again to force stop'
 /**
  * Stop's hint while the turn runs. Stop ends this reply only: what waits in the queue goes at once after it, which the
@@ -406,9 +416,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
       <div className="relative z-20">
       {slash.open && <SlashPicker {...slash.picker} />}
       <div
-        // A raised sheet over the transcript that lifts to the floating shadow while you type (DESIGN.md → Surfaces): the
-        // border turns accent at once (focus never animates), the shadow follows over --base.
-        className={`@container relative z-1 rounded-xl border transition-[box-shadow] duration-(--base) has-[textarea:focus]:border-accent ${sendable || canQueue || reconnecting ? 'bg-elevated shadow-raised has-[textarea:focus]:shadow-floating' : 'bg-bg'}`}
+        className={`${BOX} ${sendable || canQueue || reconnecting ? BOX_READY : 'bg-bg'}`}
         // The intro's dots draw this box's border as the app comes in (intro-field.ts).
         data-hairline="outline"
       >
@@ -440,7 +448,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
             onFocus={() => {
               touched.current = true
             }}
-            className="block max-h-[calc(12lh+16px)] min-h-[calc(1lh+16px)] w-full resize-none border-none bg-transparent px-12 shadow-none py-8 text-body leading-[1.5] field-sizing-content"
+            className={BOX_TEXT}
             value={text}
             rows={1}
             placeholder={working ? undefined : archived ? 'Archived' : placeholder}
@@ -544,7 +552,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
           move into one ⋯ menu instead of squeezing; should the row still not fit, the right group wraps onto a line of
           its own, whole.
         */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-4 px-6 pb-6" data-composer-toolbar>
+        <div className={BOX_ROW} data-composer-toolbar>
           <AttachButton canAttach={canAttach} pick={steady.pickFiles} />
           <ComposerMore
             canAttach={canAttach}
@@ -635,7 +643,7 @@ const stopName = (status: ChatStatus) => (status === 'stopping' ? 'Stopping…' 
  * leaves or a moment passes, so the Stop that follows never lands under a second click. By touch (keepStop) there's no
  * Esc, so while Send has the slot Stop sits to its left, until the slot is Stop again.
  */
-const SendOrStop = memo(function SendOrStop({ stopping, keepStop, status, hint, canSend, canStop, send, stop }: SendOrStopProps) {
+export const SendOrStop = memo(function SendOrStop({ stopping, keepStop, status, hint, canSend, canStop, send, stop }: SendOrStopProps) {
   // Whether Send is held in the slot after a click, and whether Stop sat beside it then (so it stays there meanwhile).
   const [held, setHeld] = useState<false | 'alone' | 'beside'>(false)
   const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined)

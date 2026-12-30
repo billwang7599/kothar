@@ -2,6 +2,7 @@ import type { CoreMessage } from '@kothar/core/shared'
 import { letGo } from './chat/use-attachments.ts'
 import { computerKey } from './computer-key.ts'
 import { pruneDrafts } from './drafts.ts'
+import { INBOX_TARGET } from './inbox.ts'
 import { pruneSpaceTabs } from './panel-tab.ts'
 import { prunePending } from './pending-attachments.ts'
 
@@ -47,7 +48,8 @@ export function pruneUnsent(chats: readonly { id: string; parentId?: string }[])
     return true
   }
   const ids = chats.map((c) => c.id)
-  pruneDrafts(ids, away)
+  // The Inbox's message box is no chat, but its draft stays (inbox-compose.tsx).
+  pruneDrafts([...ids, INBOX_TARGET], away)
   pruneSpaceTabs(chats.filter((c) => c.parentId === undefined).map((c) => c.id), away)
   letGo(prunePending(ids, away), true)
   try {

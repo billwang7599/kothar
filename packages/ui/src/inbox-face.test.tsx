@@ -42,7 +42,7 @@ const under = (parentId: string) => ({ parentId, worker: true })
 let root: Root
 let picked: string[]
 let sent: ClientMessage[]
-const props = (chats: ChatView[]) => ({ chats, extensions: [], connected: true, send: (m: ClientMessage) => void sent.push(m), select: (id: string) => void (showInbox(false), picked.push(id)) })
+const props = (chats: ChatView[]) => ({ chats, loaded: true, newSpace: () => {}, extensions: [], connected: true, send: (m: ClientMessage) => void sent.push(m), select: (id: string) => void (showInbox(false), picked.push(id)) })
 // The main area: the list while the Inbox shows.
 const Main = (p: ReturnType<typeof props>) => (useInboxShown() ? <main data-inbox-view><button type="button">Sidebar</button><InboxList {...p} /></main> : null)
 const render = (chats: ChatView[]) =>

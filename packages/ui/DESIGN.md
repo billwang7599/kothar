@@ -110,6 +110,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | **Actions ⌘K** | One searchable list of a view's secondary actions, behind a visible "Actions ⌘K" button | [PATTERNS.md → Actions](PATTERNS.md#actions) |
 | **A chat's Actions** | ⌘K in the open chat: the same list, hanging 8 px under the chat's name in the header, with the space's row entries and the chat's own; Rename in place in the header | [PATTERNS.md → Actions](PATTERNS.md#actions) |
 | **Inbox rows** | One short row per card or unseen reply (who or what, a line cut between words, the time), opening in place to the card, or to the answer and a reply box. Cards first; only they are counted | [PATTERNS.md → Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
+| **The Inbox's message box** | The chat's box in the chat's place, under the list, with **To** and a space picker at its start: it only carries words to the space it names. While a reply's box is open it steps aside, to one quiet line | [PATTERNS.md → The Inbox's message box](PATTERNS.md#the-inboxs-message-box) |
 | **Toggle rows** | Clicking a row opens its options; **only the switch toggles** | [PATTERNS.md → Toggle rows](PATTERNS.md#toggle-rows) |
 | **Parts of Kothar in Settings** | A core piece with something to set (Plan, Memory, Skills, MCP servers, Browser) has a Settings page of its own; the rest (Reconnect…) are sections of Agents. Processes has no Settings page: it is always on and has nothing to set. Each installed community extension is a row of its own under Installed in Settings' list (icon or letter tile, name, an update dot), opening its page, under a first Marketplace row (its switch and Browse… at the top of its page) | [PATTERNS.md → Parts of Kothar in Settings](PATTERNS.md#parts-of-kothar-in-settings-core-pieces), [Sort, filter and search](PATTERNS.md#sort-filter-and-search) |
 | **Approvals and plans** | A card with an amber edge on a faint amber panel when an agent needs a yes; plans show inline with Approve below | Amber only while it waits; one primary button |
@@ -833,7 +834,8 @@ accent, on which each space is one bright dot. Particles were agreed for the sta
 exception, with limits:
 
 - **The Inbox only**, never another view, and never the website.
-- **A picture, not an assistant.** No face, no speech, no message box beside it. Its line (`sphereLine`: "2 running, 1
+- **A picture, not an assistant.** No face and no speech. The Inbox's message box is apart from it, at the foot of the
+  view, and always names the space it writes to, never the Inbox. The sphere's line (`sphereLine`: "2 running, 1
   needs you, 3 replies") describes the spaces and never talks as an agent.
 - **Decorative.** It's `aria-hidden` with no Tab stop: the rows and the line say everything it does. It can be taken out
   without the Inbox losing anything, and where a canvas fails there is simply no sphere.

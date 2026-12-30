@@ -293,7 +293,7 @@ describe('chats', () => {
     expect(() => t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })).toThrow('Unknown chat "main"')
     expect(() => t.handle({ type: 'context.get', chatId: 'sub' })).toThrow('Unknown chat "sub"')
     // The window's own message, held while it was offline, is told in plain words that it waits there.
-    const closed = { type: 'chat.refused', error: `“${mainExtension.chats![0]!.name}” can’t be opened just now`, detail: expect.stringContaining('waits in the message box there') }
+    const closed = { type: 'chat.refused', error: `“${mainExtension.chats![0]!.name}” can’t be opened just now`, detail: expect.stringContaining('waits in your message box') }
     const refused: CoreMessage[] = []
     t.core.handle({ type: 'chat.send', chatId: 'main', text: 'hi', draft: true }, (m) => refused.push(m))
     expect(refused).toMatchObject([closed])

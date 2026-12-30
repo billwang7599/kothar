@@ -47,6 +47,12 @@ const KNOWN: { rule: string; selector: string; surface?: string; why: string }[]
   // the hidden buttons can't take focus and the page's heading is out of reach for that moment only.
   { rule: 'aria-hidden-focus', selector: '[data-aria-hidden="true"], [data-aria-hidden="true"] *', surface: 'Model picker', why: 'Radix Select hides the page while open' },
   { rule: 'page-has-heading-one', selector: 'html', surface: 'Model picker', why: 'Radix Select hides the page while open' },
+  ...[['aria-hidden-focus', '[data-aria-hidden="true"], [data-aria-hidden="true"] *'], ['page-has-heading-one', 'html'], ['landmark-one-main', 'html']].map(([rule, selector]) => ({
+    rule: rule!,
+    selector: selector!,
+    surface: 'Inbox · where a message goes',
+    why: 'Radix Select hides the page while open',
+  })),
   {
     rule: 'aria-allowed-role',
     selector: 'form[role="dialog"]',
@@ -334,6 +340,13 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await page.keyboard.press(`${M}+Shift+e`)
     await page.getByRole('main', { name: 'Inbox' }).locator('[data-inbox]').waitFor()
     await axe(page, scheme, 'Inbox')
+    // Its message box's list of spaces.
+    await page.locator('[data-inbox-compose]').getByRole('combobox').click()
+    await page.getByRole('option', { name: 'New space…' }).waitFor()
+    await axe(page, scheme, 'Inbox · where a message goes')
+    await page.keyboard.press('Escape')
+    await page.getByRole('option', { name: 'New space…' }).waitFor({ state: 'detached' })
+    await page.waitForFunction(() => document.activeElement?.matches('[data-inbox-compose] [role=combobox]'))
     await page.keyboard.press('Escape')
 
     // New space, and a toast with Undo.

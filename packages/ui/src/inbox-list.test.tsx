@@ -94,7 +94,7 @@ function App({ chats, start }: { chats: ChatView[]; start: string }) {
           <PermissionPrompt permission={card} chat={open} connected send={(m) => sent.push(m)} />
         )}
       </main>
-      {inInbox && <InboxList extensions={[]} chats={chats} connected send={(m) => sent.push(m)} select={(id) => (showInbox(false), select(id))} />}
+      {inInbox && <InboxList loaded newSpace={() => {}} extensions={[]} chats={chats} connected send={(m) => sent.push(m)} select={(id) => (showInbox(false), select(id))} />}
     </>,
   )
 }
@@ -250,7 +250,9 @@ test('a lone card shows open; closing it leaves just its row', () => {
 })
 
 test('keyboard first: the first row takes focus, ↑↓ move between rows across spaces, Enter opens one', async () => {
-  render([waiting('a', 'r1', 'Website'), waiting('b', 'r2', 'Billing'), planWaiting('c', 'Payments')])
+  // Asked at known times: a card with none counts as asked just now, and could change places with another between draws.
+  const asked = (c: ChatView, minute: number, requestId?: string) => ({ ...c, entries: [{ type: requestId ? 'permission.requested' : 'text.completed', requestId, at: `2026-01-01T00:0${minute}:00.000Z` }] }) as unknown as ChatView
+  render([asked(waiting('a', 'r1', 'Website'), 1, 'r1'), asked(waiting('b', 'r2', 'Billing'), 2, 'r2'), asked(planWaiting('c', 'Payments'), 3)])
   act(() => showInbox(true))
   const rows = () => [...list()!.querySelectorAll<HTMLButtonElement>('[data-inbox-row]')]
   await vi.waitFor(() => expect(document.activeElement).toBe(rows()[0]))
@@ -260,7 +262,10 @@ test('keyboard first: the first row takes focus, ↑↓ move between rows across
   expect(document.activeElement).toBe(rows()[1])
   press('ArrowDown')
   expect(document.activeElement).toBe(rows()[2])
+  // Past the last, the message box under them; ↑ comes back.
   press('ArrowDown')
+  expect(document.activeElement).toBe(document.querySelector('[data-inbox-compose] textarea'))
+  press('ArrowUp')
   expect(document.activeElement).toBe(rows()[2])
   press('ArrowUp')
   press('Home')
@@ -336,7 +341,7 @@ test('the live region speaks when a card arrives, not when one leaves', () => {
 })
 
 const view = (chats: ChatView[], leave = () => {}, Shown = InboxView) => (
-  <Shown extensions={[]} chats={chats} connected send={(m) => sent.push(m)} select={() => {}} lost={false} sidebarOpen toggleSidebar={() => {}} columnPx={800} leave={leave} />
+  <Shown loaded newSpace={() => {}} extensions={[]} chats={chats} connected send={(m) => sent.push(m)} select={() => {}} lost={false} sidebarOpen toggleSidebar={() => {}} columnPx={800} leave={leave} />
 )
 
 test('the Inbox opened before its code is in shows its header at once, and its rows once they load', async () => {

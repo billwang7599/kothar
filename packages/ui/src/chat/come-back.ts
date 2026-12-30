@@ -1,10 +1,12 @@
 // An undone message, or one the core refused, goes back in its chat's message box the moment the window hears of it, and
 // is saved there like anything typed. So nothing that happens to the chat afterwards (a change to it, a reconnect, a
-// switch to another chat, the chat not being there just now) can lose it or bring it back twice.
+// switch to another chat, the chat not being there just now) can lose it or bring it back twice. One refused that was
+// written in the Inbox's message box goes back in that one, never in the chat's own draft (inbox-to.ts).
 import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
 import { showToast } from '../controls.tsx'
 import { wantComposerFocus } from '../composer-focus.ts'
 import { draftOf, draftQuotesOf, draftsKept, offerDraft, saveDraftQuotes, turnOnModes } from '../drafts.ts'
+import { refusedBox } from '../inbox-to.ts'
 import { setPendingOf } from '../pending-attachments.ts'
 import { asked, fillAgain, wasPutBack } from './handed-back.ts'
 import { quoted, splitQuotes } from './quote.tsx'
@@ -32,16 +34,18 @@ export function comeBack(message: CameBack, send: (m: ClientMessage) => void) {
       return wasPutBack(kept, undefined, send)
     }
   }
-  const { quotes, rest } = splitQuotes(text)
-  const cards = draftQuotesOf(chatId)
+  const into = undone ? chatId : refusedBox(message)
+  // The Inbox's box has no quote cards: words that look like one stay words.
+  const { quotes, rest } = into === chatId ? splitQuotes(text) : { quotes: [], rest: text }
+  const cards = draftQuotesOf(into)
   const added = quotes.filter((quote) => !quoted(cards, quote)).map((quote) => ({ text: quote }))
-  saveDraftQuotes(chatId, undone ? [...added, ...cards] : [...cards, ...added])
-  const box = draftOf(chatId)
-  const before = cameBack.get(chatId)
+  saveDraftQuotes(into, undone ? [...added, ...cards] : [...cards, ...added])
+  const box = draftOf(into)
+  const before = cameBack.get(into)
   const still = before && `${box}\n\n`.startsWith(`${before}\n\n`) ? before : ''
   const back = undone ? joined(rest, still) : joined(still, rest)
-  cameBack.set(chatId, back)
-  offerDraft(chatId, joined(back, still ? box.slice(still.length).replace(/^\n+/, '') : box))
+  cameBack.set(into, back)
+  offerDraft(into, joined(back, still ? box.slice(still.length).replace(/^\n+/, '') : box))
   // The words are back to be changed, and the ⋯ Undo was picked from is gone. Not for one answered only after a reconnect.
   if (undone && !asked.get(kept ?? '')?.again) wantComposerFocus(chatId)
   const files = pendingFrom(attachments)

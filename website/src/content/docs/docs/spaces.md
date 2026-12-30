@@ -159,6 +159,18 @@ in the main area, where the chat shows.
   new reply, and stands off the ball in amber when the space needs you. Point at a dot to see its name and its row; click it
   to open that row, or the space's chat if it has none. The line under the ball says the same in words.
 
+### Start something new
+
+- The message box at the bottom starts something in any space without leaving the Inbox. **To** shows which space it goes
+  to: the one you last wrote to, until you pick another. **New space…**, at the end of that list, makes one and keeps
+  what you typed.
+- Your message goes to that space's own chat, as if you had typed it there, with that space's AI, model and permissions. If
+  the space is busy, the message waits its turn. A line above the box says where it went, with **Open chat** to go there.
+- What you haven't sent is kept, apart from what you were typing in that space's chat. If the space is archived or deleted
+  before you send, Kothar asks you to choose another.
+- It's for text. To send pictures or files, or use a command such as `/model`, open the space's chat.
+- While you reply to a row, the box shrinks to one line, **New message…**; press it to get the box back.
+
 ### Replies
 
 - Each space has one row with its latest answer, newest first. Open it to see what you asked, the start of the answer and

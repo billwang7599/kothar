@@ -50,6 +50,7 @@ import { MissingFolders } from './chat/missing-folders.tsx'
 import { ArchivedNote, EngineNote, holdsMessages, OFFLINE_WORDS, OfflineIcon, SENDS_ONCE_BACK, OfflineNote, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { LostConnection } from './banners.tsx'
 import { isOnline, useOffline } from './online.ts'
+import { ScrollbarRoom } from './scrollbar-room.tsx'
 import { NOT_KEPT, outbox, useHeld } from './chat/outbox.ts'
 import { ChatHeader } from './chat/header.tsx'
 import { isHeaderPanel } from './chat/header-panels.tsx'
@@ -485,12 +486,6 @@ function transcriptRow(
     />
   )
 }
-
-/**
- * As wide as a scrollbar here: nothing where scrollbars float over the content (most Macs, phones). One on each side of
- * the message box matches the transcript's gutters above it, so the box is exactly as wide as the messages.
- */
-const ScrollbarRoom = () => <div className="h-0 shrink-0" style={{ overflow: 'hidden', scrollbarGutter: 'stable' }} aria-hidden="true" />
 
 /**
  * The chat as the transcript's rows are given it: the same object while only its streaming draft grows, which no row

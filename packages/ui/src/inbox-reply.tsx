@@ -106,13 +106,6 @@ function ReplyBox({ space, typing, goTo, done, reply }: Pick<ReplyRowProps, 'spa
     setText('')
     reply(text)
   }
-  // As in a chat's message box: Enter sends, Shift+Enter is a new line, and a touch keyboard's Return only adds a line.
-  const keys = (e: KeyboardEvent) => {
-    if (e.nativeEvent.isComposing || e.key !== 'Enter' || e.shiftKey) return
-    if (typesByTouch() && !e.metaKey && !e.ctrlKey) return
-    e.preventDefault()
-    submit()
-  }
   return (
     <div className="reply-bar" data-reply-bar>
       <div className="reply-bar-face relative flex min-w-0 flex-col gap-8 pt-4 pb-12">
@@ -128,7 +121,11 @@ function ReplyBox({ space, typing, goTo, done, reply }: Pick<ReplyRowProps, 'spa
             setText(e.target.value)
             saveDraftSoon(space.id, e.target.value)
           }}
-          onKeyDown={keys}
+          onKeyDown={(e) => {
+            if (!entersSend(e)) return
+            e.preventDefault()
+            submit()
+          }}
           data-reply-box
         />
         <div className="flex flex-wrap items-center gap-8">
@@ -147,6 +144,10 @@ function ReplyBox({ space, typing, goTo, done, reply }: Pick<ReplyRowProps, 'spa
     </div>
   )
 }
+
+/** As in a chat's message box: Enter sends, Shift+Enter is a new line, and a touch keyboard's Return only adds a line. */
+export const entersSend = (e: KeyboardEvent) =>
+  e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!typesByTouch() || e.metaKey || e.ctrlKey)
 
 /** The message a reply sends: into a turn that's running, as the chat's own Enter does. A refused one comes back. */
 export const answerTo = (space: ChatView, text: string) => ({ ...replyMessage(space, text), draft: true as const })

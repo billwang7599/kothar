@@ -318,7 +318,7 @@ function HomeMark({ dot, status, stop }: { dot: string; status?: ChatStatus; sto
 }
 
 /** What the New space dialog is asked for. Renaming a space happens in place in the sidebar (name-field.tsx). */
-export type NameRequest = { kind: 'new' }
+export type NameRequest = { kind: 'new'; forInbox?: true }
 
 type SidebarProps = {
   chats: ChatView[]

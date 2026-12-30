@@ -86,7 +86,7 @@ test("an Inbox entry under its space's heading names only a worker, never the sp
     status: 'waiting',
     items: [{ kind: 'permission', ...ask('r2') }],
   })
-  render(<InboxList extensions={[]} chats={[space, worker]} connected send={() => {}} select={() => {}} />)
+  render(<InboxList loaded newSpace={() => {}} extensions={[]} chats={[space, worker]} connected send={() => {}} select={() => {}} />)
   const list = document.querySelector<HTMLElement>('[data-inbox]')!
   expect([...list.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments'])
   // Each card is one row: who or what, then its line. The lead's says what it is; the worker's names the worker.

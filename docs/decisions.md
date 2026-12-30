@@ -711,7 +711,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **The Inbox's sphere is the one exception to "particles only at startup"** (`sphere-field.ts`, `inbox-sphere.tsx`;
   packages/ui/DESIGN.md → The Inbox's sphere): each space is a dot on one ball, so the Inbox feels like one mind without an
   agent in charge. It stays an exception: the Inbox only, decorative (the rows and a line of text say the same), still
-  unless a space runs, and droppable on its own. It has no message box and never speaks, or it would read as an assistant.
+  unless a space runs, and droppable on its own. It never speaks, or it would read as an assistant; the Inbox's message
+  box is apart from it and names the space it writes to.
   It shares no code with the startup dots, which are written into two pages as text and must stay as they are.
   Which space is pointed at is kept outside React's tree (`inbox-face.tsx`), so going over the rows never draws the whole
   Inbox. The row focused as the Inbox opens doesn't light its dot, or the ball would never turn for keyboard users.
@@ -768,7 +769,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   and the start of the answer come from the log each time an unread chat is sent to the window. A stored copy would miss
   chats left unread before the update and outlive messages the user made Kothar forget; a written summary would spend
   usage on every finished turn. Replies are never counted, so a number on the Inbox always means an agent is stuck. The
-  Inbox has no message box or agent of its own: each reply goes to its space's chat, which is what remembers it.
+  Inbox has no agent of its own: each reply goes to its space's chat, which is what remembers it.
+- **The Inbox has a message box, and it always writes to a named space** (`inbox-compose.tsx`, `inbox-to.ts`): it had none
+  at first, so nobody would take the sphere for an assistant, but then it could only answer what was already there. So it
+  carries words to a space's chat as if typed there, and says whose by name in its picker and label. Which space that is
+  holds from the first letter, saved with the text (localStorage), so neither a message sent elsewhere nor a space that
+  goes away can send it to another. Its draft is its own (`INBOX_TARGET`), never the chat's: two half-written messages
+  must not mix. A message's id starts with `inbox-`, so one the core refuses comes back to this box, after a reload too.
+  Text only: files, modes and commands belong to a chat, one press away.
 - **One answer, one row: a turn that only answered another space doesn't make its space unread** (`answersElsewhere`,
   core `turn-inputs.ts`): when Home (or any space) asks Payments something, the user asked Home, and hears it there. Two
   rows for one answer were clutter, so Payments' `doneAt` stays as it was, and the sidebar, the Inbox and notifications,
@@ -911,6 +919,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   are ~20 kB of launch code. Markdown's nodes already carry React's names, raw HTML is shown as text, and the only SVGs
   are KaTeX's, so only `class`, `stroke-width`, `aria…` and `data…` need a rule. `attribute-names.test.ts` draws Markdown
   and every kind of KaTeX SVG with both and compares. If Markdown ever draws raw HTML, add the names it needs or drop it.
+- **The build packs KaTeX's table of letter sizes** (`katex-metrics.ts`): 58 kB of code as KaTeX writes it, 22 kB packed, and
+  unpacked to the same numbers the first time math is drawn. A KaTeX that keeps the table elsewhere fails the build.
 - **A long list still streaming is drawn item by item** (`markdown-list.ts`, loaded late), as tables are by row: only the
   item being typed is parsed each frame. It takes only the plain case and hands anything else back to be parsed whole;
   `markdown-list-stream.test.tsx` checks it draws the same as that, at every character and for lists made at random.

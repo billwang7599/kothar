@@ -5,6 +5,7 @@ import { Contained } from './contained.tsx'
 import { PanelToggle } from './controls.tsx'
 import { inboxAnnouncement, inboxEntries, inboxLabel, repliesAnnouncement, useWaiting } from './inbox.ts'
 import type { InboxList } from './inbox-list.tsx'
+import { inboxTop } from './inbox-shown.ts'
 import { lateView } from './late.ts'
 import { usePhone } from './layout.ts'
 import { setupUnseen } from './setup-notice.tsx'
@@ -32,13 +33,16 @@ type InboxViewProps = ListProps & {
 
 /**
  * Esc goes back to the chat, as it closes whatever else was opened over one. From a field it only steps out to its row,
- * so what's being typed is never taken away by one press. A menu or tooltip open over the Inbox takes the key first.
+ * and from the message box to the list, so what's being typed is never taken away by one press; an empty message box has
+ * nothing to take. A menu or tooltip open over the Inbox takes the key first.
  */
 function onEscape(e: KeyboardEvent<HTMLElement>, leave: () => void) {
   const at = e.target as HTMLElement
   if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing || !e.currentTarget.contains(at)) return
   e.preventDefault()
-  const row = at.matches('input, textarea') && at.closest('[data-inbox-entry]')?.querySelector<HTMLElement>('[data-inbox-row]')
+  const row = at.matches('[data-inbox-compose] textarea')
+    ? (at as HTMLTextAreaElement).value && inboxTop()
+    : at.matches('input, textarea') && at.closest('[data-inbox-entry]')?.querySelector<HTMLElement>('[data-inbox-row]')
   if (row) row.focus()
   else leave()
 }

@@ -70,6 +70,30 @@ as much the app's work as talking to one. It's the only such view so far. It has
 - **Leaving it:** any space, its own shortcut again, or Esc, all to a chat; the one behind it is as it was left. Esc in a
   field only steps out to its row, with the text kept. Popups open over it and close back to it.
 
+### The Inbox's message box
+
+`InboxCompose` (inbox-compose.tsx) sits under the list where a chat has its box, to start something in any space without
+leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `SendOrStop`) and the chip `Select`.
+
+- **It always names its space:** "To", then the picker, and "Message Storefront" as placeholder and label. It never shrinks
+  to one line as a chat's does by touch. The picker has Home, then the spaces in the sidebar's order, then **New space…**; two
+  of one name add their folder, or the day they were made. No subagents, nothing archived.
+- **The space doesn't change by itself.** Empty, the box offers the space last written to, from anywhere. From the first
+  letter or a pick it holds that one until the message goes. If it's archived or deleted meanwhile, the picker reads "Choose
+  a space", a line says why, and nothing can be sent until the user picks (Enter goes to the picker).
+- **What it says floats over the list's end, just above the box** ("Sent to Storefront", with **Open chat**), so nothing
+  moves. One line at a time, gone with the next letter; the list ends clear of it.
+- **It sends what the space's own box would send**, and a running space queues it. What only works in a chat stays in the
+  box, saying so with **Open chat**: Kothar's own commands (`/model`), and pictures or files when one is pasted or dropped.
+- **One message box at a time.** A reply's box puts it aside, to one ghost line ("New message…", or "Unsent message to
+  Storefront…"); pressing that closes the reply's row and gives the box back. A card's row leaves it as it is. Once the user
+  has been in the box, a reply that comes in doesn't open by itself.
+- **Focus:** the Inbox's first row, so what needs the user comes first; with no rows, the box (never by touch: no keyboard
+  comes up unasked). ↓ past the last row goes to the box, ↑ in an empty box goes back. Esc with words in it goes to the
+  first row, and in an empty box leaves the Inbox.
+- **With no spaces** the picker is a **New space…** button, and Enter opens the same dialog. The space made there is what the
+  box is set to, with the text kept and the user still in the Inbox.
+
 ## List rows
 
 One row component everywhere: `ROW_SELECTED`/`ROW_HOVER` (row-states.ts) for core lists, `ExtensionListItem` for
@@ -328,7 +352,8 @@ the way in stays visible and shows its keys.
   there are both cards and replies, a muted **Needs you** heads the cards. Sending, Done and Open chat clear the row;
   opening it doesn't. After Send the next reply opens with its box focused; after Done focus goes to the next row. The
   sent row folds to one line ("Sent", or that it goes once back online). The box holds the space's own draft, so text
-  left in it is in the chat's composer too. The Inbox has no message box of its own.
+  left in it is in the chat's composer too. The Inbox's own message box, for something new, steps aside meanwhile
+  ([The Inbox's message box](#the-inboxs-message-box)).
 - **A reply's box stays in reach** (`.reply-bar`, inbox.css): under an answer taller than the Inbox, the box and its
   buttons are pinned to the Inbox's bottom on the page's own colour, the answer scrolling under them, and never leave
   their row. One scroller, no nested one. The box grows to a quarter of what shows of the window, so the answer stays

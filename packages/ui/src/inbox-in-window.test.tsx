@@ -219,6 +219,52 @@ test('a space an agent made leaves the user in the Inbox; one they made opens', 
   expect(pane().dataset.chat).toBe('garden')
 })
 
+const type = (into: HTMLInputElement | HTMLTextAreaElement, text: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(into), 'value')!.set!.call(into, text)
+    into.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+const compose = () => inbox()!.querySelector<HTMLTextAreaElement>('[data-inbox-compose] textarea')!
+const sends = () => core.sent.filter((m) => m.type === 'chat.send').map((m) => [m.chatId, m.text])
+
+test('its message box writes to a space with the user still there, and one refused comes back to it, not to the chat', async () => {
+  await open()
+  // With nothing waiting, the cursor is in it already.
+  expect(document.activeElement).toBe(compose())
+  type(compose(), 'Fix the title')
+  await press('Enter', 'Enter', { ctrlKey: false })
+  expect(sends()).toEqual([['shop', 'Fix the title']])
+  expect(inbox()).not.toBeNull()
+  const [sent] = core.sent.filter((m) => m.type === 'chat.send')
+  await receive({ type: 'chat.refused', chatId: 'shop', id: sent!.id, text: 'Fix the title', attachments: [], error: 'No engine' })
+  expect(compose().value).toBe('Fix the title')
+  expect(compose().getAttribute('aria-label')).toBe('Message shop')
+  const { draftOf } = await import('./drafts.ts')
+  expect(draftOf('shop')).toBe('')
+})
+
+test('with no spaces, one made from its message box is what it writes to, with the text kept', async () => {
+  await receive({ type: 'chat.removed', chatId: 'shop' })
+  await receive({ type: 'chat.removed', chatId: 'blog' })
+  await open()
+  type(compose(), 'My first')
+  await act(async () => [...inbox()!.querySelectorAll('button')].find((b) => b.textContent === 'New space…')!.click())
+  await act(() => vi.dynamicImportSettled())
+  const name = document.querySelector<HTMLInputElement>('[role="dialog"] input')!
+  type(name, 'garden')
+  await act(async () => name.form!.requestSubmit())
+  await receive({ type: 'chat.added', chat: chat('garden') })
+  expect(inbox()).not.toBeNull()
+  expect(compose().value).toBe('My first')
+  expect(compose().getAttribute('aria-label')).toBe('Message garden')
+  await vi.waitFor(() => expect(document.activeElement).toBe(compose()))
+  await press('Enter', 'Enter', { ctrlKey: false })
+  expect(sends()).toEqual([['garden', 'My first']])
+  // Leaving goes to the space there is now.
+  await toggle()
+  expect(pane().dataset.chat).toBe('garden')
+})
+
 test('Settings opens over it and gives it back', async () => {
   await open()
   await press(',', 'Comma')

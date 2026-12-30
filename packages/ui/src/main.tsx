@@ -49,7 +49,8 @@ import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater } from './reveal.ts'
 import { openIssue } from './report-issue.ts'
 import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
-import { inboxEntries, openNotice, setWaiting, useReplies } from './inbox.ts'
+import { INBOX_TARGET, inboxEntries, openNotice, setWaiting, useReplies } from './inbox.ts'
+import { setInboxTo, wroteTo } from './inbox-to.ts'
 import { focusInbox, inboxShown, openInbox, setInboxOpener, showInbox, useInboxShown } from './inbox-shown.ts'
 import { PermissionViewContext, waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
@@ -338,9 +339,14 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       if (action.type === 'chat.removed') void awayChats().then(({ heard }) => heard(action))
       if (action.type === 'chat.added' && !action.chat.parentId) {
         // A space the user made opens; one an agent made (its card may be answered in the Inbox) leaves them there.
+        // One made for the Inbox's message box is what it writes to next, with the user still there.
         const theirs = making.current
         making.current = false
-        dispatch(inboxShown() && !theirs ? { ...action, behind: true } : action)
+        if (theirs === 'inbox') {
+          setInboxTo({ id: action.chat.id, name: action.chat.name })
+          wantComposerFocus(INBOX_TARGET)
+        }
+        dispatch(inboxShown() && theirs !== true ? { ...action, behind: true } : action)
       } else dispatch(action)
       if (action.type === 'chat.undone' || action.type === 'chat.refused') comeBack(action, sendRef.current)
     },
@@ -348,10 +354,11 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   )
   const toCore = useCore(receive)
   // The user asked for a new space, so the next one to come is theirs.
-  const making = useRef(false)
+  const making = useRef<boolean | 'inbox'>(false)
   const send = useCallback(
     (message: ClientMessage) => {
       if (message.type === 'chat.create') making.current = true
+      if (message.type === 'chat.send') wroteTo(message.chatId)
       toCore(message)
     },
     [toCore],
@@ -608,8 +615,10 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   setInboxOpener(() => void openInboxHere())
   // Back to the chat behind it; with no space there at all, to the screen that says so.
   const leaveInbox = useCallback(() => {
-    const { selectedId } = latest()
-    if (selectedId) select(selectedId)
+    const { selectedId, chats, groups } = latest()
+    // None behind it, but one was made while the user was here: that one.
+    const back = selectedId || nthSpace(chats, 1, { groups, collapsed: new Set() })
+    if (back) select(back)
     else showInbox(false)
   }, [latest, select])
   // The key goes there and back. Under a popup, the popup goes first.
@@ -644,6 +653,14 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     select(state.selectedId)
   }, [state.loaded, chrome, state.selectedId, select])
   const newSpace = useCallback(() => setNameRequest({ kind: 'new' }), [])
+  const newSpaceForInbox = useCallback(() => setNameRequest({ kind: 'new', forInbox: true }), [])
+  const makeForInbox = useCallback(
+    (message: ClientMessage) => {
+      send(message)
+      making.current = 'inbox'
+    },
+    [send],
+  )
   // Import from your setup: projects, MCP servers, skills and instructions from other agent apps (import-projects.tsx).
   const [importing, setImporting] = useState(false)
   // Called from click handlers too, so it takes no argument.
@@ -951,6 +968,9 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                 columnPx={columnPx}
                 leave={leaveInbox}
                 chats={chrome}
+                loaded={state.loaded}
+                groups={state.groups}
+                newSpace={newSpaceForInbox}
                 extensions={extensions}
                 connected={connected}
                 send={send}
@@ -1082,7 +1102,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
             refused={spaceRefused}
             pickFolder={macPickers()?.pickFolder}
             connected={connected}
-            send={send}
+            send={nameRequest?.forInbox ? makeForInbox : send}
             close={() => setNameRequest(null)}
             importProjects={() => {
               setNameRequest(null)

@@ -536,9 +536,9 @@
     /* At rest the box is one line, + and Send at its ends, as in Messages. A tap in it opens its second row, with the
        model and permissions; a menu opened from that row keeps it open. A looser permission's amber shield shows even at
        rest: it's a warning. A draft left in it is one line too, its first, fading out at Send where it goes on; a tap brings
-       all of it back (touch-keyboard.ts). */
+       all of it back (touch-keyboard.ts). Not the Inbox's box: which space it goes to always shows. */
     [data-composer]:not(
-        :has(textarea:focus, [data-cant-send], [data-composer-right] :is([data-state='open'], [aria-expanded='true']), [data-composer-right] :focus:not([data-send-or-stop]))
+        :has(textarea:focus, [data-cant-send], [data-composer-to], [data-composer-right] :is([data-state='open'], [aria-expanded='true']), [data-composer-right] :focus:not([data-send-or-stop]))
       ) {
       --box-end: 56px;
       &:has([data-loose]) {
@@ -597,7 +597,7 @@
   }
   /* A phone on its side has about 190 px over its keyboard: while typing, the header gives its room to the chat. */
   @media (max-height: 599px) and (orientation: landscape) {
-    [data-keyboard] main:has([data-composer] textarea:focus) [data-chat-header] {
+    [data-keyboard] main:has([data-composer] textarea:focus) :is([data-chat-header], [data-inbox-header]) {
       display: none;
     }
     [data-composer] textarea {

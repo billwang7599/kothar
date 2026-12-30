@@ -256,7 +256,7 @@ type TurnDeps = Pick<SharedDeps, 'chatFor'> & {
 }
 
 const notOpenWords = (name?: string) => `${name ? `“${name}”` : 'That space'} can’t be opened just now`
-const NOT_OPEN_DETAIL = 'Your message wasn’t sent. It waits in the message box there until it opens again.'
+const NOT_OPEN_DETAIL = 'Your message wasn’t sent. It waits in your message box until it opens again.'
 
 function turnHandlers(deps: TurnDeps) {
   const { chatFor } = deps
