@@ -139,26 +139,27 @@ test('the parts of a streaming table: head, finished rows and the row being type
 })
 
 test('a finished row is parsed once, however many rows come after it', () => {
-  // A 120-row table streamed a character at a time: the old code parsed every row so far again on each one.
+  // A 40-row table streamed eight characters at a time: the old code parsed every row so far again on each one. Drawing it
+  // costs the square of its rows, so no more of them than it takes to tell the two apart.
   const header = '| Name | Kind | Size | Owner | Notes |'
   const delimiter = '|---|---|---|---|---|'
-  const body = rows(120, (i) => `| item ${i} | kind ${i % 7} | ${i * 13} KB | team ${i % 5} | keeps its place while streaming ${i} |`)
+  const body = rows(40, (i) => `| item ${i} | kind ${i % 7} | ${i * 13} KB | team ${i % 5} | keeps its place while streaming ${i} |`)
   const text = `Here is the table:\n\n${header}\n${delimiter}\n${body}`
   const longestRow = Math.max(...body.split('\n').map((line) => line.length))
   read.chars = 0
   const rowsBefore = tableRowsParsedCount()
   let frames = 0
-  for (let at = 1; at <= text.length; at += 2) {
+  for (let at = 1; at <= text.length; at += 8) {
     renderToStaticMarkup(wrap(text.slice(0, at), true))
     frames++
   }
   // Each frame reads the row being typed under the header and delimiter rows, plus the short paragraph above (drawn
   // again here because every frame is a fresh render); a finished row once more. The old code read the whole table
-  // so far on every frame: about 4,000 characters a frame on average here.
+  // so far on every frame: about 1,500 characters a frame on average here, eight times the limit.
   const perFrame = header.length + delimiter.length + longestRow + 'Here is the table:\n\n'.length + 4
   expect(read.chars / frames).toBeLessThan(perFrame * 1.2)
   // Each row's own parses: once as each frame types it, then once when it's finished.
-  expect(tableRowsParsedCount() - rowsBefore).toBeLessThan(frames + 121)
+  expect(tableRowsParsedCount() - rowsBefore).toBeLessThan(frames + 41)
 })
 
 test('rows arriving keep the table, its finished rows and a selection in them as they were', () => {

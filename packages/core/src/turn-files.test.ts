@@ -50,7 +50,21 @@ function testEngine() {
 }
 
 // A core on the test engine with a space on folder, edited in place.
-async function start(folder: string, machine: Machine = sandboxingMachine) {
+async function start(folder: string, on: Machine = sandboxingMachine) {
+  // The git statuses that ask what changed (turn-files.ts), counted as they start and end.
+  const statuses = { started: 0, ended: 0 }
+  const machine: Machine = {
+    ...on,
+    async run(command, args, options) {
+      if (command !== 'git' || !args.includes('status')) return on.run(command, args, options)
+      statuses.started++
+      try {
+        return await on.run(command, args, options)
+      } finally {
+        statuses.ended++
+      }
+    },
+  }
   const garage = tempDir('kothar-files-garage-')
   writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, gitMode: 'folder' }))
   const engine = testEngine()
@@ -70,11 +84,12 @@ async function start(folder: string, machine: Machine = sandboxingMachine) {
   const turn = async (during: (tool: (kind: 'edit' | 'shell', path?: string) => void) => void, expectLine = true) => {
     const turns = engine.turns()
     const logged = changesOf(chat().entries).length
+    await until(() => statuses.ended === statuses.started)
+    const looked = statuses.ended
     handle({ type: 'chat.send', chatId, text: 'Change things' })
     await until(() => engine.turns() > turns && chat().status === 'running')
-    // The session's folders are looked at as it opens; give their git status a moment, as an engine's start-up does.
-    // real-time: git status runs in a child process with no event to await
-    await new Promise((resolve) => setTimeout(resolve, 150))
+    // A git folder is looked at as the session opens: only what changes after that is the turn's.
+    if (existsSync(join(folder, '.git'))) await until(() => statuses.ended > looked && statuses.ended === statuses.started, { what: 'the opening git status' })
     during((kind, path) => engine.emit({ type: 'tool.started', toolId: `t${++tools}`, name: kind === 'edit' ? 'Edit' : 'Bash', kind, summary: kind, input: {}, ...(path && { path }) }))
     engine.emit({ type: 'text.completed', text: 'Done.' })
     engine.emit({ type: 'turn.completed' })

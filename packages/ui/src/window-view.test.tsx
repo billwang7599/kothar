@@ -418,9 +418,18 @@ describe('going to a message far back', { timeout: LONG_TEST_MS }, () => {
   /**
    * Asks for the message at entry, answers what the view loads for it, and lets a glide there finish. The highlight
    * goes again after FLASH_MS (1.6 s) of real time, which a busy computer can spend serving the pages, so this checks
-   * that the row was lit, not that it still is.
+   * that the row was lit, not that it still is. The view holds the message centred for as long, by performance.now():
+   * here that moves on 16 ms with each frame drawn, so it's the same few frames however long the computer takes.
    */
   const goTo = async (entry: number) => {
+    const from = performance.now()
+    let frames = 0
+    const tick = () => {
+      frames++
+      frame = requestAnimationFrame(tick)
+    }
+    let frame = requestAnimationFrame(tick)
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => from + frames * 16)
     const lit = new Set<string | null>()
     const watch = new MutationObserver((changes) => {
       for (const { target } of changes)
@@ -434,6 +443,8 @@ describe('going to a message far back', { timeout: LONG_TEST_MS }, () => {
       await vi.waitFor(() => expect(centred(entry)).toBe(true), { timeout: SETTLE_MS })
     } finally {
       watch.disconnect()
+      cancelAnimationFrame(frame)
+      clock.mockRestore()
     }
   }
   // The row's middle is in the middle of the view, or as near as the list's ends let it be.
@@ -517,14 +528,18 @@ describe('sending a message', { timeout: LONG_TEST_MS }, () => {
     }
   }
   const sentRow = (text: string) => rows().find((r) => r.dataset.itemKind === 'user' && r.textContent?.includes(text))
-  /** The view shows the end of the transcript: what's newest is on screen. */
-  const atLatest = () => {
-    const top = list().scrollTop
-    const shows = (el: HTMLElement | undefined) => !!el && el.offsetTop >= top - 1 && el.offsetTop + ROW_PX <= top + VIEW_PX + 1
-    expect(chat().window).toBeUndefined()
-    expect(shows(sentRow('Next'))).toBe(true)
-    expect(shows(rows().at(-1))).toBe(true)
-  }
+  /** The view comes to the end of the transcript, once a glide there has landed: what's newest is on screen. */
+  const atLatest = () =>
+    vi.waitFor(
+      () => {
+        const top = list().scrollTop
+        const shows = (el: HTMLElement | undefined) => !!el && el.offsetTop >= top - 1 && el.offsetTop + ROW_PX <= top + VIEW_PX + 1
+        expect(chat().window).toBeUndefined()
+        expect(shows(sentRow('Next'))).toBe(true)
+        expect(shows(rows().at(-1))).toBe(true)
+      },
+      { timeout: SETTLE_MS },
+    )
 
   test('right after going to a message far back, shows the message sent and follows its reply', async () => {
     render()
@@ -541,7 +556,7 @@ describe('sending a message', { timeout: LONG_TEST_MS }, () => {
     await layoutChanged()
     await coreAnswers('Next', 12)
     expect(sentRow('Next')).toBeDefined()
-    atLatest()
+    await atLatest()
   })
 
   test('while scrolled up in the latest output, shows the message sent and follows its reply', async () => {
@@ -556,7 +571,7 @@ describe('sending a message', { timeout: LONG_TEST_MS }, () => {
     await layoutChanged()
     await coreAnswers('Next', 12)
     expect(sentRow('Next')).toBeDefined()
-    atLatest()
+    await atLatest()
   })
 
   test('after going far back, older messages loading in before the sent message comes back do not take its place', async () => {
@@ -573,7 +588,7 @@ describe('sending a message', { timeout: LONG_TEST_MS }, () => {
     // What the view asks for as it lands on the latest part arrives first.
     await serve()
     await coreAnswers('Next', 12)
-    atLatest()
+    await atLatest()
   })
 
   test('a page of older messages loading in before the sent message comes back does not take its place', async () => {
@@ -592,19 +607,20 @@ describe('sending a message', { timeout: LONG_TEST_MS }, () => {
     await serve()
     expect(chat().from).toBeLessThan(from!)
     await coreAnswers('Next', 12)
-    atLatest()
+    await atLatest()
   })
 
   test('sent while a jump far back still waits for its page, the page landing does not pull the view back up', async () => {
     render()
     await layoutChanged()
     await serve()
-    act(() => revealLater({ chatId: 'c1', entry: 600 }))
+    // Far enough back to need its page, and no farther: every page from there to the latest is asked for after the send.
+    act(() => revealLater({ chatId: 'c1', entry: log.length - 10 * PAGE }))
     await act(async () => {})
     expect(sent.some((m) => m.type === 'chat.history')).toBe(true)
     typeAndSend('Next')
     await serve()
     await coreAnswers('Next', 12)
-    atLatest()
+    await atLatest()
   })
 })

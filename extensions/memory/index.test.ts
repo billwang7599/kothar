@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatEntry, MemoryMessage, Extension, ExtensionHost } from '@kothar/extension-api'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { until as waitUntil } from '@kothar/core/test-wait'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, CompleteOptions, CoreMessage, EngineEvent, SessionOptions } from '@kothar/core/shared'
@@ -77,12 +77,17 @@ async function start(
   const memory = options.memory ?? createMemoryExtension({ debounceMs: 0 })
   const sessions: { options: SessionOptions; prompt?: string; end(reply?: string): void; tool(command: string, output: string): void }[] = []
   const completions: CompleteOptions[] = []
+  // The core can ask for a summary while it's still starting. Answered only once the test hears its messages: a failure
+  // is said once, and one said before that was missed.
+  let heard = () => {}
+  const listening = new Promise<void>((resolve) => (heard = resolve))
   const held: Adapter = {
     id: 'held',
     kotharMcp: true,
     detect: async () => ({ installed: true, signedIn: true, models: ['large', SUMMARY_MODEL] }),
     async complete(machine, request) {
       completions.push(request)
+      await listening
       if (options.complete) return options.complete(machine, request)
       const keys = [...request.prompt.matchAll(/<item key="([^"]+)"/g)].map(([, key]) => key)
       if (!keys.length) return `rolled ${completions.length}`
@@ -126,6 +131,7 @@ async function start(
   const messages: CoreMessage[] = []
   const kothar = await startCore({ env, adapters: [held], extensions: [...(options.extensions ?? []), memory], machine: sandboxingMachine })
   kothar.core.onMessage((m) => messages.push(m))
+  heard()
   cleanups.push(() => kothar.close(true))
   const handle = (message: Parameters<typeof kothar.core.handle>[0]) => kothar.core.handle(message, () => {})
   const send = (chatId: string, text: string) => {
@@ -647,14 +653,20 @@ describe('A chat removed while its summaries are queued', () => {
     const garage = tempGarage()
     oldChat(garage, 'aaaa0001', 40)
     const memory = createMemoryExtension({ debounceMs: 50 })
-    const t = await start({ garage, mode, memory })
-    t.handle({ type: 'chat.delete', chatId: 'aaaa0001' })
-    // real-time: absence check: outlasts the 50 ms debounce of a deleted chat
-    await new Promise((resolve) => setTimeout(resolve, 150))
-    await memory.whenIdle()
+    // The debounce starts as the core does, so it runs on the test's clock: however long the start takes, the chat goes first.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const t = await start({ garage, mode, memory })
+      expect(vi.getTimerCount()).toBeGreaterThan(0)
+      t.handle({ type: 'chat.delete', chatId: 'aaaa0001' })
+      await vi.advanceTimersByTimeAsync(150)
+      await memory.whenIdle()
+      expect(t.completions).toEqual([])
+      expect(t.messages.filter((m) => m.type === 'error')).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
     expect(errors).toEqual([])
-    expect(t.completions).toEqual([])
-    expect(t.messages.filter((m) => m.type === 'error')).toEqual([])
     expect(existsSync(join(garage, 'chats', 'aaaa0001'))).toBe(false)
   })
 

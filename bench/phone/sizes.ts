@@ -144,6 +144,36 @@ export async function sizesOn(page: Page, screen: string): Promise<Sized[]> {
   return [...seen.values()]
 }
 
+let waits = 0
+/**
+ * What's open has landed: no sheet sliding in or out (one that's in has dropped its transform, controls.tsx SHEET_IN), no
+ * animation running, nothing still loading, and every layer the same size, place and contents for 20 frames. Never a fixed
+ * time: on a busy machine a slide can start later than any time picked here.
+ */
+export const atRest = (page: Page) =>
+  page.waitForFunction(
+    (wait) => {
+      const w = window as unknown as { __rest?: { wait: number; last: string; same: number } }
+      if (w.__rest?.wait !== wait) w.__rest = { wait, last: '', same: 0 }
+      const moving =
+        [...document.querySelectorAll('[data-sheet]')].some((sheet) => sheet.getAttribute('data-state') !== 'open' || getComputedStyle(sheet).transform !== 'none') ||
+        !!document.querySelector('[data-loading], [data-tool-frame-loading]') ||
+        // One that follows the scrolling (the header's rule) counts as running for good.
+        document.getAnimations().some((a) => a.timeline === document.timeline && a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)
+      const now = [document.getElementById('root')!, ...document.querySelectorAll('[role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-find-bar]')]
+        .map((layer) => {
+          const { left, top, width, height } = layer.getBoundingClientRect()
+          return [left, top, width, height, getComputedStyle(layer).opacity, layer.querySelectorAll('*').length].join(' ')
+        })
+        .join('|')
+      w.__rest.same = !moving && now === w.__rest.last ? w.__rest.same + 1 : 0
+      w.__rest.last = now
+      return w.__rest.same >= 20
+    },
+    ++waits,
+    { polling: 'raf' },
+  )
+
 const quietly = <T>(p: Promise<T>) => p.catch(() => undefined)
 
 /** The screens in four parts, each with a Kothar of its own, so they run side by side. */
@@ -159,14 +189,14 @@ export async function sizesPass(page: Page, group: SizesGroup, size: { width: nu
     for (let i = 0; i < 6; i++) {
       if (!(await page.locator('[role=dialog], [role=alertdialog], [role=menu], [role=listbox]').count())) break
       await page.keyboard.press('Escape')
-      await page.waitForTimeout(150)
+      await atRest(page)
     }
   }
   const at = async (screen: string, open: () => Promise<unknown>, layer?: () => Locator, keep = false) => {
     try {
       await open()
       await layer?.().last().waitFor({ timeout: 4000 })
-      await page.waitForTimeout(500)
+      await atRest(page)
       await shot(`sizes-${screen.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`)
       seen.push(...(await sizesOn(page, screen)))
     } catch (e) {

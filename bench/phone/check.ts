@@ -27,7 +27,7 @@ import { FAKE_KEYBOARD, keyboardPass } from './keyboard.ts'
 import { picturesPass, png } from './pictures.ts'
 import { chatNames, marketNames, NAMES_SIZES, NAMES_SPACE, namesMessages, namesQuestion, seedNames, settingsNames } from './names.ts'
 import { returnsPass, seedReturns, withoutToken } from './returns.ts'
-import { SIZES_GROUPS, sizesPass, smallIcon, tooSmall, type SizesGroup } from './sizes.ts'
+import { atRest, SIZES_GROUPS, sizesPass, smallIcon, tooSmall, type SizesGroup } from './sizes.ts'
 import { swipePass } from './swipes.ts'
 
 const REPO = new URL('../../', import.meta.url)
@@ -355,7 +355,7 @@ const buttonsOnCode = (page: Page) =>
 async function popupFills(page: Page, tag: string, title: string) {
   const box = page.locator('[data-popup]')
   await box.waitFor()
-  await page.waitForTimeout(400)
+  await atRest(page)
   const r = await box.evaluate((el) => {
     const b = el.getBoundingClientRect()
     return { fills: b.left <= 0.5 && b.top <= 0.5 && b.right >= innerWidth - 0.5 && b.bottom >= innerHeight - 0.5, corner: !!el.querySelector('[aria-label^="Resize"]'), grow: !!el.querySelector('[aria-label^="Maximise"], [aria-label^="Restore"]'), keys: [...el.querySelectorAll('kbd')].filter((k) => (k as HTMLElement).offsetParent).length }
@@ -397,8 +397,12 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     await back.tap()
     const sheet = page.locator('[role="dialog"][aria-label="Left sidebar"]')
     await sheet.waitFor()
-    // It slides open, however long a busy machine takes over it.
-    const fills = await page.waitForFunction(() => Math.round(document.querySelector('[role="dialog"][aria-label="Left sidebar"]')!.getBoundingClientRect().width) >= innerWidth - 1).then(() => true, () => false)
+    // It slides open, however long a busy machine takes over it: full width all the way, so only its place says it's in.
+    await atRest(page)
+    const fills = await sheet.evaluate((el) => {
+      const { left, right } = el.getBoundingClientRect()
+      return Math.round(left) <= 0 && Math.round(right) >= innerWidth - 1
+    })
     expectThat(fills, `${tag}: the list fills the window`)
     const row = page.locator(`[data-chat-id="${SPACE.id}"]`)
     expectThat(((await row.boundingBox())?.height ?? 0) >= 43, `${tag}: a space's row is 44 px tall`)
