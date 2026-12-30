@@ -230,3 +230,55 @@ test("another chat's stop leaves the reply on screen typing", () => {
   pass(FRAME_MS)
   expect(typing().length).toBeLessThan(REPLY.length)
 })
+
+const streamingRow = () => container.querySelector('.streaming')
+
+test('a reply keeps its row and goes on typing when something is logged as it streams', () => {
+  entry({ type: 'user.message', text: 'go' })
+  hear({ type: 'chat.delta', chatId: 'c1', text: REPLY })
+  pass(300)
+  const row = streamingRow()
+  const before = typing().length
+  expect(before).toBeGreaterThan(0)
+  for (const text of ['A note', 'Another note']) {
+    entry({ type: 'extension.note', extension: 'x', text })
+    pass(FRAME_MS)
+    expect(container.textContent).toContain(text)
+    expect(streamingRow()).toBe(row)
+    expect(typing().length).toBeLessThan(REPLY.length)
+  }
+  expect(typing().length).toBeGreaterThan(before)
+  pass(5000)
+  expect(streamingRow()).toBe(row)
+  expect(typing()).toBe(REPLY)
+})
+
+test("the next reply gets a row of its own, though it starts like the last one in the batch that ends it", () => {
+  entry({ type: 'user.message', text: 'go' })
+  hear({ type: 'chat.delta', chatId: 'c1', text: 'word0' })
+  pass(300)
+  const row = streamingRow()
+  expect(row).not.toBeNull()
+  entry({ type: 'text.completed', text: 'word0' })
+  entry({ type: 'turn.completed', error: 'Interrupted', errorKind: 'interrupted' })
+  entry({ type: 'user.message', text: 'and then' })
+  hear({ type: 'chat.delta', chatId: 'c1', text: REPLY })
+  pass(FRAME_MS)
+  expect(replies()).toEqual(['word0'])
+  expect(streamingRow()).not.toBeNull()
+  expect(streamingRow()).not.toBe(row)
+  expect(typing().length).toBeLessThan(REPLY.length)
+})
+
+test('a reply that starts in a later batch than the stop gets a row of its own', () => {
+  const session = turn('go')
+  pass(1000)
+  const row = streamingRow()
+  void session.interrupt()
+  untilInterrupted()
+  expect(streamingRow()).toBeNull()
+  turn('and then', `Next ${REPLY}`)
+  pass(100)
+  expect(streamingRow()).not.toBeNull()
+  expect(streamingRow()).not.toBe(row)
+})

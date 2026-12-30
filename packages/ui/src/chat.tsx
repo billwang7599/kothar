@@ -1631,7 +1631,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   )
   // How many older items loaded pages put in front of the first one loaded; rows stay keyed from that one.
   const shift = chat.shift ?? 0
-  const { revealOf, draftKey, draftFrom } = useRevealNumbers(chat)
+  const { revealOf, draftKey, draftRow, draftFrom } = useRevealNumbers(chat)
   // The same rows (and step lists) while the items are the same, so a streamed chunk redraws none of them.
   const rows = useMemo(() => foldSteps(chat.items, stepsShown, busy), [chat.items, stepsShown, busy])
   const windowRows = useMemo(() => (windowPart ? foldSteps(windowPart.items, stepsShown, false) : []), [windowPart, stepsShown])
@@ -1917,7 +1917,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                 </FeedSize.Provider>
                 </LiveChat.Provider>
                 {/* No entering motion: the reply types itself in, and a rise moved its first line under the reader. */}
-                {chat.draft && <StreamingText name={draftKey} text={chat.draft} from={draftFrom} smooth={!reduceMotion} />}
+                {chat.draft && <StreamingText key={draftRow} name={draftKey} text={chat.draft} from={draftFrom} smooth={!reduceMotion} />}
                 {/* At the foot for the whole turn, so nothing comes and goes there as text and steps take turns. */}
                 {(chat.status === 'running' || chat.status === 'stopping') && <WorkingRow chat={chat} connected={connected} />}
                 {below.length > 0 && <WaitingRow subagents={below} open={openBelow} connected={connected} />}
