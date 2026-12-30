@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { until as waitUntil } from '@kothar/core/test-wait'
 import { createAgent, parseCode } from './chrome-extension/agent.js'
@@ -332,6 +332,95 @@ it("a new group skips incognito and popup windows, and with no window open it op
   const group = [...empty.fake.groups.values()].find((g) => g.title === 'Kothar')!
   expect(group.windowId).not.toBe(1)
   expect(empty.fake.focused).toEqual([])
+})
+
+describe('a Kothar group already in Chrome that is not known to be its own (Chrome restarted and restored it)', () => {
+  const agentOn = (fake: ReturnType<typeof fakeChrome>) => createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: () => 0 })
+  const groupOf = (fake: ReturnType<typeof fakeChrome>, tabId: number) => fake.tabs.get(tabId)!.groupId
+
+  it("takes the next tab, and the tabs already in it stay the user's", async () => {
+    const fake = fakeChrome()
+    const before = agentOn(fake)
+    const { tabId: old } = await before.call('create', { space: 'sales', url: 'https://old.example' })
+    await before.call('attach', { space: 'sales', tabId: old })
+    fake.reloaded({ restarted: true })
+    const agent = agentOn(fake)
+    const { tabId } = await agent.call('create', { space: 'sales', url: 'https://new.example' })
+    expect([...fake.groups.values()]).toMatchObject([{ title: 'Kothar', color: 'blue', windowId: 1 }])
+    expect(groupOf(fake, tabId)).toBe(groupOf(fake, old))
+    expect(fake.tabs.get(tabId)!.active).toBe(false)
+    // Another space's tab joins it too.
+    const { tabId: web } = await agent.call('create', { space: 'web', url: 'https://web.example' })
+    expect(fake.groups.size).toBe(1)
+
+    // The old tab is no space's: not listed, driven, let go of or closed.
+    expect(await agent.call('tabs', { space: 'sales' })).toMatchObject([{ tabId }])
+    expect(await agent.call('tabs', { space: 'web' })).toMatchObject([{ tabId: web }])
+    for (const method of ['attach', 'close', 'letGo', 'watch', 'events']) {
+      await expect(agent.call(method, { space: 'sales', tabId: old })).rejects.toThrow("isn't one of this space's tabs")
+    }
+    expect(fake.attached.has(old)).toBe(false)
+    expect(fake.tabs.get(old)).toMatchObject({ url: 'https://old.example' })
+
+    // Nor after the extension reloads, which finds its own tabs again; nor is a tab the user opens from it.
+    await agent.call('attach', { space: 'sales', tabId })
+    fake.reloaded()
+    const again = agentOn(fake)
+    expect(await again.call('tabs', { space: 'sales' })).toMatchObject([{ tabId }])
+    again.events.onTabCreated(fake.addTab({ url: 'https://link.example', openerTabId: old, groupId: groupOf(fake, old) }))
+    expect(await again.call('tabs', { space: 'sales' })).toMatchObject([{ tabId }])
+    await again.call('create', { space: 'sales', url: 'https://more.example' })
+    expect(fake.groups.size).toBe(1)
+    expect(fake.created).toEqual([])
+    expect(fake.focused).toEqual([])
+  })
+
+  it('is never one in an incognito window, nor one with another title or colour', async () => {
+    const fake = fakeChrome()
+    fake.windows.unshift({ id: 8, type: 'normal', incognito: true })
+    const theirs = [
+      fake.addGroup({ title: 'Kothar', windowId: 8 }, [fake.addTab({ windowId: 8 }).id]),
+      fake.addGroup({ title: 'Kothar', color: 'red' }, [fake.addTab().id]),
+      fake.addGroup({ title: 'Kothar notes' }, [fake.addTab().id]),
+    ]
+    const { tabId } = await agentOn(fake).call('create', { space: 'sales', url: 'https://new.example' })
+    expect(theirs).not.toContain(groupOf(fake, tabId))
+    expect(fake.groups.get(groupOf(fake, tabId))).toMatchObject({ title: 'Kothar', color: 'blue', windowId: 1 })
+  })
+
+  it('of several, is the one in the window the user last used, and the others stay as they are', async () => {
+    const fake = fakeChrome()
+    fake.windows.unshift({ id: 5, type: 'normal', incognito: false })
+    const [a, b] = [fake.addTab({ windowId: 1 }).id, fake.addTab({ windowId: 5 }).id]
+    const far = fake.addGroup({ title: 'Kothar', windowId: 1 }, [a])
+    const near = fake.addGroup({ title: 'Kothar', windowId: 5 }, [b])
+    const { tabId } = await agentOn(fake).call('create', { space: 'sales', url: 'https://new.example' })
+    expect(fake.tabs.get(tabId)).toMatchObject({ groupId: near, windowId: 5 })
+    expect([...fake.groups.keys()]).toEqual([far, near])
+    expect([fake.tabs.get(a), fake.tabs.get(b)]).toMatchObject([{ groupId: far, windowId: 1 }, { groupId: near, windowId: 5 }])
+  })
+
+  it('gone before the tab is in it, alone or with its window, leaves the tab in a new group', async () => {
+    for (const windowToo of [false, true]) {
+      const fake = fakeChrome()
+      fake.windows.push({ id: 5, type: 'normal', incognito: false })
+      const left = fake.addGroup({ title: 'Kothar', windowId: 5 }, [fake.addTab({ windowId: 5 }).id])
+      const create = fake.chrome.tabs.create
+      fake.chrome.tabs.create = async (p) => {
+        fake.groups.delete(left)
+        if (windowToo && p.windowId === 5) throw new Error('No window with id: 5.')
+        return create(p)
+      }
+      const agent = agentOn(fake)
+      const { tabId } = await agent.call('create', { space: 'sales', url: 'https://new.example' })
+      expect([...fake.groups.values()]).toMatchObject([{ id: groupOf(fake, tabId), title: 'Kothar', color: 'blue', windowId: windowToo ? 1 : 5 }])
+      expect(await agent.call('tabs', { space: 'sales' })).toMatchObject([{ tabId }])
+      expect([...fake.tabs.values()].filter((t) => t.url === 'https://new.example')).toHaveLength(1)
+      // The next tab joins the new one.
+      await agent.call('create', { space: 'web', url: 'https://web.example' })
+      expect(fake.groups.size).toBe(1)
+    }
+  })
 })
 
 it("trims Kothar's own reads of a page's tree in the extension, and passes anything else on as Chrome gave it", async () => {

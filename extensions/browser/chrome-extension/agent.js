@@ -192,7 +192,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
 
   // After a reload, the tabs that were Kothar's still are, and so is their group: only those still where they were with
   // the same target id. After Chrome itself restarted none has it (its ids may be anyone's tab now), so all are left to
-  // the user.
+  // the user; the next tab an agent opens joins their group, if Chrome restored it (leftGroup).
   async function recover() {
     const { kept } = await chrome.storage.local.get('kept')
     if (kept?.group === undefined) return
@@ -327,17 +327,51 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     return [...tabs.filter((t) => members.get(t.id) === space), ...windows]
   }
 
-  // The user's window for the group: the normal one they last used, else any normal one; never an incognito one
-  // (whose tabs aren't the user's logins) nor a popup or app window. Undefined when none is open.
+  // Whether the group may be in this window: never an incognito one (whose tabs aren't the user's logins) nor a popup or
+  // app window.
+  const fits = (w) => w && w.type === 'normal' && !w.incognito
+
+  // The user's window for the group: the normal one they last used, else any normal one. Undefined when none is open.
   async function usersWindow() {
-    const fits = (w) => w && w.type === 'normal' && !w.incognito
     const last = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => undefined)
     if (fits(last)) return last.id
     const all = await chrome.windows.getAll({ windowTypes: ['normal'] }).catch(() => [])
     return all.find(fits)?.id
   }
 
-  // A new tab for the space, in the one Kothar group. The group starts in the window the user last used, as a background
+  // A Kothar group already in Chrome while this knows of none: one Chrome restored when it restarted, under a new id. The
+  // one in the user's window, if there are several. Only the group is Kothar's to use: the tabs in it stay the user's
+  // (recover), so they never become members.
+  async function leftGroup() {
+    const groups = await chrome.tabGroups.query({ title: GROUP_TITLE, color: 'blue' }).catch(() => [])
+    if (!groups.length) return undefined
+    const windows = new Set((await chrome.windows.getAll({ windowTypes: ['normal'] }).catch(() => [])).filter(fits).map((w) => w.id))
+    const open = groups.filter((g) => windows.has(g.windowId))
+    if (open.length < 2) return open[0]
+    const windowId = await usersWindow()
+    return open.find((g) => g.windowId === windowId) ?? open[0]
+  }
+
+  // A new tab for the space in the group Chrome restored, which becomes the one Kothar group. Without one, or when it goes
+  // (with its window, even) before the tab is in it, group stays undefined; the tab is returned if it was opened.
+  async function openInLeftGroup(space, url) {
+    const left = await leftGroup()
+    const tab = left && (await chrome.tabs.create({ windowId: left.windowId, url, active: false }).catch(() => undefined))
+    if (!tab) return undefined
+    members.set(tab.id, space)
+    group = await chrome.tabs.group({ groupId: left.id, tabIds: [tab.id] }).catch(() => undefined)
+    return tab
+  }
+
+  // A new background tab in the user's window. With no window open, one opens unfocused.
+  async function openInUsersWindow(url) {
+    const windowId = await usersWindow()
+    if (windowId !== undefined) return await chrome.tabs.create({ windowId, url, active: false })
+    const window = await chrome.windows.create({ url, focused: false })
+    return window.tabs[0]
+  }
+
+  // A new tab for the space, in the one Kothar group. The group is one Chrome restored, or starts in the window the user last used, as a background
   // tab: no window opens, nothing takes focus and the user's own tab stays in front. With no window open, one opens
   // unfocused. Later tabs open wherever the group is now, always in the background: even in a window of only Kothar's
   // tabs, the user may be looking at one of them.
@@ -346,16 +380,13 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     const found = await theGroup()
     let tab
     if (!found) {
-      const windowId = await usersWindow()
-      if (windowId === undefined) {
-        const window = await chrome.windows.create({ url: target, focused: false })
-        tab = window.tabs[0]
-      } else {
-        tab = await chrome.tabs.create({ windowId, url: target, active: false })
+      tab = await openInLeftGroup(space, target)
+      if (group === undefined) {
+        tab ??= await openInUsersWindow(target)
+        members.set(tab.id, space)
+        group = await chrome.tabs.group({ tabIds: [tab.id], createProperties: { windowId: tab.windowId } })
+        await chrome.tabGroups.update(group, { title: GROUP_TITLE, color: 'blue' })
       }
-      members.set(tab.id, space)
-      group = await chrome.tabs.group({ tabIds: [tab.id], createProperties: { windowId: tab.windowId } })
-      await chrome.tabGroups.update(group, { title: GROUP_TITLE, color: 'blue' })
     } else {
       tab = await chrome.tabs.create({ windowId: found.windowId, url: target, active: false })
       members.set(tab.id, space)

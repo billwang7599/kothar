@@ -82,6 +82,9 @@ export function fakeChrome({ version }: { version?: string } = {}) {
         if (!group) throw new Error('No group')
         return { ...group }
       },
+      // As Chrome: the groups open in any window, one in an incognito window too when the user allows the extension there.
+      query: async (q: { title?: string; color?: string }) =>
+        [...groups.values()].filter((g) => (q.title === undefined || g.title === q.title) && (q.color === undefined || g.color === q.color)).map((g) => ({ ...g })),
       update: async (id: number, p: object) => Object.assign(groups.get(id)!, p),
     },
     windows: {
@@ -119,18 +122,26 @@ export function fakeChrome({ version }: { version?: string } = {}) {
     },
   }
   // A group as Chrome has it, with its tabs in it: one an older Kothar extension made, say.
-  const addGroup = (fields: { title?: string; windowId?: number }, tabIds: number[]) => {
+  const addGroup = (fields: { title?: string; color?: string; windowId?: number }, tabIds: number[]) => {
     const id = next++
-    groups.set(id, { id, windowId: fields.windowId ?? 1, ...(fields.title && { title: fields.title }), color: 'blue' })
+    groups.set(id, { id, windowId: fields.windowId ?? 1, ...(fields.title && { title: fields.title }), color: fields.color ?? 'blue' })
     for (const tabId of tabIds) tabs.get(tabId)!.groupId = id
     return id
   }
   // The Kothar extension reloaded: Chrome forgets its session storage, and lets go of its tabs. restarted: Chrome itself
-  // did, with the same tabs open again under ids it had given before.
+  // did, with the same tabs open again under ids it had given before, and their groups under new ids with the same title
+  // and colour (measured on Chromium 159, whose tabs get new ids too).
   const reloaded = ({ restarted = false } = {}) => {
     store.session = {}
     attached.clear()
-    if (restarted) run = 'again-'
+    if (!restarted) return
+    run = 'again-'
+    for (const [old, group] of [...groups]) {
+      const id = next++
+      groups.delete(old)
+      groups.set(id, { ...group, id })
+      for (const tab of tabs.values()) if (tab.groupId === old) tab.groupId = id
+    }
   }
   return { reloaded, chrome, tabs, groups, attached, sent, answers, given, focused, addTab, addGroup, windows, created, store, runtime }
 }

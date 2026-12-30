@@ -15,7 +15,8 @@ description: Agents browse in your own Chrome, with your logins, in the backgrou
   it opens minimized; on Linux it opens a window, and your desktop decides where that goes.
 - Agents' tabs sit in one blue **Kothar** tab group (or, without the Kothar extension, in **Kothar** windows behind
   your work), each tab its space's: a space's agents use only their own, and never see or touch your other tabs. Drag
-  a tab out to take it back.
+  a tab out to take it back. Tabs Chrome brings back in that group after it restarts are yours: agents open new ones
+  beside them, and closing the old ones is up to you.
 - **Agents' tabs close by themselves.** When a subagent finishes, its tabs close. When a space's agent ends its turn,
   its extra tabs close and the one it's using stays for your next message, until you archive or delete the space or
   leave it for 12 hours. A tab you're looking at, were asked to look at, or dragged out of the group never closes on

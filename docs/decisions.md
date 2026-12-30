@@ -452,6 +452,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   a lot, and nobody asked.
 - **A pop-up window an agent's tab opens (a sign-in) stays its space's outside the tab group** (`popups` in agent.js):
   Chrome can't group a pop-up window's tab, and leaving it lost the agent the sign-in.
+- **After Chrome restarts, agents' new tabs join the Kothar group it restored** (`leftGroup` in agent.js). Chrome gives
+  restored groups and tabs new ids (measured on Chromium 159), so each restart used to add another Kothar group. The
+  group is found by its title and colour, never in an incognito window. The tabs already in it stay the user's: no agent
+  sees, drives or closes them, since nothing proves which space they were. Several groups are never merged.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
 - **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in setup's Pick your AI and in Settings → Marketplace.
 - **Each installed extension is its own row under Installed in Settings' list,** as Obsidian lists community plugins, sorted by name, with no Extensions list page, Category or Sort by. Off ones stay, muted; an update waiting adds a dot. Marketplace comes first under Installed (with nothing installed, the Installed heading doesn't show and Marketplace stands alone below Features): a page with the Marketplace's switch and Browse… at the very top, then the Community extensions switch.
