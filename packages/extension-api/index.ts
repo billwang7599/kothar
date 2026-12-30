@@ -807,8 +807,11 @@ export type ExtensionHost = {
   // tool it relays: as an engine's tool asks, through Kothar's own rules, then extensions' policies
   // (onPermissionRequested, this extension's too), else the permission card in the chat; recorded in the Activity with
   // the rule that answered. changes: it may change something, so a read-only turn refuses it (default true). Rejects
-  // when the chat has no turn running; an unanswered request is denied when the turn ends.
-  requestPermission(chatId: string, request: ExtensionPermissionRequest, options?: { changes?: boolean }): Promise<ExtensionPermissionAnswer>
+  // when the chat has no turn running; an unanswered request is denied when the turn ends. userOnly: for what no rule
+  // should wave through, such as handing an agent new folders: only the user answers, on the card, so no switch (Use MCP
+  // tools without asking), rule or extension's policy does. Allow all still approves it, except in a read-only turn,
+  // where the card asks rather than the turn refusing. Kothar versions before userOnly ignore it.
+  requestPermission(chatId: string, request: ExtensionPermissionRequest, options?: { changes?: boolean; userOnly?: boolean }): Promise<ExtensionPermissionAnswer>
   // Asks the user one to four multiple-choice questions in the chat's running turn, on the same card an engine's own
   // questions use: the chat shows waiting, the card is in the Inbox, and the user can type their own answer too. Resolves
   // with the answers keyed by question text (the labels picked, then any typed text), or undefined when the turn ends or
@@ -1201,8 +1204,18 @@ export type ToolFrameRef = { id: string; extension: string; label: string }
 export type McpToolResult = { content: { type: string; [key: string]: unknown }[]; isError?: boolean; structuredContent?: Record<string, unknown> }
 
 // A permission an extension asks for (host.requestPermission), as an engine's tool asks for one: name and summary as
-// the card shows them, kind (default 'mcp') for the core's rules, input as the card's detail.
-export type ExtensionPermissionRequest = { name: string; summary: string; kind?: ToolKind; input?: unknown; path?: string; command?: string }
+// the card shows them, kind (default 'mcp') for the core's rules, input as the card's detail. buttons: the card asks
+// "<name>?" with these labels (40 characters at most) in place of Approve and Deny, so name is what a yes does, such as
+// 'Publish "Notes"'. danger: the yes can't be undone, so it's red.
+export type ExtensionPermissionRequest = {
+  name: string
+  summary: string
+  kind?: ToolKind
+  input?: unknown
+  path?: string
+  command?: string
+  buttons?: { allow: string; deny: string; danger?: boolean }
+}
 // The answer, and the rule that gave it as the Activity names it ("You", "Read-only turn", an extension's name, …).
 export type ExtensionPermissionAnswer = { allow: boolean; rule: string; message?: string }
 

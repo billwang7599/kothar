@@ -745,9 +745,16 @@ own rules, then every extension's `onPermissionRequested` (yours too, so a per-s
 else the permission card in the chat. It resolves to `{ allow, rule, message? }`, where `rule` names what answered
 ("You", "Read-only turn", an extension's name), and the Activity records it with that rule.
 
-- `request`: `{ name, summary, kind?, input?, path?, command? }`, as the card shows it. `kind` defaults to `'mcp'`.
+- `request`: `{ name, summary, kind?, input?, path?, command?, buttons? }`, as the card shows it. `kind` defaults to
+  `'mcp'`.
+- `request.buttons`: `{ allow, deny, danger? }`, labels of your own (40 characters at most) in place of Approve and
+  Deny. The card then asks "`name`?", so make `name` what a yes does, such as `Publish "Notes"`. `danger` makes the yes
+  red, for what can't be undone.
 - `options.changes`: `false` for something that only reads. Otherwise a read-only turn (`turnOptions`) refuses it
   without asking.
+- `options.userOnly`: `true` for what no rule should wave through, such as giving an agent new folders. Only the user
+  answers, on the card: Kothar's switches and extensions' policies are skipped. **Allow all** still approves it, except
+  in a read-only turn, where the card asks. Kothar versions before this option ignore it and use their usual rules.
 - It rejects when the chat has no turn running. A request still open when the turn ends is denied.
 
 List `permissions` in the manifest's `uses`.

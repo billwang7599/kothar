@@ -115,6 +115,50 @@ describe('host.requestPermission', () => {
     expect(await answer).toMatchObject({ allow: false, rule: 'The turn ended before it was answered' })
   })
 
+  it('userOnly: only the user answers, whatever the switches and extensions’ policies say', async () => {
+    let asks = 0
+    const t = start({ onPermissionRequested: (asked) => (asked.name === request.name ? (asks++, { allow: true }) : undefined) })
+    t.core.handle({ type: 'chat.setPermission', chatId: t.id, name: 'autoMcp', enabled: true }, () => {})
+    await t.running()
+    const answer = t.host().requestPermission(t.id, request, { userOnly: true })
+    await until(() => t.asked(request.name) !== undefined)
+    const card = t.asked(request.name)!
+    if (card.type !== 'permission.requested') throw new Error('no card')
+    expect(asks).toBe(0)
+    expect(t.entries().some((e) => e.type === 'permission.resolved' && e.requestId === card.requestId)).toBe(false)
+    t.respond(card.requestId, false)
+    expect(await answer).toEqual({ allow: false, rule: 'You' })
+    // The same request without it is the switch's and the policy's to answer.
+    expect(await t.host().requestPermission(t.id, request)).toMatchObject({ allow: true })
+    expect(asks).toBe(1)
+  })
+
+  it('userOnly: Allow all approves it, but a read-only turn asks', async () => {
+    const t = start({}, questioning)
+    t.core.handle({ type: 'chat.setPermission', chatId: t.id, name: 'allowAll', enabled: true }, () => {})
+    await t.running()
+    expect(await t.host().requestPermission(t.id, request, { userOnly: true })).toMatchObject({ allow: true, rule: 'Switch: Allow all' })
+    const reading = start({ turnOptions: () => ({ readOnly: true }) }, questioning)
+    reading.core.handle({ type: 'chat.setPermission', chatId: reading.id, name: 'allowAll', enabled: true }, () => {})
+    await reading.running()
+    const answer = reading.host().requestPermission(reading.id, request, { userOnly: true })
+    await until(() => reading.asked(request.name) !== undefined)
+    reading.core.handle({ type: 'chat.interrupt', chatId: reading.id }, () => {})
+    expect(await answer).toMatchObject({ allow: false })
+  })
+
+  it('shows buttons of its own, with a name that can’t be turned to read another way', async () => {
+    const t = start()
+    await t.running()
+    await expect(t.host().requestPermission(t.id, { ...request, buttons: { allow: ' ', deny: 'No' } })).rejects.toThrow('need an allow and a deny label')
+    const name = 'Publish "Notes"'
+    const answer = t.host().requestPermission(t.id, { ...request, name: 'Publish \u202e"Notes"', buttons: { allow: 'Publish\nit', deny: 'x'.repeat(99), danger: true } })
+    await until(() => t.asked(name) !== undefined)
+    expect(t.asked(name)).toMatchObject({ buttons: { allow: 'Publish it', deny: 'x'.repeat(40), danger: true } })
+    t.core.handle({ type: 'chat.interrupt', chatId: t.id }, () => {})
+    await answer
+  })
+
   it('rejects with no turn running, and a request without a name', async () => {
     const t = start()
     await expect(t.host().requestPermission(t.id, request)).rejects.toThrow('has no turn running')

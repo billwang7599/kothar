@@ -158,7 +158,7 @@ export function openTurnAsks(deps: TurnAsksDeps) {
         recordPermission(chat, event, verdict.allow, verdict.rule, verdict.message)
         respondTo(ref.session, requestId, verdict)
       }
-      // Asked of the user alone (forget, review_subagent): no rule or extension answers it. Allow all does, since it
+      // Asked of the user alone (forget, review_subagent, an extension's userOnly): no rule or extension answers it. Allow all does, since it
       // approves everything; in a read-only turn the card still asks.
       if (userOnly.delete(requestId)) {
         const { switches, readOnly } = permissionsOf()
@@ -191,7 +191,8 @@ export function openTurnAsks(deps: TurnAsksDeps) {
     // An extension's request (host.requestPermission), raised in this session as if the engine had: the core's rules,
     // extensions' policies, else the user's card, and the Activity record. changes: what it does may change something,
     // so a read-only turn refuses it.
-    // options.userOnly: only the user answers it, or Allow all outside a read-only turn (forget, review_subagent); a
+    // options.userOnly: only the user answers it, or Allow all outside a read-only turn (forget, review_subagent, an
+    // extension's own userOnly); a
     // read-only turn doesn't refuse it. requestId: the caller's own id for it.
     const ask = (request: Omit<PermissionRequest, 'type' | 'requestId'>, changes: boolean, options: AskOptions = {}) =>
       new Promise<RuledVerdict>((resolve) => {

@@ -37,7 +37,7 @@ import { summaryOf, workerName } from './kothar-mcp.ts'
 import { messagesOf } from './memory.ts'
 import { messageAt } from './message-actions.ts'
 import type { Answers, ChangeItem, Machine, ChatEntry, ChatInfo, ChatStatus, CompletionRequest, CoreMessage, Question, WorkerReport } from './shared.ts'
-import { accountName, estimateTokens, formatTokens } from './shared.ts'
+import { accountName, estimateTokens, formatTokens, withoutBidiControls } from './shared.ts'
 import { timeWords } from './time-words.ts'
 import { dropSaves, landSaves, savedFile, writeFileLater } from './safe-save.ts'
 import { messageOf, within, writeFileAtomic } from './util.ts'
@@ -66,6 +66,15 @@ const CARD_BUTTONS = 3
 const BUTTON_CHARS = { label: 40, hint: 120, keys: 40 }
 
 const oneLine = (value: unknown, max: number) => (value === undefined ? undefined : String(value).replace(/\s+/g, ' ').trim().slice(0, max))
+
+// An asked permission's own button labels (host.requestPermission), checked.
+function askButtons(buttons: unknown): NonNullable<PermissionRequest['buttons']> {
+  const given = (buttons ?? {}) as Record<string, unknown>
+  const allow = oneLine(given.allow, BUTTON_CHARS.label)
+  const deny = oneLine(given.deny, BUTTON_CHARS.label)
+  if (!allow || !deny) throw new Error('A permission request’s buttons need an allow and a deny label')
+  return { allow, deny, ...(given.danger === true && { danger: true }) }
+}
 
 // A card's icon buttons: each goes to one of the extension's panels (the note's when it names none), with one of its
 // icons, Kothar's or its own.
@@ -241,7 +250,12 @@ export type HostDeps<C extends HostChat> = {
   /** The global AGENTS.md's text (host.globalInstructions), '' for none. */
   globalInstructions: () => string
   /** An extension's permission request (host.requestPermission), raised in the chat's running turn (turn-asks.ts). */
-  requestPermission: (chat: C, request: Omit<PermissionRequest, 'type' | 'requestId'>, changes: boolean) => Promise<ExtensionPermissionAnswer>
+  requestPermission: (
+    chat: C,
+    request: Omit<PermissionRequest, 'type' | 'requestId'>,
+    changes: boolean,
+    options: { userOnly: boolean },
+  ) => Promise<ExtensionPermissionAnswer>
   /** An extension's questions (host.askUser), raised in the chat's running turn as ask_user's are (turn-asks.ts). */
   askUser: (chat: C, questions: Question[]) => Promise<Answers | undefined>
   /** Where a command an extension starts for a chat runs, and its sandbox. */
@@ -691,19 +705,27 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       requestPermission(chatId, request, options = {}) {
         const chat = chatFor(String(chatId))
         if (typeof request !== 'object' || request === null) return Promise.reject(new Error('A permission request is an object'))
-        const { name, summary, kind = 'mcp', input, path, command } = request
+        const { name, summary, kind = 'mcp', input, path, command, buttons } = request
         if (typeof name !== 'string' || !name.trim() || typeof summary !== 'string') {
           return Promise.reject(new Error('A permission request needs a name and a summary'))
         }
+        let labels: PermissionRequest['buttons']
+        try {
+          labels = buttons === undefined ? undefined : askButtons(buttons)
+        } catch (error) {
+          return Promise.reject(error)
+        }
         const asked = {
-          name,
+          // With its own buttons the name is the card's sentence, so nothing in it may turn how that reads.
+          name: labels ? withoutBidiControls(name) : name,
           summary,
           kind,
           input: input ?? {},
           ...(typeof path === 'string' && { path }),
           ...(typeof command === 'string' && { command }),
+          ...(labels && { buttons: labels }),
         }
-        return deps.requestPermission(chat, asked, options.changes !== false)
+        return deps.requestPermission(chat, asked, options.changes !== false, { userOnly: options.userOnly === true })
       },
       askUser(chatId, questions) {
         const chat = chatFor(String(chatId))

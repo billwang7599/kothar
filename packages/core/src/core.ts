@@ -1025,7 +1025,7 @@ function assembleCore(options: {
     setSpaceValue,
     updateChat: (chat, change) => updateChat(chat, change),
     commandPlaceOf: (chat) => commandPlaceOf(chat),
-    requestPermission: (chat, request, changes) => requestPermission(chat, request, changes),
+    requestPermission: (chat, request, changes, options) => requestPermission(chat, request, changes, options),
     askUser: (chat, questions) => askQuestions(chat, questions),
     addContextFile: (chat, path) => addContext(chat, 'files', path),
     addInstruction: (text) => addInstruction(text),
