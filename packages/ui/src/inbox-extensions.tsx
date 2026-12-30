@@ -17,25 +17,27 @@ type SetupRowProps = { card: SetupCard; open: boolean; toggle: () => void; conne
 export function SetupRow({ card, open, toggle, connected, send }: SetupRowProps) {
   const { id, name, setup, setupNotice } = card
   const { failed, needed, line } = setupNotice
+  const update = setupNotice.why === 'outdated'
+  const verb = update ? 'Updating' : 'Downloading'
   const downloading = setup.status === 'installing'
   const error = !downloading && setup.error
   const layer = (shown: boolean) => `flex flex-col gap-4 pt-6 [grid-area:1/1] ${shown ? '' : 'invisible'}`
   return (
-    <InboxRowFrame id={setupKey(card)} head={name} line={downloading ? `Downloading… ${percentOf(card) ?? ''}` : line} open={open} toggle={toggle}>
+    <InboxRowFrame id={setupKey(card)} head={name} line={downloading ? `${verb}… ${percentOf(card) ?? ''}` : line} open={open} toggle={toggle}>
       <div className="grid min-h-64">
         <div className={layer(!downloading && !error)}>
           {needed && <p className="text-sm wrap-break-word">{needed}</p>}
-          <p className={MUTED_WRAP}>{linked(setup.description)}</p>
+          <p className={MUTED_WRAP}>{update ? 'A newer version may fix it.' : linked(setup.description)}</p>
         </div>
         <div className={layer(downloading)}>
-          <SetupProgress extension={card} verb="Downloading" />
+          <SetupProgress extension={card} verb={verb} />
         </div>
         <div role="status" className={layer(!!error)}>
           {error && <ErrorText>{error}</ErrorText>}
         </div>
       </div>
       <div className="flex min-h-control flex-wrap items-center gap-8">
-        <SetupButton extension={card} connected={connected} send={send} words={failed ? 'Try again' : 'Download'} />
+        <SetupButton extension={card} connected={connected} send={send} words={failed ? 'Try again' : update ? 'Update' : 'Download'} />
         {!downloading && setup.status !== 'checking' && (
           <Button variant="ghost" disabled={!connected} onClick={() => send({ type: 'extension.setup.notNow', extensionId: id })}>
             Not now
@@ -50,5 +52,7 @@ export function SetupRow({ card, open, toggle, connected, send }: SetupRowProps)
 export function goneWords(card: SetupCard, extensions: ExtensionInfo[]) {
   const now = extensions.find((e) => e.id === card.id)
   if (!now?.enabled) return undefined
-  return now.setup?.status === 'ready' ? 'Ready' : 'Hidden until it’s needed'
+  // One that was out of date is ready either way: only the end of an update makes that news.
+  const done = now.setup?.status === 'ready' && (card.setupNotice.why === 'missing' || card.setup.status === 'installing')
+  return done ? 'Ready' : 'Hidden until it’s needed'
 }

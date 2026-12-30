@@ -489,6 +489,7 @@ function assembleCore(options: {
   } = openExtensionSettings({
     settings,
     saveSettings,
+    now,
     broadcast,
     machine,
     community,

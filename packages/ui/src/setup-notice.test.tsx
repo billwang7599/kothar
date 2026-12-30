@@ -200,6 +200,28 @@ test('a failed download says why, with Try again', () => {
   expect(sent).toEqual([{ type: 'extension.install', extensionId: 'clips' }])
 })
 
+test('one that may be out of date says so, with Update, and folds as ready or hidden', () => {
+  const stale = (setup: Partial<SetupState> = {}, notice: Partial<SetupNotice> = {}) =>
+    extension('clips', { why: 'outdated', line: 'clips-dl may be out of date', needed: 'YouTube refused it.', ...notice }, { status: 'ready', ...setup })
+  inbox([stale()])
+  openInbox()
+  expect(popup().querySelector('[data-inbox-line]')!.textContent).toBe('clips-dl may be out of date')
+  expect(popup().textContent).toContain('YouTube refused it.')
+  expect(popup().textContent).toContain('A newer version may fix it.')
+  press('Update')
+  expect(sent).toEqual([{ type: 'extension.install', extensionId: 'clips' }])
+  inbox([stale({ status: 'installing' })])
+  expect(popup().querySelector('[data-inbox-line]')!.textContent).toBe('Updating… ')
+  inbox([stale({ error: 'GitHub is down' }, { failed: true })])
+  expect(popup().querySelector('[role="status"]')!.textContent).toBe('GitHub is down')
+  inbox([stale({ status: 'installing' })])
+  inbox([extension('clips', undefined, { status: 'ready' })])
+  expect(popup().querySelector('[data-inbox-folded]')!.textContent).toBe('ReadyClips')
+  inbox([stale()])
+  inbox([extension('clips', undefined, { status: 'ready' })])
+  expect(popup().querySelector('[data-inbox-folded]')!.textContent).toBe('Hidden until it’s neededClips')
+})
+
 test('Not now folds to a line that says when it comes back; turned off, it just goes', () => {
   inbox([extension('clips', {}), extension('sounds', {})])
   openInbox()
