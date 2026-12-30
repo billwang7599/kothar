@@ -15,7 +15,9 @@ export type TurnAsksDeps = Pick<TurnDeps, 'now' | 'append' | 'detailOf' | 'conte
   setStatus: (chat: Chat, status: ChatStatus) => void
 }
 
-export type AskOptions = { userOnly?: boolean; requestId?: string }
+/** The space a card's Always allow would let its chat message without asking (send-consent.ts). */
+export type AlwaysMessage = { chatId: string; name: string }
+export type AskOptions = { userOnly?: boolean; requestId?: string; alwaysMessage?: AlwaysMessage }
 
 /** The session a turn's asks belong to, as openTurns runs it. */
 export type AskingSession = {
@@ -31,13 +33,15 @@ export type AskingSession = {
 
 export function openTurnAsks(deps: TurnAsksDeps) {
   const { now, append, setStatus, detailOf, contextOf, watchersOf, extensionError, activity } = deps
-  // A request's key in the two maps below: engines number their requests, so two chats' may have the same id, and so may
+  // A request's key in the three maps below: engines number their requests, so two chats' may have the same id, and so may
   // two turns' of one chat.
   const keyOf = (chat: Chat, requestId: string) => `${chat.info.id}\n${requestId}`
   // Requests left to the user, by key, so their answer is recorded with what was asked.
   const asked = new Map<string, PermissionRequest>()
   // The SSH server each request left to the user could be always allowed by (trustableSshHost), by key.
   const sshHostsAsked = new Map<string, SshHost>()
+  // The space each request offers to always allow messages to (AskOptions.alwaysMessage), by key.
+  const messagesAsked = new Map<string, AlwaysMessage>()
   // Permission requests an extension raised (host.requestPermission), by id: answered here, not by the engine.
   const extensionAsks = new Map<string, { chat: Chat; resolve: (verdict: RuledVerdict) => void }>()
   // Questions Kothar raised itself (ask_user, host.askUser), by id: answered here, not by the engine.
@@ -58,6 +62,7 @@ export function openTurnAsks(deps: TurnAsksDeps) {
   const forget = (chat: Chat, requestId: string) => {
     asked.delete(keyOf(chat, requestId))
     sshHostsAsked.delete(keyOf(chat, requestId))
+    messagesAsked.delete(keyOf(chat, requestId))
   }
 
   // The turn ended or the chat stopped: nothing it asked is pending any more. An extension's request left unanswered is
@@ -139,7 +144,8 @@ export function openTurnAsks(deps: TurnAsksDeps) {
     const log = (event: PermissionRequest, at: string) => {
       // The server the card may offer to always allow; kept with the request, so respond can save it.
       const sshHost = trustableSshHost(event, permissionsOf())
-      append(chat, { at, ...event, ...(sshHost && { sshHost }) })
+      const alwaysMessage = messagesAsked.get(keyOf(chat, event.requestId))
+      append(chat, { at, ...event, ...(sshHost && { sshHost }), ...(alwaysMessage && { alwaysMessage }) })
       if (sshHost) sshHostsAsked.set(keyOf(chat, event.requestId), sshHost)
     }
     const decideOn = (event: PermissionRequest) => {
@@ -193,7 +199,7 @@ export function openTurnAsks(deps: TurnAsksDeps) {
     // so a read-only turn refuses it.
     // options.userOnly: only the user answers it, or Allow all outside a read-only turn (forget, review_subagent, an
     // extension's own userOnly); a
-    // read-only turn doesn't refuse it. requestId: the caller's own id for it.
+    // read-only turn doesn't refuse it. requestId: the caller's own id for it. alwaysMessage: the card offers it.
     const ask = (request: Omit<PermissionRequest, 'type' | 'requestId'>, changes: boolean, options: AskOptions = {}) =>
       new Promise<RuledVerdict>((resolve) => {
         const requestId = options.requestId ?? `x-${randomBytes(6).toString('hex')}`
@@ -205,6 +211,7 @@ export function openTurnAsks(deps: TurnAsksDeps) {
           recordPermission(chat, event, false, 'Read-only turn', message)
           return resolve({ allow: false, message, rule: 'Read-only turn' })
         }
+        if (options.alwaysMessage) messagesAsked.set(keyOf(chat, requestId), options.alwaysMessage)
         extensionAsks.set(event.requestId, { chat, resolve })
         emit(event)
       })
@@ -291,5 +298,9 @@ export function openTurnAsks(deps: TurnAsksDeps) {
   const sshHostAsked = (chat: Chat, requestId: string) =>
     chat.pendingRequests.get(requestId) === 'permission' ? sshHostsAsked.get(keyOf(chat, requestId)) : undefined
 
-  return { forSession, questionAsked, drop, requestPermission, askQuestions, respond, answer, answeredAlready, sshHostAsked }
+  // The space a pending request's card offers to always allow messages to, if any.
+  const messageAsked = (chat: Chat, requestId: string) =>
+    chat.pendingRequests.get(requestId) === 'permission' ? messagesAsked.get(keyOf(chat, requestId)) : undefined
+
+  return { forSession, questionAsked, drop, requestPermission, askQuestions, respond, answer, answeredAlready, sshHostAsked, messageAsked }
 }

@@ -18,7 +18,8 @@ on.
 - Ask it general questions, personal tasks, or how to use Kothar.
 - It sees every space: ask "what's happening everywhere?", have it read a space, or send a message to one. The message
   shows there as **From Home**, and the space's reply comes back to Home on its own. If that space is on **Allow all**,
-  you see the whole message first and nothing is sent until you click **Send message**.
+  you see the whole message first and nothing is sent until you click **Send message**. **Always allow** sends it and
+  stops asking for that space; undo it from the shield in Home's message box. Every space asks the same way.
 - It can make a new space for a folder: it shows you the name, folders and first message, and makes it once you say
   yes. It keeps no folders of its own; each message starts in a scratch folder.
 - Its role is editable in **Settings → Agents → Advanced → Prompts**, under **Home**.

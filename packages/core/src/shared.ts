@@ -627,6 +627,9 @@ export type ChatInfo = PermissionSwitches & {
   profile?: string
   // Why the chat is on Always ask: its profile was deleted. Shown until the user picks a profile or dismisses it.
   profileNotice?: string
+  // The spaces it may message without asking though they're on Allow all, by id: Always allow on the card
+  // (send-consent.ts). Only the user's click adds one.
+  mayMessage?: string[]
   extension?: string
   parentId?: string
   worker?: boolean
@@ -1706,7 +1709,10 @@ export type ClientMessage =
   | { type: 'chat.retry'; chatId: string; entry: number }
   // trustHost: also add the SSH server the card offered (the entry's sshHost) to the space's Allowed SSH hosts, or
   // Settings' (global). Only with allow.
-  | { type: 'permission.respond'; chatId: string; requestId: string; allow: boolean; trustHost?: 'space' | 'global' }
+  // always: also let the chat message the space the card named (the entry's alwaysMessage) without asking. Only with allow.
+  | { type: 'permission.respond'; chatId: string; requestId: string; allow: boolean; trustHost?: 'space' | 'global'; always?: true }
+  // Takes an Always allow back: the user is asked again before the chat messages the space `to`.
+  | { type: 'chat.askBeforeMessaging'; chatId: string; to: string }
   | { type: 'question.respond'; chatId: string; requestId: string; answers?: Answers }
   // Replies with chat.context and chat.extensions.
   | { type: 'context.get'; chatId: string }

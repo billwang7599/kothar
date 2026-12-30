@@ -4,7 +4,7 @@
 // A profile is only a set of the permission switches: picking one has the core write its values onto the chat
 // (chat.setProfile, core profiles.ts). Allow all still goes through the same danger confirm. A chat's switches are only
 // rewritten when the user picks, so an old chat keeps exactly what it had (and reads Custom) until then.
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import {
   BUILT_IN_PROFILES,
   PERMISSION_DEFAULTS,
@@ -23,6 +23,7 @@ import { bindings, formatBinding, useBindings } from '../shortcuts.ts'
 import { accessSummary, setAllowAll } from '../context-parts.tsx'
 import { usePermissionMenuAsks } from '../panel-tab.ts'
 import type { ChatView } from '../state.ts'
+import { PermissionViewContext } from './waiting-card.ts'
 
 export const CUSTOM = { name: 'Custom', about: 'This chat’s switches match no profile. Pick one to use it; until then nothing changes.' }
 
@@ -192,6 +193,8 @@ export function PermissionChip(props: ChipProps) {
   // A header chip asks for the menu (openPermissionMenu).
   const asks = usePermissionMenuAsks()
   const keys = useBindings().switchPermissions
+  // The spaces it may message without asking (Always allow on the card): picking one asks again.
+  const allowed = useContext(PermissionViewContext)?.chats.filter((c) => props.chat.mayMessage?.includes(c.id)) ?? []
   const [open, setOpen] = useState(false)
   const [seen, setSeen] = useState(asks)
   if (seen !== asks) {
@@ -218,6 +221,17 @@ export function PermissionChip(props: ChipProps) {
     ...(profile === 'custom'
       ? [{ label: CUSTOM.name, checked: true, detail: PROFILE_LINES.custom, disabled: CUSTOM.about, data: { 'data-permission-profile': 'custom' }, run: () => {} }]
       : []),
+    ...(allowed.length ? [{ type: 'separator' } as const, { type: 'heading', label: 'May message without asking' } as const] : []),
+    ...allowed.map((to) => ({
+      label: to.name,
+      checked: true,
+      detail: 'Untick to be asked again',
+      data: { 'data-may-message': to.id },
+      run: () => {
+        props.send({ type: 'chat.askBeforeMessaging', chatId: props.chat.id, to: to.id })
+        showToast({ message: `Kothar asks again before ${props.chat.name} messages ${to.name}` })
+      },
+    })),
     ...(props.manage
       ? [{ type: 'separator' } as const, { label: 'Manage profiles…', data: { 'data-permission-profile': 'manage' }, run: () => props.manage?.(profile) }]
       : []),

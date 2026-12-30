@@ -182,10 +182,10 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
   // (handOnFrom), never when another window answered.
   const answered = useRef(false)
   const cardRef = useRef<HTMLDivElement>(null)
-  const respond = (allow: boolean, trustHost?: 'space' | 'global') => {
+  const respond = (allow: boolean, more?: { trustHost: 'space' | 'global' } | { always: true }) => {
     answered.current = true
     cardAnswered(cardRef.current)
-    send({ type: 'permission.respond', chatId: chat.id, requestId: permission.requestId, allow, ...(trustHost && { trustHost }) })
+    send({ type: 'permission.respond', chatId: chat.id, requestId: permission.requestId, allow, ...more })
   }
   const answerRow = useCallback((row: HTMLDivElement | null) => {
     const card = row?.closest<HTMLElement>('[data-request]')
@@ -197,6 +197,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
   }, [])
   const leadId = useId()
   const onceId = useId()
+  const alwaysId = useId()
   const jump = jumpHint(useBindings().waitingCard)
   const words = askWords(permission, chat)
   // An edit's or read's path is in the lead line: inside the folders from its folder, anywhere else whole.
@@ -287,9 +288,19 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
               </Button>
             </Hint>
             {permission.sshHost && !permission.buttons && (
-              <AlwaysAllow host={permission.sshHost} disabled={!connected} trust={(scope) => respond(true, scope)} />
+              <AlwaysAllow host={permission.sshHost} disabled={!connected} trust={(trustHost) => respond(true, { trustHost })} />
+            )}
+            {permission.alwaysMessage && (
+              <Button disabled={!connected} aria-describedby={alwaysId} onClick={() => respond(true, { always: true })} data-always-message>
+                Always allow
+              </Button>
             )}
           </div>
+          {permission.alwaysMessage && (
+            <div id={alwaysId} className="text-sm text-muted wrap-break-word">
+              Always allow lets {chat.name} message {permission.alwaysMessage.name} without asking. Undo it from the shield in {chat.name}’s message box.
+            </div>
+          )}
           {/* Approve's description: it answers this request only. In its tooltip, not a line that looks like a choice. */}
           {!permission.buttons && (
             <span id={onceId} hidden>

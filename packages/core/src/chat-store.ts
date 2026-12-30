@@ -88,12 +88,14 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
   const raw: Record<string, any> = read
   // context: the per-chat on/off switches of the Context tab, gone with it; everything is on, and chat.json is written
   // again without them.
-  const { context, title, parentId, extension, ...saved } = raw
+  const { context, title, parentId, extension, mayMessage, ...saved } = raw
   const info: ChatInfo = {
     ...fallback,
     ...(title !== undefined && { name: title }),
     ...saved,
     id: fallback.id,
+    // Anything but a list of ids allows nothing: the user is asked again.
+    ...(Array.isArray(mayMessage) && mayMessage.every((to) => typeof to === 'string') && { mayMessage }),
     ...(saved.worker && parentId !== undefined && { parentId }),
     ...(declared && { name: declared.name, extension: declared.extension, folders: [], files: [] }),
   }

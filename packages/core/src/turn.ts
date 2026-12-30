@@ -1438,6 +1438,7 @@ export function openTurns(deps: TurnDeps) {
   return {
     previewSections,
     sshHostAsked: asks.sshHostAsked,
+    messageAsked: asks.messageAsked,
     requestPermission: asks.requestPermission,
     askQuestions: asks.askQuestions,
     startWaitingWorkers,

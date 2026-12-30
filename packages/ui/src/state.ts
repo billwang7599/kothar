@@ -64,6 +64,8 @@ export type Permission = {
   auto?: true
   // The SSH server the card offers to always allow (the core's sshHost on the request).
   sshHost?: { host: string; key?: string }
+  // The space the card offers to let this chat message without asking (the core's alwaysMessage on the request).
+  alwaysMessage?: { chatId: string; name: string }
   // The card's own labels for Approve and Deny (forget's Forget and Cancel); such a card asks in its name's words.
   // danger: the yes can't be undone, so it's red.
   buttons?: { allow: string; deny: string; danger?: boolean }
@@ -425,7 +427,7 @@ function withEntry(items: Item[], entry: Shown, logged?: number): Item[] {
           : i,
       )
     case 'permission.requested': {
-      const { requestId, name, kind: toolKind, summary, input, toolId, sshHost, buttons, path, command } = entry
+      const { requestId, name, kind: toolKind, summary, input, toolId, sshHost, alwaysMessage, buttons, path, command } = entry
       const permission: Permission = {
         requestId,
         name,
@@ -436,6 +438,7 @@ function withEntry(items: Item[], entry: Shown, logged?: number): Item[] {
         ...(command !== undefined && { command }),
         outcome: 'pending',
         ...(sshHost && { sshHost }),
+        ...(alwaysMessage && { alwaysMessage }),
         ...(buttons && { buttons }),
       }
       const own = (i: Item) => i.kind === 'tool' && i.toolId === toolId

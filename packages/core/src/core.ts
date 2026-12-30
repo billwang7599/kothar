@@ -817,11 +817,14 @@ function assembleCore(options: {
     const caller = chats.get(callerId)
     return !!caller && shown(caller) && shown(chat) && reaches(caller.info, chat.info, seesAll(callerId), spacesSeeEachOther())
   }
-  // The user's yes to what Home sends a chat on Allow all (send-consent.ts).
+  // The user's yes to what a chat sends one on Allow all (send-consent.ts).
   const sendConsent = openSendConsent<Chat>({
-    asksFirst: seesAll,
+    // Home is asked about its own subagents too; a space's own are its to message.
+    asksFirst: (from, to) => !to.info.worker || seesAll(from.info.id),
     allowsAll: (chat) => allowsAll(...switchesOf(chat)),
-    ask: (chat, request) => requestPermission(chat, request, true, { userOnly: true }),
+    ask: (chat, request, alwaysMessage) => requestPermission(chat, request, true, { userOnly: true, ...(alwaysMessage && { alwaysMessage }) }),
+    chats: () => chats.values(),
+    save: (chat, mayMessage) => updateChat(chat, { mayMessage }),
   })
   // Messages between spaces and the replies that come back (space-messages.ts).
   const spaceMessages = openSpaceMessages<Chat>({
@@ -874,6 +877,7 @@ function assembleCore(options: {
     interrupt,
     respond: respondTurn,
     sshHostAsked,
+    messageAsked,
     answer,
     answeredAlready,
     retry,
@@ -1114,6 +1118,7 @@ function assembleCore(options: {
     forgetChat: (chatId) => {
       keepAwake.set(`chat:${chatId}`, false)
       forgetChat(chatId)
+      sendConsent.forget(chatId)
       panelHolds.chatGone(chatId)
     },
     removeWorkDir: (chat) => removeWorkDir(chat),
@@ -1221,8 +1226,15 @@ function assembleCore(options: {
 
   // Approves or denies a request; with trust, first adds the SSH server its card offered (sshHostAsked) to Allowed SSH
   // hosts: the space's own list ("This space") or Settings' ("All spaces"). The lists add up (sshHostsOf), so nothing
-  // else needs it. A worker's card writes to its space.
-  const respond = (chat: Chat, requestId: string, allow: boolean, trust?: unknown) => {
+  // else needs it. A worker's card writes to its space. With always, first lets the chat message the space its card
+  // named (messageAsked) from now on.
+  const respond = (chat: Chat, requestId: string, allow: boolean, trust?: unknown, always?: unknown) => {
+    if (always !== undefined) {
+      const space = messageAsked(chat, requestId)
+      if (always !== true || !allow || !space) throw new Error('This request has nothing to always allow')
+      // One deleted while the card waited was forgotten already.
+      if (chats.has(space.chatId)) sendConsent.allowAlways(chat, space.chatId)
+    }
     if (trust !== undefined) {
       if (trust !== 'space' && trust !== 'global') throw new Error('Always allow takes "space" or "global"')
       if (!allow) throw new Error('Always allow approves the request')
@@ -1617,6 +1629,7 @@ function assembleCore(options: {
       if (parent) settleAwaiting(parent)
     },
     updateChat,
+    askBeforeMessaging: (chat, to) => sendConsent.askAgain(chat, String(to)),
     checkActive,
     setModel,
     sendMessage: (chat, text, uploads, steering, modes, id) => {

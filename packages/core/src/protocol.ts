@@ -106,6 +106,8 @@ type ChatDeps = Pick<SharedDeps, 'broadcast' | 'chatFor'> & {
   groupActions: Pick<GroupActions, 'create' | 'remove'>
   deleteChat: (chat: Chat) => void
   updateChat: (chat: Chat, change: Partial<ChatInfo>, options?: { later?: boolean }) => void
+  /** Takes back that chat may message the space with this id without asking (send-consent.ts). */
+  askBeforeMessaging: (chat: Chat, to: unknown) => void
   /** The words of an extension's live card in the chat, for Search. */
   cardText: (chat: Chat, entry: ChatEntry) => string | undefined
   checkActive: (chat: Chat) => void
@@ -190,6 +192,7 @@ function chatHandlers(deps: ChatDeps) {
       deps.checkActive(chat)
       return deps.updateChat(chat, { sshHosts: hosts, profile: undefined, profileNotice: undefined })
     },
+    'chat.askBeforeMessaging': (message) => deps.askBeforeMessaging(chatFor(message.chatId), message.to),
     'worker.review': (message, reply) => {
       const chat = chatFor(message.chatId)
       if (typeof message.workerId !== 'string') throw new Error('Which subagent?')
@@ -246,7 +249,7 @@ type TurnDeps = Pick<SharedDeps, 'chatFor'> & {
   setQueue: (chat: Chat, queue: QueuedMessage[]) => void
   editQueued: (chat: Chat, id: string, text?: string, hold?: boolean) => void
   interrupt: (chat: Chat, force: boolean) => void
-  respond: (chat: Chat, requestId: string, allow: boolean, trust?: unknown) => void
+  respond: (chat: Chat, requestId: string, allow: boolean, trust?: unknown, always?: unknown) => void
   answer: (chat: Chat, requestId: string, answers: unknown) => void
   /** Whether the card was answered already (another window got there first). */
   answeredAlready: (chat: Chat, requestId: string, kind: 'permission' | 'question') => boolean
@@ -353,7 +356,7 @@ function turnHandlers(deps: TurnDeps) {
     'permission.respond': (message, reply) => {
       const chat = chatFor(message.chatId)
       if (deps.answeredAlready(chat, message.requestId, 'permission')) return reply({ type: 'request.answered', chatId: chat.info.id, requestId: message.requestId })
-      return deps.respond(chat, message.requestId, message.allow === true, message.trustHost)
+      return deps.respond(chat, message.requestId, message.allow === true, message.trustHost, message.always)
     },
     'question.respond': (message, reply) => {
       const chat = chatFor(message.chatId)

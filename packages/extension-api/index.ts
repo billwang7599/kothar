@@ -338,7 +338,9 @@ export type ChatEntry = { at: string } & (
   | { type: 'turn.changes'; key: string; items: ChangeItem[] }
   // sshHost: set by the core when the request is a command that reaches one SSH server, and listing that server (with
   // its key) would let it run without asking. The card offers to add it to the space's or Settings' Allowed SSH hosts.
-  | (PermissionRequest & { sshHost?: { host: string; key?: string } })
+  // alwaysMessage: set by the core on its card before a chat messages a space on Allow all: the space the card offers to
+  // let it message without asking.
+  | (PermissionRequest & { sshHost?: { host: string; key?: string }; alwaysMessage?: { chatId: string; name: string } })
   // frame: the page an extension showed under the call (ExtensionTool.frame).
   | (Extract<EngineEvent, { type: 'tool.completed' }> & { frame?: ToolFrameRef })
   | Exclude<

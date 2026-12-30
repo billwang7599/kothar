@@ -67,8 +67,8 @@ export const UNANSWERED = {
   removed: "The user took the message out of that space's queue before it ran, so it won't be answered.",
   off: 'Space messaging was turned off (Settings → Permissions → Spaces can see each other) before it answered.',
   allowAll:
-    "It wasn't delivered: that space was put on Allow all while the message waited, and the user hasn't agreed to send " +
-    'it there. Sending it again asks them first.',
+    "It wasn't delivered: that space is on Allow all, and the user hasn't agreed to this message or has stopped always " +
+    'allowing them. Sending it again asks them first.',
 } as const
 
 /** The turn (its input's `at`) whose reply went back, and the senders it went to. */
@@ -120,7 +120,8 @@ export type SpaceMessagesDeps<C extends Chat> = {
   replied: (space: C) => Replied | undefined
   setReplied: (space: C, replied: Replied) => void
   // Whether a message the user wasn't asked about needs their yes to reach the space now (send-consent.ts).
-  needsYes: (sender: C, space: C) => boolean
+  // sender: undefined when it's gone, and what the user allowed it with it.
+  needsYes: (sender: C | undefined, space: C) => boolean
 }
 
 // A message from another space still waiting in the queue, not a reply to one of this space's own.
@@ -249,13 +250,12 @@ export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, 
     unanswered,
     /**
      * What of a queue may start the space's turn now. A message that needs the user's yes by now (the space was put on
-     * Allow all while it waited) is left out, and its sender hears so. One tried again reached the space before.
+     * Allow all, or its sender's Always allow taken back, while it waited) is left out, and its sender hears so. One tried again reached the space before.
      */
     delivers<Q extends { report?: QueuedReport; again?: true }>(space: C, queue: Q[]): Q[] {
       const refused = queue.filter((q) => {
         if (!isQuestion(q) || q.again || q.report!.space!.allowed) return false
-        const sender = chat(q.report!.chatId)
-        return !!sender && needsYes(sender, space)
+        return needsYes(chat(q.report!.chatId), space)
       })
       if (!refused.length) return queue
       replyTo(space, questionsIn(refused), '', UNANSWERED.allowAll)

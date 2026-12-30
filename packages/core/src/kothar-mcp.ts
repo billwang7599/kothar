@@ -70,6 +70,10 @@ const reachesFrom = (hub: Hub, caller: ChatState, chat: ChatState) => reaches(ca
 // Reached only because both are spaces: never stopped.
 const reachedAsSpace = (hub: Hub, caller: ChatState, chat: ChatState) =>
   reachesAsSpace(caller, chat, spacesOn(hub)) && !reaches(caller, chat, hub.seesAll(caller.id))
+// How send_message says that a space on Allow all asks the user first (send-consent.ts).
+const ALLOW_ALL_ASKS =
+  ' If that space is on Allow all, the user is shown the message and says yes first, unless they always allow it or ' +
+  'Allow all is on for this chat.'
 // What the reach tools add about other spaces while Spaces can see each other is on for this caller.
 const aboutSpaces = (hub: Hub, caller: ChatState) => spacesOn(hub) && isSpace(caller)
 
@@ -181,12 +185,11 @@ const TOOLS: Record<string, Tool> = {
       (aboutSpaces(hub, caller)
         ? ' To another space it goes as a message from this space, never as the user, and waits for its current turn ' +
           "to end. That space's final reply comes back to you as a message on its own when its turn ends, so don't " +
-          `poll it or wait for it. A chain of messages between spaces stops after ${MAX_SPACE_HOPS} hops.`
+          `poll it or wait for it. A chain of messages between spaces stops after ${MAX_SPACE_HOPS} hops.${ALLOW_ALL_ASKS}`
         : hub.seesAll(caller.id)
           ? ` To a space it goes as a message from "${caller.name}", never as the user, and waits for its current turn ` +
             "to end. That space's final reply comes back to you as a message on its own when its turn ends, so don't " +
-            `poll it or wait for it. A chain of such messages stops after ${MAX_SPACE_HOPS} hops. If that space is on ` +
-            'Allow all, the user is shown the message and says yes first, unless Allow all is on for this chat.'
+            `poll it or wait for it. A chain of such messages stops after ${MAX_SPACE_HOPS} hops.${ALLOW_ALL_ASKS}`
           : ''),
     input: z.object({ chatId: z.string(), text: z.string().min(1) }),
     async run({ hub, caller, reachable }: Context, { chatId, text }: { chatId: string; text: string }) {

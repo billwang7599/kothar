@@ -1472,6 +1472,30 @@ test('an SSH card offers Always allow for its host, in this space or all spaces;
   expect(container.textContent).toContain('Approve')
 })
 
+test('the card before a chat messages a space on Allow all offers Always allow, and says what that allows', () => {
+  const card = (alwaysMessage?: { chatId: string; name: string }): Item => ({
+    kind: 'permission',
+    requestId: 'r1',
+    name: 'Send a message to "Payments"',
+    toolKind: 'other',
+    summary: 'Hello',
+    input: {},
+    outcome: 'pending',
+    buttons: { allow: 'Send message', deny: 'Don’t send' },
+    ...(alwaysMessage && { alwaysMessage }),
+  })
+  const sent: ClientMessage[] = []
+  const buttons = () => [...container.querySelectorAll<HTMLButtonElement>('[data-request] button')].map((b) => b.textContent)
+  render({ name: 'Storefront', status: 'waiting', items: [USER, card({ chatId: 's2', name: 'Payments' })] }, (m) => sent.push(m))
+  expect(buttons()).toEqual(['Send message', 'Don’t send', 'Always allow'])
+  const always = container.querySelector<HTMLButtonElement>('[data-always-message]')!
+  expect(document.getElementById(always.getAttribute('aria-describedby')!)!.textContent).toContain('lets Storefront message Payments without asking')
+  act(() => always.click())
+  expect(sent.at(-1)).toEqual({ type: 'permission.respond', chatId: 'c1', requestId: 'r1', allow: true, always: true })
+  render({ status: 'waiting', items: [USER, card()] })
+  expect(buttons()).toEqual(['Send message', 'Don’t send'])
+})
+
 test("a subagent's own view shows where its request waits, with a way to the space instead of Approve", () => {
   const select = vi.fn()
   render(worker(), () => {}, { chats: [SPACE], select })

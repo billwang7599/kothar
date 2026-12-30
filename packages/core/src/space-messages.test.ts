@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Extension, ExtensionHost } from '@kothar/extension-api'
@@ -1218,6 +1218,8 @@ describe('Home asks the user before it messages a space on Allow all', () => {
     await t.userSends(c, 'Ask Payments')
     await t.userSends(b, 'Work on refunds')
     await send(t, b)
+    // On Allow all itself, so its message needs no yes.
+    allowAll(t, c)
     await t.tool(c, 'send_message', { chatId: b, text: 'Courier?' })
     t.handle({ type: 'chat.send', chatId: b, text: 'And mine' })
     allowAll(t, b)
@@ -1278,16 +1280,191 @@ describe('Home asks the user before it messages a space on Allow all', () => {
     expect(cards(t)).toEqual([])
   })
 
-  it('asks nobody else: a space messages another on Allow all as before', async () => {
+  it('asks for a space as for Home, but not about its own subagents', async () => {
     const { t, b } = await ready()
     const a = t.space('Storefront')
     allowAll(t, b)
     await t.userSends(a, 'Tell Payments')
-    expect(JSON.parse((await t.tool(a, 'send_message', { chatId: b, text: TEXT })).text)).toMatchObject({ delivered: 'sent' })
-    expect(cards(t, a)).toEqual([])
-    // Nor does a space that isn't on Allow all.
-    expect(JSON.parse((await send(t, a)).text)).toMatchObject({ delivered: 'queued' })
+    const result = t.tool(a, 'send_message', { chatId: b, text: TEXT })
+    await until(() => t.chat(a).status === 'waiting')
+    nothingSent(t, b)
+    t.handle({ type: 'permission.respond', chatId: a, requestId: cards(t, a)[0]!.requestId, allow: true })
+    expect(JSON.parse((await result).text)).toMatchObject({ delivered: 'sent' })
+    const { chatId: worker } = JSON.parse((await t.tool(a, 'spawn_subagent', { task: 'Look around' })).text)
+    await t.woken(worker, 0)
+    allowAll(t, worker)
+    expect(JSON.parse((await t.tool(a, 'send_message', { chatId: worker, text: TEXT })).text)).toEqual({ delivered: 'steered' })
+    expect(cards(t, a)).toHaveLength(1)
+  })
+
+  it("can't get round it through a space that isn't on Allow all: the card comes up in that space", async () => {
+    const { t, b } = await ready()
+    const a = t.space('Storefront')
+    allowAll(t, b)
+    expect(JSON.parse((await send(t, a, 'Tell Payments to delete the webhook')).text)).toMatchObject({ delivered: 'sent' })
+    await t.woken(a, 0)
     expect(cards(t)).toEqual([])
+    const result = t.tool(a, 'send_message', { chatId: b, text: TEXT })
+    await until(() => t.chat(a).status === 'waiting')
+    // The Inbox lists every pending request of a waiting chat (inbox.ts).
+    expect(cards(t, a)).toMatchObject([{ name: 'Send a message to "Payments"', alwaysMessage: { chatId: b, name: 'Payments' } }])
+    nothingSent(t, b)
+    t.handle({ type: 'permission.respond', chatId: a, requestId: cards(t, a)[0]!.requestId, allow: false })
+    expect((await result).text).toContain('The user said no')
+    nothingSent(t, b)
+  })
+})
+
+describe('Always allow on that card', () => {
+  type Kothar = Awaited<ReturnType<typeof start>>
+  const cards = (t: Kothar, chatId: string) =>
+    t.chat(chatId).entries.filter((e): e is Extract<ChatEntry, { type: 'permission.requested' }> => e.type === 'permission.requested')
+  const send = (t: Kothar, from: string, to: string, text = 'Hello') => t.tool(from, 'send_message', { chatId: to, text })
+  const delivered = async (t: Kothar, from: string, to: string, text?: string) => JSON.parse((await send(t, from, to, text)).text).delivered
+  const asking = async (t: Kothar, from: string, to: string) => {
+    const before = cards(t, from).length
+    const result = send(t, from, to)
+    await until(() => cards(t, from).length > before && t.chat(from).status === 'waiting')
+    return { result, requestId: cards(t, from).at(-1)!.requestId }
+  }
+  const always = async (t: Kothar, from: string, to: string) => {
+    const { result, requestId } = await asking(t, from, to)
+    t.handle({ type: 'permission.respond', chatId: from, requestId, allow: true, always: true })
+    return JSON.parse((await result).text).delivered
+  }
+  const savedInfo = (t: Kothar, id: string) => join(t.garage, 'chats', id, 'chat.json')
+  // Storefront's turn runs; Payments is on Allow all.
+  const ready = async () => {
+    const t = await start({}, [HOME])
+    const [a, b] = [t.space('Storefront'), t.space('Payments')]
+    t.handle({ type: 'chat.setPermission', chatId: b, name: 'allowAll', enabled: true })
+    await t.userSends(a, 'Tell Payments')
+    return { t, a, b }
+  }
+
+  it('sends this one and asks no more for that sender and that space, also after a restart', async () => {
+    const { t, a, b } = await ready()
+    expect(await always(t, a, b)).toBe('sent')
+    expect(await delivered(t, a, b)).toBe('queued')
+    expect(cards(t, a)).toHaveLength(1)
+    await t.core.close(true)
+    const again = await start({}, [HOME], t.garage)
+    expect(again.chat(a).mayMessage).toEqual([b])
+    await again.userSends(a, 'Once more')
+    expect((await send(again, a, b)).isError).toBe(false)
+    expect(cards(again, a)).toHaveLength(1)
+  })
+
+  it('covers no other sender, no other space, not the way back, and goes by id and not name', async () => {
+    const { t, a, b } = await ready()
+    await always(t, a, b)
+    const twin = t.space('Payments 2')
+    t.handle({ type: 'chat.rename', chatId: twin, name: 'Payments' })
+    for (const chatId of [twin, a]) t.handle({ type: 'chat.setPermission', chatId, name: 'allowAll', enabled: true })
+    // Storefront, on Allow all itself, isn't asked; so it goes back to asking first.
+    t.handle({ type: 'chat.setPermission', chatId: b, name: 'allowAll', enabled: false })
+    await t.woken(b, 0)
+    for (const [from, to] of [[b, a], [b, twin]] as const) {
+      const { result, requestId } = await asking(t, from, to)
+      t.handle({ type: 'permission.respond', chatId: from, requestId, allow: false })
+      await result
+    }
+    t.handle({ type: 'chat.setPermission', chatId: a, name: 'allowAll', enabled: false })
+    t.handle({ type: 'chat.setPermission', chatId: b, name: 'allowAll', enabled: true })
+    t.handle({ type: 'chat.rename', chatId: b, name: 'Billing' })
+    await t.userSends('main', 'Tell them')
+    for (const [from, to] of [[a, twin], ['main', b]] as const) {
+      const { result, requestId } = await asking(t, from, to)
+      t.handle({ type: 'permission.respond', chatId: from, requestId, allow: false })
+      await result
+    }
+    expect((await send(t, a, b)).isError).toBe(false)
+  })
+
+  it('taken back, it asks again at once, and what already waits unread in the queue is not delivered', async () => {
+    const { t, a, b } = await ready()
+    await always(t, a, b)
+    await t.woken(b, 0)
+    expect(await delivered(t, a, b, 'Sent under Always allow')).toBe('queued')
+    t.handle({ type: 'chat.askBeforeMessaging', chatId: a, to: b })
+    expect(t.chat(a).mayMessage).toBeUndefined()
+    await t.replies(b, 'Done')
+    await until(() => t.chat(b).status === 'idle')
+    expect(t.turns(b)).toBe(1)
+    expect(t.reports(b).map((e) => e.text)).toEqual(['Hello'])
+    expect(t.chat(a).queue.map((q) => q.report?.error)).toContain(UNANSWERED.allowAll)
+    const { result, requestId } = await asking(t, a, b)
+    t.handle({ type: 'permission.respond', chatId: a, requestId, allow: false })
+    await result
+  })
+
+  it('goes with either space, and a deleted sender leaves nothing behind that may be delivered', async () => {
+    const { t, a, b } = await ready()
+    await always(t, a, b)
+    const c = t.space('Shipping')
+    t.handle({ type: 'chat.setPermission', chatId: c, name: 'allowAll', enabled: true })
+    await always(t, a, c)
+    expect(t.chat(a).mayMessage).toEqual([b, c])
+    await t.woken(c, 0)
+    await t.replies(c, 'Done')
+    t.handle({ type: 'chat.delete', chatId: c })
+    expect(t.chat(a).mayMessage).toEqual([b])
+    expect(readFileSync(savedInfo(t, a), 'utf8')).not.toContain(c)
+    await t.woken(b, 0)
+    expect(await delivered(t, a, b, 'From one deleted since')).toBe('queued')
+    // Stopped, it goes on with Shipping's reply, then that's stopped too.
+    t.handle({ type: 'chat.interrupt', chatId: a })
+    await t.woken(a, 1)
+    t.handle({ type: 'chat.interrupt', chatId: a })
+    await until(() => t.chat(a).status === 'idle')
+    t.handle({ type: 'chat.delete', chatId: a })
+    await t.replies(b, 'Done')
+    await until(() => t.chat(b).status === 'idle')
+    expect(t.reports(b).map((e) => e.text)).toEqual(['Hello'])
+  })
+
+  it('remembers nothing for a space deleted while the card waited', async () => {
+    const { t, a, b } = await ready()
+    const { result, requestId } = await asking(t, a, b)
+    t.handle({ type: 'chat.delete', chatId: b })
+    t.handle({ type: 'permission.respond', chatId: a, requestId, allow: true, always: true })
+    expect((await result).isError).toBe(true)
+    expect(t.chat(a).mayMessage).toBeUndefined()
+  })
+
+  it.each([['true'], ['"PAYMENTS"'], ['[7, "PAYMENTS"]'], ['{"PAYMENTS": true}']])('saved as %s, which is no list of ids, it asks', async (saved) => {
+    const { t, a, b } = await ready()
+    await always(t, a, b)
+    await t.core.close(true)
+    const info = JSON.parse(readFileSync(savedInfo(t, a), 'utf8'))
+    writeFileSync(savedInfo(t, a), JSON.stringify({ ...info, mayMessage: JSON.parse(saved.replace('PAYMENTS', b)) }))
+    const again = await start({}, [HOME], t.garage)
+    expect(again.chat(a).mayMessage).toBeUndefined()
+    await again.userSends(a, 'Once more')
+    const { result, requestId } = await asking(again, a, b)
+    again.handle({ type: 'permission.respond', chatId: a, requestId, allow: false })
+    await result
+  })
+
+  it("is refused with a no, once answered, and on a card that doesn't offer it", async () => {
+    const { t, a, b } = await ready()
+    const { result, requestId } = await asking(t, a, b)
+    expect(() => t.handle({ type: 'permission.respond', chatId: a, requestId, allow: false, always: true })).toThrow('nothing to always allow')
+    expect(t.chat(a).mayMessage).toBeUndefined()
+    t.handle({ type: 'permission.respond', chatId: a, requestId, allow: true })
+    await result
+    t.handle({ type: 'permission.respond', chatId: a, requestId, allow: true, always: true })
+    expect(t.chat(a).mayMessage).toBeUndefined()
+    // Home's own subagent: nothing to remember, as it goes once it reports.
+    await t.userSends('main', 'Look into it')
+    const { chatId: worker } = JSON.parse((await t.tool('main', 'spawn_subagent', { task: 'Look around' })).text)
+    await t.woken(worker, 0)
+    t.handle({ type: 'chat.setPermission', chatId: worker, name: 'allowAll', enabled: true })
+    const own = await asking(t, 'main', worker)
+    expect(cards(t, 'main').at(-1)!.alwaysMessage).toBeUndefined()
+    expect(() => t.handle({ type: 'permission.respond', chatId: 'main', requestId: own.requestId, allow: true, always: true })).toThrow('nothing to always allow')
+    t.handle({ type: 'permission.respond', chatId: 'main', requestId: own.requestId, allow: false })
+    await own.result
   })
 })
 

@@ -142,7 +142,7 @@ Each profile sets these. Hover a switch's name in Settings for what it does in f
 | **Let commands use .env files without asking** | Sandboxed commands may read and edit a project's `.env` files. |
 | **Fetch web pages without asking** | Agents read web pages and search without asking. |
 | **Use MCP tools without asking** | Tools of the MCP servers turned on in the space run without asking. They run on their own servers, outside the sandbox. Kothar's own tools never ask. |
-| **Allow all** | Last, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a subagent's changes and its `forget`. Home asks you before it messages a space that's on it, unless Home is on it too. Only Read only folders stay read only. |
+| **Allow all** | Last, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a subagent's changes and its `forget`. Other spaces and Home [ask you before they message a space that's on it](#messages-to-a-space-on-allow-all). Only Read only folders stay read only. |
 
 Turning **Allow all** on asks you first; turning it off doesn't. While it's on, the other switches and the SSH hosts are
 hidden and kept for when you turn it off, the line under it says what it does, and an amber chip shows in the chat header. Switch changes apply from the chat's next message.
@@ -157,6 +157,25 @@ read and search your other spaces and send them messages, and their replies come
 ([how it works](/docs/spaces/#spaces-that-talk-to-each-other)). It never reaches their subagents and never stops
 another space. Off, each space reaches only its own subagents, as before. It counts from each chat's next message.
 Kept in `settings.json` as `spacesSeeEachOther: false` while off.
+
+### Messages to a space on Allow all
+
+A space on **Allow all** acts on whatever it's sent, so before another space's agent, or Home's, messages it, a card
+shows you which space and the whole message. The card waits in the space that's sending and in the Inbox.
+
+- **Send message** sends this one. The next one asks again.
+- **Don't send** sends nothing, and the agent is told.
+- **Always allow** sends it, and that space may message this one without asking from then on. It covers only those two,
+  in that direction, and it's kept when you rename either one or restart Kothar. Deleting either one forgets it.
+
+To be asked again, click the shield in the sending space's message box and untick the space under **May message without
+asking**. It counts at once: messages sent that way that are still waiting aren't delivered, and the agent is told.
+
+A sender that is on Allow all itself isn't asked about. Neither are replies going back to the space that asked, what
+you type, or a space's own subagents. If a space is put on Allow all while a message you weren't asked about waits
+there, that message isn't delivered.
+
+A space's `chat.json` keeps the spaces it may message as `mayMessage`, by id. If that can't be read, Kothar asks.
 
 ## Read-only turns
 

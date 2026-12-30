@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { BUILT_IN_PROFILES, PERMISSION_SWITCHES, type ClientMessage, type PermissionProfile, type PermissionSwitch, type WorkFolder } from '@kothar/core/shared'
 import { ConfirmDialog } from '../controls.tsx'
 import type { ChatView } from '../state.ts'
+import { PermissionViewContext } from './waiting-card.ts'
 import { formatBinding } from '../shortcuts.ts'
 import { chipHint, cycleProfile, looserThanDefault, PermissionChip, permissionProfile, PROFILE_LINES, profileLine, ProfileNotice, shortSwitchesLine, switchesSummary } from './permission-chip.tsx'
 
@@ -41,14 +42,16 @@ const chat: ChatView = {
 const space: ChatView = { ...chat, id: 's1', name: 'Payments' }
 
 let managed: string[] = []
-function show(own: Partial<ChatView>, sent: ClientMessage[], { above = [] as ChatView[], folder = workFolder, disabled = false } = {}) {
+function show(own: Partial<ChatView>, sent: ClientMessage[], { above = [] as ChatView[], folder = workFolder, disabled = false, others = [] as ChatView[] } = {}) {
   const props = { chat: { ...chat, ...own }, above, workFolder: folder, disabled, send: (m: ClientMessage) => sent.push(m), manage: (profile: string) => managed.push(profile) }
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider>
-            <PermissionChip {...props} />
+            <PermissionViewContext value={{ chats: [props.chat, ...others], workFolder: folder }}>
+              <PermissionChip {...props} />
+            </PermissionViewContext>
             <ProfileNotice chat={props.chat} send={props.send} />
             <ConfirmDialog />
           </Tooltip.Provider>
@@ -132,6 +135,21 @@ describe('the permission chip', () => {
     expect(chip().className).toContain('text-amber')
     // Showing a chat never rewrites its switches: an old chat stays Custom until the user picks.
     expect(sent).toEqual([])
+  })
+
+  test('lists the spaces it may message without asking by their names now, and unticking one asks again', () => {
+    const sent: ClientMessage[] = []
+    const others = [{ ...chat, id: 'c2', name: 'Billing' }, { ...chat, id: 'c3', name: 'Shipping' }]
+    const allowed = () => [...document.querySelectorAll<HTMLElement>('[data-may-message]')]
+    show(ALWAYS_ASK, sent, { others })
+    open()
+    expect(allowed()).toEqual([])
+    // One that's gone isn't listed.
+    show({ ...ALWAYS_ASK, mayMessage: ['c2', 'gone'] }, sent, { others })
+    expect(document.querySelector('[data-menu]')!.textContent).toContain('May message without asking')
+    expect(allowed().map((row) => [row.getAttribute('aria-checked'), row.textContent])).toEqual([['true', 'BillingUntick to be asked again']])
+    act(() => allowed()[0]!.click())
+    expect(sent).toEqual([{ type: 'chat.askBeforeMessaging', chatId: 'c1', to: 'c2' }])
   })
 
   test('its tooltip names the profile, the Switch permissions key (never Shift+Tab), and engines that never ask', () => {
