@@ -336,6 +336,14 @@
     scrollbar-color: auto;
   }
 
+  /* WebKit reserves no stable gutter where scrollbars overlay (a Mac's default), yet this bar takes its room once the
+     content overflows. Always drawn (its track is clear), it holds that room either way. Touch has its own (touch.css). */
+  @media not (pointer: coarse) {
+    .scroll-inset {
+      overflow-y: scroll;
+    }
+  }
+
   .scroll-inset::-webkit-scrollbar {
     width: 14px;
     height: 14px;
@@ -386,6 +394,33 @@
 @supports not selector(::-webkit-scrollbar) {
   nav[data-reorder] {
     padding-right: 14px;
+  }
+}
+
+/* The other .scroll-inset boxes in Firefox: what's in them stops 14 px short instead (10 in a tight box), any scrollbar
+   included. Where the computer always shows scrollbars, Firefox's takes a few px, which it counts in 100cqi and not in
+   100%, so the margin makes up only the rest. A box whose padding already carries the room (the list above, Settings'
+   pad.ts) just gets the bar's px back. Not for a grid's cards, nor code, whose lines run on past the edge. Touch has
+   touch.css. In a layer, so a margin a piece sets itself wins. */
+@layer base {
+  @supports not selector(::-webkit-scrollbar) {
+    @media not (pointer: coarse) {
+      .scroll-inset:not(.grid, .overflow-auto) {
+        --bar: 14px;
+        container-type: inline-size;
+        &.scroll-inset-tight {
+          --bar: 10px;
+        }
+        &:is([data-reorder], [class*='supports-']) {
+          --bar: 0px;
+        }
+        /* In a row (a palette's footer), only its last piece. */
+        &:not(.overflow-y-hidden) > *,
+        > :last-child {
+          margin-right: calc(var(--bar) - 100cqi + 100%);
+        }
+      }
+    }
   }
 }
 
