@@ -91,11 +91,18 @@ export function groupStart(entries: readonly Entry[], entry: number): number {
 }
 
 const startsTurn = (e: Entry) => (e.type === 'user.message' && !e.midTurn) || (e.type === 'worker.report' && e.quiet !== true)
+const endsTurn = (e: Entry) => e.type === 'turn.completed' || e.type === 'session.ended'
 
-/** Every entry from `entry` on that isn't gone already: what Edit and Undo take. */
+/**
+ * What Edit and Undo take: every entry from `entry` on that isn't gone already. A message steered into a turn leaves that
+ * turn's end: the turn stays, up to the message, and without its end it would read as cut off by a quit (quitMidTurn).
+ */
 export function entriesFrom(entries: readonly Entry[], entry: number): number[] {
+  const found = entries[entry]
+  const steered = found?.type === 'user.message' && found.midTurn === true
+  const end = steered ? entries.findIndex((e, i) => i > entry && endsTurn(e)) : -1
   const taken: number[] = []
-  for (let i = entry; i < entries.length; i++) if (entries[i]!.type !== 'entry.removed') taken.push(i)
+  for (let i = entry; i < entries.length; i++) if (i !== end && entries[i]!.type !== 'entry.removed') taken.push(i)
   return taken
 }
 
@@ -395,11 +402,13 @@ export function openMessageEdits(deps: MessageEditsDeps) {
       }
       if (e.type !== 'user.message') return []
       const files = attachmentsHere(here, e.attachments)
-      return [{ text: e.text, ...(files && { attachments: files }), ...(e.from !== undefined && { from: e.from }), ...(e.modes && { modes: e.modes }), ...(e.sent !== undefined && { sent: e.sent }), ...(e.again && { again: e.again }) }]
+      // In a space, what no extension sent is the user's. A subagent's may be its lead's: it isn't theirs to take back.
+      const byUser = e.from === undefined && !e.again && !chat.info.worker
+      return [{ text: e.text, ...(byUser && { byUser }), ...(files && { attachments: files }), ...(e.from !== undefined && { from: e.from }), ...(e.modes && { modes: e.modes }), ...(e.sent !== undefined && { sent: e.sent }), ...(e.again && { again: e.again }) }]
     })
     const kept = [...attachments, ...before.flatMap((m) => m.attachments ?? [])].map((a) => a.path)
     const then = () => {
-      const waits = deps.enqueue(chat, { text, ...(attachments.length && { attachments }), ...(message.modes && { modes: message.modes }), ...(message.sent !== undefined && { sent: message.sent }) }, before, true)
+      const waits = deps.enqueue(chat, { text, byUser: true, ...(attachments.length && { attachments }), ...(message.modes && { modes: message.modes }), ...(message.sent !== undefined && { sent: message.sent }) }, before, true)
       if (waits) deps.broadcast({ type: 'error', message: `Your edit waits in the queue and goes once the chat can run. ${waits}` })
     }
     return remove(chat, entriesFrom(chat.entries, start), { keep: kept, still, then })

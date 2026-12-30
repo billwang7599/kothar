@@ -47,6 +47,7 @@ import { isReviewAction, type ReviewAction } from './worker-checkouts.ts'
 import { checkSwitch } from './settings.ts'
 import { hasSend, sendIdOf, tookSend } from './sends.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
+import { unusedFiles } from './message-edits.ts'
 import { deleteCopies } from './take-back.ts'
 import type { HandBacks } from './hand-backs.ts'
 import { WITH_ENGINE } from './turn-queue.ts'
@@ -293,7 +294,8 @@ function turnHandlers(deps: TurnDeps) {
       const removed = chat.queue.find((q) => q.id === message.id)
       if (!removed) return
       // The user's own words go back to the window that asked, only once they're out of the queue (take-back.ts), and are
-      // kept until it says it has them (hand-backs.ts). Nobody typed any other message, so its files just go.
+      // kept until it says it has them (hand-backs.ts). Nobody typed any other message, so its files just go, once it's
+      // out of the queue: those of one tried again stay, as the message it copies is still in the chat.
       const { id, text, attachments: files = [] } = removed
       const giveBack = () => {
         if (!removed.byUser) return
@@ -305,7 +307,9 @@ function turnHandlers(deps: TurnDeps) {
         }
         deps.handBacks.give(chat, id)
       }
-      const dropFiles = () => !removed.byUser && deleteCopies(files.map((a) => a.path))
+      const dropFiles = () => {
+        if (!removed.byUser && files.length) deleteCopies(unusedFiles(chat, files.map((a) => a.path)))
+      }
       if (removed.steering) {
         if (!removed.takeBack || !chat.session?.unsteer) throw new Error(WITH_ENGINE)
         const over = (landed: boolean) => {
@@ -317,8 +321,8 @@ function turnHandlers(deps: TurnDeps) {
         return chat.session.unsteer(id)
       }
       giveBack()
+      deps.setQueue(chat, chat.queue.filter((q) => q !== removed))
       dropFiles()
-      return deps.setQueue(chat, chat.queue.filter((q) => q !== removed))
     },
     'chat.handedBack': (message, reply) => {
       const chat = chatFor(message.chatId)
