@@ -368,6 +368,21 @@ async function popupFills(page: Page, tag: string, title: string) {
   expectThat(!fair.length, `${tag}: no finger area covers a neighbour in ${title} ${fair.join('; ')}`)
 }
 
+/** The Inbox is a view, not a popup: it has the whole window as a chat does, with the list button in its header. */
+async function inboxFills(page: Page, tag: string) {
+  const view = page.locator('[data-inbox-view]')
+  await view.locator('[data-inbox]').waitFor()
+  await atRest(page)
+  const r = await view.evaluate((el) => {
+    const b = el.getBoundingClientRect()
+    return { fills: b.left <= 0.5 && b.top <= 0.5 && b.right >= innerWidth - 0.5 && b.bottom >= innerHeight - 0.5, popup: !!document.querySelector('[data-popup]'), chat: !!document.querySelector<HTMLElement>('[data-chat-header]')?.offsetParent }
+  })
+  expectThat(r.fills && !r.popup && !r.chat, `${tag}: the Inbox fills the main area in the chat's place ${JSON.stringify(r)}`)
+  await fingerCheck(page, '[data-inbox-header] [data-back]', `${tag}: the Inbox's list button takes a 44 px finger`)
+  const fair = await fairFingers(page)
+  expectThat(!fair.length, `${tag}: no finger area covers a neighbour in the Inbox ${fair.join('; ')}`)
+}
+
 async function run(engine: BrowserType, name: string, size: { width: number; height: number }, url: string) {
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
@@ -527,7 +542,7 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
     expectThat(!(await euro.locator('kbd').count()), `${tag}: a question's choices show no number keys`)
     await shot('7-question')
 
-    // Settings and the Inbox, from the list: popups fill the window.
+    // Settings, from the list: a popup fills the window.
     await back.tap()
     await sheet.waitFor()
     await page.getByRole('button', { name: 'Settings', exact: true }).last().tap()
@@ -540,9 +555,14 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
       await sheet.waitFor()
     }
     await sheet.getByRole('button', { name: /^Inbox/ }).first().tap()
-    await popupFills(page, tag, 'Inbox')
+    await inboxFills(page, tag)
     await shot('9-inbox')
-    await page.locator('[data-popup] button[aria-label="Close Inbox"]').tap()
+    // Its header's list button goes back to the list, and a space there to its chat.
+    await page.locator('[data-inbox-header] [data-back]').tap()
+    await sheet.waitFor()
+    await sheet.locator('button[data-chat-id]').first().tap()
+    await page.locator('[data-inbox-view]').waitFor({ state: 'detached' })
+    await box.waitFor()
     expectThat((await sideways(page)) === '', `${tag}: nothing scrolls sideways at the end ${await sideways(page)}`)
   } catch (e) {
     expectThat(false, `${tag}: ${String(e).split('\n')[0]}`)

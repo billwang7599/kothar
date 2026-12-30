@@ -2,7 +2,7 @@
 
 ## Panels
 
-`panels` adds tabs to the right sidebar, or popups over the chat. Each sidebar has its tabs, which show a panel in the sidebar, and its launchers, which open a popup or a dock. The left sidebar's launchers sit right below **Home**; its tab bar (**Spaces** first, and fixed) shows only when a tab has been moved there, since a bar with one tab has nothing to pick. The right sidebar's tab bar hides the same way when it has one tab. Each sidebar shows them as a list or a row of icons, as the user picks in **Settings → Appearance → Sidebar navigation**. The Inbox isn't a launcher: it's a button in the chat's top bar. The user can drag any other icon along its row or onto the other sidebar's row, or move it along its row with ⌥← and ⌥→ (Alt+← and Alt+→ off the Mac) while it has focus; it always stays among icons of its own kind, and the other icons slide aside to show where it will land. Tabs start on the right and launchers on the left; a panel can't choose its side, and a tab works the same in either. A panel's code runs in Kothar's core, not
+`panels` adds tabs to the right sidebar, or popups over the chat. Each sidebar has its tabs, which show a panel in the sidebar, and its launchers, which open a popup or a dock. The left sidebar's launchers sit right below **Home**; its tab bar (**Spaces** first, and fixed) shows only when a tab has been moved there, since a bar with one tab has nothing to pick. The right sidebar's tab bar hides the same way when it has one tab. Each sidebar shows them as a list or a row of icons, as the user picks in **Settings → Appearance → Sidebar navigation**. The Inbox isn't a panel: its row comes first on the left and opens in the main area, in the chat's place. The user can drag any other icon along its row or onto the other sidebar's row, or move it along its row with ⌥← and ⌥→ (Alt+← and Alt+→ off the Mac) while it has focus; it always stays among icons of its own kind, and the other icons slide aside to show where it will land. Tabs start on the right and launchers on the left; a panel can't choose its side, and a tab works the same in either. A panel's code runs in Kothar's core, not
 in the window. It returns its UI as data, a **view**, and Kothar draws it with its own controls. So a panel looks like
 the rest of Kothar in every theme, and runs no code in the window.
 
@@ -824,7 +824,7 @@ const steps: ExtensionView = {
 
 ## A header button
 
-`placement: 'header'` puts a panel behind one icon-only button in the chat's header, beside the Inbox. A click opens
+`placement: 'header'` puts a panel behind one icon-only button in the chat's header. A click opens
 the panel in a small popover under the button (about 380 px wide), and Esc or a click outside closes it. Use it for a
 short list about the open chat that the user reaches for now and then, such as the Bookmarks extension.
 

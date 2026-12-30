@@ -49,10 +49,11 @@ import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater } from './reveal.ts'
 import { openIssue } from './report-issue.ts'
 import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
-import { inboxEntries, openNotice, setWaiting, toggleInbox, useReplies } from './inbox.ts'
+import { inboxEntries, openNotice, setWaiting, useReplies } from './inbox.ts'
+import { focusInbox, inboxShown, openInbox, setInboxOpener, showInbox, useInboxShown } from './inbox-shown.ts'
 import { PermissionViewContext, waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
-import { Inbox } from './inbox-late.tsx'
+import { InboxNews, InboxView } from './inbox-view.tsx'
 import { setupQuestion, setupUnseen } from './setup-notice.tsx'
 import { currentDock, currentPopup, extensionTabId, openDock, openPopup, panelOverDock, rightColumn, selectDockChat, selectTabSpace, setSideOpener, spaceOf, showPanelTab, showsFor, useDock } from './panel-tab.ts'
 import { useOpenDock } from './extension-dock.tsx'
@@ -103,6 +104,11 @@ const awayChats = () => import('./away-chats.ts')
 const CONTEXT_OPEN_KEY = 'kothar.contextOpen'
 const NO_PANELS: PanelTab[] = []
 const NO_COMMANDS: CommandInfo[] = []
+/** Settings about to close for something else: asks first when it holds text that isn't saved. */
+async function mayLeaveSettings() {
+  const ask = unsavedChanges()
+  return !ask || confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true })
+}
 
 // Dialogs that don't draw while they stay closed (quiet.ts): the window draws once a frame while a reply streams.
 const Settings = quietWhileClosed(SettingsDialog, (p) => p.open)
@@ -258,11 +264,15 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast' && action.type !== 'chat.unload' && action.type !== 'chat.skip') {
         // Notifications see each message with what the user saw before it (notifications.ts): the state last drawn,
         // messages and all.
+        // Behind the Inbox the open chat is out of view, as every other one is.
         const { chats, selectedId } = latest()
-        notifier.observe(action, { chats, selectedId, looking: isLooking() })
+        notifier.observe(action, { chats, selectedId: inboxShown() ? '' : selectedId, looking: isLooking() })
       }
       // New space's folder was refused: its dialog says so, with no toast beside it.
-      if (action.type === 'error' && action.request !== undefined) return setSpaceRefused({ request: action.request, message: action.message })
+      if (action.type === 'error' && action.request !== undefined) {
+        making.current = false
+        return setSpaceRefused({ request: action.request, message: action.message })
+      }
       if (action.type === 'files.checked') return fileLinksChecked(action)
       // A file link the user clicked, now shown by the extension that opens the chat's files: its popup opens.
       if (action.type === 'file.shown') {
@@ -293,9 +303,13 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       if (action.type === 'extension.panel.show') {
         const { chats, selectedId } = latest()
         if (!showsFor(chats, selectedId, action.chatId)) return
+        // An agent never takes the user off the Inbox; something they pressed in a popup over it brings the chat back.
+        if (inboxShown() && !currentPopup()) return
         const id = extensionTabId(action.extension, action.panel)
-        if (action.placement === 'dock') openDock(id, selectedId)
-        else showPanelTab(id)
+        if (action.placement === 'dock') {
+          showInbox(false)
+          openDock(id, selectedId)
+        } else showPanelTab(id)
         return
       }
       // An extension's panel row clicked (host.openChat): its chat opens, scrolled to the entry, with the dock beside it.
@@ -322,12 +336,26 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         return
       }
       if (action.type === 'chat.removed') void awayChats().then(({ heard }) => heard(action))
-      dispatch(action)
+      if (action.type === 'chat.added' && !action.chat.parentId) {
+        // A space the user made opens; one an agent made (its card may be answered in the Inbox) leaves them there.
+        const theirs = making.current
+        making.current = false
+        dispatch(inboxShown() && !theirs ? { ...action, behind: true } : action)
+      } else dispatch(action)
       if (action.type === 'chat.undone' || action.type === 'chat.refused') comeBack(action, sendRef.current)
     },
     [notifier, dispatch, latest],
   )
-  const send = useCore(receive)
+  const toCore = useCore(receive)
+  // The user asked for a new space, so the next one to come is theirs.
+  const making = useRef(false)
+  const send = useCallback(
+    (message: ClientMessage) => {
+      if (message.type === 'chat.create') making.current = true
+      toCore(message)
+    },
+    [toCore],
+  )
   // oxlint-disable-next-line react/refs -- read when a message comes back, never during render
   sendRef.current = send
   const dismissToast = useCallback((id: number) => dispatch({ type: 'toast.dismiss', id }), [dispatch])
@@ -446,9 +474,15 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   useSheetEscape(!!overlay, closeOverlay)
   const columnPx = useColumnPx()
   const selected = state.chats.find((c) => c.id === state.selectedId)
+  // The chat in view: none while the Inbox is in its place. What's about what the user is looking at goes by this one,
+  // never by `selected`, which only says which chat to come back to and whose popups and launchers there are.
+  const inInbox = useInboxShown()
+  const viewed = inInbox ? undefined : selected
+  const viewedId = viewed ? selectedId : ''
   const looking = useLooking()
-  useMarkRead(selected, looking && state.connected, send)
+  useMarkRead(viewed, looking && state.connected, send)
   const select = useCallback((chatId: string) => {
+    showInbox(false)
     dispatch({ type: 'select', chatId })
     wantComposerFocus(chatId)
     setOverlay((open) => (open === 'sidebar' ? null : open))
@@ -461,7 +495,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       if (latest().chats.some((c) => c.id === chatId)) select(chatId)
     })
   useEffect(() => window.kothar?.onOpenChat?.((chatId) => openRef.current(chatId)), [])
-  const engine = state.engines.find((e) => e.id === selected?.engine)
+  const engine = state.engines.find((e) => e.id === viewed?.engine)
   const accounts = state.accounts.find((a) => a.engine === selected?.engine)
   const activeAccount = accounts?.accounts.find((a) => a.id === accounts.active)
   const signedIn = activeAccount?.signedIn ?? engine?.signedIn
@@ -525,8 +559,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const openMarketplace = useCallback(
     async (kind?: 'tool' | 'skill', id?: string) => {
       if (!marketplaceOn && !kind) return openSettings('marketplace#section-marketplace')
-      const ask = settingsOpen && unsavedChanges()
-      if (ask && !(await confirm({ text: ask, body: 'Settings closes and what you typed is lost.', ok: 'Discard', danger: true }))) return
+      if (settingsOpen && !(await mayLeaveSettings())) return
       setMarketKind(kind)
       setMarketId(id)
       backTo.current = id && `kothar:marketplace/${kind}/${id}`
@@ -557,6 +590,30 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     }
     fromSettings.current = false
   }, [])
+  // The Inbox in the main area, with nothing left over it. Already there, focus goes to its first row.
+  const openInboxHere = async () => {
+    if (settingsOpen && !(await mayLeaveSettings())) return
+    setSettingsOpen(false)
+    fromSettings.current = false
+    closeMarketplace()
+    setSearching(false)
+    setCommanding(false)
+    openPopup(null)
+    setOverlay(null)
+    closePeek()
+    if (inboxShown()) focusInbox()
+    else showInbox(true)
+  }
+  // How it's opened from outside React (inbox-shown.ts), always this render's.
+  setInboxOpener(() => void openInboxHere())
+  // Back to the chat behind it; with no space there at all, to the screen that says so.
+  const leaveInbox = useCallback(() => {
+    const { selectedId } = latest()
+    if (selectedId) select(selectedId)
+    else showInbox(false)
+  }, [latest, select])
+  // The key goes there and back. Under a popup, the popup goes first.
+  const toggleInbox = () => (inInbox && !currentPopup() ? leaveInbox() : openInbox())
   // The setup screen, reopened from Settings → Engines or the palette's Setup: on Pick your AI, never the intro. A new
   // key mounts it fresh there; Settings closes so the screen can show (it gives way to Settings).
   const [setupAgain, setSetupAgain] = useState(0)
@@ -600,6 +657,9 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const navGroups = () => ({ groups: state.groups, collapsed: collapsedGroups() })
   // The open chat's extension panels: popups, their keys and left-sidebar launchers.
   const panels = (selected && state.extensionUi?.chatId === selected.id && state.extensionUi.panels) || NO_PANELS
+  // What only the chat in view can run or show: with the Inbox there, a popup opens over it, and nothing beside a chat.
+  const viewedPanels = inInbox ? panels.filter((p) => p.placement === 'popup') : panels
+  const viewedCommands = (viewed && state.extensionUi?.chatId === viewed.id && state.extensionUi.commands) || NO_COMMANDS
   const showContext = useCallback(() => {
     if (!contextDocks) setOverlay('context')
     else if (swaps) panelOverDock(true, selectedId)
@@ -608,7 +668,11 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   // A tab the user moved to the left sidebar shows there, so that sidebar opens instead.
   const showTab = useCallback(
     (side: Side) => {
-      if (side === 'right') return showContext()
+      // The right sidebar is the chat's own: it comes back with the chat.
+      if (side === 'right') {
+        showInbox(false)
+        return showContext()
+      }
       if (sidebarDocks) setSidebarOpen(true)
       else setOverlay('sidebar')
     },
@@ -618,9 +682,9 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   setSideOpener(showTab)
   const panelKeys = usePanelShortcuts(panels, showTab)
   const shortcuts: ShortcutHandlers = {
-    previousSpace: () => goTo(stepSpace(state.chats, state.selectedId, -1, navGroups())),
-    nextSpace: () => goTo(stepSpace(state.chats, state.selectedId, 1, navGroups())),
-    lastChat: () => goTo(lastChat(recentRef.current, state.chats, state.selectedId)),
+    previousSpace: () => goTo(stepSpace(state.chats, viewedId, -1, navGroups())),
+    nextSpace: () => goTo(stepSpace(state.chats, viewedId, 1, navGroups())),
+    lastChat: () => goTo(lastChat(recentRef.current, state.chats, viewedId)),
     ...Object.fromEntries(
       Array.from({ length: 9 }, (_, i) => [`jump${i + 1}`, () => goTo(nthSpace(state.chats, i + 1, navGroups()))]),
     ),
@@ -636,20 +700,20 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
       setCommanding((open) => !open)
     },
     marketplace: () => (marketplace ? closeMarketplace() : openSkillsAndTools()),
-    reportBug: () => void openIssue('bug', selected, state.engines),
-    requestFeature: () => void openIssue('feature', selected, state.engines),
-    ...panelShortcuts({ covered: settingsOpen || marketplace, chatOpen: !!selected, toggleSidebar, toggleContext }),
+    reportBug: () => void openIssue('bug', viewed, state.engines),
+    requestFeature: () => void openIssue('feature', viewed, state.engines),
+    ...panelShortcuts({ covered: settingsOpen || marketplace, chatOpen: !!viewed, toggleSidebar, toggleContext }),
     ...(macPickers() && { newSpaceFromFolder: () => void newChatFromFolder() }),
     ...(!settingsOpen && !marketplace && panelKeys),
     ...(!settingsOpen && !marketplace && { inbox: toggleInbox }),
     ...waitingCardKeys(settingsOpen || marketplace, state.chats),
-    ...(!settingsOpen && !marketplace && { replyActions: goToReplyActions }),
+    ...(!settingsOpen && !marketplace && viewed && { replyActions: goToReplyActions }),
   }
   useShortcuts(shortcuts)
   const keys = useBindings()
   const waiting = useMemo(() => inboxEntries(chrome).length, [chrome])
   const inboxMark = setupUnseen(extensions)
-  const { length: replies } = useReplies(chrome, looking ? selectedId : undefined)
+  const { length: replies } = useReplies(chrome, looking ? viewedId : undefined)
   useEffect(() => {
     setWaiting(waiting, inboxMark, replies)
     window.kothar?.setBadge?.(waiting)
@@ -666,9 +730,9 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   // Built only while the palette is open: it reads the open chat's panels and commands as they are then.
   const paletteCommands = commanding
     ? appCommands({
-        chatId: selected?.id,
-        panels,
-        commands: (selected && state.extensionUi?.chatId === selected.id && state.extensionUi.commands) || [],
+        chatId: viewed?.id,
+        panels: viewedPanels,
+        commands: viewedCommands,
         extensions: state.extensions,
         connected,
         send,
@@ -688,8 +752,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         openSkills: () => void openMarketplace('skill'),
         openTools: () => void openMarketplace('tool'),
         setup: openSetup,
-        reportBug: () => void openIssue('bug', selected, state.engines),
-        requestFeature: () => void openIssue('feature', selected, state.engines),
+        reportBug: () => void openIssue('bug', viewed, state.engines),
+        requestFeature: () => void openIssue('feature', viewed, state.engines),
       })
     : []
   // Settings found for what's typed in the palette, as Settings' own search finds them; each opens its page there.
@@ -722,7 +786,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         panels={panels}
         nav={{
           chats: chrome,
-          selectedId: state.selectedId,
+          selectedId: viewedId,
           looking,
           connected,
           send,
@@ -879,45 +943,64 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               landing={settingsLanding}
               close={() => setSettingsOpen(false)}
             />
-            {selected ? (
-              // A chat that can't be drawn leaves the sidebar, to open another; another chat starts afresh.
-              <Contained key={selected.id} text="This chat couldn't be shown.">
-                <OpenChat
-                  unload={unload}
-                  skip={skip}
-                  chat={selected}
-                  // Its header, right sidebar and worker cards draw other chats' names, status and waits, never their messages.
-                  chats={chrome}
-                  folder={folderOf(state.chats, selected)}
-                  workFolder={state.workFolder}
-                  engines={state.engines}
-                  accounts={accounts}
-                  connected={state.connected}
-                  lost={lost}
-                  connectivity={state.connectivity}
-                  send={send}
-                  openSettings={openSettings}
-                  sidebarOpen={sidebarShown}
-                  toggleSidebar={toggleSidebar}
-                  contextOpen={contextShown}
-                  contextOverlay={!contextDocks}
-                  toggleContext={toggleContext}
-                  columnPx={columnPx}
-                  notify={notify}
-                  contextItems={state.context?.chatId === selected.id ? state.context.items : undefined}
-                  contextStale={state.context?.stale}
-                  extensionUi={state.extensionUi}
-                  extensions={state.extensions}
-                  panelViews={state.panelViews}
-                  detailViews={state.detailViews}
-                  terminalErrors={state.terminalErrors}
-                  modelLists={state.modelLists}
-                  // Not again on Home for someone who turned community extensions on, or installed one, in setup.
-                  market={marketplaceOn && !extensionsSetUp(state.workFolder.setup) ? homeMarket : undefined}
-                  select={select}
-                />
-              </Contained>
-            ) : (
+            {inInbox && (
+              <InboxView
+                lost={lost}
+                sidebarOpen={sidebarShown}
+                toggleSidebar={toggleSidebar}
+                columnPx={columnPx}
+                leave={leaveInbox}
+                chats={chrome}
+                extensions={extensions}
+                connected={connected}
+                send={send}
+                select={select}
+              />
+            )}
+            {/* Behind the Inbox the chat is kept as it was left, scrolled there and with what's open beside it, but it's out
+                of sight and its keys and effects are off (React's Activity), so nothing acts on it. */}
+            {selected && (
+              <Activity mode={inInbox ? 'hidden' : 'visible'}>
+                {/* A chat that can't be drawn leaves the sidebar, to open another; another chat starts afresh. */}
+                <Contained key={selected.id} text="This chat couldn't be shown.">
+                  <OpenChat
+                    unload={unload}
+                    skip={skip}
+                    chat={selected}
+                    // Its header, right sidebar and worker cards draw other chats' names, status and waits, never their messages.
+                    chats={chrome}
+                    folder={folderOf(state.chats, selected)}
+                    workFolder={state.workFolder}
+                    engines={state.engines}
+                    accounts={accounts}
+                    connected={state.connected}
+                    lost={lost}
+                    connectivity={state.connectivity}
+                    send={send}
+                    openSettings={openSettings}
+                    sidebarOpen={sidebarShown}
+                    toggleSidebar={toggleSidebar}
+                    contextOpen={contextShown}
+                    contextOverlay={!contextDocks}
+                    toggleContext={toggleContext}
+                    columnPx={columnPx}
+                    notify={notify}
+                    contextItems={state.context?.chatId === selected.id ? state.context.items : undefined}
+                    contextStale={state.context?.stale}
+                    extensionUi={state.extensionUi}
+                    extensions={state.extensions}
+                    panelViews={state.panelViews}
+                    detailViews={state.detailViews}
+                    terminalErrors={state.terminalErrors}
+                    modelLists={state.modelLists}
+                    // Not again on Home for someone who turned community extensions on, or installed one, in setup.
+                    market={marketplaceOn && !extensionsSetUp(state.workFolder.setup) ? homeMarket : undefined}
+                    select={select}
+                  />
+                </Contained>
+              </Activity>
+            )}
+            {!selected && !inInbox && (
               <>
                 <LostConnection show={lost} />
                 <header className="flex h-44 shrink-0 items-center border-b px-12" data-hairline="bottom">
@@ -930,8 +1013,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
           </Activity>
           <Toasts toasts={question ? [...state.toasts, question] : state.toasts} dismiss={dismissToast} />
           {/* ⌘K in the open chat: its Actions under its name (chat/chat-actions.tsx). */}
-          {selected && !settingsOpen && !marketplace && (
-            <QuietChatActions chat={chrome.find((c) => c.id === selected.id) ?? selected} chats={chrome} groups={state.groups} connected={connected} send={send} commands={(state.extensionUi?.chatId === selected.id && state.extensionUi.commands) || NO_COMMANDS} />
+          {viewed && !settingsOpen && !marketplace && (
+            <QuietChatActions chat={chrome.find((c) => c.id === viewed.id) ?? viewed} chats={chrome} groups={state.groups} connected={connected} send={send} commands={viewedCommands} />
           )}
           <Setup
             key={setupAgain}
@@ -978,19 +1061,19 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               send={send}
             />
           )}
-          <Inbox chats={chrome} extensions={extensions} selectedId={state.selectedId} connected={connected} send={send} select={select} />
+          <InboxNews chats={chrome} extensions={extensions} />
           <Search
             open={searching}
             close={() => setSearching(false)}
             chats={chrome}
-            selectedId={state.selectedId}
+            selectedId={viewedId}
             search={state.search}
             connected={connected}
             send={send}
             select={select}
             openMarketplace={openSkillsAndTools}
             marketplaceOn={marketplaceOn}
-            openIssue={(kind) => void openIssue(kind, selected, state.engines)}
+            openIssue={(kind) => void openIssue(kind, viewed, state.engines)}
           />
           <Commands open={commanding} close={() => setCommanding(false)} commands={paletteCommands} searchSettings={findSettings} />
           <Naming

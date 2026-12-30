@@ -63,7 +63,7 @@ After those:
    built on `useSyncExternalStore` sends on first subscribe and on reconnect, and drops duplicates when two components
    ask at once.
 7. **Move work into `select` and the store** (`main.tsx:185 186 200 207 251 325 366 390`, `sidebar.tsx:331 1048`,
-   `chat.tsx:170 193`, `extension-popups.tsx:77 131`, `marketplace.tsx:215 236`, `inbox-popup.tsx:85`,
+   `chat.tsx:170 193`, `extension-popups.tsx:77 131`, `marketplace.tsx:215 236`, `inbox-list.tsx:85`,
    `import-projects.tsx:310`, `chat/use-attachments.ts:130`, `get-started.tsx:66` (gone)). These react, after a render, to a
    chat being picked or a core message arriving. Doing the work where the pick or message is handled saves a render
    and makes the order obvious.
@@ -316,13 +316,13 @@ every render (no deps). Give it deps and read the rest from a ref.
 | 310 | Add an old agent's projects once per answer | Remove | add them where the answer arrives |
 | 344 | Scroll to and focus the carry-over section | Replace | ref callback on the section |
 
-### inbox-popup.tsx (4: 3 remove, 1 keep)
+### inbox-list.tsx (4: 3 remove, 1 keep)
 
 | Line | What it does | Verdict | Instead |
 |---|---|---|---|
 | 85 | Fold answered entries for a moment | Remove | fold in the store when entries leave |
 | 97 | Clear fold timers on unmount | Keep | unmount cleanup |
-| 101 | Reset folds when the popup closes | Remove | in the open/close handler |
+| 101 | Reset folds when the Inbox closes | Remove (gone) | in the open/close handler |
 | 195 | Announce the waiting count | Remove | derive the words during render from the previous count in state |
 
 ### inbox.ts (1: 1 replace)

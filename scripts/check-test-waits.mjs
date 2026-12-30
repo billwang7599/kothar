@@ -33,7 +33,6 @@ const GRANDFATHERED = {
   'packages/ui/src/extension-dock.test.tsx': 1,
   'packages/ui/src/fewer-tooltips.test.tsx': 1,
   'packages/ui/src/frame-links.test.tsx': 1,
-  'packages/ui/src/inbox-popup.test.tsx': 1,
   'packages/ui/src/keyboard-chrome.test.tsx': 1,
   'packages/ui/src/menu.test.tsx': 1,
   'packages/ui/src/meter.test.tsx': 1,

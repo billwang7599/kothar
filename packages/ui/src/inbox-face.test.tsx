@@ -7,9 +7,9 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage } from '@kothar/core/shared'
 import { sphereSpaces } from './inbox-cards.ts'
-import { InboxPopup } from './inbox-popup.tsx'
-import { INBOX_ID, inboxEntries, inboxReplies } from './inbox.ts'
-import { currentPopup, openPopup } from './panel-tab.ts'
+import { InboxList } from './inbox-list.tsx'
+import { inboxShown, showInbox, useInboxShown } from './inbox-shown.ts'
+import { inboxEntries, inboxReplies } from './inbox.ts'
 import { createSphere, type Sphere, type SphereSpace } from './sphere-field.ts'
 import type { ChatView } from './state.ts'
 
@@ -42,27 +42,29 @@ const under = (parentId: string) => ({ parentId, worker: true })
 let root: Root
 let picked: string[]
 let sent: ClientMessage[]
-const props = (chats: ChatView[]) => ({ chats, extensions: [], selectedId: '', connected: true, send: (m: ClientMessage) => void sent.push(m), select: (id: string) => void picked.push(id) })
+const props = (chats: ChatView[]) => ({ chats, extensions: [], connected: true, send: (m: ClientMessage) => void sent.push(m), select: (id: string) => void (showInbox(false), picked.push(id)) })
+// The main area: the list while the Inbox shows.
+const Main = (p: ReturnType<typeof props>) => (useInboxShown() ? <main data-inbox-view><button type="button">Sidebar</button><InboxList {...p} /></main> : null)
 const render = (chats: ChatView[]) =>
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }} reducedMotion="always">
           <Tooltip.Provider delayDuration={0}>
-            <InboxPopup {...props(chats)} />
+            <Main {...props(chats)} />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
     ),
   )
-const popup = () => document.querySelector<HTMLElement>(`[data-popup="${INBOX_ID}"]`)!
-const ball = () => popup().querySelector<HTMLElement>('[data-inbox-sphere]')
-const face = () => popup().querySelector<HTMLElement>('[data-inbox-face]')
-const line = () => popup().querySelector('[data-inbox-line-of-spaces]')!.textContent
-const rows = (id: string) => [...popup().querySelectorAll<HTMLElement>(`[data-inbox-of="${id}"] [data-inbox-row]`)]
+const view = () => document.querySelector<HTMLElement>('[data-inbox-view]')!
+const ball = () => view().querySelector<HTMLElement>('[data-inbox-sphere]')
+const face = () => view().querySelector<HTMLElement>('[data-inbox-face]')
+const line = () => view().querySelector('[data-inbox-line-of-spaces]')!.textContent
+const rows = (id: string) => [...view().querySelectorAll<HTMLElement>(`[data-inbox-of="${id}"] [data-inbox-row]`)]
 const openWith = async (chats: ChatView[]) => {
   render(chats)
-  act(() => openPopup(INBOX_ID))
+  act(() => showInbox(true))
   // Its code comes late the first time.
   await vi.waitFor(async () => {
     await act(async () => {})
@@ -77,7 +79,7 @@ const point = (at: Element, type: string, pointerType = 'mouse') =>
 beforeEach(() => {
   vi.mocked(createSphere).mockReturnValue(sphere)
   localStorage.clear()
-  openPopup(null)
+  showInbox(false)
   picked = []
   sent = []
   document.body.innerHTML = '<div></div>'
@@ -85,7 +87,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   act(() => root.unmount())
-  act(() => openPopup(null))
+  act(() => showInbox(false))
   vi.clearAllMocks()
 })
 
@@ -120,7 +122,7 @@ test('dots, rows and the line agree with 0, 1, 5 and 50 spaces', async () => {
     render(Array.from({ length: n }, (_, i) => kinds[i % 5]!(`s${n}-${i}`)))
     const [dots] = shown()
     expect(dots).toHaveLength(n)
-    const withRow = new Set([...popup().querySelectorAll<HTMLElement>('[data-inbox-of]')].map((r) => r.dataset.inboxOf))
+    const withRow = new Set([...view().querySelectorAll<HTMLElement>('[data-inbox-of]')].map((r) => r.dataset.inboxOf))
     expect(new Set(dots.filter((d) => d.state === 'needs' || d.state === 'reply').map((d) => d.id))).toEqual(withRow)
   }
   expect(line()).toBe('10 running, 10 need you, 20 replies')
@@ -133,18 +135,18 @@ test('large with nothing waiting, small above the list, and the same ball in bot
   const before = ball()
   expect(face()!.dataset.inboxFace).toBe('large')
   // One picture: the ball, not the glyph too. The words and keys stay.
-  expect(popup().querySelector('[data-empty-state] svg')).toBeNull()
-  expect(popup().textContent).toContain('Nothing needs you.')
-  expect(popup().querySelector('[data-empty-key]')).not.toBeNull()
+  expect(view().querySelector('[data-empty-state] svg')).toBeNull()
+  expect(view().textContent).toContain('Nothing needs you.')
+  expect(view().querySelector('[data-empty-key]')).not.toBeNull()
   render([finished('a')])
   expect(face()!.dataset.inboxFace).toBe('small')
   expect(ball()).toBe(before)
-  expect(face()!.compareDocumentPosition(popup().querySelector('[data-inbox-rows]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(face()!.compareDocumentPosition(view().querySelector('[data-inbox-rows]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('its line is plain text, and not a live region', async () => {
   await openWith([runs('a'), chat('b')])
-  const text = popup().querySelector('[data-inbox-line-of-spaces]')!
+  const text = view().querySelector('[data-inbox-line-of-spaces]')!
   expect(text.textContent).toBe('1 running')
   expect(text.closest('[aria-hidden], [aria-live], [role="status"]')).toBeNull()
   expect(ball()!.getAttribute('aria-hidden')).toBe('true')
@@ -160,7 +162,7 @@ test('pointing at a dot names it and lights every row of its space, and no other
   expect(rows('b')[0]!.hasAttribute('data-lit')).toBe(false)
   point(ball()!, 'pointerout')
   expect(shown()[1]).toBeUndefined()
-  expect(popup().querySelector('[data-lit]')).toBeNull()
+  expect(view().querySelector('[data-lit]')).toBeNull()
 })
 
 test('pointing at a row lights its dot, and leaving it lets go; a finger does neither', async () => {
@@ -170,10 +172,10 @@ test('pointing at a row lights its dot, and leaving it lets go; a finger does ne
   point(rows('a')[0]!, 'pointerover')
   expect(shown()[1]).toBe('a')
   // The row under the pointer has its own hover: it isn't lit from the ball too.
-  expect(popup().querySelector('[data-lit]')).toBeNull()
+  expect(view().querySelector('[data-lit]')).toBeNull()
   point(rows('b')[0]!, 'pointerover')
   expect(shown()[1]).toBe('b')
-  point(popup().querySelector('h3')!, 'pointerover')
+  point(view().querySelector('h3')!, 'pointerover')
   expect(shown()[1]).toBeUndefined()
 })
 
@@ -183,7 +185,7 @@ test('moving to a row with the keys lights its dot; the row focused as the Inbox
   expect(shown()[1]).toBeUndefined()
   act(() => void rows('a')[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })))
   expect(shown()[1]).toBe('b')
-  act(() => popup().querySelector<HTMLElement>('[aria-label="Close Inbox"]')!.focus())
+  act(() => view().querySelector<HTMLElement>('button')!.focus())
   expect(shown()[1]).toBeUndefined()
 })
 
@@ -200,7 +202,7 @@ test('a click on a dot opens its row and puts focus there: its oldest card, else
   // Again, it stays open.
   point(ball()!, 'click')
   expect(rows('a')[0]!.getAttribute('aria-expanded')).toBe('true')
-  expect(currentPopup()).toBe(INBOX_ID)
+  expect(inboxShown()).toBe(true)
   expect(picked).toEqual([])
   // Looking isn't being done with it.
   expect(sent).toEqual([])
@@ -215,18 +217,18 @@ test('a press that takes focus off the rows leaves the dot under the pointer nam
   expect(shown()[1]).toBe('b')
 })
 
-test('a click on a dot with no row closes the Inbox and opens its chat', async () => {
+test('a click on a dot with no row leaves the Inbox and opens its chat', async () => {
   await openWith([runs('a'), finished('b')])
   sphere.at.mockReturnValue('a')
   point(ball()!, 'click')
-  expect(currentPopup()).toBeNull()
+  expect(inboxShown()).toBe(false)
   expect(picked).toEqual(['a'])
 })
 
-test('it’s there only while the Inbox is open, and nothing stays lit', async () => {
+test('it’s there only while the Inbox shows, and nothing stays lit', async () => {
   await openWith([finished('a')])
   point(rows('a')[0]!, 'pointerover')
-  act(() => openPopup(null))
+  act(() => showInbox(false))
   await vi.waitFor(() => expect(left).toHaveBeenCalledTimes(1))
   sphere.show.mockClear()
   await openWith([finished('a')])
@@ -238,7 +240,7 @@ test('a canvas that fails leaves no gap, and the glyph is back', async () => {
   const broke = vi.mocked(createSphere).mock.lastCall![0]!
   act(() => broke())
   expect(face()).toBeNull()
-  expect(popup().querySelector('[data-empty-state] svg')).not.toBeNull()
+  expect(view().querySelector('[data-empty-state] svg')).not.toBeNull()
   expect(line()).toBe('1 running')
   render([finished('a')])
   expect(face()).toBeNull()

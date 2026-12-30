@@ -265,7 +265,7 @@ async function run(engine: BrowserType, name: string, [width, height]: [number, 
       await page.waitForTimeout(400)
     }
     await tap(page.getByRole('button', { name: /^Inbox/ }).first())
-    await page.locator('[data-popup]').waitFor()
+    await page.locator('[data-inbox-view]').waitFor()
     await page.waitForTimeout(400)
     await page.screenshot({ path: file('8-inbox') })
     const wide = await page.evaluate(() => document.scrollingElement!.scrollWidth > innerWidth + 1)

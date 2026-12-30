@@ -3,7 +3,7 @@
 // the Inbox, to the next row. Never when another window answered, or when the user has put focus somewhere else.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { Dialog, Tooltip } from 'radix-ui'
+import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { PermissionPrompt } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
@@ -176,7 +176,7 @@ test('a card answered in another window takes no focus anywhere', async () => {
   expect(document.activeElement).not.toBe(box())
 })
 
-test('in the Inbox, focus stays in the popup: the next row, else the popup itself', async () => {
+test('in the Inbox, focus stays in the Inbox: the next row, else the list itself', async () => {
   const inbox = (waiting: string[]) =>
     act(() =>
       root.render(
@@ -186,7 +186,7 @@ test('in the Inbox, focus stays in the popup: the next row, else the popup itsel
               <textarea aria-label="Message" />
             </div>
           </div>
-          <div data-popup="inbox" tabIndex={-1}>
+          <div data-inbox tabIndex={-1}>
             <ul>
               {waiting.map((id) => (
                 <li key={id} data-inbox-entry={id}>
@@ -211,21 +211,19 @@ test('in the Inbox, focus stays in the popup: the next row, else the popup itsel
   act(() => approve('r2').click())
   inbox([])
   await act(async () => {})
-  expect(document.activeElement).toBe(host.querySelector('[data-popup]'))
+  expect(document.activeElement).toBe(host.querySelector('[data-inbox]'))
 })
 
 const question: Extract<Item, { kind: 'question' }> = {
   kind: 'question', requestId: 'q1', outcome: 'pending',
   questions: [{ header: 'Detail', question: 'How much?', options: [{ label: 'Brief', description: '' }, { label: 'Thorough', description: '' }], multiSelect: false }],
 }
-/** The Inbox as it is, in a real dialog, which takes focus itself when the focused button goes. */
+/** The Inbox's list, whose own focus goes nowhere when the focused button goes. */
 async function openInbox(waiting: ('r1' | 'q1' | 'r2')[]) {
   act(() =>
     root.render(
       <Tooltip.Provider delayDuration={0}>
-        <Dialog.Root open>
-          <Dialog.Content data-popup="inbox" aria-describedby={undefined}>
-            <Dialog.Title>Inbox</Dialog.Title>
+        <div data-inbox tabIndex={-1}>
             <input aria-label="Reply" />
             {waiting.map((id) => (
               <div key={id} data-inbox-entry={id}>
@@ -239,39 +237,38 @@ async function openInbox(waiting: ('r1' | 'q1' | 'r2')[]) {
                 )}
               </div>
             ))}
-          </Dialog.Content>
-        </Dialog.Root>
+        </div>
       </Tooltip.Provider>,
     ),
   )
   await act(async () => {})
 }
-const popup = () => document.querySelector<HTMLElement>('[data-popup]')!
+const list = () => document.querySelector<HTMLElement>('[data-inbox]')!
 const answerIn = (id: string) => {
-  const entry = popup().querySelector(`[data-inbox-entry="${id}"]`)!
+  const entry = list().querySelector(`[data-inbox-entry="${id}"]`)!
   const button = (label: string) => [...entry.querySelectorAll('button')].find((b) => b.textContent!.startsWith(label))!
   if (id === 'q1') act(() => button('Brief').click())
   return id === 'q1' ? button('Submit') : entry.querySelector<HTMLButtonElement>('[data-card-focus]')!
 }
 
 describe.each(['r1', 'q1'] as const)('the Inbox takes focus before the hand-on does (%s)', (id) => {
-  test.each(['the pressed button', 'the popup, where a click leaves it in WebKit'])('from %s it goes on to the next row', async (from) => {
+  test.each(['the pressed button', 'the list, where a click leaves it in WebKit'])('from %s it goes on to the next row', async (from) => {
     await openInbox([id, 'r2'])
     const button = answerIn(id)
-    const start = from === 'the pressed button' ? button : popup()
+    const start = from === 'the pressed button' ? button : list()
     start.focus()
     expect(document.activeElement).toBe(start)
     act(() => button.click())
     await openInbox(['r2'])
-    expect(document.activeElement).toBe(popup().querySelector('[data-inbox-row]'))
+    expect(document.activeElement).toBe(list().querySelector('[data-inbox-row]'))
   })
 
-  test('what the user moved to inside the popup keeps it', async () => {
+  test('what the user moved to inside the Inbox keeps it', async () => {
     await openInbox([id, 'r2'])
     const button = answerIn(id)
     button.focus()
     act(() => button.click())
-    const reply = popup().querySelector('input')!
+    const reply = list().querySelector('input')!
     reply.focus()
     await openInbox(['r2'])
     expect(document.activeElement).toBe(reply)

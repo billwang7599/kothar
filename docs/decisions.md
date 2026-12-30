@@ -110,7 +110,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   line's diff view; what the launch path needs from them lives in small files beside them (`market-shared.tsx`,
   `setup-store.ts`, `setup-session.ts`, `context-parts.tsx`, `extension-links.ts`, `diff-paint.ts`), so import from those, never the
   late file, or it comes back into launch code. So do an MCP app's page in a chat (`tool-frame-late.tsx`: its label
-  holds its place) and the Inbox's popup (`inbox-late.tsx`; what it says to a screen reader stays in launch code). The
+  holds its place) and the Inbox's list (`inbox-list.tsx`; its header, and what it says to a
+  screen reader, stay in launch code: `inbox-view.tsx`). The
   moved-out notice (`moved-out-late.tsx`) loads only for an install that has one to show, never while idle.
   The setup screen stays in launch code: it holds the intro, which plays on every launch, and loading it as its own file
   added a long task to the intro. Motion's engine (`domAnimation`) stays too: waiting for it as its own file held the
@@ -735,8 +736,16 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.
-- **The Inbox is one short row per card, opened in place** (`InboxRow`, inbox-popup.tsx): whole cards stacked in a
-  long column read as a wall, and three of them filled the popup. A row opens to the card itself, so answering still
+- **The Inbox is a view in the main area, not a popup** (`inbox-view.tsx`, `inbox-shown.ts`): it's how people catch up
+  with their spaces and answer them, and a popup made it feel like an extension. The open chat stays selected and mounted
+  behind it, in a hidden `Activity`, so coming back finds its draft and place as they were left. But it
+  isn't being looked at: `viewed` in main.tsx is the chat in view (none on the Inbox), and unread, notifications, keys and
+  commands go by it, never by `selected`, which only says where to come back to. That it shows is kept for the window's
+  life (sessionStorage): a reload returns to it, a launch starts in a chat. An agent's panel or new space never takes the
+  user off it. Esc goes back to the chat, but from a reply box only out to the row, so a press never takes away what's
+  being typed.
+- **The Inbox is one short row per card, opened in place** (`InboxRow`, inbox-list.tsx): whole cards stacked in a
+  long column read as a wall, and three of them filled the view. A row opens to the card itself, so answering still
   needs no trip to the chat. Its line is cut between words by `line-clamp-1`, not `truncate`, which cuts inside one.
 - **The Inbox's replies are read off the chat, not stored or written by a model** (core `last-turn.ts`): what was asked
   and the start of the answer come from the log each time an unread chat is sent to the window. A stored copy would miss

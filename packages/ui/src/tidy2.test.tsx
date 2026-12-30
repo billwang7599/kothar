@@ -5,10 +5,9 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { ChatHeader } from './chat/header.tsx'
-import { InboxPopup } from './inbox-popup.tsx'
+import { InboxList } from './inbox-list.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
 import { INBOX_ID, setWaiting } from './inbox.ts'
-import { openPopup } from './panel-tab.ts'
 import { formatBinding } from './shortcuts.ts'
 import type { ChatView, Permission } from './state.ts'
 
@@ -41,7 +40,6 @@ let root: Root
 let host: HTMLDivElement
 
 beforeEach(() => {
-  openPopup(null)
   setWaiting(0)
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -88,12 +86,11 @@ test("an Inbox entry under its space's heading names only a worker, never the sp
     status: 'waiting',
     items: [{ kind: 'permission', ...ask('r2') }],
   })
-  render(<InboxPopup extensions={[]} chats={[space, worker]} selectedId="space" connected send={() => {}} select={() => {}} />)
-  act(() => openPopup(INBOX_ID))
-  const popup = document.querySelector<HTMLElement>(`[data-popup="${INBOX_ID}"]`)!
-  expect([...popup.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments'])
+  render(<InboxList extensions={[]} chats={[space, worker]} connected send={() => {}} select={() => {}} />)
+  const list = document.querySelector<HTMLElement>('[data-inbox]')!
+  expect([...list.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments'])
   // Each card is one row: who or what, then its line. The lead's says what it is; the worker's names the worker.
-  const rows = [...popup.querySelectorAll('[data-inbox-row]')]
+  const rows = [...list.querySelectorAll('[data-inbox-row]')]
   expect(rows).toHaveLength(2)
   expect(rows.filter((r) => r.textContent!.includes('Payments'))).toEqual([])
   expect(rows.map((r) => r.querySelector('[data-inbox-head]')!.textContent)).toEqual(['Approval', 'Refunds worker'])

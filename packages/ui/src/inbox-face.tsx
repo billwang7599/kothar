@@ -34,8 +34,6 @@ const spaceAt = (el: EventTarget | null) => (el instanceof Element ? el.closest<
  * its first row as it opens doesn't, or the ball would never turn for someone who opened it with the keys.
  */
 export const LIGHTS_DOTS = {
-  // With the Inbox gone nothing is pointed at.
-  ref: () => () => light(),
   onPointerOver: (e: PointerEvent) => {
     // The ball says what's under the pointer itself, and a finger has no hover.
     if (e.pointerType === 'touch' || (e.target as Element).closest('[data-inbox-sphere]')) return
@@ -43,7 +41,7 @@ export const LIGHTS_DOTS = {
   },
   onPointerLeave: () => light(),
   onFocus: (e: FocusEvent) => {
-    if (e.relatedTarget?.closest('[data-popup]')) light(spaceAt(e.target))
+    if (e.relatedTarget?.closest('[data-inbox-view]')) light(spaceAt(e.target))
   },
   onBlur: (e: FocusEvent) => {
     // A press on the ball takes focus from the rows: the dot it's on stays named, for the click that follows.
@@ -76,8 +74,8 @@ type InboxFaceProps = {
 const pointAt = (id: string | undefined) => light(id, 'dot')
 
 /**
- * The sphere, or its room until its code is in, so nothing moves when it comes. On a phone, whose popup is the whole
- * window, the large one and the words under it stand in the middle together.
+ * The sphere, or its room until its code is in, so nothing moves when it comes. The large one and the words under it
+ * stand in the middle of the view together.
  */
 export function InboxFace({ spaces, size, onPick, giveUp }: InboxFaceProps) {
   const Sphere = code.use()?.InboxSphere

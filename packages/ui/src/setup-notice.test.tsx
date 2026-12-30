@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 // An extension's extra download in the window: the question after turning it on, the Inbox's quiet mark, and its card.
-import { act } from 'react'
+import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig, MotionGlobalConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo, SetupNotice, SetupState } from '@kothar/core/shared'
 import { setToastSink, Toasts, type ToastRequest } from './controls.tsx'
-import { InboxAnnouncer } from './inbox-late.tsx'
-import { FOLDED_MS, InboxPopup } from './inbox-popup.tsx'
-import { INBOX_ID, inboxLabel, setWaiting } from './inbox.ts'
+import { FOLDED_MS, InboxList } from './inbox-list.tsx'
+import { showInbox, useInboxShown } from './inbox-shown.ts'
+import { InboxAnnouncer } from './inbox-view.tsx'
+import { inboxLabel, setWaiting } from './inbox.ts'
 import { LeftSidebar } from './left-sidebar.tsx'
-import { openPopup } from './panel-tab.ts'
 import { setupQuestion, setupUnseen } from './setup-notice.tsx'
 import type { ChatView } from './state.ts'
 
@@ -47,7 +47,7 @@ let root: Root
 let host: HTMLElement
 let sent: ClientMessage[]
 beforeEach(() => {
-  openPopup(null)
+  showInbox(false)
   sent = []
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -71,12 +71,14 @@ const draw = (node: React.ReactNode) =>
       </LazyMotion>,
     ),
   )
+// The main area: the list while the Inbox shows.
+const Main = (props: ComponentProps<typeof InboxList>) => (useInboxShown() ? <InboxList {...props} /> : null)
 const inbox = (extensions: ExtensionInfo[], chats: ChatView[] = [], connected = true) =>
-  draw(<InboxPopup chats={chats} extensions={extensions} selectedId="" connected={connected} send={send} select={() => {}} />)
-const openInbox = () => act(() => openPopup(INBOX_ID))
-const popup = () => document.querySelector<HTMLElement>(`[data-popup="${INBOX_ID}"]`)!
+  draw(<Main chats={chats} extensions={extensions} connected={connected} send={send} select={() => {}} />)
+const openInbox = () => act(() => showInbox(true))
+const list = () => document.querySelector<HTMLElement>('[data-inbox]')!
 const button = (name: string, within: ParentNode = document) => [...within.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)
-const press = (name: string) => act(() => button(name, popup())!.click())
+const press = (name: string) => act(() => button(name, list())!.click())
 
 test('the question names what it needs, waits for an answer, and Download says where its progress is', () => {
   vi.useFakeTimers()
@@ -142,11 +144,11 @@ test('extensions’ cards sit in a group of their own below what agents wait on,
   inbox([extension('clips', { unseen: true }), extension('ready'), extension('sounds', {})], [waiting('Payments')])
   expect(sent).toEqual([])
   openInbox()
-  expect([...popup().querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments', 'Extensions'])
-  expect([...popup().querySelectorAll('[data-inbox-group="Extensions"] [data-inbox-head]')].map((h) => h.textContent)).toEqual(['Clips', 'Sounds'])
+  expect([...list().querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments', 'Extensions'])
+  expect([...list().querySelectorAll('[data-inbox-group="Extensions"] [data-inbox-head]')].map((h) => h.textContent)).toEqual(['Clips', 'Sounds'])
   expect(sent).toEqual([{ type: 'extension.setup.seen', extensionId: 'clips' }])
   // The one card an agent waits on is the one that shows open.
-  const rows = [...popup().querySelectorAll<HTMLElement>('[data-inbox-row]')]
+  const rows = [...list().querySelectorAll<HTMLElement>('[data-inbox-row]')]
   expect(rows.map((r) => r.getAttribute('aria-expanded'))).toEqual(['true', 'false', 'false'])
   // The arrows go through both groups.
   act(() => rows[0]!.focus())
@@ -157,45 +159,45 @@ test('extensions’ cards sit in a group of their own below what agents wait on,
 test('a lone card is open with both answers, and offline neither can be pressed', () => {
   inbox([extension('clips', { needed: 'An agent tried to read a video.' })])
   openInbox()
-  expect(popup().textContent).not.toContain('Nothing needs you.')
-  expect(popup().textContent).toContain('Needs clips-dl, about 40 MB')
-  expect(popup().textContent).toContain('An agent tried to read a video.')
+  expect(list().textContent).not.toContain('Nothing needs you.')
+  expect(list().textContent).toContain('Needs clips-dl, about 40 MB')
+  expect(list().textContent).toContain('An agent tried to read a video.')
   press('Not now')
   press('Download')
   expect(sent.map((m) => m.type)).toEqual(['extension.setup.notNow', 'extension.install'])
   inbox([extension('clips', {})], [], false)
-  expect(button('Download', popup())!.disabled).toBe(true)
-  expect(button('Not now', popup())!.disabled).toBe(true)
+  expect(button('Download', list())!.disabled).toBe(true)
+  expect(button('Not now', list())!.disabled).toBe(true)
 })
 
 test('it downloads in place: progress, Cancel on the same button, then Ready', () => {
   vi.useFakeTimers()
   inbox([extension('clips', {})])
   openInbox()
-  const download = button('Download', popup())!
+  const download = button('Download', list())!
   download.focus()
   inbox([extension('clips', {}, { status: 'installing', progress: 0.42, progressText: 'Downloading clips-dl: 17 MB of 40 MB' })])
-  const bar = popup().querySelector('[role="progressbar"]')!
+  const bar = list().querySelector('[role="progressbar"]')!
   expect(bar.getAttribute('aria-valuenow')).toBe('42')
-  expect(popup().querySelector('[data-inbox-row]')!.textContent).toContain('42%')
-  expect(popup().textContent).toContain('Downloading clips-dl: 17 MB of 40 MB')
-  expect(document.activeElement).toBe(button('Cancel', popup()))
-  expect(button('Not now', popup())).toBeUndefined()
+  expect(list().querySelector('[data-inbox-row]')!.textContent).toContain('42%')
+  expect(list().textContent).toContain('Downloading clips-dl: 17 MB of 40 MB')
+  expect(document.activeElement).toBe(button('Cancel', list()))
+  expect(button('Not now', list())).toBeUndefined()
   // A double-click on Download doesn't cancel what its first click started.
   act(() => void download.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
   expect(sent).toEqual([])
   press('Cancel')
   expect(sent).toEqual([{ type: 'extension.cancelInstall', extensionId: 'clips' }])
   inbox([extension('clips', undefined, { status: 'ready' })])
-  expect(popup().querySelector('[data-inbox-folded]')!.textContent).toBe('ReadyClips')
+  expect(list().querySelector('[data-inbox-folded]')!.textContent).toBe('ReadyClips')
   act(() => void vi.advanceTimersByTime(FOLDED_MS + 50))
-  expect(popup().textContent).toContain('Nothing needs you.')
+  expect(list().textContent).toContain('Nothing needs you.')
 })
 
 test('a failed download says why, with Try again', () => {
   inbox([extension('clips', { failed: true }, { error: 'The disk is full' })])
   openInbox()
-  expect(popup().querySelector('[role="status"]')!.textContent).toBe('The disk is full')
+  expect(list().querySelector('[role="status"]')!.textContent).toBe('The disk is full')
   press('Try again')
   expect(sent).toEqual([{ type: 'extension.install', extensionId: 'clips' }])
 })
@@ -205,26 +207,26 @@ test('one that may be out of date says so, with Update, and folds as ready or hi
     extension('clips', { why: 'outdated', line: 'clips-dl may be out of date', needed: 'YouTube refused it.', ...notice }, { status: 'ready', ...setup })
   inbox([stale()])
   openInbox()
-  expect(popup().querySelector('[data-inbox-line]')!.textContent).toBe('clips-dl may be out of date')
-  expect(popup().textContent).toContain('YouTube refused it.')
-  expect(popup().textContent).toContain('A newer version may fix it.')
+  expect(list().querySelector('[data-inbox-line]')!.textContent).toBe('clips-dl may be out of date')
+  expect(list().textContent).toContain('YouTube refused it.')
+  expect(list().textContent).toContain('A newer version may fix it.')
   press('Update')
   expect(sent).toEqual([{ type: 'extension.install', extensionId: 'clips' }])
   inbox([stale({ status: 'installing' })])
-  expect(popup().querySelector('[data-inbox-line]')!.textContent).toBe('Updating… ')
+  expect(list().querySelector('[data-inbox-line]')!.textContent).toBe('Updating… ')
   inbox([stale({ error: 'GitHub is down' }, { failed: true })])
-  expect(popup().querySelector('[role="status"]')!.textContent).toBe('GitHub is down')
+  expect(list().querySelector('[role="status"]')!.textContent).toBe('GitHub is down')
   inbox([stale({ status: 'installing' })])
   inbox([extension('clips', undefined, { status: 'ready' })])
-  expect(popup().querySelector('[data-inbox-folded]')!.textContent).toBe('ReadyClips')
+  expect(list().querySelector('[data-inbox-folded]')!.textContent).toBe('ReadyClips')
   inbox([stale()])
   inbox([extension('clips', undefined, { status: 'ready' })])
-  expect(popup().querySelector('[data-inbox-folded]')!.textContent).toBe('Hidden until it’s neededClips')
+  expect(list().querySelector('[data-inbox-folded]')!.textContent).toBe('Hidden until it’s neededClips')
 })
 
 test('Not now folds to a line that says when it comes back; turned off, it just goes', () => {
   inbox([extension('clips', {}), extension('sounds', {})])
   openInbox()
   inbox([extension('clips'), { ...extension('sounds'), enabled: false }])
-  expect([...popup().querySelectorAll('[data-inbox-folded]')].map((f) => f.textContent)).toEqual(['Hidden until it’s neededClips'])
+  expect([...list().querySelectorAll('[data-inbox-folded]')].map((f) => f.textContent)).toEqual(['Hidden until it’s neededClips'])
 })

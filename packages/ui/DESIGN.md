@@ -103,7 +103,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 |---|---|---|
 | **Spaces** | A named chat with its own folders and instructions; the sidebar's main list | Rows show the name only; status by exception (a dot only when it isn't ordinary) |
 | **Home** | The personal assistant, pinned at the top of the sidebar, which sees every space and makes new ones | Always first; never shows files or folders |
-| **Launchers** | Inbox, Artifacts, Research and Notes: labelled rows at the top of the left sidebar, each opening its popup; one hairline (12 above and below) then sets Home apart, the overall space, and only while both show | Same row as spaces; a count only above zero, or the Inbox's quiet dot ([PATTERNS.md → Sort, filter and search](PATTERNS.md#sort-filter-and-search)); the popup layout in [PATTERNS.md → Popups](PATTERNS.md#popups) |
+| **Launchers** | Inbox, Artifacts, Research and Notes: labelled rows at the top of the left sidebar, each opening its popup, but for the Inbox, which opens in the main area ([PATTERNS.md → The Inbox is a view](PATTERNS.md#the-inbox-is-a-view)); one hairline (12 above and below) then sets Home apart, the overall space, and only while both show | Same row as spaces; a count only above zero, or the Inbox's quiet dot ([PATTERNS.md → Sort, filter and search](PATTERNS.md#sort-filter-and-search)); the popup layout in [PATTERNS.md → Popups](PATTERNS.md#popups) |
 | **Composer** | The message box: one calm row under it with Attach, the model's short name, an icon shield for permissions, Research, and one round button that is Send, or Stop while a turn runs and the box is empty. Extras fold into one ⋯ when narrow | Typing adds or removes no button; the round one crossfades between Stop and Send, Esc stops, and Enter's meaning is in Send's hint ([INTERACTIONS.md → Send and Stop](INTERACTIONS.md#17-send-and-stop)). While a turn runs the placeholder says it in plain words ("Working… Type to add to this turn"), never "steers". While an extension waits on the user (a plan to approve, Chrome handed over) nothing is working, so the box reads as the user's turn: no shimmer, Send in place of Stop (Esc still stops), and "Write back, or answer above", with no "when" a narrow box would cut. The shield is the one place that says the chat's permissions: the header shows Allow all only when there's no box. Its menu gives each profile one short line, the full rules in the row's tooltip. Shift+Tab always moves focus; ⌘⇧P (remappable) switches Always ask ⇄ Read only. `/` opens a **tray** out of the box's top edge: the box's width and radius, on the box's own solid `bg-elevated` (never `material`, so the chat can't show through), its bottom tucked 12 px behind the box |
 | **Files in the box** | Each file waiting to go is a chip above the text (a 48 px square for a picture), with × at its corner. Past about two rows the chips scroll in place, fading at the edge where there's more (`edge-fade-y`), and the list is a Tab stop then | Many files never push the chat away. A file that didn't upload stays, its edge and size line red, and one red line under the chips (outside their scroll, so never out of sight) says why, with **Try again** while the same file can still go, or Remove. `PendingFiles`, chat/composer.tsx |
 | **Memory** | Every chat remembers its whole conversation: recent messages in full, older ones as short summaries, each covering more the older it is. The Memory view draws this as nested cells | Show summaries in plain words; ids and token counts quiet, on the right |
@@ -695,7 +695,7 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
 - **Your message gets its full width on a phone**, its Copy and ⋯ under it. Beside it they took 88 of 358 px, and a
   sentence broke into five short lines.
 - **The box says what the chat is doing, never which key to press**: "Working…", not "Working… Enter sends it".
-- **A popup on a phone is the whole window** (`PopupFrame`): Settings, the Inbox, the Marketplace and extensions'
+- **A popup on a phone is the whole window** (`PopupFrame`): Settings, the Marketplace and extensions'
   popups fill it, their colour running under the notch and the home bar and what's in them padded clear of those and
   the keyboard (`--root-inset`, #root's own inset, from viewport.ts). Only ✕ stays in the header: no Expand, and on any
   touch screen no resize corner.
@@ -811,9 +811,8 @@ the one line in `text-body` semibold, one quiet line saying what will show up, t
 or the keys worth knowing (`EmptyKey`, a lifted key cap with what it does, from the live keymap). It rises 4 px once as
 it shows (`empty-rise`; none under Reduce Motion). A popup holding only an empty state is a small sheet sized to it
 (`PopupFrame`'s `compact`: 440 px wide, high in the window like Spotlight, no resize corner or maximise), and takes its
-usual size once something arrives. Today: the Inbox, an extension's popup whose view is only an `empty` (Memory with
-nothing summarized) and the window with no space open. With a few rows, the Inbox is only as tall as they are
-(`PopupFrame`'s `fit`), keeping its usual width and top, so a row opening grows it downward. Layout rules are in
+usual size once something arrives. Today: an extension's popup whose view is only an `empty` (Memory with nothing
+summarized). In the main area (the Inbox, the window with no space open) it sits in the middle instead. Layout rules are in
 [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
 
 **Empty chats are calmer still.** A chat with no messages already has its
@@ -838,7 +837,7 @@ exception, with limits:
   needs you, 3 replies") describes the spaces and never talks as an agent.
 - **Decorative.** It's `aria-hidden` with no Tab stop: the rows and the line say everything it does. It can be taken out
   without the Inbox losing anything, and where a canvas fails there is simply no sphere.
-- **Still when nothing runs.** It draws only while the Inbox is open and in view, and turns only while a space runs, the
+- **Still when nothing runs.** It draws only while the Inbox shows and is in view, and turns only while a space runs, the
   window is in front and the pointer isn't on it. Otherwise it asks for no frames. Reduced motion: never a frame; a
   change is drawn once.
 - **Never in the list's way.** Large (264 px, at most 46% of the window's height) while nothing waits, in the empty

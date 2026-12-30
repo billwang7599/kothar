@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { isUnread, type ChatWait, type ClientMessage } from '@kothar/core/shared'
-import { currentPopup, openPopup } from './panel-tab.ts'
+import { openInbox } from './inbox-shown.ts'
 import { goesOnByItself, lineOf, pendingIn, type ChatView, type Item, type Permission } from './state.ts'
 
-/** The Inbox's id in the popup slot (it opens from its button in the top bar). */
+/** The Inbox's id among the left sidebar's launchers. */
 export const INBOX_ID = 'inbox'
 /** What a notification opens to show the Inbox rather than a chat; no chat id has a colon. */
 export const INBOX_TARGET = ':inbox'
@@ -142,9 +142,6 @@ export function useNow(ms = 30_000) {
   }, [ms])
   return now
 }
-
-export const openInbox = () => openPopup(INBOX_ID)
-export const toggleInbox = () => openPopup(currentPopup() === INBOX_ID ? null : INBOX_ID)
 
 /** Opens what a clicked notification points at: the Inbox, or a chat. */
 export const openNotice = (target: string, openChat: (chatId: string) => void) =>

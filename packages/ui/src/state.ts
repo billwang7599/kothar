@@ -271,6 +271,8 @@ export type Action =
   | CoreMessage
   | { type: 'connection'; connected: boolean; rejected?: boolean }
   | { type: 'select'; chatId: string }
+  // behind: a space made while the user is in the Inbox and not by them, so it doesn't take the place of their chat.
+  | (Extract<CoreMessage, { type: 'chat.added' }> & { behind?: true })
   // The view lets go of log entries `from` up to `to` (state.ts unloaded).
   | { type: 'chat.unload'; chatId: string; from: number; to: number }
   // The view no longer wants the page it asked for by `after` (skipPage).
@@ -951,7 +953,7 @@ function reduceAll(state: State, action: Action): State {
         ...state,
         chats: state.chats.some((c) => c.id === action.chat.id) ? state.chats : [...state.chats, toView(action.chat)],
         // A worker appears under its space without taking the view from the chat the user is reading.
-        selectedId: action.chat.parentId ? state.selectedId : action.chat.id,
+        selectedId: action.chat.parentId || ('behind' in action && action.behind) ? state.selectedId : action.chat.id,
       }
     case 'chat.updated':
       // The core sends the chat's whole info, and JSON drops a cleared field (pinned, model, thinking, run…), so the

@@ -12,10 +12,10 @@
   container-type: scroll-state;
 }
 
-/* The popup's own colour, solid: Glass's is a touch see-through, and the answer would show through it. */
+/* The main area's own colour, solid: Glass's is see-through, and the answer would show through it. */
 .reply-bar-face {
-  --face: var(--glass-sheet, var(--elevated));
-  background: linear-gradient(var(--face), var(--face)) var(--glass-base, var(--elevated));
+  --face: var(--bg);
+  background: linear-gradient(var(--face), var(--face)) var(--glass-base, var(--bg));
 }
 
 .reply-bar-face::before {
@@ -37,8 +37,8 @@
   scroll-margin-bottom: 160px;
 }
 
-/* Not pinned, they have no surface of their own, which would show in a see-through popup. A browser that can't tell
-   keeps it: the popup's own colour. */
+/* Not pinned, they have no surface of their own, which would show in a see-through window. A browser that can't tell
+   keeps it: the main area's own colour. */
 @container not scroll-state(stuck: bottom) {
   .reply-bar-face {
     background: none;

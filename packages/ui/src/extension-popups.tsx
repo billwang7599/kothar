@@ -5,6 +5,7 @@ import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { canReturnTo, focusOpenComposer, wantComposerFocus } from './composer-focus.ts'
 import { Button, escapeClaimed, Hint, MOTION, onToast, returnFocus, tabToToasts } from './controls.tsx'
 import { PanelIcon } from './panel-icons.tsx'
+import { inboxShown, showInbox } from './inbox-shown.ts'
 import { LineIcon } from './line-icon.tsx'
 import { revealLater } from './reveal.ts'
 import { ActionsScope } from './actions-list.tsx'
@@ -82,13 +83,16 @@ function opener(panel: PanelTab, showTab: (side: Side) => void, toggle: boolean)
   if (panel.placement === 'dock') {
     return () => {
       const dock = currentDock()
+      // A dock sits beside its chat: from the Inbox that chat comes back with it, and one left open there stays open.
+      const back = inboxShown()
+      showInbox(false)
       if (dock.open !== id) {
         userOpened.add(id)
         return openDock(id)
       }
       // Behind the right sidebar, it comes back to the front; in front, a toggle closes it.
       if (dock.panel) return panelOverDock(false)
-      if (toggle) openDock(null)
+      if (toggle && !back) openDock(null)
     }
   }
   // A tab shows in whichever sidebar the user keeps it (panel-sides.ts), and that sidebar opens.
@@ -190,7 +194,7 @@ export function ExtensionPopup({ chatId, panels, panelViews, connected, send }: 
   // ⌘K and the Actions' own keys work while focus is anywhere in the popup: its keys reach the scope through the portal.
   return (
     <ActionsScope>
-      {/* Holding only an empty state (Memory with nothing summarized), it's the small sheet the empty Inbox is. */}
+      {/* Holding only an empty state (Memory with nothing summarized), it's a small sheet. */}
       <PopupFrame id={tabId} title={panel?.title} chatId={chatId} content={content} full={panel?.size === 'full'} compact={view?.type === 'empty'}>
         {panel && (
           <PaneView
@@ -216,9 +220,7 @@ type PopupFrameProps = {
   // The chat whose message box takes focus on close when what had it is gone.
   chatId?: string
   content?: React.RefObject<HTMLDivElement | null>
-  // Read on close: true when the popup handed focus somewhere itself, so it isn't put back.
-  focusTaken?: () => boolean
-  // Read as it opens: what takes focus first (the Inbox's first row), instead of the popup itself.
+  // Read as it opens: what takes focus first, instead of the popup itself.
   firstFocus?: () => HTMLElement | null | undefined
   // What closing does (×, Esc, a click outside): an extension's popup closes the open popup; Settings and the
   // Marketplace, which keep their own open state, pass their own (Settings asks first about unsaved text).
@@ -227,24 +229,21 @@ type PopupFrameProps = {
   actions?: React.ReactNode
   // Fills the window but a narrow margin (ExtensionPanel.size 'full'): no resize corner or maximise, and Esc closes it.
   full?: boolean
-  // Holding only an empty state (the empty Inbox): a small sheet sized to its content, high in the window like
+  // Holding only an empty state (Memory with nothing summarized): a small sheet sized to its content, high in the window like
   // Spotlight, with no resize corner or maximise. It takes its usual size again once there's something in it.
   compact?: boolean
-  // As tall as what's in it, up to its usual height (the Inbox with a few rows), unless the user sized or maximised it:
-  // its top and width stay, so a row opening grows it downward and nothing moves under the pointer.
-  fit?: boolean
   children: React.ReactNode
 }
 
 /**
- * The window popups open in, the extensions' and the Inbox's: a large window over the chat. The user resizes it by its
+ * The window popups open in: a large window over the main area. The user resizes it by its
  * corner or maximises it to fill the window, and it opens at that size next time (popup-size.ts). Esc restores a
  * maximised popup, then closes it. Opening it puts focus in the popup itself; closing it puts focus back where it was,
  * or in the message box when that's gone, unless focus has gone somewhere else since. On a phone it fills the window, clear
  * of the safe area and the keyboard as the app is, with only its ✕ (DESIGN.md → Touch); on any touch screen it has no
  * resize corner.
  */
-export function PopupFrame({ id, title, chatId, content: given, focusTaken, firstFocus, onClose = () => openPopup(null), actions, full = false, compact = false, fit = false, children }: PopupFrameProps) {
+export function PopupFrame({ id, title, chatId, content: given, firstFocus, onClose = () => openPopup(null), actions, full = false, compact = false, children }: PopupFrameProps) {
   const own = useRef<HTMLDivElement>(null)
   const content = given ?? own
   const saved = usePopupSize(id)
@@ -279,14 +278,13 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
               }}
               onCloseAutoFocus={(e) => {
                 e.preventDefault()
-                if (focusTaken?.()) return
                 // Only focus that fell to the page with the popup is put back. Where the user, or a popup that took over
                 // (the Marketplace opened from Settings, its search), has put it since stays.
                 const active = document.activeElement
                 if (active && active !== document.body && active.isConnected) return
                 const back = opener.current
                 if (canReturnTo(back)) returnFocus(back)
-                else if (chatId) wantComposerFocus(chatId)
+                else if (chatId && !inboxShown()) wantComposerFocus(chatId)
                 // Settings and the Marketplace belong to no chat: the open one's box, not the page.
                 else focusOpenComposer()
               }}
@@ -313,7 +311,7 @@ export function PopupFrame({ id, title, chatId, content: given, focusTaken, firs
                     : size.max
                     ? 'inset-8'
                     : // In a narrow window it fills nearly all of it, whatever size it was left at.
-                      `inset-x-0 top-[6vh] mx-auto ${fit && !size.height ? 'max-h-[88vh]' : 'h-[88vh]'} w-[min(1080px,calc(100vw-32px))] max-[640px]:inset-8 max-[640px]:mx-0 max-[640px]:h-auto! max-[640px]:w-auto!`}`
+                      `inset-x-0 top-[6vh] mx-auto h-[88vh] w-[min(1080px,calc(100vw-32px))] max-[640px]:inset-8 max-[640px]:mx-0 max-[640px]:h-auto! max-[640px]:w-auto!`}`
                 }`}
                 style={
                   // Its own colour runs under the notch and the home bar; what's in it keeps clear of them.

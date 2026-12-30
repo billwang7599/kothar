@@ -98,7 +98,7 @@
     height: calc(16px * var(--text-scale));
   }
   /* The chat's name may wrap to a second line at the larger text: the header grows to hold it, not clip it. */
-  [data-chat-header] {
+  :is([data-chat-header], [data-inbox-header]) {
     gap: 0;
     height: auto;
     min-height: var(--control);

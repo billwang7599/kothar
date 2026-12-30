@@ -8,6 +8,7 @@ import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import { HAIRLINE, layout, nearestGap, press, registerRow, takeSwallowedClick, useDrag, type Drag, type RowIcon } from './panel-drag.ts'
 import type { Kind, Side } from './panel-sides.ts'
+import { ROW_SELECTED } from './row-states.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { isMac, type Binding } from './shortcuts.ts'
 import { endWords, movedWords } from './reorder.ts'
@@ -24,14 +25,16 @@ import { MoreMenu } from './menu.tsx'
  * movable icon one place within its kind. Movable icons can also be dragged (panel-drag.ts) along the row, or onto the
  * other sidebar's row (panel-sides.ts), and the other icons slide aside to show where it will land.
  *
- * An entry with `open` is a launcher: clicking it runs `open` (a popup opens) rather than showing a tab, so it's never
- * the open tab.
+ * An entry with `open` is a launcher: clicking it runs `open` (a popup opens, or the Inbox shows) rather than showing a
+ * tab, so it's never the open tab.
  */
 export type TabEntry = {
   id: string
   label: string
   icon?: string
   open?: () => void
+  // A launcher that shows a view in the main area, not a popup (the Inbox): whether that's what shows now.
+  current?: boolean
   keys?: Binding | null
   movable?: boolean
   // A count shown on the icon or row (the Inbox's cards); `name` should say it too.
@@ -234,14 +237,15 @@ function TabRow({ tabs: given, active, choose, side = 'right', move }: PanelTabs
         type="button"
         role={launcher ? undefined : 'tab'}
         aria-selected={launcher ? undefined : t.id === active}
-        aria-haspopup={launcher ? 'dialog' : undefined}
+        aria-haspopup={launcher && t.current === undefined ? 'dialog' : undefined}
+        aria-current={t.current ? 'page' : undefined}
         aria-label={t.name ?? t.label}
         aria-keyshortcuts={canDrag ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
         tabIndex={t.id === stop ? 0 : -1}
         data-roving={t.id}
         data-movable={canDrag ? '' : undefined}
         {...GLIDE_ROW}
-        className={`${TAB_CLASS} text-muted transition-[background-color,color] select-none hover:bg-raised hover:text-text aria-selected:text-text ${canDrag ? 'cursor-grab touch-none' : ''} ${lifted ? 'opacity-0' : ''}`}
+        className={`${TAB_CLASS} ${t.current ? ROW_SELECTED : 'text-muted'} transition-[background-color,color] select-none hover:bg-raised hover:text-text aria-selected:text-text ${canDrag ? 'cursor-grab touch-none' : ''} ${lifted ? 'opacity-0' : ''}`}
         onClick={() => {
           if (takeSwallowedClick()) return
           if (t.open) t.open()

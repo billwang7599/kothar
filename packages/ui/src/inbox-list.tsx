@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { m } from 'motion/react'
 import { spanWords, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
@@ -7,15 +7,13 @@ import { askText, askWords } from './chat/waiting-card.ts'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { QuestionCard } from './chat/question.tsx'
 import { Waits } from './chat/above-composer.tsx'
-import { PopupFrame } from './extension-popups.tsx'
 import { EmptyKey, EmptyState } from './empty-state.tsx'
-import { clearReply, INBOX_ID, inboxEntries, useReplies, type InboxEntry } from './inbox.ts'
+import { clearReply, inboxEntries, useReplies, type InboxEntry } from './inbox.ts'
 import { answeredWords, fromInSpace, INBOX_FILLS, inboxGroups, lastLine, NOTHING_WAITS, openTarget, sphereLine, sphereSpaces } from './inbox-cards.ts'
-import { InboxFace, LIGHTS_DOTS, useSphereOut } from './inbox-face.tsx'
+import { InboxFace, LIGHTS_DOTS, light, useSphereOut } from './inbox-face.tsx'
 import { answerTo, replyKey, ReplyRow } from './inbox-reply.tsx'
 import { isOnline } from './online.ts'
-import { useLooking } from './unread.ts'
-import { openPopup, usePopup } from './panel-tab.ts'
+import { focusInbox } from './inbox-shown.ts'
 import { LiveTime } from './live-time.tsx'
 import type { ChatView } from './state.ts'
 import { MUTED_WRAP } from './shared-classes.ts'
@@ -29,19 +27,19 @@ export const FOLDED_MS = 1_600
 const FIND_MS = 1_500
 const FRAME_MS = 16
 
-type InboxProps = {
+type InboxListProps = {
   chats: ChatView[]
   // Kothar's extensions, for those with something to download.
   extensions: ExtensionInfo[]
-  selectedId: string
   connected: boolean
   send: (m: ClientMessage) => void
+  /** Leaves the Inbox for this chat. */
   select: (chatId: string) => void
 }
 
 /** What the Inbox lists: a card an agent waits on, a space's reply, or an extension's card. */
 type Listed = { key: string; entry?: InboxEntry; reply?: ChatView; card?: SetupCard }
-/** One that went while the Inbox was open, and what it says until it leaves. */
+/** One that went while the Inbox showed, and what it says until it leaves. */
 type Folded = Listed & { words: string }
 
 /**
@@ -74,48 +72,37 @@ const cardSelector = (entry: InboxEntry) =>
     ? '[aria-label="Waiting for you"] li'
     : `[data-chat="${CSS.escape(entry.chat.id)}"][data-request="${CSS.escape(entry.kind === 'permission' ? entry.permission.requestId : entry.question.requestId)}"]`
 
-/**
- * Puts focus on the card in its chat once the popup has gone (it keeps focus while it's there) and the card has drawn:
- * its first button that can be pressed.
- */
+/** Puts focus on the card in its chat, on its first button that can be pressed, once the chat shows and has drawn it. */
 export function focusCard(entry: InboxEntry, wait = FIND_MS) {
   const started = performance.now()
   const look = () => {
-    if (document.querySelector('[role="dialog"][data-popup]')) {
-      if (performance.now() - started < wait) setTimeout(look, FRAME_MS)
-      return
-    }
     const cards = [...document.querySelectorAll<HTMLElement>(cardSelector(entry))].filter(
-      (card) => !card.closest('[data-popup]') && (entry.kind !== 'wait' || card.textContent?.includes(entry.wait.text)),
+      (card) => !card.closest('[data-inbox]') && (entry.kind !== 'wait' || card.textContent?.includes(entry.wait.text)),
     )
     const card = cards[0]
     const target = card?.querySelector<HTMLElement>('button:not([disabled])') ?? card
-    if (target) {
-      target.focus()
-      target.scrollIntoView?.({ block: 'nearest' })
-    } else if (performance.now() - started < wait) setTimeout(look, FRAME_MS)
+    target?.focus()
+    // Not until its chat is back in view: nothing hidden takes focus.
+    if (target && document.activeElement === target) target.scrollIntoView?.({ block: 'nearest' })
+    else if (performance.now() - started < wait) setTimeout(look, FRAME_MS)
   }
   setTimeout(look, FRAME_MS)
 }
 
 /**
- * The Inbox: every card that blocks an agent, from every space and Home, in the popup frame, grouped by space and
- * oldest first; then each space that finished something the user hasn't seen, newest first, answered in place; then
+ * What the Inbox lists: every card that blocks an agent, from every space and Home, grouped by space and oldest first; then each space that finished something the user hasn't seen, newest first, answered in place; then
  * extensions' downloads. Each card is the same one the chat shows, so an answer here or there sends one respond and
  * both go. Over them, the sphere: each space as a dot, from the same cards and replies as the rows.
  * Memoized: the window draws every frame while a reply streams, and its chats (main.tsx's, quiet.ts) stay the same then.
  */
-export const InboxPopup = memo(function InboxPopup({ chats, extensions, selectedId, connected, send, select }: InboxProps) {
-  const open = usePopup() === INBOX_ID
+export const InboxList = memo(function InboxList({ chats, extensions, connected, send, select }: InboxListProps) {
   const entries = inboxEntries(chats)
   const cards = setupCards(extensions)
-  const handedOff = useRef(false)
   const [folded, setFolded] = useState<Folded[]>([])
   // The row opened to its card: undefined until the user picks one (then a lone card shows open), null for none.
   const [opened, setOpened] = useState<string | null>()
-  const looking = useLooking()
   const keptSpace = opened ? chats.find((c) => replyKey(c.id) === opened)?.id : undefined
-  const replies = useReplies(chats, looking ? selectedId : undefined, open ? keptSpace : undefined)
+  const replies = useReplies(chats, undefined, keptSpace)
   // What a reply sent from here says as its row goes, by its key; one cleared any other way just goes.
   const sentWords = useRef(new Map<string, string>())
   const listed: Listed[] = [
@@ -129,7 +116,7 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
   useEffect(() => {
     const gone = before.current.filter((b) => !listed.some((l) => l.key === b.key))
     before.current = listed
-    if (!open || !gone.length) return
+    if (!gone.length) return
     const lines = gone.flatMap((g): Folded[] => {
       const words = g.card ? goneWords(g.card, extensions) : g.entry ? answeredWords(g.entry, chats) : sentWords.current.get(g.key)
       sentWords.current.delete(g.key)
@@ -148,18 +135,11 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
     const pending = timers.current
     return () => pending.forEach(clearTimeout)
   }, [])
-  useEffect(() => {
-    if (open) handedOff.current = false
-    else {
-      setFolded([])
-      setOpened(undefined)
-    }
-  }, [open])
   // An answered card keeps its place as one line until it leaves.
   const words = new Map(folded.map((f) => [f.key, f.words]))
   const left = folded.filter((f) => !listed.some((l) => l.key === f.key))
-  const shown = [...entries, ...left.flatMap((f) => f.entry ?? [])].sort((a, b) => a.since - b.since)
-  const groups = inboxGroups(shown)
+  const waiting = [...entries, ...left.flatMap((f) => f.entry ?? [])].sort((a, b) => a.since - b.since)
+  const groups = inboxGroups(waiting)
   const setups = [...cards, ...left.flatMap((f) => f.card ?? [])]
   const answers = [...replies, ...left.flatMap((f) => f.reply ?? [])].sort((a, b) => b.doneAt!.localeCompare(a.doneAt!))
   const spaces = sphereSpaces(chats, entries, replies)
@@ -171,17 +151,20 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
   const lone = first.length === 1 ? first[0]!.key : null
   const openKey = opened === undefined ? lone : opened
   const row = (key: string) => ({ open: openKey === key, toggle: () => setOpened(openKey === key ? null : key), connected, send })
-  // Drawn in the open Inbox, an extension's card has been seen: its mark on the Inbox's row goes.
+  // Drawn in the Inbox, an extension's card has been seen: its mark on the Inbox's row goes.
   const seen = (group: HTMLElement | null) => {
-    if (!group || !open || !connected) return
+    if (!group || !connected) return
     for (const { id, setupNotice } of cards) if (setupNotice.unseen || setupNotice.ask) send({ type: 'extension.setup.seen', extensionId: id })
   }
   const goTo = (entry: InboxEntry) => {
-    handedOff.current = true
-    openPopup(null)
     select(openTarget(entry).id)
     focusCard(entry)
   }
+  // Coming here, focus goes to the first row, so ↓ and Enter work at once; leaving, nothing stays pointed at.
+  const shown = useCallback((el: HTMLElement | null) => {
+    if (el) takeFocus()
+    return () => light()
+  }, [])
   const rows = useRef<HTMLDivElement>(null)
   // The user is done with a reply: its row goes. Sent, the next one down opens with its box ready (from the last, the
   // first); otherwise focus goes to that row, so ↑↓ and Enter go on from there.
@@ -202,19 +185,13 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
     row?.scrollIntoView?.({ block: 'nearest' })
   }
   const openChat = (space: ChatView) => {
-    handedOff.current = true
-    openPopup(null)
     clearReply(space, send)
     select(space.id)
   }
   // A dot opens its space's row (the card waiting longest, else its reply) and goes to it; with none, its chat.
   const pick = (id: string) => {
     const key = entries.find((e) => e.space.id === id)?.key ?? (replies.some((r) => r.id === id) ? replyKey(id) : undefined)
-    if (!key) {
-      handedOff.current = true
-      openPopup(null)
-      return select(id)
-    }
+    if (!key) return select(id)
     flushSync(() => setOpened(key))
     const row = [...(rows.current?.querySelectorAll<HTMLElement>('[data-inbox-entry]') ?? [])].find((r) => r.dataset.inboxEntry === key)
     row?.querySelector<HTMLElement>('[data-inbox-row]')?.focus({ preventScroll: true })
@@ -223,72 +200,74 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
   // Said only while there's something it sets apart from: cards that wait on the user above, replies that don't below.
   const both = groups.length > 0 && answers.length > 0
   return (
-    <>
-      {/* Empty, it's a small sheet sized to what it says; with a few rows, only as tall as they are. */}
-      <PopupFrame id={open ? INBOX_ID : undefined} title="Inbox" chatId={selectedId} focusTaken={() => handedOff.current} firstFocus={firstRow} compact={empty} fit>
-        {/* Its bottom padding is the list's own: a reply's box pinned there would leave the answer showing under it. */}
-        {/* relative holds in the rows' sr-only words: outside it they'd make the popup itself scroll, its title bar out of view. */}
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-16 pt-16" data-inbox {...LIGHTS_DOTS}>
-          {!sphere.out && <InboxFace spaces={spaces} size={empty ? 'large' : 'small'} onPick={pick} giveUp={sphere.giveUp} />}
-          {/* The sphere in words, there with or without it. Not a live region: InboxAnnouncer says what's new. */}
-          <p className={`shrink-0 text-center text-sm text-pretty text-muted ${sphere.out ? '' : 'pt-4'} ${empty ? '' : 'pb-16'}`} data-inbox-line-of-spaces>
-            {sphereLine(spaces)}
-          </p>
-          {empty ? (
-            <EmptyState icon={sphere.out ? 'inbox' : undefined} title={NOTHING_WAITS} line={INBOX_FILLS} className={sphere.out ? 'pt-20 pb-32' : 'pt-12'}>
-              <EmptyKey id="inbox" does="opens it from anywhere" className="mt-12" />
-            </EmptyState>
-          ) : (
-            <div className="mx-auto flex w-full max-w-column flex-col gap-20 pb-16" ref={rows} onKeyDown={moveBetweenRows} data-inbox-rows>
-              {both && <Kicker>Needs you</Kicker>}
-              {groups.map((group) => (
-                <Group key={group.space.id} name={group.space.name}>
-                  {group.entries.map((entry) =>
-                    words.has(entry.key) ? (
-                      <FoldedRow key={entry.key} id={entry.key} words={words.get(entry.key)!} from={fromInSpace(entry)} />
-                    ) : (
-                      <InboxRow key={entry.key} entry={entry} goTo={() => goTo(entry)} {...row(entry.key)} />
-                    ),
-                  )}
-                </Group>
-              ))}
-              {answers.length > 0 && (
-                <Group name="Replies" quiet>
-                  {answers.map((space) => {
-                    const key = replyKey(space.id)
-                    return replies.includes(space) ? (
-                      <ReplyRow
-                        key={key}
-                        space={space}
-                        {...row(key)}
-                        typing={() => setOpened(key)}
-                        goTo={() => openChat(space)}
-                        done={() => finish(space)}
-                        reply={(text) => finish(space, text)}
-                      />
-                    ) : (
-                      <FoldedRow key={key} id={key} words={words.get(key)!} from={space.name} />
-                    )
-                  })}
-                </Group>
+    // Its bottom padding is the list's own: a reply's box pinned there would leave the answer showing under it.
+    // relative holds in the rows' sr-only words: outside it they'd make the whole view scroll, its header out of sight.
+    <div
+      ref={shown}
+      tabIndex={-1}
+      className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-24 pt-16 outline-none [scrollbar-gutter:stable_both-edges]"
+      data-inbox
+      data-pane-x=""
+      {...LIGHTS_DOTS}
+    >
+      {!sphere.out && <InboxFace spaces={spaces} size={empty ? 'large' : 'small'} onPick={pick} giveUp={sphere.giveUp} />}
+      {/* The sphere in words, there with or without it. Not a live region: InboxAnnouncer says what's new. */}
+      <p className={`shrink-0 text-center text-sm text-pretty text-muted ${sphere.out ? '' : 'pt-4'} ${empty ? '' : 'pb-16'}`} data-inbox-line-of-spaces>
+        {sphereLine(spaces)}
+      </p>
+      {empty ? (
+        <EmptyState icon={sphere.out ? 'inbox' : undefined} title={NOTHING_WAITS} line={INBOX_FILLS} className={sphere.out ? 'pt-20 pb-32' : 'pt-12'}>
+          <EmptyKey id="inbox" does="opens it from anywhere" className="mt-12" />
+        </EmptyState>
+      ) : (
+        <div className="mx-auto flex w-full max-w-column flex-col gap-20 pb-16" ref={rows} onKeyDown={moveBetweenRows} data-inbox-rows>
+          {both && <Kicker>Needs you</Kicker>}
+          {groups.map((group) => (
+            <Group key={group.space.id} name={group.space.name}>
+              {group.entries.map((entry) =>
+                words.has(entry.key) ? (
+                  <FoldedRow key={entry.key} id={entry.key} words={words.get(entry.key)!} from={fromInSpace(entry)} />
+                ) : (
+                  <InboxRow key={entry.key} entry={entry} goTo={() => goTo(entry)} {...row(entry.key)} />
+                ),
               )}
-              {setups.length > 0 && (
-                <Group name="Extensions" quiet ref={seen}>
-                  {setups.map((card) => {
-                    const key = setupKey(card)
-                    return cards.includes(card) ? (
-                      <SetupRow key={key} card={card} {...row(key)} />
-                    ) : (
-                      <FoldedRow key={key} id={key} words={words.get(key)!} from={card.name} />
-                    )
-                  })}
-                </Group>
-              )}
-            </div>
+            </Group>
+          ))}
+          {answers.length > 0 && (
+            <Group name="Replies" quiet>
+              {answers.map((space) => {
+                const key = replyKey(space.id)
+                return replies.includes(space) ? (
+                  <ReplyRow
+                    key={key}
+                    space={space}
+                    {...row(key)}
+                    typing={() => setOpened(key)}
+                    goTo={() => openChat(space)}
+                    done={() => finish(space)}
+                    reply={(text) => finish(space, text)}
+                  />
+                ) : (
+                  <FoldedRow key={key} id={key} words={words.get(key)!} from={space.name} />
+                )
+              })}
+            </Group>
+          )}
+          {setups.length > 0 && (
+            <Group name="Extensions" quiet ref={seen}>
+              {setups.map((card) => {
+                const key = setupKey(card)
+                return cards.includes(card) ? (
+                  <SetupRow key={key} card={card} {...row(key)} />
+                ) : (
+                  <FoldedRow key={key} id={key} words={words.get(key)!} from={card.name} />
+                )
+              })}
+            </Group>
           )}
         </div>
-      </PopupFrame>
-    </>
+      )}
+    </div>
   )
 })
 
@@ -333,7 +312,7 @@ type RowProps = {
 /**
  * One card as one short row (PATTERNS.md → Inbox rows): who or what, one line cut at a word, and how long it has
  * waited. Enter or a click opens it to the card itself, with the agent's last words above it and Open chat under it;
- * ↑↓ move between the rows (moveBetweenRows). The first row takes focus as the popup opens (firstRow).
+ * ↑↓ move between the rows (moveBetweenRows). The first row takes focus as the Inbox shows (takeFocus).
  */
 function InboxRow({ entry, open, toggle, goTo, connected, send }: RowProps) {
   const { head, line } = rowWords(entry)
@@ -368,8 +347,10 @@ function InboxRow({ entry, open, toggle, goTo, connected, send }: RowProps) {
   )
 }
 
-// What takes focus as the Inbox opens: its first row, so ↓ and Enter work at once.
-const firstRow = () => document.querySelector<HTMLElement>(`[data-popup="${INBOX_ID}"] [data-inbox-row]`)
+/** Focus comes to the Inbox as it shows, unless a dialog open over it has it. */
+const takeFocus = () => {
+  if (!document.querySelector('[role="dialog"][data-state="open"]')) focusInbox()
+}
 
 /** ↑↓ (Home, End) move focus between the Inbox's rows, from a row; inside a card the keys stay the card's. */
 function moveBetweenRows(e: KeyboardEvent<HTMLElement>) {

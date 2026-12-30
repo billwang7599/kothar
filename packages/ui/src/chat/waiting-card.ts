@@ -2,7 +2,8 @@ import { createContext } from 'react'
 import { switchedOn, type PermissionSwitch, type WorkFolder } from '@kothar/core/shared'
 import { lineOf, type ChatView, type Item, type Permission } from '../state.ts'
 import { mcpToolTitle } from './transcript-items.tsx'
-import { inboxEntries, openInbox } from '../inbox.ts'
+import { inboxEntries } from '../inbox.ts'
+import { inboxShown, openInbox } from '../inbox-shown.ts'
 import type { ShortcutHandlers } from '../shortcuts.ts'
 import { reducedMotion } from '../reduced-motion.ts'
 import { showNearest, showNextCard } from './view-owner.ts'
@@ -31,23 +32,23 @@ export function focusCard(card: HTMLElement) {
 
 /**
  * Hands focus on from a card this window just answered, as its buttons leave (they're still on the page): in the
- * Inbox, to the next row (else the one before, else the popup); in a chat, to the next card waiting there, else the
- * message box. Only while focus is on the card, or fell to the page or the popup itself (a click leaves it there in
- * WebKit, and a popup takes it as the focused button goes): never taken from wherever the user has put it since.
+ * Inbox, to the next row (else the one before, else the Inbox itself); in a chat, to the next card waiting there, else
+ * the message box. Only while focus is on the card, or fell to the page or the Inbox itself (a click leaves it there in
+ * WebKit): never taken from wherever the user has put it since.
  */
 export function handOnFrom(card: HTMLElement) {
-  const popup = card.closest<HTMLElement>('[data-popup]')
-  const ours = (el: Element | null) => !el || el === document.body || el === popup || card.contains(el)
+  const inbox = card.closest<HTMLElement>('[data-inbox]')
+  const ours = (el: Element | null) => !el || el === document.body || el === inbox || card.contains(el)
   if (!ours(document.activeElement)) return
   const entry = card.closest('[data-inbox-entry]')
-  const rows = popup ? [...popup.querySelectorAll<HTMLElement>('[data-inbox-row]')] : []
+  const rows = inbox ? [...inbox.querySelectorAll<HTMLElement>('[data-inbox-row]')] : []
   const at = entry ? rows.findIndex((row) => entry.contains(row)) : -1
   const near = at < 0 ? [] : [rows[at + 1], rows[at - 1]]
   // After this draw: the answered card is gone, and a card that came with it is drawn.
   queueMicrotask(() => {
     if (!ours(document.activeElement)) return
-    if (popup) {
-      const to = [...near, popup.querySelector<HTMLElement>('[data-inbox-row]')].find((row) => row?.isConnected) ?? popup
+    if (inbox) {
+      const to = [...near, inbox.querySelector<HTMLElement>('[data-inbox-row]')].find((row) => row?.isConnected) ?? inbox
       return to.focus({ preventScroll: true })
     }
     const pane = card.closest('[data-chat-pane]') ?? document
@@ -126,13 +127,13 @@ export function takeHandOn(card: HTMLElement) {
   if (!from || Date.now() - from.at > LATE_CARD_MS) return
   if (document.activeElement !== from.box || from.box.value !== from.text) return
   // A card in the open chat (the Inbox hands on to its own rows).
-  if (!card.closest('[data-chat-pane]') || card.closest('[data-popup]')) return
+  if (!card.closest('[data-chat-pane]')) return
   landOn(card)
 }
 
-/** The key's action: the open chat's waiting card, else the Inbox when something waits elsewhere. */
+/** The key's action: the waiting card of the chat in view, else the Inbox when something waits elsewhere. */
 function goToWaitingCard(chats: ChatView[]) {
-  const card = waitingCard()
+  const card = inboxShown() ? undefined : waitingCard()
   if (card) return focusCard(card)
   if (inboxEntries(chats).length) openInbox()
 }

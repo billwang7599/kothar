@@ -136,12 +136,15 @@ The left sidebar starts with the launchers: **Inbox** first, then any that commu
 
 The **Inbox** is the one place to catch up and answer. First come the cards that stop an agent until you answer, from
 every space, Home and every subagent: permission requests, questions, and bars an extension shows while it waits for you
-(such as a plan to approve). Under them, **Replies** lists the spaces that finished something you haven't seen.
+(such as a plan to approve). Under them, **Replies** lists the spaces that finished something you haven't seen. It opens
+in the main area, where the chat shows.
 
 - Open it with the **Inbox** row, the first row at the top of the left sidebar (above Artifacts, Research and Notes),
   or **⌘⇧I** (**Ctrl+Shift+E** on Windows and Linux, where Ctrl+Shift+I opens the developer tools). The row shows
   how many cards wait. With none waiting, a small dot means there are new replies, or an extension needs a download. It's
   there with or without a chat open, and it can't be hidden.
+- Pick any space to leave it, or press its shortcut again or **Esc** to go back to the chat you were in, which is as you
+  left it. While you're in the Inbox, a reply that finishes in that chat is new, as in any other space.
 - **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
   elsewhere. See [Permissions](/docs/permissions/).
 - Cards are grouped by space, the one waiting longest first. Each is one short row: what it is (**Approval**,

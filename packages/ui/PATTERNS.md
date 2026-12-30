@@ -21,7 +21,8 @@ pane, 20 between sections, 12 at most inside one.
 
 ## Popups
 
-Inbox, Artifacts, Research, Notes, Memory, Marketplace and Settings are popups. Extension popups use
+Artifacts, Research, Notes, Memory, Marketplace and Settings are popups. The Inbox isn't: it's a
+[view of the main area](#the-inbox-is-a-view). Extension popups use
 `PopupFrame` (extension-popups.tsx); the core's own popups match it. They share one layout:
 
 ```
@@ -52,6 +53,22 @@ Inbox, Artifacts, Research, Notes, Memory, Marketplace and Settings are popups. 
   legend.
 - Don't: give a popup two filled buttons, put the same name in the header and the list head, or open on an empty
   detail when the list has items (open the first one).
+
+### The Inbox is a view
+
+The Inbox (`InboxView`, inbox-view.tsx) shows in the main area in the chat's place, since catching up with the spaces is
+as much the app's work as talking to one. It's the only such view so far. It has what a chat has and nothing of a popup:
+
+- **A header bar like a chat's:** the sidebar's toggle (a phone's list button) and its name. No ×, no Maximise, no right
+  sidebar and no toggle for one: those are a chat's.
+- **The chat's column width**, in one scroller of the main area's height. With nothing waiting, the sphere and its words sit
+  in the middle of that height.
+- **One current row in the sidebar.** While it shows, its row is the open one (`aria-current="page"`, the open row's look)
+  and no space's is.
+- **The chat behind it isn't in view.** What asks "is the user looking at this chat?" goes by `viewed` in main.tsx (unread,
+  notifications, keys, commands), never by the selected chat.
+- **Leaving it:** any space, its own shortcut again, or Esc, all to a chat; the one behind it is as it was left. Esc in a
+  field only steps out to its row, with the text kept. Popups open over it and close back to it.
 
 ## List rows
 
@@ -294,13 +311,13 @@ the way in stays visible and shows its keys.
   character, never "..."). Blocks a message keeps apart (a heading and its paragraph, list items, table rows) are
   joined with " · ", so "What changed" doesn't run into "I read". The end is cut by CSS with its own ellipsis.
 - **Inbox groups** are headed by the space's name as the user wrote it (`text-sm` 600, sans), not a `label-k` kicker.
-- **Inbox rows** (`InboxRow`, inbox-popup.tsx): each card is one short row, a disclosure button: `Chevron`, who or
+- **Inbox rows** (`InboxRow`, inbox-list.tsx): each card is one short row, a disclosure button: `Chevron`, who or
   what in 600 (a subagent's name, else **Approval**, **Question** or the wait's own words), one muted line cut between
   words (`line-clamp-1`, never `truncate`, which cuts inside a word), and the wait in `text-faint` at the end ("now",
   "4m"). The line never repeats the space, which heads the group. Enter or a click opens the row to the card itself
   (the agent's last line, the card, a ghost **Open chat**), one row at a time, folding open with `MOTION.collapse`; a
-  lone card shows open. ↑↓ (Home, End) move focus between rows across groups, and the first row has focus as the popup
-  opens (`PopupFrame firstFocus`). Inside an open card the keys are the card's. An extension's wait card under its row
+  lone card shows open. ↑↓ (Home, End) move focus between rows across groups, and the first row has focus as the Inbox
+  opens (`focusInbox`). Inside an open card the keys are the card's. An extension's wait card under its row
   holds only its buttons, at the card's end: the row already says what waits. Its one primary is the Inbox-only answer
   marked primary (Plan's **Approve**), with the bar's own primary (**Show plan**) a ghost beside it.
 - **The Inbox's Replies group** (`ReplyRow`, inbox-reply.tsx) sits under the cards, newest first, under a muted heading:
@@ -313,7 +330,7 @@ the way in stays visible and shows its keys.
   sent row folds to one line ("Sent", or that it goes once back online). The box holds the space's own draft, so text
   left in it is in the chat's composer too. The Inbox has no message box of its own.
 - **A reply's box stays in reach** (`.reply-bar`, inbox.css): under an answer taller than the Inbox, the box and its
-  buttons are pinned to the Inbox's bottom on the popup's own colour, the answer scrolling under them, and never leave
+  buttons are pinned to the Inbox's bottom on the page's own colour, the answer scrolling under them, and never leave
   their row. One scroller, no nested one. The box grows to a quarter of what shows of the window, so the answer stays
   readable over a long draft and a phone's keyboard; in a window under 280 px tall it isn't pinned. Any Inbox row that
   opens comes into view as it grows: all of it, or from its name when it's taller than the Inbox.
@@ -322,8 +339,8 @@ the way in stays visible and shows its keys.
 - **The Inbox's sphere and its rows** (`InboxFace`, inbox-face.tsx; [DESIGN.md](DESIGN.md#the-inboxs-sphere)): the ball
   heads the Inbox, over one muted line that says the same ("2 running, 1 needs you, 3 replies"), and scrolls away with the
   list. Pointing at a dot gives its space's rows the hover wash; pointing at a row, or moving to it with the keys, lights
-  its dot. A dot opens its space's row (the oldest card, else the reply) and moves focus there; with no row it closes the
-  Inbox and opens the chat. Dots, rows and the line come from one list (`sphereSpaces`), so they can't disagree.
+  its dot. A dot opens its space's row (the oldest card, else the reply) and moves focus there; with no row it leaves the
+  Inbox for the chat. Dots, rows and the line come from one list (`sphereSpaces`), so they can't disagree.
 - **The Inbox's Extensions group** (`SetupRow`, inbox-extensions.tsx) comes last, under a muted heading: a row per
   extension with something to download. Nobody waits on these, so they aren't in the count, and one the user said **Not
   now** to never shows the dot again.

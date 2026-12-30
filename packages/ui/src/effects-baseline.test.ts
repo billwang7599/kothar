@@ -34,7 +34,7 @@ const GRANDFATHERED: Record<string, number> = {
   'folder-copies.tsx': 1,
   'html-frame.tsx': 3,
   'import-projects.tsx': 2,
-  'inbox-popup.tsx': 3,
+  'inbox-list.tsx': 2,
   'inbox.ts': 1,
   'main.tsx': 14,
   'markdown-editor-view.tsx': 4,

@@ -332,12 +332,12 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await page.keyboard.press('Escape')
     await page.getByRole('dialog', { name: /Memory/ }).waitFor({ state: 'hidden' })
     await page.keyboard.press(`${M}+Shift+e`)
-    await page.getByRole('dialog', { name: 'Inbox' }).waitFor()
+    await page.getByRole('main', { name: 'Inbox' }).locator('[data-inbox]').waitFor()
     await axe(page, scheme, 'Inbox')
     await page.keyboard.press('Escape')
 
     // New space, and a toast with Undo.
-    await page.getByRole('dialog', { name: 'Inbox' }).waitFor({ state: 'hidden' })
+    await page.getByRole('main', { name: 'Inbox' }).waitFor({ state: 'detached' })
     await composer(page).focus()
     await page.keyboard.press('Alt+Shift+N') // New space in a browser tab (⌘N is the browser's)
     await page.getByRole('dialog').waitFor()
@@ -400,7 +400,6 @@ async function keyboard(page: Page) {
     ['⌘K actions', () => page.keyboard.press(`${M}+k`)],
     ['Settings', () => page.keyboard.press(`${M}+,`)],
     ['Marketplace', () => page.keyboard.press('Alt+Shift+X')],
-    ['Inbox', () => page.keyboard.press(`${M}+Shift+e`)],
   ]
   for (const [name, openIt] of openers) {
     await composer(page).focus()

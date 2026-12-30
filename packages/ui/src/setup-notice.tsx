@@ -3,7 +3,7 @@
 // cards themselves are the Inbox's (inbox-extensions.tsx).
 import type { ClientMessage, ExtensionInfo, SetupNotice, SetupState } from '@kothar/core/shared'
 import { Button, Meter, showToast, type ToastItem } from './controls.tsx'
-import { openInbox } from './inbox.ts'
+import { openInbox } from './inbox-shown.ts'
 import { MUTED_WRAP } from './shared-classes.ts'
 
 /** An extension with something to download that the user should hear of. */

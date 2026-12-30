@@ -10,7 +10,8 @@ import type { PanelTab } from '@kothar/core/shared'
 import { RightSidebar, type SidebarProps } from './right-sidebar.tsx'
 import { LeftSidebar } from './left-sidebar.tsx'
 import { arrange, inboxItem, keepSlots, movePanel, reloadSides, resetAllSides, resetSide, sideItems, sideReordered, sidesMoved, type SideItem } from './panel-sides.ts'
-import { chooseSideTab, currentPopup, openPopup } from './panel-tab.ts'
+import { chooseSideTab, currentPopup } from './panel-tab.ts'
+import { inboxShown, showInbox } from './inbox-shown.ts'
 import { reloadNavStyle, setNavStyle } from './sidebar-nav.tsx'
 import { placeAmong } from './reorder.ts'
 import type { ChatView, State } from './state.ts'
@@ -49,7 +50,7 @@ beforeEach(() => {
   localStorage.clear()
   reloadSides()
   reloadNavStyle()
-  openPopup(null)
+  showInbox(false)
   chooseSideTab('right', id(GIT))
   chooseSideTab('left', 'spaces')
   host = document.body.appendChild(document.createElement('div'))
@@ -269,13 +270,13 @@ describe('moving rows', () => {
     pointer(inbox, 'pointerup', 14 + 62)
     // The click the release sends is swallowed: the Inbox doesn't open.
     act(() => inbox.click())
-    expect(currentPopup()).toBeNull()
+    expect(inboxShown()).toBe(false)
     expect(order('left')).toEqual(['Artifacts', 'Research', 'Inbox', 'Notes'])
     expect(said('left')).toBe('Inbox moved, 3 of 4')
     // A plain click still opens it.
     act(() => row('left', 'Inbox').click())
-    expect(currentPopup()).toBe('inbox')
-    act(() => openPopup(null))
+    expect(inboxShown()).toBe(true)
+    act(() => showInbox(false))
     // Escape mid-drag sends the row back, and the release that follows neither moves nor opens it.
     const notes = row('left', 'Notes')
     pointer(notes, 'pointerdown', 104)

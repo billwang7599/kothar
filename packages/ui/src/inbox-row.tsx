@@ -27,7 +27,7 @@ const PANEL = { initial: { ...initial, overflow: 'clip' }, animate: { ...animate
 
 /**
  * One card as one short row (PATTERNS.md → Inbox rows): who or what, one line cut at a word, and its end. Enter or a
- * click opens it to the card itself; ↑↓ move between the rows (inbox-popup.tsx).
+ * click opens it to the card itself; ↑↓ move between the rows (inbox-list.tsx).
  */
 export function InboxRowFrame({ id, space, head, line, end, open, toggle, children }: InboxRowFrameProps) {
   const panel = useId()

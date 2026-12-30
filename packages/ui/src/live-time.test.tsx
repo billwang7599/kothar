@@ -7,9 +7,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { LiveTime } from './live-time.tsx'
-import { InboxPopup } from './inbox-popup.tsx'
-import { INBOX_ID } from './inbox.ts'
-import { openPopup } from './panel-tab.ts'
+import { InboxList } from './inbox-list.tsx'
 import type { ChatView } from './state.ts'
 
 // The Inbox works out its cards (inboxEntries) once per render of the popup, so its calls count the popup's renders.
@@ -34,7 +32,6 @@ let host: HTMLElement
 beforeEach(() => {
   vi.useFakeTimers({ now: START })
   counted.inbox = 0
-  openPopup(null)
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
 })
@@ -42,7 +39,6 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
-  openPopup(null)
   vi.useRealTimers()
 })
 
@@ -76,7 +72,7 @@ test('a live time stops ticking once its node is gone', () => {
   expect(vi.getTimerCount()).toBe(0)
 })
 
-test('the Inbox’s “waiting” time ages without the popup rendering again', () => {
+test('the Inbox’s “waiting” time ages without the list rendering again', () => {
   const asked = new Date(START - 3 * 60_000).toISOString()
   const chat: ChatView = {
     id: 'a',
@@ -92,20 +88,19 @@ test('the Inbox’s “waiting” time ages without the popup rendering again', 
     draft: '',
     queue: [],
   }
-  act(() => openPopup(INBOX_ID))
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }} reducedMotion="always">
           <Tooltip.Provider delayDuration={0}>
-            <InboxPopup extensions={[]} chats={[chat]} selectedId="a" connected send={() => {}} select={() => {}} />
+            <InboxList extensions={[]} chats={[chat]} connected send={() => {}} select={() => {}} />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
     ),
   )
   const waited = () => document.querySelector('[data-inbox-entry] [data-waited]')?.textContent
-  // The row's short time column (inbox-popup.tsx waitedShort).
+  // The row's short time column (inbox-list.tsx waitedShort).
   expect(waited()).toBe('3m')
   const before = counted.inbox
   advance(2 * 60_000)

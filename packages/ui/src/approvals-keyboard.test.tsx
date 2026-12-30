@@ -21,8 +21,7 @@ vi.mock('./chat/view-owner.ts', async (original) => {
 import { Chat } from './chat.tsx'
 import { askReason, askText, askWords, waitingCardKeys } from './chat/waiting-card.ts'
 import { BUILT_IN_PROFILES } from '@kothar/core/shared'
-import { currentPopup, openPopup } from './panel-tab.ts'
-import { INBOX_ID } from './inbox.ts'
+import { inboxShown, showInbox } from './inbox-shown.ts'
 import { isMac, reloadShortcuts, useShortcuts } from './shortcuts.ts'
 import type { ChatView, Item, Permission } from './state.ts'
 
@@ -50,7 +49,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  act(() => openPopup(null))
+  act(() => showInbox(false))
   act(() => root.unmount())
   container.remove()
   vi.unstubAllGlobals()
@@ -152,12 +151,12 @@ test('with nothing waiting here but something elsewhere it opens the Inbox; with
   const elsewhere = chatOf('storefront', 'waiting', [USER, { kind: 'permission', ...ask() }])
   render(here, { chats: [here, elsewhere] })
   pressKey()
-  expect(currentPopup()).toBe(INBOX_ID)
-  act(() => openPopup(null))
+  expect(inboxShown()).toBe(true)
+  act(() => showInbox(false))
   render(here, { chats: [here] })
   const before = document.activeElement
   pressKey()
-  expect(currentPopup()).toBeNull()
+  expect(inboxShown()).toBe(false)
   expect(document.activeElement).toBe(before)
 })
 

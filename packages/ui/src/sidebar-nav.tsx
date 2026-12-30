@@ -5,7 +5,7 @@ import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { PanelIcon } from './panel-icons.tsx'
 import type { Side } from './panel-sides.ts'
 import { PanelTabs, type TabEntry } from './panel-tabs.tsx'
-import { ROW_ARIA_SELECTED } from './row-states.ts'
+import { ROW_ARIA_SELECTED, ROW_SELECTED } from './row-states.ts'
 import { moveRowKeys as moveKeysFor, placeAmong, useReorderRows, type ReorderItem } from './reorder.ts'
 import { Keys } from './shortcuts-page.tsx'
 import { isMac } from './shortcuts.ts'
@@ -99,7 +99,7 @@ function stopRef(refs: StopRefs, { lost }: Roving, key: string) {
 type SidebarNavProps = {
   side: Side
   entries: TabEntry[]
-  // The open tab, for tabs (entries without `open`); launchers are never open.
+  // The open tab, for tabs (entries without `open`). A launcher says itself when it's what shows (`current`).
   active?: string
   choose?: (id: string) => void
   // Moves an entry to a place among the side's movable entries shown here (less itself): dragged, or ⌥ and the arrows.
@@ -122,7 +122,7 @@ export const moveRowKeys = (mac = isMac()) => moveKeysFor(mac)
 
 /**
  * Entries as rows: icon, name and a count, with the keys in the row's hint (on hover or keyboard focus), never as text
- * on the row. A tab's row is lit while it's open; a launcher's
+ * on the row. A tab's row is lit while it's open, as the Inbox's is while the main area shows it; any other launcher's
  * opens its popup. ↑/↓ move focus between rows. With `move`, a movable row can be put elsewhere among the rows of its
  * kind: dragged (it lifts and the rows it passes slide aside, reorder.ts, as every list does) or ⌥↑ / ⌥↓. Settings →
  * Appearance → Icons puts the order back and hides icons; there's no right-click. A row's keys go with it.
@@ -174,7 +174,8 @@ export function NavRows({ side, entries, active, choose, move }: Required<Pick<S
               type="button"
               role={launcher ? undefined : 'tab'}
               aria-selected={launcher ? undefined : selected}
-              aria-haspopup={launcher ? 'dialog' : undefined}
+              aria-haspopup={launcher && entry.current === undefined ? 'dialog' : undefined}
+              aria-current={entry.current ? 'page' : undefined}
               aria-label={entry.name ?? entry.label}
               aria-keyshortcuts={movable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
               aria-description={movable ? moveRowKeys() : undefined}
@@ -184,7 +185,7 @@ export function NavRows({ side, entries, active, choose, move }: Required<Pick<S
               data-reorder-row={movable ? entry.id : undefined}
               {...(movable && mover.row(entry.id))}
               {...GLIDE_ROW}
-              className={`flex h-28 min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left text-muted transition-[background-color,color,box-shadow] select-none hover:text-text ${OPEN_TAB} data-dragging:cursor-grabbing data-dragging:text-text`}
+              className={`flex h-28 min-w-0 shrink-0 items-center gap-8 rounded px-8 text-left ${entry.current ? ROW_SELECTED : 'text-muted'} transition-[background-color,color,box-shadow] select-none hover:text-text ${OPEN_TAB} data-dragging:cursor-grabbing data-dragging:text-text`}
               onClick={() => (entry.open ? entry.open() : choose(entry.id))}
               {...(movable && { ...mover.handlers(entry.id), onKeyDown: mover.onKeyDown(entry.id) })}
               {...(roving && stopProps(roving, key))}

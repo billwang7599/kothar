@@ -1505,6 +1505,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
     listRef.current = list
     const content = contentRef.current
     if (!list || !content) return
+    // Back from behind the Inbox (main.tsx): out of sight the list had no size, so some browsers forgot where it was.
+    if (!following.current) put(lastTop.current, 'back')
     // Rows came or went since the last report: the content is watched again, so the observer reports on it after the
     // next layout even if its size stayed the same (a new watch always reports once).
     let rowsChanged = false

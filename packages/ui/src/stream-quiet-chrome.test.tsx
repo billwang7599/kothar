@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A streaming reply redraws its transcript, not the sidebar: its rows, their ⋯ and tooltips, and the closed Inbox stay
+// A streaming reply redraws its transcript, not the sidebar: its rows, their ⋯ and tooltips, and the Inbox's news stay
 // as they are while its words, thinking and tools come in, and change at once when a name, status or unread mark does.
 import { act, createElement, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -8,8 +8,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatEntry, CoreMessage, PanelTab } from '@kothar/core/shared'
 import { Sidebar } from './app-sidebar.tsx'
-import { Inbox } from './inbox-late.tsx'
-import { openPopup } from './panel-tab.ts'
+import { InboxNews } from './inbox-view.tsx'
 import { reloadSides } from './panel-sides.ts'
 import { sameChatsButDrafts, sameChatsForChrome, sameForChrome, useQuiet } from './quiet.ts'
 import { initialState, reduce, type Action, type ChatView, type State } from './state.ts'
@@ -69,7 +68,7 @@ function App({ state }: { state: State }) {
         openSettings={noop}
         body={undefined}
       />
-      <Inbox extensions={initialState.extensions} chats={chrome} selectedId="s1" connected send={noop} select={noop} />
+      <InboxNews extensions={initialState.extensions} chats={chrome} />
     </>
   )
 }
@@ -77,7 +76,6 @@ function App({ state }: { state: State }) {
 beforeEach(() => {
   localStorage.clear()
   reloadSides()
-  openPopup(null)
   Element.prototype.scrollIntoView = vi.fn()
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -121,7 +119,7 @@ function stream() {
   entry({ at, type: 'text.completed', text: 'Here it is.' } as ChatEntry)
 }
 
-test("a reply's thinking, words and tools redraw no sidebar row, ⋯ or the closed Inbox", () => {
+test("a reply's thinking, words and tools redraw no sidebar row, ⋯ or the Inbox's news", () => {
   expect(row('s1')).not.toBeNull()
   const before = counts()
   expect(before.more).toBeGreaterThan(0)

@@ -30,12 +30,26 @@ function ChoiceMark({ multi, on }: { multi: boolean; on: boolean }) {
   )
 }
 
+type Answers = { shown: number; picked: string[][]; typed: (string | undefined)[] }
+/**
+ * What the user picked and typed on a card but hasn't sent, so leaving its chat or the Inbox loses none of it. By the
+ * question too: an engine may start its request ids again each session.
+ */
+const unsent = new Map<string, Answers>()
+
 export function QuestionCard({ item, chat, connected, send, space, select, fromWorker }: { item: QuestionItem } & Omit<PromptProps, 'permission'>) {
   const { questions } = item
-  const [shown, setShown] = useState(0)
-  const [picked, setPicked] = useState<string[][]>(() => questions.map(() => []))
-  // Undefined while Other isn't chosen; the text typed once it is.
-  const [typed, setTyped] = useState<(string | undefined)[]>(() => questions.map(() => undefined))
+  const kept = JSON.stringify([chat.id, item.requestId, questions])
+  // typed: undefined while Other isn't chosen; the text typed once it is.
+  const [{ shown, picked, typed }, setAnswers] = useState<Answers>(
+    () => unsent.get(kept) ?? { shown: 0, picked: questions.map(() => []), typed: questions.map(() => undefined) },
+  )
+  const change = (to: Partial<Answers>) => {
+    const next = { shown, picked, typed, ...to }
+    unsent.set(kept, next)
+    setAnswers(next)
+  }
+  const setShown = (to: number) => change({ shown: to })
   const [sent, setSent] = useState(false)
   if (sent && !connected) setSent(false)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -72,18 +86,20 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
   const choose = (n: number) => {
     const mine = picked[shown]!
     if (n === otherAt) {
-      setTyped(typed.with(shown, typed[shown] === undefined ? '' : undefined))
-      if (!question.multiSelect) setPicked(picked.with(shown, []))
-      return
+      return change({
+        typed: typed.with(shown, typed[shown] === undefined ? '' : undefined),
+        ...(!question.multiSelect && { picked: picked.with(shown, []) }),
+      })
     }
     const { label } = question.options[n]!
     if (question.multiSelect) {
-      setPicked(picked.with(shown, mine.includes(label) ? mine.filter((l) => l !== label) : [...mine, label]))
-      return
+      return change({ picked: picked.with(shown, mine.includes(label) ? mine.filter((l) => l !== label) : [...mine, label]) })
     }
-    setPicked(picked.with(shown, [label]))
-    setTyped(typed.with(shown, undefined))
-    if (shown + 1 < questions.length) setShown(shown + 1)
+    change({
+      picked: picked.with(shown, [label]),
+      typed: typed.with(shown, undefined),
+      ...(shown + 1 < questions.length && { shown: shown + 1 }),
+    })
   }
   const next = () => {
     if (canGoOn && !last) setShown(shown + 1)
@@ -98,6 +114,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
     handsOn.current = true
     cardAnswered(cardRef.current)
     setSent(true)
+    unsent.delete(kept)
     send({ type: 'question.respond', chatId: chat.id, requestId: item.requestId, ...(answers && { answers }) })
   }
 
@@ -220,7 +237,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
               className="w-full"
               value={typed[shown]}
               disabled={!live}
-              onChange={(e) => setTyped(typed.with(shown, e.target.value))}
+              onChange={(e) => change({ typed: typed.with(shown, e.target.value) })}
             />
           </div>
         )}

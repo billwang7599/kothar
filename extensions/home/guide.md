@@ -103,8 +103,9 @@ A **subagent** is a chat an agent starts to handle one task beside it, so the le
 
 - The shield in the message box picks what agents may do without asking. **Settings → Permissions** keeps profiles.
 - Agents run in a sandbox (on Linux it needs bubblewrap 0.5.0 or newer): they write only in their work folder and the folders you gave the space.
-- The **Inbox** (⌘⇧I) holds every card waiting for you, from every space, Home and subagent. Under them, **Replies** lists
-  the spaces that finished something you haven't seen: open one to read the start of the answer and reply from there.
+- The **Inbox** (⌘⇧I) opens in the main area, where the chat shows, and holds every card waiting for
+  you, from every space, Home and subagent. Under them, **Replies** lists the spaces that finished something you haven't
+  seen: open one to read the start of the answer and reply from there.
   The ball at the top has a dot for each space (glowing: working; ringed: a new reply; amber: needs you); click one to go
   to it.
 

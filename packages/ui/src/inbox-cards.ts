@@ -1,5 +1,5 @@
 // What the open Inbox says of what it lists. Apart from inbox.ts, which launch code needs for the count: this loads with
-// the popup (inbox-late.tsx).
+// the list (inbox-view.tsx).
 import { spanWords } from '@kothar/core/shared'
 import type { InboxEntry, QuestionItem } from './inbox.ts'
 import type { SphereSpace, SphereState } from './sphere-field.ts'

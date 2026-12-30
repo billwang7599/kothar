@@ -5,10 +5,8 @@ import { createRoot } from 'react-dom/client'
 import { domAnimation, LazyMotion } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, expect, test, vi } from 'vitest'
-import { InboxPopup } from './inbox-popup.tsx'
-import { INBOX_ID } from './inbox.ts'
+import { InboxList } from './inbox-list.tsx'
 import { LATE_RETRY_MS } from './late.ts'
-import { openPopup } from './panel-tab.ts'
 import type { ChatView } from './state.ts'
 
 vi.mock('./inbox-sphere.tsx', () => {
@@ -35,21 +33,20 @@ test('the list is there at once with the sphere’s room kept; when its code nev
     root.render(
       <LazyMotion features={domAnimation} strict>
         <Tooltip.Provider>
-          <InboxPopup chats={[space]} extensions={[]} selectedId="" connected send={() => {}} select={() => {}} />
+          <InboxList chats={[space]} extensions={[]} connected send={() => {}} select={() => {}} />
         </Tooltip.Provider>
       </LazyMotion>,
     ),
   )
-  act(() => openPopup(INBOX_ID))
-  const popup = document.querySelector<HTMLElement>(`[data-popup="${INBOX_ID}"]`)!
-  expect(popup.querySelector('[data-inbox-row]')!.textContent).toContain('Garden')
-  expect(popup.querySelector('[data-inbox-face="small"]')).not.toBeNull()
+  const list = document.querySelector<HTMLElement>('[data-inbox]')!
+  expect(list.querySelector('[data-inbox-row]')!.textContent).toContain('Garden')
+  expect(list.querySelector('[data-inbox-face="small"]')).not.toBeNull()
   await vi.waitFor(async () => {
     await act(() => vi.advanceTimersByTimeAsync(LATE_RETRY_MS))
-    expect(popup.querySelector('[data-inbox-face]')).toBeNull()
+    expect(list.querySelector('[data-inbox-face]')).toBeNull()
   })
-  expect(popup.querySelector('[data-inbox-row]')!.textContent).toContain('Garden')
-  expect(popup.querySelector('[data-inbox-line-of-spaces]')!.textContent).toBe('1 reply')
+  expect(list.querySelector('[data-inbox-row]')!.textContent).toContain('Garden')
+  expect(list.querySelector('[data-inbox-line-of-spaces]')!.textContent).toBe('1 reply')
   // Nothing says it's missing: nobody asked for it.
   expect(document.querySelector('[data-late-failed]')).toBeNull()
   act(() => root.unmount())

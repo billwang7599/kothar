@@ -5,6 +5,7 @@
 // A view-only chat (a subagent's) has no composer, so the request just lapses.
 
 import { giveEarlyKeys } from './early-keys.ts'
+import { focusInbox, inboxShown } from './inbox-shown.ts'
 import { typesByTouch } from './layout.ts'
 
 /** How long a request waits for its composer, and for a closing dialog to finish closing. */
@@ -103,7 +104,7 @@ function openSheet(): HTMLElement | undefined {
  * rather than focus falling to the page, where typing and Tab start nowhere. In a narrow window with a sidebar open over
  * the chat, the box is covered (and inert), so focus goes back into that sidebar, where the user was: its open tab,
  * else its first control. Not while another dialog is open (the one this popup opened), on a touch screen, or into a
- * disabled box. Returns whether it took focus.
+ * disabled box. With the Inbox in the main area it's the Inbox that takes focus. Returns whether anything did.
  */
 export function focusOpenComposer(): boolean {
   if (typesByTouch()) return false
@@ -114,12 +115,14 @@ export function focusOpenComposer(): boolean {
     return !!target && document.activeElement === target
   }
   if (blocker() === 'open') return false
+  if (inboxShown()) return focusInbox()
   const node = document.querySelector<HTMLTextAreaElement>('[data-composer] textarea')
   if (!node || node.disabled) return false
   node.focus({ preventScroll: true })
   return document.activeElement === node
 }
 
-/** Whether focus can go back to what opened a popup: it's still on the page and isn't the page itself. */
+/** Whether focus can go back to what opened a popup: it's still on the page, isn't the page itself, and isn't in the chat
+ * behind the Inbox, which isn't shown. */
 export const canReturnTo = (el: HTMLElement | null | undefined): el is HTMLElement =>
-  !!el && el.isConnected && el !== document.body
+  !!el && el.isConnected && el !== document.body && !(inboxShown() && el.closest('[data-column]'))
