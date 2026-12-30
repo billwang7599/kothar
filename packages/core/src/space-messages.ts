@@ -111,6 +111,8 @@ type Chat = {
   info: { id: string; name: string; worker?: boolean; extension?: string; archived?: boolean }
   entries: ChatEntry[]
   status: string
+  // Set while an ended turn's changes are summed up, before its reply goes back (chat.ts).
+  finishing?: Promise<void>
   queue: { report?: QueuedReport }[]
 }
 type Queued = { text: string; report: { chatId: string; name: string; error?: string; space: { hops: number; reply?: true } } }
@@ -177,14 +179,43 @@ export function openSpaceMessages<C extends Chat>({ on, chat, chats, enqueue, de
     const { end } = latestInputs(space.entries)
     return end < 0 ? undefined : space.entries[end]!.at
   }
+  /**
+   * The space's last turn, which other spaces' messages started, is over, but its reply never went back: each sender it
+   * hasn't gone to (REPLIED_FILE) gets it now, with why the turn ended early, if it did. For a space from before that
+   * file, that's each with no reply from it since that message in its log or queue.
+   */
+  const handOver = (space: C, put: SpaceMessagesDeps<C>['deliver']) => {
+    const { to, text } = repliesOwed(space.entries)
+    if (!to.length) return
+    const { end } = latestInputs(space.entries)
+    const at = space.entries[end]!.at
+    const ended = space.entries.slice(end + 1).findLast((e) => e.type === 'turn.completed' || e.type === 'session.ended')
+    if (!ended) return
+    const fromSpace = (r: { chatId: string; space?: { reply?: true } } | undefined) => r?.chatId === space.info.id && r.space?.reply === true
+    const went = replied(space)
+    const owed = to.filter(({ chatId }) => {
+      const sender = chat(chatId)
+      if (!sender) return false
+      // A later turn's reply went since, and the user undid that turn: this one's went before it.
+      if (went) return went.at < at || (went.at === at && !went.sent.includes(chatId))
+      const logged = sender.entries.some((e) => e.type === 'worker.report' && fromSpace(e) && e.at >= at)
+      return !logged && !sender.queue.some((q) => fromSpace(q.report))
+    })
+    if (!owed.length) return
+    const error = ended.error
+    const sent = on() ? replyTo(space, owed, text, error, put) : replyTo(space, owed, '', UNANSWERED.off, put)
+    keepReplied(space, at, sent)
+  }
   const questionsIn = (queue: C['queue']) =>
     queue.filter(isQuestion).map((q) => ({ chatId: q.report!.chatId, hops: q.report!.space!.hops }))
   /**
    * The messages from other spaces still queued in space will never run (it's deleted or archived, or the user took
-   * them out): each sender hears why. take: also take them out of its queue.
+   * them out): each sender hears why. take: also take them out of its queue. A space deleted while its last turn's
+   * changes are still summed up has answered already: that reply goes first, as nothing is left to send it afterwards.
    */
   const unanswered = (space: C, why: string, queue: C['queue'] = space.queue, take = false) => {
     if (!isSpace(space)) return
+    if (why === UNANSWERED.deleted && space.finishing) handOver(space, deliver)
     const questions = questionsIn(queue)
     if (!questions.length) return
     if (take) setQueue(space, space.queue.filter((q) => !queue.includes(q) || !isQuestion(q)))
@@ -196,9 +227,10 @@ export function openSpaceMessages<C extends Chat>({ on, chat, chats, enqueue, de
     message(from: C, to: C, text: string): 'sent' | 'queued' {
       const hops = turnHops(from.entries) + 1
       if (hops > MAX_SPACE_HOPS) throw new Error(hopCapText(to.info.name))
-      const idle = to.status === 'idle'
-      enqueue(to, { text, report: { chatId: from.info.id, name: from.info.name, space: { hops } } })
-      return idle ? 'sent' : 'queued'
+      const report = { chatId: from.info.id, name: from.info.name, space: { hops } }
+      enqueue(to, { text, report })
+      // An idle space's waits too while Kothar is offline, or behind a message the user is editing.
+      return to.queue.some((q) => q.report === report) ? 'queued' : 'sent'
     },
     /**
      * A space's turn ended: its final reply goes back to each space whose message started it. With the switch turned
@@ -218,32 +250,10 @@ export function openSpaceMessages<C extends Chat>({ on, chat, chats, enqueue, de
     },
     /**
      * At start, before anything runs: a space whose last turn a message from another space started, and that ended
-     * (or was cut off) while Kothar quit, before its reply went back. Each sender with no reply from it since that
-     * message gets it now, with why the turn ended early, if it did: each sender the reply hasn't gone to (REPLIED_FILE),
-     * or, for a space from before that file, each with no reply from it since that message in its log or queue. put
-     * queues without sending.
+     * (or was cut off) while Kothar quit, before its reply went back: it goes now (handOver). put queues without sending.
      */
     restarted(space: C, put: (chat: C, message: Queued) => void) {
-      if (!isSpace(space)) return
-      const { to, text } = repliesOwed(space.entries)
-      if (!to.length) return
-      const { end } = latestInputs(space.entries)
-      const at = space.entries[end]!.at
-      const ended = space.entries.slice(end + 1).findLast((e) => e.type === 'turn.completed' || e.type === 'session.ended')
-      if (!ended) return
-      const fromSpace = (r: { chatId: string; space?: { reply?: true } } | undefined) => r?.chatId === space.info.id && r.space?.reply === true
-      const went = replied(space)
-      const owed = to.filter(({ chatId }) => {
-        const sender = chat(chatId)
-        if (!sender) return false
-        if (went) return went.at !== at || !went.sent.includes(chatId)
-        const logged = sender.entries.some((e) => e.type === 'worker.report' && fromSpace(e) && e.at >= at)
-        return !logged && !sender.queue.some((q) => fromSpace(q.report))
-      })
-      if (!owed.length) return
-      const error = ended.error
-      const sent = on() ? replyTo(space, owed, text, error, put) : replyTo(space, owed, '', UNANSWERED.off, put)
-      keepReplied(space, at, sent)
+      if (isSpace(space)) handOver(space, put)
     },
   }
 }

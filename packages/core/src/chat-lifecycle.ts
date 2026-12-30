@@ -100,7 +100,7 @@ export type ChatLifecycleDeps = {
   // Adds a message to a chat's queue without sending it (it runs once the core resumes, turn.ts resumeQueues).
   queueMessage: (chat: Chat, message: Omit<QueuedMessage, 'id'>) => void
   // A space is deleted or archived with messages from other spaces still in its queue: their senders hear that no
-  // answer comes (space-messages.ts). take: they're taken out of its queue too.
+  // answer comes (space-messages.ts). One deleted before its last turn's reply went back hands that over first.
   spaceGoes?: (chat: Chat, why: 'deleted' | 'archived') => void
   // Whether a sidebar group with this id exists (groups.ts).
   hasGroup: (id: string | undefined) => boolean
