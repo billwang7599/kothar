@@ -396,7 +396,8 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
 ```
 
 - **The message box is the action.** An empty chat has no glyph tile and says only what the box can't: Home one
-  greeting line and a few quiet questions; a space one quiet line on where agents work and the palette's key.
+  greeting line and a few quiet questions; a space an invitation, one quieter line on where agents work and the
+  palette's key.
 - **Never repeat what's a step away.** New space is in the sidebar; Add a folder is the header's folder button, which a
   folderless space's line points at. Don't add a second button for either.
 - **Suggestions stay quieter than the box:** hairline pills (`CHIP`) or faint text links, never lifted cards or

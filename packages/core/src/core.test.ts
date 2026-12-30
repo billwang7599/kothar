@@ -4499,7 +4499,9 @@ describe('context', () => {
     expect(() => add(t, chat.id, 'folders', file)).toThrow(/is a file, not a folder/)
     expect(() => add(t, chat.id, 'files', dir)).toThrow(/is a folder, not a file/)
     expect(() => add(t, chat.id, 'folders', join(dir, 'missing'))).toThrow(/doesn't exist/)
-    expect(() => add(t, chat.id, 'folders', 'relative/dir')).toThrow(/absolute/)
+    // A name alone says how to write it, never that a path "must be absolute".
+    expect(() => add(t, chat.id, 'folders', 'garden')).toThrow("Use the folder's full path, like ~/Documents/garden")
+    expect(() => add(t, chat.id, 'files', 'notes.md')).toThrow("Use the file's full path, like ~/Documents/garden.md")
     expect(() => add(t, chat.id, 'folders', `${dir}/`)).toThrow(/already/)
     expect(() => add(t, chat.id, 'agents' as never, dir)).toThrow(/Only folders and files/)
 

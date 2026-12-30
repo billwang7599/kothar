@@ -15,7 +15,6 @@ import { Composer } from './chat/composer.tsx'
 import { failedForSignIn } from './chat/error-words.ts'
 import { setToastSink, type ToastRequest } from './controls.tsx'
 import { blockedWords, EngineBlockContext, engineBlockOf } from './engine-state.tsx'
-import { KeyHints } from './key-hints.tsx'
 import { reloadShortcuts } from './shortcuts.ts'
 import { Progress } from './sign-in-again.tsx'
 import type { ChatView, modelMenu } from './state.ts'
@@ -220,15 +219,6 @@ test('a ready engine sends as before', () => {
   typeText('Hello')
   act(() => box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
   expect(submit).toHaveBeenCalledOnce()
-})
-
-test("the empty space's four key hints sit in two even rows, so none is left alone on a line", () => {
-  render(<KeyHints />)
-  const list = host.querySelector<HTMLElement>('[data-key-hints]')!
-  expect(list.querySelectorAll('[data-key-hint]')).toHaveLength(4)
-  expect(list.className).toMatch(/\bgrid\b/)
-  expect(list.className).toContain('grid-cols-[repeat(2,auto)]')
-  expect(list.className).not.toMatch(/\bflex-wrap\b/)
 })
 
 describe('the signed-out banner', () => {

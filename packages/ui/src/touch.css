@@ -51,8 +51,8 @@
   [data-grip] ~ [data-row-actions] {
     min-height: var(--control);
   }
-  /* An empty chat's shortcut is a button too: a finger taps its name, and has no keys to press. */
-  [data-key-hint] kbd {
+  /* An empty chat's shortcut: a finger has no key to press, and without it the name reads as a stray word. */
+  [data-key-hint] {
     display: none;
   }
   /* Taller than its words, it centres them. */

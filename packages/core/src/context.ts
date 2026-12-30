@@ -366,7 +366,7 @@ const onDisk = (path: string, section: 'folders' | 'files') => {
 // A folder or file the user picked, resolved; ~ is their home folder.
 export const checkPath = (rawPath: unknown, section: 'folders' | 'files', home: string) => {
   const path = String(rawPath).trim().replace(/^~(?=$|\/)/, home)
-  if (!isAbsolute(path)) throw new Error(`The path must be absolute: ${rawPath}`)
+  if (!isAbsolute(path)) throw new Error(`Use the ${section === 'folders' ? 'folder' : 'file'}'s full path, like ~/Documents/garden${section === 'folders' ? '' : '.md'}`)
   const stat = existsSync(path) ? statSync(path) : undefined
   if (!stat) throw new Error(`${rawPath} doesn't exist.`)
   if (section === 'folders' && !stat.isDirectory()) throw new Error(`${rawPath} is a file, not a folder.`)

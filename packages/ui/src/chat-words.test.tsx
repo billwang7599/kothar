@@ -86,17 +86,18 @@ const empty = () => host.querySelector<HTMLElement>('[data-empty-chat]')!
 /** What an empty chat says, without its row of key hints. */
 const said = () => {
   const copy = empty().cloneNode(true) as HTMLElement
-  copy.querySelector('[data-key-hints]')?.remove()
+  copy.querySelector('[data-key-hint]')?.remove()
   return copy.textContent
 }
 
-test('an empty space is one quiet line on where agents work, with its folder wrapped, and the palette’s key', () => {
+test('an empty space asks what to work on, over a line on where agents work with its folder wrapped, and the palette’s key', () => {
   const folder = '/Users/someone/code/a-very-long-folder-name-that-would-otherwise-be-cut-off'
   showPaths('header', true)
   showChat(view(), folder)
-  // No title, no glyph, no starters and no Drop files line: the message box under it is the rest.
-  expect(said()).toBe(`Agents work in ${folder}.`)
-  expect(empty().querySelector('strong')).toBeNull()
+  // No glyph, no starters and no Drop files line: the message box under it is the rest.
+  const invite = empty().querySelector('strong')!.textContent
+  expect(invite).toBe(EMPTY_WORDS.space(view().name))
+  expect(said()).toBe(`${invite}Agents work in ${folder}.`)
   expect(empty().querySelector('[data-starter]')).toBeNull()
   // Then one key: the palette, which reaches everything else (key-hints.test.tsx).
   expect([...empty().querySelectorAll('[data-key-hint]')].map((h) => h.getAttribute('data-key-hint'))).toEqual(['commandPalette'])
@@ -109,11 +110,11 @@ test('an empty space is one quiet line on where agents work, with its folder wra
   expect(empty().textContent).not.toContain('/Users/someone')
 })
 
-test('an empty space with no folder says agents work in a scratch folder and points at the folder button, with no second Add a folder', () => {
+test('an empty space with no folder asks what to work on, says agents work in a scratch folder and points at the folder button, with no second Add a folder', () => {
   showChat(view())
-  expect(said()).toBe(EMPTY_WORDS.scratch)
+  expect(said()).toBe(EMPTY_WORDS.space(view().name) + EMPTY_WORDS.scratch)
   expect(empty().textContent).not.toContain('Add a folder')
-  expect([...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hints]'))).toEqual([])
+  expect([...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hint]'))).toEqual([])
   // The header's folder button is the one way in.
   const named = [...host.querySelectorAll('[data-space-folders-button]')].map((b) => b.textContent)
   expect(named).toEqual(['Add a folder'])

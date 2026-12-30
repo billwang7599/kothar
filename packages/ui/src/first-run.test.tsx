@@ -174,10 +174,14 @@ test('a folder the core refuses stays in the dialog with the reason, which goes 
   expect(button('Creating…', dialog()!)).toBeTruthy()
   t.rerender({ refused: { request, message: "/nowhere doesn't exist." } })
   expect(dialog()!.textContent).toContain("/nowhere doesn't exist.")
+  const reason = document.getElementById(fieldOf('Folder').getAttribute('aria-describedby')!)!
+  expect(reason.textContent).toBe("/nowhere doesn't exist.")
   expect(t.close).not.toHaveBeenCalled()
   expect(button('Create', dialog()!)!.disabled).toBe(false)
   type(fieldOf('Folder'), '/somewhere')
   expect(dialog()!.textContent).not.toContain("doesn't exist.")
+  // Its room stays (the same element, empty), so the dialog doesn't change height as a reason comes and goes.
+  expect(reason.isConnected).toBe(true)
   // Tried again, the old answer isn't taken for the new one's.
   submit()
   expect(dialog()!.textContent).not.toContain("doesn't exist.")

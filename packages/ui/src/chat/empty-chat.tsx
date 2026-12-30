@@ -1,5 +1,5 @@
 import { EmptyState } from '../empty-state.tsx'
-import { KeyHints } from '../key-hints.tsx'
+import { PaletteHint } from '../key-hints.tsx'
 import { onPairedDevice } from '../paired-device.ts'
 import { usePathsShown } from '../paths.ts'
 import { folderName } from '../state.ts'
@@ -27,6 +27,7 @@ type EmptyChatProps = {
 /** Words the empty chat says, kept here so tests and docs read the same ones. */
 export const EMPTY_WORDS = {
   home: (name: string) => `Ask ${name} anything.`,
+  space: (name: string) => `What should we work on in ${name}?`,
   scratch: 'Agents work in a scratch folder. Pick your own with the folder button above.',
   // On a paired device, which can't add a folder.
   scratchOnly: 'Agents work in a scratch folder.',
@@ -35,7 +36,7 @@ export const EMPTY_WORDS = {
 /**
  * What a chat with no messages yet says, calmly: the message box does the rest (PATTERNS.md → Empty chats). Home is
  * one greeting line and a few quiet questions to ask (and, for a new user, the community extensions to try); a space
- * is one quiet line on where agents work, and the one key that reaches everything else.
+ * asks what to work on, over one quieter line on where agents work and the one key that reaches everything else.
  */
 export function EmptyChat({ chatId, name, home, folder, connected, ask, cantRun = false, suggestions }: EmptyChatProps) {
   const paths = usePathsShown()
@@ -53,6 +54,7 @@ export function EmptyChat({ chatId, name, home, folder, connected, ask, cantRun 
     <EmptyState
       data="empty-chat"
       className="text-sm"
+      title={EMPTY_WORDS.space(name)}
       line={
         folder ? (
           <>
@@ -64,7 +66,7 @@ export function EmptyChat({ chatId, name, home, folder, connected, ask, cantRun 
         )
       }
     >
-      <KeyHints max={1} className="mt-4" />
+      <PaletteHint />
     </EmptyState>
   )
 }

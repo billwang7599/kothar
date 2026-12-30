@@ -819,10 +819,11 @@ nothing summarized) and the window with no space open. With a few rows, the Inbo
 **Empty chats are calmer still.** A chat with no messages already has its
 message box, the thing to do, so its empty state has no glyph tile and only what the box can't say. **Home:** one
 greeting line ("Ask Home anything.", `text-body` semibold), a few quiet starter questions, and for a new user one faint
-line of community extensions to try; nothing repeated from elsewhere (New space lives in the sidebar). **A space:** no title (the header names it), one quiet
-`text-sm` line on where agents work (the folder in the code face), and one key, the palette's (`KeyHints max={1}`),
-since ⌘P reaches every other. No starters, no "Drop files" line (dragging shows its own overlay) and no Add a folder
-button: the header's folder button is the one way, and the line points at it. Starters use `CHIP` (starters.tsx), a
+line of community extensions to try; nothing repeated from elsewhere (New space lives in the sidebar). **A space:** an invitation ("What should we
+work on in Garden planner?", `text-body` semibold), one quieter `text-sm` line on where agents work (the folder in the
+code face), and one key, the palette's (`PaletteHint`; none on a touch screen), since ⌘P reaches every other. No
+starters, no "Drop files" line (dragging shows its own overlay) and no Add a folder button: the header's folder button
+is the one way, and the line points at it. Starters use `CHIP` (starters.tsx), a
 quiet pill: hairline border, `--muted` text, no lift or shadow, so a suggestion never reads louder than the box; hover
 brings the text to `--text` with the accent edge, pressed settles a shade darker.
 

@@ -142,7 +142,7 @@ export function NameDialog({ request, chats = [], refused, pickFolder, connected
                       <input
                         className="min-w-0 flex-1 font-mono text-sm"
                         value={folder}
-                        placeholder="~/code/project"
+                        placeholder="~/Documents/garden"
                         spellCheck={false}
                         aria-invalid={error ? true : undefined}
                         aria-describedby={error ? errorId : undefined}
@@ -155,11 +155,10 @@ export function NameDialog({ request, chats = [], refused, pickFolder, connected
                       )}
                     </span>
                   </label>
-                  {error && (
-                    <div id={errorId}>
-                      <ErrorText>{error}</ErrorText>
-                    </div>
-                  )}
+                  {/* Its room is always kept (a second line's too, where the dialog is narrow), so the dialog never jumps. */}
+                  <div id={errorId} className="min-h-[1lh] max-[440px]:min-h-[2lh]">
+                    {error && <ErrorText>{error}</ErrorText>}
+                  </div>
                 </div>}
                 <div className="flex flex-wrap justify-end gap-8">
                   {importProjects && (

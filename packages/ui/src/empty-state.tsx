@@ -1,7 +1,7 @@
 // One empty state for the app (PATTERNS.md → Empty states, DESIGN.md → Empty states): a small glyph on a lifted tile,
 // one line saying what's missing, at most one quiet line saying what will show up, then whatever fills it (one button,
 // a few starters, the keys worth knowing). Centred in the space it fills, and it rises in once as it first shows. An
-// empty chat leaves the glyph out (and a space's, the title too): the message box under it is what fills it.
+// empty chat leaves the glyph out: the message box under it is what fills it.
 import type { ReactNode } from 'react'
 import { Icon } from './panel-icons.tsx'
 import { KEY_CAP } from './key-hints.tsx'
@@ -34,7 +34,7 @@ export function EmptyState({ icon, title, line, children, className = '', data }
           <Icon icon={icon} size={20} />
         </span>
       )}
-      {title && <strong className="text-body font-semibold text-pretty wrap-break-word text-text">{title}</strong>}
+      {title && <strong className="max-w-full text-body font-semibold text-pretty wrap-break-word text-text">{title}</strong>}
       {line && <p className="text-pretty">{line}</p>}
       {children}
     </div>
