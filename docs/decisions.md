@@ -841,6 +841,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   window never needs at launch. `markdown-processor.test.tsx` compares every kind of Markdown and math with
   react-markdown's own output. **KaTeX's CSS loads with KaTeX** (`katex.css`, imported
   by `katex-late.ts` and the Notes editor), not from `styles.css`: ~25 kB of launch CSS for math most chats never show.
+  `katex-late.ts` also does rehype-katex's step itself, without its general HTML readers and writers (~8 kB); its test
+  compares the two.
   Tailwind skips `*.test.ts(x)`, so class names only tests mention make no CSS. The Notes editor's own styles
   (`markdown-editor.css`) load with it the same way. **No Motion `animate()` in the window**: it brings ~18 kB of
   timeline code into the launch code; a one-off spring is the browser's `el.animate()` with `springCss()`.
