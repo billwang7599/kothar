@@ -10,7 +10,7 @@ Every hook on this page except `onPermissionRequested`, `turnOptions` and the tr
 | Hook | Called when |
 |---|---|
 | `onStart(context)` | Kothar is ready for model calls (engines found, a work folder chosen), or the extension was turned on after that. Start background work here, such as summarizing chats. |
-| `onStop(context)` | The extension was turned off, or Kothar is quitting. Stop background work here. It isn't called for an extension that never started. |
+| `onStop(context)` | The extension was turned off, or Kothar is quitting. Stop everything it has going: timers, servers, watchers, programs. Kothar waits for the promise it returns, for up to 5 seconds. It's called with or without an `onStart`, but not for an extension whose `onStart` hasn't run yet. |
 
 ```ts
 import type { Extension } from '@kothar/extension-api'

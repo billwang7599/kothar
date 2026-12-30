@@ -41,9 +41,8 @@ export type ExtensionSwitchDeps = {
   /** It stopped running: a download it's in the middle of stops, and what the user was told about it goes. */
   stopSetup: (extension: Extension) => void
   startExtension: (extension: Extension) => void
-  stopExtension: (extension: Extension) => void
-  /** Stops the commands the extension started. */
-  stopSpawned: (extension: Extension) => void
+  /** Calls its onStop, then stops the programs it started; whether it stopped cleanly (extension-start-stop.ts). */
+  stopExtension: (extension: Extension) => Promise<boolean>
   forgetHost: (id: string) => void
   marketplace: Pick<ReturnType<typeof openMarketplace>, 'uninstall'>
   chats: ReadonlyMap<string, Chat>
@@ -89,7 +88,6 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     stopSetup,
     startExtension,
     stopExtension,
-    stopSpawned,
     forgetHost,
     marketplace,
     chats,
@@ -177,11 +175,10 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     }
   }
   const switched = (extension: Extension, enabled: boolean, family: Chat[]) => {
-    if (!enabled) stopSpawned(extension)
     if (!enabled) stopSetup(extension)
     if (!enabled) chats.forEach((chat) => setWait(chat, extension.id, undefined))
     if (enabled) startExtension(extension)
-    else stopExtension(extension)
+    else void stopExtension(extension)
     if (enabled) family.toReversed().forEach((chat) => broadcast({ type: 'chat.added', chat: shownState(chat) }))
     else family.forEach((chat) => broadcast({ type: 'chat.removed', chatId: chat.info.id, away: true }))
     if (extension.panels?.length || extension.commands?.length || extension.statusLine || extension.messageActions?.length || extension.composerToggles?.length || extension.noteViews?.length) shownChats().forEach((chat) => broadcast(extensionsOf(chat)))

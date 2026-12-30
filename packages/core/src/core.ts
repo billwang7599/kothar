@@ -46,6 +46,7 @@ import {
 import { followModels as followChatModels, openModels, subagentModels } from './models.ts'
 import { openModelRoles } from './model-roles.ts'
 import { openProtocol } from './protocol.ts'
+import { openStartStop } from './extension-start-stop.ts'
 import { noteStarting, stuckExtensions } from './extension-starting.ts'
 import { openExtensionSwitches } from './extension-switches.ts'
 import { migrateExtensionSettings, openExtensionSettings } from './extension-settings.ts'
@@ -196,6 +197,8 @@ function assembleCore(options: {
   // Extensions installed in the garage from the marketplace or a folder; see loadCommunityExtensions.
   community?: CommunityExtension[]
   stopGraceMs?: number
+  // The longest an extension's onStop is waited for (extension-start-stop.ts); tests pass a short one.
+  extensionStopMs?: number
   // The longest a turn's agent waits for extensions still busy in onTurnStarted (turn-start-wait.ts).
   turnStartWaitMs?: number
   // How often a reply's streamed text is saved at most, so a crash keeps it (streamed-text.ts); tests pass a short one.
@@ -504,7 +507,7 @@ function assembleCore(options: {
     isOn,
     ownSwitch,
     extensionValues,
-    isStarted: (extension) => startedExtensions.has(extension.id),
+    isStarted: (extension) => isStarted(extension),
     upgradeOf: (extension) => upgrades.infoOf(extension),
     contextOf: (extension) => contextOf(extension),
     extensionError: (extension, error) => extensionError(extension, error),
@@ -587,11 +590,7 @@ function assembleCore(options: {
   let enginesKnown = false
   // From the start's first question to an engine until all have answered: queues wait (resume).
   let askingEngines = false
-  // Extensions' background work (onStart) waits until model calls can run: engines known (now, or from the last start) and
-  // a work folder chosen.
-  const startedExtensions = new Set<string>()
   // Extensions' one-off upgrades (extension-upgrades.ts): offered in their tab and Settings, run when the user says.
-  const upgradesStarted = new Set<string>()
   const upgrades = openUpgrades({
     garage,
     extensions: () => extensions,
@@ -602,27 +601,27 @@ function assembleCore(options: {
     error: (extension, error) => extensionError(extension, error),
     now,
   })
-  const startExtension = (extension: Extension) => {
-    if (quitting || !enginesKnown || !settings.workFolder || !isOn(extension) || startedExtensions.has(extension.id)) return
-    // Noted until its code gives the turn back, so one that never does is left off at the next start.
-    const noted = community.has(extension.id) && !!(extension.onStart || extension.upgrades)
-    if (noted) noteStarting(garage, [extension.id])
-    try {
-      runStart(extension)
-    } finally {
-      if (noted) noteStarting(garage, [])
-    }
-  }
-  const runStart = (extension: Extension) => {
-    if (!upgradesStarted.has(extension.id)) {
-      upgradesStarted.add(extension.id)
-      upgrades.started(extension)
-    }
-    if (!extension.onStart) return
-    startedExtensions.add(extension.id)
-    callExtension(extension, () => extension.onStart!(contextOf(extension)))
-  }
-  const startExtensions = () => extensions.forEach(startExtension)
+  // Extensions' background work (onStart) waits until model calls can run: engines known (now, or from the last start) and
+  // a work folder chosen.
+  const {
+    start: startExtension,
+    startAll: startExtensions,
+    stop: stopExtension,
+    stopAll: stopExtensions,
+    isStarted,
+  } = openStartStop({
+    garage,
+    extensions,
+    community,
+    ready: () => !quitting && enginesKnown && !!settings.workFolder,
+    isOn,
+    contextOf: (extension) => contextOf(extension),
+    extensionError: (extension, error) => extensionError(extension, error),
+    upgradesStarted: (extension) => upgrades.started(extension),
+    dropProvided: (extension) => dropProvided(extension),
+    stopSpawned: (extension) => stopSpawned(extension),
+    ...(options.extensionStopMs !== undefined && { stopLimitMs: options.extensionStopMs }),
+  })
   // At start. known: once every engine is, by its answer now or, for one that was ready, its last one: a window can open
   // and extensions have started. answered: once all have answered now, so what they said may run (resume).
   const askEngines = () => {
@@ -654,12 +653,6 @@ function assembleCore(options: {
         if (!extension || !isOn(extension)) setWait(chat, extensionId, undefined)
       }
     }
-  }
-  const stopExtension = (extension: Extension) => {
-    if (!startedExtensions.delete(extension.id)) return
-    callExtension(extension, () => extension.onStop?.(contextOf(extension)))
-    // What it shared with host.provide goes, and those that use it hear.
-    dropProvided(extension)
   }
   // The extension that provides memory: the first that's on with one. Without it, the core's window.
   const memoryExtension = () => extensions.find((extension) => isOn(extension) && extension.memory)
@@ -1201,7 +1194,6 @@ function assembleCore(options: {
       stopSetup,
       startExtension,
       stopExtension,
-      stopSpawned,
       forgetHost,
       marketplace,
       chats,
@@ -1881,7 +1873,7 @@ function assembleCore(options: {
       quitting = true
       // Before anything is waited on: running turns may take a minute to end, and Kothar may be killed meanwhile.
       landSaves()
-      for (const extension of extensions) stopExtension(extension)
+      const extensionsStopped = stopExtensions()
       for (const chat of chats.values()) {
         if (chat.status === 'idle') stopSession(chat)
         else interrupt(chat, force)
@@ -1892,6 +1884,7 @@ function assembleCore(options: {
       } finally {
         keepAwake.close()
       }
+      await extensionsStopped
       // A message being deleted from a long chat is gone before Kothar is.
       await editsSettled()
       // What was saved since, then one last try at what couldn't be saved; whatever still can't be is lost with this

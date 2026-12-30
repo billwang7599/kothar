@@ -2278,8 +2278,9 @@ export type Extension = {
   // Kothar is ready for model calls (engines detected, a work folder chosen), or the extension was turned on after
   // that. For background work, such as summarizing chats.
   onStart?(context: ExtensionContext): void | Promise<void>
-  // The extension was turned off, or Kothar is quitting: stop background work. Not called for an extension that never
-  // started.
+  // The extension was turned off, or Kothar is quitting: stop everything it has going, such as timers, servers, watchers
+  // and programs. Kothar waits for what it returns, for up to 5 seconds, then stops what it started with host.spawn.
+  // Called with or without an onStart, but not for one whose onStart hasn't run yet.
   onStop?(context: ExtensionContext): void | Promise<void>
   onChatCreated?(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
   // The chat is gone from the core by now; its log and folder too.
