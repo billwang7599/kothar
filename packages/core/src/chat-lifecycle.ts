@@ -6,6 +6,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ChatDetail, Extension, ExtensionContext, SpaceDetail } from '@kothar/extension-api'
 import type { Chat } from './chat.ts'
+import type { LogsAhead } from './logs-ahead.ts'
 import { quitMidTurn, readChat, readJson, storedChatIds } from './chat-store.ts'
 import { takeStreamed } from './streamed-text.ts'
 import { messageOf } from './util.ts'
@@ -60,6 +61,8 @@ export type ChatLifecycleDeps = {
   newSpacePermissions?: () => Partial<ChatInfo>
   chats: Map<string, Chat>
   chatsDir: string
+  /** The logs read before the core opened (logs-ahead.ts). */
+  logs?: LogsAhead
   home: string
   now: () => Date
   broadcast: (message: CoreMessage) => void
@@ -194,6 +197,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       dir,
       fallback,
       declared && { name: declared.name, extension: declared.extension.id },
+      deps.logs,
     )
     // An extension's own chat whose extension isn't here (Home, uninstalled): left in the garage as it is, unshown and
     // unwritten, until the extension is back and declares it again.

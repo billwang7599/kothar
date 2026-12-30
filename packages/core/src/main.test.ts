@@ -147,6 +147,34 @@ it('stops where it is when its host quits while it starts, and leaves the main f
   await again.close()
 })
 
+it('waits for the PATH its host asks the shell for before it runs any engine', async () => {
+  let found = () => {}
+  const path = new Promise<void>((resolve) => (found = resolve))
+  let asked = false
+  const engine: Adapter = { ...createFakeAdapter(), detect: async () => ((asked = true), { installed: true, signedIn: true }) }
+  const garage = tempDir()
+  const starting = startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters: [engine], path })
+  await until(() => existsSync(join(garage, 'kothar.lock')))
+  // Far more turns than a start with nothing to wait for takes.
+  for (let turn = 0; turn < 500; turn++) await new Promise((resolve) => setImmediate(resolve))
+  expect(asked).toBe(false)
+  found()
+  await (await starting).close()
+  expect(asked).toBe(true)
+})
+
+it('stops while its host still waits for the PATH, and leaves the main folder free', async () => {
+  const garage = tempDir()
+  const quitting = new AbortController()
+  // As the desktop app's: a quit ends the shell it asks, which settles it.
+  const path = new Promise<void>((resolve) => quitting.signal.addEventListener('abort', () => resolve()))
+  const starting = startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters, path, signal: quitting.signal })
+  await until(() => existsSync(join(garage, 'kothar.lock')))
+  quitting.abort()
+  await expect(starting).rejects.toMatchObject({ name: 'AbortError' })
+  expect(existsSync(join(garage, 'kothar.lock'))).toBe(false)
+})
+
 it('is up on the engines it knows from the last start, before they answer again, and closes meanwhile', async () => {
   const garage = tempDir()
   const env = { KOTHAR_ENGINE: 'fake', KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port), KOTHAR_UI_ORIGIN: 'http://ui.test' }

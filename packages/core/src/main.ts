@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
+import { setImmediate as nextEventLoopTurn } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import type { Extension } from '@kothar/extension-api'
 import { antigravity } from './adapters/antigravity.ts'
@@ -12,7 +13,7 @@ import { opencode } from './adapters/opencode.ts'
 import { pi } from './adapters/pi.ts'
 import { seedNewInstall } from './settings-file.ts'
 import { newCliToken, writeCliAccess } from './cli-access.ts'
-import { openCore } from './core.ts'
+import { holdAndReadLogs, openCore } from './core.ts'
 import { defaultGarage } from './garage-path.ts'
 import type { ExtensionErrors } from './extension-errors.ts'
 import { loadCommunityExtensions } from './community-import.ts'
@@ -101,6 +102,9 @@ export async function startCore(
     version?: string
     // Runs tailscale on a server whose port changed since it was shared (retireOldTailscale); tests pass a fake.
     tailscale?: Pick<Machine, 'run'>
+    // Settles once the environment's PATH is the user's own, for a host that has to ask for it (the desktop app): nothing
+    // that runs a program, and no community extension, starts before.
+    path?: Promise<unknown>
     // Aborted when the host is told to quit before the core is up: what has started stops, and startCore rejects.
     signal?: AbortSignal
     // Tells a community extension's uncaught error from Kothar's own, for the host's stopOnUnexpectedErrors.
@@ -132,40 +136,55 @@ export async function startCore(
   finishInterruptedInstalls(garage)
   // Home, built in again: a copy installed from the Marketplace while it was out is uninstalled before it can load.
   if (!options.extensions) retireCommunityCopies(garage, extensions.map((extension) => extension.id))
-  const { extensionErrors } = options
-  extensionErrors?.watch(installedExtensions(garage).flatMap(({ manifest: { id, name }, dir }) => (savedOn(garage, id) ? [{ id, name, dir }] : [])))
-  const community = options.extensions ? [] : await loadCommunityExtensions(
-    garage,
-    (id) => savedOn(garage, id),
-    (id) => savedSwitch(garage, id),
-    { version: options.version ?? appVersion(), ...(options.signal && { quit: options.signal }) },
-  )
-  const core = openCore({
-    garage,
-    adapters,
-    defaultEngine,
-    machine,
-    extensions,
-    brokenExtensions,
-    community,
-    ...(home && { home }),
-    marketplaceUrl,
-    githubToken,
-    ...(options.restart && { restart: options.restart }),
-    ...(options.openTerminal && { openTerminal: options.openTerminal }),
-    ...(options.reveal && { reveal: options.reveal }),
-    ...(options.keepAwake && { keepAwake: options.keepAwake }),
-    ...(options.onlineRetryMs !== undefined && { onlineRetryMs: options.onlineRetryMs }),
-  })
+  const { extensionErrors, signal } = options
+  // The chats' logs, the longest read of a start, come first: they need nothing the host may still be waiting for (path).
+  const { logs, release } = await holdAndReadLogs(garage, signal)
+  let core: ReturnType<typeof openCore>
+  try {
+    await options.path
+    signal?.throwIfAborted()
+    extensionErrors?.watch(installedExtensions(garage).flatMap(({ manifest: { id, name }, dir }) => (savedOn(garage, id) ? [{ id, name, dir }] : [])))
+    const community = options.extensions ? [] : await loadCommunityExtensions(
+      garage,
+      (id) => savedOn(garage, id),
+      (id) => savedSwitch(garage, id),
+      { version: options.version ?? appVersion(), ...(signal && { quit: signal }) },
+    )
+    // Here and below: a turn of the event loop between the longer steps, so the desktop app's window keeps its frames.
+    await nextEventLoopTurn()
+    signal?.throwIfAborted()
+    core = openCore({
+      garage,
+      logs,
+      adapters,
+      defaultEngine,
+      machine,
+      extensions,
+      brokenExtensions,
+      community,
+      ...(home && { home }),
+      marketplaceUrl,
+      githubToken,
+      ...(options.restart && { restart: options.restart }),
+      ...(options.openTerminal && { openTerminal: options.openTerminal }),
+      ...(options.reveal && { reveal: options.reveal }),
+      ...(options.keepAwake && { keepAwake: options.keepAwake }),
+      ...(options.onlineRetryMs !== undefined && { onlineRetryMs: options.onlineRetryMs }),
+    })
+  } finally {
+    // The core holds the main folder for itself by now, unless it didn't open.
+    release()
+  }
   extensionErrors?.showWith(core.extensionFailed)
   if (engine) core.setEngineEnabled(engine, true)
   const work = envVar(env, 'WORK')
   if (work) core.setWorkFolder(work)
-  const { signal } = options
   // Asking every engine takes as long as the slowest one, so a start waits only for those it can't go by the last answer
   // of (engine-status.ts unsure), and a quit waits for none.
+  await nextEventLoopTurn()
   const engines = core.askEngines()
   await (signal ? Promise.race([engines.known, aborted(signal)]) : engines.known)
+  await nextEventLoopTurn()
   if (signal?.aborted) {
     await core.close(true)
     signal.throwIfAborted()

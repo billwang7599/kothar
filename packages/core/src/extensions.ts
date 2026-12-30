@@ -2,6 +2,7 @@
 // community-import.ts.
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { setImmediate as nextEventLoopTurn } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import type { Extension, ExtensionValues } from '@kothar/extension-api'
 import { checkIcons } from './icons.ts'
@@ -26,6 +27,8 @@ export async function loadExtensions(dir: string) {
   for (const id of readdirSync(dir).sort()) {
     const entry = join(dir, id, 'index.ts')
     if (!existsSync(entry)) continue
+    // Each import holds the process while it's read: apart, they leave the desktop app's window its frames.
+    await nextEventLoopTurn()
     try {
       const extension: Extension | undefined = (await import(pathToFileURL(entry).href)).default
       if (!extension) throw new Error('it has no default export')
