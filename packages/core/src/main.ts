@@ -162,8 +162,10 @@ export async function startCore(
   const work = envVar(env, 'WORK')
   if (work) core.setWorkFolder(work)
   const { signal } = options
-  // Asking every engine can take seconds: a quit meanwhile doesn't wait for the answers.
-  await (signal ? Promise.race([core.refreshEngines(), aborted(signal)]) : core.refreshEngines())
+  // Asking every engine takes as long as the slowest one, so a start waits only for those it can't go by the last answer
+  // of (engine-status.ts unsure), and a quit waits for none.
+  const engines = core.askEngines()
+  await (signal ? Promise.race([engines.known, aborted(signal)]) : engines.known)
   if (signal?.aborted) {
     await core.close(true)
     signal.throwIfAborted()
@@ -202,8 +204,14 @@ export async function startCore(
         console.error(`Kothar couldn't check its old Tailscale address: ${error instanceof Error ? error.message : String(error)}`),
       )
     : Promise.resolve()
-  // Sessions need the server's MCP address, so what was queued before the last quit runs only now.
-  if (!signal?.aborted) core.resume()
+  // Sessions need the server's MCP address, and an engine that answered in this run, so what was queued before the last
+  // quit runs only now.
+  const resumed = engines.answered.then(
+    () => {
+      if (!signal?.aborted) core.resume()
+    },
+    (error: unknown) => console.error('Kothar could not take in what the engines answered:', error),
+  )
   return {
     core,
     garage,
@@ -212,6 +220,8 @@ export async function startCore(
     access,
     // Settles once an old Tailscale entry (KOTHAR_PORT changed) is taken down, or there was none: tests wait on it.
     retired,
+    // Settles once every engine has answered and what waited for that runs: tests wait on it.
+    resumed,
     uiUrl,
     token,
     // What opens this core: never written to a log (stopOnUnexpectedErrors).
