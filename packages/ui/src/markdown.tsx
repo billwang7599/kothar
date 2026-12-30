@@ -12,6 +12,7 @@ import { late, type Late } from './late.ts'
 import { highlights, useColours } from './code-colours.ts'
 import type { HighlightModule, Run } from './highlight.ts'
 import { COPY_REVEAL, CopyButton, Hint, useEdgeFade } from './controls.tsx'
+import { LineIcon } from './line-icon.tsx'
 import { BY_FINGER, NO_HOVER } from './layout.ts'
 import { FileLink } from './file-links.tsx'
 import { imagePathText } from './image-paths.ts'
@@ -445,9 +446,9 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
             style={fingerRight(1)}
             onClick={() => setWrap(!wrap)}
           >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+            <LineIcon strokeWidth="1.4">
               <path d="M2.5 4h11M2.5 8h9a2 2 0 0 1 0 4H8m1.5-1.6L7.9 12l1.6 1.6M2.5 12h3" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            </LineIcon>
           </button>
         </Hint>
       )}

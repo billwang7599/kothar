@@ -1,5 +1,6 @@
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { Button, Hint, Select } from './controls.tsx'
+import { LineIcon } from './line-icon.tsx'
 
 type SortNode = Extract<ExtensionView, { type: 'sort' }>
 type Act = (action: ExtensionAction) => void
@@ -38,9 +39,9 @@ export function SortControl({ node, act }: { node: SortNode; act: Act }) {
           data-direction={node.direction}
           onClick={() => act({ name: node.action, value: { by: option.value, direction: node.direction === 'asc' ? 'desc' : 'asc' } })}
         >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <LineIcon>
             {node.direction === 'asc' ? <path d="M8 13V3M4 7l4-4 4 4" /> : <path d="M8 3v10M4 9l4 4 4-4" />}
-          </svg>
+          </LineIcon>
         </Button>
       </Hint>
     </div>

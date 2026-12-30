@@ -94,7 +94,7 @@ function App({ chats, start }: { chats: ChatView[]; start: string }) {
           <PermissionPrompt permission={card} chat={open} connected send={(m) => sent.push(m)} />
         )}
       </main>
-      <InboxPopup chats={chats} selectedId={selected} connected send={(m) => sent.push(m)} select={select} />
+      <InboxPopup extensions={[]} chats={chats} selectedId={selected} connected send={(m) => sent.push(m)} select={select} />
     </>,
   )
 }
@@ -351,7 +351,7 @@ test("the left sidebar's Inbox row, first above the launchers, shows the count, 
 })
 
 test('the live region speaks when a card arrives, not when one leaves', () => {
-  const render = (chats: ChatView[]) => act(() => root.render(<Inbox chats={chats} selectedId="a" connected send={() => {}} select={() => {}} />))
+  const render = (chats: ChatView[]) => act(() => root.render(<Inbox extensions={[]} chats={chats} selectedId="a" connected send={() => {}} select={() => {}} />))
   render([chat('a')])
   const region = () => document.querySelector('[data-inbox-announcer]')!
   expect(region().getAttribute('aria-live')).toBe('polite')
@@ -372,7 +372,7 @@ test('the Inbox opened before its code is in opens once it is, and speaks up wit
     root.render(
       <Tooltip.Provider>
         <LazyMotion features={domAnimation}>
-          <Inbox chats={[waiting('a', 'r1')]} selectedId="a" connected send={() => {}} select={() => {}} />
+          <Inbox extensions={[]} chats={[waiting('a', 'r1')]} selectedId="a" connected send={() => {}} select={() => {}} />
         </LazyMotion>
       </Tooltip.Provider>,
     ),

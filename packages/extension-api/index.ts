@@ -737,6 +737,13 @@ export type ExtensionHost = {
   // Draws this extension's panels and commands for the chat again, and its open panels: call it when what they show
   // changed. Without a chat, for every chat.
   refresh(chatId?: string): void
+  // An agent just needed what this extension's setup downloads and couldn't go on without it, as from a tool's run.
+  // Kothar checks the setup again and, if it really isn't ready, shows its card in the Inbox with a Download button,
+  // even if the user said Not now before. message: what for, in a few plain words for the user ("An agent tried to read
+  // a YouTube video."), at most 160 characters. Nothing downloads until the user clicks. Calling it again while the card
+  // shows does nothing. Needs "setup" in the manifest's uses. Optional: hosts before it don't have it, so call it as
+  // host.setupNeeded?.(…).
+  setupNeeded?(problem: ExtensionSetupProblem): void
   // Puts the chat in waiting for the user, as an unanswered permission request does: amber in the sidebar, with a bar
   // above the composer showing text and the buttons (a subagent's shows in its space too). Clicking one, or the user
   // sending the chat a message, calls the extension's onWaitAction. Only while the chat's turn runs, as from a tool's
@@ -1248,8 +1255,13 @@ export type ExtensionInstructionsFor = { chat: ChatDetail; tools: boolean }
 // context: the extension's values and host, as its other hooks get them, such as host.storage.dir for a folder to
 // install into. Its calls need the same uses as anywhere else. It's the last argument, so a setup that ignores it still
 // works.
+// The user hears of a setup that isn't ready without opening Settings: asked once they turn the extension on, then a card
+// in the Inbox until it's ready or they say Not now (host.setupNeeded brings it back). description is a sentence or two,
+// shown under it. summary: what it downloads and how big, in a few words that follow "needs", such as "yt-dlp and
+// Whisper, about 300 MB"; without one, Kothar says "needs an extra download" and shows the description.
 export type ExtensionSetup = {
   description: string | ((values: ExtensionValues) => string)
+  summary?: string | ((values: ExtensionValues) => string)
   check(run: ExtensionRun, values: ExtensionValues, context: ExtensionContext): Promise<{ ready: boolean; message?: string }>
   install(
     run: ExtensionRun,
@@ -1258,6 +1270,9 @@ export type ExtensionSetup = {
     context: ExtensionContext,
   ): Promise<void>
 }
+
+// Why an extension's setup is in the way right now (host.setupNeeded). 'missing': what it downloads isn't there.
+export type ExtensionSetupProblem = { reason: 'missing'; message?: string }
 
 // A panel's UI, as data: the extension's core side builds it and the UI draws it with Kothar's own controls, so a panel
 // looks like the rest of Kothar in every theme and runs no code in the window. Actions come back to the panel's

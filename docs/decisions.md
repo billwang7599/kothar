@@ -717,6 +717,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **The Inbox is one short row per card, opened in place** (`InboxRow`, inbox-popup.tsx): whole cards stacked in a
   long column read as a wall, and three of them filled the popup. A row opens to the card itself, so answering still
   needs no trip to the chat. Its line is cut between words by `line-clamp-1`, not `truncate`, which cuts inside one.
+- **An extension's extra download is a card in the Inbox, with one question when it's turned on** (core
+  `setup-notices.ts`). The question comes after the extension loads and is checked (for most, after the restart that
+  starts it), since Kothar can't know sooner; it's a toast with two answers, not a second dialog. Several turned on
+  together ask nothing, as the Inbox lists them. A card is made only from a finished check, so none flashes at start.
 - **⌘O groups matches by chat** (`paletteResults`): the same chat's matches came apart, interleaved by time, and each
   row repeated its chat's name. The heading isn't a row, so ↑↓ still walk only what opens something. A chat whose name
   matches keeps its own row over its matches, never turns into their heading: the row under the user's Enter turned

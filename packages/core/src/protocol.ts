@@ -622,6 +622,8 @@ type ExtensionSettingsDeps = Pick<SharedDeps, 'extensionFor' | 'setExtensionEnab
   setPrompt: (extension: Extension, id: string, text: string | undefined) => void
   install: (extension: Extension) => void
   cancelInstall: (extension: Extension) => void
+  setupNotNow: (extension: Extension) => void
+  setupSeen: (extension: Extension) => void
   upgrade: (extension: Extension, action: UpgradeAction) => void
   settingsViewChanged: (extension: Extension) => void
   settingsViewAction: (extension: Extension, action: ExtensionAction) => Promise<void>
@@ -659,6 +661,8 @@ function extensionSettingsHandlers(deps: ExtensionSettingsDeps) {
       if (UPGRADE_ACTIONS.includes(message.action)) deps.upgrade(deps.extensionFor(String(message.extensionId)), message.action)
     },
     'extension.cancelInstall': (message) => deps.cancelInstall(deps.extensionFor(String(message.extensionId))),
+    'extension.setup.notNow': (message) => deps.setupNotNow(deps.extensionFor(String(message.extensionId))),
+    'extension.setup.seen': (message) => deps.setupSeen(deps.extensionFor(String(message.extensionId))),
     'communityExtensions.setEnabled': (message) => deps.setCommunityExtensions(message.enabled === true),
     'marketplace.setEnabled': (message) => deps.setMarketplace(message.enabled === true),
   } satisfies Partial<Handlers>

@@ -96,6 +96,12 @@ export function reloadColumnPx() {
   changeColumn(savedColumn())
 }
 
+/** Calls listener whenever the window's size changes, until the function it returns is called. */
+export const subscribeResize = (listener: () => void) => {
+  addEventListener('resize', listener)
+  return () => removeEventListener('resize', listener)
+}
+
 /**
  * A phone: the main pointer is a finger and the window is narrower or shorter than this (a phone on its side is wider,
  * but no taller). There the list and the chat take the window one at a time (DESIGN.md → Touch): a sidebar over the

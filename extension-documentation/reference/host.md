@@ -18,6 +18,7 @@ names the missing entry.
 | `globalInstructions` | `memory` |
 | `home` | `files` |
 | `spaceValues`, `setSpaceValue` | `settings` |
+| `setupNeeded` | `setup` |
 | `wait`, `endWait`, `askUser`, `processes`, `processAction`, `processesChanged` | `panels` |
 | `note`, `changed`, `error`, `notify`, `storage`, `refresh`, `now`, `prompt`, `activity`, `extensionEnabled`, `provide`, `use`, `estimateTokens`, `time` | nothing |
 

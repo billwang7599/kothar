@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { settingProblem, type ClientMessage, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
-import { Button, Chevron, ErrorText, GROUP, Hint, Meter, Select, showToast, Switch } from '../controls.tsx'
+import { Button, Chevron, ErrorText, GROUP, Hint, Select, showToast, Switch } from '../controls.tsx'
 import { UsesList } from '../market-shared.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
 import { Advanced, linked, SettingRow, WithMore } from './rows.tsx'
@@ -20,6 +20,7 @@ import { RestartNotice } from '../restart.tsx'
 import { installedExtensions, uninstallExtension } from './community.tsx'
 import { marketKey } from '../state.ts'
 import { Steady } from '../steady.tsx'
+import { SetupButton, SetupProgress } from '../setup-notice.tsx'
 
 /**
  * The one short line a row shows under an extension's name: its summary, or else the first part of its description, up
@@ -36,48 +37,30 @@ export const optionsId = (extension: string) => `extension-options-${extension.r
 
 const setupTitle = (extension: ExtensionInfo) => extension.setup?.message ?? `${extension.name} isn't set up`
 
+const TEXT_BOX = 'block w-full resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent disabled:text-muted'
+
 type SetupProps = { extension: ExtensionInfo; connected: boolean; send: (m: ClientMessage) => void }
 
-function SetupStatus({ extension }: { extension: ExtensionInfo }) {
-  const setup = extension.setup!
-  const percent = Math.round((setup.progress ?? 0) * 100)
-  return (
-    <>
-      {setup.status === 'installing' && (
-        <div className="flex flex-col gap-6">
-          <Meter value={setup.progress ?? 0} role="progressbar" label={`Installing ${extension.name}`} valueText={`${percent}%`} />
-          <span className="text-sm text-muted">{setup.progressText ?? 'Installing…'}</span>
-        </div>
-      )}
-      {setup.error && <ErrorText>{setup.error}</ErrorText>}
-    </>
-  )
-}
-
 function ExtensionSetupRow({ extension, connected, send }: SetupProps) {
-  const status = extension.setup!.status
+  const { status, error, description } = extension.setup!
+  const ready = status === 'ready'
   return (
     <SettingRow
-      name={<span className={status === 'ready' ? '' : 'text-amber'}>{setupTitle(extension)}</span>}
-      description={linked(extension.setup!.description)}
-      below={(status === 'installing' || extension.setup!.error) && <SetupStatus extension={extension} />}
+      name={<span className={ready ? '' : 'text-amber'}>{setupTitle(extension)}</span>}
+      description={linked(description)}
+      below={
+        (status === 'installing' || error) && (
+          <>
+            {status === 'installing' && <SetupProgress extension={extension} verb="Installing" />}
+            {error && <ErrorText>{error}</ErrorText>}
+          </>
+        )
+      }
     >
-      {status === 'ready' && <span className="rounded-full bg-green/14 px-8 py-2 text-xs text-green">Ready</span>}
-      {/* In the button's place, so the row keeps its height. */}
-      {status === 'checking' && (
-        <span className="flex h-control items-center text-sm text-muted" role="status">
-          Checking…
-        </span>
-      )}
-      {status === 'missing' && (
-        <Button variant="primary" disabled={!connected} onClick={() => send({ type: 'extension.install', extensionId: extension.id })}>
-          Install
-        </Button>
-      )}
-      {status === 'installing' && (
-        <Button disabled={!connected} onClick={() => send({ type: 'extension.cancelInstall', extensionId: extension.id })}>
-          Cancel
-        </Button>
+      {ready ? (
+        <span className="rounded-full bg-green/14 px-8 py-2 text-xs text-green">Ready</span>
+      ) : (
+        <SetupButton extension={extension} connected={connected} send={send} words="Install" />
       )}
     </SettingRow>
   )
@@ -254,7 +237,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
             setting={setting}
             disabled={disabled}
             save={save}
-            savePrompt={(id, text) => send({ type: 'extension.prompt.set', extensionId: extension.id, promptId: id, ...(text !== undefined && { text }) })}
+            savePrompt={savePromptOf(extension, send)}
           />
         }
       />
@@ -372,6 +355,9 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
 const ownerOf = (extension: ExtensionInfo, key: string | undefined) => (key === undefined ? undefined : extension.settings.find((s) => s.key === key))
 const belongsUnder = (extension: ExtensionInfo, setting: ExtensionSetting) =>
   setting.type === 'boolean' && ownerOf(extension, setting.under)?.type === 'boolean'
+/** Saves one of an extension's prompts; with no text, puts its default back. */
+const savePromptOf = ({ id: extensionId }: ExtensionInfo, send: SetupProps['send']) => (promptId: string, text?: string) =>
+  send({ type: 'extension.prompt.set', extensionId, promptId, ...(text !== undefined && { text }) })
 const promptUnder = (extension: ExtensionInfo, prompt: PromptInfo) => !!ownerOf(extension, prompt.setting)
 
 type BelongingProps = {
@@ -472,7 +458,7 @@ function PromptsSection({ extension, connected, send }: SetupProps) {
           prompt={prompt}
           anchor={promptAnchor(extension.id, prompt.id)}
           disabled={!connected}
-          save={(text) => send({ type: 'extension.prompt.set', extensionId: extension.id, promptId: prompt.id, ...(text !== undefined && { text }) })}
+          save={(text) => savePromptOf(extension, send)(prompt.id, text)}
         />
       ))}
     </section>
@@ -488,6 +474,24 @@ export const promptAnchor = (extension: string, prompt: string) => `prompt-${ext
 const EDITED = <span className="rounded-full bg-accent/14 px-6 py-1 text-xs text-accent">Edited</span>
 
 type PromptRowProps = { prompt: PromptInfo; anchor: string; disabled: boolean; save: (text?: string) => void; titled?: boolean }
+/** Puts a prompt's or a text setting's default back in its box, saved by `save`, with Undo for what the user had. */
+function backToDefault({ label, default: standard }: { label: string; default: string }, yours: string, setDraft: (text: string) => void, save: () => void, undo: (text: string) => void) {
+  setDraft(standard)
+  save()
+  if (yours.trim() && yours !== standard) showToast({ message: `${label}: back to the default`, action: { label: 'Undo', run: () => undo(yours) } })
+}
+
+/** Reset to default, its room kept while there's nothing to reset, so typing the first letter moves nothing. */
+const ResetButton = ({ shown, disabled, reset, className }: { shown: boolean; disabled: boolean; reset: () => void; className?: string }) => (
+  <Steady button room="Reset to default" className={className}>
+    {shown && (
+      <Button size="small" disabled={disabled} onClick={reset}>
+        Reset to default
+      </Button>
+    )}
+  </Steady>
+)
+
 export function PromptRow({ prompt, anchor, disabled, save, titled = true }: PromptRowProps) {
   const [draft, setDraft] = useState(prompt.text)
   const [was, setWas] = useState(prompt.text)
@@ -495,29 +499,15 @@ export function PromptRow({ prompt, anchor, disabled, save, titled = true }: Pro
     setWas(prompt.text)
     setDraft(prompt.text)
   }
-  const reset = (yours: string) => {
-    setDraft(prompt.default)
-    save()
-    if (yours.trim() && yours !== prompt.default) {
-      showToast({ message: `${prompt.label}: back to the default`, action: { label: 'Undo', run: () => save(yours) } })
-    }
-  }
+  const reset = (yours: string) => backToDefault(prompt, yours, setDraft, () => save(), save)
   const commit = () => {
     if (!draft.trim()) {
       if (prompt.edited) reset(prompt.text)
       else setDraft(prompt.default)
     } else if (draft !== prompt.text) save(draft)
   }
-  // Its room is kept while there's nothing to reset, so typing the first letter moves nothing.
-  const resettable = prompt.edited || draft !== prompt.default
   const resetButton = (
-    <Steady button room="Reset to default" className="order-1 ml-auto shrink-0">
-      {resettable && (
-        <Button size="small" disabled={disabled} onClick={() => reset(draft.trim() ? draft : prompt.text)}>
-          Reset to default
-        </Button>
-      )}
-    </Steady>
+    <ResetButton shown={prompt.edited || draft !== prompt.default} disabled={disabled} reset={() => reset(draft.trim() ? draft : prompt.text)} className="order-1 ml-auto shrink-0" />
   )
   return (
     <div id={anchor} className={`flex scroll-mt-12 flex-col gap-6 ${titled ? 'py-12' : 'pt-6 pb-4'}`}>
@@ -539,7 +529,7 @@ export function PromptRow({ prompt, anchor, disabled, save, titled = true }: Pro
         {!titled && resetButton}
       </div>
       <textarea
-        className="block w-full resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent disabled:text-muted"
+        className={TEXT_BOX}
         aria-label={prompt.label}
         rows={Math.min(12, Math.max(3, Math.ceil(draft.length / 90)))}
         spellCheck={false}
@@ -675,49 +665,30 @@ export function ExtensionSettingRow({ id, setting, value, disabled, blocked, hin
     return row(<Switch label={setting.label} checked={value === true} disabled={disabled} onChange={save} />)
   }
   if (setting.type === 'text') {
-    const reset = () => {
-      const yours = draft.trim() ? draft : typeof value === 'string' ? value : ''
-      setDraft(setting.default)
-      save('')
-      if (yours.trim() && yours !== setting.default) {
-        showToast({ message: `${setting.label}: back to the default`, action: { label: 'Undo', run: () => save(yours) } })
-      }
-    }
+    const reset = () => backToDefault(setting, draft.trim() ? draft : typeof value === 'string' ? value : '', setDraft, () => save(''), save)
     const commit = () => {
       if (!draft.trim()) reset()
       else if (draft !== value) save(draft)
     }
+    const box = {
+      'aria-label': setting.label,
+      spellCheck: false,
+      value: draft,
+      disabled,
+      onChange: (e: { target: { value: string } }) => setDraft(e.target.value),
+      onBlur: commit,
+    }
     return row(
-      <Steady button room="Reset to default">
-        {draft !== setting.default && (
-          <Button size="small" disabled={disabled} onClick={reset}>
-            Reset to default
-          </Button>
-        )}
-      </Steady>,
+      <ResetButton shown={draft !== setting.default} disabled={disabled} reset={reset} />,
       setting.rows === 1 ? (
         <input
+          {...box}
           className="block w-full px-8 py-6 font-mono text-sm focus:border-accent disabled:text-muted"
-          aria-label={setting.label}
           type="text"
-          spellCheck={false}
-          value={draft}
-          disabled={disabled}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
           onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && commit()}
         />
       ) : (
-        <textarea
-          className="block w-full resize-y px-8 py-6 font-mono text-sm leading-[1.5] focus:border-accent disabled:text-muted"
-          aria-label={setting.label}
-          rows={setting.rows ?? 4}
-          spellCheck={false}
-          value={draft}
-          disabled={disabled}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-        />
+        <textarea {...box} className={TEXT_BOX} rows={setting.rows ?? 4} />
       ),
     )
   }

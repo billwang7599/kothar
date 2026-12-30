@@ -25,6 +25,7 @@ import { choosePanelTab, extensionTabId, openDock, openPopup, useDock } from './
 import { ExtensionDock, useOpenDock } from './extension-dock.tsx'
 import { ReportsOpen, StepsOpen, useReportsShown, useStepsShown } from './steps.ts'
 import { confirm, Hint, JUMP_LANE_PX, MOTION, SidePanel, useSettled } from './controls.tsx'
+import { LineIcon } from './line-icon.tsx'
 import type { SettingsPage } from './settings.tsx'
 import {
   fromModelKey,
@@ -1940,9 +1941,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
                     }}
                     {...MOTION.pop}
                   >
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+                    <LineIcon>
                       <path d="M8 2.5v11M3.5 9 8 13.5 12.5 9" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
+                    </LineIcon>
                   </m.button>
                 </Hint>
               )}

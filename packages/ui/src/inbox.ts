@@ -97,8 +97,9 @@ export function inboxGroups(entries: InboxEntry[]): InboxGroup[] {
   return [...groups.values()]
 }
 
-/** The icon's accessible name: "Inbox, 2 waiting", or "Inbox" when nothing waits. */
-export const inboxLabel = (count: number) => (count ? `Inbox, ${count} waiting` : 'Inbox')
+/** The icon's accessible name: "Inbox, 2 waiting", or "Inbox" when nothing waits. mark: it has its quiet mark. */
+export const inboxLabel = (count: number, mark = false) =>
+  `Inbox${count ? `, ${count} waiting` : ''}${mark ? ', an extension needs a download' : ''}`
 
 /** What the live region says when the count changes: only when it goes up. */
 export const inboxAnnouncement = (before: number, after: number) =>
@@ -156,13 +157,16 @@ export const NOTHING_WAITS = 'Nothing needs you.'
 /** What fills the Inbox, under its empty line. */
 export const INBOX_FILLS = 'Approvals and questions from every space land here.'
 
-let waitingNow = 0
+let waitingNow = { count: 0, mark: false }
 const waitingListeners = new Set<() => void>()
 
-/** The Inbox's count, for its row at the top of the left sidebar (inbox-badge.tsx). */
-export function setWaiting(count: number) {
-  if (count === waitingNow) return
-  waitingNow = count
+/**
+ * The Inbox's count, for its row at the top of the left sidebar (inbox-badge.tsx). mark: it holds an extension's card the
+ * user hasn't seen, which waits on nobody, so it's a quiet mark and never part of the count.
+ */
+export function setWaiting(count: number, mark = false) {
+  if (count === waitingNow.count && mark === waitingNow.mark) return
+  waitingNow = { count, mark }
   waitingListeners.forEach((listener) => listener())
 }
 

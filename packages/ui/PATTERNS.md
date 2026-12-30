@@ -303,6 +303,13 @@ the way in stays visible and shows its keys.
   opens (`PopupFrame firstFocus`). Inside an open card the keys are the card's. An extension's wait card under its row
   holds only its buttons, at the card's end: the row already says what waits. Its one primary is the Inbox-only answer
   marked primary (Plan's **Approve**), with the bar's own primary (**Show plan**) a ghost beside it.
+- **The Inbox's Extensions group** (`SetupRow`, inbox-extensions.tsx) comes last, under a muted heading: a row per
+  extension with something to download. Nobody waits on these, so they aren't in the count. One the user hasn't seen puts
+  a 6 px accent dot where the count goes, only while there's no count, and never again for one they said **Not now** to.
+  The row says what it needs, then "Downloading…" with the percentage at its end. What it's for, the progress and a
+  failure's reason share one place in the open card, so a download starting or stopping moves nothing.
+- **A question that isn't a dialog** (`decline` on a toast): both answers under the words, no ×, and no time limit. Only
+  for one the user can leave, which something else keeps (an extension's download: the Inbox). One at a time.
 - **A plan's card** is found by its goal and steps (`searchText` of an extension's live card), one row like a message's;
   opening it goes to the card itself.
 - **Search groups** (⌘O): a query's message matches sit under their chat's name, a small `text-xs` 600 `--muted`

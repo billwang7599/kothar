@@ -1,7 +1,6 @@
 // The few parts of a space's folders and permissions the window needs at launch, without the folders panel's rows
 // (context-panel.tsx, which loads with the panel): the permission switches' names, Allow all's confirm, the one-line
 // access summary, About you's file, the folder button's icon and what a drop on it adds.
-import { useRef, useState, type DragEvent } from 'react'
 import {
   allowsAll,
   ASK_FIRST_COMMANDS,
@@ -16,6 +15,8 @@ import {
   type WorkFolder,
 } from '@kothar/core/shared'
 import { confirm } from './controls.tsx'
+import { useFilesOver } from './file-drop.ts'
+import { LineIcon } from './line-icon.tsx'
 import { folderName } from './state.ts'
 
 export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: string; amberWhileOn?: true }> = {
@@ -105,7 +106,6 @@ export type Pickers = {
   pathForFile(file: File): string
 }
 
-const carriesFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
 
 /** Paths dropped from the file manager, sorted into folders and files. An item that can't tell is a file. */
 export function droppedPaths(data: DataTransfer, pathForFile: Pickers['pathForFile']) {
@@ -125,29 +125,8 @@ export const guessSection = (path: string): 'folders' | 'files' => (/\.[^/.]+$/.
 
 /** In the desktop app, folders and files dropped on the folders panel or its button are added to the space. */
 export function useDropPaths(add: ((dropped: ReturnType<typeof droppedPaths>) => void) | undefined, pickers?: Pickers) {
-  const [over, setOver] = useState(false)
-  const depth = useRef(0)
-  if (!add || !pickers) return { over: false, handlers: {} }
-  const handlers = {
-    onDragEnter: (e: DragEvent) => {
-      if (!carriesFiles(e)) return
-      depth.current++
-      setOver(true)
-    },
-    onDragLeave: (e: DragEvent) => {
-      if (!carriesFiles(e) || --depth.current > 0) return
-      setOver(false)
-    },
-    onDragOver: (e: DragEvent) => carriesFiles(e) && e.preventDefault(),
-    onDrop: (e: DragEvent) => {
-      if (!carriesFiles(e)) return
-      e.preventDefault()
-      depth.current = 0
-      setOver(false)
-      add(droppedPaths(e.dataTransfer, pickers.pathForFile))
-    },
-  }
-  return { over, handlers }
+  const drop = useFilesOver((data) => pickers && add?.(droppedPaths(data, pickers.pathForFile)))
+  return add && pickers ? drop : { over: false, handlers: {} }
 }
 
 /** What agents in a chat may do, in one line, from what its switches and folders resolve to. */
@@ -166,9 +145,9 @@ export function accessSummary(layers: PermissionSwitches[], workFolder: WorkFold
 
 export function FolderIcon() {
   return (
-    <svg className="shrink-0" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+    <LineIcon className="shrink-0">
       <path d="M1.75 4.25c0-.83.67-1.5 1.5-1.5h3l1.5 1.75h5c.83 0 1.5.67 1.5 1.5v5.75c0 .83-.67 1.5-1.5 1.5h-9.5c-.83 0-1.5-.67-1.5-1.5Z" strokeLinejoin="round" />
-    </svg>
+    </LineIcon>
   )
 }
 

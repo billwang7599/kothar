@@ -25,6 +25,7 @@ import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { EASE_OUT, SPRING } from './motion-tokens.ts'
 import { barFill } from './usage-limits.ts'
 import { canReturnTo, focusOpenComposer } from './composer-focus.ts'
+import { LineIcon } from './line-icon.tsx'
 import { KEY_LABEL } from './shared-classes.ts'
 
 const TOAST_MS = 6_000
@@ -527,9 +528,9 @@ export function PanelToggle({ side, label, noun, open, toggle, action, back }: P
   if (back)
     return (
       <Button variant="ghost" size="none" className="-ml-4 flex h-32 shrink-0 items-center gap-2 pr-6 pl-2 text-muted touch-hit" aria-label={back} onClick={toggle} data-back>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <LineIcon width="16" height="16" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M10 3 5 8l5 5" />
-        </svg>
+        </LineIcon>
       </Button>
     )
   return (
@@ -552,19 +553,11 @@ export function PanelToggle({ side, label, noun, open, toggle, action, back }: P
         // The mouse resting on it while the sidebar is closed peeks at it (edge-peek.tsx).
         data-peek-toggle={side === 'left' && !open ? '' : undefined}
       >
-        <svg
-          className={side === 'left' ? '-scale-x-100' : ''}
-          width="16"
-          height="16"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
+        <LineIcon className={side === 'left' ? '-scale-x-100' : ''} width="16" height="16" strokeWidth="1">
           <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
           <path d="M10 2.5v11" />
           {open && <path d="M10 2.5h3a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-3z" fill="currentColor" />}
-        </svg>
+        </LineIcon>
       </Button>
     </Hint>
   )
@@ -607,15 +600,7 @@ export function CopyButton({ text, label, className = '', side, style }: CopyBut
         style={style}
         onClick={copy}
       >
-        <svg
-          className={result && COPY_RESULTS[result].color}
-          width="14"
-          height="14"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
+        <LineIcon className={result && COPY_RESULTS[result].color}>
           {result === 'copied' ? (
             <path d="M3 8.5 6.5 12 13 4.5" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           ) : (
@@ -624,7 +609,7 @@ export function CopyButton({ text, label, className = '', side, style }: CopyBut
               <path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" />
             </g>
           )}
-        </svg>
+        </LineIcon>
       </button>
     </Hint>
   )
@@ -1187,8 +1172,11 @@ export function ErrorText({ children, quiet }: { children: ReactNode; quiet?: bo
 export type ToastKind = 'error' | 'info'
 /** A toast's one button. run is a UI function, such as an undo; the toast closes once it's pressed. */
 export type ToastAction = { label: string; run: () => void }
-/** detail: a short second line under the message, such as why it happened. */
-export type ToastRequest = { message: string; detail?: string; kind?: ToastKind; action?: ToastAction }
+/**
+ * detail: a short second line under the message, such as why it happened. decline: the other answer, which makes it a
+ * question: both buttons sit under the words, and it stays until answered, with no ×.
+ */
+export type ToastRequest = { message: string; detail?: string; kind?: ToastKind; action?: ToastAction; decline?: ToastAction }
 /** count: how many times the same toast was asked for while it showed (state.ts withToast merges them). */
 export type ToastItem = ToastRequest & { id: number; count?: number }
 
@@ -1208,37 +1196,39 @@ export function showToast(toast: ToastRequest) {
 const toastMs = ({ kind = 'error', action }: ToastRequest) => (action || kind === 'error' ? LONG_TOAST_MS : TOAST_MS)
 
 export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: number) => void }) {
-  const { id, message, detail, kind = 'error', action, count = 1 } = toast
+  const { id, message, detail, kind = 'error', action, decline, count = 1 } = toast
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const left = useRef(toastMs(toast))
   const counted = useRef(count)
   const fullMs = toastMs(toast)
+  // A question waits for its answer.
+  const asks = decline !== undefined
   useEffect(() => {
     // The same toast again: its time starts over.
     if (counted.current !== count) {
       counted.current = count
       left.current = fullMs
     }
-    if (hovered || focused) return
+    if (hovered || focused || asks) return
     const started = Date.now()
     const timer = setTimeout(() => dismiss(id), Math.max(left.current, TOAST_GRACE_MS))
     return () => {
       clearTimeout(timer)
       left.current -= Date.now() - started
     }
-  }, [hovered, focused, id, dismiss, count, fullMs])
+  }, [hovered, focused, id, dismiss, count, fullMs, asks])
   return (
     <m.div {...MOTION.collapse}>
       <div
-        className={`mb-8 flex items-start gap-8 rounded-lg border bg-elevated py-8 pr-6 shadow-floating ${kind === 'error' ? 'border-l-3 border-l-red pl-12' : 'pl-14'}`}
+        className={`mb-8 flex items-start gap-8 ${decline ? 'flex-wrap' : ''} rounded-lg border bg-elevated py-8 pr-6 shadow-floating ${kind === 'error' ? 'border-l-3 border-l-red pl-12' : 'pl-14'}`}
         data-kind={kind}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onFocus={() => setFocused(true)}
         onBlur={(e) => e.currentTarget.contains(e.relatedTarget) || setFocused(false)}
       >
-        <span className="flex-1 pt-3 [word-break:break-word]">
+        <span className={`${decline ? 'basis-full pr-8' : 'flex-1'} pt-3 [word-break:break-word]`}>
           {message}
           {count > 1 && (
             <span className="ml-6 text-sm text-faint tabular-nums" data-toast-count>
@@ -1253,7 +1243,8 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
         </span>
         {action && (
           <Button
-            size="small"
+            size={decline ? 'normal' : 'small'}
+            variant={decline ? 'primary' : 'default'}
             className="shrink-0"
             onClick={() => {
               action.run()
@@ -1263,8 +1254,8 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
             {action.label}
           </Button>
         )}
-        <Button variant="ghost" size="icon" className="shrink-0" aria-label="Dismiss" onClick={() => dismiss(id)}>
-          ×
+        <Button variant="ghost" size={decline ? 'normal' : 'icon'} className="shrink-0" aria-label={decline ? undefined : 'Dismiss'} onClick={decline?.run ?? (() => dismiss(id))}>
+          {decline?.label ?? '×'}
         </Button>
       </div>
     </m.div>

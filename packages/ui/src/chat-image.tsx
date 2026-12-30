@@ -2,7 +2,7 @@
 // serves it, GET /chats/<id>/image, and refuses anything else), and a click opens it full size. A picture on the web
 // never loads by itself, since loading it tells the site the user read the reply; a click loads it.
 import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence, m, type HTMLMotionProps } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage } from '@kothar/core/shared'
 import { windowChatImageUrl } from './connection.ts'
@@ -10,6 +10,7 @@ import { Button, Hint, MOTION } from './controls.tsx'
 import { useFound } from './file-links.tsx'
 import { onPairedDevice } from './paired-device.ts'
 import { isMac } from './shortcuts.ts'
+import { subscribeResize } from './layout.ts'
 import { TITLE_TRUNCATE, VIEWER_HEAD, ZOOM_FULL, ZOOM_THUMB } from './shared-classes.ts'
 
 /** The chat whose places a reply's pictures come from. Without it (outside a chat), local pictures aren't shown. */
@@ -116,12 +117,41 @@ function Figure({ alt, children }: { alt: string; children: ReactNode }) {
   )
 }
 
+type ZoomableProps = { className: string; name: string; url: string; path?: string; children: ReactNode }
+
+/** A picture that opens full size on a click, out of its own place. */
+function Zoomable({ className, name, url, path, children }: ZoomableProps) {
+  const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState<Opening>()
+  return (
+    <>
+      <button
+        type="button"
+        className={className}
+        aria-label={`Open ${name} full size`}
+        onClick={(e) => {
+          setFrom(openingOf(e.currentTarget))
+          setOpen(true)
+        }}
+      >
+        {children}
+      </button>
+      <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={name} path={path} from={from} />
+    </>
+  )
+}
+
+/** Why a picture didn't load. An <img> error carries no status, so a quick HEAD says (missing, too big, not a picture). */
+const whyFailed = (url: string): Promise<Failure> =>
+  fetch(url, { method: 'HEAD' }).then(
+    (response) => (response.ok ? 'failed' : failureOf(response.status)),
+    () => 'failed',
+  )
+
 function LocalImage({ path, alt }: { path: string; alt: string }) {
   const scope = useContext(ChatImages)
   const [failure, setFailure] = useState<Failure>()
   const [loaded, setLoaded] = useState(false)
-  const [open, setOpen] = useState(false)
-  const [from, setFrom] = useState<Opening>()
   if (!scope) return <span className={NOTE}>Image: {path}</span>
   const url = windowChatImageUrl(scope.chatId, path)
   if (failure) {
@@ -133,23 +163,9 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
       </span>
     )
   }
-  // An <img> error carries no status, so a quick HEAD says why (missing, too big, not a picture).
-  const failed = () =>
-    void fetch(url, { method: 'HEAD' }).then(
-      (response) => setFailure(response.ok ? 'failed' : failureOf(response.status)),
-      () => setFailure('failed'),
-    )
   return (
     <Figure alt={alt}>
-      <button
-        type="button"
-        className={ZOOM_FULL}
-        aria-label={`Open ${alt || path} full size`}
-        onClick={(e) => {
-          setFrom(openingOf(e.currentTarget))
-          setOpen(true)
-        }}
-      >
+      <Zoomable className={ZOOM_FULL} name={alt || path} url={url} path={path}>
         {/* Space kept while it loads, so the reply doesn't jump twice as the picture arrives. */}
         {!loaded && <PictureSpace url={url} />}
         <img
@@ -161,18 +177,15 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
             keepSize(url, e.currentTarget)
             setLoaded(true)
           }}
-          onError={failed}
+          onError={() => whyFailed(url).then(setFailure)}
         />
-      </button>
-      <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={alt || path} path={path} from={from} />
+      </Zoomable>
     </Figure>
   )
 }
 
 function WebImage({ url, alt }: { url: string; alt: string }) {
   const [shown, setShown] = useState(false)
-  const [open, setOpen] = useState(false)
-  const [from, setFrom] = useState<Opening>()
   if (!shown) {
     return (
       <span className={NOTE} data-web-image={url}>
@@ -190,18 +203,9 @@ function WebImage({ url, alt }: { url: string; alt: string }) {
   }
   return (
     <Figure alt={alt}>
-      <button
-        type="button"
-        className={ZOOM_FULL}
-        aria-label={`Open ${alt || url} full size`}
-        onClick={(e) => {
-          setFrom(openingOf(e.currentTarget))
-          setOpen(true)
-        }}
-      >
+      <Zoomable className={ZOOM_FULL} name={alt || url} url={url}>
         <img src={url} alt={alt || url} referrerPolicy="no-referrer" className={IMAGE} />
-      </button>
-      <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={alt || url} from={from} />
+      </Zoomable>
     </Figure>
   )
 }
@@ -219,8 +223,6 @@ export function ToolImages({ paths }: { paths: string[] }) {
 
 function ToolThumbnail({ path }: { path: string }) {
   const scope = useContext(ChatImages)
-  const [open, setOpen] = useState(false)
-  const [from, setFrom] = useState<Opening>()
   const [failure, setFailure] = useState<Failure>()
   if (!scope) return null
   const name = path.split('/').at(-1) ?? path
@@ -234,34 +236,18 @@ function ToolThumbnail({ path }: { path: string }) {
     )
   }
   return (
-    <>
-      <button
-        type="button"
-        className={ZOOM_THUMB}
-        aria-label={`Open ${name} full size`}
-        onClick={(e) => {
-          setFrom(openingOf(e.currentTarget))
-          setOpen(true)
-        }}
-      >
-        <img
-          src={url}
-          alt={name}
-          decoding="async"
-          className="block h-64 max-w-160 rounded-lg border bg-raised object-cover"
-          // As wide as it was before it's back, so a row of them wraps as it did.
-          style={size && { width: thumbnailWidth(size) }}
-          onLoad={(e) => keepSize(url, e.currentTarget)}
-          onError={() =>
-            void fetch(url, { method: 'HEAD' }).then(
-              (response) => setFailure(response.ok ? 'failed' : failureOf(response.status)),
-              () => setFailure('failed'),
-            )
-          }
-        />
-      </button>
-      <ImageLightbox open={open} onOpenChange={setOpen} url={url} title={name} path={path} from={from} />
-    </>
+    <Zoomable className={ZOOM_THUMB} name={name} url={url} path={path}>
+      <img
+        src={url}
+        alt={name}
+        decoding="async"
+        className="block h-64 max-w-160 rounded-lg border bg-raised object-cover"
+        // As wide as it was before it's back, so a row of them wraps as it did.
+        style={size && { width: thumbnailWidth(size) }}
+        onLoad={(e) => keepSize(url, e.currentTarget)}
+        onError={() => whyFailed(url).then(setFailure)}
+      />
+    </Zoomable>
   )
 }
 
@@ -289,10 +275,6 @@ export function fitSize(natural: { width: number; height: number }, view: { widt
   return { width: Math.round(natural.width * scale), height: Math.round(natural.height * scale) }
 }
 
-const subscribeResize = (changed: () => void) => {
-  window.addEventListener('resize', changed)
-  return () => window.removeEventListener('resize', changed)
-}
 const windowWidth = () => window.innerWidth
 const windowHeight = () => window.innerHeight
 
@@ -306,8 +288,46 @@ function zoomFrom(from: Opening['rect'], size: { width: number; height: number }
   }
 }
 
-/** The box a picture or a file opens full size in, centred over the window (chat/attachments.tsx's too). */
-export const VIEWER_BOX =
+type ViewerProps = {
+  open: boolean
+  title: string
+  /** In its header, before the ×. */
+  head?: ReactNode
+  /** How the box comes and goes, and what marks it for tests. */
+  motion?: HTMLMotionProps<'div'> & { [mark: `data-${string}`]: string }
+  onCloseAutoFocus?: (event: Event) => void
+  children: ReactNode
+}
+
+/** What a picture or a file (chat/attachments.tsx) opens full size in, centred over the window. Goes in a Dialog.Root. */
+export function Viewer({ open, title, head, motion = MOTION.pop, onCloseAutoFocus, children }: ViewerProps) {
+  return (
+    <AnimatePresence>
+      {open && (
+        <Dialog.Portal forceMount>
+          <Dialog.Overlay forceMount asChild>
+            <m.div className="fixed inset-0 bg-backdrop" {...MOTION.fade} />
+          </Dialog.Overlay>
+          <Dialog.Content forceMount asChild aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus}>
+            <m.div className={VIEWER_BOX} {...motion}>
+              <header className={VIEWER_HEAD}>
+                <Dialog.Title className={TITLE_TRUNCATE}>{title}</Dialog.Title>
+                {head}
+                <Dialog.Close asChild>
+                  <Button variant="ghost" size="icon" aria-label="Close">
+                    ×
+                  </Button>
+                </Dialog.Close>
+              </header>
+              {children}
+            </m.div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      )}
+    </AnimatePresence>
+  )
+}
+const VIEWER_BOX =
   'fixed inset-0 m-auto flex size-fit max-h-[calc(100vh-32px)] max-w-[calc(100vw-32px)] min-w-[min(320px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border bg-elevated shadow-overlay'
 
 /**
@@ -339,55 +359,36 @@ export function ImageLightbox(props: {
   const motion = zoom ? { initial: zoom, animate: { opacity: 1, scale: 1, x: 0, y: 0 }, exit: zoom } : MOTION.pop
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <AnimatePresence>
-        {open && (
-          <Dialog.Portal forceMount>
-            <Dialog.Overlay forceMount asChild>
-              <m.div className="fixed inset-0 bg-backdrop" {...MOTION.fade} />
-            </Dialog.Overlay>
-            <Dialog.Content
-              forceMount
-              asChild
-              aria-describedby={undefined}
-              onCloseAutoFocus={(e) => {
-                const back = opener.current
-                opener.current = null
-                if (!back?.isConnected) return
-                e.preventDefault()
-                back.focus()
-              }}
-            >
-              <m.div
-                className={VIEWER_BOX}
-                data-image-lightbox=""
-                {...motion}
-              >
-                <header className={VIEWER_HEAD}>
-                  <Dialog.Title className={TITLE_TRUNCATE}>{title}</Dialog.Title>
-                  {props.actions}
-                  {props.path && <FileButtons path={props.path} />}
-                  <Dialog.Close asChild>
-                    <Button variant="ghost" size="icon" aria-label="Close">
-                      ×
-                    </Button>
-                  </Dialog.Close>
-                </header>
-                <img
-                  src={url}
-                  alt={title}
-                  referrerPolicy="no-referrer"
-                  className="mx-auto block max-h-[calc(100vh-74px)] max-w-[calc(100vw-34px)] object-contain"
-                  style={size}
-                  onLoad={(e) => {
-                    const { naturalWidth: width, naturalHeight: height } = e.currentTarget
-                    if (width && height && !from?.natural) setLoaded({ url, width, height })
-                  }}
-                />
-              </m.div>
-            </Dialog.Content>
-          </Dialog.Portal>
-        )}
-      </AnimatePresence>
+      <Viewer
+        open={open}
+        title={title}
+        head={
+          <>
+            {props.actions}
+            {props.path && <FileButtons path={props.path} />}
+          </>
+        }
+        motion={{ ...motion, 'data-image-lightbox': '' }}
+        onCloseAutoFocus={(e) => {
+          const back = opener.current
+          opener.current = null
+          if (!back?.isConnected) return
+          e.preventDefault()
+          back.focus()
+        }}
+      >
+        <img
+          src={url}
+          alt={title}
+          referrerPolicy="no-referrer"
+          className="mx-auto block max-h-[calc(100vh-74px)] max-w-[calc(100vw-34px)] object-contain"
+          style={size}
+          onLoad={(e) => {
+            const { naturalWidth: width, naturalHeight: height } = e.currentTarget
+            if (width && height && !from?.natural) setLoaded({ url, width, height })
+          }}
+        />
+      </Viewer>
     </Dialog.Root>
   )
 }

@@ -98,7 +98,7 @@ test('the Inbox’s “waiting” time ages without the popup rendering again', 
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }} reducedMotion="always">
           <Tooltip.Provider delayDuration={0}>
-            <InboxPopup chats={[chat]} selectedId="a" connected send={() => {}} select={() => {}} />
+            <InboxPopup extensions={[]} chats={[chat]} selectedId="a" connected send={() => {}} select={() => {}} />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,

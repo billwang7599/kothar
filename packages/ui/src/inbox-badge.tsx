@@ -9,7 +9,7 @@ import { useBindings } from './shortcuts.ts'
  * Inbox is where every chat that needs you shows, so it's always in reach.
  */
 export function useInboxEntry(): TabEntry {
-  const waiting = useWaiting()
+  const { count, mark } = useWaiting()
   const keys = useBindings().inbox ?? null
-  return { id: INBOX_ID, label: 'Inbox', name: inboxLabel(waiting), icon: 'inbox', open: toggleInbox, keys, badge: waiting }
+  return { id: INBOX_ID, label: 'Inbox', name: inboxLabel(count, mark), icon: 'inbox', open: toggleInbox, keys, badge: count, mark }
 }

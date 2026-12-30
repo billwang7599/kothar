@@ -2,7 +2,7 @@
 // settings without a cycle. settings-file.ts reads and writes the file; settings.ts changes Kothar's own settings.
 import type { SavedEngineTools } from './engine-tools.ts'
 import type { ModelSettings } from './models.ts'
-import type { AcpAgent, GitMode, OpenWith, PermissionProfile, PermissionSwitches } from './shared.ts'
+import type { AcpAgent, GitMode, OpenWith, PermissionProfile, PermissionSwitches, SavedSetupNotice } from './shared.ts'
 
 export type Settings = PermissionSwitches &
   ModelSettings & {
@@ -12,6 +12,8 @@ export type Settings = PermissionSwitches &
     extensions?: Record<string, Record<string, unknown>>
     // The version of each extension's saved settings (Extension.settingsVersion), once one has been migrated.
     extensionVersions?: Record<string, number>
+    // What the user said about each extension's extra download, by extension (setup-notices.ts).
+    setupNotices?: Record<string, SavedSetupNotice>
     workFolder?: string
     // The master switch for community extensions; off unless the user turned it on.
     communityExtensions?: boolean

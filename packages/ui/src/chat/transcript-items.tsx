@@ -6,6 +6,7 @@ import { CUT_OFF_BY_RESTART_START, QUIT_MID_TURN, reviewedWords, type ClientMess
 import { NoteView } from './note-view.tsx'
 import { WorkerReview } from './worker-review.tsx'
 import { Button, CARD, Chevron, CopyBlock, CopyButton, ErrorText, Hint, MOTION, motionTransition } from '../controls.tsx'
+import { LineIcon } from '../line-icon.tsx'
 import { LinkedText, NoFileLinks } from '../file-links.tsx'
 import { splitByRefs } from '../file-refs.ts'
 import { PanelIcon, useExtensionIcon } from '../panel-icons.tsx'
@@ -343,10 +344,10 @@ function NoteCard({
         {icon ? (
           <PanelIcon icon={icon} title={card.title} />
         ) : (
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+          <LineIcon width="16" height="16" strokeWidth="1.3">
             <rect x="2.5" y="2.5" width="11" height="11" rx="2" />
             <path d="M5 6h6M5 8.5h6M5 11h3.5" />
-          </svg>
+          </LineIcon>
         )}
       </span>
       <span className={STACK_FILL}>

@@ -5,6 +5,7 @@ import type { ClientMessage, PanelTab } from '@kothar/core/shared'
 import { canReturnTo, focusOpenComposer, wantComposerFocus } from './composer-focus.ts'
 import { Button, escapeClaimed, Hint, MOTION, onToast, returnFocus, tabToToasts } from './controls.tsx'
 import { PanelIcon } from './panel-icons.tsx'
+import { LineIcon } from './line-icon.tsx'
 import { revealLater } from './reveal.ts'
 import { ActionsScope } from './actions-list.tsx'
 import { ExtensionViewer } from './extension-viewer.tsx'
@@ -29,13 +30,13 @@ import { BY_FINGER, POPUP_INSET, usePhone } from './layout.ts'
 /** Widen or maximise (arrows out), and back (arrows in), for the dock's and a popup's header button. */
 export function GrowIcon({ grown }: { grown: boolean }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <LineIcon>
       {grown ? (
         <path d="M6.5 2v4.5H2M9.5 14V9.5H14M2 2l4.5 4.5M14 14L9.5 9.5" />
       ) : (
         <path d="M10 2h4v4M6 14H2v-4M14 2L9 7M2 14l5-5" />
       )}
-    </svg>
+    </LineIcon>
   )
 }
 
@@ -409,9 +410,9 @@ function PopupResizer({ id, title, box, saved }: { id: string; title: string; bo
         resize(now.width + dx * POPUP_STEP, now.height + dy * POPUP_STEP)
       }}
     >
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+      <LineIcon width="16" height="16" strokeWidth="1.2">
         <path d="M13 7l-6 6M13 11l-2 2" />
-      </svg>
+      </LineIcon>
     </div>
   )
 }
