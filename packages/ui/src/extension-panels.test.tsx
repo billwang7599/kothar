@@ -188,10 +188,10 @@ const homeUi: State['extensionUi'] = {
 const tabNames = () => [...host.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('aria-label'))
 const openPanel = () => host.querySelector('[role="tabpanel"]')?.getAttribute('aria-label')
 
-test("a saved tab the chat doesn't have falls back to the first shown tab, never a hidden one, and comes back where it exists", () => {
+test("a saved tab the chat doesn't have falls back to Memory, never the empty first tab or a hidden one, and comes back where it exists", () => {
   localStorage.setItem('kothar.panelTab', 'extension:git/changes')
   render({}, homeUi)
-  expect(tab('MCP servers').getAttribute('aria-selected')).toBe('true')
+  expect(tab('Memory').getAttribute('aria-selected')).toBe('true')
   expect(tabNames()).not.toContain('Inspector')
   // The fallback isn't saved: a chat with Git opens Git again.
   expect(localStorage.getItem('kothar.panelTab')).toBe('extension:git/changes')

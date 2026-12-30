@@ -1,7 +1,7 @@
 // The right sidebar: the open chat's extension tabs (Memory, Git, Plan, MCP and the rest), one shown at a time, under
 // an icon row the user can arrange (panel-sides.ts). It held the Context tab once; what that showed moved to the
 // space's folders panel (chat/space-folders.tsx), Settings → Agents (About you) and Settings → Tools and context.
-import { use, useCallback, useEffect, useMemo } from 'react'
+import { use, useCallback, useEffect, useMemo, useState } from 'react'
 import type { ClientMessage, ContextItem, ExtensionInfo, PanelTab as ExtensionTab, WorkFolder } from '@kothar/core/shared'
 import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import { TopBanners } from './banners.tsx'
@@ -87,6 +87,17 @@ export function RightSidebar(props: SidebarProps) {
   )
 }
 
+/**
+ * The tab to open on when none is saved, of those the row shows: one whose extension left a note in this chat (a plan's
+ * card), so it has something in it; else Memory, which every chat fills; else the first. Read from what the window
+ * already has: asking every extension for its view first would cost a draw of each, and switch the tab as they answered.
+ */
+function firstTab(ids: string[], chat?: ChatView): string | undefined {
+  const of = (extension?: string) => extension && ids.find((id) => id.startsWith(`extension:${extension}/`))
+  const note = chat?.items.findLast((i) => i.kind === 'note' && of(i.extension))
+  return (note?.kind === 'note' && of(note.extension)) || of('memory') || ids[0]
+}
+
 function SideTabs(props: SidebarProps) {
   const { chatId, chats, hide } = props
   const chat = chats.find((c) => c.id === chatId)
@@ -103,10 +114,15 @@ function SideTabs(props: SidebarProps) {
   const here = arranged.right.filter((i) => i.kind === 'tab').map((i) => i.id)
   // Icons hidden in Settings → Appearance leave the row (icon-visibility.ts); the open tab stays.
   const choices = useIconChoices()
-  // A tab moved to the left sidebar (or gone, such as Git in a chat without folders) leaves this one on its first tab
-  // the row shows, never a hidden one (Inspector starts hidden); the first of all only when every icon is hidden. The
-  // saved tab isn't overwritten, so it opens again where it exists.
-  const shown = here.includes(tab) && chat ? tab : (here.find((id) => iconShown(id, choices)) ?? here[0] ?? '')
+  // With no saved tab, or one that isn't here (moved to the left sidebar, or gone, such as Git in a chat without folders),
+  // it opens on a tab with something in it (firstTab) and stays there while this space shows, whatever happens in the
+  // chat. That's never saved, so a saved tab opens again where it exists.
+  const [opened, setOpened] = useState({ space, tab: '' })
+  let shown = tab
+  if (!chat || !here.includes(tab)) {
+    shown = opened.space === space && here.includes(opened.tab) ? opened.tab : firstTab(here.filter((id) => iconShown(id, choices)), chat) || (here[0] ?? '')
+    if (shown !== opened.tab || space !== opened.space) setOpened({ space, tab: shown })
+  }
   const movable = useRowItems(items, space)
   const tabs: TabEntry[] = rowEntries(sideEntries(arranged.right, panels, keys), shown, choices)
   // With one tab, the bar has nothing to pick (sidebar-nav.tsx); it shows as icons or a list, as Appearance says.

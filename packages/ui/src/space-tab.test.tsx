@@ -180,3 +180,30 @@ test("gone spaces' tabs are forgotten, and the map stays bounded", () => {
   expect(kept.at(-1)).toBe('s204')
   expect(kept).not.toContain('code')
 })
+
+test('with nothing saved, it opens on a tab with something in it, else Memory, and never switches by itself', () => {
+  const three = [{ extension: 'mcp', id: 'servers', title: 'MCP servers' }, ...panels, { extension: 'plan', id: 'plan', title: 'Plan' }] as PanelTab[]
+  const ui = (chatId: string) => ({ chatId, panels: three, commands: [] })
+  const research = chats.find((c) => c.id === 'research')!
+  const quiet = research.items
+  try {
+    render('research', ui('research'))
+    expect(selected()).toBe('Memory')
+    // A plan arrives while it's open: the tab stays.
+    research.items = [{ kind: 'note', text: 'Plan: Move the site', extension: 'plan' }]
+    render('research', ui('research'))
+    expect(selected()).toBe('Memory')
+    // Opened again there, it starts on the plan; nothing was saved, and a tab the user picks wins from then on.
+    render('code', ui('code'))
+    expect(selected()).toBe('Memory')
+    render('research', ui('research'))
+    expect(selected()).toBe('Plan')
+    expect(localStorage.getItem(SPACE_KEY)).toBeNull()
+    act(() => tab('MCP servers').click())
+    render('code', ui('code'))
+    render('research', ui('research'))
+    expect(selected()).toBe('MCP servers')
+  } finally {
+    research.items = quiet
+  }
+})

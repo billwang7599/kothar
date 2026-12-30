@@ -4,7 +4,7 @@ import { computerKey } from './computer-key.ts'
 
 /**
  * Which tab each sidebar shows. The right: an extension's panel as `extension:<extension>/<panel>`, or none saved yet
- * (its first tab); the left: spaces, or a panel the user moved there (panel-sides.ts). Kept in localStorage, and shared
+ * (right-sidebar.tsx picks one with something in it); the left: spaces, or a panel the user moved there (panel-sides.ts). Kept in localStorage, and shared
  * so a note in the chat can open its extension's panel.
  *
  * Each space remembers its own tab per side (SPACE_KEY, by space id): a coding space comes back to Git, a research one
