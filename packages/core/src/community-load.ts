@@ -26,10 +26,17 @@ export type ExtensionSet = {
 const chatsOf = (extension: Extension): DeclaredChat[] => (extension.chats ?? []).map((chat) => ({ ...chat, extension }))
 const toolsOf = (extension: Extension) => (extension.tools ?? []).map((tool) => tool.name)
 
+/** Why a community extension can't run beside the others, or undefined: one of them has its tool's or chat's name. */
+export function clashOf(extension: Extension, others: readonly Extension[]): string | undefined {
+  const tools = [...CORE_TOOL_NAMES, ...others.flatMap(toolsOf)]
+  const chats = others.flatMap(chatsOf).map((chat) => chat.id)
+  const taken = toolsOf(extension).find((name) => tools.includes(name)) ?? chatsOf(extension).find(({ id }) => chats.includes(id))?.id
+  return taken === undefined ? undefined : `its tool or chat "${taken}" is already taken`
+}
+
 // Built-in extensions that clash throw: that's a bug in Kothar. Community extensions come after the built-in ones. One
 // that clashes with a built-in extension's id isn't listed; one whose tool or chat is taken doesn't run. An extension
-// that didn't load (off, or broken) is listed as a stub with no hooks, so it can be turned on or off; it runs from the
-// next start.
+// that didn't load (off, or broken) is listed as a stub with no hooks, so it can be turned on or off.
 export function gatherExtensions(builtIn: Extension[], found: CommunityExtension[]): ExtensionSet {
   const extensions = [...builtIn]
   const extensionChats = extensions.flatMap(chatsOf)
@@ -53,12 +60,9 @@ export function gatherExtensions(builtIn: Extension[], found: CommunityExtension
     }
     let { extension, loadError } = entry
     if (extension || loadError) imported.set(manifest.id, manifest.name)
-    const clash =
-      extension &&
-      (toolsOf(extension).find((name) => toolNames.includes(name)) ??
-        chatsOf(extension).map((chat) => chat.id).find((id) => extensionChats.some((chat) => chat.id === id)))
+    const clash = extension && clashOf(extension, extensions)
     if (clash) {
-      loadError = `its tool or chat "${clash}" is already taken`
+      loadError = clash
       extension = undefined
     }
     community.set(manifest.id, {
@@ -75,7 +79,6 @@ export function gatherExtensions(builtIn: Extension[], found: CommunityExtension
     }
     extensions.push(extension)
     extensionChats.push(...chatsOf(extension))
-    toolNames.push(...toolsOf(extension))
   }
   return { extensions, extensionChats, builtInIds, community, imported, reinstalled: new Set() }
 }

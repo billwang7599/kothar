@@ -1031,7 +1031,7 @@ export type ExtensionInfo = {
   // declares none or is off.
   upgrade?: UpgradeInfo
   // A community extension: installed in the garage from the marketplace or a folder, and what it says it uses. running:
-  // the version this run of Kothar loaded, if any; extensions load at startup.
+  // the version this run of Kothar loaded, if any.
   community?: {
     version: string
     author: string
@@ -1044,6 +1044,8 @@ export type ExtensionInfo = {
     tag?: string
     path?: string
     running?: string
+    // The installed version is on its way in without a restart (extension-swap.ts).
+    switching?: ExtensionSwitching
     // The version the user last turned on, as Kothar recorded it; an extension runs only as those exact files.
     approved?: { version: string; uses: ExtensionUse[]; tag?: string; background?: true }
     // Why it was turned off at startup: its files aren't the ones the user turned on.
@@ -1073,9 +1075,12 @@ export type UpgradeInfo =
 export const UPGRADE_ACTIONS = ['run', 'decline', 'undo', 'dismiss', 'seen'] as const
 export type UpgradeAction = (typeof UPGRADE_ACTIONS)[number]
 
-// A community extension whose code this run of Kothar doesn't match what the settings ask for, so it changes only when
-// Kothar restarts: start (on, never loaded), update (loaded, then updated or reinstalled), stop (loaded, now off or
-// uninstalled).
+// A community extension's version that Kothar is loading and starting now, without a restart.
+export type ExtensionSwitching = Record<never, never>
+
+// A community extension whose code in this run of Kothar doesn't match what the settings ask for, and which only a
+// restart can change: start (on, can't be loaded while Kothar runs), update (loaded, then updated or reinstalled), stop
+// (off or uninstalled, but it may have left something running).
 export type RestartChange = { id: string; name: string; change: 'start' | 'update' | 'stop' }
 
 // What waits for a restart, and whether this Kothar can restart itself (the desktop app, or npm run dev's core).
@@ -1107,7 +1112,7 @@ export type SetupNotice = { why: 'missing' | 'outdated'; line: string; needed?: 
 
 /** What settings.json keeps of one extension's extra download (setup-notices.ts). */
 export type SavedSetupNotice = {
-  // Turned on, and its first check since then hasn't finished: it may need a restart to load first.
+  // Turned on, and its first check since then hasn't finished: it may not be loaded yet.
   turnedOn?: true
   // The user said Not now to this; it stays hidden until an agent needs it.
   notNow?: SetupNotice['why']
@@ -1853,7 +1858,7 @@ export type ClientMessage =
   // Not now on the notice that an extension is now in the Marketplace (WorkFolder.movedOut): gone for good.
   | { type: 'movedOut.dismiss'; id: string }
   // Install on that notice, once the user confirmed: installs it from the Marketplace and turns it on (and community
-  // extensions), to run from the next start. asks: as market.install's. Replies market.installFailed if it can't.
+  // extensions). asks: as market.install's. Replies market.installFailed if it can't.
   | { type: 'movedOut.install'; id: string; asks: Asks }
   // A switch in Home's first welcome (SUGGESTED_EXTENSIONS), once the user confirmed: installs it from the Marketplace
   // and turns it on (and community extensions), as movedOut.install does. Replies market.installFailed if it can't.

@@ -52,14 +52,14 @@ const OFF_TOO = 'Community extensions are off, so this turns them on too. Each o
 
 /** Asked once before installing: where it's from, that it runs code, and what else turns on. */
 function installQuestion({ name, repo, asks }: Found, communityExtensions: boolean): ConfirmRequest {
-  const after = [communityExtensions ? undefined : OFF_TOO, `It starts when Kothar restarts, with everything it had.`]
+  const after = [communityExtensions ? undefined : OFF_TOO, 'It starts with everything it had.']
   return { text: `Install ${name}?`, body: fromRepo(repo), ...asksPart(asksFor(name), asks), after: after.filter(Boolean).join('\n\n'), ok: 'Install' }
 }
 
 /** Asked once before installing every one offered: what, from where, that they run code, and what else turns on. */
 function installAllQuestion(found: readonly Found[], communityExtensions: boolean): ConfirmRequest {
   const body = `${names(found)}, from ${found.map((m) => `github.com/${m.repo}`).join(', ')}. Like every community extension, they run code on your computer with your permissions.`
-  const after = [communityExtensions ? undefined : OFF_TOO, `They start when Kothar restarts, with everything they had.`]
+  const after = [communityExtensions ? undefined : OFF_TOO, 'They start with everything they had.']
   // Every use any of them asks for, once each, as installing a folder of several does.
   const all = { uses: sortUses(found.flatMap((m) => m.asks.uses)), background: found.some((m) => m.asks.background) }
   return { text: `Install ${found.length} extensions?`, body, ...asksPart('What these extensions ask for', all), after: after.filter(Boolean).join('\n\n'), ok: 'Install all' }
@@ -76,8 +76,10 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
   if (!moved.length || (shape === 'banner' && covered)) return null
   const failureOf = (id: string) => marketFailures[marketKey('extension', id)]
   const installedOf = (id: string) => extensions.find((e) => e.id === id && e.community)
+  const waitsForRestart = (id: string) => restart.changes.some((change) => change.id === id)
   const stateOf = (m: Moved) => {
-    if (installedOf(m.id)) return 'installed' as const
+    const installed = installedOf(m.id)
+    if (installed) return installed.community!.switching ? ('installing' as const) : ('installed' as const)
     if (unread[m.id] !== undefined) return 'failed' as const
     if (sent[m.id] === undefined) return 'offered' as const
     return (failureOf(m.id)?.count ?? 0) === sent[m.id] ? ('installing' as const) : ('failed' as const)
@@ -105,7 +107,7 @@ export function MovedOutNotice({ workFolder, extensions, marketFailures, communi
   const failed = moved.find((m) => stateOf(m) === 'failed')
   const installing = moved.find((m) => stateOf(m) === 'installing')
   const offered = moved.filter((m) => stateOf(m) === 'offered')
-  const installed = moved.filter((m) => stateOf(m) === 'installed')
+  const installed = moved.filter((m) => stateOf(m) === 'installed' && waitsForRestart(m.id))
   let tone: NoticeTone = 'info'
   let busy = false
   let words: string

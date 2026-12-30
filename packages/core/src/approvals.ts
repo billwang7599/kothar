@@ -125,7 +125,7 @@ export function logHistory(garage: string, now: () => Date, entry: Omit<HistoryE
 }
 
 // The sha256 of each of the extension's files as they are on disk now.
-function filesOf(dir: string): Record<string, string> {
+export function filesOf(dir: string): Record<string, string> {
   return Object.fromEntries(
     FILES.map((name) => {
       try {
@@ -137,7 +137,7 @@ function filesOf(dir: string): Record<string, string> {
   )
 }
 
-const sameFiles = (a: Record<string, string>, b: Record<string, string>) => FILES.every((name) => a[name] === b[name])
+export const sameFiles = (a: Record<string, string>, b: Record<string, string>) => FILES.every((name) => a[name] === b[name])
 
 // Why the files on disk aren't the ones the user turned on, or undefined when they are.
 export function reviewOf(garage: string, approval: Approval | undefined, install: CommunityInstall): string | undefined {

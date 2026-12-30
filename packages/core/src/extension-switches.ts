@@ -1,6 +1,5 @@
 // Turning extensions on and off: one extension's switch, the master switch for community extensions, the Marketplace's
-// switch, what a restart
-// would change, and a community extension installed, updated or uninstalled. Turning a community extension on approves
+// switch, what a restart would change, and a community extension installed, updated or uninstalled. Turning a community extension on approves
 // its exact files (approvals.ts); those approvals are kept here. The core passes in its extensions, chats and the rest.
 import type { Extension, ExtensionContext } from '@kothar/extension-api'
 import { type Approval, approvalsUnread, approve, coversUpdate, forget, frozeBefore, logHistory, logInstall, readApprovals, reviewOf } from './approvals.ts'
@@ -10,6 +9,7 @@ import type { Settings } from './settings-type.ts'
 import { type CommunityEntry, stubOf } from './community-import.ts'
 import { installedExtensions } from './installed-items.ts'
 import type { openMarketplace } from './marketplace.ts'
+import type { Swaps } from './extension-swap.ts'
 import { EXTENSION_USES, type ChatState, type ConfirmedUpdate, type CoreMessage, type ExtensionInfo, type RestartChange, type RestartState } from './shared.ts'
 
 export type ExtensionSwitchDeps = {
@@ -44,6 +44,8 @@ export type ExtensionSwitchDeps = {
   /** Calls its onStop, then stops the programs it started; whether it stopped cleanly (extension-start-stop.ts). */
   stopExtension: (extension: Extension) => Promise<boolean>
   forgetHost: (id: string) => void
+  /** Loads community extensions while Kothar runs (extension-swap.ts). */
+  swaps: Pick<Swaps, 'canStart' | 'startWaiting' | 'stopped' | 'restartFor'>
   marketplace: Pick<ReturnType<typeof openMarketplace>, 'uninstall'>
   chats: ReadonlyMap<string, Chat>
   familyOf: (chat: Chat) => Chat[]
@@ -89,6 +91,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     startExtension,
     stopExtension,
     forgetHost,
+    swaps,
     marketplace,
     chats,
     familyOf,
@@ -136,12 +139,18 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       if (install) approvals = { ...approvals, [extension.id]: approve(garage, now, install) }
       delete from.held
       delete from.froze
+      // Why it couldn't load before is no reason not to try again.
+      if (from.running === undefined) delete from.loadError
     }
     if (enabled && changed) setupTurnedOn(extension)
     saveExtension(extension, { enabled })
     if (enabled) void checkSetup(extension)
-    if (changed) extensionSwitched(extension, enabled, family)
-    if (from) restartChanged()
+    // One that isn't loaded yet counts as started once it is (extensionArrived).
+    if (changed && !(from && enabled && swaps.canStart(extension.id))) extensionSwitched(extension, enabled, family)
+    if (from) {
+      swaps.startWaiting()
+      restartChanged()
+    }
   }
 
   // What follows an extension starting or stopping to run: its chats show or hide, spawned processes stop, panels
@@ -178,10 +187,16 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     if (!enabled) stopSetup(extension)
     if (!enabled) chats.forEach((chat) => setWait(chat, extension.id, undefined))
     if (enabled) startExtension(extension)
-    else void stopExtension(extension)
+    else swaps.stopped(extension, stopExtension(extension))
     if (enabled) family.toReversed().forEach((chat) => broadcast({ type: 'chat.added', chat: shownState(chat) }))
     else family.forEach((chat) => broadcast({ type: 'chat.removed', chatId: chat.info.id, away: true }))
     if (extension.panels?.length || extension.commands?.length || extension.statusLine || extension.messageActions?.length || extension.composerToggles?.length || extension.noteViews?.length) shownChats().forEach((chat) => broadcast(extensionsOf(chat)))
+  }
+  /** A community extension's version was loaded while Kothar runs, in place of its stub. */
+  const extensionArrived = (extension: Extension) => {
+    if (!isOn(extension)) return void runningNow.set(extension.id, false)
+    void checkSetup(extension)
+    extensionSwitched(extension, true)
   }
   const familyOfExtension = (extension: Extension) =>
     (extension.chats ?? []).flatMap(({ id }) => {
@@ -189,8 +204,8 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       return chat ? familyOf(chat) : []
     })
 
-  // The master switch. Off stops every community extension's hooks at once (its code stays loaded until a restart); on
-  // lets the ones whose own switch is on run, from the next start for any not loaded yet.
+  // The master switch. Off stops every community extension at once; on lets the ones whose own switch is on run, loading
+  // any that isn't yet.
   const setCommunityExtensions = (enabled: boolean) => {
     if (communityOn() === enabled) return
     const running = extensions.filter((extension) => community.has(extension.id) && ownSwitch(extension))
@@ -202,9 +217,11 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     saveSettings()
     broadcast({ type: 'communityExtensions.updated', enabled })
     for (const extension of running) {
+      if (enabled && swaps.canStart(extension.id)) continue
       if (enabled) void checkSetup(extension)
       extensionSwitched(extension, enabled)
     }
+    swaps.startWaiting()
     restartChanged()
   }
 
@@ -224,12 +241,10 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     const changes: RestartChange[] = []
     for (const [id, { manifest }] of community) {
       const extension = extensions.find((m) => m.id === id)
-      const wanted = !!extension && isOn(extension)
-      const loaded = imported.has(id)
-      const change = wanted ? (!loaded ? 'start' : reinstalled.has(id) ? 'update' : undefined) : loaded ? 'stop' : undefined
+      const change = swaps.restartFor(id, !!extension && isOn(extension))
       if (change) changes.push({ id, name: manifest.name, change })
     }
-    for (const [id, name] of imported) if (!community.has(id)) changes.push({ id, name, change: 'stop' })
+    for (const [id, name] of imported) if (!community.has(id) && swaps.restartFor(id, false)) changes.push({ id, name, change: 'stop' })
     return { changes, canRestart: deps.canRestart }
   }
   let lastRestart = JSON.stringify(restartState())
@@ -241,8 +256,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     broadcast({ type: 'restart.updated', restart })
   }
 
-  // A community extension was installed or updated. It runs from the next start, and only as the files the user turned
-  // on: an update (any change to its files) turns it off until they review it and turn it on again, unless it's exactly
+  // A community extension was installed or updated. It runs once it's on, and only as the files the user turned on: an update (any change to its files) turns it off until they review it and turn it on again, unless it's exactly
   // the update they confirmed (coversUpdate), which counts as turning it on. One that was off stays off either way.
   // While the list of approvals can't be read, none can be added: the switch is left as it is, and the new files wait.
   const communityChanged = (id: string, confirmed?: ConfirmedUpdate) => {
@@ -251,7 +265,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     const known = community.get(id)
     logInstall(garage, now, install, !!known)
     community.set(id, { ...known, manifest: install.manifest, item: install.item })
-    if (imported.has(id)) reinstalled.add(id)
+    if (known?.running !== undefined) reinstalled.add(id)
     const at = extensions.findIndex((m) => m.id === id)
     if (at < 0) extensions.push(stubOf(install.manifest))
     else if (!known?.running) extensions[at] = stubOf(install.manifest)
@@ -298,6 +312,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       })
     }
     broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
+    swaps.startWaiting()
     restartChanged()
   }
 
@@ -330,6 +345,9 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     marketplaceOn,
     setMarketplace,
     restartState,
+    /** What a restart would change may have changed: windows hear if it did. */
+    restartChanged,
+    extensionArrived,
     communityChanged,
     uninstallExtension,
     approvalOf: (id: string): Approval | undefined => approvals[id],

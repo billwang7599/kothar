@@ -2,7 +2,7 @@
 // and whether it stopped cleanly. Which extensions run at all is extension-running.ts; what the user switched,
 // extension-switches.ts.
 import type { Extension, ExtensionContext } from '@kothar/extension-api'
-import { noteStarting } from './extension-starting.ts'
+import { noteStarting, stuckExtensions } from './extension-starting.ts'
 
 /** How long an extension's onStop may take. Past it, Kothar goes on without it, and it didn't stop cleanly. */
 export const STOP_LIMIT_MS = 5000
@@ -53,11 +53,13 @@ export function openStartStop(deps: StartStopDeps) {
     if (before) return void before.then(() => start(extension))
     // Noted until its code gives the turn back, so one that never does is left off at the next start.
     const noted = community.has(extension.id) && !!(extension.onStart || extension.upgrades)
-    if (noted) noteStarting(garage, [extension.id])
+    // Beside one being imported meanwhile (community-import.ts), whose note stays.
+    const others = noted ? stuckExtensions(garage) : []
+    if (noted) noteStarting(garage, [...others, extension.id])
     try {
       run(extension)
     } finally {
-      if (noted) noteStarting(garage, [])
+      if (noted) noteStarting(garage, others)
     }
   }
 

@@ -22,7 +22,7 @@ import { lastTurnOf } from './last-turn.ts'
 import type { Fetch } from './market-source.ts'
 import { openMarketplace } from './marketplace.ts'
 import { readApprovals, recordFroze } from './approvals.ts'
-import type { CommunityExtension } from './community-import.ts'
+import { type CommunityExtension, openLiveLoading } from './community-import.ts'
 import { type ExtensionHook, valuesOf } from './extensions.ts'
 import { gatherExtensions } from './community-load.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
@@ -48,6 +48,7 @@ import { openModelRoles } from './model-roles.ts'
 import { openProtocol } from './protocol.ts'
 import { openStartStop } from './extension-start-stop.ts'
 import { noteStarting, stuckExtensions } from './extension-starting.ts'
+import { openSwaps } from './extension-swap.ts'
 import { openExtensionSwitches } from './extension-switches.ts'
 import { migrateExtensionSettings, openExtensionSettings } from './extension-settings.ts'
 import { openUpgrades } from './extension-upgrades.ts'
@@ -210,6 +211,8 @@ function assembleCore(options: {
   // After a network error, how long background work and Reconnect wait before their own call tries again
   // (connectivity.ts RETRY_FIRST_MS, doubling); tests pass a shorter one.
   onlineRetryMs?: number
+  // Told each community extension about to be loaded while Kothar runs, for the host to know its errors (extension-errors.ts).
+  watchExtension?: (extension: { id: string; name: string; dir: string }) => void
   marketplaceUrl?: string
   githubToken?: string
   fetch?: Fetch
@@ -366,7 +369,10 @@ function assembleCore(options: {
   // Everything about which engine, model and thinking level runs lives here.
   // Model roles: Kothar's own and the ones extensions declare (Extension.modelRoles).
   const modelRoles = openModelRoles(extensions, isOn)
-  for (const [id, problem] of modelRoles.problems) console.error(`Extension ${id}: ${problem}`)
+  for (const { id } of extensions) {
+    const problem = modelRoles.problemOf(id)
+    if (problem) console.error(`Extension ${id}: ${problem}`)
+  }
   // Settings that name an engine Kothar no longer offers fall back first (retired-engines.ts).
   if (retireSettings(settings, new Set(adapters.map((a) => a.id)))) saveSettings()
   const models = openModels({ settings, save: saveSettings, engines: engineInfos, defaultEngine, broadcast, roles: modelRoles, now: () => now().getTime() })
@@ -1137,7 +1143,9 @@ function assembleCore(options: {
     moveChat,
   })
 
-  migrateExtensionSettings({ extensions, settings, saveSettings, chats: () => chats.values(), saveChat, settingsErrors, extensionError })
+  const migrateSettingsOf = (some: readonly Extension[]) =>
+    migrateExtensionSettings({ extensions: some, settings, saveSettings, chats: () => chats.values(), saveChat, settingsErrors, extensionError })
+  migrateSettingsOf(extensions)
   // An always-on extension's switch from when it had one (Home, Skills, Plan, Usage limits… could be turned off) is
   // dropped once its settings have migrated (a migration may read it, as Usage limits does), so Settings never holds
   // an "off" that does nothing. Its other settings and data stay. switchedOn ignores it until then.
@@ -1171,7 +1179,33 @@ function assembleCore(options: {
     updateChat: (chat, change) => updateChat(chat as Chat, change),
   })
 
-  const { setExtensionEnabled, setCommunityExtensions, marketplaceOn, setMarketplace, restartState, communityChanged, uninstallExtension, approvalOf } =
+  const liveLoading = openLiveLoading(garage, now)
+  const swaps = openSwaps({
+    garage,
+    extensions,
+    community,
+    imported,
+    reinstalled,
+    isOn,
+    approvalOf: (id) => approvalOf(id),
+    isQuitting: () => quitting,
+    watch: ({ manifest: { id, name }, dir }) => options.watchExtension?.({ id, name, dir }),
+    load: liveLoading.load,
+    arrived(extension) {
+      modelRoles.readAgain()
+      settingsErrors.delete(extension.id)
+      migrateSettingsOf([extension])
+      dismissMovedOut(extension.id)
+      extensionArrived(extension)
+      if (extension.replaces?.length) engineTools.changed()
+    },
+    changed(id) {
+      const extension = extensionById(id)
+      if (extension) broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
+      restartChanged()
+    },
+  })
+  const { setExtensionEnabled, setCommunityExtensions, marketplaceOn, setMarketplace, restartState, restartChanged, extensionArrived, communityChanged, uninstallExtension, approvalOf } =
     openExtensionSwitches({
       garage,
       now,
@@ -1195,6 +1229,7 @@ function assembleCore(options: {
       startExtension,
       stopExtension,
       forgetHost,
+      swaps,
       marketplace,
       chats,
       familyOf,
@@ -1871,6 +1906,7 @@ function assembleCore(options: {
     extensionSecrets: () => extensionSecrets(extensions, garage),
     async close(force = false) {
       quitting = true
+      liveLoading.quitting()
       // Before anything is waited on: running turns may take a minute to end, and Kothar may be killed meanwhile.
       landSaves()
       const extensionsStopped = stopExtensions()

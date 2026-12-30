@@ -1,5 +1,5 @@
-// Starting the community extensions installed in the garage: which may run, the checks before any of their code does, and
-// the import itself.
+// Loading the community extensions installed in the garage, as Kothar starts and one at a time while it runs: which may
+// run, the checks before any of their code does, and the import itself.
 import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,13 +15,16 @@ import { checkIcons } from './icons.ts'
 import { type CommunityInstall, installedExtensions } from './installed-items.ts'
 import { EXTENSION_MAIN } from './market-release.ts'
 import { openScanCache } from './scan-cache.ts'
-import { EXTENSION_USES, FROZE_KOTHAR, type InstalledItem } from './shared.ts'
+import { EXTENSION_USES, FROZE_KOTHAR, type ExtensionSwitching, type InstalledItem } from './shared.ts'
 
-// A community extension installed in the garage. extension is set when this run of Kothar loaded it, which happens at
-// startup and only for extensions the user turned on; loadError says why one that's on didn't load. held and froze say why
+// A community extension installed in the garage. extension is set when this run of Kothar loaded it as it started, which
+// happens only for extensions the user turned on; loadError says why one that's on didn't load. held and froze say why
 // one wasn't imported at all: its files aren't the ones the user turned on, or it froze Kothar as it last started (kept
 // while it's off, too).
 export type CommunityExtension = CommunityInstall & { extension?: Extension; loadError?: string; held?: string; froze?: true }
+
+// An extension whose import hasn't ended after this isn't loaded: the ones after it are waiting.
+const LOAD_LIMIT_MS = 30_000
 
 // Kothar quitting while an extension's import still has less than this is no sign that it's stuck.
 const SLOW_IMPORT_MS = 5000
@@ -99,9 +102,44 @@ export async function loadCommunityExtensions(
   return loaded
 }
 
+/**
+ * Loads one while Kothar runs, once the user turned it on, with the same checks and the same note on disk as at a start.
+ * Always a new copy with a state of its own, whatever this run loaded before. Throws why it can't run, in words for the
+ * user. One at a time: extension-swap.ts queues them, as the note names whichever is loading now.
+ */
+export function openLiveLoading(garage: string, now: () => Date) {
+  let copies = 0
+  let loadingSince: number | undefined
+  return {
+    async load(install: CommunityInstall): Promise<Extension> {
+      const others = stuckExtensions(garage)
+      noteStarting(garage, [...others, install.manifest.id])
+      loadingSince = now().getTime()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("it didn't finish loading")), LOAD_LIMIT_MS)
+      })
+      try {
+        return await Promise.race([importCommunityExtension(install, openScanCache(garage, undefined), ++copies), late])
+      } catch (error) {
+        throw new Error(loadErrorOf(error, true), { cause: error })
+      } finally {
+        clearTimeout(timer)
+        loadingSince = undefined
+        noteStarting(garage, others)
+      }
+    },
+    /** Kothar is quitting: one that has only just begun to load is no sign that it's stuck. */
+    quitting() {
+      if (loadingSince !== undefined && now().getTime() - loadingSince < SLOW_IMPORT_MS) noteStarting(garage, [])
+    },
+  }
+}
+
 // Imports one installed community extension's main.mjs, after the checks that keep code that breaks its manifest from
 // running, and returns its Extension. Throws why it can't run. The caller checks the user turned these files on.
-async function importCommunityExtension({ manifest, dir }: CommunityInstall, scans: ReturnType<typeof openScanCache>): Promise<Extension> {
+// copy: which copy of this run it is, for one loaded after the start.
+async function importCommunityExtension({ manifest, dir }: CommunityInstall, scans: ReturnType<typeof openScanCache>, copy?: number): Promise<Extension> {
   // Checked before import, so an extension that would break its list runs none of its code.
   const source = readFileSync(join(dir, EXTENSION_MAIN), 'utf8')
   const hash = createHash('sha256').update(source).digest('hex')
@@ -121,7 +159,7 @@ async function importCommunityExtension({ manifest, dir }: CommunityInstall, sca
   }
   // Node keeps every module it imported, so a core restarted in the same process (npm run dev) would get the old main.mjs
   // back; the file's time and contents ask for the one on disk now.
-  const at = `${statSync(join(dir, EXTENSION_MAIN)).mtimeMs}-${hash.slice(0, 16)}`
+  const at = `${statSync(join(dir, EXTENSION_MAIN)).mtimeMs}-${hash.slice(0, 16)}${copy === undefined ? '' : `-${copy}`}`
   const url = `${pathToFileURL(join(dir, EXTENSION_MAIN)).href}?at=${at}`
   const extension: Extension | undefined = (await import(url)).default
   if (!extension || typeof extension !== 'object') throw new Error('main.mjs has no default export')
@@ -135,8 +173,19 @@ async function importCommunityExtension({ manifest, dir }: CommunityInstall, sca
   return extension
 }
 
-/** A community extension as the core keeps it: what's installed, the version running, and why it didn't load or start. */
-export type CommunityEntry = { manifest: ExtensionManifest; item: InstalledItem; running?: string; loadError?: string; held?: string; froze?: true }
+/**
+ * A community extension as the core keeps it: what's installed, the version loaded, why it didn't load or start, and
+ * whether a version is on its way in right now (extension-swap.ts).
+ */
+export type CommunityEntry = {
+  manifest: ExtensionManifest
+  item: InstalledItem
+  running?: string
+  loadError?: string
+  held?: string
+  froze?: true
+  switching?: ExtensionSwitching
+}
 
 /** An extension that didn't load (off, or broken) as a stub with no hooks, so it can still be turned on or off. */
 export const stubOf = ({ id, name, description }: ExtensionManifest): Extension => ({ id, name, description, enabledByDefault: false })

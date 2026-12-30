@@ -135,8 +135,7 @@ test('after Install, the detail offers Turn on…, whose confirm names the sourc
   expect(text).not.toContain('•')
   expect(text).toContain('Kothar runs exactly these files. An update runs only once you confirm it.')
   expect(text).toContain('Community extensions are off, so this turns them on too.')
-  // Its files load only as Kothar starts, so the question says so before the user agrees.
-  expect(text).toContain('Starts when Kothar restarts.')
+  expect(text).not.toContain('restart')
   await answer(true)
   expect(sent).toEqual([
     { type: 'communityExtensions.setEnabled', enabled: true },
@@ -144,14 +143,16 @@ test('after Install, the detail offers Turn on…, whose confirm names the sourc
   ])
 })
 
-test('one turned off and on again in the same run is still loaded, so its question says nothing of a restart', async () => {
-  market({ installed: [installed], extensions: [counter({}, { running: '1.0.0' })], communityExtensions: true })
+test('only one with chats of its own starts with a restart, and its question says so', async () => {
+  const chats = { uses: ['run' as const, 'chats' as const] }
+  market({ installed: [installed], extensions: [counter({}, { ...chats, running: '1.0.0' })], communityExtensions: true })
   detail('Counter')
   await act(async () => buttons('Turn on…')[0]!.click())
   expect(confirmText()).toContain('Turn on Counter 1.0.0?')
   expect(confirmText()).not.toMatch(/restart/i)
-  // An older version loaded: the new one still waits.
-  expect(turnOnQuestion(counter({}, { running: '0.9.0' }), true).after).toContain('Starts when Kothar restarts.')
+  // Not loaded in this run, or an older version is: it waits.
+  expect(turnOnQuestion(counter({}, chats), true).after).toContain('Starts when Kothar restarts.')
+  expect(turnOnQuestion(counter({}, { ...chats, running: '0.9.0' }), true).after).toContain('Starts when Kothar restarts.')
 })
 
 test('Cancel on Turn on… sends nothing', async () => {
@@ -197,7 +198,13 @@ test('the Marketplace and the Community switch in Settings ask the same question
   expect(fromMarketplace).toContain(asked.text)
 })
 
-test('once on, the detail says it starts when Kothar restarts, with the Restart button', async () => {
+test('once on, the detail says it is starting, with no Restart button', () => {
+  market({ installed: [installed], extensions: [counter({ enabled: true }, { switching: {} })], communityExtensions: true }, [], { restart: CAN_RESTART })
+  expect(detail('Counter').textContent).toContain('Starting…')
+  expect(buttons('Restart')).toHaveLength(0)
+})
+
+test('one that needs a restart says so in the detail, with the Restart button', async () => {
   const sent = market({ installed: [installed], extensions: [counter({ enabled: true })], communityExtensions: true }, [], { restart: CAN_RESTART })
   const row = detail('Counter')
   expect(buttons('Turn on…')).toHaveLength(0)

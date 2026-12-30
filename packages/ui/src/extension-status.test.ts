@@ -13,9 +13,12 @@ const info = (community: Partial<NonNullable<ExtensionInfo['community']>>, enabl
     community: { version: '1.1.0', author: 'Someone', uses: [], source: 'local', ...community },
   }) as ExtensionInfo
 
-test('says what an extension waits for: its first start, or its new version', () => {
+test('says what an extension waits for: its start, a restart for one that needs it, or its new version', () => {
+  expect(extensionStatus(info({ switching: {} }), true)).toBe('Starting…')
   expect(extensionStatus(info({}), true)).toBe('Starts when Kothar restarts.')
   expect(extensionStatus(info({ running: '1.0.0' }), true)).toBe('Running 1.0.0. Restart Kothar to run 1.1.0.')
   expect(extensionStatus(info({ running: '1.1.0' }), true)).toBeUndefined()
+  // Off, nothing of it runs, whatever this run loaded.
   expect(extensionStatus(info({}, false), true)).toBe('Off.')
+  expect(extensionStatus(info({ running: '1.1.0' }, false), true)).toBe('Off.')
 })

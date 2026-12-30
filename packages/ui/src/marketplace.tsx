@@ -19,7 +19,7 @@ import { FormSize } from './form-size.ts'
 import { ItemPage, PageLink, partsOf } from './market-page.tsx'
 import { type Market, outdated, rowsOf } from './market-rows.ts'
 import { confirmedUpdate, SeeChanges, updateQuestion, usePending } from './market-updates.tsx'
-import { askedPick, clearAskedPick, extensionStatus, marketFailure, STARTS_LATER, turnOnExtension, uninstallQuestion, UsesList, type MarketKindFilter } from './market-shared.tsx'
+import { askedPick, clearAskedPick, extensionStatus, marketFailure, startsLater, turnOnExtension, uninstallQuestion, UsesList, type MarketKindFilter } from './market-shared.tsx'
 import { checkLocal } from './local-install.ts'
 import { SortControl } from './extension-sort.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
@@ -167,16 +167,17 @@ export const TRUST_MORE =
 
 /**
  * The Marketplace's install confirmation for an extension: the shared one (installConfirm), plus one line on how it
- * runs, as Install turns it on too, and, while community extensions are off, that they turn on with it; then that a new
- * one starts with Kothar's next start.
+ * runs, as Install turns it on too, and, while community extensions are off, that they turn on with it; then that one
+ * with chats of its own starts with Kothar's next start.
  */
 export function installQuestion(
   item: { name: string; author?: string; uses?: readonly ExtensionUse[]; background?: boolean },
   communityExtensions: boolean,
 ): ConfirmRequest {
-  const runs = `Runs with your permissions.${communityExtensions ? '' : ' Turns community extensions on too.'}\n\n${STARTS_LATER}`
+  const runs = `Runs with your permissions.${communityExtensions ? '' : ' Turns community extensions on too.'}`
+  const later = startsLater(item.uses)
   const background = item.background === true && { background: true as const }
-  return installConfirm({ type: 'extension', name: item.name, author: item.author, uses: item.uses ? [...item.uses] : [], ...background }, runs)
+  return installConfirm({ type: 'extension', name: item.name, author: item.author, uses: item.uses ? [...item.uses] : [], ...background }, later ? `${runs}\n\n${later}` : runs)
 }
 
 
@@ -1253,7 +1254,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
   const community = row.type === 'extension' && row.installed && info?.community ? info : undefined
   const off = community && (!community.enabled || !communityExtensions)
   const status = community && extensionStatus(community, communityExtensions)
-  const waitsForRestart = community && !off && community.community!.running !== community.community!.version
+  const waitsForRestart = community && !off && !community.community!.switching && community.community!.running !== community.community!.version
   return (
     <ItemPage
       name={row.name}

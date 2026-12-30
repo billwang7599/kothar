@@ -47,7 +47,7 @@ export type ExtensionSettingsDeps = {
   /** An extension's own switch, apart from whether what it requires is on. */
   switchedOn: (extension: Extension) => boolean
   /** The model roles each extension declares, and why any were left out (model-roles.ts). */
-  modelRoles: Pick<ModelRoles, 'of' | 'problems'>
+  modelRoles: Pick<ModelRoles, 'of' | 'problemOf'>
   /** The Marketplace catalog's tools or skills, as last read, for the extension that fills that tab. */
   marketListed?: (kind: ExtensionMarketKind) => ExtensionMarketListing[]
 }
@@ -96,7 +96,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
     // A community extension shows its own switch; the master switch is beside it in the UI.
     // A built-in one shows its own switch too: one that requires an extension that's off keeps it, greyed (blocked).
     const enabled = community.has(id) ? ownSwitch(extension) : deps.switchedOn(extension)
-    const settingsError = [settingsErrors.get(id), deps.modelRoles.problems.get(id)].filter(Boolean).join('. ')
+    const settingsError = [settingsErrors.get(id), deps.modelRoles.problemOf(id)].filter(Boolean).join('. ')
     const modelRoles = deps.isOn(extension) ? deps.modelRoles.of(extension) : []
     const view = settingsViewOf(extension)
     const docs = docsOf(extension)
@@ -154,6 +154,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
         ...(tag && { tag }),
         ...(path && { path }),
         ...(from.running && { running: from.running }),
+        ...(from.switching && { switching: from.switching }),
         ...(approval && {
           approved: {
             version: approval.version,
@@ -464,8 +465,8 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
   }
 }
 
-// Once, as the core opens: each extension whose settings are saved at an older version than its settingsVersion
-// migrates them, the global values and every space's together, and they're saved with the new version. A throw saves
+// As the core opens, and as one is loaded later: each extension whose settings are saved at an older version than its
+// settingsVersion migrates them, the global values and every space's together, and they're saved with the new version. A throw saves
 // nothing and is kept in settingsErrors, shown on the extension like a load error.
 export function migrateExtensionSettings(deps: {
   extensions: readonly Extension[]

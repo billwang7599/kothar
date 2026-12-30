@@ -741,7 +741,7 @@ describe('the core', () => {
     const id = added?.type === 'chat.added' ? added.chat.id : ''
     t.handle({ type: 'communityExtensions.setEnabled', enabled: false })
     expect(() => t.handle({ type: 'extension.command', chatId: id, extension: 'runner', command: 'go' })).toThrow('Extension runner is off')
-    expect(t.core.restart().changes).toEqual([{ id: 'runner', name: 'Extension runner', change: 'stop' }])
+    expect(t.core.restart().changes).toEqual([])
     t.handle({ type: 'communityExtensions.setEnabled', enabled: true })
     t.handle({ type: 'extension.command', chatId: id, extension: 'runner', command: 'go' })
     await until(() => t.messages.some((m) => m.type === 'chat.entry' && m.chatId === id && 'text' in m.entry && m.entry.text === 'went'), { what: 'the note' })
@@ -751,8 +751,10 @@ describe('the core', () => {
 
   it('says what waits for a restart, comparing what this run loaded with the settings', async () => {
     const garage = tempGarage()
-    install(garage, 'loaded')
-    install(garage, 'fresh')
+    // One that reaches past Kothar without an onStop may leave something running, and one with a chat of its own loads it
+    // only as Kothar starts (extension-swap.test.ts has those that need no restart).
+    install(garage, 'loaded', source('loaded'), manifestOf('loaded', { uses: ['network'] }))
+    install(garage, 'fresh', source('fresh', `, chats: [{ id: 'fresh', name: 'Fresh' }]`), manifestOf('fresh', { uses: ['chats'] }))
     writeFileSync(join(garage, 'settings.json'), JSON.stringify({ communityExtensions: true, extensions: { loaded: { enabled: true } } }))
     const t = start({ garage, community: await load(garage, (id) => savedOn(garage, id)) })
     expect(t.core.restart()).toEqual({ changes: [], canRestart: false })
@@ -764,6 +766,7 @@ describe('the core', () => {
     expect(loadedIds()).not.toContain('fresh')
     expect(t.core.extensions().find((m) => m.id === 'fresh')!.community).not.toHaveProperty('running')
     t.handle({ type: 'extension.setEnabled', extensionId: 'loaded', enabled: false })
+    await until(() => t.core.restart().changes.length === 2)
     expect(t.core.restart().changes).toEqual([
       { id: 'fresh', name: 'Extension fresh', change: 'start' },
       { id: 'loaded', name: 'Extension loaded', change: 'stop' },
@@ -776,8 +779,9 @@ describe('the core', () => {
       type: 'restart.updated',
       restart: { changes: [], canRestart: false },
     })
-    // Uninstalled, its code is still loaded until a restart.
+    // Uninstalled, what it left may still be running until a restart.
     t.handle({ type: 'market.uninstall', kind: 'extension', id: 'loaded' })
+    await until(() => t.core.restart().changes.length === 1)
     expect(t.core.restart().changes).toEqual([{ id: 'loaded', name: 'Extension loaded', change: 'stop' }])
   })
 

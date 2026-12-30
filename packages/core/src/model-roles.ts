@@ -51,11 +51,13 @@ export function declaredRoles(extensions: readonly Extension[]) {
 }
 
 export function openModelRoles(extensions: readonly Extension[], isOn: (extension: Extension) => boolean) {
-  const { roles, problems } = declaredRoles(extensions)
+  let { roles, problems } = declaredRoles(extensions)
   const owner = (role: ModelRole) => roles.find((r) => r.id === role)
   return {
+    // The extensions changed: one was turned on or updated while Kothar runs.
+    readAgain: () => void ({ roles, problems } = declaredRoles(extensions)),
     // Why an extension's roles were left out, by its id; shown on it like a load error.
-    problems,
+    problemOf: (id: string) => problems.get(id),
     // Kothar's own roles, or one an extension declares, whether it's on or not: a list can be saved for it.
     known: (role: unknown): role is ModelRole => isCore(role) || (typeof role === 'string' && owner(role) !== undefined),
     // Kothar's own roles, or one an extension that's on declares: a chat can be started or run on it.

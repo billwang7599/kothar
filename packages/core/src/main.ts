@@ -165,6 +165,7 @@ export async function startCore(
       ...(home && { home }),
       marketplaceUrl,
       githubToken,
+      ...(extensionErrors && { watchExtension: (extension) => extensionErrors.watch([extension]) }),
       ...(options.restart && { restart: options.restart }),
       ...(options.openTerminal && { openTerminal: options.openTerminal }),
       ...(options.reveal && { reveal: options.reveal }),

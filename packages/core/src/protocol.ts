@@ -725,7 +725,7 @@ function marketHandlers(deps: MarketDeps) {
 
   // After the user confirmed (the moved-out notice's Install, a switch in Home's first welcome): installs a community
   // extension from the Marketplace and turns it on, community extensions too, as the Marketplace's Install and Turn on
-  // would. It runs from the next start.
+  // would.
   // shown: what the question said it asks for. Without it nothing is installed: the user can't have agreed to it.
   const installAndTurnOn = (id: string, shown: unknown, reply: Reply) => {
     const kind = 'extension'
@@ -806,8 +806,8 @@ function marketHandlers(deps: MarketDeps) {
         .catch((error) => reply({ type: 'market.installFailed', kind, id, error: messageOf(error) }))
     },
     // Install on the notice that an extension is now in the Marketplace (moved-out.ts), after the user confirmed it:
-    // installs it and turns it on, community extensions too, as the Marketplace's Install and Turn on would. It runs
-    // from the next start, with the settings and files it had.
+    // installs it and turns it on, community extensions too, as the Marketplace's Install and Turn on would. It has
+    // the settings and files it had.
     'movedOut.install': (message, reply) => {
       const id = String(message.id)
       if (!MOVED_OUT.some((moved) => moved.id === id)) return reply({ type: 'market.installFailed', kind: 'extension', id, error: `"${id}" didn't leave Kothar` })

@@ -41,10 +41,11 @@ type Options = {
   communityExtensions?: boolean
   shape?: 'banner' | 'callout'
   covered?: boolean
+  needsRestart?: boolean
 }
 
 const sent: ClientMessage[] = []
-function render({ movedOut, extensions = [], failures = {}, communityExtensions = false, shape = 'callout', covered }: Options) {
+function render({ movedOut, extensions = [], failures = {}, communityExtensions = false, shape = 'callout', covered, needsRestart = true }: Options) {
   act(() =>
     root.render(
       <Tooltip.Provider>
@@ -55,7 +56,7 @@ function render({ movedOut, extensions = [], failures = {}, communityExtensions 
           extensions={extensions}
           marketFailures={failures}
           communityExtensions={communityExtensions}
-          restart={{ changes: [{ id: 'notes', name: 'Notes', change: 'start' }], canRestart: true }}
+          restart={{ changes: needsRestart ? [{ id: 'notes', name: 'Notes', change: 'start' }] : [], canRestart: true }}
           running={0}
           connected
           send={(m) => sent.push(m)}
@@ -134,7 +135,15 @@ test('asks once before installing, then shows it installing, and a failure in pl
   expect(button('Try again')).toBeTruthy()
 })
 
-test('once installed, Settings says to restart and the chat pane leaves it to the restart banner', () => {
+test('once installed, it says installing until it runs, and nothing of a restart it does not need', () => {
+  const starting = { ...installedNotes, community: { ...installedNotes.community!, switching: {} } }
+  render({ movedOut: [NOTES], extensions: [starting], communityExtensions: true, needsRestart: false })
+  expect(notice()?.textContent).toContain('Installing Notes…')
+  render({ movedOut: [NOTES], extensions: [installedNotes], communityExtensions: true, needsRestart: false })
+  expect(notice()).toBeNull()
+})
+
+test('one that waits for a restart: Settings says to restart and the chat pane leaves it to the restart banner', () => {
   render({ movedOut: [NOTES], extensions: [installedNotes], communityExtensions: true })
   expect(notice()?.textContent).toContain('Notes is installed. Restart Kothar to start it.')
   expect(button('Restart')).toBeTruthy()
@@ -178,7 +187,7 @@ test('offers more than two in one notice with one Install all, which asks once f
   expect(confirmText()).toContain('Install 3 extensions?')
   expect(tags()).toEqual(['Programs', 'Panels', 'Settings', 'Runs in background'])
   expect(confirmText()).toContain('github.com/billwang7599/kothar-git, github.com/billwang7599/kothar-notes, github.com/billwang7599/kothar-home')
-  expect(confirmText()).toContain('They start when Kothar restarts, with everything they had.')
+  expect(confirmText()).toContain('They start with everything they had.')
   await answer(false)
   expect(installs()).toEqual([])
   await act(async () => button('Install all')!.click())

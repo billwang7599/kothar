@@ -132,7 +132,7 @@ it("doesn't offer one the install had turned off, and Not now is for good", asyn
   expect(start(garage).core.workFolder().movedOut).toBeUndefined()
 })
 
-it('installs Notes from the Marketplace on Install, and from the next start it has every note and setting back', async () => {
+it('installs Notes from the Marketplace on Install, with every note and setting back at once, and at the next start', async () => {
   const garage = tempGarage()
   write(garage, 'extensions/notes/Groceries.md', 'Eggs\n')
   write(garage, 'extensions/notes/Ideas.md', 'More\n')
@@ -143,9 +143,15 @@ it('installs Notes from the Marketplace on Install, and from the next start it h
   await until(() => first.core.extensions().find((e) => e.id === 'notes')?.enabled === true)
   const installed = first.core.extensions().find((e) => e.id === 'notes')!
   expect(installed.community).toMatchObject({ source: 'marketplace', repo: 'billwang7599/kothar-notes', version: '1.0.0' })
-  expect(first.core.restart().changes).toEqual([{ id: 'notes', name: 'Notes', change: 'start' }])
-  // Installed and waiting for a restart, it's still on the notice (which says to restart, in Settings), beside the rest.
+  // Still on the notice until it runs, beside the rest.
   expect(first.core.workFolder().movedOut?.map((m) => m.id)).toEqual(['git', 'notes', 'artifacts', 'deep-research', 'inspector', 'bookmarks'])
+  await until(() => first.core.extensions().find((e) => e.id === 'notes')?.community?.running === '1.0.0')
+  expect(first.core.restart().changes).toEqual([])
+  await first.core.refreshEngines()
+  const saw = globalThis as { kotharNotesSaw?: unknown }
+  await until(() => saw.kotharNotesSaw !== undefined)
+  expect(saw.kotharNotesSaw).toEqual({ notes: ['Groceries.md', 'Ideas.md'], sort: 'changed' })
+  delete saw.kotharNotesSaw
   await first.core.close(true)
 
   // What the app does on restart (main.ts).
@@ -330,7 +336,8 @@ it("installs and turns on one Home's first welcome suggests, from a new install,
   await until(() => t.core.extensions().find((e) => e.id === 'notes')?.enabled === true)
   expect(t.core.extensions().find((e) => e.id === 'notes')?.community).toMatchObject({ source: 'marketplace', repo: 'billwang7599/kothar-notes' })
   expect(settingsOf(garage).communityExtensions).toBe(true)
-  expect(t.core.restart().changes).toEqual([{ id: 'notes', name: 'Notes', change: 'start' }])
+  await until(() => t.core.extensions().find((e) => e.id === 'notes')?.community?.running === '1.0.0')
+  expect(t.core.restart().changes).toEqual([])
   // Not a suggestion: refused before anything is fetched or installed.
   t.handle({ type: 'market.installSuggested', id: 'hello', asks: ASKS })
   expect(t.replies.at(-1)).toMatchObject({ type: 'market.installFailed', kind: 'extension', id: 'hello' })

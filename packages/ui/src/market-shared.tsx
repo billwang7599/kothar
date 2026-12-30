@@ -63,18 +63,21 @@ export function UsesList({ name, uses, background }: { name: string; uses: reado
   return <Tags label={asksFor(name)} tags={extensionTags({ uses: [...uses], ...(background && { background: true }) })} />
 }
 
-/** What a confirm and a status say when an extension's files aren't loaded yet: Kothar loads them only as it starts. */
+/** What a status says of one that's on and only a restart can start. */
 export const STARTS_LATER = 'Starts when Kothar restarts.'
+
+/** The same in a confirm that turns one on: only one with chats of its own waits, as those open with Kothar. */
+export const startsLater = (uses: readonly ExtensionUse[] | undefined) => (uses?.includes('chats') ? STARTS_LATER : undefined)
 
 // communityExtensions: the master switch; an extension runs only while it and the extension's own switch are on.
 export function extensionStatus(info: ExtensionInfo | undefined, communityExtensions: boolean) {
   if (!info?.community) return undefined
-  const { version, running, held, froze } = info.community
-  const stays = running ? ' Its code stays loaded until Kothar restarts.' : ''
+  const { version, running, held, froze, switching } = info.community
   const why = [froze && FROZE_KOTHAR, held].filter(Boolean).join(', and ')
   if (!info.enabled && why) return `Off: ${why}. Turn it on again to run ${version}.`
-  if (!info.enabled) return `Off.${stays}`
-  if (!communityExtensions) return `Off while community extensions are off.${stays}`
+  if (!info.enabled) return 'Off.'
+  if (!communityExtensions) return 'Off while community extensions are off.'
+  if (switching) return 'Starting…'
   if (info.loadError) return undefined
   if (!running) return STARTS_LATER
   if (running !== version) return `Running ${running}. Restart Kothar to run ${version}.`
@@ -137,7 +140,7 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
       : "Community extensions are off, so this turns them on too. Kothar doesn't review community extensions, and " +
         'each one still stays off until you turn it on.',
     // One turned off and on again in the same run is still loaded, so it starts at once.
-    info.community!.running === version ? undefined : STARTS_LATER,
+    info.community!.running === version ? undefined : startsLater(uses),
   ]
   const tags = [
     ...uses.map((use) => ({ ...useTag(use), ...(changes?.added.includes(use) && { added: true }) })),

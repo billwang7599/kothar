@@ -62,6 +62,17 @@ async function freezeOn(garage: string, id: string, where: 'import' | 'onStart' 
   expect(stuckExtensions(garage)).toContain(id)
 }
 
+// Kothar in a process of its own, already open, freezes on this extension as it's turned on, and is then force-quit.
+// frozen: true once its endless code runs.
+async function freezeTurningOn(garage: string, id: string, frozen: () => boolean) {
+  const proc = fork(join(import.meta.dirname, 'extension-starting.child.ts'), [garage, id], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+  const exited = new Promise((resolve) => proc.once('exit', resolve))
+  await until(() => frozen() && stuckExtensions(garage).includes(id))
+  proc.kill('SIGKILL')
+  await exited
+  expect(stuckExtensions(garage)).toEqual([id])
+}
+
 async function start(garage: string) {
   const community = await loadCommunityExtensions(garage, (id) => savedOn(garage, id))
   const core = openCore({ garage, adapters: [createFakeAdapter([], 0)], defaultEngine: 'fake', machine: sandboxingMachine, extensions: [], community })
@@ -120,6 +131,28 @@ describe('an extension that never finishes starting', () => {
     await freezeOn(garage, 'two')
     const t = await start(garage)
     expect([t.info('one').enabled, t.info('two').enabled]).toEqual([false, false])
+  })
+})
+
+describe('an extension that never finishes starting as it is turned on, with Kothar already open', () => {
+  const switchOff = (garage: string, id: string) => {
+    const file = join(garage, 'settings.json')
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    writeFileSync(file, JSON.stringify({ ...saved, extensions: { ...saved.extensions, [id]: { enabled: false } } }))
+  }
+  it.each([
+    ['as it is imported', { before: 'for (;;);' }],
+    ['in onStart', { body: ", onStart({ host }) { host.storage.write('here', ''); for (;;); }" }],
+  ] as const)('%s: the next start opens with it off, saying why, and the others run', async (where, stuck) => {
+    const garage = garageWith({ ok: { body: HEALTHY }, stuck })
+    switchOff(garage, 'stuck')
+    const here = join(garage, 'extensions', 'stuck', 'here')
+    await freezeTurningOn(garage, 'stuck', () => where === 'as it is imported' || existsSync(here))
+
+    const t = await start(garage)
+    expect(t.info('stuck')).toMatchObject({ enabled: false, community: { froze: true } })
+    expect(t.info('ok')).toMatchObject({ enabled: true, community: { running: '1.0.0' } })
+    expect(t.core.startupNotices()).toEqual(['Extension stuck is off: it froze Kothar last time it started. Turn it on again in Settings.'])
   })
 })
 

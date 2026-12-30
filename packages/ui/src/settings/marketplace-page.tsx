@@ -85,4 +85,4 @@ export function CommunitySection(props: PageProps) {
   )
 }
 
-const COMMUNITY_MORE = 'Off: none of them runs, whatever its own switch says. Turning one on or off applies when Kothar restarts.'
+const COMMUNITY_MORE = 'Off: none of them runs, whatever its own switch says.'
