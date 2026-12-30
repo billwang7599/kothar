@@ -43,9 +43,8 @@ export type ExtensionSwitchDeps = {
   startExtension: (extension: Extension) => void
   /** Calls its onStop, then stops the programs it started; whether it stopped cleanly (extension-start-stop.ts). */
   stopExtension: (extension: Extension) => Promise<boolean>
-  forgetHost: (id: string) => void
   /** Loads community extensions while Kothar runs (extension-swap.ts). */
-  swaps: Pick<Swaps, 'canStart' | 'startWaiting' | 'stopped' | 'restartFor'>
+  swaps: Pick<Swaps, 'canStart' | 'startWaiting' | 'stopped' | 'uninstalled' | 'restartFor'>
   marketplace: Pick<ReturnType<typeof openMarketplace>, 'uninstall'>
   chats: ReadonlyMap<string, Chat>
   familyOf: (chat: Chat) => Chat[]
@@ -90,7 +89,6 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     stopSetup,
     startExtension,
     stopExtension,
-    forgetHost,
     swaps,
     marketplace,
     chats,
@@ -291,8 +289,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     }
     const review = ownSwitch(extension) && reviewOf(garage, approvals[id], install) !== undefined
     if (review && unread) {
-      // The version still running may do only what it was turned on with, not what the new one asks for.
-      if (known?.running) community.set(id, { ...community.get(id)!, manifest: { ...install.manifest, uses: known.manifest.uses } })
+      // The version still running may do only what it was turned on with (extension-copy.ts), not what the new one asks for.
       broadcast({
         type: 'error',
         message:
@@ -333,8 +330,8 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     if (settings.setupNotices) delete settings.setupNotices[id]
     saveSettings()
     community.delete(id)
-    forgetHost(id)
     extensions.splice(extensions.indexOf(extension), 1)
+    swaps.uninstalled(extension)
     broadcast({ type: 'extension.removed', extensionId: id })
     restartChanged()
   }

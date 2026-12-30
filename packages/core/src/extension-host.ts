@@ -1,4 +1,4 @@
-// What each extension gets from Kothar: its host (ExtensionHost) and context, made once per extension and kept, plus
+// What each extension gets from Kothar: its host (ExtensionHost) and context, made once per loaded copy of it and kept, plus
 // the commands it starts with host.spawn. The core passes in everything a host reaches as plain functions; nothing here
 // keeps chats or settings.
 import { checkedActivity, type Activity } from './activity.ts'
@@ -31,6 +31,7 @@ import type {
 } from '@kothar/extension-api'
 import type { openAccounts } from './accounts.ts'
 import { isLive, keepsMode, modeKey, toggleOf, withOnly } from './composer-toggles.ts'
+import { hostOfCopy, isReplaced, ofCopy, usesOfCopy } from './extension-copy.ts'
 import { guardHost, refusalOf, TOOL_USES } from './extension-uses.ts'
 import { iconRef } from './icons.ts'
 import { summaryOf, workerName } from './kothar-mcp.ts'
@@ -196,7 +197,7 @@ export type HostDeps<C extends HostChat> = {
   extensionFor: (id: string) => Extension
   isOn: (extension: Extension) => boolean
   valuesOf: (extension: Extension) => ExtensionContext['values']
-  /** What a community extension declared it uses; undefined for a built-in one, which isn't guarded. */
+  /** What a community extension declared it uses, for one with no list of its own copy's; undefined for a built-in one, which isn't guarded. */
   usesOf: (extension: Extension) => ExtensionUse[] | undefined
   /** An extension's error for the user. retrying: it retries on its own, so it shows only in Debug mode (debug-notice.ts). */
   extensionError: (extension: Extension, error: unknown, options?: { retrying?: boolean }) => void
@@ -290,30 +291,37 @@ export type HostDeps<C extends HostChat> = {
 
 export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
   const { chatFor, extensionError } = deps
-  const hosts = new Map<string, ExtensionHost>()
+  // By its Extension object, so a copy that was replaced never gets its successor's (extension-copy.ts).
+  const hosts = new WeakMap<Extension, ExtensionHost>()
+  const usesOf = (extension: Extension) => usesOfCopy(extension) ?? deps.usesOf(extension)
   // The tools each extension calls through host.callTool while the agent's call to one of its own runs, as one step.
   const toolSteps = openToolSteps(deps.activity)
 
   // What each extension has running from host.spawn, so turning the extension off stops it.
-  const spawned = new Map<string, Set<{ kill(): void }>>()
+  const spawned = new WeakMap<Extension, Set<{ kill(): void }>>()
   const stopSpawned = (extension: Extension) => {
-    for (const proc of spawned.get(extension.id) ?? []) proc.kill()
+    for (const proc of spawned.get(extension) ?? []) proc.kill()
   }
   const spawnFor =
     (extension: Extension): ExtensionHost['spawn'] =>
     async (command, args, options = {}) => {
-      if (deps.isQuitting()) throw new Error('Kothar is quitting')
-      if (!deps.isOn(extension)) throw new Error(`${extension.name} is off`)
+      const check = () => {
+        if (deps.isQuitting()) throw new Error('Kothar is quitting')
+        if (!deps.isOn(extension) || isReplaced(extension)) throw new Error(`${extension.name} is off`)
+      }
+      check()
       const chat = options.chat === undefined ? undefined : chatFor(options.chat)
       const place = chat ? await deps.commandPlaceOf(chat) : undefined
+      // It may have been turned off meanwhile: nothing would stop this one then.
+      check()
       const cwd = options.cwd ?? place?.workDir ?? '/'
       const proc = deps.machine.spawn(command, args, {
         cwd,
         ...(options.env && { env: options.env }),
         ...(place?.sandbox && { sandbox: place.sandbox }),
       })
-      const running = spawned.get(extension.id) ?? new Set()
-      spawned.set(extension.id, running)
+      const running = spawned.get(extension) ?? new Set()
+      spawned.set(extension, running)
       running.add(proc)
       proc.onExit(() => running.delete(proc))
       // Nothing reads its stdin, but some watchers stop when it closes, so it stays open.
@@ -364,14 +372,14 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         ? extension.toolsFor(summaryOf(chat.info), contextOf(extension), { listing: true })
         : extension.toolsFor(summaryOf(chat.info), contextOf(extension))
       if (!Array.isArray(made)) throw new Error('toolsFor must return a list of tools')
-      return [...fixed, ...made]
+      return [...fixed, ...ofCopy(extension, made, 'tool')]
     } catch (error) {
       extensionError(extension, error)
       return fixed
     }
   }
   const hostFor = (extension: Extension): ExtensionHost => {
-    const known = hosts.get(extension.id)
+    const known = hosts.get(extension)
     if (known) return known
     const dir = join(deps.garage, 'extensions', extension.id)
     const chatStorageOf = (chat: { dir: string }) => storageAt(chat.dir, `${extension.name}'s files in this chat`, deps.chatOwnFiles, { whileDirExists: true })
@@ -679,7 +687,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         // A community extension reaches a core feature that acts as the user (Browser) only if it asked to, so the
         // confirm the user agreed to named it. Built-in extensions (no listed uses) aren't guarded.
         const needs = Object.hasOwn(TOOL_USES, owner.id) ? TOOL_USES[owner.id] : undefined
-        const listed = deps.usesOf(extension)
+        const listed = usesOf(extension)
         if (needs && listed && !listed.includes(needs)) throw new Error(refusalOf(extension.name, 'callTool', needs))
         if (typeof input !== 'object' || input === null || Array.isArray(input)) throw new Error('A tool takes an object as its input')
         const step = toolSteps.step(extension, chat.info.id, owner, name, input)
@@ -747,7 +755,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
         if (!deps.isOn(extension)) throw new Error(`${extension.name} is off`)
         const others = (provided.get(capability) ?? []).filter((p) => p.extension !== extension)
         const had = providerOf(capability)
-        provided.set(capability, [...others, { extension, api }])
+        provided.set(capability, [...others, { extension, api: ofCopy(extension, api, 'other') }])
         if (!had) capabilityChanged(capability, extension)
       },
       use: <T,>(name: string) => providerOf(String(name))?.api as T | undefined,
@@ -789,17 +797,10 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       addInstruction: (text) => deps.addInstruction(String(text)),
       globalInstructions: () => deps.globalInstructions(),
     }
-    const uses = deps.usesOf(extension)
-    const given = uses ? guardHost(host, extension, uses) : host
-    hosts.set(extension.id, given)
+    const uses = usesOf(extension)
+    const given = uses ? hostOfCopy(extension, guardHost(host, extension, uses)) : host
+    hosts.set(extension, given)
     return given
-  }
-
-  /** Drops an extension's host, for an uninstall; a reinstall gets a fresh one. */
-  const forgetHost = (extensionId: string) => {
-    const extension = deps.extensions.find((e) => e.id === extensionId)
-    if (extension) dropProvided(extension)
-    hosts.delete(extensionId)
   }
 
   // The agent's call to one of the extension's own tools, so what that call runs through host.callTool reads as one step.
@@ -807,7 +808,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
     ...tool,
     run: (input, call) => toolSteps.run(extension, chatId, tool.name, input, () => tool.run(input, call), call.signal),
   })
-  return { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided, runTool }
+  return { hostFor, contextOf, stopSpawned, toolsOf, dropProvided, runTool }
 }
 
 // Plain files under dir, by relative name; names can't leave it or reach the core's own files in it. whileDirExists:

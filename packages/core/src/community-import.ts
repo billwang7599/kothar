@@ -7,6 +7,7 @@ import { setImmediate as nextEventLoopTurn } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import type { Extension, ExtensionManifest } from '@kothar/extension-api'
 import { approvalsFor, approvalsUnread, frozeBefore, logHistory, reviewOf } from './approvals.ts'
+import { copyOf } from './extension-copy.ts'
 import { allowedBy } from './extension-asks.ts'
 import { noteStarting, stuckExtensions } from './extension-starting.ts'
 import { doesUnasked, usesOf } from './extension-uses.ts'
@@ -170,7 +171,7 @@ async function importCommunityExtension({ manifest, dir }: CommunityInstall, sca
   if (unlisted.length) {
     throw new Error(`it uses ${unlisted.map((use) => `"${use}"`).join(', ')} without listing it in its manifest`)
   }
-  return extension
+  return copyOf(extension, manifest.uses)
 }
 
 /**

@@ -144,13 +144,12 @@ describe('storageAt', () => {
 })
 
 describe('openExtensionHosts', () => {
-  it('makes one host per extension and a fresh one once forgotten', () => {
-    const { hostFor, forgetHost } = hostsWith(chatAt(tempDir()))
+  it('makes one host per loaded copy of an extension, whatever its id', () => {
+    const { hostFor } = hostsWith(chatAt(tempDir()))
     const first = hostFor(extension)
 
     expect(hostFor(extension)).toBe(first)
-    forgetHost(extension.id)
-    expect(hostFor(extension)).not.toBe(first)
+    expect(hostFor({ ...extension })).not.toBe(first)
   })
 
   it('gives no token estimate while Show token counts is off, and one once it’s on', () => {

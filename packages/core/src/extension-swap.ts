@@ -5,6 +5,7 @@ import type { Extension, ExtensionManifest } from '@kothar/extension-api'
 import { type Approval, filesOf, reviewOf, sameFiles } from './approvals.ts'
 import type { CommunityEntry } from './community-import.ts'
 import { clashOf } from './community-load.ts'
+import { setReplaced } from './extension-copy.ts'
 import { type CommunityInstall, installedExtensions } from './installed-items.ts'
 import type { RestartChange } from './shared.ts'
 import { messageOf } from './util.ts'
@@ -126,10 +127,15 @@ export function openSwaps(deps: SwapDeps) {
         stopping.delete(id)
         if (stopped && tidies) leftRunning.delete(id)
         else leftRunning.add(id)
+        if (extensionOf(id) !== extension) setReplaced(extension, true)
         if (isQuitting()) return
         changed(id)
         startWaiting()
       })
+    },
+    /** Its code may not use Kothar any more, once it has stopped. */
+    uninstalled(extension: Extension) {
+      if (!stopping.has(extension.id)) setReplaced(extension, true)
     },
     /** What only a restart changes, for one that's on: started for the first time, or updated. */
     restartFor(id: string, on: boolean): RestartChange['change'] | undefined {

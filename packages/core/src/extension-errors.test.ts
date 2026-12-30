@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, it, vi } from 'vitest'
+import { ReplacedCopyError } from './extension-copy.ts'
 import { openExtensionErrors, QUIET_MS } from './extension-errors.ts'
 
 const COMMUNITY = '/Users/me/Library/Application Support/Kothar/community'
@@ -57,6 +58,12 @@ it("leaves Kothar's own to stop it", () => {
   expect(carriesOn(failed('x', [NODE]))).toBe(false)
   expect(carriesOn(failed('x', []))).toBe(false)
   expect(lines).toEqual([])
+})
+
+it('carries on after a call from a copy that was replaced, and tells nobody: it was logged as it was refused', () => {
+  const { carriesOn, lines, shown } = open()
+  expect(carriesOn(new ReplacedCopyError('replaced'))).toBe(true)
+  expect([...lines, ...shown]).toEqual([])
 })
 
 it('knows an extension by the folder a link leads to, as Node names it', () => {

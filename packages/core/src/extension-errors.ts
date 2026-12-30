@@ -18,6 +18,7 @@
 // Anything else is Kothar's own and stops it.
 import { realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { ReplacedCopyError } from './extension-copy.ts'
 import { errorForLog } from './unexpected-errors.ts'
 
 /** How long an extension's errors stay unreported after one that was: a timer can fail every few milliseconds, all night. */
@@ -74,6 +75,8 @@ export function openExtensionErrors({
     /** Whether Kothar can carry on after this error, which nothing caught; if so, it's reported here. Never throws. */
     carriesOn(error: unknown): boolean {
       try {
+        // A timer an old copy left behind: refused, and logged there.
+        if (error instanceof ReplacedCopyError) return true
         const places = placesOf(error)
         const extension = ownerOf(places)
         if (extension) report(extension.id, `the extension ${extension.name} failed`, error)

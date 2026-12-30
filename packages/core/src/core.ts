@@ -83,6 +83,7 @@ import { checkedOut, spaceDetailOf } from './space-detail.ts'
 import { migrateToInPlace } from './git-mode-migration.ts'
 import { dropMovedOut, MOVED_OUT } from './moved-out.ts'
 import { extensionPicture, extensionStorageDir } from './extension-files.ts'
+import { isReplaced, ReplacedCopyError } from './extension-copy.ts'
 import { openExtensionHosts } from './extension-host.ts'
 import { openStartChild } from './start-child.ts'
 import { openTurnChanges } from './turn-changes.ts'
@@ -725,8 +726,9 @@ function assembleCore(options: {
   // A line an engine sent that couldn't be handled (stream-errors.ts): the chat goes on, or its turn ends with an error,
   // so the report itself is a background one.
   const stopStreamErrors = onStreamError((message) => void notice(message, { retrying: true }))
+  // One that was replaced or uninstalled has nothing left to say (extension-copy.ts).
   const extensionError = (extension: Extension, error: unknown, options?: { retrying?: boolean }) =>
-    void notice(`${extension.name}: ${messageOf(error)}`, options)
+    void (isReplaced(extension) || error instanceof ReplacedCopyError || notice(`${extension.name}: ${messageOf(error)}`, options))
 
   // Runs one of an extension's hooks; a throw or a rejection shows as an error and goes no further. Gives back a promise
   // that never rejects when the hook takes its time, nothing when it's done.
@@ -990,7 +992,7 @@ function assembleCore(options: {
     turnFiles,
   })
 
-  const { hostFor, contextOf, forgetHost, stopSpawned, toolsOf, dropProvided, runTool } = openExtensionHosts<Chat>({
+  const { hostFor, contextOf, stopSpawned, toolsOf, dropProvided, runTool } = openExtensionHosts<Chat>({
     garage,
     home,
     now,
@@ -1228,7 +1230,6 @@ function assembleCore(options: {
       stopSetup,
       startExtension,
       stopExtension,
-      forgetHost,
       swaps,
       marketplace,
       chats,

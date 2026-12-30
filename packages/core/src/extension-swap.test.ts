@@ -179,3 +179,26 @@ it('is not blamed for a quit that came as it had only just begun to load', async
   await closed
   expect(heard()).toEqual([])
 })
+
+it('refuses what an uninstalled one still does, and the same extension installed again has a host of its own', async () => {
+  const hosts = globalThis as { kotharHosts?: { note(chatId: string, text: string): void; now(): Date }[] }
+  hosts.kotharHosts = []
+  const t = await live.open()
+  const keeps = { body: ', onStart({ host }) { globalThis.kotharHosts.push(host) }' }
+  await t.run('one', keeps)
+  hosts.kotharHosts[0]!.now()
+  t.handle({ type: 'market.uninstall', kind: 'extension', id: 'one' })
+  await until(() => {
+    try {
+      return !hosts.kotharHosts![0]!.now()
+    } catch {
+      return true
+    }
+  })
+  await t.run('one', keeps)
+  expect(hosts.kotharHosts[1]!.now()).toBeInstanceOf(Date)
+  expect(() => hosts.kotharHosts![0]!.now()).toThrow('was replaced')
+  // Nobody is told: there's nothing the user could do about it.
+  expect(t.messages.filter((m) => m.type === 'error')).toEqual([])
+  delete hosts.kotharHosts
+})
