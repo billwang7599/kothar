@@ -61,8 +61,8 @@
    message box about the middle of the view. The box glides as that changes. */
 [data-inbox-face] {
   transition:
-    height var(--base) var(--ease),
-    margin-top var(--base) var(--ease);
+    height calc(var(--base) * 1.5) var(--ease),
+    margin-top calc(var(--base) * 1.5) var(--ease);
 }
 
 [data-inbox-face='large'] {

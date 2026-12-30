@@ -72,10 +72,10 @@ export function inboxEntries(chats: ChatView[], now = Date.now()): InboxEntry[] 
 }
 
 // Not done yet: at work, waiting on something (the user, a usage limit), or with a message still to go.
-const goingOn = (chat: ChatView) => chat.status !== 'idle' || !!chat.queue.length || !!chat.waits?.length
+export const goingOn = (chat: ChatView) => chat.status !== 'idle' || !!chat.queue.length || !!chat.waits?.length
 
 // Spaces whose subagents are still at work, or about to be: they hear back from those and go on, so they aren't done.
-function busyBelow(chats: ChatView[]) {
+export function busyBelow(chats: ChatView[]) {
   const busy = new Set<string>()
   for (const chat of chats) if (chat.worker && !chat.quiet && goingOn(chat)) busy.add(lineOf(chats, chat).at(-1)!.id)
   return busy

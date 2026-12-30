@@ -783,6 +783,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   elsewhere nor a space that goes away can send it to another. Its draft is its own (`INBOX_TARGET`), never the chat's:
   two half-written messages must not mix. A message's id starts with `inbox-`, so one the core refuses comes back to
   this box, after a reload too. Text only: files, modes and commands belong to a chat, one press away.
+- **What was asked from the Inbox shows as working until its answer is in** (`inbox-asked.ts`): a message that left the
+  box and showed nowhere read as lost. The window keeps each space's latest one (sessionStorage), by the id it was sent
+  with, and works out from the space whether it's still going, so the core knows nothing of it and a reply that never
+  comes can't leave it hanging after a reload. Only the latest: a list of everything asked would be a second chat, and
+  those stay in the space. A reply sent from a row has none, as before: the user is going through them, and the next one
+  opens.
 - **One answer, one row: a turn that only answered another space doesn't make its space unread** (`answersElsewhere`,
   core `turn-inputs.ts`): when Home (or any space) asks Payments something, the user asked Home, and hears it there. Two
   rows for one answer were clutter, so Payments' `doneAt` stays as it was, and the sidebar, the Inbox and notifications,

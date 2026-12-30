@@ -166,7 +166,9 @@ in the main area, where the chat shows.
   and keeps what you typed.
 - Your message goes to that space's own chat, as if you had typed it there, with that space's AI, model and permissions.
   If the space is busy, a line under the box says so before you send: the message waits its turn, or joins what the
-  space is doing. The same line says where it went, with **Open chat** to go there.
+  space is doing.
+- Once sent, it shows under **Replies** as **Working…**, and that row becomes the answer. If you ask one space twice, its
+  row shows the latest.
 - What you haven't sent is kept, apart from what you were typing in that space's chat. If the space is archived or deleted
   before you send, Kothar asks you to choose another.
 - It's for text. To send pictures or files, or use a command such as `/model`, open the space's chat.
@@ -175,8 +177,9 @@ in the main area, where the chat shows.
 
 - Each space has one row with its latest answer, newest first. Open it to see what you asked, the start of the answer and
   a box to reply in. Your reply goes to that space's own chat, as if you had typed it there.
-- **Send** clears the row and opens the next one, so you can go through them all without leaving the Inbox. **Done** clears
-  a row without replying, and **Open chat** goes to the full answer. Only opening a row doesn't clear it.
+- **Send** clears the row and opens the next one, so you can go through them all without leaving the Inbox. **Done**
+  clears a row without replying, and **Open chat** (**Read the rest in chat** when there's more) goes to the full
+  answer. Only opening a row doesn't clear it.
 - A reply you started and didn't send is kept, and is in that space's message box too. To attach files, use **Open chat**.
 - When Home, or another space, asks a space something, only the one you asked gets a row: the answer goes back to it. The
   other is listed if it needs you, or if you wrote to it in the same turn.

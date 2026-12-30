@@ -12,6 +12,7 @@ import { EngineBlockContext } from './engine-state.tsx'
 import { useFilesOver } from './file-drop.ts'
 import { answerTo, entersSend } from './inbox-reply.tsx'
 import { defaultSpace, inboxSendId, setInboxTo, useInboxTo } from './inbox-to.ts'
+import { asked } from './inbox-asked.ts'
 import { INBOX_TARGET } from './inbox.ts'
 import { typesByTouch } from './layout.ts'
 import { spaceOrder } from './nav.ts'
@@ -76,7 +77,7 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
   const gone = loaded && !none && to && !space ? to : undefined
   // A refused message coming back starts the box afresh, and ends what it said of sending it.
   const offers = useDraftOffers(INBOX_TARGET)
-  const [note, setNote] = useState<{ words: string; chatId?: string; offers: number }>()
+  const [note, setNote] = useState<{ words: string; chatId?: string; heard?: boolean; offers: number }>()
   const say = (words: string, chatId?: string) => setNote({ words, chatId, offers })
   const quiet = () => note && setNote(undefined)
   const block = useContext(EngineBlockContext)(space?.run?.engine ?? space?.engine)
@@ -99,17 +100,22 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
     if (none) newSpace()
     else if (!space) focusIn('[role="combobox"]')
     if (!space || cannot(space, text)) return false
-    const where = isOnline() ? `${replyOutcome(space) === 'Queued' ? 'Queued in' : 'Sent to'} ${name}` : `Goes to ${name} when you’re back online`
-    send({ ...answerTo(space, text), id: inboxSendId() })
+    const online = isOnline()
+    const id = inboxSendId()
+    const words = online ? `${replyOutcome(space) === 'Queued' ? 'Queued in' : 'Sent to'} ${name}` : `Goes to ${name} when you’re back online`
+    // Before it goes: an answer can't come first.
+    asked(space, id, text)
+    send({ ...answerTo(space, text), id })
     setInboxTo()
-    say(where, space.id)
+    // Its row under the box shows it from here on, so what's sent is only said aloud.
+    setNote({ words, heard: online, offers })
     return true
   }
   const refuseFiles = () => say('Pictures and files go in the chat itself. Your text stays here.', space?.id)
   const { handlers } = useFilesOver(refuseFiles)
   const missing = gone && `${gone.name} is ${chats.some((c) => c.id === gone.id) ? 'archived' : 'gone'}. Choose another space.`
-  const said = note?.offers === offers ? note : missing ? { words: missing, chatId: undefined } : undefined
-  const busy = said || !space || !name ? undefined : whileBusy(space, name)
+  const said = note?.offers === offers ? note : missing ? { words: missing, chatId: undefined, heard: false } : undefined
+  const busy = (said && !said.heard) || !space || !name ? undefined : whileBusy(space, name)
   const line = useId()
   const box = (
     <div data-composer="inbox" className="mx-auto w-full max-w-column shrink-0" data-inbox-compose>
@@ -145,7 +151,9 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
         }
       />
       <div id={line} data-compose-note>
-        <span role="status">{said?.words}</span>
+        <span role="status" className={said?.heard ? 'sr-only' : ''}>
+          {said?.words}
+        </span>
         {said?.chatId && (
           <Button size="small" variant="ghost" onClick={() => select(said.chatId!)}>
             Open chat

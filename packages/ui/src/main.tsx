@@ -49,6 +49,7 @@ import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater } from './reveal.ts'
 import { openIssue } from './report-issue.ts'
 import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
+import { askedHears } from './inbox-asked.ts'
 import { INBOX_TARGET, inboxEntries, openNotice, setWaiting, useReplies } from './inbox.ts'
 import { setInboxTo } from './inbox-to.ts'
 import { focusInbox, inboxShown, openInbox, setInboxOpener, showInbox, useInboxShown } from './inbox-shown.ts'
@@ -348,6 +349,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         }
         dispatch(inboxShown() && theirs !== true ? { ...action, behind: true } : action)
       } else dispatch(action)
+      askedHears(action, () => latest().chats)
       if (action.type === 'chat.undone' || action.type === 'chat.refused') comeBack(action, sendRef.current)
     },
     [notifier, dispatch, latest],

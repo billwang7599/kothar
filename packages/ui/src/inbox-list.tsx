@@ -12,6 +12,7 @@ import { clearReply, INBOX_TARGET, inboxEntries, useReplies, type InboxEntry } f
 import { answeredWords, fromInSpace, INBOX_FILLS, inboxGroups, lastLine, NOTHING_WAITS, openTarget, sphereLine, sphereSpaces } from './inbox-cards.ts'
 import { InboxFace, LIGHTS_DOTS, light, useSphereOut } from './inbox-face.tsx'
 import { focusIn, InboxCompose, type InboxComposeProps } from './inbox-compose.tsx'
+import { forgetAsked, useAsked, type Asking } from './inbox-asked.ts'
 import { answerTo, replyKey, ReplyRow } from './inbox-reply.tsx'
 import { isOnline } from './online.ts'
 import { focusInbox } from './inbox-shown.ts'
@@ -35,8 +36,10 @@ type InboxListProps = InboxComposeProps & {
   select: (chatId: string) => void
 }
 
+/** A space's row under Replies: what it was asked from here and works on, or its answer. at: its place, newest first. */
+type Reply = { space: ChatView; asking?: Asking; at: string }
 /** What the Inbox lists: a card an agent waits on, a space's reply, or an extension's card. */
-type Listed = { key: string; entry?: InboxEntry; reply?: ChatView; card?: SetupCard }
+type Listed = { key: string; entry?: InboxEntry; reply?: Reply; card?: SetupCard }
 /** One that went while the Inbox showed, and what it says until it leaves. */
 type Folded = Listed & { words: string }
 
@@ -101,12 +104,21 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
   // The row opened to its card: undefined until the user picks one (then a lone card shows open), null for none.
   const [opened, setOpened] = useState<string | null>()
   const keptSpace = opened ? chats.find((c) => replyKey(c.id) === opened)?.id : undefined
-  const replies = useReplies(chats, undefined, keptSpace)
+  const unread = useReplies(chats, undefined, keptSpace)
+  const { asking, askedAt } = useAsked(chats)
+  // A space asked from here is one row until its answer is in, unless the user has an earlier answer's open. One that
+  // needs them has its card instead.
+  const works = (space: ChatView) => asking.has(space.id) && !(space.id === keptSpace && unread.includes(space))
+  const replies = unread.filter((r) => !works(r))
+  const answers: Reply[] = [
+    ...replies.map((space) => ({ space, at: askedAt(space.id) ?? space.doneAt! })),
+    ...chats.filter((c) => works(c) && !entries.some((e) => e.space.id === c.id)).map((space) => ({ space, asking: asking.get(space.id)!, at: asking.get(space.id)!.at })),
+  ]
   // What a reply sent from here says as its row goes, by its key; one cleared any other way just goes.
   const sentWords = useRef(new Map<string, string>())
   const listed: Listed[] = [
     ...entries.map((entry) => ({ key: entry.key, entry })),
-    ...replies.map((reply) => ({ key: replyKey(reply.id), reply })),
+    ...answers.map((reply) => ({ key: replyKey(reply.space.id), reply })),
     ...cards.map((card) => ({ key: setupKey(card), card })),
   ]
   const before = useRef(listed)
@@ -117,7 +129,7 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
     before.current = listed
     if (!gone.length) return
     const lines = gone.flatMap((g): Folded[] => {
-      const words = g.card ? goneWords(g.card, extensions) : g.entry ? answeredWords(g.entry, chats) : sentWords.current.get(g.key)
+      const words = g.card ? goneWords(g.card, extensions) : g.entry ? answeredWords(g.entry, chats) : g.reply?.asking ? stoppedWords(g.reply, chats) : sentWords.current.get(g.key)
       sentWords.current.delete(g.key)
       return words ? [{ ...g, words }] : []
     })
@@ -140,10 +152,10 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
   const waiting = [...entries, ...left.flatMap((f) => f.entry ?? [])].sort((a, b) => a.since - b.since)
   const groups = inboxGroups(waiting)
   const setups = [...cards, ...left.flatMap((f) => f.card ?? [])]
-  const answers = [...replies, ...left.flatMap((f) => f.reply ?? [])].sort((a, b) => b.doneAt!.localeCompare(a.doneAt!))
+  const replyRows = [...answers, ...left.flatMap((f) => f.reply ?? [])].sort((a, b) => b.at.localeCompare(a.at))
   const spaces = sphereSpaces(chats, entries, replies)
   const sphere = useSphereOut()
-  const empty = groups.length + answers.length + setups.length === 0
+  const empty = groups.length + replyRows.length + setups.length === 0
   // The box holds unsent words. Read as it is now: what comes in is what draws the list, never a keystroke.
   const writing = !!draftOf(INBOX_TARGET).trim()
   // A lone card shows open until the user closes it; otherwise rows start closed. A reply never takes that from the one
@@ -151,13 +163,29 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
   const first = entries.length ? entries : replies.length ? replies.map((r) => ({ key: replyKey(r.id) })) : cards.map((c) => ({ key: setupKey(c) }))
   const lone = useLone(first.length === 1 ? first[0]!.key : undefined, listed, writing && !entries.length)
   const openKey = opened === undefined ? lone : opened
+  // What was asked from here is answered: it opens, if that takes nothing from the user.
+  const [asked, setAsked] = useState(asking)
+  // Opened by no press of theirs, so what they see stays where it is.
+  const [itself, setItself] = useState<string>()
+  if (asked !== asking) {
+    setAsked(asking)
+    const answered = replies.find((r) => asked.has(r.id) && !asking.has(r.id))
+    if (answered && !openKey && !writing) {
+      setOpened(replyKey(answered.id))
+      setItself(replyKey(answered.id))
+    }
+  }
   // The sphere gives its room to the first row, and takes it back after the last, but not while the user writes under it.
   const [roomy, setRoomy] = useState(empty)
   if (roomy !== empty && !writing) setRoomy(empty)
   const rowAt = (key?: string) => [...(rows.current?.querySelectorAll<HTMLElement>('[data-inbox-entry]') ?? [])].find((r) => r.dataset.inboxEntry === key)
   const row = (key: string) => ({
     open: openKey === key,
-    toggle: () => setOpened(openKey === key ? null : key),
+    still: opened === undefined || itself === key,
+    toggle: () => {
+      setOpened(openKey === key ? null : key)
+      setItself(undefined)
+    },
     connected,
     send,
   })
@@ -182,6 +210,11 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
   const rows = useRef<HTMLDivElement>(null)
   // The user is done with a reply: its row goes. Sent, the next one down opens with its box ready (from the last, the
   // first); otherwise focus goes to that row, so ↑↓ and Enter go on from there.
+  const clear = (space: ChatView) => {
+    clearReply(space, send)
+    // Asked again since, it still works on that.
+    if (!asking.has(space.id)) forgetAsked(space.id)
+  }
   const finish = (space: ChatView, text?: string) => {
     const at = replies.findIndex((r) => r.id === space.id)
     const others = replies.filter((r) => r.id !== space.id)
@@ -189,7 +222,7 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
     const nextKey = next && replyKey(next.id)
     if (text !== undefined) sentWords.current.set(replyKey(space.id), connected && isOnline() ? 'Sent' : 'Sends when you’re back online')
     flushSync(() => {
-      clearReply(space, send)
+      clear(space)
       if (text !== undefined) send(answerTo(space, text))
       setOpened(text !== undefined && nextKey ? nextKey : null)
     })
@@ -199,12 +232,12 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
     row.scrollIntoView?.({ block: 'nearest' })
   }
   const openChat = (space: ChatView) => {
-    clearReply(space, send)
+    clear(space)
     select(space.id)
   }
   // A dot opens its space's row (the card waiting longest, else its reply) and goes to it; with none, its chat.
   const pick = (id: string) => {
-    const key = entries.find((e) => e.space.id === id)?.key ?? (replies.some((r) => r.id === id) ? replyKey(id) : undefined)
+    const key = entries.find((e) => e.space.id === id)?.key ?? (answers.some((a) => a.space.id === id) ? replyKey(id) : undefined)
     if (!key) return select(id)
     flushSync(() => setOpened(key))
     const row = rowAt(key)
@@ -212,7 +245,7 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
     row?.scrollIntoView?.({ block: 'nearest' })
   }
   // Said only while there's something it sets apart from: cards that wait on the user above, replies that don't below.
-  const both = groups.length > 0 && answers.length > 0
+  const both = groups.length > 0 && replyRows.length > 0
   return (
     <InboxCompose {...compose}>
       {(box) => (
@@ -250,17 +283,19 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
                   )}
                 </Group>
               ))}
-              {answers.length > 0 && (
+              {replyRows.length > 0 && (
                 <Group name="Replies" quiet>
-                  {answers.map((space) => {
+                  {replyRows.map((reply) => {
+                    const { space } = reply
                     const key = replyKey(space.id)
-                    return replies.includes(space) ? (
+                    return answers.includes(reply) ? (
                       <ReplyRow
                         key={key}
                         space={space}
+                        asking={reply.asking}
                         {...row(key)}
                         typing={() => setOpened(key)}
-                        goTo={() => openChat(space)}
+                        goTo={() => (reply.asking ? select(space.id) : openChat(space))}
                         done={() => finish(space)}
                         reply={(text) => finish(space, text)}
                       />
@@ -315,6 +350,12 @@ const Group = ({ name, quiet, ref, children }: GroupProps) => (
     <ul className="flex flex-col gap-2">{children}</ul>
   </section>
 )
+
+/** What was asked from here and went without an answer to read: the user stopped it. */
+const stoppedWords = ({ space }: Reply, chats: ChatView[]) => {
+  const now = chats.find((c) => c.id === space.id)
+  return now?.status === 'idle' && now.lastTurn?.stopped ? 'Stopped' : undefined
+}
 
 /** A card once it's answered: one line, until it leaves. */
 const FoldedRow = ({ id, words, from }: { id: string; words: string; from?: string }) => (

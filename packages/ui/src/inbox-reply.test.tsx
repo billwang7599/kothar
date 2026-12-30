@@ -8,11 +8,13 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ExtensionInfo } from '@kothar/core/shared'
+import { ANSWER_CHARS, markdownStart } from '../../core/src/last-turn.ts'
 import { outbox } from './chat/outbox.ts'
 import { useCore } from './connection.ts'
 import { draftOf, resetDraftsForTests } from './drafts.ts'
 import { useInboxEntry } from './inbox-badge.tsx'
 import { FOLDED_MS, InboxList } from './inbox-list.tsx'
+import { wasCut } from './inbox-reply.tsx'
 import { inboxShown, showInbox, useInboxShown } from './inbox-shown.ts'
 import { InboxAnnouncer } from './inbox-view.tsx'
 import { setWaiting } from './inbox.ts'
@@ -265,6 +267,15 @@ test('Done clears the row and moves to the next without opening it', () => {
   expect(names()).toEqual(['A'])
   expect(document.activeElement).toBe(head('A'))
   expect(head('A').getAttribute('aria-expanded')).toBe('false')
+})
+
+test('an answer that was cut says its chat has the rest', () => {
+  const long = markdownStart('A word or two. '.repeat(200), ANSWER_CHARS)
+  const code = markdownStart(`\`\`\`js\n${'const a = 1\n'.repeat(200)}\`\`\``, ANSWER_CHARS)
+  expect([long, code, 'Short, and it trails off…'].map(wasCut)).toEqual([true, true, false])
+  openWith([finished('A', 1, { lastTurn: { asked: 'x', answer: long } })])
+  press('Read the rest in chat')
+  expect(picked).toEqual([id('A')])
 })
 
 test('Open chat goes there with what was typed, and clears the row', () => {

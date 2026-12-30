@@ -236,7 +236,11 @@ test('its message box writes to a space with the user still there, and one refus
   expect(sends()).toEqual([['shop', 'Fix the title']])
   expect(inbox()).not.toBeNull()
   const [sent] = core.sent.filter((m) => m.type === 'chat.send')
+  // It has its row at once, and none once it's back in the box.
+  const working = () => document.querySelector('[data-inbox-of="shop"] [data-asking]')?.textContent
+  expect(working()).toBe('Working…')
   await receive({ type: 'chat.refused', chatId: 'shop', id: sent!.id, text: 'Fix the title', attachments: [], error: 'No engine' })
+  expect(working()).toBeUndefined()
   expect(compose().value).toBe('Fix the title')
   expect(compose().getAttribute('aria-label')).toBe('Message shop')
   const { draftOf } = await import('./drafts.ts')

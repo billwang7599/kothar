@@ -156,7 +156,7 @@ export type Item =
     }
 
 // Thinking as it streams in: never logged, but kept with the entries so items can be rebuilt from them.
-type Shown = ChatEntry | { type: 'thinking.shown'; text: string }
+export type Shown = ChatEntry | { type: 'thinking.shown'; text: string }
 
 export type ChatView = ChatInfo & {
   // What its latest turn was about, only while the user hasn't seen it (core last-turn.ts), for the Inbox.

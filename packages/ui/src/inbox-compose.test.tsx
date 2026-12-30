@@ -10,6 +10,7 @@ import { CANT_SEND_YET } from './chat/composer.tsx'
 import { draftOf, offerDraft, resetDraftsForTests, saveDraft } from './drafts.ts'
 import { EngineBlockContext } from './engine-state.tsx'
 import { InboxList } from './inbox-list.tsx'
+import { forgetAsked } from './inbox-asked.ts'
 import { refusedBox, setInboxTo } from './inbox-to.ts'
 import { INBOX_TARGET, setWaiting } from './inbox.ts'
 import { InboxView } from './inbox-view.tsx'
@@ -53,6 +54,7 @@ beforeEach(() => {
   onLine = true
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => onLine)
   setInboxTo()
+  for (const id of ['main', 'blog', 'shop']) forgetAsked(id)
   sent = []
   opened = []
   made = 0
@@ -128,9 +130,11 @@ test('it names its space, in the picker and to a screen reader, and Enter sends 
   expect(box()!.value).toBe('')
   expect(draftOf(INBOX_TARGET)).toBe('')
   expect(note()).toBe('Sent to Blog')
+  // Said aloud only: its row under the box shows it, with the way to its chat.
+  expect(bar().querySelector('[role="status"]')!.className).toBe('sr-only')
+  expect(button('Open chat')).toBeUndefined()
+  expect(document.querySelector('[data-inbox-of="blog"] [data-asking]')!.textContent).toBe('Working…')
   expect(opened).toEqual([])
-  act(() => button('Open chat')!.click())
-  expect(opened).toEqual(['blog'])
 })
 
 test('what it says goes once the user types, and Shift+Enter is only a new line', () => {
@@ -333,10 +337,10 @@ test('a busy space says what sending does, before it’s sent; an idle one says 
   expect(note()).toBe('')
   render([{ ...home, status: 'running', steers: true }])
   expect(line()).toBe('Home is working. This joins what it’s doing.')
-  // What a send did comes first, until the next letter.
-  type('And this')
+  // Why it can't go comes first, until the next letter.
+  type('/plan it')
   key(box()!, 'Enter')
-  expect(line()).toBe('Sent to HomeOpen chat')
+  expect(line()).toBe('/plan works in the chat’s own message box.Open chat')
   type('More')
   expect(line()).toBe('Home is working. This joins what it’s doing.')
 })

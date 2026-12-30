@@ -52,6 +52,7 @@ import { LostConnection } from './banners.tsx'
 import { isOnline, useOffline } from './online.ts'
 import { ScrollbarRoom } from './scrollbar-room.tsx'
 import { NOT_KEPT, outbox, useHeld } from './chat/outbox.ts'
+import { askedNotSent } from './inbox-asked.ts'
 import { ChatHeader } from './chat/header.tsx'
 import { isHeaderPanel } from './chat/header-panels.tsx'
 import { ANCHORS, settingAnchor } from './settings/search.ts'
@@ -205,6 +206,12 @@ function exactTopIn(list: HTMLElement, el: HTMLElement) {
   return Math.abs(exact - y) < 1 ? exact : y
 }
 /** The first of rows reaching below the view's top: they're in order down the page, so found by halving, in a few reads. */
+// A message taken back before Kothar had it: the Inbox no longer waits for its answer either.
+const takeBackHeld = (id: string) => {
+  askedNotSent(id)
+  return outbox.drop(id)
+}
+
 const firstInView = (list: HTMLElement, rows: ArrayLike<Element>) => {
   let node: HTMLElement | null = null
   for (let lo = 0, hi = rows.length - 1; lo <= hi; ) {
@@ -2054,7 +2061,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                 while Reconnect's own bar above the box says what the turn waits for: one line, not two. */}
             {connected && !reconnects && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
             {!archived && !viewOnly && <MissingFolders chatId={chat.id} items={contextItems} connected={connected} send={send} />}
-            <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={outbox.drop} />
+            <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={takeBackHeld} />
             {heldSends.length > 0 && <HeldLine offline={offline} />}
             {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}
             {waits.length > 0 && <Waits chat={chat} waits={waits} connected={connected} send={send} />}

@@ -1,10 +1,11 @@
-import { useMemo, useState, type KeyboardEvent } from 'react'
+import { useCallback, useMemo, useState, type KeyboardEvent } from 'react'
 import { agoSentence, type ClientMessage } from '@kothar/core/shared'
 import { ChatImages } from './chat-image.tsx'
 import { ASSISTANT } from './chat/parts.tsx'
 import { replyMessage } from './chat/reply-actions.tsx'
 import { Button } from './controls.tsx'
 import { draftOf, saveDraft, saveDraftSoon } from './drafts.ts'
+import type { Asking } from './inbox-asked.ts'
 import { replyWords } from './inbox-cards.ts'
 import { InboxRowFrame } from './inbox-row.tsx'
 import './inbox.css'
@@ -28,10 +29,22 @@ function lineOfReply({ lastTurn = {} }: ChatView) {
 // "just now", "5m ago", then the day ("Dec 3").
 const ago = (ms: number) => agoSentence(new Date(Date.now() - ms)).replace(/^on /, '')
 
+// What a row says while its answer isn't in.
+const STATES: Record<Asking['state'], string> = { working: 'Working…', queued: 'Waiting its turn', unsent: 'Waiting to send', paused: 'Paused' }
+
+/**
+ * Whether the row has only the start of the answer: core cut it (last-turn.ts ANSWER_CHARS), so it ends with "…", and then
+ * its fence if that was in a code block.
+ */
+export const wasCut = (answer: string) => answer.length > 600 && /…(?:\n[\x60~]{3,})?$/.test(answer)
+
 type ReplyRowProps = {
   space: ChatView
+  /** Asked from the Inbox's message box and not answered yet: the row says that, and then becomes the answer. */
+  asking?: Asking
   open: boolean
   toggle: () => void
+  still?: boolean
   /** The user is typing here: the row stays theirs, whatever else comes in. */
   typing: () => void
   goTo: () => void
@@ -44,11 +57,37 @@ type ReplyRowProps = {
 /**
  * A space that finished something the user hasn't seen, as one Inbox row (PATTERNS.md → Inbox rows): its name, the first
  * words of its answer, and how long ago. It opens in place to what was asked, what came back and a box to answer in.
- * Opening it doesn't mark it read: sending, Open chat and Done do.
+ * Opening it doesn't mark it read: sending, Open chat and Done do. What was asked from here has the same row from the
+ * moment it's sent.
  */
-export function ReplyRow({ space, open, toggle, typing, goTo, done, reply, connected, send }: ReplyRowProps) {
+export function ReplyRow({ space, asking, open, toggle, still, typing, goTo, done, reply, connected, send }: ReplyRowProps) {
   const { asked, askedBy, answer, stopped, error } = space.lastTurn ?? {}
   const images = useMemo(() => ({ chatId: space.id, connected, send }), [space.id, connected, send])
+  if (asking) {
+    const { text, state } = asking
+    return (
+      <InboxRowFrame
+        id={replyKey(space.id)}
+        space={space.id}
+        head={space.name}
+        line={open ? undefined : text}
+        open={open}
+        toggle={toggle}
+        still={still}
+        end={
+          <>
+            <span className="sr-only">, </span>
+            <span className={`shrink-0 text-xs text-faint ${state === 'working' ? 'shimmer' : ''}`} data-asking={state}>
+              {STATES[state]}
+            </span>
+          </>
+        }
+      >
+        <AskedWords who="You" text={text} />
+        <OpenChat goTo={goTo} />
+      </InboxRowFrame>
+    )
+  }
   const over = error ? `Didn’t finish: ${error}` : stopped ? 'Stopped before it finished.' : answer ? undefined : 'Finished without a message.'
   return (
     <InboxRowFrame
@@ -59,6 +98,7 @@ export function ReplyRow({ space, open, toggle, typing, goTo, done, reply, conne
       line={open ? undefined : lineOfReply(space)}
       open={open}
       toggle={toggle}
+      still={still}
       end={
         // Started again while it's open, by a subagent or another space: said where the time was, so nothing moves.
         space.status === 'idle' ? (
@@ -71,14 +111,7 @@ export function ReplyRow({ space, open, toggle, typing, goTo, done, reply, conne
         )
       }
     >
-      {asked && (
-        <div className="flex min-w-0 flex-col gap-2" data-reply-asked>
-          <span className="text-xs text-faint wrap-break-word">{askedBy ? `${askedBy} asked` : 'You asked'}</span>
-          <p dir="auto" className={`${MUTED_WRAP} whitespace-pre-line`}>
-            {asked}
-          </p>
-        </div>
-      )}
+      {asked && <AskedWords who={askedBy ?? 'You'} text={asked} />}
       {answer && (
         <div dir="auto" data-reply-answer>
           <ChatImages.Provider value={images}>
@@ -89,6 +122,32 @@ export function ReplyRow({ space, open, toggle, typing, goTo, done, reply, conne
       {over && <p className={MUTED_WRAP}>{over}</p>}
       <ReplyBox space={space} typing={typing} goTo={goTo} done={done} reply={reply} />
     </InboxRowFrame>
+  )
+}
+
+const AskedWords = ({ who, text }: { who: string; text: string }) => (
+  <div className="flex min-w-0 flex-col gap-2" data-reply-asked>
+    <span className="text-xs text-faint wrap-break-word">{who} asked</span>
+    <p dir="auto" className={`${MUTED_WRAP} whitespace-pre-line`}>
+      {text}
+    </p>
+  </div>
+)
+
+/** The way to a chat that's still at work. If the answer takes its place while it has focus, its row has it next. */
+function OpenChat({ goTo }: { goTo: () => void }) {
+  const handOver = useCallback((button: HTMLElement | null) => {
+    const row = button?.closest('[data-inbox-entry]')?.querySelector<HTMLElement>('[data-inbox-row]')
+    return () => {
+      if (button && button === document.activeElement) row?.focus({ preventScroll: true })
+    }
+  }, [])
+  return (
+    <div>
+      <Button ref={handOver} size="small" variant="ghost" className="-ml-8" onClick={goTo}>
+        Open chat
+      </Button>
+    </div>
   )
 }
 
@@ -134,7 +193,7 @@ function ReplyBox({ space, typing, goTo, done, reply }: Pick<ReplyRowProps, 'spa
         <div className="flex flex-wrap items-center gap-8">
           {/* Its words, not its unseen edge, line up with the answer's. */}
           <Button variant="ghost" className="mr-auto -ml-12" onClick={goTo}>
-            Open chat
+            {wasCut(space.lastTurn?.answer ?? '') ? 'Read the rest in chat' : 'Open chat'}
           </Button>
           <Button variant="ghost" onClick={done}>
             Done

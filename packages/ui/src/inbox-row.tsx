@@ -16,6 +16,8 @@ type InboxRowFrameProps = {
   end?: ReactNode
   open: boolean
   toggle: () => void
+  /** It opened by itself, not by the user: the view stays where it is. */
+  still?: boolean
   /** The card itself, under the row while it's open. */
   children: ReactNode
 }
@@ -29,7 +31,7 @@ const PANEL = { initial: { ...initial, overflow: 'clip' }, animate: { ...animate
  * One card as one short row (PATTERNS.md → Inbox rows): who or what, one line cut at a word, and its end. Enter or a
  * click opens it to the card itself; ↑↓ move between the rows (inbox-list.tsx).
  */
-export function InboxRowFrame({ id, space, head, line, end, open, toggle, children }: InboxRowFrameProps) {
+export function InboxRowFrame({ id, space, head, line, end, open, toggle, still, children }: InboxRowFrameProps) {
   const panel = useId()
   const lit = useRowLit(space)
   const row = useRef<HTMLLIElement>(null)
@@ -42,7 +44,7 @@ export function InboxRowFrame({ id, space, head, line, end, open, toggle, childr
     if (list && opened) opened.scrollIntoView?.({ block: opened.offsetHeight > list.clientHeight ? 'start' : 'nearest' })
   }
   // Motion says so before it draws the step.
-  const drawn = () => frame.postRender(follow)
+  const drawn = still ? undefined : () => frame.postRender(follow)
   return (
     <li ref={row} className="flex min-w-0 flex-col" data-inbox-entry={id} data-inbox-of={space}>
       <button
