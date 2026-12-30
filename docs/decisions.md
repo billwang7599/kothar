@@ -651,9 +651,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   and the welcome, and ~0.5 s after the light has passed (`INTRO_TIMES.go`) it goes into the workspace by itself, with
   no "Press any key to continue". A key goes on sooner. A new user (or engines not known yet) still gets the prompt and
   the wait, so setup never starts before they've read the welcome. Reduced motion follows the same rule.
-- **The app's window opens before its core** (desktop `main.ts`, `start-page.ts`, `appearance.ts`): blank, in the colour
-  it had last, which is the surface the intro draws on; "Opening Kothar…" only after 2 s, so a usual start never shows a
-  line that's gone at once. The core waits up to 0.3 s for that page, since opening it holds the process and would hold
+- **The app's window opens before its core** (desktop `main.ts`, `start-page.ts`, `appearance.ts`): in the
+  colour and accent it had last, with the intro's ring already gathering on it. "Opening Kothar…" is there for screen
+  readers only. The core waits up to 0.3 s for that page, since opening it holds the process and would hold
   the page back with it. Shown once the page is drawn, not sooner, or it flashes the system's grey. A quit meanwhile
   doesn't ask: nothing is at work yet.
 - **A start opens on what engines answered last time** (`engines-seen.ts`, `engines.json`; `askEngines` in core.ts):
@@ -667,6 +667,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   while the login shell is still asked for its PATH, which nothing before the extensions needs. A log with anything wrong
   in it is left to `readLog`, the one place that mends or reports one. Between a start's other long steps the event loop
   gets a turn (`nextEventLoopTurn`), for the same frames.
+- **Waiting and the intro are one animation** (`intro-ring.ts`): the dots gather into a turning ring at once, and it breaks
+  up into the K when the core has listed its engines (5 s at most, `RING_WAIT_MS`) and it has been seen (`RING.least`). A
+  page can't hand a canvas to the next, so three draw the same ring in turn: the desktop's start page, `index.html` before
+  the app's code runs (`intro-page.ts`), and the intro. Where a dot is follows from the computer's clock, the window's size
+  and a fixed seed, and the ring's start goes from page to page (`ringStarted`/`ringStart` in the preload), so it never
+  jumps. `drawRing` goes into the first two as text: it may use nothing from outside itself. The new page isn't shown
+  until its ring is drawn (`<link rel="expect" blocking="render">`), or the window blinks. Once formed, the ring is turned
+  by a browser animation, not by frames of ours, so loading the app's code doesn't hold it up.
 - **The intro's frames come first while it moves** (`idle-gate.ts`, `intro-field.ts`): a frame reads no sizes, boxes or
   styles (measured once, again on a resize), the travelling dots are a dozen fills (one per step of faintness), the
   light fills only the K's box, and the window's idle loads (Settings, the Markdown editor, syntax highlighting) wait.

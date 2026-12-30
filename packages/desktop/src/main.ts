@@ -11,7 +11,7 @@ import { fixPath, loginShellPath } from './shell-path.ts'
 import { powerSaveHold } from './keep-awake.ts'
 import { fromAppWindow, leavesSrcdoc } from './frame-guard.ts'
 import { type Appearance, appearanceSaver, isDark, openingAppearance } from './appearance.ts'
-import { startPageUrl } from './start-page.ts'
+import { passOnRing, startPageUrl } from './start-page.ts'
 import { editMenu } from './context-menu.ts'
 import { createUpdates, type Updates } from './updates.ts'
 import { FULL_DISK_ACCESS_URL, fullDiskAccess } from './full-disk-access.ts'
@@ -197,6 +197,7 @@ async function start() {
   }
   // Kothar opened again while it runs, or still starts.
   app.on('second-instance', bringToFront)
+  passOnRing(ipcMain)
   // Given up for the UI's own page once the core is up, which rejects this load.
   window.loadURL(startPageUrl(opensAs, dark)).catch(() => {})
   // Not sooner: a window shown before its first page is drawn flashes the system's own grey.

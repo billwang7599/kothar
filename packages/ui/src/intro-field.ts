@@ -1,19 +1,21 @@
-// The setup screen's particle field (setup-screen.tsx). Each time the app opens, dots drift in from the window's edges and
-// settle into Kothar's mark, the stencil K of the app icon. The solid K takes over from them, a light passes over it
-// once, and the canvas stops drawing. Going on, the intro plays in reverse: the K and the words break back into dots
-// (`exit`), which either drift out and fade (dissolve) or stream to the next screen's hairlines and draw them (lines).
+// The setup screen's particle field (setup-screen.tsx). Each time the app opens, dots gather from the window's edges into a
+// slowly turning ring, which is there until the app is ready (intro-ring.ts; the pages before this one draw it too). Then
+// the ring breaks up and its dots form Kothar's mark, the stencil K of the app icon. The solid K takes over from them, a
+// light passes over it once, and the canvas stops drawing. All of it is in the theme's accent. Going on, the intro plays
+// in reverse: the K and the words break back into dots (`exit`), which either drift out and fade (dissolve) or stream to the next screen's hairlines and draw them (lines).
 // Then the canvas goes. Leaving setup for the app plays the same hand-off from the last step (`handoff`): its heading,
 // its words and its cards' outlines break into dots, which draw the app's hairlines. Nothing of it stays behind the steps
 // or the app: no swirl, no idle frames. This converging intro
 // belongs to the app's startup only: the website and the rest of the app never use it.
 //
 // No effects: everything is wired from ref callbacks. `canvas` goes on the canvas and `mark` on an empty box in the
-// intro where the K should land. Reduced motion: the K fades in plainly, and there's no particle exit (`exit` says so,
-// and the screen crossfades instead).
+// intro where the K should land. Reduced motion: the ring stands still and fades to the K, and there's no
+// particle exit (`exit` says so, and the screen crossfades instead).
 
 import { introUsed } from './early-keys.ts'
 import { holdIdle } from './idle-gate.ts'
 import { introRests } from './intro-news.ts'
+import { drawRing, RING, type Ring, type RingDot } from './intro-ring.ts'
 import { reducedMotion } from './reduced-motion.ts'
 
 /** The K from packages/desktop/assets/icon.svg, in its 1024 grid. Copied here: the icon files are never edited for this. */
@@ -23,12 +25,12 @@ const K_BOX = { x: 251.8, y: 299.6, width: 536.4, height: 412.8 }
 /** The icon's horizontal cut, the same as the website's KOTHAR wordmark. */
 const K_CUT = { y: 489, height: 26 }
 
-/** When the last dot lands and the solid K has come in, in ms from the intro's start. The copy appears then. */
-export const FORM_MS = 1700
-const SPREAD_MS = 460 // the stagger: dots set off over this long, left side first
-const TRAVEL_MS = [900, 1180] as const
-const SOLID_MS = [1250, 1700] as const // the solid K fades in over the last of the travel
-const SHIMMER_MS = [1700, 2400] as const // one pass of light, then nothing moves
+/** When the last dot lands and the solid K has come in, in ms from the ring's breaking up. The copy appears then. */
+export const FORM_MS = 950
+const SPREAD_MS = 130 // the stagger: dots leave the ring over this long
+const TRAVEL_MS = [620, 800] as const
+const SOLID_MS = [620, 950] as const // the solid K fades in over the last of the travel
+const SHIMMER_MS = [950, 1650] as const // one pass of light, then nothing moves
 
 /**
  * The exit's timing, in ms from the key that went on. Both variants end well inside ~1.2 s:
@@ -52,11 +54,11 @@ type Dot = {
   /** Where it lands, 0–1 across and down the K's box. */
   u: number
   v: number
-  /** Where it sets off, 0–1 across and down the window (just past an edge). */
-  fromX: number
-  fromY: number
-  /** How far its path bows sideways, as a share of its length. */
-  bow: number
+  /** Where the ring had it, how big and how faint. */
+  from: RingDot
+  /** The point its path bends towards: out from the ring, on the way it was turning. */
+  viaX: number
+  viaY: number
   delay: number
   travel: number
   size: number
@@ -68,6 +70,8 @@ type Mote = {
   y: number
   colour: string
   size: number
+  /** How faint it is as it sets off: 0 for a dot that comes in as the K or a word gives way to it. */
+  alpha: number
   /** Which way it drifts as it loosens, and how far. */
   dx: number
   dy: number
@@ -112,18 +116,18 @@ export type HandoffOptions = Omit<ExitHandlers, 'gather'> & {
   targets: () => Shape[]
 }
 
-/** How many steps of faintness the travelling dots are drawn in: each is one path and one fill. 12 steps of ~8% each
- * are finer than the eye tells apart on a dot a pixel or two across. */
-const ALPHA_STEPS = 12
-
 const easeOut = (t: number) => 1 - (1 - t) ** 5 // close to --ease, cubic-bezier(0.16, 1, 0.3, 1)
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 const clamp = (t: number) => Math.min(1, Math.max(0, t))
 const now = () => performance.now()
+/** Where a dot is, `t` of the way from `a` to `b` on a path that bends towards `via`. */
+const bend = (t: number, a: number, via: number, b: number) => (1 - t) ** 2 * a + 2 * (1 - t) * t * via + t * t * b
 
 export type Field = {
   canvas: (canvas: HTMLCanvasElement | null) => (() => void) | undefined
   mark: (box: HTMLElement | null) => (() => void) | undefined
+  /** The app is ready: the ring breaks up and forms the K. */
+  form: () => void
   /** Jumps to the formed K: no travel, no shimmer. */
   skip: () => void
   /**
@@ -149,6 +153,16 @@ export function isGoOn(event: Event) {
   if (event instanceof KeyboardEvent && (event.key === 'Tab' || event.metaKey || event.ctrlKey || event.altKey)) return false
   if (event.target instanceof Element && event.target.closest('button')) return false
   return true
+}
+
+/** Calls `go` on every key or click that counts as "go on", until the function it returns is called. */
+export function onGoOn(go: (event: Event) => void) {
+  const press = (event: Event) => isGoOn(event) && go(event)
+  const kinds = ['keydown', 'pointerdown']
+  for (const kind of kinds) window.addEventListener(kind, press)
+  return () => {
+    for (const kind of kinds) window.removeEventListener(kind, press)
+  }
 }
 
 // --- Measuring the next screen -----------------------------------------------------------------------------------
@@ -228,6 +242,7 @@ function stretchKeyword(value: string): CanvasFontStretch {
 export function hairlines(root: ParentNode, skip?: string): Shape[] {
   const shapes: Shape[] = []
   const view = { width: window.innerWidth, height: window.innerHeight }
+  const line = (x1: number, y1: number, x2: number, y2: number, colour: string) => shapes.push({ kind: 'line', x1, y1, x2, y2, colour })
   const clear = (colour: string) => colour === 'transparent' || /^rgba\(.*,\s*0\)$/.test(colour)
   for (const element of root.querySelectorAll<HTMLElement>('[data-hairline]')) {
     if (skip && element.closest(skip)) continue
@@ -236,26 +251,10 @@ export function hairlines(root: ParentNode, skip?: string): Shape[] {
     const style = getComputedStyle(element)
     const kind = element.dataset.hairline
     // Each line sits on its border's own pixel: half a pixel in from the box's edge.
-    if (kind === 'right')
-      shapes.push({
-        kind: 'line',
-        x1: r.right - 0.5,
-        y1: Math.max(0, r.top),
-        x2: r.right - 0.5,
-        y2: Math.min(view.height, r.bottom),
-        colour: style.borderRightColor,
-      })
+    if (kind === 'right') line(r.right - 0.5, Math.max(0, r.top), r.right - 0.5, Math.min(view.height, r.bottom), style.borderRightColor)
     // A line drawn clear isn't there to draw (the chat header's rule, before its transcript is scrolled: styles.css).
     else if (kind === 'bottom' && clear(style.borderBottomColor)) continue
-    else if (kind === 'bottom')
-      shapes.push({
-        kind: 'line',
-        x1: Math.max(0, r.left),
-        y1: r.bottom - 0.5,
-        x2: Math.min(view.width, r.right),
-        y2: r.bottom - 0.5,
-        colour: style.borderBottomColor,
-      })
+    else if (kind === 'bottom') line(Math.max(0, r.left), r.bottom - 0.5, Math.min(view.width, r.right), r.bottom - 0.5, style.borderBottomColor)
     else if (kind === 'outline')
       shapes.push({
         kind: 'outline',
@@ -299,13 +298,36 @@ const lengthOf = (shape: Shape) =>
 
 type Rect = { x: number; y: number; scale: number }
 
+/** A moment of the page's clock by the computer's, which the ring goes by. */
+const epoch = (time: number) => performance.timeOrigin + time
+declare global {
+  interface Window {
+    /** When the ring's first dot set off, if a page before this one drew it (index.html, intro-page.ts). */
+    kotharRing?: number
+  }
+}
+let opened: number | undefined
+/** When the ring began, by the computer's clock: on the page before, or now. */
+export const ringStart = () => (opened ??= window.kotharRing ?? epoch(now()))
+/** Forgets it: for tests. */
+export const resetRing = () => void (opened = undefined)
+
+/** The light that passes over the K: white, or a shade on an accent too light for white to show on. */
+function lightOver(accent: string) {
+  const [r = 0, g = 0, b = 0] = (accent.match(/[\d.]+/g) ?? []).map((n) => (Number(n) / 255) ** 2.2)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 ? '#000' : '#fff'
+}
+
 export function createField(): Field {
   let canvas: HTMLCanvasElement | null = null
   let ctx: CanvasRenderingContext2D | null = null
   let box: HTMLElement | null = null
   let dots: Dot[] = []
   let k: Path2D | null = null
-  /** When the K started forming; undefined while there's no box yet. */
+  /** Drawn on the canvas until the K starts forming. */
+  let ring: Ring | undefined
+  let paint: Ring['paint'] | undefined
+  /** When the K started forming; undefined while the ring is there. */
   let formStart: number | undefined
   let frame = 0
   let still = false
@@ -315,10 +337,7 @@ export function createField(): Field {
    * every frame: reading sizes, boxes and styles each frame made the browser lay out and restyle the page each frame
    * while the app was still mounting under the intro.
    */
-  let measured: { width: number; height: number; rect: Rect; accent: string; ink: string } | undefined
-  /** Scratch for drawing the dots in batches (drawForming). */
-  let spots = new Float32Array(0)
-  let steps = new Uint8Array(0)
+  let measured: { width: number; height: number; rect: Rect; accent: string } | undefined
   /** The part of the canvas the last frame drew on, in CSS pixels: the next frame clears only that. */
   let dirty: { x: number; y: number; width: number; height: number } | undefined
 
@@ -328,9 +347,10 @@ export function createField(): Field {
         variant: ExitVariant
         start: number
         motes: Mote[]
-        /** The K as it was last drawn, fading as its dots let go. None in a hand-off from a setup step. */
+        /** The K as it was last drawn, fading as its dots let go. None before it's in, or in a hand-off from a setup step. */
         k: Rect | undefined
-        ink: string
+        kAlpha: number
+        accent: string
         shapes: Shape[] | undefined
         /** When the dots set off for the shapes. */
         aimed: number
@@ -355,7 +375,7 @@ export function createField(): Field {
       c.height = Math.round(height * dpr)
       dirty = undefined
     }
-    measured = { width, height, rect: box ? markRect() : { x: 0, y: 0, scale: 1 }, ...colours() }
+    measured = { width, height, rect: box ? markRect() : { x: 0, y: 0, scale: 1 }, accent: accentNow() }
     return measured
   }
 
@@ -406,38 +426,62 @@ export function createField(): Field {
     return found
   }
 
-  const dot = (u: number, v: number): Dot => {
-    // Set off from a random point just past one of the four edges.
-    const side = Math.floor(Math.random() * 4)
-    const along = Math.random()
-    const past = 0.02 + Math.random() * 0.05
-    const [fromX, fromY] =
-      side === 0 ? [along, -past] : side === 1 ? [1 + past, along] : side === 2 ? [along, 1 + past] : [-past, along]
-    return {
-      u,
-      v,
-      fromX,
-      fromY,
-      bow: (Math.random() - 0.5) * 0.5,
-      delay: (u * 0.6 + Math.random() * 0.4) * SPREAD_MS,
-      travel: TRAVEL_MS[0] + Math.random() * (TRAVEL_MS[1] - TRAVEL_MS[0]),
-      size: 0.85 + Math.random() * 0.35,
-    }
-  }
-
-  const colours = () => ({
-    accent: getComputedStyle(canvas!).color,
-    ink: getComputedStyle(canvas!.parentElement ?? canvas!).color,
+  const dot = (u: number, v: number): Dot => ({
+    u,
+    v,
+    from: { x: 0, y: 0, size: 1, alpha: 0 },
+    viaX: 0,
+    viaY: 0,
+    delay: Math.random() * SPREAD_MS,
+    travel: TRAVEL_MS[0] + Math.random() * (TRAVEL_MS[1] - TRAVEL_MS[0]),
+    size: 0.85 + Math.random() * 0.35,
   })
 
-  const fillK = (rect: Rect, alpha: number, ink: string) => {
+  /**
+   * Takes the K's dots from where the ring has them: each to the part of the K on its own side, so they open out into it
+   * and few cross. Out from the ring first, still going the way it turned.
+   */
+  const leaveRing = (from: RingDot[]) => {
+    const middle = { x: canvas!.clientWidth / 2, y: canvas!.clientHeight / 2 - RING.lift }
+    const round = (x: number, y: number) => Math.atan2(y, x)
+    const left = from.map((d) => ({ d, angle: round(d.x - middle.x, d.y - middle.y) })).sort((a, b) => a.angle - b.angle)
+    dots.sort((a, b) => round((a.u - 0.5) * K_BOX.width, (a.v - 0.5) * K_BOX.height) - round((b.u - 0.5) * K_BOX.width, (b.v - 0.5) * K_BOX.height))
+    dots.forEach((dot, i) => {
+      const { d, angle } = left[Math.floor((i * left.length) / dots.length)]!
+      const out = 20 + Math.random() * 90
+      const on = 30 + Math.random() * 50
+      dot.from = d
+      dot.viaX = d.x + Math.cos(angle) * out - Math.sin(angle) * on
+      dot.viaY = d.y + Math.sin(angle) * out + Math.cos(angle) * on
+    })
+  }
+
+  /** Where the dots on their way from the ring to the K are. */
+  const place = (elapsed: number, rect: Rect) =>
+    dots.map((d): RingDot => {
+      const t = still ? 0 : clamp((elapsed - d.delay) / d.travel)
+      const e = t * t * (3 - 2 * t)
+      const { x, y, size, alpha } = d.from
+      return {
+        x: bend(e, x, d.viaX, rect.x + d.u * K_BOX.width * rect.scale),
+        y: bend(e, y, d.viaY, rect.y + d.v * K_BOX.height * rect.scale),
+        size: size + (d.size - size) * e,
+        alpha: alpha + (1 - alpha) * clamp(t * 1.6),
+      }
+    })
+  /** How far the solid K is in. */
+  const solidAt = (elapsed: number) => (still ? clamp(elapsed / 400) : clamp((elapsed - SOLID_MS[0]) / (SOLID_MS[1] - SOLID_MS[0])))
+
+  const accentNow = () => getComputedStyle(canvas!).color
+
+  const fillK = (rect: Rect, alpha: number, accent: string) => {
     const c = ctx!
     c.save()
     c.translate(rect.x, rect.y)
     c.scale(rect.scale, rect.scale)
     c.translate(-K_BOX.x, -K_BOX.y)
     c.globalAlpha = alpha
-    c.fillStyle = ink
+    c.fillStyle = accent
     c.fill(k!)
     // The stencil cut, taken out of the K as in the icon.
     c.globalCompositeOperation = 'destination-out'
@@ -448,69 +492,27 @@ export function createField(): Field {
 
   /** The intro: dots travelling to the K, the solid K, its one shimmer. Says whether anything is still moving. */
   const drawForming = (elapsed: number) => {
-    const { width, height, rect, accent, ink } = beginFrame()
+    const { rect, accent } = beginFrame()
     const c = ctx!
-    const solid = still ? clamp(elapsed / 400) : clamp((elapsed - SOLID_MS[0]) / (SOLID_MS[1] - SOLID_MS[0]))
-    const travelling = !still && solid < 1
+    const solid = solidAt(elapsed)
+    const travelling = solid < 1
     // Once every dot has landed, the frame draws only over the K, and the next clears only that.
-    const landed = travelling && dots.every((d) => elapsed >= d.delay + d.travel)
+    const landed = travelling && !still && dots.every((d) => elapsed >= d.delay + d.travel)
     if (!travelling || landed) dirty = kBounds(rect)
-    if (travelling) {
-      c.fillStyle = accent
-      // One path per step of faintness, not one per dot: ~1,500 dots in a dozen fills. Where each dot is goes in
-      // `spots` (x, y, radius), its step of faintness in `steps` (0: not drawn).
-      if (spots.length < dots.length * 3) {
-        spots = new Float32Array(dots.length * 3)
-        steps = new Uint8Array(dots.length)
-      }
-      const used = new Uint8Array(ALPHA_STEPS + 1)
-      for (let i = 0; i < dots.length; i++) {
-        const d = dots[i]!
-        const t = clamp((elapsed - d.delay) / d.travel)
-        const e = easeOut(t)
-        const toX = rect.x + d.u * K_BOX.width * rect.scale
-        const toY = rect.y + d.v * K_BOX.height * rect.scale
-        const fromX = d.fromX * width
-        const fromY = d.fromY * height
-        // A gentle bow: a quadratic curve through a point pushed sideways off the straight line.
-        const midX = (fromX + toX) / 2 - (toY - fromY) * d.bow
-        const midY = (fromY + toY) / 2 + (toX - fromX) * d.bow
-        const x = (1 - e) ** 2 * fromX + 2 * (1 - e) * e * midX + e * e * toX
-        const y = (1 - e) ** 2 * fromY + 2 * (1 - e) * e * midY + e * e * toY
-        // Faint while far, full once landed, then giving way to the solid K.
-        const alpha = (0.25 + 0.75 * clamp(t * 1.6)) * clamp(t * 8)
-        const step = alpha <= 0 ? 0 : Math.min(ALPHA_STEPS, Math.max(1, Math.round(alpha * ALPHA_STEPS)))
-        steps[i] = step
-        used[step] = 1
-        spots[i * 3] = x
-        spots[i * 3 + 1] = y
-        spots[i * 3 + 2] = d.size * (1 + (1 - e) * 0.6)
-      }
-      for (let step = 1; step <= ALPHA_STEPS; step++) {
-        if (!used[step]) continue
-        c.globalAlpha = (step / ALPHA_STEPS) * (1 - solid)
-        c.beginPath()
-        for (let i = 0; i < dots.length; i++) {
-          if (steps[i] !== step) continue
-          const x = spots[i * 3]!
-          const y = spots[i * 3 + 1]!
-          const r = spots[i * 3 + 2]!
-          c.moveTo(x + r, y)
-          c.arc(x, y, r, 0, Math.PI * 2)
-        }
-        c.fill()
-      }
-    }
-    if (solid > 0) fillK(rect, solid, ink)
+    // The dots give way to the solid K as it comes in.
+    if (travelling) paint?.(place(elapsed, rect), accent, 1 - solid)
+    if (solid > 0) fillK(rect, solid, accent)
     const shimmer = still ? 1 : clamp((elapsed - SHIMMER_MS[0]) / (SHIMMER_MS[1] - SHIMMER_MS[0]))
     if (shimmer > 0 && shimmer < 1) {
-      // A soft band of the accent crossing the K once, left to right, drawn only over the K.
+      // A soft band of light crossing the K once, left to right, drawn only over the K.
       const kWidth = K_BOX.width * rect.scale
       const centre = rect.x - kWidth * 0.3 + easeInOut(shimmer) * kWidth * 1.6
       const band = c.createLinearGradient(centre - kWidth * 0.22, rect.y, centre + kWidth * 0.22, rect.y + kWidth * 0.12)
-      band.addColorStop(0, 'transparent')
-      band.addColorStop(0.5, accent)
-      band.addColorStop(1, 'transparent')
+      const light = lightOver(accent)
+      // Clear of its own colour at the ends: 'transparent' is a clear black, which would smudge the band's edges.
+      band.addColorStop(0, `${light}0`)
+      band.addColorStop(0.5, light)
+      band.addColorStop(1, `${light}0`)
       c.save()
       c.globalCompositeOperation = 'source-atop'
       c.globalAlpha = 0.6
@@ -595,6 +597,9 @@ export function createField(): Field {
     c.fill()
   }
 
+  /** How faint an exit's dot is as what it came from gives way to it. */
+  const shown = (m: Mote, broken: number) => m.alpha + (0.9 - m.alpha) * broken
+
   /** One frame of the exit. Says whether anything still moves. */
   const drawExit = (time: number) => {
     const e = exit!
@@ -603,7 +608,7 @@ export function createField(): Field {
     const elapsed = time - e.start
     const broken = clamp(elapsed / EXIT_MS.break)
     // The solid K gives way to its dots, as it took over from them.
-    if (broken < 1 && e.k) fillK(e.k, 1 - easeInOut(broken), e.ink)
+    if (broken < 1 && e.k) fillK(e.k, e.kAlpha * (1 - easeInOut(broken)), e.accent)
     // Lines with nothing to aim at yet loosen as the dissolve does; too long without, they dissolve after all.
     if (e.variant === 'lines' && !e.shapes && elapsed > EXIT_MS.lines.wait) e.dissolving = true
     const dissolve = e.variant === 'dissolve' || e.dissolving
@@ -611,7 +616,7 @@ export function createField(): Field {
       for (const m of e.motes) {
         const p = loose(m, elapsed)
         const t = clamp((elapsed - m.delay) / EXIT_MS.dissolve.drift)
-        c.globalAlpha = broken * 0.9 * (dissolve ? (1 - t) ** 1.6 : 1)
+        c.globalAlpha = shown(m, broken) * (dissolve ? (1 - t) ** 1.6 : 1)
         if (c.globalAlpha <= 0.01) continue
         c.fillStyle = m.colour
         dotAt(p.x, p.y, m.size)
@@ -631,14 +636,12 @@ export function createField(): Field {
       count.all++
       if (t >= 1) count.landed++
       const ease = easeInOut(t)
-      const midX = (m.x + m.tx) / 2 - (m.ty - m.y) * m.bow
-      const midY = (m.y + m.ty) / 2 + (m.tx - m.x) * m.bow
-      const x = (1 - ease) ** 2 * m.x + 2 * (1 - ease) * ease * midX + ease * ease * m.tx
-      const y = (1 - ease) ** 2 * m.y + 2 * (1 - ease) * ease * midY + ease * ease * m.ty
+      const x = bend(ease, m.x, (m.x + m.tx) / 2 - (m.ty - m.y) * m.bow, m.tx)
+      const y = bend(ease, m.y, (m.y + m.ty) / 2 + (m.tx - m.x) * m.bow, m.ty)
       const shape = e.shapes[m.shape]!
       // Landed on a line, a dot melts into it; on a heading's letters it stays until the real heading starts coming in.
       const melt = shape.kind === 'text' ? clamp(screenIn * 2.5) : clamp((since - m.delay - m.travel) / 160)
-      c.globalAlpha = broken * 0.9 * (1 - melt)
+      c.globalAlpha = shown(m, broken) * (1 - melt)
       if (c.globalAlpha <= 0.01) continue
       c.fillStyle = t >= 1 && shape.kind === 'text' ? shape.colour : m.colour
       dotAt(x, y, m.size * (shape.kind === 'text' ? 1 : 1 - melt * 0.4))
@@ -667,9 +670,7 @@ export function createField(): Field {
     reveal(now())
     e.ended = true
     e.stopListening()
-    cancelAnimationFrame(frame)
-    frame = 0
-    unhold()
+    halt()
     if (canvas && ctx) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -682,6 +683,13 @@ export function createField(): Field {
   const unhold = () => {
     holding?.()
     holding = undefined
+  }
+
+  /** No frame is asked for any more. */
+  const halt = () => {
+    cancelAnimationFrame(frame)
+    frame = 0
+    unhold()
   }
 
   // Its own clock, not the frame's timestamp, so the K's start (taken from the same clock) lines up with every frame.
@@ -713,13 +721,40 @@ export function createField(): Field {
     }
   }
 
+  /** The ring, once there's a canvas and an intro on it. A hand-off from a setup step has none. */
+  const startRing = () => {
+    if (canvas && box && !ring && formStart === undefined && !exit) {
+      ring = drawRing(canvas, RING, { start: ringStart(), colour: accentNow(), still })
+      paint = ring?.paint
+    }
+  }
+  const stopRing = () => {
+    ring?.stop()
+    ring = undefined
+  }
+  /** The ring breaks up into the K, from where its dots are now. */
+  const form = () => {
+    if (formStart !== undefined || exit) return
+    formStart = now()
+    if (!canvas || !ring) return
+    dots = makeDots()
+    leaveRing(ring.at(epoch(formStart)))
+    stopRing()
+    measured = undefined
+    dirty = undefined
+    // Says so in the page, for what measures the intro (bench/perf/intro.ts).
+    canvas.dataset.introCanvas = 'k'
+    kick()
+  }
+
   const redraw = () => {
     measured = undefined
     if ((box && formStart !== undefined) || exit) kick()
   }
 
-  /** A dot about to move off from (x, y), loosening out from `centre`. */
-  const moteAt = (centre: { x: number; y: number }) => (x: number, y: number, colour: string, size: number): Mote => {
+  type Point = { x: number; y: number }
+  /** A dot about to move off from a point, loosening out from `centre`. */
+  const moteAt = (centre: Point) => ({ x, y }: Point, colour: string, size: number, alpha = 0): Mote => {
     // Out from the middle (the K's, or the step's), a little off-straight, further for the dots that were further out.
     const angle = Math.atan2(y - centre.y, x - centre.x) + (Math.random() - 0.5) * 0.9
     const reach = 36 + Math.random() * 90 + Math.hypot(x - centre.x, y - centre.y) * 0.25
@@ -728,6 +763,7 @@ export function createField(): Field {
       y,
       colour,
       size,
+      alpha,
       dx: Math.cos(angle) * reach,
       dy: Math.sin(angle) * reach * 0.8,
       delay: Math.random() * EXIT_MS.dissolve.spread,
@@ -739,22 +775,24 @@ export function createField(): Field {
     }
   }
 
-  /** The words' dots, in canvas pixels. */
-  const wordMotes = (words: (HTMLElement | null)[], mote: ReturnType<typeof moteAt>) => {
+  /** From window pixels to the canvas's. */
+  const onCanvas = () => {
     const origin = canvas!.getBoundingClientRect()
-    const all: Mote[] = []
-    for (const word of words) {
-      if (!word) continue
-      const colour = getComputedStyle(word).color
-      for (const p of textPoints(word, 2.5)) all.push(mote(p.x - origin.left, p.y - origin.top, colour, 0.75 + Math.random() * 0.3))
-    }
-    return all
+    return (p: Point): Point => ({ x: p.x - origin.left, y: p.y - origin.top })
   }
 
-  /** The K's dots and the words' dots, where they are now, ready to move off. */
-  const motes = (rect: Rect, words: (HTMLElement | null)[], accent: string): Mote[] => {
+  /** Letters' dots, in canvas pixels. */
+  const letterMotes = (points: Point[], colour: string, mote: ReturnType<typeof moteAt>) =>
+    points.map(onCanvas()).map((p) => mote(p, colour, 0.75 + Math.random() * 0.3))
+  const wordMotes = (words: (HTMLElement | null)[], mote: ReturnType<typeof moteAt>) =>
+    words.flatMap((word) => (word ? letterMotes(textPoints(word, 2.5), getComputedStyle(word).color, mote) : []))
+
+  /** The K's dots (or the ring's, not broken up yet) and the words' dots, where they are now, ready to move off. */
+  const motes = (rect: Rect, words: (HTMLElement | null)[], accent: string, time: number): Mote[] => {
     const mote = moteAt({ x: rect.x + (K_BOX.width * rect.scale) / 2, y: rect.y + (K_BOX.height * rect.scale) / 2 })
-    const all = dots.map((d) => mote(rect.x + d.u * K_BOX.width * rect.scale, rect.y + d.v * K_BOX.height * rect.scale, accent, d.size))
+    const elapsed = time - (formStart ?? time)
+    const faint = 1 - solidAt(elapsed)
+    const all = (ring?.at(epoch(time)) ?? place(elapsed, rect)).map((d) => mote(d, accent, d.size, d.alpha * faint))
     return [...all, ...wordMotes(words, mote)]
   }
 
@@ -763,50 +801,37 @@ export function createField(): Field {
    * accent, as the K's), and its other words. They loosen out from the step's middle.
    */
   const stepMotes = (from: HTMLElement, words: (HTMLElement | null)[], accent: string): Mote[] => {
-    const origin = canvas!.getBoundingClientRect()
+    const at = onCanvas()
     const r = from.getBoundingClientRect()
-    const mote = moteAt({ x: r.left + r.width / 2 - origin.left, y: r.top + r.height / 2 - origin.top })
-    const all: Mote[] = []
-    for (const shape of hairlines(from)) {
-      if (shape.kind === 'text') {
-        for (const p of shape.points) all.push(mote(p.x - origin.left, p.y - origin.top, shape.colour, 0.75 + Math.random() * 0.3))
-        continue
-      }
+    const mote = moteAt(at({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))
+    const all = hairlines(from).flatMap((shape) => {
+      if (shape.kind === 'text') return letterMotes(shape.points, shape.colour, mote)
       const n = Math.round(lengthOf(shape) / 5)
-      for (let i = 0; i < n; i++) {
-        const p = pointOn(shape, (i + Math.random() * 0.5) / n)
-        all.push(mote(p.x - origin.left, p.y - origin.top, accent, 0.85 + Math.random() * 0.35))
-      }
-    }
+      return Array.from({ length: n }, (_, i) => mote(at(pointOn(shape, (i + Math.random() * 0.5) / n)), accent, 0.85 + Math.random() * 0.35))
+    })
     return [...all, ...wordMotes(words, mote)]
   }
 
   /** Starts an exit with these dots: a key or click from now on jumps to its end. */
-  const play = (variant: ExitVariant, moving: Mote[], k: Rect | undefined, ink: string, handlers: ExitHandlers) => {
+  const play = (variant: ExitVariant, moving: Mote[], k: Rect | undefined, kAlpha: number, handlers: ExitHandlers) => {
     const time = now()
-    const press = (event: Event) => {
-      if (!isGoOn(event)) return
-      introUsed(event)
-      end()
-    }
-    window.addEventListener('keydown', press)
-    window.addEventListener('pointerdown', press)
     exit = {
       variant,
       start: time,
       motes: moving,
       k,
-      ink,
+      kAlpha,
+      accent: accentNow(),
       shapes: undefined,
       aimed: time,
       dissolving: false,
       revealed: undefined,
       ended: false,
       handlers,
-      stopListening: () => {
-        window.removeEventListener('keydown', press)
-        window.removeEventListener('pointerdown', press)
-      },
+      stopListening: onGoOn((event) => {
+        introUsed(event)
+        end()
+      }),
     }
     cancelAnimationFrame(frame)
     frame = 0
@@ -828,15 +853,14 @@ export function createField(): Field {
       measured = undefined
       dirty = undefined
       still = reducedMotion()
-      if (box && formStart !== undefined && !dots.length) dots = makeDots()
-      kick()
+      startRing()
+      redraw()
       window.addEventListener('resize', redraw)
       return () => {
         // Taken away mid-exit (the screen closing): the exit ends here, so nothing waits on it.
         end()
-        cancelAnimationFrame(frame)
-        frame = 0
-        unhold()
+        stopRing()
+        halt()
         window.removeEventListener('resize', redraw)
         canvas = null
         ctx = null
@@ -846,33 +870,33 @@ export function createField(): Field {
       if (!node) return
       box = node
       measured = undefined
-      // A box back again (React's development double mount, say) forms the K afresh.
-      if (formStart === undefined || exit) formStart = now()
-      exit = undefined
-      if (ctx && !dots.length) dots = makeDots()
-      kick()
+      // A box back again after an exit (React's development double mount, say) starts afresh.
+      if (exit) exit = formStart = undefined
+      startRing()
       return () => {
         box = null
         // Gone without an exit (the screen closing): nothing more to draw.
-        if (!exit) {
-          cancelAnimationFrame(frame)
-          frame = 0
-          unhold()
-        }
+        if (!exit) halt()
       }
     },
+    form,
     skip() {
-      if (formStart === undefined || exit) return
+      if (exit) return
+      form()
       formStart = now() - SHIMMER_MS[1]
       kick()
     },
     exit({ variant, words, targets, ...handlers }) {
-      if (!canvas || !ctx || !box || still || exit || !dots.length) return false
+      if (!canvas || !ctx || !box || still || exit || !(ring || dots.length)) return false
       // Measured before the clock starts: laying out an app just drawn takes a moment, which would come off the flight.
       const shapes = variant === 'lines' ? targets?.() : undefined
-      const { accent, ink } = colours()
       const rect = lastRect ?? markRect()
-      const time = play(variant, motes(rect, words, accent), rect, ink, handlers)
+      const at = now()
+      const moving = motes(rect, words, accentNow(), at)
+      // Before the solid K is in there's none to give way: the dots go straight to the lines.
+      const solid = formStart === undefined ? 0 : solidAt(at - formStart)
+      const time = play(variant, moving, solid ? rect : undefined, solid, handlers)
+      stopRing()
       if (variant === 'lines') {
         if (shapes) aim(shapes, time)
         else handlers.gather?.()
@@ -883,9 +907,9 @@ export function createField(): Field {
     handoff({ from, words, targets, ...handlers }) {
       // After the intro's own exit (long over by now), the field is free for one more.
       if (!canvas || !ctx || still || (exit && !exit.ended)) return false
-      const moving = stepMotes(from, words, colours().accent)
+      const moving = stepMotes(from, words, accentNow())
       if (!moving.length) return false
-      const time = play('lines', moving, undefined, '', handlers)
+      const time = play('lines', moving, undefined, 0, handlers)
       aim(targets(), time)
       kick()
       return true

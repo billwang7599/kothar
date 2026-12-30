@@ -62,9 +62,9 @@ test('the next load paints the page and the bars in the colour last shown, befor
   expect(painted()).toBe(css('#102010'))
   expect(bars()).toEqual(['#102010', '#102010'])
   expect(document.documentElement.dataset.scheme).toBe('dark')
-  // Then the app's own styles take over.
+  // Then the app keeps it in step with the theme.
   chooseAppearance({ theme: 'default' })
-  expect(painted()).toBe('')
+  expect(painted()).toBe(css(DARK))
 })
 
 test('a first visit starts in the device’s light or dark; the desktop window is left alone', () => {

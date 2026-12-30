@@ -150,7 +150,9 @@ declare global {
       onQuitting(listener: () => void): () => void
       forceQuit(): Promise<void>
       vibrancy: boolean
-      setAppearance(appearance: { scheme: 'system' | 'light' | 'dark'; vibrancy: boolean; background: string }): void
+      setAppearance(appearance: { scheme: 'system' | 'light' | 'dark'; vibrancy: boolean; background: string; accents: { light: string; dark: string } }): void
+      /** When the start page's ring began, for the page after it to carry on with; asked once (index.html). */
+      ringStart?(): number | undefined
       /** A system notification; clicking it brings the window to the front and calls onOpenChat with open. */
       notify?(notification: { title: string; body: string; open?: string }): void
       onOpenChat?(listener: (chatId: string) => void): () => void

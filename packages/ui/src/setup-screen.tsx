@@ -1,5 +1,5 @@
 // The setup screen: Kothar's one first-run surface, what a brand-new install opens to; Settings → Engines and the
-// command palette's Setup reopen it on Pick your AI. One full window, a few big choices: a short intro (particles settle into Kothar's mark, then a welcome) while
+// command palette's Setup reopen it on Pick your AI. One full window, a few big choices: a short intro (particles turn in a ring, then form Kothar's mark, then a welcome) while
 // Kothar looks for engines and the user's setup, then Pick your AI (the engine cards: install, sign in), the one thing
 // setup is for, then Where do you want to start? (Import from your setup, or Start new), only when the import scan found
 // something to bring over. Leaving the last step shown lands in the app; setup never makes a space or opens New space
@@ -8,8 +8,8 @@
 // own switch (chat/suggested-extensions.tsx, the same group as Home's first welcome). It reads nothing from the network.
 // Every step can be skipped (Pick your AI's Skip for now, or Esc; never on the intro). main.tsx opens it on the intro each time the app opens from its first frame, and
 // the intro goes on to setup only if setup isn't done; otherwise it hands over to the workspace.
-// The intro: dots drift in from the edges and settle into Kothar's mark (intro-field.ts), then the welcome fades in
-// under it. When setup is next, a quiet "Press any key to continue" follows and it waits: a click or key jumps to that
+// The intro: dots gather into a turning ring until the core has answered, then form Kothar's mark (intro-field.ts), and
+// the welcome fades in under it. When setup is next, a quiet "Press any key to continue" follows and it waits: a click or key jumps to that
 // finished screen, and another goes on to Pick your AI. When setup is done there's no prompt and no wait: half a second
 // after the K settles it goes on into the workspace by itself (a key goes on sooner). Going on plays the intro in reverse: the
 // K and the words break back into dots, which draw the next screen's hairlines (lines) or drift off (dissolve), and then
@@ -20,7 +20,7 @@
 // No effects: the intro runs on timers from a ref callback, the particles run from ref callbacks, the engines are
 // checked again on window focus from another, and Pick your AI asks the core (on this Mac, never the network) what there is to import from another.
 import { useCallback, useRef, useState } from 'react'
-import { AnimatePresence, m, useIsPresent } from 'motion/react'
+import { AnimatePresence, m, useIsPresent, type Transition } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, EngineAccounts, EngineInfo, ChatInfo, FirstRunState } from '@kothar/core/shared'
 import { Button, CARD_LIFT, EASE_OUT } from './controls.tsx'
@@ -33,7 +33,8 @@ import { markIntroPlayed, saveSetupStep } from './setup-session.ts'
 import { earlyKeysLapse, forgetEarlyKeys, introUsed, keepEarlyKeys } from './early-keys.ts'
 import { holdIdle } from './idle-gate.ts'
 import { introRests } from './intro-news.ts'
-import { createField, EXIT_MS, FORM_MS, hairlines, isGoOn, REVEAL_FADE, reducedMotion, type ExitVariant, type Field } from './intro-field.ts'
+import { createField, EXIT_MS, FORM_MS, hairlines, onGoOn, REVEAL_FADE, reducedMotion, ringStart, type ExitVariant, type Field } from './intro-field.ts'
+import { RING } from './intro-ring.ts'
 import { BY_FINGER } from './layout.ts'
 import { FILL_COLUMN, STACK_FILL } from './shared-classes.ts'
 import { signsInElsewhere } from './sign-in-again.tsx'
@@ -395,10 +396,16 @@ export const WELCOME = {
 }
 
 /**
- * When the welcome comes in, in ms from the intro's start. Into setup: the heading waits for the K to settle and its
+ * How long the ring waits for the core to say which engines there are, in ms from the intro's first frame. After that the
+ * K forms regardless, and a key says Kothar is still looking.
+ */
+export const RING_WAIT_MS = 5000
+
+/**
+ * When the welcome comes in, in ms from the ring's breaking up. Into setup: the heading waits for the K to settle and its
  * light to pass (FORM_MS + the shimmer), then the prompt follows a beat later. Into the workspace there's no prompt:
  * the heading comes in under the light (`early`), and the intro goes on by itself at `go`, half a second after the
- * light has passed. Under reduced motion the K just fades in over ~400 ms, so all of it follows sooner. A key or click
+ * light has passed. Under reduced motion the still ring just fades to the K over ~400 ms, so all of it follows sooner. A key or click
  * before then shows the finished screen at once (and, into the workspace, goes on).
  */
 export const INTRO_TIMES = {
@@ -415,10 +422,12 @@ const SKIPPED_FADE = { duration: 0.35, ease: EASE_OUT }
 // Going on, the words give way to their dots as quickly as the K does (EXIT_MS.break).
 const BREAK_FADE = { duration: EXIT_MS.break / 1000, ease: 'easeInOut' } as const
 
+/** forming: the ring, then the K. */
 type Phase = 'forming' | 'title' | 'ready'
 
 /**
- * The intro: an empty box the particles settle into as Kothar's mark, then the welcome under it. Into setup (heading
+ * The intro: the particles' ring, then an empty box they settle into as Kothar's mark, then the welcome under it. The ring
+ * breaks up once the engines are known (RING_WAIT_MS at most) and it has been there long enough to be seen (RING.least). Into setup (heading
  * 'ai', or not known yet) it then waits for a key or click under "Press any key to continue". Into the workspace
  * (heading 'app': setup is done) it shows no prompt and waits for nothing: it goes on by itself a moment after the K
  * settles. Its own timers, not the canvas, decide all of it, so it works with no canvas at all (tests, a failed
@@ -446,6 +455,16 @@ function Intro({ field, done, looking, heading, going, setExit }: IntroProps) {
   const intoAppNow = useRef(intoApp)
   // oxlint-disable-next-line react/refs -- the latest value, for the key listener
   intoAppNow.current = intoApp
+  // Once the engines are known the ring may break up: set while it's waiting for that (run).
+  const known = useRef({ engines: false, then: () => {} }).current
+  const enginesKnown = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node) return
+      known.engines = true
+      known.then()
+    },
+    [known],
+  )
   // The words hand over to their dots: they go almost at once, as the dots come in where they were.
   const [broken, setBroken] = useState(false)
   const title = useRef<HTMLHeadingElement>(null)
@@ -485,60 +504,75 @@ function Intro({ field, done, looking, heading, going, setExit }: IntroProps) {
       const release = holdIdle()
       let ready = false
       let went = false
-      const title = setTimeout(() => setPhase((p) => (p === 'forming' ? 'title' : p)), times.title)
-      const prompt = setTimeout(() => {
-        ready = true
-        setPhase('ready')
-        if (!intoAppNow.current) release()
-      }, times.prompt)
-      // Into the workspace (known by then), the heading comes in under the light rather than after it.
-      const early = setTimeout(() => intoAppNow.current && setPhase((p) => (p === 'forming' ? 'title' : p)), times.early)
-      const settle = setTimeout(() => setSettled(true), times.go)
+      const timers: ReturnType<typeof setTimeout>[] = []
+      const after = (ms: number, then: () => void) => void timers.push(setTimeout(then, ms))
+      const stopTimers = () => {
+        known.then = () => {}
+        timers.splice(0).forEach(clearTimeout)
+      }
+      // The ring breaks up: the welcome's times count from here.
+      const form = () => {
+        stopTimers()
+        field.form()
+        const showTitle = () => setPhase((p) => (p === 'forming' ? 'title' : p))
+        after(times.title, showTitle)
+        after(times.prompt, () => {
+          ready = true
+          setPhase('ready')
+          if (!intoAppNow.current) release()
+        })
+        // Into the workspace (known by then), the heading comes in under the light rather than after it.
+        after(times.early, () => intoAppNow.current && showTitle())
+        after(times.go, () => setSettled(true))
+      }
+      // A ring the page before drew has been there a while already.
+      after(Math.max(0, ringStart() + RING.least - performance.timeOrigin - performance.now()), () => {
+        if (known.engines) form()
+        else known.then = form
+      })
+      after(RING_WAIT_MS, form)
       // A click or key: before the prompt, it jumps to the finished screen; after, it goes on. Into the workspace it
       // goes on at once. Esc is a key like any other here (the dialog doesn't take it on the intro, so it never quietly
       // skips setup); Tab, shortcuts and buttons are left alone.
-      const press = (event: Event) => {
-        if (!isGoOn(event)) return
-        if (ready || intoAppNow.current) {
-          if (went) return
+      const stopListening = onGoOn((event) => {
+        const goes = ready || intoAppNow.current
+        if (goes && went) return
+        introUsed(event)
+        if (goes) {
           went = true
-          introUsed(event)
           done()
           return
         }
-        introUsed(event)
-        clearTimeout(title)
-        clearTimeout(prompt)
-        clearTimeout(early)
-        clearTimeout(settle)
+        stopTimers()
         ready = true
         field.skip()
         setSkipped(true)
         setPhase('ready')
         setSettled(true)
         if (!intoAppNow.current) release()
-      }
-      window.addEventListener('keydown', press)
-      window.addEventListener('pointerdown', press)
+      })
       return () => {
-        clearTimeout(title)
-        clearTimeout(prompt)
-        clearTimeout(early)
-        clearTimeout(settle)
+        stopTimers()
         release()
-        window.removeEventListener('keydown', press)
-        window.removeEventListener('pointerdown', press)
+        stopListening()
       }
     },
-    [done, field],
+    [done, field, known],
   )
   // Mounts once the K has settled when the intro leads into the workspace: it goes on, with no key.
   const goOn = useCallback((node: HTMLElement | null) => void (node && done()), [done])
   const titleShown = phase !== 'forming'
   // Into the workspace there's nothing to press: the prompt never shows.
   const promptShown = phase === 'ready' && !intoApp
+  /** How the welcome's lines come in, from `y` px below, and go with their dots. */
+  const comes = (shown: boolean, y: number, fade: Transition) => ({
+    initial: false,
+    animate: { opacity: shown && !broken ? 1 : 0, y: shown || broken ? 0 : y },
+    transition: broken ? BREAK_FADE : fade,
+  })
   return (
     <div ref={run} className="flex flex-col items-center gap-28 text-center" data-intro data-phase={phase} data-exit={broken || undefined}>
+      {heading && <span ref={enginesKnown} hidden />}
       {going && <span ref={begin} hidden />}
       {intoApp && settled && !going && <span ref={goOn} hidden />}
       {/* Kothar's mark is drawn on the canvas, into this box (the K's own proportions). */}
@@ -546,11 +580,7 @@ function Intro({ field, done, looking, heading, going, setExit }: IntroProps) {
         {present && <div ref={mark} className="size-full" data-intro-mark />}
       </div>
       <div className="flex w-full flex-col items-center gap-16">
-        <m.div
-          initial={false}
-          animate={broken ? { opacity: 0, y: 0 } : titleShown ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
-          transition={broken ? BREAK_FADE : skipped ? SKIPPED_FADE : TITLE_FADE}
-        >
+        <m.div {...comes(titleShown, 8, skipped ? SKIPPED_FADE : TITLE_FADE)}>
           <Dialog.Title ref={title} className="display text-[22px] leading-[1.2]">
             {WELCOME.title}
           </Dialog.Title>
@@ -558,9 +588,7 @@ function Intro({ field, done, looking, heading, going, setExit }: IntroProps) {
         <m.p
           ref={prompt}
           className="text-sm text-muted"
-          initial={false}
-          animate={broken ? { opacity: 0, y: 0 } : promptShown ? { opacity: 1, y: 0 } : { opacity: 0, y: 4 }}
-          transition={broken ? BREAK_FADE : skipped ? { ...SKIPPED_FADE, delay: 0.12 } : PROMPT_FADE}
+          {...comes(promptShown, 4, skipped ? { ...SKIPPED_FADE, delay: 0.12 } : PROMPT_FADE)}
           aria-hidden={!promptShown}
           aria-live="polite"
           data-intro-prompt
