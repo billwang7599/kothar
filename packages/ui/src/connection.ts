@@ -9,6 +9,7 @@ import { fresh, outbox, type HeldSend } from './chat/outbox.ts'
 import { takeBacks } from './drafts.ts'
 import { introNews } from './intro-news.ts'
 import { watchCore } from './core-busy.ts'
+import { revealEntry } from './smooth.ts'
 
 const DEV_CORE_URL = 'ws://127.0.0.1:4317'
 const MIN_RETRY_MS = 500
@@ -350,6 +351,7 @@ export function useCore(dispatch: (action: Action) => void) {
       // A message the window can't take in is logged, and the rest of its frame still arrives.
       const take = (message: Action) => {
         try {
+          revealEntry(message)
           dispatch(message)
         } catch (error) {
           console.error(`Kothar: the window couldn't take in ${message.type}`, error)

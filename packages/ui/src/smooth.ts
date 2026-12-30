@@ -1,5 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react'
 import { BY_FINGER } from './layout.ts'
+import type { Action } from './state.ts'
 
 /** The slowest the reveal types, in characters per second, so text that trickles in still reads as typed. */
 export const BASE_CPS = 90
@@ -14,7 +15,6 @@ const MARKUP = new Set(['*', '_', '`', '~'])
 
 /** How many characters of a `length`-long text show after `dt` ms, from `shown` (fractional) now. */
 export function advance(shown: number, length: number, dt: number): number {
-  if (shown >= length) return length
   const k = BASE_CPS * CATCH_UP_S
   // The backlog b shrinks at BASE_CPS + b / CATCH_UP_S; this is that rate integrated over dt.
   const left = (length - shown + k) * Math.exp(-dt / 1000 / CATCH_UP_S) - k
@@ -25,7 +25,6 @@ export function advance(shown: number, length: number, dt: number): number {
 export function cut(text: string, shown: number): number {
   let at = Math.floor(shown)
   if (at >= text.length) return text.length
-  if (at <= 0) return 0
   const code = text.charCodeAt(at)
   if (code >= 0xdc00 && code <= 0xdfff) at++
   while (at < text.length && MARKUP.has(text[at - 1]!) && MARKUP.has(text[at]!)) at++
@@ -39,7 +38,7 @@ export function cut(text: string, shown: number): number {
  */
 export type RevealFrom = 'start' | 'end' | 'none'
 
-type Reveal = { text: string; shown: number; last: number; mounted: number; listeners: Set<() => void> }
+type Reveal = { text: string; shown: number; last: number; listeners: Set<() => void> }
 
 /**
  * Reveals by key, kept outside React so a reveal outlives the element showing it: when a streamed draft becomes the
@@ -49,7 +48,7 @@ const reveals = new Map<string, Reveal>()
 
 /**
  * One animation loop for every reveal on screen. It runs while some shown reveal is behind its text, advances them all
- * in the same frame, and tells only those whose cut moved, so React redraws each text at most once a frame. A new
+ * in the same frame, and React redraws those whose cut moved, each at most once a frame. A new
  * chunk of text doesn't restart anything: the loop is woken if it's asleep, and otherwise just finds more to show.
  */
 let frame = 0
@@ -61,18 +60,18 @@ let frame = 0
 const STEP_MS = BY_FINGER ? 1000 / 30 : 0
 let resting: ReturnType<typeof setTimeout> | undefined
 
+/** Has what shows the reveal look at its cut again; React redraws it only if that moved. */
+const redraw = (reveal: Reveal) => reveal.listeners.forEach((listener) => listener())
+
 function tick(now: number) {
   frame = 0
-  const moved: Reveal[] = []
   for (const reveal of reveals.values()) {
     if (!reveal.listeners.size || reveal.shown >= reveal.text.length) continue
-    const before = cut(reveal.text, reveal.shown)
     reveal.shown = advance(reveal.shown, reveal.text.length, now - reveal.last)
     reveal.last = now
-    if (cut(reveal.text, reveal.shown) !== before) moved.push(reveal)
-    if (reveal.shown < reveal.text.length) next(STEP_MS)
+    redraw(reveal)
+    wake(reveal, STEP_MS)
   }
-  for (const reveal of moved) for (const listener of reveal.listeners) listener()
 }
 
 /** The loop's next step: the next frame, or the one after `rest` ms less the frame it then waits for. */
@@ -82,25 +81,53 @@ function next(rest = 0) {
   else frame = requestAnimationFrame(tick)
 }
 
-/** Starts the loop if it's asleep and a shown reveal is behind; idempotent, so render may call it. */
-function wake(reveal: Reveal) {
-  if (reveal.listeners.size && reveal.shown < reveal.text.length) next()
+/** Starts the loop if it's asleep and a shown reveal is behind; idempotent, so render may call it. `rest`: as in next. */
+function wake(reveal: Reveal, rest?: number) {
+  if (reveal.listeners.size && reveal.shown < reveal.text.length) next(rest)
 }
 
 /**
- * Gives the reveal under `from` the name `to`, as a streaming reply's place in the log moves (something else was logged
- * first), so it carries on rather than starting over. A reveal already under `to` (an older one) gives way.
+ * Carries the reveal under `from` on under the name `to`, as a streaming reply's place in the log moves (something else
+ * was logged first). `from` keeps its own: when the next reply's first words come in the same batch as this one's end,
+ * its place in the log is this finished reply's, which would otherwise start over. A reply that isn't the one carried
+ * on doesn't begin with its words, so it starts afresh (useReveal). An older reveal under `to` gives way.
  */
 export function moveReveal(from: string, to: string) {
   const reveal = reveals.get(from)
-  if (!reveal || from === to) return
-  reveals.delete(from)
-  reveals.set(to, reveal)
+  if (reveal && from !== to) reveals.set(to, { ...reveal, listeners: new Set() })
+}
+
+/** By chat: its running turn's last reply so far, and the last reply of its last turn if a Stop cut that off. */
+const said = new Map<string, string>()
+const stopped = new Map<string, string | false | undefined>()
+
+/**
+ * Hears each message from the core before it's drawn, for the entries logged to a chat. A turn that ends as interrupted
+ * stops typing there and then: all its text shows whole, and nothing grows under "Interrupted". That includes a reply
+ * not drawn yet (it came with its end), known by its text as it's first drawn.
+ */
+export function revealEntry(message: Action) {
+  if (message.type !== 'chat.entry') return
+  const { chatId, entry } = message
+  if (entry.type === 'text.completed') said.set(chatId, entry.text)
+  if (entry.type !== 'turn.completed') return
+  const interrupted = entry.error === 'Interrupted'
+  stopped.set(chatId, interrupted && said.get(chatId))
+  said.delete(chatId)
+  if (!interrupted) return
+  reveals.forEach((reveal, key) => {
+    if (!key.startsWith(chatId + ':')) return
+    // Past any end, so the finished reply is whole too if it's longer than what was streamed.
+    reveal.shown = Infinity
+    redraw(reveal)
+  })
 }
 
 /** Forget every reveal (tests). */
 export function resetReveals() {
   reveals.clear()
+  said.clear()
+  stopped.clear()
   if (frame) cancelAnimationFrame(frame)
   clearTimeout(resting)
   frame = 0
@@ -123,15 +150,13 @@ export function useReveal(key: string, text: string, from: RevealFrom, enabled =
     reveals.delete(key)
     reveal = undefined
   }
-  const known = !!reveal
   if (enabled && !reveal && from !== 'none') {
-    reveal = { text, shown: from === 'start' ? 0 : text.length, last: now, mounted: 0, listeners: new Set() }
+    reveal = { text, shown: from === 'start' && text !== stopped.get(key.split(':')[0]!) ? 0 : text.length, last: now, listeners: new Set() }
     reveals.set(key, reveal)
-  }
-  if (reveal) {
     // Coming back to a reveal nobody was showing: it's caught up, not replayed.
     // oxlint-disable-next-line react/refs -- only the first render of this element counts, and that's render-time state
-    if (known && firstRender.current && reveal.mounted === 0) reveal.shown = text.length
+  } else if (reveal && firstRender.current && !reveal.listeners.size) reveal.shown = text.length
+  if (reveal) {
     // A caught-up reveal's clock stands still, so text arriving after a pause types out rather than jumping.
     if (reveal.shown >= reveal.text.length) reveal.last = now
     reveal.text = text
@@ -145,22 +170,19 @@ export function useReveal(key: string, text: string, from: RevealFrom, enabled =
   const subscribe = useCallback(
     (listener: () => void) => {
       const reveal = reveals.get(key)
-      if (!reveal) return () => {}
-      reveal.mounted++
-      reveal.listeners.add(listener)
-      wake(reveal)
-      return () => {
-        reveal.mounted--
-        reveal.listeners.delete(listener)
+      if (reveal) {
+        reveal.listeners.add(listener)
+        wake(reveal)
       }
+      return () => void reveal?.listeners.delete(listener)
     },
     [key],
   )
   const at = useSyncExternalStore(enabled && reveal ? subscribe : noSubscribe, () => {
     const reveal = reveals.get(key)
-    return reveal ? cut(reveal.text, Math.min(reveal.shown, reveal.text.length)) : -1
+    return reveal && cut(reveal.text, reveal.shown)
   })
 
-  if (!enabled || !reveal || at < 0) return text
-  return text.slice(0, at)
+  // No cut (nothing is revealing it) is the whole text.
+  return enabled ? text.slice(0, at) : text
 }
