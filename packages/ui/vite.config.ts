@@ -15,11 +15,10 @@ const { version } = JSON.parse(readFileSync(new URL('../desktop/package.json', i
 export default defineConfig({
   define: { __KOTHAR_VERSION__: JSON.stringify(version) },
   plugins: [reactExports(), attributeNames(), react(), tailwindcss(), frameLibraries(), introPage(), tighterCode()],
-  // Two of markdown's libraries that Kothar's window needs next to nothing of: small copies stand in (see each file).
+  // One of markdown's libraries that Kothar's window needs next to nothing of: a small copy stands in (see the file).
   resolve: {
     alias: [
       { find: /^@ungap\/structured-clone$/, replacement: fileURLToPath(new URL('./src/structured-clone.ts', import.meta.url)) },
-      { find: /^vfile$/, replacement: fileURLToPath(new URL('./src/vfile.ts', import.meta.url)) },
     ],
   },
   server: { port: Number(process.env.KOTHAR_UI_PORT ?? 4318), strictPort: true },
@@ -30,6 +29,9 @@ export default defineConfig({
     // this the stylesheet carried a -webkit- copy of every mask, ~0.8 KB of what the window reads at launch.
     cssTarget: ['chrome120', 'safari17', 'firefox121'],
     rolldownOptions: {
+      // There's no `process` in the window, so what libraries do only when there is one (Lezer logs every step of a parse
+      // when its environment asks) goes from the build. Vite still fills in process.env.NODE_ENV first.
+      transform: { define: { process: 'undefined' } },
       // Radix labels each of its functions with __name(fn, 'Name'), for stack traces only. Counted as a side effect, those
       // calls kept code nothing uses (a whole second collection library), ~12 KB of what the window reads at launch.
       treeshake: { manualPureFunctions: ['__name'] },

@@ -8,15 +8,10 @@ import { describe, expect, test, vi } from 'vitest'
 
 // Every character the Markdown parser reads, counted.
 const read = vi.hoisted(() => ({ chars: 0 }))
-vi.mock('remark-parse', async (importOriginal) => {
-  const real = (await importOriginal<typeof import('remark-parse')>()).default as unknown as (this: { parser: (doc: string) => unknown }, ...args: unknown[]) => void
-  return {
-    default: function counted(this: { parser: (doc: string) => unknown }, ...args: unknown[]) {
-      real.apply(this, args)
-      const parser = this.parser
-      this.parser = (doc: string) => ((read.chars += doc.length), parser(doc))
-    },
-  }
+vi.mock('./markdown-read.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./markdown-read.ts')>()
+  const readMarkdown: typeof real.readMarkdown = (text, withMath) => ((read.chars += text.length), real.readMarkdown(text, withMath))
+  return { ...real, readMarkdown }
 })
 
 // Off, a streaming list is parsed whole, as it was before markdown-list.ts: what every frame is compared with.

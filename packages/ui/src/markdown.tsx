@@ -1,12 +1,8 @@
 import { cloneElement, createContext, Fragment, isValidElement, memo, useContext, useState, type ComponentProps, type MouseEvent, type ReactElement, type ReactNode } from 'react'
-import { jsx, jsxs } from 'react/jsx-runtime'
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
-import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
 import { urlAttributes } from 'html-url-attributes'
+import { toHast } from 'mdast-util-to-hast'
 import type rehypeKatex from 'rehype-katex'
-import remarkParse from 'remark-parse'
-import remarkRehype from 'remark-rehype'
-import { unified, type PluggableList } from 'unified'
 import { keepImageSrc, MarkdownImage } from './chat-image.tsx'
 import { late, type Late } from './late.ts'
 import { highlights, useColours } from './code-colours.ts'
@@ -19,7 +15,8 @@ import { imagePathText } from './image-paths.ts'
 import { draftBlocks, withoutOpenMarks, withoutUndecided } from './markdown-blocks.ts'
 import { codeRef, fileRefsIn, localLinkOf, type FileRef } from './file-refs.ts'
 import { KATEX_OPTIONS, mathText } from './math.ts'
-import { remarkGfmRead, remarkMathRead } from './remark-read.ts'
+import { drawTree, type HtmlNode } from './markdown-draw.ts'
+import { markdownExtensions, readMarkdown } from './markdown-read.ts'
 import { onTaskKey, REPLY_ACTION, shellCommandOf, useReplyActions } from './chat/reply-actions.tsx'
 import { formatBinding, useBindings } from './shortcuts.ts'
 
@@ -36,7 +33,6 @@ const brToBreak = (node: MdNode) => {
     else brToBreak(child)
   }
 }
-const remarkBr = () => brToBreak
 
 // File paths in text and whole code spans become a span marked with the path, which renders as a FileLink. Links,
 // code blocks and HTML are left alone.
@@ -71,23 +67,18 @@ const markRefs = (node: MdNode) => {
     return parts
   })
 }
-const remarkFileRefs = () => markRefs
 
-// Math nodes are their own type, so file refs never reach inside a formula. mathText (math.ts) has already escaped
-// every $ that isn't math, so a lone $ pair is safe to read as math.
-const remarkPlugins: PluggableList = [remarkGfmRead, [remarkMathRead, { singleDollarTextMath: true }], remarkBr, remarkFileRefs]
 // GFM task list items (`- [ ] item`): remark-gfm puts the checkbox first in the item, or first in its paragraph when
 // the list is loose, followed by a space. The space would push the first line's text right of the wrapped lines, so it
 // goes; the checkbox itself hangs in the list's indent (styles.css, .task-check).
-type HastEl = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HastEl[] }
 // A task item's own words, without its nested lists, to name its checkbox.
-const itemText = (node: HastEl): string =>
+const itemText = (node: HtmlNode): string =>
   node.tagName === 'ul' || node.tagName === 'ol'
     ? ''
     : node.type === 'text'
       ? (node.value ?? '')
       : (node.children ?? []).map(itemText).join('').replace(/\s+/g, ' ').trim()
-const isCheckbox = (node: HastEl | undefined) => node?.tagName === 'input' && node.properties?.type === 'checkbox'
+const isCheckbox = (node: HtmlNode | undefined) => node?.tagName === 'input' && node.properties?.type === 'checkbox'
 // Each block of text takes its direction from its own first letters, so Arabic or Hebrew reads right to left in a reply
 // that's otherwise English; code always reads left to right, and inline code keeps its own run inside such a line.
 // A list or quote takes it as a whole, so its indent, markers and bar move to the right with it (styles.css uses the
@@ -101,9 +92,9 @@ const DIRECTIONS: Record<string, 'auto' | 'ltr'> = {
 // How much a table's cell holds, which sets how narrow its column may get (styles.css, data-cell).
 const SHORT_CELL_CHARS = 12
 const LONG_CELL_CHARS = 48
-const charsIn = (node: HastEl): number => (node.children ?? []).reduce((sum, child) => sum + charsIn(child), node.value?.length ?? 0)
+const charsIn = (node: HtmlNode): number => (node.children ?? []).reduce((sum, child) => sum + charsIn(child), node.value?.length ?? 0)
 const cellSize = (chars: number) => (chars <= SHORT_CELL_CHARS ? 'short' : chars > LONG_CELL_CHARS ? 'long' : undefined)
-const trimTaskItems = (node: HastEl) => {
+const trimTaskItems = (node: HtmlNode) => {
   for (const child of node.children ?? []) {
     const dir = child.tagName && DIRECTIONS[child.tagName]
     if (dir && !(child.tagName === 'p' && (node.tagName === 'li' || node.tagName === 'blockquote'))) (child.properties ??= {}).dir = dir
@@ -121,18 +112,17 @@ const trimTaskItems = (node: HastEl) => {
     trimTaskItems(child)
   }
 }
-const rehypeTaskItems = () => trimTaskItems
 
 // KaTeX (about a tenth of the window's code) and its styles load the first time a text has math (late.ts).
 const katex = late(() => import('./katex-late.ts').then(({ default: plugin }) => plugin))
 // Until KaTeX is in, a formula holds its place as an empty span, so its TeX source never flashes up as code. The parse
 // that met one isn't kept, so the text is parsed again, with KaTeX, when it arrives.
 let heldMath = false
-const isMath = (node: HastEl) => {
+const isMath = (node: HtmlNode) => {
   const classes = node.properties?.className
   return Array.isArray(classes) && (classes.includes('math-inline') || classes.includes('math-display'))
 }
-const holdMath = (node: HastEl) => {
+const holdMath = (node: HtmlNode) => {
   for (const [i, child] of (node.children ?? []).entries()) {
     const math = isMath(child) || (child.tagName === 'pre' && child.children?.some(isMath))
     if (!math) {
@@ -143,13 +133,13 @@ const holdMath = (node: HastEl) => {
     node.children![i] = { type: 'element', tagName: 'span', properties: { className: ['math-held'] }, children: [] }
   }
 }
-const rehypeHoldMath = () => (tree: HastEl) => {
+// Draws the formulas: KaTeX, when it's in, is given nowhere to report a bad one, as it also shows it. KATEX_OPTIONS: a bad
+// formula shows its source in red, and trust stays off (no \href from agent output).
+const drawMath = (tree: HtmlNode, plugin: typeof rehypeKatex | undefined) => {
+  if (plugin) return plugin(KATEX_OPTIONS)(tree as never, { message() {} } as never)
   holdMath(tree)
   if (heldMath) katex.start().catch(() => {})
 }
-// KATEX_OPTIONS: a bad formula shows its source in red, and trust stays off (no \href from agent output).
-const rehypePluginsWith = (plugin: typeof rehypeKatex | undefined): PluggableList =>
-  plugin ? [[plugin, KATEX_OPTIONS], rehypeTaskItems] : [rehypeHoldMath, rehypeTaskItems]
 
 /** Loads KaTeX now, for tests that draw math without waiting for a first formula. */
 export const loadMath = () => katex.start()
@@ -495,31 +485,9 @@ function parsedText(text: string) {
 /** The text as the parser should see it: math and picture paths rewritten (math.ts, image-paths.ts). */
 const shown = (text: string) => mathText(imagePathText(text))
 
-// What react-markdown's <Markdown> does, with its processor built once per plugin set (with or without KaTeX) rather
-// than for every parse: a fresh one re-attaches every plugin each time, which was about a fifth of the parse cost of a
-// streamed reply. Same parser, plugins and options, and the same tidy-up before React, so the output is identical.
-const processors = new Map<typeof rehypeKatex | undefined, ReturnType<typeof processorWith>>()
-let processorsMade = 0
-const processorWith = (plugin: typeof rehypeKatex | undefined) =>
-  unified()
-    .use(remarkParse)
-    .use(remarkPlugins)
-    .use(remarkRehype, { allowDangerousHtml: true })
-    .use(rehypePluginsWith(plugin))
-    .freeze()
-const processorFor = (plugin: typeof rehypeKatex | undefined) => {
-  let processor = processors.get(plugin)
-  if (!processor) {
-    processors.set(plugin, (processor = processorWith(plugin)))
-    processorsMade++
-  }
-  return processor
-}
-
-type HastLike = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HastLike[] }
 // react-markdown's own pass: raw HTML stays text (agent output is untrusted), and every URL attribute goes through
 // urlTransform.
-const tidy = (node: HastLike) => {
+const tidy = (node: HtmlNode) => {
   const children = node.children ?? []
   for (let i = 0; i < children.length; i++) {
     const child = children[i]!
@@ -539,19 +507,37 @@ const tidy = (node: HastLike) => {
   }
 }
 
-const parseShown = (text: string): ReactElement => {
-  const processor = processorFor(katex.get())
-  const tree = processor.runSync(processor.parse(text), text)
-  tidy(tree as HastLike)
-  return toJsxRuntime(tree as Parameters<typeof toJsxRuntime>[0], { Fragment, components: components as never, ignoreInvalidStyle: true, jsx, jsxs, passKeys: true, passNode: true })
+// What the Markdown's tree goes through before it's HTML. Math nodes are their own type, so file refs never reach inside
+// a formula. mathText (math.ts) has already escaped every $ that isn't math, so a lone $ pair is safe to read as math.
+const prepare = (tree: MdNode) => {
+  brToBreak(tree)
+  markRefs(tree)
+}
+const finish = (tree: HtmlNode) => {
+  drawMath(tree, katex.get())
+  trimTaskItems(tree)
 }
 
-/** How many Markdown processors were ever built: one per plugin set, however much is parsed (tests). */
-export const markdownProcessorsMade = () => processorsMade
+// What react-markdown's <Markdown> does, step by step rather than through a plugin pipeline (unified) set up again for
+// every parse. Same parser, options and order, so the output is identical (markdown-processor.test.tsx).
+const parseShown = (text: string): ReactElement => {
+  const read = readMarkdown(text, true)
+  prepare(read as MdNode)
+  const tree = toHast(read, { allowDangerousHtml: true }) as HtmlNode
+  finish(tree)
+  tidy(tree)
+  return drawTree(tree, components as never)
+}
 
-/** The same text through react-markdown's own <Markdown>, which builds a processor per call (tests compare the two). */
-export const parseViaReactMarkdown = (text: string) =>
-  ReactMarkdown({ remarkPlugins, rehypePlugins: rehypePluginsWith(katex.get()), components, urlTransform, children: shown(text) })
+/** The same text through react-markdown's own <Markdown> (tests compare the two). */
+export const parseViaReactMarkdown = (text: string) => {
+  function read(this: { data(): object }) {
+    const { extensions, mdastExtensions } = markdownExtensions(true)
+    Object.assign(this.data(), { micromarkExtensions: extensions, fromMarkdownExtensions: mdastExtensions })
+  }
+  const plugins = { remarkPlugins: [read, () => prepare], rehypePlugins: [() => finish] } as never as ComponentProps<typeof ReactMarkdown>
+  return ReactMarkdown({ ...plugins, components, urlTransform, children: shown(text) })
+}
 const parse = (text: string) => parseShown(shown(text))
 
 /**

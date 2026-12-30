@@ -835,8 +835,11 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   `kothar` and `gha-perf` can reach): the timed run takes it alone, browser runs share it, and a gate stops browser work
   slipping in ahead of a waiting perf run. Busy CPUs made single scroll runs read 20 to 93 dropped frames; the limits
   stay, the noise goes. A perf run that can't get it in 20 minutes is "not measured", never a pass or a fail.
-- **Markdown is read with `remark-read.ts`, not remark-gfm or remark-math**: those also register a Markdown writer,
-  which put ~24 kB the window never runs into its launch code. **KaTeX's CSS loads with KaTeX** (`katex.css`, imported
+- **Markdown runs its few steps itself, not through react-markdown, unified and the remark plugins** (`markdown-read.ts`,
+  `markdown-draw.ts`, `parseShown` in `markdown.tsx`): remark-gfm and remark-math also register a Markdown writer
+  (~24 kB), and the pipeline, its file objects and the MDX half of hast-util-to-jsx-runtime are ~14 kB more that the
+  window never needs at launch. `markdown-processor.test.tsx` compares every kind of Markdown and math with
+  react-markdown's own output. **KaTeX's CSS loads with KaTeX** (`katex.css`, imported
   by `katex-late.ts` and the Notes editor), not from `styles.css`: ~25 kB of launch CSS for math most chats never show.
   Tailwind skips `*.test.ts(x)`, so class names only tests mention make no CSS. The Notes editor's own styles
   (`markdown-editor.css`) load with it the same way. **No Motion `animate()` in the window**: it brings ~18 kB of

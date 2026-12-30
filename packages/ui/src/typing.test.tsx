@@ -9,12 +9,13 @@ import { Chat } from './chat.tsx'
 import { clearParsedForTests } from './markdown.tsx'
 import type { ChatView, Item } from './state.ts'
 
-// Counts Markdown parses: the costly part of rendering a transcript. Every parse ends in one toJsxRuntime call
-// (markdown.tsx), which turns its tree into React elements.
+// Counts Markdown parses: the costly part of rendering a transcript. Every parse ends in one drawTree call (markdown.tsx),
+// which turns its tree into React elements.
 const parses = vi.hoisted(() => ({ count: 0 }))
-vi.mock('hast-util-to-jsx-runtime', async (load) => {
-  const real = (await load()) as { toJsxRuntime: (...args: unknown[]) => unknown }
-  return { ...real, toJsxRuntime: (...args: unknown[]) => (parses.count++, real.toJsxRuntime(...args)) }
+vi.mock('./markdown-draw.ts', async (load) => {
+  const real = await load<typeof import('./markdown-draw.ts')>()
+  const drawTree: typeof real.drawTree = (...args) => (parses.count++, real.drawTree(...args))
+  return { ...real, drawTree }
 })
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

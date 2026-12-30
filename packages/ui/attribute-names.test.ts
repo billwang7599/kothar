@@ -24,16 +24,16 @@ const TEXTS = [
   'Broken math: $\\frac{1}{$ and good: $a^2 + \\text{b}$ and $\\color{red} x$',
 ]
 const ENTRY = `
-  import { unified } from 'unified'
-  import remarkParse from 'remark-parse'
-  import { remarkGfmRead, remarkMathRead } from './src/remark-read.ts'
-  import remarkRehype from 'remark-rehype'
+  import { toHast } from 'mdast-util-to-hast'
   import rehypeKatex from 'rehype-katex'
-  import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
   import { renderToStaticMarkup } from 'react-dom/server'
-  import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
-  const processor = unified().use(remarkParse).use(remarkGfmRead).use(remarkMathRead).use(remarkRehype).use(rehypeKatex, { throwOnError: false })
-  export const draw = (text) => renderToStaticMarkup(toJsxRuntime(processor.runSync(processor.parse(text)), { Fragment, jsx, jsxs, ignoreInvalidStyle: true }))
+  import { drawTree } from './src/markdown-draw.ts'
+  import { readMarkdown } from './src/markdown-read.ts'
+  export const draw = (text) => {
+    const tree = toHast(readMarkdown(text, true))
+    rehypeKatex({ throwOnError: false })(tree, { message() {} })
+    return renderToStaticMarkup(drawTree(tree, {}))
+  }
 `
 
 /** Markdown with math, drawn by the code a build makes: the window's own way there, through the browser's parser. */

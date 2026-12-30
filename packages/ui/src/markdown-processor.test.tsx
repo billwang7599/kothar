@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import type { ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { coloursIn, loadColours } from './code-colours.ts'
-import { loadMath, Markdown, markdownProcessorsMade, parseViaReactMarkdown } from './markdown.tsx'
+import { loadMath, Markdown, parseViaReactMarkdown } from './markdown.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -21,8 +21,8 @@ vi.mock('./highlight.ts', async (original) => {
   return original()
 })
 
-// Markdown builds its parser and plugins once per plugin set (with or without KaTeX) and reuses them for every parse,
-// rather than building them again per text, as react-markdown's <Markdown> does. What it draws must not change.
+// Markdown runs each step of a parse itself (markdown-read.ts, markdown-draw.ts) rather than through react-markdown's
+// pipeline of plugins. What it draws must be what react-markdown draws with the same steps.
 
 const wrap = (node: ReactNode) => (
   <LazyMotion features={domAnimation} strict>
@@ -54,21 +54,22 @@ const TEXTS = [
   'Edit `packages/ui/src/markdown.tsx:12` and src/app.ts too.',
   'Raw <b>html</b> stays text, <br> breaks.',
   'so $x^2$ grows\n\n$$\ny_1 + y_2\n$$\n\nplain $5 and $10',
+  '',
+  '| left | middle | right | none |\n|:--|:-:|--:|---|\n| a | | $x$ | `c` |',
+  '3. loose\n\n   more\n\n4. four\n\n   ```\n   code\n   ```\n\n- [x] loose task\n\n  its text',
+  'One[^1], again[^1], other[^long note].\n\n[^1]: First.\n[^long note]: Second\n\n    with a paragraph.',
+  '<div align="center">\n\n*in* html\n\n</div>\n\n<!-- a comment -->\n\nhard  \nbreak\\\nhere &amp; &copy; &#x1F600;',
+  '[ref][r] and ![pic][r] and [missing][no]\n\n[r]: https://kothar.sh/a?b=c&d="e" \'A "title"\'\n\n***\n\nSetext\n===',
+  'مرحبا **بالعالم** and \u00a0spaces\u00a0\n\n# \n\n> - > deep\n>   1. er',
+  String.raw`$\frac{1}{$ is broken, $\color{red} x$, $\text{a;b: c}$, $\cancel{5}$ and $\sqrt[3]{\frac{a}{b}}$`,
+  '$$\n' + String.raw`\left( \begin{matrix} a \\ b \\ c \end{matrix} \right) \overbrace{a+b}^{n} \colorbox{yellow}{x} \rule{1em}{2pt} \xrightarrow[b]{a}` + '\n$$',
+  '```math\na^2\n```',
 ]
 
 test('Markdown draws exactly what react-markdown draws with the same plugins, before and after KaTeX is in', async () => {
   for (const text of TEXTS) expect(html(`${text}\n\n<!-- before -->`)).toBe(reference(`${text}\n\n<!-- before -->`))
   await loadMath()
   for (const text of TEXTS) expect(html(`${text}\n\n<!-- after -->`)).toBe(reference(`${text}\n\n<!-- after -->`))
-})
-
-test('the processor is built once per plugin set, however many texts and streamed blocks are parsed', async () => {
-  await loadMath()
-  html('warm up')
-  const made = markdownProcessorsMade()
-  for (let i = 0; i < 20; i++) html(`text ${i} with **bold** and a table\n\n| a |\n|---|\n| ${i} |`)
-  for (let i = 0; i < 20; i++) html(`streaming ${i}\n\nnext block ${i}\n\n\`\`\`ts\nconst x = ${i}\n`, true)
-  expect(markdownProcessorsMade()).toBe(made)
 })
 
 test('syntax highlighting arriving late still colours a block whose text was parsed before it came', async () => {
@@ -79,14 +80,12 @@ test('syntax highlighting arriving late still colours a block whose text was par
   expect(coloursIn()).toBeUndefined()
   expect(host.querySelector('[class*="tok-"]')).toBeNull()
   const plain = host.querySelector('pre')!.textContent
-  const made = markdownProcessorsMade()
 
   gate.open()
   await act(() => loadColours())
   expect(host.querySelector('.tok-keyword')?.textContent).toBe('const')
   expect(host.querySelector('.tok-comment')?.textContent).toBe('// one')
   expect(host.querySelector('pre')!.textContent).toBe(plain)
-  expect(markdownProcessorsMade()).toBe(made)
   act(() => root.unmount())
   host.remove()
 })
