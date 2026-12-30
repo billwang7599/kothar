@@ -6,7 +6,7 @@
 // remembered (setup-parts.tsx), so Home doesn't ask again.
 // Home's first welcome shows them as one quiet line (SuggestedLine): each name opens the Marketplace on its entry, where
 // Install asks once and turns it on. A panel of switches made the first screen louder than the message box.
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { Asks } from '@kothar/core/extension-asks'
 import { SUGGESTED_EXTENSIONS, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
@@ -19,6 +19,7 @@ import { WithMore } from '../settings/rows.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { marketKey } from '../state.ts'
 import { STACK_FILL } from '../shared-classes.ts'
+import { Text } from '../text-row.tsx'
 
 type Suggested = (typeof SUGGESTED_EXTENSIONS)[number]
 
@@ -63,9 +64,10 @@ export function SuggestedLine({ extensions }: { extensions: readonly ExtensionIn
   return (
     <p className="mt-24 text-sm text-pretty text-faint" data-suggested-extensions>
       {SUGGESTED_LINE}{' '}
-      {left.map((s, i) => (
-        <Fragment key={s.id}>
-          {i > 0 && <span aria-hidden="true"> · </span>}
+      {left.flatMap((s, i) => [
+        i > 0 && ' ',
+        // Its dot stays with it, so a line that wraps never starts with one.
+        <Text kind="value" key={s.id}>
           <Hint text={s.line}>
             <button
               type="button"
@@ -76,8 +78,9 @@ export function SuggestedLine({ extensions }: { extensions: readonly ExtensionIn
               {s.name}
             </button>
           </Hint>
-        </Fragment>
-      ))}
+          {i < left.length - 1 && <span aria-hidden="true"> ·</span>}
+        </Text>,
+      ])}
     </p>
   )
 }

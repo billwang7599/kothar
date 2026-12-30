@@ -255,6 +255,16 @@
   [data-row-action] {
     margin-left: 4px;
   }
+  /* The Inbox and the other launchers are rows like the spaces under them. */
+  [data-nav-row] {
+    min-height: var(--control);
+  }
+  /* A space's dot keeps to the middle of the icon column, which grows with the text (Home's and New space's icons), so
+     every name starts on one line. */
+  [data-roving] > .ml-4,
+  [data-renaming] > .ml-4 {
+    margin-inline: calc(8px * var(--text-scale) - 4px) calc(8px * var(--text-scale) - 3px);
+  }
   /* A sidebar's icon tabs: 44 px apart; their height stays, as the open one's underline is placed from it. */
   [aria-label$='sidebar icons'] :is(.size-24, .size-26) {
     width: 44px;
@@ -345,6 +355,12 @@
   }
   [data-composer] textarea {
     min-height: var(--control);
+  }
+  /* The shield's amber fill (Allow all, or its menu open) is round, as + and Send are, and as big as Send. */
+  [data-permission-chip] {
+    border: 2px solid transparent;
+    border-radius: 50%;
+    background-clip: padding-box;
   }
   /* Clear of the shield beside it: a miss would send. */
   [data-composer-right] > :last-child:not(:first-child) {
