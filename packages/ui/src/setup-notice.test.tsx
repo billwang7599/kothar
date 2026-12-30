@@ -146,8 +146,7 @@ test('extensions’ cards sit in a group of their own below what agents wait on,
   openInbox()
   expect([...list().querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Payments', 'Extensions'])
   expect([...list().querySelectorAll('[data-inbox-group="Extensions"] [data-inbox-head]')].map((h) => h.textContent)).toEqual(['Clips', 'Sounds'])
-  // Said again if the list draws again before the core has answered: where the sphere can't be drawn, as here, it may.
-  expect(new Set(sent.map((m) => JSON.stringify(m)))).toEqual(new Set([JSON.stringify({ type: 'extension.setup.seen', extensionId: 'clips' })]))
+  expect(sent).toEqual([{ type: 'extension.setup.seen', extensionId: 'clips' }])
   // The one card an agent waits on is the one that shows open.
   const rows = [...list().querySelectorAll<HTMLElement>('[data-inbox-row]')]
   expect(rows.map((r) => r.getAttribute('aria-expanded'))).toEqual(['true', 'false', 'false'])
@@ -155,6 +154,25 @@ test('extensions’ cards sit in a group of their own below what agents wait on,
   act(() => rows[0]!.focus())
   act(() => void rows[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
   expect(document.activeElement).toBe(rows[1])
+})
+
+test('a card is said seen once however often the list draws, and again after a lost connection or once it’s new again', async () => {
+  const seen = { type: 'extension.setup.seen', extensionId: 'clips' }
+  const unseen = [extension('clips', { unseen: true })]
+  // The sphere can't be drawn here, so the list draws twice at once when its code is already in.
+  await import('./inbox-sphere.tsx')
+  inbox(unseen)
+  openInbox()
+  await act(async () => {})
+  inbox([...unseen])
+  expect(sent).toEqual([seen])
+  inbox(unseen, [], false)
+  expect(sent).toEqual([seen])
+  inbox(unseen)
+  expect(sent).toEqual([seen, seen])
+  inbox([extension('clips', {})])
+  inbox(unseen)
+  expect(sent).toEqual([seen, seen, seen])
 })
 
 test('a lone card is open with both answers, and offline neither can be pressed', () => {

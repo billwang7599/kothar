@@ -164,11 +164,15 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
     connected,
     send,
   })
-  // Drawn in the Inbox, an extension's card has been seen: its mark on the Inbox's row goes.
-  const seen = (group: HTMLElement | null) => {
-    if (!group || !connected) return
-    for (const { id, setupNotice } of cards) if (setupNotice.unseen || setupNotice.ask) send({ type: 'extension.setup.seen', extensionId: id })
-  }
+  // Drawn in the Inbox, an extension's card has been seen: its mark on the Inbox's row goes. By which ones are unseen, so
+  // it's said once, not on each draw until the core has answered, and again after a lost connection.
+  const unseen = connected ? cards.filter((c) => c.setupNotice.unseen || c.setupNotice.ask).map((c) => c.id).join('\n') : ''
+  const seen = useCallback(
+    (group: HTMLElement | null) => {
+      if (group && unseen) for (const extensionId of unseen.split('\n')) send({ type: 'extension.setup.seen', extensionId })
+    },
+    [unseen, send],
+  )
   const goTo = (entry: InboxEntry) => {
     select(openTarget(entry).id)
     focusCard(entry)

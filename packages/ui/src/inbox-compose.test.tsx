@@ -319,6 +319,20 @@ test('a lone reply opens by itself, but not once the user is in the message box;
   expect(box()).not.toBeNull()
 })
 
+test('a card that comes while the user types leaves the box alone, and its Always allow answers from here', () => {
+  const alwaysMessage = { chatId: 'blog', name: 'Blog' }
+  const ask = { kind: 'permission' as const, requestId: 'r1', name: 'Send a message to "Blog"', toolKind: 'other' as const, summary: 'Hi', input: {}, outcome: 'pending' as const, buttons: { allow: 'Send message', deny: 'Don’t send' }, alwaysMessage }
+  render([home, space('Shop')])
+  type('Half a thought')
+  render([home, space('Shop', { status: 'waiting', items: [ask] })])
+  expect(document.activeElement).toBe(box())
+  expect(box()!.value).toBe('Half a thought')
+  const card = document.querySelector('[data-request="r1"]')!
+  act(() => card.querySelector<HTMLButtonElement>('[data-always-message]')!.click())
+  expect(sent).toEqual([{ type: 'permission.respond', chatId: 'shop', requestId: 'r1', allow: true, always: true }])
+  expect(box()!.value).toBe('Half a thought')
+})
+
 test('↓ goes from the last row to the box and ↑ back; Esc steps out of text, and leaves from an empty box', async () => {
   let left = 0
   show(<InboxView {...props([replied('Website'), replied('Shop')])} lost={false} sidebarOpen toggleSidebar={() => {}} columnPx={800} leave={() => left++} />)
