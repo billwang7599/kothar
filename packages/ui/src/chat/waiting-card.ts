@@ -214,7 +214,7 @@ export function askWords(p: Permission, chat: ChatView): AskWords {
  * draws above its card); undefined when the engine gave none, or the request belongs to no step.
  */
 export function diffsAsked(chat: ChatView, requestId: string) {
-  const step = chat.items.find((i) => i.kind === 'tool' && i.permission?.requestId === requestId)
+  const step = chat.items.findLast((i) => i.kind === 'tool' && i.permission?.requestId === requestId)
   return step?.kind === 'tool' && step.diffs?.length ? { diffs: step.diffs, toolId: step.toolId } : undefined
 }
 

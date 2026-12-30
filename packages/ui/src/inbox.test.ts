@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { INBOX_TARGET, inboxAnnouncement, inboxEntries, inboxLabel, inboxReplies, repliesAnnouncement } from './inbox.ts'
-import { inboxGroups, lastLine, openTarget, replyWords, waitedFor, whereFrom } from './inbox-cards.ts'
+import { answeredWords, inboxGroups, lastLine, openTarget, replyWords, waitedFor, whereFrom } from './inbox-cards.ts'
 import { merged } from './notifications.ts'
 import type { ChatView, Permission } from './state.ts'
 
@@ -88,6 +88,15 @@ test('a wait seen after a reload dates from its chat’s latest step', () => {
     entries: [{ type: 'user.message', at: at(7), text: 'Plan it' } as never],
   })
   expect(inboxEntries([plan], NOW)[0]!.since).toBe(NOW - 7 * 60_000)
+})
+
+test('a card whose engine used its id before counts from its own request, and folds with its own answer', () => {
+  const asked = (minutesAgo: number) => permissionIn('a', 'codex-0', minutesAgo)
+  const waiting = { ...asked(3), items: [{ kind: 'permission' as const, ...ask('codex-0', 'denied') }, ...asked(3).items], entries: [...asked(600).entries!, ...asked(3).entries!] }
+  const entry = inboxEntries([waiting], NOW)[0]!
+  expect(entry.since).toBe(NOW - 3 * 60_000)
+  const settled = { ...waiting, items: waiting.items.with(-1, { kind: 'permission', ...ask('codex-0', 'allowed') }) }
+  expect(answeredWords(entry, [settled])).toBe('Approved')
 })
 
 test('a wait keeps the time it was first seen', () => {

@@ -618,6 +618,33 @@ describe('reduce', () => {
     expect(items(auto)[0]).toMatchObject({ requestId: 'r1', outcome: 'denied', auto: true })
   })
 
+  it('answers only the card still waiting when an engine uses a request id again in a later turn', () => {
+    const turn = (toolId: string | undefined, summary: string, allow: boolean): Action[] => [
+      ...(toolId ? [entry('a', { type: 'tool.started', toolId, name: 'Bash', kind: 'shell', summary, input: {} })] : []),
+      entry('a', { type: 'permission.requested', requestId: 'codex-0', ...(toolId && { toolId }), name: 'Bash', kind: 'shell', summary, input: { command: summary } }),
+      entry('a', { type: 'permission.resolved', requestId: 'codex-0', allow }),
+      entry('a', { type: 'turn.completed' }),
+    ]
+    const onCalls = run(snapshot([chat('a')]), ...turn('t1', 'rm -rf build', false), ...turn('t2', 'ls', true))
+    expect(items(onCalls)).toMatchObject([
+      { summary: 'rm -rf build', permission: { outcome: 'denied' } },
+      { summary: 'ls', permission: { outcome: 'allowed' } },
+    ])
+    const alone = run(snapshot([chat('a')]), ...turn(undefined, 'rm -rf build', false), ...turn(undefined, 'ls', true))
+    expect(items(alone)).toMatchObject([
+      { summary: 'rm -rf build', outcome: 'denied' },
+      { summary: 'ls', outcome: 'allowed' },
+    ])
+    const question = (answers?: Record<string, string[]>): Action[] => [
+      entry('a', { type: 'question.asked', requestId: 'codex-1', questions: [{ header: 'Pick', question: 'Which?', options: [], multiSelect: false }] }),
+      entry('a', { type: 'question.resolved', requestId: 'codex-1', ...(answers && { answers }) }),
+      entry('a', { type: 'turn.completed' }),
+    ]
+    const asked = run(snapshot([chat('a')]), ...question(), ...question({ 'Which?': ['B'] }))
+    expect(items(asked)).toMatchObject([{ outcome: 'skipped' }, { outcome: 'answered', answers: { 'Which?': ['B'] } }])
+    expect(items(asked)[0]).not.toHaveProperty('answers')
+  })
+
   it('marks a card another window answered first, where it sits, with no toast', () => {
     const requested = run(
       snapshot([chat('a')]),

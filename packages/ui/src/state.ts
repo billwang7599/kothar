@@ -439,6 +439,8 @@ function withEntry(items: Item[], entry: Shown, logged?: number): Item[] {
         i.kind === 'tool' && own(i) ? { ...i, state: i.state === 'running' ? 'waiting' : i.state, permission } : i,
       )
     }
+    // An engine may start its request ids again each session (Codex does), so an older card can have the same id: an answer
+    // goes only to the one still waiting.
     case 'permission.resolved': {
       const resolve = <P extends Permission>(p: P): P => ({
         ...p,
@@ -446,9 +448,9 @@ function withEntry(items: Item[], entry: Shown, logged?: number): Item[] {
         ...(entry.auto && { auto: true }),
       })
       return items.map((i) =>
-        i.kind === 'permission' && i.requestId === entry.requestId
+        i.kind === 'permission' && i.requestId === entry.requestId && i.outcome === 'pending'
           ? resolve(i)
-          : i.kind === 'tool' && i.permission?.requestId === entry.requestId
+          : i.kind === 'tool' && i.permission?.requestId === entry.requestId && i.permission.outcome === 'pending'
             ? { ...i, state: i.state === 'waiting' ? 'running' : i.state, permission: resolve(i.permission) }
             : i,
       )
@@ -466,7 +468,7 @@ function withEntry(items: Item[], entry: Shown, logged?: number): Item[] {
     case 'question.resolved': {
       const { requestId, answers } = entry
       const outcome = answers ? { outcome: 'answered' as const, answers } : { outcome: 'skipped' as const }
-      return items.map((i) => (i.kind === 'question' && i.requestId === requestId ? { ...i, ...outcome } : i))
+      return items.map((i) => (i.kind === 'question' && i.requestId === requestId && i.outcome === 'pending' ? { ...i, ...outcome } : i))
     }
     case 'turn.completed':
     case 'session.ended': {

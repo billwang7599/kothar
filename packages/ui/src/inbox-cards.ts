@@ -66,13 +66,13 @@ export function answeredWords(entry: InboxEntry, chats: ChatView[]): string {
   if (entry.kind === 'wait') return 'Answered'
   const chat = chats.find((c) => c.id === entry.chat.id)
   if (entry.kind === 'question') {
-    const outcome = chat?.items.find((i): i is QuestionItem => i.kind === 'question' && i.requestId === entry.question.requestId)?.outcome
+    const outcome = chat?.items.findLast((i): i is QuestionItem => i.kind === 'question' && i.requestId === entry.question.requestId)?.outcome
     return outcome === 'skipped' ? 'Skipped' : outcome === 'cancelled' ? 'Cancelled' : 'Answered'
   }
   const id = entry.permission.requestId
   const outcome = chat?.items
     .flatMap((i) => (i.kind === 'permission' ? [i] : i.kind === 'tool' && i.permission ? [i.permission] : []))
-    .find((p) => p.requestId === id)?.outcome
+    .findLast((p) => p.requestId === id)?.outcome
   return outcome === 'denied' ? 'Denied' : outcome === 'cancelled' ? 'Cancelled' : 'Approved'
 }
 

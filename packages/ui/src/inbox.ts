@@ -24,7 +24,8 @@ export type InboxEntry = {
 const waitSeen = new Map<string, number>()
 
 const askedAt = (chat: ChatView, type: 'permission.requested' | 'question.asked', requestId: string) => {
-  const entry = chat.entries?.find((e) => e.type === type && 'requestId' in e && e.requestId === requestId)
+  // The last with this id: an engine may start its ids again each session.
+  const entry = chat.entries?.findLast((e) => e.type === type && 'requestId' in e && e.requestId === requestId)
   const at = entry && 'at' in entry ? Date.parse(entry.at) : NaN
   return Number.isNaN(at) ? undefined : at
 }
