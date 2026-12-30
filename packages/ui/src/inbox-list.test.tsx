@@ -339,8 +339,8 @@ test('the live region speaks when a card arrives, not when one leaves', () => {
   expect(region().textContent).toBe('2 cards need you in the Inbox')
 })
 
-const view = (chats: ChatView[], leave = () => {}, Shown = InboxView) => (
-  <Shown loaded newSpace={() => {}} extensions={[]} chats={chats} connected send={(m) => sent.push(m)} select={() => {}} lost={false} sidebarOpen toggleSidebar={() => {}} columnPx={800} leave={leave} />
+const view = (chats: ChatView[], Shown = InboxView) => (
+  <Shown loaded newSpace={() => {}} extensions={[]} chats={chats} connected send={(m) => sent.push(m)} select={() => {}} lost={false} sidebarOpen toggleSidebar={() => {}} columnPx={800} />
 )
 
 test('the Inbox opened before its code is in shows its header at once, and its rows once they load', async () => {
@@ -350,7 +350,7 @@ test('the Inbox opened before its code is in shows its header at once, and its r
     root.render(
       <Tooltip.Provider>
         <LazyMotion features={domAnimation}>
-          {view([waiting('a', 'r1')], undefined, InboxView)}
+          {view([waiting('a', 'r1')], InboxView)}
         </LazyMotion>
       </Tooltip.Provider>,
     ),
@@ -362,11 +362,10 @@ test('the Inbox opened before its code is in shows its header at once, and its r
   await vi.waitFor(() => expect(row()).not.toBeNull())
 })
 
-test('Esc goes back to the chat; from a field it steps out to the row first, keeping what’s typed', async () => {
-  const leave = vi.fn()
+test('Esc steps out of a field to its row, keeping what’s typed, and never leaves', async () => {
   await import('./inbox-list.tsx')
   const done = chat('esc', { doneAt: '2026-01-02T00:00:00.000Z', lastTurn: { asked: 'Do it', answer: 'Done.' } })
-  act(() => root.render(wrap(view([done], leave))))
+  act(() => root.render(wrap(view([done]))))
   await vi.waitFor(() => expect(host.querySelector('[data-inbox-row]')).not.toBeNull())
   act(() => host.querySelector<HTMLElement>('[data-inbox-row]')!.click())
   const field = host.querySelector<HTMLTextAreaElement>('[data-reply-box]')!
@@ -381,11 +380,10 @@ test('Esc goes back to the chat; from a field it steps out to the row first, kee
   escape({ isComposing: true })
   expect(document.activeElement).toBe(field)
   escape()
-  expect(leave).not.toHaveBeenCalled()
   expect(document.activeElement).toBe(host.querySelector('[data-inbox-row]'))
   expect(field.value).toBe('half a thought')
   escape()
-  expect(leave).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(host.querySelector('[data-inbox-row]'))
 })
 
 test('a merged notification opens the Inbox when clicked; a single one opens its chat', () => {

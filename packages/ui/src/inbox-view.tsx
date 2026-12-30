@@ -5,7 +5,6 @@ import { Contained } from './contained.tsx'
 import { PanelToggle } from './controls.tsx'
 import { inboxAnnouncement, inboxEntries, inboxLabel, repliesAnnouncement, useWaiting } from './inbox.ts'
 import type { InboxList } from './inbox-list.tsx'
-import { inboxTop } from './inbox-shown.ts'
 import { lateView } from './late.ts'
 import { usePhone } from './layout.ts'
 import { setupUnseen } from './setup-notice.tsx'
@@ -27,31 +26,27 @@ type InboxViewProps = ListProps & {
   sidebarOpen: boolean
   toggleSidebar: () => void
   columnPx: number
-  /** Back to the chat it was opened from. */
-  leave: () => void
 }
 
 /**
- * Esc goes back to the chat, as it closes whatever else was opened over one. From a field it only steps out to its row,
- * and from the message box to the list, so what's being typed is never taken away by one press; an empty message box has
- * nothing to take. A menu or tooltip open over the Inbox takes the key first.
+ * Esc steps out of a field, with what's typed kept: to its row, and from the message box to the first one. It never
+ * leaves the Inbox, which is where everything else opens from. A menu or tooltip open over the Inbox takes the key first.
  */
-function onEscape(e: KeyboardEvent<HTMLElement>, leave: () => void) {
+function onEscape(e: KeyboardEvent<HTMLElement>) {
   const at = e.target as HTMLElement
-  if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing || !e.currentTarget.contains(at)) return
+  if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing || !e.currentTarget.contains(at) || !at.matches('input, textarea')) return
+  const entry = at.closest('[data-inbox-entry]') ?? (at.closest('[data-inbox-compose]') && e.currentTarget)
+  const row = entry?.querySelector<HTMLElement>('[data-inbox-row]')
+  if (!row) return
   e.preventDefault()
-  const row = at.matches('[data-inbox-compose] textarea')
-    ? (at as HTMLTextAreaElement).value && inboxTop()
-    : at.matches('input, textarea') && at.closest('[data-inbox-entry]')?.querySelector<HTMLElement>('[data-inbox-row]')
-  if (row) row.focus()
-  else leave()
+  row.focus()
 }
 
 /**
  * The Inbox in the main area, where the open chat shows otherwise (inbox-shown.ts), under the same kind of header. If
  * its list can't be drawn, only that says so. Memoized as the list is: its chats stay the same while a reply streams.
  */
-export const InboxView = memo(function InboxView({ lost, sidebarOpen, toggleSidebar, columnPx, leave, ...list }: InboxViewProps) {
+export const InboxView = memo(function InboxView({ lost, sidebarOpen, toggleSidebar, columnPx, ...list }: InboxViewProps) {
   const phone = usePhone()
   return (
     <main
@@ -59,7 +54,7 @@ export const InboxView = memo(function InboxView({ lost, sidebarOpen, toggleSide
       style={{ '--column': `${columnPx}px` } as CSSProperties}
       aria-label="Inbox"
       data-inbox-view
-      onKeyDown={(e) => onEscape(e, leave)}
+      onKeyDown={onEscape}
     >
       <LostConnection show={lost} />
       <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12" data-inbox-header data-hairline="bottom">

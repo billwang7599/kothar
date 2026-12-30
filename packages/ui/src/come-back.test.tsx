@@ -77,6 +77,8 @@ beforeAll(() => {
 beforeEach(async () => {
   vi.restoreAllMocks()
   localStorage.clear()
+  // In a chat, not on the Inbox, where a window opens.
+  sessionStorage.setItem('kothar.inChat', 'true')
   await start()
 }, 120_000)
 // The last window closes too, so nothing it still had planned runs once the page is gone.

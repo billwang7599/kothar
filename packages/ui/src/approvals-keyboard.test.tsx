@@ -30,6 +30,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let root: Root
 let container: HTMLElement
 
+// In a chat, not on the Inbox, where a window opens.
+beforeEach(() => showInbox(false))
 beforeEach(() => {
   vi.stubGlobal(
     'ResizeObserver',

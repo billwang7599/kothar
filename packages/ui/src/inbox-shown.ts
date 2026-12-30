@@ -4,10 +4,12 @@ import { typesByTouch } from './layout.ts'
 
 /**
  * Whether the main area shows the Inbox (inbox-view.tsx) in place of the open chat, which stays selected behind it, to
- * come back to. For as long as the window lives: a reload comes back to the Inbox, and a launch starts in a chat.
+ * come back to. It's where the window opens. Being in a chat is what's kept, for as long as the window lives: a reload
+ * comes back to that chat, and a launch opens the Inbox.
  */
-const KEY = computerKey('kothar.inboxShown')
-let shown = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(KEY) === 'true'
+const KEY = computerKey('kothar.inChat')
+let shown = typeof sessionStorage === 'undefined' || sessionStorage.getItem(KEY) !== 'true'
+let landed = shown
 const listeners = new Set<() => void>()
 
 export const inboxShown = () => shown
@@ -16,10 +18,14 @@ export const inboxShown = () => shown
 export function showInbox(on: boolean) {
   if (on === shown) return
   shown = on
+  landed = false
   listeners.forEach((listener) => listener())
-  if (on) sessionStorage.setItem(KEY, 'true')
-  else sessionStorage.removeItem(KEY)
+  if (on) sessionStorage.removeItem(KEY)
+  else sessionStorage.setItem(KEY, 'true')
 }
+
+/** Whether it shows because the window opened on it, not because the user came to it. */
+export const landedOnInbox = () => landed
 
 export const useInboxShown = () =>
   useSyncExternalStore(

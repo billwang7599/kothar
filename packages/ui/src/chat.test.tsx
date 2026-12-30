@@ -55,6 +55,7 @@ import {
 import { CUT_OFF_BY_RESTART_START } from '@kothar/core/shared'
 import type { ChatView, Item } from './state.ts'
 import { FoldersPanelBody } from './chat/space-folders.tsx'
+import { showInbox } from './inbox-shown.ts'
 
 // Extension panels load late (extension-viewer.tsx); these tests draw them with their code already in.
 beforeAll(async () => void (await LateExtensionViewer.late.start()))
@@ -97,6 +98,8 @@ let container: HTMLElement
 beforeAll(async () => void (await FoldersPanelBody.late.start()))
 beforeAll(async () => void (await SignInProgress.late.start()))
 
+// In a chat, not on the Inbox, where a window opens.
+beforeEach(() => showInbox(false))
 beforeEach(() => {
   page.scrollHeight = 2000
   resetReveals()

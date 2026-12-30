@@ -12,6 +12,7 @@ import { EngineBlockContext } from './engine-state.tsx'
 import { InboxList } from './inbox-list.tsx'
 import { forgetAsked } from './inbox-asked.ts'
 import { refusedBox, setInboxTo } from './inbox-to.ts'
+import { inboxShown, showInbox } from './inbox-shown.ts'
 import { INBOX_TARGET, setWaiting } from './inbox.ts'
 import { InboxView } from './inbox-view.tsx'
 import type { ChatView } from './state.ts'
@@ -49,6 +50,9 @@ let made: number
 let onLine: boolean
 
 beforeEach(() => {
+  // Come to by the user, not where the window opened.
+  showInbox(false)
+  showInbox(true)
   localStorage.clear()
   sessionStorage.clear()
   onLine = true
@@ -378,9 +382,12 @@ test('a card that comes while the user types leaves the box alone, and its Alway
   expect(box()!.value).toBe('Half a thought')
 })
 
-test('↓ goes from the end of the box to the first row and ↑ back; Esc steps out of text, and leaves from an empty box', async () => {
-  let left = 0
-  show(<InboxView {...props([replied('Website'), replied('Shop')])} lost={false} sidebarOpen toggleSidebar={() => {}} columnPx={800} leave={() => left++} />)
+test('↓ goes from the end of the box to the first row and ↑ back; Esc steps out too, words or not', async () => {
+  // As the late list sees it: another test loads its code afresh.
+  const { showInbox } = await import('./inbox-shown.ts')
+  showInbox(false)
+  showInbox(true)
+  show(<InboxView {...props([replied('Website'), replied('Shop')])} lost={false} sidebarOpen toggleSidebar={() => {}} columnPx={800} />)
   // The list loads late.
   await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-inbox-row]')))
   const [first] = document.querySelectorAll<HTMLElement>('[data-inbox-row]')
@@ -398,15 +405,38 @@ test('↓ goes from the end of the box to the first row and ↑ back; Esc steps 
   act(() => box()!.focus())
   key(box()!, 'Escape')
   expect(document.activeElement).toBe(first)
-  expect(left).toBe(0)
   type('')
   key(box()!, 'Escape')
-  expect(left).toBe(1)
+  expect(document.activeElement).toBe(first)
+  expect(inboxShown()).toBe(true)
 })
 
-test('with no rows, opening the Inbox puts the cursor in the box', () => {
+test('with no rows, opening the Inbox puts the cursor in the box; with some, on the first', () => {
   render([home])
   expect(document.activeElement).toBe(box())
+  show(null)
+  render([asks('Website')])
+  expect(document.activeElement).toBe(document.querySelector('[data-inbox-row]'))
+})
+
+test('a window that opens on it has the cursor in the box, whatever waits; not by touch, nor under a dialog', async () => {
+  const launch = async () => {
+    show(null)
+    ;(document.activeElement as HTMLElement).blur()
+    vi.resetModules()
+    const { InboxList } = await import('./inbox-list.tsx')
+    show(<InboxList {...props([asks('Website')])} />)
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    return document.activeElement
+  }
+  expect(await launch()).toBe(box())
+  const dialog = document.body.appendChild(document.createElement('div'))
+  dialog.setAttribute('role', 'dialog')
+  expect(await launch()).toBe(document.body)
+  dialog.remove()
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: /coarse/.test(query), addEventListener() {}, removeEventListener() {} }))
+  expect(await launch()).toBe(document.body)
+  vi.unstubAllGlobals()
 })
 
 test('with no spaces it leads to making one, with the text kept', () => {

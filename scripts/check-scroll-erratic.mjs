@@ -212,7 +212,7 @@ try {
           pages.push({ ms: sent ? Math.round(performance.now() - sent) : -1, entries: m.entries.length, kb: Math.round(payload.length / 1024) })
         })
       })
-    await page.addInitScript(() => sessionStorage.setItem('kothar.intro.played', 'true'))
+    await page.addInitScript(() => (sessionStorage.setItem('kothar.intro.played', 'true'), sessionStorage.setItem('kothar.inChat', 'true')))
     await page.goto(`http://127.0.0.1:${port}/#token=su`)
     await page.getByText(title, { exact: true }).first().click()
     const box = page.locator('main textarea').last()

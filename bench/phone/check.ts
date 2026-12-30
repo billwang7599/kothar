@@ -368,6 +368,9 @@ async function popupFills(page: Page, tag: string, title: string) {
   expectThat(!fair.length, `${tag}: no finger area covers a neighbour in ${title} ${fair.join('; ')}`)
 }
 
+/** A launch opens Home's own screen; these checks are about a chat, so they start as a reload in one does. */
+const IN_CHAT = `if (window === window.top) sessionStorage.setItem('kothar.inChat', 'true')`
+
 /** The Inbox is a view, not a popup: it has the whole window as a chat does, with the list button in its header. */
 async function inboxFills(page: Page, tag: string) {
   const view = page.locator('[data-inbox-view]')
@@ -386,6 +389,7 @@ async function inboxFills(page: Page, tag: string) {
 async function run(engine: BrowserType, name: string, size: { width: number; height: number }, url: string) {
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
+  await context.addInitScript(IN_CHAT)
   const page = await context.newPage()
   await page.addInitScript(FAKE_KEYBOARD)
   const errors: string[] = []
@@ -576,6 +580,7 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
 async function keyboardRun(engine: BrowserType, name: string, size: { width: number; height: number }, url: string) {
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
+  await context.addInitScript(IN_CHAT)
   const page = await context.newPage()
   await page.addInitScript(FAKE_KEYBOARD)
   page.setDefaultTimeout(8000)
@@ -601,6 +606,7 @@ async function keyboardRun(engine: BrowserType, name: string, size: { width: num
 async function swipeRun(engine: BrowserType, name: string, size: { width: number; height: number }, url: string) {
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
+  await context.addInitScript(IN_CHAT)
   const page = await context.newPage()
   page.setDefaultTimeout(8000)
   const tag = `${name} ${size.width}×${size.height} swipe`
@@ -627,6 +633,7 @@ async function picturesRun(engine: BrowserType, name: string, size: { width: num
   const address = paired ? await withoutToken(kothar.url) : undefined
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2 })
+  await context.addInitScript(IN_CHAT)
   const page = await context.newPage()
   page.setDefaultTimeout(8000)
   const tag = `${name} ${size.width}×${size.height} ${kind}${paired ? ', no token in the address' : ''}`
@@ -655,6 +662,7 @@ async function sizesRun(engine: BrowserType, name: string, size: { width: number
   const kothar = await startKothar({ accounts: true })
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: name === 'chromium' ? true : undefined, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light' })
+  await context.addInitScript(IN_CHAT)
   const page = await context.newPage()
   await page.addInitScript(FAKE_KEYBOARD)
   if (textSize) await page.addInitScript((px) => localStorage.setItem('kothar.fontSize', px), textSize)
@@ -692,6 +700,7 @@ async function namesRun(engine: BrowserType, name: string, size: { width: number
   const kothar = await startKothar({ names: true })
   const browser = await engine.launch()
   const context = await browser.newContext({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light' })
+  await context.addInitScript(IN_CHAT)
   const page = await context.newPage()
   page.setDefaultTimeout(10_000)
   const tag = `${name} ${size.width}×${size.height} names`

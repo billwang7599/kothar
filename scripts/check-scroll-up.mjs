@@ -145,6 +145,7 @@ try {
     await page.addInitScript(() => {
       // The intro plays once per launch; this page counts as already past it.
       sessionStorage.setItem('kothar.intro.played', 'true')
+      sessionStorage.setItem('kothar.inChat', 'true')
       // The last place the transcript's view was left, by a scroll event or by Kothar setting it, and that place at the
       // user's first step once armed: their step's own event can come after the browser has already moved the view.
       const isList = (el) => !!el?.hasAttribute?.('data-transcript-scroller')

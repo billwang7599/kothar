@@ -221,6 +221,8 @@ async function run(engine: BrowserType, name: string) {
   await context.addCookies([{ name: DEVICE_COOKIE, value: read, url: `${PUBLIC}/`, secure: true, httpOnly: true, sameSite: 'Strict' }])
   await context.addInitScript((key) => localStorage.setItem('kothar.device', key), key)
   const net = await serveAsTailscale(context, () => port, { read, key })
+  // In a chat, as a reload there opens; a launch opens Home.
+  await context.addInitScript(() => sessionStorage.setItem('kothar.inChat', 'true'))
   const page = await context.newPage()
   const errors: string[] = []
   page.on('pageerror', (e) => /ResizeObserver loop/.test(String(e)) || errors.push(String(e)))

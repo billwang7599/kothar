@@ -62,6 +62,7 @@ async function open(browser: Browser, kothar: Running, os: Scheme, pick: Scheme)
   await page.addInitScript((pick: string) => {
     if (window !== window.top) return
     sessionStorage.setItem('kothar.intro.played', 'true')
+    sessionStorage.setItem('kothar.inChat', 'true')
     localStorage.setItem('kothar.selectedChat', 'a11yspace')
     localStorage.setItem('kothar.scheme', pick)
   }, pick)

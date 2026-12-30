@@ -8,11 +8,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { PermissionPrompt } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import type { ChatView, Item, Permission } from '../state.ts'
+import { showInbox } from '../inbox-shown.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 let root: Root
 let host: HTMLElement
+// In a chat, not on the Inbox, where a window opens.
+beforeEach(() => showInbox(false))
 beforeEach(() => {
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)

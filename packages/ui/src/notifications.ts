@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { ChatEntry, CoreMessage } from '@kothar/core/shared'
 import { answersElsewhere } from '@kothar/core/turn-inputs'
 import { INBOX_TARGET } from './inbox.ts'
-import type { ChatView } from './state.ts'
+import { goesOnByItself, type ChatView } from './state.ts'
 
 /**
  * System notifications: a chat needs the user (a permission request, a question, an extension's waiting bar), a
@@ -29,10 +29,13 @@ export type Notice = {
   open?: string
   title: string
   body: string
+  /** The Inbox has a row for it. */
+  listed?: boolean
 }
 
-// What the user sees now: the open chat, and whether Kothar's window is in front.
-export type Seen = { chats: ChatView[]; selectedId: string; looking: boolean }
+// What the user sees now: the open chat, whether Kothar's window is in front, and whether the Inbox is in view with
+// nothing over it.
+export type Seen = { chats: ChatView[]; selectedId: string; looking: boolean; inbox?: boolean }
 
 // The more urgent of two notices about one chat in a burst is the one kept.
 const URGENCY: Record<Notice['kind'], number> = { needsYou: 3, errors: 2, extension: 1, finished: 0 }
@@ -80,7 +83,7 @@ export function wanted(notice: Notice, seen: Seen, settings: NotificationPrefs):
   if (!settings.enabled) return false
   if (notice.kind !== 'extension' && !settings[notice.kind]) return false
   if (!seen.looking) return true
-  if (notice.kind === 'finished') return false
+  if (notice.kind === 'finished' || (seen.inbox && notice.listed)) return false
   const chat = notice.chatId === undefined ? undefined : seen.chats.find((c) => c.id === notice.chatId)
   const selected = seen.chats.find((c) => c.id === seen.selectedId)
   return !chat || !selected || rootOf(seen.chats, chat).id !== rootOf(seen.chats, selected).id
@@ -144,12 +147,14 @@ export function createNotifier(show: (shown: Shown) => void, options: { timer?: 
     handle ??= timer.set(flush, COALESCE_MS)
   }
 
-  const aboutChat = (seen: Seen, chatId: string, kind: NotifyKind, body: string): Notice | undefined => {
+  const aboutChat = (seen: Seen, chatId: string, kind: NotifyKind, body: string, hasRow = true): Notice | undefined => {
     const chat = seen.chats.find((c) => c.id === chatId)
     if (!chat) return undefined
     const root = rootOf(seen.chats, chat)
     const title = root === chat ? chat.name : `${root.name}: ${chat.name}`
-    return { kind, chatId, open: root.id, title, body: excerpt(body) }
+    // A subagent's error goes to its space, which carries on.
+    const listed = hasRow && !root.archived && (kind !== 'errors' || root === chat)
+    return { kind, chatId, open: root.id, title, body: excerpt(body), ...(listed && { listed }) }
   }
 
   const onEntry = (seen: Seen, chatId: string, entry: ChatEntry): Notice | undefined => {
@@ -193,7 +198,7 @@ export function createNotifier(show: (shown: Shown) => void, options: { timer?: 
       else if (message.type === 'chat.waits') {
         const before = new Set(seen.chats.find((c) => c.id === message.chatId)?.waits?.map((w) => w.text))
         const fresh = message.waits.find((w) => !before.has(w.text))
-        if (fresh) notice = aboutChat(seen, message.chatId, 'needsYou', fresh.text)
+        if (fresh) notice = aboutChat(seen, message.chatId, 'needsYou', fresh.text, !goesOnByItself(fresh))
       } else if (message.type === 'notify') {
         const chat = message.chatId === undefined ? undefined : seen.chats.find((c) => c.id === message.chatId)
         notice = {

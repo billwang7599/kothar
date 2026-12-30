@@ -79,7 +79,7 @@ import { receiveCopyChanges } from './folder-copies-store.ts'
 import { receiveCarryover, receiveImported, receiveSuggestions } from './setup-store.ts'
 import { receiveToolCost } from './settings/tool-cost-store.ts'
 import { receiveNaming } from './chat/message-actions.tsx'
-import { wantComposerFocus } from './composer-focus.ts'
+import { coveredByDialog, wantComposerFocus } from './composer-focus.ts'
 import { followWindowFocus } from './window-focus.ts'
 import { useSheetEscape } from './sheet.ts'
 import { useUpdates, type UpdatesBridge } from './updates.ts'
@@ -249,6 +249,12 @@ function Window() {
 
 type AppProps = { state: State; dispatch: (action: Action) => void; latest: () => State }
 
+/** The message box in view asks for the cursor (composer-focus.ts): the Inbox's, or the open chat's. */
+function askForCursor(selectedId: string) {
+  const chatId = inboxShown() ? INBOX_TARGET : selectedId
+  if (chatId) wantComposerFocus(chatId)
+}
+
 // Drawn again only when the quiet state changes; `dispatch` and `latest` never do.
 // A phone narrower than the desktop's least window (360 px) fits the window, not past its edge.
 const SHELL_MIN_WIDTH = `min(${MIN_WINDOW_PX.width}px, 100vw)`
@@ -268,7 +274,8 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
         // messages and all.
         // Behind the Inbox the open chat is out of view, as every other one is.
         const { chats, selectedId } = latest()
-        notifier.observe(action, { chats, selectedId: inboxShown() ? '' : selectedId, looking: isLooking() })
+        const inInbox = inboxShown()
+        notifier.observe(action, { chats, selectedId: inInbox ? '' : selectedId, looking: isLooking(), inbox: inInbox && !coveredByDialog() })
       }
       // New space's folder was refused: its dialog says so, with no toast beside it.
       if (action.type === 'error' && action.request !== undefined) {
@@ -614,14 +621,14 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   }
   // How it's opened from outside React (inbox-shown.ts), always this render's.
   setInboxOpener(() => void openInboxHere())
-  // Back to the chat behind it; with no space there at all, to the screen that says so.
-  const leaveInbox = useCallback(() => {
+  // To the chat behind it; with no space there at all, to the screen that says so.
+  const leaveInbox = () => {
     const { selectedId, chats, groups } = latest()
     // None behind it, but one was made while the user was here: that one.
     const back = selectedId || nthSpace(chats, 1, { groups, collapsed: new Set() })
     if (back) select(back)
     else showInbox(false)
-  }, [latest, select])
+  }
   // The key goes there and back. Under a popup, the popup goes first.
   const toggleInbox = () => (inInbox && !currentPopup() ? leaveInbox() : openInbox())
   // The setup screen, reopened from Settings → Engines or the palette's Setup: on Pick your AI, never the intro. A new
@@ -633,23 +640,22 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     setSetupScreen(true)
   }, [setSetupScreen])
   // Gone through to the end, the next launch goes from the intro straight into the app; skipped, setup comes back.
-  // Leaving it (the intro handing off, or setup done or skipped), the open chat's message box takes the cursor, so the
-  // first thing typed lands there rather than nowhere.
+  // Leaving it (the intro handing off, or setup done or skipped), the message box in view takes the cursor, so the first
+  // thing typed lands there rather than nowhere.
   const closeSetupScreen = useCallback((done: boolean) => {
     setSetupScreen(false)
     if (done) send({ type: 'setup.note', what: 'done' })
-    const { selectedId } = latest()
-    if (selectedId) wantComposerFocus(selectedId)
+    askForCursor(latest().selectedId)
   }, [send, setSetupScreen, latest])
   // The chats there were, so a space that's just been made opens as if picked: its message box takes focus. The first
-  // list (a window opening straight into the workspace, such as a reload) asks for the open chat's box too; behind the
+  // list (a window opening straight into the workspace, such as a reload) asks for the box in view too; behind the
   // intro or setup the ask lapses, and closing them asks again (closeSetupScreen).
   const knownChats = useRef<Set<string> | null>(null)
   useEffect(() => {
     if (!state.loaded) return
     const known = knownChats.current
     knownChats.current = new Set(chrome.map((c) => c.id))
-    if (!known && state.selectedId) wantComposerFocus(state.selectedId)
+    if (!known) askForCursor(state.selectedId)
     if (!known || !state.selectedId || known.has(state.selectedId)) return
     select(state.selectedId)
   }, [state.loaded, chrome, state.selectedId, select])
@@ -967,7 +973,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                 sidebarOpen={sidebarShown}
                 toggleSidebar={toggleSidebar}
                 columnPx={columnPx}
-                leave={leaveInbox}
                 chats={chrome}
                 loaded={state.loaded}
                 groups={state.groups}

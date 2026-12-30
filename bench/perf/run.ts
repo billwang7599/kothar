@@ -139,6 +139,8 @@ async function open(browser: any, kothar: Running, { chat = LONG.id, skipIntro =
   await page.addInitScript(
     ({ chat, skipIntro }: { chat: string; skipIntro: boolean }) => {
       if (skipIntro) sessionStorage.setItem('kothar.intro.played', 'true')
+      // In the chat, as a reload there opens; a launch, which the intro belongs to, opens Home.
+      if (skipIntro) sessionStorage.setItem('kothar.inChat', 'true')
       localStorage.setItem('kothar.selectedChat', chat)
     },
     { chat, skipIntro },

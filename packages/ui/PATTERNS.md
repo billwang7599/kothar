@@ -57,7 +57,8 @@ Artifacts, Research, Notes, Memory, Marketplace and Settings are popups. The Inb
 ### The Inbox is a view
 
 The Inbox (`InboxView`, inbox-view.tsx) shows in the main area in the chat's place, since catching up with the spaces is
-as much the app's work as talking to one. It's the only such view so far. It has what a chat has and nothing of a popup:
+as much the app's work as talking to one. It's where the window opens, and the only such view so far. It has what a chat
+has and nothing of a popup:
 
 - **A header bar like a chat's:** the sidebar's toggle (a phone's list button) and its name. No ×, no Maximise, no right
   sidebar and no toggle for one: those are a chat's.
@@ -68,8 +69,12 @@ as much the app's work as talking to one. It's the only such view so far. It has
   and no space's is.
 - **The chat behind it isn't in view.** What asks "is the user looking at this chat?" goes by `viewed` in main.tsx (unread,
   notifications, keys, commands), never by the selected chat.
-- **Leaving it:** any space, its own shortcut again, or Esc, all to a chat; the one behind it is as it was left. Esc in a
-  field only steps out to its row, with the text kept. Popups open over it and close back to it.
+- **Leaving it:** any space, or its own shortcut again for the chat behind it, which is as it was left. Esc doesn't: this
+  is where the app starts, so there's nothing to go back to. In a field it steps out to its row, with the text kept.
+  Popups open over it and close back to it.
+- **A launch opens it, a reload comes back to the chat** the user was in (`inbox-shown.ts`).
+- **No notification for what its list already shows** while the user has it in view: the window in front, no dialog over
+  it. A subagent's failure still tells, as it has no row.
 
 ### The Inbox's message box
 
@@ -93,9 +98,9 @@ leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `S
   rows.
 - **Nothing opens or moves under someone writing.** While the box holds words, a reply that comes in stays a closed row,
   and the sphere keeps its size.
-- **Focus:** the Inbox's first row, so what needs the user comes first; with no rows, the box (never by touch: no
-  keyboard comes up unasked). ↑ from the first row goes to the box, ↓ from the end of its text goes back. Esc with words
-  in it goes to the first row, and in an empty box leaves the Inbox.
+- **Focus:** at launch, and once setup is done, the box: they can just type. Opened later, the Inbox's first row, so what
+  needs the user comes first; with no rows, the box. Never the box by touch: no keyboard comes up unasked. ↑ from the
+  first row goes to the box, ↓ from the end of its text goes back, and so does Esc.
 - **With no spaces** the picker is a **New space…** button, and Enter opens the same dialog. The space made there is what the
   box is set to, with the text kept and the user still in the Inbox.
 
@@ -346,7 +351,7 @@ the way in stays visible and shows its keys.
   The line never repeats the space, which heads the group. Enter or a click opens the row to the card itself (the
   agent's last line, the card, a ghost **Open chat**), one row at a time, folding open with `MOTION.collapse`; a lone
   card shows open, and stays so when others join it. ↑↓ (Home, End) move focus between rows across groups, and the first
-  row has focus as the Inbox opens (`focusInbox`). Inside an open card the keys are the card's. An extension's wait card
+  row has focus when the user opens the Inbox (`focusInbox`; at launch its message box has it). Inside an open card the keys are the card's. An extension's wait card
   under its row holds only its buttons, at the card's end: the row already says what waits. Its one primary is the
   Inbox-only answer marked primary (Plan's **Approve**), with the bar's own primary (**Show plan**) a ghost beside it.
 - **The Inbox's Replies group** (`ReplyRow`, inbox-reply.tsx) sits under the cards, newest first, under a muted heading:

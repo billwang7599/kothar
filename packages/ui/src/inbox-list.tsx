@@ -7,6 +7,7 @@ import { askText, askWords } from './chat/waiting-card.ts'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { QuestionCard } from './chat/question.tsx'
 import { Waits } from './chat/above-composer.tsx'
+import { coveredByDialog, wantComposerFocus } from './composer-focus.ts'
 import { draftOf } from './drafts.ts'
 import { clearReply, INBOX_TARGET, inboxEntries, useReplies, type InboxEntry } from './inbox.ts'
 import { answeredWords, fromInSpace, INBOX_FILLS, inboxGroups, lastLine, NOTHING_WAITS, openTarget, sphereLine, sphereSpaces } from './inbox-cards.ts'
@@ -15,7 +16,7 @@ import { focusIn, InboxCompose, type InboxComposeProps } from './inbox-compose.t
 import { forgetAsked, useAsked, type Asking } from './inbox-asked.ts'
 import { answerTo, replyKey, ReplyRow } from './inbox-reply.tsx'
 import { isOnline } from './online.ts'
-import { focusInbox } from './inbox-shown.ts'
+import { focusInbox, landedOnInbox } from './inbox-shown.ts'
 import { LiveTime } from './live-time.tsx'
 import type { ChatView } from './state.ts'
 import { MUTED_WRAP } from './shared-classes.ts'
@@ -202,7 +203,7 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
     select(openTarget(entry).id)
     focusCard(entry)
   }
-  // Coming here, focus goes to the first row, so ↓ and Enter work at once; leaving, nothing stays pointed at.
+  // Leaving, nothing stays pointed at.
   const shown = useCallback((el: HTMLElement | null) => {
     if (el) takeFocus()
     return () => light()
@@ -418,9 +419,13 @@ function InboxRow({ entry, open, toggle, goTo, connected, send }: RowProps) {
   )
 }
 
-/** Focus comes to the Inbox as it shows, unless a dialog open over it has it. */
+/**
+ * Focus as the Inbox shows, unless a dialog open over it has it. The user came to it: its first row, so ↓ and Enter work
+ * at once. The window opened on it: its message box, so they can just type (never by touch: composer-focus.ts).
+ */
 const takeFocus = () => {
-  if (!document.querySelector('[role="dialog"][data-state="open"]')) focusInbox()
+  if (landedOnInbox()) wantComposerFocus(INBOX_TARGET)
+  else if (!coveredByDialog()) focusInbox()
 }
 
 /** ↑↓ (Home, End) move focus between the Inbox's rows, from a row, and ↑ from the first to the message box over them; inside a card the keys stay the card's. */

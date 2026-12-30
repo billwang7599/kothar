@@ -151,6 +151,7 @@ async function open(browser: Browser, kothar: Running, scheme: 'light' | 'dark',
     // Only the window itself: an artifact's sandboxed frame has no storage, and reading it there throws.
     if (window !== window.top) return
     if (chat) sessionStorage.setItem('kothar.intro.played', 'true')
+    if (chat) sessionStorage.setItem('kothar.inChat', 'true')
     if (chat) localStorage.setItem('kothar.selectedChat', chat)
     if (theme) localStorage.setItem('kothar.theme', theme)
   }, { chat, theme })
@@ -347,7 +348,7 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await page.keyboard.press('Escape')
     await page.getByRole('option', { name: 'New space…' }).waitFor({ state: 'detached' })
     await page.waitForFunction(() => document.activeElement?.matches('[data-inbox-compose] [role=combobox]'))
-    await page.keyboard.press('Escape')
+    await page.keyboard.press(`${M}+Shift+e`) // back to the chat
 
     // New space, and a toast with Undo.
     await page.getByRole('main', { name: 'Inbox' }).waitFor({ state: 'detached' })

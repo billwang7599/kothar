@@ -10,6 +10,7 @@ import type { ChatDetail, ExtensionContext, ExtensionHost, ExtensionView } from 
 import { CARD, PLAN_FILE, createPlanExtension } from '../../../extensions/plan/index.ts'
 import { NoteView } from './chat/note-view.tsx'
 import { noteViewKey } from './state.ts'
+import { showInbox } from './inbox-shown.ts'
 
 beforeAll(async () => void (await LateExtensionViewer.late.start()))
 
@@ -19,6 +20,8 @@ let root: Root
 let container: HTMLElement
 let composer: HTMLElement
 let elsewhere: HTMLInputElement
+// In a chat, not on the Inbox, where a window opens.
+beforeEach(() => showInbox(false))
 beforeEach(() => {
   composer = document.createElement('div')
   composer.dataset.composer = ''

@@ -290,6 +290,7 @@ async function settingsWindow({ width, height, tokens, scheme = 'dark', fromPage
     localStorage.setItem('kothar.getStarted.dismissed', 'true')
     localStorage.setItem('kothar.showTokens.moved', 'true')
     sessionStorage.setItem('kothar.intro.played', 'true')
+    sessionStorage.setItem('kothar.inChat', 'true')
   })
   let toPage
   await page.routeWebSocket(/.*/, (socket) => {
@@ -470,6 +471,7 @@ try {
         localStorage.setItem('kothar.getStarted.dismissed', 'true')
         // The intro plays once per launch; this page counts as already past it.
         sessionStorage.setItem('kothar.intro.played', 'true')
+        sessionStorage.setItem('kothar.inChat', 'true')
       })
       await page.goto(`http://127.0.0.1:${port}/#token=sq`)
       await page.getByRole('textbox').first().waitFor({ timeout: 20000 })

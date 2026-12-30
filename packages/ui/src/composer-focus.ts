@@ -48,6 +48,9 @@ function blocker(): 'open' | 'closing' | undefined {
   return dialogs.length ? 'closing' : undefined
 }
 
+/** Whether a dialog, a popup, setup or a sidebar over the page is open, so what's under it can't all be seen. */
+export const coveredByDialog = () => blocker() === 'open'
+
 /**
  * Focus the box if a request for this chat is waiting and nothing is in the way. The caret is left where it was if
  * the box was used before (`keepCaret`), and otherwise goes to the end of the draft. Returns a cleanup.

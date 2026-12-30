@@ -72,6 +72,7 @@ afterAll(() => {
   localStorage.clear()
 })
 
+const inbox = () => document.querySelector<HTMLElement>('[data-inbox-view]')
 const chat = () => document.querySelector<HTMLElement>('[data-test-chat]')
 /** Whether it, or anything round it, is kept out of the page's layout. */
 const laidOut = (node: HTMLElement | null) => {
@@ -79,16 +80,19 @@ const laidOut = (node: HTMLElement | null) => {
   return !!node
 }
 
-test('while the dots fly the open chat and the sidebar are in the page but not laid out; once the intro rests they are', () => {
+test('while the dots fly the Inbox and the sidebar are in the page but not laid out; once the intro rests they are', () => {
   const sidebar = () => document.querySelector<HTMLElement>('aside')
-  expect(chat()).not.toBeNull()
+  expect(inbox()).not.toBeNull()
   expect(sidebar()?.textContent).toContain('Website')
-  expect(laidOut(chat())).toBe(false)
+  expect(laidOut(inbox())).toBe(false)
   expect(laidOut(sidebar())).toBe(false)
   receive({ type: 'chat.updated', chat: { ...info('s2', 'Renamed') } } as unknown as CoreMessage)
   expect(sidebar()?.textContent).not.toContain('Renamed')
   act(introRests)
-  expect(laidOut(chat())).toBe(true)
+  expect(laidOut(inbox())).toBe(true)
+  // The chat it covers is kept ready behind it.
+  expect(chat()).not.toBeNull()
+  expect(laidOut(chat())).toBe(false)
   expect(laidOut(sidebar())).toBe(true)
   expect(sidebar()?.textContent).toContain('Renamed')
 })

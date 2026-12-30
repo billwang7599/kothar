@@ -65,6 +65,7 @@ beforeAll(async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   Element.prototype.scrollIntoView = vi.fn()
   localStorage.setItem('kothar.selectedChat', 's1')
+  sessionStorage.setItem('kothar.inChat', 'true')
   document.body.appendChild(document.createElement('div')).id = 'root'
   await act(async () => {
     await import('./main.tsx')

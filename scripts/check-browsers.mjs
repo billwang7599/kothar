@@ -166,7 +166,7 @@ async function openPage(browser, url, { width = 1000, height = 800, scheme = 'da
   page.on('pageerror', (e) => !closing && errors.push(String(e.message ?? e).split('\n')[0]))
   page.on('console', (m) => !closing && m.type() === 'error' && !/WebSocket|Failed to load resource|ERR_/.test(m.text()) && errors.push(`console: ${m.text().slice(0, 200)}`))
   // Runs in every frame; a sandboxed extension frame has no storage, and throws for asking.
-  if (!intro) await page.addInitScript(() => { try { sessionStorage.setItem('kothar.intro.played', 'true') } catch {} })
+  if (!intro) await page.addInitScript(() => { try { sessionStorage.setItem('kothar.intro.played', 'true'); sessionStorage.setItem('kothar.inChat', 'true') } catch {} })
   if (before) await page.addInitScript(...before)
   await page.goto(url)
   return { page, errors, close: () => ((closing = true), context.close()) }

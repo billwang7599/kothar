@@ -762,10 +762,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   with their spaces and answer them, and a popup made it feel like an extension. The open chat stays selected and mounted
   behind it, in a hidden `Activity`, so coming back finds its draft and place as they were left. But it
   isn't being looked at: `viewed` in main.tsx is the chat in view (none on the Inbox), and unread, notifications, keys and
-  commands go by it, never by `selected`, which only says where to come back to. That it shows is kept for the window's
-  life (sessionStorage): a reload returns to it, a launch starts in a chat. An agent's panel or new space never takes the
-  user off it. Esc goes back to the chat, but from a reply box only out to the row, so a press never takes away what's
-  being typed.
+  commands go by it, never by `selected`, which only says where to come back to. An agent's panel or
+  new space never takes the user off it.
+- **The window opens on the Inbox** (`inbox-shown.ts`): with it and a main chat, people had two places to go first. What's
+  kept for the window's life (sessionStorage) is being in a chat, so a reload returns to the chat and a launch, with
+  nothing kept, opens here. Esc no longer leaves it, as the place the app starts has nothing behind it: it only steps
+  out of a field, and never takes away what's being typed. What its list shows while the user has it in view makes no
+  notification (`Notice.listed`, notifications.ts): with every launch here, they'd hear of each card they're looking at.
 - **The Inbox is one short row per card, opened in place** (`InboxRow`, inbox-list.tsx): whole cards stacked in a
   long column read as a wall, and three of them filled the view. A row opens to the card itself, so answering still
   needs no trip to the chat. Its line is cut between words by `line-clamp-1`, not `truncate`, which cuts inside one.

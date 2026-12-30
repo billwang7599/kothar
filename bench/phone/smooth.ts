@@ -58,6 +58,7 @@ async function phone(browser: Browser, kothar: Running, chat = LONG.id): Promise
   await page.addInitScript(FAKE_KEYBOARD)
   await page.addInitScript((chat: string) => {
     sessionStorage.setItem('kothar.intro.played', 'true')
+    sessionStorage.setItem('kothar.inChat', 'true')
     localStorage.setItem('kothar.selectedChat', chat)
     // What reading the socket's biggest message costs (the snapshot).
     const parse = JSON.parse

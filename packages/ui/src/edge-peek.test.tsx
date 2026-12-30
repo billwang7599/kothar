@@ -93,6 +93,7 @@ beforeAll(async () => {
   vi.stubGlobal('innerWidth', 1200)
   Element.prototype.scrollIntoView = vi.fn()
   localStorage.setItem('kothar.selectedChat', 's1')
+  sessionStorage.setItem('kothar.inChat', 'true')
   localStorage.setItem(SIDEBAR_OPEN_KEY, 'false')
   document.body.appendChild(document.createElement('div')).id = 'root'
   await act(async () => void (await import('./main.tsx')))

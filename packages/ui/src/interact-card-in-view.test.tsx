@@ -8,6 +8,7 @@ import { Chat, PIN_TOP_PX } from './chat.tsx'
 import type { ClientMessage } from '@kothar/core/shared'
 import type { ChatView, Item } from './state.ts'
 import { stubResizeObserver } from './test-layout.ts'
+import { showInbox } from './inbox-shown.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -68,6 +69,8 @@ let layoutChanged: () => Promise<void>
 let root: Root
 let container: HTMLElement
 
+// In a chat, not on the Inbox, where a window opens.
+beforeEach(() => showInbox(false))
 beforeEach(() => {
   END = 1300
   PAD_PX = 24

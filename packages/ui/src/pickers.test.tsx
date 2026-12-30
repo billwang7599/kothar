@@ -12,11 +12,14 @@ import { ModelPicker } from './chat/model-picker.tsx'
 import { ModelPickerContext } from './engine-state.tsx'
 import { SettingsLinkContext } from './extension-links.ts'
 import type { modelMenu } from './state.ts'
+import { showInbox } from './inbox-shown.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 let root: Root
 let host: HTMLElement
+// In a chat, not on the Inbox, where a window opens.
+beforeEach(() => showInbox(false))
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
   host = document.body.appendChild(document.createElement('div'))

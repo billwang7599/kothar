@@ -12,6 +12,7 @@ import { CARD, PLAN_FILE, createPlanExtension } from '../../../extensions/plan/i
 import { NoteView } from './chat/note-view.tsx'
 import { noteViewKey } from './state.ts'
 import { ConfirmDialog, resetControlsForTests } from './controls.tsx'
+import { showInbox } from './inbox-shown.ts'
 
 beforeAll(async () => void (await LateExtensionViewer.late.start()))
 
@@ -42,6 +43,8 @@ let stops: number
 const stop = (e: KeyboardEvent) => {
   if (e.key === 'Escape' && !e.defaultPrevented) stops++
 }
+// In a chat, not on the Inbox, where a window opens.
+beforeEach(() => showInbox(false))
 beforeEach(() => {
   resetControlsForTests()
   plan = createPlanExtension()

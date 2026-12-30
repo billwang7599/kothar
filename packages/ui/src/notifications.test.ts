@@ -189,3 +189,28 @@ describe('notifications', () => {
     expect(merged([{ kind: 'finished', title: 'A', body: 'x' }])).toEqual({ title: 'A', body: 'x' })
   })
 })
+
+describe('with the Inbox in view', () => {
+  const inbox: Seen = { chats, selectedId: '', looking: true, inbox: true }
+  const told = (message: CoreMessage, seen: Seen) => {
+    const t = harness()
+    t.notifier.observe(message, seen)
+    t.flush()
+    return t.shown.length
+  }
+  const waits = (goesOn: boolean): CoreMessage => ({ type: 'chat.waits', chatId: 'b', waits: [{ extension: 'x', text: 'Waits', goesOn }] }) as unknown as CoreMessage
+
+  it('says nothing of what has a row there: a space’s or subagent’s card, a wait, an error', () => {
+    for (const message of [asks('b'), asks('w'), waits(false), done('b', 'Out of credit')]) {
+      expect(told(message, inbox)).toBe(0)
+      // Under a dialog, in the background or with a chat open, it does.
+      expect(told(message, { ...inbox, inbox: false })).toBe(1)
+      expect(told(message, { ...inbox, looking: false })).toBe(1)
+    }
+  })
+
+  it('still tells of what has none: a wait that goes on by itself, a subagent’s error, an extension’s own', () => {
+    const own = { type: 'notify', title: 'Build', body: 'Done' } as unknown as CoreMessage
+    for (const message of [waits(true), done('w', 'Broke'), own]) expect(told(message, inbox)).toBe(1)
+  })
+})

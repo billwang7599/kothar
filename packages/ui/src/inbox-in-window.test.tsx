@@ -106,6 +106,7 @@ beforeEach(async () => {
   localStorage.clear()
   sessionStorage.clear()
   localStorage.setItem('kothar.selectedChat', 'shop')
+  sessionStorage.setItem('kothar.inChat', 'true')
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   await load()
   core.chatKeys.length = 0
@@ -113,7 +114,7 @@ beforeEach(async () => {
 }, 120_000)
 afterEach(() => vi.restoreAllMocks())
 
-test('a launch shows a chat; the Inbox takes its place, marked as the current row while no space is', async () => {
+test('the Inbox takes the chat’s place, marked as the current row while no space is', async () => {
   expect(inbox()).toBeNull()
   expect(chatShown()).toBe(true)
   expect(chosen()).toEqual(['shop'])
@@ -140,12 +141,25 @@ test('a reply that finishes in the chat behind it is unread, listed and never ma
   expect(reads()).toEqual(['shop'])
 })
 
-test('an approval in the chat behind it notifies as one in any space out of view does', async () => {
+test('what it lists, in view, tells nobody; with a dialog over it, the window behind another, or a chat open, it does', async () => {
   const ask = (requestId: string) => receive({ type: 'chat.entry', chatId: 'shop', entry: { at: '2026-01-02T00:00:00.000Z', type: 'permission.requested', requestId, name: 'Bash', kind: 'shell', summary: requestId, input: {} } })
-  await ask('seen')
+  const told = (...bodies: string[]) => vi.waitFor(() => expect(notes.splice(0).map((n) => n.body)).toEqual(bodies.map((b) => `Asks to ${b}`)), 5000)
+  await ask('in its own chat')
   await open()
-  await ask('behind')
-  await vi.waitFor(() => expect(notes).toEqual([{ title: 'shop', body: 'Asks to behind' }]), 5000)
+  await ask('listed')
+  await press(',', 'Comma')
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull())
+  await ask('under Settings')
+  await told('under Settings')
+  await act(async () => void document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+  vi.mocked(document.hasFocus).mockReturnValue(false)
+  await ask('while away')
+  await told('while away')
+  vi.mocked(document.hasFocus).mockReturnValue(true)
+  await act(async () => spaceRow('blog').click())
+  await ask('from another chat')
+  await told('from another chat')
 })
 
 test('its key goes there and back to the same chat, which was kept as it was', async () => {
@@ -187,15 +201,22 @@ test('picking a space leaves the Inbox, the one behind it included', async () =>
   expect(pane().dataset.chat).toBe('blog')
 })
 
-test('a reload comes back to the Inbox, and a new window starts in the chat', async () => {
-  await open()
+test('a launch opens the Inbox, with the cursor in its box; a reload comes back to it, or to the chat', async () => {
+  sessionStorage.clear()
   await load()
   expect(inbox()).not.toBeNull()
   expect(chatShown()).toBe(false)
-  sessionStorage.clear()
+  expect(inboxRow().getAttribute('aria-current')).toBe('page')
+  await vi.waitFor(() => expect(document.activeElement).toBe(compose()))
+  // The chat of last time is where its key goes.
+  await toggle()
+  expect(pane().dataset.chat).toBe('shop')
   await load()
   expect(inbox()).toBeNull()
   expect(chatShown()).toBe(true)
+  await open()
+  await load()
+  expect(inbox()).not.toBeNull()
 })
 
 test('a space an agent made leaves the user in the Inbox; one they made opens', async () => {

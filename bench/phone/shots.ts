@@ -168,6 +168,8 @@ async function run(engine: BrowserType, name: string, [width, height]: [number, 
   const touch = !MOUSE
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch && name === 'chromium' ? true : undefined, deviceScaleFactor: 2, colorScheme: scheme })
   // Dark: the app follows the system scheme unless Settings picks one.
+  // In a chat, as a reload there opens; a launch opens Home.
+  await context.addInitScript(() => sessionStorage.setItem('kothar.inChat', 'true'))
   const page = await context.newPage()
   const tag = `${name}-${width}x${height}-${scheme}${MOUSE ? '-mouse' : ''}`
   const file = (step: string) => join(out, `${tag}-${step}.png`)
