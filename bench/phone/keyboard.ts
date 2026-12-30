@@ -272,8 +272,14 @@ export async function keyboardPass(page: Page, size: { width: number; height: nu
     for (const more of await page.locator('[data-popup] [role=tabpanel] button').filter({ hasText: /^(Add|New|Connect)/ }).all()) await quietly(more.click({ timeout: 600 }))
     await page.waitForTimeout(150)
     const extra = await page.locator('[role=dialog]').count()
-    // A menu one of them opened keeps the focus from every field: away with it.
-    if (await page.locator('[role=menu], [role=listbox]').count()) await page.keyboard.press('Escape')
+    // A menu one of them opened keeps the focus from every field: away with it. Closing, it hands the focus back to its
+    // button just after it's gone, so wait for that too, or it takes the focus from the field probed next.
+    const menus = page.locator('[role=menu], [role=listbox]')
+    if (await menus.count()) {
+      await page.keyboard.press('Escape')
+      await quietly(page.waitForFunction(() => !document.querySelector('[role=menu], [role=listbox]'), undefined, { timeout: 3000 }))
+      await page.evaluate(() => new Promise<void>((done) => setTimeout(done, 0)))
+    }
     const panel = extra > 1 ? page.locator('[role=dialog]').last() : page.locator('[data-popup] [role=tabpanel]:visible').last()
     if (await panel.count()) {
       const found = await probe(page, `Settings → ${name}${extra > 1 ? ' (dialog)' : ''}`, panel, px).catch((e): Seen[] => (missed.push(`Settings → ${name}: ${String(e).split('\n')[0]}`), []))
