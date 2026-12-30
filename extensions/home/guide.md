@@ -97,22 +97,21 @@ approved, the **Plan** tab ticks off its steps.
 A **subagent** is a chat an agent starts to handle one task beside it, so the lead can keep talking with you.
 
 - Subagents show nested under their space in the sidebar; open one to watch.
-- Their questions and approvals wait in their space and in the Inbox.
+- Their questions and approvals wait in their space and on the Home screen.
 - When one finishes, its report goes back to the agent that started it.
 - Each may get a worktree of its own; you review its changes before they go into your folder.
 - **Settings → Agents → Subagents** sets whether agents may start them and how many run at once.
 
-## Permissions and the Inbox
+## Permissions and the Home screen
 
 - The shield in the message box picks what agents may do without asking. **Settings → Permissions** keeps profiles.
 - Agents run in a sandbox (on Linux it needs bubblewrap 0.5.0 or newer): they write only in their work folder and the folders you gave the space.
-- The **Inbox** (⌘⇧I) opens in the main area, where the chat shows, and holds every card waiting for
-  you, from every space, Home and subagent. Under them, **Replies** lists the spaces that finished something you haven't
-  seen: open one to read the start of the answer and reply from there.
-  The message box at the bottom starts something in any space without leaving the Inbox: **To** picks the space (or
-  **New space…**), and your message goes to that space's own chat. It's for text; for files or commands, open the chat.
-  The ball at the top has a dot for each space (glowing: working; ringed: a new reply; amber: needs you); click one to go
-  to it.
+- Kothar opens on the **Home screen** (⌘1, or ⌘⇧I to go there and back), the first row in the sidebar. The message box
+  at the top starts something in any space: **To** picks the space (or **New space…**), and your message goes to that
+  space's own chat. It's for text; for files or commands, open the chat. Under it is every card waiting for you, from
+  every space and subagent, then **Replies**: the spaces working on what you asked there, and those that finished
+  something you haven't seen. Open one to read the start of the answer and reply from there. The ball at the top has a
+  dot for each space (glowing: working; ringed: a new reply; amber: needs you); click one to go to it.
 
 ## Your phone or tablet
 
@@ -140,9 +139,10 @@ On Windows and Linux, use Ctrl for ⌘. **⌘/** lists them all, and each can be
 | ⌘K | Actions for what's in front of you |
 | ⌘F | Find in this chat |
 | ⌘↑ / ⌘↓ | Previous or next space |
-| ⌘1…⌘9 | Go to an item in the sidebar |
+| ⌘1 | Home screen |
+| ⌘2…⌘9 | Go to an item in the sidebar |
 | ⌘[ / ⌘] | Show or hide the left or right sidebar |
-| ⌘⇧I | Inbox |
+| ⌘⇧I | Switch between the Home screen and the open chat |
 | ⌘⇧↩ | Go to the card waiting for you |
 | ⌘⇧X | Marketplace |
 | ⌘, | Settings |

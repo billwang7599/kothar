@@ -1,7 +1,7 @@
 // Screenshots of Kothar by touch at phone and tablet sizes, light and dark, for looking at (not a pass/fail check:
 // phone/check.ts is that). Each size gets: the space list, a chat with long replies, code, a table, a diff and tool
 // rows (top and further down), the composer with the keyboard up (the window made shorter, as a visual viewport is),
-// an approval, Settings → Appearance, the Inbox, the composer's ⋯ menu, and the pairing screen.
+// an approval, Settings → Appearance, Home, the composer's ⋯ menu, and the pairing screen.
 // The core runs in this process with the fake engine and a throwaway main folder; no real engine or model is called.
 // WebKit here is Playwright's build, not Safari on an iPhone or iPad.
 //
@@ -260,13 +260,13 @@ async function run(engine: BrowserType, name: string, [width, height]: [number, 
     }
     await tap(page.locator('[data-popup] button[aria-label="Close Settings"]'))
     await page.locator('[data-popup]').waitFor({ state: 'detached' })
-    // The Inbox.
-    const inbox = page.getByRole('button', { name: /^Inbox/ }).first()
+    // Home.
+    const inbox = page.locator('[data-nav-row="inbox"]').first()
     if (!(await inbox.isVisible().catch(() => false))) {
       await tap(page.locator('button[aria-label="Spaces"], button[aria-label="Left sidebar"]').first())
       await page.waitForTimeout(400)
     }
-    await tap(page.getByRole('button', { name: /^Inbox/ }).first())
+    await tap(page.locator('[data-nav-row="inbox"]').first())
     await page.locator('[data-inbox-view]').waitFor()
     await page.waitForTimeout(400)
     await page.screenshot({ path: file('8-inbox') })

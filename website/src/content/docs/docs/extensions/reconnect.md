@@ -32,7 +32,7 @@ its lead isn't woken early.
 - If the engine didn't say when the limit resets, the line says so, and Kothar tries again after 15 minutes, then
   waits twice as long each time, up to every 2 hours. After 8 tries it stops and tells you.
 
-A paused chat doesn't badge the Inbox or show an amber dot: nothing is waiting on you.
+A paused chat isn't counted on the Home row and shows no amber dot: nothing is waiting on you.
 
 ## Settings
 

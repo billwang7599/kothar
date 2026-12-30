@@ -13,5 +13,5 @@ export function useInboxEntry(): TabEntry {
   const { count, download, replies } = useWaiting()
   const keys = useBindings().inbox ?? null
   const current = useInboxShown()
-  return { id: INBOX_ID, label: 'Inbox', name: inboxLabel(count, download, replies), icon: 'inbox', open: openInbox, current, keys, badge: count, mark: download || replies > 0 }
+  return { id: INBOX_ID, label: 'Home', name: inboxLabel(count, download, replies), icon: 'home', open: openInbox, current, keys, badge: count, mark: download || replies > 0 }
 }

@@ -243,7 +243,7 @@ export async function keyboardPass(page: Page, size: { width: number; height: nu
   await page.waitForTimeout(500)
 
   await at('New space', () => page.keyboard.press('Alt+Shift+N'), dialog, { shot: 'kb-new-space' })
-  await at('Inbox', () => page.keyboard.press(`${mod}+Shift+E`), () => page.locator('[data-inbox-view]'), { maybe: true })
+  await at('Home', () => page.keyboard.press(`${mod}+Shift+E`), () => page.locator('[data-inbox-view]'), { maybe: true })
   if (await page.locator('[data-inbox-view]').count()) await page.keyboard.press(`${mod}+Shift+E`) // back to the chat
 
   // Settings: its search, then every page's fields, with the pages' add forms open.

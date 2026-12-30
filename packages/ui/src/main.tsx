@@ -710,7 +710,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     nextSpace: () => goTo(stepSpace(state.chats, viewedId, 1, navGroups())),
     lastChat: () => goTo(lastChat(recentRef.current, state.chats, viewedId)),
     ...Object.fromEntries(
-      Array.from({ length: 9 }, (_, i) => [`jump${i + 1}`, () => goTo(nthSpace(state.chats, i + 1, navGroups()))]),
+      Array.from({ length: 9 }, (_, i) => [`jump${i + 1}`, () => (i ? goTo(nthSpace(state.chats, i + 1, navGroups())) : openInbox())]),
     ),
     newSpace: () => connected && newSpace(),
     settings: () => openSettings(),

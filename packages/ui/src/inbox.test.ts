@@ -106,18 +106,18 @@ test('a wait keeps the time it was first seen', () => {
 })
 
 test('the count is in the accessible name', () => {
-  expect(inboxLabel(0)).toBe('Inbox')
-  expect(inboxLabel(2)).toBe('Inbox, 2 waiting')
-  expect(inboxLabel(0, false, 1)).toBe('Inbox, 1 new reply')
-  expect(inboxLabel(2, true, 3)).toBe('Inbox, 2 waiting, 3 new replies, an extension needs a download')
+  expect(inboxLabel(0)).toBe('Home')
+  expect(inboxLabel(2)).toBe('Home, 2 waiting')
+  expect(inboxLabel(0, false, 1)).toBe('Home, 1 new reply')
+  expect(inboxLabel(2, true, 3)).toBe('Home, 2 waiting, 3 new replies, an extension needs a download')
 })
 
 test('the live region speaks only when the count rises', () => {
-  expect(inboxAnnouncement(0, 1)).toBe('1 card needs you in the Inbox')
-  expect(inboxAnnouncement(1, 3)).toBe('3 cards need you in the Inbox')
+  expect(inboxAnnouncement(0, 1)).toBe('1 card needs you on Home')
+  expect(inboxAnnouncement(1, 3)).toBe('3 cards need you on Home')
   expect(inboxAnnouncement(3, 2)).toBeUndefined()
   expect(inboxAnnouncement(2, 2)).toBeUndefined()
-  expect(repliesAnnouncement(0, 1)).toBe('1 new reply in the Inbox')
+  expect(repliesAnnouncement(0, 1)).toBe('1 new reply on Home')
   expect(repliesAnnouncement(2, 1)).toBeUndefined()
 })
 

@@ -354,22 +354,22 @@ test('the count leaves replies out: they’re a quiet mark, said in its name', (
   }
   show(<Probe />)
   act(() => setWaiting(0, false, 2))
-  expect(entry).toMatchObject({ badge: 0, mark: true, name: 'Inbox, 2 new replies' })
+  expect(entry).toMatchObject({ badge: 0, mark: true, name: 'Home, 2 new replies' })
   act(() => setWaiting(1, false, 2))
-  expect(entry).toMatchObject({ badge: 1, name: 'Inbox, 1 waiting, 2 new replies' })
+  expect(entry).toMatchObject({ badge: 1, name: 'Home, 1 waiting, 2 new replies' })
   act(() => setWaiting(0))
-  expect(entry).toMatchObject({ badge: 0, mark: false, name: 'Inbox' })
+  expect(entry).toMatchObject({ badge: 0, mark: false, name: 'Home' })
 })
 
 test('a new reply is announced; one that’s cleared isn’t', () => {
   const said = () => host.querySelector('[data-inbox-announcer]')!.textContent
   show(<InboxAnnouncer count={0} replies={0} />)
   show(<InboxAnnouncer count={0} replies={1} />)
-  expect(said()).toBe('1 new reply in the Inbox')
+  expect(said()).toBe('1 new reply on Home')
   show(<InboxAnnouncer count={1} replies={1} />)
-  expect(said()).toBe('1 card needs you in the Inbox')
+  expect(said()).toBe('1 card needs you on Home')
   show(<InboxAnnouncer count={1} replies={0} />)
-  expect(said()).toBe('1 card needs you in the Inbox')
+  expect(said()).toBe('1 card needs you on Home')
 })
 
 // The Inbox on the window's own socket and state, as main.tsx wires them.

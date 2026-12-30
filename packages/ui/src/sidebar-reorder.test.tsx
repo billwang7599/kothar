@@ -187,27 +187,27 @@ describe('the order store', () => {
 describe('moving rows', () => {
   test('⌥↓ moves the focused launcher one place, keeps focus and its keys, and says where it went', () => {
     render()
-    expect(order('left')).toEqual(['Inbox', 'Artifacts', 'Research', 'Notes'])
-    const inbox = row('left', 'Inbox')
+    expect(order('left')).toEqual(['Home', 'Artifacts', 'Research', 'Notes'])
+    const inbox = row('left', 'Home')
     act(() => inbox.focus())
     key(inbox, 'ArrowDown', { altKey: true })
-    expect(order('left')).toEqual(['Artifacts', 'Inbox', 'Research', 'Notes'])
-    expect(document.activeElement).toBe(row('left', 'Inbox'))
-    expect(said('left')).toBe('Inbox moved, 2 of 4')
+    expect(order('left')).toEqual(['Artifacts', 'Home', 'Research', 'Notes'])
+    expect(document.activeElement).toBe(row('left', 'Home'))
+    expect(said('left')).toBe('Home moved, 2 of 4')
     // Its shortcut moved with it, in its hint.
-    expect(row('left', 'Inbox').hasAttribute('data-hint')).toBe(true)
+    expect(row('left', 'Home').hasAttribute('data-hint')).toBe(true)
     // Saved app-wide, with the other window preferences.
     expect(saved().left.slice(0, 2)).toEqual([id(ARTIFACTS), 'inbox'])
     // ⌥↑ at the top says so and moves nothing.
     const artifacts = row('left', 'Artifacts')
     act(() => artifacts.focus())
     key(artifacts, 'ArrowUp', { altKey: true })
-    expect(order('left')).toEqual(['Artifacts', 'Inbox', 'Research', 'Notes'])
+    expect(order('left')).toEqual(['Artifacts', 'Home', 'Research', 'Notes'])
     expect(said('left')).toBe('Artifacts is already first')
     // A plain arrow still only moves focus.
     key(artifacts, 'ArrowDown')
-    expect(document.activeElement).toBe(row('left', 'Inbox'))
-    expect(order('left')).toEqual(['Artifacts', 'Inbox', 'Research', 'Notes'])
+    expect(document.activeElement).toBe(row('left', 'Home'))
+    expect(order('left')).toEqual(['Artifacts', 'Home', 'Research', 'Notes'])
   })
 
   test('the right sidebar’s tabs as a list move the same way, and the order is the same in every space', () => {
@@ -233,13 +233,13 @@ describe('moving rows', () => {
     expect(menu(row('left', 'Notes'))).toEqual([])
     closeMenu()
     expect(sidesMoved()).toBe(false)
-    key(row('left', 'Inbox'), 'ArrowDown', { altKey: true })
-    expect(order('left')).toEqual(['Artifacts', 'Inbox', 'Research', 'Notes'])
+    key(row('left', 'Home'), 'ArrowDown', { altKey: true })
+    expect(order('left')).toEqual(['Artifacts', 'Home', 'Research', 'Notes'])
     expect(menu(row('left', 'Notes'))).toEqual([])
     closeMenu()
     expect(sidesMoved()).toBe(true)
     act(() => resetAllSides())
-    expect(order('left')).toEqual(['Inbox', 'Artifacts', 'Research', 'Notes'])
+    expect(order('left')).toEqual(['Home', 'Artifacts', 'Research', 'Notes'])
     expect(sidesMoved()).toBe(false)
   })
 
@@ -251,7 +251,7 @@ describe('moving rows', () => {
       return { top: at * 30, height: 28, bottom: at * 30 + 28, left: 0, right: 200, width: 200, x: 0, y: at * 30, toJSON: () => ({}) } as DOMRect
     })
     render()
-    const inbox = row('left', 'Inbox')
+    const inbox = row('left', 'Home')
     const pointer = (el: HTMLElement, type: string, y: number) =>
       act(() => void el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 10, clientY: y })))
     pointer(inbox, 'pointerdown', 14)
@@ -271,10 +271,10 @@ describe('moving rows', () => {
     // The click the release sends is swallowed: the Inbox doesn't open.
     act(() => inbox.click())
     expect(inboxShown()).toBe(false)
-    expect(order('left')).toEqual(['Artifacts', 'Research', 'Inbox', 'Notes'])
-    expect(said('left')).toBe('Inbox moved, 3 of 4')
+    expect(order('left')).toEqual(['Artifacts', 'Research', 'Home', 'Notes'])
+    expect(said('left')).toBe('Home moved, 3 of 4')
     // A plain click still opens it.
-    act(() => row('left', 'Inbox').click())
+    act(() => row('left', 'Home').click())
     expect(inboxShown()).toBe(true)
     act(() => showInbox(false))
     // Escape mid-drag sends the row back, and the release that follows neither moves nor opens it.
@@ -286,7 +286,7 @@ describe('moving rows', () => {
     expect(notes.hasAttribute('data-dragging')).toBe(false)
     pointer(notes, 'pointerup', 40)
     act(() => notes.click())
-    expect(order('left')).toEqual(['Artifacts', 'Research', 'Inbox', 'Notes'])
+    expect(order('left')).toEqual(['Artifacts', 'Research', 'Home', 'Notes'])
     expect(currentPopup()).toBeNull()
   })
 })

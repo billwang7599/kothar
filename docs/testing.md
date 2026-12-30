@@ -47,7 +47,7 @@ Lint rejects new `useEffect` and `useLayoutEffect` in the UI; the older ones are
 ## Accessibility
 
 `bench/a11y/check.ts`, CI's **a11y** job, opens every main surface in headless Chromium (setup, a space, a streamed
-reply, plan card, subagent, ⌘O, ⌘P, ⌘K, Settings, Marketplace and its install confirm, Memory, Inbox, dialogs, toasts,
+reply, plan card, subagent, ⌘O, ⌘P, ⌘K, Settings, Marketplace and its install confirm, Memory, Home, dialogs, toasts,
 tooltips), light and dark, and runs axe-core on each. Then it walks the keyboard paths: Tab stays in each popup, Esc
 closes it from any button, focus goes back, and focus shows on every Tab stop. Any new violation fails; known ones are
 listed in its `KNOWN` with why. axe is loaded into the page by the check, never bundled.

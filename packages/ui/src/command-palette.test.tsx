@@ -55,6 +55,7 @@ test('typing filters by fuzzy match: label start, then a word of it, then other 
   expect(labels(rankCommands(all, 'memory').rest)).toEqual(['Show Memory'])
   // A word it's known by but doesn't say: "preferences" finds Settings.
   expect(labels(rankCommands(all, 'preferences').rest)).toContain('Open Settings')
+  expect(labels(rankCommands(all, 'inbox').rest)[0]).toBe('Open Home')
   // Letters in order: "lsdb" is in "Show or hide the left sidebar".
   expect(labels(rankCommands(all, 'lft sdbr').rest)[0]).toBe('Show or hide the left sidebar')
   expect(rankCommands(all, 'zzqx').rest).toEqual([])

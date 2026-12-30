@@ -1,6 +1,6 @@
 // Kothar on a phone, by touch: the window at 390×844, 360×800 and 844×390 (on its side) with touch emulated, in
 // headless Chromium and WebKit. Opens a space from the list and goes back, sends, stops a running reply, approves a
-// command, approves a plan, opens Settings and the Inbox, and checks that the page never scrolls sideways, reading text
+// command, approves a plan, opens Settings and Home, and checks that the page never scrolls sideways, reading text
 // is 16 px and no text is under 12, the main controls take a 44 px finger, no control's finger area covers a neighbour
 // (fairFingers), every control on every screen takes 44 px with none overlapping (sizes.ts), code blocks' buttons never sit on the code, and popups fill the window with only their ✕. Fails
 // (exit 1) on any miss.
@@ -368,10 +368,10 @@ async function popupFills(page: Page, tag: string, title: string) {
   expectThat(!fair.length, `${tag}: no finger area covers a neighbour in ${title} ${fair.join('; ')}`)
 }
 
-/** A launch opens Home's own screen; these checks are about a chat, so they start as a reload in one does. */
+/** A launch opens Home; these checks are about a chat, so they start as a reload in one does. */
 const IN_CHAT = `if (window === window.top) sessionStorage.setItem('kothar.inChat', 'true')`
 
-/** The Inbox is a view, not a popup: it has the whole window as a chat does, with the list button in its header. */
+/** Home is a view, not a popup: it has the whole window as a chat does, with the list button in its header. */
 async function inboxFills(page: Page, tag: string) {
   const view = page.locator('[data-inbox-view]')
   await view.locator('[data-inbox]').waitFor()
@@ -380,10 +380,10 @@ async function inboxFills(page: Page, tag: string) {
     const b = el.getBoundingClientRect()
     return { fills: b.left <= 0.5 && b.top <= 0.5 && b.right >= innerWidth - 0.5 && b.bottom >= innerHeight - 0.5, popup: !!document.querySelector('[data-popup]'), chat: !!document.querySelector<HTMLElement>('[data-chat-header]')?.offsetParent }
   })
-  expectThat(r.fills && !r.popup && !r.chat, `${tag}: the Inbox fills the main area in the chat's place ${JSON.stringify(r)}`)
-  await fingerCheck(page, '[data-inbox-header] [data-back]', `${tag}: the Inbox's list button takes a 44 px finger`)
+  expectThat(r.fills && !r.popup && !r.chat, `${tag}: Home fills the main area in the chat's place ${JSON.stringify(r)}`)
+  await fingerCheck(page, '[data-inbox-header] [data-back]', `${tag}: Home's list button takes a 44 px finger`)
   const fair = await fairFingers(page)
-  expectThat(!fair.length, `${tag}: no finger area covers a neighbour in the Inbox ${fair.join('; ')}`)
+  expectThat(!fair.length, `${tag}: no finger area covers a neighbour in Home ${fair.join('; ')}`)
 }
 
 async function run(engine: BrowserType, name: string, size: { width: number; height: number }, url: string) {
@@ -558,7 +558,7 @@ async function run(engine: BrowserType, name: string, size: { width: number; hei
       await back.tap()
       await sheet.waitFor()
     }
-    await sheet.getByRole('button', { name: /^Inbox/ }).first().tap()
+    await sheet.locator('[data-nav-row="inbox"]').first().tap()
     await inboxFills(page, tag)
     await shot('9-inbox')
     // Its header's list button goes back to the list, and a space there to its chat.

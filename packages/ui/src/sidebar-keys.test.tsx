@@ -52,7 +52,7 @@ afterEach(() => {
 
 const opened = vi.fn()
 const LAUNCHERS = [
-  { id: 'inbox', label: 'Inbox', icon: 'inbox', open: () => opened('inbox') },
+  { id: 'inbox', label: 'Home', icon: 'inbox', open: () => opened('inbox') },
   { id: 'artifacts', label: 'Artifacts', icon: 'sparkle', open: () => opened('artifacts') },
 ]
 
@@ -124,13 +124,13 @@ test('↑/↓ walk every row in the order shown, launchers to New space, and Hom
     seen.push(label(focused()))
   }
   // Groups come before the ungrouped spaces, the Spaces label's New group button before them.
-  expect(seen).toEqual(['Inbox', 'Artifacts', 'Home', 'New group', 'Work', 'Delta', 'Alpha', 'Alpha helper', 'Beta', 'Gamma', 'New space'])
+  expect(seen).toEqual(['Home', 'Artifacts', 'Home', 'New group', 'Work', 'Delta', 'Alpha', 'Alpha helper', 'Beta', 'Gamma', 'New space'])
   press('ArrowUp')
   expect(label(focused())).toBe('Gamma')
   press('End')
   expect(focused().hasAttribute('data-new-space')).toBe(true)
   press('Home')
-  expect(label(focused())).toBe('Inbox')
+  expect(label(focused())).toBe('Home')
   // The stop follows focus: Tab now comes back to Inbox, and only to it.
   expect(tabStops()).toEqual([focused()])
 })

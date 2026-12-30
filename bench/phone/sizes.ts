@@ -317,7 +317,7 @@ export async function sizesPass(page: Page, group: SizesGroup, size: { width: nu
     await at('Find in chat', () => page.keyboard.press('Control+f'), () => page.locator('[data-find-bar]'))
     await page.keyboard.press('Escape')
     await at('New space', () => page.keyboard.press('Alt+Shift+N'), dialog)
-    await at('Inbox', () => page.keyboard.press('Control+Shift+E'), () => page.locator('[data-inbox-view]'))
+    await at('Home', () => page.keyboard.press('Control+Shift+E'), () => page.locator('[data-inbox-view]'))
     if (await page.locator('[data-inbox-view]').count()) await page.keyboard.press('Control+Shift+E') // back to the chat
     await at('Marketplace', () => page.keyboard.press('Alt+Shift+X'), popup)
     await quietly(page.locator('[data-popup] button[aria-label^="Close"]').first().tap({ timeout: 1000 }))

@@ -300,7 +300,7 @@ test('the Inbox is no launcher row, even with a saved order from before; a saved
   // The old Context tab's id is ignored: Spaces alone needs no tab bar.
   expect(host.querySelector('header [role="toolbar"]')).toBeNull()
   const rows = [...host.querySelectorAll<HTMLButtonElement>('[data-launcher-rows] button')]
-  expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual(['Inbox', 'Notes'])
+  expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual(['Home', 'Notes'])
 })
 
 test("the left sidebar's Inbox row, first above the launchers, shows the count, keeps its keys in its hint and opens the Inbox", () => {
@@ -311,7 +311,7 @@ test("the left sidebar's Inbox row, first above the launchers, shows the count, 
   const inbox = host.querySelector<HTMLButtonElement>(`[data-nav-row="${INBOX_ID}"]`)!
   expect(inbox).toBe(host.querySelector('[data-launcher-rows] button'))
   expect(inbox.getAttribute('aria-label')).toBe(inboxLabel(2))
-  expect(inbox.querySelector('[data-launcher-name]')!.textContent).toBe('Inbox')
+  expect(inbox.querySelector('[data-launcher-name]')!.textContent).toBe('Home')
   // The count is in view, not only on hover; the keys are in its hint, as the other rows keep theirs.
   expect(inbox.querySelector('[data-badge]')!.textContent).toBe('2')
   expect(inbox.querySelector('kbd')).toBeNull()
@@ -332,11 +332,11 @@ test('the live region speaks when a card arrives, not when one leaves', () => {
   expect(region().getAttribute('aria-live')).toBe('polite')
   expect(region().textContent).toBe('')
   render([waiting('a', 'r1')])
-  expect(region().textContent).toBe('1 card needs you in the Inbox')
+  expect(region().textContent).toBe('1 card needs you on Home')
   render([waiting('a', 'r1'), waiting('b', 'r2')])
-  expect(region().textContent).toBe('2 cards need you in the Inbox')
+  expect(region().textContent).toBe('2 cards need you on Home')
   render([waiting('a', 'r1')])
-  expect(region().textContent).toBe('2 cards need you in the Inbox')
+  expect(region().textContent).toBe('2 cards need you on Home')
 })
 
 const view = (chats: ChatView[], Shown = InboxView) => (
@@ -355,7 +355,7 @@ test('the Inbox opened before its code is in shows its header at once, and its r
       </Tooltip.Provider>,
     ),
   )
-  expect(host.querySelector('[data-inbox-header] h2')!.textContent).toBe('Inbox')
+  expect(host.querySelector('[data-inbox-header] h2')!.textContent).toBe('Home')
   const row = () => document.querySelector('[data-inbox-view] [data-inbox-row]')
   expect(row()).toBeNull()
   await act(() => import('./inbox-list.tsx'))

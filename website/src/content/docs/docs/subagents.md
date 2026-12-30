@@ -14,8 +14,8 @@ work, or when you ask for one. To change that, edit what agents are told (see be
 - The lead starts a subagent with a task, using its `spawn_subagent` tool (the old name, `spawn_worker`, still works). The subagent shows nested under its space in the sidebar, and you can open it to
   watch.
 - When a subagent asks for approval or asks you a question, the card waits in its space above the message box, labelled
-  with the subagent, and the space's row turns amber. Answer it there or in the Inbox; the subagent's own view links to
-  its space.
+  with the subagent, and the space's row turns amber. Answer it there or on the Home screen; the subagent's own view
+  links to its space.
 - When the subagent finishes, its report joins the lead's queue and wakes it. Nothing polls.
 - A subagent's reply at the end of its turn is its report, and then the subagent closes. Each subagent is told so, and told to
   wait for tests, builds and checks before it ends its turn.

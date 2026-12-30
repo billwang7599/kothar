@@ -12,7 +12,8 @@ the open chat.
 
 From the keyboard, **⌘⇧↩︎** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card waiting in the open chat and
 focuses **Approve**; press **Enter** to approve. On a red card, such as **Forget**, it focuses the safe button instead.
-With nothing waiting in the open chat, it opens the Inbox. **Shift+Tab** from the message box also reaches the card.
+With nothing waiting in the open chat, it opens the Home screen. **Shift+Tab** from the message box also reaches the
+card.
 
 ## The sandbox
 
@@ -161,7 +162,7 @@ Kept in `settings.json` as `spacesSeeEachOther: false` while off.
 ### Messages to a space on Allow all
 
 A space on **Allow all** acts on whatever it's sent, so before another space's agent, or Home's, messages it, a card
-shows you which space and the whole message. The card waits in the space that's sending and in the Inbox.
+shows you which space and the whole message. The card waits in the space that's sending and on the Home screen.
 
 - **Send message** sends this one. The next one asks again.
 - **Don't send** sends nothing, and the agent is told.

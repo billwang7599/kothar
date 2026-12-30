@@ -87,13 +87,15 @@ something without you copying it across.
   - the open space's panels, such as Git, Memory, Notes or Activity, including those of extensions you add
   - commands the space's extensions offer
   - each Settings page, and with something typed, the settings that match
-  - the sidebars, new spaces, the light, dark and system themes, the Marketplace, the Inbox and bug reports
+  - the sidebars, new spaces, the light, dark and system themes, the Marketplace, the Home screen and bug reports
 - Each row shows its keys when it has some. With nothing typed, the commands you ran last come first.
 
 ## Sidebar navigation
 
-The left sidebar starts with the launchers: **Inbox** first, then any that community extensions add, such as
-**Artifacts**, **Research** and **Notes**, each opening its popup. A line separates them from **Home** (the space over all your spaces), then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git** and **Memory**.
+The left sidebar starts with the launchers: the **Home** screen first, then any that community extensions add, such as
+**Artifacts**, **Research** and **Notes**, each opening its popup. A line separates them from the **Home** chat (the
+space over all your spaces), then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git**
+and **Memory**.
 
 - **Settings → Appearance → Sidebar navigation** picks how each sidebar shows them: **List** (a row per item, named,
   with its keys) or **Icons** (a compact row of icons, names and keys on hover). The left starts as a list and the
@@ -102,12 +104,11 @@ The left sidebar starts with the launchers: **Inbox** first, then any that commu
   usually Spaces, so it has none; drag a tab from the right onto the left sidebar and its bar shows, with **Spaces**
   first.
 - Put the rows in any order: drag one (it lifts and the others slide aside), or press **⌥↑** / **⌥↓** on a focused
-  row. This works for the left sidebar's **Inbox**, **Artifacts**,
-  **Research** and **Notes** and for the right sidebar's tabs, as a list or as icons (**⌥←** / **⌥→** there). Each
+  row. This works for the left sidebar's **Home**, **Artifacts**, **Research** and **Notes** and for the right sidebar's tabs, as a list or as icons (**⌥←** / **⌥→** there). Each
   item's shortcut goes with it. Once you've changed the order, **Reset order** in **Settings → Appearance → Icons**
   puts it back.
 - Drag an icon onto the other sidebar to move it there. A launcher moved to the right sidebar sits among its tabs. The
-  Inbox stays on the left.
+  Home screen stays on the left.
 - Each space remembers which tab each sidebar had open, so a coding space comes back to **Git** and a research space
   to **Memory**. A new space opens on the tab you used last. A subagent's chat shows its space's tabs. If a
   space's tab belongs to an extension you've turned off, the sidebar shows its first tab until you turn it back on.
@@ -132,21 +133,22 @@ The left sidebar starts with the launchers: **Inbox** first, then any that commu
   The open chat resizes as you drag. ←/→ move 20 px, Shift+←/→ 80 px. **Reset**, or a double-click on the slider,
   goes back to 560. In a narrow window the chat still fills what room it has.
 
-## Inbox
+## The Home screen
 
-The **Inbox** is the one place to catch up and answer. First come the cards that stop an agent until you answer, from
-every space, Home and every subagent: permission requests, questions, and bars an extension shows while it waits for you
-(such as a plan to approve). Under them, **Replies** lists the spaces that finished something you haven't seen. Kothar
-opens here, in the main area where the chat shows. Reloading the window keeps you in the chat you were in.
+Kothar opens on **Home**: the one place to ask something, catch up and answer. Under its message box come the cards that
+stop an agent until you answer, from every space and every subagent: permission requests, questions, and bars an
+extension shows while it waits for you (such as a plan to approve). Under them, **Replies** lists the spaces that
+finished something you haven't seen. It shows in the main area, where a chat does. Reloading the window keeps you in the
+chat you were in.
 
-- Open it with the **Inbox** row, the first row at the top of the left sidebar (above Artifacts, Research and Notes),
-  or **⌘⇧I** (**Ctrl+Shift+E** on Windows and Linux, where Ctrl+Shift+I opens the developer tools). The row shows
-  how many cards wait. With none waiting, a small dot means there are new replies, or an extension needs a download. It's
-  there with or without a chat open, and it can't be hidden.
-- Pick any space to leave it, or press its shortcut again to go back to the chat you were in, which is as you left it.
-  While you're in the Inbox, a reply that finishes in that chat is new, as in any other space.
-- **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Inbox when the cards wait
-  elsewhere. See [Permissions](/docs/permissions/).
+- Open it with the **Home** row, the first row at the top of the left sidebar (above Artifacts, Research and Notes), or
+  **⌘1** (**Ctrl+1**). **⌘⇧I** (**Ctrl+Shift+E** on Windows and Linux, where Ctrl+Shift+I opens the developer tools)
+  goes there and back. The row shows how many cards wait. With none waiting, a small dot means there are new replies, or
+  an extension needs a download. It's there with or without a chat open, and it can't be hidden.
+- Pick any space to leave it, or press **⌘⇧I** again to go back to the chat you were in, which is as you left it.
+  While you're on the Home screen, a reply that finishes in that chat is new, as in any other space.
+- **⌘⇧↩︎** (**Ctrl+Shift+Enter**) goes to the card waiting in the open chat, or opens the Home screen when the cards
+  wait elsewhere. See [Permissions](/docs/permissions/).
 - Cards are grouped by space, the one waiting longest first. Each is one short row: what it is (**Approval**,
   **Question**, a plan's **Plan ready**) or which subagent it's from, one line of what it's about, and how long it has
   waited. **↑** and **↓** move between the rows and **Enter** opens one to its card: the agent's last line and the same
@@ -154,7 +156,7 @@ opens here, in the main area where the chat shows. Reloading the window keeps yo
   **Approve**, beside **Show plan**, so you can approve it without opening the chat; to edit it, choose steps or
   cancel it, use **Show plan**.
 - **Open chat**, under an open card, goes to the card in its chat.
-- When several chats need you, or several finish, the one notification they share opens the Inbox. There's no
+- When several chats need you, or several finish, the one notification they share opens the Home screen. There's no
   notification for what you can already see here.
 - At the top is a ball of dots with a bright dot for each space: it glows while the space works, has a ring when there's a
   new reply, and stands off the ball in amber when the space needs you. Point at a dot to see its name and its row; click it
@@ -162,9 +164,9 @@ opens here, in the main area where the chat shows. Reloading the window keeps yo
 
 ### Start something new
 
-- The message box at the top starts something in any space without leaving the Inbox. **To** shows which space it goes
-  to: Home, until you pick another, and Home again once you've sent. **New space…**, at the end of that list, makes one
-  and keeps what you typed.
+- The message box at the top starts something in any space without leaving the Home screen. **To** shows which space it
+  goes to: the Home chat, until you pick another, and again once you've sent. **New space…**, at the end of that list,
+  makes one and keeps what you typed.
 - Your message goes to that space's own chat, as if you had typed it there, with that space's AI, model and permissions.
   If the space is busy, a line under the box says so before you send: the message waits its turn, or joins what the
   space is doing.
@@ -178,12 +180,12 @@ opens here, in the main area where the chat shows. Reloading the window keeps yo
 
 - Each space has one row with its latest answer, newest first. Open it to see what you asked, the start of the answer and
   a box to reply in. Your reply goes to that space's own chat, as if you had typed it there.
-- **Send** clears the row and opens the next one, so you can go through them all without leaving the Inbox. **Done**
-  clears a row without replying, and **Open chat** (**Read the rest in chat** when there's more) goes to the full
-  answer. Only opening a row doesn't clear it.
+- **Send** clears the row and opens the next one, so you can go through them all without leaving the Home screen.
+  **Done** clears a row without replying, and **Open chat** (**Read the rest in chat** when there's more) goes to the
+  full answer. Only opening a row doesn't clear it.
 - A reply you started and didn't send is kept, and is in that space's message box too. To attach files, use **Open chat**.
-- When Home, or another space, asks a space something, only the one you asked gets a row: the answer goes back to it. The
-  other is listed if it needs you, or if you wrote to it in the same turn.
+- When the Home chat, or another space, asks a space something, only the one you asked gets a row: the answer goes back
+  to it. The other is listed if it needs you, or if you wrote to it in the same turn.
 - A space isn't listed while it's still working or waiting, if you stopped it, or if you were watching when it finished.
   One that failed is listed, and says what went wrong.
   Subagents report to their space, so they have no row of their own.

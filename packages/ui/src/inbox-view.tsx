@@ -52,16 +52,16 @@ export const InboxView = memo(function InboxView({ lost, sidebarOpen, toggleSide
     <main
       className="relative flex min-h-0 min-w-0 flex-1 flex-col pane-edge"
       style={{ '--column': `${columnPx}px` } as CSSProperties}
-      aria-label="Inbox"
+      aria-label="Home"
       data-inbox-view
       onKeyDown={onEscape}
     >
       <LostConnection show={lost} />
       <header className="flex h-44 shrink-0 items-center gap-6 border-b px-12" data-inbox-header data-hairline="bottom">
         <PanelToggle side="left" label="Left sidebar" noun="left sidebar" open={sidebarOpen} toggle={toggleSidebar} action="toggleSidebar" back={phone ? 'Spaces' : undefined} />
-        <h2 className="pl-2 font-semibold">Inbox</h2>
+        <h2 className="pl-2 font-semibold">Home</h2>
       </header>
-      <Contained text="The Inbox couldn't be shown.">
+      <Contained text="Home couldn't be shown.">
         <LateList {...list} />
       </Contained>
     </main>

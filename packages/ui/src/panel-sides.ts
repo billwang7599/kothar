@@ -27,7 +27,7 @@ const UNMOVABLE = new Set<string>([FIXED.left])
 const staysOn = (id: string): Side | undefined => (id === INBOX_ID ? 'left' : undefined)
 
 /** The Inbox as the left sidebar's first launcher, out of the box. Only the left sidebar adds it to its items. */
-export const inboxItem = (): SideItem => ({ id: INBOX_ID, label: 'Inbox', icon: 'inbox', kind: 'launcher', home: 'left' })
+export const inboxItem = (): SideItem => ({ id: INBOX_ID, label: 'Home', icon: 'home', kind: 'launcher', home: 'left' })
 const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 
 /**

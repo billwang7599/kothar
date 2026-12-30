@@ -47,9 +47,10 @@ const inFirefox = () => inBrowser() && /\bFirefox\//.test(navigator.userAgent)
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
 
+// ⌘1 is Home, the screen the window opens on; the rest go by the sidebar's order.
 const JUMPS: ShortcutAction[] = Array.from({ length: 9 }, (_, i) => ({
   id: `jump${i + 1}`,
-  label: `Go to the ${ORDINALS[i]} item in the sidebar`,
+  label: i ? `Go to the ${ORDINALS[i]} item in the sidebar` : 'Go to Home',
   defaultKeys: `Mod+${i + 1}`,
 }))
 
@@ -76,7 +77,7 @@ const actions: ShortcutAction[] = [
   // the developer tools (Electron's View menu, Chrome and Firefox, none of which let the page take it), and its
   // neighbours on the keyboard are taken too (J: Chrome's console, K: Firefox's console, U: Linux's Unicode entry,
   // O: New space from folder), so it's E there: no Electron, Chrome or system key (Firefox's network panel only).
-  { id: 'inbox', label: 'Inbox', defaultKeys: isMac() ? 'Mod+Shift+I' : 'Mod+Shift+E' },
+  { id: 'inbox', label: 'Switch between Home and the open chat', defaultKeys: isMac() ? 'Mod+Shift+I' : 'Mod+Shift+E' },
   // Only moves focus; approving takes Enter after it. The message box and the browsers leave ⌘⇧↩ (Ctrl+Shift+Enter) free.
   { id: 'waitingCard', label: 'Go to the card waiting for you', defaultKeys: 'Mod+Shift+Enter' },
   // Only moves focus, as waitingCard does: Enter runs, Space ticks. Off macOS, Ctrl+Shift+K opens Firefox's console.

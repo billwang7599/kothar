@@ -70,7 +70,7 @@ function render(chats: ChatView[], selected: string[] = [], send: (m: ClientMess
 const spaces = () => container.querySelector('[role="group"][aria-labelledby="spaces-label"]')!
 const names = (el: Element) => [...el.querySelectorAll('button[aria-description]')].map((b) => b.textContent)
 const rowOf = (name: string) =>
-  [...container.querySelectorAll('button[aria-description]')].find((b) => b.textContent === name) as HTMLButtonElement
+  [...container.querySelectorAll('button[aria-description]')].find((b) => b.textContent === name && !b.closest('[data-launcher-rows]')) as HTMLButtonElement
 
 test('a subagent a restart left over has a ⋯ with Remove subagent on its row; no other subagent’s row has one', () => {
   const sent: ClientMessage[] = []
@@ -208,13 +208,13 @@ test('launchers are labelled rows at the top, a hairline, then Home, then the sp
   openPopup(null)
   renderLaunchers()
   const rowNamed = (name: string) => container.querySelector<HTMLButtonElement>(`[data-launcher-rows] button[aria-label="${name}"]`)!
-  const inbox = rowNamed('Inbox')
+  const inbox = rowNamed('Home')
   const notes = rowNamed('Notes')
   const artifacts = rowNamed('Artifacts')
   // No tab bar (Spaces is the only tab); the launchers are rows with their names, first in the list (the Inbox first of
   // them), then one hairline, then Home (the overall space), then the Spaces heading.
   expect(container.querySelector('header [role="toolbar"]')).toBeNull()
-  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Inbox', 'Notes', 'Artifacts'])
+  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Home', 'Notes', 'Artifacts'])
   const rules = container.querySelectorAll('[data-home-rule]')
   expect(rules).toHaveLength(1)
   expect(rules[0]!.getAttribute('role')).toBe('separator')
@@ -248,10 +248,10 @@ test('with every other launcher hidden, the Inbox stays first, then the hairline
   localStorage.clear()
   reloadSides()
   renderLaunchers({ panels: [] })
-  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Inbox'])
+  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Home'])
   const nav = container.querySelector('nav')!
   const [first, rule, home] = [...nav.querySelectorAll('button, [role="separator"], h2')]
-  expect(first!.getAttribute('aria-label')).toBe('Inbox')
+  expect(first!.getAttribute('aria-label')).toBe('Home')
   expect(rule!.hasAttribute('data-home-rule')).toBe(true)
   expect(home).toBe(rowOf('Home'))
 })

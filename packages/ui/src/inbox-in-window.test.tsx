@@ -119,7 +119,7 @@ test('the Inbox takes the chat’s place, marked as the current row while no spa
   expect(chatShown()).toBe(true)
   expect(chosen()).toEqual(['shop'])
   await open()
-  expect(inbox()!.querySelector('h2')!.textContent).toBe('Inbox')
+  expect(inbox()!.querySelector('h2')!.textContent).toBe('Home')
   expect(document.querySelector('[role="dialog"]')).toBeNull()
   expect(chatShown()).toBe(false)
   expect(inboxRow().getAttribute('aria-current')).toBe('page')
@@ -135,7 +135,7 @@ test('a reply that finishes in the chat behind it is unread, listed and never ma
   await finish('shop', 2)
   expect(replies()).toEqual(['shop'])
   expect(reads()).toEqual([])
-  expect(inboxRow().getAttribute('aria-label')).toBe('Inbox, 1 new reply')
+  expect(inboxRow().getAttribute('aria-label')).toBe('Home, 1 new reply')
   // Back in the chat, it's seen.
   await toggle()
   expect(reads()).toEqual(['shop'])
@@ -173,6 +173,15 @@ test('its key goes there and back to the same chat, which was kept as it was', a
   expect(chatShown()).toBe(true)
   expect(pane()).toBe(before)
   expect(pane().querySelector('textarea')!.value).toBe('half a thought')
+})
+
+test('⌘1 opens it from a chat and stays when it already shows; ⌘2 on are the spaces they were', async () => {
+  await press('1', 'Digit1')
+  await press('1', 'Digit1')
+  expect(inbox()).not.toBeNull()
+  await press('2', 'Digit2')
+  expect(inbox()).toBeNull()
+  expect(chosen()).toEqual(['blog'])
 })
 
 test('the hidden chat’s own keys do nothing, and work again once it’s back', async () => {

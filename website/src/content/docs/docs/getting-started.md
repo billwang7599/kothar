@@ -155,7 +155,7 @@ What you typed stays in the message box, with its files, so you can fix the prob
 When the agent wants to do something that needs your OK, such as running a command, its row reads **Waiting for
 approval** and a card shows under it. The card's first line says what the agent wants to do and where, such as "Run
 `ls -R` in storefront", and the line under it says why it asks. The space's dot in the sidebar turns amber, and the
-Inbox row at the top of the left sidebar counts it.
+Home row at the top of the left sidebar counts it.
 
 Click **Approve** to let it run, or **Deny** to refuse. **Approve** allows only this request, so the next one asks
 again. From the keyboard, **⌘⇧↩︎** (**Ctrl+Shift+Enter** on Windows and Linux) jumps to the card and
@@ -175,7 +175,7 @@ stays. Click that row to see each step. Type your next message whenever you like
 
 ## 8. Where to go next
 
-- [Spaces, chats and Home](/docs/spaces/): the sidebar, context, the Inbox, and steering a running turn.
+- [Spaces, chats and Home](/docs/spaces/): the sidebar, context, the Home screen, and steering a running turn.
 - [Permissions](/docs/permissions/): what agents may do without asking.
 - [Engines](/docs/engines/): accounts, API keys and adding an ACP agent.
 - [Extensions](/docs/extensions/): what ships with Kothar and what to turn on.

@@ -50,7 +50,7 @@ const KNOWN: { rule: string; selector: string; surface?: string; why: string }[]
   ...[['aria-hidden-focus', '[data-aria-hidden="true"], [data-aria-hidden="true"] *'], ['page-has-heading-one', 'html'], ['landmark-one-main', 'html']].map(([rule, selector]) => ({
     rule: rule!,
     selector: selector!,
-    surface: 'Inbox · where a message goes',
+    surface: 'Home · where a message goes',
     why: 'Radix Select hides the page while open',
   })),
   {
@@ -83,7 +83,7 @@ const KNOWN: { rule: string; selector: string; surface?: string; why: string }[]
   {
     rule: 'label-content-name-mismatch',
     selector: '[data-nav-row="inbox"]',
-    why: 'Its name says "Inbox, 1 waiting"; axe reads the row and its count joined, "Inbox1" (sidebar-nav.tsx).',
+    why: 'Its name says "Home, 1 waiting"; axe reads the row and its count joined, "Home1" (sidebar-nav.tsx).',
   },
 ]
 
@@ -206,9 +206,9 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await axe(page, scheme, 'Space with history')
     failures.push(...(await plantCheck(page, RULES)))
 
-    await page.getByRole('button', { name: 'Home', exact: true }).click()
+    await page.locator('button[data-chat-id="main"]').click()
     await composer(page).waitFor()
-    await axe(page, scheme, 'Home')
+    await axe(page, scheme, 'Home chat')
     await page.getByRole('button', { name: SPACE.name, exact: true }).click()
     await page.locator('[data-feed-article]').first().waitFor()
 
@@ -329,7 +329,7 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await page.keyboard.press('Escape')
     await market.waitFor({ state: 'hidden' })
 
-    // Memory's popup and the Inbox.
+    // Memory's popup and Home.
     await page.keyboard.press(`${M}+p`)
     await page.keyboard.type('Open Memory')
     await page.getByRole('option', { name: /Open Memory/ }).first().waitFor()
@@ -339,19 +339,19 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await page.keyboard.press('Escape')
     await page.getByRole('dialog', { name: /Memory/ }).waitFor({ state: 'hidden' })
     await page.keyboard.press(`${M}+Shift+e`)
-    await page.getByRole('main', { name: 'Inbox' }).locator('[data-inbox]').waitFor()
-    await axe(page, scheme, 'Inbox')
+    await page.getByRole('main', { name: 'Home' }).locator('[data-inbox]').waitFor()
+    await axe(page, scheme, 'Home')
     // Its message box's list of spaces.
     await page.locator('[data-inbox-compose]').getByRole('combobox').click()
     await page.getByRole('option', { name: 'New space…' }).waitFor()
-    await axe(page, scheme, 'Inbox · where a message goes')
+    await axe(page, scheme, 'Home · where a message goes')
     await page.keyboard.press('Escape')
     await page.getByRole('option', { name: 'New space…' }).waitFor({ state: 'detached' })
     await page.waitForFunction(() => document.activeElement?.matches('[data-inbox-compose] [role=combobox]'))
     await page.keyboard.press(`${M}+Shift+e`) // back to the chat
 
     // New space, and a toast with Undo.
-    await page.getByRole('main', { name: 'Inbox' }).waitFor({ state: 'detached' })
+    await page.getByRole('main', { name: 'Home' }).waitFor({ state: 'detached' })
     await composer(page).focus()
     await page.keyboard.press('Alt+Shift+N') // New space in a browser tab (⌘N is the browser's)
     await page.getByRole('dialog').waitFor()

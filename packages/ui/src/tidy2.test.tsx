@@ -104,18 +104,18 @@ test("the Inbox is the left sidebar's first row, carrying the count, in its name
     act(() => setWaiting(0))
     render(header(open))
     const bar = host.querySelector('header')!
-    expect(bar.querySelector('[aria-label^="Inbox"]')).toBeNull()
+    expect(bar.querySelector('[aria-label^="Home"]')).toBeNull()
     // The right sidebar toggle ends the bar, and the left sidebar's toggle carries no count, open or not.
     expect([...bar.querySelectorAll('button')].at(-1)!.getAttribute('aria-label')).toBe('Right sidebar')
     expect(bar.querySelector('button[aria-label^="Left sidebar"]')!.getAttribute('aria-label')).toBe('Left sidebar')
   }
   render(sidebar())
-  expect(inboxRow().getAttribute('aria-label')).toBe('Inbox')
+  expect(inboxRow().getAttribute('aria-label')).toBe('Home')
   expect(inboxRow().querySelector('[data-badge]')).toBeNull()
   act(() => setWaiting(3))
   expect(inboxRow().querySelector('[data-badge]')!.textContent).toBe('3')
   expect(inboxRow().querySelector('[data-badge]')!.getAttribute('aria-hidden')).toBe('true')
-  expect(inboxRow().getAttribute('aria-label')).toBe('Inbox, 3 waiting')
+  expect(inboxRow().getAttribute('aria-label')).toBe('Home, 3 waiting')
   act(() => setWaiting(0))
 })
 

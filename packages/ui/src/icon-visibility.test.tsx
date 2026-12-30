@@ -132,7 +132,7 @@ test('hiding an icon drops it from its row, keyed by its id; showing it again br
   expect(saved()).toEqual({ 'extension:inspector/activity': true, 'extension:git/changes': false })
   click(toggle('Notes'))
   // The Inbox stays: it can't be hidden.
-  expect(launchers()).toEqual(['Inbox'])
+  expect(launchers()).toEqual(['Home'])
   click(toggle('Changes'))
   expect(row('right')).toEqual(['Memory', 'Changes', 'Activity'])
   expect(toggle('Changes').getAttribute('aria-checked')).toBe('true')
@@ -148,7 +148,7 @@ test('Show all brings every hidden icon back, including one hidden by default, a
   expect(showAll().disabled).toBe(false)
   click(showAll())
   expect(row('right')).toEqual(['Memory', 'Changes', 'Activity'])
-  expect(launchers()).toEqual(['Inbox', 'Notes'])
+  expect(launchers()).toEqual(['Home', 'Notes'])
   expect(showAll().disabled).toBe(true)
 })
 

@@ -121,11 +121,11 @@ test('an unseen card is a quiet mark on the Inbox’s row, never part of its cou
   draw(<LeftSidebar panels={[]} nav={(launchers) => <nav>{launchers}</nav>} footer={null} />)
   expect(row().querySelector('[data-mark]')).not.toBeNull()
   expect(row().querySelector('[data-badge]')).toBeNull()
-  expect(row().getAttribute('aria-label')).toBe('Inbox, an extension needs a download')
+  expect(row().getAttribute('aria-label')).toBe('Home, an extension needs a download')
   act(() => setWaiting(2, true))
   expect(row().querySelector('[data-mark]')).toBeNull()
   expect(row().querySelector('[data-badge]')!.textContent).toBe('2')
-  expect(inboxLabel(2, true)).toBe('Inbox, 2 waiting, an extension needs a download')
+  expect(inboxLabel(2, true)).toBe('Home, 2 waiting, an extension needs a download')
 })
 
 test('a screen reader hears of a new one, and nothing when it goes', () => {
@@ -133,7 +133,7 @@ test('a screen reader hears of a new one, and nothing when it goes', () => {
   draw(<InboxAnnouncer count={0} mark={false} />)
   expect(said()).toBe('')
   draw(<InboxAnnouncer count={0} mark />)
-  expect(said()).toBe('Inbox, an extension needs a download')
+  expect(said()).toBe('Home, an extension needs a download')
   draw(<InboxAnnouncer count={1} mark />)
   expect(said()).toContain('1 card needs you')
   draw(<InboxAnnouncer count={1} mark={false} />)

@@ -21,7 +21,7 @@ pane, 20 between sections, 12 at most inside one.
 
 ## Popups
 
-Artifacts, Research, Notes, Memory, Marketplace and Settings are popups. The Inbox isn't: it's a
+Artifacts, Research, Notes, Memory, Marketplace and Settings are popups. Home isn't: it's a
 [view of the main area](#the-inbox-is-a-view). Extension popups use
 `PopupFrame` (extension-popups.tsx); the core's own popups match it. They share one layout:
 
@@ -54,11 +54,11 @@ Artifacts, Research, Notes, Memory, Marketplace and Settings are popups. The Inb
 - Don't: give a popup two filled buttons, put the same name in the header and the list head, or open on an empty
   detail when the list has items (open the first one).
 
-### The Inbox is a view
+### Home is a view
 
-The Inbox (`InboxView`, inbox-view.tsx) shows in the main area in the chat's place, since catching up with the spaces is
-as much the app's work as talking to one. It's where the window opens, and the only such view so far. It has what a chat
-has and nothing of a popup:
+Home (`InboxView`, inbox-view.tsx; the code calls it the Inbox) shows in the main area in the chat's place, since catching up
+with the spaces is as much the app's work as talking to one. It's where the window opens, and the only such view so far.
+It has what a chat has and nothing of a popup:
 
 - **A header bar like a chat's:** the sidebar's toggle (a phone's list button) and its name. No ×, no Maximise, no right
   sidebar and no toggle for one: those are a chat's.
@@ -76,13 +76,13 @@ has and nothing of a popup:
 - **No notification for what its list already shows** while the user has it in view: the window in front, no dialog over
   it. A subagent's failure still tells, as it has no row.
 
-### The Inbox's message box
+### Home's message box
 
 `InboxCompose` (inbox-compose.tsx) sits over the rows, under the sphere's line, to start something in any space without
 leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `SendOrStop`) and the chip `Select`.
 
 - **It always names its space:** "To", then the picker, and "Message Storefront" as placeholder and label. It never shrinks
-  to one line as a chat's does by touch. The picker has Home, then the spaces in the sidebar's order, then **New space…**; two
+  to one line as a chat's does by touch. The picker has the main chat, then the spaces in the sidebar's order, then **New space…**; two
   of one name add their folder, or the day they were made. No subagents, nothing archived.
 - **The space doesn't change by itself.** The box starts on the main chat (`defaultSpace`: by its id, else the first space
   in the sidebar), and is back there after each send. From the first letter or a pick it holds that one until the message
@@ -98,11 +98,11 @@ leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `S
   rows.
 - **Nothing opens or moves under someone writing.** While the box holds words, a reply that comes in stays a closed row,
   and the sphere keeps its size.
-- **Focus:** at launch, and once setup is done, the box: they can just type. Opened later, the Inbox's first row, so what
+- **Focus:** at launch, and once setup is done, the box: they can just type. Opened later, Home's first row, so what
   needs the user comes first; with no rows, the box. Never the box by touch: no keyboard comes up unasked. ↑ from the
   first row goes to the box, ↓ from the end of its text goes back, and so does Esc.
 - **With no spaces** the picker is a **New space…** button, and Enter opens the same dialog. The space made there is what the
-  box is set to, with the text kept and the user still in the Inbox.
+  box is set to, with the text kept and the user still on Home.
 
 ## List rows
 
@@ -344,17 +344,18 @@ the way in stays visible and shows its keys.
   one, at most about 40 characters before the match so the match shows even at 420 px; the cut is marked "…" (one
   character, never "..."). Blocks a message keeps apart (a heading and its paragraph, list items, table rows) are
   joined with " · ", so "What changed" doesn't run into "I read". The end is cut by CSS with its own ellipsis.
-- **Inbox groups** are headed by the space's name as the user wrote it (`text-sm` 600, sans), not a `label-k` kicker.
-- **Inbox rows** (`InboxRow`, inbox-list.tsx): each card is one short row, a disclosure button: `Chevron`, who or what
+- **Home's groups** are headed by the space's name as the user wrote it (`text-sm` 600, sans), not a `label-k` kicker.
+- **Home's rows** (`InboxRow`, inbox-list.tsx): each card is one short row, a disclosure button: `Chevron`, who or what
   in 600 (a subagent's name, else **Approval**, **Question** or the wait's own words), one muted line cut between words
   (`line-clamp-1`, never `truncate`, which cuts inside a word), and the wait in `text-faint` at the end ("now", "4m").
   The line never repeats the space, which heads the group. Enter or a click opens the row to the card itself (the
   agent's last line, the card, a ghost **Open chat**), one row at a time, folding open with `MOTION.collapse`; a lone
   card shows open, and stays so when others join it. ↑↓ (Home, End) move focus between rows across groups, and the first
-  row has focus when the user opens the Inbox (`focusInbox`; at launch its message box has it). Inside an open card the keys are the card's. An extension's wait card
-  under its row holds only its buttons, at the card's end: the row already says what waits. Its one primary is the
-  Inbox-only answer marked primary (Plan's **Approve**), with the bar's own primary (**Show plan**) a ghost beside it.
-- **The Inbox's Replies group** (`ReplyRow`, inbox-reply.tsx) sits under the cards, newest first, under a muted heading:
+  row has focus when the user opens Home (`focusInbox`; at launch its message box has it). Inside an open card the keys
+  are the card's. An extension's wait card under its row holds only its buttons, at the card's end: the row already says
+  what waits. Its one primary is the answer only Home shows, when it's marked primary (Plan's **Approve**), with the bar's own primary
+  (**Show plan**) a ghost beside it.
+- **Home's Replies group** (`ReplyRow`, inbox-reply.tsx) sits under the cards, newest first, under a muted heading:
   a row per space with an answer the user hasn't seen, holding only its latest. None for a space still at work or
   waiting, or one the user stopped; a turn that failed says "Didn't finish" and why. The row is the space's name, the
   start of the answer in plain words and when it finished. It opens to what was asked, the start of the answer as
@@ -362,33 +363,34 @@ the way in stays visible and shows its keys.
   **Send**. While there are both cards and replies, a muted **Needs you** heads the cards. Sending, Done and Open chat
   clear the row; opening it doesn't. After Send the next reply opens with its box focused; after Done focus goes to the
   next row. The sent row folds to one line ("Sent", or that it goes once back online). The box holds the space's own
-  draft, so text left in it is in the chat's composer too. The Inbox's own [message box](#the-inboxs-message-box) is for
+  draft, so text left in it is in the chat's composer too. Home's own [message box](#homes-message-box) is for
   something new. An answer that was cut says **Read the rest in chat** in **Open chat**'s place.
-- **What's asked from the Inbox's box has its row at once** (`asking`, inbox-asked.ts): the space's name, what was asked
+- **What's asked from Home's box has its row at once** (`asking`, inbox-asked.ts): the space's name, what was asked
   and "Working…" where the time goes ("Waiting its turn" behind a running turn, "Waiting to send" offline). It opens to
   the question and **Open chat**. That same row becomes the answer, in the place it was asked in, and opens by itself
   only when no row is open and the box holds no words. It never takes focus or scrolls (`still`). While the space needs
   the user it's under Needs you instead; stopped, it folds to "Stopped"; refused, it goes, as the words are back in the
   box. A space has one row whatever it was asked: the latest. These rows are never counted.
-- **A reply's box stays in reach** (`.reply-bar`, inbox.css): under an answer taller than the Inbox, the box and its
-  buttons are pinned to the Inbox's bottom on the page's own colour, the answer scrolling under them, and never leave
+- **A reply's box stays in reach** (`.reply-bar`, inbox.css): under an answer taller than Home, the box and its
+  buttons are pinned to Home's bottom on the page's own colour, the answer scrolling under them, and never leave
   their row. One scroller, no nested one. The box grows to a quarter of what shows of the window, so the answer stays
-  readable over a long draft and a phone's keyboard; in a window under 280 px tall it isn't pinned. Any Inbox row that
-  opens comes into view as it grows: all of it, or from its name when it's taller than the Inbox.
-- **Only what blocks the user is counted**, on the Inbox row and the Dock. An unseen reply or download is a 6 px accent
-  dot where the count goes, only while there's no count; the row's name for screen readers says which.
-- **The Inbox's sphere and its rows** (`InboxFace`, inbox-face.tsx; [DESIGN.md](DESIGN.md#the-inboxs-sphere)): the ball
-  heads the Inbox, over one muted line that says the same ("2 running, 1 needs you, 3 replies"), and scrolls away with the
+  readable over a long draft and a phone's keyboard; in a window under 280 px tall it isn't pinned. As that keyboard comes
+  up the row goes to the top, so the answer shows over it. Any row that opens comes into view as it
+  grows: all of it, or from its name when it's taller than Home.
+- **Only what blocks the user is counted**, on Home's sidebar row and the Dock. An unseen reply or download is a 6 px
+  accent dot where the count goes, only while there's no count; the row's name for screen readers says which.
+- **Home's sphere and its rows** (`InboxFace`, inbox-face.tsx; [DESIGN.md](DESIGN.md#homes-sphere)): the ball
+  heads the screen, over one muted line that says the same ("2 running, 1 needs you, 3 replies"), and scrolls away with the
   list. Pointing at a dot gives its space's rows the hover wash; pointing at a row, or moving to it with the keys, lights
-  its dot. A dot opens its space's row (the oldest card, else the reply) and moves focus there; with no row it leaves the
-  Inbox for the chat. Dots, rows and the line come from one list (`sphereSpaces`), so they can't disagree.
-- **The Inbox's Extensions group** (`SetupRow`, inbox-extensions.tsx) comes last, under a muted heading: a row per
+  its dot. A dot opens its space's row (the oldest card, else the reply) and moves focus there; with no row it leaves 
+  Home for the chat. Dots, rows and the line come from one list (`sphereSpaces`), so they can't disagree.
+- **Home's Extensions group** (`SetupRow`, inbox-extensions.tsx) comes last, under a muted heading: a row per
   extension with something to download. Nobody waits on these, so they aren't in the count, and one the user said **Not
   now** to never shows the dot again.
   The row says what it needs, then "Downloading…" with the percentage at its end. What it's for, the progress and a
   failure's reason share one place in the open card, so a download starting or stopping moves nothing.
 - **A question that isn't a dialog** (`decline` on a toast): both answers under the words, no ×, and no time limit. Only
-  for one the user can leave, which something else keeps (an extension's download: the Inbox). One at a time.
+  for one the user can leave, which something else keeps (an extension's download: Home). One at a time.
 - **A plan's card** is found by its goal and steps (`searchText` of an extension's live card), one row like a message's;
   opening it goes to the card itself.
 - **Search groups** (⌘O): a query's message matches sit under their chat's name, a small `text-xs` 600 `--muted`
@@ -562,7 +564,7 @@ comes and goes while the user looks elsewhere, so it never moves what's around i
   must always move focus.
 - One line per fact. When the window loses Kothar, only the top banner says it; the message box stays typeable, keeps
   its draft and says it sends once Kothar is back. A turn waiting out a dropped connection shows only Reconnect's bar
-  above the box, and doesn't badge the Inbox: nothing waits for the user. The red error over it says what happened and
+  above the box, and doesn't badge Home: nothing waits for the user. The red error over it says what happened and
   leaves out "try again" (`errorWords`' `goesOn`), and the box names what it waits for, the connection or the service.
 - A problem that lasts (summaries failing) is a status line in its own place (the Memory tab, the sidebar row), not a
   toast that comes back.

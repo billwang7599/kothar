@@ -110,7 +110,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   line's diff view; what the launch path needs from them lives in small files beside them (`market-shared.tsx`,
   `setup-store.ts`, `setup-session.ts`, `context-parts.tsx`, `extension-links.ts`, `diff-paint.ts`), so import from those, never the
   late file, or it comes back into launch code. So do an MCP app's page in a chat (`tool-frame-late.tsx`: its label
-  holds its place) and the Inbox's list (`inbox-list.tsx`; its header, and what it says to a
+  holds its place) and Home's list (`inbox-list.tsx`; its header, and what it says to a
   screen reader, stay in launch code: `inbox-view.tsx`). The
   moved-out notice (`moved-out-late.tsx`) loads only for an install that has one to show, never while idle.
   The setup screen stays in launch code: it holds the intro, which plays on every launch, and loading it as its own file
@@ -175,7 +175,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   limit again. It comes back at the reset, after the engine's account changes, or once Use a reset opened the page.
   Reconnect's Resume now stays, since it's how a used reset or a switched account carries the paused turn on.
 - **A plan written back to still waits.** Writing back ends Plan's wait so the message goes to the agent, but if that turn
-  ends with the plan still proposed, the wait comes back: the card, the Inbox and the sidebar must agree it waits.
+  ends with the plan still proposed, the wait comes back: the card, Home and the sidebar must agree it waits.
 - **A message keeps its composer modes until an extension turns them off.** A mode used to end with its turn, so a Plan
   first message that Reconnect, a usage limit or an account switch carried on, or that the user tried again or edited,
   ran with no read-only rule and no plan. Now the modes are saved with the chat (`ChatInfo.turnModes`) and in the
@@ -712,14 +712,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   light fills only the K's box, and the window's idle loads (Settings, the Markdown editor, syntax highlighting) wait.
   On a CPU slowed 4x the light's pass went from ~20 to ~55–60 frames a second. Don't read layout in `drawForming` or
   fill the whole canvas per frame.
-- **The Inbox's sphere is the one exception to "particles only at startup"** (`sphere-field.ts`, `inbox-sphere.tsx`;
-  packages/ui/DESIGN.md → The Inbox's sphere): each space is a dot on one ball, so the Inbox feels like one mind without an
-  agent in charge. It stays an exception: the Inbox only, decorative (the rows and a line of text say the same), still
-  unless a space runs, and droppable on its own. It never speaks, or it would read as an assistant; the Inbox's message
+- **Home's sphere is the one exception to "particles only at startup"** (`sphere-field.ts`, `inbox-sphere.tsx`;
+  packages/ui/DESIGN.md → Home's sphere): each space is a dot on one ball, so Home feels like one mind without an
+  agent in charge. It stays an exception: Home only, decorative (the rows and a line of text say the same), still
+  unless a space runs, and droppable on its own. It never speaks, or it would read as an assistant; Home's message
   box is apart from it and names the space it writes to.
   It shares no code with the startup dots, which are written into two pages as text and must stay as they are.
   Which space is pointed at is kept outside React's tree (`inbox-face.tsx`), so going over the rows never draws the whole
-  Inbox. The row focused as the Inbox opens doesn't light its dot, or the ball would never turn for keyboard users.
+  list again. The row focused as Home opens doesn't light its dot, or the ball would never turn for keyboard users.
 - **The workspace is laid out while the K stands still** (`intro-news.ts`): under the flying dots it's only made ready,
   in a hidden `Activity` (main.tsx), which React does between frames; laying it out, and all the core says after its
   first snapshot, wait for the half second between the light's pass and the hand-off, then for the hand-off's end. As a
@@ -758,26 +758,29 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **Tests get 30 s each, not Vitest's 5 s** (`vitest.config.ts`). Under load (the full suite beside other runs) honest
   tests passed 5 s and failed. The limit only catches a hung test; a test about speed or timing uses a fake clock, and
   a test waits for the thing itself (`until`, `vi.waitFor`), never a fixed sleep, however long it may take.
-- **The Inbox is a view in the main area, not a popup** (`inbox-view.tsx`, `inbox-shown.ts`): it's how people catch up
-  with their spaces and answer them, and a popup made it feel like an extension. The open chat stays selected and mounted
-  behind it, in a hidden `Activity`, so coming back finds its draft and place as they were left. But it
-  isn't being looked at: `viewed` in main.tsx is the chat in view (none on the Inbox), and unread, notifications, keys and
-  commands go by it, never by `selected`, which only says where to come back to. An agent's panel or
-  new space never takes the user off it.
-- **The window opens on the Inbox** (`inbox-shown.ts`): with it and a main chat, people had two places to go first. What's
+- **Home is a view in the main area, not a popup** (called the Inbox in the code; `inbox-view.tsx`, `inbox-shown.ts`): it's
+  how people catch up with their spaces and answer them, and a popup made it feel like an extension. The open chat stays
+  selected and mounted behind it, in a hidden `Activity`, so coming back finds its draft and place as they were left.
+  But it isn't being looked at: `viewed` in main.tsx is the chat in view (none on Home), and unread, notifications, keys
+  and commands go by it, never by `selected`, which only says where to come back to. An agent's panel or new space never
+  takes the user off it.
+- **Users see "Home", the code says Inbox**: it was an inbox until it became where the window opens. Its id (`inbox`), stored
+  keys and the extension API's `inbox` keep their names, so a saved sidebar order, shortcuts and extensions go on working,
+  and the palette still finds it by "inbox".
+- **The window opens on Home** (`inbox-shown.ts`): with an Inbox and a main chat, people had two places to go first. What's
   kept for the window's life (sessionStorage) is being in a chat, so a reload returns to the chat and a launch, with
   nothing kept, opens here. Esc no longer leaves it, as the place the app starts has nothing behind it: it only steps
   out of a field, and never takes away what's being typed. What its list shows while the user has it in view makes no
   notification (`Notice.listed`, notifications.ts): with every launch here, they'd hear of each card they're looking at.
-- **The Inbox is one short row per card, opened in place** (`InboxRow`, inbox-list.tsx): whole cards stacked in a
+- **A card on Home is one short row, opened in place** (`InboxRow`, inbox-list.tsx): whole cards stacked in a
   long column read as a wall, and three of them filled the view. A row opens to the card itself, so answering still
   needs no trip to the chat. Its line is cut between words by `line-clamp-1`, not `truncate`, which cuts inside one.
-- **The Inbox's replies are read off the chat, not stored or written by a model** (core `last-turn.ts`): what was asked
+- **Home's replies are read off the chat, not stored or written by a model** (core `last-turn.ts`): what was asked
   and the start of the answer come from the log each time an unread chat is sent to the window. A stored copy would miss
   chats left unread before the update and outlive messages the user made Kothar forget; a written summary would spend
-  usage on every finished turn. Replies are never counted, so a number on the Inbox always means an agent is stuck. The
-  Inbox has no agent of its own: each reply goes to its space's chat, which is what remembers it.
-- **The Inbox has a message box, and it always writes to a named space** (`inbox-compose.tsx`, `inbox-to.ts`): it had
+  usage on every finished turn. Replies are never counted, so a number on Home always means an agent is stuck. The
+  screen has no agent of its own: each reply goes to its space's chat, which is what remembers it.
+- **Home has a message box, and it always writes to a named space** (`inbox-compose.tsx`, `inbox-to.ts`): it had
   none at first, so nobody would take the sphere for an assistant, but then it could only answer what was already there.
   So it carries words to a space's chat as if typed there, and says whose by name in its picker and label. It starts on
   the main chat every time (`defaultSpace`), not the space last written to: a stray question must not land in "taxes"
@@ -786,7 +789,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   elsewhere nor a space that goes away can send it to another. Its draft is its own (`INBOX_TARGET`), never the chat's:
   two half-written messages must not mix. A message's id starts with `inbox-`, so one the core refuses comes back to
   this box, after a reload too. Text only: files, modes and commands belong to a chat, one press away.
-- **What was asked from the Inbox shows as working until its answer is in** (`inbox-asked.ts`): a message that left the
+- **What was asked from Home shows as working until its answer is in** (`inbox-asked.ts`): a message that left the
   box and showed nowhere read as lost. The window keeps each space's latest one (sessionStorage), by the id it was sent
   with, and works out from the space whether it's still going, so the core knows nothing of it and a reply that never
   comes can't leave it hanging after a reload. Only the latest: a list of everything asked would be a second chat, and
@@ -794,15 +797,15 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   opens.
 - **One answer, one row: a turn that only answered another space doesn't make its space unread** (`answersElsewhere`,
   core `turn-inputs.ts`): when Home (or any space) asks Payments something, the user asked Home, and hears it there. Two
-  rows for one answer were clutter, so Payments' `doneAt` stays as it was, and the sidebar, the Inbox and notifications,
+  rows for one answer were clutter, so Payments' `doneAt` stays as it was, and the sidebar, Home and notifications,
   which all go by that turn, agree. An answer it had that the user hasn't seen stays its unseen one. A failure goes to the
   one that asked too, which is told why and says so. It still counts as the user's when they wrote in that turn, when it
   also took in a subagent's report, or when the one that asked is archived, deleted or cut off by the switch, since then
   nobody passes it on. What waits on the user always shows: that goes by the wait, not the turn.
-- **An extension's extra download is a card in the Inbox, with one question when it's turned on** (core
+- **An extension's extra download is a card on Home, with one question when it's turned on** (core
   `setup-notices.ts`). The question comes after the extension loads and is checked (for most, after the restart that
   starts it), since Kothar can't know sooner; it's a toast with two answers, not a second dialog. Several turned on
-  together ask nothing, as the Inbox lists them. A card is made only from a finished check, so none flashes at start.
+  together ask nothing, as Home lists them. A card is made only from a finished check, so none flashes at start.
 - **⌘O groups matches by chat** (`paletteResults`): the same chat's matches came apart, interleaved by time, and each
   row repeated its chat's name. The heading isn't a row, so ↑↓ still walk only what opens something. A chat whose name
   matches keeps its own row over its matches, never turns into their heading: the row under the user's Enter turned

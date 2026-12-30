@@ -137,8 +137,8 @@ test('right: one tab hides the tab bar, its name heading the panel; two tabs sho
 test('the launchers sit first, above Home and the Spaces heading, as named rows by default', () => {
   render()
   const rows = part('left').querySelector('[data-nav-rows="left"]')!
-  expect(names(rows.querySelectorAll('button'))).toEqual(['Inbox', 'Artifacts', 'Notes'])
-  expect(rows.querySelector('[data-launcher-name]')!.textContent).toBe('Inbox')
+  expect(names(rows.querySelectorAll('button'))).toEqual(['Home', 'Artifacts', 'Notes'])
+  expect(rows.querySelector('[data-launcher-name]')!.textContent).toBe('Home')
   const home = [...part('left').querySelectorAll('button')].find((b) => b.textContent === 'Home')!
   expect(before(rows, home)).toBe(true)
   expect(before(home, part('left').querySelector('h2')!)).toBe(true)
@@ -159,8 +159,8 @@ test("a List row never prints its keys: they're its whole hint, on hover or keyb
   try {
     render()
     const rows = part('left').querySelector('[data-nav-rows="left"]')!
-    const inbox = rows.querySelector<HTMLButtonElement>('button[aria-label="Inbox"]')!
-    expect(inbox.textContent).toBe('Inbox')
+    const inbox = rows.querySelector<HTMLButtonElement>('button[aria-label="Home"]')!
+    expect(inbox.textContent).toBe('Home')
     expect(rows.querySelector('kbd')).toBeNull()
     const tip = () => document.querySelector('[role="tooltip"]')?.textContent
     // Keyboard focus shows it (a key was pressed, so the focus came from the keyboard).
@@ -187,7 +187,7 @@ test('left Icons: the launchers become a row of icon buttons, still above Home, 
   render()
   expect(part('left').querySelector('[data-nav-rows]')).toBeNull()
   const row = part('left').querySelector('[data-launcher-rows] [role="toolbar"]')!
-  expect(names(row.querySelectorAll('button'))).toEqual(['Inbox', 'Artifacts', 'Notes'])
+  expect(names(row.querySelectorAll('button'))).toEqual(['Home', 'Artifacts', 'Notes'])
   // Names live in hints, not inline.
   expect(row.textContent).toBe('')
   act(() => (row.querySelector('button[aria-label="Artifacts"]') as HTMLButtonElement).click())

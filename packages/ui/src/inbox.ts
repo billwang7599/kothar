@@ -121,17 +121,17 @@ export function useReplies(chats: ChatView[], watched?: string, kept?: string) {
 const newReplies = (n: number) => `${n} new ${n === 1 ? 'reply' : 'replies'}`
 
 /**
- * The icon's accessible name: "Inbox, 2 waiting, 1 new reply", or "Inbox" when there's nothing. download: an extension
+ * The icon's accessible name: "Home, 2 waiting, 1 new reply", or "Home" when there's nothing. download: an extension
  * the user hasn't seen the card of needs one.
  */
 export const inboxLabel = (count: number, download = false, replies = 0) =>
-  ['Inbox', count && `${count} waiting`, replies && newReplies(replies), download && 'an extension needs a download'].filter(Boolean).join(', ')
+  ['Home', count && `${count} waiting`, replies && newReplies(replies), download && 'an extension needs a download'].filter(Boolean).join(', ')
 
 /** What the live region says when the count changes: only when it goes up. */
 export const inboxAnnouncement = (before: number, after: number) =>
-  after > before ? `${after} ${after === 1 ? 'card needs' : 'cards need'} you in the Inbox` : undefined
+  after > before ? `${after} ${after === 1 ? 'card needs' : 'cards need'} you on Home` : undefined
 /** The same for replies. */
-export const repliesAnnouncement = (before: number, after: number) => (after > before ? `${newReplies(after)} in the Inbox` : undefined)
+export const repliesAnnouncement = (before: number, after: number) => (after > before ? `${newReplies(after)} on Home` : undefined)
 
 /** The current time, every `ms`, for words like "waiting 4 min" that age. */
 export function useNow(ms = 30_000) {
