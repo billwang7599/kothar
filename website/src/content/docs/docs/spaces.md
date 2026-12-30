@@ -162,8 +162,8 @@ in the main area, where the chat shows.
 ### Start something new
 
 - The message box at the bottom starts something in any space without leaving the Inbox. **To** shows which space it goes
-  to: the one you last wrote to, until you pick another. **New space…**, at the end of that list, makes one and keeps
-  what you typed.
+  to: Home, until you pick another, and Home again once you've sent. **New space…**, at the end of that list, makes one
+  and keeps what you typed.
 - Your message goes to that space's own chat, as if you had typed it there, with that space's AI, model and permissions. If
   the space is busy, the message waits its turn. A line above the box says where it went, with **Open chat** to go there.
 - What you haven't sent is kept, apart from what you were typing in that space's chat. If the space is archived or deleted

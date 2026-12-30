@@ -78,8 +78,9 @@ leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `S
 - **It always names its space:** "To", then the picker, and "Message Storefront" as placeholder and label. It never shrinks
   to one line as a chat's does by touch. The picker has Home, then the spaces in the sidebar's order, then **New space…**; two
   of one name add their folder, or the day they were made. No subagents, nothing archived.
-- **The space doesn't change by itself.** Empty, the box offers the space last written to, from anywhere. From the first
-  letter or a pick it holds that one until the message goes. If it's archived or deleted meanwhile, the picker reads "Choose
+- **The space doesn't change by itself.** The box starts on the main chat (`defaultSpace`: by its id, else the first space
+  in the sidebar), and is back there after each send. From the first letter or a pick it holds that one until the message
+  goes. If it's archived or deleted meanwhile, the picker reads "Choose
   a space", a line says why, and nothing can be sent until the user picks (Enter goes to the picker).
 - **What it says floats over the list's end, just above the box** ("Sent to Storefront", with **Open chat**), so nothing
   moves. One line at a time, gone with the next letter; the list ends clear of it.

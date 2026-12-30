@@ -1,5 +1,5 @@
-// Where the Inbox's message box (inbox-compose.tsx) writes to. Apart from it, as launch code notes what the user wrote to,
-// hands the box a space made for it, and gives back a message the core refused; the box itself loads with the Inbox.
+// Where the Inbox's message box (inbox-compose.tsx) writes to. Apart from it, as launch code hands the box a space made for
+// it, and gives back a message the core refused; the box itself loads with the Inbox.
 import { useSyncExternalStore } from 'react'
 import { fresh } from './chat/outbox.ts'
 import { computerKey } from './computer-key.ts'
@@ -10,19 +10,18 @@ import { INBOX_TARGET } from './inbox.ts'
 type InboxTo = { id: string; name: string }
 
 const TO = computerKey('kothar.inboxTo')
-const WROTE = computerKey('kothar.lastWroteTo')
-const saved = (key: string) => (typeof localStorage === 'undefined' ? null : localStorage.getItem(key))
-function save(key: string, value?: string) {
+function save(value?: InboxTo) {
   try {
-    if (value === undefined) localStorage.removeItem(key)
-    else localStorage.setItem(key, value)
+    if (value) localStorage.setItem(TO, JSON.stringify(value))
+    else localStorage.removeItem(TO)
   } catch {
     // No room: it's kept while the window is open.
   }
 }
+// Only for words still waiting to go to it: an empty box starts on the default.
 function savedTo(): InboxTo | undefined {
   try {
-    const to = JSON.parse(saved(TO) ?? 'null') as Partial<InboxTo> | null
+    const to = JSON.parse((draftOf(INBOX_TARGET).trim() && localStorage.getItem(TO)) || 'null') as Partial<InboxTo> | null
     return typeof to?.id === 'string' && typeof to.name === 'string' ? { id: to.id, name: to.name } : undefined
   } catch {
     return undefined
@@ -30,7 +29,6 @@ function savedTo(): InboxTo | undefined {
 }
 
 let to = savedTo()
-let wrote = saved(WROTE)
 // The one the last message went to, for its name should that message come back from a space that's gone.
 let before: InboxTo | undefined
 const listeners = new Set<() => void>()
@@ -38,22 +36,22 @@ const subscribe = (listener: () => void) => (listeners.add(listener), () => void
 
 /**
  * The space the user picked, or was typing to: it holds until they send or pick another, whatever else happens. None:
- * the box offers the one last written to.
+ * the box is on its default (defaultSpace).
  */
 export const useInboxTo = () => useSyncExternalStore(subscribe, () => to)
 export function setInboxTo(next?: InboxTo) {
   if (next?.id === to?.id && next?.name === to?.name) return
   before = to ?? before
   to = next
-  save(TO, next && JSON.stringify(next))
+  save(next)
   listeners.forEach((listener) => listener())
 }
 
-/** The user wrote to this chat, from anywhere in the window. */
-export function wroteTo(chatId: string) {
-  if (chatId !== wrote) save(WROTE, (wrote = chatId))
-}
-export const lastWroteTo = () => wrote
+/**
+ * The space a message goes to unless the user says otherwise: the main chat, by its id whatever it's called, else (gone or
+ * archived) the first space in the sidebar's order, which `spaces` is in.
+ */
+export const defaultSpace = <Space extends { id: string }>(spaces: readonly Space[]) => spaces.find((s) => s.id === 'main') ?? spaces[0]
 
 // A message's id says it came from the box, so one refused finds its way back, after a reload too.
 const FROM_INBOX = 'inbox-'

@@ -776,7 +776,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   Inbox has no agent of its own: each reply goes to its space's chat, which is what remembers it.
 - **The Inbox has a message box, and it always writes to a named space** (`inbox-compose.tsx`, `inbox-to.ts`): it had none
   at first, so nobody would take the sphere for an assistant, but then it could only answer what was already there. So it
-  carries words to a space's chat as if typed there, and says whose by name in its picker and label. Which space that is
+  carries words to a space's chat as if typed there, and says whose by name in its picker and label. It starts on the
+  main chat every time (`defaultSpace`), not the space last written to: a stray question must not land in "taxes" because
+  that's where the user was last. Which space it is
   holds from the first letter, saved with the text (localStorage), so neither a message sent elsewhere nor a space that
   goes away can send it to another. Its draft is its own (`INBOX_TARGET`), never the chat's: two half-written messages
   must not mix. A message's id starts with `inbox-`, so one the core refuses comes back to this box, after a reload too.

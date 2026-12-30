@@ -10,7 +10,7 @@ import { CANT_SEND_YET } from './chat/composer.tsx'
 import { draftOf, offerDraft, resetDraftsForTests, saveDraft } from './drafts.ts'
 import { EngineBlockContext } from './engine-state.tsx'
 import { InboxList } from './inbox-list.tsx'
-import { refusedBox, setInboxTo, wroteTo } from './inbox-to.ts'
+import { refusedBox, setInboxTo } from './inbox-to.ts'
 import { INBOX_TARGET, setWaiting } from './inbox.ts'
 import { InboxView } from './inbox-view.tsx'
 import type { ChatView } from './state.ts'
@@ -53,7 +53,6 @@ beforeEach(() => {
   onLine = true
   vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => onLine)
   setInboxTo()
-  wroteTo('nothing')
   sent = []
   opened = []
   made = 0
@@ -117,11 +116,10 @@ const pick = async (name: string) => {
 }
 const texts = () => sent.filter((m) => m.type === 'chat.send').map((m) => [m.chatId, m.text])
 
-test('it names its space, in the picker and to a screen reader, and Enter sends there once and stays', () => {
+test('it names its space, in the picker and to a screen reader, and Enter sends there once and stays', async () => {
   render([home, space('Blog')])
   expect(box()!.getAttribute('aria-label')).toBe('Message Home')
-  wroteTo('blog')
-  render([home, space('Blog')])
+  await pick('Blog')
   expect(box()!.placeholder).toBe('Message Blog')
   expect(picker()!.textContent).toBe('Blog')
   type('Fix the title')
@@ -168,15 +166,39 @@ test('with the core away nothing goes, and the text stays', () => {
   expect(note()).toBe(CANT_SEND_YET)
 })
 
-test('the space stays the one typed to, whatever is written elsewhere', () => {
-  wroteTo('blog')
-  render([home, space('Blog'), space('Shop')])
+test('the space typed to holds when another becomes the default, and after sending it’s back on the default', () => {
+  render([space('Blog'), space('Shop')])
   type('For the blog')
-  wroteTo('shop')
   render([home, space('Blog'), space('Shop')])
   expect(box()!.getAttribute('aria-label')).toBe('Message Blog')
   key(box()!, 'Enter')
   expect(texts()).toEqual([['blog', 'For the blog']])
+  expect(box()!.getAttribute('aria-label')).toBe('Message Home')
+})
+
+test('it starts on the main chat whatever it’s called and wherever it stands, else on the first space', () => {
+  const general = (over = {}) => space('General', { id: 'main', order: 5, ...over })
+  render([space('Shop', { order: 1 }), space('Blog', { order: 2 }), general()])
+  expect(box()!.getAttribute('aria-label')).toBe('Message General')
+  render([space('Shop', { order: 1 }), space('Blog', { order: 2 }), general({ archived: true })])
+  expect(box()!.getAttribute('aria-label')).toBe('Message Shop')
+  render([space('Shop', { order: 3 }), space('Blog', { order: 2 })])
+  expect(box()!.getAttribute('aria-label')).toBe('Message Blog')
+})
+
+test('at launch an empty box is on the default, and one with words still on their space', async () => {
+  const launch = async (draft: string) => {
+    localStorage.setItem('kothar.inboxTo', JSON.stringify({ id: 'blog', name: 'Blog' }))
+    localStorage.setItem('kothar.drafts', JSON.stringify({ [INBOX_TARGET]: draft }))
+    vi.resetModules()
+    const { useInboxTo } = await import('./inbox-to.ts')
+    let to: unknown
+    const Probe = () => ((to = useInboxTo()), null)
+    show(<Probe />)
+    return to
+  }
+  expect(await launch('')).toBeUndefined()
+  expect(await launch('For the blog')).toEqual({ id: 'blog', name: 'Blog' })
 })
 
 test('the picker has Home, each space and New space, no archived ones or subagents; a pick keeps the text', async () => {

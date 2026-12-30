@@ -50,7 +50,7 @@ import { revealLater } from './reveal.ts'
 import { openIssue } from './report-issue.ts'
 import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
 import { INBOX_TARGET, inboxEntries, openNotice, setWaiting, useReplies } from './inbox.ts'
-import { setInboxTo, wroteTo } from './inbox-to.ts'
+import { setInboxTo } from './inbox-to.ts'
 import { focusInbox, inboxShown, openInbox, setInboxOpener, showInbox, useInboxShown } from './inbox-shown.ts'
 import { PermissionViewContext, waitingCardKeys } from './chat/waiting-card.ts'
 import { goToReplyActions } from './chat/reply-actions.tsx'
@@ -358,7 +358,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const send = useCallback(
     (message: ClientMessage) => {
       if (message.type === 'chat.create') making.current = true
-      if (message.type === 'chat.send') wroteTo(message.chatId)
       toCore(message)
     },
     [toCore],

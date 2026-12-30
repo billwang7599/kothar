@@ -12,7 +12,7 @@ import { draftOf, saveDraft, saveDraftSoon, useDraftOffers } from './drafts.ts'
 import { EngineBlockContext } from './engine-state.tsx'
 import { useFilesOver } from './file-drop.ts'
 import { answerTo, entersSend } from './inbox-reply.tsx'
-import { inboxSendId, lastWroteTo, setInboxTo, useInboxTo } from './inbox-to.ts'
+import { defaultSpace, inboxSendId, setInboxTo, useInboxTo } from './inbox-to.ts'
 import { INBOX_TARGET } from './inbox.ts'
 import { typesByTouch } from './layout.ts'
 import { spaceOrder } from './nav.ts'
@@ -71,7 +71,7 @@ type Props = InboxComposeProps & {
 export function InboxCompose({ chats, loaded, groups, connected, send, select, newSpace, aside, back, used, children }: Props) {
   const spaces = spaceOrder(chats, { groups: groups ?? [], collapsed: new Set() })
   const to = useInboxTo()
-  const space = to ? spaces.find((s) => s.id === to.id) : (spaces.find((s) => s.id === lastWroteTo()) ?? spaces[0])
+  const space = to ? spaces.find((s) => s.id === to.id) : defaultSpace(spaces)
   const name = space ? spaceLabel(space, spaces) : undefined
   const none = loaded && !spaces.length
   const gone = loaded && !none && to && !space ? to : undefined
@@ -133,7 +133,7 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
               used={used}
               typed={(text) => {
                 quiet()
-                // From the first letter on it's to this space, whatever the user writes elsewhere meanwhile.
+                // From the first letter on it's to this space, whatever happens to it or the others meanwhile.
                 if (!to && space && name && text) setInboxTo({ id: space.id, name })
               }}
               submit={submit}
