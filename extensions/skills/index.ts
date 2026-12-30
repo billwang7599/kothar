@@ -4,6 +4,7 @@ import type { ChatDetail, Extension, ExtensionAction, ExtensionContext, Extensio
 import { mergedSkills, type CatalogSkill } from './catalog.ts'
 import { createLibrary, type ImportResult, type InvalidSkill, type Library, type LinkedFolder, type ShadowedSkill, type Skill } from './library.ts'
 import { parseSkill, skillId } from './skill-md.ts'
+import { plannedSkill, skillAsk } from './new-skill.ts'
 import { commandSkillBody, cursorCommands } from './commands.ts'
 import { engineSources, expandHome, importAny, importGitHub, ON_FROM_INTERNET, type Fetch } from './sources.ts'
 
@@ -740,7 +741,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
       {
         name: 'create_skill',
         description:
-          "Saves a new skill in the user's library, when the user asks you to make one: a name, a one-line description of when to use it (that line is all agents see until they read it), and the instructions in Markdown. It's on at once, for every chat's next message.",
+          "Saves a new skill in the user's library, when the user asks you to make one: a name, a one-line description of when to use it (that line is all agents see until they read it), and the instructions in Markdown. The user is shown all of it and says yes first, unless Allow all is on for this chat. Then it's on at once, for every chat's next message.",
         inputSchema: {
           type: 'object',
           properties: {
@@ -751,16 +752,20 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
           required: ['name', 'description', 'body'],
         },
         offered: () => true,
-        run(input, { host, caller }) {
-          const id = libraryOf(host).create(
-            String(input.name ?? ''),
-            String(input.description ?? ''),
-            String(input.body ?? ''),
-            `Made by an agent in ${caller.name}`,
-          )
+        // Nothing is written before the user's yes: what the agent read (a web page, say) may be what wrote the skill.
+        async run(input, { host, caller, signal }) {
+          const library = libraryOf(host)
+          const { id, ...skill } = plannedSkill(input)
+          if (library.has(id)) throw new Error(`A skill named ${id} already exists`)
+          const { allow } = await host.requestPermission(caller.id, skillAsk({ id, ...skill }), { userOnly: true })
+          // Stopped while it waited: a yes that comes as the turn winds down saves nothing.
+          signal?.throwIfAborted()
+          if (!allow) return `The user said no: the skill "${id}" was not saved. Don't try again unless they ask for it.`
+          if (library.has(id)) throw new Error(`A skill named ${id} was added while the user was asked, so this one was not saved. Tell the user.`)
+          library.create(id, skill.description, skill.body, `Made by an agent in ${caller.name}`)
           host.refresh()
           // Listed on the turn's changes line; it lives in the Skills tab.
-          host.changed?.(caller.id, { kind: 'skill', label: String(input.name ?? id), detail: 'new' })
+          host.changed?.(caller.id, { kind: 'skill', label: id, detail: 'new' })
           return `Saved skill ${id}. The user can see, edit, turn off or delete it in the Marketplace's Skills list (Settings → Skills → Add skills…).`
         },
       },

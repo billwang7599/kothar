@@ -118,7 +118,8 @@ const LABELS: Record<string, Labeler> = {
   // Skills
   read_skill: (a) => labeled(text(a.name) ? `Read skill ${text(a.name)}` : 'Read skill'),
   read_skill_file: (a) => labeled('Read skill file', [text(a.name), text(a.file)].filter(Boolean).join(' / ') || undefined),
-  create_skill: (a) => labeled('Made skill', text(a.name)),
+  // As with create_chat, the card says what the user answered.
+  create_skill: (a) => labeled('Asked to save a skill', text(a.name)),
   // Learned (Memory)
   learn: (a) => labeled('Learned', text(a.text)),
   forget_learned: (a) => labeled('Forgot learned line', text(a.line)),

@@ -73,6 +73,7 @@ describe('toolLabel', () => {
     )
     // The call ends well when the user says no too, so it never says the space was made.
     expect(toolLabel('mcp__kothar__create_chat', { name: 'App' })).toEqual({ label: 'Asked to make a space', detail: 'App' })
+    expect(toolLabel('mcp__kothar__create_skill', { name: 'tidy' })).toEqual({ label: 'Asked to save a skill', detail: 'tidy' })
     // review_worker: its old name, in older chats' logs.
     expect(toolLabel('mcp__kothar__review_worker', { workerId: 'w1', action: 'merge' }, chatName)?.label).toBe(
       'Merged subagent Fix the login bug',

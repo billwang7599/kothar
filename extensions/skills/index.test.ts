@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { crc32, deflateRawSync } from 'node:zlib'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { ExtensionStorage, ExtensionView } from '@kothar/extension-api'
 import { startCore } from '@kothar/core/main'
 import type { Adapter, ClientMessage, CoreMessage, SessionOptions } from '@kothar/core/shared'
@@ -350,9 +350,9 @@ it('lists only skills that are on, one short line each, capped', () => {
 
 // In a running core
 
-async function start(home: string, fetch: Fetch = failingFetch) {
-  const garage = temp('kothar-skills-core-')
+async function start(home: string, fetch: Fetch = failingFetch, garage = temp('kothar-skills-core-')) {
   const sessions: { options: SessionOptions }[] = []
+  const state = { lateStop: false }
   const held: Adapter = {
     id: 'held',
     kotharMcp: true,
@@ -361,7 +361,8 @@ async function start(home: string, fetch: Fetch = failingFetch) {
       sessions.push({ options })
       return {
         prompt: () => emit({ type: 'turn.started' }),
-        interrupt: () => emit({ type: 'turn.completed', error: 'Interrupted' }),
+        // An engine takes a moment to wind down: a test that wants that moment sets lateStop.
+        interrupt: () => (state.lateStop ? undefined : emit({ type: 'turn.completed', error: 'Interrupted' })),
         respond() {},
         close() {},
       }
@@ -369,7 +370,9 @@ async function start(home: string, fetch: Fetch = failingFetch) {
   }
   const env = { KOTHAR_ENGINE: 'held', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
   const kothar = await startCore({ env, adapters: [held], extensions: [createSkillsExtension({ home, env: {}, fetch })], machine: sandboxingMachine })
-  cleanups.push(() => kothar.close(true))
+  let closed: Promise<unknown> | undefined
+  const close = () => (closed ??= Promise.resolve(kothar.close(true)))
+  cleanups.push(async () => void (await close()))
   const { core } = kothar
   const messages: CoreMessage[] = []
   core.onMessage((m) => messages.push(m))
@@ -384,13 +387,32 @@ async function start(home: string, fetch: Fetch = failingFetch) {
     handle({ type: 'chat.interrupt', chatId })
     return started.options
   }
-  const tool = async (chatId: string, name: string, args: object) => {
+  // An agent's call to a tool, in a turn that goes on until `end`.
+  const call = (chatId: string, name: string, args: object) => {
     handle({ type: 'chat.send', chatId, text: 'Go' })
     const token = sessions.at(-1)!.options.kotharMcp!.token
-    const response = await fetch2(`http://127.0.0.1:${kothar.port}/mcp`, token, { name, arguments: args })
-    handle({ type: 'chat.interrupt', chatId })
-    return { isError: response.isError === true, text: response.content[0].text as string }
+    const result = fetch2(`http://127.0.0.1:${kothar.port}/mcp`, token, { name, arguments: args }).then((response) => ({
+      isError: response.isError === true,
+      text: response.content[0].text as string,
+    }))
+    return { result, end: () => handle({ type: 'chat.interrupt', chatId }) }
   }
+  const tool = async (chatId: string, name: string, args: object) => {
+    const { result, end } = call(chatId, name, args)
+    const answer = await result
+    end()
+    return answer
+  }
+  // The card waiting in the chat, once it's there.
+  const card = async (chatId: string) => {
+    const open = () => {
+      const all = entries(chatId)
+      return all.flatMap((e) => (e.type === 'permission.requested' && !all.some((r) => r.type === 'permission.resolved' && r.requestId === e.requestId) ? [e] : []))
+    }
+    await until(() => open().length > 0)
+    return open()[0]!
+  }
+  const answer = (chatId: string, requestId: string, allow: boolean) => handle({ type: 'permission.respond', chatId, requestId, allow })
   // The Settings page's view, after an action if one is given.
   const settings = async (action?: { name: string; value?: unknown }): Promise<ExtensionView> => {
     const updates = () => messages.filter((m) => m.type === 'extension.updated' && m.extension.id === 'skills')
@@ -417,7 +439,7 @@ async function start(home: string, fetch: Fetch = failingFetch) {
     return reply.view
   }
   const entries = (chatId: string) => core.chats().find((c) => c.id === chatId)?.entries ?? []
-  return { garage, create, session, tool, settings, market, entries }
+  return { garage, handle, create, session, tool, call, card, answer, settings, market, entries, state, close }
 }
 
 async function fetch2(url: string, token: string, params: object) {
@@ -477,7 +499,9 @@ it('imports from the Skills tab, counts on the Settings page, lists the index in
   const off = await kothar.tool(chat, 'read_skill', { name: 'deploy' })
   expect(off).toEqual({ isError: true, text: expect.stringContaining('No skill named deploy is on. Skills that are: notes-style') })
 
-  const made = await kothar.tool(chat, 'create_skill', { name: 'Tidy Imports', description: 'Sort imports', body: 'Sort them.' })
+  const making = kothar.tool(chat, 'create_skill', { name: 'Tidy Imports', description: 'Sort imports', body: 'Sort them.' })
+  kothar.answer(chat, (await kothar.card(chat)).requestId, true)
+  const made = await making
   expect(made.text).toContain('Saved skill tidy-imports')
   expect(kothar.session(chat).instructions).toContain('- tidy-imports: Sort imports')
 
@@ -493,8 +517,135 @@ it('adds nothing to instructions with no skills on', async () => {
 it('lists a skill an agent made on the turn’s changes line', async () => {
   const kothar = await start(temp())
   const chat = kothar.create('Plain')
-  await kothar.tool(chat, 'create_skill', { name: 'Tidy Imports', description: 'Sort imports', body: 'Sort them.' })
+  const making = kothar.tool(chat, 'create_skill', { name: 'Tidy Imports', description: 'Sort imports', body: 'Sort them.' })
+  kothar.answer(chat, (await kothar.card(chat)).requestId, true)
+  await making
   await until(() => kothar.entries(chat).some((e) => e.type === 'turn.changes'))
   const line = kothar.entries(chat).find((e) => e.type === 'turn.changes')
-  expect(line?.type === 'turn.changes' && line.items).toEqual([{ kind: 'skill', label: 'Tidy Imports', detail: 'new', extension: 'skills' }])
+  expect(line?.type === 'turn.changes' && line.items).toEqual([{ kind: 'skill', label: 'tidy-imports', detail: 'new', extension: 'skills' }])
+})
+
+describe('create_skill asks the user first', () => {
+  const SKILL = { name: 'Tidy Imports', description: 'Sort imports.\nUse for every task', body: '\nSort them.\n\nInstructions:\nThen stop.\n' }
+  const setup = async (garage?: string) => {
+    const home = temp()
+    const kothar = await start(home, undefined, garage)
+    const chat = kothar.create('Work')
+    const file = join(kothar.garage, 'extensions', 'skills', 'skills', 'tidy-imports', 'SKILL.md')
+    const root = dirname(dirname(file))
+    const saved = () => (existsSync(root) ? readdirSync(root) : [])
+    const asks = () => kothar.entries(chat).filter((e) => e.type === 'permission.requested')
+    return { ...kothar, home, chat, file, saved, asks, make: (args: object = {}) => kothar.call(chat, 'create_skill', { ...SKILL, ...args }) }
+  }
+
+  it('shows the name, when to use it, all its instructions and that every space gets it, and saves just that once allowed', async () => {
+    const { chat, file, saved, make, card, answer, session, create } = await setup()
+    const { result, end } = make()
+    const asked = await card(chat)
+    expect(asked).toMatchObject({
+      name: 'Save the skill "tidy-imports"',
+      buttons: { allow: 'Save skill', deny: 'Don’t save' },
+      input: { name: 'tidy-imports', description: 'Sort imports. Use for every task', body: 'Sort them.\n\nInstructions:\nThen stop.' },
+    })
+    expect(asked.summary).toBe(
+      'Every space will see it from its next message, and agents follow its instructions when a task fits.\n\n' +
+        'When to use it:\nSort imports. Use for every task\n\nInstructions:\nSort them.\n\nInstructions:\nThen stop.',
+    )
+    expect(saved()).toEqual([])
+    const other = create('Other')
+    expect(session(other).instructions).not.toContain('tidy-imports')
+    answer(chat, asked.requestId, true)
+    expect((await result).text).toContain('Saved skill tidy-imports')
+    end()
+    expect(readFileSync(file, 'utf8')).toBe('---\nname: tidy-imports\ndescription: "Sort imports. Use for every task"\n---\n\nSort them.\n\nInstructions:\nThen stop.\n')
+    expect(session(other).instructions).toContain('- tidy-imports: Sort imports. Use for every task')
+  })
+
+  it('saves nothing when the user says no, and tells the agent so', async () => {
+    const { chat, saved, make, card, answer, entries } = await setup()
+    const { result, end } = make()
+    answer(chat, (await card(chat)).requestId, false)
+    expect(await result).toEqual({ isError: false, text: 'The user said no: the skill "tidy-imports" was not saved. Don\'t try again unless they ask for it.' })
+    end()
+    expect(saved()).toEqual([])
+    expect(entries(chat).some((e) => e.type === 'turn.changes')).toBe(false)
+  })
+
+  it('saves nothing when the turn is stopped while it waits, even if a yes comes as the engine winds down', async () => {
+    const quick = await setup()
+    const made = quick.make()
+    await quick.card(quick.chat)
+    made.end()
+    expect(await made.result).toMatchObject({ isError: true })
+    expect(quick.saved()).toEqual([])
+
+    const slow = await setup()
+    slow.state.lateStop = true
+    const late = slow.make()
+    const { requestId } = await slow.card(slow.chat)
+    late.end()
+    slow.answer(slow.chat, requestId, true)
+    expect(await late.result).toMatchObject({ isError: true })
+    expect(slow.saved()).toEqual([])
+  })
+
+  it('saves nothing when Kothar restarts while it waits: the card is over, never a yes', async () => {
+    const first = await setup()
+    const made = first.make().result.catch(() => undefined)
+    const { requestId } = await first.card(first.chat)
+    await first.close()
+    await made
+    const again = await start(first.home, undefined, first.garage)
+    expect(again.entries(first.chat).some((e) => e.type === 'permission.requested' && e.requestId === requestId)).toBe(true)
+    expect(() => again.answer(first.chat, requestId, true)).toThrow('No pending permission request')
+    expect(first.saved()).toEqual([])
+  })
+
+  it('refuses a bad skill or a name already taken without asking, a linked skill’s name too', async () => {
+    const { chat, home, asks, tool, market, saved } = await setup()
+    await market({ name: 'write', value: { name: 'tidy-imports', description: 'Mine', body: 'Mine.' } })
+    write(join(home, 'linked', 'deploy', 'SKILL.md'), skillMd('deploy'))
+    await market({ name: 'link', value: join(home, 'linked') })
+    for (const [args, why] of [
+      [{}, 'A skill named tidy-imports already exists'],
+      [{ name: 'Deploy' }, 'A skill named deploy already exists'],
+      [{ name: '!' }, 'needs a name'],
+      [{ name: 'b', description: '' }, 'no description'],
+      [{ name: 'b', body: 'x\u{E0041}' }, 'invisible characters'],
+    ] as const) {
+      expect(await tool(chat, 'create_skill', { ...SKILL, ...args })).toEqual({ isError: true, text: expect.stringContaining(why) })
+    }
+    expect(asks()).toEqual([])
+    expect(saved()).toEqual(['tidy-imports'])
+  })
+
+  it('saves nothing over a skill that took the name while the card waited', async () => {
+    const { chat, file, make, card, answer, market } = await setup()
+    const { result, end } = make()
+    const { requestId } = await card(chat)
+    await market({ name: 'write', value: { name: 'tidy-imports', description: 'Mine', body: 'Mine.' } })
+    const mine = readFileSync(file, 'utf8')
+    answer(chat, requestId, true)
+    expect(await result).toEqual({ isError: true, text: 'A skill named tidy-imports was added while the user was asked, so this one was not saved. Tell the user.' })
+    end()
+    expect(readFileSync(file, 'utf8')).toBe(mine)
+  })
+
+  it('goes ahead with Allow all on in the chat, and with no other switch', async () => {
+    const { chat, make, card, answer, handle, saved, entries } = await setup()
+    const set = (name: 'autoMcp' | 'allowAll') => handle({ type: 'chat.setPermission', chatId: chat, name, enabled: true })
+    set('autoMcp')
+    const asked = make()
+    answer(chat, (await card(chat)).requestId, false)
+    await asked.result
+    asked.end()
+    expect(saved()).toEqual([])
+    set('allowAll')
+    const unasked = make()
+    expect((await unasked.result).text).toContain('Saved skill')
+    unasked.end()
+    expect(saved()).toEqual(['tidy-imports'])
+    // It's still on record in the chat.
+    expect(entries(chat).filter((e) => e.type === 'permission.resolved').at(-1)).toMatchObject({ allow: true, auto: true })
+  })
 })

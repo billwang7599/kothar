@@ -498,7 +498,10 @@ export function createLibrary(storage: ExtensionStorage) {
     }
   }
 
-  // A new skill written by an agent, on.
+  /** Whether a new skill can't have this id: one in the library does, readable or not, or a linked one it would shadow. */
+  const has = (id: string) => (existsSync(join(root, id)) && !isEmptyDir(join(root, id))) || !!get(id)
+
+  // A new skill, on: the user's own, or an agent's they said yes to (new-skill.ts).
   const create = (name: string, description: string, body: string, source: string) => {
     const id = skillId(name)
     if (!id) throw new Error('A skill needs a name with letters or digits')
@@ -586,6 +589,7 @@ export function createLibrary(storage: ExtensionStorage) {
     invalid,
     shadowed,
     get,
+    has,
     setOn,
     setTitle,
     remove,

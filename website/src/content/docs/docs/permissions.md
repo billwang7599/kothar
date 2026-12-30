@@ -177,6 +177,15 @@ there, that message isn't delivered.
 
 A space's `chat.json` keeps the spaces it may message as `mayMessage`, by id. If that can't be read, Kothar asks.
 
+### Skills an agent saves
+
+Every space gets a new [skill](/docs/extensions/#skills) from its next message, so when an agent wants to save one, a card
+shows you all of it, and nothing is saved until you click **Save skill**. The permission switches and extensions can't
+answer this card; only **Allow all** in that chat saves a skill without asking.
+
+A skill is a plain file, so an agent that may edit a skills folder you linked, such as in a space whose folder holds it,
+can change the skills there as it can any file. Kothar's own skills folder is outside the sandbox's writable folders.
+
 ## Read-only turns
 
 Some turns are read only, such as a **Plan first** message while the agent works out its plan. Edits are refused on

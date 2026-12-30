@@ -82,7 +82,8 @@ Extensions add panels, commands, tools and rules to Kothar, and each one works w
 - **MCP servers** connect GitHub, Linear, Notion and others to every engine. Add your own in Settings, and turn each
   on or off per space in the right sidebar's **MCP** tab.
 - **Skills** are saved instructions for a kind of task. Agents read one when a task fits; type `/` at the start of a
-  message to hand one over yourself.
+  message to hand one over yourself. Ask an agent to make one and it shows you the whole skill first; it's saved, for
+  every space, once you click **Save skill**.
 - **Processes** let agents run dev servers and watchers that keep going between messages.
 
 ## Plans
@@ -108,6 +109,8 @@ A **subagent** is a chat an agent starts to handle one task beside it, so the le
 - The **Inbox** (⌘⇧I) opens in the main area, where the chat shows, and holds every card waiting for
   you, from every space, Home and subagent. Under them, **Replies** lists the spaces that finished something you haven't
   seen: open one to read the start of the answer and reply from there.
+  The message box at the bottom starts something in any space without leaving the Inbox: **To** picks the space (or
+  **New space…**), and your message goes to that space's own chat. It's for text; for files or commands, open the chat.
   The ball at the top has a dot for each space (glowing: working; ringed: a new reply; amber: needs you); click one to go
   to it.
 

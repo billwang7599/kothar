@@ -156,6 +156,9 @@ tab.
 - The search box searches both your skills and the catalog.
 
 You can also ask an agent to make one ("make a skill for writing release notes"); it saves it with `create_skill`.
+Since every space gets a new skill, a card shows you its name, when agents will use it and all of its instructions first.
+**Save skill** saves exactly that; **Don't save** saves nothing, and the agent is told. The card is in the chat and in the
+Inbox. A chat on **Allow all** saves it without asking.
 
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.
