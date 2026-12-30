@@ -1304,7 +1304,7 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
   has them). A label or tool name never wraps: too long, it ends in "…" once the detail beside it has given way, and
   stops at 70% of the row while a detail shares it, or at 45% when that detail is why the call failed (the reason
   is what the user needs there); a short one is never cut.
-- **No pill for what Allow all let through.** A step's verdict pill (Allowed, Allowed automatically, Denied) is left off
+- **No pill for what Allow all let through.** A step's verdict pill (Approved, Allowed automatically, Denied) is left off
   a call Kothar allowed without asking in a chat set to Allow all, where every call is: the header already says Allow
   all. Denied and hand-approved calls keep theirs, as do auto-allowed ones under any other profile.
 - **The fold arrow sits on the letters.** A step row's `›` is centred on its text's lowercase, not its box: `Row` moves

@@ -196,7 +196,7 @@ test('the card is a group named by its lead line; “Only this once” is Approv
   expect(once.textContent).toBe('Only this once')
   expect(once.hidden).toBe(true)
   // Without the window's permissions (no provider here) it can't tell why, so it says nothing.
-  expect(card.textContent).not.toContain('ask first')
+  expect(card.textContent).not.toContain('Kothar asks')
 })
 
 test('an edit inside the space never says “outside”, and its path isn’t boxed a second time', () => {
@@ -228,6 +228,7 @@ test('the lead line for a command, an edit, a fetch and an own-words ask', () =>
 test('the reason line says only what the chat’s permissions and the path really say', () => {
   const space = chatOf('billing-api', 'waiting', [])
   const workFolder = { defaultPath: '/w', canSandbox: true }
+  const SHIELD = ' Change this with the shield below.'
   const view = (more: Partial<ChatView> = {}, settings = {}) => ({ chats: [{ ...space, ...more }], workFolder: { ...workFolder, ...settings } })
   const reason = (p: Partial<Permission>, more: Partial<ChatView> = {}, settings = {}) => askReason(ask(p), { ...space, ...more }, view(more, settings))
   const inside = { name: 'Edit', toolKind: 'edit' as const, summary: '/code/billing-api/src/a.ts', path: '/code/billing-api/src/a.ts' }
@@ -235,28 +236,29 @@ test('the reason line says only what the chat’s permissions and the path reall
   expect(reason(inside)).toBeUndefined()
   expect(reason(inside, { profile: 'always-ask' })).toBeUndefined()
   expect(askReason(ask(inside), space, undefined)).toBeUndefined()
-  expect(reason({ name: 'Edit', toolKind: 'edit', summary: '/etc/hosts', path: '/etc/hosts' })).toBe('Edits there ask first')
-  // Commands: by the profile the chat is on, else "here"; with commands free, it's this command.
-  expect(reason({}, { profile: 'always-ask', ...ALWAYS_ASK })).toBe('Commands ask first on Always ask')
-  // Switches that happen to match a profile name it; ones that match none say "here".
-  expect(reason({}, { autoRunCommands: false })).toBe('Commands ask first on Read only')
-  expect(reason({}, { autoRunCommands: false, autoMcp: true })).toBe('Commands ask first here')
-  expect(reason({})).toBe('Commands like this ask first')
-  expect(reason({}, {}, { editAnywhere: true })).toBe('Not sandboxed, so commands ask first')
+  expect(reason({ name: 'Edit', toolKind: 'edit', summary: '/etc/hosts', path: '/etc/hosts' })).toBe("Kothar asks before editing files outside this space's folders.")
+  // Commands: with commands free, it's this command.
+  expect(reason({}, { profile: 'always-ask', ...ALWAYS_ASK })).toBe(`Kothar asks before running commands.${SHIELD}`)
+  expect(reason({}, { autoRunCommands: false })).toBe(`Kothar asks before running commands.${SHIELD}`)
+  expect(reason({})).toBe('Kothar asks before running commands like this one.')
+  expect(reason({}, {}, { editAnywhere: true })).toBe('Commands run without a sandbox here, so Kothar asks first.')
   // Reads: free by default, so a read that asks says nothing; with reads in the space only, one outside says so.
   const read = { name: 'Read', toolKind: 'read' as const, summary: '/etc/hosts', path: '/etc/hosts' }
   expect(reason(read)).toBeUndefined()
-  expect(reason(read, { autoRead: false, autoReadInSpace: true })).toBe('Reads there ask first')
+  expect(reason(read, { autoRead: false, autoReadInSpace: true })).toBe(`Kothar asks before reading files outside this space's folders.${SHIELD}`)
   expect(reason({ ...read, ...inside, name: 'Read', toolKind: 'read' }, { autoRead: false, autoReadInSpace: true })).toBeUndefined()
-  expect(reason(read, { profile: 'always-ask', ...ALWAYS_ASK })).toBe('Reads ask first on Always ask')
+  expect(reason(read, { profile: 'always-ask', ...ALWAYS_ASK })).toBe(`Kothar asks before reading files.${SHIELD}`)
   // Web pages and MCP tools ask only with their switch off.
   const fetch = { name: 'WebFetch', toolKind: 'fetch' as const, summary: 'https://example.com' }
   expect(reason(fetch)).toBeUndefined()
-  expect(reason(fetch, { autoFetch: false })).toBe('Web pages ask first here')
-  expect(reason({ name: 'mcp__github__get', toolKind: 'mcp' })).toBe('MCP tools ask first here')
+  expect(reason(fetch, { autoFetch: false })).toBe(`Kothar asks before opening web pages.${SHIELD}`)
+  expect(reason({ name: 'mcp__github__get', toolKind: 'mcp' })).toBe(`Kothar asks before using MCP tools.${SHIELD}`)
   expect(reason({ name: 'mcp__github__get', toolKind: 'mcp' }, { autoMcp: true })).toBeUndefined()
+  // Away from the chat (the Inbox) there's no shield below: it says whose.
+  const always = { ...space, profile: 'always-ask', ...ALWAYS_ASK }
+  expect(askReason(ask(), always, { chats: [always], workFolder }, true)).toBe("Kothar asks before running commands. Change this with the shield in the chat's message box.")
   // Settings' own switches count under the chat's.
-  expect(reason(fetch, {}, { autoFetch: false })).toBe('Web pages ask first here')
+  expect(reason(fetch, {}, { autoFetch: false })).toBe(`Kothar asks before opening web pages.${SHIELD}`)
 })
 
 test('an own-words ask has no “Only this once”', () => {

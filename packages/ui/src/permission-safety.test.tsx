@@ -169,7 +169,7 @@ describe('an approval with a hidden character that turns text around', () => {
     expect(mark!.querySelector('bdi')!.textContent).toBe(hidden)
     // Without the code, which copying leaves out, the text is the command's exactly.
     expect(block.textContent!.replace(code, '')).toBe(`rm ${hidden}txt.exe`)
-    // Full input shows it too.
+    // Details shows it too.
     expect(marksIn(container.querySelector('details')!)).toHaveLength(1)
   })
 

@@ -201,3 +201,99 @@ test('a user scrolled up to read stays put, and the jump button says a card is w
   expect(list().scrollTop).toBe(1000)
   expect(jump()?.getAttribute('aria-label')).toBe('Scroll to the question')
 })
+
+const ask = (requestId: string, outcome: 'pending' | 'allowed' = 'pending'): Item => ({
+  kind: 'permission', requestId, name: 'Bash', toolKind: 'shell', summary: requestId, command: requestId, input: {}, outcome,
+})
+const TALK: Item = { kind: 'text', text: 'Short' }
+const approve = () => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Approve')!
+const end = () => contentPx() - VIEW_PX
+/** Presses Approve as a pointer does: the press on the transcript first, then the click; Safari leaves focus alone. */
+function pressApprove() {
+  act(() => {
+    approve().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    window.dispatchEvent(new MouseEvent('pointerup'))
+    approve().click()
+  })
+}
+const wheelTo = (top: number) =>
+  act(() => {
+    list().dispatchEvent(new WheelEvent('wheel', { deltaY: top - list().scrollTop, bubbles: true }))
+    list().scrollTop = top
+    list().dispatchEvent(new Event('scroll'))
+  })
+
+test('the next approval after one answered here scrolls into view, though the press let go of the held message', async () => {
+  await sendWhileIdle()
+  await render({ status: 'waiting', items: [USER, REPLY, SENT, TALK, ask('r1')] })
+  expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
+  pressApprove()
+  await render({ status: 'running', items: [USER, REPLY, SENT, TALK, ask('r1', 'allowed')] })
+  END = 1900
+  await render({ status: 'waiting', items: [USER, REPLY, SENT, TALK, ask('r1', 'allowed'), ask('r2')] })
+  runFrames()
+  expect(list().scrollTop).toBe(end())
+  // The words above it are still typing out: its buttons stay in view.
+  END = 1960
+  await layoutChanged()
+  expect(list().scrollTop).toBe(end())
+})
+
+test('a card that fits at first is kept in view as the words above it type out', async () => {
+  await sendWhileIdle()
+  await render({ status: 'waiting', items: [USER, REPLY, SENT, TALK, ask('r1')] })
+  expect(list().scrollTop).toBe(SENT_TOP - PIN_TOP_PX)
+  END = 1900
+  await layoutChanged()
+  expect(list().scrollTop).toBe(end())
+})
+
+test('scrolling up to read after answering keeps the view and the keyboard where they are when the next card comes', async () => {
+  await sendWhileIdle()
+  await render({ status: 'waiting', items: [USER, REPLY, SENT, TALK, ask('r1')] })
+  pressApprove()
+  await render({ status: 'running', items: [USER, REPLY, SENT, TALK, ask('r1', 'allowed')] })
+  expect(document.activeElement).toBe(container.querySelector('textarea'))
+  wheelTo(900)
+  END = 1900
+  await render({ status: 'waiting', items: [USER, REPLY, SENT, TALK, ask('r1', 'allowed'), ask('r2')] })
+  runFrames()
+  expect(list().scrollTop).toBe(900)
+  expect(document.activeElement).toBe(container.querySelector('textarea'))
+})
+
+test('answered while reading further up, the next card comes into view only if it comes soon', async () => {
+  for (const [wait, moves] of [[1_000, true], [60_000, false]] as const) {
+    END = 1300
+    await sendWhileIdle()
+    await render({ status: 'waiting', items: [USER, REPLY, SENT, TALK, ask('r1')] })
+    wheelTo(1000)
+    pressApprove()
+    await render({ status: 'running', items: [USER, REPLY, SENT, TALK, ask('r1', 'allowed')] })
+    now += wait
+    END = 1900
+    await render({ status: 'waiting', items: [USER, REPLY, SENT, TALK, ask('r1', 'allowed'), ask('r2')] })
+    runFrames()
+    expect(list().scrollTop, `${wait} ms later`).toBe(moves ? end() : 1000)
+    act(() => root.unmount())
+    root = createRoot(container)
+  }
+})
+
+test('the view moved up by the answered card folding away is not read as the user scrolling up', async () => {
+  await sendWhileIdle()
+  END = 1900
+  await render({ status: 'waiting', items: [USER, REPLY, SENT, TALK, ask('r1')] })
+  expect(list().scrollTop).toBe(end())
+  pressApprove()
+  // The card folds: the browser clamps the view to the shorter end, and reports it only on the next frame.
+  END = 1800
+  list().scrollTop = end()
+  await render({ status: 'running', items: [USER, REPLY, SENT, TALK, ask('r1', 'allowed')] })
+  // More output is in by then.
+  END = 1900
+  act(() => void list().dispatchEvent(new Event('scroll')))
+  await render({ status: 'waiting', items: [USER, REPLY, SENT, TALK, ask('r1', 'allowed'), ask('r2')] })
+  runFrames()
+  expect(list().scrollTop).toBe(end())
+})

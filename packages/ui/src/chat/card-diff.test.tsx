@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // An edit card drawn away from its step (the Inbox, a subagent's card over the message box) shows the change the
-// engine asked to make, folded, with Full input still there. In the chat the step above the card already draws it.
+// engine asked to make, folded, with Details still there. In the chat the step above the card already draws it.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
@@ -44,16 +44,16 @@ const draw = (node: React.ReactNode) =>
   )
 const card = () => host.querySelector('[data-request="r1"]')!
 
-test('apart from its step, an edit card shows the diff it asks to make, and keeps Full input', () => {
+test('apart from its step, an edit card shows the diff it asks to make, and keeps Details', () => {
   draw(<PermissionPrompt permission={permission} chat={chatWith([step([diff])])} connected send={() => {}} apart />)
   expect(card().textContent).toContain('const days = 7')
-  expect(card().textContent).toContain('Full input')
+  expect(card().textContent).toContain('Details')
 })
 
 test('with no diff from the engine, the card stays as it was', () => {
   draw(<PermissionPrompt permission={permission} chat={chatWith([step()])} connected send={() => {}} apart />)
   expect(card().textContent).not.toContain('const days')
-  expect(card().textContent).toContain('Full input')
+  expect(card().textContent).toContain('Details')
 })
 
 test('in the chat, the step draws the diff above its card once, not the card again', () => {

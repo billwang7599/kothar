@@ -1,12 +1,11 @@
 import { createContext } from 'react'
-import { profileOf, switchedOn, type PermissionSwitch, type WorkFolder } from '@kothar/core/shared'
+import { switchedOn, type PermissionSwitch, type WorkFolder } from '@kothar/core/shared'
 import { lineOf, type ChatView, type Item, type Permission } from '../state.ts'
-import { permissionProfile } from './permission-chip.tsx'
 import { mcpToolTitle } from './transcript-items.tsx'
 import { inboxEntries, openInbox } from '../inbox.ts'
 import type { ShortcutHandlers } from '../shortcuts.ts'
 import { reducedMotion } from '../reduced-motion.ts'
-import { showNearest } from './view-owner.ts'
+import { showNearest, showNextCard } from './view-owner.ts'
 import { focusOpenComposer } from '../composer-focus.ts'
 
 /** Marks a card that waits for the user's answer in the open chat. */
@@ -21,11 +20,13 @@ export const CARD_CLASS =
 /** The first card waiting in the open chat, or undefined when none is answerable there. */
 export const waitingCard = (root: ParentNode = document) => root.querySelector<HTMLElement>(`[data-chat-pane] [${WAITING_CARD}]`) ?? undefined
 
+const focusIn = (card: HTMLElement) =>
+  ([...card.querySelectorAll<HTMLElement>(`[${CARD_FOCUS}]`)].find((el) => !el.matches(':disabled')) ?? card).focus({ preventScroll: true })
+
 /** Moves focus to a waiting card's landing control (or the card itself while that's disabled), scrolling it into view. */
 export function focusCard(card: HTMLElement) {
-  const target = [...card.querySelectorAll<HTMLElement>(`[${CARD_FOCUS}]`)].find((el) => !el.matches(':disabled')) ?? card
   showNearest(card, !reducedMotion())
-  target.focus({ preventScroll: true })
+  focusIn(card)
 }
 
 /**
@@ -51,7 +52,7 @@ export function handOnFrom(card: HTMLElement) {
     }
     const pane = card.closest('[data-chat-pane]') ?? document
     const next = [...pane.querySelectorAll<HTMLElement>(`[${WAITING_CARD}]`)].find((other) => other !== card && other.isConnected)
-    if (next) return landOn(next)
+    if (next && landOn(next)) return
     if (!focusOpenComposer()) return
     const box = document.activeElement
     if (!(box instanceof HTMLTextAreaElement)) return
@@ -64,10 +65,15 @@ export function handOnFrom(card: HTMLElement) {
 /** How long what focus was just handed to ignores the answering keys: long enough for the second press of a double one. */
 const UNREAD_MS = 500
 
-/** Focus handed on to a card the user hasn't read yet: the key that answered the last one can't answer it unseen. */
+/**
+ * Focus handed on to a card the user hasn't read yet: the key that answered the last one can't answer it unseen. Not
+ * (false) once they've scrolled since that answer: they're reading, and a card out of sight never takes the keyboard.
+ */
 function landOn(card: HTMLElement) {
-  focusCard(card)
+  if (!showNextCard(card, !reducedMotion())) return false
+  focusIn(card)
   ignoreHeld(card, ['Enter', ' '])
+  return true
 }
 
 /**
@@ -149,42 +155,49 @@ function placeOf(path: string, chat: ChatView): { code: string; where?: string; 
 export type PermissionView = { chats: ChatView[]; workFolder: WorkFolder }
 export const PermissionViewContext = createContext<PermissionView | undefined>(undefined)
 
+/** What each kind of request does, for "Kothar asks before …". */
+const DOING: Partial<Record<Permission['toolKind'], string>> = {
+  shell: 'running commands',
+  read: 'reading files',
+  search: 'searching files',
+  fetch: 'opening web pages',
+  mcp: 'using MCP tools',
+}
+
 /**
- * Why a request asks, from what this window knows: the chat's switches as they resolve (the chat, the chats above it,
- * then Settings) and whether its path is outside the chat's folders (the lead line says so; this says "there"). Nothing when that can't say why for sure: an
- * edit inside the folders, or a read that asks though reads run without asking (a login or key file).
+ * Why a request asks, in plain words, from what this window knows: the chat's switches as they resolve (the chat, the
+ * chats above it, then Settings) and whether its path is outside the chat's folders. Where the shield changes it, it
+ * says so: below the card in a chat, or the chat's own when the card shows away from it (the Inbox). Nothing when that
+ * can't say why for sure: an edit inside the folders, or a read that asks though reads run without asking (a login or
+ * key file).
  */
-export function askReason(p: Permission, chat: ChatView, view: PermissionView | undefined): string | undefined {
+export function askReason(p: Permission, chat: ChatView, view: PermissionView | undefined, away = false): string | undefined {
   if (p.buttons) return
   const path = p.path ?? p.summary
   const outside = (p.toolKind === 'edit' || p.toolKind === 'read' || (p.toolKind === 'search' && !!p.path)) && !!placeOf(path, chat).outside
+  const there = ` outside this ${chat.worker ? 'subagent' : 'space'}'s folders`
   // An edit outside asks whatever the switches say: the core lets edits in the work folder through, and the sandbox
   // refuses the rest rather than asking.
-  if (p.toolKind === 'edit') return outside ? 'Edits there ask first' : undefined
-  if (!view) return
-  const above = lineOf(view.chats, chat).slice(1)
-  const layers = [chat, ...above, view.workFolder]
+  if (p.toolKind === 'edit') return outside ? `Kothar asks before editing files${there}.` : undefined
+  const doing = DOING[p.toolKind]
+  if (!view || !doing) return
+  const layers = [...lineOf(view.chats, chat), view.workFolder]
   const on = (name: PermissionSwitch) => switchedOn(name, ...layers)
   if (on('allowAll')) return
-  const profile = permissionProfile({ chat, above, workFolder: view.workFolder })
-  const name = profile === 'custom' ? undefined : profileOf(profile, view.workFolder.profiles)?.name
-  const set = name ? ` on ${name}` : ' here'
+  const asks = (what: string) => `Kothar asks before ${what}. Change this with the shield ${away ? "in the chat's message box" : 'below'}.`
   switch (p.toolKind) {
     case 'shell':
-      if (!on('autoRunCommands')) return `Commands ask first${set}`
-      if (on('editAnywhere') || !view.workFolder.canSandbox) return 'Not sandboxed, so commands ask first'
-      return 'Commands like this ask first'
+      if (!on('autoRunCommands')) return asks(doing)
+      if (on('editAnywhere') || !view.workFolder.canSandbox) return 'Commands run without a sandbox here, so Kothar asks first.'
+      return 'Kothar asks before running commands like this one.'
     case 'read':
-    case 'search': {
-      const what = p.toolKind === 'read' ? 'Reads' : 'Searches'
+    case 'search':
       if (on('autoRead')) return
-      if (!on('autoReadInSpace')) return `${what} ask first${set}`
-      return outside ? `${what} there ask first` : undefined
-    }
+      if (!on('autoReadInSpace')) return asks(doing)
+      return outside ? asks(doing + there) : undefined
     case 'fetch':
-      return on('autoFetch') ? undefined : `Web pages ask first${set}`
     case 'mcp':
-      return on('autoMcp') ? undefined : `MCP tools ask first${set}`
+      return on(p.toolKind === 'fetch' ? 'autoFetch' : 'autoMcp') ? undefined : asks(doing)
   }
 }
 

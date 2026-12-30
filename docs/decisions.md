@@ -704,6 +704,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   dots only while nothing streams: the dots went as text began and came back between steps, and the reply's foot
   jumped 21 px each time. It's `--working-row` tall (16 px by default) so that, with the feed's gap, it's the 26 px a finished reply keeps at
   its end (`--reply-end-room`). Both grow with the text size: a fixed 16 px let a larger size's words spill 5 px out.
+- **After you answer a card, the next one comes into view; nothing else moves a reader** (`nextComes`, chat.tsx):
+  pressing Approve is a press on the transcript, which lets go of the view, so the next card landed behind the message
+  box, most often in Safari. The answer now says so (`cardAnswered`, chat/view-owner.ts), and the next card is brought
+  into view until the user presses in the transcript again or scrolls up, which also keeps the keyboard where it is.
 - **The window draws from a quiet copy of its state; only the open chat reads the live one** (`Window`, `OpenChat`,
   main.tsx): the window gets the chats as the sidebar has them (quiet.ts) and draws only when something but messages
   changes, and the open chat subscribes to its own chat in the state store (`useSyncExternalStore`). Handing the window

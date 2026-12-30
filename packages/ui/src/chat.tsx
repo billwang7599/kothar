@@ -392,6 +392,8 @@ export const FIRST_STEP = 12
  * TOUCH_STEP's long draw, and doesn't run out of rows either.
  */
 const MOVING_MS = 150
+/** How long after answering a card, having scrolled up to read first, the next one is still brought into view. */
+const NEXT_CARD_MS = 10_000
 const NEAR_VIEWS = 2
 /** Where the next few rows of a page wait for: the next frame (tests swap in their own). */
 export const heldFrames = {
@@ -661,6 +663,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const roomRef = useRef<HTMLDivElement>(null)
   // The transcript's newest waiting card once it has been brought into view (or left for a user reading above).
   const shownCard = useRef<HTMLElement | null>(null)
+  // Until when a new waiting card is brought into view wherever the view is, since one was just answered here.
+  const nextCardUntil = useRef(-Infinity)
+  // Whether Kothar held the view, or would bring the next card into it, as the last press began: a press lets go.
+  const heldAtPress = useRef(false)
+  const nextComes = () => performance.now() < nextCardUntil.current
   const [jumpShown, setJumpShown] = useState(false)
   // The newest waiting card cardBelow found, and what was drawn when it looked.
   const foundCard = useRef<{ items?: unknown; requests?: unknown; window?: unknown; card?: HTMLElement }>({})
@@ -876,10 +883,30 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (!list) return
     const { card, px } = cardBelow(list)
     if (!card || card === shownCard.current) return
+    const brings = following.current || pin.current?.held || nextComes()
+    // All in view: looked at again as the layout changes, since the words above it may still be typing out.
+    if (brings && px <= 1) return
     shownCard.current = card
-    if (px <= 1 || !(following.current || pin.current?.held)) return
+    if (!brings) return
+    nextCardUntil.current = -Infinity
     unpin()
     following.current = true
+  }
+  /**
+   * A card was just answered in this window. Pressing its button let go of the view, as any press on the transcript
+   * does, so the next card would land out of sight: it's brought into view, until the user presses in the
+   * transcript again or scrolls up (pressed, userScrolls). If they had scrolled up to read before answering, only for
+   * a moment, so it doesn't pull them away later.
+   */
+  const answered = () => {
+    nextCardUntil.current = heldAtPress.current || holder() !== 'reader' ? Infinity : performance.now() + NEXT_CARD_MS
+  }
+  /** Brings the card after it into view: the newest as showCard does, one between others by its nearest edge. */
+  const nextCard = (card: HTMLElement) => {
+    if (!nextComes()) return false
+    stopGlide()
+    if ([...(contentRef.current?.querySelectorAll(`[${WAITING_CARD}]`) ?? [])].at(-1) !== card) showNearest(card, true)
+    return true
   }
   const follow = () => {
     keepRoom()
@@ -947,6 +974,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   /** A press: rows take the pointer again at once, and it keeps them while it lasts. */
   const pressed = (e: ReactPointerEvent<HTMLElement>) => {
     const h = hover.current
+    heldAtPress.current = holder() !== 'reader' || nextComes()
+    nextCardUntil.current = -Infinity
     // Pressed on a row the pointer went through as the scroll stopped: its click is passed on to that row (clicked).
     h.rescue = h.timer && e.target === shieldRef.current ? { x: e.clientX, y: e.clientY } : null
     releaseHover()
@@ -1041,9 +1070,12 @@ export const Chat = memo(function Chat(props: ChatProps) {
     if (held?.held && !held.landed && held.to !== undefined && Math.abs(top - held.to) <= 1) held.landed = true
     // Only while nothing of Kothar's holds the view: following the bottom, or the reader's.
     if (['follow', 'reader'].includes(holder())) {
+      // A move up right after answering a card, with no wheel, key or press since (those end nextComes), isn't the user's
+      // either: the card folded away, the browser clamped the view to the shorter end, and more output went in before
+      // that scroll was reported.
       // After a push up, still at the end isn't back at it: Safari eases a key's or a wheel's scroll in, and its first
       // step, a pixel, reads as a clamp. Following again then, the next line of output stopped that scroll there.
-      following.current = atBottom ? !wentUp && (following.current || !pushedUp.current || wentDown) : following.current && ours
+      following.current = atBottom ? !wentUp && (following.current || !pushedUp.current || wentDown) : following.current && (ours || nextComes())
       // Following, and the view is where Kothar put it, yet above the end: a layout read between two renders (a reply's
       // end trading its Working… row for its own foot) clamped it to a moment's shorter end, and what's below grew
       // back with no resize left to report. Put back now, before this frame is drawn, not a line low for a frame.
@@ -1126,6 +1158,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const list = listRef.current
     stopGlide()
     letGo()
+    // Scrolling up to read: the card after the one they answered no longer comes into view by itself.
+    if (deltaY < 0) nextCardUntil.current = -Infinity
     if (deltaY) pushedUp.current = deltaY < 0
     // A step up (wheel, trackpad or key) lets go at once, before output arriving ahead of its scroll event pulls it back.
     if (deltaY < 0 && list?.scrollTop) following.current = false
@@ -1311,9 +1345,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
     keepWindow()
   }
   // For effects and observers that run on fewer changes than these do.
-  const latest = useRef({ loadOlder, entries: chat.entries, follow, stick, keepEye, takeTo, showNearest, jumpTo, window: windowPart, keepWindow })
+  const latest = useRef({ loadOlder, entries: chat.entries, follow, stick, keepEye, takeTo, showNearest, answered, nextCard, jumpTo, window: windowPart, keepWindow })
   // oxlint-disable-next-line react/refs -- the latest values, for the effects and observers below
-  latest.current = { loadOlder, entries: chat.entries, follow, stick, keepEye, takeTo, showNearest, jumpTo, window: windowPart, keepWindow }
+  latest.current = { loadOlder, entries: chat.entries, follow, stick, keepEye, takeTo, showNearest, answered, nextCard, jumpTo, window: windowPart, keepWindow }
 
   // The loading row, a page or letting go of what's far above changed what's above the view: scroll by what it moved
   // the row in view. A jump far back that landed goes to its message instead. Then the next step, if one is due (each
@@ -1464,6 +1498,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const stopOwning = ownView(list, {
       show: (target, smooth) => latest.current.showNearest(target, smooth),
       to: (top, smooth) => latest.current.takeTo(list, () => top, smooth),
+      answered: () => latest.current.answered(),
+      next: (card) => latest.current.nextCard(card),
     })
     return () => {
       stopRecording()

@@ -8,9 +8,11 @@ import { BODY } from './parts.tsx'
 import { EditDiffs } from './edit-diff.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { askReason, askWords, diffsAsked, CARD_CLASS, CARD_FOCUS, handOnFrom, PermissionViewContext, takeHandOn, WAITING_CARD } from './waiting-card.ts'
+import { cardAnswered } from './view-owner.ts'
 import { MUTED_ROW, ROW_GAP6 } from '../shared-classes.ts'
 
-export const VERDICTS = { allowed: 'Allowed', denied: 'Denied', cancelled: 'Cancelled' }
+/** What the user answered, in the words of the buttons (Approve, Deny). What Kothar let through itself reads Allowed automatically. */
+export const VERDICTS = { allowed: 'Approved', denied: 'Denied', cancelled: 'Cancelled' }
 export const PILL = 'shrink-0 rounded-full px-6 text-xs leading-[1.6]'
 /** Each verdict's text colour, which its pill and the steps fold's count share. */
 export const VERDICT_TEXT = { allowed: 'text-green', denied: 'text-red', cancelled: 'text-muted' }
@@ -38,7 +40,7 @@ export function Verdict({ permission: { outcome, auto, toolKind, elsewhere } }: 
     <>
       <Hint text={hint}>
         <span data-verdict className={`${PILL} ${VERDICT_COLORS[outcome]} ${hint ? 'cursor-help' : ''}`}>
-          {VERDICTS[outcome]}
+          {auto && outcome === 'allowed' ? 'Allowed' : VERDICTS[outcome]}
           {/* In a narrow row the command matters more than the pill's second word (the row is the `step` container). */}
           {auto && outcome === 'allowed' && <span className="@max-[480px]/step:hidden"> automatically</span>}
         </span>
@@ -133,8 +135,10 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
   // Set once this window answers: as the answer's buttons leave, focus goes on to the next card or the message box
   // (handOnFrom), never when another window answered.
   const answered = useRef(false)
+  const cardRef = useRef<HTMLDivElement>(null)
   const respond = (allow: boolean, trustHost?: 'space' | 'global') => {
     answered.current = true
+    cardAnswered(cardRef.current)
     send({ type: 'permission.respond', chatId: chat.id, requestId: permission.requestId, allow, ...(trustHost && { trustHost }) })
   }
   const answerRow = useCallback((row: HTMLDivElement | null) => {
@@ -152,7 +156,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
   // An edit's or read's path is in the lead line: inside the folders from its folder, anywhere else whole.
   const placed = permission.toolKind === 'edit' || permission.toolKind === 'read'
   const diffs = apart ? diffsAsked(chat, permission.requestId) : undefined
-  const reason = askReason(permission, chat, useContext(PermissionViewContext))
+  const reason = askReason(permission, chat, useContext(PermissionViewContext), !!space || (apart && !fromWorker))
   // A path or address with a hidden character gets the block too: it can mislead as a command can.
   const boxed = !!words.code && (TURNS.test(words.code) || (permission.toolKind === 'shell' && (words.code.length > LONG_COMMAND || words.code.includes('\n'))))
   const answerable = !space && chat.status === 'waiting'
@@ -160,6 +164,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
   const landing = (safe: boolean) => (answerable && safe === danger ? { [CARD_FOCUS]: '' } : {})
   return (
     <div
+      ref={cardRef}
       role="group"
       aria-labelledby={leadId}
       tabIndex={-1}
@@ -203,7 +208,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
       <details className="group">
         <summary className="flex w-fit list-none items-center gap-6 text-sm text-muted hover:text-text">
           <Chevron />
-          Full input
+          Details
         </summary>
         <pre className={`${BODY} mt-6 rounded border bg-bg pl-10`}><Unturned text={JSON.stringify(permission.input, null, 2)} /></pre>
       </details>

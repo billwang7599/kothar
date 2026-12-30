@@ -332,9 +332,9 @@ test('in an Allow all chat a call let through without asking shows no pill; deni
   const items = [USER, { kind: 'text', text: 'Running them.' } as Item, asked('a', 'allowed', true), { kind: 'text', text: 'Then.' } as Item, asked('b', 'allowed', false), { kind: 'text', text: 'And.' } as Item, asked('c', 'denied', true), REPLY]
   const verdicts = () => [...container.querySelectorAll('[data-verdict]')].map((v) => v.textContent)
   render(items, 'idle', { profile: 'allow-all', allowAll: true })
-  expect(verdicts()).toEqual(['Allowed', 'Denied'])
+  expect(verdicts()).toEqual(['Approved', 'Denied'])
   render(items, 'idle')
-  expect(verdicts()).toEqual(['Allowed automatically', 'Allowed', 'Denied'])
+  expect(verdicts()).toEqual(['Allowed automatically', 'Approved', 'Denied'])
 })
 
 test('a step row moves its chevron down onto its text’s lowercase, further for a mono tool name (P-04, measured in pixels)', () => {

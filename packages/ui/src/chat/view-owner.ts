@@ -10,6 +10,10 @@ type ViewOwner = {
   show: (target: HTMLElement, smooth: boolean) => void
   /** Takes the view to top, gliding when smooth. */
   to: (top: number, smooth: boolean) => void
+  /** A card was just answered in this window: the next one is brought into view, unless the user moves the view first. */
+  answered: () => void
+  /** Brings a card that waits after that answer into view; false once the user has moved the view since. */
+  next: (card: HTMLElement) => boolean
 }
 
 const owners = new WeakMap<Element, ViewOwner>()
@@ -24,6 +28,20 @@ export function ownView(list: HTMLElement, owner: ViewOwner) {
 const ownerOf = (el: Element) => {
   const list = el.closest(SCROLLER)
   return list ? owners.get(list) : undefined
+}
+
+/** Tells the chat a waiting card is in, or above the message box of, that this window is answering it. */
+export function cardAnswered(card: Element | null) {
+  const list = card?.closest('[data-chat-pane]')?.querySelector(SCROLLER)
+  if (list) owners.get(list)?.answered()
+}
+
+/** Brings the card after the one just answered into view; false when the user has moved the view since they answered. */
+export function showNextCard(card: HTMLElement, smooth: boolean) {
+  const owner = ownerOf(card)
+  if (owner) return owner.next(card)
+  showNearest(card, smooth)
+  return true
 }
 
 /** Brings target into view by its nearest edge: through the transcript's owner when it's in one, else the browser. */
