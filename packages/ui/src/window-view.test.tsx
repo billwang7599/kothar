@@ -188,6 +188,10 @@ function render() {
                 state = reduce(state, { type: 'chat.unload', chatId, from, to })
                 queueMicrotask(render)
               }}
+              skip={(chatId, after) => {
+                state = reduce(state, { type: 'chat.skip', chatId, after })
+                queueMicrotask(render)
+              }}
               openSettings={() => {}}
               sidebarOpen
               toggleSidebar={() => {}}
@@ -204,17 +208,20 @@ function render() {
     ),
   )
 }
-/** Answers what the view asked for, as the core would, until it asks for nothing more. */
+/** Answers what the view asked for, as the core would, until it asks for nothing more. Returns what it asked for. */
 async function serve() {
+  const all: Extract<ClientMessage, { type: 'chat.history' }>[] = []
   for (let round = 0; round < 50; round++) {
     await act(async () => {})
     const asked = sent.filter((m): m is Extract<ClientMessage, { type: 'chat.history' }> => m.type === 'chat.history')
     sent = []
-    if (!asked.length) return
+    if (!asked.length) return all
+    all.push(...asked)
     for (const m of asked) state = reduce(state, answer(m))
     render()
     await layoutChanged()
   }
+  return all
 }
 const scrollTo = async (top: number) => {
   act(() => {
@@ -512,6 +519,49 @@ describe('going to a message far back', { timeout: LONG_TEST_MS }, () => {
     }
   }
 
+  test('the ↓ button, while a jump far back waits for its page, wins: no window opens and nothing in between loads', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    await scrollTo(list().scrollTop - 2 * VIEW_PX)
+    act(() => revealLater({ chatId: 'c1', entry: 600 }))
+    act(() => container.querySelector<HTMLElement>('[aria-label="Scroll to bottom"]')!.click())
+    const asked = await serve()
+    expect(asked.filter((m) => 'after' in m)).toEqual([{ type: 'chat.history', chatId: 'c1', after: 600 }])
+    await vi.waitFor(() => expect(list().scrollTop).toBe(list().scrollHeight - VIEW_PX), { timeout: SETTLE_MS })
+    expect(chat().window).toBeUndefined()
+    // The same bookmark again still lands.
+    await goTo(600)
+  })
+
+  test('a second jump, while the first waits for its page, goes only to the second', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    act(() => revealLater({ chatId: 'c1', entry: 600 }))
+    act(() => revealLater({ chatId: 'c1', entry: 1200 }))
+    await act(async () => {})
+    const asked = await serve()
+    const after = asked.flatMap((m) => ('after' in m ? [m.after] : []))
+    expect(after.slice(0, 2)).toEqual([600, 1200])
+    // Nothing around the first, and the second asked for once.
+    expect(after.slice(2).every((entry) => entry > 1200)).toBe(true)
+    await vi.waitFor(() => expect(centred(1200)).toBe(true), { timeout: SETTLE_MS })
+    expect(row(600)).toBeNull()
+  })
+
+  test('a second jump to a message already loaded, while the first waits for its page, stays there', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    const near = log.length - PAGE
+    act(() => revealLater({ chatId: 'c1', entry: 600 }))
+    act(() => revealLater({ chatId: 'c1', entry: near }))
+    await serve()
+    await vi.waitFor(() => expect(centred(near)).toBe(true), { timeout: SETTLE_MS })
+    expect(chat().window).toBeUndefined()
+  })
+
   test('stays centred on it while the pages around it come in, however long after its highlight', async () => {
     render()
     await layoutChanged()
@@ -675,6 +725,21 @@ describe('sending a message', { timeout: LONG_TEST_MS }, () => {
     expect(sent.some((m) => m.type === 'chat.history')).toBe(true)
     typeAndSend('Next')
     await serve()
+    await coreAnswers('Next', 12)
+    await atLatest()
+  })
+
+  test('sent while a jump far back still waits for its page, asks for no page in between', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    act(() => revealLater({ chatId: 'c1', entry: 600 }))
+    await act(async () => {})
+    typeAndSend('Next')
+    const asked = await serve()
+    // The jump's own page, asked for before the send, and none after it: it made 38 requests, one after another.
+    expect(asked.filter((m) => 'after' in m)).toEqual([{ type: 'chat.history', chatId: 'c1', after: 600 }])
+    expect(chat().window).toBeUndefined()
     await coreAnswers('Next', 12)
     await atLatest()
   })

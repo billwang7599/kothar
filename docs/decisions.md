@@ -165,6 +165,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   or after (a jump included) is asked for only once the last one in that way is in what's drawn. Pages are drawn as a
   transition, which a fling's scrolling puts off, so what's drawn still showed the empty space; a fast fling down asked
   16–23 times a few rows apart, each answer put the draw off again, and ~45 frames showed no message.
+  A page nobody wants any more (sending, ↓ or another jump while a jump far back waits for it) is let by when it comes
+  (`chat.skip`): shown, it was a window far from the view, and every page from there to the end loaded, 38 in 300 turns.
 - **Chat: rows coming or going are followed after the browser's next layout** (chat.tsx): the content is watched
   again, so the ResizeObserver reports, never straight from the MutationObserver, so a commit never forces style and
   layout on the spot.

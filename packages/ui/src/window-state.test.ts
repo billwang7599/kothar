@@ -49,6 +49,21 @@ describe('a long chat held in parts', () => {
     expect(endOf(c)).toBe(log.length)
   })
 
+  test('a page the view no longer wants is let by when it comes, once, and the next one asked for that way still lands', () => {
+    const skip = (state: State, asked: number) => reduce(state, { type: 'chat.skip', chatId: 'c1', after: asked })
+    const start = select(opened(turnAt(150)), 'c1')
+    let state = skip(start, turnAt(20))
+    state = reduce(state, after(turnAt(20), turnAt(20), turnAt(30)))
+    expect(loaded(chat(state))).toEqual(loaded(chat(start)))
+    // Not counted as come in, so the one asked for after it still reads as on its way.
+    expect(chat(state).paged).toEqual({ before: 0, after: 0, skip: [] })
+    state = reduce(state, after(turnAt(20), turnAt(20), turnAt(30)))
+    expect(chat(state).window).toMatchObject({ from: turnAt(20) })
+    // In already but not drawn yet when the view went elsewhere: its window goes.
+    expect(chat(skip(state, turnAt(20))).window).toBeUndefined()
+    expect(chat(skip(state, turnAt(20))).paged).toMatchObject({ after: 0 })
+  })
+
   test('loads older pages in front of the window, and lets go of the window from either end', () => {
     let state = select(opened(turnAt(150)), 'c1')
     state = unload(state, turnAt(160), turnAt(190))

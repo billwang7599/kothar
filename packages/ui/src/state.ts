@@ -174,7 +174,8 @@ export type ChatView = ChatInfo & {
   window?: Slice
   // How many pages have come in each way (chat.history, by `before` or `after`), drawn or not: the view asks for one
   // page at a time each way, and the next only once this count has moved in what it draws (chat.tsx keepWindow).
-  paged?: { before: number; after: number }
+  // skip: pages asked for by `after` and still on their way that the view no longer wants (skipPage).
+  paged?: { before: number; after: number; skip?: number[] }
   draft: string
   queue: QueuedMessage[]
   waits?: ChatWait[]
@@ -272,6 +273,8 @@ export type Action =
   | { type: 'select'; chatId: string }
   // The view lets go of log entries `from` up to `to` (state.ts unloaded).
   | { type: 'chat.unload'; chatId: string; from: number; to: number }
+  // The view no longer wants the page it asked for by `after` (skipPage).
+  | { type: 'chat.skip'; chatId: string; after: number }
   | { type: 'toast'; toast: ToastRequest }
   | { type: 'toast.dismiss'; id: number }
 
@@ -688,6 +691,19 @@ export function unloaded(chat: ChatView, from: number, to: number): ChatView {
   return { ...withoutFront(chat, to), window: front }
 }
 
+/**
+ * The page asked for by `after` isn't wanted any more: the user went elsewhere before it came in. It's let by when it
+ * comes, and doesn't count as come in, so the page asked for after it is still seen to be on its way. In already but
+ * not drawn (pages are drawn as a transition), the window it made or joined goes instead.
+ */
+function skipPage(chat: ChatView, after: number): ChatView {
+  const paged = { before: 0, after: 0, ...chat.paged }
+  const { window } = chat
+  if (after >= (chat.from ?? 0)) return chat
+  if (window && window.from <= after && after < endOf(window)) return { ...chat, window: undefined, paged: { ...paged, after: paged.after - 1 } }
+  return { ...chat, paged: { ...paged, skip: [...(paged.skip ?? []), after] } }
+}
+
 /** Where the latest part may start, keeping at least `keep` entries and starting a turn, or undefined to keep it all. */
 function tailStart(chat: ChatView, keep: number) {
   const entries = chat.entries ?? []
@@ -981,11 +997,16 @@ function reduceAll(state: State, action: Action): State {
       })
     case 'chat.history':
       return changeChat((c) => {
+        const skip = c.paged?.skip
+        const at = skip?.indexOf(action.after!) ?? -1
+        if (at >= 0) return { ...c, paged: { ...c.paged!, skip: skip!.toSpliced(at, 1) } }
         const way = action.after === undefined ? 'before' : 'after'
         return { ...withPage(c, action), paged: { before: 0, after: 0, ...c.paged, [way]: (c.paged?.[way] ?? 0) + 1 } }
       })
     case 'chat.unload':
       return changeChat((c) => unloaded(c, action.from, action.to))
+    case 'chat.skip':
+      return changeChat((c) => skipPage(c, action.after))
     // Messages were deleted: the latest page again, built anew, in place of every page loaded so far.
     case 'chat.log':
       return changeChat((c) => ({

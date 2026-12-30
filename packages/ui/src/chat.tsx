@@ -360,6 +360,8 @@ type ChatProps = {
   select?: (chatId: string) => void
   // Lets go of log entries `from` up to `to` in the store, far from the view (state.ts unloaded).
   unload?: (chatId: string, from: number, to: number) => void
+  // Lets by the page asked for by `after`, still on its way, when it comes (state.ts skipPage).
+  skip?: (chatId: string, after: number) => void
 }
 
 const NO_PANELS: PanelTab[] = []
@@ -369,8 +371,8 @@ const NO_PANELS: PanelTab[] = []
  * would otherwise hold that way up for good.
  */
 const PAGE_WAIT_MS = 5000
-/** A page asked for and not drawn yet: the count of pages in that way when asked (state.ts paged), and when. */
-type PageAsked = [paged: number, at: number]
+/** A page asked for and not drawn yet: the count of pages in that way when asked (state.ts paged), when, and by which entry. */
+type PageAsked = [paged: number, at: number, entry: number]
 /**
  * Rows of a page of older messages drawn each frame. On kothar-ci (CPU slowed 2×, a reply and 4 subagents streaming)
  * 6 rows fit a frame or slip by one, with no task over 50 ms; 3 and a count tuned by how long the last rows took were
@@ -1232,9 +1234,28 @@ export const Chat = memo(function Chat(props: ChatProps) {
     return !!asked && asked[0] === (chat.paged?.[way] ?? 0) && performance.now() - asked[1] < PAGE_WAIT_MS
   }
   const askPage = (way: 'before' | 'after', entry: number) => {
-    pageAsked.current[way] = [chat.paged?.[way] ?? 0, performance.now()]
+    pageAsked.current[way] = [chat.paged?.[way] ?? 0, performance.now(), entry]
     if (shown.current) shown.current.settling = true
     send({ type: 'chat.history', chatId: chat.id, [way]: entry } as ClientMessage)
+  }
+  /**
+   * The page after the window, or the one a jump far back asked for, isn't wanted any more: still on its way, it's let
+   * by when it comes. It would show as a window far from the view, and every page from there to the latest part was
+   * then loaded, one after another.
+   */
+  const skipPage = () => {
+    const asked = pageAsked.current.after
+    if (asked?.[0] !== (chat.paged?.after ?? 0)) return
+    pageAsked.current.after = undefined
+    setAskedAfter(undefined)
+    props.skip?.(chat.id, asked[2])
+  }
+  /** Going to the latest output: a jump far back still waiting for its page is off, and a window far back goes. */
+  const leaveFarBack = () => {
+    skipPage()
+    landing.current = null
+    revealing.current = null
+    if (windowPart && windowEnd !== undefined) props.unload?.(chat.id, windowPart.from, windowEnd)
   }
   const loadOlder = () => {
     const list = listRef.current
@@ -1249,10 +1270,12 @@ export const Chat = memo(function Chat(props: ChatProps) {
   /**
    * The page after the window, or the page about `entry` in place of it (a jump far back). Each is asked for once,
    * and only once the page asked for before it is in what's drawn, unless `again`: a reveal asks again for a page it
-   * asked for before, which may have been let go of since, and doesn't wait.
+   * asked for before, which may have been let go of since, and takes the place of another still on its way.
    */
   const loadAfter = (entry: number, again = false) => {
-    if (((askedAfter === entry || waitingFor('after')) && !again) || !connected) return
+    if (!connected || (!again && askedAfter === entry)) return
+    if (waitingFor('after') && (!again || pageAsked.current.after![2] === entry)) return
+    if (again) skipPage()
     setAskedAfter(entry)
     askPage('after', entry)
   }
@@ -1355,9 +1378,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
     keepWindow()
   }
   // For effects and observers that run on fewer changes than these do.
-  const latest = useRef({ loadOlder, entries: chat.entries, follow, stick, keepEye, keepShown, takeTo, showNearest, answered, nextCard, jumpTo, window: windowPart, keepWindow })
+  const latest = useRef({ loadOlder, entries: chat.entries, follow, stick, keepEye, keepShown, takeTo, showNearest, answered, nextCard, jumpTo, skipPage, window: windowPart, keepWindow })
   // oxlint-disable-next-line react/refs -- the latest values, for the effects and observers below
-  latest.current = { loadOlder, entries: chat.entries, follow, stick, keepEye, keepShown, takeTo, showNearest, answered, nextCard, jumpTo, window: windowPart, keepWindow }
+  latest.current = { loadOlder, entries: chat.entries, follow, stick, keepEye, keepShown, takeTo, showNearest, answered, nextCard, jumpTo, skipPage, window: windowPart, keepWindow }
 
   // The loading row, a page or letting go of what's far above changed what's above the view: scroll by what it moved
   // the row in view. A jump far back that landed goes to its message instead. Then the next step, if one is due (each
@@ -1434,7 +1457,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const [revealAsked, setRevealAsked] = useState(0)
   useEffect(() => onReveal(() => setRevealAsked((n) => n + 1)), [])
   useLayoutEffect(() => {
-    const reveal = revealing.current ?? takeReveal(chat.id)
+    // A new one takes the place of one still waiting for its page.
+    const reveal = takeReveal(chat.id) ?? revealing.current
     revealing.current = null
     const list = listRef.current
     if (!reveal || !list) return
@@ -1450,6 +1474,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
       following.current = false
       return latest.current.jumpTo(reveal.entry, true)
     }
+    // Loaded already, so a jump still waiting for its page is off.
+    if (landing.current !== null) latest.current.skipPage()
     landing.current = null
     const { entries } = latest.current
     // A match's place among the matches loaded: the window's come first.
@@ -1529,6 +1555,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
 
   useEffect(() => {
     if (connected) send({ type: 'context.get', chatId: chat.id })
+    // A page on its way when the connection dropped never comes.
+    else pageAsked.current = {}
   }, [chat.id, connected, send])
 
   const archived = chat.archived
@@ -1586,10 +1614,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // Sending goes back to the latest output: a window far back is let go of, and whatever had the view lets go of
     // it: the ↓ button's glide, a message a bookmark, search or quote brought into view (held or still on its way), and
     // a jump far back still waiting for its page, which would otherwise pull the view back up when it lands.
-    if (windowPart && windowEnd !== undefined) props.unload?.(chat.id, windowPart.from, windowEnd)
+    leaveFarBack()
     stopGlide()
-    landing.current = null
-    revealing.current = null
     pushedUp.current = false
     if (answeredByCard(text, attachments.length)) {
       // A command answered by a card of its own (/usage): no message of the user's comes back to hold near the top,
@@ -1972,8 +1998,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
                       if (gliding.current || !list) return
                       if (pin.current) pin.current.held = false
                       // Far back in a window: let go of it and go to the latest part, not through what's between.
-                      const far = !!(windowPart && windowEnd !== undefined && props.unload)
-                      if (far) props.unload!(chat.id, windowPart!.from, windowEnd!)
+                      const far = !!(windowPart && props.unload)
+                      leaveFarBack()
                       if (reduceMotion) {
                         following.current = true
                         jumping.current = true

@@ -255,7 +255,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const sendRef = useRef((_message: ClientMessage) => {})
   const receive = useCallback(
     (action: Action) => {
-      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast' && action.type !== 'chat.unload') {
+      if (action.type !== 'connection' && action.type !== 'select' && action.type !== 'toast.dismiss' && action.type !== 'toast' && action.type !== 'chat.unload' && action.type !== 'chat.skip') {
         // Notifications see each message with what the user saw before it (notifications.ts): the state last drawn,
         // messages and all.
         const { chats, selectedId } = latest()
@@ -351,6 +351,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   const notify = useCallback((message: string) => dispatch({ type: 'error', message }), [dispatch])
   // The chat view lets go of the part of a long chat far from where it's scrolled (state.ts unloaded).
   const unload = useCallback((chatId: string, from: number, to: number) => dispatch({ type: 'chat.unload', chatId, from, to }), [dispatch])
+  const skip = useCallback((chatId: string, after: number) => dispatch({ type: 'chat.skip', chatId, after }), [dispatch])
 
   useEffect(() => localStorage.setItem(SELECTED_KEY, state.selectedId), [state.selectedId])
   useEffect(() => {
@@ -883,6 +884,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               <Contained key={selected.id} text="This chat couldn't be shown.">
                 <OpenChat
                   unload={unload}
+                  skip={skip}
                   chat={selected}
                   // Its header, right sidebar and worker cards draw other chats' names, status and waits, never their messages.
                   chats={chrome}
