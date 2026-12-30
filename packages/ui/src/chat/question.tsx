@@ -1,10 +1,11 @@
 // A question an agent asks, answered by picking options (or typing Other) and Submit.
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button, Hint } from '../controls.tsx'
 import type { Item } from '../state.ts'
 import { jumpHint, unansweredWords, type PromptProps } from './permission.tsx'
 import { useBindings } from '../shortcuts.ts'
-import { CARD_CLASS, CARD_FOCUS, WAITING_CARD } from './waiting-card.ts'
+import { CARD_CLASS, CARD_FOCUS, handOnFrom, takeHandOn, WAITING_CARD } from './waiting-card.ts'
+import { cardAnswered } from './view-owner.ts'
 import { MUTED_ROW } from '../shared-classes.ts'
 import { Text } from '../text-row.tsx'
 import { BY_FINGER } from '../layout.ts'
@@ -38,6 +39,16 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
   const [sent, setSent] = useState(false)
   if (sent && !connected) setSent(false)
   const cardRef = useRef<HTMLDivElement>(null)
+  // As a permission card (permission.tsx): set once this window answers, so focus goes on to the next card or the message
+  // box as its buttons leave; and a question that comes just after such an answer takes it.
+  const handsOn = useRef(false)
+  const buttonsRow = useCallback((row: HTMLDivElement | null) => {
+    const card = row?.closest<HTMLElement>('[data-request]')
+    if (card) takeHandOn(card)
+    return () => {
+      if (card && handsOn.current) handOnFrom(card)
+    }
+  }, [])
   const waiting = chat.status === 'waiting'
   // A worker's question is answered in its space; its own view only points there, as its permission cards do.
   const asking = waiting && !space
@@ -81,13 +92,13 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
   const submit = () => {
     if (!canGoOn) return
     if (firstOpen >= 0) return setShown(firstOpen)
-    const answers = Object.fromEntries(questions.map((q, i) => [q.question, answerOf(i)]))
-    setSent(true)
-    send({ type: 'question.respond', chatId: chat.id, requestId: item.requestId, answers })
+    respond(Object.fromEntries(questions.map((q, i) => [q.question, answerOf(i)])))
   }
-  const skip = () => {
+  const respond = (answers?: Record<string, string[]>) => {
+    handsOn.current = true
+    cardAnswered(cardRef.current)
     setSent(true)
-    send({ type: 'question.respond', chatId: chat.id, requestId: item.requestId })
+    send({ type: 'question.respond', chatId: chat.id, requestId: item.requestId, ...(answers && { answers }) })
   }
 
   useEffect(() => {
@@ -215,7 +226,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
         )}
       </div>
       {asking ? (
-        <div className="flex items-center gap-8">
+        <div className="flex items-center gap-8" ref={buttonsRow}>
           {shown > 0 && (
             <Hint text="Previous question · ←">
               <Button variant="ghost" data-action disabled={!live} onClick={() => setShown(shown - 1)}>
@@ -239,7 +250,7 @@ export function QuestionCard({ item, chat, connected, send, space, select, fromW
               </Button>
             </span>
           </Hint>
-          <Button variant="ghost" data-action disabled={!connected || sent} onClick={skip}>
+          <Button variant="ghost" data-action disabled={!connected || sent} onClick={() => respond()}>
             Skip
           </Button>
         </div>

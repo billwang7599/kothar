@@ -86,7 +86,7 @@ import { errorReason } from './chat/error-words.ts'
 import { needsSignIn } from './sign-in-again.tsx'
 import type { QueuedMessages as Queue } from './chat/queued-messages.tsx'
 import { lateView } from './late.ts'
-import { announcement, focusCard, WAITING_CARD, waitingCard } from './chat/waiting-card.ts'
+import { announcement, focusCard, focusMessageBox, WAITING_CARD, waitingCard } from './chat/waiting-card.ts'
 import { turnEnded } from './chat/turn-announcement.ts'
 
 /**
@@ -1885,7 +1885,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
                     home={chat.extension === 'home'}
                     folder={folder}
                     connected={connected}
-                    ask={(text) => send({ type: 'chat.send', chatId: chat.id, text })}
+                    ask={(text) => {
+                      send({ type: 'chat.send', chatId: chat.id, text })
+                      focusMessageBox()
+                    }}
                     cantRun={engineOff}
                     suggestions={
                       props.market && {

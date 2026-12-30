@@ -3,6 +3,7 @@
 // switch to another chat, the chat not being there just now) can lose it or bring it back twice.
 import type { ClientMessage, CoreMessage } from '@kothar/core/shared'
 import { showToast } from '../controls.tsx'
+import { wantComposerFocus } from '../composer-focus.ts'
 import { draftOf, draftQuotesOf, draftsKept, offerDraft, saveDraftQuotes, turnOnModes } from '../drafts.ts'
 import { setPendingOf } from '../pending-attachments.ts'
 import { asked, fillAgain, wasPutBack } from './handed-back.ts'
@@ -41,6 +42,8 @@ export function comeBack(message: CameBack, send: (m: ClientMessage) => void) {
   const back = undone ? joined(rest, still) : joined(still, rest)
   cameBack.set(chatId, back)
   offerDraft(chatId, joined(back, still ? box.slice(still.length).replace(/^\n+/, '') : box))
+  // The words are back to be changed, and the ⋯ Undo was picked from is gone. Not for one answered only after a reconnect.
+  if (undone && !asked.get(kept ?? '')?.again) wantComposerFocus(chatId)
   const files = pendingFrom(attachments)
   if (files.length) setPendingOf(chatId, (list) => [...list, ...files])
   if (kept !== undefined) wasPutBack(kept, files, send)

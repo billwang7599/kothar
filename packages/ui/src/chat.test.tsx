@@ -2442,6 +2442,32 @@ test('an undone message comes back to the composer once, before what was typed, 
   localStorage.clear()
 })
 
+test("an undone message brings the cursor to the end of its words; asked again after a reconnect, it doesn't", async () => {
+  render({})
+  const area = () => container.querySelector('textarea')!
+  act(() => comeBack({ type: 'chat.undone', chatId: 'c1', text: 'say it better', attachments: [] }, () => {}))
+  await vi.waitFor(() => expect(document.activeElement).toBe(area()))
+  expect(area().selectionStart).toBe('say it better'.length)
+  // Not from a field the user has gone to meanwhile.
+  const field = document.body.appendChild(document.createElement('input'))
+  field.focus()
+  act(() => comeBack({ type: 'chat.undone', chatId: 'c1', text: 'another', attachments: [] }, () => {}))
+  await act(async () => void (await new Promise(requestAnimationFrame)))
+  expect(document.activeElement).toBe(field)
+  field.remove()
+  localStorage.clear()
+})
+
+test('a starter question clicked in Home leaves the cursor in the message box, for what comes next', () => {
+  const sent: ClientMessage[] = []
+  render({ extension: 'home', items: [] }, (m) => sent.push(m))
+  const starter = container.querySelector<HTMLElement>('[data-starter]')!
+  starter.focus()
+  act(() => starter.click())
+  expect(sent.some((m) => m.type === 'chat.send')).toBe(true)
+  expect(document.activeElement).toBe(container.querySelector('textarea'))
+})
+
 test('the composer sends its message as a draft, clears the box, and takes a refused one back with its files', () => {
   localStorage.clear()
   const sent: ClientMessage[] = []

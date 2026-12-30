@@ -250,7 +250,7 @@ test("Home's first open offers How do I use Kothar? as a quiet starter: asked on
 })
 
 test("chat.tsx sends Home's starter as the chat's message", () => {
-  expect(chatSource).toContain("ask={(text) => send({ type: 'chat.send', chatId: chat.id, text })}")
+  expect(chatSource).toMatch(/ask=\{\(text\) => \{\s+send\(\{ type: 'chat\.send', chatId: chat\.id, text \}\)/)
 })
 
 test("with no engine that can run (setup skipped), Home's starters wait: a click would only fail with an error", () => {

@@ -32,13 +32,13 @@ export function focusCard(card: HTMLElement) {
 /**
  * Hands focus on from a card this window just answered, as its buttons leave (they're still on the page): in the
  * Inbox, to the next row (else the one before, else the popup); in a chat, to the next card waiting there, else the
- * message box. Only while focus is on the card, or fell to the page (a click leaves it there in WebKit): never taken
- * from wherever the user has put it since.
+ * message box. Only while focus is on the card, or fell to the page or the popup itself (a click leaves it there in
+ * WebKit, and a popup takes it as the focused button goes): never taken from wherever the user has put it since.
  */
 export function handOnFrom(card: HTMLElement) {
-  const ours = (el: Element | null) => !el || el === document.body || card.contains(el)
-  if (!ours(document.activeElement)) return
   const popup = card.closest<HTMLElement>('[data-popup]')
+  const ours = (el: Element | null) => !el || el === document.body || el === popup || card.contains(el)
+  if (!ours(document.activeElement)) return
   const entry = card.closest('[data-inbox-entry]')
   const rows = popup ? [...popup.querySelectorAll<HTMLElement>('[data-inbox-row]')] : []
   const at = entry ? rows.findIndex((row) => entry.contains(row)) : -1
@@ -53,13 +53,21 @@ export function handOnFrom(card: HTMLElement) {
     const pane = card.closest('[data-chat-pane]') ?? document
     const next = [...pane.querySelectorAll<HTMLElement>(`[${WAITING_CARD}]`)].find((other) => other !== card && other.isConnected)
     if (next && landOn(next)) return
-    if (!focusOpenComposer()) return
-    const box = document.activeElement
-    if (!(box instanceof HTMLTextAreaElement)) return
-    handedOn = { box, text: box.value, at: Date.now() }
-    // A draft waiting there isn't sent by the Enter that answered the card.
-    ignoreHeld(box, ['Enter'])
+    const box = focusMessageBox()
+    if (box) handedOn = { box, text: box.value, at: Date.now() }
   })
+}
+
+/**
+ * Focus on the open chat's message box after a press whose button goes away (never on a touch screen, where it would
+ * bring up the keyboard). A draft waiting there isn't sent by the Enter that pressed it.
+ */
+export function focusMessageBox() {
+  if (!focusOpenComposer()) return
+  const box = document.activeElement
+  if (!(box instanceof HTMLTextAreaElement)) return
+  ignoreHeld(box, ['Enter'])
+  return box
 }
 
 /** How long what focus was just handed to ignores the answering keys: long enough for the second press of a double one. */

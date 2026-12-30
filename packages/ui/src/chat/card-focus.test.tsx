@@ -3,10 +3,11 @@
 // the Inbox, to the next row. Never when another window answered, or when the user has put focus somewhere else.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { Dialog, Tooltip } from 'radix-ui'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { PermissionPrompt } from './permission.tsx'
-import type { ChatView, Permission } from '../state.ts'
+import { QuestionCard } from './question.tsx'
+import type { ChatView, Item, Permission } from '../state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -211,4 +212,125 @@ test('in the Inbox, focus stays in the popup: the next row, else the popup itsel
   inbox([])
   await act(async () => {})
   expect(document.activeElement).toBe(host.querySelector('[data-popup]'))
+})
+
+const question: Extract<Item, { kind: 'question' }> = {
+  kind: 'question', requestId: 'q1', outcome: 'pending',
+  questions: [{ header: 'Detail', question: 'How much?', options: [{ label: 'Brief', description: '' }, { label: 'Thorough', description: '' }], multiSelect: false }],
+}
+/** The Inbox as it is, in a real dialog, which takes focus itself when the focused button goes. */
+async function openInbox(waiting: ('r1' | 'q1' | 'r2')[]) {
+  act(() =>
+    root.render(
+      <Tooltip.Provider delayDuration={0}>
+        <Dialog.Root open>
+          <Dialog.Content data-popup="inbox" aria-describedby={undefined}>
+            <Dialog.Title>Inbox</Dialog.Title>
+            <input aria-label="Reply" />
+            {waiting.map((id) => (
+              <div key={id} data-inbox-entry={id}>
+                <button type="button" data-inbox-row>
+                  {id}
+                </button>
+                {id === 'q1' ? (
+                  <QuestionCard item={question} chat={chat} connected send={() => {}} />
+                ) : (
+                  <PermissionPrompt permission={ask(id)} chat={chat} connected send={() => {}} />
+                )}
+              </div>
+            ))}
+          </Dialog.Content>
+        </Dialog.Root>
+      </Tooltip.Provider>,
+    ),
+  )
+  await act(async () => {})
+}
+const popup = () => document.querySelector<HTMLElement>('[data-popup]')!
+const answerIn = (id: string) => {
+  const entry = popup().querySelector(`[data-inbox-entry="${id}"]`)!
+  const button = (label: string) => [...entry.querySelectorAll('button')].find((b) => b.textContent!.startsWith(label))!
+  if (id === 'q1') act(() => button('Brief').click())
+  return id === 'q1' ? button('Submit') : entry.querySelector<HTMLButtonElement>('[data-card-focus]')!
+}
+
+describe.each(['r1', 'q1'] as const)('the Inbox takes focus before the hand-on does (%s)', (id) => {
+  test.each(['the pressed button', 'the popup, where a click leaves it in WebKit'])('from %s it goes on to the next row', async (from) => {
+    await openInbox([id, 'r2'])
+    const button = answerIn(id)
+    const start = from === 'the pressed button' ? button : popup()
+    start.focus()
+    expect(document.activeElement).toBe(start)
+    act(() => button.click())
+    await openInbox(['r2'])
+    expect(document.activeElement).toBe(popup().querySelector('[data-inbox-row]'))
+  })
+
+  test('what the user moved to inside the popup keeps it', async () => {
+    await openInbox([id, 'r2'])
+    const button = answerIn(id)
+    button.focus()
+    act(() => button.click())
+    const reply = popup().querySelector('input')!
+    reply.focus()
+    await openInbox(['r2'])
+    expect(document.activeElement).toBe(reply)
+  })
+})
+
+/** The question's card while it waits, a permission card after it, and the message box. */
+async function asking(waits: boolean, then: string[] = []) {
+  act(() =>
+    root.render(
+      <Tooltip.Provider delayDuration={0}>
+        <div data-chat-pane>
+          {waits && <QuestionCard item={question} chat={chat} connected send={() => {}} />}
+          {then.map((id) => (
+            <PermissionPrompt key={id} permission={ask(id)} chat={chat} connected send={() => {}} />
+          ))}
+          <div data-composer>
+            <textarea aria-label="Message" />
+          </div>
+        </div>
+      </Tooltip.Provider>,
+    ),
+  )
+  await act(async () => {})
+}
+const press = (label: string) => act(() => [...host.querySelectorAll('button')].find((b) => b.textContent!.startsWith(label))!.click())
+
+test.each(['Submit', 'Skip'])('%s on a question hands focus to the message box, or to the next card waiting', async (button) => {
+  await asking(true)
+  press('Brief')
+  press(button)
+  await asking(false)
+  expect(document.activeElement).toBe(box())
+  box().blur()
+  await asking(true, ['r1'])
+  press('Brief')
+  press(button)
+  await asking(false, ['r1'])
+  expect(document.activeElement).toBe(approve('r1'))
+})
+
+test('a question that comes just after an answered approval takes focus from the message box, as an approval would', async () => {
+  await asking(false, ['r1'])
+  act(() => approve('r1').click())
+  await asking(false)
+  expect(document.activeElement).toBe(box())
+  await asking(true)
+  expect(host.querySelector('[data-question]')!.contains(document.activeElement)).toBe(true)
+})
+
+test('on a touch screen a sent question brings up no keyboard, and one answered elsewhere moves nothing', async () => {
+  await asking(true)
+  await asking(false)
+  expect(document.activeElement).toBe(document.body)
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+  await asking(true)
+  press('Brief')
+  press('Submit')
+  await asking(false)
+  expect(document.activeElement).not.toBe(box())
+  vi.unstubAllGlobals()
 })
