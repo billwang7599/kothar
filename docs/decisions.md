@@ -752,6 +752,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   chats left unread before the update and outlive messages the user made Kothar forget; a written summary would spend
   usage on every finished turn. Replies are never counted, so a number on the Inbox always means an agent is stuck. The
   Inbox has no message box or agent of its own: each reply goes to its space's chat, which is what remembers it.
+- **One answer, one row: a turn that only answered another space doesn't make its space unread** (`answersElsewhere`,
+  core `turn-inputs.ts`): when Home (or any space) asks Payments something, the user asked Home, and hears it there. Two
+  rows for one answer were clutter, so Payments' `doneAt` stays as it was, and the sidebar, the Inbox and notifications,
+  which all go by that turn, agree. An answer it had that the user hasn't seen stays its unseen one. A failure goes to the
+  one that asked too, which is told why and says so. It still counts as the user's when they wrote in that turn, when it
+  also took in a subagent's report, or when the one that asked is archived, deleted or cut off by the switch, since then
+  nobody passes it on. What waits on the user always shows: that goes by the wait, not the turn.
 - **An extension's extra download is a card in the Inbox, with one question when it's turned on** (core
   `setup-notices.ts`). The question comes after the extension loads and is checked (for most, after the restart that
   starts it), since Kothar can't know sooner; it's a toast with two answers, not a second dialog. Several turned on

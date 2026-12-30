@@ -8,9 +8,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
-import type { Adapter, ChatEntry, EngineEvent, SessionOptions } from './shared.ts'
+import { isUnread, type Adapter, type ChatEntry, type EngineEvent, type SessionOptions } from './shared.ts'
 import { MAX_SPACE_HOPS, repliesOwed, turnHops, UNANSWERED } from './space-messages.ts'
 import { until } from './test-wait.ts'
+import { answersElsewhere } from './turn-inputs.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -19,7 +20,7 @@ afterEach(async () => {
 
 // One session per turn, held open until the test ends it with a reply, so the test can act as its agent meanwhile:
 // call Kothar's tools with the session's token, as a real engine would.
-type Held = { chatId: string; options: SessionOptions; prompt?: string; ended?: true; reply: (text: string) => void }
+type Held = { chatId: string; options: SessionOptions; prompt?: string; ended?: true; reply: (text: string, error?: string) => void }
 
 // again: the garage of a Kothar that quit, to start it again.
 async function start(settings: object = {}, extensions: Extension[] = [], again?: string) {
@@ -40,10 +41,10 @@ async function start(settings: object = {}, extensions: Extension[] = [], again?
       const held: Held = {
         chatId: starting[0]!.id,
         options,
-        reply(text) {
+        reply(text, error) {
           held.ended = true
           emit({ type: 'text.completed', text })
-          emit({ type: 'turn.completed' })
+          emit({ type: 'turn.completed', ...(error && { error }) })
         },
       }
       sessions.push(held)
@@ -155,7 +156,8 @@ describe('spaces that see each other', () => {
     const storefrontTurns = t.turns(a)
     await t.replies(b, 'A signing secret, in STRIPE_SECRET.')
     await until(() => t.chat(a).queue.length === 1)
-    expect(t.chat(b).lastTurn).toEqual({ asked: 'What does the webhook need from us?', askedBy: 'Storefront', answer: 'A signing secret, in STRIPE_SECRET.' })
+    // The answer is Storefront's: what's new for the user in Payments is still the one they asked for there.
+    expect(t.chat(b).lastTurn).toEqual({ asked: 'Which port does the webhook use?', answer: 'The webhook listens on port 4318.' })
     await t.replies(a, 'Asked Payments.')
     await t.woken(a, storefrontTurns)
     expect(t.reports(a).at(-1)).toMatchObject({ chatId: b, name: 'Payments', text: 'A signing secret, in STRIPE_SECRET.', space: { hops: 1, reply: true } })
@@ -922,7 +924,9 @@ describe("Home's messages to spaces", () => {
     const turns = t.turns('main')
     await t.replies(b, 'Port 4242')
     await until(() => t.chat('main').queue.length === 1)
-    expect(t.chat(b).lastTurn).toEqual({ asked: 'Webhook port?', askedBy: 'Home', answer: 'Port 4242' })
+    // The answer is Home's to tell: Payments has nothing new for the user.
+    expect(isUnread(t.chat(b))).toBe(false)
+    expect(t.chat(b).lastTurn).toBeUndefined()
     await t.replies('main', 'Asked.')
     await t.woken('main', turns)
     expect(t.reports('main')).toMatchObject([{ chatId: b, name: 'Payments', text: 'Port 4242', space: { hops: 1, reply: true } }])
@@ -1080,6 +1084,72 @@ describe("Home's messages to spaces", () => {
     const { chatId: worker } = JSON.parse((await t.tool('main', 'spawn_subagent', { task: 'Look around' })).text)
     await t.woken(worker, 0)
     expect(await asks(t, worker, 'And here')).toEqual({ delivered: 'steered' })
+  })
+})
+
+describe('a turn that only answers another space leaves the space as read as it was', () => {
+  // Home's question to Payments, its turn running. before: what the user did in Payments first.
+  const asked = async (before?: (t: Awaited<ReturnType<typeof start>>, b: string) => Promise<void>) => {
+    const t = await start(ON, [HOME])
+    const b = t.space('Payments')
+    await before?.(t, b)
+    const turns = t.turns(b)
+    await t.userSends('main', 'Ask Payments')
+    await t.tool('main', 'send_message', { chatId: b, text: 'Webhook port?' })
+    await t.woken(b, turns)
+    return { t, b }
+  }
+
+  it('keeps an answer the user hasn’t seen as the unseen one, not the answer to Home', async () => {
+    const { t, b } = await asked(async (t, b) => {
+      await t.userSends(b, 'Fix refunds')
+      await t.replies(b, 'Refunds fixed.')
+    })
+    const { doneAt } = t.chat(b)
+    await t.replies(b, 'Port 4242')
+    expect(t.chat(b)).toMatchObject({ doneAt, lastTurn: { asked: 'Fix refunds', answer: 'Refunds fixed.' } })
+  })
+
+  it('a failed one too: the failure goes to Home, which tells the user', async () => {
+    const { t, b } = await asked()
+    t.sessionOf(b).reply('', 'Out of credit')
+    await until(() => t.chat(b).status === 'idle')
+    expect(t.chat('main').queue.at(-1)!.report).toMatchObject({ chatId: b, error: 'Out of credit' })
+    expect(isUnread(t.chat(b))).toBe(false)
+  })
+
+  it('but the user’s own message after it makes it unread', async () => {
+    const { t, b } = await asked()
+    t.handle({ type: 'chat.send', chatId: b, text: 'And the host?' })
+    await t.replies(b, 'Port 4242')
+    await t.woken(b, 1)
+    await t.replies(b, 'pay.local')
+    expect(t.chat(b).lastTurn).toEqual({ asked: 'And the host?', answer: 'pay.local' })
+  })
+
+  it.each(['archived', 'off'] as const)('but not when the one that asked can’t pass it on: %s', async (lost) => {
+    const t = await start(ON)
+    const [a, b] = [t.space('Storefront'), t.space('Payments')]
+    await t.userSends(a, 'Ask Payments')
+    await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
+    await t.woken(b, 0)
+    await t.replies(a, 'Asked.')
+    if (lost === 'archived') t.handle({ type: 'chat.archive', chatId: a, archived: true })
+    else t.handle({ type: 'spacesSeeEachOther.set', on: false })
+    await t.replies(b, 'Port 4242')
+    expect(t.chat(b).lastTurn).toEqual({ asked: 'Webhook port?', askedBy: 'Storefront', answer: 'Port 4242' })
+  })
+
+  it('is one the user had no part in, and nothing but questions started', () => {
+    const at = '2026-01-01T00:00:00.000Z'
+    const question: ChatEntry = { at, type: 'worker.report', chatId: 'main', name: 'Home', text: 'Port?', space: { hops: 1 } }
+    const ended: ChatEntry = { at, type: 'turn.completed' }
+    const hears = () => true
+    expect(answersElsewhere([question, ended], hears)).toBe(true)
+    expect(answersElsewhere([question, ended], () => false)).toBe(false)
+    expect(answersElsewhere([question, { at, type: 'user.message', text: 'And the host', midTurn: true }, ended], hears)).toBe(false)
+    // With a subagent's report in it, the answer may be about more than what was asked.
+    expect(answersElsewhere([{ at, type: 'worker.report', chatId: 'w', name: 'Fixer', text: 'Fixed' }, question, ended], hears)).toBe(false)
   })
 })
 

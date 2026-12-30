@@ -670,7 +670,8 @@ export type ChatInfo = PermissionSwitches & {
   // Where agents edit a git folder, by path, when this chat picked it: a folder of its own or one it inherits. A folder
   // without one takes the nearest chat above's, else Settings → General (gitModeOf, folder-modes.ts).
   gitModes?: Record<string, GitMode>
-  // When its last turn ended, and when the user last saw it (core clock, ISO). Unread: a turn ended since it was seen.
+  // When its last turn for the user ended (not one that only answered another space), and when the user last saw it (core
+  // clock, ISO). Unread: such a turn ended since it was seen.
   doneAt?: string
   readAt?: string
   // Spaces only: each extension's spaceSettings as saved, by extension id.

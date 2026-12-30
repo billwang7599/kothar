@@ -104,6 +104,26 @@ describe('notifications', () => {
     expect(t.shown).toEqual([{ title: 'Beta', body: 'Make the space "App"?', open: 'b' }])
   })
 
+  it('leave out a turn that only answered another space, which tells the user itself; not one the user wrote in too', () => {
+    const at = '2026-11-10T00:00:00Z'
+    const asked = { at, type: 'worker.report', chatId: 'main', name: 'Home', text: 'Which port?', space: { hops: 1 } } as ChatEntry
+    const wrote = { at, type: 'user.message', text: 'And the host', midTurn: true } as ChatEntry
+    const seen = (entries: ChatEntry[], homeArchived = false): Seen => ({
+      ...away,
+      chats: chats.map((c) => (c.id === 'b' ? { ...c, entries } : c.id === 'main' ? { ...c, archived: homeArchived } : c)),
+    })
+    const told = (entries: ChatEntry[], error?: string, homeArchived?: boolean) => {
+      const t = harness()
+      t.notifier.observe(done('b', error), seen(entries, homeArchived))
+      t.flush()
+      return t.shown.map((s) => s.title)
+    }
+    expect(told([asked])).toEqual([])
+    expect(told([asked], 'Out of credit')).toEqual([])
+    expect(told([asked, wrote])).toEqual(['Beta'])
+    expect(told([asked], undefined, true)).toEqual(['Beta'])
+  })
+
   it('turn a burst into one, opening the most urgent', () => {
     const t = harness()
     t.notifier.observe(done('a'), away)

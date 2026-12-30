@@ -166,6 +166,8 @@ in the main area, where the chat shows.
 - **Send** clears the row and opens the next one, so you can go through them all without leaving the Inbox. **Done** clears
   a row without replying, and **Open chat** goes to the full answer. Only opening a row doesn't clear it.
 - A reply you started and didn't send is kept, and is in that space's message box too. To attach files, use **Open chat**.
+- When Home, or another space, asks a space something, only the one you asked gets a row: the answer goes back to it. The
+  other is listed if it needs you, or if you wrote to it in the same turn.
 - A space isn't listed while it's still working or waiting, if you stopped it, or if you were watching when it finished.
   One that failed is listed, and says what went wrong.
   Subagents report to their space, so they have no row of their own.

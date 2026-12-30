@@ -521,7 +521,7 @@ function assembleCore(options: {
   const withRun = (chat: Chat): ShownChatInfo => {
     const run = models.runOf(chat.info)
     chat.shownRun = JSON.stringify(run)
-    const lastTurn = !chat.info.worker && isUnread(chat.info) ? lastTurnOf(chat.entries) : undefined
+    const lastTurn = !chat.info.worker && isUnread(chat.info) ? lastTurnOf(chat.entries, chat.info.doneAt) : undefined
     return { ...chat.info, ...(run && { run }), ...(lastTurn && { lastTurn }) }
   }
   const state = (chat: Chat): ChatState => {
@@ -951,6 +951,7 @@ function assembleCore(options: {
     workerChanges: (chat) => workerChanges(chat),
     settleIdle: (chat) => settleIdle(chat),
     spaceTurnEnded: (chat, error) => spaceMessages.turnEnded(chat, error),
+    answersElsewhere: (chat) => spaceMessages.answersElsewhere(chat),
     // Every chat in a space keeps the pictures its replies link in the space's own folder; Home in chats/main.
     keepPictures: (chat, text) =>
       keepPictures(text, { locate: (path) => fileLinks.locate(chat, path), into: join(spaceChatOf(chat).dir, PICTURES_DIR), home }),

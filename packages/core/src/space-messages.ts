@@ -15,6 +15,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { MAX_SPACE_HOPS, type ChatEntry } from './shared.ts'
+import { answersElsewhere, latestInputs, typed } from './turn-inputs.ts'
 import { readSavedJson, saveJson } from './damaged-file.ts'
 import { isRecord } from './util.ts'
 
@@ -22,29 +23,7 @@ export { MAX_SPACE_HOPS }
 
 type Report = Extract<ChatEntry, { type: 'worker.report' }>
 
-// What started a turn: its message and the reports logged with it (one `at`), as retry reads them.
-const isInput = (e: ChatEntry) => (e.type === 'user.message' && !e.midTurn) || (e.type === 'worker.report' && !e.quiet)
-
-/** The input entries of the latest turn that started before before, where they start and where they end in the log. */
-function latestInputs(entries: readonly ChatEntry[], before = entries.length): { inputs: ChatEntry[]; start: number; end: number } {
-  const end = entries.findLastIndex((e, i) => i < before && isInput(e))
-  if (end < 0) return { inputs: [], start: end, end }
-  const at = entries[end]!.at
-  let start = end
-  while (start > 0 && isInput(entries[start - 1]!) && entries[start - 1]!.at === at) start--
-  return { inputs: entries.slice(start, end + 1), start, end }
-}
-
-/** Whether the latest turn was started by other spaces' questions and nothing else. */
-export function onlyAsked(entries: readonly ChatEntry[]): boolean {
-  const { inputs } = latestInputs(entries)
-  return inputs.length > 0 && inputs.every((e) => e.type === 'worker.report' && e.space !== undefined && !e.space.reply)
-}
-
 const spaceReports = (inputs: ChatEntry[]) => inputs.filter((e): e is Report & { space: NonNullable<Report['space']> } => e.type === 'worker.report' && e.space !== undefined)
-
-// The user typed it: not a report, a message between spaces, or a message an extension sent (ExtensionHost.send).
-const typed = (e: ChatEntry) => e.type === 'user.message' && e.from === undefined
 
 /**
  * How many hops led to the chat's latest turn: the most its space messages and replies carry, 0 for none. A turn the
@@ -246,6 +225,12 @@ export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, 
       if (!to.length) return
       keepReplied(space, inputAt(space), answer(space, to, text, error))
     },
+    /** Whether the space's latest turn answers other spaces and not the user: its reply, or why there's none, is theirs. */
+    answersElsewhere: (space: C) =>
+      answersElsewhere(space.entries, (id) => {
+        const sender = chat(id)
+        return !!sender && sender !== space && !sender.info.archived && open(id)
+      }),
     unanswered,
     /** The switch went off: other spaces' messages that haven't run yet won't, and their senders hear so. Home's stay. */
     turnedOff() {

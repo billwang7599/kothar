@@ -52,9 +52,13 @@ function askedIn(entries: readonly ChatEntry[], before: number): Pick<LastTurn, 
   return {}
 }
 
-/** The chat's latest finished turn, or undefined when none has ended. */
-export function lastTurnOf(entries: readonly ChatEntry[]): LastTurn | undefined {
-  const at = entries.findLastIndex(isEnd)
+/**
+ * The finished turn that made the chat unread (doneAt, its end), or its latest: later ones may have only answered other
+ * spaces. Undefined when none has ended.
+ */
+export function lastTurnOf(entries: readonly ChatEntry[], doneAt?: string): LastTurn | undefined {
+  const unseen = doneAt === undefined ? -1 : entries.findLastIndex((e) => isEnd(e) && e.at === doneAt)
+  const at = unseen < 0 ? entries.findLastIndex(isEnd) : unseen
   if (at < 0) return undefined
   const end = entries[at] as Extract<ChatEntry, { type: 'turn.completed' | 'session.ended' }>
   // The answer is what this turn said last; nothing from the turn before it stands in for a turn that said nothing.

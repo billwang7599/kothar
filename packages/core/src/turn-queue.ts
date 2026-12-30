@@ -10,7 +10,7 @@ import { saveQueue } from './queue-store.ts'
 import { plainFsError } from './fs-errors.ts'
 import { IMAGE_TYPES, LARGE_ATTACHMENT_BYTES, type Adapter, type Attachment, type QueuedMessage } from './shared.ts'
 import type { TurnDeps, Typed } from './turn.ts'
-import { onlyAsked } from './space-messages.ts'
+import { onlyAsked } from './turn-inputs.ts'
 import { messageOf } from './util.ts'
 import { runningChildren } from './workers.ts'
 

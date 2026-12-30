@@ -154,6 +154,8 @@ export type TurnDeps = {
   workerChanges?: (chat: Chat) => Promise<Pick<WorkerReport, 'changes' | 'summary'> | undefined> | undefined
   // A space's turn ended: its reply goes back to the spaces whose messages started it (space-messages.ts).
   spaceTurnEnded?: (chat: Chat, error?: string) => void
+  // The turn that's ending answers only other spaces (space-messages.ts), so there's nothing new here for the user.
+  answersElsewhere?: (chat: Chat) => boolean
   copyOf: (space: Chat, folder: string, workDir: string) => Promise<{ path: string }>
   // A reply's text with the pictures it links copied into its space's folder and linked there (chat-pictures.ts).
   keepPictures?: (chat: Chat, text: string) => string
@@ -461,9 +463,10 @@ export function openTurns(deps: TurnDeps) {
     asks.drop(chat, 'The turn ended before it was answered')
     setStatus(chat, 'idle')
     // Only spaces and Home show unread; a worker is removed once it reports, so it keeps no read state. A turn cut off
-    // by quitting (stopped, or its engine exited) didn't finish, so it isn't unread after the restart.
+    // by quitting (stopped, or its engine exited) didn't finish, so it isn't unread after the restart. A turn that only
+    // answered another space leaves things as they were: that space has the answer, or the failure, and tells the user.
     const cutOff = isQuitting() && (end.type === 'session.ended' || !!end.error)
-    if (!chat.info.worker && !cutOff) updateChat(chat, { doneAt: end.at }, { later: true })
+    if (!chat.info.worker && !cutOff && !deps.answersElsewhere?.(chat)) updateChat(chat, { doneAt: end.at }, { later: true })
     if (allStopped()) allStoppedWaiters.splice(0).forEach((resolve) => resolve())
     if (isQuitting()) return
     const turn = chat.turn ?? { text: '', tools: [] }
