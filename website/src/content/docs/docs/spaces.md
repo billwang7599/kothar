@@ -293,7 +293,8 @@ switch.
   restarts. The rest are in the Marketplace (⌘⇧X). Nothing is downloaded until you install one.
 - Ask it general questions and personal tasks.
 - It sees every space: ask "what's happening everywhere?", or have it send a message to a space.
-- It can make new spaces for you.
+- It can make new spaces for you. A card first shows the space's name, folders, files and first message, and nothing is
+  made until you click **Make space**. With **Allow all** on in Home, it goes ahead without asking.
 - It keeps no folders of its own. For ongoing work in a folder, it offers to make a space.
 
 Its role prompt is editable in **Settings → Agents → Advanced → Prompts**, under **Home**.

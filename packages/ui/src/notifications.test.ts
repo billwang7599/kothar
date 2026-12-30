@@ -96,6 +96,14 @@ describe('notifications', () => {
     expect(t.shown).toEqual([{ title: 'Beta', body: 'Asks to npm test', open: 'b' }])
   })
 
+  it('a card with its own buttons is named by what a yes does, not by its details', () => {
+    const t = harness()
+    const buttons = { allow: 'Make space', deny: 'Don’t make it' }
+    t.notifier.observe(entry('b', { type: 'permission.requested', requestId: 'r', name: 'Make the space "App"', kind: 'other', summary: 'Folders it can work in:\n/x', input: {}, buttons }), away)
+    t.flush()
+    expect(t.shown).toEqual([{ title: 'Beta', body: 'Make the space "App"?', open: 'b' }])
+  })
+
   it('turn a burst into one, opening the most urgent', () => {
     const t = harness()
     t.notifier.observe(done('a'), away)

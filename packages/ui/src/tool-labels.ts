@@ -60,7 +60,8 @@ const LABELS: Record<string, Labeler> = {
   review_subagent: (a, name) => reviewed(a, name),
   // Its old name, still offered and in older chats' logs.
   review_worker: (a, name) => reviewed(a, name),
-  create_chat: (a) => labeled('Created space', text(a.name)),
+  // The card under it says what the user answered.
+  create_chat: (a) => labeled('Asked to make a space', text(a.name)),
   // Memory
   zoom: (a) => labeled('Opened memory', text(a.id)),
   date: (a) => labeled('Looked up date', text(a.id)),

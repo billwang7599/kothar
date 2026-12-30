@@ -13,9 +13,9 @@ Home is your personal assistant, pinned beside your spaces. The whole extension 
 
 - **`chats`** declares one chat, with id `main`, role instructions, and `seesAll: true`, so it can list, read and
   message every space.
-- **`tools`** gives that chat one tool, `create_chat`, which makes a new space.
+- **`tools`** gives that chat its tool `create_chat`, which makes a new space once the user says yes.
 
-The tool's `offered` limits it to Home's own chat. Its `run` checks the input, then calls the host:
+The tool's `offered` limits it to Home's own chat. Its `run` checks the input, asks the user, then calls the host:
 
 ```ts
 import type { Extension } from '@kothar/extension-api'
@@ -42,8 +42,20 @@ const home: Extension = {
         required: ['name'],
       },
       offered: (caller) => caller.id === 'assistant',
-      run(input, { host }) {
+      async run(input, { caller, host }) {
         const { prompt, ...spec } = input as NewSpace
+        const { allow } = await host.requestPermission(
+          caller.id,
+          {
+            name: `Make the space "${spec.name}"`,
+            summary: [...(spec.folders ?? []), prompt ?? 'No first message'].join('\n'),
+            kind: 'other',
+            input,
+            buttons: { allow: 'Make space', deny: 'Don’t make it' },
+          },
+          { userOnly: true },
+        )
+        if (!allow) return 'The user said no: nothing was made.'
         const chat = host.createChat(spec)
         if (prompt) host.send(chat.id, prompt)
         return { chatId: chat.id }
@@ -55,7 +67,9 @@ const home: Extension = {
 export default home
 ```
 
-**The pattern:** an extension chat is a role (its instructions) plus tools only that chat is offered.
+**The pattern:** an extension chat is a role (its instructions) plus tools only that chat is offered. What an agent
+read may be what asks for a space, so nothing is made before the user's yes
+([`userOnly`](reference/host.md#asking-the-users-leave-requestpermission)).
 
 ## Processes: tools, a live panel and cleanup
 

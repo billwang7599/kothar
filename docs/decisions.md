@@ -299,6 +299,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   a delete, but refuses an Edit or Undo, whose text would go with the window.
 - **`forget` is asked of the user alone** (`userOnly` in `turn-asks.ts`), since an agent that could erase its own
   history could hide mistakes. Only Allow all answers it, as it already allows deleting files.
+- **A space an agent makes is asked of the user alone** (`create_chat`, `extensions/home/new-space.ts`), since engines run
+  Kothar's own tools without asking: a web page Home read could otherwise have had an agent working in any folder. The
+  card has real paths, checked again after the yes, so what was shown is what's made. Allow all answers it, as it does
+  `review_subagent`'s merges; the card offers no "always".
 - **Allow all is a full bypass that folds the other switches** rather than resetting them, so turning it off restores
   them. Read-only folders and read-only turns still hold.
 - **Accounts switch any time, even mid-reply** (`accounts.use`). Each session reads the account as it starts, so a

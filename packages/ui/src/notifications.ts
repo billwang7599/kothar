@@ -162,7 +162,7 @@ export function createNotifier(show: (shown: Shown) => void, options: { timer?: 
         lastText.set(chatId, entry.text)
         return undefined
       case 'permission.requested':
-        return aboutChat(seen, chatId, 'needsYou', `Asks to ${entry.command ?? entry.path ?? entry.summary}`)
+        return aboutChat(seen, chatId, 'needsYou', entry.buttons ? `${entry.name}?` : `Asks to ${entry.command ?? entry.path ?? entry.summary}`)
       case 'question.asked':
         return aboutChat(seen, chatId, 'needsYou', entry.questions[0]?.question ?? 'Has a question for you')
       case 'turn.completed':

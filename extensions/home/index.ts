@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { isAbsolute } from 'node:path'
+import { readFileSync } from 'node:fs'
 import type { Extension } from '@kothar/extension-api'
+import { type NewSpace, plannedSpace, spaceAsk } from './new-space.ts'
 
 const HOME_ID = 'main'
 
@@ -19,8 +19,6 @@ export const INSTRUCTIONS =
   `kothar ${GUIDE_TOOL} tool, then answer from it in plain words. It ships with the Kothar they run, so trust it over ` +
   "what you remember; if it doesn't cover something, say so and point to https://kothar.sh/docs/."
 
-type NewSpace = { name: string; prompt?: string; folders?: string[]; files?: string[]; engine?: string }
-
 const home: Extension = {
   id: 'home',
   name: 'Home',
@@ -38,9 +36,10 @@ const home: Extension = {
     {
       name: 'create_chat',
       description:
-        'Make a space: a named chat whose folders (absolute paths of existing folders) and files go into its ' +
-        'context. It works in its own folder in the work folder, where each git folder is checked out on a new ' +
-        'branch, kothar/<name>. Give a prompt to start it. Returns its id.',
+        'Make a space: a named chat whose folders and files (absolute paths of existing ones) go into its context. It ' +
+        'works in its own folder in the work folder, where each git folder is checked out on a new branch, ' +
+        'kothar/<name>. Give a prompt to start it. The user is shown all of it and says yes first, unless Allow all is ' +
+        'on for this chat. Returns its id.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -53,14 +52,16 @@ const home: Extension = {
         required: ['name'],
       },
       offered: (caller) => caller.id === HOME_ID,
-      run({ prompt, ...spec }: NewSpace, { host }) {
-        const relative = spec.folders?.find((folder) => !isAbsolute(folder))
-        if (relative !== undefined) throw new Error(`The path must be absolute: ${relative}`)
-        const missing = spec.folders?.find((folder) => !existsSync(folder))
-        if (missing !== undefined) {
-          throw new Error(`No such folder: ${missing}; create_chat attaches existing folders only`)
-        }
-        const chat = host.createChat(spec)
+      // Nothing is made or sent before the user's yes: what Home reads (a web page, say) may be what asked for the space.
+      async run(input, { caller, host, signal }) {
+        const planned = plannedSpace(input as NewSpace)
+        const { allow } = await host.requestPermission(caller.id, spaceAsk(planned), { userOnly: true })
+        // Stopped while it waited: a yes that comes as the turn winds down makes nothing.
+        signal?.throwIfAborted()
+        if (!allow) return `The user said no: the space "${planned.name}" was not made. Don't try again unless they ask for it.`
+        planned.checkUnchanged()
+        const { name, folders, files, engine, prompt } = planned
+        const chat = host.createChat({ name, folders, files, engine })
         if (prompt) host.send(chat.id, prompt)
         return { chatId: chat.id }
       },
