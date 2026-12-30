@@ -69,7 +69,8 @@ import { ownView } from './chat/view-owner.ts'
 import { ENTRY_PX, plan, pxIn, unmeasured, withGone, type Gone, type RowBox } from './chat/transcript-window.ts'
 import { EmptyChat } from './chat/empty-chat.tsx'
 import { Dots, InSteps } from './chat/parts.tsx'
-import { WorkingRow } from './chat/working-row.tsx'
+import { WaitingRow, workingBelow, WorkingRow } from './chat/working-row.tsx'
+import { foldChat } from './folded.ts'
 import { BY_FINGER, useColumnLive } from './layout.ts'
 import { LiveChat, writing } from './chat/row-facts.ts'
 import { ItemView, itemId, MESSAGE_KINDS, sameRow, StreamingText, TurnSteps, turnHover, type FailedTurnActions } from './chat/transcript-items.tsx'
@@ -1680,6 +1681,15 @@ export const Chat = memo(function Chat(props: ChatProps) {
     (extension: string, panel: string, action?: ExtensionAction) => panelOpener.current(extension, panel, action),
     [],
   )
+  const below = workingBelow(chat, props.chats)
+  /** The one subagent it waits for, or the sidebar's list of them: opened, or with it open already, focus on the first. */
+  const openBelow = () => {
+    const first = below[0]!.id
+    if (below.length === 1) return select?.(first)
+    foldChat(chat.id, false)
+    if (!props.sidebarOpen) return props.toggleSidebar()
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`nav [data-chat-id="${first}"]`)?.focus({ focusVisible: true }))
+  }
   const rowChat = useRowChat(chat)
   const liveChat = useRef<ChatView | null>(chat)
   // oxlint-disable-next-line react/refs -- the chat as it is now, for clicks in rows that didn't redraw for it
@@ -1907,6 +1917,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                 {chat.draft && <StreamingText name={draftKey} text={chat.draft} from={draftFrom} smooth={!reduceMotion} />}
                 {/* At the foot for the whole turn, so nothing comes and goes there as text and steps take turns. */}
                 {(chat.status === 'running' || chat.status === 'stopping') && <WorkingRow chat={chat} connected={connected} />}
+                {below.length > 0 && <WaitingRow subagents={below} open={openBelow} connected={connected} />}
               </ReportsOpen.Provider>
             </StepsOpen.Provider>
             </FileLinks.Provider>

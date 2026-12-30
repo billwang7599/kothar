@@ -1,6 +1,8 @@
 // The running turn's status row at the foot of the transcript: "Working… 12s", ticking in place.
 import type { ChatView } from '../state.ts'
 import { LiveTime } from '../live-time.tsx'
+import { Chevron, Hint } from '../controls.tsx'
+import { Text } from '../text-row.tsx'
 
 /** How long the turn has run: `12s` under a minute, then `1:05`, then `1:02:05`, as a clock reads. */
 export function workingTime(ms: number): string {
@@ -71,6 +73,33 @@ export function WorkingRow({ chat, connected }: { chat: ChatView; connected: boo
           </span>
           <LiveTime since={turnSince(chat)} words={workingTime} data-working-time />
         </>
+      )}
+    </div>
+  )
+}
+
+/** The subagents of an idle chat that still work, whose reports it waits for. */
+export const workingBelow = (chat: ChatView, chats: readonly ChatView[]) =>
+  chat.status === 'idle' ? chats.filter((c) => c.worker && c.parentId === chat.id && !c.archived && c.status !== 'idle') : []
+
+/**
+ * "Waiting for 1 subagent" at an idle chat's foot, where Working… sat: its own turn is over, but the work it handed out
+ * isn't, and its reports wake it. Never a shimmer or a time, and nothing to stop: the chat itself isn't running. It sits
+ * in the room the finished reply keeps at its end (styles.css [data-waiting-on]), so it comes and goes without moving
+ * anything, and that reply's Copy and ⋯ keep to the right meanwhile. Clicking it opens the subagent, or with several the
+ * sidebar, which lists them. Cut off from Kothar it says nothing, as the Working… row.
+ */
+export function WaitingRow({ subagents, open, connected }: { subagents: readonly ChatView[]; open: () => void; connected: boolean }) {
+  const n = subagents.length
+  return (
+    <div className="relative flex h-(--working-row) w-fit shrink-0 items-center text-sm leading-(--working-row) text-muted" data-waiting-on>
+      {connected && (
+        <Hint text={n === 1 ? subagents[0]!.name : undefined}>
+          <button type="button" className="touch-hit flex items-center gap-6 rounded-sm transition-colors hover:text-text" onClick={open}>
+            <Text kind="value">{`Waiting for ${n} ${n === 1 ? 'subagent' : 'subagents'}`}</Text>
+            <Chevron />
+          </button>
+        </Hint>
       )}
     </div>
   )

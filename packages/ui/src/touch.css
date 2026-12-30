@@ -324,6 +324,11 @@
   [data-reply-bar] {
     bottom: 10px;
   }
+  /* In line with that bar, so the two make one row and each finger square is its own. */
+  [data-item-kind]:has(> [data-reply-end]) + [data-waiting-on] {
+    margin-top: calc(-24px - var(--working-row));
+    margin-bottom: 14px;
+  }
   /* The message box's row is 48 px: 44 px buttons side by side, none reaching into the text or a neighbour. */
   [data-composer-toolbar] {
     min-height: 48px;

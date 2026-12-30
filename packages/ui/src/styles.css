@@ -1192,6 +1192,16 @@
   margin-top: 0;
 }
 
+/* Waiting for its subagents (WaitingRow): the row takes the last line of that same room, where Working… was, so nothing
+   moves as the turn ends or the subagents finish. The reply's Copy and ⋯ keep to the right of it meanwhile. */
+[data-item-kind]:has(> [data-reply-end]) + [data-waiting-on] {
+  margin-top: calc(-10px - var(--working-row));
+}
+[data-item-kind]:has(+ [data-waiting-on]) .reply-bar {
+  left: auto;
+  right: 0;
+}
+
 /* A retry's repeated words (liveFacts.repeats) leave no row, and no gap, behind. */
 [data-item-kind]:has(> [data-repeat]) {
   display: none;

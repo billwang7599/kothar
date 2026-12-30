@@ -1318,6 +1318,10 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
   default text size, growing with it so the words never spill): with the feed's 10 px gap it's the room a finished
   reply keeps at its end (`--reply-end-room`, 26 px by default), so the turn ending moves nothing at any text size. Cut off from Kothar it keeps its room
   empty. The time is a `LiveTime`, so it never draws the transcript again.
+- **A space whose subagents still work says so.** Its own turn is over, so no Working…, shimmer or Stop: where that row
+  was, one quiet `text-sm` line in `--muted`, **Waiting for 1 subagent ›** (`WaitingRow`). It takes the last line of the
+  room the finished reply keeps at its end, so it comes and goes without moving anything; the reply's Copy and ⋯ sit at
+  that line's right meanwhile. It opens the subagent, or with several the sidebar, which lists them.
 - **A running step says how long.** A tool call still running shows its time at the row's end (`12s`, `--muted`,
   tabular, a `LiveTime` counting from its log entry), and its name carries the Working… shimmer. No dots: the time
   says it's alive and how long it's been. Its open body, with no output yet, keeps the dots.
