@@ -242,6 +242,23 @@ describe('an update waits', () => {
     await runs(t, '1.1.0')
   })
 
+  it('for text typed into it and not sent, in any window, until that is sent or its window is gone', async () => {
+    const t = await live.open()
+    await t.get('one', V1)
+    const phone = () => {}
+    const unsent = (on: boolean) => ({ type: 'extension.unsent', extensionId: 'one', unsent: on }) as const
+    t.handle(unsent(true))
+    t.core.handle(unsent(true), phone)
+    await t.update('one', V2)
+    await waits(t)
+    expect(waitsFor(t)).toBe('you finish typing in it')
+    t.handle(unsent(false))
+    // The phone's is still there.
+    expect(t.info('one')!.community).toMatchObject({ running: '1.0.0' })
+    t.core.windowClosed(phone)
+    await runs(t, '1.1.0')
+  })
+
   it('for its setup’s download, which is let finish', async () => {
     const t = await live.open()
     const setup = `, setup: { description: 'A file', check: async () => ({ ready: false }), install: () => ${heldUp} }`

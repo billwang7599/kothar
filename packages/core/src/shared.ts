@@ -1798,6 +1798,9 @@ export type ClientMessage =
   // Sent only by windows of Kothar 0.6.1 and older, on leaving the page; accepted and ignored.
   | { type: 'extension.settingsView.close'; extensionId: string }
   | { type: 'extension.settingsView.action'; extensionId: string; action: ExtensionAction }
+  // Whether this window holds text typed into the extension's views that it hasn't sent (unsent-text.ts): on each change,
+  // and again as it reconnects.
+  | { type: 'extension.unsent'; extensionId: string; unsent: boolean }
   // The pane of one row in an extension's Marketplace tab (Extension.marketplace), answered with extension.marketView;
   // an action on it is answered the same way, and with extension.updated for the tab's rows.
   | { type: 'extension.market.view'; extensionId: string; item: string }

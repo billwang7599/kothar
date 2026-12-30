@@ -7,7 +7,7 @@ const forever = () => new Promise<never>(() => {})
 const base: Extension = { id: 'one', name: 'One', description: '', enabledByDefault: false }
 
 // What Kothar says of an extension with these fields, once `begin` has started something in it.
-function busyWith(fields: Partial<Extension>, begin: (extension: Extension, host: ExtensionHost) => unknown = () => {}, deps: { held?: string[]; popup?: boolean } = {}) {
+function busyWith(fields: Partial<Extension>, begin: (extension: Extension, host: ExtensionHost) => unknown = () => {}, deps: { held?: string[]; popup?: boolean; unsent?: boolean } = {}) {
   const extension = copyOf({ ...base, ...fields } as Extension, [])
   const host = hostOfCopy(extension, { requestPermission: forever, askUser: forever, fetchAll: forever, whenOnline: forever } as unknown as ExtensionHost)
   const reasonOf = openBusy({
@@ -15,6 +15,7 @@ function busyWith(fields: Partial<Extension>, begin: (extension: Extension, host
     chatName: (id) => (id === 'c1' ? 'Blog' : undefined),
     heldBy: () => deps.held ?? [],
     popupOpen: () => deps.popup === true,
+    unsentIn: () => deps.unsent === true,
   })
   void begin(extension, host)
   return reasonOf(extension)
@@ -29,6 +30,7 @@ it.each<[string, Parameters<typeof busyWith>, string | undefined]>([
   ['its data upgrade', [{ upgrades: { run: forever } as never }, (e) => (e as any).upgrades.run()], 'it finishes updating your data'],
   ['its tool', [{ tools: [{ name: 't', description: '', inputSchema: { type: 'object' }, offered: () => true, run: forever }] }, (e) => (e.tools as any)[0].run()], 'an agent finishes using it'],
   ['its open popup', [{}, undefined, { popup: true }], 'you close it'],
+  ['what is typed in it and not sent', [{}, undefined, { popup: true, unsent: true }], 'you finish typing in it'],
   ['a call into Kothar', [{}, (_e, host) => (host as any).fetchAll()], 'it finishes what it’s doing'],
   ['only waiting to be online', [{}, (_e, host) => host.whenOnline()], undefined],
   ['its onStart, which may never end', [{ onStart: forever }, (e) => e.onStart!({} as never)], undefined],

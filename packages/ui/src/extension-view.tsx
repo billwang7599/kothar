@@ -21,6 +21,7 @@ import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import { ActionsView, usableKeys } from './actions-list.tsx'
 import { formatBinding } from './shortcuts.ts'
 import { ExtensionIdContext } from './extension-id.ts'
+import { useUnsent, useUnsentWhileDrawn } from './unsent-text.ts'
 import { WordClamp } from './word-clamp.tsx'
 import { useReorder } from './reorder.ts'
 import { ContextMenu, MoreMenu } from './menu.tsx'
@@ -1270,9 +1271,14 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    setSent({ start, errors, values: JSON.stringify(values) })
     act({ name: node.submit.action, value: values })
   }
   const dirty = JSON.stringify(values) !== JSON.stringify(startOf(node))
+  // Submitted as it stands, it's the extension's now, unless that answers with an error to put right.
+  const [sent, setSent] = useState<{ start: string; errors: string; values: string }>()
+  const unsent = dirty && !(sent?.start === start && sent.errors === errors && sent.values === JSON.stringify(values))
+  const markUnsent = useUnsentWhileDrawn()
   const cancel = node.cancel
   // How the form was cancelled: from inside it (its focus is the form's to hand back), or from a confirm.
   const cancelled = useRef<'inside' | 'outside'>(undefined)
@@ -1345,6 +1351,7 @@ function Form({ node, act }: { node: FormNode; act: Act }) {
   const size = inCard ? buttonSize(true) : pageSize
   return (
     <form ref={ref} className="flex min-w-0 flex-col gap-8" onSubmit={submit} onKeyDown={onKeyDown} noValidate>
+      {unsent && <span hidden ref={markUnsent} />}
       {node.fields.map((field) => {
         const error = editedNames.includes(field.name) ? undefined : field.error
         const errorId = `${id}-${field.name}-error`
@@ -1936,6 +1943,7 @@ function QuotedMessage({ node, act }: { node: Extract<ExtensionView, { type: 'me
 
 function Editor({ node, act }: { node: Extract<ExtensionView, { type: 'editor' }>; act: Act }) {
   const extension = useContext(ExtensionIdContext)
+  const onTyping = useUnsent()
   const files = node.files && extension ? { folder: node.files, url: (path: string) => windowExtensionFileUrl(extension, path) } : undefined
   return (
     <MarkdownEditor
@@ -1950,6 +1958,7 @@ function Editor({ node, act }: { node: Extract<ExtensionView, { type: 'editor' }
       onPaste={files && node.paste ? (picture) => act({ name: node.paste!, key: node.key, value: picture }) : undefined}
       onKeep={node.keep ? (theirs) => act({ name: node.keep!, key: node.key, value: theirs }) : undefined}
       onChange={(text) => act({ name: node.change, key: node.key, value: text })}
+      onTyping={onTyping}
       onLink={node.links ? (target) => act({ name: node.links!, value: target }) : undefined}
       onTag={node.tags ? (tag) => act({ name: node.tags!, value: tag }) : undefined}
       width={node.width}

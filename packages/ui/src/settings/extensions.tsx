@@ -17,6 +17,7 @@ import { UpgradeSection } from './upgrade-section.tsx'
 import { Slider, SliderWarning, useSliderValue } from '../slider.tsx'
 import { extensionStatus, turnOnExtension } from '../market-shared.tsx'
 import { RestartButton, RestartNotice } from '../restart.tsx'
+import { UnsentInContext } from '../unsent-text.ts'
 import { installedExtensions, uninstallExtension } from './community.tsx'
 import { marketKey } from '../state.ts'
 import { Steady } from '../steady.tsx'
@@ -79,12 +80,14 @@ function ExtensionSettingsView({ extension, connected, send }: SetupProps) {
   if (!shown) return null
   return (
     <div className="flex flex-col py-12 not-first:border-t">
-      <ExtensionViewer
-        view={shown.view}
-        error={shown.error}
-        act={(action) => connected && send({ type: 'extension.settingsView.action', extensionId: id, action })}
-        reveal={(path) => connected && send({ type: 'reveal', path })}
-      />
+      <UnsentInContext.Provider value={id}>
+        <ExtensionViewer
+          view={shown.view}
+          error={shown.error}
+          act={(action) => connected && send({ type: 'extension.settingsView.action', extensionId: id, action })}
+          reveal={(path) => connected && send({ type: 'reveal', path })}
+        />
+      </UnsentInContext.Provider>
     </div>
   )
 }

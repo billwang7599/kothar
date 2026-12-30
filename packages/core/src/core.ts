@@ -58,6 +58,7 @@ import { sentTurnOf } from './sent.ts'
 import type { SentInput } from './turn.ts'
 import { openPanels } from './panels.ts'
 import { openPanelHolds } from './panel-holds.ts'
+import { openUnsentText } from './unsent-text.ts'
 import { openAppSettings } from './settings.ts'
 import { openScrollDebug } from './scroll-debug.ts'
 import { openProfiles } from './profiles.ts'
@@ -1094,6 +1095,7 @@ function assembleCore(options: {
 
   // Which panels each window shows: one is drawn again on host.refresh only while some window shows it.
   const panelHolds = openPanelHolds()
+  const unsentText = openUnsentText()
 
   const { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
@@ -1237,6 +1239,7 @@ function assembleCore(options: {
       chatName: (chatId) => chats.get(chatId)?.info.name,
       heldBy: (extensionId) => [...chats.values()].filter((chat) => chat.waits.has(extensionId)).map((chat) => chat.info.name),
       popupOpen: (extensionId) => panelHolds.shownIn(extensionId, 'popup'),
+      unsentIn: unsentText.in,
     }),
     isStarted,
     stop: stopExtension,
@@ -1690,6 +1693,7 @@ function assembleCore(options: {
   const handle = openProtocol({
     broadcast,
     reportOnline: connectivity.report,
+    unsentText: unsentText.set,
     changesPatch: (chat, key, diff, name) => turnFiles.patch(chat, key, diff, name),
     // Instruction files already linked aren't offered again.
     scanSetup: async () => {
@@ -1966,6 +1970,7 @@ function assembleCore(options: {
     // A window's socket closed: its online report goes with it.
     windowClosed: (client: object) => {
       connectivity.forget(client)
+      unsentText.windowGone(client)
       for (const [chatId, extensionId, panelId] of panelHolds.windowGone(client)) {
         if (!panelHolds.showing(chatId, extensionId, panelId)) panelClosed(chatId, extensionId, panelId)
       }

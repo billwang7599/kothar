@@ -857,6 +857,8 @@ export type EditorProps = {
   completions?: string[]
   /** The whole text, a moment after typing stops, and on blur or unmount if anything is unsent. */
   onChange: (text: string) => void
+  /** The user is typing: from their first change until the cursor leaves and all of it was given to onChange. */
+  onTyping?: (typing: boolean) => void
   onLink?: (target: string) => void
   onTag?: (tag: string) => void
   /** "Keep mine" over a text that changed elsewhere: called with that other text, before the editor's is sent. */
@@ -880,7 +882,7 @@ export const EDITOR_SAVE_MS = 400
 // at: where its corner is, from the left, or from the right on a right-to-left line, so it opens over the text.
 type Suggest = { from: number; items: string[]; index: number; at: { left: number } | { right: number }; top: number }
 
-export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, completions, onChange, onLink, onTag, onKeep, jump, files, onPaste, width, size, fenced: codeOnly }: EditorProps) {
+export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, completions, onChange, onTyping, onLink, onTag, onKeep, jump, files, onPaste, width, size, fenced: codeOnly }: EditorProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -889,7 +891,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // The open editor's key and its latest handlers. A new key's come in with its editor (below), so the old one's last
   // typing still goes out by its own.
-  const given = { docKey, onChange, onLink, onTag, onKeep, completions, files, onPaste }
+  const given = { docKey, onChange, onTyping, onLink, onTag, onKeep, completions, files, onPaste }
   const handlers = useRef(given)
   // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
   if (handlers.current.docKey === docKey) handlers.current = given
@@ -909,9 +911,13 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
     timer.current = undefined
     if (conflictRef.current !== undefined && !force) return
     const current = view.current?.state.doc.toString()
-    if (current === undefined || current === agreed.current) return
-    agreed.current = current
-    handlers.current.onChange(current)
+    if (current === undefined) return
+    if (current !== agreed.current) {
+      agreed.current = current
+      handlers.current.onChange(current)
+    }
+    // With the cursor still in it, it's only a pause.
+    if (!view.current?.hasFocus) handlers.current.onTyping?.(false)
   }
   const flushRef = useRef(flush)
   // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
@@ -1134,6 +1140,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
           EditorView.updateListener.of((update) => {
             if (update.docChanged || update.selectionSet) refreshRef.current(update.view)
             if (!update.docChanged) return
+            handlers.current.onTyping?.(true)
             clearTimeout(timer.current)
             timer.current = setTimeout(() => flushRef.current(), EDITOR_SAVE_MS)
           }),
@@ -1152,6 +1159,7 @@ export function MarkdownEditor({ docKey, text, label, placeholder, autofocus, co
       places.set(docKey, { anchor: selection.anchor, head: selection.head, top: editor.scrollDOM.scrollTop })
       // Closing keeps what was typed, even over a version that changed elsewhere meanwhile.
       flushRef.current(true)
+      handlers.current.onTyping?.(false)
       editor.destroy()
       view.current = null
       setSuggest(null)

@@ -10,12 +10,14 @@ export type BusyDeps = {
   heldBy: (extensionId: string) => string[]
   /** Whether a window has one of its popups open. */
   popupOpen: (extensionId: string) => boolean
+  /** Whether a window holds text typed into its views and not sent yet. */
+  unsentIn: (extensionId: string) => boolean
 }
 
 const GENERIC = 'it finishes what it’s doing'
 const REASON_CHARS = 100
 
-export function openBusy({ contextOf, chatName, heldBy, popupOpen }: BusyDeps) {
+export function openBusy({ contextOf, chatName, heldBy, popupOpen, unsentIn }: BusyDeps) {
   // Its own word (Extension.busy): anything but text, or a throw, still means it isn't sure it may stop.
   const ownReason = (extension: Extension): string | undefined => {
     try {
@@ -39,6 +41,7 @@ export function openBusy({ contextOf, chatName, heldBy, popupOpen }: BusyDeps) {
     if (has('download')) return 'its download finishes'
     if (has('upgrade')) return 'it finishes updating your data'
     if (has('tool')) return 'an agent finishes using it'
+    if (unsentIn(extension.id)) return 'you finish typing in it'
     if (popupOpen(extension.id)) return 'you close it'
     return ownReason(extension) ?? (work.length ? GENERIC : undefined)
   }

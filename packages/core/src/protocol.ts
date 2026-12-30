@@ -632,6 +632,8 @@ type ExtensionSettingsDeps = Pick<SharedDeps, 'extensionFor' | 'setExtensionEnab
   setupNotNow: (extension: Extension) => void
   setupSeen: (extension: Extension) => void
   upgrade: (extension: Extension, action: UpgradeAction) => void
+  /** A window has text it hasn't sent in one of the extension's views, or none any more, keyed as reportOnline's. */
+  unsentText: (client: Reply, extensionId: string, unsent: boolean) => void
   settingsViewChanged: (extension: Extension) => void
   settingsViewAction: (extension: Extension, action: ExtensionAction) => Promise<void>
   marketView: (extension: Extension, item: string) => Promise<Extract<CoreMessage, { type: 'extension.marketView' }>>
@@ -658,6 +660,8 @@ function extensionSettingsHandlers(deps: ExtensionSettingsDeps) {
     'extension.settingsView.close': () => {},
     'extension.settingsView.action': (message) =>
       deps.settingsViewAction(deps.extensionFor(String(message.extensionId)), message.action),
+    // By its id alone: one uninstalled meanwhile has nothing left to say.
+    'extension.unsent': (message, reply) => deps.unsentText(reply, String(message.extensionId), message.unsent === true),
     'extension.market.view': (message, reply) =>
       void deps.marketView(deps.extensionFor(String(message.extensionId)), String(message.item)).then(reply, (error) => reply({ type: 'error', message: messageOf(error) })),
     'extension.market.action': (message, reply) =>

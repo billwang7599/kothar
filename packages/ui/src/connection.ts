@@ -8,6 +8,7 @@ import { isOnline, subscribeOnline } from './online.ts'
 import { fresh, outbox, type HeldSend } from './chat/outbox.ts'
 import { takeBacks } from './drafts.ts'
 import { introNews } from './intro-news.ts'
+import { tellUnsent } from './unsent-text.ts'
 import { watchCore } from './core-busy.ts'
 import { revealEntry } from './smooth.ts'
 
@@ -375,6 +376,7 @@ export function useCore(dispatch: (action: Action) => void) {
         setLinked(true)
         dispatch({ type: 'connection', connected: true })
         reportOnline()
+        tellUnsent(post)
       }
       socket.onmessage = (e) => {
         watch?.heard()
