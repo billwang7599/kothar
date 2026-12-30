@@ -65,6 +65,13 @@ const swapsIn = (root: string) => {
   }
 }
 
+/** The copies of an installed item that updates moved aside and are still there, newest first. */
+export const asideCopies = (root: string, id: string) =>
+  swapsIn(root)
+    .filter((swap) => swap.id === id && swap.old)
+    .map(({ name }) => join(root, name))
+    .sort((a, b) => String(readRecord(b)?.installedAt).localeCompare(String(readRecord(a)?.installedAt)))
+
 /**
  * Finishes Marketplace installs and updates cut off part way (Kothar quit or crashed during writeItem's swap), before
  * anything reads what's installed. In <garage>/community/ and <garage>/themes/ only, and only the names writeItem makes:
@@ -72,8 +79,9 @@ const swapsIn = (root: string) => {
  * finished update's leftover and goes, as does a new copy that never moved in. A link is never followed or deleted
  * (someone may have linked the folder they work on); an extension's own data in <garage>/extensions/ isn't looked at.
  * Whatever can't be cleaned is left for the next start; it never stops Kothar starting.
+ * keeps: whether an extension's old copy, beside the installed one, is still needed (kept-version.ts).
  */
-export function finishInterruptedInstalls(garage: string) {
+export function finishInterruptedInstalls(garage: string, keeps: (id: string, path: string) => boolean = () => false) {
   for (const root of [communityDir(garage), themesDir(garage)]) {
     const swaps = swapsIn(root)
     // Old copies first, newest first (an old copy an earlier update couldn't remove may still be beside it), so a new
@@ -92,6 +100,7 @@ export function finishInterruptedInstalls(garage: string) {
         const stat = lstatSync(path)
         const installed = lstatSync(join(root, id), { throwIfNoEntry: false })
         if (old && !installed && (stat.isDirectory() || stat.isSymbolicLink())) renameSync(path, join(root, id))
+        else if (old && installed && root === communityDir(garage) && stat.isDirectory() && keeps(id, path)) continue
         else if (stat.isDirectory()) rmSync(path, { recursive: true, force: true })
       } catch (error) {
         console.error(`Couldn't finish the cut-off install at ${path}: ${messageOf(error)}`)
@@ -140,8 +149,9 @@ export function installedThemes(garage: string): { theme: ThemeFile; item: Insta
 
 // Writes the files and installed.json into a fresh folder, then swaps it in for the old one: the old one is moved
 // aside first and deleted only once the new one is in, so a quit or a failed move never leaves neither. A swap cut off
-// part way is finished at the next start (finishInterruptedInstalls).
-export function writeItem(dir: string, files: Record<string, Buffer>, written: InstallRecord) {
+// part way is finished at the next start (finishInterruptedInstalls). keepOld: the old one stays aside, for whoever asked
+// to delete it (kept-version.ts).
+export function writeItem(dir: string, files: Record<string, Buffer>, written: InstallRecord, { keepOld = false } = {}) {
   const before = readRecord(dir)
   const record: InstallRecord = { ...written, firstInstalledAt: before?.firstInstalledAt ?? before?.installedAt ?? written.installedAt }
   mkdirSync(join(dir, '..'), { recursive: true })
@@ -169,7 +179,7 @@ export function writeItem(dir: string, files: Record<string, Buffer>, written: I
     throw error
   }
   // The update has worked; an old copy that won't go is removed at the next start.
-  if (movedAside) {
+  if (movedAside && !keepOld) {
     try {
       rmSync(aside, { recursive: true, force: true })
     } catch (error) {

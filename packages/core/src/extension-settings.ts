@@ -46,6 +46,8 @@ export type ExtensionSettingsDeps = {
   needs: (id: string) => string | undefined
   /** An extension's own switch, apart from whether what it requires is on. */
   switchedOn: (extension: Extension) => boolean
+  /** Whether an update of the running version needs no restart (extension-swap.ts). */
+  updatesLive?: (id: string) => boolean
   /** The model roles each extension declares, and why any were left out (model-roles.ts). */
   modelRoles: Pick<ModelRoles, 'of' | 'problemOf'>
   /** The Marketplace catalog's tools or skills, as last read, for the extension that fills that tab. */
@@ -155,6 +157,7 @@ export function openExtensionSettings(deps: ExtensionSettingsDeps) {
         ...(path && { path }),
         ...(from.running && { running: from.running }),
         ...(from.switching && { switching: from.switching }),
+        ...(deps.updatesLive?.(id) && { updatesLive: true as const }),
         ...(approval && {
           approved: {
             version: approval.version,

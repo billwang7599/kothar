@@ -22,7 +22,8 @@ import type { KeepAwakeHold } from './keep-awake.ts'
 import { keepFromSandbox, keepListFromSandbox } from './kept-paths.ts'
 import { headlessMachine, localMachine } from './machine.ts'
 import { moveOldFreezeLog } from './freeze-log.ts'
-import { finishInterruptedInstalls, installedExtensions } from './installed-items.ts'
+import { installedExtensions } from './installed-items.ts'
+import { finishUpdates } from './kept-version.ts'
 import { retireCommunityCopies } from './moved-out.ts'
 import { openPrivateFolder } from './private-folder.ts'
 import { DEVICES_FILE, openRemoteAccess, type RemoteAccess } from './remote-access.ts'
@@ -133,7 +134,7 @@ export async function startCore(
   const marketplaceUrl = envVar(env, 'MARKETPLACE_URL')
   const githubToken = envVar(env, 'GITHUB_TOKEN')
   // A Marketplace install or update cut off by a quit or crash is finished before anything reads what's installed.
-  finishInterruptedInstalls(garage)
+  finishUpdates(garage)
   // Home, built in again: a copy installed from the Marketplace while it was out is uninstalled before it can load.
   if (!options.extensions) retireCommunityCopies(garage, extensions.map((extension) => extension.id))
   const { extensionErrors, signal } = options

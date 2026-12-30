@@ -196,6 +196,11 @@ export function openUpgrades(deps: UpgradesDeps) {
   }
 
   // Runs every waiting version, in order, in each of its places; each place is marked done as it finishes.
+  // A retry goes to the extension as it is by then: an update may have replaced it.
+  const runAgain = (id: string) => {
+    const extension = deps.extensions().find((other) => other.id === id)
+    if (extension) void run(extension)
+  }
   async function run(extension: Extension) {
     if (running.has(extension.id) || !deps.isOn(extension)) return
     const start = read(extension)
@@ -251,7 +256,7 @@ export function openUpgrades(deps: UpgradesDeps) {
       const attempts = (prior && prior.version === current?.version ? prior.attempts : 0) + 1
       const retry = attempts < RUN_ATTEMPTS
       write(extension, { ...file, failed: { version: current?.version ?? 0, error: messageOf(error), attempts, at: deps.now().toISOString(), ...(retry && { retry: true as const }) } })
-      if (retry) later(() => void run(extension), retryMs * 4 ** (attempts - 1))
+      if (retry) later(() => runAgain(extension.id), retryMs * 4 ** (attempts - 1))
     } finally {
       running.delete(extension.id)
       changed(extension)
@@ -323,7 +328,7 @@ export function openUpgrades(deps: UpgradesDeps) {
       const failed = file.failed
       if (failed?.retry) {
         const wait = Date.parse(failed.at) + retryMs * 4 ** (failed.attempts - 1) - deps.now().getTime()
-        later(() => void run(extension), Math.max(0, wait))
+        later(() => runAgain(extension.id), Math.max(0, wait))
       }
     },
     /** A new space has nothing from before: every per-space version is done there. */

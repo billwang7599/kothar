@@ -25,7 +25,7 @@ export function copyOf(exported: Extension, uses: readonly ExtensionUse[]): Exte
 /** What the copy may use: its own manifest's list, whatever version is installed since. Undefined for Kothar's own. */
 export const usesOfCopy = (extension: Extension) => copies.get(extension)?.uses
 
-/** What it has going now. Its onStart doesn't count: it may go on for as long as the extension runs. */
+/** What it has going now. Its onStart doesn't count: it may go on for as long as the extension runs. Nor does asking it. */
 export const workOf = (extension: Extension): CopyWork[] => [...(copies.get(extension)?.work ?? [])]
 
 /** Calls back each time the last thing it had going ends. Returns how to stop. */
@@ -91,7 +91,7 @@ function given(copy: Copy, value: unknown, refuse: () => void): unknown {
 // What a call into the extension is, by where in its Extension the function was. Undefined: not counted.
 function workIn(path: readonly string[]): CopyWork | undefined {
   const [field, ...rest] = path
-  if (field === 'onStart' || field === 'onStop') return undefined
+  if (field === 'onStart' || field === 'onStop' || field === 'busy') return undefined
   if (field === 'tools') return { kind: 'tool' }
   if (field === 'setup' && rest[0] !== 'check') return { kind: 'download' }
   return { kind: field === 'upgrades' ? 'upgrade' : 'other' }

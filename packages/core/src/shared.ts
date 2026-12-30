@@ -1046,6 +1046,8 @@ export type ExtensionInfo = {
     running?: string
     // The installed version is on its way in without a restart (extension-swap.ts).
     switching?: ExtensionSwitching
+    // An update takes this version's place without a restart, once it isn't busy.
+    updatesLive?: true
     // The version the user last turned on, as Kothar recorded it; an extension runs only as those exact files.
     approved?: { version: string; uses: ExtensionUse[]; tag?: string; background?: true }
     // Why it was turned off at startup: its files aren't the ones the user turned on.
@@ -1075,8 +1077,9 @@ export type UpgradeInfo =
 export const UPGRADE_ACTIONS = ['run', 'decline', 'undo', 'dismiss', 'seen'] as const
 export type UpgradeAction = (typeof UPGRADE_ACTIONS)[number]
 
-// A community extension's version that Kothar is loading and starting now, without a restart.
-export type ExtensionSwitching = Record<never, never>
+// A community extension's installed version on its way in, without a restart. waitsFor: what the version that runs is in
+// the middle of, in words that finish "Updates when …"; without it, it's loading or starting now.
+export type ExtensionSwitching = { waitsFor?: string }
 
 // A community extension whose code in this run of Kothar doesn't match what the settings ask for, and which only a
 // restart can change: start (on, can't be loaded while Kothar runs), update (loaded, then updated or reinstalled), stop

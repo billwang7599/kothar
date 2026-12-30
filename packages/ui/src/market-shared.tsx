@@ -77,7 +77,8 @@ export function extensionStatus(info: ExtensionInfo | undefined, communityExtens
   if (!info.enabled && why) return `Off: ${why}. Turn it on again to run ${version}.`
   if (!info.enabled) return 'Off.'
   if (!communityExtensions) return 'Off while community extensions are off.'
-  if (switching) return 'Starting…'
+  if (switching?.waitsFor) return `Updates to ${version} when ${switching.waitsFor}.`
+  if (switching) return running && running !== version ? 'Updating…' : 'Starting…'
   if (info.loadError) return undefined
   if (!running) return STARTS_LATER
   if (running !== version) return `Running ${running}. Restart Kothar to run ${version}.`

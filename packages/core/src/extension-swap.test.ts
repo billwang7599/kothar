@@ -61,9 +61,25 @@ it('turns off with nothing left for a restart once it stopped, and starts again 
   await until(() => t.messages.some((m) => m.type === 'extension.removed'))
   expect(t.core.restart().changes).toEqual([])
 
-  // Installed again in the same run, it's a new copy.
-  await t.run('one', { body: SAYS_BOTH('one again') })
-  expect(heard().at(-1)).toBe('one again starts')
+  // Installed again in the same run, it's a new copy. Only one that can't have left anything outside Kothar, though, or
+  // that says so (Extension.busy).
+  t.install('one', { body: SAYS_BOTH('one again') })
+  t.turn('one', true)
+  expect(t.core.restart().changes).toEqual([{ id: 'one', name: 'Extension one', change: 'start' }])
+  await t.run('two', { body: SAYS_BOTH('two') })
+  t.handle({ type: 'market.uninstall', kind: 'extension', id: 'two' })
+  await t.run('two', { body: SAYS_BOTH('two again') })
+  expect(heard().at(-1)).toBe('two again starts')
+})
+
+it('turns off with nothing left for a restart one that reaches past Kothar, has no onStop and says with busy that it needs none', async () => {
+  const t = await live.open()
+  await t.run('one', { uses: ['network'], body: ', busy() {}' })
+  t.turn('one', false)
+  t.install('one', { version: '1.1.0', uses: ['network'] })
+  t.turn('one', true)
+  await until(() => t.info('one')!.community!.running === '1.1.0')
+  expect(t.core.restart().changes).toEqual([])
 })
 
 it.each([
@@ -135,7 +151,11 @@ it('runs one turned off while it loaded only once it is on again', async () => {
   await t.settled()
   expect(heard()).toEqual([])
   expect(t.core.restart().changes).toEqual([])
+  delete go.kotharGoOn
   t.turn('one', true)
+  await importing()
+  go.kotharGoOn!()
+  await t.settled()
   expect(heard()).toEqual(['one starts'])
 })
 

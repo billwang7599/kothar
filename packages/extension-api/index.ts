@@ -2278,10 +2278,18 @@ export type Extension = {
   // Kothar is ready for model calls (engines detected, a work folder chosen), or the extension was turned on after
   // that. For background work, such as summarizing chats.
   onStart?(context: ExtensionContext): void | Promise<void>
-  // The extension was turned off, or Kothar is quitting: stop everything it has going, such as timers, servers, watchers
+  // The extension was turned off or updated, or Kothar is quitting: stop everything it has going, such as timers, servers, watchers
   // and programs. Kothar waits for what it returns, for up to 5 seconds, then stops what it started with host.spawn.
   // Called with or without an onStart, but not for one whose onStart hasn't run yet.
   onStop?(context: ExtensionContext): void | Promise<void>
+  // Lets an update of this extension take its place while Kothar runs, instead of when it restarts. Having it promises
+  // that once onStop has ended nothing of this extension goes on: no timer, watcher, server, program or open file. An
+  // extension whose manifest lists none of 'network', 'files' and 'run' can be updated without it. It's called while an
+  // update waits, about once a second, so keep it quick and synchronous. Return undefined when it's fine to stop now, or
+  // what it's in the middle of, in words that finish "Updates when …": "the episode is ready". What Kothar sees itself
+  // needn't be said: a tool, hook or host call still running, a question to the user, a held chat (host.wait), the setup's
+  // download, an upgrade, an open popup. Older Kothars ignore it.
+  busy?(context: ExtensionContext): string | undefined
   onChatCreated?(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
   // The chat is gone from the core by now; its log and folder too.
   onChatRemoved?(chat: ChatDetail, context: ExtensionContext): void | Promise<void>

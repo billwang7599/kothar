@@ -273,6 +273,26 @@ test('Update asks once, says it stays on, and sends what was shown for the core 
   ])
 })
 
+test('says which new versions start without a restart', async () => {
+  const live = info('Git', {}, { updatesLive: true })
+  open({ extensions: [live, info('Notes')] })
+  core(checked([entry('Git'), entry('Notes')]))
+  await click(button('Update all'))
+  expect(dialog().textContent).toContain('New versions start without a restart, once the extension isn’t busy.\n\nThe new version of Notes starts when Kothar restarts.')
+  await answer(false)
+  open({ extensions: [live], installed: [item('Git')] })
+  core(checked([entry('Git', '1.1.0')]))
+  await click(button('Update'))
+  expect(dialog().textContent).toContain('1.1.0 starts without a restart, once Git isn’t busy.')
+  await answer(false)
+  // A chat of its own loads only as Kothar starts.
+  open({ extensions: [live], installed: [item('Git')] })
+  core(checked([entry('Git', '1.1.0', { uses: ['chats'] })]))
+  await click(button('Update'))
+  expect(dialog().textContent).toContain('1.1.0 starts when Kothar restarts.')
+  await answer(false)
+})
+
 test('for one that’s off, the question marks as new what the user never approved, though it’s installed already', async () => {
   // Turned off by an update to 1.1.0 that asked for more; now 1.2.0 asks for the same as 1.1.0.
   const off = info('Git', { enabled: false }, { version: '1.1.0', uses: ['panels', 'run'], background: true })

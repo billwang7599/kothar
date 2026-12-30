@@ -72,6 +72,8 @@ export function gatherExtensions(builtIn: Extension[], found: CommunityExtension
       ...(loadError && { loadError }),
       ...(entry.held && { held: entry.held }),
       ...(entry.froze && { froze: true as const }),
+      ...(entry.sha256 && { sha256: entry.sha256 }),
+      ...(entry.wentBack && { wentBack: entry.wentBack }),
     })
     if (!extension) {
       extensions.push(stubOf(manifest))

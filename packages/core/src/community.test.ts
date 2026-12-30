@@ -179,7 +179,7 @@ describe('the manifest', () => {
     // What an extension says of itself: nothing to call.
     const says = ['id', 'name', 'description', 'summary', 'enabledByDefault', 'docs', 'alwaysOn', 'icons', 'optionalDependencies', 'provides', 'replaces', 'keepFromAgents', 'requires', 'settingsVersion', 'modelRoles']
     // Called, but asked for by no use yet: a community extension can have these without listing anything.
-    const unguarded = ['toolsPending', 'contextInstructions', 'needs']
+    const unguarded = ['toolsPending', 'contextInstructions', 'needs', 'busy']
     const guarded = FIELD_USES.map(([field]) => field as string)
     expect(fields.filter((field) => !guarded.includes(field))).toEqual(expect.arrayContaining([...says, ...unguarded]))
     expect(fields.filter((field) => ![...guarded, ...says, ...unguarded].includes(field)), 'add it to FIELD_USES').toEqual([])
@@ -643,13 +643,14 @@ describe('the core', () => {
     t.handle({ type: 'market.install', kind: 'extension', id: 'counter' })
     await settle()
     const info = t.core.extensions().find((m) => m.id === 'counter')!
-    expect(info).toMatchObject({ enabled: false, community: { version: '2.0.0', running: '1.0.0', uses: ['run', 'commands'] } })
+    expect(info).toMatchObject({ enabled: false, community: { version: '2.0.0', uses: ['run', 'commands'] } })
     expect(t.messages).toContainEqual({
       type: 'error',
       message: 'Extension counter was turned off: its update also runs programs on your computer. Turn it on again in Settings → Extension counter to allow that.',
     })
-    // Its old code is still loaded.
-    expect(t.core.restart().changes).toEqual([{ id: 'counter', name: 'Extension counter', change: 'stop' }])
+    // It stopped, and neither version runs.
+    expect(info.community).not.toHaveProperty('running')
+    expect(t.core.restart().changes).toEqual([])
   })
 
   it('turns off any update, even one that uses no more, until the user turns it on again', async () => {
@@ -669,19 +670,20 @@ describe('the core', () => {
     await settle()
     expect(t.core.extensions().find((m) => m.id === 'counter')).toMatchObject({
       enabled: false,
-      community: { version: '1.1.0', running: '1.0.0', approved: { version: '1.0.0', uses: ['commands'], tag: 'v1' } },
+      community: { version: '1.1.0', approved: { version: '1.0.0', uses: ['commands'], tag: 'v1' } },
     })
     expect(t.messages).toContainEqual({
       type: 'error',
       message: "Extension counter was turned off: 1.1.0 isn't the version you turned on. Read the changes, then turn it on again in Settings → Extension counter.",
     })
-    // Turning it on approves 1.1.0, which runs from the next start.
+    // Turning it on approves 1.1.0, which starts.
     t.handle({ type: 'extension.setEnabled', extensionId: 'counter', enabled: true })
     expect(t.core.extensions().find((m) => m.id === 'counter')).toMatchObject({
       enabled: true,
       community: { approved: { version: '1.1.0', tag: 'v1.1.0' } },
     })
-    expect(t.core.restart().changes).toEqual([{ id: 'counter', name: 'Extension counter', change: 'update' }])
+    await until(() => t.core.extensions().find((m) => m.id === 'counter')?.community?.running === '1.1.0')
+    expect(t.core.restart().changes).toEqual([])
     const history = readFileSync(historyFile(garage), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
     expect(history.map((h) => [h.event, h.version])).toEqual([
       ['approved', '1.0.0'],

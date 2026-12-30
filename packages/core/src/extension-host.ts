@@ -196,6 +196,8 @@ export type HostDeps<C extends HostChat> = {
   extensions: readonly Extension[]
   extensionFor: (id: string) => Extension
   isOn: (extension: Extension) => boolean
+  /** Resolves once an extension that's being swapped for its update is in; undefined when it isn't. */
+  betweenVersions: (extensionId: string) => Promise<void> | undefined
   valuesOf: (extension: Extension) => ExtensionContext['values']
   /** What a community extension declared it uses, for one with no list of its own copy's; undefined for a built-in one, which isn't guarded. */
   usesOf: (extension: Extension) => ExtensionUse[] | undefined
@@ -677,13 +679,21 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       async callTool(chatId, name, input) {
         const chat = chatFor(String(chatId))
         const caller = summaryOf(chat.info)
-        let tool: ExtensionTool | undefined
-        const owner = deps.extensions.find((other) => {
-          if (!deps.isOn(other)) return false
-          tool = toolsOf(other, chat).find((t) => t.name === name && t.offered(caller))
-          return tool !== undefined
-        })
-        if (!owner || !tool) throw new Error(`No tool "${name}" is on for ${chat.info.name}`)
+        const find = () => {
+          for (const owner of deps.extensions) {
+            const tool = deps.isOn(owner) ? toolsOf(owner, chat).find((t) => t.name === name && t.offered(caller)) : undefined
+            if (tool) return { owner, tool }
+          }
+        }
+        let found = find()
+        // Being swapped for an update: the call goes to it as it is afterwards.
+        const updated = found && deps.betweenVersions(found.owner.id)
+        if (updated) {
+          await updated
+          found = find()
+        }
+        if (!found) throw new Error(`No tool "${name}" is on for ${chat.info.name}`)
+        const { owner, tool } = found
         // A community extension reaches a core feature that acts as the user (Browser) only if it asked to, so the
         // confirm the user agreed to named it. Built-in extensions (no listed uses) aren't guarded.
         const needs = Object.hasOwn(TOOL_USES, owner.id) ? TOOL_USES[owner.id] : undefined
@@ -700,9 +710,8 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
             ...('result' in outcome && { result: typeof outcome.result === 'string' ? outcome.result : JSON.stringify(outcome.result) ?? '' }),
             ...('error' in outcome && { error: outcome.error instanceof Error ? outcome.error.message : String(outcome.error) }),
           }))
-        const found = tool
         try {
-          const result = await found.run(input, { caller, values: deps.valuesOf(owner), host: hostFor(owner), ...(step && { signal: step.signal }) })
+          const result = await tool.run(input, { caller, values: deps.valuesOf(owner), host: hostFor(owner), ...(step && { signal: step.signal }) })
           record({ result })
           return result
         } catch (error) {

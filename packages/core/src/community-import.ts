@@ -7,6 +7,7 @@ import { setImmediate as nextEventLoopTurn } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import type { Extension, ExtensionManifest } from '@kothar/extension-api'
 import { approvalsFor, approvalsUnread, frozeBefore, logHistory, reviewOf } from './approvals.ts'
+import { undoUpdate, updateDone } from './kept-version.ts'
 import { copyOf } from './extension-copy.ts'
 import { allowedBy } from './extension-asks.ts'
 import { noteStarting, stuckExtensions } from './extension-starting.ts'
@@ -21,8 +22,9 @@ import { EXTENSION_USES, FROZE_KOTHAR, type ExtensionSwitching, type InstalledIt
 // A community extension installed in the garage. extension is set when this run of Kothar loaded it as it started, which
 // happens only for extensions the user turned on; loadError says why one that's on didn't load. held and froze say why
 // one wasn't imported at all: its files aren't the ones the user turned on, or it froze Kothar as it last started (kept
-// while it's off, too).
-export type CommunityExtension = CommunityInstall & { extension?: Extension; loadError?: string; held?: string; froze?: true }
+// while it's off, too). sha256: its files, as loaded. wentBack: what the user hears when its update couldn't load, so
+// this is the version from before it.
+export type CommunityExtension = CommunityInstall & { extension?: Extension; loadError?: string; held?: string; froze?: true; sha256?: Record<string, string>; wentBack?: string }
 
 // An extension whose import hasn't ended after this isn't loaded: the ones after it are waiting.
 const LOAD_LIMIT_MS = 30_000
@@ -64,6 +66,7 @@ export async function loadCommunityExtensions(
     const review = on || froze ? reviewOf(garage, approval, install) : undefined
     const why = { ...(review && !unread && { held: review }), ...(froze && { froze: true as const }) }
     if (!on) {
+      if (approval?.previous) updateDone(garage, manifest.id)
       loaded.push({ ...install, ...why })
       continue
     }
@@ -90,10 +93,12 @@ export async function loadCommunityExtensions(
     quit?.addEventListener('abort', quitting)
     noteStarting(garage, [...stuck, manifest.id])
     try {
-      loaded.push({ ...install, extension: await importCommunityExtension(install, scans) })
+      loaded.push({ ...install, extension: await importCommunityExtension(install, scans), sha256: approval!.sha256 })
+      // Updated before Kothar quit: it runs now.
+      if (approval?.previous) updateDone(garage, manifest.id)
     } catch (error) {
       console.error(`Skipped the community extension in ${dir}: ${error instanceof Error ? error.message : error}`)
-      loaded.push({ ...install, loadError: loadErrorOf(error, true) })
+      loaded.push((await loadPrevious(garage, now, install, error, scans)) ?? { ...install, loadError: loadErrorOf(error, true) })
     } finally {
       quit?.removeEventListener('abort', quitting)
       noteStarting(garage, stuck)
@@ -101,6 +106,25 @@ export async function loadCommunityExtensions(
   }
   scans.save()
   return loaded
+}
+
+// An updated extension that can't load gives way to the version from before its update, if that was kept.
+async function loadPrevious(garage: string, now: () => Date, { manifest }: CommunityInstall, error: unknown, scans: ReturnType<typeof openScanCache>): Promise<CommunityExtension | undefined> {
+  const why = loadErrorOf(error, true)
+  try {
+    const approval = undoUpdate(garage, now, manifest.id, why)
+    const install = approval && installedExtensions(garage).find((other) => other.manifest.id === manifest.id)
+    if (!install) return undefined
+    const back = { ...install, wentBack: `${manifest.name} ${manifest.version} couldn't load, so Kothar went back to ${install.manifest.version}: ${why}` }
+    try {
+      return { ...back, extension: await importCommunityExtension(install, scans), sha256: approval.sha256 }
+    } catch (failed) {
+      return { ...back, loadError: loadErrorOf(failed, true) }
+    }
+  } catch (failed) {
+    console.error(`Couldn't put back the last version of ${manifest.id}: ${failed instanceof Error ? failed.message : failed}`)
+    return undefined
+  }
 }
 
 /**
@@ -182,6 +206,10 @@ export type CommunityEntry = {
   manifest: ExtensionManifest
   item: InstalledItem
   running?: string
+  /** The running version's files, as loaded. */
+  sha256?: Record<string, string>
+  /** What to tell the user once: its update couldn't load as Kothar started. */
+  wentBack?: string
   loadError?: string
   held?: string
   froze?: true

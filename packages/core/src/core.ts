@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Readable } from 'node:stream'
-import type { ChatDetail, Extension, ExtensionContext, SentTurn } from '@kothar/extension-api'
+import type { ChatDetail, Extension, ExtensionContext, ExtensionTool, SentTurn } from '@kothar/extension-api'
 import { randomUUID } from 'node:crypto'
 import { openAccounts } from './accounts.ts'
 import { retireChat, retireSettings } from './retired-engines.ts'
@@ -48,6 +48,7 @@ import { openModelRoles } from './model-roles.ts'
 import { openProtocol } from './protocol.ts'
 import { openStartStop } from './extension-start-stop.ts'
 import { noteStarting, stuckExtensions } from './extension-starting.ts'
+import { openBusy } from './extension-busy.ts'
 import { openSwaps } from './extension-swap.ts'
 import { openExtensionSwitches } from './extension-switches.ts'
 import { migrateExtensionSettings, openExtensionSettings } from './extension-settings.ts'
@@ -212,6 +213,8 @@ function assembleCore(options: {
   // After a network error, how long background work and Reconnect wait before their own call tries again
   // (connectivity.ts RETRY_FIRST_MS, doubling); tests pass a shorter one.
   onlineRetryMs?: number
+  // How often a community extension's update looks again at whether the running version is still busy (extension-swap.ts).
+  extensionCheckMs?: number
   // Told each community extension about to be loaded while Kothar runs, for the host to know its errors (extension-errors.ts).
   watchExtension?: (extension: { id: string; name: string; dir: string }) => void
   marketplaceUrl?: string
@@ -256,7 +259,10 @@ function assembleCore(options: {
     url: options.marketplaceUrl,
     token: options.githubToken,
     fetch: options.fetch,
+    now: () => now().getTime(),
     builtIn: builtInIds,
+    // Until the update runs (kept-version.ts).
+    keepsOld: (id) => community.get(id)?.running !== undefined,
   })
   const { settings, save: saveSettings } = openSettings(garage)
   // An extension that left Kothar running again, installed from the Marketplace: its "now in the Marketplace" notice is done with.
@@ -509,6 +515,7 @@ function assembleCore(options: {
     machine,
     community,
     approvalOf: (id) => approvalOf(id),
+    updatesLive: (id) => swaps.canUpdate(id),
     settingsErrors,
     modelRoles,
     isOn,
@@ -612,6 +619,7 @@ function assembleCore(options: {
   // a work folder chosen.
   const {
     start: startExtension,
+    tryStart: tryStartExtension,
     startAll: startExtensions,
     stop: stopExtension,
     stopAll: stopExtensions,
@@ -1002,6 +1010,7 @@ function assembleCore(options: {
     extensions,
     extensionFor,
     isOn,
+    betweenVersions: (id) => swaps.betweenVersions(id),
     valuesOf: extensionValues,
     usesOf: (extension) => community.get(extension.id)?.manifest.uses,
     extensionError,
@@ -1145,8 +1154,8 @@ function assembleCore(options: {
     moveChat,
   })
 
-  const migrateSettingsOf = (some: readonly Extension[]) =>
-    migrateExtensionSettings({ extensions: some, settings, saveSettings, chats: () => chats.values(), saveChat, settingsErrors, extensionError })
+  const migrateSettingsOf = (some: readonly Extension[], failed = extensionError) =>
+    migrateExtensionSettings({ extensions: some, settings, saveSettings, chats: () => chats.values(), saveChat, settingsErrors, extensionError: failed })
   migrateSettingsOf(extensions)
   // An always-on extension's switch from when it had one (Home, Skills, Plan, Usage limits… could be turned off) is
   // dropped once its settings have migrated (a migration may read it, as Usage limits does), so Settings never holds
@@ -1182,6 +1191,31 @@ function assembleCore(options: {
   })
 
   const liveLoading = openLiveLoading(garage, now)
+  // One version's settings moved to another's (Extension.migrateSettings), and how to put back what was saved.
+  const moveSettingsOf = (extension: Extension, failed?: typeof extensionError) => {
+    const { id } = extension
+    const [saved, version, errorBefore] = [settings.extensions?.[id], settings.extensionVersions?.[id], settingsErrors.get(id)]
+    const spaces = [...chats.values()].flatMap((chat) => (chat.info.extensionValues?.[id] ? [{ chat, values: chat.info.extensionValues[id] }] : []))
+    settingsErrors.delete(id)
+    migrateSettingsOf([extension], failed)
+    const problem = settingsErrors.get(id)
+    return {
+      ...(problem !== undefined && { problem }),
+      undo() {
+        if (errorBefore === undefined) settingsErrors.delete(id)
+        else settingsErrors.set(id, errorBefore)
+        settings.extensions = { ...settings.extensions, [id]: saved ?? {} }
+        const { [id]: _, ...versions } = settings.extensionVersions ?? {}
+        settings.extensionVersions = { ...versions, ...(version !== undefined && { [id]: version }) }
+        saveSettings()
+        for (const { chat, values } of spaces) {
+          if (chats.get(chat.info.id) !== chat || chat.info.extensionValues?.[id] === values) continue
+          chat.info = { ...chat.info, extensionValues: { ...chat.info.extensionValues, [id]: values } }
+          saveChat(chat)
+        }
+      },
+    }
+  }
   const swaps = openSwaps({
     garage,
     extensions,
@@ -1194,20 +1228,40 @@ function assembleCore(options: {
     watch: ({ manifest: { id, name }, dir }) => options.watchExtension?.({ id, name, dir }),
     load: liveLoading.load,
     arrived(extension) {
-      modelRoles.readAgain()
-      settingsErrors.delete(extension.id)
-      migrateSettingsOf([extension])
+      moveSettingsOf(extension)
       dismissMovedOut(extension.id)
       extensionArrived(extension)
+    },
+    busy: openBusy({
+      contextOf,
+      chatName: (chatId) => chats.get(chatId)?.info.name,
+      heldBy: (extensionId) => [...chats.values()].filter((chat) => chat.waits.has(extensionId)).map((chat) => chat.info.name),
+      popupOpen: (extensionId) => panelHolds.shownIn(extensionId, 'popup'),
+    }),
+    isStarted,
+    stop: stopExtension,
+    tryStart: tryStartExtension,
+    // Why one couldn't is said with what came of it.
+    moveSettings: (extension) => moveSettingsOf(extension, () => {}),
+    placed(extension) {
+      modelRoles.readAgain()
       if (extension.replaces?.length) engineTools.changed()
     },
+    replaced(extension) {
+      extensionReplaced(extension)
+      refreshExtension(extension)
+    },
+    settle: (id) => updateSettled(id),
+    goBack: (id, reason) => updateUndone(id, reason),
+    tell: (message) => broadcast({ type: 'error', message }),
+    ...(options.extensionCheckMs !== undefined && { checkMs: options.extensionCheckMs }),
     changed(id) {
       const extension = extensionById(id)
       if (extension) broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
       restartChanged()
     },
   })
-  const { setExtensionEnabled, setCommunityExtensions, marketplaceOn, setMarketplace, restartState, restartChanged, extensionArrived, communityChanged, uninstallExtension, approvalOf } =
+  const { setExtensionEnabled, setCommunityExtensions, marketplaceOn, setMarketplace, restartState, restartChanged, extensionArrived, extensionReplaced, updateSettled, updateUndone, communityChanged, uninstallExtension, approvalOf } =
     openExtensionSwitches({
       garage,
       now,
@@ -1432,6 +1486,22 @@ function assembleCore(options: {
     error: (extension, error) => (extension ? extensionError(extension, error) : console.error('Kothar could not show a tool page:', error)),
   })
 
+  // A call that reaches a tool as its extension is swapped for an update waits, then goes to the tool as it is now.
+  const throughUpdates = (extension: Extension, chatId: string, tool: ExtensionTool): ExtensionTool => {
+    if (!community.has(extension.id)) return tool
+    return {
+      ...tool,
+      async run(input, call) {
+        await swaps.betweenVersions(extension.id)
+        const now = extensionById(extension.id)
+        if (!now || now === extension) return tool.run(input, call)
+        const found = isOn(now) ? toolsOf(now, chatFor(chatId)).find((other) => other.name === tool.name) : undefined
+        if (!found) throw new Error(`${extension.name} was just updated or turned off, and has no "${tool.name}" now`)
+        return runTool(now, chatId, found).run(input, { ...call, values: extensionValues(now), host: hostFor(now) })
+      },
+    }
+  }
+
   const mcp = openKotharMcp({
     frameMade: (chatId, call, input, result) => toolFrames.made(chatId, call, input, result),
     chats: () => shownChats().map(state),
@@ -1477,7 +1547,7 @@ function assembleCore(options: {
         .filter(isOn)
         .flatMap((extension) =>
           toolsOf(extension, chatFor(chatId), listing === true).map((tool) => ({
-            tool: runTool(extension, chatId, prompts.toolAsSent(extension, tool)),
+            tool: throughUpdates(extension, chatId, runTool(extension, chatId, prompts.toolAsSent(extension, tool))),
             values: extensionValues(extension),
             host: hostFor(extension),
             extension: extension.id,
@@ -1887,7 +1957,9 @@ function assembleCore(options: {
     startupNotices() {
       const off = frozeLastStart.map((id) => community.get(id)).filter((entry) => entry?.froze)
       frozeLastStart = []
-      return off.map((entry) => `${entry!.manifest.name} is off: ${FROZE_KOTHAR}. Turn it on again in Settings.`)
+      const wentBack = [...community.values()].flatMap((entry) => entry.wentBack ?? [])
+      for (const entry of community.values()) delete entry.wentBack
+      return [...off.map((entry) => `${entry!.manifest.name} is off: ${FROZE_KOTHAR}. Turn it on again in Settings.`), ...wentBack]
     },
     // Spaces whose files couldn't be read, for the sidebar's "Couldn't open" rows (chat.reopen tries them again).
     damagedSpaces,

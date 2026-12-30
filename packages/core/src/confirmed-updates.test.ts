@@ -113,15 +113,16 @@ describe('an extension that is on, updated', () => {
   it('stays on when exactly what the user was shown arrives, asking for the same', async () => {
     const t = await start({ counter: release('counter', '1.1.0') })
     await t.update({ id: 'counter', confirmed: shownAs('counter', '1.1.0') })
-    expect(t.info('counter')).toMatchObject({ enabled: true, community: { version: '1.1.0', running: '1.0.0', approved: { version: '1.1.0', tag: 'v1.1.0' } } })
+    expect(t.info('counter')).toMatchObject({ enabled: true, community: { version: '1.1.0', approved: { version: '1.1.0', tag: 'v1.1.0' } } })
+    // Its new code runs in a moment, with no restart (extension-update.test.ts).
+    await vi.waitFor(() => expect(t.info('counter')).toMatchObject({ description: '1.1.0', community: { running: '1.1.0' } }))
     expect(t.errors()).toEqual([])
-    // Its new code runs from the next start, which the one restart notice says.
-    expect(t.core.restart().changes).toEqual([{ id: 'counter', name: 'Extension counter', change: 'update' }])
+    expect(t.core.restart().changes).toEqual([])
     const next = await loadCommunityExtensions(t.garage, (id) => savedOn(t.garage, id))
     expect(next[0]).toMatchObject({ extension: { description: '1.1.0' } })
     expect(next[0]).not.toHaveProperty('held')
     const history = readFileSync(historyFile(t.garage), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
-    expect(history.at(-1)).toMatchObject({ event: 'approved', version: '1.1.0', reason: 'confirmed with its update' })
+    expect(history.findLast(({ event }) => event === 'approved')).toMatchObject({ event: 'approved', version: '1.1.0', reason: 'confirmed with its update' })
   })
 
   it('stays on when what it newly asks for was shown as new', async () => {

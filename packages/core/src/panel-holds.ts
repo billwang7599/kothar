@@ -43,6 +43,10 @@ export function openPanelHolds() {
       for (const shown of windows.values()) for (const key of shown) if (key.startsWith(prefix)) return true
       return false
     },
+    // Whether any window shows any of the extension's panels in that place.
+    shownIn(extensionId: string, place: string) {
+      return [...windows.values()].some((shown) => [...shown].some((key) => key.split('\n')[1] === extensionId && key.endsWith(`\n${place}`)))
+    },
     // How many windows show any panel: for tests, to see nothing is left behind.
     get windows() {
       return windows.size

@@ -24,6 +24,8 @@ export function openMarketplace(options: {
   // Extensions that come with Kothar: never listed, even while the catalog still has an entry by their id (Home, which
   // came back into Kothar, stays in the catalog until the next release for people on the version before).
   builtIn?: ReadonlySet<string>
+  // Whether an updated extension's old copy stays aside for the caller, who may put it back (kept-version.ts).
+  keepsOld?: (id: string) => boolean
 }) {
   const { garage, url = MARKETPLACE_URL, fetch = globalThis.fetch, token, now = Date.now } = options
   const { catalog, source, assetBytes, keep, saved } = openMarketSource({ garage, url, fetch, token, now })
@@ -181,7 +183,7 @@ export function openMarketplace(options: {
       version: manifest.version,
       installedAt,
       sha256: { [MANIFEST]: sha256(bytes), [EXTENSION_MAIN]: sha256(main) },
-    })
+    }, { keepOld: options.keepsOld?.(id) })
     // So a saved listing never offers an older version than the one just installed.
     keep(from.entries, new Map([[entryKey(entry), release]]))
   }
@@ -208,7 +210,7 @@ export function openMarketplace(options: {
         version: manifest.version,
         installedAt,
         sha256: { [MANIFEST]: sha256(bytes), [EXTENSION_MAIN]: sha256(main) },
-      })
+      }, { keepOld: options.keepsOld?.(manifest.id) })
       return { kind: 'extension', ids: [manifest.id] }
     }
     const { themes } = found

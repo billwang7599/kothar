@@ -29,13 +29,15 @@ export type Approval = {
   // These files never finished starting, and Kothar froze (extension-starting.ts). Turning the extension on again, or
   // uninstalling it, replaces or removes the entry, and this with it. An older Kothar skips the field.
   froze?: true
+  // The version before an update that hasn't run yet, to go back to if it can't (kept-version.ts).
+  previous?: Approval
 }
 
 // Every install, update, approval and removal, one JSON object a line, oldest first: what ran when, for the user to read.
 export type HistoryEntry = {
   at: string
   id: string
-  event: 'installed' | 'updated' | 'approved' | 'held' | 'uninstalled'
+  event: 'installed' | 'updated' | 'approved' | 'held' | 'undone' | 'uninstalled'
   version?: string
   sha256?: Record<string, string>
   uses?: ExtensionUse[]
@@ -195,13 +197,20 @@ export function coversUpdate(approval: Approval | undefined, confirmed: Confirme
   )
 }
 
-// Records that the user turned on the extension as its files are now. reason: how, when it wasn't its switch.
-export function approve(garage: string, now: () => Date, install: CommunityInstall, reason?: 'already on' | 'confirmed with its update'): Approval {
+// Records that the user turned on the extension as its files are now. reason: how, when it wasn't its switch. previous:
+// what's on now, for an update to go back to.
+export function approve(
+  garage: string,
+  now: () => Date,
+  install: CommunityInstall,
+  { reason, previous }: { reason?: 'already on' | 'confirmed with its update'; previous?: Approval } = {},
+): Approval {
   const approval: Approval = {
     ...aboutOf(install),
     sha256: filesOf(install.dir),
     approvedAt: now().toISOString(),
     ...(reason === 'already on' && { carriedOver: true as const }),
+    ...(previous && { previous }),
   }
   const others = readApprovals(garage)
   if (approvalsUnread(garage)) {
@@ -219,6 +228,24 @@ export function forget(garage: string, id: string) {
   writeApprovals(garage, rest)
 }
 
+/** An updated extension runs: the version before it isn't kept any more. Returns its approval as it is now. */
+export function forgetPrevious(garage: string, id: string): Approval | undefined {
+  const approvals = readApprovals(garage)
+  if (!approvals?.[id]?.previous) return approvals?.[id]
+  const { previous: _, ...approval } = approvals[id]
+  writeApprovals(garage, { ...approvals, [id]: approval })
+  return approval
+}
+
+/** An updated extension can't run: what the user turned on is the version before it again. */
+export function approvePrevious(garage: string, id: string): Approval | undefined {
+  const approvals = readApprovals(garage)
+  const previous = approvals?.[id]?.previous
+  if (!approvals || !isApproval(previous)) return undefined
+  writeApprovals(garage, { ...approvals, [id]: previous })
+  return previous
+}
+
 export function logInstall(garage: string, now: () => Date, install: CommunityInstall, updated: boolean) {
   logHistory(garage, now, { id: install.manifest.id, event: updated ? 'updated' : 'installed', ...aboutOf(install), sha256: filesOf(install.dir) })
 }
@@ -232,7 +259,7 @@ export function approvalsFor(garage: string, now: () => Date, installs: Communit
   if (kept) return kept
   const approvals: Record<string, Approval> = {}
   for (const install of installs) {
-    if (switchedOn(install.manifest.id)) approvals[install.manifest.id] = approve(garage, now, install, 'already on')
+    if (switchedOn(install.manifest.id)) approvals[install.manifest.id] = approve(garage, now, install, { reason: 'already on' })
   }
   if (!Object.keys(approvals).length && installs.length) writeApprovals(garage, {})
   return readApprovals(garage) ?? approvals

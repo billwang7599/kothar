@@ -16,7 +16,7 @@ import { ExtensionTools, useToolCost } from './tool-cost.tsx'
 import { UpgradeSection } from './upgrade-section.tsx'
 import { Slider, SliderWarning, useSliderValue } from '../slider.tsx'
 import { extensionStatus, turnOnExtension } from '../market-shared.tsx'
-import { RestartNotice } from '../restart.tsx'
+import { RestartButton, RestartNotice } from '../restart.tsx'
 import { installedExtensions, uninstallExtension } from './community.tsx'
 import { marketKey } from '../state.ts'
 import { Steady } from '../steady.tsx'
@@ -115,7 +115,7 @@ export const extensionPages = (extensions: ExtensionInfo[]): Page[] =>
           <>
             {restart && <RestartNotice restart={restart} running={running ?? 0} connected={connected} send={send} />}
             {/* Its row under Installed opens it and the page's title names it, so its first row leads with what it does. */}
-            <ExtensionPage as="own" extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} communityExtensions={communityExtensions} newVersion={newVersionOf(extension, props)} />
+            <ExtensionPage as="own" extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} communityExtensions={communityExtensions} newVersion={newVersionOf(extension, props)} restart={restart && <RestartButton restart={restart} running={running ?? 0} connected={connected} send={send} />} />
           </>
         )
       },
@@ -185,9 +185,11 @@ type ExtensionPageProps = SetupProps & {
   communityExtensions?: boolean
   /** Its new version's row, first under Updates, whether it's on or off. */
   newVersion?: ReactNode
+  /** Restarts Kothar: offered while an update waits for the extension to be free. */
+  restart?: ReactNode
 }
 
-export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn, waiting, elsewhere, communityExtensions = false, newVersion }: ExtensionPageProps) {
+export function ExtensionPage({ extension, connected, send, openMarketplace, as = 'sub', more, turnOn, waiting, elsewhere, communityExtensions = false, newVersion, restart }: ExtensionPageProps) {
   const { enabled, community, alwaysOn } = extension
   // Turned on but the first step isn't done: Cancel backs out, in the same place (and the same button, so focus stays).
   const cancels = !!turnOn && enabled && waiting !== undefined && extension.needs === waiting
@@ -276,6 +278,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
               </a>
             )}
             {status && <span className="block text-faint" data-extension-status>{status}</span>}
+            {enabled && communityExtensions && community?.switching?.waitsFor && restart && <span className="mt-6 block">{restart}</span>}
             {enabled && extension.needs && !cancels && <NeedsLine text={extension.needs} />}
             {extension.blocked && <BlockedLine text={extension.blocked} />}
           </>

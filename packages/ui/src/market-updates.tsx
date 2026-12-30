@@ -6,7 +6,7 @@ import { confirm, Hint, Tags, type ConfirmRequest, type Tag } from './controls.t
 import type { MarketItem } from './market-item.tsx'
 import type { Market } from './market-rows.ts'
 import { addSent, type Sent, useSent } from './market-sent.ts'
-import { listWords } from './market-shared.tsx'
+import { listWords, startsLater } from './market-shared.tsx'
 import { asksFor, BACKGROUND_TAG, useTag } from './market-tags.ts'
 import { savedStore } from './saved-store.ts'
 import { marketKey } from './state.ts'
@@ -70,13 +70,17 @@ export function updateQuestion(rows: readonly MarketItem[], market: Market): Con
   const on = extensions.filter((row) => infoOf(row, market)?.enabled)
   const stay = on.filter((row) => staysOn(row, infoOf(row, market)))
   const stop = on.filter((row) => !stay.includes(row)).map((row) => row.name)
+  // The core decides for real (canUpdate in extension-swap.ts), from the version that runs and the one that arrives.
+  const live = stay.filter((row) => infoOf(row, market)!.community!.updatesLive && !startsLater(row.uses))
+  const later = stay.filter((row) => !live.includes(row)).map((row) => row.name)
   const paused = on.length > 0 && !market.communityExtensions
   const after = [
     stay.length > 0 &&
       (one
         ? `${one.name} stays on with ${one.latest}. If any other version arrives, or it asks for more than you see here, it turns off until you turn it on again.`
         : 'Extensions that are on stay on with their new version. If any other version arrives, or one asks for more than you see here, that one turns off until you turn it on again.'),
-    stay.length > 0 && !paused && `${one ? one.latest : 'Each new version'} starts when Kothar restarts.`,
+    !paused && live.length > 0 && (one ? `${one.latest} starts without a restart, once ${one.name} isn’t busy.` : 'New versions start without a restart, once the extension isn’t busy.'),
+    !paused && later.length > 0 && (one || !live.length ? `${one ? one.latest : 'Each new version'} starts when Kothar restarts.` : `The new ${later.length === 1 ? 'version' : 'versions'} of ${listWords(later)} ${later.length === 1 ? 'starts' : 'start'} when Kothar restarts.`),
     stop.length > 0 && `${listWords(stop)} ${stop.length === 1 ? 'turns off until you turn it' : 'turn off until you turn them'} on again.`,
     on.length < extensions.length && (one ? `${one.name} stays off.` : 'Extensions that are off stay off.'),
     paused && 'Community extensions are off, so none of them runs until you turn those on.',

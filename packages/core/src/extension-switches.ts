@@ -2,12 +2,13 @@
 // switch, what a restart would change, and a community extension installed, updated or uninstalled. Turning a community extension on approves
 // its exact files (approvals.ts); those approvals are kept here. The core passes in its extensions, chats and the rest.
 import type { Extension, ExtensionContext } from '@kothar/extension-api'
-import { type Approval, approvalsUnread, approve, coversUpdate, forget, frozeBefore, logHistory, logInstall, readApprovals, reviewOf } from './approvals.ts'
+import { type Approval, approvalsUnread, approve, approvePrevious, coversUpdate, filesOf, forget, frozeBefore, logHistory, logInstall, readApprovals, reviewOf, sameFiles } from './approvals.ts'
 import type { Chat } from './chat.ts'
 import { type Asks, asksBeyond, asksForMore } from './extension-asks.ts'
 import type { Settings } from './settings-type.ts'
 import { type CommunityEntry, stubOf } from './community-import.ts'
 import { installedExtensions } from './installed-items.ts'
+import { dropOldVersions, undoUpdate, updateDone } from './kept-version.ts'
 import type { openMarketplace } from './marketplace.ts'
 import type { Swaps } from './extension-swap.ts'
 import { EXTENSION_USES, type ChatState, type ConfirmedUpdate, type CoreMessage, type ExtensionInfo, type RestartChange, type RestartState } from './shared.ts'
@@ -44,7 +45,7 @@ export type ExtensionSwitchDeps = {
   /** Calls its onStop, then stops the programs it started; whether it stopped cleanly (extension-start-stop.ts). */
   stopExtension: (extension: Extension) => Promise<boolean>
   /** Loads community extensions while Kothar runs (extension-swap.ts). */
-  swaps: Pick<Swaps, 'canStart' | 'startWaiting' | 'stopped' | 'uninstalled' | 'restartFor'>
+  swaps: Pick<Swaps, 'canStart' | 'startWaiting' | 'cancel' | 'betweenVersions' | 'stopped' | 'uninstalled' | 'restartFor'>
   marketplace: Pick<ReturnType<typeof openMarketplace>, 'uninstall'>
   chats: ReadonlyMap<string, Chat>
   familyOf: (chat: Chat) => Chat[]
@@ -123,8 +124,10 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
       const names = missing.map((id) => extensions.find((m) => m.id === id)?.name ?? id)
       throw new Error(`Turn on ${names.join(' and ')} first: ${extension.name} needs ${missing.length > 1 ? 'them' : 'it'}`)
     }
+    checkSettled(extension)
     const changed = isOn(extension) !== enabled
     const from = community.get(extension.id)
+    if (from && !enabled) swaps.cancel(extension.id)
     if (from && enabled) {
       // Turning it on approves these exact files; the loader runs nothing else.
       const install = installedExtensions(garage).find((m) => m.manifest.id === extension.id)
@@ -134,7 +137,9 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
         broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
         throw new Error(`${extension.name} changed and now asks for more than you were shown. Turn it on again to see what.`)
       }
-      if (install) approvals = { ...approvals, [extension.id]: approve(garage, now, install) }
+      // Turned on again while an update of it still waits: that one can still be undone.
+      const waits = install && from.running !== undefined && reviewOf(garage, approvals[extension.id], install) === undefined
+      if (install) approvals = { ...approvals, [extension.id]: approve(garage, now, install, waits ? { previous: approvals[extension.id]?.previous } : {}) }
       delete from.held
       delete from.froze
       // Why it couldn't load before is no reason not to try again.
@@ -145,10 +150,13 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     if (enabled) void checkSetup(extension)
     // One that isn't loaded yet counts as started once it is (extensionArrived).
     if (changed && !(from && enabled && swaps.canStart(extension.id))) extensionSwitched(extension, enabled, family)
-    if (from) {
-      swaps.startWaiting()
-      restartChanged()
-    }
+    // Those that require it may start too.
+    swaps.startWaiting()
+    if (from) restartChanged()
+  }
+  // Between two versions there's nothing to switch: it takes a moment.
+  const checkSettled = ({ id, name }: Extension) => {
+    if (swaps.betweenVersions(id)) throw new Error(`${name} is being updated. Try again in a moment.`)
   }
 
   // What follows an extension starting or stopping to run: its chats show or hide, spawned processes stop, panels
@@ -196,6 +204,13 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     void checkSetup(extension)
     extensionSwitched(extension, true)
   }
+  /** An updated version took the place of the one that ran, still on: what it adds to chats and to others is drawn again. */
+  const extensionReplaced = (extension: Extension) => {
+    runningNow.set(extension.id, isOn(extension))
+    void checkSetup(extension)
+    shownChats().forEach((chat) => broadcast(extensionsOf(chat)))
+    for (const other of extensions.filter((e) => dependsOn(e, extension.id))) broadcast({ type: 'extension.updated', extension: extensionInfo(other) })
+  }
   const familyOfExtension = (extension: Extension) =>
     (extension.chats ?? []).flatMap(({ id }) => {
       const chat = chats.get(id)
@@ -210,6 +225,8 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     if (!enabled) {
       const busy = running.flatMap((extension) => familyOfExtension(extension)).find((chat) => chat.status !== 'idle')
       if (busy) throw new Error(`Stop "${busy.info.name}" before turning community extensions off`)
+      running.forEach(checkSettled)
+      running.forEach(({ id }) => swaps.cancel(id))
     }
     settings.communityExtensions = enabled
     saveSettings()
@@ -257,13 +274,22 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
   // A community extension was installed or updated. It runs once it's on, and only as the files the user turned on: an update (any change to its files) turns it off until they review it and turn it on again, unless it's exactly
   // the update they confirmed (coversUpdate), which counts as turning it on. One that was off stays off either way.
   // While the list of approvals can't be read, none can be added: the switch is left as it is, and the new files wait.
+  // One it's running stays as it is until the new version can take its place (extension-swap.ts).
   const communityChanged = (id: string, confirmed?: ConfirmedUpdate) => {
+    // Its files came while the last update was going in: that one ends first.
+    const settling = swaps.betweenVersions(id)
+    if (settling) return void settling.then(() => communityChanged(id, confirmed))
+    swaps.cancel(id)
     const install = installedExtensions(garage).find((m) => m.manifest.id === id)
     if (!install) return
     const known = community.get(id)
     logInstall(garage, now, install, !!known)
     community.set(id, { ...known, manifest: install.manifest, item: install.item })
-    if (known?.running !== undefined) reinstalled.add(id)
+    const files = filesOf(install.dir)
+    // The very files that run, installed again: nothing waits, and an update that did is dropped.
+    const runs = known?.running !== undefined && !!known.sha256 && sameFiles(known.sha256, files)
+    if (known?.running !== undefined && !runs) reinstalled.add(id)
+    else reinstalled.delete(id)
     const at = extensions.findIndex((m) => m.id === id)
     if (at < 0) extensions.push(stubOf(install.manifest))
     else if (!known?.running) extensions[at] = stubOf(install.manifest)
@@ -271,8 +297,12 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     // Read again: a list that couldn't be read at start may be back, and one that could may not be there now.
     approvals = { ...readApprovals(garage), ...approvals }
     const unread = approvalsUnread(garage)
+    const kept = approvals[id]?.previous ?? approvals[id]
+    // What an update of the running version goes back to if it can't start.
+    const previous = known?.sha256 && kept && sameFiles(known.sha256, kept.sha256) ? kept : undefined
+    if (runs && !unread && approvals[id]?.previous) approvals = { ...approvals, [id]: approvePrevious(garage, id) ?? approvals[id] }
     if (!unread && ownSwitch(extension) && coversUpdate(approvals[id], confirmed, install)) {
-      approvals = { ...approvals, [id]: approve(garage, now, install, 'confirmed with its update') }
+      approvals = { ...approvals, [id]: approve(garage, now, install, { reason: 'confirmed with its update', previous }) }
       // Why the old version failed to load says nothing about this one.
       delete community.get(id)!.loadError
     }
@@ -308,6 +338,7 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
             `Read the changes, then turn it on again in Settings → ${extension.name}.`,
       })
     }
+    if (!approvals[id]?.previous) dropOldVersions(garage, id)
     broadcast({ type: 'extension.updated', extension: extensionInfo(extension) })
     swaps.startWaiting()
     restartChanged()
@@ -318,6 +349,8 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
   const uninstallExtension = (id: string) => {
     const extension = extensions.find((m) => m.id === id)
     if (!community.has(id) || !extension) return marketplace.uninstall('extension', id)
+    checkSettled(extension)
+    swaps.cancel(id)
     if (ownSwitch(extension)) setExtensionEnabled(extension, false)
     const version = community.get(id)?.manifest.version
     marketplace.uninstall('extension', id)
@@ -345,6 +378,18 @@ export function openExtensionSwitches(deps: ExtensionSwitchDeps) {
     /** What a restart would change may have changed: windows hear if it did. */
     restartChanged,
     extensionArrived,
+    extensionReplaced,
+    /** The updated version runs: nothing goes back to the one before it. */
+    updateSettled(id: string) {
+      const approval = updateDone(garage, id)
+      if (approval) approvals = { ...approvals, [id]: approval }
+    },
+    /** The updated version can't run: the files and approval of the one before it are back. False without one. */
+    updateUndone(id: string, reason: string) {
+      const approval = undoUpdate(garage, now, id, reason)
+      if (approval) approvals = { ...approvals, [id]: approval }
+      return approval !== undefined
+    },
     communityChanged,
     uninstallExtension,
     approvalOf: (id: string): Approval | undefined => approvals[id],

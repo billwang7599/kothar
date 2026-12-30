@@ -297,6 +297,14 @@ test('turning an extension off, uninstalling it, and an extension that failed to
   expect(sent.at(-1)).toEqual({ type: 'market.uninstall', kind: 'extension', id: 'counter' })
 })
 
+test('says what an update waits for, with Restart to have it sooner', async () => {
+  const waiting = counter({ enabled: true }, { version: '1.1.0', running: '1.0.0', switching: { waitsFor: 'you close it' } })
+  const sent = settings([waiting], [], { communityExtensions: true, restart: { canRestart: true, changes: [] }, running: 0 }, PAGE)
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Updates to 1.1.0 when you close it.')
+  await act(async () => buttons('Restart')[0]!.click())
+  expect(sent.at(-1)).toEqual({ type: 'app.restart' })
+})
+
 test('says when a running extension has an update waiting for a restart', () => {
   settings([counter({ enabled: true }, { version: '1.1.0', running: '1.0.0' })], [], { communityExtensions: true }, PAGE)
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Running 1.0.0. Restart Kothar to run 1.1.0.')
