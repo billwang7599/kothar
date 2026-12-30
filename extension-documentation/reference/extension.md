@@ -50,6 +50,7 @@ after it cover each group in detail.
 | `replaces` | Engines' own tools it stands in for, turned off while it's on | [Replacing engines' tools](../working-together.md#replacing-engines-own-tools) |
 | `keepFromAgents` | Files or folders of its own storage (names relative to `host.storage.dir`, `'.'` for all of it) that no sandboxed agent may read, such as a pairing code only a browser should see. A name that leaves the folder is ignored. Keep them in a folder of their own: on Linux, an agent already working sees other files beside a kept one as they were when its message started. Agents on Allow all run unsandboxed and can still read them | — |
 | `onStart`, `onStop` | Start and stop background work | [Events and hooks](events.md#background-work) |
+| `busy` | Lets an update take its place without restarting Kothar, once it isn't in the middle of something | [Events and hooks](events.md#updating-without-a-restart-busy) |
 | `onChatCreated`, `onChatRemoved`, `onChatArchived`, `onMessagesRemoved`, `onSpaceRemoved`, `onStatusChanged`, `onTurnStarted`, `onTurnCompleted`, `onSessionEnded`, `onEvent`, `onLimitReached`, `watchesLimits` | Hooks that react to chats as they run | [Events and hooks](events.md) |
 | `onPermissionRequested` | A policy that answers permission requests | [Events and hooks](events.md#onpermissionrequested) |
 | `onTurnSent` | Everything a turn's session was sent, labelled, as it opens | [Events and hooks](events.md#onturnsent) |

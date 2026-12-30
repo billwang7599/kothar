@@ -4,7 +4,8 @@
 
 - Is the **Community extensions** switch on, in **Settings → Marketplace**? While it's off, no community extension
   runs.
-- Did you restart Kothar? Extensions load when Kothar starts. The row says **Starts when Kothar restarts** until you do.
+- Does the row say **Starts when Kothar restarts**? An extension with a chat of its own starts only then, and so does one
+  whose last version didn't stop cleanly. Others start as you turn them on.
 - Does the extension's row show **Couldn't load**? It says why. See below.
 - Is your hook in the right place? For example, `tools` only reach engines that take MCP servers (Claude Code, Codex and OpenCode),
   and `onPermissionRequested` never fires for an engine that doesn't ask.
@@ -31,8 +32,9 @@ Run `npm run build` in your extension's folder, then try again.
 
 ## I changed my extension, but Kothar runs the old one
 
-Build again, press **Reinstall** on its Marketplace entry, and restart Kothar. Installing copies the files; Kothar
-doesn't watch your folder.
+Build again, press **Reinstall** on its Marketplace entry, and turn it on again: its files changed, so Kothar asks. The
+new version starts at once if yours [can be updated while Kothar runs](reference/events.md#updating-without-a-restart-busy);
+otherwise restart Kothar. Installing copies the files; Kothar doesn't watch your folder.
 
 ## A hook throws. Does that break the chat?
 

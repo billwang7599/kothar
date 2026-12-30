@@ -113,7 +113,9 @@ Community extensions and themes install from the Marketplace.
 3. A short confirm shows its name, kind, publisher and, in one line, what it uses. Click **Install** (or press
    Enter); **Cancel** (or Esc) installs nothing. An extension turns on with it, and turns on **Community extensions**
    too if they're off. Themes, MCP servers and skills ask the same way.
-4. Click **Restart**. Extensions load when Kothar starts.
+
+An extension starts at once, and an update takes the old version's place while your agents keep working, if the extension
+allows it. When one needs a restart instead, its row says so, beside **Restart**.
 
 The **MCP servers** and **Skills** tabs come from Kothar's MCP servers and Skills features. Adding a server there works
 as it does from its Settings page, key or sign-in included. Both tabs list what you have under **Installed**, then the

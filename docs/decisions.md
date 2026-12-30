@@ -348,6 +348,20 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **Extensions run in Kothar's own process; giving each its own was tried and dropped** (December 2026): it was built
   behind a switch nobody turned on, with a wire protocol and starting without a restart. It was a large, risky change
   for a problem extensions haven't caused yet. Reconsider it if they start freezing or crashing Kothar.
+- **Extensions are turned on and updated without a restart** (`extension-swap.ts`), since a restart cuts off every agent
+  at work. The new version loads beside the old one, waits until the old one isn't in the middle of anything
+  (`extension-busy.ts`), and takes its place: `onStop`, settings, `onStart`. If it can't start, the old one runs again with
+  its files, settings and approval (`kept-version.ts`); a quit at any point leaves one that works. Kothar can end all an
+  extension has only if it all goes through Kothar, so one that lists `network`, `files` or `run` has to promise it stops
+  cleanly, with `busy`. That's in its code, not its manifest, as Kothar 0.6.3 and older refuse a manifest with a field
+  they don't know. Without the promise, or with a chat of its own, an update waits for a restart as before. Each loaded
+  copy has its own host, refused once it's replaced (`extension-copy.ts`), so what an old one left behind can't act as the
+  new one. Accepted: Node never unloads a module, so each update keeps 0.1 to 4 MB until Kothar restarts; and a new
+  version with an endless loop freezes Kothar, as at a start, and is left off at the next one (below).
+- **An update waits for what the user would lose, not for whole turns** (`extension-busy.ts`): its running calls, a
+  question of its, a chat it holds, a download, unsent text, an open popup. A pause while typing isn't the end of it: in
+  an editor, text counts until the cursor leaves (`unsent-text.ts`), as a note saved after a switch came out as a second
+  one. Until then new calls go to the old version, and the row says what it waits for, with Restart beside it.
 - **An extension that froze Kothar as it started is left off at the next start** (`extension-starting.ts`): which one is
   being imported, or is in `onStart`, is noted in `community/starting.json` and the note goes once it gives the turn
   back. One start is enough, since the next would freeze too; a message says so once, in the first window of that run, and
@@ -803,9 +817,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   also took in a subagent's report, or when the one that asked is archived, deleted or cut off by the switch, since then
   nobody passes it on. What waits on the user always shows: that goes by the wait, not the turn.
 - **An extension's extra download is a card on Home, with one question when it's turned on** (core
-  `setup-notices.ts`). The question comes after the extension loads and is checked (for most, after the restart that
-  starts it), since Kothar can't know sooner; it's a toast with two answers, not a second dialog. Several turned on
-  together ask nothing, as Home lists them. A card is made only from a finished check, so none flashes at start.
+  `setup-notices.ts`). The question comes after the extension loads and is checked, since Kothar can't know sooner; it's a
+  toast with two answers, not a second dialog. Several turned on together ask nothing, as Home lists them. A card is made
+  only from a finished check, so none flashes at start.
 - **⌘O groups matches by chat** (`paletteResults`): the same chat's matches came apart, interleaved by time, and each
   row repeated its chat's name. The heading isn't a row, so ↑↓ still walk only what opens something. A chat whose name
   matches keeps its own row over its matches, never turns into their heading: the row under the user's Enter turned

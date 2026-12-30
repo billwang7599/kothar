@@ -218,7 +218,7 @@ test('one that needs a restart says so in the detail, with the Restart button', 
 test('an update that waits for its extension says for what, and a restart starts it sooner', async () => {
   const waiting = counter({ enabled: true }, { version: '1.0.0', running: '0.9.0', switching: { waitsFor: 'an agent finishes using it' } })
   const sent = market({ installed: [installed], extensions: [waiting], communityExtensions: true }, [], { restart: CAN_RESTART })
-  expect(detail('Counter').textContent).toContain('Updates to 1.0.0 when an agent finishes using it.')
+  expect(detail('Counter').textContent).toContain('Running 0.9.0. Updates to 1.0.0 when an agent finishes using it.')
   // Only an offer: nothing is left to do.
   expect(buttons('Restart')[0]!.className).not.toContain('bg-accent')
   await act(async () => buttons('Restart')[0]!.click())

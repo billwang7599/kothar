@@ -165,8 +165,8 @@ picked.
 
 ### A bar says "Restart Kothar to apply changes to…"
 
-Community extensions load when Kothar starts, so the bar names the ones you turned on, turned off
-or updated. Click **Restart**. Kothar asks first if chats are running, since a restart stops them.
+Most community extensions start, stop and update while Kothar runs. The bar names the ones that can't: one with a chat
+of its own, one whose update needs a restart, or one that didn't stop cleanly. Click **Restart**. Kothar asks first if chats are running, since a restart stops them.
 
 ### "The Marketplace is off"
 

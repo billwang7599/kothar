@@ -1136,8 +1136,9 @@ Installing anything (an extension, a theme, an MCP server, a skill) first shows 
 (`installConfirm`): **Install {name}?**, then `{Type} · by {publisher}`, then what it asks for as **tags** (below), with
 **Install** and **Cancel**. Install has focus, so Enter installs; Esc and Cancel install nothing. An extension adds one line on how it
 runs (with your permissions, and that community extensions turn on with it when they're off), because Install turns
-it on too, and a last line, **Starts when Kothar restarts.**, since its code loads only as Kothar starts (`STARTS_LATER`; Turn on…
-says it too, but not for one still loaded, and an update says it of its new version). Release notes in the pane show only the change lines: GitHub's "What's
+it on too, and, only for one with a chat of its own, a last line, **Starts when Kothar restarts.** (`STARTS_LATER`; Turn on…
+says it too). An update says how its new version starts: without a restart once the extension isn't busy, or as Kothar
+restarts. Release notes in the pane show only the change lines: GitHub's "What's
 Changed" and "New Contributors" boilerplate, @handles and pull-request links are dropped (`releaseNotes`). A section's item (an MCP server, a skill) names the action in its pane that installs
 it (`install.action`), and the Marketplace asks before sending it, so the question is the same wherever the button is.
 
@@ -1204,7 +1205,7 @@ each, up to two (it asks once, as turning on any community extension does); past
 once for all of them, so the notice never grows a row of buttons; and one ghost **Not now**, which is for good. Any of
 them can still be installed alone from the Marketplace. Kothar never installs
 it on its own. The notice then steps as a wait does: **Installing…** (busy dots), a failure in plain words with
-**Try again**, then **Restart**. It's a `Banner` at the top of the chat pane, which leaves the restart to the restart
+**Try again**, then **Restart** if one of them needs it. It's a `Banner` at the top of the chat pane, which leaves the restart to the restart
 banner, and a `Callout` in Settings → Marketplace. While Settings is open the banner steps aside (it stays mounted, so an
 install it sent is still followed), so the notice is never shown twice; it's back when Settings closes.
 

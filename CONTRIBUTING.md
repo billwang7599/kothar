@@ -80,7 +80,7 @@ website/           kothar.sh (Astro + Starlight), its own npm project
 ```
 
 The core loads every `extensions/<id>/index.ts` at startup; the folder name must match the extension's `id`. Code
-changes need a restart; on/off and settings apply from the next message.
+changes to these need a restart (community extensions update without one); on/off and settings apply from the next message.
 
 ## Words
 

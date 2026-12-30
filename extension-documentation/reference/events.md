@@ -10,7 +10,7 @@ Every hook on this page except `onPermissionRequested`, `turnOptions` and the tr
 | Hook | Called when |
 |---|---|
 | `onStart(context)` | Kothar is ready for model calls (engines found, a work folder chosen), or the extension was turned on after that. Start background work here, such as summarizing chats. |
-| `onStop(context)` | The extension was turned off, or Kothar is quitting. Stop everything it has going: timers, servers, watchers, programs. Kothar waits for the promise it returns, for up to 5 seconds. It's called with or without an `onStart`, but not for an extension whose `onStart` hasn't run yet. |
+| `onStop(context)` | The extension was turned off or updated, or Kothar is quitting. Stop everything it has going: timers, servers, watchers, programs. Kothar waits for the promise it returns, for up to 5 seconds. It's called with or without an `onStart`, but not for an extension whose `onStart` hasn't run yet. |
 
 ```ts
 import type { Extension } from '@kothar/extension-api'
@@ -33,6 +33,61 @@ const heartbeat: Extension = {
 
 export default heartbeat
 ```
+
+### Updating without a restart: `busy`
+
+An update can take your extension's place while Kothar runs, so nobody has to stop their agents for it. Kothar loads the
+new version, waits until the old one isn't in the middle of anything, calls the old one's `onStop`, moves its settings
+over (`migrateSettings`) and calls the new one's `onStart`. If the new version doesn't load or start, the old one comes
+back, with its files, settings and approval as they were.
+
+| Your extension | Updates while Kothar runs |
+|---|---|
+| Lists none of `network`, `files` and `run` | Yes, as it is: everything it has goes through Kothar, which can end it. |
+| Lists any of those | Only if the version that's running has `busy`. |
+| Lists `chats` | No: an extension's own chats load as Kothar starts. |
+
+`busy(context)` is a promise and a question. Having it promises that once `onStop` has ended, **nothing of yours goes
+on**: no timer, watcher, server, program, request or open file. Kothar can't see those itself, and two versions at work
+on the same files would lose the user's data. What it returns is why the update should wait, in words that finish
+"Updates when …", or `undefined` when it's fine to stop now:
+
+```ts
+import type { Extension } from '@kothar/extension-api'
+
+const jobs = new Set<{ stop(): Promise<void> }>()
+
+const recorder: Extension = {
+  id: 'recorder',
+  name: 'Recorder',
+  description: 'Records an episode in the background.',
+  enabledByDefault: false,
+  // Settings then says "Running 1.0.0. Updates to 1.1.0 when the episode is ready."
+  busy: () => (jobs.size ? 'the episode is ready' : undefined),
+  async onStop() {
+    await Promise.all([...jobs].map((job) => job.stop()))
+  },
+}
+
+export default recorder
+```
+
+- It's called about once a second while an update waits. Keep it quick and synchronous: a promise, or a throw, counts as
+  busy.
+- Kothar already waits for what it sees: a tool, hook or host call of yours that's still running, a question to the
+  user, a chat you hold with `host.wait`, your `setup`'s download, an upgrade, text typed into your forms and editors and
+  not sent, and an open popup. It doesn't wait for a whole turn. Calls that come while the update waits still go to the
+  old version.
+- `onStop` has 5 seconds. If it takes longer or throws, Kothar leaves the extension off until it restarts, and tells the
+  user, since something of the old version may still run.
+- What you only kept in memory is gone in the new version, as after a restart. Save it with `host.storage`.
+- A `host` the old version kept refuses every call once it's replaced ("This copy of … was replaced").
+- If the new version changed files in `host.storage` before it failed to start, Kothar doesn't change those back. Do
+  risky moves in [`upgrades`](extension.md), which the user starts.
+- `busy` needs nothing in `uses`, and Kothar versions without it ignore it. `onStop` needs `events`.
+- Node never unloads code, so each update keeps some memory until Kothar restarts: 0.1 to 1 MB for most of the
+  official extensions, about 4 MB for the largest. A new version whose code never gives the turn back (an endless loop)
+  freezes Kothar, which leaves that extension off at the next start.
 
 Background work has no hook to throw from, so report failures with [`host.error`](host.md#errors).
 

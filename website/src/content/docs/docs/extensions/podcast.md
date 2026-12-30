@@ -4,7 +4,7 @@ description: Listen to a research report as a short podcast of two hosts talking
 ---
 
 **Podcast** is a community extension with [its own repo](https://github.com/billwang7599/kothar-podcast), MIT licensed.
-Install it from the Marketplace (⌘⇧X), then **Turn on…** and restart Kothar. It turns a research report into a short episode, about 6 to 9 minutes,
+Install it from the Marketplace (⌘⇧X), then **Turn on…**. It turns a research report into a short episode, about 6 to 9 minutes,
 of two hosts talking it through, so you can listen instead of reading. Everything is made on your Mac: your own engine
 writes the script, and a voice on your Mac reads it. Nothing is sent to a voice service.
 

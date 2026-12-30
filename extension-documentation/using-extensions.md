@@ -429,15 +429,18 @@ computer" or "Reads your chats". If you confirm, it downloads the extension from
    and flip its switch.
 2. Kothar shows where the extension comes from and what it says it uses. If **Community extensions** is off, the same
    confirm says so and turns it on too. Confirm.
-3. The Marketplace says **Starts when Kothar restarts**, beside a **Restart** button, and Settings shows **Restart Kothar
-   to apply**. Click **Restart**.
 
-Extensions load when Kothar starts, so turning one on, turning it off, or updating it takes a restart. If chats are
-running, Kothar asks before restarting, since a restart stops them. Run from source (`npm run dev`), **Restart**
-restarts the core in place and the window reconnects.
+It starts at once, and turning it off stops it at once. Your chats keep running. Only a few cases still need a restart:
 
-Each extension's row shows its state, such as **Starts when Kothar restarts** or **Running 1.0.0. Restart Kothar to run
-1.1.0**. If an extension fails to load, its row says why.
+- An extension with a chat of its own starts, and updates, when Kothar restarts.
+- One that didn't stop cleanly when it was turned off or updated may have left something running, so it starts again only
+  after a restart.
+
+Its row then says so, such as **Starts when Kothar restarts**, beside a **Restart** button. If chats are running, Kothar
+asks before restarting, since a restart stops them. Run from source (`npm run dev`), **Restart** restarts the core in
+place and the window reconnects.
+
+If an extension fails to load, its row says why.
 One that never finishes starting freezes Kothar. Force-quit it and open it again: Kothar leaves that extension off and says
 so, and you can turn it on again to try once more.
 
@@ -463,7 +466,15 @@ rest still update, and its row says why.
 - **Otherwise it turns off** until you turn it on again. The popup then names what changed.
 - **One that was off stays off.**
 
-An extension that needs a restart to run its new version says so, once for all of them, beside **Restart**.
+The new version starts without a restart if the extension allows it, and the confirmation says which way it goes. While
+the extension is in the middle of something, such as an agent using it, a question to you or text you're typing in it, its
+row says what the update waits for (**Running 1.0.0. Updates to 1.1.0 when you finish typing in it**), and the old version keeps
+working. **Restart** is there if you'd rather not wait. If the new version can't start, Kothar goes back to the old one,
+with its settings and your approval as they were, and tells you why.
+
+One that uses the network, files or programs and doesn't say it can be updated this way waits for a restart, and says
+so, once for all of them, beside **Restart**. Each update without a restart keeps a little memory (up to a few MB) until
+Kothar restarts.
 
 Files changed any other way, such as `main.mjs` edited on disk, don't run either: at the next start Kothar turns the
 extension off and says why on its row. Reinstalling a local extension with the same files keeps it on.
@@ -490,7 +501,7 @@ without publishing anything. It's how you try your own extension before you shar
 - **Themes:** a folder with `<id>.json` theme files, in the folder itself or in a `themes/` folder inside it.
 
 Things installed this way are marked **Local**, and the Marketplace never offers to update them. After you change
-your extension, build it again and press **Reinstall** to copy it again, then restart.
+your extension, build it again and press **Reinstall** to copy it again, then turn it on again.
 
 ### Uninstall
 

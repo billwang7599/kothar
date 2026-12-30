@@ -1254,8 +1254,8 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
   const community = row.type === 'extension' && row.installed && info?.community ? info : undefined
   const off = community && (!community.enabled || !communityExtensions)
   const status = community && extensionStatus(community, communityExtensions)
-  // An update that waits its turn needn't: a restart starts it too.
-  const updateWaits = !!community?.community!.switching?.waitsFor
+  // An update that waits its turn needn't: a restart starts it too, where Kothar can restart itself.
+  const updateWaits = !!community?.community!.switching?.waitsFor && restart?.canRestart === true
   const waitsForRestart = community && !off && !community.community!.switching && community.community!.running !== community.community!.version
   return (
     <ItemPage

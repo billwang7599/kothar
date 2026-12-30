@@ -118,7 +118,7 @@ export const extensionPages = (extensions: ExtensionInfo[]): Page[] =>
           <>
             {restart && <RestartNotice restart={restart} running={running ?? 0} connected={connected} send={send} />}
             {/* Its row under Installed opens it and the page's title names it, so its first row leads with what it does. */}
-            <ExtensionPage as="own" extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} communityExtensions={communityExtensions} newVersion={newVersionOf(extension, props)} restart={restart && <RestartButton restart={restart} running={running ?? 0} connected={connected} send={send} />} />
+            <ExtensionPage as="own" extension={extension} connected={connected} send={send} openMarketplace={openMarketplace} communityExtensions={communityExtensions} newVersion={newVersionOf(extension, props)} restart={restart?.canRestart && <RestartButton restart={restart} running={running ?? 0} connected={connected} send={send} />} />
           </>
         )
       },
