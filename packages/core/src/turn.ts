@@ -73,6 +73,8 @@ export const UNSANDBOXED_NEEDS_EDIT_ANYWHERE = true
 export { COMMAND_SANDBOX_REFUSAL, SANDBOX_REFUSAL }
 // Why a finished subagent kept for its own subagents reported again: it was stopped before they all reported back.
 export const STOPPED_AWAITING = 'It was stopped while subagents it started were still working, so they were stopped too and their results are lost.'
+// Why a subagent stopped while its first message still waited (for a slot, or for Kothar to be online) has no reply.
+export const STOPPED_UNSTARTED = 'It was stopped before it started, so it did nothing.'
 
 const ALREADY_RUNNING = 'A turn is already running in this chat'
 
@@ -459,8 +461,9 @@ export function openTurns(deps: TurnDeps) {
     asks.drop(chat, 'The turn ended before it was answered')
     setStatus(chat, 'idle')
     // Only spaces and Home show unread; a worker is removed once it reports, so it keeps no read state. A turn cut off
-    // by quitting didn't finish, so it isn't unread after the restart.
-    if (!chat.info.worker && !isQuitting()) updateChat(chat, { doneAt: end.at }, { later: true })
+    // by quitting (stopped, or its engine exited) didn't finish, so it isn't unread after the restart.
+    const cutOff = isQuitting() && (end.type === 'session.ended' || !!end.error)
+    if (!chat.info.worker && !cutOff) updateChat(chat, { doneAt: end.at }, { later: true })
     if (allStopped()) allStoppedWaiters.splice(0).forEach((resolve) => resolve())
     if (isQuitting()) return
     const turn = chat.turn ?? { text: '', tools: [] }
@@ -550,10 +553,11 @@ export function openTurns(deps: TurnDeps) {
     leave(chat)
   }
 
-  const stopAwaiting = (chat: Chat) => {
+  // Stop on a worker with nothing running: it goes, and its lead hears why there's no more to come.
+  const stopIdle = (chat: Chat, why: string) => {
     if (!chats.has(chat.info.id) || isQuitting()) return
     const parent = chat.info.quiet ? undefined : parentOf(chat)
-    if (parent) reportErrors(() => deliver(parent, reportOf(chat, STOPPED_AWAITING)))
+    if (parent) reportErrors(() => deliver(parent, reportOf(chat, why)))
     leave(chat)
   }
 
@@ -1376,10 +1380,15 @@ export function openTurns(deps: TurnDeps) {
     }
   }
 
+  const isUnstarted = (chat: Chat) =>
+    chat.info.worker === true && chat.turns === 0 && !chat.cutOff && chat.status === 'idle' && !chat.held && chat.queue.length > 0
+
   // asked: a Stop from the user, a lead or an extension, rather than Kothar's own (a usage limit an extension takes on).
   const interrupt = (chat: Chat, force: boolean, asked = true) => {
     // Stop on a finished worker kept for its subagents: they stop and go with it, and its lead hears so.
-    if (asked && chat.awaitingChildren && chat.status === 'idle' && !chat.session && !chat.held) return stopAwaiting(chat)
+    if (asked && chat.awaitingChildren && chat.status === 'idle' && !chat.session && !chat.held) return stopIdle(chat, STOPPED_AWAITING)
+    // Stop on a worker that hasn't started, its first message still waiting: it never does.
+    if (asked && isUnstarted(chat)) return stopIdle(chat, STOPPED_UNSTARTED)
     // Stop on a worker a restart cut off: nothing runs and its lead was told, so it goes, its changes left for review.
     if (asked && chat.cutOff && chat.status === 'idle' && !chat.session && !chat.queue.length) return leave(chat)
     if (asked && (chat.status !== 'idle' || chat.held)) chat.stopAsked = true

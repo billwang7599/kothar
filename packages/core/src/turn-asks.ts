@@ -77,6 +77,11 @@ export function openTurnAsks(deps: TurnAsksDeps) {
     }
   }
 
+  // An answered request lets a waiting chat run on, unless another, or an extension's wait, still holds it.
+  const runOn = (chat: Chat) => {
+    if (chat.status === 'waiting' && chat.pendingRequests.size === 0 && chat.waits.size === 0) setStatus(chat, 'running')
+  }
+
   const recordPermission = (chat: Chat, request: PermissionRequest, allow: boolean, rule: string, message?: string) =>
     activity?.emit(chat.info.id, () => ({
       kind: 'permission',
@@ -149,6 +154,7 @@ export function openTurnAsks(deps: TurnAsksDeps) {
         forget(chat, requestId)
         const resolvedAt = now().toISOString()
         append(chat, { at: resolvedAt, type: 'permission.resolved', requestId, allow: verdict.allow, auto: true, ...(verdict.outside && { outside: true as const }) })
+        runOn(chat)
         recordPermission(chat, event, verdict.allow, verdict.rule, verdict.message)
         respondTo(ref.session, requestId, verdict)
       }
@@ -235,7 +241,7 @@ export function openTurnAsks(deps: TurnAsksDeps) {
     }
     chat.pendingRequests.delete(entry.requestId)
     append(chat, entry)
-    if (chat.pendingRequests.size === 0 && chat.waits.size === 0) setStatus(chat, 'running')
+    runOn(chat)
     return chat.session
   }
 
