@@ -83,6 +83,10 @@ async function start(workers = { enabled: false, limit: 4 }) {
       const status = chats.find((c) => c.id === chatId)!.status
       return status === 'idle' ? 'sent' : status === 'running' ? 'steered' : 'queued'
     },
+    message(fromId, toId, text) {
+      calls.push(['message', fromId, toId, text])
+      return chats.find((c) => c.id === toId)!.status === 'idle' ? 'sent' : 'queued'
+    },
     async reviewWorker(chatId, workerId, action) {
       calls.push(['reviewWorker', chatId, workerId, action])
       return `Merged subagent "${workerId}"`
@@ -231,24 +235,22 @@ describe('Kothar MCP server', () => {
     expect(calls).toEqual([])
   })
 
-  it('sends a message to a chat it can reach, steering or queueing it into a busy one', async () => {
+  it("sends Home's message to a space as its own, and one to its subagent as the composer would, steered or queued", async () => {
     const { chats, calls, tool, grant } = await start()
     const token = grant('main')
-    expect(await tool(token, 'send_message', { chatId: 'cccc0001', text: 'Go on' })).toEqual({
-      isError: false,
-      text: '{"delivered":"sent"}',
-    })
+    const send = async (chatId: string, text: string) => JSON.parse((await tool(token, 'send_message', { chatId, text })).text)
+    expect(await send('cccc0001', 'Go on')).toEqual({ delivered: 'sent', replyComesBack: true })
     chats.find((c) => c.id === 'aaaa0001')!.status = 'running'
-    expect(await tool(token, 'send_message', { chatId: 'aaaa0001', text: 'Hi' })).toEqual({
-      isError: false,
-      text: '{"delivered":"steered"}',
-    })
-    chats.find((c) => c.id === 'bbbb0001')!.status = 'waiting'
-    expect((await tool(token, 'send_message', { chatId: 'bbbb0001', text: 'Hey' })).text).toBe('{"delivered":"queued"}')
+    expect(await send('aaaa0001', 'Hi')).toEqual({ delivered: 'queued', replyComesBack: true })
+    chats.push(chat('eeee0001', { parentId: 'main', worker: true, status: 'running' }))
+    expect(await send('eeee0001', 'Look here')).toEqual({ delivered: 'steered' })
+    chats.at(-1)!.status = 'waiting'
+    expect(await send('eeee0001', 'And here')).toEqual({ delivered: 'queued' })
     expect(calls).toEqual([
-      ['deliver', 'cccc0001', 'Go on'],
-      ['deliver', 'aaaa0001', 'Hi'],
-      ['deliver', 'bbbb0001', 'Hey'],
+      ['message', 'main', 'cccc0001', 'Go on'],
+      ['message', 'main', 'aaaa0001', 'Hi'],
+      ['deliver', 'eeee0001', 'Look here'],
+      ['deliver', 'eeee0001', 'And here'],
     ])
   })
 

@@ -729,13 +729,13 @@ it("runs an extension's tool, whose host makes a top-level chat and starts it, s
   expect(sessions.at(-1)?.prompt).toBe('Look around')
   expect(sessions.at(-1)?.options).toMatchObject({ cwd: join(garage, 'work', chatId), extraDirs: folders })
 
-  // Busy, it queues the message for the end of the turn, as the composer does when the engine can't steer.
-  expect(await json(bearer, 'send_message', { chatId, text: 'more' })).toEqual({ delivered: 'queued' })
+  // Busy, the message waits for the end of the turn.
+  expect(await json(bearer, 'send_message', { chatId, text: 'more' })).toEqual({ delivered: 'queued', replyComesBack: true })
   expect(chatIn(core, chatId).queue).toMatchObject([{ text: 'more' }])
   sessions.at(-1)!.end()
   expect(sessions.at(-1)?.prompt).toContain('more')
   sessions.at(-1)!.end()
-  expect(await json(bearer, 'send_message', { chatId, text: 'again' })).toEqual({ delivered: 'sent' })
+  expect(await json(bearer, 'send_message', { chatId, text: 'again' })).toEqual({ delivered: 'sent', replyComesBack: true })
   expect(sessions.at(-1)?.prompt).toContain('again')
 })
 

@@ -5,6 +5,8 @@
 // MAX_SPACE_HOPS, so two spaces can't keep waking each other. Only the user's own words start a chain afresh: a turn
 // a subagent's or extension's report, or an extension's message, starts carries on the chain of the turn before it, so
 // a chain can't start over by going through a subagent or a background process.
+// Home messages a space the same way (a chat that sees every chat, ExtensionChat.seesAll). It reaches spaces with the
+// switch on or off, so the switch never holds back its messages or their replies.
 // A sender never waits on a reply that won't come: if the other space is deleted or archived with the message still
 // queued, the user takes it out of the queue, the switch goes off, or Kothar quits mid-answer, it hears why (UNANSWERED).
 // A sender archived meanwhile gets the reply in its queue all the same, where it waits until the sender is unarchived.
@@ -118,8 +120,9 @@ type Chat = {
 type Queued = { text: string; report: { chatId: string; name: string; error?: string; space: { hops: number; reply?: true } } }
 
 export type SpaceMessagesDeps<C extends Chat> = {
-  // Settings → Permissions → Spaces can see each other.
-  on: () => boolean
+  // Whether a sender's messages are answered: Settings → Permissions → Spaces can see each other, and always for a chat
+  // that sees every chat (Home).
+  open: (senderId: string) => boolean
   // A chat the user can see, by id.
   chat: (chatId: string) => C | undefined
   // Every chat, for taking the messages still queued out of each when the switch goes off.
@@ -138,9 +141,8 @@ export type SpaceMessagesDeps<C extends Chat> = {
 
 // A message from another space still waiting in the queue, not a reply to one of this space's own.
 const isQuestion = (q: { report?: QueuedReport }) => q.report?.space !== undefined && !q.report.space.reply
-const isSpace = (chat: Chat) => !chat.info.worker && chat.info.extension === undefined
 
-export function openSpaceMessages<C extends Chat>({ on, chat, chats, enqueue, deliver, setQueue, replied, setReplied }: SpaceMessagesDeps<C>) {
+export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, deliver, setQueue, replied, setReplied }: SpaceMessagesDeps<C>) {
   // Only queued, not run: for a sender that's archived, until it's unarchived (core.ts runs its queue then).
   const hold = (sender: C, message: Queued) => setQueue(sender, [...sender.queue, { id: randomUUID().slice(0, 8), ...message } as C['queue'][number]])
   // Each sender gets the space's reply (or, with no answer coming, why not) once. A sender that's archived gets it in
@@ -164,6 +166,11 @@ export function openSpaceMessages<C extends Chat>({ on, chat, chats, enqueue, de
     }
     return sent
   }
+  // A turn's reply to its senders. One the switch went off for hears only that it won't come: the reply stays here.
+  const answer = (space: C, to: { chatId: string; hops: number }[], text: string, error?: string, put = deliver) => [
+    ...replyTo(space, to.filter((t) => open(t.chatId)), text, error, put),
+    ...replyTo(space, to.filter((t) => !open(t.chatId)), '', UNANSWERED.off, put),
+  ]
   // A turn's reply went to sent: kept with what went before for the same turn, so a restart doesn't hand it over again.
   const keepReplied = (space: C, at: string | undefined, sent: string[]) => {
     if (at === undefined || !sent.length) return
@@ -202,9 +209,7 @@ export function openSpaceMessages<C extends Chat>({ on, chat, chats, enqueue, de
       return !logged && !sender.queue.some((q) => fromSpace(q.report))
     })
     if (!owed.length) return
-    const error = ended.error
-    const sent = on() ? replyTo(space, owed, text, error, put) : replyTo(space, owed, '', UNANSWERED.off, put)
-    keepReplied(space, at, sent)
+    keepReplied(space, at, answer(space, owed, text, ended.error, put))
   }
   const questionsIn = (queue: C['queue']) =>
     queue.filter(isQuestion).map((q) => ({ chatId: q.report!.chatId, hops: q.report!.space!.hops }))
@@ -214,7 +219,7 @@ export function openSpaceMessages<C extends Chat>({ on, chat, chats, enqueue, de
    * changes are still summed up has answered already: that reply goes first, as nothing is left to send it afterwards.
    */
   const unanswered = (space: C, why: string, queue: C['queue'] = space.queue, take = false) => {
-    if (!isSpace(space)) return
+    if (space.info.worker) return
     if (why === UNANSWERED.deleted && space.finishing) handOver(space, deliver)
     const questions = questionsIn(queue)
     if (!questions.length) return
@@ -233,27 +238,27 @@ export function openSpaceMessages<C extends Chat>({ on, chat, chats, enqueue, de
       return to.queue.some((q) => q.report === report) ? 'queued' : 'sent'
     },
     /**
-     * A space's turn ended: its final reply goes back to each space whose message started it. With the switch turned
-     * off meanwhile, the reply stays in this space and its senders hear only that it won't come.
+     * A space's turn ended: its final reply goes back to each space whose message started it (answer).
      */
     turnEnded(space: C, error?: string) {
       if (space.info.worker) return
       const { to, text } = repliesOwed(space.entries)
       if (!to.length) return
-      const sent = on() ? replyTo(space, to, text, error) : replyTo(space, to, '', UNANSWERED.off)
-      keepReplied(space, inputAt(space), sent)
+      keepReplied(space, inputAt(space), answer(space, to, text, error))
     },
     unanswered,
-    /** The switch went off: the messages from other spaces that haven't run yet won't, and their senders hear so. */
+    /** The switch went off: other spaces' messages that haven't run yet won't, and their senders hear so. Home's stay. */
     turnedOff() {
-      for (const space of [...chats()]) unanswered(space, UNANSWERED.off, space.queue, true)
+      for (const space of [...chats()]) {
+        unanswered(space, UNANSWERED.off, space.queue.filter((q) => q.report && !open(q.report.chatId)), true)
+      }
     },
     /**
      * At start, before anything runs: a space whose last turn a message from another space started, and that ended
      * (or was cut off) while Kothar quit, before its reply went back: it goes now (handOver). put queues without sending.
      */
     restarted(space: C, put: (chat: C, message: Queued) => void) {
-      if (isSpace(space)) handOver(space, put)
+      if (!space.info.worker) handOver(space, put)
     },
   }
 }

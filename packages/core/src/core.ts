@@ -817,7 +817,7 @@ function assembleCore(options: {
   }
   // Messages between spaces and the replies that come back (space-messages.ts).
   const spaceMessages = openSpaceMessages<Chat>({
-    on: spacesSeeEachOther,
+    open: (senderId) => spacesSeeEachOther() || seesAll(senderId),
     chat: (chatId) => {
       const chat = chats.get(chatId)
       return chat && shown(chat) ? chat : undefined

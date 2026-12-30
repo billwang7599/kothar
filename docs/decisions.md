@@ -620,6 +620,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   spaces, never their subagents, never Home, and never stops one. A space is a top-level chat no extension owns
   (`isSpace`), the one place reach looks at `extension`, since Home's own rule (`seesAll`) already covers it. Off, the
   rule and every tool list and description are exactly as before.
+- **Home's messages to spaces are marked as Home's, never sent as the user's** (`send_message` in `kothar-mcp.ts`): what
+  Home reads (a web page) could otherwise speak to any space in the user's name, and start its hop count again. They
+  wait, count hops and are answered like a message between spaces. Home reaches spaces with the switch off too, so
+  turning it off never drops its messages or their replies (`open` in `space-messages.ts`).
 - **A message between spaces rides a `worker.report` with `space`**, not a user message: it's drawn as "From <space>",
   never as the user's words, and it wakes the space as a subagent's report wakes its lead. It never steers in; it waits
   for the running turn, so the turn it starts is one turn, whose final reply goes back to the sender as "Reply from

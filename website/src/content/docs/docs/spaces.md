@@ -66,7 +66,8 @@ something without you copying it across.
 - A space can never stop another space. Messages back and forth stop after 3 in a row, so two spaces can't keep
   waking each other; the agent is told, and tells you instead.
 - **Settings → Permissions → Spaces can see each other** turns this off. Off, each space reaches only its own
-  subagents. Home always sees every space.
+  subagents. Home always sees every space, and its messages to them work the same way: **From Home**, with the reply
+  going back to it.
 
 ## Search and commands
 

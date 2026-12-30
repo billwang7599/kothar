@@ -888,6 +888,201 @@ describe('a chain between spaces keeps its count through other wakes', () => {
   })
 })
 
+// A chat that sees every chat, as Home does: no space, but it reaches them all, the switch on or off.
+const HOME: Extension = {
+  id: 'home',
+  name: 'Home',
+  description: '',
+  enabledByDefault: true,
+  chats: [{ id: 'main', name: 'Home', instructions: 'HOME', seesAll: true }],
+}
+const ON = {}
+const OFF = { spacesSeeEachOther: false }
+
+describe("Home's messages to spaces", () => {
+  const queuedFrom = (t: Awaited<ReturnType<typeof start>>, sender: string, from: string) =>
+    t.chat(sender).queue.filter((q) => q.report?.chatId === from).map(({ text, report }) => ({ text, report }))
+  const asks = async (t: Awaited<ReturnType<typeof start>>, chatId: string, text: string) =>
+    JSON.parse((await t.tool('main', 'send_message', { chatId, text })).text) as { delivered: string; replyComesBack?: true }
+
+  it.each([['on', ON], ['off', OFF]])("land as Home's, never the user's, and the reply comes back, with the switch %s", async (_, settings) => {
+    const t = await start(settings, [HOME])
+    const b = t.space('Payments')
+    await t.userSends('main', 'Ask Payments about its webhook')
+    const about = (await t.tools('main')).find((tool) => tool.name === 'send_message')!.description
+    expect(about).toContain('it goes as a message from "Home", never as the user')
+    expect(about).toContain(`stops after ${MAX_SPACE_HOPS} hops`)
+
+    expect(await asks(t, b, 'Webhook port?')).toEqual({ delivered: 'sent', replyComesBack: true })
+    await t.woken(b, 0)
+    expect(t.reports(b)).toMatchObject([{ chatId: 'main', name: 'Home', text: 'Webhook port?', space: { hops: 1 } }])
+    expect(t.chat(b).entries.some((e) => e.type === 'user.message')).toBe(false)
+    expect(t.sessionOf(b).prompt).toContain('Message from the space "Home" (main), sent by its agent, not the user')
+
+    const turns = t.turns('main')
+    await t.replies(b, 'Port 4242')
+    await until(() => t.chat('main').queue.length === 1)
+    expect(t.chat(b).lastTurn).toEqual({ asked: 'Webhook port?', askedBy: 'Home', answer: 'Port 4242' })
+    await t.replies('main', 'Asked.')
+    await t.woken('main', turns)
+    expect(t.reports('main')).toMatchObject([{ chatId: b, name: 'Payments', text: 'Port 4242', space: { hops: 1, reply: true } }])
+    expect(t.sessionOf('main').prompt).toContain('Reply from the space "Payments"')
+    await t.replies('main', 'It is 4242.')
+    await until(() => t.chat('main').status === 'idle')
+    // Home's own turn is still about what the user asked it, and the reply to a reply goes nowhere.
+    expect(t.chat('main').lastTurn).toEqual({ asked: 'Ask Payments about its webhook', answer: 'It is 4242.' })
+    expect(t.reports(b)).toHaveLength(1)
+    // Home still stops any space.
+    await t.userSends(b, 'Work on refunds')
+    await t.userSends('main', 'Stop Payments')
+    expect((await t.tool('main', 'stop_chat', { chatId: b })).isError).toBe(false)
+    await until(() => t.chat(b).status === 'idle')
+  })
+
+  it.each([['on', ON], ['off', OFF]])('wait for a busy space, and for an offline one, with the switch %s', async (_, settings) => {
+    const t = await start(settings, [HOME])
+    const b = t.space('Payments')
+    const c = t.space('Shipping')
+    await t.userSends(b, 'Work on refunds')
+    await t.userSends('main', 'Ask both')
+    expect((await asks(t, b, 'Done yet?')).delivered).toBe('queued')
+    t.online(false)
+    expect((await asks(t, c, 'Courier?')).delivered).toBe('queued')
+    expect(t.chat(c).queue).toHaveLength(1)
+    t.online(true)
+    await t.woken(c, 0)
+    await t.replies(c, 'DHL')
+    // The user's own turn ends first, and its reply isn't Home's to get.
+    await t.replies(b, 'Refunds are in.')
+    await t.woken(b, 1)
+    expect(queuedFrom(t, 'main', b)).toEqual([])
+    await t.replies(b, 'Yes, shipped.')
+    expect(t.chat('main').queue.map((q) => q.text)).toEqual(['DHL', 'Yes, shipped.'])
+  })
+
+  it(`stop after ${MAX_SPACE_HOPS} hops, as a chain between spaces does, until the user writes again`, async () => {
+    const t = await start(ON, [HOME])
+    const b = t.space('Payments')
+    const c = t.space('Shipping')
+    await t.userSends('main', 'Keep asking Payments')
+    for (let hop = 1; hop <= MAX_SPACE_HOPS; hop++) {
+      const [homeTurns, turns] = [t.turns('main'), t.turns(b)]
+      await asks(t, b, `Question ${hop}`)
+      await t.woken(b, turns)
+      expect(t.reports(b).at(-1)!.space).toEqual({ hops: hop })
+      if (hop === MAX_SPACE_HOPS) {
+        // The chain Home started counts for the space's own messages too.
+        expect((await t.tool(b, 'send_message', { chatId: c, text: 'Pass it on' })).text).toContain(`already gone ${MAX_SPACE_HOPS} hops`)
+      }
+      await t.replies(b, `Answer ${hop}`)
+      await t.replies('main', `Noted ${hop}`)
+      await t.woken('main', homeTurns)
+    }
+    const refused = await t.tool('main', 'send_message', { chatId: c, text: 'One more' })
+    expect(refused).toMatchObject({ isError: true, text: expect.stringContaining('Not sent to "Shipping"') })
+    expect(t.turns(c)).toBe(0)
+    await t.replies('main', 'Stopped.')
+    await until(() => t.chat('main').status === 'idle')
+    await t.userSends('main', 'Ask Shipping')
+    await asks(t, c, 'Courier?')
+    await t.woken(c, 0)
+    expect(t.reports(c).at(-1)!.space).toEqual({ hops: 1 })
+  })
+
+  it("still wait and are still answered once the switch goes off; another space's in the same queue go as before", async () => {
+    const t = await start(ON, [HOME])
+    const a = t.space('Storefront')
+    const b = t.space('Payments')
+    const c = t.space('Shipping')
+    await t.userSends(c, 'Work on labels')
+    await t.userSends(a, 'Ask both')
+    await t.userSends('main', 'Ask both')
+    // Both ask Payments, which answers them in one turn; both wait in Shipping's queue.
+    t.online(false)
+    await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
+    await asks(t, b, 'Webhook host?')
+    t.online(true)
+    await t.woken(b, 0)
+    await t.tool(a, 'send_message', { chatId: c, text: 'Courier?' })
+    await asks(t, c, 'Tracking?')
+    expect(t.chat(c).queue.map((q) => q.text)).toEqual(['Courier?', 'Tracking?'])
+
+    t.handle({ type: 'spacesSeeEachOther.set', on: false })
+    expect(t.chat(c).queue.map((q) => q.text)).toEqual(['Tracking?'])
+    expect(queuedFrom(t, a, c)).toMatchObject([{ text: '', report: { error: UNANSWERED.off } }])
+    expect(queuedFrom(t, 'main', c)).toEqual([])
+    await t.replies(b, 'pay.local:4242')
+    expect(queuedFrom(t, a, b)).toMatchObject([{ text: '', report: { error: UNANSWERED.off } }])
+    expect(queuedFrom(t, 'main', b)).toEqual([{ text: 'pay.local:4242', report: { chatId: b, name: 'Payments', space: { hops: 1, reply: true } } }])
+    await t.replies(c, 'Labels done.')
+    await t.woken(c, 1)
+    await t.replies(c, 'DHL-1')
+    expect(queuedFrom(t, 'main', c)).toMatchObject([{ text: 'DHL-1' }])
+  })
+
+  it('say why no answer comes when the space is archived or deleted, or the user takes the message out', async () => {
+    const t = await start(OFF, [HOME])
+    const [b, c, d] = [t.space('Payments'), t.space('Shipping'), t.space('Tax')]
+    await t.userSends('main', 'Ask all three')
+    t.online(false)
+    for (const id of [b, c, d]) expect((await asks(t, id, 'Status?')).delivered).toBe('queued')
+    t.handle({ type: 'chat.delete', chatId: b })
+    t.handle({ type: 'chat.archive', chatId: c, archived: true })
+    t.handle({ type: 'chat.unqueue', chatId: d, id: t.chat(d).queue[0]!.id })
+    expect(t.chat('main').queue.map((q) => q.report!.error)).toEqual([UNANSWERED.deleted, UNANSWERED.archived, UNANSWERED.removed])
+    expect(t.chat(c).queue).toEqual([])
+  })
+
+  it.each([['on', ON], ['off', OFF]])('are answered after a restart mid-answer, once, with the switch %s', async (_, settings) => {
+    const t = await start(settings, [HOME])
+    const b = t.space('Payments')
+    await t.userSends('main', 'Ask Payments')
+    await asks(t, b, 'Webhook port?')
+    await t.woken(b, 0)
+    await t.replies('main', 'Asked.')
+    await t.core.close()
+    const again = await start({}, [HOME], t.garage)
+    expect(queuedFrom(again, 'main', b)).toMatchObject([{ report: { name: 'Payments', error: expect.any(String), space: { hops: 1, reply: true } } }])
+    expect(again.chat('main').queue[0]!.report!.error).not.toBe(UNANSWERED.off)
+    await again.core.close()
+    const third = await start({}, [HOME], t.garage)
+    expect(queuedFrom(third, 'main', b)).toHaveLength(1)
+  })
+
+  it("are still Home's when the turn is tried again, and go with Undo, never into the user's message box", async () => {
+    const t = await start(ON, [HOME])
+    const b = t.space('Payments')
+    await t.userSends('main', 'Ask Payments')
+    await asks(t, b, 'Webhook port?')
+    await t.woken(b, 0)
+    t.handle({ type: 'chat.interrupt', chatId: b })
+    await until(() => t.chat(b).status === 'idle')
+    expect(queuedFrom(t, 'main', b)).toMatchObject([{ report: { error: 'Interrupted' } }])
+    t.handle({ type: 'chat.retry', chatId: b, entry: t.chat(b).entries.findLastIndex((e) => e.type === 'turn.completed') })
+    await t.woken(b, 1)
+    expect(t.reports(b)).toMatchObject([
+      { chatId: 'main', space: { hops: 1 } },
+      { chatId: 'main', space: { hops: 1 }, again: true },
+    ])
+    expect(t.chat(b).entries.some((e) => e.type === 'user.message')).toBe(false)
+    await t.replies(b, 'Port 4242')
+    expect(queuedFrom(t, 'main', b).at(-1)).toMatchObject({ text: 'Port 4242' })
+    // It isn't the user's to edit; deleting it is.
+    const entry = t.chat(b).entries.findIndex((e) => e.type === 'worker.report')
+    expect(() => t.handle({ type: 'chat.editMessage', chatId: b, entry, text: 'Mine now' })).toThrow()
+    t.handle({ type: 'chat.deleteMessage', chatId: b, entry })
+    expect(JSON.stringify(t.chat(b).entries)).not.toContain('Webhook port?')
+  })
+
+  it("Home messages its own subagents as before: as the lead's own words, with no reply of their own", async () => {
+    const t = await start(ON, [HOME])
+    await t.userSends('main', 'Start a subagent')
+    const { chatId: worker } = JSON.parse((await t.tool('main', 'spawn_subagent', { task: 'Look around' })).text)
+    await t.woken(worker, 0)
+    expect(await asks(t, worker, 'And here')).toEqual({ delivered: 'steered' })
+  })
+})
+
 describe('hops and owed replies', () => {
   const at = '2026-12-18T00:00:00.000Z'
   const later = '2026-12-18T00:01:00.000Z'

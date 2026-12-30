@@ -35,10 +35,10 @@ type Hub = {
   roles(chatId: string): ExtensionModelRole[]
   // Settings → Permissions → Spaces can see each other: a space reaches every other space (reach.ts). Absent: off.
   spacesSeeEachOther?(): boolean
-  // A message from one space to another (space-messages.ts): it lands as "From <space>", and the turn it starts
+  // A message from a space or Home to a space (space-messages.ts): it lands as "From <sender>", and the turn it starts
   // replies on its own. Throws, in words for the agent, once the chain is at its hop limit.
-  message?(fromId: string, toId: string, text: string): 'sent' | 'queued'
-  // A message for a chat that may be mid-turn, as its composer sends one: steered in, queued or sent.
+  message(fromId: string, toId: string, text: string): 'sent' | 'queued'
+  // A message for the caller's own subagent, as its composer sends one: steered in, queued or sent.
   deliver(chatId: string, text: string): 'sent' | 'steered' | 'queued'
   // What the chat's Stop button does.
   stop(chatId: string): void
@@ -64,7 +64,7 @@ type Hub = {
 
 const spacesOn = (hub: Hub) => hub.spacesSeeEachOther?.() === true
 const reachesFrom = (hub: Hub, caller: ChatState, chat: ChatState) => reaches(caller, chat, hub.seesAll(caller.id), spacesOn(hub))
-// Reached only because both are spaces: messaged, never stopped, and its reply comes back on its own.
+// Reached only because both are spaces: never stopped.
 const reachedAsSpace = (hub: Hub, caller: ChatState, chat: ChatState) =>
   reachesAsSpace(caller, chat, spacesOn(hub)) && !reaches(caller, chat, hub.seesAll(caller.id))
 // What the reach tools add about other spaces while Spaces can see each other is on for this caller.
@@ -179,11 +179,16 @@ const TOOLS: Record<string, Tool> = {
         ? ' To another space it goes as a message from this space, never as the user, and waits for its current turn ' +
           "to end. That space's final reply comes back to you as a message on its own when its turn ends, so don't " +
           `poll it or wait for it. A chain of messages between spaces stops after ${MAX_SPACE_HOPS} hops.`
-        : ''),
+        : hub.seesAll(caller.id)
+          ? ` To a space it goes as a message from "${caller.name}", never as the user, and waits for its current turn ` +
+            "to end. That space's final reply comes back to you as a message on its own when its turn ends, so don't " +
+            `poll it or wait for it. A chain of such messages stops after ${MAX_SPACE_HOPS} hops.`
+          : ''),
     input: z.object({ chatId: z.string(), text: z.string().min(1) }),
     run({ hub, caller, reachable }: Context, { chatId, text }: { chatId: string; text: string }) {
       const chat = reachable(chatId)
-      if (reachedAsSpace(hub, caller, chat) && hub.message) return { delivered: hub.message(caller.id, chatId, text), replyComesBack: true }
+      // Only the user speaks as the user: to anything but its own subagent, a chat's message is marked as its own.
+      if (!chat.worker) return { delivered: hub.message(caller.id, chatId, text), replyComesBack: true }
       return { delivered: hub.deliver(chatId, text) }
     },
   },
