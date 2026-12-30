@@ -21,14 +21,14 @@ import { LiveTime } from '../live-time.tsx'
 import { UserText } from '../lists.tsx'
 import { useReveal, type RevealFrom } from '../smooth.ts'
 import { openReportCard, reportCardKey, ReportsOpen, useReportCardChoice } from '../steps.ts'
-import { deniedStep, failedStep, type ChatView, type Item, type PanelView } from '../state.ts'
+import { deniedStep, failedStep, type ChatView, type Item, type PanelView, type Permission } from '../state.ts'
 import { SentAttachments } from './attachments.tsx'
 import { MessageActions } from './message-actions.tsx'
 import { deleteItem, EditBox, editItem, isLastMessage, MessageMenu, undoItem, type MessageMenuItem } from './message-menu.tsx'
 import { detailsFor, MessageDetails } from './message-details.tsx'
 import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
 import { foldKey } from './folds.ts'
-import { AnsweredElsewhere, PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
+import { AnsweredElsewhere, blockedOutside, OutsideLine, PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import { QuoteCards, showQuoted, splitQuotes } from './quote.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
@@ -800,6 +800,9 @@ function ReplyEnd({ text, chat, connected, send, messageActions, children }: Rep
   )
 }
 
+/** Denied by Kothar or an extension, without asking the user. */
+const blockedStep = (item: Item) => deniedStep(item) && !!(item.kind === 'tool' ? item.permission : item.kind === 'permission' ? item : undefined)?.auto
+
 /** One count after the steps' summary: a dot, a comma for screen readers, and the words in their colour. */
 function StepCount({ className, count, children }: { className: string; count: 'failed' | 'denied'; children: ReactNode }) {
   return (
@@ -816,10 +819,11 @@ function StepCount({ className, count, children }: { className: string; count: '
 }
 
 /**
- * "Edited 2 files, ran 1 command · 2 failed · 1 denied" (stepSummary), read with commas; denied in its verdict pill's
- * colour. The words give way first (cut, with the whole in a hint) so the failed and denied counts stay in view.
+ * "Edited 2 files, ran 1 command · 2 failed · 1 denied" (stepSummary), read with commas; denied (by the user) and
+ * blocked (by Kothar) in their verdict pills' colours. The words give way first (cut, with the whole in a hint) so the
+ * counts stay in view.
  */
-function StepCounts({ summary, failed, denied }: { summary: string; failed: number; denied: number }) {
+function StepCounts({ summary, failed, denied, blocked }: { summary: string; failed: number; denied: number; blocked: number }) {
   return (
     <span className={ROW_GAP6}>
       <Hint text={summary} whenCut>
@@ -835,6 +839,11 @@ function StepCounts({ summary, failed, denied }: { summary: string; failed: numb
       {denied > 0 && (
         <StepCount className={VERDICT_TEXT.denied} count="denied">
           {denied} denied
+        </StepCount>
+      )}
+      {blocked > 0 && (
+        <StepCount className={VERDICT_TEXT.blocked} count="denied">
+          {blocked} blocked
         </StepCount>
       )}
     </span>
@@ -899,6 +908,7 @@ export const itemId = (item: Item) =>
 
 /** A turn's steps folded into one row with their counts; failed and denied steps stay in view under it while folded. */
 export const TurnSteps = memo(function TurnSteps({ steps, ...props }: Omit<ItemProps, 'item' | 'at'> & { steps: Item[] }) {
+  const blocked = steps.filter(blockedStep).length
   const pinned = steps.flatMap((item, i) => (failedStep(item) || deniedStep(item) ? [{ item, i }] : []))
   // The steps end their reply (a tool call after its last words): the reply's Copy and ⋯ go under them.
   const { replyTails } = liveFacts(props.chat)
@@ -908,7 +918,7 @@ export const TurnSteps = memo(function TurnSteps({ steps, ...props }: Omit<ItemP
     <Row
       quiet
       fold={foldKey(props.chat.id, 'steps', steps.map(itemId).find(Boolean))}
-      summary={<StepCounts summary={stepSummary(steps)} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length} />}
+      summary={<StepCounts summary={stepSummary(steps)} failed={steps.filter(failedStep).length} denied={steps.filter(deniedStep).length - blocked} blocked={blocked} />}
       closed={
         pinned.length > 0 && (
           <StepList>
@@ -997,6 +1007,9 @@ function ItemBody(props: ItemProps) {
       </div>
     ) : null
   }
+  // The log's own word on it never changes, so a row drawn once has it.
+  // oxlint-disable-next-line react/refs -- the latest chat has the entry whenever its item is here to draw
+  const outsideOf = (permission?: Permission) => blockedOutside(live.current ?? chat, permission)
   switch (item.kind) {
     case 'report': {
       const branch = item.from === undefined ? chat.workerBranches?.[item.chatId] : undefined
@@ -1199,6 +1212,8 @@ function ItemBody(props: ItemProps) {
       // What an edit changes, while it runs or waits for a yes and once done; a failed, denied or stopped edit changed
       // nothing, so it shows none.
       const diffs = item.diffs?.length && (item.state === 'running' || item.state === 'waiting' || item.state === 'done') ? item.diffs : undefined
+      // Blocked for being outside the folders: said under the row in the user's words, in place of the agent's advice.
+      const outside = outsideOf(item.permission)
       // An edit's own word that it's done ("Edited") says nothing its diff below doesn't; a longer output still shows.
       const saidByDiff = !!diffs && item.state === 'done' && namesPath(item.summary) && !item.output.trim().includes('\n')
       const row = (
@@ -1255,7 +1270,7 @@ function ItemBody(props: ItemProps) {
               </pre>
             </CopyBlock>
           )}
-          {!saidByDiff && (
+          {!saidByDiff && !outside && (
             <CopyBlock label="Copy output" text={item.output}>
               <pre className={`${BODY} border-t pl-26`}>
                 {(item.output && <LinkedText text={item.output} />) ||
@@ -1274,9 +1289,10 @@ function ItemBody(props: ItemProps) {
         </Row>
       )
       const shown =
-        item.images?.length || item.frame || diffs ? (
+        item.images?.length || item.frame || diffs || outside ? (
           <div className="flex flex-col gap-4">
             {row}
+            {outside && <OutsideLine chat={chat} />}
             {diffs && <EditDiffs diffs={diffs} chatId={chat.id} toolId={item.toolId} />}
             {!!item.images?.length && <ToolImages paths={item.images} />}
             {item.frame && <ToolFrameView chatId={chat.id} frame={item.frame} send={send} connected={connected} running={chat.status === 'running'} />}
@@ -1340,23 +1356,26 @@ function ItemBody(props: ItemProps) {
         return <PermissionPrompt permission={item} {...promptProps} />
       }
       return (
-        <Row
-          summary={
-            <>
-              <span className={TOOL_NAME}>{item.name}</span>
-              <span className={TOOL_INPUT}>
-                {item.summary}
-              </span>
-              <Verdict permission={item} />
-            </>
-          }
-        >
-          <CopyBlock label="Copy input" text={JSON.stringify(item.input, null, 2)}>
-            <pre className={`${BODY} border-t pl-26`}>
-              <LinkedText text={JSON.stringify(item.input, null, 2)} />
-            </pre>
-          </CopyBlock>
-        </Row>
+        <div className="flex flex-col gap-4">
+          <Row
+            summary={
+              <>
+                <span className={TOOL_NAME}>{item.name}</span>
+                <span className={TOOL_INPUT}>
+                  {item.summary}
+                </span>
+                <Verdict permission={item} />
+              </>
+            }
+          >
+            <CopyBlock label="Copy input" text={JSON.stringify(item.input, null, 2)}>
+              <pre className={`${BODY} border-t pl-26`}>
+                <LinkedText text={JSON.stringify(item.input, null, 2)} />
+              </pre>
+            </CopyBlock>
+          </Row>
+          {outsideOf(item) && <OutsideLine chat={chat} />}
+        </div>
       )
   }
 }

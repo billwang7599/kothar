@@ -292,7 +292,8 @@ export type ChatEntry = { at: string } & (
   // upTo: how many entries the subagent's log held when it reported (a restart tells by it, not the clock, whether the
   // subagent has worked since).
   | { type: 'worker.report'; text: string; chatId: string; name: string; task?: string; error?: string; quiet?: true; from?: string; changes?: string[]; summary?: string[]; space?: SpaceMessage; upTo?: number; again?: true }
-  | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true }
+  // outside: Kothar refused an edit of a file in none of the chat's folders.
+  | { type: 'permission.resolved'; requestId: string; allow: boolean; auto?: true; outside?: true }
   | { type: 'question.resolved'; requestId: string; answers?: Answers }
   // panel: clicking the note opens that panel of the extension's, then sends it action. card: drawn as a card.
   | {

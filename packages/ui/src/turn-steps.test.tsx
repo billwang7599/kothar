@@ -3,11 +3,15 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { ClientMessage } from '@kothar/core/shared'
 import { Chat } from './chat.tsx'
+import { openFoldersPanel } from './chat/space-folders.tsx'
 import { mcpToolTitle } from './chat/transcript-items.tsx'
 import { reloadSteps, showStepsByDefault } from './steps.ts'
 import type { ChatView, Item } from './state.ts'
+
+vi.mock('./chat/space-folders.tsx', async (original) => ({ ...(await original<object>()), openFoldersPanel: vi.fn() }))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -63,9 +67,8 @@ const STEPS: Item[] = [
 const REPLY: Item = { kind: 'text', text: 'Fixed the rounding in totals.ts.' }
 const TURN: Item[] = [USER, ...STEPS, REPLY]
 
-function render(items: Item[], status: ChatView['status'] = 'idle', more: Partial<ChatView> = {}) {
+function render(items: Item[], status: ChatView['status'] = 'idle', more: Partial<ChatView> = {}, send: (command: ClientMessage) => void = () => {}) {
   const view: ChatView = {
-    ...more,
     id: 'c1',
     name: 'billing-api',
     folders: [],
@@ -77,6 +80,7 @@ function render(items: Item[], status: ChatView['status'] = 'idle', more: Partia
     items,
     draft: '',
     queue: [],
+    ...more,
   }
   act(() =>
     root.render(
@@ -88,7 +92,7 @@ function render(items: Item[], status: ChatView['status'] = 'idle', more: Partia
               chats={[view]}
               engines={[{ id: 'fake', enabled: true, installed: true, signedIn: true }]}
               connected
-              send={() => {}}
+              send={send}
               openSettings={() => {}}
               sidebarOpen
               toggleSidebar={() => {}}
@@ -179,7 +183,7 @@ const denied = (toolId: string, path: string, auto = false): Item =>
   })
 
 test('a denied step reads as Denied, with no Failed beside it, and the fold counts it as denied', () => {
-  render([USER, tool('t1', 'Edit', '4 files in src/'), denied('t2', '~/code/deploy/.env', true), REPLY])
+  render([USER, tool('t1', 'Edit', '4 files in src/'), denied('t2', '~/code/deploy/.env'), REPLY])
   expect(visibleText(fold()!)).toBe('Edited 1 file·1 denied')
   expect(fold()!.querySelector('[data-failed-count]')).toBeNull()
   const count = fold()!.querySelector('[data-denied-count]')!
@@ -188,6 +192,43 @@ test('a denied step reads as Denied, with no Failed beside it, and the fold coun
   expect(failedShown()).toEqual([expect.stringContaining('deploy/.env')])
   expect(failedShown()[0]).toContain('Denied')
   expect(failedShown()[0]).not.toContain('Failed')
+})
+
+test('an edit Kothar refused by itself reads as Blocked in grey, apart from the ones the user denied', () => {
+  render([USER, denied('t1', '../secrets.env'), denied('t2', '~/code/deploy/a.ts', true), tool('t3', 'Read', 'a.ts'), REPLY])
+  expect(visibleText(fold()!)).toBe('Read 1 file·1 denied·1 blocked')
+  const pills = [...container.querySelectorAll('[data-failed-steps] [data-verdict]')]
+  expect(pills.map((pill) => pill.textContent)).toEqual(['Denied', 'Blocked'])
+  expect(pills[1]!.className).toContain('text-muted')
+  // An older chat's log doesn't say why, so nothing is claimed about folders.
+  expect(container.querySelector('[data-blocked-outside]')).toBeNull()
+})
+
+describe('an edit blocked for being outside the folders', () => {
+  const ADVICE = 'Kothar lets this chat edit only inside /work. Work there, or ask the user to add the folder.'
+  const entries = [{ at: '2026-01-01T00:00:00.000Z', type: 'permission.resolved' as const, requestId: 'r-t1', allow: false, auto: true as const, outside: true as const }]
+  const blocked = { ...denied('t1', '~/code/deploy/a.ts', true), output: ADVICE } as Item
+  const line = () => container.querySelector('[data-blocked-outside]')
+  afterEach(() => vi.mocked(openFoldersPanel).mockClear())
+
+  test('says so for the user, and Add folder… only opens the folders panel', () => {
+    const send = vi.fn()
+    render([USER, blocked, REPLY], 'idle', { entries }, send)
+    expect(line()!.textContent).toBe("This file is outside the space's foldersAdd folder…")
+    act(() => rows()[0]!.click())
+    expect(container.textContent).not.toContain('ask the user')
+    send.mockClear()
+    act(() => line()!.querySelector('button')!.click())
+    expect(openFoldersPanel).toHaveBeenCalledTimes(1)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  test('offers no button where a folder can’t be added', () => {
+    for (const more of [{ worker: true as const }, { extension: 'home' }, { archived: true }]) {
+      render([USER, blocked, REPLY], 'idle', { entries, ...more } as Partial<ChatView>)
+      expect(line()!.textContent, JSON.stringify(more)).toBe("This file is outside the space's folders")
+    }
+  })
 })
 
 test('a failed step alone still counts as failed, with no denied count', () => {
@@ -332,9 +373,9 @@ test('in an Allow all chat a call let through without asking shows no pill; deni
   const items = [USER, { kind: 'text', text: 'Running them.' } as Item, asked('a', 'allowed', true), { kind: 'text', text: 'Then.' } as Item, asked('b', 'allowed', false), { kind: 'text', text: 'And.' } as Item, asked('c', 'denied', true), REPLY]
   const verdicts = () => [...container.querySelectorAll('[data-verdict]')].map((v) => v.textContent)
   render(items, 'idle', { profile: 'allow-all', allowAll: true })
-  expect(verdicts()).toEqual(['Approved', 'Denied'])
+  expect(verdicts()).toEqual(['Approved', 'Blocked'])
   render(items, 'idle')
-  expect(verdicts()).toEqual(['Allowed automatically', 'Approved', 'Denied'])
+  expect(verdicts()).toEqual(['Allowed automatically', 'Approved', 'Blocked'])
 })
 
 test('a step row moves its chevron down onto its text’s lowercase, further for a mono tool name (P-04, measured in pixels)', () => {

@@ -1268,7 +1268,8 @@ describe('edits', () => {
     symlinkSync(outside, join(home, 'link'))
     const t = await run(garage, [join(outside, 'a.ts'), join(home, '..', 'b.ts'), join(home, 'link', 'c.ts')])
     expect(statusOf(t.core, 'main')).toBe('idle')
-    expect(resolved(t).map((e) => [e.allow, e.auto])).toEqual([[false, true], [false, true], [false, true]])
+    // outside: what the window says and offers instead of the agent's own instructions, which the engine still gets.
+    expect(resolved(t).map((e) => [e.allow, e.auto, e.outside])).toEqual([[false, true, true], [false, true, true], [false, true, true]])
     for (const output of outputs(t)) expect(output).toContain(`Kothar lets this chat edit only inside ${home}`)
   })
 

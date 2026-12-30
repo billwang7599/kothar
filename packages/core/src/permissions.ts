@@ -39,13 +39,14 @@ export type PermissionContext = {
 export const READ_ONLY_REASON = 'This turn is read only: it may read and search, but not edit files or run commands that change anything.'
 
 // A verdict and the rule that gave it, as the Inspector's Activity shows it.
-export type RuledVerdict = PermissionVerdict & { rule: string }
+// outside: refused because the file is in none of the chat's folders, so adding its folder is the way out.
+export type RuledVerdict = PermissionVerdict & { rule: string; outside?: true }
 
 // A verdict answers the request; undefined leaves it to extensions and then the user.
 export const verdictOf = (request: PermissionRequest, context: PermissionContext): PermissionVerdict | undefined => {
   const ruled = decide(request, context)
   if (!ruled) return undefined
-  const { rule: _rule, ...verdict } = ruled
+  const { rule: _rule, outside: _outside, ...verdict } = ruled
   return verdict
 }
 
@@ -109,7 +110,7 @@ export const decide = (request: PermissionRequest, context: PermissionContext): 
     const place = placeOf(target, folders)
     if (!sandboxed && (!place || place.mode === 'checkout')) return undefined
     const why = place?.mode === 'readOnly' ? 'Folder mode: Read only' : 'Kothar core: the sandbox keeps edits in the work folder'
-    return { allow: false, message: refusedEditWhy(target, workDir, folders, OUTSIDE_EDIT_ADVICE), rule: why }
+    return { allow: false, message: refusedEditWhy(target, workDir, folders, OUTSIDE_EDIT_ADVICE), rule: why, ...(!place && { outside: true as const }) }
   }
   const on = (name: PermissionSwitch) => switchedOn(name, ...switches)
   // Fetching writes nothing, so it needs no sandbox.

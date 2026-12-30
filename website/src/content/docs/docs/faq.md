@@ -148,8 +148,8 @@ Agents need a work folder to work in. Click **Change…** under **Settings → G
 
 ### An edit outside the work folder was refused
 
-The tool row says **Denied**, with the rule "Kothar core: the sandbox keeps edits in the work folder", and the agent is
-told "Kothar lets this chat edit only inside …". To let agents edit a folder of yours, add it in the space's folders
+The tool row says **Blocked** and "This file is outside the space's folders", and the agent is told "Kothar lets this
+chat edit only inside …". To let agents edit a folder of yours, press **Add folder…** there and add it in the space's folders
 panel (the folder button at the top of the chat) and set its mode to **Edit in place**. Or put the chat on a profile with **Allow edits outside the work folder,
 asking first** on, from the shield in its message box. See [Permissions](/docs/permissions/).
 

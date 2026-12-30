@@ -93,7 +93,7 @@ How Kothar talks, in buttons, hints, errors and agent reports.
   action.
 - **Sentence case** everywhere, buttons included. No exclamation marks, no "Oops".
 - **Say what to do next.** An error names the fix ("Failed: Fix in Settings"). Never an exception message on screen.
-- **Neutral, not alarming.** A refused request is "Denied", not "Failure"; stopping is "Stopped", not "Killed".
+- **Neutral, not alarming.** A request the user refused is "Denied", not "Failure", and one Kothar refused by itself is "Blocked"; stopping is "Stopped", not "Killed".
 - **Agents report the same way:** a few plain bullets about what changed for the user; codenames and numbers stay in
   the details.
 
@@ -1304,9 +1304,12 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
   has them). A label or tool name never wraps: too long, it ends in "…" once the detail beside it has given way, and
   stops at 70% of the row while a detail shares it, or at 45% when that detail is why the call failed (the reason
   is what the user needs there); a short one is never cut.
-- **No pill for what Allow all let through.** A step's verdict pill (Approved, Allowed automatically, Denied) is left off
+- **No pill for what Allow all let through.** A step's verdict pill (Approved, Allowed automatically, Denied, Blocked) is left off
   a call Kothar allowed without asking in a chat set to Allow all, where every call is: the header already says Allow
-  all. Denied and hand-approved calls keep theirs, as do auto-allowed ones under any other profile.
+  all. Denied, blocked and hand-approved calls keep theirs, as do auto-allowed ones under any other profile.
+- **Denied is the user's no; Blocked is Kothar's.** A call refused without asking says **Blocked**, in grey: nobody
+  pressed Deny. An edit outside the space's folders also says why under its row, for the user and not in the agent's
+  words, with **Add folder…**, which only opens the folders panel (`OutsideLine`, chat/permission.tsx).
 - **The fold arrow sits on the letters.** A step row's `›` is centred on its text's lowercase, not its box: `Row` moves
   the `Chevron` down 1.5 px (`--chevron-y`), and 3 px when the row is led by a mono name, since IBM Plex Mono draws
   lower in its box than Archivo. Measured from pixels at 4×; within about half a pixel on quiet and card rows.

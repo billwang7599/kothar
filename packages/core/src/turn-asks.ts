@@ -148,7 +148,7 @@ export function openTurnAsks(deps: TurnAsksDeps) {
         chat.pendingRequests.delete(requestId)
         forget(chat, requestId)
         const resolvedAt = now().toISOString()
-        append(chat, { at: resolvedAt, type: 'permission.resolved', requestId, allow: verdict.allow, auto: true })
+        append(chat, { at: resolvedAt, type: 'permission.resolved', requestId, allow: verdict.allow, auto: true, ...(verdict.outside && { outside: true as const }) })
         recordPermission(chat, event, verdict.allow, verdict.rule, verdict.message)
         respondTo(ref.session, requestId, verdict)
       }

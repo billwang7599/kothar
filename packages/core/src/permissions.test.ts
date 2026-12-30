@@ -52,6 +52,17 @@ describe('edits', () => {
     expect(verdict).toEqual({ allow: false, message: `Kothar lets this chat edit only inside ${workDir}. ${OUTSIDE_EDIT_ADVICE}` })
   })
 
+  it('says an edit is outside only when no folder of the chat holds it, so adding one is the way out', () => {
+    const inFolder = { path: project, mode: 'readOnly' as const }
+    expect(decide(request('edit', { path: join(project, 'a.ts') }), contextOf())).toMatchObject({ allow: false, outside: true })
+    const readOnlyFolder = decide(request('edit', { path: join(project, 'a.ts') }), { ...contextOf(), folders: [inFolder] })
+    expect(readOnlyFolder?.allow).toBe(false)
+    expect(readOnlyFolder).not.toHaveProperty('outside')
+    const readOnlyTurn = decide(request('edit', { path: join(project, 'a.ts') }), { ...contextOf(), readOnly: {} })
+    expect(readOnlyTurn?.allow).toBe(false)
+    expect(readOnlyTurn).not.toHaveProperty('outside')
+  })
+
   it('leaves edits outside the work folder to the user when unsandboxed (editAnywhere)', () => {
     expect(verdictOf(request('edit', { path: join(project, 'a.ts') }), contextOf({ editAnywhere: true }, false))).toBeUndefined()
   })
@@ -253,7 +264,7 @@ describe('switch layers', () => {
 })
 
 describe('the rule behind each verdict (decide)', () => {
-  it('names the rule for each kind of answer, and verdictOf gives the same verdict without it', () => {
+  it('names the rule for each kind of answer, and verdictOf gives the same verdict on its own', () => {
     const cases: [PermissionRequest, PermissionContext, string][] = [
       [request('edit', { path: join(workDir, 'a.ts') }), contextOf(), 'Kothar core: edits in the work folder'],
       [request('edit', { path: join(project, 'a.ts') }), { ...contextOf(), folders: [{ path: project, mode: 'edit' }] }, 'Folder mode: Edit in place'],
@@ -268,7 +279,7 @@ describe('the rule behind each verdict (decide)', () => {
     for (const [req, context, rule] of cases) {
       const ruled = decide(req, context)
       expect(ruled?.rule).toBe(rule)
-      const { rule: _rule, ...verdict } = ruled!
+      const { rule: _rule, outside: _outside, ...verdict } = ruled!
       expect(verdictOf(req, context)).toEqual(verdict)
     }
     expect(decide(shell('curl https://example.com'), contextOf())).toBeUndefined()

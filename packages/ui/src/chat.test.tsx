@@ -704,7 +704,7 @@ test("a permission shows on its tool's row: the prompt under it while pending, t
   const rows = rowButtons()
   expect(rows).toHaveLength(4)
   const badges = rows.map((b) => b.querySelector('[data-verdict]')?.textContent)
-  expect(badges).toEqual(['Approved', 'Allowed automatically', 'Denied', 'Denied'])
+  expect(badges).toEqual(['Approved', 'Allowed automatically', 'Blocked', 'Denied'])
   // In a narrow row the pill's second word gives way, so the command keeps its room.
   expect(rows[1]!.className).toContain('@container/step')
   expect(rows[1]!.querySelector('[data-verdict] span')!.className).toContain('@max-[480px]/step:hidden')

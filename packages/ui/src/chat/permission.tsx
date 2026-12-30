@@ -9,17 +9,21 @@ import { EditDiffs } from './edit-diff.tsx'
 import { formatBinding, useBindings } from '../shortcuts.ts'
 import { askReason, askWords, diffsAsked, CARD_CLASS, CARD_FOCUS, handOnFrom, PermissionViewContext, takeHandOn, WAITING_CARD } from './waiting-card.ts'
 import { cardAnswered } from './view-owner.ts'
+import { openFoldersPanel } from './space-folders.tsx'
+import { onPairedDevice } from '../paired-device.ts'
+import { Text } from '../text-row.tsx'
 import { MUTED_ROW, ROW_GAP6 } from '../shared-classes.ts'
 
 /** What the user answered, in the words of the buttons (Approve, Deny). What Kothar let through itself reads Allowed automatically. */
-export const VERDICTS = { allowed: 'Approved', denied: 'Denied', cancelled: 'Cancelled' }
+export const VERDICTS = { allowed: 'Approved', denied: 'Denied', cancelled: 'Cancelled', blocked: 'Blocked' }
 export const PILL = 'shrink-0 rounded-full px-6 text-xs leading-[1.6]'
 /** Each verdict's text colour, which its pill and the steps fold's count share. */
-export const VERDICT_TEXT = { allowed: 'text-green', denied: 'text-red', cancelled: 'text-muted' }
+export const VERDICT_TEXT = { allowed: 'text-green', denied: 'text-red', cancelled: 'text-muted', blocked: 'text-muted' }
 export const VERDICT_COLORS = {
   allowed: `bg-green/10 ${VERDICT_TEXT.allowed}`,
   denied: `bg-red/10 ${VERDICT_TEXT.denied}`,
   cancelled: `bg-raised ${VERDICT_TEXT.cancelled}`,
+  blocked: `bg-raised ${VERDICT_TEXT.blocked}`,
 }
 const AUTO_VERDICT_HINTS: Record<'allowed' | 'denied', Partial<Record<ToolKind, string>>> = {
   allowed: {
@@ -28,25 +32,53 @@ const AUTO_VERDICT_HINTS: Record<'allowed' | 'denied', Partial<Record<ToolKind, 
   },
   denied: {
     edit:
-      'An edit outside the folders this chat may write, so Kothar denied it without asking. Each folder’s mode in ' +
+      'An edit outside the folders this chat may write, so Kothar blocked it without asking. Each folder’s mode in ' +
       'the space’s folders panel sets where agents may write.',
   },
 }
 
 export function Verdict({ permission: { outcome, auto, toolKind, elsewhere } }: { permission: Permission }) {
   if (outcome === 'pending') return null
+  // Refused without asking: the user never said no, so it doesn't read as their Denied.
+  const verdict = auto && outcome === 'denied' ? 'blocked' : outcome
   const hint = auto && outcome !== 'cancelled' ? AUTO_VERDICT_HINTS[outcome][toolKind] : undefined
   return (
     <>
       <Hint text={hint}>
-        <span data-verdict className={`${PILL} ${VERDICT_COLORS[outcome]} ${hint ? 'cursor-help' : ''}`}>
-          {auto && outcome === 'allowed' ? 'Allowed' : VERDICTS[outcome]}
+        <span data-verdict className={`${PILL} ${VERDICT_COLORS[verdict]} ${hint ? 'cursor-help' : ''}`}>
+          {auto && outcome === 'allowed' ? 'Allowed' : VERDICTS[verdict]}
           {/* In a narrow row the command matters more than the pill's second word (the row is the `step` container). */}
           {auto && outcome === 'allowed' && <span className="@max-[480px]/step:hidden"> automatically</span>}
         </span>
       </Hint>
       {elsewhere && <AnsweredElsewhere />}
     </>
+  )
+}
+
+/** Whether Kothar blocked an edit because its file is in none of the chat's folders: the log says so (outside). */
+export const blockedOutside = (chat: Pick<ChatView, 'entries' | 'window'>, permission: Permission | undefined) =>
+  permission?.outcome === 'denied' &&
+  !!permission.auto &&
+  [chat.window?.entries, chat.entries].some((entries) =>
+    entries?.some((e) => e.type === 'permission.resolved' && e.requestId === permission.requestId && e.outside),
+  )
+
+/**
+ * Under a step Kothar blocked for that: why, for the user (the agent got its own words), and the way out. Add folder…
+ * only opens the space's folders panel, where the user adds one or not; left out where that can't add any: a subagent's
+ * chat, an extension's own (Home), an archived one and a paired device.
+ */
+export function OutsideLine({ chat }: { chat: ChatView }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-8 gap-y-4 pl-26 text-sm text-muted" data-blocked-outside>
+      <Text kind="name">This file is outside the space's folders</Text>
+      {!chat.worker && !chat.extension && !chat.archived && !onPairedDevice() && (
+        <Button size="small" onClick={openFoldersPanel}>
+          Add folder…
+        </Button>
+      )}
+    </div>
   )
 }
 
