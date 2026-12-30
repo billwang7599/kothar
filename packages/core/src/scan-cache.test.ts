@@ -9,7 +9,7 @@ import { communityDir } from './installed-items.ts'
 const scanned = vi.hoisted(() => [] as string[])
 vi.mock('./main-scan.ts', async (original) => {
   const scan = await original<typeof import('./main-scan.ts')>()
-  return { ...scan, hostUsesOf: (source: string) => (scanned.push(/id: '(\w+)'/.exec(source)![1]!), scan.hostUsesOf(source)) }
+  return { ...scan, mainUsesOf: (source: string) => (scanned.push(/id: '(\w+)'/.exec(source)![1]!), scan.mainUsesOf(source)) }
 })
 const { loadCommunityExtensions } = await import('./community-import.ts')
 const { scansFile } = await import('./scan-cache.ts')

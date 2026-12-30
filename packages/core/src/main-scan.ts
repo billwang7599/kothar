@@ -136,8 +136,9 @@ function codeOf(source: string): { code: string; bare: string } {
   return { code, bare: misread ? unblanked : bare }
 }
 
-export function nodeUsesOf(source: string): ExtensionUse[] {
-  const { code, bare } = codeOf(source)
+export const nodeUsesOf = (source: string): ExtensionUse[] => nodeUsesIn(codeOf(source))
+
+function nodeUsesIn({ code, bare }: ReturnType<typeof codeOf>): ExtensionUse[] {
   return sortUses([
     ...NODE_MODULES.flatMap(([pattern, uses]) => (pattern.test(code) ? uses : [])),
     ...NODE_CALLS.flatMap(([pattern, uses]) => (pattern.test(bare) ? uses : [])),
@@ -153,9 +154,20 @@ const NAME = String.raw`[A-Za-z_$][\w$]*`
 const escape = (name: string) => name.replace(/\$/g, '\\$')
 const paramsOf = (list: string) => list.split(',').map((param) => param.trim().replace(/^\.\.\./, '').split(/[\s=:]/)[0]!)
 
-export function hostCallsOf(source: string): (keyof ExtensionHost)[] {
-  const { bare } = codeOf(source)
+export const hostCallsOf = (source: string): (keyof ExtensionHost)[] => hostCallsIn(codeOf(source).bare)
+
+function hostCallsIn(bare: string): (keyof ExtensionHost)[] {
   const hosts = new Set(['host'])
+  // The parameters of every function or method defined under a name. Kept, as finding them reads all of the source, and
+  // a bundle passes its host to the same few functions many times over.
+  const definitionsOf = remembered((fn) => {
+    const f = escape(fn)
+    const definitions = new RegExp(
+      String.raw`(?:\b(?:const|let|var)\s+${f}\s*=\s*(?:async\s*)?(?:function\s*)?|\bfunction\s*\*?\s*${f}\s*|(?<![\w$.])${f}\s*:\s*(?:async\s*)?(?:function\s*)?|(?<![\w$.])${f}\s*(?=\([^()]*\)\s*\{))\(([^()]*)\)`,
+      'g',
+    )
+    return [...bare.matchAll(definitions)].map((definition) => paramsOf(definition[1]!))
+  })
   for (let grown = true; grown; ) {
     const size = hosts.size
     const names = [...hosts].map(escape).join('|')
@@ -168,13 +180,8 @@ export function hostCallsOf(source: string): (keyof ExtensionHost)[] {
     for (const m of bare.matchAll(new RegExp(String.raw`(?<![\w$])(${NAME})\(((?:[^(){}\[\],]*,)*)\s*${isHost}\s*[,)]`, 'g'))) {
       const [, fn, before = ''] = m
       const at = before.split(',').length - 1
-      const f = escape(fn!)
-      const definitions = new RegExp(
-        String.raw`(?:\b(?:const|let|var)\s+${f}\s*=\s*(?:async\s*)?(?:function\s*)?|\bfunction\s*\*?\s*${f}\s*|(?<![\w$.])${f}\s*:\s*(?:async\s*)?(?:function\s*)?|(?<![\w$.])${f}\s*(?=\([^()]*\)\s*\{))\(([^()]*)\)`,
-        'g',
-      )
-      for (const d of bare.matchAll(definitions)) {
-        const param = paramsOf(d[1]!)[at]
+      for (const params of definitionsOf(fn!)) {
+        const param = params[at]
         if (param && new RegExp(`^${NAME}$`).test(param)) hosts.add(param)
       }
     }
@@ -188,5 +195,20 @@ export function hostCallsOf(source: string): (keyof ExtensionHost)[] {
   return [...calls].sort()
 }
 
+const remembered = <T>(find: (key: string) => T) => {
+  const found = new Map<string, T>()
+  return (key: string): T => {
+    if (!found.has(key)) found.set(key, find(key))
+    return found.get(key)!
+  }
+}
+
 /** The uses the host calls in an extension's main.mjs need. */
-export const hostUsesOf = (source: string): ExtensionUse[] => sortUses(hostCallsOf(source).map((call) => HOST_USES[call]!))
+export const hostUsesOf = (source: string): ExtensionUse[] => usesOfCalls(hostCallsOf(source))
+const usesOfCalls = (calls: (keyof ExtensionHost)[]) => sortUses(calls.map((call) => HOST_USES[call]!))
+
+/** nodeUsesOf and hostUsesOf in one, reading the source once. */
+export function mainUsesOf(source: string): { node: ExtensionUse[]; host: ExtensionUse[] } {
+  const read = codeOf(source)
+  return { node: nodeUsesIn(read), host: usesOfCalls(hostCallsIn(read.bare)) }
+}
