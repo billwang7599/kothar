@@ -1,6 +1,7 @@
 import { useId, useRef, type ReactNode } from 'react'
 import { AnimatePresence, frame, m } from 'motion/react'
 import { Chevron, MOTION } from './controls.tsx'
+import { useRowLit } from './inbox-face.tsx'
 import { ROW_HOVER } from './row-states.ts'
 import { Text } from './text-row.tsx'
 
@@ -30,6 +31,7 @@ const PANEL = { initial: { ...initial, overflow: 'clip' }, animate: { ...animate
  */
 export function InboxRowFrame({ id, space, head, line, end, open, toggle, children }: InboxRowFrameProps) {
   const panel = useId()
+  const lit = useRowLit(space)
   const row = useRef<HTMLLIElement>(null)
   // A row opening near the bottom comes into view as it grows: all of it, or from its name when it's taller than that.
   // The one closing for it moves it too, so that one keeps it in view as well; one that only closes moves nothing.
@@ -48,9 +50,10 @@ export function InboxRowFrame({ id, space, head, line, end, open, toggle, childr
         aria-expanded={open}
         aria-controls={panel}
         onClick={toggle}
-        className={`group flex min-h-32 w-full min-w-0 cursor-default items-center gap-8 rounded px-8 py-6 text-left text-sm transition-colors duration-(--fast) ${ROW_HOVER} ${open ? 'text-text' : ''}`}
+        className={`group flex min-h-32 w-full min-w-0 cursor-default items-center gap-8 rounded px-8 py-6 text-left text-sm transition-colors duration-(--fast) ${ROW_HOVER} ${lit ? 'bg-raised/50' : ''} ${open ? 'text-text' : ''}`}
         data-inbox-row
         data-open={open || undefined}
+        data-lit={lit || undefined}
       >
         <Chevron />
         <span className="max-w-3/5 min-w-[min(12ch,40%)] shrink-0 font-semibold wrap-break-word" data-inbox-head>

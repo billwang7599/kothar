@@ -55,3 +55,23 @@
     position: static;
   }
 }
+
+/* The sphere's room (inbox-face.tsx), there before its code is, so its arrival moves nothing. The ball in it may still be
+   larger for a moment, and adds nothing to scroll. */
+[data-inbox-face='large'] {
+  height: min(264px, 46vh);
+  margin-top: auto;
+}
+
+[data-inbox-face='small'] {
+  height: 88px;
+}
+
+[data-inbox-sphere] {
+  contain: layout;
+}
+
+/* The words under the large one stay by it. */
+[data-inbox-face] ~ [data-empty-state] {
+  margin-top: 0;
+}

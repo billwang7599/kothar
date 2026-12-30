@@ -151,6 +151,9 @@ every space, Home and every subagent: permission requests, questions, and bars a
   cancel it, use **Show plan**.
 - **Open chat**, under an open card, goes to the card in its chat.
 - When several chats need you, or several finish, the one notification they share opens the Inbox.
+- At the top is a ball of dots with a bright dot for each space: it glows while the space works, has a ring when there's a
+  new reply, and stands off the ball in amber when the space needs you. Point at a dot to see its name and its row; click it
+  to open that row, or the space's chat if it has none. The line under the ball says the same in words.
 
 ### Replies
 

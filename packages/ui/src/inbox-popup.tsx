@@ -10,7 +10,8 @@ import { Waits } from './chat/above-composer.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { EmptyKey, EmptyState } from './empty-state.tsx'
 import { clearReply, INBOX_ID, inboxEntries, useReplies, type InboxEntry } from './inbox.ts'
-import { answeredWords, fromInSpace, INBOX_FILLS, inboxGroups, lastLine, NOTHING_WAITS, openTarget } from './inbox-cards.ts'
+import { answeredWords, fromInSpace, INBOX_FILLS, inboxGroups, lastLine, NOTHING_WAITS, openTarget, sphereLine, sphereSpaces } from './inbox-cards.ts'
+import { InboxFace, LIGHTS_DOTS, useSphereOut } from './inbox-face.tsx'
 import { answerTo, replyKey, ReplyRow } from './inbox-reply.tsx'
 import { isOnline } from './online.ts'
 import { useLooking } from './unread.ts'
@@ -101,7 +102,7 @@ export function focusCard(entry: InboxEntry, wait = FIND_MS) {
  * The Inbox: every card that blocks an agent, from every space and Home, in the popup frame, grouped by space and
  * oldest first; then each space that finished something the user hasn't seen, newest first, answered in place; then
  * extensions' downloads. Each card is the same one the chat shows, so an answer here or there sends one respond and
- * both go.
+ * both go. Over them, the sphere: each space as a dot, from the same cards and replies as the rows.
  * Memoized: the window draws every frame while a reply streams, and its chats (main.tsx's, quiet.ts) stay the same then.
  */
 export const InboxPopup = memo(function InboxPopup({ chats, extensions, selectedId, connected, send, select }: InboxProps) {
@@ -161,6 +162,8 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
   const groups = inboxGroups(shown)
   const setups = [...cards, ...left.flatMap((f) => f.card ?? [])]
   const answers = [...replies, ...left.flatMap((f) => f.reply ?? [])].sort((a, b) => b.doneAt!.localeCompare(a.doneAt!))
+  const spaces = sphereSpaces(chats, entries, replies)
+  const sphere = useSphereOut()
   const empty = groups.length + answers.length + setups.length === 0
   // A lone card shows open until the user closes it; otherwise rows start closed. A reply never takes that from the one
   // card an agent waits on, nor an extension's from either.
@@ -204,6 +207,19 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
     clearReply(space, send)
     select(space.id)
   }
+  // A dot opens its space's row (the card waiting longest, else its reply) and goes to it; with none, its chat.
+  const pick = (id: string) => {
+    const key = entries.find((e) => e.space.id === id)?.key ?? (replies.some((r) => r.id === id) ? replyKey(id) : undefined)
+    if (!key) {
+      handedOff.current = true
+      openPopup(null)
+      return select(id)
+    }
+    flushSync(() => setOpened(key))
+    const row = [...(rows.current?.querySelectorAll<HTMLElement>('[data-inbox-entry]') ?? [])].find((r) => r.dataset.inboxEntry === key)
+    row?.querySelector<HTMLElement>('[data-inbox-row]')?.focus({ preventScroll: true })
+    row?.scrollIntoView?.({ block: 'nearest' })
+  }
   // Said only while there's something it sets apart from: cards that wait on the user above, replies that don't below.
   const both = groups.length > 0 && answers.length > 0
   return (
@@ -212,9 +228,14 @@ export const InboxPopup = memo(function InboxPopup({ chats, extensions, selected
       <PopupFrame id={open ? INBOX_ID : undefined} title="Inbox" chatId={selectedId} focusTaken={() => handedOff.current} firstFocus={firstRow} compact={empty} fit>
         {/* Its bottom padding is the list's own: a reply's box pinned there would leave the answer showing under it. */}
         {/* relative holds in the rows' sr-only words: outside it they'd make the popup itself scroll, its title bar out of view. */}
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-16 pt-16" data-inbox>
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-16 pt-16" data-inbox {...LIGHTS_DOTS}>
+          {!sphere.out && <InboxFace spaces={spaces} size={empty ? 'large' : 'small'} onPick={pick} giveUp={sphere.giveUp} />}
+          {/* The sphere in words, there with or without it. Not a live region: InboxAnnouncer says what's new. */}
+          <p className={`shrink-0 text-center text-sm text-pretty text-muted ${sphere.out ? '' : 'pt-4'} ${empty ? '' : 'pb-16'}`} data-inbox-line-of-spaces>
+            {sphereLine(spaces)}
+          </p>
           {empty ? (
-            <EmptyState icon="inbox" title={NOTHING_WAITS} line={INBOX_FILLS} className="pt-32 pb-48">
+            <EmptyState icon={sphere.out ? 'inbox' : undefined} title={NOTHING_WAITS} line={INBOX_FILLS} className={sphere.out ? 'pt-20 pb-32' : 'pt-12'}>
               <EmptyKey id="inbox" does="opens it from anywhere" className="mt-12" />
             </EmptyState>
           ) : (

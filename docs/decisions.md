@@ -680,6 +680,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   light fills only the K's box, and the window's idle loads (Settings, the Markdown editor, syntax highlighting) wait.
   On a CPU slowed 4x the light's pass went from ~20 to ~55–60 frames a second. Don't read layout in `drawForming` or
   fill the whole canvas per frame.
+- **The Inbox's sphere is the one exception to "particles only at startup"** (`sphere-field.ts`, `inbox-sphere.tsx`;
+  packages/ui/DESIGN.md → The Inbox's sphere): each space is a dot on one ball, so the Inbox feels like one mind without an
+  agent in charge. It stays an exception: the Inbox only, decorative (the rows and a line of text say the same), still
+  unless a space runs, and droppable on its own. It has no message box and never speaks, or it would read as an assistant.
+  It shares no code with the startup dots, which are written into two pages as text and must stay as they are.
+  Which space is pointed at is kept outside React's tree (`inbox-face.tsx`), so going over the rows never draws the whole
+  Inbox. The row focused as the Inbox opens doesn't light its dot, or the ball would never turn for keyboard users.
 - **The workspace is laid out while the K stands still** (`intro-news.ts`): under the flying dots it's only made ready,
   in a hidden `Activity` (main.tsx), which React does between frames; laying it out, and all the core says after its
   first snapshot, wait for the half second between the light's pass and the hand-off, then for the hand-off's end. As a

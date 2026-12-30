@@ -2,7 +2,8 @@
 // the popup (inbox-late.tsx).
 import { spanWords } from '@kothar/core/shared'
 import type { InboxEntry, QuestionItem } from './inbox.ts'
-import type { ChatView, Item } from './state.ts'
+import type { SphereSpace, SphereState } from './sphere-field.ts'
+import { lineOf, type ChatView, type Item } from './state.ts'
 
 type InboxGroup = { space: ChatView; entries: InboxEntry[] }
 
@@ -79,3 +80,32 @@ export function answeredWords(entry: InboxEntry, chats: ChatView[]): string {
 export const NOTHING_WAITS = 'Nothing needs you.'
 /** What fills the Inbox, under its empty line. */
 export const INBOX_FILLS = 'Approvals, questions and replies from your spaces land here.'
+
+/**
+ * Each space as its dot on the sphere shows it, from the very cards and replies the Inbox lists, so dots, rows and
+ * `sphereLine` can't disagree. Archived spaces have none, as they have no card. A space works while its own turn or a
+ * subagent's runs; an extension's quiet helper isn't its work (inboxReplies).
+ */
+export function sphereSpaces(chats: ChatView[], entries: InboxEntry[], replies: ChatView[]): SphereSpace[] {
+  const needs = new Set(entries.map((e) => e.space.id))
+  const replied = new Set(replies.map((r) => r.id))
+  const runs = new Set(chats.filter((c) => c.status === 'running' && !c.quiet).map((c) => lineOf(chats, c).at(-1)!.id))
+  const stateOf = (id: string): SphereState => (needs.has(id) ? 'needs' : replied.has(id) ? 'reply' : runs.has(id) ? 'running' : 'idle')
+  return chats
+    .filter((c) => needs.has(c.id) || (!c.worker && !c.parentId && !c.archived))
+    .map(({ id, name }) => ({ id, name, state: stateOf(id) }))
+}
+
+/** What the sphere shows, as one line of text: "2 running, 1 needs you, 3 replies". */
+export function sphereLine(spaces: readonly Pick<SphereSpace, 'state'>[]): string {
+  const count = (state: SphereState) => spaces.filter((s) => s.state === state).length
+  const [running, needs, replies] = [count('running'), count('needs'), count('reply')]
+  const parts = [
+    running && `${running} running`,
+    needs && `${needs} ${needs === 1 ? 'needs' : 'need'} you`,
+    replies && `${replies} ${replies === 1 ? 'reply' : 'replies'}`,
+  ].filter(Boolean)
+  if (parts.length) return parts.join(', ')
+  if (!spaces.length) return 'No spaces yet'
+  return spaces.length === 1 ? 'All quiet in your space' : `All quiet in your ${spaces.length} spaces`
+}

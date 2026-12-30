@@ -319,6 +319,11 @@ the way in stays visible and shows its keys.
   opens comes into view as it grows: all of it, or from its name when it's taller than the Inbox.
 - **Only what blocks the user is counted**, on the Inbox row and the Dock. An unseen reply or download is a 6 px accent
   dot where the count goes, only while there's no count; the row's name for screen readers says which.
+- **The Inbox's sphere and its rows** (`InboxFace`, inbox-face.tsx; [DESIGN.md](DESIGN.md#the-inboxs-sphere)): the ball
+  heads the Inbox, over one muted line that says the same ("2 running, 1 needs you, 3 replies"), and scrolls away with the
+  list. Pointing at a dot gives its space's rows the hover wash; pointing at a row, or moving to it with the keys, lights
+  its dot. A dot opens its space's row (the oldest card, else the reply) and moves focus there; with no row it closes the
+  Inbox and opens the chat. Dots, rows and the line come from one list (`sphereSpaces`), so they can't disagree.
 - **The Inbox's Extensions group** (`SetupRow`, inbox-extensions.tsx) comes last, under a muted heading: a row per
   extension with something to download. Nobody waits on these, so they aren't in the count, and one the user said **Not
   now** to never shows the dot again.
