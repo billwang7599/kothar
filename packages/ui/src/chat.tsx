@@ -563,10 +563,11 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }
   /**
    * A message a reveal brought into view (a bookmark, a search match, a quote): the glide there while it runs, then
-   * where it sits in the view, kept there until `until` while what's above it settles (an image loading, rows drawn
-   * in), since the list doesn't anchor its scroll. Any move of the user's lets go of it.
+   * where it sits in the view, kept there while what's around it settles (an image loading, rows drawn in), since the
+   * list doesn't anchor its scroll. settling: something around it was still on its way when last looked at, so it's
+   * kept however long that takes, and `until` counts from when it's all in. Any move of the user's lets go of it.
    */
-  const shown = useRef<{ node: HTMLElement; until: number; glide?: () => void; offset?: number } | null>(null)
+  const shown = useRef<{ node: HTMLElement; until: number; glide?: () => void; offset?: number; settling?: boolean } | null>(null)
   const letGoOfShown = () => {
     shown.current?.glide?.()
     shown.current = null
@@ -577,15 +578,22 @@ export const Chat = memo(function Chat(props: ChatProps) {
   /** Where the view centres a row, as near as the list's ends let it. */
   const centreTop = (list: HTMLElement, row: HTMLElement) =>
     Math.round(Math.max(0, Math.min(topIn(list, row) - centreOffset(list, row), list.scrollHeight - list.clientHeight)))
-  /** Holds the shown message where it sits once its glide is done, until its time is up. */
+  /**
+   * Holds the shown message where it sits once its glide is done, until what's around it is in and its time is up;
+   * true while it does. A page asked for while it's held can take longer than that time to be drawn on a slow device.
+   */
   const keepShown = () => {
     const list = listRef.current
     const at = shown.current
     if (!list || !at || at.glide || at.offset === undefined) return
-    if (!at.node.isConnected || performance.now() > at.until) return void (shown.current = null)
+    if (!at.node.isConnected || (!at.settling && performance.now() > at.until)) return void (shown.current = null)
     const top = topIn(list, at.node) - at.offset
-    if (Math.abs(top - list.scrollTop) < 1) return
-    put(top, 'shown')
+    const before = list.scrollTop
+    if (Math.abs(top - before) >= 1) put(top, 'shown')
+    // Read back: a message near the list's end can't sit where it's aimed, and that isn't a move.
+    at.settling = Math.abs(list.scrollTop - before) >= 1 || held > 0 || waitingFor('before') || waitingFor('after')
+    if (at.settling) at.until = performance.now() + FLASH_MS
+    return true
   }
   /**
    * Brings a revealed message into view: centred, gliding there (at once with reduced motion), unless it all shows
@@ -602,12 +610,12 @@ export const Chat = memo(function Chat(props: ChatProps) {
     // Landed already, centred, by the page loaded for it (below): kept there, for its highlight's full time again.
     if (landed?.node === row) {
       shown.current = { ...landed, until: performance.now() + FLASH_MS }
-      return keepShown()
+      return void keepShown()
     }
     const setTop = (top: number) => put(top, 'reveal')
     const hold = () => {
       if (shown.current?.node !== row) return
-      shown.current = { node: row, until: performance.now() + FLASH_MS, offset: topIn(list, row) - list.scrollTop }
+      shown.current = { node: row, until: performance.now() + FLASH_MS, offset: topIn(list, row) - list.scrollTop, settling: true }
     }
     shown.current = { node: row, until: Infinity }
     const top = topIn(list, row)
@@ -1225,6 +1233,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }
   const askPage = (way: 'before' | 'after', entry: number) => {
     pageAsked.current[way] = [chat.paged?.[way] ?? 0, performance.now()]
+    if (shown.current) shown.current.settling = true
     send({ type: 'chat.history', chatId: chat.id, [way]: entry } as ClientMessage)
   }
   const loadOlder = () => {
@@ -1346,9 +1355,9 @@ export const Chat = memo(function Chat(props: ChatProps) {
     keepWindow()
   }
   // For effects and observers that run on fewer changes than these do.
-  const latest = useRef({ loadOlder, entries: chat.entries, follow, stick, keepEye, takeTo, showNearest, answered, nextCard, jumpTo, window: windowPart, keepWindow })
+  const latest = useRef({ loadOlder, entries: chat.entries, follow, stick, keepEye, keepShown, takeTo, showNearest, answered, nextCard, jumpTo, window: windowPart, keepWindow })
   // oxlint-disable-next-line react/refs -- the latest values, for the effects and observers below
-  latest.current = { loadOlder, entries: chat.entries, follow, stick, keepEye, takeTo, showNearest, answered, nextCard, jumpTo, window: windowPart, keepWindow }
+  latest.current = { loadOlder, entries: chat.entries, follow, stick, keepEye, keepShown, takeTo, showNearest, answered, nextCard, jumpTo, window: windowPart, keepWindow }
 
   // The loading row, a page or letting go of what's far above changed what's above the view: scroll by what it moved
   // the row in view. A jump far back that landed goes to its message instead. Then the next step, if one is due (each
@@ -1365,12 +1374,13 @@ export const Chat = memo(function Chat(props: ChatProps) {
       const centred = revealing.current?.entry === landing.current
       landing.current = null
       anchor.current = null
-      if (centred) shown.current = { node: row, until: performance.now() + FLASH_MS, offset: centreOffset(list, row) }
+      if (centred) shown.current = { node: row, until: performance.now() + FLASH_MS, offset: centreOffset(list, row), settling: true }
       put(centred ? centreTop(list, row) : Math.max(0, topIn(list, row) - PIN_TOP_PX), 'landing')
-    } else if (list && shown.current?.offset !== undefined && !shown.current.glide) {
-      // A revealed message: rows drawn or let go of around it don't move it.
-      anchor.current = null
-      keepShown()
+    } else if (latest.current.keepShown()) {
+      // A revealed message: rows drawn or let go of around it don't move it. The row a page on its way was asked from is
+      // noted where it is now, for a user who moves away before that page is in.
+      if (list && kept?.node.isConnected && (loadingOlder || held)) kept.top = exactTopIn(list, kept.node)
+      else anchor.current = null
     } else if (list && kept?.node.isConnected) {
       const moved = exactTopIn(list, kept.node) - kept.top
       if (Math.abs(moved) >= halfDevicePx()) put(list.scrollTop + moved, 'anchor')

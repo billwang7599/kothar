@@ -12,6 +12,7 @@ import { Chat } from './chat.tsx'
 import { forgetFolds } from './chat/folds.ts'
 import { DROP_VIEWS, KEEP_VIEWS } from './chat/transcript-window.ts'
 import { forgetHeights } from './chat/row-heights.ts'
+import { FLASH_MS } from './reveal.ts'
 import { revealLater } from './search.tsx'
 import { resetReveals } from './smooth.ts'
 import { stubResizeObserver } from './test-layout.ts'
@@ -481,6 +482,60 @@ describe('going to a message far back', { timeout: LONG_TEST_MS }, () => {
     expect(row(past)).toBeNull()
     // Its page joins the window's end, so where the window starts doesn't change: it used to never look again.
     await goTo(past)
+  })
+
+  /**
+   * A slow device: each page the view asks for is drawn only once the last one's highlight time is long over, but
+   * before the view gives up on it. between runs after each page is in.
+   */
+  const serveSlowly = async (between: () => void) => {
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    let pages = 0
+    try {
+      act(() => revealLater({ chatId: 'c1', entry: 600 }))
+      for (let round = 0; round < 50; round++) {
+        await act(async () => {})
+        const asked = sent.filter((m): m is Extract<ClientMessage, { type: 'chat.history' }> => m.type === 'chat.history')
+        sent = []
+        if (!asked.length) return pages
+        now += 2 * FLASH_MS
+        for (const m of asked) state = reduce(state, answer(m))
+        pages += asked.length
+        render()
+        await layoutChanged()
+        between()
+      }
+      throw new Error('the view never stopped asking for pages')
+    } finally {
+      clock.mockRestore()
+    }
+  }
+
+  test('stays centred on it while the pages around it come in, however long after its highlight', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    const pages = await serveSlowly(() => expect(centred(600)).toBe(true))
+    // The page about it, and more on both sides of it.
+    expect(pages).toBeGreaterThan(3)
+  })
+
+  test('lets go of it at once when the user moves, with pages around it still on their way', async () => {
+    render()
+    await layoutChanged()
+    await serve()
+    let shown: string | null | undefined
+    await serveSlowly(() => {
+      if (shown !== undefined) return expect(inView()).toBe(shown)
+      act(() => {
+        list().scrollTop += 1.5 * ROW_PX
+        list().dispatchEvent(new Event('scroll'))
+      })
+      shown = inView()
+    })
+    expect(shown).toBeDefined()
+    expect(centred(600)).toBe(false)
   })
 
   test('lands on a message already on screen, centred', async () => {
