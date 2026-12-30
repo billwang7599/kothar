@@ -943,6 +943,8 @@ describe('work folder', () => {
     writeFileSync(file, '')
     const refused = ['/', homedir(), t.garage, dirname(t.garage), join(t.garage, 'chats'), 'relative/work', file]
     for (const path of refused) expect(() => t.handle({ type: 'workFolder.set', path })).toThrow()
+    // A name alone says how to write it, and ~ is taken (the next test).
+    expect(() => t.handle({ type: 'workFolder.set', path: 'garden' })).toThrow("Use the folder's full path, like ~/Documents/garden")
     expect(t.core.workFolder().path).toBe(workOf(t))
   })
 

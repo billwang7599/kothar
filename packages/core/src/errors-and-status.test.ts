@@ -98,10 +98,10 @@ describe('file-system errors in plain words', () => {
       `Kothar doesn't have permission to use ${target}. Pick a folder Kothar can write to.`,
     )
     const refuse = () => {
-      throw new Error('The path must be absolute: work')
+      throw new Error("Use the folder's full path, like ~/Documents/garden")
     }
     expect(() => openProtocol({ setWorkFolder: refuse } as unknown as ProtocolDeps)({ type: 'workFolder.set', path: 'work' }, () => {})).toThrow(
-      'The path must be absolute: work',
+      "Use the folder's full path, like ~/Documents/garden",
     )
   })
 })

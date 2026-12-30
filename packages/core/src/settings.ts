@@ -119,7 +119,7 @@ export function openAppSettings(deps: SettingsDeps) {
   }
   const setWorkFolder = (rawPath: unknown) => {
     const typed = String(rawPath ?? '').trim().replace(/^~(?=$|\/)/, home)
-    if (!isAbsolute(typed)) throw new Error(`The path must be absolute: ${rawPath}`)
+    if (!isAbsolute(typed)) throw new Error("Use the folder's full path, like ~/Documents/garden")
     checkWorkFolder(resolve(typed))
     if (existsSync(typed) && !statSync(typed).isDirectory()) throw new Error(`Not a folder: ${rawPath}`)
     mkdirSync(typed, { recursive: true })
