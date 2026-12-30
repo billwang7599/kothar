@@ -489,6 +489,16 @@ test('Pick your AI: Enter on the screen goes on once an AI is Ready, and leaves 
   expect(close).toHaveBeenCalledWith(true)
 })
 
+test('Turn on stands where the tick will, so turning an AI on adds and takes no row', () => {
+  const { draw } = show({ start: 'ai', engines: [{ ...readyEngine, enabled: false }] })
+  const card = () => screen().querySelector<HTMLElement>('ul[aria-label="Engines"] > li')!
+  expect(card().children).toHaveLength(1)
+  expect(button('Turn on')!.parentElement).toBe(card().firstElementChild)
+  draw([readyEngine])
+  expect(card().children).toHaveLength(1)
+  expect(card().firstElementChild!.lastElementChild!.textContent).toBe('✓')
+})
+
 test('Pick your AI has one way past, not two: Skip for now, and no Skip setup in the corner', async () => {
   const { close, draw } = show({ start: 'ai', engines: [missingEngine] })
   const skips = [...screen().querySelectorAll('button')].filter((b) => /skip/i.test(b.textContent ?? ''))

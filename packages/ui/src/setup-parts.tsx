@@ -103,10 +103,16 @@ export function EngineCard({ engine, accounts, connected, primary, send, openAcc
       data-hairline="outline"
     >
       <TextRow
-        className="min-h-20"
+        // As tall as Turn on, which gives way to ✓ where it stood: no card or heading moves under the click.
+        className="min-h-[var(--touch-small,24px)]"
         after={
           <>
             <EngineStatus state={state} />
+            {state === 'off' && (
+              <Button size="small" variant={variant} disabled={!connected} onClick={turnOn}>
+                Turn on
+              </Button>
+            )}
             {ready && (
               <span aria-hidden="true" className="grid size-20 shrink-0 place-items-center rounded-full bg-green text-xs text-on-accent">
                 ✓
@@ -120,11 +126,6 @@ export function EngineCard({ engine, accounts, connected, primary, send, openAcc
         </Text>
       </TextRow>
       {elsewhere && <span className={MUTED_WRAP}>{SIGN_IN_ON_COMPUTER}</span>}
-      {state === 'off' && (
-        <Button size="small" className="w-fit" variant={variant} disabled={!connected} onClick={turnOn}>
-          Turn on
-        </Button>
-      )}
       {note && <span className={MUTED_WRAP}>{note}</span>}
       {signedOut &&
         accounts &&
