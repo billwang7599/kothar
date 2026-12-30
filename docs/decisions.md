@@ -774,15 +774,15 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   chats left unread before the update and outlive messages the user made Kothar forget; a written summary would spend
   usage on every finished turn. Replies are never counted, so a number on the Inbox always means an agent is stuck. The
   Inbox has no agent of its own: each reply goes to its space's chat, which is what remembers it.
-- **The Inbox has a message box, and it always writes to a named space** (`inbox-compose.tsx`, `inbox-to.ts`): it had none
-  at first, so nobody would take the sphere for an assistant, but then it could only answer what was already there. So it
-  carries words to a space's chat as if typed there, and says whose by name in its picker and label. It starts on the
-  main chat every time (`defaultSpace`), not the space last written to: a stray question must not land in "taxes" because
-  that's where the user was last. Which space it is
-  holds from the first letter, saved with the text (localStorage), so neither a message sent elsewhere nor a space that
-  goes away can send it to another. Its draft is its own (`INBOX_TARGET`), never the chat's: two half-written messages
-  must not mix. A message's id starts with `inbox-`, so one the core refuses comes back to this box, after a reload too.
-  Text only: files, modes and commands belong to a chat, one press away.
+- **The Inbox has a message box, and it always writes to a named space** (`inbox-compose.tsx`, `inbox-to.ts`): it had
+  none at first, so nobody would take the sphere for an assistant, but then it could only answer what was already there.
+  So it carries words to a space's chat as if typed there, and says whose by name in its picker and label. It starts on
+  the main chat every time (`defaultSpace`), not the space last written to: a stray question must not land in "taxes"
+  because that's where the user was last. It stands over the rows and never folds or steps aside: what's under it would
+  shift. Which space it is holds from the first letter, saved with the text (localStorage), so neither a message sent
+  elsewhere nor a space that goes away can send it to another. Its draft is its own (`INBOX_TARGET`), never the chat's:
+  two half-written messages must not mix. A message's id starts with `inbox-`, so one the core refuses comes back to
+  this box, after a reload too. Text only: files, modes and commands belong to a chat, one press away.
 - **One answer, one row: a turn that only answered another space doesn't make its space unread** (`answersElsewhere`,
   core `turn-inputs.ts`): when Home (or any space) asks Payments something, the user asked Home, and hears it there. Two
   rows for one answer were clutter, so Payments' `doneAt` stays as it was, and the sidebar, the Inbox and notifications,

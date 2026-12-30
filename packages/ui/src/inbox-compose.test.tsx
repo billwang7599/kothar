@@ -314,31 +314,50 @@ test('pasted or dropped pictures are declined, with the text kept', () => {
   expect(box()!.value).toBe('Look at this')
 })
 
-test('a reply’s box puts this one aside, and the line it leaves brings it back with its text', async () => {
-  render([replied('Website'), replied('Shop')])
+test('it’s over the rows, and a reply’s box open under it leaves it as it is', () => {
+  render([asks('Payments'), replied('Website')])
+  expect(bar().compareDocumentPosition(document.querySelector('[data-inbox-rows]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   type('Unsent')
-  act(() => document.querySelector<HTMLElement>('[data-inbox-row]')!.click())
-  expect(document.querySelectorAll('textarea')).toHaveLength(1)
+  act(() => [...document.querySelectorAll<HTMLElement>('[data-inbox-row]')].at(-1)!.click())
   expect(document.querySelector('[data-reply-box]')).not.toBeNull()
-  const line = bar().querySelector<HTMLElement>('[data-inbox-aside]')!
-  expect(line.textContent).toMatch(/^Unsent message to (Website|Shop)…$/)
-  act(() => line.click())
-  await vi.waitFor(() => expect(document.querySelector('[data-reply-box]')).toBeNull())
-  expect(document.activeElement).toBe(box())
   expect(box()!.value).toBe('Unsent')
 })
 
-test('a lone reply opens by itself, but not once the user is in the message box; an approval still does', () => {
+test('a busy space says what sending does, before it’s sent; an idle one says nothing', () => {
+  const line = () => document.getElementById(box()!.getAttribute('aria-describedby')!)!.textContent
+  render([home])
+  expect(line()).toBe('')
+  render([{ ...home, status: 'running' }])
+  expect(line()).toBe('Home is busy. This waits its turn.')
+  // Read with the box, but not called out each time a space starts or ends.
+  expect(note()).toBe('')
+  render([{ ...home, status: 'running', steers: true }])
+  expect(line()).toBe('Home is working. This joins what it’s doing.')
+  // What a send did comes first, until the next letter.
+  type('And this')
+  key(box()!, 'Enter')
+  expect(line()).toBe('Sent to HomeOpen chat')
+  type('More')
+  expect(line()).toBe('Home is working. This joins what it’s doing.')
+})
+
+test('a lone reply opens by itself, but one that comes in while the user writes stays closed; an approval still opens', () => {
+  const row = () => document.querySelector('[data-inbox-row]')!
   render([replied('Website')])
   expect(document.querySelector('[data-reply-box]')).not.toBeNull()
   show(null)
   render([home])
-  act(() => box()!.focus())
-  render([home, replied('Website')])
-  expect(document.querySelector('[data-reply-box]')).toBeNull()
+  type('Half')
+  const website = replied('Website')
+  render([home, website])
+  expect(row().getAttribute('aria-expanded')).toBe('false')
+  // Nor does it open later, under someone who has moved on.
+  type('')
+  render([{ ...home }, website])
+  expect(row().getAttribute('aria-expanded')).toBe('false')
+  type('Half')
   render([home, asks('Website')])
-  expect(document.querySelector('[data-inbox-row]')!.getAttribute('aria-expanded')).toBe('true')
-  expect(box()).not.toBeNull()
+  expect(row().getAttribute('aria-expanded')).toBe('true')
 })
 
 test('a card that comes while the user types leaves the box alone, and its Always allow answers from here', () => {
@@ -355,22 +374,26 @@ test('a card that comes while the user types leaves the box alone, and its Alway
   expect(box()!.value).toBe('Half a thought')
 })
 
-test('↓ goes from the last row to the box and ↑ back; Esc steps out of text, and leaves from an empty box', async () => {
+test('↓ goes from the end of the box to the first row and ↑ back; Esc steps out of text, and leaves from an empty box', async () => {
   let left = 0
   show(<InboxView {...props([replied('Website'), replied('Shop')])} lost={false} sidebarOpen toggleSidebar={() => {}} columnPx={800} leave={() => left++} />)
   // The list loads late.
   await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-inbox-row]')))
-  const rows = [...document.querySelectorAll<HTMLElement>('[data-inbox-row]')]
-  key(rows[0]!, 'ArrowDown')
-  key(rows[1]!, 'ArrowDown')
+  const [first] = document.querySelectorAll<HTMLElement>('[data-inbox-row]')
+  key(first!, 'ArrowUp')
   expect(document.activeElement).toBe(box())
-  key(box()!, 'ArrowUp')
-  expect(document.activeElement).toBe(rows[1])
+  key(box()!, 'ArrowDown')
+  expect(document.activeElement).toBe(first)
   type('Words')
-  key(box()!, 'ArrowUp')
+  box()!.setSelectionRange(2, 2)
+  key(box()!, 'ArrowDown')
   expect(document.activeElement).toBe(box())
+  box()!.setSelectionRange(5, 5)
+  key(box()!, 'ArrowDown')
+  expect(document.activeElement).toBe(first)
+  act(() => box()!.focus())
   key(box()!, 'Escape')
-  expect(document.activeElement).toBe(rows[0])
+  expect(document.activeElement).toBe(first)
   expect(left).toBe(0)
   type('')
   key(box()!, 'Escape')

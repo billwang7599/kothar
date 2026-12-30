@@ -61,8 +61,9 @@ as much the app's work as talking to one. It's the only such view so far. It has
 
 - **A header bar like a chat's:** the sidebar's toggle (a phone's list button) and its name. No ×, no Maximise, no right
   sidebar and no toggle for one: those are a chat's.
-- **The chat's column width**, in one scroller of the main area's height. With nothing waiting, the sphere and its words sit
-  in the middle of that height.
+- **The chat's column width**, in one scroller of the main area's height. The sphere and its line come first, then the
+  message box, then the rows; all of it scrolls. With nothing waiting, the sphere is large and the box sits about the
+  middle, one muted line under it.
 - **One current row in the sidebar.** While it shows, its row is the open one (`aria-current="page"`, the open row's look)
   and no space's is.
 - **The chat behind it isn't in view.** What asks "is the user looking at this chat?" goes by `viewed` in main.tsx (unread,
@@ -72,7 +73,7 @@ as much the app's work as talking to one. It's the only such view so far. It has
 
 ### The Inbox's message box
 
-`InboxCompose` (inbox-compose.tsx) sits under the list where a chat has its box, to start something in any space without
+`InboxCompose` (inbox-compose.tsx) sits over the rows, under the sphere's line, to start something in any space without
 leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `SendOrStop`) and the chip `Select`.
 
 - **It always names its space:** "To", then the picker, and "Message Storefront" as placeholder and label. It never shrinks
@@ -82,16 +83,19 @@ leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `S
   in the sidebar), and is back there after each send. From the first letter or a pick it holds that one until the message
   goes. If it's archived or deleted meanwhile, the picker reads "Choose
   a space", a line says why, and nothing can be sent until the user picks (Enter goes to the picker).
-- **What it says floats over the list's end, just above the box** ("Sent to Storefront", with **Open chat**), so nothing
-  moves. One line at a time, gone with the next letter; the list ends clear of it.
+- **One line under it, in room that's always there**, so nothing moves: what a send did ("Sent to Storefront", with
+  **Open chat**) or why it can't go, until the next letter; otherwise, while the space is at work, what sending does:
+  "Storefront is busy. This waits its turn.", or "Storefront is working. This joins what it's doing." for one that takes a
+  message mid-turn. It's cut before it would need more room (two lines in a narrow column).
 - **It sends what the space's own box would send**, and a running space queues it. What only works in a chat stays in the
   box, saying so with **Open chat**: Kothar's own commands (`/model`), and pictures or files when one is pasted or dropped.
-- **One message box at a time.** A reply's box puts it aside, to one ghost line ("New message…", or "Unsent message to
-  Storefront…"); pressing that closes the reply's row and gives the box back. A card's row leaves it as it is. Once the user
-  has been in the box, a reply that comes in doesn't open by itself.
-- **Focus:** the Inbox's first row, so what needs the user comes first; with no rows, the box (never by touch: no keyboard
-  comes up unasked). ↓ past the last row goes to the box, ↑ in an empty box goes back. Esc with words in it goes to the
-  first row, and in an empty box leaves the Inbox.
+- **It stays as it is while a reply's box is open** under it: each names its space, and folding this one would shift the
+  rows.
+- **Nothing opens or moves under someone writing.** While the box holds words, a reply that comes in stays a closed row,
+  and the sphere keeps its size.
+- **Focus:** the Inbox's first row, so what needs the user comes first; with no rows, the box (never by touch: no
+  keyboard comes up unasked). ↑ from the first row goes to the box, ↓ from the end of its text goes back. Esc with words
+  in it goes to the first row, and in an empty box leaves the Inbox.
 - **With no spaces** the picker is a **New space…** button, and Enter opens the same dialog. The space made there is what the
   box is set to, with the text kept and the user still in the Inbox.
 
@@ -336,25 +340,25 @@ the way in stays visible and shows its keys.
   character, never "..."). Blocks a message keeps apart (a heading and its paragraph, list items, table rows) are
   joined with " · ", so "What changed" doesn't run into "I read". The end is cut by CSS with its own ellipsis.
 - **Inbox groups** are headed by the space's name as the user wrote it (`text-sm` 600, sans), not a `label-k` kicker.
-- **Inbox rows** (`InboxRow`, inbox-list.tsx): each card is one short row, a disclosure button: `Chevron`, who or
-  what in 600 (a subagent's name, else **Approval**, **Question** or the wait's own words), one muted line cut between
-  words (`line-clamp-1`, never `truncate`, which cuts inside a word), and the wait in `text-faint` at the end ("now",
-  "4m"). The line never repeats the space, which heads the group. Enter or a click opens the row to the card itself
-  (the agent's last line, the card, a ghost **Open chat**), one row at a time, folding open with `MOTION.collapse`; a
-  lone card shows open. ↑↓ (Home, End) move focus between rows across groups, and the first row has focus as the Inbox
-  opens (`focusInbox`). Inside an open card the keys are the card's. An extension's wait card under its row
-  holds only its buttons, at the card's end: the row already says what waits. Its one primary is the Inbox-only answer
-  marked primary (Plan's **Approve**), with the bar's own primary (**Show plan**) a ghost beside it.
+- **Inbox rows** (`InboxRow`, inbox-list.tsx): each card is one short row, a disclosure button: `Chevron`, who or what
+  in 600 (a subagent's name, else **Approval**, **Question** or the wait's own words), one muted line cut between words
+  (`line-clamp-1`, never `truncate`, which cuts inside a word), and the wait in `text-faint` at the end ("now", "4m").
+  The line never repeats the space, which heads the group. Enter or a click opens the row to the card itself (the
+  agent's last line, the card, a ghost **Open chat**), one row at a time, folding open with `MOTION.collapse`; a lone
+  card shows open, and stays so when others join it. ↑↓ (Home, End) move focus between rows across groups, and the first
+  row has focus as the Inbox opens (`focusInbox`). Inside an open card the keys are the card's. An extension's wait card
+  under its row holds only its buttons, at the card's end: the row already says what waits. Its one primary is the
+  Inbox-only answer marked primary (Plan's **Approve**), with the bar's own primary (**Show plan**) a ghost beside it.
 - **The Inbox's Replies group** (`ReplyRow`, inbox-reply.tsx) sits under the cards, newest first, under a muted heading:
-  a row per space with an answer the user hasn't seen, holding only its latest. None for a space still at work or waiting,
-  or one the user stopped; a turn that failed says "Didn't finish" and why. The row is the space's name, the start
-  of the answer in plain words and when it finished. It opens to what was asked, the start of the answer as Markdown and
-  a box named for the space ("Reply to Storefront"), with ghost **Open chat** and **Done** and primary **Send**. While
-  there are both cards and replies, a muted **Needs you** heads the cards. Sending, Done and Open chat clear the row;
-  opening it doesn't. After Send the next reply opens with its box focused; after Done focus goes to the next row. The
-  sent row folds to one line ("Sent", or that it goes once back online). The box holds the space's own draft, so text
-  left in it is in the chat's composer too. The Inbox's own message box, for something new, steps aside meanwhile
-  ([The Inbox's message box](#the-inboxs-message-box)).
+  a row per space with an answer the user hasn't seen, holding only its latest. None for a space still at work or
+  waiting, or one the user stopped; a turn that failed says "Didn't finish" and why. The row is the space's name, the
+  start of the answer in plain words and when it finished. It opens to what was asked, the start of the answer as
+  Markdown and a box named for the space ("Reply to Storefront"), with ghost **Open chat** and **Done** and primary
+  **Send**. While there are both cards and replies, a muted **Needs you** heads the cards. Sending, Done and Open chat
+  clear the row; opening it doesn't. After Send the next reply opens with its box focused; after Done focus goes to the
+  next row. The sent row folds to one line ("Sent", or that it goes once back online). The box holds the space's own
+  draft, so text left in it is in the chat's composer too. The Inbox's own [message box](#the-inboxs-message-box) is for
+  something new.
 - **A reply's box stays in reach** (`.reply-bar`, inbox.css): under an answer taller than the Inbox, the box and its
   buttons are pinned to the Inbox's bottom on the page's own colour, the answer scrolling under them, and never leave
   their row. One scroller, no nested one. The box grows to a quarter of what shows of the window, so the answer stays
@@ -409,16 +413,15 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
 
 ```
                  ┌────┐
-                 │ ⌂  │            a glyph on a lifted tile
+                 │ ✎  │            a glyph on a lifted tile
                  └────┘
-           Nothing needs you.
- Approvals, questions and replies from your spaces land here.
-       [⇧⌘I] opens it from anywhere
+              No notes yet
+     What you write down lands here.
 ```
 
-- `EmptyState` (empty-state.tsx), never hand-made: a glyph from the icon set, one short line saying what's missing,
-  at most one quiet line saying what fills it, and at most one button (the action that fills it) or the keys worth
-  knowing (`EmptyKey`). Centred in the space it fills ([DESIGN.md → Empty states](DESIGN.md#empty-states)).
+- `EmptyState` (empty-state.tsx), never hand-made: a glyph from the icon set, one short line saying what's missing, at
+  most one quiet line saying what fills it, and at most one button (the action that fills it). Centred in the space it
+  fills ([DESIGN.md → Empty states](DESIGN.md#empty-states)).
 - A popup holding only an empty state is sized to it (`PopupFrame compact`), not a window-sized box around one line.
 - An empty section in a list is hidden, not shown as "No files." under a heading. If the user needs to add the first
   one, show the Add control alone.

@@ -161,15 +161,15 @@ in the main area, where the chat shows.
 
 ### Start something new
 
-- The message box at the bottom starts something in any space without leaving the Inbox. **To** shows which space it goes
+- The message box at the top starts something in any space without leaving the Inbox. **To** shows which space it goes
   to: Home, until you pick another, and Home again once you've sent. **New space…**, at the end of that list, makes one
   and keeps what you typed.
-- Your message goes to that space's own chat, as if you had typed it there, with that space's AI, model and permissions. If
-  the space is busy, the message waits its turn. A line above the box says where it went, with **Open chat** to go there.
+- Your message goes to that space's own chat, as if you had typed it there, with that space's AI, model and permissions.
+  If the space is busy, a line under the box says so before you send: the message waits its turn, or joins what the
+  space is doing. The same line says where it went, with **Open chat** to go there.
 - What you haven't sent is kept, apart from what you were typing in that space's chat. If the space is archived or deleted
   before you send, Kothar asks you to choose another.
 - It's for text. To send pictures or files, or use a command such as `/model`, open the space's chat.
-- While you reply to a row, the box shrinks to one line, **New message…**; press it to get the box back.
 
 ### Replies
 

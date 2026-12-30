@@ -57,57 +57,85 @@
 }
 
 /* The sphere's room (inbox-face.tsx), there before its code is, so its arrival moves nothing. The ball in it may still be
-   larger for a moment, and adds nothing to scroll. */
+   larger for a moment, and adds nothing to scroll. With nothing listed it's large, and the space over it puts it and the
+   message box about the middle of the view. The box glides as that changes. */
+[data-inbox-face] {
+  transition:
+    height var(--base) var(--ease),
+    margin-top var(--base) var(--ease);
+}
+
 [data-inbox-face='large'] {
-  height: min(264px, 46vh);
-  margin-top: auto;
+  height: min(264px, 40vh);
+  margin-top: clamp(0px, 40vh - 240px, 160px);
 }
 
 [data-inbox-face='small'] {
   height: 88px;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  [data-inbox-face] {
+    transition: none;
+  }
+}
+
 [data-inbox-sphere] {
   contain: layout;
 }
 
-/* The words under the large one stay by it. */
-[data-inbox-face] ~ [data-empty-state] {
-  margin-top: 0;
+/* The Inbox's message box (inbox-compose.tsx). It grows to a share of what shows of the window, so the rows under it keep
+   their room over a long message and a phone's keyboard. */
+[data-inbox-compose] {
+  container-type: inline-size;
 }
 
-/* The Inbox's message box (inbox-compose.tsx). It grows to a share of what shows of the window, so the list keeps its
-   room over a long message and a phone's keyboard. */
 [data-inbox-compose] [data-hairline] textarea {
   max-height: min(12lh + 16px, var(--shown-height, 100vh) * 0.3);
 }
 
-/* What it says floats over the list's end, just above it, on the main area's own colour (as .reply-bar-face), so
-   nothing moves as it comes and goes. The list ends clear of it. */
+/* Touched or not, it's as tall: a chat's own gets lower in use on a phone (touch.css), but here the rows would move. */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 599px) {
+  [data-inbox-compose] [data-hairline] textarea {
+    padding-bottom: 8px;
+  }
+
+  [data-inbox-compose] [data-composer-toolbar] {
+    min-height: var(--control);
+  }
+}
+
+/* The line under it. Its room is always there, and what it says is cut before it would need more: one line, or two where
+   the column is narrow. */
 [data-compose-note] {
-  position: absolute;
-  inset: auto 0 100%;
-  z-index: 1;
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
-  padding-inline: 12px 4px;
+  height: 36px;
+  padding-inline: 13px 4px;
   font-size: var(--text-sm);
   color: var(--muted);
-  text-wrap: pretty;
-  overflow-wrap: break-word;
-  background: linear-gradient(var(--bg), var(--bg)) var(--glass-base, var(--bg));
 }
 
 [data-compose-note] > span {
+  display: -webkit-box;
   min-width: 0;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
 }
 
 [data-compose-note] > button {
   flex-shrink: 0;
 }
 
-[data-inbox] [data-inbox-rows] {
-  padding-bottom: 40px;
+@container (max-width: 520px) {
+  [data-compose-note] {
+    height: 48px;
+  }
+
+  [data-compose-note] > span {
+    -webkit-line-clamp: 2;
+  }
 }

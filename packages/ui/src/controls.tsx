@@ -1269,7 +1269,7 @@ export const JUMP_LANE_PX = 44
 
 /**
  * Where the toasts sit: above the open chat's ↓ button, over what's below its transcript (waits, queue, the composer:
- * [data-toasts-above]), ending at the composer's right edge; else the window's corner.
+ * [data-toasts-above]), ending at the composer's right edge; else the window's corner, as in the Inbox, whose box is on top.
  */
 function toastPlace(view: { width: number; height: number }, below?: { top: number }, composer?: { right: number; width: number }) {
   if (!below || !composer?.width) return { bottom: 16, right: 16 }
@@ -1282,7 +1282,7 @@ function useAboveComposer(active: boolean) {
     if (!active || typeof ResizeObserver === 'undefined') return
     let watched: Element[] = []
     const measure = () => {
-      const composer = document.querySelector('[data-composer]')
+      const composer = document.querySelector('[data-composer]:not([data-inbox-compose])')
       const below = composer?.closest('[data-toasts-above]') ?? composer
       const now = [composer, below].filter((e): e is Element => !!e?.isConnected)
       if (now.length !== watched.length || now.some((e, i) => e !== watched[i])) {

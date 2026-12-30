@@ -667,8 +667,8 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
 - **Nothing waits on hover.** What a mouse reveals on hover shows at rest on a touch screen (`[@media(hover:none)]:opacity-100`,
   as the sidebar's ⋯ and a reply's Copy already did). Tooltips don't open on touch, so a tooltip never holds the only way
   to something.
-- **No key hints on touch.** A touch screen has no keys to press: Settings' `/`, a question's 1, 2, 3, an empty
-  state's shortcut (`EmptyKey`), a menu's keys and the line of keys under a list don't show there.
+- **No key hints on touch.** A touch screen has no keys to press: Settings' `/`, a question's 1, 2, 3, a menu's keys and
+  the line of keys under a list don't show there.
 - **A code block's buttons sit in its top line.** Shown at rest without hover, they'd cover the code, so on touch every
   block keeps its top line (named or empty, never the compact one-line row) and Copy code, Wrap lines and Run sit in
   it: the code reads in full, scrolling sideways at most.
@@ -806,15 +806,14 @@ kit's `k-switch`).
 
 ## Empty states
 
-*Ours.* Every empty view uses `EmptyState`
-(empty-state.tsx): a 20 px glyph from the icon set on a 44 px lifted tile (`--elevated`, `shadow-raised`, `rounded-xl`),
-the one line in `text-body` semibold, one quiet line saying what will show up, then at most the one action, starters
-or the keys worth knowing (`EmptyKey`, a lifted key cap with what it does, from the live keymap). It rises 4 px once as
-it shows (`empty-rise`; none under Reduce Motion). A popup holding only an empty state is a small sheet sized to it
-(`PopupFrame`'s `compact`: 440 px wide, high in the window like Spotlight, no resize corner or maximise), and takes its
-usual size once something arrives. Today: an extension's popup whose view is only an `empty` (Memory with nothing
-summarized). In the main area (the Inbox, the window with no space open) it sits in the middle instead. Layout rules are in
-[PATTERNS.md → Empty states](PATTERNS.md#empty-states).
+*Ours.* Every empty view uses `EmptyState` (empty-state.tsx): a 20 px glyph from the icon set on a 44 px lifted tile
+(`--elevated`, `shadow-raised`, `rounded-xl`), the one line in `text-body` semibold, one quiet line saying what will
+show up, then at most the one action or starters. It rises 4 px once as it shows (`empty-rise`; none under Reduce Motion).
+A popup holding only an empty state is a small sheet sized to it (`PopupFrame`'s `compact`: 440 px wide, high in the
+window like Spotlight, no resize corner or maximise), and takes its usual size once something arrives. Today: an
+extension's popup whose view is only an `empty` (Memory with nothing summarized). In the main area (the window with no
+space open) it sits in the middle instead. The Inbox has none: its message box is what to do there, with one muted line
+under it. Layout rules are in [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
 
 **Empty chats are calmer still.** A chat with no messages already has its
 message box, the thing to do, so its empty state has no glyph tile and only what the box can't say. **Home:** one
@@ -834,17 +833,17 @@ accent, on which each space is one bright dot. Particles were agreed for the sta
 exception, with limits:
 
 - **The Inbox only**, never another view, and never the website.
-- **A picture, not an assistant.** No face and no speech. The Inbox's message box is apart from it, at the foot of the
-  view, and always names the space it writes to, never the Inbox. The sphere's line (`sphereLine`: "2 running, 1
-  needs you, 3 replies") describes the spaces and never talks as an agent.
+- **A picture, not an assistant.** No face and no speech. The Inbox's message box is apart from it, under its line, and
+  always names the space it writes to, never the Inbox. The sphere's line (`sphereLine`: "2 running, 1 needs you, 3
+  replies") describes the spaces and never talks as an agent.
 - **Decorative.** It's `aria-hidden` with no Tab stop: the rows and the line say everything it does. It can be taken out
   without the Inbox losing anything, and where a canvas fails there is simply no sphere.
 - **Still when nothing runs.** It draws only while the Inbox shows and is in view, and turns only while a space runs, the
   window is in front and the pointer isn't on it. Otherwise it asks for no frames. Reduced motion: never a frame; a
   change is drawn once.
-- **Never in the list's way.** Large (264 px, at most 46% of the window's height) while nothing waits, in the empty
-  state's glyph's place, 88 px above the list. Its code loads after the Inbox's, into room already kept for it; if it never
-  comes, the room goes and the glyph is back. Its room changes at once, so rows are where they'll stay from the first frame; only the ball grows or shrinks.
+- **Never in the list's way.** Large (264 px, at most 40% of the window's height) while nothing waits, 88 px otherwise.
+  Its code loads after the Inbox's, into room already kept for it; if it never comes, the room goes. Its room glides as
+  it changes size (`--base`; at once under Reduce Motion), and never while the user is writing in the box under it.
 
 | State | Its dot, told apart by shape as well as colour |
 |---|---|
@@ -870,7 +869,7 @@ back to the text's colour, a broken amber to the accent.
 
 A key is always drawn the same way: `KEY_CAP` (key-hints.tsx), a quiet lifted cap
 (`bg-elevated`, `shadow-raised`, `rounded-sm`, `--muted` text in the sans face), with the text size from where it sits
-(`text-2xs` in a hint line, `text-sm` in an empty state). `EmptyKey` and `ListKeyHints` both use it.
+(`text-2xs` in a hint line, `text-sm` in an empty state). `ListKeyHints` uses it.
 
 **Keys line under keyboard lists.** A list worked by keys ends with one quiet line naming them:
 "↑↓ Navigate · Enter Select · Esc Close" (`ListKeyHints`, `text-xs` `--faint`, middots between, behind a hairline).

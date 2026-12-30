@@ -17,7 +17,6 @@ vi.hoisted(() => {
 const { CopyButton } = await import('./controls.tsx')
 const { Markdown } = await import('./markdown.tsx')
 const { PopupFrame } = await import('./extension-popups.tsx')
-const { EmptyKey } = await import('./empty-state.tsx')
 const { PANEL_HEAD } = await import('./shared-classes.ts')
 const { followKeyboard } = await import('./viewport.ts')
 const { Composer } = await import('./chat/composer.tsx')
@@ -92,11 +91,6 @@ test('a popup on a phone fills the window, padded clear of the safe area, with o
   expect(popup.querySelector('[aria-label^="Maximise"]')).toBeNull()
   expect(popup.querySelector('[aria-label^="Resize"]')).toBeNull()
   expect(popup.querySelector('[aria-label="Close Settings"]')).not.toBeNull()
-})
-
-test('an empty state’s key hint shows no keys on a touch screen', () => {
-  render(<EmptyKey id="inbox" does="opens it from anywhere" />)
-  expect(container.querySelector('[data-empty-key]')).toBeNull()
 })
 
 test('the keyboard and safe-area inset is written for popups too (--root-inset), with #root’s', () => {

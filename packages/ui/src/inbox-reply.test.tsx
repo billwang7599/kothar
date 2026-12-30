@@ -191,13 +191,33 @@ test('Shift+Enter, an empty box and a word still being composed send nothing', (
   expect(sent).toEqual([])
 })
 
+test('a touch keyboard coming up takes the row to the top, so the answer shows over it; one read past its name stays', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: /coarse/.test(query), addEventListener() {}, removeEventListener() {} }))
+  const view = new EventTarget()
+  vi.stubGlobal('visualViewport', view)
+  openWith([finished('A', 1)])
+  const scrolled = vi.fn()
+  row('A')!.scrollIntoView = scrolled
+  let top = 300
+  row('A')!.getBoundingClientRect = () => ({ top }) as DOMRect
+  act(() => box()!.focus())
+  expect(scrolled).not.toHaveBeenCalled()
+  act(() => void view.dispatchEvent(new Event('resize')))
+  expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'start' })
+  act(() => box()!.blur())
+  top = -200
+  act(() => box()!.focus())
+  act(() => void view.dispatchEvent(new Event('resize')))
+  expect(scrolled).toHaveBeenCalledOnce()
+})
+
 test('on a touch keyboard Return only adds a line, and Send sends', () => {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: /coarse/.test(query), addEventListener() {}, removeEventListener() {} }))
   openWith([finished('A', 1)])
   type('two lines')
   key(box()!, 'Enter')
   expect(sent).toEqual([])
-  press('Send')
+  press('Send', row('A')!)
   expect(sent.at(-1)).toMatchObject({ type: 'chat.send', text: 'two lines' })
 })
 
@@ -224,7 +244,7 @@ test('the rows’ words for screen readers stay inside the Inbox’s scroller, s
   expect(list().className.split(' ')).toContain('relative')
 })
 
-test('a row that opens comes into view; one that closes moves only if the message box, back under it, would cover its row', async () => {
+test('a row that opens comes into view; one that closes moves nothing', async () => {
   const into = vi.fn()
   Object.assign(HTMLElement.prototype, { scrollIntoView: into })
   openWith([finished('A', 1), finished('B', 2)])
@@ -233,8 +253,7 @@ test('a row that opens comes into view; one that closes moves only if the messag
   into.mockClear()
   act(() => head('A').click())
   await gone(() => box())
-  expect(into.mock.calls).toEqual([[{ block: 'nearest' }]])
-  expect(into.mock.contexts).toEqual([head('A')])
+  expect(into).not.toHaveBeenCalled()
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
 })
 
@@ -288,10 +307,12 @@ test('a space that starts again while the user types keeps its row, and the repl
 test('a lone reply shows open, and another arriving doesn’t close it under the user', () => {
   const a = finished('A', 1)
   openWith([a])
-  type('typing')
   render([a, finished('B', 2)])
+  expect(box('A')).not.toBeNull()
+  type('typing')
+  render([a, finished('B', 2), finished('C', 3)])
   expect(box('A')!.value).toBe('typing')
-  expect(names()).toEqual(['B', 'A'])
+  expect(names()).toEqual(['C', 'B', 'A'])
 })
 
 test('a space cleared here comes back with its next answer', () => {

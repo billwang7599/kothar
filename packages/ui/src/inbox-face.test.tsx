@@ -6,10 +6,11 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage } from '@kothar/core/shared'
+import { saveDraft } from './drafts.ts'
 import { sphereSpaces } from './inbox-cards.ts'
 import { InboxList } from './inbox-list.tsx'
 import { inboxShown, showInbox, useInboxShown } from './inbox-shown.ts'
-import { inboxEntries, inboxReplies } from './inbox.ts'
+import { INBOX_TARGET, inboxEntries, inboxReplies } from './inbox.ts'
 import { createSphere, type Sphere, type SphereSpace } from './sphere-field.ts'
 import type { ChatView } from './state.ts'
 
@@ -134,14 +135,22 @@ test('large with nothing waiting, small above the list, and the same ball in bot
   await openWith([runs('a')])
   const before = ball()
   expect(face()!.dataset.inboxFace).toBe('large')
-  // One picture: the ball, not the glyph too. The words and keys stay.
-  expect(view().querySelector('[data-empty-state] svg')).toBeNull()
   expect(view().textContent).toContain('Nothing needs you.')
-  expect(view().querySelector('[data-empty-key]')).not.toBeNull()
   render([finished('a')])
   expect(face()!.dataset.inboxFace).toBe('small')
   expect(ball()).toBe(before)
   expect(face()!.compareDocumentPosition(view().querySelector('[data-inbox-rows]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('it keeps its size while the user writes under it, so the box stays where it is, and changes once that’s sent', async () => {
+  await openWith([runs('a')])
+  saveDraft(INBOX_TARGET, 'Half a thought')
+  render([finished('a')])
+  expect(face()!.dataset.inboxFace).toBe('large')
+  expect(rows('a')).toHaveLength(1)
+  saveDraft(INBOX_TARGET, '')
+  render([finished('a'), chat('b')])
+  expect(face()!.dataset.inboxFace).toBe('small')
 })
 
 test('its line is plain text, and not a live region', async () => {
@@ -235,12 +244,11 @@ test('it’s there only while the Inbox shows, and nothing stays lit', async () 
   expect(shown()[1]).toBeUndefined()
 })
 
-test('a canvas that fails leaves no gap, and the glyph is back', async () => {
+test('a canvas that fails leaves no gap', async () => {
   await openWith([runs('a')])
   const broke = vi.mocked(createSphere).mock.lastCall![0]!
   act(() => broke())
   expect(face()).toBeNull()
-  expect(view().querySelector('[data-empty-state] svg')).not.toBeNull()
   expect(line()).toBe('1 running')
   render([finished('a')])
   expect(face()).toBeNull()

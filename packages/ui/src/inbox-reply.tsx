@@ -116,7 +116,10 @@ function ReplyBox({ space, typing, goTo, done, reply }: Pick<ReplyRowProps, 'spa
           rows={1}
           className="block min-h-[calc(1lh+16px)] w-full resize-none px-12 py-8 text-body leading-[1.5] field-sizing-content focus:border-accent"
           value={text}
-          onFocus={typing}
+          onFocus={(e) => {
+            typing()
+            if (typesByTouch()) overKeyboard(e.currentTarget)
+          }}
           onChange={(e) => {
             setText(e.target.value)
             saveDraftSoon(space.id, e.target.value)
@@ -143,6 +146,21 @@ function ReplyBox({ space, typing, goTo, done, reply }: Pick<ReplyRowProps, 'spa
       </div>
     </div>
   )
+}
+
+/**
+ * A touch keyboard takes half the screen, and with the Inbox's own box over the rows, what's left could be all boxes and
+ * none of the answer. So the row goes to the top once the keyboard is up. One already scrolled past its name stays put:
+ * that's the part they're answering.
+ */
+function overKeyboard(box: HTMLElement) {
+  const raise = () => {
+    const row = box.closest('[data-inbox-entry]')
+    const list = box.closest('[data-inbox]')
+    if (row && list && box === document.activeElement && row.getBoundingClientRect().top > list.getBoundingClientRect().top) row.scrollIntoView({ block: 'start' })
+  }
+  if (document.documentElement.hasAttribute('data-keyboard')) raise()
+  else window.visualViewport?.addEventListener('resize', raise, { once: true })
 }
 
 /** As in a chat's message box: Enter sends, Shift+Enter is a new line, and a touch keyboard's Return only adds a line. */

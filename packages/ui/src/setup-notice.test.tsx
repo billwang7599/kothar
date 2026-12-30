@@ -216,7 +216,7 @@ test('it downloads in place: progress, Cancel on the same button, then Ready', (
 test('a failed download says why, with Try again', () => {
   inbox([extension('clips', { failed: true }, { error: 'The disk is full' })])
   openInbox()
-  expect(list().querySelector('[role="status"]')!.textContent).toBe('The disk is full')
+  expect(list().querySelector('[data-inbox-rows] [role="status"]')!.textContent).toBe('The disk is full')
   press('Try again')
   expect(sent).toEqual([{ type: 'extension.install', extensionId: 'clips' }])
 })
@@ -234,7 +234,7 @@ test('one that may be out of date says so, with Update, and folds as ready or hi
   inbox([stale({ status: 'installing' })])
   expect(list().querySelector('[data-inbox-line]')!.textContent).toBe('Updating… ')
   inbox([stale({ error: 'GitHub is down' }, { failed: true })])
-  expect(list().querySelector('[role="status"]')!.textContent).toBe('GitHub is down')
+  expect(list().querySelector('[data-inbox-rows] [role="status"]')!.textContent).toBe('GitHub is down')
   inbox([stale({ status: 'installing' })])
   inbox([extension('clips', undefined, { status: 'ready' })])
   expect(list().querySelector('[data-inbox-folded]')!.textContent).toBe('ReadyClips')

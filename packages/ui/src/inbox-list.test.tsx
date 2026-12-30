@@ -179,14 +179,12 @@ test('the empty state', () => {
   expect(list()!.textContent).toContain('Nothing needs you.')
 })
 
-test('empty, the Inbox says what lands there and its keys, until a card arrives', () => {
+test('empty, the Inbox says what lands there, until a card arrives', () => {
   render([chat('a')])
   act(() => showInbox(true))
-  const empty = list()!.querySelector('[data-empty-state]')!
-  expect(empty.textContent).toContain('Approvals, questions and replies from your spaces land here.')
-  expect(empty.querySelector('[data-empty-key="inbox"] kbd')!.textContent).not.toBe('')
+  expect(list()!.querySelector('[data-inbox-empty]')!.textContent).toBe('Nothing needs you. Approvals, questions and replies from your spaces land here.')
   render([waiting('a', 'r1')])
-  expect(list()!.querySelector('[data-empty-state]')).toBeNull()
+  expect(list()!.querySelector('[data-inbox-empty]')).toBeNull()
 })
 
 test('a long space name wraps between words above its rows instead of being cut', () => {
@@ -262,13 +260,14 @@ test('keyboard first: the first row takes focus, ↑↓ move between rows across
   expect(document.activeElement).toBe(rows()[1])
   press('ArrowDown')
   expect(document.activeElement).toBe(rows()[2])
-  // Past the last, the message box under them; ↑ comes back.
+  // Nothing past the last. Before the first, the message box over them; ↓ comes back.
   press('ArrowDown')
-  expect(document.activeElement).toBe(document.querySelector('[data-inbox-compose] textarea'))
-  press('ArrowUp')
   expect(document.activeElement).toBe(rows()[2])
-  press('ArrowUp')
   press('Home')
+  expect(document.activeElement).toBe(rows()[0])
+  press('ArrowUp')
+  expect(document.activeElement).toBe(document.querySelector('[data-inbox-compose] textarea'))
+  press('ArrowDown')
   expect(document.activeElement).toBe(rows()[0])
   press('End')
   expect(document.activeElement).toBe(rows()[2])
