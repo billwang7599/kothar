@@ -142,7 +142,7 @@ Each profile sets these. Hover a switch's name in Settings for what it does in f
 | **Let commands use .env files without asking** | Sandboxed commands may read and edit a project's `.env` files. |
 | **Fetch web pages without asking** | Agents read web pages and search without asking. |
 | **Use MCP tools without asking** | Tools of the MCP servers turned on in the space run without asking. They run on their own servers, outside the sandbox. Kothar's own tools never ask. |
-| **Allow all** | Last, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a subagent's changes and its `forget`. Only Read only folders stay read only. |
+| **Allow all** | Last, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a subagent's changes and its `forget`. Home asks you before it messages a space that's on it, unless Home is on it too. Only Read only folders stay read only. |
 
 Turning **Allow all** on asks you first; turning it off doesn't. While it's on, the other switches and the SSH hosts are
 hidden and kept for when you turn it off, the line under it says what it does, and an amber chip shows in the chat header. Switch changes apply from the chat's next message.

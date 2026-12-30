@@ -12,7 +12,7 @@ import { stubResizeObserver } from './test-layout.ts'
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 const VIEW_PX = 500
-const PAD_PX = 24
+let PAD_PX = 24
 const SENT_TOP = 1200
 let END = 1300
 /** The transcript's own height, past its padding; the list's scrollHeight adds the room under it. */
@@ -70,6 +70,7 @@ let container: HTMLElement
 
 beforeEach(() => {
   END = 1300
+  PAD_PX = 24
   frames.clear()
   now = 0
   vi.spyOn(performance, 'now').mockImplementation(() => now)
@@ -177,6 +178,16 @@ test('a question that lands below the held message scrolls into view with its bu
   expect(list().scrollTop).toBe(contentPx() - VIEW_PX)
   await layoutChanged()
   expect(list().scrollTop).toBe(contentPx() - VIEW_PX)
+})
+
+test('at the very end no ↓ shows, nor its fade over the buttons, where the transcript’s padding is a phone’s', async () => {
+  PAD_PX = 16
+  await sendWhileIdle()
+  END = 1900
+  await render({ status: 'waiting', items: [USER, REPLY, SENT, { kind: 'text', text: 'Short' }, ASKED] })
+  runFrames()
+  expect(list().scrollTop).toBe(contentPx() - VIEW_PX)
+  expect(list().hasAttribute('data-jump-lane')).toBe(false)
 })
 
 test('a question that already fits leaves the held message where it is', async () => {

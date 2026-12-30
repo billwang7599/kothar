@@ -797,7 +797,10 @@ export const Chat = memo(function Chat(props: ChatProps) {
   }
   const measure = () => {
     const list = listRef.current
-    if (list) setJumpShown(gapBelow(list) > JUMP_BELOW_PX || cardBelow(list).px > 1)
+    if (!list) return
+    // At the very end ↓ leads nowhere, and its fade would cover the card's buttons.
+    const left = list.scrollHeight - list.clientHeight - list.scrollTop
+    setJumpShown(gapBelow(list) > JUMP_BELOW_PX || Math.min(cardBelow(list).px, left) > 1)
   }
   const lastItem = chat.items.at(-1)
   // The turn was stopped: its Interrupted row is the newest (it lands before the chat's status says idle).

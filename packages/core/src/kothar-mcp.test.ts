@@ -87,6 +87,7 @@ async function start(workers = { enabled: false, limit: 4 }) {
       calls.push(['message', fromId, toId, text])
       return chats.find((c) => c.id === toId)!.status === 'idle' ? 'sent' : 'queued'
     },
+    mayMessage: async () => undefined,
     async reviewWorker(chatId, workerId, action) {
       calls.push(['reviewWorker', chatId, workerId, action])
       return `Merged subagent "${workerId}"`

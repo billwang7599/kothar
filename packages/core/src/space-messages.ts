@@ -14,7 +14,7 @@
 // over only what never went: a reply the user took out of the sender's queue, or deleted from its log, stays gone.
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { MAX_SPACE_HOPS, type ChatEntry } from './shared.ts'
+import { MAX_SPACE_HOPS, type ChatEntry, type SpaceMessage } from './shared.ts'
 import { answersElsewhere, latestInputs, typed } from './turn-inputs.ts'
 import { readSavedJson, saveJson } from './damaged-file.ts'
 import { isRecord } from './util.ts'
@@ -66,6 +66,9 @@ export const UNANSWERED = {
   archived: 'That space was archived before it answered.',
   removed: "The user took the message out of that space's queue before it ran, so it won't be answered.",
   off: 'Space messaging was turned off (Settings → Permissions → Spaces can see each other) before it answered.',
+  allowAll:
+    "It wasn't delivered: that space was put on Allow all while the message waited, and the user hasn't agreed to send " +
+    'it there. Sending it again asks them first.',
 } as const
 
 /** The turn (its input's `at`) whose reply went back, and the senders it went to. */
@@ -87,16 +90,16 @@ export function readReplied(dir: string): Replied | undefined {
 
 export const saveReplied = (dir: string, replied: Replied) => saveJson(join(dir, REPLIED_FILE), replied)
 
-type QueuedReport = { chatId: string; name: string; error?: string; space?: { hops: number; reply?: true } }
+type QueuedReport = { chatId: string; name: string; error?: string; space?: SpaceMessage }
 type Chat = {
   info: { id: string; name: string; worker?: boolean; extension?: string; archived?: boolean }
   entries: ChatEntry[]
   status: string
   // Set while an ended turn's changes are summed up, before its reply goes back (chat.ts).
   finishing?: Promise<void>
-  queue: { report?: QueuedReport }[]
+  queue: { report?: QueuedReport; again?: true }[]
 }
-type Queued = { text: string; report: { chatId: string; name: string; error?: string; space: { hops: number; reply?: true } } }
+type Queued = { text: string; report: { chatId: string; name: string; error?: string; space: SpaceMessage } }
 
 export type SpaceMessagesDeps<C extends Chat> = {
   // Whether a sender's messages are answered: Settings → Permissions → Spaces can see each other, and always for a chat
@@ -116,12 +119,14 @@ export type SpaceMessagesDeps<C extends Chat> = {
   // Which senders the space's latest reply went to (readReplied), and keeping that (saveReplied).
   replied: (space: C) => Replied | undefined
   setReplied: (space: C, replied: Replied) => void
+  // Whether a message the user wasn't asked about needs their yes to reach the space now (send-consent.ts).
+  needsYes: (sender: C, space: C) => boolean
 }
 
 // A message from another space still waiting in the queue, not a reply to one of this space's own.
 const isQuestion = (q: { report?: QueuedReport }) => q.report?.space !== undefined && !q.report.space.reply
 
-export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, deliver, setQueue, replied, setReplied }: SpaceMessagesDeps<C>) {
+export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, deliver, setQueue, replied, setReplied, needsYes }: SpaceMessagesDeps<C>) {
   // Only queued, not run: for a sender that's archived, until it's unarchived (core.ts runs its queue then).
   const hold = (sender: C, message: Queued) => setQueue(sender, [...sender.queue, { id: randomUUID().slice(0, 8), ...message } as C['queue'][number]])
   // Each sender gets the space's reply (or, with no answer coming, why not) once. A sender that's archived gets it in
@@ -190,7 +195,7 @@ export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, 
     if (!owed.length) return
     keepReplied(space, at, answer(space, owed, text, ended.error, put))
   }
-  const questionsIn = (queue: C['queue']) =>
+  const questionsIn = (queue: readonly { report?: QueuedReport }[]) =>
     queue.filter(isQuestion).map((q) => ({ chatId: q.report!.chatId, hops: q.report!.space!.hops }))
   /**
    * The messages from other spaces still queued in space will never run (it's deleted or archived, or the user took
@@ -206,12 +211,22 @@ export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, 
     replyTo(space, questions, '', why)
   }
 
+  const checkHops = (from: C, to: C) => {
+    const hops = turnHops(from.entries) + 1
+    if (hops > MAX_SPACE_HOPS) throw new Error(hopCapText(to.info.name))
+    return hops
+  }
+
   return {
-    /** from's agent sends text to the space to: one hop more than the turn it's sent from, refused past the cap. */
-    message(from: C, to: C, text: string): 'sent' | 'queued' {
-      const hops = turnHops(from.entries) + 1
-      if (hops > MAX_SPACE_HOPS) throw new Error(hopCapText(to.info.name))
-      const report = { chatId: from.info.id, name: from.info.name, space: { hops } }
+    /** Throws, in words for the agent, when a message from's agent sends to now would go past the cap. */
+    checkHops,
+    /**
+     * from's agent sends text to the space to: one hop more than the turn it's sent from, refused past the cap.
+     * allowed: the user said yes to it (send-consent.ts).
+     */
+    message(from: C, to: C, text: string, allowed?: true): 'sent' | 'queued' {
+      const hops = checkHops(from, to)
+      const report = { chatId: from.info.id, name: from.info.name, space: { hops, ...(allowed && { allowed }) } }
       enqueue(to, { text, report })
       // An idle space's waits too while Kothar is offline, or behind a message the user is editing.
       return to.queue.some((q) => q.report === report) ? 'queued' : 'sent'
@@ -232,6 +247,20 @@ export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, 
         return !!sender && sender !== space && !sender.info.archived && open(id)
       }),
     unanswered,
+    /**
+     * What of a queue may start the space's turn now. A message that needs the user's yes by now (the space was put on
+     * Allow all while it waited) is left out, and its sender hears so. One tried again reached the space before.
+     */
+    delivers<Q extends { report?: QueuedReport; again?: true }>(space: C, queue: Q[]): Q[] {
+      const refused = queue.filter((q) => {
+        if (!isQuestion(q) || q.again || q.report!.space!.allowed) return false
+        const sender = chat(q.report!.chatId)
+        return !!sender && needsYes(sender, space)
+      })
+      if (!refused.length) return queue
+      replyTo(space, questionsIn(refused), '', UNANSWERED.allowAll)
+      return queue.filter((q) => !refused.includes(q))
+    },
     /** The switch went off: other spaces' messages that haven't run yet won't, and their senders hear so. Home's stay. */
     turnedOff() {
       for (const space of [...chats()]) {

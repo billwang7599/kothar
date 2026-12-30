@@ -29,6 +29,7 @@ import { checkSshHosts } from './ssh-hosts.ts'
 import {
   FROZE_KOTHAR,
   attachmentLimitOf,
+  allowsAll,
   editsAnywhere,
   isUnread,
   type SshHost,
@@ -62,6 +63,7 @@ import { openContext } from './context.ts'
 import type { Chat } from './chat.ts'
 import { pageOf } from './history.ts'
 import { reaches } from './reach.ts'
+import { openSendConsent } from './send-consent.ts'
 import { openSpaceMessages, readReplied, saveReplied, UNANSWERED } from './space-messages.ts'
 import { lockGarage } from './garage-lock.ts'
 import { leftoverProblem, recordingMachine, stopLeftovers } from './process-records.ts'
@@ -815,6 +817,12 @@ function assembleCore(options: {
     const caller = chats.get(callerId)
     return !!caller && shown(caller) && shown(chat) && reaches(caller.info, chat.info, seesAll(callerId), spacesSeeEachOther())
   }
+  // The user's yes to what Home sends a chat on Allow all (send-consent.ts).
+  const sendConsent = openSendConsent<Chat>({
+    asksFirst: seesAll,
+    allowsAll: (chat) => allowsAll(...switchesOf(chat)),
+    ask: (chat, request) => requestPermission(chat, request, true, { userOnly: true }),
+  })
   // Messages between spaces and the replies that come back (space-messages.ts).
   const spaceMessages = openSpaceMessages<Chat>({
     open: (senderId) => spacesSeeEachOther() || seesAll(senderId),
@@ -828,6 +836,7 @@ function assembleCore(options: {
     setQueue: (chat, queue) => setQueue(chat, queue),
     replied: (chat) => readReplied(chat.dir),
     setReplied: (chat, replied) => saveReplied(chat.dir, replied),
+    needsYes: (sender, space) => sendConsent.missing(sender, space),
   })
 
   const { instructionPartsOf } = openInstructionParts({
@@ -963,6 +972,7 @@ function assembleCore(options: {
     turnSent: (chat, input) => turnSent(chat, input),
     activity,
     workerLimit: () => workers.limit(),
+    delivers: (chat, queue) => spaceMessages.delivers(chat, queue),
     engineToolsFor: (chat, engine) => engineTools.sessionFor(engine, providedFor()),
     toolsListed: (engine, names) => engineTools.record(engine, names),
     usage: (chat, usage, engine, turn) => recordUsage(chat, usage, { engine, source: 'turn', turn }),
@@ -1388,7 +1398,14 @@ function assembleCore(options: {
     chat: (chatId, chat = chats.get(chatId)) => (chat && shown(chat) ? state(chat) : undefined),
     seesAll,
     spacesSeeEachOther,
-    message: (fromId, toId, text) => spaceMessages.message(chatFor(fromId), chatFor(toId), text),
+    message: (fromId, toId, text, allowed) => spaceMessages.message(chatFor(fromId), chatFor(toId), text, allowed),
+    mayMessage: async (fromId, toId, text) => {
+      const [from, to] = [chatFor(fromId), chatFor(toId)]
+      // What can't be sent anyway is refused before the user is asked.
+      checkActive(to)
+      if (!to.info.worker) spaceMessages.checkHops(from, to)
+      return sendConsent.ask(from, to, text)
+    },
     startChild: (parentId, spec, task) => startChild(parentId, spec, (chatId) => send(chatFor(chatId), task)),
     deliver: (chatId, text) => {
       const chat = chatFor(chatId)

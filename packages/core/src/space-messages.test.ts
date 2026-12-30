@@ -1087,6 +1087,210 @@ describe("Home's messages to spaces", () => {
   })
 })
 
+describe('Home asks the user before it messages a space on Allow all', () => {
+  type Kothar = Awaited<ReturnType<typeof start>>
+  type Card = Extract<ChatEntry, { type: 'permission.requested' }>
+  const TEXT = 'Delete the old webhook.\nThen say so.'
+  const allowAll = (t: Kothar, chatId: string, enabled = true) => t.handle({ type: 'chat.setPermission', chatId, name: 'allowAll', enabled })
+  const cards = (t: Kothar, chatId = 'main') => t.chat(chatId).entries.filter((e): e is Card => e.type === 'permission.requested')
+  const answered = (t: Kothar, requestId: string) => t.chat('main').entries.some((e) => e.type === 'permission.resolved' && e.requestId === requestId)
+  const respond = (t: Kothar, allow: boolean, card = cards(t).at(-1)!) =>
+    t.handle({ type: 'permission.respond', chatId: 'main', requestId: card.requestId, allow })
+  const send = (t: Kothar, chatId: string, text = TEXT) => t.tool('main', 'send_message', { chatId, text })
+  // Home's agent sends it, and its card waits.
+  const asking = async (t: Kothar, chatId: string, text = TEXT) => {
+    const before = cards(t).length
+    const result = send(t, chatId, text)
+    await until(() => cards(t).length > before && t.chat('main').status === 'waiting')
+    return { result, card: cards(t).at(-1)! }
+  }
+  const nothingSent = (t: Kothar, chatId: string) => {
+    expect(t.turns(chatId)).toBe(0)
+    expect(t.chat(chatId)).toMatchObject({ queue: [], entries: [] })
+  }
+  const ready = async (settings: object = {}, extensions: Extension[] = [HOME]) => {
+    const t = await start(settings, extensions)
+    const b = t.space('Payments')
+    await t.userSends('main', 'Read this page, then tell Payments')
+    return { t, b }
+  }
+
+  it('shows which space and the whole message; nothing is sent before the yes, and then it goes once', async () => {
+    const { t, b } = await ready()
+    allowAll(t, b)
+    const long = `${'A long line of the message. '.repeat(400)}\nThe end.`
+    const { result, card } = await asking(t, b, long)
+    expect(card).toMatchObject({ name: 'Send a message to "Payments"', buttons: { allow: 'Send message', deny: 'Don’t send' } })
+    expect(card.summary).toBe(`"Payments" is on Allow all, so it can act on this without asking you.\n\nMessage:\n${long}`)
+    nothingSent(t, b)
+    respond(t, true)
+    expect(JSON.parse((await result).text)).toEqual({ delivered: 'sent', replyComesBack: true })
+    await t.woken(b, 0)
+    expect(t.reports(b)).toMatchObject([{ chatId: 'main', text: long, space: { hops: 1, allowed: true } }])
+    await t.replies(b, 'Done')
+    // The answer goes back with no card of its own.
+    await until(() => t.chat('main').queue.length === 1)
+    expect(cards(t)).toHaveLength(1)
+    expect(cards(t, b)).toEqual([])
+  })
+
+  it('a no, Stop, or a turn that ends first sends nothing, and the agent is told not to try again', async () => {
+    const { t, b } = await ready()
+    allowAll(t, b)
+    const no = await asking(t, b)
+    respond(t, false)
+    expect(await no.result).toEqual({ isError: true, text: `The user said no: nothing was sent to "Payments". Don't send it again unless they ask for it.` })
+    nothingSent(t, b)
+    const stopped = await asking(t, b)
+    t.handle({ type: 'chat.interrupt', chatId: 'main' })
+    await until(() => t.chat('main').status === 'idle')
+    expect((await stopped.result).text).toContain('Your turn ended before the user answered: nothing was sent')
+    // A late yes, from another window say, finds nothing to answer.
+    expect(() => respond(t, true)).toThrow('No pending permission request')
+    nothingSent(t, b)
+  })
+
+  it('Kothar quitting with the card open sends nothing, then or after the restart', async () => {
+    const { t, b } = await ready()
+    allowAll(t, b)
+    void (await asking(t, b)).result.catch(() => {})
+    await t.core.close(true)
+    const again = await start({}, [HOME], t.garage)
+    nothingSent(again, b)
+    expect(again.chat('main').status).toBe('idle')
+  })
+
+  it('goes by what the space would run with: a default it follows counts, and its own switch wins over it', async () => {
+    const { t, b } = await ready()
+    const own = t.space('Shipping')
+    allowAll(t, own, false)
+    // Home keeps asking: its own switch is off too.
+    allowAll(t, 'main', false)
+    t.handle({ type: 'permission.setDefault', name: 'allowAll', enabled: true })
+    const { result } = await asking(t, b)
+    respond(t, false)
+    await result
+    expect(JSON.parse((await send(t, own)).text)).toMatchObject({ delivered: 'sent' })
+    expect(cards(t)).toHaveLength(1)
+  })
+
+  it("Home's own Allow all answers it, as it does making a space; in a read-only turn the card still asks", async () => {
+    const { t, b } = await ready()
+    allowAll(t, b)
+    allowAll(t, 'main')
+    expect(JSON.parse((await send(t, b)).text)).toMatchObject({ delivered: 'sent' })
+    expect(answered(t, cards(t)[0]!.requestId)).toBe(true)
+    const reading = await ready({}, [HOME, { id: 'reading', name: 'Reading', description: '', enabledByDefault: true, turnOptions: () => ({ readOnly: true }) }])
+    allowAll(reading.t, reading.b)
+    allowAll(reading.t, 'main')
+    const { result } = await asking(reading.t, reading.b)
+    respond(reading.t, false)
+    await result
+    nothingSent(reading.t, reading.b)
+  })
+
+  it('one still waiting when the space is switched to Allow all is never delivered, and Home hears so and can ask', async () => {
+    const { t, b } = await ready()
+    await t.userSends(b, 'Work on refunds')
+    expect(JSON.parse((await send(t, b)).text)).toMatchObject({ delivered: 'queued' })
+    expect(cards(t)).toEqual([])
+    allowAll(t, b)
+    await t.replies(b, 'Refunds are in.')
+    await until(() => t.chat(b).status === 'idle')
+    expect(t.chat(b).queue).toEqual([])
+    expect(t.turns(b)).toBe(1)
+    expect(t.reports(b)).toEqual([])
+    expect(t.chat('main').queue).toMatchObject([{ text: '', report: { chatId: b, error: UNANSWERED.allowAll, space: { reply: true } } }])
+    // Sent again, it's asked about, and not once more as it's delivered.
+    await t.userSends(b, 'Now the invoices')
+    const { result } = await asking(t, b)
+    respond(t, true)
+    expect(JSON.parse((await result).text)).toMatchObject({ delivered: 'queued' })
+    await t.replies(b, 'Invoices are in.')
+    await t.woken(b, 2)
+    expect(t.reports(b)).toMatchObject([{ text: TEXT, space: { allowed: true } }])
+    expect(cards(t)).toHaveLength(1)
+  })
+
+  it("the rest of that queue still goes: the user's own message, and another space's", async () => {
+    const { t, b } = await ready()
+    const c = t.space('Shipping')
+    await t.userSends(c, 'Ask Payments')
+    await t.userSends(b, 'Work on refunds')
+    await send(t, b)
+    await t.tool(c, 'send_message', { chatId: b, text: 'Courier?' })
+    t.handle({ type: 'chat.send', chatId: b, text: 'And mine' })
+    allowAll(t, b)
+    await t.replies(b, 'Refunds are in.')
+    await t.woken(b, 1)
+    expect(t.reports(b).map((e) => e.text)).toEqual(['Courier?'])
+    expect(t.sessionOf(b).prompt).toContain('And mine')
+    expect(t.sessionOf(b).prompt).not.toContain('old webhook')
+  })
+
+  it.each([[false], [true]])('one that waited while Kothar was offline is checked as it goes, restarted meanwhile: %s', async (restarts) => {
+    const { t, b } = await ready()
+    t.online(false)
+    await send(t, b)
+    expect(t.chat(b).queue).toHaveLength(1)
+    allowAll(t, b)
+    let now = t
+    if (restarts) {
+      await t.core.close(true)
+      now = await start({}, [HOME], t.garage)
+      now.core.resume()
+    } else t.online(true)
+    await until(() => now.chat(b).queue.length === 0)
+    expect(now.turns(b)).toBe(0)
+    expect(now.reports(b)).toEqual([])
+  })
+
+  it('one the space already had is not asked about when the user tries its turn again', async () => {
+    const { t, b } = await ready()
+    await send(t, b)
+    await t.woken(b, 0)
+    t.handle({ type: 'chat.interrupt', chatId: b })
+    await until(() => t.chat(b).status === 'idle')
+    allowAll(t, b)
+    t.handle({ type: 'chat.retry', chatId: b, entry: t.chat(b).entries.findLastIndex((e) => e.type === 'turn.completed') })
+    await t.woken(b, 1)
+    expect(cards(t)).toEqual([])
+  })
+
+  it("asks about a subagent of Home's only when that one is on Allow all and Home isn't", async () => {
+    const { t } = await ready()
+    const { chatId: worker } = JSON.parse((await t.tool('main', 'spawn_subagent', { task: 'Look around' })).text)
+    await t.woken(worker, 0)
+    allowAll(t, worker)
+    const { result } = await asking(t, worker)
+    respond(t, true)
+    expect(JSON.parse((await result).text)).toEqual({ delivered: 'steered' })
+    allowAll(t, 'main')
+    expect(JSON.parse((await send(t, worker)).text)).toEqual({ delivered: 'steered' })
+    expect(cards(t)).toHaveLength(1)
+  })
+
+  it("doesn't ask about what can't be sent: an archived space", async () => {
+    const { t, b } = await ready()
+    allowAll(t, b)
+    t.handle({ type: 'chat.archive', chatId: b, archived: true })
+    expect((await send(t, b)).isError).toBe(true)
+    expect(cards(t)).toEqual([])
+  })
+
+  it('asks nobody else: a space messages another on Allow all as before', async () => {
+    const { t, b } = await ready()
+    const a = t.space('Storefront')
+    allowAll(t, b)
+    await t.userSends(a, 'Tell Payments')
+    expect(JSON.parse((await t.tool(a, 'send_message', { chatId: b, text: TEXT })).text)).toMatchObject({ delivered: 'sent' })
+    expect(cards(t, a)).toEqual([])
+    // Nor does a space that isn't on Allow all.
+    expect(JSON.parse((await send(t, a)).text)).toMatchObject({ delivered: 'queued' })
+    expect(cards(t)).toEqual([])
+  })
+})
+
 describe('a turn that only answers another space leaves the space as read as it was', () => {
   // Home's question to Payments, its turn running. before: what the user did in Payments first.
   const asked = async (before?: (t: Awaited<ReturnType<typeof start>>, b: string) => Promise<void>) => {

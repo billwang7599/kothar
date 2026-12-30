@@ -16,7 +16,7 @@ import { runningChildren } from './workers.ts'
 
 export type TurnQueueDeps = Pick<
   TurnDeps,
-  'chats' | 'broadcast' | 'append' | 'updateChat' | 'adapterFor' | 'isQuitting' | 'checkActive' | 'turnSent' | 'activity' | 'workerLimit'
+  'chats' | 'broadcast' | 'append' | 'updateChat' | 'adapterFor' | 'isQuitting' | 'checkActive' | 'turnSent' | 'activity' | 'workerLimit' | 'delivers'
 > & {
   // Whether Kothar is offline now (TurnDeps.offline): messages then wait in the queue.
   offline: () => boolean
@@ -200,7 +200,9 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     }
     const queue = chat.queue
     if (queue.length) setQueue(chat, [])
-    const parts = message ? [...queue, message] : queue
+    const waiting: Omit<QueuedMessage, 'id'>[] = message ? [...queue, message] : queue
+    const parts = deps.delivers?.(chat, waiting) ?? waiting
+    if (!parts.length) return undefined
     const reports = parts.flatMap(({ text, report, again }) => (report ? [{ text, report, ...(again && { again }) }] : []))
     const typed = parts.filter((part) => !part.report)
     const before = chat.info.turnModes
@@ -227,9 +229,10 @@ export function openTurnQueue(deps: TurnQueueDeps) {
         markAside(chat, wasAside)
       }
       // Kept only if the turn never logged it: a chat that's running took it in already.
+      const left = queue.filter((q) => parts.includes(q))
       const kept = keep && message !== undefined && chat.status === 'idle'
-      if (kept) setQueue(chat, [...queue, { id: randomBytes(4).toString('hex'), ...message }])
-      else if (queue.length) setQueue(chat, queue)
+      if (kept) setQueue(chat, [...left, { id: randomBytes(4).toString('hex'), ...message }])
+      else if (left.length) setQueue(chat, left)
       if (chat.queue.length) blocked.add(chat.info.id)
       if (!kept) throw error
       const why = messageOf(error)

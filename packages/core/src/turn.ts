@@ -171,6 +171,8 @@ export type TurnDeps = {
   activity?: Activity
   /** How many of one chat's children may run at once (Settings → Agents › Subagents; -1 or absent: no limit). */
   workerLimit?: () => number
+  // What of a chat's queue may start its turn now: less what needs the user's yes first (space-messages.ts delivers).
+  delivers?: (chat: Chat, queue: Omit<QueuedMessage, 'id'>[]) => Omit<QueuedMessage, 'id'>[]
   // A finished worker stays for its subagents: if none of them will run (a restart cut them off), its changes wait for
   // review meanwhile (subagent-review.ts).
   settleIdle?: (chat: Chat) => void
@@ -1271,6 +1273,7 @@ export function openTurns(deps: TurnDeps) {
     turnSent: deps.turnSent,
     activity: deps.activity,
     workerLimit: deps.workerLimit,
+    delivers: deps.delivers,
     saves: deps.saves,
     offline,
     send: (chat, text, attachments, reports, continuation, typed) => send(chat, text, attachments, reports, continuation, typed),

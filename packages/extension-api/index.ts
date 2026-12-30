@@ -269,7 +269,8 @@ export type ToolImage = { mimeType: string; data?: string; path?: string }
 export type Attachment = { name: string; path: string; mimeType: string; size: number }
 
 // A message between two spaces, or from Home to one, carried on a worker.report entry (ChatEntry): reply when it answers one this chat sent.
-export type SpaceMessage = { hops: number; reply?: true }
+// allowed: the user said yes to it on a card, as the space it went to was on Allow all.
+export type SpaceMessage = { hops: number; reply?: true; allowed?: true }
 
 // One entry of a chat's log, as stored in log.jsonl. Streamed deltas aren't logged; the completed text is.
 export type ChatEntry = { at: string } & (

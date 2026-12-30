@@ -629,6 +629,13 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   Home reads (a web page) could otherwise speak to any space in the user's name, and start its hop count again. They
   wait, count hops and are answered like a message between spaces. Home reaches spaces with the switch off too, so
   turning it off never drops its messages or their replies (`open` in `space-messages.ts`).
+- **Home's message to a space on Allow all is asked of the user alone, and checked again as it's delivered**
+  (`send-consent.ts`): what Home reads (a web page) may be what wrote it, and nothing else would stop that space. On
+  Allow all is what the space would run with (`allowsAll` over `switchesOf`), inherited or its own. A space switched to
+  it while an unasked message waits never gets that message (`delivers` in `space-messages.ts`, run by `sendQueue`):
+  Home hears so and can send again, which asks. No card opens then, as Home may have no turn to ask in. Home's own
+  Allow all answers it, as it does `create_chat`. A message that reached the space before is not asked about when its
+  turn is tried again or continued. Only Home asks (`asksFirst`); spaces messaging each other don't.
 - **A message between spaces rides a `worker.report` with `space`**, not a user message: it's drawn as "From <space>",
   never as the user's words, and it wakes the space as a subagent's report wakes its lead. It never steers in; it waits
   for the running turn, so the turn it starts is one turn, whose final reply goes back to the sender as "Reply from

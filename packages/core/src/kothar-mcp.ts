@@ -37,7 +37,10 @@ type Hub = {
   spacesSeeEachOther?(): boolean
   // A message from a space or Home to a space (space-messages.ts): it lands as "From <sender>", and the turn it starts
   // replies on its own. Throws, in words for the agent, once the chain is at its hop limit.
-  message(fromId: string, toId: string, text: string): 'sent' | 'queued'
+  message(fromId: string, toId: string, text: string, allowed?: true): 'sent' | 'queued'
+  // Before send_message sends anything: true once the user said yes to it, where the chat it goes to is on Allow all;
+  // undefined when no yes was needed. Throws, in words for the agent, when it can't be sent (send-consent.ts).
+  mayMessage(fromId: string, toId: string, text: string): Promise<true | undefined>
   // A message for the caller's own subagent, as its composer sends one: steered in, queued or sent.
   deliver(chatId: string, text: string): 'sent' | 'steered' | 'queued'
   // What the chat's Stop button does.
@@ -182,13 +185,15 @@ const TOOLS: Record<string, Tool> = {
         : hub.seesAll(caller.id)
           ? ` To a space it goes as a message from "${caller.name}", never as the user, and waits for its current turn ` +
             "to end. That space's final reply comes back to you as a message on its own when its turn ends, so don't " +
-            `poll it or wait for it. A chain of such messages stops after ${MAX_SPACE_HOPS} hops.`
+            `poll it or wait for it. A chain of such messages stops after ${MAX_SPACE_HOPS} hops. If that space is on ` +
+            'Allow all, the user is shown the message and says yes first, unless Allow all is on for this chat.'
           : ''),
     input: z.object({ chatId: z.string(), text: z.string().min(1) }),
-    run({ hub, caller, reachable }: Context, { chatId, text }: { chatId: string; text: string }) {
+    async run({ hub, caller, reachable }: Context, { chatId, text }: { chatId: string; text: string }) {
       const chat = reachable(chatId)
+      const allowed = await hub.mayMessage(caller.id, chatId, text)
       // Only the user speaks as the user: to anything but its own subagent, a chat's message is marked as its own.
-      if (!chat.worker) return { delivered: hub.message(caller.id, chatId, text), replyComesBack: true }
+      if (!chat.worker) return { delivered: hub.message(caller.id, chatId, text, allowed), replyComesBack: true }
       return { delivered: hub.deliver(chatId, text) }
     },
   },
