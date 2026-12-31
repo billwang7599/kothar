@@ -19,7 +19,7 @@ Run Claude Code, Codex, OpenCode and Antigravity in one place, with memory and e
   · <a href="https://kothar.sh/docs/">Docs</a>
 </p>
 
-<p align="center"><img src="website/src/assets/screenshots/overview.webp" alt="Kothar with a space open: Claude Code's reply with its four steps unfolded, syntax highlighting in a code block, and the Changes line under it" width="900"></p>
+<p align="center"><img src="website/src/assets/screenshots/overview.webp" alt="Kothar with a space open: Claude Code's reply with its four steps unfolded, one of them a diff, and a code block with syntax highlighting" width="900"></p>
 
 Kothar is a work in progress, so expect rough edges. [Open an
 issue](https://github.com/billwang7599/kothar/issues/new/choose) for a bug or an idea.
@@ -55,6 +55,10 @@ scripted chats; the [full results](bench/RESULTS.md) cover the method, the limit
 2. Have at least one agent installed and signed in: Claude Code, Codex, OpenCode or Antigravity.
 3. Open Kothar and pick your AI. Then make a space for a project folder, or just ask General.
 
+Kothar is free and has no account of its own. You use your agents' own plans or API keys, and your messages go to the
+provider you pick, such as Anthropic for Claude Code. The [FAQ](https://kothar.sh/docs/faq/) says what Kothar stores and
+where, and what it doesn't protect you from.
+
 Or [run it from source](CONTRIBUTING.md#running-from-source).
 
 ## What you get
@@ -86,6 +90,8 @@ servers.
 [submit it](https://github.com/billwang7599/kothar-marketplace#submit-a-theme-or-extension).
 
 ## Contributing
+
+Found a security problem? Report it [privately](.github/SECURITY.md), not in an issue.
 
 Pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers running from source, the checks and the repo
 layout.

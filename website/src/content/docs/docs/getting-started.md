@@ -102,12 +102,12 @@ The dialog then lists what it did and anything it left out (such as a server you
 newest project's space. Kothar only reads the other apps' files; it never writes to them. A server's command line or
 address shows with any password, key or token in it masked.
 
-The new space opens with **Start working in** and its name in the middle. Its
+The new space opens with **What should we work on in storefront?** (your space's name) in the middle. Its
 folder is named at the top of the chat: click it to see the space's folders and files, and the instruction files
 agents read from them.
 
-![The New space dialog over Home. Name reads storefront and Folder reads ~/code/storefront, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-light.webp)
-![The New space dialog over Home. Name reads storefront and Folder reads ~/code/storefront, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-dark.webp)
+![The New space dialog over Home. Name reads storefront and Work in a folder of yours reads ~/code/storefront, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-light.webp)
+![The New space dialog over Home. Name reads storefront and Work in a folder of yours reads ~/code/storefront, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-dark.webp)
 
 ## 4. Pick the engine and model
 
@@ -118,8 +118,8 @@ first message. A long list scrolls, and with more than eight models a search box
 an engine's name, use the arrow keys or press Enter for the first match, and Escape clears the search, then closes the
 menu. Settings → Engines → Models' Add model menu works the same way.
 
-![The model menu open above the message box: Opus 5.5 is ticked under Claude Code, with Sonnet 5.5 and Haiku 5.5 below it. Beside the model are Medium and Mode.](../../../assets/docs/getting-started/4-model-light.webp)
-![The model menu open above the message box: Opus 5.5 is ticked under Claude Code, with Sonnet 5.5 and Haiku 5.5 below it. Beside the model are Medium and Mode.](../../../assets/docs/getting-started/4-model-dark.webp)
+![The model menu open above the message box: Opus 5.5 is ticked under Claude Code, with Sonnet 5.5 and Haiku 5.5 below it, then a Thinking row with Low, Medium and High. The message box has a + button, the model, the permissions shield and Send.](../../../assets/docs/getting-started/4-model-light.webp)
+![The model menu open above the message box: Opus 5.5 is ticked under Claude Code, with Sonnet 5.5 and Haiku 5.5 below it, then a Thinking row with Low, Medium and High. The message box has a + button, the model, the permissions shield and Send.](../../../assets/docs/getting-started/4-model-dark.webp)
 
 ## 5. Send a message
 
@@ -152,11 +152,14 @@ missing", is sent as an ordinary message. To send a command itself as text, pres
 If Kothar can't send it, for example because no engine is set up yet, a message at the bottom of the window says why.
 What you typed stays in the message box, with its files, so you can fix the problem and send it again.
 
-## 6. Approve the first card
+## 6. Approve what needs your OK
 
-When the agent wants to do something that needs your OK, such as running a command, its row reads **Waiting for
-approval** and a card shows under it. The card's first line says what the agent wants to do and where, such as "Run
-`ls -R` in storefront", and the line under it says why it asks. The space's dot in the sidebar turns amber, and the
+A new install starts on **Allow within space**: agents edit files and run commands in the space's folders without
+asking, and commands that publish or reach the network, such as `git push`, ask first. So your first message may finish
+without a card. To be asked before every command, pick **Always ask** from the shield in the message box.
+
+When something needs your OK, a card shows in the chat. Its first line says what the agent wants to do and where, such
+as "Run `git push` in storefront", and the line under it says why it asks. The space's dot in the sidebar turns amber, and the
 Home row at the top of the left sidebar counts it.
 
 Click **Approve** to let it run, or **Deny** to refuse. **Approve** allows only this request, so the next one asks
@@ -164,8 +167,8 @@ again. From the keyboard, **⌘⇧↩︎** (**Ctrl+Shift+Enter** on Windows and 
 focuses **Approve** without approving it; press **Enter** to approve. To let some things run without asking, see
 [Permissions](/docs/permissions/).
 
-![The agent's Bash row reads Waiting for approval. The card under it reads Run ls -R in storefront, then Commands like this ask first in this space, with Approve and Deny and Only this once under them.](../../../assets/docs/getting-started/5-approve-light.webp)
-![The agent's Bash row reads Waiting for approval. The card under it reads Run ls -R in storefront, then Commands like this ask first in this space, with Approve and Deny and Only this once under them.](../../../assets/docs/getting-started/5-approve-dark.webp)
+![The agent says it is pushing the fix. The card under it reads Run git push in storefront, then Kothar asks before running commands like this one, a folded Details row, and Approve and Deny.](../../../assets/docs/getting-started/5-approve-light.webp)
+![The agent says it is pushing the fix. The card under it reads Run git push in storefront, then Kothar asks before running commands like this one, a folded Details row, and Approve and Deny.](../../../assets/docs/getting-started/5-approve-dark.webp)
 
 ## 7. Read the reply
 
