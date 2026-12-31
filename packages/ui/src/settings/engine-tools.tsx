@@ -12,7 +12,7 @@ import type { ClientMessage, EngineInfo, EngineToolRow, EngineToolsSettings, Too
 import { Button, GROUP, Hint, showToast, Switch } from '../controls.tsx'
 import { Steady } from '../steady.tsx'
 import { Text, TextRow } from '../text-row.tsx'
-import { SettingRow, WithMore } from './rows.tsx'
+import { SettingRow, WithMore, useFoldGlide } from './rows.tsx'
 import { engineToolAnchor, TOOL_GROUP_LABELS } from './search.ts'
 
 const GROUPS: Record<ToolGroup, { label: string; hint: string; more?: string }> = {
@@ -197,11 +197,14 @@ function Fold({
   })
   const [revealed, setRevealed] = useState(false)
   const open = forceOpen || revealed || stored
+  const { closing, onClick } = useFoldGlide()
   return (
     <details
       aria-label={label}
       className={`${FOLDS[level].group} ${className ?? ''}`}
       open={open}
+      data-open={(open && !closing) || undefined}
+      onClick={onClick}
       onToggle={(e) => {
         const details = e.currentTarget
         if (details.open === open) return
@@ -218,7 +221,7 @@ function Fold({
       }}
     >
       {summary}
-      {children}
+      <div className="flow-root">{children}</div>
     </details>
   )
 }
@@ -226,8 +229,8 @@ function Fold({
 // controls.tsx's Chevron turns with any open details around it, Advanced's too; this one only with its own fold.
 // Named per level, as an open engine around a folded group would turn the group's too.
 const FOLDS = {
-  engine: { group: 'group/engine', turn: 'group-open/engine:before:rotate-90' },
-  tools: { group: 'group/tools', turn: 'group-open/tools:before:rotate-90' },
+  engine: { group: 'group/engine', turn: 'group-data-open/engine:before:rotate-90' },
+  tools: { group: 'group/tools', turn: 'group-data-open/tools:before:rotate-90' },
 }
 function FoldChevron({ level }: { level: keyof typeof FOLDS }) {
   return (

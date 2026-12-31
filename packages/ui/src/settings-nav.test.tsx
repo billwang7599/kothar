@@ -227,7 +227,8 @@ test('a link, ⌘/ or search to a page under More opens it for that visit only; 
   expect(activeTab()).toBe('Shortcuts')
   act(() => moreButton().click())
   expect(isOpen()).toBe(false)
-  expect(tabs()).toEqual([...tabsWide, 'Shortcuts'])
+  // Once the other row has glided shut.
+  await vi.waitFor(() => expect(tabs()).toEqual([...tabsWide, 'Shortcuts']))
   expect(activeTab()).toBe('Shortcuts')
   act(() => root.render(<></>))
   localStorage.clear()
@@ -304,7 +305,7 @@ test('the shortcut labels say which sidebar and which space', () => {
   const label = (id: string) => shortcutActions().find((a) => a.id === id)?.label
   expect(label('toggleSidebar')).toBe('Show or hide the left sidebar')
   expect(label('toggleContextPanel')).toBe('Show or hide the right sidebar')
-  expect(label('jump3')).toBe('Go to the 2nd space besides General')
+  expect(label('jump3')).toBe('Go to the 2nd space in the sidebar')
 })
 
 test.each([

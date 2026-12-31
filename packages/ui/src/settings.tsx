@@ -1,6 +1,6 @@
 // The Settings dialog: its pages, search, and navigation. Each page's content lives in settings/.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { m } from 'motion/react'
+import { AnimatePresence, m } from 'motion/react'
 import { Tabs } from 'radix-ui'
 import { Chevron, confirm, Hint, MOTION, SECTION_LABEL, Select, unsavedChanges, useEscCancels } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
@@ -416,11 +416,22 @@ export function SettingsDialog({ open, page, openPage, close, back = false, land
                                 {group.title}
                                 <Chevron />
                               </button>
-                              {listed.length > 0 && (
-                                <Tabs.List aria-label="More settings" className="flex flex-col gap-1">
-                                  {listed.map((p) => <NavTab key={p.id} page={p} communityOn={communityOn} waiting={false} />)}
-                                </Tabs.List>
-                              )}
+                              {/* The whole list glides, or, with the page that's open always listed, the rows around it. */}
+                              <AnimatePresence initial={false}>
+                                {listed.length > 0 && (
+                                  <m.div key="more" {...MOTION.collapse}>
+                                    <Tabs.List aria-label="More settings" className="flex flex-col gap-1">
+                                      <AnimatePresence initial={false}>
+                                        {listed.map((p) => (
+                                          <m.div key={p.id} className="flex flex-col" {...MOTION.collapse}>
+                                            <NavTab page={p} communityOn={communityOn} waiting={false} />
+                                          </m.div>
+                                        ))}
+                                      </AnimatePresence>
+                                    </Tabs.List>
+                                  </m.div>
+                                )}
+                              </AnimatePresence>
                             </div>
                           )
                         })}

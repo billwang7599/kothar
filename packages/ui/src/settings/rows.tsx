@@ -1,8 +1,9 @@
 // What every Settings page is built from: a row (label left, control right), a titled section, the collapsed More
 // part each page keeps its rarely needed settings in, and plain text with its links made clickable.
-import { Children, Fragment, isValidElement, useState, type ReactNode } from 'react'
+import { Children, Fragment, isValidElement, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useReducedMotionConfig } from 'motion/react'
 import { InfoIcon } from '../line-icons.tsx'
-import { Chevron, GROUP, Hint } from '../controls.tsx'
+import { Chevron, EASE_OUT, GROUP, Hint, MOTION, TRANSITION } from '../controls.tsx'
 
 /** Hints stay one short line; anything longer goes under ⓘ (`more`). The guard test holds every page to this. */
 export const HINT_MAX = 100
@@ -178,9 +179,68 @@ export function Section({ id, title, hint, more, action, plain, children }: Sect
 
 /**
  * A fold's heading that spans its card (GROUP), edge to edge: its focus ring runs just inside the card's own edge and
- * takes its corners, instead of a box around the words. On a details with the `group` class.
+ * takes its corners, instead of a box around the words. On a details with the `group/fold` class.
  */
-export const FOLD_FOCUS = 'focus-visible:-outline-offset-2 group-first:rounded-t-lg group-[:last-child:not([open])]:rounded-b-lg'
+export const FOLD_FOCUS = 'focus-visible:-outline-offset-2 group-first/fold:rounded-t-lg group-[:last-child:not([open])]/fold:rounded-b-lg'
+
+// Taller than this, a fold opens and shuts at once: that far, a glide is a blur (INTERACTIONS.md [08]).
+const GLIDE_MAX_PX = 600
+const SHUT = { ...MOTION.collapse.initial, height: '0px' }
+const OPEN = { ...SHUT, opacity: 1 }
+
+/**
+ * Opens and shuts a box with every fold's glide (MOTION.collapse), for the user's own click only: search, a link and the
+ * browser's find open one at once, as they scroll to what's in it right after. At rest the box has its own height, so
+ * those keep working. set shows or hides it, drawn by the time it returns. closing: it's on its way shut, still shown.
+ */
+export function useGlide() {
+  const still = useReducedMotionConfig()
+  const going = useRef<{ glide: Animation; closing: boolean } | null>(null)
+  const [closing, setClosing] = useState(false)
+  const toggle = (box: HTMLElement, open: boolean, set: (open: boolean) => void) => {
+    const now = going.current
+    if (now) {
+      now.closing = !now.closing
+      setClosing(now.closing)
+      now.glide.reverse()
+      return
+    }
+    if (!open) set(true)
+    const height = box.offsetHeight
+    if (still || !box.animate || height > GLIDE_MAX_PX) {
+      if (open) set(false)
+      return
+    }
+    const glide = box.animate([SHUT, { ...OPEN, height: `${height}px` }], {
+      duration: TRANSITION.duration! * 1000,
+      easing: `cubic-bezier(${EASE_OUT.join(', ')})`,
+      direction: open ? 'reverse' : 'normal',
+      fill: 'both',
+    })
+    const run = (going.current = { glide, closing: open })
+    setClosing(open)
+    glide.onfinish = () => {
+      going.current = null
+      if (run.closing) set(false)
+      glide.cancel()
+      setClosing(false)
+    }
+  }
+  return { closing, toggle }
+}
+
+/** useGlide for a native details, whose content is its last child, one box. The browser's find still opens it. */
+export function useFoldGlide() {
+  const { closing, toggle } = useGlide()
+  const onClick = (e: MouseEvent<HTMLDetailsElement>) => {
+    const details = e.currentTarget
+    // Not a click on something in the summary that keeps the fold (a switch), nor on a fold inside this one.
+    if (e.defaultPrevented || (e.target as Element).closest('summary')?.parentElement !== details) return
+    e.preventDefault()
+    toggle(details.lastElementChild as HTMLElement, details.open, (open) => void (details.open = open))
+  }
+  return { closing, onClick }
+}
 
 const advancedKey = (page: string) => `kothar.settings.advanced.${page}`
 
@@ -191,8 +251,10 @@ const advancedKey = (page: string) => `kothar.settings.advanced.${page}`
  */
 export function Advanced({ page, note, children }: { page: string; note?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(() => localStorage.getItem(advancedKey(page)) === 'true')
+  const { closing, onClick } = useFoldGlide()
   return (
     <details
+      onClick={onClick}
       className="mt-20 border-t pt-12"
       data-advanced={page}
       open={open}
@@ -205,12 +267,14 @@ export function Advanced({ page, note, children }: { page: string; note?: ReactN
       }}
     >
       {/* The group is the line, not the fold: its › turns alone, not those of the folds inside. */}
-      <summary className="group flex w-fit cursor-pointer list-none items-center gap-6 text-sm text-muted hover:text-text" data-open={open || undefined}>
+      <summary className="group flex w-fit cursor-pointer list-none items-center gap-6 text-sm text-muted hover:text-text" data-open={(open && !closing) || undefined}>
         <Chevron />
         More
         {note && <span className="text-faint">{note}</span>}
       </summary>
-      <div className="flex flex-col pt-12">{children}</div>
+      <div>
+        <div className="flex flex-col pt-12">{children}</div>
+      </div>
     </details>
   )
 }
@@ -218,13 +282,14 @@ export function Advanced({ page, note, children }: { page: string; note?: ReactN
 /** One quiet line (a ›, then summary) that opens what's under it; its › turns alone, not those of folds inside it. */
 export function Fold({ summary, className = '', children, ...data }: { summary: ReactNode; className?: string; children: ReactNode; [key: `data-${string}`]: string }) {
   const [open, setOpen] = useState(false)
+  const { closing, onClick } = useFoldGlide()
   return (
-    <details className={className} open={open} onToggle={(e) => setOpen(e.currentTarget.open)} {...data}>
-      <summary className="group flex w-fit max-w-full cursor-pointer list-none items-center gap-6 py-2 text-sm text-muted hover:text-text" data-open={open || undefined}>
+    <details className={className} open={open} onClick={onClick} onToggle={(e) => setOpen(e.currentTarget.open)} {...data}>
+      <summary className="group flex w-fit max-w-full cursor-pointer list-none items-center gap-6 py-2 text-sm text-muted hover:text-text" data-open={(open && !closing) || undefined}>
         <Chevron />
         {summary}
       </summary>
-      {children}
+      <div className="flow-root">{children}</div>
     </details>
   )
 }

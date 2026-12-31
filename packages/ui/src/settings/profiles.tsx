@@ -5,7 +5,7 @@
 // changing a switch on one saves a copy named Custom, which takes its place if it was the one picked. Settings whose
 // switches match no profile, from before profiles or edited elsewhere, show as Custom (your current switches) and are
 // edited in place, so nothing is lost.
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import {
   BUILT_IN_PROFILES,
@@ -25,7 +25,7 @@ import { Button, CHAT_NOUN, Chevron, confirm, Hint, showToast, Switch } from '..
 import { SshHostsEditor } from '../ssh-hosts.tsx'
 import { switchesSummary } from '@kothar/core/permission-words'
 import { ShieldIcon } from '../chat/permission-chip.tsx'
-import { Advanced, Section, SettingRow } from './rows.tsx'
+import { Advanced, Section, SettingRow, useGlide } from './rows.tsx'
 import { ANCHORS, REVEAL_EVENT, revealSetting, settingAnchor } from './search.ts'
 import { FOR_COMMANDS, shownSwitches } from './search-index.ts'
 
@@ -202,7 +202,7 @@ export function ProfilesSection({ workFolder, connected, send, children }: Props
                 open={open}
                 connected={connected}
                 pick={() => pick(entry)}
-                show={(on) => setCustomizing(on ? entry.id : undefined)}
+                show={(on) => setCustomizing((now) => (on ? entry.id : now === entry.id ? undefined : now))}
               >
                 {/* The default's is always there, hidden while shut: search and links to a switch lead to it. */}
                 {(open || isDefault) && (
@@ -245,6 +245,9 @@ type RowProps = { entry: Entry; isDefault: boolean; open: boolean; connected: bo
  */
 function ProfileRow({ entry, isDefault, open, connected, pick, show, children }: RowProps) {
   const panel = `${settingAnchor('profile', entry.id)}-switches`
+  const box = useRef<HTMLDivElement>(null)
+  const { closing, toggle } = useGlide()
+  const shown = open && !closing
   const reveals = (el: HTMLDivElement | null) => {
     // At once: revealSetting scrolls to what it found right after.
     const reveal = () => flushSync(() => show(true))
@@ -284,8 +287,8 @@ function ProfileRow({ entry, isDefault, open, connected, pick, show, children }:
           </button>
         </span>
         {/* py-6 is a finger's room (44 px) once the button is on a line between two profiles. */}
-        <span className="group py-6" data-customize={entry.id} data-open={open || undefined}>
-          <Button variant="ghost" size="small" aria-label={`Customize ${entry.name}`} aria-expanded={open} aria-controls={open ? panel : undefined} onClick={() => show(!open)}>
+        <span className="group py-6" data-customize={entry.id} data-open={shown || undefined}>
+          <Button variant="ghost" size="small" aria-label={`Customize ${entry.name}`} aria-expanded={shown} aria-controls={open ? panel : undefined} onClick={() => toggle(box.current!, open, (on) => flushSync(() => show(on)))}>
             <span className="flex items-center gap-6">
               Customize
               <Chevron />
@@ -293,7 +296,7 @@ function ProfileRow({ entry, isDefault, open, connected, pick, show, children }:
           </Button>
         </span>
       </div>
-      <div id={panel} hidden={!open} className="pl-28" data-profile-switches={entry.id}>
+      <div ref={box} id={panel} hidden={!open} className="pl-28" data-profile-switches={entry.id}>
         {children}
       </div>
     </div>

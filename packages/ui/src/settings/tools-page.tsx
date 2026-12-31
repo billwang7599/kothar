@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { formatTokens, type ToolCostSection } from '@kothar/core/shared'
 import { Chevron, GROUP, Hint, Select } from '../controls.tsx'
 import { EngineToolsMaster, EngineToolsSections } from './engine-tools.tsx'
-import { FOLD_FOCUS, Section } from './rows.tsx'
+import { FOLD_FOCUS, Section, useFoldGlide } from './rows.tsx'
 import { ANCHORS } from './search.ts'
 import { Text, TextRow } from '../text-row.tsx'
 import { ESTIMATE_HINT, ToolItems, Tokens, useToolCost } from './tool-cost.tsx'
@@ -154,6 +154,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
 // One source, folded: its name, how many items, its total; open, each item with its own count. A filter opens them all.
 function CostSection({ section, open }: { section: ToolCostSection; open: boolean }) {
   const [shown, setShown] = useState(false)
+  const { closing, onClick } = useFoldGlide()
   const tokensShown = useTokenCountsShown()
   const count = section.items.length
   const noun = section.source === 'context' ? (count === 1 ? 'part' : 'parts') : count === 1 ? 'tool' : 'tools'
@@ -161,13 +162,15 @@ function CostSection({ section, open }: { section: ToolCostSection; open: boolea
   return (
     <details
       id={`tools-${section.id.replace(/[^a-z0-9-]/gi, '-')}`}
-      className="group scroll-mt-12 not-first:border-t"
+      className="group/fold scroll-mt-12 not-first:border-t"
       open={open || shown}
+      onClick={onClick}
       onToggle={(e) => !open && setShown(e.currentTarget.open)}
     >
       <TextRow
         as="summary"
-        className={`-mx-12 min-h-40 cursor-pointer list-none px-12 py-6 ${FOLD_FOCUS}`}
+        data-open={((open || shown) && !closing) || undefined}
+        className={`group -mx-12 min-h-40 cursor-pointer list-none px-12 py-6 ${FOLD_FOCUS}`}
         before={<Chevron />}
         after={<Tokens tokens={section.tokens} unit hint={hint ? `${hint} ${ESTIMATE_HINT}` : ESTIMATE_HINT} className="text-sm text-muted" />}
       >
@@ -177,8 +180,10 @@ function CostSection({ section, open }: { section: ToolCostSection; open: boolea
           {tokensShown && section.pending?.length ? ` · ${section.pending.length} not counted yet` : ''}
         </Text>
       </TextRow>
-      <div className="pt-2 pb-8">
-        <ToolItems items={section.items} {...(section.pending && { pending: section.pending })} />
+      <div>
+        <div className="pt-2 pb-8">
+          <ToolItems items={section.items} {...(section.pending && { pending: section.pending })} />
+        </div>
       </div>
     </details>
   )
