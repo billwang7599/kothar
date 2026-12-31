@@ -5,7 +5,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatEntry, ClientMessage, PanelTab } from '@kothar/core/shared'
-import { APPROVE_FROM_INBOX, SHOW_PLAN, WAIT_TEXT } from '../../../extensions/plan/index.ts'
+import { SHOW_PLAN, WAIT_TEXT } from '../../../extensions/plan/index.ts'
 import { Waits } from './chat/above-composer.tsx'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { FOLDED_MS, InboxList } from './inbox-list.tsx'
@@ -44,8 +44,8 @@ const ask = (requestId: string, outcome: Permission['outcome'] = 'pending'): Per
 })
 const waiting = (id: string, requestId: string, name = id) =>
   chat(id, { name, status: 'waiting', items: [{ kind: 'text', text: 'Listing first.' }, { kind: 'permission', ...ask(requestId) }] })
-// A space whose plan waits (Plan's own wait): Show plan in the bar and the Inbox, Approve on the Inbox card only.
-const PLAN_WAIT = { extension: 'plan', text: WAIT_TEXT, buttons: [SHOW_PLAN, APPROVE_FROM_INBOX] }
+// A space whose plan waits (Plan's own wait): Show plan, in the bar and on Home.
+const PLAN_WAIT = { extension: 'plan', text: WAIT_TEXT, buttons: [SHOW_PLAN] }
 const planWaiting = (id: string, name = id) => chat(id, { name, status: 'waiting', items: [{ kind: 'text', text: 'Here is the plan.' }], waits: [PLAN_WAIT] })
 const answered = (c: ChatView, outcome: Permission['outcome']): ChatView => ({
   ...c,
@@ -133,30 +133,41 @@ test('answering in the chat takes the card out of the Inbox, with one respond se
   expect(list()!.querySelector('[data-inbox-folded]')!.textContent).toContain('Denied')
 })
 
-test('a waiting plan’s Inbox card has Approve beside Show plan; Approve answers the wait and the card goes', () => {
-  vi.useFakeTimers()
+test('a waiting plan’s card on Home has Show plan as its one button: no Approve for steps it doesn’t show', () => {
   const a = planWaiting('a', 'Payments')
   render([a])
   act(() => showInbox(true))
   const card = list()!.querySelector<HTMLElement>('[data-inbox-entry]')!
   expect(card.querySelector('[data-inbox-line]')!.textContent).toBe('Plan ready')
-  expect([...card.querySelectorAll('button')].map((b) => b.textContent?.trim()).filter((t) => t === 'Show plan' || t === 'Approve')).toEqual([
-    'Show plan',
-    'Approve',
-  ])
-  // The row says "Plan ready" once; the card under it holds only its answers, and it names the card's region.
+  // The row says "Plan ready" once; the card under it holds only its answer, and it names the card's region.
   const panel = card.querySelector<HTMLElement>('[data-inbox-panel]')!
   expect(panel.getAttribute('aria-label')).toContain('Plan ready')
   expect(panel.textContent).not.toContain('Plan ready')
-  // One primary: Approve, what the user came to do. Show plan is a quiet ghost beside it.
+  expect(buttonIn(card, 'Approve')).toBeUndefined()
+  expect(buttonIn(card, 'Show plan')!.className).toContain('bg-accent')
+  act(() => buttonIn(card, 'Show plan')!.click())
+  expect(sent).toEqual([{ type: 'extension.wait.answer', chatId: 'a', extension: 'plan', button: 'show' }])
+})
+
+// An extension's own wait with an answer only Home offers (ExtensionWaitButton.inbox).
+const DEPLOY_WAIT = {
+  extension: 'deploy',
+  text: 'Ready to deploy',
+  buttons: [{ id: 'log', label: 'Show log', primary: true }, { id: 'go', label: 'Deploy', primary: true, inbox: true }],
+}
+
+test('a button marked for the Inbox leads on Home’s card, with the bar’s own primary a ghost beside it; answered, the card goes', () => {
+  vi.useFakeTimers()
+  const a = chat('a', { name: 'Payments', status: 'waiting', waits: [DEPLOY_WAIT] })
+  render([a])
+  act(() => showInbox(true))
+  const card = list()!.querySelector<HTMLElement>('[data-inbox-entry]')!
   const primary = [...card.querySelectorAll('button')].filter((b) => b.className.includes('bg-accent'))
-  expect(primary.map((b) => b.textContent?.trim())).toEqual(['Approve'])
-  expect(buttonIn(card, 'Show plan')!.className).toContain('border-transparent')
-  expect(buttonIn(card, 'Show plan')!.className).not.toContain('bg-raised')
-  act(() => buttonIn(card, 'Approve')!.click())
-  // The same answer the plan's card gives, through Plan's own approve: one wait answer, nothing else.
-  expect(sent).toEqual([{ type: 'extension.wait.answer', chatId: 'a', extension: 'plan', button: 'approve' }])
-  // The core ends the wait as the work starts: the card leaves the Inbox.
+  expect(primary.map((b) => b.textContent?.trim())).toEqual(['Deploy'])
+  expect(buttonIn(card, 'Show log')!.className).toContain('border-transparent')
+  expect(buttonIn(card, 'Show log')!.className).not.toContain('bg-raised')
+  act(() => buttonIn(card, 'Deploy')!.click())
+  expect(sent).toEqual([{ type: 'extension.wait.answer', chatId: 'a', extension: 'deploy', button: 'go' }])
   render([{ ...a, status: 'running', waits: [] }])
   expect(list()!.querySelector('[data-inbox-entry]')).toBeNull()
   expect(list()!.querySelector('[data-inbox-folded]')!.textContent).toContain('Answered')
@@ -173,14 +184,12 @@ test('stopped while its approval waits, a space’s card never reads Approved', 
   expect(list()!.textContent).not.toContain('Approved')
 })
 
-test('the bar above the composer leaves the Inbox-only Approve out', () => {
-  const a = planWaiting('a')
-  act(() => root.render(wrap(<Waits chat={a} waits={[{ chat: a, wait: PLAN_WAIT }]} connected send={(m) => sent.push(m)} />)))
-  const buttons = [...host.querySelectorAll('button')].map((b) => b.textContent?.trim())
-  expect(buttons).toEqual(['Show plan'])
-  // The bar is as it was: it says what waits, and Show plan is its one primary.
-  expect(host.textContent).toContain('Plan ready')
-  expect(buttonIn(host, 'Show plan')!.className).toContain('bg-accent')
+test('the bar above the composer leaves an Inbox-only button out', () => {
+  const a = chat('a', { status: 'waiting', waits: [DEPLOY_WAIT] })
+  act(() => root.render(wrap(<Waits chat={a} waits={[{ chat: a, wait: DEPLOY_WAIT }]} connected send={(m) => sent.push(m)} />)))
+  expect([...host.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Show log'])
+  expect(host.textContent).toContain('Ready to deploy')
+  expect(buttonIn(host, 'Show log')!.className).toContain('bg-accent')
 })
 
 test('the empty state', () => {
@@ -300,7 +309,7 @@ test('keyboard first: the first row takes focus, ↑↓ move between rows across
   act(() => plan.click())
   expect(plan.getAttribute('aria-expanded')).toBe('true')
   const panel = list()!.querySelector(`#${CSS.escape(plan.getAttribute('aria-controls')!)}`)!
-  expect(buttonIn(panel, 'Approve')).toBeDefined()
+  expect(buttonIn(panel, 'Show plan')).toBeDefined()
 })
 
 test('Open chat switches to the card’s space and puts focus on its card there', async () => {

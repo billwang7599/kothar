@@ -644,8 +644,9 @@ bar and in the core, before `onWaitAction` runs. The bar goes on the click even 
 (closing a window, say), and a second click finds nothing to answer. Without it, the wait stays until `endWait`.
 
 `inbox: true` shows a button only on the wait's card in the Inbox, not in the bar above the
-composer. Use it for an answer that's handy from afar but has a fuller place in the chat: Plan's bar says **Plan ready**
-with **Show plan**, and its Inbox card adds **Approve**, which approves as the plan's own card does.
+composer. Use it for an answer that's handy from afar and safe to give without opening the chat: the card
+shows only `text` and the buttons, so don't ask there for a yes to something it doesn't show. (Plan offers only **Show
+plan**.)
 
 When the user clicks a button, Kothar calls the extension's `onWaitAction(chat, { button }, context)`. When they send
 the chat a message instead, it calls `onWaitAction(chat, { message }, context)`, and the message still goes to the

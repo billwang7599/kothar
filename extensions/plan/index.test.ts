@@ -75,11 +75,9 @@ describe('Plan', () => {
     const [wait] = t.chatOf(id).waits!
     // The bar is short: the goal, the steps and the choices are on the card.
     expect(wait!.text).toBe('Plan ready')
-    // The bar's one button goes to the card; the choices show once, on the card. Approve is the Inbox card's only, and
-    // its primary there (Show plan steps down to a ghost on that card).
+    // Its one button goes to the card, from the bar and from Home; the choices show once, on the card under the steps.
     expect(wait!.buttons.map((b) => [b.id, b.label, !!b.primary, !!b.closes, !!b.inbox])).toEqual([
       ['show', 'Show plan', true, false, false],
-      ['approve', 'Approve', true, false, true],
     ])
     expect(t.stored(id)).toMatchObject({ status: 'proposed', steps: [{ text: 'Add a theme setting', status: 'todo' }, {}, {}] })
     expect(t.cardKey(id)).toBe(t.stored(id)!.createdAt)
@@ -254,16 +252,16 @@ describe('Plan', () => {
     const t = await start()
     const id = t.create('Space')
     t.flip(id, true)
+    t.send(id, 'Add dark mode', t.submit())
+    await t.waiting(id)
     expect(await t.cardWaits(id)).toBe(true)
     // A card for a plan that was replaced asks nothing.
     expect(await t.cardWaits(id, 'an-older-plan')).toBe(false)
-    t.send(id, 'Add dark mode', t.submit())
-    await t.waiting(id)
     const before = t.sessions.length
     t.answer(id, 'approve')
-    expect(await t.cardWaits(id)).toBe(false)
     await until(() => t.sessions.length > before)
     await t.settled(id)
+    expect(await t.cardWaits(id)).toBe(false)
     expect(t.isOn(id)).toBe(false)
     const session = t.sessions.at(-1)!
     expect(session.options.readOnly).toBeUndefined()
@@ -294,17 +292,39 @@ describe('Plan', () => {
     const [wait] = t.chatOf(id).waits!
     expect(wait).toMatchObject({ extension: 'plan', text: 'Plan ready' })
     expect(wait!.goesOn).toBeFalsy()
-    expect(wait!.buttons.map((b) => b.id)).toEqual(['show', 'approve'])
+    expect(wait!.buttons.map((b) => b.id)).toEqual(['show'])
     expect(t.stored(id)?.status).toBe('proposed')
     expect(textOf(await t.card(id))).toContain('Waiting for you')
 
     const before = t.sessions.length
-    t.answerBar(id, 'approve')
+    t.answer(id, 'approve')
     await until(() => t.sessions.length > before)
     await t.settled(id)
     expect(t.stored(id)?.status).toBe('approved')
     expect(t.chatOf(id).waits ?? []).toEqual([])
     expect(existsSync(join(t.garage, 'chats', id, 'held.json'))).toBe(false)
+  })
+
+  // 0.6.3 kept an Approve for Home with the wait: after an update it opens the plan, never approves it unseen.
+  it('the Approve a wait kept from 0.6.3 still has opens the plan instead of approving it', async () => {
+    const first = await start()
+    const id = first.create('Space')
+    first.flip(id, true)
+    first.send(id, 'Add dark mode', first.submit())
+    await first.waiting(id)
+    await first.close()
+    const file = join(first.garage, 'chats', id, 'held.json')
+    const held = JSON.parse(readFileSync(file, 'utf8'))
+    held.waits.plan.buttons.push({ id: 'approve', label: 'Approve', primary: true, inbox: true })
+    writeFileSync(file, JSON.stringify(held))
+
+    const t = await start({ garage: first.garage })
+    await t.waiting(id)
+    expect(t.chatOf(id).waits![0]!.buttons.map((b) => b.id)).toEqual(['show', 'approve'])
+    t.answerBar(id, 'approve')
+    await until(() => t.replies.some((m) => m.type === 'extension.chat.open' && m.chatId === id))
+    expect(t.stored(id)?.status).toBe('proposed')
+    expect(t.chatOf(id).status).toBe('waiting')
   })
 
   // A crash or a full disk cut plan.json short while Kothar was closed: the card, the tab, the Inbox and the sidebar all

@@ -342,13 +342,10 @@ const planOn = (host: ExtensionHost, chat: Pick<ChatSummary, 'id' | 'parentId'>)
 const isUsersChat = (chat: Pick<ChatDetail, 'keepsContext' | 'worker'>) => chat.keepsContext && !chat.worker
 
 // The amber bar: just that a plan waits. The plan and its choices are on its card in the chat, so they show once, and
-// the bar's one button scrolls up to it.
+// the bar's one button scrolls up to it. On Home it opens the chat there: Home doesn't show the steps or the risks, so
+// it has no Approve of its own, which would be a yes to something unseen.
 export const WAIT_TEXT = 'Plan ready'
 export const SHOW_PLAN = { id: 'show', label: 'Show plan', primary: true, hint: 'Scroll up to it in the chat' }
-// The Inbox's card also offers Approve, the card's own approve, so a plan can start from there; Edit, Choose steps and
-// Cancel stay on the plan's card in the chat, which Show plan opens. The bar above the composer doesn't show it. It's the
-// Inbox card's one primary: what the user came to the Inbox to do. Show plan shows as a ghost beside it there.
-export const APPROVE_FROM_INBOX = { id: 'approve', label: 'Approve', primary: true, inbox: true, hint: 'Start the work with this plan' }
 
 // The card's note in the chat's log, for scrolling to it.
 const cardEntry = (host: ExtensionHost, chatId: string, key: string) => {
@@ -390,7 +387,7 @@ export function createPlanExtension(): Extension {
   const showWait = (host: ExtensionHost, chatId: string) => {
     host.wait(chatId, {
       text: WAIT_TEXT,
-      buttons: [SHOW_PLAN, APPROVE_FROM_INBOX],
+      buttons: [SHOW_PLAN],
       keep: true,
     })
   }
@@ -1023,10 +1020,8 @@ export function createPlanExtension(): Extension {
         host.endWait(chat.id)
         return
       }
-      // Approve from the Inbox: the same approve as the plan's card.
-      if (answer.button === APPROVE_FROM_INBOX.id) return approve(host, chat.id)
-      if (answer.button !== SHOW_PLAN.id) return
-      // The bar's one button: to the plan's card, where its choices are.
+      // To the plan's card, where its choices are: the wait's one button, and the Approve that a wait kept from 0.6.3 still
+      // has on Home, so a yes is never given to a plan that wasn't shown.
       const plan = store(host, chat.id).read()
       const entry = plan && cardEntry(host, chat.id, plan.createdAt)
       try {
@@ -1035,15 +1030,15 @@ export function createPlanExtension(): Extension {
         // The user can't see the chat (gone): nothing to show.
       }
     },
-        waiting(key, chat, { host }) {
-          const plan = store(host, chat.id).read()
-          return plan?.createdAt === key && plan.status === 'proposed'
-        },
 
     noteViews: [
       {
         id: CARD,
         render: (key, chat, context) => cardView(chat, key, context),
+        waiting(key, chat, { host }) {
+          const plan = store(host, chat.id).read()
+          return plan?.createdAt === key && plan.status === 'proposed'
+        },
         // The plan as it stands, edits included; a card whose plan was cleared or replaced shows none of it, so has none.
         // One search asks for every card of a chat in turn, so its plan.json is read once for them all.
         searchText(key, chat, context) {

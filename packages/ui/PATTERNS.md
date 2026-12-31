@@ -404,8 +404,9 @@ the way in stays visible and shows its keys.
   card shows open, and stays so when others join it. ↑↓ (Home, End) move focus between rows across groups, and the first
   row has focus when the user opens Home (`focusInbox`; at launch its message box has it). Inside an open card the keys
   are the card's. An extension's wait card under its row holds only its buttons, at the card's end: the row already says
-  what waits. Its one primary is the answer only Home shows, when it's marked primary (Plan's **Approve**), with the bar's own primary
-  (**Show plan**) a ghost beside it.
+  what waits. Its one primary is the answer only Home shows, when it's marked primary, with the bar's own primary a ghost beside it. A yes is
+  offered there only when what it says yes to shows there too: Home doesn't show a plan's steps or risks, so its card has
+  **Show plan** alone, which opens the chat at the plan.
 - **Home's Replies group** (`ReplyRow`, inbox-reply.tsx) sits under the cards, newest first, under a muted heading:
   a row per space with an answer the user hasn't seen, holding only its latest. None for a space still at work or
   waiting, or one the user stopped; a turn that failed says "Didn't finish" and why. The row is the space's name, the

@@ -147,6 +147,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **SQL highlighting is a copied file.** `sql-standard.js` holds just `sql()` and `standardSQL` from
   `@codemirror/legacy-modes` (MIT notice kept): the package's `mode/sql` builds eleven more dialects at load, which
   tree-shaking can't drop, and cost 32 KB of total JS. `sql-standard.test.ts` checks it colours like the package.
+- **Home offers no yes to something it doesn't show.** A waiting plan's card there has Show plan alone, not Approve: its
+  steps and risks are only in the chat. The API's `inbox` button stays, for answers that need nothing more shown.
 
 ## Code and behaviour
 

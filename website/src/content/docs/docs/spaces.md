@@ -158,9 +158,8 @@ chat you were in.
   asks ("Approve: run npm test", "Asks: Which style?", "Plan ready: Tidy the shed"), and how long it has waited. One
   from a subagent starts with its name. **↑** and **↓** move between the rows and **Enter** opens one to its card: the
   agent's last line and the same buttons as in the chat. An answer in either place answers both. The one card that
-  needs you opens by itself, unless you're busy with an answer under it. A plan's card also has **Approve**, beside
-  **Show plan**, so you can approve it without opening the chat; to edit it, choose steps or cancel it, use **Show
-  plan**.
+  needs you opens by itself, unless you're busy with an answer under it. A plan's card has **Show plan**, which
+  opens the chat at the plan, so you read its steps and risks before you approve it.
 - **Open chat**, under an open card, goes to the card in its chat.
 - When several chats need you, or several finish, the one notification they share opens the Home screen. There's no
   notification for what you can already see here.
