@@ -185,7 +185,7 @@ describe('space order', () => {
   test('numbers count the same entries, General among them', () => {
     expect(nthSpace(chats, 1)).toBe('main')
     expect(nthSpace(chats, 2)).toBe('p')
-    expect(nthSpace(chats.map((c) => (c === HOME ? chat({ id: 'main', wroteAt: now(9) }) : c)), 2)).toBe('main')
+    expect(nthSpace(chats.map((c) => (c === HOME ? chat({ id: 'main', wroteAt: now(-1) }) : c)), 2)).toBe('main')
     expect(nthSpace(chats, 9)).toBeUndefined()
   })
 })
