@@ -8,7 +8,7 @@ import { Button } from './controls.tsx'
 import { draftOf, saveDraft, saveDraftSoon, useDraftOffers } from './drafts.ts'
 import type { Asking } from './inbox-asked.ts'
 import { replyWords } from './inbox-cards.ts'
-import { InboxRowFrame } from './inbox-row.tsx'
+import { InboxRowFrame, type Folded } from './inbox-row.tsx'
 import { useCannotSend } from './inbox-send.ts'
 import './inbox.css'
 import { typesByTouch } from './layout.ts'
@@ -49,6 +49,7 @@ type ReplyRowProps = {
   open: boolean
   toggle: () => void
   still?: boolean
+  folded?: Folded
   /** The user is typing here: the row stays theirs, whatever else comes in. */
   typing: () => void
   goTo: () => void
@@ -64,7 +65,7 @@ type ReplyRowProps = {
  * Opening it doesn't mark it read: sending, Open chat and Done do. What was asked from here has the same row from the
  * moment it's sent.
  */
-export function ReplyRow({ space: now, asking, boxed, open, toggle, still, typing, goTo, done, reply, connected, send }: ReplyRowProps) {
+export function ReplyRow({ space: now, asking, boxed, open, toggle, still, folded, typing, goTo, done, reply, connected, send }: ReplyRowProps) {
   // Read in another window, it comes without its last turn; the user still answers that one here.
   const [lastTurn, setLastTurn] = useState(now.lastTurn)
   if (now.lastTurn && now.lastTurn !== lastTurn) setLastTurn(now.lastTurn)
@@ -84,6 +85,7 @@ export function ReplyRow({ space: now, asking, boxed, open, toggle, still, typin
         open={open}
         toggle={toggle}
         still={still}
+        folded={folded}
         end={
           <>
             <span className="sr-only">, </span>
@@ -109,6 +111,7 @@ export function ReplyRow({ space: now, asking, boxed, open, toggle, still, typin
       open={open}
       toggle={toggle}
       still={still}
+      folded={folded}
       end={
         // Started again while it's open, by a subagent or another space: said where the time was, so nothing moves.
         space.status === 'idle' ? (

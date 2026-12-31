@@ -45,7 +45,6 @@
         "packages/ui/src/folder-copies.tsx",
         "packages/ui/src/html-frame.tsx",
         "packages/ui/src/import-projects.tsx",
-        "packages/ui/src/inbox-list.tsx",
         "packages/ui/src/inbox.ts",
         "packages/ui/src/main.tsx",
         "packages/ui/src/markdown-editor-view.tsx",

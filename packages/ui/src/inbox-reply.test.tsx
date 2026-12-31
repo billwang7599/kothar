@@ -279,6 +279,22 @@ test('Done clears the row and moves to the next without opening it', () => {
   expect(head('A').getAttribute('aria-expanded')).toBe('false')
 })
 
+test('done with, a row folds away out of reach: nothing in it can be pressed or found meanwhile, and its heading and room go too', async () => {
+  openWith([finished('cook', 2), finished('garden', 1)])
+  act(() => head('cook').click())
+  press('Done')
+  const leaving = [...list().querySelectorAll('li')].find((li) => li.textContent?.includes('cook'))!
+  expect(leaving.hasAttribute('inert')).toBe(true)
+  expect(leaving.querySelector('[data-inbox-row]')).toBeNull()
+  expect(names()).toEqual(['garden'])
+  expect(document.activeElement).toBe(head('garden'))
+  await gone(() => list().querySelector('li[inert]'))
+  act(() => head('garden').click())
+  press('Done')
+  await gone(() => list().querySelector('li, h3'))
+  expect(list().querySelector('[data-inbox-group]')).toBeNull()
+})
+
 test('an answer that was cut says its chat has the rest', () => {
   const long = markdownStart('A word or two. '.repeat(200), ANSWER_CHARS)
   const code = markdownStart(`\`\`\`js\n${'const a = 1\n'.repeat(200)}\`\`\``, ANSWER_CHARS)

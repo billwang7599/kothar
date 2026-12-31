@@ -1,5 +1,6 @@
 // Keeps what the user reads in the Inbox where it is as answers and cards come in around it.
 import { Component } from 'react'
+import { frame } from 'motion/react'
 import { typesByTouch } from './layout.ts'
 
 const listNow = () => document.querySelector<HTMLElement>('[data-inbox]')
@@ -44,6 +45,28 @@ const writesIn = (list: HTMLElement) => {
 /** rows: which there are, in order. opens: the one that opened by itself: the one read until then gave way to it. */
 type HeldPlaceProps = { rows: string; opens?: string }
 type Held = { list: HTMLElement; row: HTMLElement; top: number }
+const topOf = (el: HTMLElement) => el.getBoundingClientRect().top
+
+// The row that stays where it is while others fold away over it, and how far the list was scrolled when last looked at.
+let kept: (Held & { scrolled: number }) | undefined
+
+/** This row is to stay where it is while others leave; none for nothing. */
+export function holdPlace(row?: HTMLElement) {
+  const list = listNow()
+  kept = row && list ? { list, row, top: topOf(row), scrolled: list.scrollTop } : undefined
+}
+
+/** Once a step of that is on the page, scrolls by as much as it moved the row. */
+function keepNow() {
+  if (!kept?.row.isConnected) return
+  const { list, row } = kept
+  // The user scrolls meanwhile: it goes along.
+  kept.top += kept.scrolled - list.scrollTop
+  const moved = topOf(row) - kept.top
+  if (moved) list.scrollTop += moved
+  kept.scrolled = list.scrollTop
+}
+export const keepPlace = () => frame.postRender(keepNow)
 
 /**
  * A row coming in over the one the user reads, or leaving there, moves the scroll by as much, so that one stays where it
@@ -57,13 +80,17 @@ export class HeldPlace extends Component<HeldPlaceProps> {
     const { rows, opens } = this.props
     const list = before.rows === rows || (opens && opens !== before.opens) ? null : listNow()
     const row = list && !writesIn(list) ? rowRead(list) : undefined
-    return list && row ? { list, row, top: row.getBoundingClientRect().top } : null
+    return list && row ? { list, row, top: topOf(row) } : null
   }
 
-  override componentDidUpdate(_props: HeldPlaceProps, _state: object, held: Held | null) {
-    if (!held?.row.isConnected) return
-    const moved = held.row.getBoundingClientRect().top - held.top
-    if (moved) held.list.scrollTop += moved
+  override componentDidUpdate(before: HeldPlaceProps, _state: object, held: Held | null) {
+    const row = held?.row.isConnected ? held.row : undefined
+    if (held && row) {
+      const moved = topOf(row) - held.top
+      if (moved) held.list.scrollTop += moved
+    }
+    // One that left is still folding.
+    if (before.rows !== this.props.rows) holdPlace(row)
   }
 
   override render() {

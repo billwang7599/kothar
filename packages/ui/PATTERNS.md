@@ -396,7 +396,10 @@ the way in stays visible and shows its keys.
   character, never "..."). Blocks a message keeps apart (a heading and its paragraph, list items, table rows) are
   joined with " · ", so "What changed" doesn't run into "I read". The end is cut by CSS with its own ellipsis.
 - **Home's groups** are **Needs you**, **Replies** and **Extensions**, each under a muted `text-sm` 600 heading that's
-  there whenever its rows are, so nothing moves under the pointer as another group comes or goes.
+  there whenever its rows are. Needs you's goes with its last card, not with the answered line under it.
+- **A row leaves by folding shut** (`LEAVES`, inbox-row.tsx), its group's heading and room with it when it's the last, so
+  what's under it glides up. Out of reach from its first frame (`inert`, no `data-inbox-entry`), and the row that has focus
+  next, or is being read, keeps its place on screen meanwhile (`holdPlace`, inbox-place.ts).
 - **Home's rows** (`InboxRow`, inbox-list.tsx): one row per card, a disclosure button: `Chevron`, the space's name in 600,
   one muted line of what it asks, and the wait in `text-faint` at the end ("now", "4m"). The line says it in plain words
   (`rowLine`): "Approve: run npm run deploy", "Asks: Which style should the list use?", "Plan ready: Tidy the shed"; from
