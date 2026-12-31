@@ -1,8 +1,9 @@
 # Kothar website
 
 The landing page (`/`) and the user docs (`/docs/`), built with [Astro](https://astro.build) and
-[Starlight](https://starlight.astro.build) as plain static files. No analytics or trackers, and the Archivo
-and IBM Plex Mono fonts are bundled. The only request to another site is the browser asking GitHub's public API for
+[Starlight](https://starlight.astro.build) as plain static files. The code has no analytics or trackers, and the
+Archivo and IBM Plex Mono fonts are bundled. Cloudflare can add its own Web Analytics script to every page from its
+dashboard, so keep that off there. The code's only request to another site is the browser asking GitHub's public API for
 the star count on the Star on GitHub buttons; if it fails, the buttons just show no count.
 
 Two paths run server code (`worker/index.ts`); every other path is a static file, and `npm run dev` runs neither.

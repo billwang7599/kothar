@@ -3,6 +3,46 @@ title: FAQ
 description: Common questions about Kothar.
 ---
 
+## If I use Claude in Kothar, do my messages still go to Anthropic?
+
+Yes. Kothar runs Claude Code, Anthropic's own program, on your Mac, signed in as you. Your messages and the files the
+agent reads go to Anthropic, just as they do from a terminal. Pick Codex and they go to OpenAI instead. Kothar isn't a
+shield: it doesn't hide you from a provider or change its rules.
+
+- **Kothar has no server in between** and no account. The engine on your Mac talks to its maker directly.
+- **An engine may send its maker usage data of its own.** Claude Code does by default. Kothar starts it without your
+  `~/.claude/settings.json`, so turning that off in that file doesn't count here.
+- **What you gain is the choice.** Your chats, memory and tools are in Kothar, so you can switch to another engine, in the
+  middle of a chat if you like, and keep them. The new engine's maker then gets the parts of the chat it's sent.
+- **Memory's summaries go to the model that writes them:** by default the cheapest your engines offer, such as Haiku.
+- **To keep messages on your own computer,** use a [local model](/docs/engines/#local-models), and pick a local one for
+  **Summaries** too.
+
+## Does Kothar itself collect anything?
+
+Kothar has no telemetry or analytics of its own. It looks for a new version only when you ask, unless you turn on
+**Check for updates automatically**. It does go online for things you use: the Marketplace, web pages an agent opens, MCP
+servers you add. When it starts, it also asks each engine you have installed whether it's ready, and the engine may
+contact its maker to answer. Community extensions run with your permissions and can go online, so install ones you trust.
+
+The code is public, so you can [check](https://github.com/billwang7599/kothar).
+
+## Does Kothar cost money?
+
+Kothar is free to download and use. You pay for the engines as you do now: your Claude or ChatGPT plan, an API key, or
+nothing for a local model.
+
+How much of them it uses depends on the chat. In our test, long chats cost about 30% less than in plain Claude Code (500
+messages and up), and short ones cost more: a 38-message chat cost about 50% more. See
+[What it costs](/docs/memory/#what-it-costs).
+
+## Is Kothar open source?
+
+No, it's **source-available**. All of the app's code is [on GitHub](https://github.com/billwang7599/kothar), and you can
+read it, change it and share it. The licence, FSL-1.1-ALv2, has one limit that open source doesn't allow: you can't offer
+Kothar, or something built from it, as a commercial product or service that competes with it. Each version becomes Apache
+2.0, which is open source, two years after its release. The extension API is MIT, so your extensions can have any licence.
+
 ## Does Kothar include a model or an engine?
 
 No. You bring the engines: Claude Code, Codex, OpenCode, Antigravity or any ACP agent, each signed in with your own account.
@@ -10,8 +50,9 @@ Kothar drives them.
 
 ## Does it run on Windows or Linux?
 
-The app is built for macOS 13 or later on Apple silicon. The core and UI also run on Linux from source. There Kothar
-sandboxes engines with bubblewrap 0.5.0 or newer. Without it, an engine runs only once you turn on **Allow edits outside
+Not as an app. Kothar is a Mac app for now, for macOS 13 or later on Apple silicon (M1 or later). It doesn't run on Intel
+Macs, and there's no Windows version. The core and UI also run on Linux from source. There Kothar sandboxes engines with
+bubblewrap 0.5.0 or newer. Without it, an engine runs only once you turn on **Allow edits outside
 the work folder, asking first** or **Allow all**. See [The sandbox](/docs/permissions/#the-sandbox).
 
 ## Is there a released build?
@@ -32,10 +73,11 @@ On GitHub: [open an issue](https://github.com/billwang7599/kothar/issues/new/cho
 **Request a feature**. You need a GitHub account. Issues are public, so leave out API keys, tokens and code you can't
 share. Kothar is a work in progress, so reports help.
 
-## Where does Kothar keep my data?
+## What does Kothar store, and where?
 
 In Kothar's **main folder**: `~/Library/Application Support/Kothar/`. Settings, accounts, the global `AGENTS.md` and every chat
-with its memory are plain files there (Markdown, JSON, JSONL). Agents work in your **work folder**, `work/` in there
+with its memory are plain files there (Markdown, JSON, JSONL). They aren't encrypted: API keys you add are in a plain file
+too, which only your Mac user can read. Engines keep their own logins where they always do. Agents work in your **work folder**, `work/` in there
 unless you pick another in **Settings → General**.
 
 The changes line under a reply keeps a copy of each file the reply changed, from before and after, in that chat's
@@ -170,7 +212,7 @@ of its own, one whose update needs a restart, or one that didn't stop cleanly. C
 
 ### "The Marketplace is off"
 
-Turn on **Let Kothar contact the Marketplace** in **Settings → Marketplace**.
+Turn on **Let Kothar contact the Marketplace** in **Settings → Marketplace → More**.
 Until then, **Browse…** stays greyed out. Your skills and MCP servers don't need it: **⌘⇧X** opens them as **Skills
 and tools**, and **Open Skills** and **Open Tools** in **⌘P** work either way.
 
@@ -191,9 +233,3 @@ limit, show either way.
 
 See the extension [FAQ and troubleshooting](/docs/build/faq/),
 which covers the **Couldn't load** errors and what each one means.
-
-## What's the licence?
-
-Kothar's app and its core features are under the Functional Source License (FSL-1.1-ALv2): use it,
-change it and share it for anything except a competing commercial product. Each version becomes Apache 2.0 two years
-after release. The extension API is MIT.
