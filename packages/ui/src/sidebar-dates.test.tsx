@@ -203,6 +203,20 @@ describe('the list holds still', () => {
     await vi.waitFor(() => expect(listed()).toEqual(after))
   })
 
+  test('also when the pointer was there before the spaces were, and for a space that comes while it is', async () => {
+    render([])
+    over(nav())
+    render([TODAY, WEEK])
+    render(written)
+    expect(listed()).toEqual(before)
+    const late = chat('late', ago(2))
+    render([...written, late])
+    render([...written, { ...late, wroteAt: ago(0, 12) }])
+    expect(listed()).toEqual(['# Today', 'today', '# Last 7 days', 'late', 'week'])
+    over(nav(), 'pointerleave')
+    await vi.waitFor(() => expect(listed()).toEqual(['# Today', 'late', 'week', 'today']))
+  })
+
   test('not for a finger, which doesn’t rest there, nor for a menu the list opened elsewhere on the page', () => {
     render([TODAY, WEEK])
     over(row('today')!, 'pointerover', 'touch')

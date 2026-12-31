@@ -5,6 +5,7 @@
 //   window is looked at again, since a timer stops while the computer sleeps.
 // - While the pointer is over the list, or a space is being named in it, the list holds still: the days and the order are
 //   as they were when that began, and it catches up once they're over. A new space still shows, and pinning still moves.
+//   A space that comes meanwhile is held from when it's first drawn: the pointer may be there before the list has loaded.
 // - Older is folded, until the user opens it. With nothing above it, it's open: a folded list would look empty.
 import { useSyncExternalStore } from 'react'
 import { lastWritten } from '@kothar/core/shared'
@@ -20,7 +21,7 @@ const DAY_MS = 86_400_000
 const dayOf = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS
 const today = () => dayOf(new Date())
 
-type Held = { day: number; at: ReadonlyMap<string, string> }
+type Held = { day: number; at: Map<string, string> }
 let held: Held | null = null
 const reasons = new Set<string>()
 const listeners = new Set<() => void>()
@@ -40,7 +41,12 @@ export function releaseOrder(why: 'pointer' | 'naming') {
 }
 
 /** When a space was last written to, as the list goes by it now. */
-export const listedAt = (space: ChatView) => held?.at.get(space.id) ?? lastWritten(space)
+export function listedAt(space: ChatView) {
+  if (!held) return lastWritten(space)
+  const at = held.at.get(space.id) ?? lastWritten(space)
+  held.at.set(space.id, at)
+  return at
+}
 
 export function sectionOf(space: ChatView): Section {
   if (space.pinned) return 'pinned'
