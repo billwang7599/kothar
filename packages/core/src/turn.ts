@@ -865,20 +865,28 @@ export function openTurns(deps: TurnDeps) {
     return { ...(readOnly && { readOnly }), ...(role && { role }), by }
   }
 
-  // Runs from Stop's grace timer too, where a throw would leave the chat stopping for good: a chat whose folder is
-  // gone goes the way lostChat sends it.
-  const forceStop = (chat: Chat) => {
+  // Ends the turn where a throw has nobody to catch it and would leave the chat running or stopping for good (Stop's
+  // grace timer, a turn that fails as it starts): a chat whose folder is gone goes the way lostChat sends it.
+  const endWith = (chat: Chat, why: { error: string; errorKind?: 'interrupted' }) => {
     try {
-      endTurn(chat, { at: now().toISOString(), type: 'turn.completed', error: 'Interrupted', errorKind: 'interrupted' })
+      endTurn(chat, { at: now().toISOString(), type: 'turn.completed', ...why })
     } catch (error) {
       lostChat(chat, error)
     }
+  }
+  const forceStop = (chat: Chat) => endWith(chat, { error: 'Interrupted', errorKind: 'interrupted' })
+  // The turn (its number, Chat.turns) couldn't start. One that's over already, stopped meanwhile, stays as it ended, and
+  // so does what waited behind it and runs by now.
+  const failTurn = (chat: Chat, turn: number, error: unknown) => {
+    if (chat.turns === turn && chat.status !== 'idle') endWith(chat, { error: messageOf(error) })
   }
 
   // A turn starts in four steps: send checks the chat can run, logs the message, works out what the session is told,
   // then checks out the space's git folders, while extensions look at the files as they are (onTurnStarted), and opens
   // the turn's session (openSession).
   // A continuation is a prompt from Kothar, not the user: it isn't logged, and the turn it starts carries on the last.
+  // Throws only while the chat still can't have run (it's refused, and the caller keeps the message). Whatever throws
+  // once it runs ends the turn as a failed one, so a chat never stays running with nothing behind it.
   const send = (
     chat: Chat,
     text: string,
@@ -887,10 +895,28 @@ export function openTurns(deps: TurnDeps) {
     continuation?: string,
     typed?: Typed[],
   ) => {
-    const { readOnly, role, by } = turnOptionsOf(chat)
-    const { run, adapter, editAnywhere, roleUsed } = checkCanStart(chat, role)
+    const options = turnOptionsOf(chat)
+    const checked = checkCanStart(chat, options.role)
     const workDir = deps.makeWorkDir(chat)
-    const { prompt, zoomable, parts, memoryPart, rewritten, looking } = logTurn(chat, adapter, { text, attachments, reports, continuation, typed })
+    const before = chat.turns
+    try {
+      startTurn(chat, { text, attachments, reports, continuation, typed }, workDir, options, checked)
+    } catch (error) {
+      if (chat.turns === before) throw error
+      failTurn(chat, before + 1, error)
+    }
+  }
+
+  const startTurn = (
+    chat: Chat,
+    input: TurnInput,
+    workDir: string,
+    { readOnly, role, by }: ReturnType<typeof turnOptionsOf>,
+    { run, adapter, editAnywhere, roleUsed }: ReturnType<typeof checkCanStart>,
+  ) => {
+    const { attachments, continuation } = input
+    const { prompt, zoomable, parts, memoryPart, rewritten, looking } = logTurn(chat, adapter, input)
+    const turn = chat.turns
     const session = planSession(chat, workDir, { zoomable, editAnywhere })
     deps.refreshMissing?.(chat)
     const sent = {
@@ -905,7 +931,6 @@ export function openTurns(deps: TurnDeps) {
     const { repos, places, sandbox } = plan
     const copied = places.filter((place) => place.mode === 'copy').map((place) => place.path)
 
-    const turn = ++chat.turns
     if (!repos.length && !copied.length && !looking.length) return start([])
     const space = chainOf(chat)[0]!
     const preparing = new AbortController()
@@ -931,8 +956,7 @@ export function openTurns(deps: TurnDeps) {
         start(checkouts, copies)
       },
       (error) => {
-        if (!stillStarting()) return
-        endTurn(chat, { at: now().toISOString(), type: 'turn.completed', error: messageOf(error) })
+        if (stillStarting()) failTurn(chat, turn, error)
       },
     )
   }
@@ -1038,6 +1062,7 @@ export function openTurns(deps: TurnDeps) {
     }
     chat.turn = { text: '', tools: [] }
     chat.cutOff = undefined
+    chat.turns++
     setStatus(chat, 'running')
     const started = { chat: detailOf(chat), text: continuation ?? text, continued: continuation !== undefined }
     const looking = callExtensions('onTurnStarted', (extension, context) => extension.onTurnStarted!(started, context))
@@ -1070,24 +1095,25 @@ export function openTurns(deps: TurnDeps) {
   // The turn's session, once its checkouts are ready: where it runs (sessionPlaceOf), how each event it sends is handled
   // (sessionEvents), and starting it. Its session and tools live here, one per turn.
   const openSession = (chat: Chat, plan: TurnPlan, checkouts: Checkout[], copies: Record<string, string>) => {
-    const { run, adapter, prompt, zoomable, attachments, workDir, readFiles } = plan
-    const { cwd, instructions, sections, extraDirs, jail, folderPlaces } = sessionPlaceOf(plan, checkouts, copies)
-    deps.turnFiles?.opened(chat, cwd, fileRootsOf(plan, checkouts, copies))
-    // Read at each request, so a switch flipped mid-turn counts at once. Folder modes count from the next turn, as
-    // the sandbox does.
-    const { readOnly } = plan
-    const permissionsOf = () => ({
-      cwd,
-      workDir,
-      sandboxed: !!jail,
-      switches: switchesOf(chat),
-      home,
-      garage,
-      folders: folderPlaces,
-      ...(readOnly && { readOnly }),
-    })
-    const events = sessionEvents(chat, adapter.id, permissionsOf)
+    const turn = chat.turns
     try {
+      const { run, adapter, prompt, zoomable, attachments, workDir, readFiles } = plan
+      const { cwd, instructions, sections, extraDirs, jail, folderPlaces } = sessionPlaceOf(plan, checkouts, copies)
+      deps.turnFiles?.opened(chat, cwd, fileRootsOf(plan, checkouts, copies))
+      // Read at each request, so a switch flipped mid-turn counts at once. Folder modes count from the next turn, as
+      // the sandbox does.
+      const { readOnly } = plan
+      const permissionsOf = () => ({
+        cwd,
+        workDir,
+        sandboxed: !!jail,
+        switches: switchesOf(chat),
+        home,
+        garage,
+        folders: folderPlaces,
+        ...(readOnly && { readOnly }),
+      })
+      const events = sessionEvents(chat, adapter.id, permissionsOf)
       const key = zoomable ? grantMcp(chat.info.id) : undefined
       chat.mcpToken = key?.token
       const url = mcpUrl()
@@ -1145,8 +1171,7 @@ export function openTurns(deps: TurnDeps) {
       if (canSteer(chat)) broadcastStatus(chat)
       session.prompt(prompt, images)
     } catch (error) {
-      if (chat.status === 'idle') return
-      endTurn(chat, { at: now().toISOString(), type: 'turn.completed', error: String(error) })
+      failTurn(chat, turn, error)
     }
   }
 

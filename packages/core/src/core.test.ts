@@ -4962,7 +4962,7 @@ describe('extensions', () => {
         t.handle({ type: 'chat.send', chatId: chat.id, text: 'Hi' })
         expect(entriesOf(t.core, chat.id).at(-1)).toMatchObject({
           type: 'turn.completed',
-          error: `Error: Two MCP servers are named "${name}"`,
+          error: `Two MCP servers are named "${name}"`,
         })
         expect(t.calls).toEqual([])
       }

@@ -1145,6 +1145,7 @@ export type ExtensionTool = {
   // A JSON Schema of an object. Kothar reads type, properties, required and the usual keywords; one it can't read
   // leaves the tool out of the session, and the error goes only to Kothar's log.
   inputSchema: { type: 'object'; properties?: Record<string, object>; required?: string[]; [keyword: string]: unknown }
+  // Whether the chat's agent gets the tool. One that's missing or throws leaves the tool out, and its error shows.
   offered(caller: ChatSummary): boolean
   // caller: the chat whose agent called the tool. host.reaches(caller.id, …) says which chats it may act on.
   // signal: aborted once nobody waits for the answer: the user stopped the turn, it ended, or the engine gave up on the

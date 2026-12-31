@@ -16,6 +16,7 @@ import { openEngineTools, type Provided } from './engine-tools.ts'
 import type { ToolCapability, ToolCost } from './shared.ts'
 import { firstSentence, openCorePrompts, toolboxText, type ToolboxGroup } from './core-prompts.ts'
 import { toolCostOf } from './tool-cost.ts'
+import { isOffered } from './tool-offered.ts'
 import { openInstructionParts, PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { windowView } from './memory.ts'
 import { lastTurnOf } from './last-turn.ts'
@@ -1550,7 +1551,10 @@ function assembleCore(options: {
         .filter(isOn)
         .flatMap((extension) =>
           toolsOf(extension, chatFor(chatId), listing === true).map((tool) => ({
-            tool: throughUpdates(extension, chatId, runTool(extension, chatId, prompts.toolAsSent(extension, tool))),
+            tool: {
+              ...throughUpdates(extension, chatId, runTool(extension, chatId, prompts.toolAsSent(extension, tool))),
+              offered: (caller) => isOffered(extension, tool, caller, extensionError),
+            },
             values: extensionValues(extension),
             host: hostFor(extension),
             extension: extension.id,

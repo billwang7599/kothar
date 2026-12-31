@@ -39,7 +39,8 @@ otherwise restart Kothar. Installing copies the files; Kothar doesn't watch your
 ## A hook throws. Does that break the chat?
 
 No. Kothar shows the error as "Extension name: message" and carries on. A transform that throws leaves the text as it
-was. A tool that throws sends the error to the agent as a failed tool call.
+was. A tool that throws sends the error to the agent as a failed tool call. A tool whose `offered` throws or is missing
+is left out, and Kothar says so once.
 
 ## Can I keep data between restarts?
 
