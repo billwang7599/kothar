@@ -4,6 +4,12 @@ import { typesByTouch } from './layout.ts'
 
 const listNow = () => document.querySelector<HTMLElement>('[data-inbox]')
 
+/** The box of the reply that's open, when it has one of its own. Not of one that's folding shut. */
+export const openReplyBox = () => document.querySelector<HTMLTextAreaElement>('[data-inbox-entry]:has([data-inbox-row][data-open]) [data-reply-box]')
+
+/** The cursor is in the message box over the rows. */
+export const inMessageBox = () => !!document.activeElement?.matches('[data-inbox-compose] textarea')
+
 /**
  * Whether the user is at other rows than this one: the keys or the pointer are on one, or they've scrolled down among
  * them. Opened by itself then, it would push what they're reading away. Read as it is now, as an answer comes in. By

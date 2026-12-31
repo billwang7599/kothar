@@ -12,8 +12,9 @@ import { useFilesOver } from './file-drop.ts'
 import { goesNow, whileBusy } from './inbox-busy.ts'
 import { answerTo, entersSend } from './inbox-reply.tsx'
 import { useCannotSend } from './inbox-send.ts'
-import { defaultSpace, inboxSendId, setInboxTo, useInboxTo } from './inbox-to.ts'
+import { defaultSpace, inboxSendId, inboxTo, setInboxTo, useInboxTo } from './inbox-to.ts'
 import { asked } from './inbox-asked.ts'
+import { openReplyBox } from './inbox-place.ts'
 import { INBOX_TARGET } from './inbox.ts'
 import { typesByTouch } from './layout.ts'
 import { spaceOrder } from './nav.ts'
@@ -51,6 +52,12 @@ export function focusIn(what: string) {
   at?.focus()
   return !!at
 }
+
+/**
+ * The box the cursor starts in, when that isn't this one: the open reply's own, or an answer typed to that space would go
+ * to General. Not over words waiting here, or a space picked for it.
+ */
+export const startsInReply = () => (inboxTo() || draftOf(INBOX_TARGET).trim() ? null : openReplyBox())
 
 /** The spaces the box can write to, in the sidebar's order, and the one it does. */
 export function useWritesTo(chats: ChatView[]) {
@@ -208,7 +215,7 @@ function Box({ name, verb, ready, line, typed, submit, refuseFiles, picker }: Bo
   // A space just made for it, or picked: the cursor goes in here (composer-focus.ts).
   const attach = useCallback((node: HTMLTextAreaElement | null) => {
     box.current = node
-    if (node) return takeComposerFocus(INBOX_TARGET, () => box.current, () => touched.current)
+    if (node) return takeComposerFocus(INBOX_TARGET, () => box.current, () => touched.current, startsInReply)
   }, [])
   knownCommands.use(text.startsWith('/'))
   const { go } = useSteady({

@@ -150,6 +150,20 @@ test('the answer doesn’t open under someone writing, nor over a row that’s o
   expect(main().getAttribute('aria-expanded')).toBe('false')
 })
 
+test('another space’s answer, asked from the box, stays a closed row while the cursor is in the box, which is back on Main', () => {
+  show([space('main'), space('shop')])
+  act(() => setInboxTo({ id: 'shop', name: 'Shop' }))
+  hear(...starts(ask('Which day?'), 'Which day?', 'shop'), ...ends({ asked: 'Which day?', answer: 'Friday or Saturday?' }, 'shop'))
+  expect(document.activeElement).toBe(box())
+  expect(box().getAttribute('aria-label')).toBe('Message Main')
+  expect([words(), isOpen()]).toEqual(['Friday or Saturday?', false])
+  act(() => setInboxTo({ id: 'shop', name: 'Shop' }))
+  const id = ask('And the time?')
+  act(() => box().blur())
+  hear(...starts(id, 'And the time?', 'shop'), ...ends({ asked: 'And the time?', answer: 'Nine.' }, 'shop'))
+  expect(isOpen()).toBe(true)
+})
+
 test('nor over what they read: with the keys on another row, or scrolled down among them, it stays closed', () => {
   const old = (id: string, minute: number) => space(id, { doneAt: `2026-01-02T00:0${minute}:00.000Z`, lastTurn: { asked: 'x', answer: 'Sold out.' } })
   const spaces = () => [space('main'), old('shop', 1), old('blog', 2)]

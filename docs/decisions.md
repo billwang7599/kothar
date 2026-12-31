@@ -869,7 +869,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   So it carries words to a space's chat as if typed there, and says whose by name in its picker and label. It starts on
   General every time (`defaultSpace`), not the space last written to: a stray question must not land in "taxes"
   because that's where the user was last. It stands over the rows and never folds or steps aside: what's under it would
-  shift. Which space it is holds from the first letter, saved with the text (localStorage), so neither a message sent
+  shift. With another space's reply open, the cursor starts in that reply's box instead: people read the answer and
+  typed, and General got it. Which space it is holds from the first letter, saved with the text (localStorage), so neither a message sent
   elsewhere nor a space that goes away can send it to another. Its draft is its own (`INBOX_TARGET`), never the chat's:
   two half-written messages must not mix. A message's id starts with `inbox-`, so one the core refuses comes back to
   this box, after a reload too. Text only: files, modes and commands belong to a chat, one press away.

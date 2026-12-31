@@ -66,6 +66,9 @@ function typed() {
   return { text: text.trimStart().replace(/\n+$/, ''), typing }
 }
 
+/** Whether words are waiting for a message box to take them, not only a key that skipped the intro. */
+export const typedEarly = () => lapse !== undefined && typed().typing
+
 /** Adds text after what the message box holds, as typing it there would. */
 function add(box: HTMLTextAreaElement, text: string) {
   const draft = box.value

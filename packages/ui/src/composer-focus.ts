@@ -4,7 +4,7 @@
 // a field elsewhere they're typing in, a touch screen (where focus brings up the keyboard), or a box that's disabled.
 // A view-only chat (a subagent's) has no composer, so the request just lapses.
 
-import { giveEarlyKeys } from './early-keys.ts'
+import { giveEarlyKeys, typedEarly } from './early-keys.ts'
 import { focusInbox, inboxShown } from './inbox-shown.ts'
 import { typesByTouch } from './layout.ts'
 
@@ -53,15 +53,16 @@ export const coveredByDialog = () => blocker() === 'open'
 
 /**
  * Focus the box if a request for this chat is waiting and nothing is in the way. The caret is left where it was if
- * the box was used before (`keepCaret`), and otherwise goes to the end of the draft. Returns a cleanup.
+ * the box was used before (`keepCaret`), and otherwise goes to the end of the draft. `instead`: another box the cursor
+ * belongs in now, unless it's in this one already or words typed under the intro go in this one. Returns a cleanup.
  */
-export function takeComposerFocus(chatId: string, box: () => HTMLTextAreaElement | null, keepCaret: () => boolean): () => void {
+export function takeComposerFocus(chatId: string, box: () => HTMLTextAreaElement | null, keepCaret: () => boolean, instead?: () => HTMLTextAreaElement | null): () => void {
   let frame = 0
   const attempt = () => {
     frame = 0
     if (!pendingFor(chatId)) return
-    const node = box()
-    if (!node || node.disabled) return
+    const own = box()
+    if (!own || own.disabled) return
     const block = blocker()
     // A dialog closing hands focus back to where it was when it closes, so wait until it's gone.
     if (block === 'closing') {
@@ -69,6 +70,7 @@ export function takeComposerFocus(chatId: string, box: () => HTMLTextAreaElement
       return
     }
     wanted = undefined
+    const node = (document.activeElement !== own && !typedEarly() && instead?.()) || own
     // What was typed under the startup intro goes in first, wherever the cursor ends up.
     giveEarlyKeys(node)
     if (block === 'open') return
@@ -76,7 +78,7 @@ export function takeComposerFocus(chatId: string, box: () => HTMLTextAreaElement
     const active = document.activeElement
     if (active !== node && isEditable(active) && !node.closest('[data-composer]')?.contains(active)) return
     // Asked before focusing, since focusing marks the box used.
-    const keep = keepCaret()
+    const keep = node === own && keepCaret()
     node.focus({ preventScroll: true })
     if (!keep) node.setSelectionRange(node.value.length, node.value.length)
   }

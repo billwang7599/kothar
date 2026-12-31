@@ -118,7 +118,9 @@ leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `S
   **Approve** in view, and an answer that had opened by itself folds for it. Not one the user opened, has words for, or
   has the keys or pointer on, nor once scrolled: then the card is a row over it. It never takes focus.
 - **Focus:** at launch, and once setup is done, the box: they can just type. Opened later, Home's first row, so what
-  needs the user comes first; with no rows, the box. Never the box by touch: no keyboard comes up unasked. ↑ from the
+  needs the user comes first; with no rows, the box. With another space's reply open, either way, that reply's own box
+  (`startsInReply`): an answer typed at once went to General. Not when the message box holds words or has a space picked.
+  Once the user is in it or typing, focus stays, and another space's reply that comes in then stays a closed row. Never the box by touch: no keyboard comes up unasked. ↑ from the
   first row goes to the box, ↓ from the end of its text goes back, and so does Esc.
 - **With no spaces** the picker is a **New space…** button, and Enter opens the same dialog. The space made there is what the
   box is set to, with the text kept and the user still on Home.

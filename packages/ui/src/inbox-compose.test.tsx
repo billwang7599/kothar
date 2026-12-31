@@ -7,6 +7,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage } from '@kothar/core/shared'
 import { CANT_SEND_YET } from './chat/composer.tsx'
+import { wantComposerFocus } from './composer-focus.ts'
 import { draftOf, offerDraft, resetDraftsForTests, saveDraft } from './drafts.ts'
 import { CONNECT_AI, EngineBlockContext, NeedsAiContext } from './engine-state.tsx'
 import { InboxList } from './inbox-list.tsx'
@@ -488,16 +489,21 @@ test('with no rows, opening the Inbox puts the cursor in the box; with some, on 
   expect(document.activeElement).toBe(document.querySelector('[data-inbox-row]'))
 })
 
+const frames = () => act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+/** A window opening on it, with its code afresh; `before` runs in it just before. What has the cursor then. */
+const launch = async (chats = [asks('Website')], before?: () => Promise<void>) => {
+  show(null)
+  ;(document.activeElement as HTMLElement).blur()
+  vi.resetModules()
+  await before?.()
+  const { InboxList } = await import('./inbox-list.tsx')
+  show(<InboxList {...props(chats)} />)
+  await frames()
+  return document.activeElement
+}
+const replyBox = () => document.querySelector<HTMLTextAreaElement>('[data-reply-box]')
+
 test('a window that opens on it has the cursor in the box, whatever waits; not by touch, nor under a dialog', async () => {
-  const launch = async () => {
-    show(null)
-    ;(document.activeElement as HTMLElement).blur()
-    vi.resetModules()
-    const { InboxList } = await import('./inbox-list.tsx')
-    show(<InboxList {...props([asks('Website')])} />)
-    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
-    return document.activeElement
-  }
   expect(await launch()).toBe(box())
   const dialog = document.body.appendChild(document.createElement('div'))
   dialog.setAttribute('role', 'dialog')
@@ -505,7 +511,101 @@ test('a window that opens on it has the cursor in the box, whatever waits; not b
   dialog.remove()
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: /coarse/.test(query), addEventListener() {}, removeEventListener() {} }))
   expect(await launch()).toBe(document.body)
+  expect(await launch([home, replied('Website')])).toBe(document.body)
   vi.unstubAllGlobals()
+})
+
+test('with another space’s reply open, a window that opens on it has the cursor in that reply’s box, and what’s typed goes there', async () => {
+  expect(await launch([home, replied('Website')])).toBe(replyBox())
+  expect(box()!.getAttribute('aria-label')).toBe('Message Home')
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(replyBox(), 'Saturday please')
+    replyBox()!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  key(document.activeElement!, 'Enter')
+  expect(texts()).toEqual([['website', 'Saturday please']])
+  // The box’s own space's, or an approval open over the replies: as with none.
+  expect(await launch([{ ...replied('Home'), id: 'main' }])).toBe(box())
+  expect(replyBox()).toBeNull()
+  expect(await launch([home, asks('Shop'), replied('Website')])).toBe(box())
+})
+
+test('what’s in the message box already keeps the cursor there: a draft, or words typed under the intro', async () => {
+  saveDraft(INBOX_TARGET, 'Half a thought')
+  expect(await launch([home, replied('Website')])).toBe(box())
+  expect(replyBox()).not.toBeNull()
+  resetDraftsForTests()
+  const early = (...keys: string[]) => async () => {
+    const { earlyKeysLapse, keepEarlyKeys } = await import('./early-keys.ts')
+    keepEarlyKeys()
+    for (const name of keys) window.dispatchEvent(new KeyboardEvent('keydown', { key: name }))
+    earlyKeysLapse()
+  }
+  expect(await launch([home, replied('Website')], early('H', 'i'))).toBe(box())
+  expect(box()!.value).toBe('Hi')
+  // That window's own drafts: saved a moment later, they'd be the next test's.
+  ;(await import('./drafts.ts')).resetDraftsForTests()
+})
+
+test('coming to it, the cursor is in the open reply’s box, after its draft; with words waiting in the message box, on the row', async () => {
+  const chats = [home, replied('Website')]
+  saveDraft('website', 'Satur')
+  render(chats)
+  await frames()
+  expect(document.activeElement).toBe(replyBox())
+  expect(replyBox()!.selectionStart).toBe(5)
+  show(null)
+  saveDraft(INBOX_TARGET, 'Half a thought')
+  render(chats)
+  await frames()
+  expect(document.activeElement).toBe(document.querySelector('[data-inbox-row]'))
+})
+
+test('the cursor waits for the spaces, and then for nobody already in a box', async () => {
+  // An ask another test left waiting ends with a newer one.
+  wantComposerFocus('nobody')
+  const chats = [home, replied('Website')]
+  render([], { loaded: false })
+  await frames()
+  expect(document.activeElement).toBe(document.body)
+  render(chats)
+  await frames()
+  expect(document.activeElement).toBe(replyBox())
+  show(null)
+  render([], { loaded: false })
+  act(() => box()!.focus())
+  render(chats)
+  await frames()
+  expect(document.activeElement).toBe(box())
+})
+
+test('another space’s reply coming in doesn’t open under the cursor in the message box, where its answer would go to General; focus never moves', async () => {
+  const row = () => document.querySelector('[data-inbox-row]')!
+  render([home])
+  await frames()
+  expect(document.activeElement).toBe(box())
+  const website = replied('Website')
+  render([home, website])
+  await frames()
+  expect([row().getAttribute('aria-expanded'), document.activeElement]).toEqual(['false', box()])
+  // Nor later, by itself.
+  act(() => box()!.blur())
+  render([{ ...home }, website])
+  expect(row().getAttribute('aria-expanded')).toBe('false')
+  // With nothing focused it opens, and takes no focus.
+  show(null)
+  render([home])
+  act(() => box()!.blur())
+  render([home, website])
+  await frames()
+  expect([row().getAttribute('aria-expanded'), document.activeElement]).toEqual(['true', document.body])
+  // The box’s own space's is answered in it.
+  show(null)
+  render([home])
+  act(() => box()!.focus())
+  render([{ ...replied('Home'), id: 'main' }])
+  expect(row().getAttribute('aria-expanded')).toBe('true')
+  expect(box()!.getAttribute('aria-label')).toBe('Reply to Home')
 })
 
 test('with no spaces it leads to making one, with the text kept', () => {

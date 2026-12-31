@@ -13,16 +13,17 @@ import { draftOf, useDraftOffers } from './drafts.ts'
 import { clearReply, INBOX_TARGET, inboxEntries, useReplies, type InboxEntry } from './inbox.ts'
 import { answeredWords, fromInSpace, inboxGroups, lastLine, openTarget, sphereLine, sphereSpaces, whereFrom } from './inbox-cards.ts'
 import { InboxFace, LIGHTS_DOTS, light, useSphereOut } from './inbox-face.tsx'
-import { focusIn, InboxCompose, useWritesTo, type InboxComposeProps } from './inbox-compose.tsx'
+import { focusIn, InboxCompose, startsInReply, useWritesTo, type InboxComposeProps } from './inbox-compose.tsx'
 import { asked as noteAsked, askedTaken, forgetAsked, useAsked, type Asking } from './inbox-asked.ts'
 import { answerTo, replyKey, ReplyRow } from './inbox-reply.tsx'
-import { HeldPlace, readsElsewhere } from './inbox-place.ts'
+import { HeldPlace, inMessageBox, readsElsewhere } from './inbox-place.ts'
 import { focusInbox, landedOnInbox } from './inbox-shown.ts'
 import { LiveTime } from './live-time.tsx'
 import type { ChatView } from './state.ts'
 import { MUTED_WRAP } from './shared-classes.ts'
 import { goneWords, SetupRow, setupKey } from './inbox-extensions.tsx'
 import { InboxRowFrame } from './inbox-row.tsx'
+import { typesByTouch } from './layout.ts'
 import { FIRST_LINE, InboxWelcome, unusedFirstSpace } from './inbox-welcome.tsx'
 import { setupCards, type SetupCard } from './setup-notice.tsx'
 
@@ -107,7 +108,7 @@ export function focusCard(entry: InboxEntry, wait = FIND_MS) {
  * Memoized: the window draws every frame while a reply streams, and its chats (main.tsx's, quiet.ts) stay the same then.
  */
 export const InboxList = memo(function InboxList({ extensions, suggest = false, ...compose }: InboxListProps) {
-  const { chats, connected, send, select } = compose
+  const { chats, loaded, connected, send, select } = compose
   const entries = inboxEntries(chats)
   const cards = setupCards(extensions)
   const [folded, setFolded] = useState<Folded[]>([])
@@ -177,12 +178,15 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
   // A lone card shows open until the user closes it; otherwise rows start closed. A reply never takes that from the one
   // card an agent waits on, nor an extension's from either.
   const first = entries.length ? entries : replies.length ? replies.map((r) => ({ key: replyKey(r.id) })) : cards.map((c) => ({ key: setupKey(c) }))
-  const lone = useLone(first.length === 1 ? first[0]!.key : undefined, listed, (key) => !entries.length && (writing || readsElsewhere(key)))
+  // Nor does an answer open by itself under the cursor in the message box while that writes to another space: what's typed
+  // next, meant for the answer, would go there. One with the user's own words in it does: they came back to it, refused.
+  const to = useWritesTo(chats).space?.id
+  const misleads = (key: string) => inMessageBox() && replies.some((r) => r.id !== to && replyKey(r.id) === key && !draftOf(r.id).trim())
+  const lone = useLone(first.length === 1 ? first[0]!.key : undefined, listed, (key) => !entries.length && (writing || readsElsewhere(key) || misleads(key)))
   const openKey = opened === undefined ? lone : listed.some((l) => l.key === opened) ? opened : null
   // The answer that's open, from the space the message box writes to, has no box of its own under it: that one is it. Its
   // own holds the chat's draft, so with one it stays, and once there it isn't taken away while the row is open, unless the
   // user turns the message box to that space, with nothing here and the cursor elsewhere.
-  const to = useWritesTo(chats).space?.id
   const openReply = replies.find((r) => replyKey(r.id) === openKey)
   const offers = useDraftOffers(openReply?.id ?? '')
   const [boxed, setBoxed] = useState<{ id?: string; to?: string; offers?: number; own: boolean }>({ own: false })
@@ -198,7 +202,7 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
   if (asked !== asking) {
     setAsked(asking)
     const done = replies.find((r) => asked.has(r.id) && !asking.has(r.id))
-    if (done && !openKey && !writing && !readsElsewhere(replyKey(done.id))) {
+    if (done && !openKey && !writing && !readsElsewhere(replyKey(done.id)) && !misleads(replyKey(done.id))) {
       setOpened(replyKey(done.id))
       setItself(replyKey(done.id))
     }
@@ -245,9 +249,10 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
   }
   // Leaving, nothing stays pointed at.
   const shown = useCallback((el: HTMLElement | null) => {
-    if (el) takeFocus()
+    // Not before the spaces are in: which box the cursor starts in goes by their replies.
+    if (el && loaded) takeFocus()
     return () => light()
-  }, [])
+  }, [loaded])
   const rows = useRef<HTMLDivElement>(null)
   // The user is done with a reply: its row goes. Sent, the next one down opens with its box ready (from the last, the
   // first); otherwise focus goes to that row, so ↑↓ and Enter go on from there.
@@ -468,10 +473,12 @@ function InboxRow({ entry, open, toggle, goTo, connected, send }: RowProps) {
 
 /**
  * Focus as the Inbox shows, unless a dialog open over it has it. The user came to it: its first row, so ↓ and Enter work
- * at once. The window opened on it: its message box, so they can just type (never by touch: composer-focus.ts).
+ * at once. The window opened on it: its message box, so they can just type (never by touch: composer-focus.ts). Either way,
+ * with another space's reply open, that reply's own box (startsInReply). Already in the message box, they stay there.
  */
 const takeFocus = () => {
-  if (landedOnInbox()) wantComposerFocus(INBOX_TARGET)
+  if (inMessageBox()) return
+  if (landedOnInbox() || (!typesByTouch() && startsInReply())) wantComposerFocus(INBOX_TARGET)
   else if (!coveredByDialog()) focusInbox()
 }
 

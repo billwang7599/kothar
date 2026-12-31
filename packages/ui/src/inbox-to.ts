@@ -39,7 +39,8 @@ const subscribe = (listener: () => void) => (listeners.add(listener), () => void
  * The space the user picked, or was typing to: it holds until they send or pick another, whatever else happens. None:
  * the box is on its default (defaultSpace).
  */
-export const useInboxTo = () => useSyncExternalStore(subscribe, () => to)
+export const inboxTo = () => to
+export const useInboxTo = () => useSyncExternalStore(subscribe, inboxTo)
 export function setInboxTo(next?: InboxTo) {
   if (next?.id === to?.id && next?.name === to?.name) return
   before = to ?? before
