@@ -304,7 +304,7 @@ opened.
 Earlier versions had **Pinned**: messages you pinned were sent in full to every session of the chat. It's gone.
 Marking a message is now a [bookmark](/docs/extensions/bookmarks/), a place to jump back to that no agent ever sees.
 Messages you had pinned became bookmarks the first time each chat opened. For a rule every session should get, tell
-the agent (it notes it in Learned) or put it in the space's instructions.
+the agent (it notes it in Learned), or put it in **About you** if every space should get it.
 
 ## Zoom, date and search
 

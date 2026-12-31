@@ -196,7 +196,7 @@ A space's `chat.json` keeps the spaces it may message as `mayMessage`, by id. If
 ### Spaces an agent makes
 
 The agent in any space can make a new one, and asks you first: a card shows the space's name, its folders and files,
-what it may do without asking (the **Default** profile), and the first message. Nothing is made until you click **Make
+what it may do without asking (the profile new spaces start on), and the first message. Nothing is made until you click **Make
 space**, and nothing is if any of that changed before you did. Only **Allow all** in the space that asks makes it without
 asking.
 

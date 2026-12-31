@@ -4,7 +4,7 @@ description: Turn a question into a cited report, with subagents that search and
 ---
 
 **Research** is a community extension with [its own repo](https://github.com/billwang7599/kothar-deep-research), MIT licensed.
-Install it from the Marketplace (⌘⇧X), then **Turn on…**. It turns a question into a cited report: a plan you approve,
+Install it from the Marketplace (⌘⇧X), which turns it on. It turns a question into a cited report: a plan you approve,
 subagents that search and read the web, and only claims backed by a quote found on their page.
 
 ## Start one

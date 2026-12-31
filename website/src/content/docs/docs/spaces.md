@@ -9,8 +9,8 @@ A **space** is a named chat with its own folders, files and `AGENTS.md`. Give ea
 own space.
 
 - **New space** in the sidebar (⌘N, or ⌥⇧N in a browser tab, where the browser keeps ⌘N) makes one. **Work in a folder of yours** is optional: type a path, click **Choose…** to pick
-  one, or leave it empty. A space with no folder works in a scratch folder until you add one with the folder button
-  at the top of the chat, which says **Add a folder**. **File → New space from
+  one, or leave it empty. A space with no folder keeps its files in a folder of its own until you add one with
+  the folder button at the top of the chat, which says **Add a folder**. **File → New space from
   folder…** (⌘⇧O) goes straight to picking a folder. From a terminal,
   [`kothar space .`](/docs/cli/#kothar-space) opens the folder you're in as a space, making it the first time.
 - **Import from your setup…** makes several spaces at once, one per folder, and brings over your other agent apps'
@@ -326,8 +326,8 @@ doesn't make it again.
   matches the app you have.
 - Home's message box writes to it unless you pick another space.
 - Other spaces can read it, as they can any space, while **Spaces can see each other** is on.
-- **⌘1** opens Home, and **⌘2** to **⌘9** (**Ctrl** on Windows and Linux) go to your spaces from the top of the sidebar
-  down, as they're listed right now. Pin a space to keep its number.
+- **⌘1** opens Home, and **⌘2** to **⌘9** (**Ctrl** on Windows and Linux) go to your other spaces from the top of the
+  sidebar down, as they're listed right now. General has no number, since Home's box writes to it. Pin a space to keep its number.
 
 <a id="home"></a>
 

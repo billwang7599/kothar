@@ -5,7 +5,7 @@ description: When a turn hits its usage limit, carry on on another account or an
 
 **Account switching** is a community extension with
 [its own repo](https://github.com/billwang7599/kothar-account-rotation), MIT licensed. Install it from the Marketplace
-(⌘⇧X), then **Turn on…**. How much of your limits you've used (the circle in the chat's header and
+(⌘⇧X), which turns it on. How much of your limits you've used (the circle in the chat's header and
 `/usage`) is part of Kothar and needs nothing installed: see [Usage](/docs/usage/). Once it's on, when a turn hits its
 usage limit, Account switching carries on:
 

@@ -135,7 +135,7 @@ happened, such as *Claude Code hit its usage limit, moved to Codex · gpt-6 unti
 place of the red usage-limit error and stays in view when the turn's steps fold. If nothing else can run, the limit
 shows as usual, as a red error with when it resets.
 
-Its page in Settings, under **Installed**, has one switch, **Then move to the next model in the list** (on), and list each engine's saved
+Its page in Settings, under **Installed**, has one switch, **Then move to the next model in the list** (on), and lists each engine's saved
 accounts: switch one off to leave it out, and move them up or down to set the order they're tried in. The order of
 engines is your model list; there's nothing else to set.
 

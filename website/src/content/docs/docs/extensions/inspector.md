@@ -4,7 +4,7 @@ description: See exactly what Kothar sent the engine each turn, and what Kothar 
 ---
 
 **Inspector** is a community extension with [its own repo](https://github.com/billwang7599/kothar-inspector), MIT licensed.
-Install it from the Marketplace (⌘⇧X), then **Turn on…**. It shows what Kothar actually sent the engine, so nothing about a
+Install it from the Marketplace (⌘⇧X), which turns it on. It shows what Kothar actually sent the engine, so nothing about a
 turn is hidden.
 
 ## What was sent

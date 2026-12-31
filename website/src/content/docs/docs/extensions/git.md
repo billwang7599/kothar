@@ -4,7 +4,7 @@ description: The Git tab, which shows what changed in each checkout of a space a
 ---
 
 **Git** is a community extension with [its own repo](https://github.com/billwang7599/kothar-git), MIT licensed.
-Install it from the Marketplace (⌘⇧X), then **Turn on…**. It adds a **Git** tab to spaces with git folders. It only reads:
+Install it from the Marketplace (⌘⇧X), which turns it on. It adds a **Git** tab to spaces with git folders. It only reads:
 it never commits, pushes or merges.
 
 ## The Git tab

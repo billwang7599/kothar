@@ -150,7 +150,7 @@ On Windows and Linux, use Ctrl for ⌘. **⌘/** lists them all, and each can be
 | ⌘F | Find in this chat |
 | ⌘↑ / ⌘↓ | Previous or next space |
 | ⌘1 | Home |
-| ⌘2…⌘9 | Go to a space in the sidebar, General not counted |
+| ⌘2…⌘9 | Go to a space, from the top of the sidebar down (General not counted) |
 | ⌘[ / ⌘] | Show or hide the left or right sidebar |
 | ⌘⇧I | Switch between Home and the open chat |
 | ⌘⇧↩ | Go to the card waiting for you |
