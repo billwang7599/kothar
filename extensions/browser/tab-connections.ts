@@ -30,6 +30,7 @@ export type ConnectionOptions = {
   tabsFile?: TidyOptions['file']
   chatIs?: TidyOptions['chatIs']
   now?: TidyOptions['now']
+  holds?: TidyOptions['holds']
 }
 
 // A document's read state: Kothar's world in it, its last tree while TRACK watches it, and whether it's too small to
@@ -60,8 +61,9 @@ export const docKey = (session: string, frameId: string) => `${session} ${frameI
 
 // ids: each tab's short id (t3) by its target id, for browser_tabs. A tab keeps its id while it's open and no id is
 // given twice, so another chat opening or closing a tab never makes an agent's id point somewhere else.
+// closed: what the tabs Kothar closed showed, by the id they had.
 // loose: the tabs (by session) the user said may be used though Kothar doesn't hold their local pages to the folders.
-export type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; nextId: number; quiet: Quiet; files: LocalFiles; loose: Set<string>; letGo?: LetGo }
+export type Connection = { endpoint: string; client: CdpClient; pages: Pages; tabs: Map<string, Tab>; ids: Map<string, string>; closed: Map<string, string>; nextId: number; quiet: Quiet; files: LocalFiles; loose: Set<string>; letGo?: LetGo }
 
 export const tabOf = (connection: Pick<Connection, 'tabs'>, page: Page) => {
   let tab = connection.tabs.get(page.targetId)
@@ -112,12 +114,14 @@ export const newDocument = (client: CdpClient, page: Page, tab: Tab, loaderId?: 
 }
 
 // What a chat whose tab was closed while it was away hears.
-export const CLOSED_NOTE = 'Kothar closed your earlier tab when you were done with it'
+export const closedNote = (address: string, tab = 'your earlier tab') => `Kothar closed ${tab} once you were done with it${address && ` (${address})`}`
 
 export function createTabConnections(options: ConnectionOptions) {
   const connections = new Map<string, Promise<Connection>>()
   // Each chat's tab (its target id), so chats in one space each keep to their own; and whose the others are, to close
   // them once done with.
+  // on: the tabs each chat's calls going on are on.
+  const on = new Map<string, Set<string>>()
   const tidy = createTidy({
     connected: async (spaceId) => {
       const endpoint = options.endpointNow?.(spaceId)
@@ -126,6 +130,8 @@ export function createTabConnections(options: ConnectionOptions) {
     ...(options.tabsFile && { file: options.tabsFile }),
     ...(options.chatIs && { chatIs: options.chatIs }),
     ...(options.now && { now: options.now }),
+    ...(options.holds && { holds: options.holds }),
+    inUse: (targetId) => [...on.values()].some((tabs) => tabs.has(targetId)),
   })
   const { current } = tidy
 
@@ -203,7 +209,7 @@ export function createTabConnections(options: ConnectionOptions) {
       await pages.start()
       tidy.keepOnly(spaceId, (targetId) => !!pages.get(targetId))
       const letGo = options.letsGo?.(spaceId) ? createLetGo({ client, pages, quiet, tabs, ...(options.letGoMs !== undefined && { ms: options.letGoMs }) }) : undefined
-      return { endpoint, client, pages, tabs, ids: new Map(), nextId: 1, quiet, files, loose: new Set<string>(), ...(letGo && { letGo }) }
+      return { endpoint, client, pages, tabs, ids: new Map(), closed: new Map(), nextId: 1, quiet, files, loose: new Set<string>(), ...(letGo && { letGo }) }
     })()
     connections.set(spaceId, made)
     made.catch(() => connections.delete(spaceId))
@@ -213,15 +219,18 @@ export function createTabConnections(options: ConnectionOptions) {
   // A call of the chat's is on the tab, set up for it: it isn't let go of until release.
   const using = new Map<string, Set<LetGo>>()
   const use = async (chatId: string, { letGo, pages }: Connection, page: Page) => {
+    on.set(chatId, (on.get(chatId) ?? new Set()).add(page.targetId))
     if (!letGo) return pages.prepare(page)
-    const on = using.get(chatId) ?? new Set()
-    using.set(chatId, on.add(letGo))
+    using.set(chatId, (using.get(chatId) ?? new Set()).add(letGo))
     await letGo.use(chatId, page)
   }
   // The chat has no call going any more.
   const release = (chatId: string) => {
     for (const letGo of using.get(chatId) ?? []) letGo.done(chatId)
     using.delete(chatId)
+    const tabs = on.get(chatId) ?? []
+    on.delete(chatId)
+    for (const targetId of tabs) tidy.used(targetId)
   }
   // The chat's turn ended, or the chat did.
   const turnEnded = (chatId: string) => {
@@ -242,7 +251,10 @@ export function createTabConnections(options: ConnectionOptions) {
       page = mine.find(blank) ?? free.find((p) => blank(p) && !tidy.ownerOf(p.targetId)) ?? mine[0]
     }
     if (!page) {
-      if (!create) throw new Error(tidy.wasClosed(chatId) ? `${CLOSED_NOTE}: open the page again with browser_open` : 'No tab is open: open a page with browser_open first')
+      if (!create) {
+        const closed = tidy.wasClosed(chatId)
+        throw new Error(closed === undefined ? 'No tab is open: open a page with browser_open first' : `${closedNote(closed)}: open the page again with browser_open`)
+      }
       page = await pages.create('about:blank')
     }
     tidy.claim(chatId, spaceId, page.targetId)

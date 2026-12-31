@@ -11,7 +11,7 @@ import { createAgent } from './chrome-extension/agent.js'
 import { type BrowserExtensionOptions, createBrowserExtension, HAND_OFF_TOOL, SHOW_TOOL } from './index.ts'
 import { extensionId } from './relay.ts'
 import type { Connection } from './tab-connections.ts'
-import { createTidy, IDLE_MS, LEAVE_SCRIPT, LENT_MS, RETRY_MS, UNSEEN } from './tab-tidy.ts'
+import { addressToKeep, createTidy, IDLE_MS, LEAVE_SCRIPT, LEFT_MS, LENT_MS, RETRY_MS, UNSEEN, UNSENT_LEFT_MS, UNSENT_MS } from './tab-tidy.ts'
 import { fakeChrome, socketWith } from './test-chrome.ts'
 import { fakeDevtools } from './test-devtools.ts'
 
@@ -99,6 +99,11 @@ const throughExtension = async (): Promise<Chrome> => {
   const user = fake.addTab({ url: 'https://mail.example', active: true })
   const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: () => 0 })
   cleanups.push(() => agent.unpair())
+  const send = fake.chrome.debugger.sendCommand
+  fake.chrome.debugger.sendCommand = async (at, method, params) => {
+    if (method === 'Page.navigate') fake.tabs.get(at.tabId)!.url = (params as { url: string }).url
+    return send(at, method, params)
+  }
   const remove = fake.chrome.tabs.remove
   fake.chrome.tabs.remove = async (id) => {
     await remove(id)
@@ -158,7 +163,8 @@ for (const [way, make] of [['through the extension', throughExtension], ['straig
   describe(way, () => {
     const setup = async () => {
       const chrome = await make()
-      const kothar = await browserOn(chrome.options)
+      const clock = { at: Date.now() }
+      const kothar = await browserOn({ ...chrome.options, now: () => clock.at })
       kothar.chat('sales')
       kothar.chat('sub', 'sales')
       await chrome.connect(kothar)
@@ -168,7 +174,7 @@ for (const [way, make] of [['through the extension', throughExtension], ['straig
         await work()
         return chrome.ids().filter((id) => !before.has(id))
       }
-      return { chrome, kothar, opened }
+      return { chrome, kothar, opened, clock }
     }
 
     it("closes a finished subagent's tabs: its own, the others it opened and the ones its pages did, and no one else's", async () => {
@@ -204,8 +210,35 @@ for (const [way, make] of [['through the extension', throughExtension], ['straig
       expect(chrome.allIds()).toEqual([chrome.user])
       // Used again after: a new tab, and the agent hears why, once.
       kothar.chats.get('sales')!.archived = false
-      expect(await kothar.open('sales', 'https://d.example')).toContain('Kothar closed your earlier tab when you were done with it: this is another.')
+      expect(await kothar.open('sales', 'https://d.example')).toContain('Kothar closed your earlier tab once you were done with it (https://c.example): this is another.')
       expect(await kothar.open('sales', 'https://e.example')).not.toContain('Kothar closed')
+    })
+
+    it('closes the tabs a long turn moved off, however many, and says where one was when its chat asks for it', async () => {
+      const { chrome, kothar, opened, clock } = await setup()
+      const mine = await opened(async () => {
+        for (let i = 1; i <= 15; i++) await kothar.open('sales', `https://${i}.example/page?key=secret`, i > 1)
+      })
+      expect(mine).toHaveLength(15)
+      const [subs] = await opened(() => kothar.open('sub', 'https://sub.example'))
+      const list = await kothar.run('sales', 'browser_tabs', { action: 'list' })
+      const id = /(t\d+): (?:\S+ — )?https:\/\/2\.example/.exec(list)![1]!
+      clock.at += LEFT_MS - 1000
+      // Back to an older one just before it closes: it stays, and so does the one left for it, for a while.
+      const back = /(t\d+): (?:\S+ — )?https:\/\/3\.example/.exec(list)![1]!
+      await kothar.run('sales', 'browser_tabs', { action: 'switch', tab: back })
+      clock.at += 2000
+      await kothar.run('sales', 'browser_tabs', { action: 'switch', tab: back })
+      await kothar.open('sub', 'https://sub.example/2')
+      await kothar.open('sub', 'https://sub.example/3', true)
+      await until(() => chrome.ids().length === 4)
+      expect(chrome.ids()).toEqual(expect.arrayContaining([mine[2], mine[14], subs]))
+      await expect(kothar.run('sales', 'browser_tabs', { action: 'switch', tab: id })).rejects.toThrow(
+        `Kothar closed ${id} once you were done with it (https://2.example/page?key=secret): open the page again with browser_open`,
+      )
+      expect(readFileSync(join(kothar.storage, 'tabs.json'), 'utf8')).not.toContain('secret')
+      expect(chrome.allIds()).toContain(chrome.user)
+      expect(chrome.forward()).toBe(0)
     })
 
     it("leaves the tab the user is looking at, and closes it once they aren't", async () => {
@@ -397,6 +430,13 @@ describe('the record of tabs', () => {
   // A record over a connection that says of each tab what the test does.
   const setup = (file?: string) => {
     const open = new Set<string>()
+    const ids = new Map<string, string>()
+    const gone = new Map<string, string>()
+    // What a tab's page says closing it would lose, how often one was asked, and the tabs with a call on them.
+    const holding = new Map<string, 'unsent' | 'loading' | 'hung'>()
+    const inUse = new Set<string>()
+    const unloaded = new Set<string>()
+    let looked = 0
     const seen = new Set<string>()
     const saving = new Map<string, Promise<void>>()
     const evaluated: string[] = []
@@ -407,7 +447,7 @@ describe('the record of tabs', () => {
       client: {
         closed: false,
         send: async (method: string, { targetId }: { targetId: string }, session?: string) => {
-          if (method === UNSEEN) return (asked++, { unseen: !seen.has(targetId) })
+          if (method === UNSEEN) return (asked++, { unseen: !seen.has(targetId), ...(unloaded.has(targetId) && { unloaded: true }) })
           evaluated.push(`${method} ${session}`)
           return {}
         },
@@ -415,20 +455,30 @@ describe('the record of tabs', () => {
       pages: {
         get: (id: string) => (open.has(id) ? { targetId: id, sessionId: `S-${id}`, children: new Map(), ...(dialogs.has(id) && { dialog: {} }) } : undefined),
         close: async (id: string) => void open.delete(id),
+        describe: async ({ targetId }: { targetId: string }) => ({ url: `https://${targetId}.example/p?key=secret#top`, title: '' }),
       },
       quiet: { saving: (session: string) => saving.get(session.slice(2)) },
       tabs: new Map(),
-      ids: new Map(),
+      ids,
+      closed: gone,
     } as unknown as Connection
     const chats = new Set(['space', 'sub'])
-    const tidy = createTidy({ connected: async () => (connected ? connection : undefined), chatIs: (id) => (chats.has(id) ? 'here' : 'gone'), ...(file && { file: () => file }) })
+    const tidy = createTidy({ connected: async () => (connected ? connection : undefined), chatIs: (id) => (chats.has(id) ? 'here' : 'gone'), ...(file && { file: () => file }),
+      inUse: (id) => inUse.has(id),
+      holds: async (_connection, page) => {
+        looked++
+        const says = holding.get(page.targetId)
+        if (says === 'hung') throw new Error('timed out')
+        return says
+      },
+    })
     cleanups.push(() => tidy.stop())
     const claim = (chat: string, id: string) => {
       open.add(id)
       tidy.claim(chat, 'space', id)
     }
     const settle = () => vi.advanceTimersByTimeAsync(0)
-    return { tidy, claim, open, seen, saving, evaluated, dialogs, chats, settle, connect: (on: boolean) => void (connected = on), asked: () => asked }
+    return { tidy, claim, open, seen, saving, evaluated, dialogs, chats, settle, ids, gone, holding, inUse, unloaded, looked: () => looked, connect: (on: boolean) => void (connected = on), asked: () => asked }
   }
 
   it("closes an idle space's own tab after a long while, says so once, and has no timer while there's nothing to close", async () => {
@@ -449,8 +499,8 @@ describe('the record of tabs', () => {
     await vi.advanceTimersByTimeAsync(IDLE_MS)
     expect(t.open.size).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
-    expect(t.tidy.wasClosed('space')).toBe(true)
-    expect(t.tidy.wasClosed('space')).toBe(false)
+    expect(t.tidy.wasClosed('space')).toBe('https://A.example/p?key=secret#top')
+    expect(t.tidy.wasClosed('space')).toBeUndefined()
   })
 
   it('waits for a download to finish, then closes', async () => {
@@ -548,6 +598,190 @@ describe('the record of tabs', () => {
     for (const chat of ['space', 'sub']) t.tidy.ended(chat, 'gone')
     await t.settle()
     expect([...t.open]).toEqual(['in-hand-off', 'after-turn', 'nobodys'])
+  })
+
+  const minutes = (n: number) => vi.advanceTimersByTimeAsync(n * 60_000)
+
+  it('while a chat works, closes each tab it moved off 5 minutes after, one timer for all, and never the one it is on', async () => {
+    const t = setup()
+    for (let i = 1; i <= 15; i++) {
+      t.claim('space', `T${i}`)
+      await minutes(1)
+      expect(vi.getTimerCount()).toBeLessThanOrEqual(1)
+    }
+    // Left 0 to 5 minutes ago: the one it's on, and those it moved off since.
+    expect([...t.open]).toEqual(['T11', 'T12', 'T13', 'T14', 'T15'])
+    await minutes(24 * 60)
+    expect([...t.open]).toEqual(['T15'])
+    expect(vi.getTimerCount()).toBe(0)
+    // Its next move is on record, not a surprise.
+    expect(t.tidy.wasClosed('space')).toBeUndefined()
+  })
+
+  it('going back to a tab just before it closes keeps it and starts the other clock; just after, it is gone', async () => {
+    const t = setup()
+    t.ids.set('B', 't2')
+    t.claim('space', 'A')
+    t.claim('space', 'B')
+    await vi.advanceTimersByTimeAsync(LEFT_MS - 1)
+    t.claim('space', 'A')
+    await vi.advanceTimersByTimeAsync(LEFT_MS - 1)
+    expect([...t.open]).toEqual(['A', 'B'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect([...t.open]).toEqual(['A'])
+    expect([...t.gone]).toEqual([['t2', 'https://B.example/p?key=secret#top']])
+  })
+
+  it("keeps two chats' and a subagent's tabs apart, and closes the ones their pages opened too", async () => {
+    const t = setup()
+    t.chats.add('other')
+    t.claim('space', 'A')
+    t.claim('other', 'B')
+    t.claim('sub', 'C')
+    t.claim('sub', 'D')
+    t.open.add('popup')
+    t.tidy.adopt('popup', 'A')
+    await vi.advanceTimersByTimeAsync(LEFT_MS)
+    expect([...t.open]).toEqual(['A', 'B', 'D'])
+    t.tidy.ended('sub', 'gone')
+    await t.settle()
+    expect([...t.open]).toEqual(['A', 'B'])
+  })
+
+  it('a call on a tab its chat moved off keeps it, and its clock starts as the call ends', async () => {
+    const t = setup()
+    t.claim('space', 'A')
+    t.inUse.add('A')
+    t.claim('space', 'B')
+    await vi.advanceTimersByTimeAsync(LEFT_MS + RETRY_MS / 2)
+    t.inUse.clear()
+    t.tidy.used('A')
+    await vi.advanceTimersByTimeAsync(LEFT_MS - 1)
+    expect(t.open.has('A')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect([...t.open]).toEqual(['B'])
+  })
+
+  it('text typed and not sent keeps a tab longer, not for good, and the page is asked once', async () => {
+    const t = setup()
+    t.claim('space', 'A')
+    t.claim('space', 'B')
+    for (const id of ['A', 'B']) t.holding.set(id, 'unsent')
+    await vi.advanceTimersByTimeAsync(UNSENT_LEFT_MS - 1)
+    expect([...t.open]).toEqual(['A', 'B'])
+    expect(t.looked()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect([...t.open]).toEqual(['B'])
+    t.tidy.ended('space', 'turn')
+    await vi.advanceTimersByTimeAsync(UNSENT_MS - 1)
+    expect([...t.open]).toEqual(['B'])
+    expect(t.looked()).toBe(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(t.open.size).toBe(0)
+  })
+
+  it('used again, a tab kept for its text is asked anew', async () => {
+    const t = setup()
+    t.claim('space', 'A')
+    t.tidy.ended('space', 'turn')
+    t.holding.set('A', 'unsent')
+    await vi.advanceTimersByTimeAsync(IDLE_MS)
+    expect(t.open.has('A')).toBe(true)
+    t.tidy.working('space')
+    t.holding.clear()
+    t.tidy.ended('space', 'turn')
+    await vi.advanceTimersByTimeAsync(IDLE_MS)
+    expect(t.open.size).toBe(0)
+  })
+
+  it('a page still loading, or one that does not answer, is asked again until the longer limit', async () => {
+    for (const says of ['loading', 'hung'] as const) {
+      const t = setup()
+      t.claim('space', 'A')
+      t.claim('space', 'B')
+      t.holding.set('A', says)
+      await vi.advanceTimersByTimeAsync(LEFT_MS)
+      expect(t.open.has('A')).toBe(true)
+      await vi.advanceTimersByTimeAsync(2 * UNSENT_LEFT_MS)
+      expect([...t.open]).toEqual(['B'])
+      expect(t.looked()).toBeLessThan(8)
+    }
+  })
+
+  it("a page Chrome hasn't loaded may hold text: it's kept as one that does, and never loaded to ask", async () => {
+    const t = setup()
+    t.claim('space', 'A')
+    t.tidy.ended('space', 'turn')
+    t.unloaded.add('A')
+    await vi.advanceTimersByTimeAsync(UNSENT_MS - 1)
+    expect(t.open.has('A')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(t.open.size).toBe(0)
+    expect([t.looked(), t.evaluated]).toEqual([0, []])
+  })
+
+  it('during a turn too, a download, the user on it and a hand-off each keep a tab', async () => {
+    const t = setup()
+    for (const id of ['saving', 'seen', 'on']) t.claim('space', id)
+    let saved!: () => void
+    t.saving.set('saving', new Promise((resolve) => (saved = resolve)))
+    t.seen.add('seen')
+    await vi.advanceTimersByTimeAsync(LEFT_MS)
+    expect(t.open.size).toBe(3)
+    t.saving.clear()
+    saved()
+    await t.settle()
+    expect([...t.open]).toEqual(['seen', 'on'])
+    t.tidy.lend('space', 'space')
+    t.seen.clear()
+    await vi.advanceTimersByTimeAsync(3 * LENT_MS)
+    expect(t.open.has('seen')).toBe(true)
+    // Done: the agent has a while with what they did there.
+    t.tidy.giveBack('space', true)
+    await vi.advanceTimersByTimeAsync(LEFT_MS - 1)
+    expect(t.open.has('seen')).toBe(true)
+    await vi.advanceTimersByTimeAsync(RETRY_MS * 60)
+    expect([...t.open]).toEqual(['on'])
+  })
+
+  it('with Chrome gone, nothing is tried until it is back', async () => {
+    const t = setup()
+    t.claim('space', 'A')
+    t.claim('space', 'B')
+    t.connect(false)
+    await vi.advanceTimersByTimeAsync(24 * 60 * RETRY_MS)
+    expect([t.open.size, t.asked(), vi.getTimerCount()]).toEqual([2, 0, 0])
+    t.connect(true)
+    await t.tidy.sweep()
+    expect([...t.open]).toEqual(['B'])
+  })
+
+  it('Kothar restarting mid-turn goes on where it was: tabs left keep their clock, and the one it was on counts as idle', async () => {
+    const file = join(tempDir(), 'tabs.json')
+    const t = setup(file)
+    t.claim('space', 'A')
+    t.claim('space', 'B')
+    await vi.advanceTimersByTimeAsync(LEFT_MS - 1000)
+    t.tidy.stop()
+    const next = setup(file)
+    for (const id of ['A', 'B']) next.open.add(id)
+    next.tidy.load()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect([...next.open]).toEqual(['B'])
+    await vi.advanceTimersByTimeAsync(IDLE_MS)
+    expect(next.open.size).toBe(0)
+    next.tidy.stop()
+    // Its address stays known, without what may be secret in it.
+    expect(readFileSync(file, 'utf8')).not.toMatch(/secret|top/)
+    const last = setup(file)
+    last.tidy.load()
+    expect(last.tidy.wasClosed('space')).toBe('https://b.example/p without its query')
+  })
+
+  it('an address goes to disk without its login, query or fragment', () => {
+    expect(addressToKeep('https://me:pw@a.example/x?token=1#k')).toBe('https://a.example/x without its query')
+    expect(addressToKeep('https://a.example/x')).toBe('https://a.example/x')
+    for (const url of ['data:text/html,secret', 'about:blank', 'https://', `https://a.example/${'x'.repeat(600)}`]) expect(addressToKeep(url)).toBe('')
   })
 
   it('goes on from its file, idle time and all, and starts over from a damaged one', async () => {

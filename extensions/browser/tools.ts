@@ -7,14 +7,14 @@
 import type { ExtensionHost, ExtensionTool, ExtensionValues, McpToolResult } from '@kothar/extension-api'
 import { CdpError, nextReady, type Page, READY_CAP_MS, settle, unlessDialog } from './client.ts'
 import { LOG_MAX, MISSED_NOTE } from './logs.ts'
-import { ACTIONS, afterText, carriedBy, createPageActions, element, idleOf, QUIET_CAP_MS, stepName, target, typeInto } from './page-actions.ts'
+import { ACTIONS, afterText, carriedBy, createPageActions, element, holds, idleOf, QUIET_CAP_MS, stepName, target, typeInto } from './page-actions.ts'
 import { evaluate, isExpression, onElement } from './page-eval.ts'
 import { changesText, dialogText, find, header, snapshotText, type View } from './page-reader.ts'
 import { type Asks, createAsks, knownLoose, mayOpen, mayShow, unlessRefused, where } from './permission.ts'
 import { consoleOf, networkOf } from './recording.ts'
 import { ALL_EVENTS } from './relay.ts'
 import { checkAction, checkAddress, checkCdp, checkSession, checkTaken, type Verdict, type Where } from './safety.ts'
-import { CLOSED_NOTE, type Connection, type ConnectionOptions, createTabConnections, idOf, tabOf } from './tab-connections.ts'
+import { closedNote, type Connection, type ConnectionOptions, createTabConnections, idOf, tabOf } from './tab-connections.ts'
 
 // What the tools need from the extension, besides what a space's connection does.
 export type ToolsOptions = ConnectionOptions & {
@@ -65,7 +65,7 @@ const clip = (text: string, max = 80) => {
 export function createBrowserTools(options: ToolsOptions) {
   const settleMs = options.settleMs ?? 200
   const readyCapMs = options.readyCapMs ?? READY_CAP_MS
-  const { connections, current, connect, pageFor, use, release, turnEnded, tidy } = createTabConnections(options)
+  const { connections, current, connect, pageFor, use, release, turnEnded, tidy } = createTabConnections({ ...options, holds })
   const { afterAction, actOnce, runSteps } = createPageActions({ settleMs, readyCapMs })
 
   // The space's browser and this chat's tab, or why there's none. leaving: the call only sends the tab to another page.
@@ -131,8 +131,8 @@ export function createBrowserTools(options: ToolsOptions) {
       calls.set(caller.id, (calls.get(caller.id) ?? 0) + 1)
       try {
         const result = await run(input, { caller, asks })
-        const opened = !!current.get(caller.id) && tidy.wasClosed(caller.id)
-        return withNotes(result, [...(opened ? [`${CLOSED_NOTE}: this is another.`] : []), ...(await notesOf(caller.id))])
+        const closed = current.get(caller.id) ? tidy.wasClosed(caller.id) : undefined
+        return withNotes(result, [...(closed !== undefined ? [`${closedNote(closed)}: this is another.`] : []), ...(await notesOf(caller.id))])
       } catch (error) {
         if (error instanceof CdpError) throw new Error(`${error.method}: ${error.message}`)
         throw error
@@ -190,9 +190,10 @@ export function createBrowserTools(options: ToolsOptions) {
     throw new Error(`${method} is refused: ${refused.why}`)
   }
 
+  const tabId = (tab: unknown) => `t${String(tab ?? '').trim().replace(/^t/i, '')}`
   // A tab by its id from the list (t3, or 3 for it), and the other chats using it.
   const tabNamed = (connection: Connection, chatId: string, tab: unknown) => {
-    const wanted = `t${String(tab ?? '').trim().replace(/^t/i, '')}`
+    const wanted = tabId(tab)
     const page = connection.pages.list().find((p) => idOf(connection, p.targetId) === wanted && !tidy.closing.has(p.targetId))
     return page && { page, holders: [...current].filter(([chat, id]) => id === page.targetId && chat !== chatId).map(([chat]) => chat) }
   }
@@ -372,6 +373,9 @@ export function createBrowserTools(options: ToolsOptions) {
         const action = String(input.action ?? 'list')
         if (action !== 'list') {
           const named = tabNamed(connection, caller.id, input.tab)
+          const id = tabId(input.tab)
+          const closed = named ? undefined : connection.closed.get(id)
+          if (closed !== undefined) throw new Error(`${closedNote(closed, id)}: ${action === 'close' ? 'nothing to do' : 'open the page again with browser_open'}`)
           if (!named) throw new Error(`No tab ${input.tab}: list the tabs for their ids`)
           const { page, holders } = named
           unlessRefused(checkTaken(String(input.tab), holders.length > 0, input.force === true))
@@ -388,7 +392,7 @@ export function createBrowserTools(options: ToolsOptions) {
             await connection.pages.close(page.targetId)
             connection.tabs.delete(page.targetId)
             connection.ids.delete(page.targetId)
-            for (const [chat, id] of current) if (id === page.targetId) current.delete(chat)
+            tidy.forget(page.targetId)
           }
         }
         const mine = current.get(caller.id)

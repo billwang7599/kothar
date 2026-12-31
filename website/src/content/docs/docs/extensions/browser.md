@@ -17,10 +17,13 @@ description: Agents browse in your own Chrome, with your logins, in the backgrou
   your work), each tab its space's: a space's agents use only their own, and never see or touch your other tabs. Drag
   a tab out to take it back. Tabs Chrome brings back in that group after it restarts are yours: agents open new ones
   beside them, and closing the old ones is up to you.
-- **Agents' tabs close by themselves.** When a subagent finishes, its tabs close. When a space's agent ends its turn,
-  its extra tabs close and the one it's using stays for your next message, until you archive or delete the space or
-  leave it for 12 hours. A tab you're looking at, were asked to look at, or dragged out of the group never closes on
-  you, nor one still saving a download.
+- **Agents' tabs close by themselves.** While an agent works, a tab it has moved on from closes after about 5 minutes.
+  When it ends its turn, its extra tabs close and the one it's using stays for your next message, for about 30 minutes.
+  When a subagent finishes, or you archive or delete a space, all its tabs close. An agent that comes back to a closed
+  tab is told its address, so it can open it again.
+- **What never closes on you:** a tab you're looking at, were asked to look at, or dragged out of the group, and one
+  still saving a download. A tab with text typed and not sent stays longer: up to 12 hours for the one the agent ended
+  its turn on, 30 minutes for one it moved on from while working.
 - Chrome shows a **Kothar started debugging this browser** bar while an agent is using a tab. It's Chrome's own, and
   Kothar can't hide it, but Kothar lets go of a tab about 20 seconds after an agent last used it, and the bar goes with
   the last one. The tab stays open, and the agent picks it up again when it needs it. A tab with an open dialog, a

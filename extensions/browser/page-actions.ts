@@ -3,7 +3,7 @@
 import { type CdpClient, CdpError, nextReady, type Page, settle, unlessDialog } from './client.ts'
 import { evaluate, onElement } from './page-eval.ts'
 import { changesText, snapshotText } from './page-reader.ts'
-import { COVERED, HTML_DRAG, SCROLL, WAIT } from './page-scripts.ts'
+import { COVERED, HTML_DRAG, SCROLL, UNSENT, WAIT } from './page-scripts.ts'
 import type { Asks } from './permission.ts'
 import { checkCdp, checkUpload, type Verdict, type Where } from './safety.ts'
 import type { FrameNode, RefTarget } from './snapshot.ts'
@@ -45,6 +45,8 @@ const STEPS_MAX = 20
 const WAIT_DEFAULT_MS = 10_000
 const WAIT_MAX_MS = 60_000
 const IDLE_QUIET_MS = 500
+// How long a page has to say what closing it would lose.
+const HOLDS_MS = 5000
 // How many moves a pointer drag makes between where it starts and where it ends.
 const DRAG_STEPS = 8
 
@@ -258,6 +260,24 @@ export const idleOf = (connection: Connection, page: Page) => async () => {
     if (tab.world === world) tab.world = undefined
     await new Promise((resolve) => setTimeout(resolve, IDLE_FALLBACK_MS))
   }
+}
+
+// What closing the tab would lose (tab-tidy.ts): text typed in it, or in a frame of it, and not sent, or a load still
+// going. Throws when the page doesn't answer.
+export const holds = async (connection: Connection, page: Page): Promise<'unsent' | 'loading' | undefined> => {
+  const { client, pages } = connection
+  await pages.prepare(page)
+  const state = await evaluate<string>(client, page.sessionId, 'document.readyState', HOLDS_MS)
+  const docs: [string, number | undefined][] = [[page.sessionId, undefined], ...(await frameDocs(client, page))]
+  const typed = await Promise.all(
+    docs.map(([session, contextId], i) =>
+      evaluate<boolean>(client, session, UNSENT, HOLDS_MS, contextId).catch((error) => {
+        if (i) return false
+        throw error
+      }),
+    ),
+  )
+  return typed.includes(true) ? 'unsent' : state !== 'complete' || page.arriving !== undefined ? 'loading' : undefined
 }
 
 // A step as the Activity and a failure name it: "click e12", "wait "Saved"".

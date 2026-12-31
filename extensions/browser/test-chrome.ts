@@ -5,10 +5,14 @@ import { join } from 'node:path'
 import { WebSocket } from 'ws'
 import { EXTENSION_DIR } from './relay.ts'
 
+// What a loaded page with nothing typed on it answers Kothar's own questions with; its address to anything else.
+export const pageSays = (expression: string, { url, title }: { url: string; title: string }): unknown =>
+  expression === 'document.readyState' ? 'complete' : expression.startsWith('({ url: location.href') ? { url, title } : url
+
 // A fake Chrome: windows, tabs and tab groups in memory, and a debugger that answers a few calls and records the rest.
 // version: the manifest version the extension says it is; this release's by default.
 export function fakeChrome({ version }: { version?: string } = {}) {
-  type Tab = { id: number; url: string; title: string; groupId: number; windowId: number; active: boolean; openerTabId?: number }
+  type Tab = { id: number; url: string; title: string; groupId: number; windowId: number; active: boolean; openerTabId?: number; index?: number; status?: string }
   const tabs = new Map<number, Tab>()
   const groups = new Map<number, { id: number; windowId: number; title?: string; color?: string; collapsed?: boolean }>()
   const attached = new Set<number>()
@@ -116,7 +120,7 @@ export function fakeChrome({ version }: { version?: string } = {}) {
         const tab = tabs.get(tabId)!
         if (answers.has(method)) return structuredClone(answers.get(method))
         if (method === 'Target.getTargetInfo') return { targetInfo: { targetId: targetOf(tabId), type: 'page', url: tab.url, title: tab.title } }
-        if (method === 'Runtime.evaluate') return { result: { value: tab.url } }
+        if (method === 'Runtime.evaluate') return { result: { value: pageSays((params as { expression: string }).expression, tab) } }
         return {}
       },
     },

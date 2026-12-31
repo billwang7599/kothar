@@ -149,3 +149,23 @@ export const WAIT = `(text, selector, gone, ms) => new Promise((resolve) => {
   }
   observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true })
 })`
+
+// Run in a document: whether it holds text someone typed and hasn't sent. A field counts once it was edited by hand (or by
+// Kothar's typing), not by the page's script, or while it has the cursor; an editor (a message box, say) whenever it has
+// text. What's typed to find or pick something (a search box, a combobox) isn't work to lose.
+export const UNSENT = `(() => {
+  const FIND = '[type=search], [name=q], [role=searchbox], [role=combobox], [aria-autocomplete], [list], [role=search] *, search *'
+  const FIELD = 'textarea, input:not([type]), input[type=text], input[type=email], input[type=url], input[type=tel], input[type=number], input[type=password]'
+  const shows = (el) => el.getClientRects().length > 0
+  const typed = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.shadowRoot && typed(el.shadowRoot)) return true
+      if (el.matches(FIELD)) {
+        if (!el.value.trim() || el.readOnly || el.disabled || el.matches(FIND)) continue
+        if (el.matches(':user-valid, :user-invalid') || (root.activeElement === el && shows(el))) return true
+      } else if (el.isContentEditable && el.hasAttribute('contenteditable') && !el.matches(FIND) && el.textContent.trim() && shows(el)) return true
+    }
+    return false
+  }
+  return typed(document)
+})()`

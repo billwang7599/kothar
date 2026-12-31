@@ -54,6 +54,7 @@ export async function fakeDevtools(dir: string, { version = 159 }: { version?: n
           return { result: { type: 'undefined' } }
         }
         if (params.expression === 'document.hasFocus()') return { result: { value: focus.targetId === t.targetId } }
+        if (params.expression === 'document.readyState') return { result: { value: 'complete' } }
         if (/location\.href/.test(params.expression)) return { result: { value: { url: t.url, title: t.title } } }
         return { result: { type: 'undefined' } }
       }

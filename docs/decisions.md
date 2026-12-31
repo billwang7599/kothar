@@ -398,7 +398,14 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **Kothar closes agents' tabs, not agents** (`tab-tidy.ts` in `extensions/browser`). Told to close their tabs, agents
   often didn't, and 25 piled up. It closes only tabs whose chat it recorded, by DevTools target id, which Chrome never
   gives twice; when unsure, the tab stays. Through the extension, a tab in front in any window counts as being looked
-  at; straight to Chrome only the page with the keyboard focus does, since DevTools doesn't say more.
+  at; straight to Chrome only the page with the keyboard focus does, since DevTools doesn't say more (one an agent
+  clicked or typed in goes on saying it has it, so there it can stay open longer).
+- **A tab closes by how long nobody used it, never by how many there are.** Waiting for a turn to end let a long one pile
+  up 15, so one a working chat moved off closes after 5 minutes, and a chat's own after 30 minutes idle (it was 12 hours).
+  Closing is cheap to undo: the chat is told the address when it comes back, and Kothar never reopens a page by itself,
+  which could repeat an action. Text typed and not sent is not, so it keeps a chat's own tab 12 hours (a night, to look a
+  form over) and one it moved off 30 minutes. The page is asked at closing time, once, by `:user-valid` and the cursor
+  rather than by comparing values, which a page's own script fills in; search boxes and comboboxes don't count.
 - **Kothar lets go of a tab 20 seconds after its last use** (`let-go.ts` in `extensions/browser`), since Chrome shows its
   "started debugging this browser" bar while an extension is attached to any tab. Element ids and the page's scripts
   outlive a detach, so refs still work after it. What a detach would lose for good keeps the tab attached: an open

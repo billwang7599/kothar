@@ -131,6 +131,8 @@ export type BrowserExtensionOptions = {
   settleMs?: number
   // How long after its last use a tab is let go of (LET_GO_MS).
   letGoMs?: number
+  // The clock agents' tabs are closed by (tests: a fake one).
+  now?: () => number
   // How long a call waits for an extension that connected before to come back (RECONNECT_WAIT_MS).
   reconnectMs?: number
   // Finds and opens the paired Chrome for a call that finds it closed (launch.ts), and how long it has to connect. Tests
@@ -560,6 +562,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
     letsGo: () => route === 'extension' && canLetGo(relay?.version),
     ...(options.letGoMs !== undefined && { letGoMs: options.letGoMs }),
     ...(options.settleMs !== undefined && { settleMs: options.settleMs }),
+    ...(options.now && { now: options.now }),
   })
 
   // Brings the space's tabs to the front in the user's Chrome, with the chat's own tab showing when it has one.
