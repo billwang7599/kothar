@@ -2,14 +2,14 @@
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore } from './core.ts'
 import { type Detected, enginesSeenFile, openEnginesSeen } from './engines-seen.ts'
 import { landSaves } from './safe-save.ts'
 import { saveQueue } from './queue-store.ts'
-import type { Adapter, CoreMessage, EngineStatus } from './shared.ts'
+import type { AccountStatus, Adapter, CoreMessage, EngineStatus } from './shared.ts'
 import { until } from './test-wait.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -34,7 +34,7 @@ function engine(id: string) {
 }
 
 /** A core on garage whose engines have just been asked. on: the ones switched on. */
-function start(garage: string, engines: ReturnType<typeof engine>[], on: string[]) {
+function start(garage: string, engines: { adapter: Adapter }[], on: string[]) {
   const core = openCore({ garage, adapters: engines.map((e) => e.adapter), defaultEngine: engines[0]!.adapter.id, machine: sandboxingMachine })
   cleanups.push(() => core.close(true))
   for (const id of on) core.setEngineEnabled(id, true)
@@ -198,4 +198,91 @@ it('leaves out an answer that does not read whole, and starts over from a damage
   seen.keep(new Map([['one', ANSWER]]))
   landSaves()
   expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ one: ANSWER })
+})
+
+/** An engine that counts how often it's asked for its status and its accounts', and answers at once. */
+function counted(id: string, status: EngineStatus = READY) {
+  const asks = { engine: 0, account: 0 }
+  const adapter: Adapter = {
+    ...createFakeAdapter(),
+    id,
+    detect: async () => (asks.engine++, status),
+    accounts: { status: async () => (asks.account++, { signedIn: status.signedIn, label: 'me@home.test' }), login: () => ({ submitCode() {}, cancel() {} }), logout: async () => {}, apiKeys: true },
+  }
+  return { asks, adapter, answer: () => {} }
+}
+
+describe('an engine that is off', () => {
+  it('is not asked at a start, and reads as it last answered', async () => {
+    const garage = tempDir()
+    await firstStart(garage, { one: READY, two: READY }, ['one'])
+    const [one, two] = [counted('one'), counted('two')]
+    const { core, asked } = start(garage, [one, two], ['one'])
+    await asked.answered
+    expect(one.asks).toEqual({ engine: 1, account: 1 })
+    expect(two.asks).toEqual({ engine: 0, account: 0 })
+    expect(core.engines()[1]).toMatchObject({ enabled: false, installed: true, signedIn: true, models: [{ id: 'small' }, { id: 'large' }] })
+    await core.close(true)
+    landSaves()
+    expect(openEnginesSeen(garage).last().get('two')).toMatchObject({ installed: true, signedIn: true })
+  })
+
+  it('is asked the moment it is turned on, and every window hears its real state', async () => {
+    const garage = tempDir()
+    await firstStart(garage, { one: READY, two: READY }, ['one'])
+    const two = counted('two', { ...READY, signedIn: false })
+    const { core, heard, asked } = start(garage, [counted('one'), two], ['one'])
+    await asked.answered
+    core.handle({ type: 'engine.setEnabled', engine: 'two', enabled: true }, () => {})
+    await until(() => heard.some((m) => m.type === 'engine.updated' && m.engine.id === 'two' && m.engine.enabled && !m.engine.signedIn))
+    await until(() => core.accounts()[1]!.accounts[0]!.signedIn === false)
+    expect(two.asks).toEqual({ engine: 1, account: 1 })
+    core.handle({ type: 'engine.setEnabled', engine: 'two', enabled: false }, () => {})
+    await settled()
+    expect(two.asks).toEqual({ engine: 1, account: 1 })
+  })
+
+  it('does not hold up the others’ accounts when it is turned on while they are read', async () => {
+    const garage = tempDir()
+    await firstStart(garage, { one: READY, two: READY }, ['one'])
+    const one = counted('one')
+    let answer = (_: AccountStatus) => {}
+    one.adapter.accounts!.status = () => new Promise((resolve) => (answer = resolve))
+    const { core, asked } = start(garage, [one, counted('two')], ['one'])
+    await asked.answered
+    core.handle({ type: 'engine.setEnabled', engine: 'two', enabled: true }, () => {})
+    await until(() => core.accounts()[1]!.accounts[0]!.signedIn === true)
+    answer({ signedIn: true, label: 'late@home.test' })
+    await until(() => core.accounts()[0]!.accounts[0]!.label === 'late@home.test')
+  })
+
+  it('is asked at a start while it was not installed, so one installed since shows', async () => {
+    const garage = tempDir()
+    await firstStart(garage, { one: READY, two: MISSING }, ['one'])
+    const { core, asked } = start(garage, [counted('one'), counted('two')], ['one'])
+    await asked.answered
+    expect(core.engines()[1]).toMatchObject({ enabled: false, installed: true, signedIn: true })
+  })
+
+  it('is asked at every start while none is on, as setup lists them all', async () => {
+    const garage = tempDir()
+    await firstStart(garage, { one: READY }, [])
+    const one = counted('one')
+    await start(garage, [one], []).asked.answered
+    expect(one.asks).toEqual({ engine: 1, account: 1 })
+  })
+
+  it('does not read as signed out on an account added in Kothar', async () => {
+    const garage = tempDir()
+    await firstStart(garage, { one: READY, two: { ...READY, signedIn: false } }, ['one'])
+    const before = start(garage, [counted('one'), counted('two')], ['one'])
+    before.core.handle({ type: 'account.addApiKey', engine: 'two', key: 'test-key' }, () => {})
+    before.core.handle({ type: 'account.use', engine: 'two', accountId: 'api-key' }, () => {})
+    await before.core.close(true)
+    landSaves()
+    const { core, asked } = start(garage, [counted('one'), counted('two')], ['one'])
+    await asked.answered
+    const { active, accounts } = core.accounts()[1]!
+    expect(accounts.find((a) => a.id === active)).toMatchObject({ id: 'api-key', signedIn: true })
+  })
 })

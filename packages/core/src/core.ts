@@ -294,7 +294,7 @@ function assembleCore(options: {
     valuesOf(extension, settings.extensions?.[extension.id], extension.settings, isOnById)
   const chats = new Map<string, Chat>()
   const { parentOf, chainOf, spaceChatOf, childrenOf, familyOf, switchesOf, engineBusy } = openChatTree({ chats, settings })
-  const { engineLabel, checkEnabled, engineInfo, engineInfos, detectEngine, unsure, keepSeen, forgetEngine, offersModel } = openEngineStatus({
+  const { engineLabel, checkEnabled, engineInfo, engineInfos, detectEngine, unsure, toAsk, keepSeen, forgetEngine, offersModel } = openEngineStatus({
     adapters,
     adapterFor,
     machine,
@@ -327,6 +327,15 @@ function assembleCore(options: {
   const detectEngines = async () => {
     await Promise.all([accounts.refresh(), ...adapters.map(detectEngine)])
     enginesAnswered()
+  }
+  // An engine turned on is asked then, as a start leaves out the ones that are off: what it said last shows until it
+  // answers. Before the start has asked any (askEngines), it's about to be.
+  const setEngineEnabled = (engine: string, enabled: boolean) => {
+    const wasOn = settings.engines[engine] === true
+    saveEngineEnabled(engine, enabled)
+    const adapter = adapterFor(engine)
+    if (!enabled || wasOn || !startAsked || !adapter) return
+    void Promise.all([accounts.refresh((id) => id === engine), detectEngine(adapter)]).then(enginesAnswered)
   }
   // Model lists and chats turn to what the engines answered, and the next start opens on it. Not once Kothar is quitting:
   // an engine stopped before it could answer would count as not installed.
@@ -405,7 +414,7 @@ function assembleCore(options: {
   const {
     workFolder,
     setWorkFolder,
-    setEngineEnabled,
+    setEngineEnabled: saveEngineEnabled,
     setMemory,
     setPermissionDefault,
     setSshHostsDefault,
@@ -600,7 +609,7 @@ function assembleCore(options: {
       followModels()
     },
   })
-  void accounts.refresh()
+  void accounts.refresh((engine) => toAsk().some((adapter) => adapter.id === engine))
 
   const extensionServers = (chat: Chat, workDir: string, sandboxed: boolean) => {
     const session = { chat: summaryOf(chat.info), workDir, sandboxed }
@@ -621,6 +630,8 @@ function assembleCore(options: {
   let enginesKnown = false
   // From the start's first question to an engine until all have answered: queues wait (resume).
   let askingEngines = false
+  // The start has asked its engines (askEngines).
+  let startAsked = false
   // Extensions' one-off upgrades (extension-upgrades.ts): offered in their tab and Settings, run when the user says.
   const upgrades = openUpgrades({
     garage,
@@ -654,12 +665,14 @@ function assembleCore(options: {
     stopSpawned: (extension) => stopSpawned(extension),
     ...(options.extensionStopMs !== undefined && { stopLimitMs: options.extensionStopMs }),
   })
-  // At start. known: once every engine is, by its answer now or, for one that was ready, its last one: a window can open
-  // and extensions have started. answered: once all have answered now, so what they said may run (resume).
+  // At start: asks the engines that are on, and any whose last answer can't stand for it (engine-status.ts toAsk). known:
+  // once every engine is, by its answer now or, for one that was ready or is off, its last one: a window can open and
+  // extensions have started. answered: once all that were asked have answered, so what they said may run (resume).
   const askEngines = () => {
     askingEngines = true
+    startAsked = true
     const waitFor = unsure()
-    const asked = new Map(adapters.map((adapter) => [adapter, detectEngine(adapter)]))
+    const asked = new Map(toAsk().map((adapter) => [adapter, detectEngine(adapter)]))
     const known = Promise.all(waitFor.map((adapter) => asked.get(adapter))).then(() => {
       if (quitting) return
       models.settle()

@@ -23,8 +23,9 @@ shield: it doesn't hide you from a provider or change its rules.
 
 Kothar has no telemetry or analytics of its own. It looks for a new version only when you ask, unless you turn on
 **Check for updates automatically**. It does go online for things you use: the Marketplace, web pages an agent opens, MCP
-servers you add. When it starts, it also asks each engine you have installed whether it's ready, and the engine may
-contact its maker to answer. Community extensions run with your permissions and can go online, so install ones you trust.
+servers you add. When it starts, it also asks each engine you've turned on whether it's ready, and the engine may contact
+its maker to answer. It asks one that's off only when you turn it on or click **Check again**, when it's newly installed,
+or while none is on. Community extensions run with your permissions and can go online, so install ones you trust.
 
 The code is public, so you can [check](https://github.com/billwang7599/kothar).
 
