@@ -28,14 +28,25 @@ type NameFieldProps = {
   initial: string
   /** Shown greyed while the field is empty (an extension row's own words). */
   placeholder?: string
-  /** Called once, with the name trimmed, when it's saved and differs from initial. */
-  done: (name: string) => void
+  /**
+   * Called with the name trimmed when it's saved and differs from initial. false: it can't be saved now, so the field
+   * stays with what's typed, to save later.
+   */
+  done: (name: string) => void | false
   /** Called once when it closes without saving: Esc, or nothing changed. */
   cancel: () => void
   /** Whether an empty name saves (an extension row goes back to its own words) rather than cancelling. */
   emptySaves?: boolean
   className?: string
   data?: Record<`data-${string}`, string | undefined>
+}
+
+// Only as the field opens (one function, so React calls it once): one left open while the user types elsewhere never takes
+// the cursor back when its row is drawn again.
+const takeCursor = (el: HTMLInputElement | null) => {
+  if (!el || el === document.activeElement) return
+  el.focus({ preventScroll: true })
+  el.select()
 }
 
 /** The field itself: a quiet input, as tall as a row's name, that sits where the name was. */
@@ -47,7 +58,7 @@ export function NameField({ label, initial, placeholder, done, cancel, emptySave
     finished.current = true
     const name = value?.trim()
     if (name === undefined || name === initial.trim() || (!name && !emptySaves)) cancel()
-    else done(name)
+    else if (done(name) === false) finished.current = false
   }
   return (
     <input
@@ -61,11 +72,7 @@ export function NameField({ label, initial, placeholder, done, cancel, emptySave
       className={`field-in h-24 min-w-0 flex-1 rounded px-4 text-sm focus:border-accent ${className}`}
       data-name-field
       {...data}
-      ref={(el) => {
-        if (!el || el === document.activeElement) return
-        el.focus({ preventScroll: true })
-        el.select()
-      }}
+      ref={takeCursor}
       onKeyDown={(e) => {
         e.stopPropagation()
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) {

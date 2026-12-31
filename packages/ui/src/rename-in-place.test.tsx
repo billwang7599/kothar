@@ -7,6 +7,7 @@ import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage } from '@kothar/core/shared'
+import { setToastSink } from './controls.tsx'
 import { NAME_MAX, NameField } from './name-field.tsx'
 import { ChatNav } from './sidebar.tsx'
 import type { ChatView } from './state.ts'
@@ -100,6 +101,45 @@ test('Rename on a space’s ⋯ turns its name into a field in the row, selected
   expect(document.querySelector('[role="dialog"]')).toBeNull()
   // Focus goes back to the row, so the keyboard carries on from where it was.
   expect(document.activeElement).toBe(rowOf('t'))
+})
+
+test('a name being typed as the connection goes stays in its field, is saved only once it’s back, and never takes the cursor again', () => {
+  const toasts: string[] = []
+  setToastSink((t) => toasts.push(t.message))
+  const other = document.body.appendChild(document.createElement('textarea'))
+  render()
+  key(rowOf('t'), 'F2')
+  const input = field()!
+  type(input, 'receipts')
+  render(false)
+  expect(field()).toBe(input)
+  expect(document.activeElement).toBe(input)
+  key(input, 'Enter')
+  expect([sent, field()?.value, toasts.length]).toEqual([[], 'receipts', 1])
+  expect(toasts[0]).toContain('Not renamed')
+  // The user goes on to write a message; the connection comes back, and rows are drawn again.
+  act(() => other.focus())
+  expect([sent, field()?.value]).toEqual([[], 'receipts'])
+  render(true)
+  render(true)
+  expect(document.activeElement).toBe(other)
+  expect(field()).toBe(input)
+  act(() => input.focus())
+  key(input, 'Enter')
+  expect(sent).toEqual([{ type: 'chat.rename', chatId: 't', name: 'receipts' }])
+  expect(field()).toBeNull()
+  setToastSink()
+  other.remove()
+})
+
+test('offline, a name left as it was closes its field, and no new one opens', () => {
+  render()
+  key(rowOf('t'), 'F2')
+  render(false)
+  act(() => field()!.blur())
+  expect([field(), sent]).toEqual([null, []])
+  key(rowOf('t'), 'F2')
+  expect(field()).toBeNull()
 })
 
 test('Esc puts the name back; clicking away saves; an empty or unchanged name saves nothing', () => {

@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type ComponentProps, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useReducedMotionConfig } from 'motion/react'
 import type { ChatStatus, ClientMessage, EngineInfo } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, Chevron, Hint, MOTION, NAV_LABEL, SECTION_LABEL, useCollapse, useEdgeFade, useSettled } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, Hint, MOTION, NAV_LABEL, SECTION_LABEL, showToast, useCollapse, useEdgeFade, useSettled } from './controls.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
 import { chatTree, dotStatus, familyOf, folderOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
 import { Keys } from './shortcuts-page.tsx'
@@ -125,7 +125,8 @@ type RowProps = {
 }
 
 /** A row renamed in place: whether its field is open, what opens it, and what saving or cancelling does. */
-type Rename = { active: boolean; start: () => void; done: (name: string) => void; cancel: () => void }
+type Rename = { active: boolean; start: () => void; done: (name: string) => void | false; cancel: () => void }
+const NOT_RENAMED = 'Not renamed: Kothar isn’t connected. The new name is still in the sidebar, to save once it’s back.'
 
 // The row whose name field just closed takes focus back as its button is drawn again (a ref, so no effect).
 let refocusRow: string | null = null
@@ -159,8 +160,8 @@ function ChatRow(props: RowProps) {
             initial={chat.name}
             className="-ml-5"
             done={(name) => {
+              if (rename.done(name) === false) return false
               refocusRow = chat.id
-              rename.done(name)
             }}
             cancel={() => {
               refocusRow = chat.id
@@ -363,6 +364,10 @@ export function ChatNav({
     active: renamingSpace === chat.id,
     start: () => nameSpace(chat.id),
     done: (name) => {
+      if (!connected) {
+        showToast({ message: NOT_RENAMED })
+        return false
+      }
       setRenamingSpace(null)
       send({ type: 'chat.rename', chatId: chat.id, name })
     },
@@ -394,7 +399,8 @@ export function ChatNav({
         reorder={pinned.some((p) => p.id === root.id) ? { mover, drags: row.depth === 0 } : undefined}
         roving={`chat:${chat.id}`}
         actionKeys={actionKeys}
-        rename={chat.extension || chat.worker || !connected ? undefined : spaceRename(chat)}
+        // A name being typed as the connection goes stays in its field.
+        rename={chat.extension || chat.worker || (!connected && renamingSpace !== chat.id) ? undefined : spaceRename(chat)}
       />
     )
   }
