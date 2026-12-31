@@ -282,10 +282,10 @@ test('a turn with both counts each, failed first, and keeps only the denied one 
   expect(failedShown()).toEqual([expect.stringContaining('secrets.env')])
 })
 
-test('a lone step keeps its card', () => {
+test('a step on its own is a quiet row, as in an opened list', () => {
   render([USER, tool('t1', 'Read', 'a.ts'), REPLY])
   expect(fold()).toBeNull()
-  expect(rows()[0]!.closest('[data-quiet]')).toBeNull()
+  expect(rows()[0]!.closest('[data-quiet]')).not.toBeNull()
 })
 
 test('the Unfolded setting lists every turn open, its rows quiet', () => {
@@ -347,9 +347,9 @@ test('text written before a tool call stays a reply, with each run of steps arou
   render(turn)
   expect(texts()).toEqual([expect.stringContaining('Which export do you want?'), 'Found it.', 'Fixed the rounding in totals.ts.'])
   expect(folds().map((f) => visibleText(f))).toEqual(['Read 1 file·1 failed'])
-  // The lone edit between two replies keeps its card instead of folding into "1 step".
+  // The lone edit between two replies is a row of its own instead of folding into "1 step".
   const edit = rows().find((r) => r.textContent!.includes('a.ts') && r.closest('[data-item-kind="tool"]'))!
-  expect(edit.closest('[data-quiet]')).toBeNull()
+  expect(edit.closest('[data-quiet]')).not.toBeNull()
   expect(container.querySelector('[data-item-kind="text"] [data-quiet]')).toBeNull()
 
   act(() => showStepsByDefault(true))
@@ -372,15 +372,15 @@ test('MCP tool names read as words', () => {
   expect(mcpToolTitle('Bash')).toBeUndefined()
 })
 
-test('a lone Started subagent is a plain step row, not a filled bar; other lone calls keep their card', () => {
+test('a lone Started subagent is a plain step row, not a filled bar, even when the user approved it', () => {
   const spawn = tool('t1', 'mcp__kothar__spawn_subagent', '{"task":"Check the README"}', 'done', { input: { task: 'Check the README' } })
   render([USER, { kind: 'text', text: 'Starting a subagent for that.' }, spawn, { kind: 'text', text: 'It’s running.' }])
   const started = rows().find((r) => r.textContent!.includes('Started subagent'))!
   expect(started.parentElement!.hasAttribute('data-quiet')).toBe(true)
   expect(started.parentElement!.className).not.toContain('bg-panel')
-  render([USER, { kind: 'text', text: 'Listing first.' }, tool('t2', 'Bash', 'ls'), { kind: 'text', text: 'Done.' }])
-  const bash = rows().find((r) => r.textContent!.includes('Ran'))!
-  expect(bash.parentElement!.hasAttribute('data-quiet')).toBe(false)
+  const approved = { requestId: 'r1', name: 'spawn_subagent', toolKind: 'mcp' as const, summary: '', input: {}, outcome: 'allowed' as const }
+  render([USER, { kind: 'text', text: 'Starting a subagent for that.' }, { ...spawn, permission: approved } as Item, { kind: 'text', text: 'It’s running.' }])
+  expect(rows().find((r) => r.textContent!.includes('Started subagent'))!.parentElement!.hasAttribute('data-quiet')).toBe(true)
 })
 
 // UI-14: the step row and the report card's heading said the same long task 80 px apart.
@@ -402,17 +402,22 @@ test('once its subagent reports, Started subagent stops saying the task; the rep
   expect(container.querySelector('[data-testid="tool-arguments"]')!.textContent).toContain(task)
 })
 
-test('in an Allow all chat a call let through without asking shows no pill; denied and hand-approved ones keep theirs', () => {
+test('a call the space’s setting let through is an ordinary quiet step that says so opened; approved, denied and blocked ones keep their card and pill', () => {
   const asked = (toolId: string, outcome: 'allowed' | 'denied', auto: boolean) =>
     tool(toolId, 'Bash', `cmd ${toolId}`, outcome === 'denied' ? 'error' : 'done', {
       permission: { requestId: `r-${toolId}`, name: 'Bash', toolKind: 'shell', summary: `cmd ${toolId}`, input: {}, outcome, ...(auto && { auto: true as const }) },
     })
   const items = [USER, { kind: 'text', text: 'Running them.' } as Item, asked('a', 'allowed', true), { kind: 'text', text: 'Then.' } as Item, asked('b', 'allowed', false), { kind: 'text', text: 'And.' } as Item, asked('c', 'denied', true), REPLY]
   const verdicts = () => [...container.querySelectorAll('[data-verdict]')].map((v) => v.textContent)
-  render(items, 'idle', { profile: 'allow-all', allowAll: true })
-  expect(verdicts()).toEqual(['Approved', 'Blocked'])
-  render(items, 'idle')
-  expect(verdicts()).toEqual(['Allowed automatically', 'Approved', 'Blocked'])
+  for (const how of [{ profile: 'allow-all' as const, allowAll: true }, {}]) {
+    render(items, 'idle', how)
+    expect(verdicts()).toEqual(['Approved', 'Blocked'])
+    const row = (cmd: string) => rows().find((r) => r.textContent!.includes(cmd))!
+    expect(['cmd a', 'cmd b', 'cmd c'].map((cmd) => !!row(cmd).closest('[data-quiet]'))).toEqual([true, false, false])
+  }
+  expect(container.textContent).not.toContain('Allowed automatically')
+  act(() => rows().find((r) => r.textContent!.includes('cmd a'))!.click())
+  expect(container.querySelector('[data-testid="tool-real-name"]')!.parentElement!.textContent).toBe('Bash · Allowed automatically')
 })
 
 test('a step row moves its chevron down onto its text’s lowercase, further for a mono tool name (P-04, measured in pixels)', () => {

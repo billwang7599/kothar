@@ -754,10 +754,7 @@ test("a permission is its card while pending, then its tool's row with a verdict
   const rows = rowButtons()
   expect(rows).toHaveLength(4)
   const badges = rows.map((b) => b.querySelector('[data-verdict]')?.textContent)
-  expect(badges).toEqual(['Approved', 'Allowed automatically', 'Blocked', 'Denied'])
-  // In a narrow row the pill's second word gives way, so the command keeps its room.
-  expect(rows[1]!.className).toContain('@container/step')
-  expect(rows[1]!.querySelector('[data-verdict] span')!.className).toContain('@max-[480px]/step:hidden')
+  expect(badges).toEqual(['Approved', undefined, 'Blocked', 'Denied'])
   expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'Approve')).toBe(false)
   expect(await hintOf(rows[2]!.querySelector('[data-verdict]')!)).toContain('Outside the folders agents may change here')
   act(() => showStepsByDefault(false))
@@ -765,16 +762,19 @@ test("a permission is its card while pending, then its tool's row with a verdict
   reloadSteps()
 })
 
-test('says why Kothar allowed a command or an edit without asking', async () => {
+test('an opened step says that Kothar allowed it without asking, and why', async () => {
   const allowed = (toolKind: 'shell' | 'edit'): Item =>
     tool('done', '', {
       permission: { requestId: 'r1', name: 'X', toolKind, summary: 'x', input: {}, outcome: 'allowed', auto: true },
     })
-  const badge = () => container.querySelector('[data-verdict]')!
+  const badge = () => container.querySelector('[data-auto-allowed]')!
   render({ items: [USER, allowed('shell')] })
+  expect(badge()).toBeNull()
+  act(() => rowButtons()[0]!.click())
   expect(await hintOf(badge())).toMatch(/lets commands like this run without asking/)
   act(() => root.render(<></>))
   render({ items: [USER, allowed('edit')] })
+  if (!badge()) act(() => rowButtons()[0]!.click())
   expect(await hintOf(badge())).toContain('lets agents edit here without asking')
 })
 

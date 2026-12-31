@@ -28,7 +28,7 @@ import { deleteItem, EditBox, editItem, isLastMessage, MessageMenu, undoItem, ty
 import { detailsFor, MessageDetails } from './message-details.tsx'
 import { ASSISTANT, BODY, Dots, InSteps, Row } from './parts.tsx'
 import { foldKey } from './folds.ts'
-import { AnsweredElsewhere, blockedOutside, OutsideLine, PermissionPrompt, PILL, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
+import { AnsweredElsewhere, blockedOutside, OutsideLine, PermissionPrompt, PILL, showsVerdict, StepFacts, Verdict, VERDICT_COLORS, VERDICT_TEXT, VERDICTS } from './permission.tsx'
 import { QuestionCard } from './question.tsx'
 import { QuoteCards, showQuoted, splitQuotes } from './quote.tsx'
 import { ReplyActionsScope, replyMessage, replyOutcome } from './reply-actions.tsx'
@@ -61,7 +61,6 @@ const SHARES_ROW = 'max-w-[70%]'
 // A failed call's detail is why it failed, which is what the user needs there: its label gives way sooner.
 const SHARES_ROW_WITH_WHY = 'max-w-[45%]'
 const TOOL_DETAIL = 'min-w-0 flex-1 truncate text-sm leading-[normal] text-muted'
-const TOOL_REAL_NAME = `${BODY} border-t pl-26 font-mono text-xs text-faint`
 const TOOL_STATE_WORDS = { waiting: 'Waiting for approval', error: 'Failed', stopped: 'Stopped' }
 const TOOL_STATES: Record<string, string> = {
   waiting: 'text-amber',
@@ -76,13 +75,6 @@ export function mcpToolTitle(name: string): string | undefined {
   const bare = MCP_TOOL.exec(name)?.[1]?.replace(/[_-]+/g, ' ').trim()
   return bare ? bare[0]!.toUpperCase() + bare.slice(1) : undefined
 }
-
-/**
- * A call Kothar let through without asking in a chat set to Allow all: every call is, so a green "Allowed
- * automatically" on each step says nothing (and green reads as done). Denied and hand-approved calls keep their pill.
- */
-const quietlyAllowed = (chat: ChatView, permission: NonNullable<Extract<Item, { kind: 'tool' }>['permission']>) =>
-  !!permission.auto && permission.outcome === 'allowed' && (chat.allowAll === true || chat.profile === 'allow-all')
 
 /** Whether a tool's summary names a path, which its unfolded row then shows as a link. */
 const namesPath = (summary: string) => splitByRefs(summary).some((part) => typeof part !== 'string')
@@ -1227,8 +1219,9 @@ function ItemBody(props: ItemProps) {
       const saidByDiff = !!diffs && item.state === 'done' && namesPath(item.summary) && !item.output.trim().includes('\n')
       const row = (
         <Row
-          // Starting a subagent is a step like any other, not a filled bar between the reply and its report card.
-          quiet={STARTS_SUBAGENT.has(kotharToolName(item.name) ?? '')}
+          // A step on its own looks as it does in an opened list; only a verdict (the user's, or Kothar's no) makes it a
+          // bar, and starting a subagent never is: its report card follows.
+          quiet={!showsVerdict(item.permission) || STARTS_SUBAGENT.has(kotharToolName(item.name) ?? '')}
           fold={foldKey(chat.id, 'tool', itemId(item))}
           summary={
             <>
@@ -1246,7 +1239,7 @@ function ItemBody(props: ItemProps) {
                 </>
               )}
               {diffs && <DiffCounts diffs={diffs} />}
-              {item.permission && !quietlyAllowed(chat, item.permission) && <Verdict permission={item.permission} />}
+              {showsVerdict(item.permission) && <Verdict permission={item.permission!} />}
               {item.state === 'running' ? (
                 // How long it's run, ticking in place (LiveTime): the row doesn't render again each second.
                 <span className="shrink-0 text-sm text-muted" data-running-time>
@@ -1263,11 +1256,7 @@ function ItemBody(props: ItemProps) {
             </>
           }
         >
-          {(label || step) && (
-            <div className={TOOL_REAL_NAME} data-testid="tool-real-name">
-              {item.name}
-            </div>
-          )}
+          <StepFacts name={label || step ? item.name : undefined} permission={item.permission} />
           {!label && namesPath(item.summary) && (
             <pre className={`${BODY} border-t pl-26 whitespace-pre-wrap wrap-anywhere`} data-testid="tool-summary">
               <LinkedText text={item.summary} />
@@ -1373,21 +1362,18 @@ function ItemBody(props: ItemProps) {
       return (
         <div className="flex flex-col gap-4">
           <Row
+            quiet={!showsVerdict(item)}
             summary={
               <>
                 <span className={asked ? STEP_LABEL : TOOL_NAME}>{asked ?? item.name}</span>
                 <span className={TOOL_INPUT}>
                   {item.summary}
                 </span>
-                <Verdict permission={item} />
+                {showsVerdict(item) && <Verdict permission={item} />}
               </>
             }
           >
-            {asked && (
-              <div className={TOOL_REAL_NAME} data-testid="tool-real-name">
-                {item.name}
-              </div>
-            )}
+            <StepFacts name={asked && item.name} permission={item} />
             <CopyBlock label="Copy input" text={JSON.stringify(item.input, null, 2)}>
               <pre className={`${BODY} border-t pl-26`}>
                 <LinkedText text={JSON.stringify(item.input, null, 2)} />

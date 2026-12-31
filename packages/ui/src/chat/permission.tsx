@@ -14,7 +14,7 @@ import { onPairedDevice } from '../paired-device.ts'
 import { Text } from '../text-row.tsx'
 import { MUTED_ROW, ROW_GAP6 } from '../shared-classes.ts'
 
-/** What the user answered, in the words of the buttons (Approve, Deny). What Kothar let through itself reads Allowed automatically. */
+/** What the user answered, in the words of the buttons (Approve, Deny). */
 export const VERDICTS = { allowed: 'Approved', denied: 'Denied', cancelled: 'Cancelled', blocked: 'Blocked' }
 export const PILL = 'shrink-0 rounded-full px-6 text-xs leading-[1.6]'
 /** Each verdict's text colour, which its pill and the steps fold's count share. */
@@ -25,7 +25,7 @@ export const VERDICT_COLORS = {
   cancelled: `bg-raised ${VERDICT_TEXT.cancelled}`,
   blocked: `bg-raised ${VERDICT_TEXT.blocked}`,
 }
-const AUTO_VERDICT_HINTS: Record<'allowed' | 'denied', Partial<Record<ToolKind, string>>> = {
+const AUTO_HINTS: Record<'allowed' | 'denied', Partial<Record<ToolKind, string>>> = {
   allowed: {
     edit: 'This chat lets agents edit here without asking',
     shell: 'This chat lets commands like this run without asking',
@@ -36,18 +36,41 @@ const AUTO_VERDICT_HINTS: Record<'allowed' | 'denied', Partial<Record<ToolKind, 
   },
 }
 
+/** What Kothar let through without asking, as the space's own setting says to. */
+const autoAllowed = (permission?: Permission) => !!permission?.auto && permission.outcome === 'allowed'
+
+/** Whether a step's row carries a verdict: the user's own answer, or Kothar's no. What it let through itself is an ordinary step. */
+export const showsVerdict = (permission?: Permission) => !!permission && permission.outcome !== 'pending' && !autoAllowed(permission)
+
+/** The first line of an opened step: the engine's own name for its tool (none when the row says it), and that Kothar let it through. */
+export function StepFacts({ name, permission }: { name?: string; permission?: Permission }) {
+  const auto = autoAllowed(permission)
+  if (!name && !auto) return null
+  return (
+    <div className={`${BODY} border-t pl-26 font-mono text-xs text-faint`}>
+      {name && <span data-testid="tool-real-name">{name}</span>}
+      {name && auto && ' · '}
+      {auto && (
+        <Hint text={AUTO_HINTS.allowed[permission!.toolKind]}>
+          <span className="font-sans" data-auto-allowed>
+            Allowed automatically
+          </span>
+        </Hint>
+      )}
+    </div>
+  )
+}
+
 export function Verdict({ permission: { outcome, auto, toolKind, elsewhere } }: { permission: Permission }) {
   if (outcome === 'pending') return null
   // Refused without asking: the user never said no, so it doesn't read as their Denied.
   const verdict = auto && outcome === 'denied' ? 'blocked' : outcome
-  const hint = auto && outcome !== 'cancelled' ? AUTO_VERDICT_HINTS[outcome][toolKind] : undefined
+  const hint = verdict === 'blocked' ? AUTO_HINTS.denied[toolKind] : undefined
   return (
     <>
       <Hint text={hint}>
         <span data-verdict className={`${PILL} ${VERDICT_COLORS[verdict]} ${hint ? 'cursor-help' : ''}`}>
-          {auto && outcome === 'allowed' ? 'Allowed' : VERDICTS[verdict]}
-          {/* In a narrow row the command matters more than the pill's second word (the row is the `step` container). */}
-          {auto && outcome === 'allowed' && <span className="@max-[480px]/step:hidden"> automatically</span>}
+          {VERDICTS[verdict]}
         </span>
       </Hint>
       {elsewhere && <AnsweredElsewhere />}

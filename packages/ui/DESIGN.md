@@ -1290,9 +1290,9 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
   list still marks it in red. When an error ends the turn, the steps since the agent's last words count their failures
   in red and stay pinned under the fold (`liveFacts(chat).stuck`). Denied and blocked steps are always pinned. While
   the turn runs a failure is quiet too: a card pinned meanwhile would go as the turn went on, and move the reply.
-- **Starting a subagent is a step.** A lone **Started subagent** row is a quiet step row like those in an opened
-  turn (no fill, the hover wash shows its edge), not a card: its report arrives later as the lifted card, and a filled
-  bar between the two read as a third kind of thing. Other lone calls keep their card.
+- **A step on its own is a quiet row,** like those in an opened turn: no fill, and the hover wash shows its edge. Only a
+  verdict pill makes it a card, since the user's answer, or Kothar's no, should stand out. **Started subagent** never is
+  one, even then: its report arrives later as the lifted card.
 - **A step reads in plain words.** An engine's own tool says what it did, by its kind (`stepLabel`, `tool-labels.ts`):
   **Ran**, **Searched for**, **Read**, **Edited**, **Opened page**, **Searched the web for**, with the command, query or
   path beside it in mono. Opened, the row names the engine's real tool first (`Bash`). A kind these don't fit, and an
@@ -1307,9 +1307,9 @@ whether a row of buttons is there. The reply's Copy and ⋯ sit inside that 36.
 - **An approval is asked once.** While a step's card is right under it, the step's own row doesn't show: the card has the
   command, why it asks, Details, and the answer. The row comes with the answer, wearing its verdict. A step that carries
   what the card doesn't (an edit's diff, a picture, an app) keeps its row.
-- **No pill for what Allow all let through.** A step's verdict pill (Approved, Allowed automatically, Denied, Blocked) is left off
-  a call Kothar allowed without asking in a chat set to Allow all, where every call is: the header already says Allow
-  all. Denied, blocked and hand-approved calls keep theirs, as do auto-allowed ones under any other profile.
+- **No pill for what the space's setting let through.** A step wears a verdict (Approved, Denied, Blocked) only when
+  someone decided on it. One allowed without asking is an ordinary step; opened, its first line says **Allowed
+  automatically** after the tool's name (`StepFacts`, chat/permission.tsx).
 - **Denied is the user's no; Blocked is Kothar's.** A call refused without asking says **Blocked**, in grey: nobody
   pressed Deny. An edit outside the space's folders also says why under its row, for the user and not in the agent's
   words, with **Add folder…**, which only opens the folders panel (`OutsideLine`, chat/permission.tsx).
