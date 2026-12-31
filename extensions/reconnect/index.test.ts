@@ -109,7 +109,7 @@ it('holds a dropped turn as waiting, checks the network, and continues once it i
   t.net.online = false
   await until(() => t.chat().status === 'waiting')
   expect(t.chat().waits).toEqual([
-    expect.objectContaining({ extension: 'reconnect', text: expect.stringMatching(/^Offline\. Continues when the connection is back \(gives up at .+\)$/) }),
+    expect.objectContaining({ extension: 'reconnect', text: expect.stringMatching(/^You’re offline\. Carries on when you’re back \(gives up at .+\)$/) }),
   ])
   // Still offline: however long it waits, nothing more has run.
   for (let tick = 0; tick < 20; tick++) await new Promise((r) => setTimeout(r))
@@ -239,7 +239,7 @@ it('gives up after the longest wait', async () => {
   expect(t.notified).toEqual([
     {
       chatId: t.chatId,
-      title: 'Reconnect gave up',
+      title: 'Couldn’t carry on',
       body: 'Still offline after 1m, so Kothar stopped waiting. Send a message to try again.',
     },
   ])
@@ -253,7 +253,7 @@ it('stops continuing a message after its tries run out', async () => {
   await until(() => t.prompts.length === MAX_TRIES + 1)
   await t.settled()
   expect(t.shown().at(-1)).toBe(`The connection dropped again after ${MAX_TRIES} tries, so Kothar stopped continuing`)
-  expect(t.notified.map((n) => n.title)).toEqual(['Reconnect gave up'])
+  expect(t.notified.map((n) => n.title)).toEqual(['Couldn’t carry on'])
 
   // A new message starts the count again.
   t.plans.push(dropped())

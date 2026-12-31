@@ -12,7 +12,7 @@ import { withImages } from './tool-images.ts'
 import { changed, diffOfHunks, diffOfTexts, joinDiffs } from './edit-diff.ts'
 import { claudeUsageResult } from './claude-usage.ts'
 import { openClaudeOptOuts } from './claude-opt-outs.ts'
-import { engineStopped } from './exit-words.ts'
+import { engineEnded, engineStopped } from './exit-words.ts'
 import { askOnce } from './ask-once.ts'
 import { watchLogin } from './browser-login.ts'
 import { openLaunchFiles, tooLongToPass } from './launch-files.ts'
@@ -562,7 +562,7 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       } catch {}
       for (const usage of claudeUsage(reply, new Map())) onUsage?.(usage)
       if (code !== 0 || !reply || reply.is_error) {
-        throw new Error(reply?.result || stderr.trim() || `Claude Code exited with code ${code}`)
+        throw new Error(reply?.result || stderr.trim() || engineEnded('Claude Code', code))
       }
       return reply.structured_output === undefined ? String(reply.result ?? '') : JSON.stringify(reply.structured_output)
     },

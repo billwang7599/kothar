@@ -32,7 +32,7 @@ export type TurnQueueDeps = Pick<
 }
 
 /** Why a steered message can't be taken back or edited. */
-export const WITH_ENGINE = 'That message is already with the engine, so it can no longer be taken back'
+export const WITH_ENGINE = 'That message is already with the agent, so it can’t be taken back'
 
 // A queued message without its marks as a steered one.
 const plain = ({ steering, takeBack, resteer, ...message }: QueuedMessage): QueuedMessage => message

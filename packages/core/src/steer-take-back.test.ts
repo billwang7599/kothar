@@ -103,7 +103,7 @@ it('refuses to take back a steer on an engine that cannot drop one', async () =>
   t.handle({ type: 'chat.send', chatId: t.chatId, text: 'nudge', steer: true })
   const [steered] = t.chat().queue
   expect(steered?.takeBack).toBeUndefined()
-  expect(() => t.handle({ type: 'chat.unqueue', chatId: t.chatId, id: steered!.id })).toThrow(/already with the engine/)
+  expect(() => t.handle({ type: 'chat.unqueue', chatId: t.chatId, id: steered!.id })).toThrow(/already with the agent/)
 })
 
 it('takes back a steer on the fake engine before its next tool result', async () => {

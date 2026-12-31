@@ -86,13 +86,17 @@ describe('a turn error in plain words', () => {
 
   test('a short unknown error shows as it is, and a long or JSON one gets a sentence', () => {
     expect(errorWords('Kothar quit during this turn')).toEqual({ sentence: 'Kothar quit during this turn' })
+    // An engine that quit: its exit code is for Details.
+    const quit = 'Codex stopped unexpectedly (exit code 1).'
+    expect(errorWords(quit)).toEqual({ sentence: 'Codex stopped unexpectedly. Try again.', details: quit })
+    expect(errorWords(quit, undefined, undefined, undefined, true)).toEqual({ sentence: 'Codex stopped unexpectedly.', details: quit })
     const long = `Claude Code exited with code 1: ${'x'.repeat(200)}`
-    expect(errorWords(long)).toEqual({ sentence: 'The engine stopped with an error.', details: long })
+    expect(errorWords(long)).toEqual({ sentence: 'Your AI stopped with an error. Try again, or pick another model.', details: long })
   })
 
   test('the transcript shows the sentence, folds the raw text under Details with a Copy button', () => {
     item({ kind: 'error', text: OVERLOAD })
-    expect(container.textContent).toContain('The engine’s service is having trouble right now.')
+    expect(container.textContent).toContain('Your AI is having trouble right now.')
     const details = container.querySelector('details')!
     expect(details.open).toBe(false)
     expect(details.querySelector('summary')!.textContent).toBe('Details')
@@ -102,21 +106,21 @@ describe('a turn error in plain words', () => {
 
   test('a usage limit reads muted, with no advice to retry; an error the user must act on stays red', () => {
     item({ kind: 'error', text: "You've hit your limit · resets 5am", errorKind: 'rate_limit' })
-    const line = [...container.querySelectorAll('div')].find((d) => d.textContent === 'This engine’s usage limit was reached.')!
+    const line = [...container.querySelectorAll('div')].find((d) => d.textContent === 'You’ve reached your usage limit.')!
     expect(line.className).toContain('text-muted')
     expect(line.className).not.toContain('text-red')
     expect(container.textContent).not.toMatch(/try again/i)
     act(() => root.unmount())
     root = createRoot(container)
     item({ kind: 'error', text: 'Invalid API key · Please run /login' })
-    const red = [...container.querySelectorAll('span')].find((d) => d.textContent?.startsWith('This engine’s sign-in'))!.parentElement!
+    const red = [...container.querySelectorAll('span')].find((d) => d.textContent?.startsWith('Your AI needs you to sign in'))!.parentElement!
     expect(red.className).toContain('text-red')
   })
 
   test('an error arriving in a live turn is announced; one loaded from history is not', () => {
     const error: Item = { kind: 'error', text: 'fetch failed' }
     item(error, { status: 'running' })
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('lost the connection')
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Lost the connection')
     act(() => root.unmount())
     root = createRoot(container)
     item(error, { status: 'idle' })

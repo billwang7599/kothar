@@ -75,12 +75,12 @@ it('refused at its time, a pause for a limit ends with why, so a lead hears and 
   const t = start()
   vi.setSystemTime(Date.parse(RESET))
   vi.runOnlyPendingTimers()
-  expect(t.happened).toEqual([`note: Couldn’t continue: ${OFF}`, 'notify: Reconnect gave up', 'ended'])
+  expect(t.happened).toEqual([`note: Couldn’t continue: ${OFF}`, 'notify: Couldn’t carry on', 'ended'])
   expect(t.saved()).toBe(false)
 })
 
 it('so does a wait for the engine’s service', () => {
   const t = start('overloaded')
   vi.runOnlyPendingTimers()
-  expect(t.happened).toEqual([`note: Couldn’t continue: ${OFF}`, 'notify: Reconnect gave up', 'ended'])
+  expect(t.happened).toEqual([`note: Couldn’t continue: ${OFF}`, 'notify: Couldn’t carry on', 'ended'])
 })

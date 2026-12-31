@@ -113,7 +113,7 @@ function HeldLine({ offline }: { offline: Connectivity }) {
 }
 
 const INTERRUPT_SEND_TEXT = 'Interrupt and send now?'
-const FORCE_STOP_TEXT = 'Force stop? The engine and any command it started get a few seconds to exit, then are killed.'
+const FORCE_STOP_TEXT = 'Force stop? The agent and any command it started are stopped after a few seconds, finished or not.'
 /**
  * The chat's latest failed turn, and what its error offers: Try again while canRetry (one click: it hides until the
  * turn has run again), Switch account when the engine has more than one, Use a reset where its maker offers them.

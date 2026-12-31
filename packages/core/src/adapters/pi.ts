@@ -9,7 +9,7 @@ import { jsonOf, readSetupFiles, serversFromMap } from './setup.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
-import { engineStopped } from './exit-words.ts'
+import { engineEnded, engineStopped } from './exit-words.ts'
 
 // pi's own wording (pi-ai 1.1): a provider stream cut off ("Anthropic stream ended before message_stop").
 export const PI_ERRORS: EngineErrors = { network: /stream ended (?:without|before)/i, auth: /no api key found/i }
@@ -204,7 +204,7 @@ export function createPi(user: UserEnv = processUserEnv()): Adapter {
       args.push(...files.option('--system-prompt', '--system-prompt', PROMPT_FILE, system))
       const options = { cwd, input: prompt, timeoutMs, ...(sandbox && { sandbox: jailed(user, sandbox) }) }
       const { code, stdout, stderr } = await files.run(machine, 'pi', args, options)
-      if (code !== 0) throw new Error(stderr.trim() || `pi exited with code ${code}`)
+      if (code !== 0) throw new Error(stderr.trim() || engineEnded('pi', code))
       return stdout
     },
 

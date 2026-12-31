@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { ChatEntry, CoreMessage } from '@kothar/core/shared'
 import { answersElsewhere } from '@kothar/core/turn-inputs'
+import { errorWords } from './chat/error-words.ts'
 import { INBOX_TARGET } from './inbox.ts'
 import { goesOnByItself, type ChatView } from './state.ts'
 
@@ -182,7 +183,11 @@ export function createNotifier(show: (shown: Shown) => void, options: { timer?: 
         // It only answered another space: that one has the answer and tells the user, as in the Inbox.
         const elsewhere = answersElsewhere((chat?.entries ?? []).filter((e) => e.type !== 'thinking.shown'), (id) => seen.chats.some((c) => c.id === id))
         if (elsewhere) return undefined
-        if (entry.error) return entry.error === INTERRUPTED ? undefined : aboutChat(seen, chatId, 'errors', entry.error)
+        if (entry.error) {
+          // The chat's own sentence, never the engine's raw words. A subagent's space carries on, so nothing says try again.
+          const { sentence } = errorWords(entry.error, entry.errorKind, undefined, undefined, !!(chat?.worker || chat?.parentId))
+          return entry.error === INTERRUPTED ? undefined : aboutChat(seen, chatId, 'errors', sentence)
+        }
         if (!chat || chat.worker || chat.parentId) return undefined
         return aboutChat(seen, chatId, 'finished', reply || 'Finished')
       }

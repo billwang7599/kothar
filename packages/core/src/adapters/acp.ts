@@ -554,8 +554,9 @@ export function probeAcp(proc: EngineProcess, cwd: string, timeoutMs: number, au
     proc.onExit((code, tail) => {
       client.flush()
       stderr = tail.trim()
-      client.abandon(stderr || `exited with code ${code}`)
-      reject(new Error(stderr || `exited with code ${code}`))
+      const why = stderr || (code === 0 ? 'it stopped before it answered' : `it stopped with an error (${code})`)
+      client.abandon(why)
+      reject(new Error(why))
     }),
   )
   exited.catch(() => {})

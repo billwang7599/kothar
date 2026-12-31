@@ -36,6 +36,6 @@ export function watchLogin(
   proc.onExit((code, stderrTail) => {
     if (code === 0) return emit({ type: 'done' })
     const error = options.errorIn((output + stderrTail).replace(ANSI, ''))
-    emit({ type: 'failed', error: error ?? `${options.name} sign-in exited with code ${code}` })
+    emit({ type: 'failed', error: error ?? `Couldn’t sign in to ${options.name}. Try again.` })
   })
 }

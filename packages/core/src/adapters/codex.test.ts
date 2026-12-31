@@ -569,7 +569,7 @@ describe('codex adapter', () => {
       expect(login).toEqual([{ type: 'url', url, noCode: true }, { type: 'done' }])
     })
 
-    it('gives Codex’s own reason for a failed sign-in, in one line up to its full stop, or else the exit code', () => {
+    it('gives Codex’s own reason for a failed sign-in, in one line up to its full stop, or else asks to try again', () => {
       const fails = (stdout: string, stderrTail = '') => {
         const fake = fakeMachine()
         const login: any[] = []
@@ -579,7 +579,7 @@ describe('codex adapter', () => {
         return login
       }
       expect(fails('\x1b[31mError logging in:\x1b[0m\n  the port is taken. Try later.\n')).toEqual([{ type: 'failed', error: 'Error logging in: the port is taken.' }])
-      expect(fails('Starting…\n', 'gone')).toEqual([{ type: 'failed', error: 'Codex sign-in exited with code 1' }])
+      expect(fails('Starting…\n', 'gone')).toEqual([{ type: 'failed', error: 'Couldn’t sign in to Codex. Try again.' }])
     })
 
     // codex-cli 0.180's own words for `codex login --device-auth`, piped (with its colours), code made up.

@@ -17,8 +17,8 @@ const UPLOADS_DIR = 'uploads'
 export class UploadTooBig extends Error {
   constructor(limit: number, size?: number) {
     super(
-      `${size === undefined ? 'The file is' : `The file is ${formatBytes(size)},`} bigger than the largest attachment, ` +
-        `${formatBytes(limit)} (change it in Settings).`,
+      `${size === undefined ? 'This file is too big.' : `This file is ${formatBytes(size)}.`} The most you can attach is ` +
+        `${formatBytes(limit)}: change it in Settings → General.`,
     )
   }
 }

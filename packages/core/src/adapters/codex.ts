@@ -30,7 +30,7 @@ import { type EngineErrors, withKind } from './error-kind.ts'
 import type { ToolImage } from '@kothar/extension-api'
 import { withImages } from './tool-images.ts'
 import { changed, diffOfPatch, diffOfTexts } from './edit-diff.ts'
-import { engineStopped } from './exit-words.ts'
+import { engineEnded, engineStopped } from './exit-words.ts'
 import { ANSI } from './ansi.ts'
 
 // Codex's own wording (0.167): reqwest's "error sending request", hyper's DNS and TCP errors, an SSE stream cut off;
@@ -310,7 +310,7 @@ async function readRateLimits(user: UserEnv, machine: Machine, cwd: string, acco
     },
     onExit(code, stderrTail) {
       const said = stderrTail?.trim().split('\n').at(-1)
-      throw new Error(said || `Codex exited with code ${code}`)
+      throw new Error(said || engineEnded('Codex', code))
     },
     onTimeout() {
       throw new Error('Codex didn’t answer in time')
@@ -318,8 +318,8 @@ async function readRateLimits(user: UserEnv, machine: Machine, cwd: string, acco
   })
 }
 
-export const KEYCHAIN_NOTE = 'Signed in through the Keychain, which Kothar’s sessions can’t use: add the account in Kothar'
-export const envKeyNote = (name: string) => `${name} is set, but Codex’s sessions don’t read it: add the key as an account in Kothar`
+export const KEYCHAIN_NOTE = 'Kothar can’t use this sign-in, which is kept in the Keychain. Add the account in Kothar instead.'
+export const envKeyNote = (name: string) => `${name} is set, but Codex doesn’t use it. Add the key as an account in Kothar.`
 
 // An API key the user set only in their environment. Codex's login status and app-server both ignore it (checked on
 // codex-cli 0.167.0), and Kothar strips OPENAI_API_KEY from what it starts, so it never signs a session in. Read from
@@ -576,7 +576,7 @@ export function createCodex(user: UserEnv = processUserEnv()): Adapter {
         }
       }
       if (failure || code !== 0 || reply === undefined) {
-        throw new Error(failure || stderr.trim().split('\n').at(-1) || `Codex exited with code ${code}`)
+        throw new Error(failure || stderr.trim().split('\n').at(-1) || engineEnded('Codex', code))
       }
       return reply
     },

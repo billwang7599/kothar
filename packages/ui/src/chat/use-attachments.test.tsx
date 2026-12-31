@@ -111,13 +111,13 @@ test('refuses a file past the largest attachment, 200 MB by default, and a new l
   const fake = fakeDeps()
   const { hook, notes, setLimit } = mount(fake.deps)
   await act(() => hook.current.attach([sized('movie.mov', 340_000_000), sized('fits.bin', DEFAULT_ATTACHMENT_LIMIT)]))
-  expect(notes).toEqual(['movie.mov is 340 MB. The largest attachment is 200 MB (change it in Settings).'])
+  expect(notes).toEqual(['movie.mov is 340 MB. The most you can attach is 200 MB: change it in Settings → General.'])
   expect(fake.uploads.map((u) => u.name)).toEqual(['fits.bin'])
   expect(fake.asked).toEqual([])
 
   setLimit(25_000_000)
   await act(() => hook.current.attach([sized('clip.mov', 30_000_000)]))
-  expect(notes.at(-1)).toBe('clip.mov is 30 MB. The largest attachment is 25 MB (change it in Settings).')
+  expect(notes.at(-1)).toBe('clip.mov is 30 MB. The most you can attach is 25 MB: change it in Settings → General.')
   // No limit: the same file and a far bigger one go (the huge one once confirmed).
   setLimit('none')
   await act(() => hook.current.attach([sized('clip.mov', 30_000_000), sized('disk.img', 5_000_000_000)]))
@@ -132,14 +132,14 @@ test("a file the core refuses for its size keeps its chip with the core's reason
     ...fake.deps,
     upload: (file, progress) => {
       const upload = fake.deps.upload(file, progress)
-      return { ...upload, done: Promise.reject(new UploadRefused('The file is 300 MB, bigger than the largest attachment, 200 MB (change it in Settings).')) }
+      return { ...upload, done: Promise.reject(new UploadRefused('This file is 300 MB. The most you can attach is 200 MB: change it in Settings → General.')) }
     },
   }
   const { hook, notes } = mount(refusing, 'none')
   await act(() => hook.current.attach([sized('big.bin', 300_000_000)]))
   await act(async () => {})
   expect(hook.current.pending).toMatchObject([
-    { name: 'big.bin', failed: { reason: 'The file is 300 MB, bigger than the largest attachment, 200 MB (change it in Settings).', retry: false } },
+    { name: 'big.bin', failed: { reason: 'This file is 300 MB. The most you can attach is 200 MB: change it in Settings → General.', retry: false } },
   ])
   expect(hook.current.pending[0]!.progress).toBeUndefined()
   expect(notes).toEqual([])

@@ -17,6 +17,7 @@ import {
 import { acpKotharServer, acpStdioServer, kindOfAcp, levelsOfEfforts, startAcpSession, type AcpMcpServer, type AcpToolCall } from './acp.ts'
 import { processUserEnv, type UserEnv } from './user-env.ts'
 import type { EngineErrors } from './error-kind.ts'
+import { engineEnded } from './exit-words.ts'
 import { changed, diffOfPatch, diffOfTexts } from './edit-diff.ts'
 import { type LaunchFiles, openLaunchFiles, PUT } from './launch-files.ts'
 import { MCP_CALL_TIMEOUT_S, withFolders, withSchema } from './session-inputs.ts'
@@ -515,7 +516,7 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
         proc.onExit((code, stderrTail) => {
           const text = strip(output + stderrTail)
           if (code === 0 && LOGIN_DONE.test(text)) return emit({ type: 'done' })
-          const error = text.match(LOGIN_FAILED)?.[1]?.trim() ?? `OpenCode sign-in exited with code ${code}`
+          const error = text.match(LOGIN_FAILED)?.[1]?.trim() ?? 'Couldn’t sign in to OpenCode. Try again.'
           emit({ type: 'failed', error })
         })
         return { submitCode: (code) => proc.write(code.trim() + '\r'), cancel: () => proc.kill() }
@@ -536,7 +537,7 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
         const { code, stdout } = await machine.run('/bin/sh', args, options)
         const text = strip(stdout)
         const failed = text.match(LOGIN_FAILED)?.[1]
-        if (code !== 0 || failed) throw new Error(failed?.trim() ?? `OpenCode exited with code ${code}`)
+        if (code !== 0 || failed) throw new Error(failed?.trim() ?? engineEnded('OpenCode', code))
       },
     },
 
@@ -563,7 +564,7 @@ export function createOpencode(user: UserEnv = processUserEnv()): Adapter {
         if (event.type === 'error') error ??= event.error?.data?.message || event.error?.name || 'OpenCode failed'
       }
       if (error) throw new Error(local ? localError(error, local) : error)
-      if (code !== 0) throw new Error(stderr.trim() || `OpenCode exited with code ${code}`)
+      if (code !== 0) throw new Error(stderr.trim() || engineEnded('OpenCode', code))
       return texts.join('')
     },
 

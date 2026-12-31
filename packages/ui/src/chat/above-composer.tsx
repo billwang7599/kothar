@@ -42,8 +42,10 @@ export function EngineNote({ chat, offers, noEngineOn, modelLists, extensions, c
         {noEngineOn
           ? CONNECT_AI
           : chat.model
-            ? `${chat.model} on ${engineName(offers) || chat.engine} can't run: ${offers?.enabled ? 'the engine no longer offers it' : 'the engine is off or gone'}. Pick another model, or go back to the models in Settings.`
-            : `Nothing in the ${listNameOf(chat.role, modelLists, extensions)} model list can run. Add a model, or turn its engine on, in Settings.`}
+            ? offers?.enabled
+              ? `${engineName(offers)} no longer offers ${chat.model}. Pick another model.`
+              : `${engineName(offers) || chat.engine} is off or gone, so ${chat.model} can't run. Turn it on, or pick another model.`
+            : `None of your ${listNameOf(chat.role, modelLists, extensions)} models can run now. Add one, or turn its engine on, in Settings.`}
       </span>
       {chat.model && !noEngineOn && (
         <Button size="small" disabled={!connected} onClick={() => send({ type: 'chat.setModel', chatId: chat.id })}>
@@ -62,7 +64,7 @@ export const OFFLINE_WORDS = {
   os: "You're offline. Messages send when you're back.",
   queued: "You're offline. Sends when you're back.",
   errors: "Can't reach the internet right now.",
-  errorsHint: 'Kothar’s last calls failed on the network. Messages still send; background work waits until one gets through.',
+  errorsHint: 'Your messages still send. Work in the background waits for the connection.',
 } as const
 
 // The queue's last line for messages Kothar hasn't said it has yet (outbox.ts). back never says "reconnecting": the top of

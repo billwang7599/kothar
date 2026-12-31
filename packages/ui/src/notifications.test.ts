@@ -72,7 +72,7 @@ describe('notifications', () => {
     t.notifier.observe(entry('w', { type: 'turn.started' }), away)
     t.notifier.observe(done('w', 'API Error: 500'), away)
     t.flush()
-    expect(t.shown).toEqual([{ title: 'Alpha: Fixer', body: 'API Error: 500', open: 'a' }])
+    expect(t.shown).toEqual([{ title: 'Alpha: Fixer', body: 'Your AI is having trouble right now.', open: 'a' }])
   })
 
   it('say nothing of a turn the user stopped, or of a session ending after its turn', () => {
@@ -178,10 +178,10 @@ describe('notifications', () => {
 
   it("show an extension's own, opening the chat it names", () => {
     const t = harness()
-    t.notifier.observe({ type: 'notify', extension: 'reconnect', title: 'Reconnect gave up', body: 'Still offline', chatId: 'w' }, away)
+    t.notifier.observe({ type: 'notify', extension: 'reconnect', title: 'Couldn’t carry on', body: 'Still offline', chatId: 'w' }, away)
     t.notifier.observe({ type: 'notify', extension: 'x', title: 'Updated', body: '' }, away)
     t.flush()
-    expect(t.shown).toEqual([{ title: '2 notifications', body: 'Reconnect gave up, Updated', open: 'a' }])
+    expect(t.shown).toEqual([{ title: '2 notifications', body: 'Couldn’t carry on, Updated', open: 'a' }])
   })
 
   it('cut long lines', () => {

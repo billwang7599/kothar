@@ -270,7 +270,7 @@ it('two windows: a second one opening it asks nothing more, the first save goes 
   t.edit(id, { text: 'from window one' }, 0)
   t.edit(id, { text: 'from window two' }, 1)
   expect(t.heard[0]).toContainEqual({ type: 'chat.queueEdited', chatId: t.chatId, id })
-  expect(t.heard[1]).toContainEqual(expect.objectContaining({ type: 'chat.queueEdited', id, error: expect.stringMatching(/with the engine/) }))
+  expect(t.heard[1]).toContainEqual(expect.objectContaining({ type: 'chat.queueEdited', id, error: expect.stringMatching(/with the agent/) }))
   expect(t.engine.has()).toEqual(['from window one'])
 })
 
@@ -318,7 +318,7 @@ it('an engine that can’t give one back refuses the edit and nothing changes', 
   t.send('use x', true)
   const before = t.chat().queue
   t.edit(before[0]!.id, { hold: true })
-  expect(t.heard[0]).toContainEqual(expect.objectContaining({ type: 'chat.queueEdited', error: expect.stringMatching(/already with the engine/) }))
+  expect(t.heard[0]).toContainEqual(expect.objectContaining({ type: 'chat.queueEdited', error: expect.stringMatching(/already with the agent/) }))
   expect(t.chat().queue).toEqual(before)
 })
 

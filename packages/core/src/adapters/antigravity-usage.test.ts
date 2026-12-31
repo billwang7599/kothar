@@ -78,7 +78,7 @@ describe('Antigravity CLI /usage', () => {
     expect(() => antigravityUsageResult(JSON.stringify({ status: 'ERROR', error: 'quota service unavailable' }), '', 0)).toThrow(
       'quota service unavailable',
     )
-    expect(() => antigravityUsageResult('not json', '', 0)).toThrow(/exited with code 0|not json/)
+    expect(() => antigravityUsageResult('not json', '', 0)).toThrow(/stopped before it finished|not json/)
   })
 
   it('runs agy usage --json in the chat’s folder, and nothing for an API key', async () => {

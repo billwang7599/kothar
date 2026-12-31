@@ -10,6 +10,7 @@
 // Each "<name>: <n>% used" line is a limit; any other line is kept in the text only. The parts after it are told apart by
 // their own words, not their place: older versions had only the reset, 2.1.354 says how far in the window is too.
 import type { UsageLimit, LimitsReport, UsageWindow } from '../shared.ts'
+import { engineEnded } from './exit-words.ts'
 
 // The name, the percent, and the parts after it, when nothing but parts follows ("30% used by one chat" isn't a limit).
 const LIMIT_LINE = /^\s*(.+?):\s*(\d+(?:\.\d+)?)\s*%\s*used\b(?=\s*(?:$|[·•|,-]|resets?\b))(.*)$/i
@@ -122,7 +123,7 @@ export function claudeUsageResult(stdout: string, stderr: string, code: number, 
   } catch {}
   const result = typeof reply?.result === 'string' ? reply.result : ''
   if (code !== 0 || !reply || reply.is_error || !result.trim()) {
-    throw new Error(result.trim() || stderr.trim() || `Claude Code exited with code ${code}`)
+    throw new Error(result.trim() || stderr.trim() || engineEnded('Claude Code', code))
   }
   return claudeUsageReport(result, now)
 }

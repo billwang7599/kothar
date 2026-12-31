@@ -139,8 +139,8 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
   // next try is when Kothar is back online.
   const waitText = (host: ExtensionHost, reason: Reason, delay: number | undefined, endsAt: number) => {
     const ends = `gives up ${host.time.reset(endsAt, now())}`
-    if (reason === 'network') return `Offline. Continues when the connection is back (${ends})`
-    return `The engine’s service is unavailable. Trying again in ${host.time.span(delay ?? 0, { seconds: true })} (${ends})`
+    if (reason === 'network') return `You’re offline. Carries on when you’re back (${ends})`
+    return `Its AI is having trouble. Trying again in ${host.time.span(delay ?? 0, { seconds: true })} (${ends})`
   }
 
   // One calm line: the chat goes on by itself, so nothing asks the user. "resumes at 7:31 AM", the time it will.
@@ -153,7 +153,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
       text: limitText(wait.host, wait.limit),
       buttons: [
         { id: 'now', label: 'Resume now', hint: 'If the limit hasn’t reset yet, it pauses again' },
-        { id: 'cancel', label: 'Cancel', hint: 'Won’t resume; the turn ends as it is' },
+        { id: 'cancel', label: 'Cancel', hint: 'Leaves the reply as it is' },
       ],
       goesOn: true,
       keep: true,
@@ -165,7 +165,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
       text: waitText(wait.host, wait.reason, delay, wait.since + wait.maxWaitMs),
       buttons: [
         { id: 'now', label: 'Try now', primary: true },
-        { id: 'cancel', label: 'Don’t continue', hint: 'Ends the turn as it is' },
+        { id: 'cancel', label: 'Don’t continue', hint: 'Leaves the reply as it is' },
       ],
     })
 
@@ -218,7 +218,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     const wait = drop(chatId)
     if (!wait) return
     wait.host.note(chatId, text)
-    if (alone) wait.host.notify({ chatId, title: 'Reconnect gave up', body: text })
+    if (alone) wait.host.notify({ chatId, title: 'Couldn’t carry on', body: text })
     // Lets the chat finish its turn: a worker reports the error to its lead, queued messages run.
     wait.host.endWait(chatId)
   }
@@ -361,7 +361,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
       if (done >= MAX_TRIES) {
         const text = `The connection dropped again after ${MAX_TRIES} tries, so Kothar stopped continuing`
         host.note(chat.id, text)
-        host.notify({ chatId: chat.id, title: 'Reconnect gave up', body: text })
+        host.notify({ chatId: chat.id, title: 'Couldn’t carry on', body: text })
         return
       }
       const maxWaitMs = Math.max(1, Number(values.maxWait) || 120) * 60_000

@@ -54,7 +54,7 @@ export function frontMatter(yaml: string): Record<string, string> {
 // The parts of a SKILL.md, or why it isn't one.
 export function parseSkill(text: string): SkillFile | { error: string } {
   const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text)
-  if (!match) return { error: 'its SKILL.md has no front matter (--- name and description ---)' }
+  if (!match) return { error: 'its SKILL.md doesn’t start with a name and description' }
   const fields = frontMatter(match[1]!)
   const name = (fields.name ?? '').trim()
   const description = (fields.description ?? '').replace(/\s+/g, ' ').trim()

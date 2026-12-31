@@ -948,8 +948,8 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
             type: 'notice',
             tone: 'warning',
             busy: true,
-            text: `Another app is using port ${relay.port}, which Chrome connects on. Quit it and Chrome reconnects on its own.`,
-            hint: 'Often a second copy of Kothar.',
+            text: 'Another app is in Chrome’s way, often a second Kothar. Quit it and Chrome reconnects by itself.',
+            hint: `It uses port ${relay.port}, which Chrome connects on.`,
             buttons: [
               {
                 type: 'button',
@@ -1035,7 +1035,7 @@ export function createBrowserExtension(options: BrowserExtensionOptions = {}) {
       const state = relay?.state
       if (state === 'unpaired') return everConnectedAnyRoute() ? 'Set up the Kothar extension in Chrome' : NEEDS_CHROME
       if (state === 'newCode') return pairsItself() ? undefined : 'Paste the new code in Chrome'
-      if (state === 'portBusy') return 'Chrome can’t connect: its port is busy'
+      if (state === 'portBusy') return 'Another app is in Chrome’s way'
       return undefined
     },
 

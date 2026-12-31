@@ -125,7 +125,7 @@ it('reads plain, quoted and block front matter, and skips nested maps', () => {
 
 it('parses a SKILL.md, and says why one is not valid', () => {
   expect(parseSkill(skillMd('a', 'Does A'))).toMatchObject({ name: 'a', description: 'Does A', body: '\n# a\n' })
-  expect(parseSkill('# no front matter')).toEqual({ error: expect.stringContaining('no front matter') })
+  expect(parseSkill('# no front matter')).toEqual({ error: expect.stringContaining('doesn’t start with a name and description') })
   expect(parseSkill('---\nname: a\n---\nbody')).toEqual({ error: 'its SKILL.md has no description' })
   expect(parseSkill('---\ndescription: x\n---\n')).toEqual({ error: 'its SKILL.md has no name' })
   expect(parseSkill(`---\nname: a\ndescription: ${'x'.repeat(1025)}\n---\n`)).toEqual({ error: expect.stringContaining('1024') })

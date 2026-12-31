@@ -53,7 +53,7 @@ export function sentModes(modes: unknown, extensions: readonly Extension[]): str
   if (!Array.isArray(modes)) throw new Error('The modes of a message must be a list')
   const on = new Set(extensions.flatMap((extension) => (extension.composerToggles ?? []).map((toggle) => modeKey(extension.id, toggle.id))))
   if (!modes.every((mode) => on.has(mode))) {
-    throw new Error('Not sent: the mode picked for this message is off now. Turn its extension on again, or send the message without the mode')
+    throw new Error('Not sent: the mode picked for this message is off now. Turn it on again, or send without it')
   }
   return [...new Set<string>(modes)]
 }

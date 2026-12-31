@@ -1448,7 +1448,7 @@ export const attachmentLimitOf = (settings: { attachmentLimit?: number }) => {
 /** Why a file is refused for its size, or undefined if it fits under limit (undefined: no limit). */
 export const tooBigReason = (name: string, size: number, limit: number | undefined) =>
   limit !== undefined && size > limit
-    ? `${name} is ${formatBytes(size)}. The largest attachment is ${formatBytes(limit)} (change it in Settings).`
+    ? `${name} is ${formatBytes(size)}. The most you can attach is ${formatBytes(limit)}: change it in Settings → General.`
     : undefined
 
 /** A size in bytes as people read it: 512 B, 4.2 KB, 13 MB, 1.5 GB (powers of 1000). */

@@ -258,7 +258,7 @@ export async function startServer(options: {
   await new Promise<void>((resolve, reject) => {
     http.once('error', (error) => {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') return reject(error)
-      reject(new Error(`Port ${port} is in use. Is Kothar already running? Set KOTHAR_PORT to use another port.`))
+      reject(new Error(`Port ${port} is in use, so Kothar may already be running. Quit it and try again, or set KOTHAR_PORT to use another port.`))
     })
     http.listen(port, '127.0.0.1', resolve)
   })

@@ -38,7 +38,7 @@ const PAUSED: ChatWait = {
   goesOn: true,
   keep: true,
 }
-const CONNECTION: ChatWait = { extension: 'reconnect', text: 'Offline. Continues when the connection is back', buttons: [{ id: 'now', label: 'Try now', primary: true }] }
+const CONNECTION: ChatWait = { extension: 'reconnect', text: 'You’re offline. Carries on when you’re back', buttons: [{ id: 'now', label: 'Try now', primary: true }] }
 const PLAN: ChatWait = { extension: 'plan', text: 'Plan ready', buttons: [{ id: 'show', label: 'Show plan', primary: true }] }
 
 const viewOf = (waits: ChatWait[], more: Partial<ChatView> = {}): ChatView => ({

@@ -10,6 +10,7 @@
 // limits (the meter's weekly one, or its short one for a window under a day); a weekly limit in a later group is a
 // weeklyModel window, named by that group.
 import type { LimitsReport, UsageLimit, UsageWindow } from '../shared.ts'
+import { engineEnded } from './exit-words.ts'
 
 const SHORT_WINDOWS = /^(?:session|hourly|daily|\d+\s*-?\s*h(?:our)?s?|five[_-]?hour|5h)$/i
 
@@ -67,7 +68,7 @@ export function antigravityUsageResult(stdout: string, stderr: string, code: num
   const groups = reply?.command?.data?.groups
   if (code !== 0 || !reply || (reply.status && reply.status !== 'SUCCESS') || !Array.isArray(groups)) {
     const said = typeof reply?.error === 'string' ? reply.error : typeof reply?.error?.message === 'string' ? reply.error.message : ''
-    throw new Error(said.trim() || response || stderr.trim().split('\n').at(-1) || `Antigravity CLI exited with code ${code}`)
+    throw new Error(said.trim() || response || stderr.trim().split('\n').at(-1) || engineEnded('Antigravity CLI', code))
   }
   const limits = groups.flatMap((group: any, index: number) => limitsOf(group, index === 0))
   // agy's text says what's left ("0%" remaining); the descriptions say it in words.

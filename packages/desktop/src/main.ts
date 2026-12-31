@@ -279,7 +279,7 @@ async function start() {
     const { response } = await dialog.showMessageBox(window, {
       type: 'warning',
       message: 'Force quit?',
-      detail: 'Engines stop without finishing their turn. Any still running after a few seconds are killed.',
+      detail: 'Replies stop where they are, and unfinished work may be left half done.',
       buttons: ['Force Quit', 'Cancel'],
       defaultId: 1,
       cancelId: 1,

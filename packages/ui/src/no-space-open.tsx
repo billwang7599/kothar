@@ -15,7 +15,7 @@ export function NoSpaceOpen({ loaded, connected, newSpace }: Props) {
   if (!loaded)
     return (
       <div className="m-auto p-24 text-center" data-no-space>
-        <strong className="text-body font-semibold text-text">{connected ? 'Loading…' : 'Connecting to the core…'}</strong>
+        <strong className="text-body font-semibold text-text">{connected ? 'Loading…' : 'Connecting to Kothar…'}</strong>
       </div>
     )
   return (

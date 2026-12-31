@@ -107,7 +107,7 @@ describe('reading /usage', () => {
     const failed = JSON.stringify({ type: 'result', is_error: true, result: 'Not logged in · Please run /login' })
     expect(() => claudeUsageResult(failed, '', 1, NOW)).toThrow('Not logged in · Please run /login')
     expect(() => claudeUsageResult('', 'connect ECONNREFUSED', 1, NOW)).toThrow('connect ECONNREFUSED')
-    expect(() => claudeUsageResult(JSON.stringify({ result: '' }), '', 0, NOW)).toThrow('exited with code 0')
+    expect(() => claudeUsageResult(JSON.stringify({ result: '' }), '', 0, NOW)).toThrow('Claude Code stopped before it finished.')
     expect(claudeUsageResult(JSON.stringify({ type: 'result', result: SAID, num_turns: 0 }), '', 0, NOW).limits).toHaveLength(3)
   })
 })

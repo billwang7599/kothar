@@ -138,7 +138,7 @@ it('rejects with a readable error when the port is taken, leaving nothing uncaug
   process.on('uncaughtException', onUncaught)
   cleanups.push(() => void process.off('uncaughtException', onUncaught))
 
-  await expect(start(port)).rejects.toThrow(`Port ${port} is in use. Is Kothar already running?`)
+  await expect(start(port)).rejects.toThrow(`Port ${port} is in use, so Kothar may already be running.`)
   // real-time: absence check: no uncaught error after a failed start
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(uncaught).toEqual([])
@@ -435,14 +435,14 @@ it('refuses a streamed file past the largest attachment in Settings, by its leng
   // The default, 200 MB: a bigger file is refused from its Content-Length, before a byte of it is read.
   const declared = await postUpload(http, { length: 200_000_001 })
   expect(declared.status).toBe(413)
-  expect(JSON.parse(declared.text).error).toBe('The file is 200 MB, bigger than the largest attachment, 200 MB (change it in Settings).')
+  expect(JSON.parse(declared.text).error).toBe('This file is 200 MB. The most you can attach is 200 MB: change it in Settings → General.')
   expect(staged()).toEqual([])
 
   // A lower limit: a body with no length is cut off once it passes it, and what was written is deleted.
   core.handle({ type: 'attachmentLimit.set', bytes: 1000 }, () => {})
   const streamed = await postUpload(http, { body: [Buffer.alloc(600), Buffer.alloc(600)] })
   expect(streamed.status).toBe(413)
-  expect(JSON.parse(streamed.text).error).toContain('largest attachment, 1 KB')
+  expect(JSON.parse(streamed.text).error).toContain('The most you can attach is 1 KB')
   expect(staged()).toEqual([])
   // Under it, still taken.
   const fits = await postUpload(http, { body: [Buffer.alloc(1000)] })

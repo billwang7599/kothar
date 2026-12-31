@@ -48,7 +48,7 @@ const MESSAGES: Record<ComputerErrorKind, (name: string, via: 'tailscale' | 'ssh
   'rate-limited': () => 'Too many tries. Wait a minute, then try again.',
   'not-kothar': () => 'Kothar server isn’t answering at that address.',
   'pair-failed': (name) => `Couldn’t pair with ${name}. Check that Kothar server is running there.`,
-  'kothar-missing': (name) => `Kothar server isn’t installed on ${name}, or isn’t on its PATH for SSH.`,
+  'kothar-missing': (name) => `Kothar server isn’t installed on ${name}, or can’t be found over SSH.`,
   'server-stopped': (name) =>
     `Kothar isn’t running on ${name}. Start it there with kothar server run, or start the kothar-server service.`,
   'not-a-server': (name) => `Kothar on ${name} isn’t running as a server. Quit it there, then start it with kothar server run.`,
@@ -57,7 +57,7 @@ const MESSAGES: Record<ComputerErrorKind, (name: string, via: 'tailscale' | 'ssh
   unreachable: (name, via) =>
     via === 'ssh'
       ? `Can’t reach ${name}. Is it on, and can you reach it over SSH?`
-      : `Can’t reach ${name}. Is it on, and are you on the tailnet?`,
+      : `Can’t reach ${name}. Is it on, and is Tailscale on here?`,
   'signed-out': (name) => `Signed out of ${name}. Pair it again.`,
   'ssh-missing': () => 'Kothar couldn’t find ssh on this Mac.',
   'host-not-found': (name) => `Can’t find ${name}. Check the host name.`,

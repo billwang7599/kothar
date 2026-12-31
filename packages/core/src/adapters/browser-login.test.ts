@@ -49,19 +49,19 @@ describe('watchLogin', () => {
     expect(err.events).toEqual([{ type: 'failed', error: 'Failed: no network' }])
   })
 
-  it('says how it stopped when the engine gave no reason, a signal included', () => {
+  it('asks to try again when the engine gave no reason, a signal included', () => {
     const code = watched()
     code.exit(2, 'whatever')
-    expect(code.events).toEqual([{ type: 'failed', error: 'Test engine sign-in exited with code 2' }])
+    expect(code.events).toEqual([{ type: 'failed', error: 'Couldn’t sign in to Test engine. Try again.' }])
     const killed = watched()
     killed.exit(null)
-    expect(killed.events).toEqual([{ type: 'failed', error: 'Test engine sign-in exited with code null' }])
+    expect(killed.events).toEqual([{ type: 'failed', error: 'Couldn’t sign in to Test engine. Try again.' }])
   })
 
   it('keeps only the last 2,000 characters of a long output', () => {
     const s = watched()
     s.stdout('Failed: early on\n' + 'x'.repeat(1990))
     s.exit(1)
-    expect(s.events).toEqual([{ type: 'failed', error: 'Test engine sign-in exited with code 1' }])
+    expect(s.events).toEqual([{ type: 'failed', error: 'Couldn’t sign in to Test engine. Try again.' }])
   })
 })

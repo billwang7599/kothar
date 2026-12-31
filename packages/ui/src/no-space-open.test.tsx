@@ -35,7 +35,7 @@ test('still loading or connecting: just says so, with no hint or button', () => 
   act(() => root.render(<NoSpaceOpen loaded={false} connected newSpace={() => {}} />))
   expect(container.textContent).toBe('Loading…')
   act(() => root.render(<NoSpaceOpen loaded={false} connected={false} newSpace={() => {}} />))
-  expect(container.textContent).toBe('Connecting to the core…')
+  expect(container.textContent).toBe('Connecting to Kothar…')
   expect(buttons()).toHaveLength(0)
 })
 

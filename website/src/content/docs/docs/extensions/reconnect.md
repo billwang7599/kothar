@@ -11,7 +11,7 @@ subagents.
 ## How it waits
 
 It checks again after 5 seconds, then waits twice as long each time, up to every 5 minutes. If the connection isn't
-back within the longest wait, you get a **Reconnect gave up** notice.
+back within the longest wait, you get a **Couldn't carry on** notice.
 
 ## Usage limits
 

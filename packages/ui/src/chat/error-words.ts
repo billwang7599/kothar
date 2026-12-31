@@ -60,21 +60,24 @@ export function failedForSignIn(chat: ChatView): boolean {
 const SENTENCES: Record<Exclude<ErrorReason, 'other' | 'interrupted'>, string> = {
   // Also said once a known reset has passed, so it holds either way. No advice: Kothar carries on by itself once the
   // limit resets (Reconnect's pause above the message box says when), and Try again shows when it can help.
-  rate_limit: 'This engine’s usage limit was reached.',
-  signIn: 'This engine’s sign-in expired or was refused. Sign in again to keep going.',
-  network: 'Kothar lost the connection to the engine’s service.',
-  overloaded: 'The engine’s service is having trouble right now.',
+  rate_limit: 'You’ve reached your usage limit.',
+  signIn: 'Your AI needs you to sign in again.',
+  network: 'Lost the connection to your AI.',
+  overloaded: 'Your AI is having trouble right now.',
   tooOld: 'This engine may be too old for Kothar.',
-  tooLong: 'This message and its context are too long for the model. Try a shorter message or fewer files.',
+  tooLong: 'This is too long for the model. Send less text or fewer files.',
   diskFull: DISK_FULL_WORDS,
 }
 // What to do about it, said only while it's the user's to do (errorWords' goesOn).
 const ADVICE: Partial<Record<ErrorReason, string>> = {
   network: ' Check your connection and try again.',
   overloaded: ' Try again in a moment.',
-  tooOld: ' Update it in a terminal, then try again.',
+  tooOld: ' Update it, then try again.',
+  other: ' Try again, or pick another model.',
 }
-const UNKNOWN = 'The engine stopped with an error.'
+const UNKNOWN = 'Your AI stopped with an error.'
+// The core's words for an engine that quit (exit-words.ts engineStopped): its code goes under Details.
+const EXIT_CODE = / \(exit code \d+\)\.$/
 // An unknown error this short, and not JSON, reads well enough as it is.
 const PLAIN_ENOUGH = 160
 
@@ -97,9 +100,10 @@ export function errorWords(
   if (reason === 'rate_limit') {
     const reset = resetsAt ? new Date(resetsAt) : undefined
     const ahead = reset && reset.getTime() > now.getTime()
-    return { sentence: ahead ? `This engine’s usage limit is reached. It resets ${resetWords(reset, now)}.` : SENTENCES.rate_limit, details: text, quiet: true }
+    return { sentence: ahead ? `You’ve reached your usage limit. It resets ${resetWords(reset, now)}.` : SENTENCES.rate_limit, details: text, quiet: true }
   }
   if (reason !== 'other') return { sentence: SENTENCES[reason] + ((!goesOn && ADVICE[reason]) || ''), details: text }
+  if (EXIT_CODE.test(text) && text.length <= PLAIN_ENOUGH) return { sentence: text.replace(EXIT_CODE, '.') + (goesOn ? '' : ' Try again.'), details: text }
   if (text.length <= PLAIN_ENOUGH && !/[{}[\]]/.test(text)) return { sentence: text }
-  return { sentence: UNKNOWN, details: text }
+  return { sentence: UNKNOWN + ((!goesOn && ADVICE.other) || ''), details: text }
 }

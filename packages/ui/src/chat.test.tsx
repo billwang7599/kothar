@@ -2073,7 +2073,7 @@ test("a chat whose own model can't run says so and offers to go back to Settings
   const modelLists: ModelLists = { chat: [{ engine: 'cc', model: 'opus' }], planning: [], searching: [], workers: [] }
   const sent: ClientMessage[] = []
   render({ engine: 'cc', model: 'gone' }, (m) => sent.push(m), { engines, modelLists })
-  expect(container.textContent).toContain("gone on cc can't run")
+  expect(container.textContent).toContain('cc no longer offers gone. Pick another model.')
   const back = [...container.querySelectorAll('button')].find((b) => b.textContent === "Use Settings' models")!
   act(() => back.click())
   expect(sent.at(-1)).toEqual({ type: 'chat.setModel', chatId: 'c1' })
@@ -2596,8 +2596,8 @@ describe('Try again', () => {
   })
 
   test.each([
-    ['network', 'fetch failed', 'Kothar lost the connection to the engine’s service.', 'Check your connection and try again.'],
-    ['overloaded', '529 Overloaded', 'The engine’s service is having trouble right now.', 'Try again in a moment.'],
+    ['network', 'fetch failed', 'Lost the connection to your AI.', 'Check your connection and try again.'],
+    ['overloaded', '529 Overloaded', 'Your AI is having trouble right now.', 'Try again in a moment.'],
   ] as const)('a %s error says to try again only when nothing carries the turn on by itself', (errorKind, error, what, advice) => {
     const chat = failedChat(error, { errorKind })
     const red = () => container.querySelector('[data-item-kind="error"]')!.textContent
@@ -2618,7 +2618,7 @@ describe('Try again', () => {
     const raw = "error: unknown option '--include-partial-messages'"
     render(failedChat(raw, { errorKind: 'other' }), () => {}, { engines })
     const error = container.querySelector('[data-item-kind="error"]')!
-    expect(error.textContent).toContain('This engine may be too old for Kothar. Update it in a terminal, then try again.')
+    expect(error.textContent).toContain('This engine may be too old for Kothar. Update it, then try again.')
     expect(error.querySelector('[data-install-command] code')!.textContent).toBe('fake update')
     expect(error.querySelector('details')!.textContent).toContain(raw)
     expect(button('Try again')).toBeDefined()
@@ -2656,7 +2656,7 @@ describe('Try again', () => {
     const account = (id: string) => ({ id, kind: 'login' }) as EngineAccounts['accounts'][number]
     const accounts: EngineAccounts = { engine: 'fake', active: 'a', apiKeys: false, accounts: [account('a'), account('b')] }
     render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { accounts, openSettings: (p) => opened.push(p) })
-    expect(container.textContent).toMatch(/usage limit is reached\. It resets (at|tomorrow at) /)
+    expect(container.textContent).toMatch(/reached your usage limit\. It resets (at|tomorrow at) /)
     act(() => button('Switch account')!.click())
     expect(opened).toEqual(['engines#accounts-fake'])
     render(failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt }), () => {}, { accounts: { ...accounts, accounts: [account('a')] } })
@@ -2706,13 +2706,13 @@ describe('Try again', () => {
       const accounts: EngineAccounts = { engine: 'fake', active: 'a', apiKeys: false, accounts: [account('a'), account('b')] }
       const chat = failedChat('Out of usage', { errorKind: 'rate_limit', resetsAt })
       render(chat, () => {}, { accounts })
-      expect(container.textContent).toMatch(/usage limit is reached\. It resets at /)
+      expect(container.textContent).toMatch(/reached your usage limit\. It resets at /)
       expect(button('Try again')).toBeUndefined()
       expect(button('Switch account')).toBeDefined()
       // The reset passes while the chat is open: Try again comes back by itself, and the words no longer name a time.
       act(() => void vi.advanceTimersByTime(5_000))
       expect(button('Try again')).toBeDefined()
-      expect(container.textContent).toContain('usage limit was reached.')
+      expect(container.textContent).toContain('reached your usage limit.')
       expect(container.textContent).not.toContain('Try again once')
       // Another failed turn, before its reset: Switch account brings Try again back, as the next account may work.
       const next = '2026-11-28T11:00:00.000Z'
@@ -2734,7 +2734,7 @@ describe('Try again', () => {
     const accounts: EngineAccounts = { engine: 'fake', active: 'work', apiKeys: false, accounts: [{ id: 'default', kind: 'login' }, work] }
     const chat = failedChat(expired, { errorKind: 'auth' })
     render(chat, (m) => sent.push(m), { accounts })
-    expect(container.textContent).toContain('sign-in expired or was refused')
+    expect(container.textContent).toContain('AI needs you to sign in again')
     // The engine's own advice (a terminal command) stays folded under Details.
     expect(container.querySelector('.text-red')!.textContent).not.toContain('claude auth login')
     expect(button('Try again')).toBeUndefined()
@@ -2936,7 +2936,7 @@ describe('the message box when the connection to Kothar drops or a turn waits fo
   const box = () => container.querySelector('textarea')!
   const RECONNECT_WAIT = {
     extension: 'reconnect',
-    text: 'Offline. Continues when the connection is back (gives up at 6:30 PM)',
+    text: 'You’re offline. Carries on when you’re back (gives up at 6:30 PM)',
     buttons: [{ id: 'now', label: 'Try now', primary: true }],
   }
 

@@ -62,7 +62,7 @@ function renderBox(pending: Pending[], { connected = true } = {}) {
 }
 
 const failed: Pending = { id: 'f', name: 'big-recording.mov', mimeType: 'video/quicktime', size: 11_000_000, failed: { retry: true } }
-const refused: Pending = { ...failed, id: 'r', name: 'huge.bin', failed: { reason: 'The file is 300 MB, bigger than the largest attachment, 200 MB (change it in Settings).', retry: false } }
+const refused: Pending = { ...failed, id: 'r', name: 'huge.bin', failed: { reason: 'This file is 300 MB. The most you can attach is 200 MB: change it in Settings → General.', retry: false } }
 const picture: Pending = { id: 'p', name: 'shot.png', mimeType: 'image/png', size: 12_000_000, preview: 'blob:x', failed: { retry: true } }
 
 test('a failed upload keeps its chip, marked, with a line under the files that offers Try again', () => {
@@ -84,7 +84,7 @@ test('a failed upload keeps its chip, marked, with a line under the files that o
 test("a file the core refused shows the core's reason and Remove, not Try again", () => {
   renderBox([refused])
   const line = container.querySelector('[data-unsent]')!
-  expect(line.textContent).toContain('Couldn’t upload huge.bin. The file is 300 MB, bigger than the largest attachment')
+  expect(line.textContent).toContain('Couldn’t upload huge.bin. This file is 300 MB. The most you can attach is 200 MB')
   expect(line.querySelector('button')!.textContent).toBe('Remove')
 })
 

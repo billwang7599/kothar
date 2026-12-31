@@ -2439,7 +2439,7 @@ describe('engines', () => {
     const reopened = setupEngines(t.garage)
     expect(engineOf(reopened.core, chat.id)).toBe('removed')
     expect(() => reopened.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })).toThrow(
-      /Engine "removed" is not available/,
+      /This chat’s AI isn’t here any more/,
     )
     expect(entriesOf(reopened.core, chat.id)).toEqual([])
     expect(statusOf(reopened.core, chat.id)).toBe('idle')
@@ -2915,7 +2915,7 @@ describe('attachments', () => {
     const send = (attachments: Upload[]) => t.handle({ type: 'chat.send', chatId: 'main', text: 'hi', attachments })
     // The default, 200 MB, refuses a bigger streamed file from its length alone.
     await expect(t.core.receiveUpload(Readable.from([Buffer.from('x')]), DEFAULT_ATTACHMENT_LIMIT + 1)).rejects.toThrow(
-      'bigger than the largest attachment, 200 MB',
+      'The most you can attach is 200 MB',
     )
     expect(t.core.workFolder().attachmentLimit).toBeUndefined()
 
@@ -2925,10 +2925,10 @@ describe('attachments', () => {
     expect(JSON.parse(readFileSync(join(t.garage, 'settings.json'), 'utf8')).attachmentLimit).toBe(1000)
     expect(t.messages.findLast((m) => m.type === 'workFolder.updated')).toMatchObject({ workFolder: { attachmentLimit: 1000 } })
     expect(() => send([upload('ok.txt', 'text/plain', 'ok'), upload('big.bin', '', Buffer.alloc(1001))])).toThrow(
-      'big.bin is 1 KB. The largest attachment is 1 KB (change it in Settings).',
+      'big.bin is 1 KB. The most you can attach is 1 KB: change it in Settings → General.',
     )
     expect(() => send([{ name: 'clip.mov', mimeType: 'video/mp4', uploadId: staged.id, size: 2000 }])).toThrow('clip.mov is 2 KB')
-    await expect(t.core.receiveUpload(Readable.from([Buffer.alloc(600), Buffer.alloc(600)]))).rejects.toThrow('largest attachment, 1 KB')
+    await expect(t.core.receiveUpload(Readable.from([Buffer.alloc(600), Buffer.alloc(600)]))).rejects.toThrow('The most you can attach is 1 KB')
     expect(existsSync(attachmentsDir(t, 'main'))).toBe(false)
     expect(t.calls).toEqual([])
 
@@ -4630,7 +4630,7 @@ describe('models', () => {
     const t = setup(textScript)
     await t.core.refreshEngines()
     t.handle({ type: 'models.setList', role: 'chat', models: [row('gone', 'low')] })
-    expect(() => t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })).toThrow(/Nothing in the Chat model list/)
+    expect(() => t.handle({ type: 'chat.send', chatId: 'main', text: 'hi' })).toThrow(/None of your Chat models/)
   })
 
   it('follows the list again when the chat picks the model the list would run anyway', async () => {

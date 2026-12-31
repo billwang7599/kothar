@@ -138,7 +138,7 @@ describe('pairing over https', () => {
     closers.splice(0).forEach((close) => close())
     expect(await failure(pairOverHttps({ address, code: 'KOTHAR-1', device: 'Mac' }))).toEqual({
       kind: 'unreachable',
-      message: 'Can’t reach 127.0.0.1. Is it on, and are you on the tailnet?',
+      message: 'Can’t reach 127.0.0.1. Is it on, and is Tailscale on here?',
     })
   })
 

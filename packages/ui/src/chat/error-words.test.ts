@@ -16,7 +16,7 @@ test('a usage limit names when it resets while that is still ahead', () => {
   expect(resetWords(at(1, 9, 30), now)).toMatch(/^tomorrow at 9:30\sAM$/)
   expect(resetWords(at(3, 18), now)).toMatch(/^on \w+day at 6:00\sPM$/)
   expect(errorWords('Out of usage', 'rate_limit', at(0, 18).toISOString(), now).sentence).toMatch(
-    /^This engine’s usage limit is reached\. It resets at 6:00\sPM\.$/,
+    /^You’ve reached your usage limit\. It resets at 6:00\sPM\.$/,
   )
   const past = errorWords('Out of usage', 'rate_limit', at(0, 9).toISOString(), now)
   expect(past.sentence).not.toContain('It resets')
@@ -26,7 +26,7 @@ test('a usage limit names when it resets while that is still ahead', () => {
 test("a usage limit never tells the user to retry, since Kothar carries on by itself, and reads quiet, not red", () => {
   const now = new Date(2026, 10, 28, 14, 0)
   const passed = errorWords("You've hit your limit · resets 5am", 'rate_limit', undefined, now)
-  expect(passed).toEqual({ sentence: 'This engine’s usage limit was reached.', details: "You've hit your limit · resets 5am", quiet: true })
+  expect(passed).toEqual({ sentence: 'You’ve reached your usage limit.', details: "You've hit your limit · resets 5am", quiet: true })
   const ahead = errorWords('Out of usage', 'rate_limit', new Date(2026, 10, 28, 18).toISOString(), now)
   expect(ahead.quiet).toBe(true)
   expect(ahead.sentence).not.toMatch(/try again/i)
@@ -37,7 +37,7 @@ test("a usage limit never tells the user to retry, since Kothar carries on by it
 test('a plain 500 from the engine reads as a sentence, with the raw text under Details', () => {
   for (const raw of ['API Error: 500 Internal server error', 'API Error: 500 {"type":"error","error":{"type":"api_error","message":"Internal server error"}}', 'HTTP 500']) {
     expect(errorReason(raw)).toBe('overloaded')
-    expect(errorWords(raw)).toEqual({ sentence: 'The engine’s service is having trouble right now. Try again in a moment.', details: raw })
+    expect(errorWords(raw)).toEqual({ sentence: 'Your AI is having trouble right now. Try again in a moment.', details: raw })
   }
   // A number that merely contains 500 isn't one.
   expect(errorReason('Read 1500 lines, then stopped')).toBe('other')
@@ -60,7 +60,7 @@ test.each([
 ])('an engine that turns down the options Kothar starts it with is likely too old: %s', (text) => {
   const error = failure(text, 'other')
   expect(engineTooOld([said, error], error)).toBe(true)
-  expect(errorWords(text, 'other', undefined, undefined, false, true)).toEqual({ sentence: 'This engine may be too old for Kothar. Update it in a terminal, then try again.', details: text })
+  expect(errorWords(text, 'other', undefined, undefined, false, true)).toEqual({ sentence: 'This engine may be too old for Kothar. Update it, then try again.', details: text })
   // Tried again without updating: the same.
   expect(engineTooOld([said, failure(text, 'other'), error], error)).toBe(true)
   // Once the turn is past, it only says what happened.

@@ -54,7 +54,7 @@ const keepEdit = (chatId: string, next?: QueueEdit) => {
 }
 
 /** On a held message's row whose files were gone when the window opened again. */
-export const LOST_FILES = "Its files are gone, so it won't send. Take it back and attach again:"
+export const LOST_FILES = "Its files are gone, so it won't send. Take it back and attach them again:"
 /** On the row of one a closed window left, too old or too unsure to send by itself (outbox.ts, back: 'waits'). */
 export const WAITS_FOR_YOU = "Left from before, so it won't send by itself. Take it back to send it:"
 

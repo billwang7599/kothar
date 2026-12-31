@@ -160,7 +160,7 @@ export function openModels({
      */
     whyNot(chat: Chooses): string | undefined {
       const engine = engineOf(chat.engine)
-      if (!engine) return `Engine "${chat.engine}" is not available. Pick another model for this chat.`
+      if (!engine) return `This chat’s AI isn’t here any more. Pick another model.`
       const name = engine.name ?? engine.id
       if (!engine.enabled) return `${name} is off. Turn it on in Settings.`
       if (!engine.models?.length) return undefined
@@ -168,7 +168,7 @@ export function openModels({
         return `${name} no longer offers "${chat.model}". Pick another model for this chat.`
       }
       const list = chat.role && roles.live(chat.role) && lists()[chat.role]?.length ? roles.label(chat.role) : 'Chat'
-      return `Nothing in the ${list} model list can run. Add a model or turn its engine on in Settings → Engines.`
+      return `None of your ${list} models can run now. Add one, or turn its engine on, in Settings → Engines.`
     },
 
     setList(role: unknown, models: unknown) {

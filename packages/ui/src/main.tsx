@@ -887,7 +887,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
               {/* On a server, Computers says what happened (signed out) under its row instead. */}
               {state.rejected && !onServer() && (
                 <Banner tone="error" urgent>
-                  The core rejected this window. Open the link the core printed; it carries the token.
+                  This window isn’t signed in to Kothar. Open the link Kothar showed when it started.
                 </Banner>
               )}
               {quitting && (
@@ -899,7 +899,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                     </Button>
                   }
                 >
-                  Stopping engines…
+                  Closing Kothar…
                 </Banner>
               )}
               {engine && engineBlock(engine.id) && (

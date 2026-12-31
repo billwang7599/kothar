@@ -193,12 +193,12 @@ test('while the lost-connection pill shows, the transcript fades out under it, a
 })
 
 test('a window still connecting at launch never says it lost Kothar; one that had it and lost it does', () => {
-  // Launch or reload: no snapshot yet, the socket not open. The workspace says "Connecting to the core…"; no alert.
+  // Launch or reload: no snapshot yet, the socket not open. The workspace says "Connecting to Kothar…"; no alert.
   expect(lostConnection({ connected: false, loaded: false })).toBe(false)
   // It had Kothar (the first snapshot came), then the socket closed: that's a lost connection.
   expect(lostConnection({ connected: false, loaded: true })).toBe(true)
   expect(lostConnection({ connected: true, loaded: true })).toBe(false)
-  // Rejected has its own banner, and quitting says Stopping engines… instead.
+  // Rejected has its own banner, and quitting says Closing Kothar… instead.
   expect(lostConnection({ connected: false, loaded: true, rejected: true })).toBe(false)
   expect(lostConnection({ connected: false, loaded: true }, true)).toBe(false)
 })
