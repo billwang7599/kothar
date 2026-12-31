@@ -79,7 +79,7 @@ export const BASE_SETTINGS: ExtensionSetting[] = [
     key: 'askEachAction',
     label: 'Ask before each browser action',
     description:
-      'Each browser tool call waits for your approval. Off, the agent browses without asking.',
+      'Everything an agent does in the browser waits for your approval.',
     type: 'boolean',
     default: false,
   },
@@ -89,7 +89,7 @@ export const BASE_SETTINGS: ExtensionSetting[] = [
     key: AUTO_SETTING,
     label: 'Allow downloads automatically',
     description:
-      "Files an agent downloads are saved in the space's downloads folder. Off, downloads are turned down. Either way sites never show you a prompt: notifications, location, camera, microphone and clipboard reads are turned down.",
+      "Files an agent downloads are saved in the space's downloads folder. Off, downloads are turned down.",
     type: 'boolean',
     default: true,
   },

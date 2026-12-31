@@ -153,7 +153,7 @@ tab.
     link. The copy is yours to edit, and doesn't follow the original. Skills from GitHub links start off, so you can
     read them first.
 - When two skills share a name, your Kothar skill wins, then linked folders in the order you linked them. The ones not
-  used are listed as **Shadowed**, with which one is used instead.
+  used are listed as **Not used**, with which one is used instead.
 - The search box searches both your skills and the catalog.
 
 You can also ask an agent to make one ("make a skill for writing release notes"); it saves it with `create_skill`.

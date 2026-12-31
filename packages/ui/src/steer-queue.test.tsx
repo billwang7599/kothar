@@ -107,20 +107,20 @@ describe('composerWords', () => {
       hint: 'Enter to send · Shift+Enter for a new line',
     })
     expect(composerWords({ status: 'running', steers: true, questionWaits: false }, true)).toEqual({
-      placeholder: 'Type to add to this turn',
-      hint: 'Adds it to this turn · ⌥↩\uFE0E queues · Esc stops',
+      placeholder: 'Type to add something',
+      hint: 'Joins what it’s doing · ⌥↩\uFE0E sends it after · Esc stops',
     })
     expect(composerWords({ status: 'waiting', steers: true, questionWaits: true }, false)).toEqual({
-      placeholder: 'Answer above, or type to add to this turn',
-      hint: 'Adds it to this turn once you answer the question · Alt+Enter queues · Esc stops',
+      placeholder: 'Answer above, or type to add something',
+      hint: 'Joins in once you answer · Alt+Enter sends it after · Esc stops',
     })
     expect(composerWords({ status: 'waiting', steers: false, questionWaits: false }, true)).toEqual({
-      placeholder: 'Waiting for your approval… Enter sends it after this turn',
-      hint: 'Sends it after this turn · ⌘↩\uFE0E sends now · Esc stops',
+      placeholder: 'Waiting for your approval… Enter sends it next',
+      hint: 'Sends when this reply is done · ⌘↩\uFE0E sends now · Esc stops',
     })
     expect(composerWords({ status: 'stopping', steers: false, questionWaits: false })).toEqual({
       placeholder: 'Stopping… Enter sends it once it’s stopped',
-      hint: 'Sends it once the turn stops',
+      hint: 'Sends it once this reply stops',
     })
   })
 
@@ -268,7 +268,7 @@ describe('the composer', () => {
 
   test('running on a steering engine: Send steers, like Enter; ⌥Enter queues', () => {
     const { submit } = renderComposer({ status: 'running', steers: true })
-    expect(placeholder()).toBe('Type to add to this turn')
+    expect(placeholder()).toBe('Type to add something')
     type('use y')
     act(() => buttonNamed('Send')!.click())
     type('then z')
@@ -284,8 +284,8 @@ describe('the composer', () => {
 
   test('with Plan first picked, says it goes after this turn, unless the turn is in it too; ⌘Enter sends it now', () => {
     const plan = (on: boolean): ComposerToggleInfo[] => [{ extension: 'plan', id: 'plan', label: 'Plan first', on }]
-    const after = 'Working… Enter sends it after this turn'
-    const into = 'Type to add to this turn'
+    const after = 'Working… Enter sends it next'
+    const into = 'Type to add something'
     renderComposer({ status: 'running', steers: true, toggles: plan(false) })
     expect(placeholder()).toBe(into)
     renderComposer({ status: 'running', steers: true, toggles: plan(true), turnModes: ['plan\nplan'] })
@@ -303,7 +303,7 @@ describe('the composer', () => {
 
   test('running on an engine that cannot steer: Send queues, like Enter', () => {
     const { submit } = renderComposer({ status: 'running' })
-    expect(placeholder()).toBe('Working… Enter sends it after this turn')
+    expect(placeholder()).toBe('Working… Enter sends it next')
     type('later')
     act(() => buttonNamed('Send')!.click())
     expect(submit.mock.calls).toEqual([['later', false]])
@@ -311,9 +311,9 @@ describe('the composer', () => {
 
   test('while a question waits, the placeholder says Enter steers when it does', () => {
     renderComposer({ status: 'waiting', steers: true, questionWaits: true })
-    expect(placeholder()).toBe('Answer above, or type to add to this turn')
+    expect(placeholder()).toBe('Answer above, or type to add something')
     renderComposer({ status: 'waiting', questionWaits: true })
-    expect(placeholder()).toBe('Waiting for your answer… Enter sends it after this turn')
+    expect(placeholder()).toBe('Waiting for your answer… Enter sends it next')
   })
 
   test('stopping: Enter queues', () => {
@@ -379,6 +379,6 @@ describe('pending rows', () => {
   test("a steer the engine can't drop has no × and says so", () => {
     renderQueue([{ id: 's1', text: 'use y', steering: true }])
     expect(container.querySelector('[aria-label="Take back"]')).toBeNull()
-    expect(container.textContent).toContain("With the engine, can't be taken back")
+    expect(container.textContent).toContain("Already with the agent, can't be taken back")
   })
 })

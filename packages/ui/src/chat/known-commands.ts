@@ -21,13 +21,13 @@ export type KnownAction = 'model' | 'permissions' | 'plan' | 'usage' | 'folders'
 export type KnownCommand = { name: string; description: string; action: KnownAction; page?: string; prompt?: string }
 
 const PERMISSIONS = { description: 'Choose what agents may do without asking', action: 'permissions' } as const
-const USAGE = { description: 'Usage, as /usage', action: 'usage' } as const
+const USAGE = { description: 'What you’ve used', action: 'usage' } as const
 const FOLDERS = { description: 'This space’s folders, and adding one', action: 'folders' } as const
 const ACCOUNTS = { description: 'Engines and their accounts, in Settings', action: 'settings', page: 'engines' } as const
 const SETTINGS = { description: 'Settings', action: 'keys', page: 'settings' } as const
 const TOOLS = { description: 'Tools and context, in Settings', action: 'settings', page: 'tools' } as const
 const BUG = { description: 'Report a bug in Kothar', action: 'keys', page: 'reportBug' } as const
-const START_NEW = { description: 'No need to start new: Kothar picks what each message sees', action: 'none' } as const
+const START_NEW = { description: 'Not needed: a chat never fills up', action: 'none' } as const
 
 // In the order they're listed.
 export const KNOWN_COMMANDS: readonly KnownCommand[] = [
@@ -68,7 +68,7 @@ export const KNOWN_COMMANDS: readonly KnownCommand[] = [
   },
   { name: 'clear', ...START_NEW },
   { name: 'new', ...START_NEW },
-  { name: 'compact', description: 'Not needed: Kothar keeps context small itself', action: 'none' },
+  { name: 'compact', description: 'Not needed: Kothar does this for you', action: 'none' },
 ]
 
 /** What the message box hands its commands: what's there to tell whether each can run, and its ways to do it. */

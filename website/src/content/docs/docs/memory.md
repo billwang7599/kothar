@@ -25,8 +25,8 @@ instead and Settings says so.
 
 | Mode | What it does |
 |---|---|
-| **Summary tree** (default) | A line per message and per block, finer toward the present. Agents can zoom back into any line to read the original messages. More detail, many more summary calls. |
-| **Rolling summary** | One summary of everything older than the latest messages, rewritten as messages leave the view. Few summary calls. |
+| **Detailed** (default) | A line per message and per block, finer toward the present. Agents can zoom back into any line to read the original messages. More detail, many more summary calls. |
+| **Simple** | One summary of everything older than the latest messages, rewritten as messages leave the view. Few summary calls. |
 
 If you picked a mode yourself before, Kothar keeps it.
 
@@ -35,7 +35,7 @@ at least; everything older goes as summaries. You set it on a slider. Fewer make
 more on every message, and an amber line under the slider says so at either end: at 2 (the agent may lose track of what
 was just said) and from 15 (about 30% more memory on every message than with 4 in a typical chat, up to about 50%).
 It's the default for every chat: change one chat in its **Memory** tab (see below). Subagents take the
-number of the chat that started them. It applies to the **Summary tree**; changing it never summarizes anything again,
+number of the chat that started them. It applies to **Detailed**; changing it never summarizes anything again,
 since summaries are kept per message.
 
 **Summaries at once** (same place, default 3) is how many summary calls run at the same time: one per chat first, then
@@ -121,12 +121,12 @@ the open chat, and stays unfolded in every chat until you fold it again:
   Home/End work too). From 15 the amber line under it measures this chat's own messages: how much more memory each
   message would send than with 4. A chat whose latest messages are very
   long may fit fewer than you asked for (about 24,000 characters at most); a short note under the row says how many
-  went. With **Rolling summary** the row only says how many go in full.
+  went. With **Simple** the row only says how many go in full.
 - **The map**: the whole log and how each part reaches the next session.
 
 ### What memory holds: the conversation
 
-With **Summary tree**, memory is the conversation: your messages, the agent's replies, subagents' reports and notes
+With **Detailed**, memory is the conversation: your messages, the agent's replies, subagents' reports and notes
 such as a turn that ended early. The agent's tool calls and their output (every command, file read and edit) are
 saved, but they're never summarized and never sent with a new message, not even the latest turn's. In a busy chat
 that's about three of every four entries, so the counts here are much smaller than the log, and summaries cost about
@@ -138,7 +138,7 @@ as gaps between them. Summaries written before this change still apply, so nothi
 
 ### Reading the map
 
-It starts with the chat's mode (**Summary tree** or **Rolling summary**) and how many messages of the
+It starts with the chat's mode (**Detailed** or **Simple**) and how many messages of the
 conversation it holds (tool calls aren't counted).
 Under that, a strip runs across the whole log, from `#0` on the left to the latest message on the right: an estimate,
 with one band per way of sending, oldest first, each as wide as its share of the messages (not of the text). Recent
@@ -155,16 +155,16 @@ the larger window show no token or character counts.
 | Row | What the session gets |
 |---|---|
 | **Word for word** | The latest messages, sent as written. Your latest message always goes in full, and so does the agent's reply to it, then the newest messages: every message since the older part was last refreshed, plus the latest **Messages in full** before that (at least that many in all, and at most about 24,000 characters of them). A message over 4,000 characters is cut there, with a note that the agent can `zoom` it for the rest. |
-| **Summarized** | Lines the cheap model wrote. Older messages are grouped into blocks that double in size the further back they go (1, 2, 4, 8… messages), so a long chat stays a few hundred lines. If the lines would pass about 48,000 characters, the blocks grow faster. In **Rolling summary** mode, it's the one summary of everything older. |
+| **Summarized** | Lines the cheap model wrote. Older messages are grouped into blocks that double in size the further back they go (1, 2, 4, 8… messages), so a long chat stays a few hundred lines. If the lines would pass about 48,000 characters, the blocks grow faster. In **Simple** mode, it's the one summary of everything older. |
 | **One line each** | Lines no model wrote: a short message in its own words (up to 280 characters), or two short neighbours joined. These need no summary. |
 | **Not summarized yet** | Blocks whose summary isn't written yet. Until it is, the session gets a clipped stand-in built from the start of what's inside, marked *not summarized yet: zoom it*, so the agent knows to open it if it matters. |
-| **Left out** | Rolling summary only: messages newer than the summary but too far back for the one-line list. The agent sees only that they exist and can zoom them by number. |
+| **Left out** | **Simple** only: messages newer than the summary but too far back for the one-line list. The agent sees only that they exist and can zoom them by number. |
 
-**Next session: ≈18k tokens of memory** (with Show token counts on) is the sum of those rows: what this chat's history
+**Next message: ≈18k tokens of memory** (with Show token counts on) is the sum of those rows: what this chat's history
 adds to the next message, before your instructions, Learned and tools. A short chat that fits says **This chat fits in full**
 instead.
 
-**Some older messages aren't summarized yet** (Summary tree only) shows while the next session would get a stand-in for
+**Some older messages aren't summarized yet** (**Detailed** only) shows while the next session would get a stand-in for
 some older lines. It's a queue, not an error, and it has no count: the tree has a summary for every message, every pair,
 every four and so on, about twice as many as the messages, and most of them aren't what the next session reads. The
 **Not summarized yet** row says how many messages wait. After each turn, once the chat has been quiet for 2 seconds, a
@@ -177,7 +177,7 @@ The calls use the model picked for summaries, on your own login.
 
 Each row of the tab opens the whole memory in a larger window, at that part:
 
-- **Summary tree:** an explorer of the chat's history. At the top, where you are (**Whole chat** at first), then a bar
+- **Detailed:** an explorer of the chat's history. At the top, where you are (**Whole chat** at first), then a bar
   of the stretch you're in, split into at most 16 groups that follow the summary tree's blocks (groups of 1,024
   messages in a chat of 14,000, say). Each group is coloured by how most of it reaches the next session, with the same
   names as the tab. Under the bar, each group's summary, in order.
@@ -192,7 +192,7 @@ Each row of the tab opens the whole memory in a larger window, at that part:
 
   Only the groups on screen are read, so the window opens as fast on a chat of 15,000 messages as on one of 200. In a
   narrow window the bar becomes a list.
-- **Rolling summary:** the summary and the messages it covers, then the messages after it, one line each, then the
+- **Simple:** the summary and the messages it covers, then the messages after it, one line each, then the
   latest in full. Pick any of them to read it.
 
 A short chat says it fits in full: nothing is summarized yet. The map only reads: it never writes or asks for summaries.
@@ -332,7 +332,7 @@ when a line seems complete, such as a reason that was reworded, the agent can st
 
 Search runs on your Mac over what memory already holds. It makes no model calls and sends nothing anywhere. On a chat
 of about 15,000 messages it takes a few milliseconds for a rare word and well under a tenth of a second for common ones.
-With **Rolling summary**, it searches the messages only.
+With **Simple**, it searches the messages only.
 
 A subagent can also read the memory of the chat that started it, as it was when the subagent started: `zoom`, `date`
 and `search` each take `parent: true` for that.

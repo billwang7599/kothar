@@ -140,6 +140,6 @@ settings, and the Chrome extension you loaded keeps working: same folder, same p
 
 **Settings → Browser**:
 
-- **Ask before each browser action:** each browser tool call waits for your approval. Off by default.
+- **Ask before each browser action:** everything an agent does in the browser waits for your approval. Off by default.
 - **Allow downloads automatically:** files agents download are saved in the space's `downloads` folder. On by
   default; off, downloads are turned down and the agent is told so. Either way, sites never show you a prompt.

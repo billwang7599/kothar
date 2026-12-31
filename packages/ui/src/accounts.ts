@@ -5,7 +5,7 @@ import { accountName, type Account, type EngineAccounts } from '@kothar/core/sha
 export { accountName }
 
 /**
- * The grey line under an account's name: its plan and where it came from ("Claude Max · your terminal login"), or why
+ * The grey line under an account's name: its plan and where it came from ("Claude Max · signed in on this computer"), or why
  * it can't be used now. provider: the provider's name, on engines that sign in to many.
  */
 export function accountDetail(account: Account, provider?: string): string {
@@ -13,9 +13,9 @@ export function accountDetail(account: Account, provider?: string): string {
   if (account.expired) return 'Sign-in expired'
   if (account.signedIn === false) {
     if (account.kind === 'apiKey') return 'Key file missing'
-    return account.id === 'default' ? 'Your terminal login' : 'Signed out'
+    return account.id === 'default' ? 'Not signed in' : 'Signed out'
   }
-  const from = account.id === 'default' ? 'your terminal login' : 'added in Kothar'
+  const from = account.id === 'default' ? 'signed in on this computer' : 'added in Kothar'
   const what = account.plan ?? provider
   return what ? `${what} · ${from}` : `${from[0]!.toUpperCase()}${from.slice(1)}`
 }

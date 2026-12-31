@@ -75,8 +75,8 @@ describe('what Run and ticks did', () => {
     vi.useFakeTimers()
     render([{ text: shell }], 'Steered')
     act(() => runButton().click())
-    expect(runButton().textContent).toBe('Steered')
-    expect(statuses()).toContain('Steered')
+    expect(runButton().textContent).toBe('Joined in')
+    expect(statuses()).toContain('Joined in')
     act(() => void vi.advanceTimersByTime(OUTCOME_MS))
     expect(runButton().textContent).toBe('')
     expect(runButton().querySelector('svg')).not.toBeNull()
@@ -128,12 +128,12 @@ describe('keys for Run and ticks', () => {
 
 describe('the composer while a card waits', () => {
   it("Send's hint says the steer lands once the card is answered", () => {
-    expect(composerWords({ status: 'waiting', steers: true, questionWaits: false }, true).hint).toMatch(/^Adds it to this turn once you answer the card · /)
-    expect(composerWords({ status: 'running', steers: true, questionWaits: true }, true).hint).toMatch(/^Adds it to this turn once you answer the question · /)
+    expect(composerWords({ status: 'waiting', steers: true, questionWaits: false }, true).hint).toMatch(/^Joins in once you answer · /)
+    expect(composerWords({ status: 'running', steers: true, questionWaits: true }, true).hint).toMatch(/^Joins in once you answer · /)
   })
 
   it('keeps the steering, queueing and idle hints', () => {
-    expect(composerWords({ status: 'running', steers: true, questionWaits: false }, true).hint).toMatch(/ · ⌥↩︎ queues · Esc stops$/)
+    expect(composerWords({ status: 'running', steers: true, questionWaits: false }, true).hint).toMatch(/ · ⌥↩︎ sends it after · Esc stops$/)
     expect(composerWords({ status: 'waiting', steers: false, questionWaits: false }, true).hint).toMatch(/ · ⌘↩︎ sends now · Esc stops$/)
     expect(composerWords({ status: 'idle', steers: true, questionWaits: false }).hint).toBe('Enter to send · Shift+Enter for a new line')
   })

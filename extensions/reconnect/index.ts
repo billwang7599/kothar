@@ -319,9 +319,8 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     summary: 'Carries on after a dropped connection or a usage limit',
     docs: 'https://kothar.sh/docs/extensions/reconnect/',
     description:
-      'When a turn ends because the connection dropped or the engine’s service was unavailable, wait for it to come ' +
-      'back and continue the turn where it stopped. When it ends at a usage limit that nothing else takes over, ' +
-      'pause until the limit resets and continue then, even after a restart. Works for spaces and subagents.',
+      'If the connection drops or the AI is having trouble, Kothar waits and then carries on. At a usage limit it ' +
+      'pauses until the limit resets, even after a restart. Works for spaces and subagents.',
     enabledByDefault: true,
     // Part of Kothar: always on, with no switch.
     alwaysOn: true,

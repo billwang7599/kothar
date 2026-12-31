@@ -351,7 +351,7 @@ describe('turning an engine off', () => {
     await act(async () => switchOf('Claude Code').click())
     const text = dialog()!.textContent!
     expect(text).toContain('Turn off Claude Code?')
-    expect(text).toContain('“Alpha” is running on it. Their turns finish first.')
+    expect(text).toContain('“Alpha” is running on it and finishes first.')
     expect(text).not.toContain('Beta')
     expect(text).toContain('use GPT on pi next')
     expect(sent).toEqual([])

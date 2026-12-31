@@ -19,8 +19,8 @@ type Send = (m: ClientMessage) => void
 /** Where what's typed in a waiting message's edit box is kept (queued-messages.tsx). */
 export const typedKey = (id: string) => computerKey(`kothar.queueEdit.${id}`)
 
-export const SET_ASIDE = { message: 'Your message is set aside', detail: 'The message box isn’t empty. Once it is, Stashed brings it back.' } as const
-/** Shown when this window has no room to save it: it's in the box or under Stashed, but only while the window is open. */
+export const SET_ASIDE = { message: 'Your message is set aside', detail: 'The message box isn’t empty. Clear it, then Set aside brings it back.' } as const
+/** Shown when this window has no room to save it: it's in the box or under Set aside, but only while the window is open. */
 export const NOT_SAVED = { message: 'Your message is back, but couldn’t be saved', detail: 'This window has no room left to save it. Send it before you close or reload.' } as const
 /** at: where they were kept, when the answer was lost on the way and nobody can tell whether they're still there. */
 export const missingFiles = (names: readonly string[], at?: readonly string[]) => ({
@@ -89,7 +89,7 @@ function returned(ask: Taken, back: NonNullable<Asked['back']>, send: Send) {
   ask.back = back
   // Left open to edit before a restart: what was typed there is the user's latest.
   const typed = message.editing && stored(() => localStorage.getItem(typedKey(message.id)))
-  // Sending it used up its mode (Plan first): it's sent in it again, from the box now or from Stashed later.
+  // Sending it used up its mode (Plan first): it's sent in it again, from the box now or from Set aside later.
   const { modes } = message
   const { inBox, files } = putBack(chatId, { ...back, text: typed || back.text, ...(modes && { modes }) })
   if (back.kept === undefined) forgetAsked(message.id)

@@ -69,7 +69,7 @@ An **engine** is a coding-agent CLI that Kothar drives in the background. You ne
 
 - Every engine starts off. Turn one on in **Settings → Engines**; each shows **Ready**, **Installed · off**, **Not
   signed in** or **Not installed** (with the command to install it).
-- Each chat picks its engine, model and thinking level from its header and message box, between turns.
+- Pick a chat's model and thinking level in its message box, any time it isn't replying. A model brings its engine.
 - **Settings → Engines → Accounts** keeps more than one account per engine. Click one to use it. **Add account…**
   signs in or takes an API key.
 - When a sign-in expires, the failed message gets a **Sign in again** button.

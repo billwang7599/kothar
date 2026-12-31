@@ -682,7 +682,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **The message box has one +, at every width** (`chat/mode-picker.tsx`): files and modes in one menu. A paperclip and a
   sliders icon side by side made a two-item menu look like a settings page. A picked mode is a chip with its name and an
   ×, so what the next message goes in is read, not remembered. While a turn can take a message in, the box says only
-  "Type to add to this turn": the line above it already says "Working… 12s".
+  "Type to add something": the line above it already says "Working… 12s".
 - **A subagent's report keeps its whole task** (`WorkerReport.task`, only when its name cuts the task short), because
   its chat, the only other copy, goes once it reports. The heading shows it on one line, cut at the card's edge; the
   lead's agent still reads only the short name. Its ⋯ has Open subagent chat, disabled with why once the chat is gone.

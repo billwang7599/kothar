@@ -197,8 +197,8 @@ export function SummaryProblem({ engines, memory = {} }: { engines: EngineInfo[]
 
 const CHEAPEST = 'cheapest'
 const SUMMARIES_HINT =
-  'Writes the short summaries that let agents remember long chats, in the background on your own login. A few calls ' +
-  'per long chat: the cheapest model costs least, often a tenth of a chat model or less.'
+  'Writes the summaries that let chats remember, in the background on your own account. The cheapest model costs least, ' +
+  'often a tenth of a chat model or less.'
 
 type SummaryModelProps = {
   engines: EngineInfo[]

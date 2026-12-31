@@ -117,7 +117,7 @@ describe('importing', () => {
     const listed = await p.tab.view('import')
     expect(listed).toContain('"text":"Already added"')
     expect(listed).toContain('Import 4 servers')
-    expect(listed).toContain('copied too')
+    expect(listed).toContain('a file only you can read')
     const sentry = findImports(home, [project]).find((f) => f.draft.name === 'sentry')!
     await p.tab.act('import', 'importToggle', sentry.key)
     expect(await p.tab.view('import')).toContain('Import 3 servers')

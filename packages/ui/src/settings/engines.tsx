@@ -15,8 +15,8 @@ import { Advanced, Section, SettingRow } from './rows.tsx'
 import { ANCHORS, revealSetting, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
-const ACCOUNTS_HINT = 'Each engine runs as its active account. Accounts show while their engine is on.'
-const ACCOUNTS_MORE = 'The active account is one saved here, or whoever the engine itself is signed in as.'
+const ACCOUNTS_HINT = 'Each engine uses the account you pick. Accounts show while their engine is on.'
+const ACCOUNTS_MORE = 'It’s one you added here, or the one you’re signed in to on this computer.'
 const MODELS_HINT = 'Kothar uses the first one that works.'
 const MODELS_MORE =
   `If that engine is off or stops offering it, the next one runs. A ${CHAT_NOUN.one}'s own pick in its message box comes first.`
@@ -166,11 +166,11 @@ async function turnOff(engine: EngineInfo, use: InUse) {
   const next = nextModel(use, engine.id)
   const body = [
     ...(running.length
-      ? [`${listed(running.map((c) => `“${c.name}”`))} ${running.length === 1 ? 'is' : 'are'} running on it. Their turns finish first.`]
+      ? [`${listed(running.map((c) => `“${c.name}”`))} ${running.length === 1 ? 'is running on it and finishes' : 'are running on it and finish'} first.`]
       : []),
     next
-      ? `Chats that follow the Chat model list use ${next} next. A chat set to a ${name} model of its own can't send until you pick another.`
-      : `No other model in the Chat list is on, so chats can't send until you turn an engine on or add a model.`,
+      ? `Chats without a model of their own use ${next} next. One set to a ${name} model can't send until you pick another.`
+      : `No other model in the Chat list is on, so chats that use it can't send until you turn one on.`,
   ].join('\n\n')
   return confirm({ text: `Turn off ${name}?`, body, ok: 'Turn off', danger: true })
 }

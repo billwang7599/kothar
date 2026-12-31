@@ -35,7 +35,7 @@ export const PROFILE_LINES: Record<string, string> = {
   'read-only': 'Reads your files, edits this space’s',
   'allow-within-space': 'Rarely asks, edits only in this space',
   'allow-all': 'Never asks, can change anything',
-  custom: 'Matches no profile',
+  custom: 'Your own mix',
 }
 
 /** A user profile's short line: what runs without asking, at most a few words. The sandbox is in its tooltip. */
@@ -59,7 +59,7 @@ export function profileLine(id: string, custom: readonly PermissionProfile[] = [
 }
 
 const NEVER_ASKS =
-  'Some engines never ask before running a tool: there, only the sandbox and Allow all make a difference.'
+  'Some engines never ask before they act: there, only Allow all and where agents may write make a difference.'
 
 type View = { chat: ChatView; above: ChatView[]; workFolder: WorkFolder }
 

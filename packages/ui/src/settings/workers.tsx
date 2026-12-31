@@ -12,7 +12,7 @@ import { PartSections } from './parts.tsx'
 import { ANCHORS, PARTS_PAGE, placeOf, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
-export const WORKERS_INTRO = 'A subagent is a chat started below another for one task, which reports back when it ends.'
+export const WORKERS_INTRO = 'A subagent does one task beside a space, then reports back.'
 const WORKERS_MORE = 'Agents start them, and extensions start them for their own work, such as Research’s searches.'
 
 // How many at once is a slider of 1 to 10 (DESIGN.md → Sliders), its tick at what new installs start with. An
@@ -27,12 +27,12 @@ export const START_HINT = 'Agents can hand a task to a subagent and keep going w
 const START_MORE = 'Off: agents can’t start subagents and aren’t told about them. Extensions can still start subagents for their own work.'
 
 /** One line on the row; the rest, what more at once costs and why, behind its ⓘ. */
-export const LIMIT_HINT = 'How many subagents one chat runs together. More wait for a slot.'
-export const LIMIT_MORE = 'Its agent’s and its extensions’ together. Each may get its own worktree and runs on your login, so more at once uses more disk and usage.'
+export const LIMIT_HINT = 'How many subagents one chat runs at once. The rest wait.'
+export const LIMIT_MORE = 'Counts the ones its extensions start too. More at once uses up your plan and disk faster.'
 
 /** The section's kicker already names it, so the line says only what it is. */
 export const ABOUT_YOU_HINT = 'What every agent in every chat is told first.'
-const ABOUT_YOU_MORE = 'Kept in the global AGENTS.md, and edited only here.'
+const ABOUT_YOU_MORE = 'Saved as Kothar’s global AGENTS.md.'
 
 export const PICK_MODELS_HINT = 'Agents can choose the model for each subagent they start.'
 const PICK_MODELS_MORE = 'From the models your engines offer. Off: subagents run on Subagent models, or the models of the job they’re given.'

@@ -446,7 +446,7 @@ test('the down button turns amber while a permission request waits below', async
   expect(jumpButton()!.className).not.toContain('text-amber')
   render({ status: 'waiting', items: [USER, REPLY] })
   await layoutChanged()
-  const asking = container.querySelector<HTMLButtonElement>('[aria-label="Scroll to the permission request"]')!
+  const asking = container.querySelector<HTMLButtonElement>('[aria-label="Scroll to the approval"]')!
   expect(asking.className).toContain('text-amber')
 })
 
@@ -724,7 +724,7 @@ test("a permission is its card while pending, then its tool's row with a verdict
   expect(rows[1]!.className).toContain('@container/step')
   expect(rows[1]!.querySelector('[data-verdict] span')!.className).toContain('@max-[480px]/step:hidden')
   expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'Approve')).toBe(false)
-  expect(await hintOf(rows[2]!.querySelector('[data-verdict]')!)).toContain('outside the folders this chat may write')
+  expect(await hintOf(rows[2]!.querySelector('[data-verdict]')!)).toContain('Outside the folders agents may change here')
   act(() => showStepsByDefault(false))
   localStorage.clear()
   reloadSteps()
@@ -737,10 +737,10 @@ test('says why Kothar allowed a command or an edit without asking', async () => 
     })
   const badge = () => container.querySelector('[data-verdict]')!
   render({ items: [USER, allowed('shell')] })
-  expect(await hintOf(badge())).toMatch(/command.*sandbox/)
+  expect(await hintOf(badge())).toMatch(/lets commands like this run without asking/)
   act(() => root.render(<></>))
   render({ items: [USER, allowed('edit')] })
-  expect(await hintOf(badge())).toContain('edit inside the work folder')
+  expect(await hintOf(badge())).toContain('lets agents edit here without asking')
 })
 
 test('a permission without a tool row keeps a row of its own, with the same badge', () => {
@@ -1154,7 +1154,7 @@ test('one question shows no tabs, and keys typed elsewhere never pick an option'
   press('1', composer)
   expect(checked()).toEqual([])
   const placeholder = composer.placeholder || composer.getAttribute('aria-placeholder')
-  expect(placeholder).toBe('Waiting for your answer… Enter sends it after this turn')
+  expect(placeholder).toBe('Waiting for your answer… Enter sends it next')
   render({ status: 'stopping', items: [USER, question({ questions: QUESTIONS.slice(0, 1) })] })
   expect(card()!.textContent).toContain('Stopping…')
   expect(choices().every((c) => c.disabled)).toBe(true)
@@ -1187,7 +1187,7 @@ test('with steps folded, a question waiting for an answer keeps its turn unfolde
   expect(before(first!, card()!)).toBe(true)
   const composer = container.querySelector('textarea')!
   expect(composer.placeholder || composer.getAttribute('aria-placeholder')).toBe(
-    'Waiting for your answer… Enter sends it after this turn',
+    'Waiting for your answer… Enter sends it next',
   )
 })
 
@@ -1248,9 +1248,9 @@ test('while busy, the empty composer shows its status as a sweeping highlight in
   expect(shimmer()).toBeNull()
   expect(box().placeholder).toBe('Message')
   render({ status: 'running' })
-  expect(shimmer()!.textContent).toBe('Working… Enter sends it after this turn')
+  expect(shimmer()!.textContent).toBe('Working… Enter sends it next')
   expect(box().getAttribute('placeholder')).toBeNull()
-  expect(box().getAttribute('aria-placeholder')).toBe('Working… Enter sends it after this turn')
+  expect(box().getAttribute('aria-placeholder')).toBe('Working… Enter sends it next')
   render({ status: 'waiting' })
   expect(shimmer()!.getAttribute('data-status')).toBe('waiting')
 })
@@ -1341,7 +1341,7 @@ test("a subagent's permission request waits in its space, which answers it and t
   expect(card()!.textContent).toContain('rm -rf build')
   scrollTo(0)
   await grow(JUMP_BELOW_PX * 3)
-  expect(container.querySelector('[aria-label="Scroll to the permission request"]')!.className).toContain('text-amber')
+  expect(container.querySelector('[aria-label="Scroll to the approval"]')!.className).toContain('text-amber')
 
   const approve = [...card()!.querySelectorAll('button')].find((b) => b.textContent === 'Approve')!
   act(() => approve.click())
@@ -1606,7 +1606,7 @@ test("a report cut off by a restart says so in the user's words, one saved befor
   const report = (name: string, error: string) => ({ kind: 'report', chatId: name, name, text: 'Half done', error }) as const
   render({ items: [USER, report('Old', old), report('Now', now), report('Other', other)] })
   const words = [...container.querySelectorAll('[data-report-error]')].map((e) => e.textContent)
-  const cut = 'Kothar closed while it was working. Its work is kept.'
+  const cut = 'Kothar closed before it finished. Its work is kept.'
   expect(words).toEqual([cut, cut, `Ended early: ${other}`])
 })
 
@@ -1970,11 +1970,11 @@ test('while a turn runs, Enter steers when the engine can and ⌥Enter queues; o
   const sent: ClientMessage[] = []
   const shimmer = () => container.querySelector('[data-composer] .shimmer')?.textContent
   render({ status: 'running', steers: true, items: [USER] }, (m) => sent.push(m), { steering: true })
-  expect(shimmer()).toBe('Type to add to this turn')
+  expect(shimmer()).toBe('Type to add something')
   type('use y')
   type('then z', { altKey: true })
   render({ status: 'running', items: [USER] }, (m) => sent.push(m))
-  expect(shimmer()).toBe('Working… Enter sends it after this turn')
+  expect(shimmer()).toBe('Working… Enter sends it next')
   type('plain')
   render({ status: 'idle', items: [USER] }, (m) => sent.push(m), { steering: true })
   type('fresh')
@@ -1993,13 +1993,13 @@ test('a steering message waits in the queue with no way to take it back, then sh
   ]
   render({ status: 'running', items: [USER], queue }, () => {}, { steering: true })
   const queued = await queuedList()
-  expect(queued.textContent).toContain('Steering in at the next step:use y')
+  expect(queued.textContent).toContain('Joins in at the next step:use y')
   expect(queued.textContent).toContain("can't be taken back")
   expect(queued.querySelectorAll('[aria-label="Remove queued message"]')).toHaveLength(1)
-  expect(queued.textContent).toContain('Sends when this turn ends')
+  expect(queued.textContent).toContain('Sends when this reply is done')
   const items: Item[] = [USER, tool('done', 'a'), { kind: 'user', text: 'use y', midTurn: true }]
   render({ status: 'running', items, queue: [] }, () => {}, { steering: true })
-  expect(container.textContent).toContain('Sent mid-turn')
+  expect(container.textContent).toContain('Sent while it worked')
 })
 
 test("the composer offers every engine's models, grouped, and picking one on another engine pins the chat to it", () => {
@@ -2774,9 +2774,9 @@ describe('Try again', () => {
 
   test('the box says Send after this turn while a held chat waits, even on an engine that steers', () => {
     render({ status: 'waiting', items: [USER] }, () => {}, { steering: true })
-    expect(container.querySelector('.shimmer')?.textContent).toContain('Enter sends it after this turn')
+    expect(container.querySelector('.shimmer')?.textContent).toContain('Enter sends it next')
     render({ status: 'waiting', steers: true, items: [USER] }, () => {}, { steering: true })
-    expect(container.querySelector('.shimmer')?.textContent).toContain('Type to add to this turn')
+    expect(container.querySelector('.shimmer')?.textContent).toContain('Type to add something')
   })
 })
 

@@ -133,7 +133,7 @@ test("a missing, too big or cleaned-up file says so inline instead of a broken i
   expect(notes).toEqual([
     'Image not found: /work/gone.png',
     'Image too big to show (over 25 MB): /work/huge.png',
-    "This picture was in a subagent's copy that's been cleaned up: /work/workers/ab12/app/shot.png",
+    "This picture is gone: the subagent that made it cleaned up: /work/workers/ab12/app/shot.png",
   ])
   expect(images()).toEqual([])
   expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/chats/space/image'), { method: 'HEAD' })

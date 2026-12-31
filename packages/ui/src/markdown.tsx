@@ -383,7 +383,8 @@ function CodeBlock({ text, language, ...props }: ComponentProps<'pre'> & { text:
   const { run, ran } = useReplyActions()
   const keys = useBindings().replyActions
   const command = run && shellCommandOf(language, text)
-  const outcome = command && ran?.command === command ? ran.outcome : undefined
+  const did = command && ran?.command === command ? ran.outcome : undefined
+  const outcome = did === 'Steered' ? 'Joined in' : did
   // A one-line block's buttons sit over its end, so scrolled there the code is clear of them: Copy code and Wrap lines
   // take 62 px, Run 28 more.
   const endRoom = oneLine ? (command ? 94 : 66) : undefined

@@ -124,7 +124,7 @@ test('opens as its own window, asks the core for the catalog and shows skeleton 
   expect(dialog.querySelector('[data-popup-title]')?.textContent).toBe('Marketplace')
   expect(dialog.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(0)
   expect(dialog.querySelector('[role="listbox"]')!.getAttribute('aria-busy')).toBe('true')
-  expect(dialog.textContent).toContain('Loading the marketplace…')
+  expect(dialog.textContent).toContain('Loading the Marketplace…')
 })
 
 test("doesn't ask while disconnected", () => {
@@ -461,7 +461,7 @@ test('says the marketplace is unreachable, offers Retry, and still lists install
   expect(document.querySelector('[role="dialog"] [role="alert"]')).toBeNull()
   expect(document.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(0)
   expect(button(row('Nord'), 'Uninstall')).toBeTruthy()
-  expect(row('Nord')!.textContent).not.toContain('No longer in the marketplace')
+  expect(row('Nord')!.textContent).not.toContain('No longer in the Marketplace')
   // A fresh answer ends the loading.
   show({ ...market, catalog: { entries } }, sent)
   expect(document.querySelectorAll('[data-skeleton]')).toHaveLength(0)
@@ -478,12 +478,12 @@ test("offline with nothing installed, the failure is the one line: no \"No theme
 
 test('says when an installed theme left the marketplace', () => {
   show({ catalog: { entries: [] }, themes: [nord], installed: [installedNord()], marketFailures: {} })
-  expect(row('Nord')!.textContent).toContain('No longer in the marketplace')
+  expect(row('Nord')!.textContent).toContain('No longer in the Marketplace')
 })
 
 test('says when the marketplace is empty', () => {
   show({ catalog: { entries: [] }, themes: [], installed: [], marketFailures: {} }, [], true, 'Themes')
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('No themes in the marketplace yet.')
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('No themes in the Marketplace yet.')
 })
 
 test('the state keeps the catalog, what is installed and failures, and an install clears its failure', () => {

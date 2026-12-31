@@ -98,7 +98,7 @@ something without you copying it across.
 
 ## Sidebar navigation
 
-The left sidebar starts with the launchers: the **Home** screen first, then any that community extensions add, such as
+The left sidebar starts with the **Home** screen, then anything your extensions add, such as
 **Artifacts**, **Research** and **Notes**, each opening its popup. Your spaces come under them. The right sidebar's tabs are the panels extensions add, such as **Git**
 and **Memory**.
 
@@ -218,26 +218,26 @@ messages are saved and sent when Kothar starts again.
 - A very large paste (over 16,000 characters or 300 lines, such as a long log) is attached as a text file,
   **Pasted text.txt**, so the box stays quick to type in. The agent gets it like any attached file. Press **⌘Z**
   (**Ctrl+Z**) right after to put the text in the box instead, or remove the file with its **×**.
-- **⌘S** (**Ctrl+S**) stashes your draft: its text and quotes are set aside and the box empties, so you can send
-  something else first. **⌘S** in the empty box brings the newest one back, and so does **Stashed** beside the
-  attach button. Each chat keeps its own stashes (up to 20) in this window, and attached files stay in the box. It's
+- **⌘S** (**Ctrl+S**) sets your draft aside, its text and quotes, and the box empties, so you can send
+  something else first. **⌘S** in the empty box brings the newest one back, and so does **Set aside** beside the
+  attach button. Each chat keeps its own (up to 20) in this window, and attached files stay in the box. It's
   also in the command palette, and you can change its keys in **Settings → Shortcuts**.
 
 ## While a turn runs
 
-- **Enter** steers your message into the running turn at its next step, on engines that support it. On other
+- **Enter** adds your message to what the agent is doing, at its next step, on engines that support it. On other
   engines, while the turn is stopping, or while an extension holds the chat (such as the plan's Approve bar), it
-  queues the message until the turn ends.
+  sends the message once the reply is done.
 - **Send and Stop share one round button.** While a turn runs and the box is empty, it's **Stop**. Type something
   (or attach a file) and it turns into **Send**, which does the same as Enter; its hover hint says which. **Esc** in
   the message box stops the turn either way.
-- **⌥Enter** queues it until the turn ends.
+- **⌥Enter** sends it once the reply is done.
 - Everything queued goes to the engine as one next turn, but each message keeps its own bubble. Editing one of them
   runs that turn again with the messages queued before it; the ones after it go, as with any edit.
 - **⌘Enter** (**Ctrl+Enter** on Windows and Linux) interrupts the turn and sends your message. With nothing
   typed or queued it does nothing.
-- Each waiting message has a **×**: a queued one can always be removed, and a steered one can be taken back until
-  the engine reads it (Claude Code only; on Codex a steered message can't be taken back).
+- Each waiting message has a **×**: one waiting for the reply to end can always be removed, and one that joins in can be
+  taken back until the agent reads it (Claude Code only; on Codex it can't).
 - **Stop** (or **Esc**) asks the engine to stop. While it stops, the button blinks **Stopping…**; click it again to
   force the stop.
 - The shield chip beside the model picks the chat's permission profile: **Always ask**, **Read only**, **Allow

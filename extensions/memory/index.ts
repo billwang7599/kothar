@@ -73,8 +73,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     summary: 'Chats remember everything, summarized',
     docs: 'https://kothar.sh/docs/memory/',
     description:
-      'Every chat remembers its whole conversation: older messages as short summaries an agent can zoom back into. ' +
-      'Off, a fresh session sees only the latest messages that fit.',
+      'Every chat remembers its whole conversation: agents get older messages as short summaries, and can look up the ' +
+      'originals. Off, they see only the latest messages that fit.',
     enabledByDefault: true,
     prompts: [...PROMPTS],
     // 1: Notice rules starts off for new installs; a garage from before keeps it on unless it was turned off.
@@ -89,15 +89,13 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'mode',
         label: 'Older messages',
         description:
-          'How a chat remembers what no longer fits in full. Summary tree (the default): a line per message and per ' +
-          'block, finer toward the present, which agents can zoom into; more detail, many more summary calls. Rolling ' +
-          'summary: one summary of everything older than the latest messages, rewritten as they leave; few summary ' +
-          'calls.',
+          'How a chat remembers what no longer fits in full. Detailed: a line per message, and agents can look up any of ' +
+          'them. Simple: one running summary, which takes less usage to write.',
         advanced: true,
         type: 'select',
         options: [
-          { value: 'tree', label: 'Summary tree' },
-          { value: 'rolling', label: 'Rolling summary' },
+          { value: 'tree', label: 'Detailed' },
+          { value: 'rolling', label: 'Simple' },
         ],
         default: 'tree',
       },
@@ -117,9 +115,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: FULL_SETTING,
         label: 'Messages in full',
         description:
-          'How many recent messages each session gets word for word. Older ones go as short summaries it can zoom ' +
-          'into. This is the default for each chat; change one chat in its Memory tab. Subagents take the number of ' +
-          'the chat that started them. With the summary tree.',
+          'How many recent messages agents see word for word. Older ones are summarized. This is the default for each ' +
+          'chat; change one chat in its Memory tab. Subagents take the number of the chat that started them. For Detailed.',
         hint: FULL_HINT,
         advanced: true,
         type: 'number',
@@ -134,9 +131,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: 'learned',
         label: 'Remember my rules and preferences',
         description:
-          'Rules and facts the agent notes itself, sent to every session. Such as "always run the tests": they go ' +
-          'right after AGENTS.md, so they last after old messages are summarized. This is the default for each chat; ' +
-          'switch one chat in its Memory tab. Subagents take the setting of the chat that started them.',
+          'Rules and facts agents keep in mind, such as "always run the tests". This is the default for each chat; switch ' +
+          'one chat in its Memory tab. Subagents take the setting of the chat that started them.',
         type: 'boolean',
         default: true,
       },
@@ -151,8 +147,8 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       {
         key: 'learnedNotice',
         label: 'Notice rules in new messages',
-        description: 'After each turn, a small model reads your new messages for rules to keep. It runs one call on your own login and notes what it finds in Learned.',
-        hint: 'Off by default: it spends usage after every turn. Off, the agent still notes rules itself.',
+        description: 'After each reply, a small model looks for rules in what you wrote, and adds them to Learned.',
+        hint: 'Off by default: it spends usage after every reply. Off, the agent still notes rules itself.',
         advanced: true,
         type: 'boolean',
         default: false,

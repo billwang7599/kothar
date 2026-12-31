@@ -1,6 +1,6 @@
 ---
 title: Permissions
-description: The sandbox, folder modes, permission switches, Allow all, read-only turns, stopping processes by name and SSH hosts.
+description: What agents may do without asking, and how to change it.
 ---
 
 Kothar decides what an agent may do without asking. Anything else shows a card in the chat with **Approve** and
@@ -72,9 +72,9 @@ profile), and on an amber fill for Allow all. Click it to pick a profile for thi
 
 | Profile | What it sets |
 |---|---|
-| **Always ask** | Agents edit files in the space's folders without asking. Commands, web pages and MCP tools ask you first. Every switch is off. |
-| **Read only** | Agents read files on the computer, open web pages and edit files in the space's folders without asking. MCP tools, and commands that do more than read, ask. |
-| **Allow within space** | Agents edit files in the space's folders, run commands, open web pages and use MCP tools without asking. Commands can change files only in the space and temporary folders, but a script can go online or read files anywhere. |
+| **Always ask** | Agents edit files in the space's folders without asking. Commands, web pages and MCP servers ask you first. Every switch is off. |
+| **Read only** | Agents read files on the computer, open web pages and edit files in the space's folders without asking. MCP servers, and commands that do more than read, ask. |
+| **Allow within space** | Agents edit files in the space's folders, run commands, open web pages and use MCP servers without asking. Commands can change files only in the space and temporary folders, but a script can go online or read files anywhere. |
 | **Allow all** | No sandbox, and nothing asks first: agents can change any file, run commands and use your logins and keys. Picking it asks you first, and the chip turns amber. |
 
 **What every profile has in common.** Edits in the space's folders never ask, on **Always ask** and **Read only** too:

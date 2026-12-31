@@ -402,7 +402,7 @@ export function createPlanExtension(): Extension {
       { type: 'button', label: 'Approve', variant: 'primary', action: { name: 'approve' }, hint: 'Start the work with this plan' },
       { type: 'button', label: 'Edit', action: { name: 'edit' }, hint: 'It waits until you approve it' },
       { type: 'button', label: 'Choose steps', action: { name: 'choose' }, hint: 'Send some back with a note' },
-      { type: 'button', label: 'Cancel', variant: 'ghost', action: { name: 'cancel' }, hint: 'Drop this plan. The agent isn’t told', confirm: CANCEL_CONFIRM },
+      { type: 'button', label: 'Cancel', variant: 'ghost', action: { name: 'cancel' }, hint: 'Drops this plan', confirm: CANCEL_CONFIRM },
     ],
   })
 

@@ -242,7 +242,7 @@ test('the reason line says only what the chat’s permissions and the path reall
   expect(reason({}, { profile: 'always-ask', ...ALWAYS_ASK })).toBe(`Kothar asks before running commands.${SHIELD}`)
   expect(reason({}, { autoRunCommands: false })).toBe(`Kothar asks before running commands.${SHIELD}`)
   expect(reason({})).toBe('Kothar asks before running commands like this one.')
-  expect(reason({}, {}, { editAnywhere: true })).toBe('Commands run without a sandbox here, so Kothar asks first.')
+  expect(reason({}, {}, { editAnywhere: true })).toBe('Commands here can change files anywhere, so Kothar asks first.')
   // Reads: free by default, so a read that asks says nothing; with reads in the space only, one outside says so.
   const read = { name: 'Read', toolKind: 'read' as const, summary: '/etc/hosts', path: '/etc/hosts' }
   expect(reason(read)).toBeUndefined()
@@ -253,7 +253,7 @@ test('the reason line says only what the chat’s permissions and the path reall
   const fetch = { name: 'WebFetch', toolKind: 'fetch' as const, summary: 'https://example.com' }
   expect(reason(fetch)).toBeUndefined()
   expect(reason(fetch, { autoFetch: false })).toBe(`Kothar asks before opening web pages.${SHIELD}`)
-  expect(reason({ name: 'mcp__github__get', toolKind: 'mcp' })).toBe(`Kothar asks before using MCP tools.${SHIELD}`)
+  expect(reason({ name: 'mcp__github__get', toolKind: 'mcp' })).toBe(`Kothar asks before using MCP servers.${SHIELD}`)
   expect(reason({ name: 'mcp__github__get', toolKind: 'mcp' }, { autoMcp: true })).toBeUndefined()
   // Away from the chat (the Inbox) there's no shield below: it says whose.
   const always = { ...space, profile: 'always-ask', ...ALWAYS_ASK }

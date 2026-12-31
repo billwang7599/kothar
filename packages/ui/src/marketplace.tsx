@@ -780,7 +780,7 @@ export function MarketplaceDialog(props: DialogProps) {
       actions={
         <>
           {catalogOn && (
-            <Hint text="Check the marketplace again">
+            <Hint text="Check the Marketplace again">
               <Button
                 variant="ghost"
                 size="icon"
@@ -855,7 +855,7 @@ export function MarketplaceDialog(props: DialogProps) {
       </div>
       {!catalogOn && (
         <p className="flex shrink-0 flex-wrap items-center gap-x-6 border-b px-16 py-6 text-sm text-muted" data-market-off>
-          The Marketplace is off: built-in and your own only.
+          The Marketplace is off, so only Kothar’s and your own show.
           {showSwitch && (
             <Button variant="ghost" size="small" onClick={showSwitch}>
               Turn it on…
@@ -986,7 +986,7 @@ export function MarketplaceDialog(props: DialogProps) {
                         busy={marketKey(selected.type, selected.id) in pending}
                       />
                     ) : loading ? (
-                      <p className="text-sm text-muted">Loading the marketplace…</p>
+                      <p className="text-sm text-muted">Loading the Marketplace…</p>
                     ) : null}
                   </div>
                 </div>
@@ -1010,7 +1010,7 @@ function emptyText(query: string, kind: MarketKindFilter, show: ShowFilter, list
   if (show === 'updates') return 'Everything installed is up to date.'
   if (show === 'installed') return `No ${what} installed.`
   if (empty) return empty
-  return listed || kind === 'tool' || kind === 'skill' ? `No ${what} in the marketplace yet.` : `No ${what} to show.`
+  return listed || kind === 'tool' || kind === 'skill' ? `No ${what} in the Marketplace yet.` : `No ${what} to show.`
 }
 
 // Whether the tab's own empty line should show: always, except for a Tools or Skills tab no running extension fills,
@@ -1344,7 +1344,7 @@ function Detail({ row, busy, market, connected, send, install, restart, running 
       {community && !off && community.loadError !== undefined && <ErrorText>Couldn't start: {community.loadError}</ErrorText>}
       {row.problem && !unavailable && <p className="text-sm text-muted" data-market-problem><Problem problem={row.problem} retryAt={row.retryAt} /></p>}
       {!row.listed && row.installed?.source === 'marketplace' && market.catalog?.entries && (
-        <p className="text-sm text-faint">No longer in the marketplace</p>
+        <p className="text-sm text-faint">No longer in the Marketplace</p>
       )}
       {status && (
         <div className="flex flex-wrap items-center gap-x-12 gap-y-6" role="status">

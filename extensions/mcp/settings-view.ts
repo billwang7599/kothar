@@ -325,7 +325,7 @@ export function importList(state: PageState, deps: Pick<PageDeps, 'store' | 'imp
       type: 'text',
       small: true,
       tone: 'muted',
-      text: 'A one-time copy: Kothar never changes these apps’ files and doesn’t read them again. Environment values and headers are copied too; ones that look like keys go in Kothar’s secrets file, readable only by you.',
+      text: 'Copied once. The other apps’ files aren’t changed, and values that look like keys go in a file only you can read.',
     },
     {
       type: 'row',

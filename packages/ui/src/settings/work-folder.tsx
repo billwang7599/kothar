@@ -40,11 +40,11 @@ const TERMINAL_MORE = 'Automatic uses the app macOS opens shell scripts with, el
 
 const ATTACHMENT_LIMIT_HINT = 'Files bigger than this are refused when you attach them.'
 const ATTACHMENT_LIMIT_MORE =
-  'The core refuses them too. Under it, files over 20 MB (or 75 MB together) still get a warning by the message box.'
+  'Files over 20 MB, or 75 MB together, still get a warning by the message box.'
 
 const DEBUG_MODE_HINT = 'Show background errors that fix themselves.'
 const DEBUG_MODE_MORE =
-  'Such as Memory retrying a summary. Off, Kothar retries them quietly and writes them to its log. Errors you need to act on, like a sign-in or a usage limit, always show.'
+  'Off, Kothar retries them quietly and writes them to its log. Errors you need to act on always show.'
 
 export const PERMISSIONS_INTRO = `What agents may do without asking. A ${CHAT_NOUN.one} picks its profile from the shield in its message box.`
 
@@ -117,9 +117,8 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
 /** What the switch lets agents do; what Off means and the limits go under ⓘ, so the line never reads as its state. */
 export const SPACES_SEE_HINT = 'A space’s agent can read and search your other spaces, and ask them things.'
 const SPACES_SEE_MORE =
-  'The other space shows the message as from this one, never as yours, and its reply comes back on its own. A space ' +
-  `never stops another space or reaches its subagents, and a chain stops after ${MAX_SPACE_HOPS} messages. Off: each ` +
-  'space reaches only its own subagents.'
+  'The other space sees which space asked, and its answer comes back by itself. A space can’t stop another one or reach ' +
+  `its subagents, and a chain stops after ${MAX_SPACE_HOPS} messages. Off, a space reaches only its own subagents.`
 
 export function PermissionsPage({ workFolder, connected, send }: PageProps) {
   return (

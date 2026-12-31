@@ -299,7 +299,6 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
                     type: 'button' as const,
                     label: 'Edit',
                     action: { name: 'edit', value: skill.id },
-                    hint: 'Rewrites its SKILL.md',
                   },
                 ]),
             {
@@ -395,7 +394,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
                     key: skill.id,
                     label: skill.title,
                     description: skill.description,
-                    ...(hidden && { badges: [{ text: 'Shadowed', tone: 'warning' as const, hint: 'Another skill with this name is used instead' }] }),
+                    ...(hidden && { badges: [{ text: 'Not used', tone: 'warning' as const, hint: 'Another skill with this name is used instead' }] }),
                   }
                 }),
               },
@@ -447,10 +446,10 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
     key: `edit-${skill.id}`,
     fields: [
       { name: 'description', label: 'When to use it', value: skill.description, rows: 2, hint: 'One line. Agents see only this until they read the skill', ...errorFor('edit', 'description') },
-      { name: 'body', label: 'Instructions', value: fullBody(skill.dir) ?? '', rows: 14, mono: true, hint: 'Markdown, as agents read it', ...errorFor('edit', 'body') },
+      { name: 'body', label: 'Instructions', value: fullBody(skill.dir) ?? '', rows: 14, mono: true, hint: 'What the agent should do, step by step', ...errorFor('edit', 'body') },
     ],
     submit: { label: 'Save', action: 'save' },
-    cancel: { label: 'Cancel', action: { name: 'cancel-edit' }, confirm: { text: `Drop your changes to ${skill.title}?`, ok: 'Drop', danger: true } },
+    cancel: { label: 'Cancel', action: { name: 'cancel-edit' }, confirm: { text: `Discard your changes to ${skill.title}?`, ok: 'Discard', danger: true } },
     ...errorFor('edit'),
   })
 
@@ -574,7 +573,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
                 hint: 'One line. Agents see only this until they read the skill',
                 ...errorFor('write', 'description'),
               },
-              { name: 'body', label: 'Instructions', placeholder: '1. Read the diff\n2. …', rows: 8, mono: true, hint: 'Markdown, as agents read it', ...errorFor('write', 'body') },
+              { name: 'body', label: 'Instructions', placeholder: '1. Read the diff\n2. …', rows: 8, mono: true, hint: 'What the agent should do, step by step', ...errorFor('write', 'body') },
             ],
             submit: { label: 'Save skill', action: 'write' },
             ...errorFor('write'),
@@ -886,7 +885,7 @@ export function createSkillsExtension(options: SkillsOptions = {}): Extension {
               installed: true,
               off: true,
               removable: false,
-              badge: { text: 'Shadowed', tone: 'warning' },
+              badge: { text: 'Not used', tone: 'warning' },
             })
           }
           for (const skill of folder.invalid) {

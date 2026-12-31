@@ -30,10 +30,10 @@ export function openViews({ listOf }: Lists, { cleared }: Cleared, { selected, a
       return { text: 'stopped when Kothar quit', tone: 'faint', hint: `Ran ${ran}` }
     }
     if (proc.status === 'stopped') return { text: 'stopped', tone: 'faint', hint: `Stopped after ${ran}` }
-    if (typeof proc.code !== 'number') return { text: 'killed', tone: 'faint', hint: `Killed after ${ran}` }
+    if (typeof proc.code !== 'number') return { text: 'stopped', tone: 'faint', hint: `Something outside Kothar stopped it after ${ran}` }
     const failed = proc.code !== 0
     const text = failed ? `exit ${proc.code}` : 'done'
-    return { text, tone: failed ? 'error' : 'faint', hint: `Exited with code ${proc.code} after ${ran}` }
+    return { text, tone: failed ? 'error' : 'faint', hint: `Ended after ${ran}` }
   }
 
   const rowOf = (proc: Proc, open: boolean): ExtensionListItem => {

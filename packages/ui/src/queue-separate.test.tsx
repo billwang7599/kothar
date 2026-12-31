@@ -108,7 +108,7 @@ test('shows queued messages as three bubbles in order, with the reply after the 
   const answer = rows.findIndex((r) => r.textContent?.includes('answer to all three'))
   expect(answer).toBeGreaterThan(last)
   expect(container.textContent).not.toMatch(/\b0 steps\b/)
-  expect(container.textContent).not.toContain('Sent mid-turn')
+  expect(container.textContent).not.toContain('Sent while it worked')
 })
 
 test('greys out Delete on every message of a running queued group, not only the last', () => {

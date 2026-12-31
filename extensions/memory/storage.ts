@@ -10,7 +10,7 @@ type Mode = 'tree' | 'rolling'
 type Host = Pick<ExtensionHost, 'everyChatStorage'>
 
 export const MODE_FILES: Record<Mode, string> = { tree: SUMMARIES_FILE, rolling: ROLLING_FILE }
-export const MODE_LABELS: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
+export const MODE_LABELS: Record<Mode, string> = { tree: 'Detailed', rolling: 'Simple' }
 const MODES: Mode[] = ['rolling', 'tree']
 
 // The mode's file in each chat that has one: every chat Kothar keeps, Home's (main) and workers' too, including chats

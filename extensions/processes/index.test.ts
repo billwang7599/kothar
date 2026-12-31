@@ -506,7 +506,7 @@ describe('the Processes tab', () => {
     expect(web.since).toBeLessThanOrEqual(Date.now())
     expect(web.detail).toBeUndefined()
     expect(broken.since).toBeUndefined()
-    expect(broken.badges?.[0]?.hint).toMatch(/^Exited with code 2 after \d+s$/)
+    expect(broken.badges?.[0]?.hint).toMatch(/^Ended after \d+s$/)
     expect(buttons(view)).toEqual(['Clear ended'])
   })
 

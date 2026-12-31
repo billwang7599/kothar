@@ -48,7 +48,7 @@ const EACH_UP_TO = 2
 const offerText = (moved: readonly Moved[]) =>
   `${names(moved)} ${moved.length === 1 ? 'is' : 'are'} now in the Marketplace. Everything you had in ${moved.length === 1 ? 'it' : 'them'} is kept.`
 
-const OFF_TOO = 'Community extensions are off, so this turns them on too. Each other one stays as you left it.'
+const OFF_TOO = 'This also turns community extensions on. Each other one stays as you left it.'
 
 /** Asked once before installing: where it's from, that it runs code, and what else turns on. */
 function installQuestion({ name, repo, asks }: Found, communityExtensions: boolean): ConfirmRequest {

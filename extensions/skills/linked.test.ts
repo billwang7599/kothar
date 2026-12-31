@@ -169,7 +169,7 @@ it("lets Kothar's own skills win a name clash, then linked folders in link order
   expect(p.index()).not.toContain('Team review')
   expect(await p.read('review')).toContain(join(p.claude, 'review'))
 
-  const shadowed = p.items().filter((i) => i.badge?.text === 'Shadowed')
+  const shadowed = p.items().filter((i) => i.badge?.text === 'Not used')
   expect(shadowed.map((i) => [i.id, i.description, i.off])).toEqual([
     [shadowedItem({ linked: p.claude, id: 'deploy' }), 'Not used: your Kothar skill has the same name', true],
     [shadowedItem({ linked: team, id: 'review' }), 'Not used: ~/.claude/skills has the same name', true],
@@ -222,7 +222,7 @@ it('makes a Kothar copy of a linked skill to edit, which then comes first', asyn
   await p.act('copy', 'deploy', 'deploy')
   expect(readFileSync(join(p.root, 'deploy', 'steps.md'), 'utf8')).toBe('Step one')
   expect(await p.read('deploy')).toContain(`Skill deploy, in ${join(p.root, 'deploy')}`)
-  expect(p.items().filter((i) => i.badge?.text === 'Shadowed').map((i) => i.name)).toEqual(['deploy'])
+  expect(p.items().filter((i) => i.badge?.text === 'Not used').map((i) => i.name)).toEqual(['deploy'])
   // The copy is Kothar's own: it can be edited; the linked file stays as it was.
   await p.act('edit', 'deploy', 'deploy')
   await p.act('save', { description: 'Ship it my way', body: 'My steps' }, 'deploy')

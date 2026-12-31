@@ -14,8 +14,8 @@ import { filePart, Tokens } from './tool-cost.tsx'
 /** An MCP server whose tools add this much to every message gets a line of its own, in amber. */
 export const HEAVY_TOOLS = 5000
 export const TOOLS_HINT =
-  'The descriptions of the tools agents can call: Kothar’s own, its extensions’ and MCP servers’. Not counted: the ' +
-  'engine’s own built-in tools, whose text Kothar never sees.'
+  'What agents are told about the tools they can use: Kothar’s own, its extensions’ and MCP servers’. The engine’s own ' +
+  'aren’t counted.'
 export const RULES_HINT = 'Kothar’s own instructions and its extensions’, sent with every message. Read-only.'
 const HEAVY_HINT = 'An MCP server whose tools add a lot to every message. Turn it off in the space’s MCP tab if it doesn’t need it.'
 export const ABOUT_YOU_LINE = 'About you'

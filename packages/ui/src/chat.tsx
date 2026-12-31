@@ -1955,7 +1955,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                     questionWaits
                       ? 'A question is waiting below'
                       : asking
-                        ? 'A permission request is waiting below'
+                        ? 'An approval is waiting below'
                         : 'Jump to the latest output'
                   }
                 >
@@ -1969,7 +1969,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
                       questionWaits
                         ? 'Scroll to the question'
                         : asking
-                          ? 'Scroll to the permission request'
+                          ? 'Scroll to the approval'
                           : 'Scroll to bottom'
                     }
                     data-asking={asking || undefined}

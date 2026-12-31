@@ -166,7 +166,7 @@ test('turning an extension on asks first, naming its repo and what it uses; noth
   const sent = settings([counter()], [], { communityExtensions: true }, PAGE)
   await act(async () => extensionSwitch().click())
   expect(confirmText()).toContain('Turn on Counter 1.0.0?')
-  expect(confirmText()).toContain('Kothar runs exactly these files.')
+  expect(confirmText()).toContain('An update runs only once you confirm it.')
   expect(confirmText()).toContain('From github.com/someone/counter.')
   expect(tagsOf(document.querySelector('[data-confirm]')!, 'What Counter asks for')).toEqual(['Programs', 'Panels'])
   expect(buttons('Turn on')).toHaveLength(1)
@@ -562,7 +562,7 @@ test('one that keeps running but asks for nothing else still says it asks for no
   detail('Counter')
   await act(async () => buttons('Install')[0]!.click())
   expect(tagsOf(document.querySelector('[data-confirm]')!, 'What Counter asks for')).toEqual(['Runs in background'])
-  expect(confirmText()).toContain('Asks for nothing through the extension API.')
+  expect(confirmText()).toContain('It asks for nothing extra.')
   await answer(false)
 })
 

@@ -104,7 +104,7 @@ describe('UsageTotal', () => {
     expect(tip).toContain('This chat$0.42')
     expect(tip).toContain('Subagents$0.08')
     expect(tip).toContain('Cache reads50k tokens')
-    expect(tip).toContain('5 turns')
+    expect(tip).toContain('5 replies')
     expect(tip).toContain('1 without a cost')
   })
 
@@ -124,7 +124,7 @@ describe('UsageTotal', () => {
     focusChip(chip)
     const tip = document.body.textContent ?? ''
     expect(tip).toContain('This chat$0.42')
-    expect(tip).toContain('5 turns')
+    expect(tip).toContain('5 replies')
     expect(tip).not.toMatch(/tokens|Input|Cache reads|Subagents/)
 
     // Turned on, the counts come back, in the chip too.

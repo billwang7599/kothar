@@ -51,7 +51,7 @@ export const keepImageSrc =
 type Failure = 'missing' | 'cleaned-up' | 'too-big' | 'not-image' | 'failed'
 const FAILURES: Record<Failure, string> = {
   missing: 'Image not found',
-  'cleaned-up': "This picture was in a subagent's copy that's been cleaned up",
+  'cleaned-up': 'This picture is gone: the subagent that made it cleaned up',
   'too-big': 'Image too big to show (over 25 MB)',
   'not-image': 'Not an image',
   failed: "Couldn't load image",

@@ -110,6 +110,6 @@ test('the Engines page has no "Engines" heading under its own title, and "active
   const section = container.querySelector('section')!
   expect(section.querySelector('h3')).toBeNull()
   expect(section.textContent).toContain('Kothar only starts the engines you turn on here.')
-  expect(container.textContent).toContain('Each engine runs as its active account.')
+  expect(container.textContent).toContain('Each engine uses the account you pick.')
   expect(container.textContent).not.toContain('Active account')
 })

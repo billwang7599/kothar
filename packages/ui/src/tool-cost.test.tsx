@@ -199,7 +199,7 @@ test('Tools and context totals what a session gets, then each source folded, big
   const sent = renderPage()
   expect(sent).toEqual([{ type: 'toolCost.get' }])
   expect(container.querySelector('[data-testid="tools-total"]')!.textContent).toBe('≈1.6k tokens before your first message')
-  expect(container.textContent).toContain('Not counted: Fake’s own prompt and built-in tools')
+  expect(container.textContent).toContain('Not counted: Fake’s own instructions and tools, and the conversation.')
   expect(summaries()).toEqual(['Instructions1 part≈1.2k tokens', 'Notes2 tools≈300 tokens', 'MCP servers1 tool · 1 not counted yet≈90 tokens'])
   expect([...container.querySelectorAll('details')].every((d) => !d.open)).toBe(true)
 })

@@ -6,7 +6,7 @@ import { Button } from './controls.tsx'
 import { ANCHORS } from './settings/search.ts'
 import { Banner } from './banners.tsx'
 
-export const GIT_MODE_NOTICE = 'Agents now edit your git folders directly, and each subagent gets its own worktree for you to review.'
+export const GIT_MODE_NOTICE = 'Agents now edit your git folders directly. Subagents work in worktrees you review.'
 
 /** The clause for spaces left on their worktree, or none. */
 export const keptText = (kept: number) =>

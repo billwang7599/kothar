@@ -170,7 +170,7 @@ const DOING: Partial<Record<Permission['toolKind'], string>> = {
   read: 'reading files',
   search: 'searching files',
   fetch: 'opening web pages',
-  mcp: 'using MCP tools',
+  mcp: 'using MCP servers',
 }
 
 /**
@@ -197,7 +197,7 @@ export function askReason(p: Permission, chat: ChatView, view: PermissionView | 
   switch (p.toolKind) {
     case 'shell':
       if (!on('autoRunCommands')) return asks(doing)
-      if (on('editAnywhere') || !view.workFolder.canSandbox) return 'Commands run without a sandbox here, so Kothar asks first.'
+      if (on('editAnywhere') || !view.workFolder.canSandbox) return 'Commands here can change files anywhere, so Kothar asks first.'
       return 'Kothar asks before running commands like this one.'
     case 'read':
     case 'search':

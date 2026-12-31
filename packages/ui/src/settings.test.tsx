@@ -247,7 +247,7 @@ test('Settings → Permissions folds the other permission defaults away while Al
   const shown = () => PERMISSION_SWITCHES.filter((name) => dialog().querySelector(`[aria-label="${PERMISSIONS[name].label}"]`))
   renderSettings({ ...workFolder, path: '/garage/work', allowAll: true }, [], { page: 'permissions' })
   expect(shown()).toEqual(['allowAll'])
-  expect(dialog().textContent).toContain('not used while Allow all is on')
+  expect(dialog().textContent).toContain('kept for when you turn Allow all off')
   expect(dialog().querySelector('[aria-label="Allowed SSH hosts"]')).toBeNull()
   renderSettings({ ...workFolder, path: '/garage/work', allowAll: false }, [], { page: 'permissions' })
   expect(shown()).toEqual(PERMISSION_SWITCHES)

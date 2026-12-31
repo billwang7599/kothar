@@ -23,18 +23,14 @@ import { UsageMeter } from './usage-meter.tsx'
 const WARNING_CHIP =
   'inline-flex min-h-24 shrink-0 items-center rounded-full bg-warning-bg px-8 text-xs text-amber transition-shadow'
 export const EDITS_ANYWHERE_HINT =
-  'This chat runs without the work folder’s sandbox: its agents may edit files anywhere, asking you first. Click to ' +
-  'change it from the shield in the chat’s message box.'
+  'Agents here may edit files anywhere, asking you first. Click to change it.'
 export const EDITS_ANYWHERE_ALL_HINT =
-  'Every chat runs without the work folder’s sandbox: agents may edit files anywhere, asking you first. Click to ' +
-  'change it from the shield in the chat’s message box, or for every chat in Settings → Permissions.'
+  'Agents in every chat may edit files anywhere, asking you first. Click to change it.'
 export const ALLOW_ALL_HINT =
-  'Allow all is on: this chat runs without the sandbox, and every request is approved without asking, logins and ' +
-  'keys included. Click to change it from the shield in the chat’s message box, or for every chat in Settings → ' +
-  'Permissions.'
+  'Allow all is on: nothing asks first, logins and keys included. Click to change it.'
 // Short, as every tooltip is: the cause, then where to change it.
 export const NOT_SANDBOXED_HINT =
-  'Kothar can’t sandbox engines here yet, so agents can write anywhere. Change it from the shield in the chat’s message box.'
+  'Kothar can’t limit where agents write on this computer yet. Click to change what they may do.'
 
 type ChatHeaderProps = {
   chat: ChatView

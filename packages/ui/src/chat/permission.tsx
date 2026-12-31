@@ -27,13 +27,12 @@ export const VERDICT_COLORS = {
 }
 const AUTO_VERDICT_HINTS: Record<'allowed' | 'denied', Partial<Record<ToolKind, string>>> = {
   allowed: {
-    edit: 'An edit inside the work folder or a folder set to Edit in place, so Kothar allowed it without asking',
-    shell: 'A command in a sandboxed chat, so Kothar ran it without asking',
+    edit: 'This chat lets agents edit here without asking',
+    shell: 'This chat lets commands like this run without asking',
   },
   denied: {
     edit:
-      'An edit outside the folders this chat may write, so Kothar blocked it without asking. Each folder’s mode in ' +
-      'the space’s folders panel sets where agents may write.',
+      'Outside the folders agents may change here. Set what they may change in the space’s folders panel.',
   },
 }
 
@@ -317,7 +316,7 @@ export function PermissionPrompt({ permission, chat, connected, send, space, sel
 
 /** What a card that can't be answered here says: stopping, still waiting, or left unanswered when its turn ended. */
 export const unansweredWords = (status: ChatView['status'], waitingFor = 'approval') =>
-  status === 'stopping' ? 'Stopping…' : status === 'idle' ? 'Not answered · the turn ended' : `Waiting for ${waitingFor}`
+  status === 'stopping' ? 'Stopping…' : status === 'idle' ? 'Not answered · the reply ended first' : `Waiting for ${waitingFor}`
 
 const SCOPES = [
   { scope: 'space', label: `This ${CHAT_NOUN.one}` },
@@ -331,7 +330,7 @@ type AlwaysAllowProps = {
 }
 
 /** Where a host added by Always allow is taken off again. */
-export const REMOVE_HOST = 'Remove it on its profile in Settings → Permissions. A space’s own list goes once it’s put on a profile from the shield in its message box.'
+export const REMOVE_HOST = 'To undo it, remove it in Settings → Permissions, or for one space, pick a profile from the shield in its message box.'
 
 // Approves the request and adds its SSH server (with its key) to Allowed SSH hosts, in this space or in Settings, so
 // later commands to it run without asking.
@@ -339,7 +338,7 @@ function AlwaysAllow({ host, disabled, trust }: AlwaysAllowProps) {
   const what = host.key ? `${host.host} with the key ${host.key}` : host.host
   return (
     <Menu
-      hint={`Approve, and add ${what} to Allowed SSH hosts, so ssh, scp and rsync to it run without asking. ${REMOVE_HOST}`}
+      hint={`Approve, and stop asking for ssh, scp and rsync to ${what}. ${REMOVE_HOST}`}
       items={SCOPES.map(({ scope, label }) => ({ label, run: () => trust(scope) }))}
     >
       <Button disabled={disabled} className={ROW_GAP6} data-always-allow={host.host}>

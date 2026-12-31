@@ -24,7 +24,7 @@ work, or when you ask for one. To change that, edit what agents are told (see be
 **Settings → Agents → Subagents** sets:
 
 - **Let agents start subagents**.
-- **How many at once**: a slider for each chat, from 1 to 10; every subagent counts, an extension's too. More wait for a slot.
+- **How many at once**: a slider for each chat, from 1 to 10; every subagent counts, an extension's too. The rest wait.
   New installs start at 2; installs from before keep 4 (one saved with no limit shows No limit until you move it).
   Each subagent may get its own worktree of the repo and runs its own session on your login, so a higher limit uses
   more disk space and more of your usage limits at once.

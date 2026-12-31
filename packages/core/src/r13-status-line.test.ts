@@ -62,8 +62,8 @@ function start(statusLine: Extension['statusLine']) {
 
 describe('extension status lines', () => {
   it('are sent with the chat’s extensions, under the extension’s id', () => {
-    const { lines } = start(() => ({ text: 'Rolling summary · 3 older messages summarized', tone: 'muted', hint: 'How it works' }))
-    expect(lines()).toEqual([{ extension: 'test', text: 'Rolling summary · 3 older messages summarized', tone: 'muted', hint: 'How it works' }])
+    const { lines } = start(() => ({ text: 'Simple · 3 older messages summarized', tone: 'muted', hint: 'How it works' }))
+    expect(lines()).toEqual([{ extension: 'test', text: 'Simple · 3 older messages summarized', tone: 'muted', hint: 'How it works' }])
   })
 
   it('leave nothing for an empty or missing line', () => {

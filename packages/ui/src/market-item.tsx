@@ -94,7 +94,7 @@ export function installConfirm(item: Pick<MarketItem, 'type' | 'name' | 'author'
     body: [`${parts.one}${item.author ? ` · by ${item.author}` : ''}`, line].filter(Boolean).join('\n'),
     ...(tags.length > 0 && { tags: { label: asksFor(item.name), items: tags } }),
     // Runs in background isn't an ask of the extension API, so one asking for nothing else still says so.
-    after: [tags.some((tag) => tag !== BACKGROUND_TAG) || line ? '' : 'Asks for nothing through the extension API.', extra].filter(Boolean).join('\n\n') || undefined,
+    after: [tags.some((tag) => tag !== BACKGROUND_TAG) || line ? '' : 'It asks for nothing extra.', extra].filter(Boolean).join('\n\n') || undefined,
     ok: 'Install',
   }
 }
@@ -113,7 +113,7 @@ export function localInstallConfirm(kind: ItemType, items: Pick<MarketItem, 'nam
     text: `Install ${items.length} ${parts.many}?`,
     body: items.map((item) => item.name).join(', '),
     ...(tags.length > 0 && { tags: { label: `What these ${parts.many} ask for`, items: tags } }),
-    after: [tags.some((tag) => tag !== BACKGROUND_TAG) ? '' : 'They ask for nothing through the extension API.', from].filter(Boolean).join('\n\n'),
+    after: [tags.some((tag) => tag !== BACKGROUND_TAG) ? '' : 'They ask for nothing extra.', from].filter(Boolean).join('\n\n'),
     ok: 'Install',
   }
 }

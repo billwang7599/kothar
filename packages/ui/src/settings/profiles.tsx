@@ -31,13 +31,13 @@ import { FOR_COMMANDS, shownSwitches } from './search-index.ts'
 
 /** The pseudo profile for Settings' own switches when they match no profile. */
 export const CURRENT = 'current'
-const CURRENT_ABOUT = 'Your current switches, which match no profile. Changes apply as you make them.'
+const CURRENT_ABOUT = 'Your own mix. Changes apply as you make them.'
 
 export const PROFILES_TITLE = `New ${CHAT_NOUN.many} start on`
 export const PROFILES_HINT = `Also used by any ${CHAT_NOUN.one} you haven’t set yourself.`
 const PROFILES_MORE =
   `Set a ${CHAT_NOUN.one} yourself from the shield in its message box: it then keeps its own, whatever you pick here. Editing a profile updates every ${CHAT_NOUN.one} on it.`
-export const BUILT_IN_HINT = 'This one never changes: changing a switch saves a copy named Custom.'
+export const BUILT_IN_HINT = 'Changing a switch makes your own copy, named Custom.'
 const OWN_HINT = `Changes apply to every ${CHAT_NOUN.one} on it.`
 const NEW_PROFILE_HINT = 'A set of permissions of your own. It starts as a copy of Always ask.'
 

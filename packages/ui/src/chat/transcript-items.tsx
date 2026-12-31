@@ -478,7 +478,7 @@ export function reportTask(item: Report, items: readonly Item[] = [], chatName?:
 
 /** Why a report ended early, for the user: a restart's is written for the lead, whose tools it names. */
 const endedWhy = (error: string) =>
-  error.startsWith(CUT_OFF_BY_RESTART_START) ? 'Kothar closed while it was working. Its work is kept.' : error
+  error.startsWith(CUT_OFF_BY_RESTART_START) ? 'Kothar closed before it finished. Its work is kept.' : error
 
 /** How a subagent's report heads its card: only one that ran to its end reported; "Interrupted" is the user's Stop. */
 const endedHow = (error: string | undefined) =>
@@ -643,7 +643,7 @@ function UserItem({ item, chat, contextItems, connected, send, menu, actions, ma
             <SentAttachments chat={chat} attachments={item.attachments} contextItems={contextItems} connected={connected} send={send} />
           </div>
         )}
-        {item.midTurn && <span className="text-xs text-faint">Sent mid-turn</span>}
+        {item.midTurn && <span className="text-xs text-faint">Sent while it worked</span>}
         {editable ? (
           <EditBox
             text={item.text}

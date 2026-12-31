@@ -408,8 +408,8 @@ describe('reduce', () => {
     expect(accountDetail(work)).toBe('Claude Max · added in Kothar')
     const own: Account = { id: 'default', kind: 'login', label: 'me@home.test', signedIn: true }
     expect(accountName(own)).toBe('me@home.test')
-    expect(accountDetail(own)).toBe('Your terminal login')
-    expect(accountDetail({ ...own, plan: 'Claude Pro' })).toBe('Claude Pro · your terminal login')
+    expect(accountDetail(own)).toBe('Signed in on this computer')
+    expect(accountDetail({ ...own, plan: 'Claude Pro' })).toBe('Claude Pro · signed in on this computer')
     expect(accountName({ id: 'default', kind: 'login' })).toBe('Not signed in')
     expect(accountDetail({ ...work, id: 'old', signedIn: false })).toBe('Signed out')
     expect(accountDetail({ ...work, expired: true, signedIn: false })).toBe('Sign-in expired')

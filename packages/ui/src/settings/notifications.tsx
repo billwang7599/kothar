@@ -12,13 +12,13 @@ import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 
 const NOTIFY_KINDS: { kind: NotifyKind; name: string; hint: string }[] = [
-  { kind: 'needsYou', name: 'Needs you', hint: 'A permission request, a question, or an extension waiting on you' },
-  { kind: 'finished', name: 'Finished', hint: `A ${CHAT_NOUN.one} finished a turn. Subagents report to their ${CHAT_NOUN.one} instead.` },
-  { kind: 'errors', name: 'Errors', hint: 'A turn ended with an error, a subagent\'s too' },
+  { kind: 'needsYou', name: 'Needs you', hint: 'An approval, a question, or an extension waiting for you' },
+  { kind: 'finished', name: 'Finished', hint: `A ${CHAT_NOUN.one} finished its reply` },
+  { kind: 'errors', name: 'Errors', hint: 'A reply or a subagent stopped with an error' },
 ]
 
 const NOTIFY_HINT = `Only while you aren't looking at that ${CHAT_NOUN.one}.`
-const NOTIFY_MORE = `With Kothar in front, only what needs you or failed in another ${CHAT_NOUN.one} shows. Several at once show as one; clicking it opens the ${CHAT_NOUN.one}.`
+const NOTIFY_MORE = `While you're in Kothar, only what needs you or failed in another ${CHAT_NOUN.one} shows. Several at once show as one.`
 
 export function NotificationsSection() {
   const prefs = useNotificationPrefs()

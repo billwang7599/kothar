@@ -79,7 +79,7 @@ const actions: ShortcutAction[] = [
   // O: New space from folder), so it's E there: no Electron, Chrome or system key (Firefox's network panel only).
   { id: 'inbox', label: 'Switch between Home and the open chat', defaultKeys: isMac() ? 'Mod+Shift+I' : 'Mod+Shift+E' },
   // Only moves focus; approving takes Enter after it. The message box and the browsers leave ⌘⇧↩ (Ctrl+Shift+Enter) free.
-  { id: 'waitingCard', label: 'Go to the card waiting for you', defaultKeys: 'Mod+Shift+Enter' },
+  { id: 'waitingCard', label: 'Go to what’s waiting for you', defaultKeys: 'Mod+Shift+Enter' },
   // Only moves focus, as waitingCard does: Enter runs, Space ticks. Off macOS, Ctrl+Shift+K opens Firefox's console.
   { id: 'replyActions', label: "Go to the newest reply's Run buttons and tasks", defaultKeys: isMac() ? 'Mod+Shift+K' : 'Alt+Shift+K' },
   // Apple Mail's key for quoting.
@@ -90,7 +90,7 @@ const actions: ShortcutAction[] = [
   // Ctrl+Shift+P opens Firefox's private window, so it's Alt there, as replyActions does; so does ⌘⇧P in Firefox on a Mac.
   { id: 'switchPermissions', label: 'Switch between Always ask and Read only', defaultKeys: isMac() && !inFirefox() ? 'Mod+Shift+P' : 'Alt+Shift+P' },
   // Save is what ⌘S means elsewhere; here it saves the draft aside. On an empty message box it takes the newest back.
-  { id: 'stashDraft', label: 'Stash the draft, or bring it back', defaultKeys: 'Mod+S' },
+  { id: 'stashDraft', label: 'Set the draft aside, or bring it back', defaultKeys: 'Mod+S' },
   // Every app's Find. ⌘⇧F is an artifact's Expand (extensions/artifacts), so the two never meet.
   { id: 'findInChat', label: 'Find in this chat', menuLabel: 'Find…', defaultKeys: 'Mod+F', menu: true },
   // VS Code's key for extensions. Off macOS, Firefox's Ctrl+Shift+X flips text direction.

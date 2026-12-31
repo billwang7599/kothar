@@ -82,8 +82,8 @@ function Breakdown({ total, own, workers, tokens }: NonNullable<ReturnType<typeo
     ['Cache writes', total.cacheWriteTokens],
   ] as const
   const counted = [
-    total.turns && `${total.turns} ${total.turns === 1 ? 'turn' : 'turns'}`,
-    total.calls && `${total.calls} background ${total.calls === 1 ? 'call' : 'calls'}`,
+    total.turns && `${total.turns} ${total.turns === 1 ? 'reply' : 'replies'}`,
+    total.calls && `${total.calls} for memory and other background work`,
   ].filter(Boolean)
   return (
     <div className="flex min-w-200 flex-col gap-4">

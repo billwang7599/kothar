@@ -108,7 +108,7 @@ test('the list names the files agents read from each folder, About you with Edit
     'Learned · Memory≈120',
   ])
   expect(container.querySelector('[data-every-line="DaVinci Resolve"]')!.className).toContain('text-amber')
-  expect(TOOLS_HINT).toContain('built-in tools')
+  expect(TOOLS_HINT).toContain('The engine’s own aren’t counted')
   act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Edit →')!.click())
   expect(edits).toEqual(['about'])
 })

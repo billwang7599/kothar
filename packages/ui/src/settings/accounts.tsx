@@ -1,5 +1,5 @@
 // An engine's accounts in Settings, picked like a Wi-Fi network: every account is one row, its email over a grey line
-// saying what it is ("Claude Max · your terminal login"). Clicking a row uses it, and a check marks the one in use.
+// saying what it is ("Claude Max · signed in on this computer"). Clicking a row uses it, and a check marks the one in use.
 // Remove sits out of sight in the row's ⋯ (on hover or keyboard focus) and on right-click. One "Add account…" row at
 // the bottom signs in or takes an API key, with no name to type first: accounts are called by their email.
 import { useState, type KeyboardEvent, type ReactNode } from 'react'

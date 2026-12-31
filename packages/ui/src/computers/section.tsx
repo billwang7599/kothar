@@ -85,8 +85,8 @@ export default function ComputersSection() {
     ...(computer.id === snapshot.current && onServer()
       ? [
           {
-            label: 'Paired computers',
-            hint: 'Computers that can open this server',
+            label: 'Paired devices',
+            hint: 'Devices that can open this server',
             run: () => {
               setDevicesOpen(true)
               askDevices()
@@ -296,7 +296,7 @@ function PairedComputers({ snapshot, shown, close }: { snapshot: ComputersSnapsh
   return (
     <div className="flex flex-col gap-4 pt-2 pr-8 pb-8 pl-32" aria-label={`Paired with ${shown.name}`} role="group" data-paired>
       <div className="flex flex-wrap items-center text-xs text-faint">
-        Paired computers
+        Paired devices
         <Button size="small" variant="ghost" className="ml-auto" onClick={close}>
           Done
         </Button>

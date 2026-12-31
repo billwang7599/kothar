@@ -45,7 +45,7 @@ export function deleteItem(chat: ChatView, entry: number, kind: Kind, send: (m: 
   return {
     label: 'Delete',
     danger: true,
-    ...(running && { disabledReason: `This ${noun}'s turn is still running. Stop it first, or wait for it to end.` }),
+    ...(running && { disabledReason: 'A reply is still being written here. Stop it first, or wait.' }),
     run: async () => {
       const ok = await confirm({ text: `Delete this ${noun}?`, body: `${body} ${FILES_STAY}`, ok: 'Delete', danger: true })
       if (ok) send({ type: 'chat.deleteMessage', chatId: chat.id, entry })
@@ -53,7 +53,7 @@ export function deleteItem(chat: ChatView, entry: number, kind: Kind, send: (m: 
   }
 }
 
-const STOP_FIRST = 'Stop the chat first, or wait for its turn to end.'
+const STOP_FIRST = 'Stop the reply first, or wait for it.'
 
 /** Edit: the message turns into a box in place; saving sends it again from there (EditBox). */
 export function editItem(chat: ChatView, start: () => void): MessageMenuItem {

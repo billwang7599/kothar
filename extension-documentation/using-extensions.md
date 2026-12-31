@@ -43,8 +43,8 @@ Memory writes its summaries into each chat's own folder, beside the chat's log, 
 
 | Mode (Settings → Memory → More → Older messages) | File |
 |---|---|
-| Summary tree (the default) | `<main folder>/chats/<chat id>/summaries.jsonl` |
-| Rolling summary | `<main folder>/chats/<chat id>/rolling.json` |
+| Detailed (the default) | `<main folder>/chats/<chat id>/summaries.jsonl` |
+| Simple | `<main folder>/chats/<chat id>/rolling.json` |
 
 On a Mac the main folder is `~/Library/Application Support/Kothar/`. Memory's page in Settings shows the real path, with
 a copy button and **Show in Finder**, and how much disk each mode's summaries take.

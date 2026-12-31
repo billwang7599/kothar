@@ -183,7 +183,7 @@ describe('tool rows and cards say their state in sentence case', () => {
   test.each([
     ['running', 'Waiting for approval'],
     ['stopping', 'Stopping…'],
-    ['idle', 'Not answered · the turn ended'],
+    ['idle', 'Not answered · the reply ended first'],
   ] as const)('an approval card the chat is %s on says %s', (status, words) => {
     show(<PermissionPrompt permission={permission} chat={{ ...chat, status }} connected send={() => {}} />)
     expect(container.textContent).toContain(words)
@@ -193,7 +193,7 @@ describe('tool rows and cards say their state in sentence case', () => {
   test('a question whose turn ended says it was not answered', () => {
     const question = { kind: 'question', requestId: 'q1', outcome: 'pending', questions: [{ question: 'Which?', options: [{ label: 'A' }] }] }
     show(<QuestionCard item={question as Extract<Item, { kind: 'question' }>} chat={chat} connected send={() => {}} />)
-    expect(container.textContent).toContain('Not answered · the turn ended')
+    expect(container.textContent).toContain('Not answered · the reply ended first')
   })
 })
 

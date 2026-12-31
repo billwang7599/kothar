@@ -119,7 +119,7 @@ test('asks once before installing, then shows it installing, and a failure in pl
   expect(confirmText()).toContain('Install Notes?')
   expect(tags()).toEqual(['Panels', 'Settings'])
   expect(confirmText()).toContain('From github.com/billwang7599/kothar-notes.')
-  expect(confirmText()).toContain('Community extensions are off, so this turns them on too.')
+  expect(confirmText()).toContain('This also turns community extensions on.')
   await answer(false)
   expect(installs()).toEqual([])
 

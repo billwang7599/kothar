@@ -95,7 +95,7 @@ export function appCommands(c: AppCommandsContext): PaletteCommand[] {
       : []),
     // What ⌘S does in the open chat's message box: sets the draft aside, or on an empty box takes the newest back.
     ...(chatOpen
-      ? [{ id: 'stashDraft', label: 'Stash the draft, or bring it back', group: 'General', shortcut: 'stashDraft', words: 'save draft aside restore message box', run: stashInOpenBox }]
+      ? [{ id: 'stashDraft', label: 'Set the draft aside, or bring it back', group: 'General', shortcut: 'stashDraft', words: 'stash save draft aside restore message box', run: stashInOpenBox }]
       : []),
     { id: 'inbox', label: 'Open Home', group: 'General', shortcut: 'inbox', words: 'inbox waiting approvals cards replies', run: c.inbox },
     { id: 'marketplace', label: `Open ${marketplaceName(c.marketplaceOn ?? true)}`, group: 'General', shortcut: 'marketplace', words: 'marketplace extensions themes skills tools mcp servers install browse', run: c.openMarketplace },

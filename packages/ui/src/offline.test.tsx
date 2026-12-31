@@ -75,18 +75,18 @@ describe('offline', () => {
     expect(container.textContent).toContain('Fix the build')
     expect(container.textContent).toContain(OFFLINE_WORDS.queued)
     expect(container.textContent).not.toContain(OFFLINE_WORDS.os)
-    expect(container.textContent).not.toContain('Sends when this turn ends')
+    expect(container.textContent).not.toContain('Sends when this reply is done')
   })
 
   test('mid-turn, a queued message still says it sends when the turn ends, under the offline line', () => {
     render(viewOf({ status: 'running', queue: queued }), OS)
-    expect(container.textContent).toContain('Sends when this turn ends')
+    expect(container.textContent).toContain('Sends when this reply is done')
   })
 
   test('on network errors alone, a short line with the why in a hint; messages are not said to wait', () => {
     render(viewOf({ queue: queued }), { offline: true, reason: 'errors' })
     expect(container.textContent).toContain(OFFLINE_WORDS.errors)
-    expect(container.textContent).toContain('Sends when this turn ends')
+    expect(container.textContent).toContain('Sends when this reply is done')
   })
 
   test('the window’s own navigator.onLine wins over an online core', () => {

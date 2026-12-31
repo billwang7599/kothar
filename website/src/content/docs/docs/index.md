@@ -1,10 +1,10 @@
 ---
-title: Kothar wiki
+title: Kothar docs
 description: What Kothar is and where to start.
 ---
 
-Kothar is a desktop app for running coding agents. You bring the engines: coding-agent CLIs like Claude Code, Codex,
-OpenCode and Antigravity, or any agent that speaks the Agent Client Protocol (ACP). Kothar gives you one place to drive them all.
+Kothar is one place for all your AI agents. Use the ones you already pay for, such as Claude Code or Codex: they share
+the same chats, memory and tools, and every chat remembers everything.
 
 Kothar's core holds what nearly everyone needs, such as Browser, MCP servers and Memory, and does the rest with
 **extensions**. An extension is written once and works with every
@@ -24,8 +24,7 @@ by step, with pictures of what you'll see.
 | **General** | The space Kothar starts you with, for questions and everyday tasks. A space like any other. |
 | **Lead** | The agent behind a space. It does small tasks itself and hands bigger ones to subagents. |
 | **Subagent** | A chat an agent starts to handle one task beside it. Its report comes back to the agent that started it. |
-| **Worktree** | A git checkout of its own, on its own branch, in your work folder. Each subagent gets one. A space's own agent edits your folder itself, unless you pick **On a separate branch** in **Settings → General → More → Where agents edit**. |
-| **Setup** | A saved model, thinking level, extensions and instructions for a kind of job. Pick one for a space from the model menu in its message box. |
+| **Worktree** | A second working copy of a git project, on its own branch. Each subagent gets one, so its edits never touch yours until they're merged. A space's own agent edits your folder itself, unless you pick **On a separate branch** in **Settings → General → More → Where agents edit**. |
 | **MCP** | The [Model Context Protocol](https://modelcontextprotocol.io): how agents reach outside tools and services, such as GitHub or Linear, through an MCP server. |
 | **Extension** | Adds panels, commands, tools or rules to Kothar, for every engine at once. |
 | **Main folder** | The folder where Kothar keeps settings, accounts and every chat, as plain files: `~/Library/Application Support/Kothar/`. |

@@ -112,11 +112,11 @@ test('only the user’s own queued messages have Edit; a report doesn’t', asyn
   expect(container.querySelectorAll('button[aria-label="Edit queued message"]')).toHaveLength(3)
 })
 
-// On a 320 px screen "Steering in at the next step:" took the row, and none of the message showed.
+// On a 320 px screen "Joins in at the next step:" took the row, and none of the message showed.
 test('on a phone, what a row says before the message has a line of its own', () => {
   renderQueue({ queue: [{ id: 's1', text: 'use y', steering: true }, { id: 'r1', text: 'done', report: { name: 'Helper', chatId: 'w1' } as QueuedMessage['report'] }, { id: 'e1', text: 'mine', byUser: true, editing: true }] })
   const labels = [...container.querySelectorAll('li [dir="auto"]')].map((text) => text.previousElementSibling!)
-  expect(labels.map((el) => el.textContent)).toEqual(['Steering in at the next step:', 'Subagent Helper reported:', ROW_WORDS.others])
+  expect(labels.map((el) => el.textContent)).toEqual(['Joins in at the next step:', 'Subagent Helper reported:', ROW_WORDS.others])
   for (const el of labels) {
     expect(el.className).toMatch(/max-\[480px\]:w-full/)
     expect(el.parentElement!.className).toMatch(/max-\[480px\]:flex-wrap/)
@@ -362,7 +362,7 @@ const { steering: _, takeBack: __, ...back } = taking
 
 test('the pencil: on steered and queued rows alike, named by kind, its room kept; none where the engine can’t give it back', () => {
   renderQueue({ queue: [STEER, QUEUE[0]!, { id: 's2', text: 'with codex', byUser: true, steering: true }, { ...STEER, id: 's3', byUser: undefined }] })
-  expect(editButton('s1')!.getAttribute('aria-label')).toBe('Edit steered message')
+  expect(editButton('s1')!.getAttribute('aria-label')).toBe('Edit message')
   expect(editButton('q1')!.getAttribute('aria-label')).toBe('Edit queued message')
   for (const id of ['s1', 'q1']) {
     const pencil = editButton(id)!
@@ -371,7 +371,7 @@ test('the pencil: on steered and queued rows alike, named by kind, its room kept
     expect(pencil.closest('.group\\/row')).not.toBeNull()
   }
   expect(editButton('s2')).toBeNull()
-  expect(container.textContent).toContain("With the engine, can't be taken back")
+  expect(container.textContent).toContain("Already with the agent, can't be taken back")
   expect(editButton('s3')).toBeNull()
 })
 
@@ -396,7 +396,7 @@ test('a steered message opens at once, but saves only once the engine gave it ba
   expect(sent.at(-1)).toEqual({ type: 'chat.editQueued', chatId: 'c1', id: 's1', text: 'use y' })
   draw({ queue: [{ ...STEER, text: 'use y' }], queueEdited: { id: 's1', nonce: 1 } })
   expect(box()).toBeNull()
-  expect(container.textContent).toContain('Steering in at the next step:')
+  expect(container.textContent).toContain('Joins in at the next step:')
   expect(document.activeElement).toBe(editButton('s1'))
 })
 

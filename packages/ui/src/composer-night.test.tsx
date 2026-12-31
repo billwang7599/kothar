@@ -25,7 +25,7 @@ afterEach(() => {
   host.remove()
 })
 
-test('no placeholder or Send hint says "steer": what you type is added to this turn, in plain words', () => {
+test('no placeholder or Send hint says "steer": what you type is added, in plain words', () => {
   const states: ChatStatus[] = ['running', 'waiting', 'stopping']
   for (const status of states)
     for (const steers of [true, false])
@@ -33,10 +33,10 @@ test('no placeholder or Send hint says "steer": what you type is added to this t
         const words = composerWords({ status, steers, questionWaits })
         expect(`${words.placeholder} ${words.hint}`, `${status} ${steers} ${questionWaits}`).not.toMatch(/steer/i)
       }
-  expect(composerWords({ status: 'running', steers: true, questionWaits: false }).placeholder).toBe('Type to add to this turn')
-  expect(composerWords({ status: 'running', steers: true, questionWaits: true }).placeholder).toBe('Answer above, or type to add to this turn')
+  expect(composerWords({ status: 'running', steers: true, questionWaits: false }).placeholder).toBe('Type to add something')
+  expect(composerWords({ status: 'running', steers: true, questionWaits: true }).placeholder).toBe('Answer above, or type to add something')
   // Narrow: what to do, without when.
-  expect(briefPlaceholder('Type to add to this turn')).toBe('Type to add')
+  expect(briefPlaceholder('Type to add something')).toBe('Type to add something')
 })
 
 const workFolder: WorkFolder = { defaultPath: '/w', canSandbox: true }

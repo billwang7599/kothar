@@ -169,11 +169,11 @@ test('an empty About you shows what someone might write there', () => {
   expect(AGENTS_EMPTY.global).toBe('Such as: I’m a teacher. Keep answers short.')
 })
 
-test('hints that send you to permissions name the message box’s shield or Settings → Permissions, never the General tab', () => {
+test('hints that send you to permissions name the message box’s shield, Settings → Permissions or the click that opens them, never the General tab', () => {
   const hints = [REMOVE_HOST, EDITS_ANYWHERE_HINT, EDITS_ANYWHERE_ALL_HINT, ALLOW_ALL_HINT, NOT_SANDBOXED_HINT]
   for (const hint of hints) {
     expect(hint).not.toMatch(/Permissions tab|General tab/)
-    expect(hint).toMatch(/shield in (the chat’s|its) message box|Settings → Permissions/)
+    expect(hint).toMatch(/shield in its message box|Settings → Permissions|Click to change/)
   }
   showPanel([docs])
   expect(host.querySelector('section[aria-label="Permissions"]')).toBeNull()

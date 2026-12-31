@@ -114,10 +114,10 @@ test('one letter lists no other agent’s commands; two list those that start wi
   type('/co')
   expect(rows()).toEqual([
     '/compareCompare two files',
-    '/costUsage, as /usage',
+    '/costWhat you’ve used',
     '/contextTools and context, in Settings',
     '/configSettings',
-    '/compactNot needed: Kothar keeps context small itself',
+    '/compactNot needed: Kothar does this for you',
   ])
 })
 
@@ -134,9 +134,9 @@ test('Enter on a command does Kothar’s thing instead of sending it', () => {
 test('/clear, /new and /compact say why Kothar doesn’t need them, and Enter only empties the box', () => {
   const { submit } = renderComposer()
   for (const [typed, line] of [
-    ['/clear', 'No need to start new: Kothar picks what each message sees'],
-    ['/new', 'No need to start new: Kothar picks what each message sees'],
-    ['/compact', 'Not needed: Kothar keeps context small itself'],
+    ['/clear', 'Not needed: a chat never fills up'],
+    ['/new', 'Not needed: a chat never fills up'],
+    ['/compact', 'Not needed: Kothar does this for you'],
   ] as const) {
     type(typed)
     expect(rows()).toEqual([typed + line])

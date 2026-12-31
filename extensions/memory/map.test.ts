@@ -223,7 +223,7 @@ describe('the panels', () => {
   }
   const json = (view: unknown) => JSON.stringify(view)
 
-  it('the stats around the rows explain themselves on hover: the mode, the message count, Next session', async () => {
+  it('the stats around the rows explain themselves on hover: the mode, the message count, Next message', async () => {
     const { tab, chat: c, context } = setup('tree', chat(200), undefined, true)
     const text = json(await tab.render(c, context))
     const hinted = (pattern: RegExp, hint: string) => {
@@ -232,9 +232,9 @@ describe('the panels', () => {
       expect(view, String(pattern)).toBeDefined()
       expect(view!.hint).toBe(hint)
     }
-    hinted(/^Summary tree$/, STATS_HINT.mode.tree)
+    hinted(/^Detailed$/, STATS_HINT.mode.tree)
     hinted(/^200 messages$/, STATS_HINT.messages)
-    hinted(/^Next session: ≈[\d.k]+ tokens of memory$/, STATS_HINT.total)
+    hinted(/^Next message: ≈[\d.k]+ tokens of memory$/, STATS_HINT.total)
 
     const rolling = setup('rolling', chat(200))
     expect(json(await rolling.tab.render(rolling.chat, rolling.context))).toContain(JSON.stringify(STATS_HINT.mode.rolling))
@@ -251,7 +251,7 @@ describe('the panels', () => {
       expect(offText, mode).not.toMatch(/tokens|chars|Next session:/)
       const on = setup(mode, chat(200), undefined, true)
       const onText = json(await on.tab.render(on.chat, on.context))
-      expect(onText, mode).toMatch(/Next session: ≈[\d.k]+ tokens of memory"/)
+      expect(onText, mode).toMatch(/Next message: ≈[\d.k]+ tokens of memory"/)
       expect(onText, mode).toMatch(/chars, sent as ≈[\d.k]+ tokens/)
     }
   })

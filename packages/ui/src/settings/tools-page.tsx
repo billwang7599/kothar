@@ -15,7 +15,7 @@ import { Steady } from '../steady.tsx'
 import { useTokenCountsShown } from '../token-counts.ts'
 import type { PageProps } from './types.ts'
 
-export const TOOLS_PAGE_INTRO = 'What every message in a space starts with: Kothar’s instructions and the tools agents are offered.'
+export const TOOLS_PAGE_INTRO = 'What agents get with every message: Kothar’s instructions and their tools.'
 
 const SOURCE_HINTS: Record<ToolCostSection['source'], string> = {
   context:
@@ -58,7 +58,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
             {cost && (
               <Text kind="name" as="p" {...shown('text-ui')}>
                 {!cost.chat ? (
-                  <span className="text-muted">Make a space to see what its sessions get.</span>
+                  <span className="text-muted">Make a space to see what its agents get.</span>
                 ) : tokensShown ? (
                   <>
                     <Hint text={ESTIMATE_HINT}>
@@ -69,7 +69,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
                     <span className="text-muted">before your first message</span>
                   </>
                 ) : (
-                  <span className="text-muted">What a space’s sessions get before your first message.</span>
+                  <span className="text-muted">What a space’s agents get before your first message.</span>
                 )}
               </Text>
             )}
@@ -95,7 +95,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
         </div>
         {cost?.chat && tokensShown && (
           <p {...shown('text-sm text-faint')}>
-            Not counted: {cost.chat.engineName}’s own prompt and built-in tools, and the conversation itself.
+            Not counted: {cost.chat.engineName}’s own instructions and tools, and the conversation.
           </p>
         )}
       </section>

@@ -214,7 +214,7 @@ test("Copy changes back keeps its buttons outside the list, so only the list scr
 })
 
 test('a narrow message box says what Enter does without when', () => {
-  expect(briefPlaceholder('Enter steers at the next step')).toBe('Enter steers')
+  expect(briefPlaceholder('Working… Enter sends it next')).toBe('Working… Enter sends it')
   expect(briefPlaceholder('Message')).toBe('Message')
 })
 

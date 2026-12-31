@@ -59,7 +59,7 @@ export function uninstallQuestion({ kind, name, local, inUse }: { kind: CatalogK
 // What a community extension says it uses through the extension API, as tags; the ones reaching past Kothar in amber.
 // background: it keeps running while it's on, its tag after the uses.
 export function UsesList({ name, uses, background }: { name: string; uses: readonly ExtensionUse[]; background?: boolean }) {
-  if (!uses.length && !background) return <span className="text-sm text-muted">Asks for nothing through the extension API</span>
+  if (!uses.length && !background) return <span className="text-sm text-muted">Asks for nothing extra</span>
   return <Tags label={asksFor(name)} tags={extensionTags({ uses: [...uses], ...(background && { background: true }) })} />
 }
 
@@ -134,12 +134,11 @@ export function turnOnQuestion(info: ExtensionInfo, communityExtensions: boolean
     changes?.text,
   ]
   const after = [
-    uses.length ? undefined : 'It asks for nothing through the extension API.',
-    'Kothar runs exactly these files. An update runs only once you confirm it.',
+    uses.length ? undefined : 'It asks for nothing extra.',
+    'An update runs only once you confirm it.',
     communityExtensions
       ? undefined
-      : "Community extensions are off, so this turns them on too. Kothar doesn't review community extensions, and " +
-        'each one still stays off until you turn it on.',
+      : "This also turns community extensions on. The others stay off until you turn them on. Kothar doesn't review them.",
     // One turned off and on again in the same run is still loaded, so it starts at once.
     info.community!.running === version ? undefined : startsLater(uses),
   ]

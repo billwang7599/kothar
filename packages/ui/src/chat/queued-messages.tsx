@@ -72,7 +72,7 @@ export const SEND_WORDS = {
 export const QUEUE_EDIT_WORDS = {
   note: 'The queue waits while you edit.',
   taking: 'Taking it back from the agent first…',
-  steer: 'The agent won’t see it while you edit. Save adds it to this turn.',
+  steer: 'The agent won’t see it while you edit. Save adds it.',
   gone: 'Already sent or removed, so this edit didn’t go. Your text is kept here.',
   others: 'Being edited:',
   waits: 'Waits until the edit is saved or cancelled',
@@ -231,7 +231,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                     <div className={`group/row mb-4 flex items-center max-[480px]:flex-wrap rounded border border-dashed py-2 pr-4 pl-10 text-muted ${NO_HOVER ? '' : 'gap-x-8'}`}>
                       <Hint text={q.text} whenCut>
                         <span className="flex min-w-0 flex-1 items-center gap-x-6 max-[480px]:flex-wrap">
-                          {q.steering && <span className={`${LABEL} text-faint`}>Steering in at the next step:</span>}
+                          {q.steering && <span className={`${LABEL} text-faint`}>Joins in at the next step:</span>}
                           {q.report && <span className={`${LABEL} text-faint`}>Subagent {q.report.name} reported:</span>}
                           {/* Open in another window (or left open there before a restart): Edit here picks it up. */}
                           {q.editing && <span className={`${LABEL} text-faint`}>{QUEUE_EDIT_WORDS.others}</span>}
@@ -250,7 +250,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                             variant="ghost"
                             size="icon"
                             className={`shrink-0 disabled:text-faint ${q.editing ? '' : PENCIL}`}
-                            aria-label={q.steering ? 'Edit steered message' : 'Edit queued message'}
+                            aria-label={q.steering ? 'Edit message' : 'Edit queued message'}
                             data-queued-edit={q.id}
                             disabled={!connected || edit !== undefined}
                             ref={(node: HTMLButtonElement | null) => {
@@ -266,7 +266,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                         </Hint>
                       )}
                       {q.steering && !q.takeBack ? (
-                        <span className={`${LABEL} text-faint`}>With the engine, can't be taken back</span>
+                        <span className={`${LABEL} text-faint`}>Already with the agent, can't be taken back</span>
                       ) : (
                         <Hint text={q.maybe ? SEND_WORDS.maybe : q.byUser ? 'Take back' : 'Remove queued message'}>
                           <Button
@@ -298,7 +298,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                 ) : waitsForEdit ? (
                   QUEUE_EDIT_WORDS.waits
                 ) : (
-                  'Sends when this turn ends'
+                  'Sends when this reply is done'
                 )}
               </li>
             )}

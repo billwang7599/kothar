@@ -169,11 +169,11 @@ test('every ⓘ after a hint shares a no-wrap span with its last word', () => {
   // Renders every Settings page in turn; under a loaded test machine that can pass 5 s.
 }, 20_000)
 
-test("Appearance: the ⓘ after 'a row of icons' travels with 'icons'", () => {
+test("Appearance: the ⓘ after 'as icons' travels with 'icons'", () => {
   settings('appearance' as SettingsPage)
-  const hint = [...document.querySelectorAll('[data-row-hint]')].find((el) => el.textContent?.includes('How the launchers above Home show'))!
+  const hint = [...document.querySelectorAll('[data-row-hint]')].find((el) => el.textContent?.includes('Show what’s at the top by name'))!
   const join = hint.querySelector('[data-more-join]')!
   expect(join.textContent).toBe('icons')
   expect(join.querySelector('[data-row-more]')).not.toBeNull()
-  expect(hint.textContent).toBe('How the launchers above Home show: named rows, or a row of icons')
+  expect(hint.textContent).toBe('Show what’s at the top by name, or as icons')
 })

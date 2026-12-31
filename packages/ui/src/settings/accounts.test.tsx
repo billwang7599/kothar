@@ -79,7 +79,7 @@ const base: EngineAccounts = {
 
 test('every account is its email over what it is, with a check on the one in use and no buttons or badges', () => {
   show(base)
-  expect(lines('default')).toEqual(['me2@home.test', 'Claude Pro · your terminal login'])
+  expect(lines('default')).toEqual(['me2@home.test', 'Claude Pro · signed in on this computer'])
   expect(lines('work')).toEqual(['me@work.test', 'Claude Max · added in Kothar'])
   expect(lines('key')).toEqual(['API key ending 1234', 'Added in Kothar'])
   expect(pick('work').getAttribute('aria-pressed')).toBe('true')

@@ -11,7 +11,7 @@ import {
   type PermissionSwitches,
 } from './shared.ts'
 
-export const CUSTOM = { name: 'Custom', about: 'This chat’s switches match no profile. Pick one to use it; until then nothing changes.' }
+export const CUSTOM = { name: 'Custom', about: 'Your own mix of permissions. Pick a profile to replace it.' }
 
 /** The first profile the switches match exactly as the layers resolve them (nearest first), built in first; else 'custom'. */
 export function profileMatching(layers: PermissionSwitches[], custom: readonly PermissionProfile[] = []): string {

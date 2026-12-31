@@ -119,31 +119,30 @@ export function composerWords(
 ): ComposerWords {
   if (status === 'idle') return { placeholder: WAITING_ON.idle, hint: SEND_HINT }
   if (status === 'waiting' && (waitsOn === 'connection' || waitsOn === 'service') && !questionWaits) {
-    return { placeholder: `${WAITS_ON[waitsOn]} Enter sends it now`, hint: 'Sends it now, instead of continuing the cut-off turn' }
+    return { placeholder: `${WAITS_ON[waitsOn]} Enter sends it now`, hint: 'Sends it now, instead of finishing the reply that was cut off' }
   }
   if (status === 'waiting' && waitsOn === 'you' && !questionWaits) return WAITS_ON_YOU_WORDS
   if (status === 'waiting' && waitsOn === 'paused' && !questionWaits) return PAUSED_WORDS
   const waitingOn = questionWaits ? 'Waiting for your answer…' : status === 'waiting' && waitsOn ? WAITS_ON[waitsOn] : WAITING_ON[status]
-  if (status === 'stopping') return { placeholder: `${waitingOn} Enter sends it once it’s stopped`, hint: 'Sends it once the turn stops' }
+  if (status === 'stopping') return { placeholder: `${waitingOn} Enter sends it once it’s stopped`, hint: 'Sends it once this reply stops' }
   const esc = 'Esc'
   if (!steers) {
     return {
-      placeholder: `${waitingOn} Enter sends it after this turn`,
-      hint: `Sends it after this turn · ${formatBinding('Mod+Enter', mac)} sends now · ${esc} stops`,
+      placeholder: `${waitingOn} Enter sends it next`,
+      hint: `Sends when this reply is done · ${formatBinding('Mod+Enter', mac)} sends now · ${esc} stops`,
     }
   }
-  // Plain words for steering: what's typed joins the running turn. No "steers": that's our word, not the user's.
   const cardWaits = questionWaits || status === 'waiting'
-  const steer = cardWaits ? `Adds it to this turn once you answer the ${questionWaits ? 'question' : 'card'}` : 'Adds it to this turn'
+  const steer = cardWaits ? 'Joins in once you answer' : 'Joins what it’s doing'
   return {
     // What the chat is doing shows right above the box (Working… 12s, the card), so the box says only what it's for.
-    placeholder: questionWaits ? 'Answer above, or type to add to this turn' : 'Type to add to this turn',
-    hint: `${steer} · ${formatBinding('Alt+Enter', mac)} queues · ${esc} stops`,
+    placeholder: questionWaits ? 'Answer above, or type to add something' : 'Type to add something',
+    hint: `${steer} · ${formatBinding('Alt+Enter', mac)} sends it after · ${esc} stops`,
   }
 }
 
 /** The placeholder for a narrow box: what Enter does, without when. */
-export const briefPlaceholder = (placeholder: string) => placeholder.replace(/ (at the next step|after this turn|once it’s stopped|now|to this turn)$/, '')
+export const briefPlaceholder = (placeholder: string) => placeholder.replace(/ (once it’s stopped|next|now)$/, '')
 
 type ComposerProps = {
   chat: ChatView
@@ -558,7 +557,7 @@ export const Composer = memo(function Composer(props: ComposerProps) {
           {stashed > 0 && !text.trim() && !quotes.length && canAttach && !archived && (
             <Hint text={['Bring back the newest', formatBinding(keys.stashDraft ?? null)].filter(Boolean).join(' · ')}>
               <Button variant="ghost" size="small" className="shrink-0 text-muted" onClick={() => toggleStash()} data-stashed>
-                {stashed > 1 ? `${stashed} stashed` : 'Stashed'}
+                {stashed > 1 ? `${stashed} set aside` : 'Set aside'}
               </Button>
             </Hint>
           )}

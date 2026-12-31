@@ -13,9 +13,9 @@ type EmptyChatProps = {
 /** Words the empty chat says, kept here so tests and docs read the same ones. */
 export const EMPTY_WORDS = {
   space: (name: string) => `What should we work on in ${name}?`,
-  scratch: 'Agents work in a scratch folder. Pick your own with the folder button above.',
+  scratch: 'No folder yet, so files go in one Kothar made. Pick yours with the folder button above.',
   // On a paired device, which can't add a folder.
-  scratchOnly: 'Agents work in a scratch folder.',
+  scratchOnly: 'No folder yet, so files go in one Kothar made.',
 } as const
 
 /**

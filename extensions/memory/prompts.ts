@@ -11,10 +11,10 @@ export const PARENT_ZOOM_INSTRUCTIONS = "zoom and date read your parent chat's m
 
 // Its prompts (Settings → Memory → Prompts).
 export const PROMPTS = [
-  { id: 'rolling', label: 'How to read the memory (Rolling summary)', text: ROLLING_INSTRUCTIONS, where: 'instructions' },
-  { id: 'rolling-zoom', label: 'How to zoom (Rolling summary)', text: ROLLING_ZOOM_INSTRUCTIONS, where: 'instructions' },
-  { id: 'tree', label: 'How to read the memory (Summary tree)', text: MEMORY_INSTRUCTIONS, where: 'instructions' },
-  { id: 'tree-zoom', label: 'How to zoom (Summary tree)', text: ZOOM_INSTRUCTIONS, where: 'instructions' },
+  { id: 'rolling', label: 'How to read the memory (Simple)', text: ROLLING_INSTRUCTIONS, where: 'instructions' },
+  { id: 'rolling-zoom', label: 'How to zoom (Simple)', text: ROLLING_ZOOM_INSTRUCTIONS, where: 'instructions' },
+  { id: 'tree', label: 'How to read the memory (Detailed)', text: MEMORY_INSTRUCTIONS, where: 'instructions' },
+  { id: 'tree-zoom', label: 'How to zoom (Detailed)', text: ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'search', label: 'How to search', text: SEARCH_INSTRUCTIONS, where: 'instructions' },
   { id: 'parent-zoom', label: 'Reading the memory of the chat that started it (subagents)', text: PARENT_ZOOM_INSTRUCTIONS, where: 'instructions' },
   { id: 'learned-pin', label: 'When to note (Learned)', text: LEARN_INSTRUCTIONS, where: 'instructions' },
@@ -30,14 +30,14 @@ export const PROMPTS = [
   },
   {
     id: 'summarizer-rolling',
-    label: 'The summarizer’s instructions (Rolling summary)',
+    label: 'The summarizer’s instructions (Simple)',
     text: FOLD_INSTRUCTIONS,
     where: 'background',
     description: 'Sent to the model that folds new messages into the summary, outside the chat’s turn.',
   },
   {
     id: 'summarizer-tree',
-    label: 'The summarizer’s instructions (Summary tree)',
+    label: 'The summarizer’s instructions (Detailed)',
     text: COMPACTOR_INSTRUCTIONS,
     where: 'background',
     description: 'Sent to the model that writes the summary lines, outside the chat’s turn.',

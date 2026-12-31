@@ -36,19 +36,19 @@ function hostWith(messages: MemoryMessage[], values: ExtensionValues = {}) {
 
 describe('Memory’s line in the General tab', () => {
   it('names the mode and how many messages are summarized', () => {
-    expect(statusLineOf('rolling', 32, 40).text).toBe('Rolling summary · 32 older messages summarized')
-    expect(statusLineOf('rolling', 1, 40).text).toBe('Rolling summary · 1 older message summarized')
-    expect(statusLineOf('rolling', 0, 3).text).toBe('Rolling summary · nothing summarized yet')
-    expect(statusLineOf('tree', 12, 40).text).toBe('Summary tree · 12 of 40 messages summarized')
-    expect(statusLineOf('tree', 0, 40).text).toBe('Summary tree · nothing summarized yet')
-    expect(statusLineOf('tree', 3, 40).hint).toContain('zoom')
+    expect(statusLineOf('rolling', 32, 40).text).toBe('Simple · 32 older messages summarized')
+    expect(statusLineOf('rolling', 1, 40).text).toBe('Simple · 1 older message summarized')
+    expect(statusLineOf('rolling', 0, 3).text).toBe('Simple · nothing summarized yet')
+    expect(statusLineOf('tree', 12, 40).text).toBe('Detailed · 12 of 40 messages summarized')
+    expect(statusLineOf('tree', 0, 40).text).toBe('Detailed · nothing summarized yet')
+    expect(statusLineOf('tree', 3, 40).hint).toContain('look up')
   })
 
   it('reads a rolling summary’s reach from the chat’s file', () => {
     const messages = messagesOf(40)
     const { files, context } = hostWith(messages, { mode: 'rolling' })
     files.set(ROLLING_FILE, JSON.stringify({ upTo: 32, at: at(31), text: 'Earlier' }))
-    expect(createMemoryExtension().statusLine!(chat, context)?.text).toBe('Rolling summary · 32 older messages summarized')
+    expect(createMemoryExtension().statusLine!(chat, context)?.text).toBe('Simple · 32 older messages summarized')
   })
 
   it('counts a tree’s message summaries that still match their messages', () => {
@@ -61,7 +61,7 @@ describe('Memory’s line in the General tab', () => {
       { id: 0, n: 2, text: 'both', at: at(1) },
     ]
     files.set(SUMMARIES_FILE, lines.map((line) => JSON.stringify(line) + '\n').join(''))
-    expect(createMemoryExtension().statusLine!(chat, context)?.text).toBe('Summary tree · 2 of 10 messages summarized')
+    expect(createMemoryExtension().statusLine!(chat, context)?.text).toBe('Detailed · 2 of 10 messages summarized')
   })
 
   it('keeps its count up to date as messages and summaries arrive, the same as counting the whole chat', async () => {
@@ -81,22 +81,22 @@ describe('Memory’s line in the General tab', () => {
     }
     files.set(SUMMARIES_FILE, JSON.stringify({ id: 0, n: 1, text: 's0', at: at(0) }) + '\n')
     expect(line()).toBe(walk())
-    expect(line()).toBe('Summary tree · 1 of 6 messages summarized')
+    expect(line()).toBe('Detailed · 1 of 6 messages summarized')
     // New messages: counted without the summaries changing.
     messages.push(...messagesOf(9).slice(6))
     expect(line()).toBe(walk())
-    expect(line()).toBe('Summary tree · 1 of 9 messages summarized')
+    expect(line()).toBe('Detailed · 1 of 9 messages summarized')
     // The compactor writes summaries: the count starts over and matches.
     await memory.onStart!(context)
     await memory.whenIdle()
     await memory.onStop!(context)
     expect(line()).toBe(walk())
-    expect(line()).toBe('Summary tree · 9 of 9 messages summarized')
+    expect(line()).toBe('Detailed · 9 of 9 messages summarized')
     // Messages removed: the summaries past them go, and the count follows.
     messages.splice(5)
     await memory.onMessagesRemoved!({ chat, firstMessage: 5 } as never, context)
     expect(line()).toBe(walk())
-    expect(line()).toBe('Summary tree · 5 of 5 messages summarized')
+    expect(line()).toBe('Detailed · 5 of 5 messages summarized')
   })
 
   it('draws the line again when a summary is written', async () => {

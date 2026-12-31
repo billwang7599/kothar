@@ -1168,7 +1168,7 @@ with an amber hairline (**Browser** among them: it acts in the user's signed-in 
 an id this Kothar doesn't know yet reads as its words ("webSearch" → "Web search"), never the raw id. An extension whose
 manifest sets `background: true` gets one more tag, last, **Runs in background** (`BACKGROUND_TAG` in `market-item.tsx`),
 muted like most uses, its tooltip saying what it means ("Kothar keeps it going while it's on, even with nothing open").
-It isn't an API ask, so one with no other uses still says it asks for nothing through the extension API. It gets the
+It isn't an API ask, so one with no other uses still says it asks for nothing extra. It gets the
 dot when the version turned on before didn't say so.
 
 ### The detail pane

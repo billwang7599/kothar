@@ -40,13 +40,13 @@ export function pausedText(reason: string) {
 export function statusLineOf(mode: MemoryMode, summarized: number, total: number) {
   if (mode === 'rolling') {
     return {
-      text: `Rolling summary · ${summarized ? `${plural(summarized, 'older message')} summarized` : 'nothing summarized yet'}`,
+      text: `Simple · ${summarized ? `${plural(summarized, 'older message')} summarized` : 'nothing summarized yet'}`,
       hint: 'One summary, then the latest in full',
     }
   }
   return {
-    text: `Summary tree · ${summarized ? `${summarized.toLocaleString('en-US')} of ${plural(total, 'message')} summarized` : 'nothing summarized yet'}`,
-    hint: 'Summary lines agents can zoom into',
+    text: `Detailed · ${summarized ? `${summarized.toLocaleString('en-US')} of ${plural(total, 'message')} summarized` : 'nothing summarized yet'}`,
+    hint: 'A line per message, which agents can look up',
   }
 }
 

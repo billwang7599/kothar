@@ -2,7 +2,7 @@
 // These live in this window, not the garage.
 import type { ExtensionInfo } from '@kothar/core/shared'
 import { useState } from 'react'
-import { Button, CHAT_NOUN, GROUP, Select, Switch, type SelectOption } from '../controls.tsx'
+import { Button, GROUP, Select, Switch, type SelectOption } from '../controls.tsx'
 import { fetchInstalledFonts } from '../connection.ts'
 import {
   defaultFontSize,
@@ -36,7 +36,7 @@ import { ANCHORS, settingAnchor } from './search.ts'
 import { onPairedDevice } from '../paired-device.ts'
 
 /** What the steps switch does: one plain sentence (the old line ended in a leftover fragment). */
-export const STEPS_HINT = `Each turn’s steps show open instead of folded into one line that sums them up, in every ${CHAT_NOUN.one}.`
+export const STEPS_HINT = 'Show every step of a reply, instead of one line that sums them up.'
 
 function Display() {
   return (
@@ -58,7 +58,7 @@ function MoreDisplay() {
         id={settingAnchor('steps')}
         name="Show every step"
         hint={STEPS_HINT}
-        more="Thinking shows only while a turn runs. Kothar doesn’t save it, so it’s gone once the turn ends."
+        more="Thinking shows only during a reply. Kothar doesn’t save it."
       >
         <Switch label="Show every step" checked={steps} onChange={showStepsByDefault} />
       </SettingRow>
@@ -275,13 +275,13 @@ function ChatWidthRow() {
 const NAV_ROWS: Record<Side, { name: string; hint: string; more: string }> = {
   left: {
     name: 'Left sidebar',
-    hint: 'How the launchers above Home show: named rows, or a row of icons',
-    more: 'Launchers are Artifacts, Research, Notes and the like. Named rows show their keys.',
+    hint: 'Show what’s at the top by name, or as icons',
+    more: 'Such as Home, Artifacts, Research and Notes.',
   },
   right: {
     name: 'Right sidebar',
-    hint: 'How the panel tabs show: named rows, or a row of icons',
-    more: 'Panel tabs are Git, Plan, Memory and the like. With one tab, none show.',
+    hint: 'Show its tabs by name, or as icons',
+    more: 'Such as Git, Plan and Memory. With one tab, none show.',
   },
 }
 

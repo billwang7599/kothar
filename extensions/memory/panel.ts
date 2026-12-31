@@ -49,7 +49,7 @@ export type PanelDeps = {
 
 // The tab's fold under Learned and Browse history: how many of the latest messages go in full, and the map of the log.
 export const HOW_TITLE = 'How memory works'
-export const HOW_ABOUT = 'What each message carries of this chat. Agents zoom into the rest when they need it.'
+export const HOW_ABOUT = 'What each message carries of this chat. Agents look up the rest when they need it.'
 // The row under Learned saying how many of the latest messages go in full; it belongs to the chat's history.
 export const RECENT_LABEL = 'Latest messages'
 // The same row with the summary tree, where the number is set: named as in Settings.
@@ -113,7 +113,7 @@ export const BROWSE_LABEL = 'Browse history'
 export const NO_MESSAGES_TEXT = 'No messages yet, so there’s no history.'
 export const BROWSE_HINT = 'Every message and summary, by when it was written'
 
-const MODE_LABEL: Record<Mode, string> = { tree: 'Summary tree', rolling: 'Rolling summary' }
+const MODE_LABEL: Record<Mode, string> = { tree: 'Detailed', rolling: 'Simple' }
 
 // A couple of words each, the count beside them; what they mean is on hover (and keyboard focus), in one sentence.
 export const PART_LABEL: Record<PartKind, string> = {
@@ -136,14 +136,14 @@ export const PART_HINT: Record<PartKind, string> = {
   summary: 'Older messages, summarized in groups that grow with age.',
   pending: 'Waiting for a summary; sent cut short until then.',
   lines: 'The messages before those, one line each.',
-  'left out': 'Agents only see that these exist, and can zoom in.',
+  'left out': 'Agents know these exist and can look them up.',
 }
 // Said on screen when the left-out messages are opened.
-const LEFT_OUT_TEXT = 'Newer than the summary and too far back for the lines: the agent sees only that they exist, and can zoom them by id.'
+const LEFT_OUT_TEXT = 'Not summarized yet. The agent knows these exist and can look them up.'
 // Said on hover of the stats around the rows: a few words each, what the number means.
 export const STATS_HINT = {
   mode: {
-    tree: 'One-line summaries agents can zoom into',
+    tree: 'One-line summaries agents can look up',
     rolling: 'One summary, rewritten as messages leave',
   } satisfies Record<Mode, string>,
   messages: 'Conversation only: tool calls aren’t counted',
@@ -275,18 +275,18 @@ export function totalsOf(map: MemoryMap) {
 
 // What the chat's history adds to the next session, only while counts show.
 const totalLine = (map: MemoryMap, shown: boolean): ExtensionView[] =>
-  shown ? [{ type: 'text', small: true, tone: 'muted', text: `Next session: ${tokensText(map.sent)} of memory`, hint: STATS_HINT.total }] : []
+  shown ? [{ type: 'text', small: true, tone: 'muted', text: `Next message: ${tokensText(map.sent)} of memory`, hint: STATS_HINT.total }] : []
 
 // The popup's empty state in tree mode: one quiet sentence on what will show up.
 export const EMPTY_TREE_TEXT = 'The whole chat still fits in full; summaries show here once it outgrows that.'
 const wholeLine: ExtensionView = { type: 'text', text: 'This chat fits in full: nothing is summarized.', tone: 'muted' }
 // Under the strip when the summary tree has no summaries yet, so an all-amber strip isn't read as something broken.
-export const NO_SUMMARIES_TEXT = 'No summaries yet. They’re written in the background after each turn.'
+export const NO_SUMMARIES_TEXT = 'No summaries yet. They’re written after each reply.'
 const noSummariesLine: ExtensionView = { type: 'text', small: true, text: NO_SUMMARIES_TEXT, tone: 'muted' }
 // When the next session would get clipped stand-ins for some older lines. No count: the tree's whole to-do list (every
 // message, pair, four… about twice the messages) means nothing to the user, and the Not summarized yet row already
 // says how many messages wait.
-export const WAITING_TEXT = 'Some older messages aren’t summarized yet. That happens in the background after each turn.'
+export const WAITING_TEXT = 'Some older messages aren’t summarized yet. That happens after each reply.'
 const waitingLine = (map: MemoryMap): ExtensionView | undefined =>
   map.parts.some((part) => part.kind === 'pending') ? { type: 'text', small: true, tone: 'muted', text: WAITING_TEXT } : undefined
 
@@ -550,7 +550,7 @@ export function createMemoryPanels(deps: PanelDeps) {
       ...(shown ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: `${formatChars(message.text.length)} chars` }] : []),
       { type: 'markdown', text: cut ? headOf(message.text, MESSAGE_SHOWN_CHARS) : message.text },
       ...(cut
-        ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Cut short here. Agents can zoom into the whole message.' }]
+        ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Cut short here. Agents can look up the whole message.' }]
         : []),
     ]
   }
@@ -622,7 +622,7 @@ export function createMemoryPanels(deps: PanelDeps) {
         ],
       },
       { type: 'markdown', text: cut ? headOf(message.text, MESSAGE_SHOWN_CHARS) : message.text },
-      ...(cut ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Cut short here. Agents can zoom into the whole message.' }] : []),
+      ...(cut ? [{ type: 'text' as const, small: true, tone: 'muted' as const, text: 'Cut short here. Agents can look up the whole message.' }] : []),
       {
         type: 'row',
         children: [
@@ -821,9 +821,9 @@ export function createMemoryPanels(deps: PanelDeps) {
       type: 'stack',
       gap: 'tight',
       children: [
-        { type: 'heading', text: 'Rolling summary' },
-        { type: 'text', text: 'In the order the next session reads them.', small: true, tone: 'muted' },
-        { type: 'list', label: 'Rolling summary', items },
+        { type: 'heading', text: 'Summary' },
+        { type: 'text', text: 'In the order the agent reads them.', small: true, tone: 'muted' },
+        { type: 'list', label: 'Summary', items },
       ],
     }
   }

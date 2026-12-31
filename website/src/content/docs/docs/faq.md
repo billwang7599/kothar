@@ -216,7 +216,7 @@ of its own, one whose update needs a restart, or one that didn't stop cleanly. C
 
 Turn on **Let Kothar contact the Marketplace** in **Settings → Marketplace → More**.
 Until then, **Browse…** stays greyed out. Your skills and MCP servers don't need it: **⌘⇧X** opens them as **Skills
-and tools**, and **Open Skills** and **Open Tools** in **⌘P** work either way.
+and MCP servers**, and **Open Skills** and **Open MCP servers** in **⌘P** work either way.
 
 ### "Lost connection to Kothar. Reconnecting…"
 

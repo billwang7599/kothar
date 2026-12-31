@@ -7,7 +7,6 @@ import {
   BUILT_IN_PROFILES,
   editsAnywhere,
   GLOBAL_CONTEXT,
-  PERMISSION_SWITCHES,
   switchedOn,
   type ContextItem,
   type PermissionSwitch,
@@ -23,17 +22,15 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
   allowAll: {
     label: 'Allow all',
     about:
-      'On: no sandbox, and every request is approved without asking, logins and keys included, and so are merging or ' +
-      'discarding a subagent’s changes and an agent’s forget. Only folders set to Read only stay read only. The other ' +
-      'switches are kept for when you turn it off. From the chat’s next message.',
+      'Nothing asks first, logins and keys included, and agents can write anywhere but folders set to Read only. That ' +
+      'covers merging or discarding a subagent’s changes too. From the chat’s next message.',
     amberWhileOn: true,
   },
   editAnywhere: {
     label: 'Allow edits outside the work folder, asking first',
     about:
-      'On: no sandbox, and edits outside the work folder and the folders set to Edit in place ask you first. Off: ' +
-      'agents write only in the chat’s folder in the work folder and in folders set to Edit in place, and edits ' +
-      'elsewhere are denied. From the chat’s next message.',
+      'Agents may edit files anywhere once you approve it. Off, they can change only the space’s folders and temporary ' +
+      'ones. From the chat’s next message.',
     amberWhileOn: true,
   },
   autoRunCommands: {
@@ -46,16 +43,14 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
   autoNetworkCommands: {
     label: 'Run network commands without asking',
     about:
-      `Agents also run commands that publish or reach the network (${ASK_FIRST_COMMANDS.join(', ')}) without ` +
-      'asking you first. Off, those ask, but a script that goes online by itself doesn’t. Only matters while Run ' +
-      'commands without asking is on.',
+      `Includes commands that publish or use the network (${ASK_FIRST_COMMANDS.join(', ')}). Off, those ask, but a ` +
+      'script can still go online by itself. Only matters while Run commands without asking is on.',
   },
   autoEnvCommands: {
     label: 'Let commands use .env files without asking',
     about:
-      '.env files often hold keys and passwords. On: sandboxed commands that read or edit a project’s .env files, ' +
-      'and reads of them, run without asking you first. SSH keys, other logins and Kothar’s saved accounts still ' +
-      'ask. Only matters while Run commands without asking is on.',
+      'These files often hold keys and passwords. On, agents may read a project’s .env files, and commands may use ' +
+      'them, without asking. SSH keys and other logins still ask. Only matters while Run commands without asking is on.',
   },
   autoFetch: {
     label: 'Fetch web pages without asking',
@@ -64,23 +59,21 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
   autoMcp: {
     label: 'Use MCP tools without asking',
     about:
-      'Agents use the tools of the MCP servers turned on in the space without asking you first. They run on their own ' +
-      'servers, outside the sandbox. Kothar’s own tools never ask.',
+      'Agents use the space’s MCP servers, such as GitHub, without asking. These can act outside the space’s folders. ' +
+      'Kothar’s own tools never ask.',
   },
   autoReadInSpace: {
     label: 'Read in the space without asking',
     about:
-      'Agents read and search files in the space without asking you first: its work folder, its checkouts and the ' +
-      'folders added to it. Reads outside it ask, as do paths that lead out through .. or a symlink, but commands that ' +
-      'run without asking can read there too. Logins, keys and .env files still ask. Only matters while Read anywhere without asking is off.',
+      'Agents read and search files in the space’s folders without asking. Reading elsewhere asks, but commands that ' +
+      'run without asking can read there too. Logins, keys and .env files still ask. Only matters while Read anywhere ' +
+      'without asking is off.',
   },
   autoRead: {
     label: 'Read anywhere without asking',
     about:
-      'Agents read and search files outside the work folder, and run commands that only read (ls, cat, grep, ' +
-      'git status, git log…), without asking, sandboxed or not. Logins and keys still ask: ~/.ssh, ~/.aws, ' +
-      '~/.gnupg, ~/.config/gh, Keychains, .netrc, .env files (unless Let commands use .env files without asking lets ' +
-      'them through) and Kothar’s saved accounts.',
+      'Agents read and search files anywhere on this computer, and run commands that only read, without asking. Logins ' +
+      'and keys still ask, and so do .env files unless commands may use them without asking.',
   },
 }
 // What Allow all does, shown under it while it's on: the Allow all profile's own words.
@@ -89,13 +82,13 @@ export const ALLOW_ALL_ON = BUILT_IN_PROFILES.find((p) => p.id === 'allow-all')!
 /** Turns Allow all on only once the user says yes in a danger confirm; turning it off never asks. */
 export async function setAllowAll(enabled: boolean, scope: string, apply: (enabled: boolean) => void) {
   const body =
-    'Agents run without the sandbox, and every request is approved without asking: logins and keys, merging or ' +
-    'discarding a subagent’s changes, and forget. Only folders set to Read only stay read only.'
+    'Agents can change any file, run any command and use your logins and keys without asking. That includes merging or ' +
+    'discarding a subagent’s changes, and forgetting messages. Folders set to Read only stay read only.'
   if (enabled && !(await confirm({ text: `Allow everything ${scope}?`, body, ok: 'Allow all', danger: true }))) return
   apply(enabled)
 }
 
-export const FOLDED_SWITCHES = `The other ${PERMISSION_SWITCHES.length - 1} switches and the allowed SSH hosts are kept, but not used while Allow all is on.`
+export const FOLDED_SWITCHES = 'The other switches and the allowed SSH hosts are kept for when you turn Allow all off.'
 
 /** The global AGENTS.md among a chat's context items, for Settings → Agents → About you. */
 export const aboutYouOf = (items: readonly ContextItem[] | undefined) =>

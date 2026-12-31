@@ -79,10 +79,10 @@ test('a change to the queue, the status or the connection still shows at once', 
   render(viewOf({}))
   render(viewOf({ queue: [...QUEUE, { id: 'q2', text: 'Then run the tests' }] }))
   expect(container.textContent).toContain('Then run the tests')
-  expect(container.textContent).toContain('Sends when this turn ends')
+  expect(container.textContent).toContain('Sends when this reply is done')
   // The computer goes offline with the turn over: the queue's last line says they go once it's back.
   render(viewOf({ status: 'idle', queue: [...QUEUE] }), { offline: true, reason: 'os' })
-  expect(container.textContent).not.toContain('Sends when this turn ends')
+  expect(container.textContent).not.toContain('Sends when this reply is done')
   expect(container.textContent).toContain("Sends when you're back")
 })
 

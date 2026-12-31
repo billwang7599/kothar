@@ -144,7 +144,7 @@ export function SearchPalette({ open, close, chats, selectedId, search, connecte
           {
             id: 'marketplace',
             label: marketplaceName(marketplaceOn),
-            detail: marketplaceOn ? 'Extensions, MCP servers, themes and skills' : 'Your skills and MCP servers, and the built-in ones',
+            detail: marketplaceOn ? 'Extensions, MCP servers, themes and skills' : 'Your skills and MCP servers, and Kothar’s own',
             keys: keys.marketplace ?? undefined,
             run: openMarketplace,
           },

@@ -61,21 +61,19 @@ const FOLDER_MODE_UI: Record<FolderMode, { label: string; about: string }> = {
   edit: {
     label: 'Edit in place',
     about:
-      'Agents write in this folder itself, still sandboxed. Logins, keys and .env files in it still ask. It has no ' +
-      'git history, so an edit can’t be undone.',
+      'Agents change the files here directly. With no git history, edits can’t be undone.',
   },
   copy: {
     label: 'Work on a copy',
     about:
-      'Kothar copies this folder into the work folder once, and agents write only there. You review their changes ' +
-      'and copy them back. node_modules and .git folders inside it aren’t copied.',
+      'Agents change a copy. You review their changes and copy them back. node_modules and .git aren’t copied.',
   },
   readOnly: { label: 'Read only', about: 'Agents read this folder but never write in it.' },
 }
 // Where agents edit a git folder (Settings → General → Where agents edit, and each folder's own pick).
 export const GIT_MODE_UI: Record<GitMode, { label: string; about: string }> = {
-  folder: { label: 'In the folder', about: 'Agents edit here; subagents each get a copy.' },
-  worktree: { label: 'On a separate branch', about: 'Agents edit a copy on a branch you merge.' },
+  folder: { label: 'In the folder', about: 'Agents edit here. Subagents each get a worktree.' },
+  worktree: { label: 'On a separate branch', about: 'Agents edit in a worktree, on a branch you merge.' },
 }
 export const EDIT_IN_PLACE_WARNING = 'No git here, so edits can’t be undone.'
 const FOLDER_MODE_HINT ='A pick here is for this chat and the subagents it starts. From the chat’s next message.'
@@ -494,7 +492,7 @@ export function PathRow({
           <FolderModeRow item={item} mode={item.mode} chatId={chatId} disabled={readOnly} send={send} warn={false} />
         )}
         {folder && item.unborn && (
-          <span className="text-xs text-muted">Git repo with no commits yet: checked out from the first message after its first commit</span>
+          <span className="text-xs text-muted">No commits yet. Agents get it from the message after its first one.</span>
         )}
         {folder && item.mode === 'copy' && !item.blocked && (
           <CopyRow chatId={chatId} path={item.path} copy={item.copy} disabled={readOnly} send={send} />
@@ -765,7 +763,7 @@ export function WorkFolderRow({ chatId, path, disabled, send, errors }: {
   )
 }
 
-const SETUP_SCRIPT_ABOUT = "Runs in each new subagent's worktree of a git folder before its first message, such as npm ci."
+const SETUP_SCRIPT_ABOUT = "Runs first in each new subagent's worktree, such as npm ci."
 
 // A space's install command for its subagents' own copies (worktrees): a quiet row showing it (or None) that opens its
 // box on a click. Saved when the box loses focus.
