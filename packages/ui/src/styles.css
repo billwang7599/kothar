@@ -323,9 +323,9 @@
 }
 
 /* A scrollbar that floats inside its box: a thin pill inset from the edges, so it never runs into a rounded
-   corner, a border or a close button. --scroll-top / --scroll-bottom set how far the track stays from the top
-   and bottom (default 12px, the dialog radius). Browsers without ::-webkit-scrollbar (Firefox) keep the thin
-   bar from the base layer. */
+   corner, a border or a close button. --scroll-top sets how far the track stays from the top (default 12px, the
+   dialog radius, as at its other ends). Browsers without ::-webkit-scrollbar (Firefox) keep the thin
+   bar from the base layer. Any bar shows only while its box is being scrolled (scrollbars.ts); its room is always kept. */
 .scroll-inset {
   scrollbar-gutter: stable;
 }
@@ -347,35 +347,17 @@
   .scroll-inset::-webkit-scrollbar {
     width: 14px;
     height: 14px;
-    background: transparent;
   }
 
   .scroll-inset::-webkit-scrollbar-track {
     background: transparent;
-    margin: var(--scroll-top, 12px) var(--scroll-x, 12px) var(--scroll-bottom, 12px);
-  }
-
-  /* Small bordered boxes (previews, logs): a narrower bar and a shorter inset. */
-  .scroll-inset-tight {
-    --scroll-top: 6px;
-    --scroll-bottom: 6px;
-    --scroll-x: 6px;
-  }
-
-  .scroll-inset-tight::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-
-  .scroll-inset-tight::-webkit-scrollbar-thumb {
-    border-width: 3px;
+    margin: var(--scroll-top, 12px) 12px 12px;
   }
 
   .scroll-inset::-webkit-scrollbar-thumb {
     min-height: 32px;
     border: 4px solid transparent;
     border-left-width: 5px;
-    border-radius: 0;
     background: var(--border) padding-box;
   }
 
@@ -386,6 +368,20 @@
 
   .scroll-inset::-webkit-scrollbar-corner {
     background: transparent;
+  }
+
+  /* Small bordered boxes (previews, logs): a narrower bar and a shorter inset. */
+  .scroll-inset-tight::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .scroll-inset-tight::-webkit-scrollbar-track {
+    margin: 6px;
+  }
+
+  .scroll-inset-tight::-webkit-scrollbar-thumb {
+    border-width: 3px;
   }
 }
 

@@ -46,6 +46,10 @@ const BASE = `
   color: var(--k-text);
   background: transparent;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Shown only while its box is being scrolled, as in the app (scrollbars.ts). */
+:where(*) {
   scrollbar-width: thin;
   scrollbar-color: var(--k-border) transparent;
 }

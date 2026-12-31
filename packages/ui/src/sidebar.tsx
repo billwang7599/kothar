@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { AnimatePresence, m, useIsPresent, useReducedMotionConfig } from 'motion/react'
 import { HoverCard } from 'radix-ui'
 import { bySpaceOrder, type ChatStatus, type ClientMessage, type EngineInfo, type SpaceGroup } from '@kothar/core/shared'
 import { collapseGroup, useCollapsedGroups } from './collapsed-groups.ts'
-import { Button, CHAT_NOUN, Chevron, Hint, MOTION, NAV_LABEL, showToast, useCollapse, useSettled } from './controls.tsx'
+import { Button, CHAT_NOUN, Chevron, Hint, MOTION, NAV_LABEL, showToast, useCollapse, useEdgeFade, useSettled } from './controls.tsx'
 import { LineIcon } from './line-icon.tsx'
 import { foldChat, useFoldedChats } from './folded.ts'
 import { chatTree, dotStatus, familyOf, folderOf, groupOf, workerRequests, type ChatView, type TreeRow } from './state.ts'
@@ -360,6 +360,12 @@ export function ChatNav({
   // When the order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, another window), rows slide there.
   const reduce = !!useReducedMotionConfig()
   const list = useRef<HTMLElement>(null)
+  // With no scrollbar at rest, a list cut between two rows would look whole.
+  const [fade] = useEdgeFade<HTMLElement>('y')
+  const listed = useCallback((nav: HTMLElement | null) => {
+    list.current = nav
+    return fade(nav)
+  }, [fade])
   const order = [...groups.map((g) => `group:${g.id}`), ...tree.active.map((r) => r.chat.id)]
   // Extension chats (Home) sort first; they sit above the spaces, apart from them.
   const firstSpace = tree.active.findIndex((r) => r.depth === 0 && !r.chat.extension)
@@ -647,7 +653,7 @@ export function ChatNav({
     <RovingContext.Provider value={roving}>
     <ReorderSlide order={order} list={list} reduce={reduce}>
     {/* Its right side is scroll-inset's 14 px scrollbar gutter (pr-0); Firefox gets it as padding (styles.css). */}
-    <nav ref={list} className="@container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8" data-reorder onKeyDown={listKeys}>
+    <nav ref={listed} className="edge-fade-y @container relative isolate flex min-w-0 flex-1 scroll-inset flex-col gap-1 overflow-x-hidden overflow-y-auto pt-10 pr-0 pb-8 pl-8" data-reorder onKeyDown={listKeys}>
       {/* One hover wash for the whole list, gliding from row to row (the launchers have their own). */}
       <HoverGlide />
       {launchers}

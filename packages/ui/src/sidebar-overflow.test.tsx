@@ -150,3 +150,16 @@ test('while labels show, every row keeps the same room for the fold and the ⋯,
   // The ⋯'s own place is 24 px plus a 2 px margin: the spacer matches it.
   expect(classes(row('p').nextElementSibling!.nextElementSibling)).toEqual(expect.arrayContaining(['mr-2']))
 })
+
+test('a list cut short fades at the edge with more to see: no scrollbar shows at rest to say so', () => {
+  render()
+  const nav = container.querySelector<HTMLElement>('nav')!
+  expect(nav.classList.contains('edge-fade-y')).toBe(true)
+  Object.defineProperties(nav, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } })
+  const faded = (scrollTop: number) => {
+    nav.scrollTop = scrollTop
+    act(() => void nav.dispatchEvent(new Event('scroll')))
+    return ['data-fade-start', 'data-fade-end'].map((side) => nav.hasAttribute(side))
+  }
+  expect([faded(0), faded(200), faded(600)]).toEqual([[false, true], [true, true], [true, false]])
+})

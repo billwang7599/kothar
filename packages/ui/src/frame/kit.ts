@@ -11,6 +11,7 @@
  */
 import { KIT_CSS } from './kit-css.ts'
 import { tokensOf, TOKENS_ID } from './kit-tokens.ts'
+import { showScrollbarsOnScroll } from '../scrollbars.ts'
 
 // The fonts' @font-face rules, written in when the kit is built (frame-libraries.ts).
 declare const __KOTHAR_FONTS__: string
@@ -19,6 +20,7 @@ const style = document.createElement('style')
 style.id = 'kothar-kit'
 style.textContent = `${typeof __KOTHAR_FONTS__ === 'string' ? __KOTHAR_FONTS__ : ''}\n${KIT_CSS}`
 document.head.append(style)
+showScrollbarsOnScroll()
 
 addEventListener('message', (e) => {
   if (e.source !== parent) return

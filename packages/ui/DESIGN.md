@@ -884,6 +884,10 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
 
 - **Radii** (styles.css): `rounded-sm` 2 px, `rounded` 3 px, `rounded-lg` 4 px, `rounded-xl` 6 px. Scrollbar thumbs
   are square too; switches are round pills ([Switches](#switches)).
+- **Scrollbars show only while the user scrolls** (`scrollbars.ts`): that box's alone, gone a second after, kept while
+  the pointer is on it or drags it, and never for a scroll Kothar makes. Their room is always kept, so nothing moves. A
+  list or line cut where it could pass for whole gets an edge fade (`useEdgeFade`), as the sidebar's list does. Phones
+  keep their own bars, and more contrast keeps them all.
 - **Elevation** (`ELEVATION` in themes.tsx): paper on a desk. Each level is a hard 1 px contact line plus one or two
   soft ambient layers that widen with the height (`raised` 6 px, `floating` 20–40 px, `overlay` 44–88 px), all lit
   from above. Dark shadows are stronger and keep a 1 px top highlight (the theme test requires it). Light ones are ink

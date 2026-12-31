@@ -83,6 +83,10 @@ how to run it. Run both after any change to the chat's scrolling.
 - `scripts/check-scroll-up.mjs` scrolls up every way a person can while a reply streams and fails if the line being
   read moves.
 
+`scripts/check-scrollbars.mjs` checks the bars themselves in Chromium, WebKit and Firefox, by their pixels: none at rest
+or for a scroll Kothar makes, the scrolled box's alone while the user scrolls, kept while held or pointed at, and nothing
+moved. Run it after a change to `scrollbars.ts` or to a scrollbar's style, on its own: a busy machine reads the bars late.
+
 ## Jobs on kothar-ci
 
 A job on kothar-ci cleans up after itself (`scripts/ci-job.mjs`). Copy the code into

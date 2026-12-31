@@ -81,6 +81,7 @@ import { receiveToolCost } from './settings/tool-cost-store.ts'
 import { receiveNaming } from './chat/message-actions.tsx'
 import { coveredByDialog, wantComposerFocus } from './composer-focus.ts'
 import { followWindowFocus } from './window-focus.ts'
+import { showScrollbarsOnScroll } from './scrollbars.ts'
 import { useSheetEscape } from './sheet.ts'
 import { useUpdates, type UpdatesBridge } from './updates.ts'
 import type { FullDiskAccessBridge } from './settings/full-disk-access.tsx'
@@ -94,6 +95,7 @@ import './styles.css'
 import './diff-tints.css'
 
 followWindowFocus()
+showScrollbarsOnScroll()
 // The desktop window has no address bar for Tab to reach past the last control (tab-wrap.ts).
 if (window.kothar) void import('./tab-wrap.ts').then((m) => m.wrapTabAtEnds())
 retireSetupKeys()
