@@ -5,6 +5,7 @@ import { appendFileSync, closeSync, existsSync, fstatSync, ftruncateSync, mkdirS
 import { basename, join } from 'node:path'
 import { isOldHome, withKept, withoutKept } from './home-to-space.ts'
 import type { LogsAhead } from './logs-ahead.ts'
+import { asLeft, takenOut } from './put-away.ts'
 import { withoutBidiControls, type ChatEntry, type ChatInfo } from './shared.ts'
 import { writeFileLater } from './safe-save.ts'
 import { isRecord, messageOf, readJsonFile, writeFileAtomic } from './util.ts'
@@ -18,7 +19,7 @@ export const saveChatFile = (dir: string, info: ChatInfo, later?: { landed: () =
   const done = doing('saving a chat', info.id)
   try {
     const file = join(dir, 'chat.json')
-    const text = JSON.stringify(withKept(info), null, 2) + '\n'
+    const text = JSON.stringify(withKept(asLeft(info)), null, 2) + '\n'
     if (later) writeFileLater(file, text, later)
     else writeFileAtomic(file, text)
   } finally {
@@ -107,7 +108,7 @@ export const readChat = (dir: string, fallback: ChatInfo, declared?: { name: str
   const entries = logs?.take(dir) ?? readLog(logFileOf(dir))
   const resave = !existsSync(file) || oldHome || !!declared || (parentId !== undefined && !info.parentId) || context !== undefined
   const away = !declared && typeof extension === 'string' && extension ? extension : undefined
-  return { info, entries, resave, ...(away && { away }) }
+  return { info: takenOut(info), entries, resave, ...(away && { away }) }
 }
 
 /**

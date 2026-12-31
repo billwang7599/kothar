@@ -12,6 +12,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { chromium, webkit, type BrowserType, type Page } from 'playwright'
+import { SEEDED_AT } from '../seeded-at.ts'
 import { browserLock } from '../../scripts/ci-lock.mjs'
 
 const REPO = new URL('../../', import.meta.url)
@@ -88,7 +89,7 @@ async function startKothar() {
   const garage = mkdtempSync(join(tmpdir(), 'kothar-shots-'))
   mkdirSync(join(garage, 'work'), { recursive: true })
   let n = 0
-  const at = () => new Date(Date.parse('2026-12-01T00:00:00.000Z') + ++n * 1000).toISOString()
+  const at = () => new Date(Date.parse(SEEDED_AT) + ++n * 1000).toISOString()
   const lines = ['-  const total = rows.reduce((a, r) => a + round(r.amount), 0)', '+  const total = round(rows.reduce((a, r) => a + r.amount, 0))', '   return format(total, options)', '-  return `$${total.toFixed(2)}`', '+  return money(total, options.currency, options.locale)']
   const diffs = [{ path: 'src/invoices/render-table.ts', hunks: [{ oldStart: 40, newStart: 40, lines }], added: 2, removed: 2 }]
   ;[SPACE, OTHER].forEach((space, i) => {

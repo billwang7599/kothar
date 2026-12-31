@@ -22,6 +22,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { SEEDED_AT } from '../bench/seeded-at.ts'
 import { browserLock } from './ci-lock.mjs'
 
 const args = process.argv.slice(2)
@@ -48,7 +49,7 @@ if (walkDir) mkdirSync(walkDir, { recursive: true })
 const SPACE = 'xb000001'
 const SUBAGENT = 'xb000002'
 const PLAN_AT = '2026-12-01T00:10:00.000Z'
-const at = (i) => new Date(Date.UTC(2026, 11, 1) + i * 60_000).toISOString()
+const at = (i) => new Date(Date.parse(SEEDED_AT) + i * 60_000).toISOString()
 const CODE = {
   ts: 'export function total(items: { price: number; qty: number }[]): number {\n  // Sum of every line\n  return items.reduce((sum, item) => sum + item.price * item.qty, 0)\n}',
   py: 'def total(items):\n    """Sum of every line."""\n    return sum(i["price"] * i["qty"] for i in items)\n',

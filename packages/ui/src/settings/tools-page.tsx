@@ -41,7 +41,7 @@ export function ToolsPage({ engines, engineTools, extensions, chats = [], aboutY
   const cost = counted ?? last
   const shown = (className = '') => (counted ? { className } : { inert: true, className: `invisible ${className}` })
   const tokensShown = useTokenCountsShown()
-  const spaces = chats.filter((c) => !c.parentId && !c.worker && !c.archived)
+  const spaces = chats.filter((c) => !c.parentId && !c.worker)
   const text = filter.trim().toLowerCase()
   const sections = [...(cost?.sections ?? [])]
     .filter((s) => s.source !== 'engine')

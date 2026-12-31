@@ -291,7 +291,7 @@ type Props = {
   /** The transcript's scrolling list: only text selected inside it is quoted, and the button hides when the
    * selection scrolls out of it. */
   within: RefObject<HTMLElement | null>
-  /** False while the message box can't take text (disconnected, archived): no button. */
+  /** False while the message box can't take text (disconnected): no button. */
   enabled: boolean
   /** Adds the quote to the message box. */
   quote: (quote: Quote) => void

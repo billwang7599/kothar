@@ -68,20 +68,17 @@ function withHost(parts: Partial<Extension> = {}, script?: FakeStep[], machine?:
 }
 
 describe('lifecycle hooks', () => {
-  it('hear when chats are created, archived, unarchived and removed', async () => {
+  it('hear when chats are created and removed', async () => {
     const heard: string[] = []
     const t = start({
       onChatCreated: (chat) => void heard.push(`created ${chat.name} ${chat.status}`),
-      onChatArchived: (chat, archived) => void heard.push(`${archived ? 'archived' : 'unarchived'} ${chat.name}`),
       onChatRemoved: (chat) => void heard.push(`removed ${chat.name}`),
     })
     t.create('Another')
     heard.length = 0
     const id = t.create('Alpha')
-    t.handle({ type: 'chat.archive', chatId: id, archived: true })
-    t.handle({ type: 'chat.archive', chatId: id, archived: false })
     t.handle({ type: 'chat.delete', chatId: id })
-    expect(heard).toEqual(['created Alpha idle', 'archived Alpha', 'unarchived Alpha', 'removed Alpha'])
+    expect(heard).toEqual(['created Alpha idle', 'removed Alpha'])
   })
 
   it('hear a space removed with its work folder and checkouts, after each of its chats, and only for spaces', async () => {

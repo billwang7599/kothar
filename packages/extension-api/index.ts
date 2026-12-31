@@ -197,6 +197,7 @@ export type ChatDetail = ChatSummary & {
   model?: string
   runEngine?: string
   status: ChatStatus
+  // Always false after Kothar 0.6.3, the last that could archive a space.
   archived: boolean
   // The extension whose own chat this is (Home's is 'home'). It says who owns the chat, not what the chat can do:
   // check keepsContext, worker or parentId for that.
@@ -279,9 +280,10 @@ export type ChatEntry = { at: string } & (
   // modes: the composer modes it was sent with, each "<extension id>\n<toggle id>"; for a midTurn one, those on for the
   // turn it joined.
   // sent: the id the window gave it, so the same message sent again after a dropped connection doesn't run twice.
+  // typedAt: when the user sent it, for one that waited in the queue: `at` is when its turn took it in.
   // again: Kothar ran the turn again with this message (ExtensionHost.retry, the user's Try again): a copy of one earlier
   // in the log, which is the one that shows. Also on a worker.report.
-  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true; from?: string; modes?: string[]; sent?: string; again?: true }
+  | { type: 'user.message'; text: string; attachments?: Attachment[]; midTurn?: true; from?: string; modes?: string[]; sent?: string; typedAt?: string; again?: true }
   // quiet: a quiet child's report, logged for the user (NewChatSpec.showReport); it didn't start a turn.
   // from: an extension's report (ExtensionHost.report), by that extension's id; chatId is then the extension's id too.
   // changes: a subagent with its own checkouts changed something there, one line per repo; it waits for review.
@@ -462,7 +464,7 @@ export type CompletionRequest = { system: string; prompt: string; schema?: objec
 // reporting a failure. Any other failure has no kind.
 export type CompletionErrorKind = 'slept' | 'timeout' | 'offline'
 
-// An extension's chat is pinned, can't be renamed, archived or deleted, and keeps no folders, files or AGENTS.md of its
+// An extension's chat is pinned, can't be renamed or deleted, and keeps no folders, files or AGENTS.md of its
 // own. prompt: the id of one of the extension's prompts (where 'instructions') that holds these instructions, so the
 // user can edit them in Settings; Kothar then sends the user's edit, else instructions.
 export type ExtensionChat = { id: string; name: string; instructions: string; prompt?: string; seesAll?: boolean }
@@ -578,7 +580,7 @@ export type ExtensionHost = {
   // view only (the user can watch and stop it, not write to it), working in its space's work folder and checkouts,
   // seeing its parent's memory as it was at launch, on the models of `role` (default 'workers'). Its final reply joins
   // the parent's queue as a report and wakes it, and it is removed once it has reported. A child takes its folders from
-  // its space (so no folders or files), can't have children of its own, and its parent must not be archived. Every
+  // its space (so no folders or files), can't have children of its own. Every
   // running child counts toward Settings → Agents › Subagents' limit, spawn_subagent's and extensions' alike; one
   // started over it waits with its first message queued and starts when a slot frees. With quiet, its reply comes to
   // the extension instead (NewChatSpec.quiet).
@@ -592,7 +594,7 @@ export type ExtensionHost = {
   // the transcript as a report under name, queued for the agent (after a running turn, or at once when the chat is idle)
   // and waking it, so it can tell the user. text is what the agent reads; error, why the work ended early, if it did.
   // For work an agent asked for and didn't wait on, such as a research run; not for chatter. Throws when the chat is
-  // gone or archived.
+  // gone.
   report(chatId: string, report: ExtensionReport): void
   // Every chat the user can see, spaces and subagents.
   chats(): ChatDetail[]
@@ -706,7 +708,7 @@ export type ExtensionHost = {
   // "≈1.2k". undefined while the user has Show token counts off (the default): show no count then. Each panel draws
   // again when the setting changes.
   estimateTokens(text: string): { tokens: number; label: string } | undefined
-  // The chatStorage of every chat Kothar keeps, by chat id: spaces, subagents, archived chats, and an extension's own chat
+  // The chatStorage of every chat Kothar keeps, by chat id: spaces, subagents, and an extension's own chat
   // (Home) even while that extension is off and its chat isn't shown. For housekeeping across chats, such as how much
   // disk an extension's files take, or removing them; not for reading chats the user can't see.
   everyChatStorage(): { chatId: string; storage: ExtensionStorage }[]
@@ -2304,6 +2306,7 @@ export type Extension = {
   onChatCreated?(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
   // The chat is gone from the core by now; its log and folder too.
   onChatRemoved?(chat: ChatDetail, context: ExtensionContext): void | Promise<void>
+  // Not called after Kothar 0.6.3, the last that could archive a space. Still here for extensions that declare it.
   onChatArchived?(chat: ChatDetail, archived: boolean, context: ExtensionContext): void | Promise<void>
   // The user deleted messages from the chat, or cut it back to edit or undo one (MessagesRemoved). Whatever the
   // extension kept that quotes them (summaries, copies of prompts) should go, since users delete what they pasted by

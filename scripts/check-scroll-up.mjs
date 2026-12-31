@@ -22,6 +22,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { SEEDED_AT } from '../bench/seeded-at.ts'
 import { browserLock } from './ci-lock.mjs'
 
 const [distArg, portArg = '4993'] = process.argv.slice(2)
@@ -37,7 +38,7 @@ const { chromium } = createRequire(`${process.env.NODE_PATH ?? join(root, 'node_
 const SENTENCE = 'The parser reads one token at a time and keeps a small stack of open blocks, closing each one as its end arrives. '
 const garage = `/tmp/scroll-up-${port}`
 rmSync(garage, { recursive: true, force: true })
-const at = (i) => new Date(Date.UTC(2026, 10, 1) + i * 60_000).toISOString()
+const at = (i) => new Date(Date.parse(SEEDED_AT) + i * 60_000).toISOString()
 const history = []
 for (let t = 0; t < 12; t++) {
   history.push({ at: at(t * 4 + 1), type: 'user.message', text: `Earlier question ${t}` })

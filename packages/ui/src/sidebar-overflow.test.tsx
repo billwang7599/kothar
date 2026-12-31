@@ -6,7 +6,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { reloadCollapsed } from './collapsed-groups.ts'
 import { ChatNav } from './sidebar.tsx'
 import type { ChatView } from './state.ts'
 
@@ -17,7 +16,6 @@ let container: HTMLElement
 
 beforeEach(() => {
   localStorage.clear()
-  reloadCollapsed()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -45,7 +43,7 @@ const chat = (change: Partial<ChatView>): ChatView => ({
 
 // A space on one engine, a chain of workers under it (one on another engine), and a space on a third engine.
 const CHATS = [
-  chat({ id: 's', name: LONG, group: 'g1' }),
+  chat({ id: 's', name: LONG }),
   chat({ id: 'w1', name: `${LONG} 1`, parentId: 's', worker: true }),
   chat({ id: 'w2', name: `${LONG} 2`, parentId: 'w1', worker: true, engine: 'claude-code' }),
   chat({ id: 'w3', name: `${LONG} 3`, parentId: 'w2', worker: true, engine: 'claude-code' }),
@@ -66,7 +64,6 @@ function render() {
               send={() => {}}
               select={() => {}}
               askName={() => {}}
-              groups={[{ id: 'g1', name: `${LONG} group` }]}
               engines={[{ id: 'fake', name: 'Fake' }, { id: 'claude-code', name: 'Claude Code' }]}
             />
           </Tooltip.Provider>
@@ -83,7 +80,7 @@ test('the sidebar clips sideways instead of scrolling, and its rows can shrink',
   render()
   const nav = container.querySelector('nav')!
   expect(classes(nav)).toEqual(expect.arrayContaining(['overflow-x-hidden', 'overflow-y-auto', 'min-w-0']))
-  for (const button of container.querySelectorAll('nav button[data-chat-id], nav button[data-group-id]')) {
+  for (const button of container.querySelectorAll('nav button[data-chat-id]')) {
     expect(classes(button)).toContain('min-w-0')
     expect(classes(button.parentElement)).toContain('min-w-0')
   }
@@ -97,7 +94,6 @@ test('names truncate but keep a few letters, and nothing else in a row keeps its
     // An Arabic or Hebrew name reads from its own side, so its end is cut, not its beginning.
     expect(name.getAttribute('dir')).toBe('auto')
   }
-  expect(container.querySelector('button[data-group-id] span.truncate')!.getAttribute('dir')).toBe('auto')
   // Inside a row's button, only the dot and icons keep their width.
   for (const el of container.querySelectorAll('nav button[data-chat-id] > *')) {
     if (classes(el).includes('shrink-0')) expect(el.textContent).toBe('')
@@ -132,8 +128,6 @@ test('every row names its engine as the user knows it, not its id, and subagents
 test('deep workers stop indenting after three levels', () => {
   render()
   const indent = (id: string) => classes(row(id)).find((c) => /^pl-\d+$/.test(c))
-  // Inside a group: one step further in, then capped.
-  expect(indent('w2')).toBe(indent('w3'))
   expect(indent('w3')).toBe(indent('w4'))
 })
 

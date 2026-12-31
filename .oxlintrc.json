@@ -61,7 +61,6 @@
         "packages/ui/src/settings/tool-cost.tsx",
         "packages/ui/src/sheet.ts",
         "packages/ui/src/shortcuts.ts",
-        "packages/ui/src/sidebar.tsx",
         "packages/ui/src/unread.ts"
       ],
       "rules": { "no-restricted-imports": "off" }

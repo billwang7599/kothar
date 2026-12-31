@@ -1,7 +1,7 @@
 import type { ToastItem, ToastRequest } from './controls.tsx'
 import { CARD_OF_TOOL, kotharToolName } from './tool-labels.ts'
 import type { ExtensionAction, ExtensionNoteCard, ExtensionView, TurnErrorKind, LimitsReport } from '@kothar/extension-api'
-import { bySpaceOrder, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, refusedForSandbox, ROLE_NAMES, subagentName } from '@kothar/core/shared'
+import { bySidebar, CORE_MODEL_ROLES, defaultLevel, estimateTokens, GLOBAL_CONTEXT, levelsOf, looksBinary, NO_LISTS, refusedForSandbox, ROLE_NAMES, subagentName } from '@kothar/core/shared'
 import { allowAllAction } from './chat/allow-all-request.ts'
 import type {
   RestartState,
@@ -32,7 +32,6 @@ import type {
   MemorySettings,
   ModelLists,
   Run,
-  SpaceGroup,
   WorkersSettings,
   EngineToolsSettings,
   PromptInfo,
@@ -162,6 +161,8 @@ export type Shown = ChatEntry | { type: 'thinking.shown'; text: string }
 export type ChatView = ChatInfo & {
   // What its latest turn was about, only while the user hasn't seen it (core last-turn.ts), for the Inbox.
   lastTurn?: LastTurn
+  // When the user last wrote to it, for a space (core wrote-at.ts); absent from a core before that was sent.
+  wroteAt?: string
   // What the chat runs now, as the core picked it; absent when nothing can run.
   run?: Run
   status: ChatStatus
@@ -204,8 +205,6 @@ export type State = {
   modelLists: ModelLists
   // Which model writes memory summaries (Settings → Engines → More → Summaries); empty for the cheapest.
   memory: MemorySettings
-  // The sidebar's groups of spaces, top to bottom.
-  groups: SpaceGroup[]
   // Settings → Workers; absent until the core's snapshot arrives.
   workers?: WorkersSettings
   // Settings → Engines → Tools; absent until the core's snapshot arrives.
@@ -294,7 +293,6 @@ export const initialState: State = {
   extensions: [],
   modelLists: NO_LISTS,
   memory: {},
-  groups: [],
   workFolder: { defaultPath: '', canSandbox: true },
   marketFailures: {},
   marketViews: {},
@@ -852,7 +850,7 @@ function updateChat(state: State, id: string, update: (c: ChatView) => ChatView)
 const keepSelection = (state: State): State =>
   state.chats.some((c) => c.id === state.selectedId)
     ? state
-    : { ...state, selectedId: chatTree(state.chats).active[0]?.chat.id ?? '' }
+    : { ...state, selectedId: chatTree(state.chats)[0]?.chat.id ?? '' }
 
 const endsText = (entry: ChatEntry) =>
   entry.type === 'text.completed' || entry.type === 'turn.completed' || entry.type === 'session.ended'
@@ -927,7 +925,6 @@ function reduceAll(state: State, action: Action): State {
         extensions: action.extensions,
         modelLists: action.modelLists,
         memory: action.memory ?? {},
-        groups: action.groups ?? [],
         workers: action.workers,
         ...(action.engineTools && { engineTools: action.engineTools }),
         corePrompts: action.corePrompts,
@@ -1132,8 +1129,6 @@ function reduceAll(state: State, action: Action): State {
       return { ...state, connectivity: action.connectivity }
     case 'models.updated':
       return { ...state, modelLists: action.lists }
-    case 'groups.updated':
-      return { ...state, groups: action.groups }
     case 'memory.updated':
       return { ...state, memory: action.memory }
     case 'workers.updated':
@@ -1262,40 +1257,21 @@ const newestFirst = (a: ChatView, b: ChatView) => b.createdAt.localeCompare(a.cr
 
 export type TreeRow = { chat: ChatView; depth: number }
 
-/** The sidebar group a space sits in: its own group if that still exists. Pinned spaces show in Pinned instead. */
-export const groupOf = (chat: Pick<ChatView, 'group'>, groups: readonly SpaceGroup[]): SpaceGroup | undefined =>
-  chat.group === undefined ? undefined : groups.find((g) => g.id === chat.group)
-
 /**
- * How active spaces sort, top to bottom as the sidebar lists them: pinned first, then each group's spaces in the
- * groups' order, then the ungrouped ones; by their place within each.
+ * The chats top to bottom as the sidebar lists them: extensions' own first, then the spaces (bySidebar), each with its
+ * subagents below it. at: when a space was last written to, for a list that holds its order (space-order.ts).
  */
-function bySidebarPlace(groups: readonly SpaceGroup[]) {
-  const rank = (c: ChatView) => {
-    if (c.pinned) return -1
-    const group = groupOf(c, groups)
-    return group ? groups.indexOf(group) : groups.length
-  }
-  return (a: ChatView, b: ChatView) => rank(a) - rank(b) || bySpaceOrder(a, b)
-}
-
-export function chatTree(chats: ChatView[], groups: readonly SpaceGroup[] = []) {
-  const below = (chat: ChatView, archived: boolean) =>
+export function chatTree(chats: ChatView[], at?: (space: ChatView) => string): TreeRow[] {
+  const below = (chat: ChatView) =>
     chats
-      .filter((c) => c.parentId === chat.id && c.archived === archived)
+      .filter((c) => c.parentId === chat.id)
       .sort((a, b) => Number(!!b.worker) - Number(!!a.worker) || newestFirst(a, b))
-  const walk = (chat: ChatView, depth: number, archived: boolean): TreeRow[] => [
-    { chat, depth },
-    ...below(chat, archived).flatMap((c) => walk(c, depth + 1, archived)),
-  ]
-  const activeRoots = chats.filter((c) => !c.archived && !chats.some((p) => p.id === c.parentId))
-  const archivedRoots = chats.filter((c) => c.archived && !chats.find((p) => p.id === c.parentId)?.archived)
-  return {
-    active: activeRoots
-      .sort((a, b) => Number(!!b.extension) - Number(!!a.extension) || bySidebarPlace(groups)(a, b))
-      .flatMap((c) => walk(c, 0, false)),
-    archived: archivedRoots.sort(newestFirst).flatMap((c) => walk(c, 0, true)),
-  }
+  const walk = (chat: ChatView, depth: number): TreeRow[] => [{ chat, depth }, ...below(chat).flatMap((c) => walk(c, depth + 1))]
+  const bySpace = bySidebar(at)
+  return chats
+    .filter((c) => !chats.some((p) => p.id === c.parentId))
+    .sort((a, b) => Number(!!b.extension) - Number(!!a.extension) || bySpace(a, b))
+    .flatMap((c) => walk(c, 0))
 }
 
 export const familyOf = (chats: ChatView[], chatId: string): ChatView[] => [
@@ -1336,7 +1312,7 @@ export type WorkerRequest =
 export const workerRequests = (chats: ChatView[], chatId: string): WorkerRequest[] =>
   familyOf(chats, chatId)
     .slice(1)
-    .filter((c) => c.worker && !c.archived)
+    .filter((c) => c.worker)
     .flatMap((chat): WorkerRequest[] => [
       ...pendingIn(chat).map((permission) => ({ kind: 'permission' as const, chat, permission })),
       ...questionsIn(chat).map((question) => ({ kind: 'question' as const, chat, question })),
@@ -1375,8 +1351,8 @@ export function waitsOnOf(chat: Pick<ChatView, 'status' | 'items' | 'waits'>): '
  * reads as idle, since amber means waiting on you. Reconnect's wait for the connection keeps its amber, as before. An
  * idle chat whose queue waits on a message left open to edit (turn-queue.ts) waits on you too.
  */
-export const dotStatus = (chat: Pick<ChatView, 'status' | 'items' | 'waits' | 'queue' | 'archived'>): ChatStatus =>
-  waitsOnOf(chat) === 'paused' ? 'idle' : chat.status === 'idle' && !chat.archived && chat.queue.some((q) => q.editing) ? 'waiting' : chat.status
+export const dotStatus = (chat: Pick<ChatView, 'status' | 'items' | 'waits' | 'queue'>): ChatStatus =>
+  waitsOnOf(chat) === 'paused' ? 'idle' : chat.status === 'idle' && chat.queue.some((q) => q.editing) ? 'waiting' : chat.status
 
 /** Whether a message is a command answered by a card instead of a reply (/usage on its own, as core usage-command.ts). */
 export const answeredByCard = (text: string, attachments = 0) => attachments === 0 && text.trim() === '/usage'
@@ -1384,7 +1360,7 @@ export const answeredByCard = (text: string, attachments = 0) => attachments ===
 /** What extensions wait on the user for in a chat and the workers below it, answered from that chat. */
 export const waitsBelow = (chats: ChatView[], chatId: string) =>
   familyOf(chats, chatId)
-    .filter((c, i) => i === 0 || (c.worker && !c.archived))
+    .filter((c, i) => i === 0 || c.worker)
     .flatMap((chat) => (chat.waits ?? []).map((wait) => ({ chat, wait })))
 
 export function folderOf(chats: ChatView[], chat: ChatView): string | undefined {
@@ -1482,7 +1458,7 @@ export function modelMenu(chat: ChatView, engines: EngineInfo[]) {
 export const MAX_PREVIEW_BYTES = 1_000_000
 
 export function pinState(chat: ChatView, items: ContextItem[] | undefined, path: string) {
-  if (chat.extension || chat.archived || !items) return undefined
+  if (chat.extension || !items) return undefined
   const pinned = items.some((i) => i.section === 'files' && i.from === chat.id && i.path === path)
   return pinned ? 'pinned' : 'unpinned'
 }

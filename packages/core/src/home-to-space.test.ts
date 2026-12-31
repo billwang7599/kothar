@@ -87,7 +87,7 @@ const open = async (garage: string) => {
 const backTo063 = (garage: string) => put(garage, 'chats/main/chat.json', { ...infoOf(garage), name: 'Home', extension: 'home', folders: [], files: [] })
 
 describe('the Home chat becomes General', () => {
-  it('keeps its id, history, memory, permissions, subagents and folder, and stands first', async () => {
+  it('keeps its id, history, memory, permissions, subagents and folder', async () => {
     const garage = oldGarage()
     const t = start(garage)
     const general = t.chat()!
@@ -95,9 +95,6 @@ describe('the Home chat becomes General', () => {
     expect(general).not.toHaveProperty('extension')
     expect(general.entries.map((e) => e.type)).toEqual(['user.message', 'turn.completed'])
     expect(t.chat('helper')).toMatchObject({ parentId: 'main', worker: true })
-    const order = (id: string) => t.chat(id)!.order!
-    expect(order('main')).toBeLessThan(order('blog'))
-    expect(order('blog')).toBeLessThan(order('shop'))
     expect(readFileSync(join(garage, 'chats/main/learned-items.md'), 'utf8')).toBe('- Likes tea\n')
     await t.ask('main', 'Hi')
     expect(t.cwds).toEqual([join(garage, 'work', 'home')])
@@ -105,13 +102,11 @@ describe('the Home chat becomes General', () => {
     expect(infoOf(garage)).not.toHaveProperty('upgrade')
   })
 
-  it('can be renamed, archived and deleted, and is never made again', async () => {
+  it('can be renamed and deleted, and is never made again', async () => {
     const garage = oldGarage()
     const t = start(garage)
     t.handle({ type: 'chat.rename', chatId: 'main', name: 'Desk' })
-    t.handle({ type: 'chat.archive', chatId: 'main', archived: true })
-    t.handle({ type: 'chat.archive', chatId: 'main', archived: false })
-    expect(t.chat()).toMatchObject({ name: 'Desk', archived: false })
+    expect(t.chat()).toMatchObject({ name: 'Desk' })
     t.handle({ type: 'chat.delete', chatId: 'main' })
     await t.close()
     expect(existsSync(join(garage, 'chats/main'))).toBe(false)
@@ -133,9 +128,8 @@ describe('the Home chat becomes General', () => {
     expect(info.entries).toEqual([])
   })
 
-  it('an archived one opens again only when no other space is active', async () => {
-    expect((await open(oldGarage({ home: { archived: true } }))).info.archived).toBe(true)
-    expect((await open(oldGarage({ home: { archived: true }, spaces: [space('blog', { archived: true })] }))).info.archived).toBe(false)
+  it('an archived one opens as any space does', async () => {
+    expect((await open(oldGarage({ home: { archived: true } }))).info).toMatchObject({ name: 'General', archived: false })
   })
 
   it('works in the same folder, which other extensions’ chats used too: deleting General leaves it then', async () => {
@@ -328,7 +322,6 @@ describe('when something goes wrong', () => {
       expect(info.entries.map((e) => e.type), `cut at write ${nth}`).toEqual(['user.message', 'turn.completed'])
       expect(roleOf(garage), `cut at write ${nth}`).toBe(CARRIED)
       expect(names.sort()).toEqual(['General', 'blog', 'shop'])
-      expect(['main', 'blog', 'shop'].map((id) => infoOf(garage, id).order)).toEqual([0, 1, 2])
     }
   })
 })
@@ -355,11 +348,10 @@ describe('a fresh install', () => {
     expect(start(garageDir(), { firstSpace: false }).core.chats()).toEqual([])
   })
 
-  it('works in a folder of its own, and can’t be archived or deleted while it’s the only space', async () => {
+  it('works in a folder of its own, and can’t be deleted while it’s the only space', async () => {
     const garage = garageDir()
     const t = start(garage)
     t.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: true })
-    expect(() => t.handle({ type: 'chat.archive', chatId: 'main', archived: true })).toThrow(LAST_SPACE)
     expect(() => t.handle({ type: 'chat.delete', chatId: 'main' })).toThrow(LAST_SPACE)
     t.handle({ type: 'workFolder.set', path: join(garage, 'work') })
     await t.ask('main', 'Hi')

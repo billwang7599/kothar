@@ -1,16 +1,16 @@
 // ⌘K in a chat (PATTERNS.md → Actions): the open chat's Actions, in the same searchable list a row's ⋯ opens
 // (menu.tsx MoreList), hanging under the chat's name in its header. For a space it lists what its sidebar row's ⋯ lists
 // (space-menu.ts), plus what any chat can do: find in it, show its folders, its extensions' commands, stop it. Rename
-// turns the header's name into a field where it stands (useRenaming); Move to… swaps the list for the groups.
+// turns the header's name into a field where it stands (useRenaming).
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { Popover } from 'radix-ui'
-import type { ClientMessage, CommandInfo, SpaceGroup } from '@kothar/core/shared'
+import type { ClientMessage, CommandInfo } from '@kothar/core/shared'
 import { wantComposerFocus } from '../composer-focus.ts'
 import { useReturnFocus } from '../controls.tsx'
 import { LIST_PANEL, MoreList, useKeptFocus, type MenuItem } from '../menu.tsx'
 import { commandsHere } from '../paired-device.ts'
 import { runShortcut, useBindings, useShortcuts } from '../shortcuts.ts'
-import { moveTargets, spaceMenu, subagentMenu } from '../space-menu.ts'
+import { spaceMenu, subagentMenu } from '../space-menu.ts'
 import type { ChatView } from '../state.ts'
 import { openFoldersPanel } from './space-folders.tsx'
 
@@ -45,7 +45,6 @@ export function finishRename(chatId: string, send: (m: ClientMessage) => void, n
 type Props = {
   chat: ChatView
   chats: ChatView[]
-  groups: SpaceGroup[]
   connected: boolean
   send: (m: ClientMessage) => void
   /** The open chat's extensions' commands (Bookmarks' "Bookmark this", say), as the palette lists them. */
@@ -54,23 +53,15 @@ type Props = {
 
 /**
  * The open chat's entries, in the order the list shows them: Rename first for a space, then Find and the folders, its
- * place (Pin, Move to…, Archive), its extensions' commands, Stop while it works, and Delete… last in red.
+ * place (Pin), its extensions' commands, Stop while it works, and Delete… last in red.
  */
-export function chatActions(chat: ChatView, p: Props & { rename: () => void; moveTo: () => void }): MenuItem[] {
+export function chatActions(chat: ChatView, p: Props & { rename: () => void }): MenuItem[] {
   const offline = p.connected ? undefined : 'Lost connection to Kothar'
   const space = !chat.extension && !chat.worker
   const own = space
-    ? spaceMenu(chat, {
-        chats: p.chats,
-        send: p.send,
-        offline,
-        pinAt: p.chats.filter((c) => c.pinned && !c.parentId && !c.extension && !c.archived).length,
-        rename: p.rename,
-        moveTo: p.moveTo,
-      })
+    ? spaceMenu(chat, { chats: p.chats, send: p.send, offline, rename: p.rename })
     : []
-  // Move to… only when there's somewhere to go (from here a new group isn't named: that's the sidebar's).
-  const placing = own.slice(1).filter((item) => item.label !== 'Move to…' || moveTargets(chat, { groups: p.groups, send: p.send }).length > 0)
+  const placing = own.slice(1)
   const working = chat.status === 'running' || chat.status === 'waiting'
   return [
     ...own.slice(0, 1),
@@ -97,16 +88,12 @@ export function chatActions(chat: ChatView, p: Props & { rename: () => void; mov
 export function ChatActions(props: Props) {
   const { chat } = props
   const [open, setOpen] = useState(false)
-  const [moving, setMoving] = useState(false)
   const keys = useBindings()
   const focus = useKeptFocus()
   // Where focus was as it opened (the message box, a sidebar row), so closing with nothing picked puts it back.
   const back = useReturnFocus()
   const anchor = useRef({ getBoundingClientRect: () => nameBox() })
-  const close = () => {
-    setOpen(false)
-    setMoving(false)
-  }
+  const close = () => setOpen(false)
   useShortcuts({
     [ACTIONS]: () => {
       if (open) return close()
@@ -115,20 +102,7 @@ export function ChatActions(props: Props) {
       setOpen(true)
     },
   })
-  const items = open
-    ? moving
-      ? moveTargets(chat, { groups: props.groups, send: props.send, offline: props.connected ? undefined : 'Lost connection to Kothar' })
-      : chatActions(chat, {
-          ...props,
-          rename: () => setRenaming(chat.id),
-          // The list closes as an entry runs; Move to… opens it again at once with the groups in it, its search focused.
-          moveTo: () => {
-            setOpen(true)
-            setMoving(true)
-            requestAnimationFrame(() => focusIn(chat.id))
-          },
-        })
-    : []
+  const items = open ? chatActions(chat, { ...props, rename: () => setRenaming(chat.id) }) : []
   return (
     <Popover.Root open={open} onOpenChange={(next) => !next && close()}>
       <Popover.Anchor virtualRef={anchor} />
@@ -149,17 +123,14 @@ export function ChatActions(props: Props) {
             if (!e.defaultPrevented) back.restore(e)
           }}
           // A popover is a dialog to screen readers, so it says what it's for, as its list does.
-          aria-label={moving ? `Move ${chat.name} to` : `Actions for ${chat.name}`}
+          aria-label={`Actions for ${chat.name}`}
           data-menu
           data-chat-actions={chat.id}
         >
           <MoreList
-            // A new key when Move to… swaps the list in, so its search starts empty and takes focus.
-            key={moving ? 'move' : 'actions'}
-            label={moving ? `Move ${chat.name} to` : `Actions for ${chat.name}`}
+            label={`Actions for ${chat.name}`}
             items={items}
             keys={keys}
-            placeholder={moving ? 'Search groups' : undefined}
             close={close}
             pick={focus.pick}
           />
@@ -178,12 +149,4 @@ function nameBox(): DOMRect {
 function coveredFocus(): boolean {
   const at = document.activeElement
   return !!at?.closest('[role="dialog"], [data-menu], [data-dock], [data-popup]')
-}
-
-// Puts focus in the list's search field (or the short list itself) once Move to…'s list has replaced the actions.
-function focusIn(chatId: string) {
-  document
-    .querySelector<HTMLElement>(`[data-chat-actions="${CSS.escape(chatId)}"]`)
-    ?.querySelector<HTMLElement>('[data-actions-search], [data-actions-keys]')
-    ?.focus()
 }

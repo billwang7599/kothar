@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ClientMessage, ContextItem, EngineInfo, EngineToolRow, PromptInfo, SpaceGroup, WorkFolder } from '@kothar/core/shared'
+import type { ClientMessage, ContextItem, EngineInfo, EngineToolRow, PromptInfo, WorkFolder } from '@kothar/core/shared'
 import { FoldersBody } from './chat/folders-body.tsx'
 import { confirm, ConfirmDialog, setToastSink, Toasts, type ToastItem, type ToastRequest } from './controls.tsx'
 import { EngineToolsSections } from './settings/engine-tools.tsx'
@@ -186,14 +186,11 @@ test('Esc over a typed new ACP agent asks with Cancel focused, and Esc again kee
 })
 
 describe('the sidebar', () => {
-  const WORK: SpaceGroup = { id: 'g1', name: 'Work' }
-  const PLAY: SpaceGroup = { id: 'g2', name: 'Play' }
-  const A = chat({ id: 'a', name: 'Alpha', order: 1, group: 'g2' })
-  const B = chat({ id: 'b', name: 'Beta', order: 0, group: 'g2' })
+  const A = chat({ id: 'a', name: 'Alpha' })
   const C = chat({ id: 'c', name: 'Gamma', order: 0, workDir: '/Users/me/Library/Kothar/work/c' })
   const W = chat({ id: 'w', name: 'Helper', parentId: 'c', worker: true })
   const nav = (chats: ChatView[]) =>
-    render(<ChatNav chats={chats} selectedId="" connected send={send} select={() => {}} askName={() => {}} groups={[WORK, PLAY]} />)
+    render(<ChatNav chats={chats} selectedId="" connected send={send} select={() => {}} askName={() => {}} />)
   // A row's ⋯ opens the shared Actions list (menu.tsx MoreMenu); its rows are options.
   const menuOf = (label: string) => act(() => container.querySelector<HTMLButtonElement>(`[aria-label="More for ${label}"]`)!.click())
   const pick = (label: string) =>
@@ -219,26 +216,6 @@ describe('the sidebar', () => {
     expect(button('Delete', dialog()!)!.className).toContain('enabled:bg-red')
     await answer('Delete')
     expect(sent.at(-1)).toEqual({ type: 'chat.delete', chatId: 'c' })
-  })
-
-  test('Archive shows an Undo that unarchives', () => {
-    nav([A, C])
-    menuOf('Gamma')
-    pick('Archive')
-    expect(sent.at(-1)).toEqual({ type: 'chat.archive', chatId: 'c', archived: true })
-    expect(toasts.at(-1)!.message).toBe('Archived “Gamma”')
-    undo()
-    expect(sent.at(-1)).toEqual({ type: 'chat.archive', chatId: 'c', archived: false })
-  })
-
-  test('Delete group shows an Undo that brings it back in its place with its spaces in order', () => {
-    nav([A, B, C])
-    menuOf('Play')
-    pick('Delete group')
-    expect(sent.at(-1)).toEqual({ type: 'group.delete', groupId: 'g2' })
-    expect(toasts.at(-1)!.message).toBe('Deleted group “Play”')
-    undo()
-    expect(sent.at(-1)).toEqual({ type: 'group.create', name: 'Play', restore: { id: 'g2', index: 1, chatIds: ['b', 'a'] } })
   })
 })
 

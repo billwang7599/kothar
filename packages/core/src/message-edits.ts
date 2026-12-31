@@ -252,7 +252,6 @@ export type MessageEditsDeps = {
   // the messages before it.
   // keep: if the turn can't start after all, the message stays queued and goes once it can (turn-queue.ts sendQueue).
   enqueue: (chat: Chat, message: Omit<QueuedMessage, 'id'>, before: Omit<QueuedMessage, 'id'>[], keep: true) => string | undefined
-  checkActive: (chat: Chat) => void
   isQuitting: () => boolean
   // The chat was deleted, as may happen while its log is written again.
   isGone: (chat: Chat) => boolean
@@ -361,7 +360,6 @@ export function openMessageEdits(deps: MessageEditsDeps) {
     const found = chat.entries[entry]!
     if (found.type !== 'user.message' || found.text.startsWith('[subagent "')) throw new Error('Only your own messages can be edited')
     if (chat.status !== 'idle' || chat.held) throw new Error('Stop the chat first')
-    deps.checkActive(chat)
     // Its text would go with the closing window, and an edit's turn couldn't start.
     if (deps.isQuitting()) throw new Error('Kothar is quitting')
     return { entry, message: found }

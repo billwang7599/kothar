@@ -379,12 +379,6 @@ test('pressing the button keeps the selection; dragging a selection waits for th
   vi.useRealTimers()
 })
 
-test('no Quote in an archived chat, where the box takes no text', () => {
-  render({ archived: true })
-  select(textNode('It reads'), 0, 8)
-  expect(quoteButton()).toBeNull()
-})
-
 // Reading the selection makes the browser lay the page out on the spot, so scrolls must not do it for nothing.
 // jsdom sends selectionchange a task after the selection changes: let those land before counting reads.
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve))))

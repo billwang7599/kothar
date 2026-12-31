@@ -183,7 +183,6 @@ describe('Kothar MCP server', () => {
       folders: ['/tmp/app'],
       status: 'idle',
       engine: 'fake',
-      archived: false,
     })
   })
 

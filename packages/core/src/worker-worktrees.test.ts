@@ -432,15 +432,4 @@ describe("an extension deciding on a subagent's changes", () => {
     expect(await t.host().reviewSubagent!(spaceId, id, 'rebase' as 'merge')).toEqual({ ok: false, reason: 'Merge, squash, keep, discard or done' })
     expect(await t.host().reviewSubagent!('nope', id, 'keep')).toEqual({ ok: false, reason: 'There\'s no chat "nope"' })
   })
-
-  it('refuses while the space is archived, as the buttons do', async () => {
-    const t = start({ file: 'fix.txt', text: 'fixed\n' })
-    const spaceId = t.space([gitRepo()])
-    const { id } = await t.work(spaceId)
-    await until(() => t.chat(spaceId)!.workerBranches?.[id]?.state === 'review')
-    t.handle({ type: 'chat.create', name: 'Another' })
-    t.handle({ type: 'chat.archive', chatId: spaceId, archived: true })
-    await until(() => t.chat(spaceId)?.archived === true)
-    expect(await t.host().reviewSubagent!(spaceId, id, 'keep')).toEqual({ ok: false, reason: 'This chat is archived. Unarchive it first.' })
-  })
 })

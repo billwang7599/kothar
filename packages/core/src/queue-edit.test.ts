@@ -286,23 +286,6 @@ it('a subagent’s report to an idle chat that is held waits behind the edit, an
   expect(t.chat().queue).toEqual([])
 })
 
-it('archived mid-edit it keeps its queue; unarchived it is still held and marked, and Cancel lets it go', async () => {
-  const t = await heldIdle()
-  t.handle({ type: 'chat.create', name: 'Another' })
-  t.handle({ type: 'chat.archive', chatId: t.chatId, archived: true })
-  // Saving while it's archived changes the words and starts nothing.
-  t.edit(t.id, { text: 'two, edited' })
-  expect(t.queued('two, edited').editing).toBeUndefined()
-  t.edit(t.id, { hold: true })
-  expect(t.engine.prompts).toHaveLength(1)
-  t.handle({ type: 'chat.archive', chatId: t.chatId, archived: false })
-  expect(t.engine.prompts).toHaveLength(1)
-  expect(t.queued('two, edited').editing).toBe(true)
-  t.edit(t.id, {})
-  await until(() => t.engine.prompts.length === 2)
-  expect(t.users().map((u) => u.text)).toEqual(['first', 'one', 'two, edited', 'three'])
-})
-
 it('deleted mid-edit, a late Save or Cancel starts nothing', async () => {
   const t = await heldIdle()
   t.handle({ type: 'chat.create', name: 'Another' })

@@ -22,7 +22,7 @@ All of these come from the extension API's types. The full source is
 | `model` | The model its next message runs on, as Kothar picks it (the chat's own pick, then its model list's), in the engine's own id, such as `claude-sonnet-5-5` or `anthropic/claude-sonnet-4-5`. Absent when nothing can run. When that model is on another engine than `engine`, `runEngine` names it. |
 | `runEngine` | The engine `model` is on, when it isn't `engine`: a chat busy with a turn when its model list changes moves when its next message starts, and a chat's own pick on an engine skipped for now ([`host.skipEngine`](host.md#accounts)) runs on its list meanwhile. Absent otherwise. |
 | `status` | `idle`, `running`, `waiting` (on the user) or `stopping`. |
-| `archived` | Whether it's archived. |
+| `archived` | Always `false` after Kothar 0.6.3, which was the last to archive spaces. |
 | `extension` | Set on an extension's own chat: the extension's id. It says who owns the chat, not what it can do: don't check it for that. |
 | `keepsContext` | Whether the chat keeps context of its own: folders, files and a work folder. True for spaces and their subagents, false for an extension's own chat and its subagents. Check this before offering anything that needs a space. |
 | `folders` | The folders in its context. |

@@ -67,13 +67,13 @@ export const blockedOutside = (chat: Pick<ChatView, 'entries' | 'window'>, permi
 /**
  * Under a step Kothar blocked for that: why, for the user (the agent got its own words), and the way out. Add folder…
  * only opens the space's folders panel, where the user adds one or not; left out where that can't add any: a subagent's
- * chat, an extension's own (Home), an archived one and a paired device.
+ * chat, an extension's own and a paired device.
  */
 export function OutsideLine({ chat }: { chat: ChatView }) {
   return (
     <div className="flex flex-wrap items-center gap-x-8 gap-y-4 pl-26 text-sm text-muted" data-blocked-outside>
       <Text kind="name">This file is outside the space's folders</Text>
-      {!chat.worker && !chat.extension && !chat.archived && !onPairedDevice() && (
+      {!chat.worker && !chat.extension && !onPairedDevice() && (
         <Button size="small" onClick={openFoldersPanel}>
           Add folder…
         </Button>

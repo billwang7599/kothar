@@ -84,7 +84,7 @@ export function onTaskKey(e: KeyboardEvent, task: string, send: (task?: string) 
 export const tickedMessage = (tasks: readonly string[]) => `Go ahead with:\n\n${tasks.map((task) => `- ${task}`).join('\n')}`
 
 type Props = {
-  // Whether the user can send this chat a message now (connected, not archived).
+  // Whether the user can send this chat a message now (connected).
   canSend: boolean
   // The reply is the chat's latest and its turn is over, so its open tasks are a question to the user.
   latest: boolean

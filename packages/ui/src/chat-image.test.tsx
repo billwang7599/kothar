@@ -81,6 +81,20 @@ test('shows a local image from the core, with its caption and space kept while i
   expect(host.querySelector('[class*="animate-blink"]')).toBeNull()
 })
 
+test('a picture already in when it’s drawn shows, though its load was never heard', () => {
+  // Safari's engine: it can finish before React has put the chat on the page.
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true)
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(600)
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(400)
+  try {
+    render('![Loss curve](/work/space/chart.png)')
+    expect(images()[0]!.className).not.toBe('hidden')
+    expect(host.querySelector('[aria-hidden="true"].bg-raised')).toBeNull()
+  } finally {
+    vi.restoreAllMocks()
+  }
+})
+
 test('a picture seen before keeps its own room while it loads again, so a chat opened again ends where it did', () => {
   const show = () => render('Here:\n\n![Tall](/work/space/tall.png)')
   const space = () => host.querySelector<SVGElement>('[data-picture-space]')

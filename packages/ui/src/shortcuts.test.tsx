@@ -152,14 +152,14 @@ const chat = (change: Partial<ChatView>): ChatView => ({
 
 describe('space order', () => {
   const HOME = chat({ id: 'main', name: 'Home', extension: 'home' })
-  const A = chat({ id: 'a', order: 0 })
-  const B = chat({ id: 'b', order: 1 })
+  const now = (ms: number) => new Date(Date.now() - ms).toISOString()
+  const A = chat({ id: 'a', wroteAt: now(0) })
+  const B = chat({ id: 'b', wroteAt: now(2) })
   const P = chat({ id: 'p', order: 0, pinned: true })
   const SUB = chat({ id: 's', parentId: 'a', worker: true })
-  const OLD = chat({ id: 'old', archived: true })
-  const chats = [B, SUB, A, OLD, P, HOME]
+  const chats = [B, SUB, A, P, HOME]
 
-  test('Home, then pinned, then the other spaces; no workers or archived ones', () => {
+  test('Home, then pinned, then the other spaces; no subagents', () => {
     expect(spaceOrder(chats).map((c) => c.id)).toEqual(['main', 'p', 'a', 'b'])
     expect(spaceOrder(chats.filter((c) => c !== HOME)).map((c) => c.id)).toEqual(['p', 'a', 'b'])
   })
@@ -177,15 +177,15 @@ describe('space order', () => {
     expect(stepSpace(chats, 's', 1)).toBe('b')
   })
 
-  test('from nothing or an archived chat, down starts at the top and up at the bottom', () => {
+  test('from nothing, down starts at the top and up at the bottom', () => {
     expect(stepSpace(chats, '', 1)).toBe('main')
-    expect(stepSpace(chats, 'old', -1)).toBe('b')
+    expect(stepSpace(chats, '', -1)).toBe('b')
   })
 
   test('numbers count the same entries, General left out wherever it stands', () => {
     expect(nthSpace(chats, 1)).toBe('p')
     expect(nthSpace(chats, 2)).toBe('a')
-    expect(nthSpace(chats.map((c) => (c === HOME ? chat({ id: 'main', order: 0.5 }) : c)), 3)).toBe('b')
+    expect(nthSpace(chats.map((c) => (c === HOME ? chat({ id: 'main', wroteAt: now(1) }) : c)), 3)).toBe('b')
     expect(nthSpace(chats, 9)).toBeUndefined()
   })
 })

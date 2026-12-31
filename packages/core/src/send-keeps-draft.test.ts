@@ -86,18 +86,6 @@ describe('a refused draft comes back', () => {
     expect(t.entries()).toEqual([])
   })
 
-  it('in an archived chat', () => {
-    const t = open()
-    t.handle({ type: 'chat.create', name: 'Space' })
-    const id = t.core.chats().find((c) => c.name === 'Space')!.id
-    t.handle({ type: 'chat.create', name: 'Another' })
-    t.handle({ type: 'chat.archive', chatId: id, archived: true })
-    t.handle({ type: 'chat.send', chatId: id, text: 'still here', draft: true })
-    expect(t.refused()).toEqual([
-      { type: 'chat.refused', chatId: id, text: 'still here', attachments: [], error: 'This chat is archived. Unarchive it first.' },
-    ])
-  })
-
   it('in a chat that no longer exists', () => {
     const t = open()
     t.handle({ type: 'chat.send', chatId: 'gone', text: 'hello', draft: true })

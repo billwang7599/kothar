@@ -84,10 +84,10 @@ leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `S
 - **It always names its space:** "Message Storefront" as placeholder and label, and "To", then the picker, from the second
   space on: with one there's nothing to pick. It never shrinks
   to one line as a chat's does by touch. The picker has the spaces in the sidebar's order, then **New space…**; two
-  of one name add their folder, or the day they were made. No subagents, nothing archived.
+  of one name add their folder, or the day they were made. No subagents.
 - **The space doesn't change by itself.** The box starts on General (`defaultSpace`: by its id, else the first space
   in the sidebar), and is back there after each send. From the first letter or a pick it holds that one until the message
-  goes. If it's archived or deleted meanwhile, the picker reads "Choose
+  goes. If it's deleted meanwhile, the picker reads "Choose
   a space", a line says why, and nothing can be sent until the user picks (Enter goes to the picker).
 - **One line under it, in room that's always there**, so nothing moves: why a message can't go (with **Open chat** when
   it's the chat that can), or, offline, that it goes later, until the next letter; otherwise, while the space
@@ -214,10 +214,23 @@ From Settings
 - Extensions draw it with `ExtensionView` `slider` (with `under` and `warn`), and in Settings with a number setting's
   `slider` and `warn`.
 
+## The sidebar's spaces
+
+- **They sort themselves** (`space-order.ts`): **Pinned** in the user's own order, then **Today**, **Last 7 days**,
+  **Last 30 days** and **Older** by when the user last wrote to each. Only the user's message moves a space, never an
+  agent's. A section with nothing in it doesn't show. No groups, no archive.
+- **Older is folded**, its heading a button with the number of spaces in it and one dot for what the hidden ones are up
+  to (needs the user, running, unread, in that order). Someone back after a month, with every space in Older, finds it
+  open.
+- **Any list of spaces uses that order:** `spaceOrder` (nav.ts) in the window, `bySidebar` (core `shared.ts`) elsewhere.
+  A date next to a space is `lastWritten`'s, so it never disagrees with its section.
+- **Only pinned rows drag.** Dragging a row out of a date would mean nothing.
+- **Nothing moves under the pointer**, or while a space is being named ([INTERACTIONS.md [08]](INTERACTIONS.md)).
+
 ## Settings' list
 
 - **Groups under small headings:** App, Agents, Features, Installed (`SETTINGS_GROUPS` in settings/page-list.ts). Each
-  heading is the sidebar's group label (`SECTION_LABEL`, as `NAV_LABEL` spaces it), a label and never a tab, so arrow
+  heading is the sidebar's section label (`SECTION_LABEL`, as `NAV_LABEL` spaces it), a label and never a tab, so arrow
   keys skip it. A page no group names (an installed extension's) goes under Installed. Four groups at most; a new
   page joins one rather than starting a fifth.
 - **More, shut, at the end:** pages few people open (Shortcuts, Plan, Tools and context). Its heading is a button with
@@ -335,23 +348,20 @@ the way in stays visible and shows its keys.
 - **A chat's Actions (⌘K):** in the open chat, ⌘K opens its Actions under its name in the header
   (`chat/chat-actions.tsx`), the same panel and rows as a ⋯: for a space its sidebar row's entries (`space-menu.ts`,
   shared, so the two never drift), plus Find in this chat, Show folders and files, the chat's extension commands and
-  Stop while it works; Delete… last. Rename turns the header's name into a `NameField` where it stands; Move to…
-  swaps the list for the groups (New group… stays the sidebar's, where the new group is named in place). The key shows
+  Stop while it works; Delete… last. Rename turns the header's name into a `NameField` where it stands. The key shows
   in the name's tooltip, never as text in the header. In a popup or dock (focus in it), ⌘K is that view's Actions;
   over a dialog or menu it does nothing.
 - **Rows:** a row's secondary actions open the same list from a ⋯ icon (`MoreMenu` in `menu.tsx`, which feeds a
   row's entries to `actions-list.tsx`), shown on the selected row and on hover or
   focus, or from ⌘K while the row is selected. ⋯ and Actions are one component, so a mouse user and a keyboard
-  user see the same list. Every ⋯ is a `MoreMenu`: messages, accounts, the sidebar's spaces and groups, the panel's
-  hidden tabs (with their icons), an extension's `menu` view and the Marketplace's. The list is flat: a choice with
-  several targets is one entry ending in "…" ("Move to…") whose run opens a `PickerList` (menu.tsx) under the row,
-  the same searchable list holding the targets ("Work", "Play", "No group", "New group…"). Never one entry per target
-  ("Move to Work", "Move to Play"…): they crowd the menu. No menu offers Move up / Move down either; a row's place is
-  dragged or moved with ⌥↑ / ⌥↓. A right-click on the same row is a `ContextMenu` with the same entries in the same order. An
+  user see the same list. Every ⋯ is a `MoreMenu`: messages, accounts, the sidebar's spaces, the panel's
+  hidden tabs (with their icons), an extension's `menu` view and the Marketplace's. The list is flat, and
+  never has one entry per target ("Move to Work", "Move to Play"…): they crowd the menu. No menu offers Move up / Move
+  down either; a row's place is dragged or moved with ⌥↑ / ⌥↓. A right-click on the same row is a `ContextMenu` with the same entries in the same order. An
   entry whose run opens a field in place (Rename) sets `focuses`, so the closing list leaves focus in the field.
 - **Renaming:** always in place, never in a dialog: `NameField` (name-field.tsx) replaces the row's name where it
   stood ([INTERACTIONS.md [30]](INTERACTIONS.md#30-renaming-in-place)). Rename in the ⋯ or right-click, F2, and a
-  double-click on rows whose click only selects (spaces) start it. Spaces, groups and every extension list with
+  double-click on rows whose click only selects (spaces) start it. Spaces and every extension list with
   `rename` (Bookmarks, Notes, Artifacts) use it; extensions get it by giving a list `rename` and its rows
   `rename: { value }`. The name of what a popup shows (an open note or artifact) is a `heading` with `rename`: F2 or
   a double-click on it, or a ⋯ / Actions entry `{ label: 'Rename', rename }`, turns it into the same field.

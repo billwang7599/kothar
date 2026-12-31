@@ -15,6 +15,7 @@ import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { SEEDED_AT } from '../bench/seeded-at.ts'
 import { browserLock } from './ci-lock.mjs'
 
 const [distArg, portArg = '4994'] = process.argv.slice(2)
@@ -33,7 +34,7 @@ const { chromium } = createRequire(`${process.env.NODE_PATH ?? join(root, 'node_
 const SENTENCE = 'The parser reads one token at a time and keeps a small stack of open blocks, closing each one as its end arrives. '
 const garage = `/tmp/scroll-erratic-${port}`
 rmSync(garage, { recursive: true, force: true })
-const at = (i) => new Date(Date.UTC(2026, 10, 1) + i * 60_000).toISOString()
+const at = (i) => new Date(Date.parse(SEEDED_AT) + i * 60_000).toISOString()
 // Turns of different heights, like a real chat: short answers, long ones, a table, code, a quote.
 const reply = (t) => {
   const parts = [`Answer ${t}: ${SENTENCE.repeat(1 + (t % 4))}`]

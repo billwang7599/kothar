@@ -6,7 +6,6 @@ import type { ChatDetail, Extension, ExtensionContext, ExtensionTool, SentTurn }
 import { randomUUID } from 'node:crypto'
 import { openAccounts } from './accounts.ts'
 import { retireChat, retireSettings } from './retired-engines.ts'
-import { openGroupActions, openGroups } from './groups.ts'
 import { openChatLifecycle } from './chat-lifecycle.ts'
 import { openActivity } from './activity.ts'
 import { openKotharMcp, summaryOf } from './kothar-mcp.ts'
@@ -92,6 +91,7 @@ import { openStartChild } from './start-child.ts'
 import { openTurnChanges } from './turn-changes.ts'
 import { openTurnFiles } from './turn-files.ts'
 import { openChatSaves } from './chat-saves.ts'
+import { wroteAtOf } from './wrote-at.ts'
 import { openChatTree } from './chat-tree.ts'
 import { openEngineStatus } from './engine-status.ts'
 import { openEnginesSeen } from './engines-seen.ts'
@@ -350,6 +350,18 @@ function assembleCore(options: {
     else if (message.type === 'chat.added') sentExtensions.delete(message.chat.id)
     listeners.forEach((listener) => listener(message))
     if (UNBLOCKS.has(message.type)) unblockSoon()
+    if (message.type === 'chat.entry' || message.type === 'chat.queue' || message.type === 'chat.log') tellWroteAt(message.chatId)
+  }
+  // The user wrote to a space (or deleted what they last wrote): windows sort it by its new time. One put away (put-away.ts)
+  // is in use again.
+  const tellWroteAt = (chatId: string) => {
+    const chat = chats.get(chatId)
+    const before = chat?.shownWroteAt
+    if (!chat || before === undefined) return
+    const at = wroteAtOf(chat)
+    if (at === before) return
+    if (at > before) takeOut(chat)
+    broadcast({ type: 'chat.updated', chat: withRun(chat) })
   }
   // Messages that wait because their chat couldn't start a turn (turn-queue.ts resumeBlocked) are tried again after any
   // change that may let it: an engine turned on or detected again (signed in), an account, a model list, a chat's own
@@ -388,8 +400,6 @@ function assembleCore(options: {
   // Settings that name an engine Kothar no longer offers fall back first (retired-engines.ts).
   if (retireSettings(settings, new Set(adapters.map((a) => a.id)))) saveSettings()
   const models = openModels({ settings, save: saveSettings, engines: engineInfos, defaultEngine, broadcast, roles: modelRoles, now: () => now().getTime() })
-  // Sidebar groups of spaces (groups.json).
-  const spaceGroups = openGroups({ garage, broadcast, now })
   const chatsDir = join(garage, 'chats')
   mkdirSync(chatsDir, { recursive: true })
   const {
@@ -546,7 +556,9 @@ function assembleCore(options: {
     const run = models.runOf(chat.info)
     chat.shownRun = JSON.stringify(run)
     const lastTurn = !chat.info.worker && isUnread(chat.info) ? lastTurnOf(chat.entries, chat.info.doneAt) : undefined
-    return { ...chat.info, ...(run && { run }), ...(lastTurn && { lastTurn }) }
+    const space = chat.info.parentId === undefined && !chat.info.extension
+    chat.shownWroteAt = space ? wroteAtOf(chat) : undefined
+    return { ...chat.info, ...(run && { run }), ...(lastTurn && { lastTurn }), ...(chat.shownWroteAt && { wroteAt: chat.shownWroteAt }) }
   }
   const state = (chat: Chat): ChatState => {
     const { own, carried } = usageOf(chat)
@@ -932,7 +944,6 @@ function assembleCore(options: {
     chainOf,
     familyOf,
     switchesOf,
-    checkActive: (chat) => checkActive(chat),
     updateChat: (chat, change, options) => updateChat(chat, change, options),
     removeChats: (family) => removeChats(family),
     extensions,
@@ -1043,7 +1054,6 @@ function assembleCore(options: {
     // As the buttons under a subagent's report (protocol.ts's worker.review): no card, since the user clicked.
     reviewSubagent: (chat, subagentId, action) => {
       const space = spaceChatOf(chat)
-      checkActive(space)
       return reviewWorker(space, subagentId, action)
     },
     retry,
@@ -1102,7 +1112,7 @@ function assembleCore(options: {
   const panelHolds = openPanelHolds()
   const unsentText = openUnsentText()
 
-  const { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, settleFirstSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat } = openChatLifecycle({
+  const { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, makeFirstSpace, createChat, createChild, renameChat, takeOut, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
     spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
     chats,
@@ -1121,7 +1131,6 @@ function assembleCore(options: {
     parentOf,
     childrenOf,
     familyOf,
-    checkActive: (chat) => checkActive(chat),
     saveChat,
     handBacks,
     updateChat: (chat, change) => updateChat(chat, change),
@@ -1141,26 +1150,16 @@ function assembleCore(options: {
     },
     removeWorkDir: (chat) => removeWorkDir(chat),
     queueMessage: (chat, message) => setQueue(chat, [...chat.queue, { id: randomUUID().slice(0, 8), ...message }]),
-    spaceGoes: (chat, why) => spaceMessages.unanswered(chat, UNANSWERED[why], chat.queue, why === 'archived'),
-    hasGroup: spaceGroups.has,
+    spaceGoes: (chat) => spaceMessages.unanswered(chat, UNANSWERED.deleted, chat.queue),
     ownCheckouts: () => workers.ownCheckouts(),
     newSpacePermissions: () => profiles.forNewSpace(),
   })
   const startChild = openStartChild({ createChild, chat: (chatId) => chats.get(chatId), familyOf, removeChats })
   loadAll()
-  // A damaged groups.json: the groups spaces still name come back, in sidebar order, for the user to rename.
-  spaceGroups.rebuild([...chats.values()].map((c) => c.info))
   // A space Kothar quit on before its reply to another space went back: the reply (or why none comes) is queued now.
   for (const chat of [...chats.values()]) {
     spaceMessages.restarted(chat, (to, message) => setQueue(to, [...to.queue, { id: randomUUID().slice(0, 8), ...message }]))
   }
-  const groupActions = openGroupActions({
-    groups: spaceGroups,
-    chats,
-    chatFor,
-    updateChat: (chat, change) => updateChat(chat, change),
-    moveChat,
-  })
 
   const migrateSettingsOf = (some: readonly Extension[], failed = extensionError) =>
     migrateExtensionSettings({ extensions: some, settings, saveSettings, chats: () => chats.values(), saveChat, settingsErrors, extensionError: failed })
@@ -1341,10 +1340,6 @@ function assembleCore(options: {
     respondTurn(chat, requestId, allow)
   }
 
-  const checkActive = (chat: Chat) => {
-    if (chat.info.archived) throw new Error('This chat is archived. Unarchive it first.')
-  }
-
   const copies = openFolderCopies<Chat>({ now, note: (chat, text) => append(chat, { at: now().toISOString(), type: 'extension.note', text }) })
   const {
     contextItems,
@@ -1370,7 +1365,6 @@ function assembleCore(options: {
     broadcast,
     chainOf,
     familyOf,
-    checkActive,
     updateChat,
     extensionsOf,
     copies,
@@ -1411,7 +1405,6 @@ function assembleCore(options: {
     usedIn: (chat) => ({ ...usageOf(chat).own }),
     append: (chat, entry) => append(chat, entry),
     broadcast: (message) => broadcast(message),
-    checkActive: (chat) => checkActive(chat),
     now,
   })
 
@@ -1521,7 +1514,6 @@ function assembleCore(options: {
     mayMessage: async (fromId, toId, text) => {
       const [from, to] = [chatFor(fromId), chatFor(toId)]
       // What can't be sent anyway is refused before the user is asked.
-      checkActive(to)
       if (!to.info.worker) spaceMessages.checkHops(from, to)
       return sendConsent.ask(from, to, text)
     },
@@ -1620,7 +1612,6 @@ function assembleCore(options: {
       if (isUnread(chat.info)) broadcast({ type: 'chat.updated', chat: withRun(chat) })
     },
     enqueue,
-    checkActive,
     isQuitting: () => quitting,
     isGone: (chat) => chats.get(chat.info.id) !== chat,
     whyCantStart: whyCantSend,
@@ -1631,7 +1622,7 @@ function assembleCore(options: {
   // Settings → Tools and context (tool-cost.ts): what a chat's sessions get before its first message, with ≈tokens.
   // Without a chat: the space with the newest activity. Lists tools without starting anything for them.
   const toolCost = (chatId?: string): ToolCost => {
-    const spaces = shownChats().filter((c) => !c.info.parentId && !c.info.worker && !c.info.archived && !extensionChatOf(c))
+    const spaces = shownChats().filter((c) => !c.info.parentId && !c.info.worker && !extensionChatOf(c))
     const newest = spaces.sort((a, b) => (b.info.doneAt ?? b.info.createdAt).localeCompare(a.info.doneAt ?? a.info.createdAt))[0]
     const chat = (chatId === undefined ? undefined : chats.get(chatId)) ?? newest ?? shownChats().find((c) => !!extensionChatOf(c))
     const nameOf = (id: string) => extensionById(id)?.name ?? id
@@ -1725,14 +1716,7 @@ function assembleCore(options: {
     createChat,
     renameChat,
     reopenSpace,
-    // Unarchived, a chat runs what waited in its queue meanwhile, such as another space's reply (space-messages.ts).
-    archiveChat: (chat, archived) => {
-      archiveChat(chat, archived)
-      if (!archived && !quitting) resumeQueues()
-    },
     moveChat,
-    groups: spaceGroups,
-    groupActions,
     // A finished subagent kept only for the one deleted goes with nothing left to wait on (turn.ts settleAwaiting).
     deleteChat: (chat) => {
       const parent = parentOf(chat)
@@ -1741,7 +1725,6 @@ function assembleCore(options: {
     },
     updateChat,
     askBeforeMessaging: (chat, to) => sendConsent.askAgain(chat, String(to)),
-    checkActive,
     setModel,
     sendMessage: (chat, text, uploads, steering, modes, id) => {
       if (!usageCommand.run(chat, text, uploads)) sendMessage(chat, text, uploads, steering, true, modes, id)
@@ -1871,7 +1854,7 @@ function assembleCore(options: {
     noteSetup,
   })
 
-  settleFirstSpace(options.firstSpace === true)
+  if (options.firstSpace === true) makeFirstSpace()
 
   for (const extension of extensions.filter(isOn)) void checkSetup(extension)
 
@@ -1897,7 +1880,6 @@ function assembleCore(options: {
       })),
     ],
     modelLists: models.lists,
-    groups: spaceGroups.list,
     memory: () => settings.memory ?? {},
     workers: workers.info,
     engineTools: engineTools.info,
@@ -1966,7 +1948,7 @@ function assembleCore(options: {
     connectivity: () => connectivity.state(),
     // What couldn't be loaded at start (a damaged chat) or checked (an engine left running), shown to each window that
     // connects until it's fixed.
-    startupProblems: () => [...startupProblems(), spaceGroups.problem(), leftoverProblem(garage)].filter((problem) => problem !== undefined),
+    startupProblems: () => [...startupProblems(), leftoverProblem(garage)].filter((problem) => problem !== undefined),
     // What the user hears once, in the first window that opens in this run: the community extensions the last start never
     // got past, now off. Settings keeps saying why.
     startupNotices() {

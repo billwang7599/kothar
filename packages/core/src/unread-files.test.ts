@@ -1,6 +1,6 @@
 // Files only Kothar writes, when they can't be read just now (a permission, a disk error): what they hold is never
 // deleted or written over, and Kothar starts all the same. The user's AGENTS.md has unread-instructions.test.ts.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -8,8 +8,7 @@ import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
 import { isUnread, readSavedJson, saveJson } from './damaged-file.ts'
-import { GROUPS_FILE, openGroups, RESTORED_GROUP } from './groups.ts'
-import type { ChatEntry, ChatInfo } from './shared.ts'
+import type { ChatEntry } from './shared.ts'
 import { STREAMED_FILE } from './streamed-text.ts'
 import { openUsage, totalsOf, USAGE_FILE, USAGE_KEPT_DIR, type UsageDeps } from './usage.ts'
 
@@ -193,48 +192,3 @@ describe.skipIf(root)('a removed subagent’s usage', () => {
   })
 })
 
-describe('groups.json', () => {
-  const GROUPS = JSON.stringify({ groups: [{ id: 'a1', name: 'Work' }, { id: 'b2', name: 'Play' }] })
-  const turn = [{ type: 'user.message', text: 'hi' }, { type: 'text.completed', text: 'Hello' }, { type: 'turn.completed' }]
-
-  it.skipIf(root)('that can’t be read doesn’t stop Kothar from starting, and is never written over; its spaces stay together', async () => {
-    const garage = tempDir()
-    const file = join(garage, GROUPS_FILE)
-    space(garage, 'aaaa0001', turn, { group: 'a1' })
-    writeFileSync(file, GROUPS)
-    chmodSync(file, 0)
-    const core = start(garage)
-    expect(core.groups()).toEqual([{ id: 'a1', name: RESTORED_GROUP }])
-    expect(core.startupProblems()).toEqual([expect.stringContaining(file)])
-    for (const change of [{ type: 'group.rename', groupId: 'a1', name: 'New' }, { type: 'group.delete', groupId: 'a1' }, { type: 'group.create', name: 'New' }]) {
-      expect(() => core.handle(change as never, () => {})).toThrow(/can't read/)
-    }
-    await core.close(true)
-    chmodSync(file, 0o600)
-    expect(readFileSync(file, 'utf8')).toBe(GROUPS)
-    expect(readdirSync(garage).filter((name) => name.startsWith(GROUPS_FILE))).toEqual([GROUPS_FILE])
-    const again = start(garage)
-    expect(again.groups()).toEqual([{ id: 'a1', name: 'Work' }, { id: 'b2', name: 'Play' }])
-    expect(again.chats().find((c) => c.id === 'aaaa0001')!.group).toBe('a1')
-    expect(again.startupProblems()).toEqual([])
-  })
-
-  it('with a bad entry among good ones is copied aside before a save leaves it out, once', () => {
-    const garage = tempDir()
-    const file = join(garage, GROUPS_FILE)
-    const text = '{"groups":[{"id":"a1","name":"Work"},{"id":"b2","title":"Play"}]}'
-    writeFileSync(file, text)
-    const copies = () => readdirSync(garage).filter((name) => name.startsWith(`${GROUPS_FILE}.damaged-`))
-    // Reading alone changes nothing, however many starts.
-    openGroups({ garage, broadcast: () => {} }).rebuild([])
-    expect(readFileSync(file, 'utf8')).toBe(text)
-    expect(copies()).toEqual([])
-    const groups = openGroups({ garage, broadcast: () => {} })
-    groups.rebuild([{ id: 's1', name: 'S', order: 0, group: 'b2' } as ChatInfo])
-    expect(groups.list()).toEqual([{ id: 'a1', name: 'Work' }, { id: 'b2', name: RESTORED_GROUP }])
-    groups.rename('b2', 'Play')
-    expect(copies()).toHaveLength(1)
-    expect(readFileSync(join(garage, copies()[0]!), 'utf8')).toBe(text)
-    expect(statSync(join(garage, copies()[0]!)).mode & 0o777).toBe(0o600)
-  })
-})

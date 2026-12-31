@@ -76,6 +76,8 @@ export type Chat = {
   usage?: { own: UsageTotals; carried: UsageTotals }
   // The run the UI last got for this chat (JSON), so a change in Settings or an engine resends only the chats it moves.
   shownRun?: string
+  // The wroteAt windows last got for it, so a message the user sends resends it.
+  shownWroteAt?: string
   // Saving failed (a full disk, a permission taken away, a read-only drive): the log entries not yet on disk, oldest
   // first, and whether chat.json is behind. Both are written with the next save or retry that works (chat-saves.ts).
   unwritten?: ChatEntry[]

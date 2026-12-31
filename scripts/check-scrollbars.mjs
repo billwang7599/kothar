@@ -58,8 +58,10 @@ async function start() {
   seed(garage, Array.from({ length: 40 }, (_, i) => ({ id: `bars${String(i).padStart(4, '0')}`, name: i ? `Space ${i}` : 'Long chat', turns: i < 2 ? 40 : 0 })))
   // A line of code far wider than the chat, at its end.
   const code = Array.from({ length: 12 }, (_, i) => `const line${i} = [${Array.from({ length: 40 }, (_, n) => n * i).join(', ')}]`).join('\n')
+  // Dated now, so its space is first in the sidebar.
+  const at = new Date().toISOString()
   const log = [{ type: 'user.message', text: 'Show me some wide code' }, { type: 'turn.started' }, { type: 'text.completed', text: `Here it is.\n\n\`\`\`ts\n${code}\n\`\`\`` }, { type: 'turn.completed' }]
-  writeFileSync(join(garage, 'chats/bars0000/log.jsonl'), log.map((l) => JSON.stringify({ at: '2026-12-02T00:00:00.000Z', ...l }) + '\n').join(''), { flag: 'a' })
+  writeFileSync(join(garage, 'chats/bars0000/log.jsonl'), log.map((l) => JSON.stringify({ at, ...l }) + '\n').join(''), { flag: 'a' })
   seedNewInstall(garage, 'allow-all')
   const file = join(garage, 'settings.json')
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), gitMode: 'folder', setup: { done: true }, extensions: { memory: { enabled: false } } }))

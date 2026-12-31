@@ -11,20 +11,20 @@ export function visit(recent: readonly string[], chatId: string): string[] {
   return [chatId, ...recent.filter((id) => id !== chatId)].slice(0, KEEP)
 }
 
-/** Whether a chat can still be opened from the sidebar: it exists, and neither it nor its space is archived. */
+/** Whether a chat can still be opened from the sidebar: it and its space exist. */
 function openable(chats: readonly ChatView[], id: string): boolean {
   const seen = new Set<string>()
   for (let at: string | undefined = id; at && !seen.has(at); ) {
     seen.add(at)
     const chat = chats.find((c) => c.id === at)
-    if (!chat || chat.archived) return false
+    if (!chat) return false
     at = chat.parentId
     if (!at) return true
   }
   return false
 }
 
-/** The chat to go back to from the open one: the newest other one still there and not archived. */
+/** The chat to go back to from the open one: the newest other one still there. */
 export function lastChat(recent: readonly string[], chats: readonly ChatView[], selectedId: string): string | undefined {
   return recent.find((id) => id !== selectedId && openable(chats, id))
 }

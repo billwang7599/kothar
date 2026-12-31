@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { SEEDED_AT } from '../seeded-at.ts'
 
 export const REPO = new URL('../../', import.meta.url)
 
@@ -67,9 +68,9 @@ function seed(garage: string) {
   ;[SPACE, OTHER].forEach((space, i) => {
     const dir = join(garage, 'chats', space.id)
     mkdirSync(dir, { recursive: true })
-    const info = { id: space.id, name: space.name, folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-12-01T00:00:00.000Z', order: i }
+    const info = { id: space.id, name: space.name, folders: [], files: [], engine: 'fake', archived: false, createdAt: SEEDED_AT, order: i }
     writeFileSync(join(dir, 'chat.json'), JSON.stringify(info, null, 2) + '\n')
-    const at = (n: number) => new Date(Date.parse('2026-12-01T00:00:00.000Z') + n * 1000).toISOString()
+    const at = (n: number) => new Date(Date.parse(SEEDED_AT) + n * 1000).toISOString()
     const log = [
       { at: at(1), type: 'user.message', text: 'What should I plant in a shady corner?' },
       { at: at(2), type: 'turn.started' },
@@ -80,7 +81,7 @@ function seed(garage: string) {
   })
   // General, as an update leaves it for someone who never used the Home chat: Home then shows its welcome.
   mkdirSync(join(garage, 'chats', 'main'), { recursive: true })
-  writeFileSync(join(garage, 'chats', 'main', 'chat.json'), JSON.stringify({ id: 'main', name: 'General', folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-12-01T00:00:00.000Z', order: 2 }) + '\n')
+  writeFileSync(join(garage, 'chats', 'main', 'chat.json'), JSON.stringify({ id: 'main', name: 'General', folders: [], files: [], engine: 'fake', archived: false, createdAt: SEEDED_AT, order: 2 }) + '\n')
   return garage
 }
 

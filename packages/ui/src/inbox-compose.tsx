@@ -1,7 +1,7 @@
 // The Inbox's message box: start something in any space without leaving. It only carries words to the space it names,
 // whose chat takes them as if typed there; the Inbox itself is no agent and has no chat.
 import { useCallback, useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { ClientMessage, SpaceGroup } from '@kothar/core/shared'
+import type { ClientMessage } from '@kothar/core/shared'
 import { BOX, BOX_READY, BOX_ROW, BOX_TEXT, knownCommands, SEND_HINT, SendOrStop } from './chat/composer.tsx'
 import { replyOutcome } from './chat/reply-actions.tsx'
 import { takeComposerFocus } from './composer-focus.ts'
@@ -25,7 +25,6 @@ export type InboxComposeProps = {
   chats: ChatView[]
   /** The core's first list of chats is in: until then a space that isn't there may only be on its way. */
   loaded: boolean
-  groups?: readonly SpaceGroup[]
   connected: boolean
   send: (m: ClientMessage) => void
   select: (chatId: string) => void
@@ -54,8 +53,8 @@ export function focusIn(what: string) {
 }
 
 /** The spaces the box can write to, in the sidebar's order, and the one it does. */
-export function useWritesTo(chats: ChatView[], groups?: readonly SpaceGroup[]) {
-  const spaces = spaceOrder(chats, { groups: groups ?? [], collapsed: new Set() })
+export function useWritesTo(chats: ChatView[]) {
+  const spaces = spaceOrder(chats)
   const to = useInboxTo()
   return { spaces, to, space: to ? spaces.find((s) => s.id === to.id) : defaultSpace(spaces) }
 }
@@ -74,8 +73,8 @@ type Props = InboxComposeProps & {
  * The message box over the Inbox's rows (PATTERNS.md → The Inbox's message box). One line under it says what a send did,
  * why it can't, or that the space is busy. Its room is always there, so nothing moves.
  */
-export function InboxCompose({ chats, loaded, groups, connected, send, select, newSpace, answers, children }: Props) {
-  const { spaces, to, space } = useWritesTo(chats, groups)
+export function InboxCompose({ chats, loaded, connected, send, select, newSpace, answers, children }: Props) {
+  const { spaces, to, space } = useWritesTo(chats)
   const name = space ? spaceLabel(space, spaces) : undefined
   const none = loaded && !spaces.length
   const gone = loaded && !none && to && !space ? to : undefined
@@ -117,7 +116,7 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
   }
   const refuseFiles = () => say('Pictures and files go in the chat itself. Your text stays here.', space?.id)
   const { handlers } = useFilesOver(refuseFiles)
-  const missing = gone && `${gone.name} is ${chats.some((c) => c.id === gone.id) ? 'archived' : 'gone'}. Choose another space.`
+  const missing = gone && `${gone.name} is gone. Choose another space.`
   const said: Omit<NonNullable<typeof note>, 'offers'> | undefined =
     note?.offers === offers ? note : missing ? { words: missing } : ai.words && connected ? { words: ai.words, setUp: true } : undefined
   const busy = (said && !said.heard) || !space || !name ? undefined : whileBusy(space, name, online)

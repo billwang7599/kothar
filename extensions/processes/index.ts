@@ -96,7 +96,7 @@ export function createProcessesExtension(
     description:
       'Lets agents run dev servers, watchers and other long-running commands that keep going between messages. ' +
       'They belong to the space, not the chat that started them, and stop when you or an agent stops them, the ' +
-      'space is deleted or archived, or Kothar quits. After a restart, the ones Kothar stopped are listed with Run again.',
+      'space is deleted, or Kothar quits. After a restart, the ones Kothar stopped are listed with Run again.',
     enabledByDefault: true,
     // Part of Kothar: always on, with no switch.
     alwaysOn: true,
@@ -125,9 +125,6 @@ export function createProcessesExtension(
       runner.setEnding(true)
       for (const spaceId of [...cleared.keys()]) forget(spaceId)
       lists.stop(host)
-    },
-    onChatArchived(chat, archived) {
-      if (archived && chat.parentId === undefined) stopSpace(chat.id)
     },
     onChatRemoved(chat) {
       selected.delete(chat.id)

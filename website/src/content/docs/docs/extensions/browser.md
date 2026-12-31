@@ -21,7 +21,7 @@ description: Agents browse in your own Chrome, with your logins, in the backgrou
   Showing you a tab opens it.
 - **Agents' tabs close by themselves.** While an agent works, a tab it has moved on from closes after about 5 minutes.
   When it ends its turn, its extra tabs close and the one it's using stays for your next message, for about 30 minutes.
-  When a subagent finishes, or you archive or delete a space, all its tabs close. An agent that comes back to a closed
+  When a subagent finishes, or you delete a space, all its tabs close. An agent that comes back to a closed
   tab is told its address, so it can open it again.
 - **What never closes on you:** a tab you're looking at, were asked to look at, or dragged out of the group, and one
   still saving a download. A tab with text typed and not sent stays longer: up to 12 hours for the one the agent ended

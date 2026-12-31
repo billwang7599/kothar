@@ -16,7 +16,7 @@ import { runningChildren } from './workers.ts'
 
 export type TurnQueueDeps = Pick<
   TurnDeps,
-  'chats' | 'broadcast' | 'append' | 'updateChat' | 'adapterFor' | 'isQuitting' | 'checkActive' | 'turnSent' | 'activity' | 'workerLimit' | 'delivers'
+  'chats' | 'broadcast' | 'append' | 'updateChat' | 'adapterFor' | 'isQuitting' | 'now' | 'turnSent' | 'activity' | 'workerLimit' | 'delivers'
 > & {
   // Whether Kothar is offline now (TurnDeps.offline): messages then wait in the queue.
   offline: () => boolean
@@ -41,7 +41,7 @@ const plain = ({ steering, takeBack, resteer, ...message }: QueuedMessage): Queu
 const isQuestion = ({ report }: Omit<QueuedMessage, 'id'>) => report?.space !== undefined && !report.space.reply
 
 export function openTurnQueue(deps: TurnQueueDeps) {
-  const { chats, broadcast, append, updateChat, adapterFor, isQuitting, checkActive, turnSent, activity, workerLimit, saves } = deps
+  const { chats, broadcast, append, updateChat, adapterFor, isQuitting, now, turnSent, activity, workerLimit, saves } = deps
   const { offline, send, transformed, withModePrefixes, whyCantStart } = deps
   // Chats whose queue waits because a turn couldn't start (engine off, signed out, no model that runs, the sandbox):
   // they're tried again when something that could unblock them changes (resumeBlocked), never in a loop.
@@ -96,9 +96,16 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   // starts, so one in a mode the turn didn't start in, or that was turned off since, waits for a turn of its own.
   const takesIn = (chat: Chat, { modes = [] }: Pick<QueuedMessage, 'modes'>) => canSteer(chat) && modes.every((mode) => chat.modes?.has(mode))
 
+  // A message as it waits in the queue: the user's own keeps when it was typed, since it may run much later.
+  const queued = (message: Omit<QueuedMessage, 'id'>): QueuedMessage => ({
+    id: randomBytes(4).toString('hex'),
+    ...message,
+    ...(message.byUser && { typedAt: now().toISOString() }),
+  })
+
   // Steered ones stand together at the front, in the order they were sent: that's where they go if the turn ends first.
   const steer = (chat: Chat, message: Omit<QueuedMessage, 'id'>) => {
-    const steered = { id: randomBytes(4).toString('hex'), ...message }
+    const steered = queued(message)
     const at = chat.queue.findLastIndex((q) => q.steering || q.resteer) + 1
     handOver(chat, steered, chat.queue.toSpliced(at, 0, steered))
   }
@@ -141,10 +148,10 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     chat.takenBack?.delete(id)
     markAside(chat, false)
     setQueue(chat, chat.queue.filter((q) => q !== landed))
-    const { text, attachments, sent } = landed
+    const { text, attachments, sent, typedAt } = landed
     // It ran in every mode the turn is in, its own among them, so edited it runs in them again.
     const modes = chat.modes?.size ? [...chat.modes] : undefined
-    append(chat, { at, type: 'user.message', text, ...(attachments && { attachments }), ...(modes && { modes }), midTurn: true, ...(sent !== undefined && { sent }) })
+    append(chat, { at, type: 'user.message', text, ...(attachments && { attachments }), ...(modes && { modes }), midTurn: true, ...(sent !== undefined && { sent }), ...(typedAt !== undefined && { typedAt }) })
   }
 
   // A steered message the turn didn't take in waits in its place in the queue, as typed, unless the user took it back.
@@ -195,7 +202,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   const sendQueue = (chat: Chat, message?: Omit<QueuedMessage, 'id'>, keep = false): string | undefined => {
     // A message open to edit holds the queue, which goes as one turn: what comes now waits behind it (editQueued).
     if (chat.queue.some((q) => q.editing)) {
-      setQueue(chat, message ? [...chat.queue, { id: randomBytes(4).toString('hex'), ...message }] : chat.queue)
+      setQueue(chat, message ? [...chat.queue, queued(message)] : chat.queue)
       return undefined
     }
     const queue = chat.queue
@@ -218,7 +225,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     chat.startingOwn = parts.some((part) => !part.report && part.from === undefined)
     try {
       const text = typed.flatMap((part) => (part.text ? [part.text] : [])).join('\n\n')
-      const each = typed.map(({ text, attachments, from, modes, sent, again }) => ({ text, ...(attachments && { attachments }), ...(from !== undefined && { from }), ...(modes?.length && { modes }), ...(sent !== undefined && { sent }), ...(again && { again }) }))
+      const each = typed.map(({ text, attachments, from, modes, sent, typedAt, again }) => ({ text, ...(attachments && { attachments }), ...(from !== undefined && { from }), ...(modes?.length && { modes }), ...(sent !== undefined && { sent }), ...(typedAt !== undefined && { typedAt }), ...(again && { again }) }))
       send(chat, text, typed.flatMap((part) => part.attachments ?? []), reports, undefined, each)
       told.delete(chat.info.id)
       return undefined
@@ -231,7 +238,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
       // Kept only if the turn never logged it: a chat that's running took it in already.
       const left = queue.filter((q) => parts.includes(q))
       const kept = keep && message !== undefined && chat.status === 'idle'
-      if (kept) setQueue(chat, [...left, { id: randomBytes(4).toString('hex'), ...message }])
+      if (kept) setQueue(chat, [...left, queued(message)])
       else if (left.length) setQueue(chat, left)
       if (chat.queue.length) blocked.add(chat.info.id)
       if (!kept) throw error
@@ -280,14 +287,15 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   // Once the core has started (main.ts startCore, after its server): what was queued when Kothar last quit runs now, as
   // it would have once its turn ended, and workers waiting for a slot start as the limit allows. A lead woken by its
   // cut-off workers' reports (chat-lifecycle.ts restartedWorker) runs here too, through startWaitingWorkers when that
-  // lead is a worker itself (its turns start at 0 after a restart). Archived chats keep theirs.
+  // lead is a worker itself (its turns start at 0 after a restart). A space still put away (put-away.ts) keeps its own
+  // until the user writes to it: updating Kothar mustn't start work the user had archived.
   // Also once Kothar is back online (connectivity.ts): what waited while offline sends now.
   const resumeQueues = () => {
     for (const chat of chats.values()) {
       if (isQuitting() || offline()) return
       // A worker that hasn't started yet goes by its slot (startWaitingWorkers); one that has, such as a finished one
       // its subagent's report waited for while offline, runs its queue as a space does.
-      if ((chat.info.worker && chat.turns === 0) || chat.info.archived || chat.status !== 'idle' || chat.finishing || !chat.queue.length) continue
+      if ((chat.info.worker && chat.turns === 0) || chat.info.putAway || chat.status !== 'idle' || chat.finishing || !chat.queue.length) continue
       tryQueue(chat)
     }
     if (!isQuitting()) startWaitingWorkers()
@@ -295,7 +303,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
 
   // Something that may let a blocked chat start changed (core.ts calls it after an engine, account, model list, chat or
   // permission change): each blocked chat whose turn can start now sends its queue, once. Chats that are busy,
-  // finishing, archived or offline are left to the paths that already run their queue (finishWith, unarchive, online).
+  // finishing or offline are left to the paths that already run their queue (finishWith, online).
   const resumeBlocked = () => {
     if (!blocked.size || isQuitting()) return
     const ids = [...blocked]
@@ -306,22 +314,17 @@ export function openTurnQueue(deps: TurnQueueDeps) {
         told.delete(id)
         continue
       }
-      if (chat.status !== 'idle' || chat.finishing || chat.info.archived || offline()) continue
+      if (chat.status !== 'idle' || chat.finishing || offline()) continue
       if (waitsForSlot(chat)) continue
       tryQueue(chat)
     }
   }
 
   // before: messages that go ahead of message in the same turn, as when Edit sends a turn's group again. keep: see
-  // sendQueue; an archived chat keeps it too, to run once unarchived. Returns why a kept message waits, if it does.
+  // sendQueue. Returns why a kept message waits, if it does.
   const enqueue = (chat: Chat, message: Omit<QueuedMessage, 'id'>, before: Omit<QueuedMessage, 'id'>[] = [], keep = false): string | undefined => {
     if (isQuitting()) throw new Error('Kothar is quitting')
     const ahead = before.map((m) => ({ id: randomBytes(4).toString('hex'), ...m }))
-    if (keep && chat.info.archived) {
-      setQueue(chat, [...chat.queue, ...ahead, { id: randomBytes(4).toString('hex'), ...message }])
-      return `"${chat.info.name}" is archived. Unarchive it to run it.`
-    }
-    checkActive(chat)
     // Offline, an idle chat's message waits in its queue, as one sent mid-turn does, and goes once it's back. So does
     // one sent while the last turn's changes line is made (Chat.finishing): it goes once the line is logged.
     if (chat.status === 'idle' && !chat.finishing && !waitsForSlot(chat) && !offline()) {
@@ -329,7 +332,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
       return sendQueue(chat, message, keep)
     }
     const waits = chat.status === 'idle' && waitsForSlot(chat)
-    setQueue(chat, [...chat.queue, ...ahead, { id: randomBytes(4).toString('hex'), ...message }])
+    setQueue(chat, [...chat.queue, ...ahead, queued(message)])
     if (waits && chat.info.parentId !== undefined) {
       const parentId = chat.info.parentId
       activity?.emit(parentId, () => ({
@@ -370,7 +373,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   // An idle chat whose queue nothing holds any more (a saved or cancelled edit, or the held message removed) sends it.
   const letGo = (chat: Chat) => {
     if (!chat.queue.length || chat.queue.some((q) => q.editing)) return
-    if (chat.status === 'idle' && !chat.finishing && !chat.held && !chat.info.archived && !offline() && !waitsForSlot(chat)) tryQueue(chat)
+    if (chat.status === 'idle' && !chat.finishing && !chat.held && !offline() && !waitsForSlot(chat)) tryQueue(chat)
   }
 
   return { carriedModes, markAside, editQueued, letGo, imagesFor, canSteer, takesIn, steer, landSteer, unsteer, setQueue, sendQueue, waitsForSlot, startWaitingWorkers, resumeQueues, resumeBlocked, enqueue }

@@ -655,15 +655,16 @@ export type ChatInfo = PermissionSwitches & {
   // The engine the chat runs on. With `model` set, the two are the chat's own pick and stay put; without it, the core
   // keeps `engine` on whatever the chat's model list picks.
   engine: string
+  // Always false: Kothar no longer archives. Kept for chat.json and extensions; see putAway.
   archived: boolean
-  // Spaces only: pinned ones sit in their own group at the top; `order` is the place within its group, set when the
-  // user moves or pins one. A space without it (a new one) sits above the ordered ones, newest first.
+  // Archived in 0.6.3 or before, and pinned too if it was: what its chat.json still says (put-away.ts).
+  putAway?: { archived: true; pinned?: true }
+  // Spaces only: pinned ones sit at the top of the sidebar, by `order`; the rest sort by when the user last wrote to them.
   pinned?: boolean
+  // The unpinned ones' order, their group (an id in groups.json) and where a pinned one was among them are how 0.6.3
+  // shows its sidebar: nothing here reads them, but they're kept right for going back to it.
   order?: number
-  // Spaces only: the id of the sidebar group (groups.json) the space sits in. Purely visual. A pinned space keeps it and
-  // goes back into the group when unpinned; an id with no group behind it counts as no group.
   group?: string
-  // Spaces only, while pinned: where the space sat before it was pinned, so Unpin puts it back (UnpinSpot).
   unpinTo?: UnpinSpot
   createdAt: string
   role?: ModelRole
@@ -674,7 +675,7 @@ export type ChatInfo = PermissionSwitches & {
   workDirShared?: true
   worktrees?: Record<string, Worktree>
   // General, just made from the Home chat (home-to-space.ts): what's still to do.
-  upgrade?: { role?: true; top?: true }
+  upgrade?: { role?: true }
   // Spaces only: each worker's own branches, by worker id, while they run and until their changes are reviewed.
   workerBranches?: Record<string, WorkerBranch>
   // Spaces only: a shell script run in each worktree made for a worker, before its first turn (npm ci, copying .env).
@@ -703,12 +704,8 @@ export type ChatInfo = PermissionSwitches & {
   asideTurn?: true
 }
 
-/** A named folder of spaces in the sidebar (`<garage>/groups.json`, in order). Purely visual. */
-export type SpaceGroup = { id: string; name: string }
-
 /** A removed folder or file brought back by Undo: its place in the chat's list, its switch and a folder's mode. */
 export type ContextRestore = { index?: number; mode?: FolderMode }
-export const MAX_GROUP_NAME = 80
 
 /** Finished since the user last saw it; chats from before read state existed have no doneAt until their next turn. */
 export const isUnread = (chat: Pick<ChatInfo, 'doneAt' | 'readAt'>) =>
@@ -864,20 +861,31 @@ export const UNPIN_NEIGHBOURS = 5
 export const FIRST_SPACE_ID = 'main'
 
 /** What the menu and the core say when the last space would go. */
-export const LAST_SPACE = 'This is your only active space. Make or unarchive another one first.'
+export const LAST_SPACE = 'This is your only space. Make another one first.'
 
-/** Whether archiving or deleting this space would leave none to work in: Home's message box always needs one to write to. */
-export function isLastSpace(space: Pick<ChatInfo, 'id' | 'parentId' | 'extension'>, chats: Iterable<Pick<ChatInfo, 'id' | 'parentId' | 'extension' | 'archived'>>): boolean {
+/** Whether deleting this space would leave none to work in: Home's message box always needs one to write to. */
+export function isLastSpace(space: Pick<ChatInfo, 'id' | 'parentId' | 'extension'>, chats: Iterable<Pick<ChatInfo, 'id' | 'parentId' | 'extension'>>): boolean {
   if (space.parentId !== undefined || space.extension) return false
-  for (const other of chats) if (other.id !== space.id && other.parentId === undefined && !other.extension && !other.archived) return false
+  for (const other of chats) if (other.id !== space.id && other.parentId === undefined && !other.extension) return false
   return true
 }
 
-/** How spaces sort in the sidebar: pinned first, then unordered (newest first), then by `order`. */
+/** How `order` sorts spaces, as the pinned ones are: those without one first (newest first), then by it. */
 export function bySpaceOrder(a: Pick<ChatInfo, 'pinned' | 'order' | 'createdAt'>, b: typeof a): number {
   if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1
   if ((a.order === undefined) !== (b.order === undefined)) return a.order === undefined ? -1 : 1
   return (a.order ?? 0) - (b.order ?? 0) || b.createdAt.localeCompare(a.createdAt)
+}
+
+type Dated = Pick<ShownChatInfo, 'wroteAt' | 'doneAt' | 'createdAt'>
+/** When the user last wrote to a space, which sorts and dates it everywhere. A core from before wroteAt is guessed at. */
+export const lastWritten = (space: Dated): string => space.wroteAt ?? space.doneAt ?? space.createdAt
+
+/** The sidebar's order: pinned spaces first, in the user's own order, then the last written to. at: other dates to go by. */
+export const bySidebar = <Space extends Dated & Pick<ChatInfo, 'pinned' | 'order'>>(at: (space: Space) => string = lastWritten) => (a: Space, b: Space): number => {
+  if (a.pinned || b.pinned) return bySpaceOrder(a, b)
+  const [x, y] = [at(a), at(b)]
+  return x === y ? b.createdAt.localeCompare(a.createdAt) : x < y ? 1 : -1
 }
 
 // terminal: the app Open in Terminal uses, absent for automatic; terminals: the ones the user can pick, only where
@@ -1514,8 +1522,9 @@ export type QueuedMessage = {
   // The composer mode the user sent it with (extension id and toggle id, as composer-toggles.ts's modeKey).
   modes?: string[]
   // Typed by the user (chat.send), so it can be edited while it waits (chat.editQueued). Not a report, an extension's or
-  // another space's message, or a subagent's task.
+  // another space's message, or a subagent's task. typedAt: when, logged with it once it runs.
   byUser?: true
+  typedAt?: string
   // The window's id for the send (chat.send's id), logged with it, so the same one sent again is known (sends.ts).
   sent?: string
   // The turn's own input, run again (turn.ts retry): logged as a copy of the message already there (ChatEntry again).
@@ -1614,7 +1623,8 @@ export type LastTurn = { asked?: string; askedBy?: string; answer?: string; stop
 
 // A chat's info as the UI gets it, with what the core alone works out and never saves. run: what it runs now. lastTurn:
 // only for a space the user hasn't seen since its turn ended (isUnread), so its history needn't be loaded.
-export type ShownChatInfo = ChatInfo & { run?: Run; lastTurn?: LastTurn }
+// wroteAt: only for a space: when the user last wrote to it, else when it was made (wrote-at.ts).
+export type ShownChatInfo = ChatInfo & { run?: Run; lastTurn?: LastTurn; wroteAt?: string }
 
 export type ChatState = ShownChatInfo & {
   status: ChatStatus
@@ -1679,20 +1689,10 @@ export type ClientMessage =
   | { type: 'chat.rename'; chatId: string; name: string }
   // Try a damaged space's files again (DamagedSpace), after the user fixed or restored them.
   | { type: 'chat.reopen'; chatId: string }
-  | { type: 'chat.archive'; chatId: string; archived: boolean }
   // Bring a space up in every open window (kothar space in a terminal); the core answers with chat.show to all.
   | { type: 'chat.show'; chatId: string }
-  // Moves a space to `index` among the active spaces that are (un)pinned like `pinned`, pinning or unpinning it. With
-  // `group`, it also goes into that group (null: out of any group); an unpinned space is placed among its group's spaces.
-  // Unpinning without an index puts the space back where it was before it was pinned (ChatInfo.unpinTo).
-  | { type: 'chat.move'; chatId: string; pinned: boolean; index?: number; group?: string | null }
-  // Sidebar groups of spaces. A new group goes at the bottom of the groups; with chatId, that space moves into it.
-  // restore brings a deleted group back: its id, its place among the groups and its spaces, in order.
-  | { type: 'group.create'; name: string; chatId?: string; restore?: { id: string; index: number; chatIds: string[] } }
-  | { type: 'group.rename'; groupId: string; name: string }
-  | { type: 'group.move'; groupId: string; index: number }
-  // Removes a group; its spaces go back to the ungrouped spaces.
-  | { type: 'group.delete'; groupId: string }
+  // Pins a space at `index` among the pinned ones, or unpins it (no index: its date then says where it goes).
+  | { type: 'chat.move'; chatId: string; pinned: boolean; index?: number }
   | { type: 'chat.delete'; chatId: string }
   // The user has seen the chat's latest turn.
   | { type: 'chat.read'; chatId: string }
@@ -2037,7 +2037,6 @@ export type CoreMessage =
       extensions: ExtensionInfo[]
       modelLists: ModelLists
       // Absent from an older core.
-      groups?: SpaceGroup[]
       // The global AGENTS.md, edited in Settings → Agents → About you (kept current by context.file). Absent from an
       // older core, and while it can't be read (its context item then says unreadable).
       instructions?: { path: string; text: string }
@@ -2153,7 +2152,6 @@ export type CoreMessage =
   | { type: 'marketplace.updated'; enabled: boolean }
   | { type: 'restart.updated'; restart: RestartState }
   | { type: 'models.updated'; lists: ModelLists }
-  | { type: 'groups.updated'; groups: SpaceGroup[] }
   | { type: 'memory.updated'; memory: MemorySettings }
   | { type: 'workers.updated'; workers: WorkersSettings }
   | { type: 'engineTools.updated'; engineTools: EngineToolsSettings }

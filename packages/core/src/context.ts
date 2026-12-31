@@ -35,7 +35,6 @@ export type ContextDeps = {
   broadcast: (message: CoreMessage) => void
   chainOf: (chat: Chat) => Chat[]
   familyOf: (chat: Chat) => Chat[]
-  checkActive: (chat: Chat) => void
   updateChat: (chat: Chat, change: Partial<ChatInfo>) => void
   /** The chat's panels and commands, sent again with its context: a setup or item can change them. */
   extensionsOf: (chat: Chat) => CoreMessage
@@ -60,7 +59,7 @@ const ownsCopies = (chat: Pick<Chat, 'info'>, space?: Pick<Chat, 'info'>) =>
   !!chat.info.worker && chat.info.checkout === 'own' && !space?.info.extension
 
 export function openContext(deps: ContextDeps) {
-  const { garage, home, settings, saveSettings, broadcast, chainOf, familyOf, checkActive, updateChat, extensionsOf, copies } = deps
+  const { garage, home, settings, saveSettings, broadcast, chainOf, familyOf, updateChat, extensionsOf, copies } = deps
   const globalAgentsFile = join(garage, 'AGENTS.md')
 
   // Chats a folder or file was last seen missing in, or a file (an instructions one too) unreadable, for refreshMissing.
@@ -163,13 +162,11 @@ export function openContext(deps: ContextDeps) {
     (await copies.changesOf(chainOf(chat)[0]!, copiedFolder(chat, path))).changes
 
   const copyBack = async (chat: Chat, path: unknown, files: unknown, overwrite: boolean) => {
-    checkActive(chat)
     return copies.copyBack(chainOf(chat)[0]!, copiedFolder(chat, path), files, overwrite)
   }
 
   // The mode is the chat's own, so its workers take it too; a chat below can pick another.
   const setFolderMode = (chat: Chat, path: unknown, mode: unknown) => {
-    checkActive(chat)
     const item = contextItems(chat).find((i) => i.section === 'folders' && i.path === path)
     if (!item) throw new Error(`This chat has no folder "${path}"`)
     if (item.gitMode) throw new Error(`${item.path} is a git folder: pick where agents edit it instead`)
@@ -179,7 +176,6 @@ export function openContext(deps: ContextDeps) {
 
   // Where agents edit a git folder, for this chat and the subagents it starts; undefined takes the inherited one.
   const setChatGitMode = (chat: Chat, path: unknown, mode: unknown) => {
-    checkActive(chat)
     const item = contextItems(chat).find((i) => i.section === 'folders' && i.path === path)
     if (!item) throw new Error(`This chat has no folder "${path}"`)
     if (!item.gitMode) throw new Error(`${item.path} isn't a git folder with commits`)
@@ -210,7 +206,6 @@ export function openContext(deps: ContextDeps) {
 
   // restore: a removed item coming back at its place in the list, with the mode it had.
   const addContext = (chat: Chat, section: 'folders' | 'files', rawPath: unknown, restore?: ContextRestore) => {
-    checkActive(chat)
     checkOwnsContext(chat)
     const path = checkPath(rawPath, section, home)
     if (contextItems(chat).some((item) => item.path === path)) {
@@ -230,7 +225,6 @@ export function openContext(deps: ContextDeps) {
   }
 
   const removeContext = (chat: Chat, section: 'folders' | 'files', path: unknown) => {
-    checkActive(chat)
     if (!chat.info[section].includes(String(path))) throw new Error(`${path} is not one of this chat's ${section}`)
     const { [String(path)]: _, ...folderModes } = chat.info.folderModes ?? {}
     const { [String(path)]: __, ...gitModes } = chat.info.gitModes ?? {}

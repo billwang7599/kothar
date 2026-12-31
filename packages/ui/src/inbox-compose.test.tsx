@@ -185,12 +185,12 @@ test('the space typed to holds when another becomes the default, and after sendi
 })
 
 test('it starts on the main chat whatever it’s called and wherever it stands, else on the first space', () => {
-  const general = (over = {}) => space('General', { id: 'main', order: 5, ...over })
-  render([space('Shop', { order: 1 }), space('Blog', { order: 2 }), general()])
+  const wrote = (day: number) => ({ wroteAt: `2026-01-0${day}T00:00:00.000Z` })
+  render([space('Shop', wrote(3)), space('Blog', wrote(2)), space('General', { id: 'main', ...wrote(1) })])
   expect(box()!.getAttribute('aria-label')).toBe('Message General')
-  render([space('Shop', { order: 1 }), space('Blog', { order: 2 }), general({ archived: true })])
+  render([space('Shop', wrote(3)), space('Blog', wrote(2))])
   expect(box()!.getAttribute('aria-label')).toBe('Message Shop')
-  render([space('Shop', { order: 3 }), space('Blog', { order: 2 })])
+  render([space('Shop', wrote(3)), space('Blog', { pinned: true })])
   expect(box()!.getAttribute('aria-label')).toBe('Message Blog')
 })
 
@@ -209,8 +209,8 @@ test('at launch an empty box is on the default, and one with words still on thei
   expect(await launch('For the blog')).toEqual({ id: 'blog', name: 'Blog' })
 })
 
-test('the picker has Home, each space and New space, no archived ones or subagents; a pick keeps the text', async () => {
-  render([home, space('Blog'), space('Old', { archived: true }), space('Helper', { parentId: 'blog' })])
+test('the picker has Home, each space and New space, no subagents; a pick keeps the text', async () => {
+  render([home, space('Blog'), space('Helper', { parentId: 'blog' })])
   type('Hello')
   expect(openPicker().map(named)).toEqual(['Home', 'Blog', 'New space…'])
   key(document.activeElement!, 'Escape')
@@ -234,19 +234,17 @@ test('two spaces of one name are told apart', () => {
   expect(openPicker().map(named)).toEqual(['App · web', expect.stringMatching(/^App · \D*1/), 'New space…'])
 })
 
-test('its space archived or deleted meanwhile: it says so, sends nowhere, and takes another', async () => {
+test('its space deleted meanwhile: it says so, sends nowhere, and takes another', async () => {
   render([home, space('Blog')])
   await pick('Blog')
   type('For the blog')
-  render([home, space('Blog', { archived: true })])
-  expect(note()).toBe('Blog is archived. Choose another space.')
+  render([home])
+  expect(note()).toBe('Blog is gone. Choose another space.')
   expect(picker()!.textContent).toBe('Choose a space')
   expect(button('Send')!.hasAttribute('disabled') || button('Send')!.getAttribute('aria-disabled') === 'true').toBe(true)
   key(box()!, 'Enter')
   expect(sent).toEqual([])
   expect(document.activeElement).toBe(picker())
-  render([home])
-  expect(note()).toBe('Blog is gone. Choose another space.')
   expect(box()!.value).toBe('For the blog')
   await pick('Home')
   expect(note()).toBe('')

@@ -64,7 +64,7 @@ export function useNavStyle(side: Side): NavStyle {
 }
 
 /**
- * The left sidebar's list as one Tab stop (UI-09, Apple and Raycast lists): its rows (launchers, Home, groups, spaces,
+ * The left sidebar's list as one Tab stop (UI-09, Apple and Raycast lists): its rows (launchers, Home, spaces, Older,
  * New space) each take tabIndex -1 but one, the stop, which Tab lands on; ↑/↓, Home and End move between them
  * (ChatNav's keys). `stop` is the row last focused, or the open chat's when none is; `focus` makes a row the stop, and
  * `lost` lets go of a row that left the list, so the stop never points at nothing.

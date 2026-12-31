@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ContextItem, ExtensionInfo, SpaceGroup } from '@kothar/core/shared'
+import type { ContextItem, ExtensionInfo } from '@kothar/core/shared'
 import { EngineBanner } from './banners.tsx'
 import { FoldersBody } from './chat/folders-body.tsx'
 import { RightSidebar } from './right-sidebar.tsx'
@@ -14,7 +14,6 @@ import { Markdown } from './markdown.tsx'
 import { reloadSides } from './panel-sides.ts'
 import { setSideOpener, showPanelTab } from './panel-tab.ts'
 import { SettingsDialog } from './settings.tsx'
-import { ChatNav } from './sidebar.tsx'
 import { initialState, reduce, type ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -64,29 +63,6 @@ const chat = (change: Partial<ChatView>): ChatView => ({
   draft: '',
   queue: [],
   ...change,
-})
-
-describe('the sidebar', () => {
-  test('a group row whose hover card timer outlives it sets no state once unmounted', () => {
-    vi.useFakeTimers()
-    const groups: SpaceGroup[] = [{ id: 'g1', name: 'Work' }, { id: 'g2', name: 'Play' }]
-    const chats = [chat({ id: 'a', name: 'Alpha', order: 1, group: 'g2' }), chat({ id: 'c', name: 'Gamma', order: 0 })]
-    render(<ChatNav chats={chats} selectedId="" connected send={() => {}} select={() => {}} askName={() => {}} groups={groups} />)
-    act(() => container.querySelector<HTMLButtonElement>('[aria-label="More for Play"]')!.click())
-    act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((i) => i.textContent === 'Delete group')!.click())
-    act(() => root.unmount())
-    mounted = false
-    act(() => void vi.advanceTimersByTime(1))
-    vi.stubGlobal('window', undefined)
-    let thrown: unknown
-    try {
-      vi.runAllTimers()
-    } catch (error) {
-      thrown = error
-    }
-    vi.unstubAllGlobals()
-    expect(thrown).toBeUndefined()
-  })
 })
 
 describe('Copy changes back', () => {

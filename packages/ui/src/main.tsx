@@ -45,7 +45,6 @@ import type { NameDialog, SpaceRefused } from './name-dialog.tsx'
 import { Sidebar } from './app-sidebar.tsx'
 import type { Side } from './panel-sides.ts'
 import { nthSpace, spaceOrder, stepSpace } from './nav.ts'
-import { collapsedGroups } from './collapsed-groups.ts'
 import { revealLater } from './reveal.ts'
 import { openIssue } from './report-issue.ts'
 import { ExtensionPopup, usePanelShortcuts } from './extension-popups.tsx'
@@ -616,9 +615,9 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   setInboxOpener(() => void openInboxHere())
   // To the chat behind it; with no space there at all, to the screen that says so.
   const leaveInbox = () => {
-    const { selectedId, chats, groups } = latest()
+    const { selectedId, chats } = latest()
     // None behind it, but one was made while the user was here: that one.
-    const back = selectedId || spaceOrder(chats, { groups, collapsed: new Set() })[0]?.id
+    const back = selectedId || spaceOrder(chats)[0]?.id
     if (back) select(back)
     else showInbox(false)
   }
@@ -674,7 +673,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   useEffect(() => {
     recentRef.current = visit(recentRef.current, state.selectedId)
   }, [state.selectedId])
-  const navGroups = () => ({ groups: state.groups, collapsed: collapsedGroups() })
   // The open chat's extension panels: popups, their keys and left-sidebar launchers.
   const panels = (selected && state.extensionUi?.chatId === selected.id && state.extensionUi.panels) || NO_PANELS
   // What only the chat in view can run or show: with the Inbox there, a popup opens over it, and nothing beside a chat.
@@ -702,11 +700,11 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
   setSideOpener(showTab)
   const panelKeys = usePanelShortcuts(panels, showTab)
   const shortcuts: ShortcutHandlers = {
-    previousSpace: () => goTo(stepSpace(state.chats, viewedId, -1, navGroups())),
-    nextSpace: () => goTo(stepSpace(state.chats, viewedId, 1, navGroups())),
+    previousSpace: () => goTo(stepSpace(state.chats, viewedId, -1)),
+    nextSpace: () => goTo(stepSpace(state.chats, viewedId, 1)),
     lastChat: () => goTo(lastChat(recentRef.current, state.chats, viewedId)),
     ...Object.fromEntries(
-      Array.from({ length: 9 }, (_, i) => [`jump${i + 1}`, () => (i ? goTo(nthSpace(state.chats, i, navGroups())) : openInbox())]),
+      Array.from({ length: 9 }, (_, i) => [`jump${i + 1}`, () => (i ? goTo(nthSpace(state.chats, i)) : openInbox())]),
     ),
     newSpace: () => connected && newSpace(),
     settings: () => openSettings(),
@@ -813,7 +811,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
           select,
           askName: setNameRequest,
           newSpaceKeys: keys.newSpace,
-          groups: state.groups,
           engines: state.engines,
         }}
         settingsKeys={keys.settings}
@@ -825,7 +822,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
             itemsStale: state.context?.stale,
             chats: chrome,
             workFolder: state.workFolder,
-            readOnly: selected.archived,
+            readOnly: false,
             connected,
             send,
             hide: hideSidebar,
@@ -972,7 +969,6 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
                 columnPx={columnPx}
                 chats={chrome}
                 loaded={state.loaded}
-                groups={state.groups}
                 newSpace={newSpaceForInbox}
                 extensions={extensions}
                 // Not for someone who turned community extensions on, or installed one, in setup.
@@ -1037,7 +1033,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
           <Toasts toasts={question ? [...state.toasts, question] : state.toasts} dismiss={dismissToast} />
           {/* ⌘K in the open chat: its Actions under its name (chat/chat-actions.tsx). */}
           {viewed && !settingsOpen && !marketplace && (
-            <QuietChatActions chat={chrome.find((c) => c.id === viewed.id) ?? viewed} chats={chrome} groups={state.groups} connected={connected} send={send} commands={viewedCommands} />
+            <QuietChatActions chat={chrome.find((c) => c.id === viewed.id) ?? viewed} chats={chrome} connected={connected} send={send} commands={viewedCommands} />
           )}
           <Setup
             key={setupAgain}

@@ -154,6 +154,10 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
   const [loaded, setLoaded] = useState(false)
   if (!scope) return <span className={NOTE}>Image: {path}</span>
   const url = windowChatImageUrl(scope.chatId, path)
+  const arrived = (img: HTMLImageElement) => {
+    keepSize(url, img)
+    setLoaded(true)
+  }
   if (failure) {
     return (
       <span className={NOTE} role="note" data-image-failure={failure}>
@@ -173,10 +177,9 @@ function LocalImage({ path, alt }: { path: string; alt: string }) {
           alt={alt || path}
           decoding="async"
           className={loaded ? IMAGE : 'hidden'}
-          onLoad={(e) => {
-            keepSize(url, e.currentTarget)
-            setLoaded(true)
-          }}
+          // One already in as it's drawn: its load came before React had it on the page, which hears nothing of it then.
+          ref={(img) => void (img?.complete && img.naturalWidth && !loaded && arrived(img))}
+          onLoad={(e) => arrived(e.currentTarget)}
           onError={() => whyFailed(url).then(setFailure)}
         />
       </Zoomable>

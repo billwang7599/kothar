@@ -80,7 +80,7 @@ export function WorkingRow({ chat, connected }: { chat: ChatView; connected: boo
 
 /** The subagents of an idle chat that still work, whose reports it waits for. */
 export const workingBelow = (chat: ChatView, chats: readonly ChatView[]) =>
-  chat.status === 'idle' ? chats.filter((c) => c.worker && c.parentId === chat.id && !c.archived && c.status !== 'idle') : []
+  chat.status === 'idle' ? chats.filter((c) => c.worker && c.parentId === chat.id && c.status !== 'idle') : []
 
 /**
  * "Waiting for 1 subagent" at an idle chat's foot, where Working… sat: its own turn is over, but the work it handed out

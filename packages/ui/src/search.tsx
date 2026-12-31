@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { AnimatePresence, m } from 'motion/react'
 import { Dialog } from 'radix-ui'
 import type { ClientMessage, SearchHit } from '@kothar/core/shared'
-import { agoWords } from '@kothar/core/shared'
+import { agoWords, lastWritten } from '@kothar/core/shared'
 import { MOTION, useEdgeFade, useReturnFocus } from './controls.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
 import type { IssueKind } from './report-issue.ts'
@@ -19,8 +19,6 @@ export { centreIn, FLASH_MS, localNth, messageRow, onReveal, revealIn, revealLat
 export const SEARCH_DEBOUNCE_MS = 150
 const MAX_NAMES = 8
 const MAX_RECENT = 12
-
-const lastActive = (c: ChatView) => [c.doneAt, c.readAt, c.createdAt].filter(Boolean).sort().at(-1)!
 
 /** How long ago, short: "just now", "5m", "3h", "2d", else the day. The shared wording (time-words.ts). */
 export const ago = (iso: string, now = Date.now()) => agoWords(iso, now)
@@ -64,7 +62,7 @@ export function paletteResults(
   const listed = chats.filter((c) => !c.worker)
   const q = query.trim().toLowerCase()
   if (!q) {
-    const recent = [...listed].sort((a, b) => lastActive(b).localeCompare(lastActive(a)))
+    const recent = [...listed].sort((a, b) => lastWritten(b).localeCompare(lastWritten(a)))
     const ordered = [...recent.filter((c) => c.id !== selectedId), ...recent.filter((c) => c.id === selectedId)]
     return ordered.slice(0, MAX_RECENT).map((chat) => ({ key: chat.id, chat }))
   }
@@ -414,7 +412,6 @@ type RowProps = { index: number; result: Result; active: boolean; first: boolean
  */
 function PaletteRow({ index, result, active, first, hover, choose }: RowProps) {
   const { chat, hit, heads } = result
-  const archived = chat.archived && <span className="text-faint"> · archived</span>
   return (
     <>
       {heads && (
@@ -422,7 +419,6 @@ function PaletteRow({ index, result, active, first, hover, choose }: RowProps) {
           {/* A heading's name wraps between words, never cut (PATTERNS.md → Narrow widths). */}
           <span className="min-w-0 font-semibold wrap-break-word text-pretty">
             {chat.name}
-            {archived}
           </span>
         </li>
       )}
@@ -451,10 +447,9 @@ function PaletteRow({ index, result, active, first, hover, choose }: RowProps) {
         ) : (
           <span dir="auto" className="min-w-0 flex-1 basis-0 truncate text-left" data-palette-name>
             {chat.name}
-            {archived}
           </span>
         )}
-        <span className={FAINT_COUNT}>{ago(hit?.at ?? lastActive(chat))}</span>
+        <span className={FAINT_COUNT}>{ago(hit?.at ?? lastWritten(chat))}</span>
       </li>
     </>
   )

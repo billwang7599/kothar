@@ -153,7 +153,7 @@ export function createNotifier(show: (shown: Shown) => void, options: { timer?: 
     const root = rootOf(seen.chats, chat)
     const title = root === chat ? chat.name : `${root.name}: ${chat.name}`
     // A subagent's error goes to its space, which carries on.
-    const listed = hasRow && !root.archived && (kind !== 'errors' || root === chat)
+    const listed = hasRow && (kind !== 'errors' || root === chat)
     return { kind, chatId, open: root.id, title, body: excerpt(body), ...(listed && { listed }) }
   }
 
@@ -180,7 +180,7 @@ export function createNotifier(show: (shown: Shown) => void, options: { timer?: 
         lastText.delete(chatId)
         const chat = seen.chats.find((c) => c.id === chatId)
         // It only answered another space: that one has the answer and tells the user, as in the Inbox.
-        const elsewhere = answersElsewhere((chat?.entries ?? []).filter((e) => e.type !== 'thinking.shown'), (id) => seen.chats.some((c) => c.id === id && !c.archived))
+        const elsewhere = answersElsewhere((chat?.entries ?? []).filter((e) => e.type !== 'thinking.shown'), (id) => seen.chats.some((c) => c.id === id))
         if (elsewhere) return undefined
         if (entry.error) return entry.error === INTERRUPTED ? undefined : aboutChat(seen, chatId, 'errors', entry.error)
         if (!chat || chat.worker || chat.parentId) return undefined

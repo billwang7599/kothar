@@ -68,8 +68,8 @@ function render(chats: ChatView[], selected: string[] = [], send: (m: ClientMess
   )
 }
 
-const spaces = () => container.querySelector('[role="group"][aria-labelledby="spaces-label"]')!
-const names = (el: Element) => [...el.querySelectorAll('button[aria-description]')].map((b) => b.textContent)
+const heading = () => container.querySelector('h2')!
+const names = () => [...container.querySelectorAll('button[aria-description]')].map((b) => b.textContent)
 const rowOf = (name: string) =>
   [...container.querySelectorAll('button[aria-description]')].find((b) => b.textContent === name && !b.closest('[data-launcher-rows]')) as HTMLButtonElement
 
@@ -93,14 +93,12 @@ test('a subagent a restart left over has a ⋯ with Remove subagent on its row; 
   expect(sent).toEqual([{ type: 'chat.interrupt', chatId: 'w1' }])
 })
 
-test('an extension’s own chat sits above the spaces, outside their section, and still selects; it and workers get no row menu', () => {
+test('an extension’s own chat sits above the spaces and their headings, and still selects; it and workers get no row menu', () => {
   const selected: string[] = []
   render([SPACE, WORKER, OWN], selected)
-  expect(container.querySelector('#spaces-label')?.textContent).toBe('spaces')
-  expect(names(spaces())).toEqual(['Kothar', 'Worker'])
+  expect(names()).toEqual(['Desk', 'Kothar', 'Worker'])
   const own = rowOf('Desk')
-  expect(spaces().contains(own)).toBe(false)
-  expect(own.compareDocumentPosition(spaces()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(own.compareDocumentPosition(heading()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(container.querySelector('[aria-label="More for Desk"]')).toBeNull()
   expect(container.querySelector('[aria-label="More for Kothar"]')).not.toBeNull()
   expect(container.querySelector('[aria-label="More for Worker"]')).toBeNull()
@@ -109,9 +107,8 @@ test('an extension’s own chat sits above the spaces, outside their section, an
 })
 
 test('General is a space like the rest: among them, with a dot and the same Actions', () => {
-  render([{ ...SPACE, order: 1 }, WORKER, chat({ id: 'main', name: 'General', order: 0 })])
-  expect(names(spaces())).toEqual(['General', 'Kothar', 'Worker'])
-  expect(names(container)).toEqual(names(spaces()))
+  render([SPACE, WORKER, chat({ id: 'main', name: 'General', createdAt: '2026-01-02T00:00:00.000Z' })])
+  expect(names()).toEqual(['General', 'Kothar', 'Worker'])
   expect(rowOf('General').querySelector('svg')).toBeNull()
   expect(container.querySelector('[aria-label="More for General"]')).not.toBeNull()
 })
@@ -221,7 +218,7 @@ test('launchers are labelled rows at the top, a hairline, then an extension’s 
   expect(rules[0]!.getAttribute('role')).toBe('separator')
   expect(follows(artifacts, rules[0]!)).toBe(true)
   expect(follows(rules[0]!, rowOf('Desk'))).toBe(true)
-  expect(follows(rowOf('Desk'), container.querySelector('#spaces-label')!)).toBe(true)
+  expect(follows(rowOf('Desk'), heading()!)).toBe(true)
   // Nothing sits above the launchers.
   const nav = container.querySelector('nav')!
   expect([...nav.querySelectorAll('button, [role="separator"], h2')][0]).toBe(inbox)

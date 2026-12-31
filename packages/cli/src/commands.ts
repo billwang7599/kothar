@@ -1,7 +1,7 @@
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { parseArgs, type ParseArgsConfig } from 'node:util'
-import { FIRST_SPACE_ID, type ChatEntry, type ChatState, type CoreMessage } from '@kothar/core/shared'
+import { bySidebar, FIRST_SPACE_ID, type ChatEntry, type ChatState, type CoreMessage } from '@kothar/core/shared'
 import { CliError, connect, garageOf, type Connection } from './client.ts'
 import { runServer, type ServerIo } from './server-commands.ts'
 
@@ -29,7 +29,7 @@ export type Io = {
 const HELP = `kothar: drive a running Kothar from the terminal.
 
 Usage:
-  kothar list [--all] [--json]              spaces and their subagents, with status
+  kothar list [--json]                      spaces and their subagents, with status
   kothar space [folder] [--name N] [--engine E] [--json]
                                             open a folder's space in the Kothar window, like
                                             code . (default: this folder); makes the space
@@ -61,6 +61,7 @@ pass --approve to allow every request during the wait), 4 on --timeout.
 type Options = NonNullable<ParseArgsConfig['options']>
 const json: Options = { json: { type: 'boolean' } }
 const COMMANDS: Record<string, { options: Options; positionals: [number, number] }> = {
+  // --all listed archived spaces too, while there were any: scripts may still pass it.
   list: { options: { all: { type: 'boolean' }, ...json }, positionals: [0, 0] },
   space: { options: { name: { type: 'string' }, engine: { type: 'string' }, ...json }, positionals: [0, 1] },
   new: { options: { name: { type: 'string' }, engine: { type: 'string' }, ...json }, positionals: [1, 1] },
@@ -153,8 +154,7 @@ export function findChat(chats: Iterable<ChatState>, query: string): ChatState {
   const byId = all.find((chat) => chat.id === q)
   if (byId) return byId
   const named = all.filter((chat) => !chat.parentId && chat.name.toLowerCase() === q.toLowerCase())
-  const live = named.filter((chat) => !chat.archived)
-  if (live.length === 1 || (live.length === 0 && named.length === 1)) return (live[0] ?? named[0])!
+  if (named.length === 1) return named[0]!
   // Its name while it was the Home chat, for scripts from then.
   const first = q.toLowerCase() === 'home' && !named.length && all.find((chat) => chat.id === FIRST_SPACE_ID)
   if (first) return first
@@ -182,18 +182,17 @@ const pendingRequests = (chat: ChatState) => {
 const modelOf = (chat: ChatState) => `${chat.run?.engine ?? chat.engine}${chat.run?.model ?? chat.model ? ` / ${chat.run?.model ?? chat.model}` : ''}`
 
 function list({ connection, values, io }: Args) {
-  const chats = [...connection.chats.values()].filter((chat) => values.all || !chat.archived)
+  const chats = [...connection.chats.values()]
   if (values.json) {
     write(
       io,
-      chats.map(({ id, name, parentId, status, archived, engine, folders }) => ({
+      chats.map(({ id, name, parentId, status, engine, folders }) => ({
         id,
         name,
         status,
         engine,
         folders,
         ...(parentId && { parentId }),
-        ...(archived && { archived }),
       })),
     )
     return EXIT.ok
@@ -202,14 +201,11 @@ function list({ connection, values, io }: Args) {
   for (const chat of chats) if (chat.parentId) children.set(chat.parentId, [...(children.get(chat.parentId) ?? []), chat])
   const rows: string[][] = []
   const add = (chat: ChatState, depth: number) => {
-    rows.push([chat.id, chat.status + (chat.archived ? ' (archived)' : ''), `${'  '.repeat(depth)}${depth ? '↳ ' : ''}${chat.name}`])
+    rows.push([chat.id, chat.status, `${'  '.repeat(depth)}${depth ? '↳ ' : ''}${chat.name}`])
     for (const child of children.get(chat.id) ?? []) add(child, depth + 1)
   }
   const tops = chats.filter((chat) => !chat.parentId || !connection.chats.has(chat.parentId))
-  // As the sidebar has them: pinned, then by order, newest first.
-  tops.sort((a, b) =>
-    Number(!!b.pinned) - Number(!!a.pinned) || (a.order ?? -1) - (b.order ?? -1) || b.createdAt.localeCompare(a.createdAt),
-  )
+  tops.sort(bySidebar())
   for (const chat of tops) add(chat, 0)
   if (!rows.length) return io.stdout('No spaces yet. Make one with kothar new <folder>.\n'), EXIT.ok
   const widths = [0, 1].map((i) => Math.max(...rows.map((row) => row[i]!.length)))
@@ -272,10 +268,10 @@ async function create({ connection, values, positionals, io }: Args) {
   return EXIT.ok
 }
 
-/** The space already on folder: a top-level one, not archived; the one whose first folder it is, then the newest. */
+/** The space already on folder: a top-level one; the one whose first folder it is, then the newest. */
 export function spaceOn(chats: Iterable<ChatState>, folder: string): ChatState | undefined {
   return [...chats]
-    .filter((chat) => !chat.parentId && !chat.archived && chat.folders.includes(folder))
+    .filter((chat) => !chat.parentId && chat.folders.includes(folder))
     .sort((a, b) => Number(b.folders[0] === folder) - Number(a.folders[0] === folder) || b.createdAt.localeCompare(a.createdAt))[0]
 }
 
@@ -309,13 +305,12 @@ function status({ connection, values, positionals, io }: Args) {
       pending: pending.map((entry) => ({ requestId: entry.requestId, ...describe(entry) })),
       waits: waits.map((wait) => ({ extension: wait.extension, text: wait.text })),
       ...(chat.parentId && { parentId: chat.parentId }),
-      ...(chat.archived && { archived: true }),
     })
     return EXIT.ok
   }
   const lines = [
     `${chat.name} (${chat.id})`,
-    `status:  ${chat.status}${chat.archived ? ', archived' : ''}`,
+    `status:  ${chat.status}`,
     `engine:  ${modelOf(chat)}`,
     ...(chat.parentId ? [`lead:    ${chat.parentId}`] : []),
     ...(chat.folders.length ? [`folders: ${chat.folders.join(', ')}`] : []),

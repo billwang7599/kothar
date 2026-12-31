@@ -200,7 +200,6 @@ export async function startServer(options: {
       accounts: core.accounts(),
       extensions: core.extensions(),
       modelLists: core.modelLists(),
-      groups: core.groups(),
       memory: core.memory(),
       workers: core.workers(),
       engineTools: core.engineTools(),

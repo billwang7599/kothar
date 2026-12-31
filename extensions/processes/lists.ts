@@ -112,7 +112,7 @@ export function openLists() {
   }
 
   // One note per space that had processes running when Kothar quit, linking to its Processes tab, and one per space
-  // whose list was damaged, archived or not, since it's only said once.
+  // whose list was damaged.
   const flushNotes = (host: ExtensionHost) => {
     for (const [spaceId, dir] of damaged) {
       damaged.delete(spaceId)
@@ -121,7 +121,7 @@ export function openLists() {
     for (const [spaceId, names] of toNote) {
       toNote.delete(spaceId)
       const chat = host.chat(spaceId)
-      if (!chat || chat.archived) continue
+      if (!chat) continue
       const text =
         names.length === 1
           ? `${names[0]} stopped when Kothar quit`

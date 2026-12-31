@@ -21,6 +21,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, webkit, type BrowserType, type Locator, type Page } from 'playwright'
+import { SEEDED_AT } from '../seeded-at.ts'
 import { browserLock } from '../../scripts/ci-lock.mjs'
 import { checkComposer } from './composer.ts'
 import { FAKE_KEYBOARD, keyboardPass } from './keyboard.ts'
@@ -92,7 +93,7 @@ async function startKothar({ accounts = false, pictures = false, returns = false
     writeFileSync(join(garage, 'accounts/fake.json'), JSON.stringify({ active: 'default', accounts: [{ id: 'second', kind: 'login', label: 'second@fake.test' }] }))
     writeFileSync(join(garage, 'accounts/fake/default/usage.json'), JSON.stringify({ at: new Date().toISOString(), windows: [{ kind: 'short', usedFraction: 0.4, resetsAt: new Date(Date.now() + 3 * 3_600_000).toISOString() }] }))
   }
-  const at = (n: number) => new Date(Date.parse('2026-12-01T00:00:00.000Z') + n * 1000).toISOString()
+  const at = (n: number) => new Date(Date.parse(SEEDED_AT) + n * 1000).toISOString()
   ;[SPACE, OTHER].forEach((space, i) => {
     const dir = join(garage, 'chats', space.id)
     mkdirSync(dir, { recursive: true })

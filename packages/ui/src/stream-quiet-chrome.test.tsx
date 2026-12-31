@@ -63,7 +63,7 @@ function App({ state }: { state: State }) {
     <>
       <Sidebar
         panels={NO_PANELS}
-        nav={{ chats: chrome, selectedId: 's1', connected: true, send: noop, select: noop, askName: noop, groups: state.groups, engines: state.engines }}
+        nav={{ chats: chrome, selectedId: 's1', connected: true, send: noop, select: noop, askName: noop, engines: state.engines }}
         settingsKeys={undefined}
         openSettings={noop}
         body={undefined}

@@ -8,8 +8,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { SpaceGroup } from '@kothar/core/shared'
-import { reloadCollapsed } from './collapsed-groups.ts'
+import { reloadOlder } from './space-order.ts'
 import { reloadFolded } from './folded.ts'
 import { NavRows } from './sidebar-nav.tsx'
 import { ChatNav, SidebarFooter } from './sidebar.tsx'
@@ -38,7 +37,7 @@ let host: HTMLDivElement
 beforeEach(() => {
   localStorage.clear()
   reloadFolded()
-  reloadCollapsed()
+  reloadOlder()
   Element.prototype.scrollIntoView = vi.fn()
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -56,16 +55,16 @@ const LAUNCHERS = [
   { id: 'artifacts', label: 'Artifacts', icon: 'sparkle', open: () => opened('artifacts') },
 ]
 
-// Home, three spaces (one with a subagent) and a group holding a fourth: 13 spaces' worth of stops in miniature.
+// Home, a pinned space (with a subagent), two from today and one from long ago, in Older.
+const now = (ms: number) => new Date(Date.now() - ms).toISOString()
 const CHATS = [
   chat('main', { name: 'Home', extension: 'home' }),
-  chat('a', { name: 'Alpha', order: 0 }),
+  chat('a', { name: 'Alpha', order: 0, pinned: true }),
   chat('a1', { name: 'Alpha helper', parentId: 'a', worker: true }),
-  chat('b', { name: 'Beta', order: 1 }),
-  chat('c', { name: 'Gamma', order: 2 }),
-  chat('d', { name: 'Delta', order: 3, group: 'g' }),
+  chat('b', { name: 'Beta', wroteAt: now(0) }),
+  chat('c', { name: 'Gamma', wroteAt: now(1) }),
+  chat('d', { name: 'Delta' }),
 ]
-const GROUPS: SpaceGroup[] = [{ id: 'g', name: 'Work' }]
 
 function render({ chats = CHATS, selectedId = 'b', connected = true, select = (_: string) => {} } = {}) {
   act(() =>
@@ -80,7 +79,6 @@ function render({ chats = CHATS, selectedId = 'b', connected = true, select = (_
               send={() => {}}
               select={select}
               askName={() => {}}
-              groups={GROUPS}
               launchers={<NavRows side="left" entries={LAUNCHERS} active="" choose={() => {}} />}
             />
             <SidebarFooter openSettings={() => {}} />
@@ -123,10 +121,10 @@ test('↑/↓ walk every row in the order shown, launchers to New space, and Hom
     if (label(focused()) === seen.at(-1)) break
     seen.push(label(focused()))
   }
-  // Groups come before the ungrouped spaces, the Spaces label's New group button before them.
-  expect(seen).toEqual(['Home', 'Artifacts', 'Home', 'New group', 'Work', 'Delta', 'Alpha', 'Alpha helper', 'Beta', 'Gamma', 'New space'])
+  // Headings aren't stops, but for Older's, which folds.
+  expect(seen).toEqual(['Home', 'Artifacts', 'Home', 'Alpha', 'Alpha helper', 'Beta', 'Gamma', 'Older1', 'New space'])
   press('ArrowUp')
-  expect(label(focused())).toBe('Gamma')
+  expect(focused().hasAttribute('data-older')).toBe(true)
   press('End')
   expect(focused().hasAttribute('data-new-space')).toBe(true)
   press('Home')
@@ -178,7 +176,7 @@ test('a row with no Actions (Home) leaves ⌘K to the chat', () => {
   }
 })
 
-test('→ and ← show and hide a space’s subagents and a group’s spaces', async () => {
+test('→ and ← show and hide a space’s subagents, and Older’s spaces', async () => {
   render()
   act(() => rowOf('a').focus())
   press('ArrowLeft')
@@ -186,31 +184,31 @@ test('→ and ← show and hide a space’s subagents and a group’s spaces', a
   await vi.waitFor(() => expect(host.querySelector('button[data-chat-id="a1"]')).toBeNull())
   press('ArrowRight')
   expect(host.querySelector('button[data-chat-id="a1"]')).not.toBeNull()
-  const group = host.querySelector<HTMLElement>('button[data-group-id="g"]')!
+  const group = host.querySelector<HTMLElement>('[data-older]')!
   act(() => group.focus())
-  press('ArrowLeft')
-  expect(group.getAttribute('aria-expanded')).toBe('false')
   press('ArrowRight')
   expect(group.getAttribute('aria-expanded')).toBe('true')
+  press('ArrowLeft')
+  expect(group.getAttribute('aria-expanded')).toBe('false')
 })
 
-test('⌥↑ / ⌥↓ still move a space, and F2 still renames it in place', () => {
+test('⌥↑ / ⌥↓ move a pinned space, and F2 still renames it in place', () => {
   const sent: unknown[] = []
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <Tooltip.Provider delayDuration={0}>
-          <ChatNav chats={CHATS} selectedId="b" connected send={(m) => sent.push(m)} select={() => {}} askName={() => {}} groups={GROUPS} />
+          <ChatNav chats={[...CHATS, chat('p', { pinned: true, order: 1 })]} selectedId="b" connected send={(m) => sent.push(m)} select={() => {}} askName={() => {}} />
         </Tooltip.Provider>
       </LazyMotion>,
     ),
   )
-  act(() => rowOf('c').focus())
-  press('ArrowUp', { altKey: true })
-  expect(sent).toContainEqual(expect.objectContaining({ chatId: 'c' }))
-  expect(focused()).toBe(rowOf('c'))
+  act(() => rowOf('a').focus())
+  press('ArrowDown', { altKey: true })
+  expect(sent).toContainEqual(expect.objectContaining({ chatId: 'a' }))
+  expect(focused()).toBe(rowOf('a'))
   press('F2')
-  expect(host.querySelector('[data-renaming="c"] input')).not.toBeNull()
+  expect(host.querySelector('[data-renaming="a"] input')).not.toBeNull()
 })
 
 test('a row leaving the list hands the stop back to the open chat, so Tab always lands somewhere', async () => {
@@ -235,7 +233,7 @@ test('Settings and New space draw the shared 16 px icons, never the ⚙ or + gly
   expect(newSpace.textContent).toBe('New space')
 })
 
-test('every row starts its icon (or dot, or chevron) in one 16 px column, so every name starts at one edge (UI-11)', () => {
+test('every row starts its icon (or dot) in one 16 px column, so every name starts at one edge (UI-11)', () => {
   render()
   const classes = (el: Element) => el.className.toString().split(/\s+/)
   // Each row's own inset from the list's edge, its border counted: 8 px on every one.
@@ -248,13 +246,12 @@ test('every row starts its icon (or dot, or chevron) in one 16 px column, so eve
   expect(inset(host.querySelector('[data-nav-row="inbox"]')!)).toBe(8)
   expect(inset(rowOf('b'))).toBe(8)
   expect(inset(rowOf('main'))).toBe(8)
-  expect(inset(host.querySelector('button[data-group-id="g"]')!)).toBe(8)
+  expect(inset(host.querySelector('[data-older]')!)).toBe(8)
   expect(inset(host.querySelector('[data-new-space]')!)).toBe(8)
   expect(inset(host.querySelector('[data-settings-row]')!)).toBe(8)
-  // The column is 16 px wide on each: a 16 px icon, the chevron's 16 px box, or the 7 px dot with 4 + 5 px around it.
+  // The column is 16 px wide on each: a 16 px icon, or the 7 px dot with 4 + 5 px around it.
   const dot = rowOf('b').querySelector('[data-status]')!
   expect(classes(dot)).toEqual(expect.arrayContaining(['size-7', 'ml-4', 'mr-5']))
-  expect(classes(host.querySelector('button[data-group-id="g"] [data-chevron-column]')!)).toContain('w-16')
   // A subagent's dot sits under its space's name: 24 px (the column and gap) further in, less the dot's 4 px inset.
   expect(classes(rowOf('a1'))).toContain('pl-28')
 })

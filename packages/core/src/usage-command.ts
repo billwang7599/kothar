@@ -28,7 +28,6 @@ export type UsageCommandDeps = {
   usedIn: (chat: Chat) => UsageTotals | undefined
   append: (chat: Chat, entry: ChatEntry) => void
   broadcast: (message: CoreMessage) => void
-  checkActive: (chat: Chat) => void
   now: () => Date
 }
 
@@ -44,7 +43,6 @@ export function openUsageCommand(deps: UsageCommandDeps) {
     if (!isUsageCommand(text) || (Array.isArray(uploads) && uploads.length)) return false
     const engine = deps.engineOf(chat)
     const adapter = deps.adapterFor(engine)
-    deps.checkActive(chat)
     const chatId = chat.info.id
     if (checking.has(chatId)) return true
     checking.add(chatId)

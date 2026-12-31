@@ -4,7 +4,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { reloadCollapsed } from './collapsed-groups.ts'
 import { ChatNav } from './sidebar.tsx'
 import type { ChatView } from './state.ts'
 
@@ -15,7 +14,6 @@ let container: HTMLElement
 
 beforeEach(() => {
   localStorage.clear()
-  reloadCollapsed()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
@@ -40,7 +38,7 @@ const chat = (change: Partial<ChatView>): ChatView => ({
   ...change,
 })
 
-const SPACE = chat({ id: 's', name: 'Space', group: 'g1' })
+const SPACE = chat({ id: 's', name: 'Space' })
 // Another engine: rows still show no engine tag.
 const WORKER = chat({ id: 'w', name: 'Subagent', parentId: 's', worker: true, engine: 'other' })
 
@@ -57,7 +55,6 @@ function render() {
               send={() => {}}
               select={() => {}}
               askName={() => {}}
-              groups={[{ id: 'g1', name: 'Work' }]}
             />
           </Tooltip.Provider>
         </MotionConfig>
@@ -91,24 +88,18 @@ test('a space row with subagents keeps its ⋯ laid out, so the subagents chevro
   expect(shiftingClasses(row)).toEqual([])
 })
 
-test('a row stays put on hover and shows no engine tag, and a group row’s ⋯ stays put', () => {
+test('a row stays put on hover and shows no engine tag, and so does Older', () => {
   render()
   const row = container.querySelector('button[data-chat-id="w"]')!.parentElement!
   expect(row.textContent).not.toContain('other')
   expect(shiftingClasses(row)).toEqual([])
-  const group = container.querySelector('button[data-group-id="g1"]')!.parentElement!
-  expect(group.querySelector('[data-row-action]')!.classList).not.toContain('hidden')
-  expect(shiftingClasses(group)).toEqual([])
-  // The New group button on the Spaces label too.
-  expect(shiftingClasses(container.querySelector('#spaces-label')!.parentElement!)).toEqual([])
+  expect(shiftingClasses(container.querySelector('[data-older]')!.parentElement!)).toEqual([])
 })
 
 test('a mouse click leaves no row’s ⋯ shown: only keyboard focus, hover or an open menu reveal it', () => {
   render()
   const actions = [...container.querySelectorAll('[data-row-action]')]
-  // The group row's ⋯ and the space row's.
-  expect(container.querySelector('button[data-group-id="g1"]')!.parentElement!.querySelector('[data-row-action]')).not.toBeNull()
-  expect(actions.length).toBeGreaterThanOrEqual(2)
+  expect(actions.length).toBeGreaterThanOrEqual(1)
   for (const action of actions) {
     const reveals = [...action.classList].filter((c) => c.endsWith(':opacity-100'))
     // A click focuses the row's button (and closing the menu hands focus back to the ⋯), so any plain focus variant
@@ -129,25 +120,17 @@ const clickThrough = (el: Element) => {
   return through
 }
 
-test('a row’s ⋯ and the Spaces label’s New group take a click without a hover first, and show on touch screens', () => {
+test('a row’s ⋯ takes a click without a hover first, and shows on touch screens', () => {
   render()
   const more = container.querySelector<HTMLElement>('[aria-label="More for Space"]')!
-  const group = container.querySelector<HTMLElement>('button[aria-label="New group"]')!
-  for (const button of [more, group, container.querySelector('button[data-group-id="g1"]')!.parentElement!.querySelector('[data-row-action] button')!]) {
-    expect(clickThrough(button)).toEqual([])
-  }
+  expect(clickThrough(more)).toEqual([])
   expect(more.closest('[data-row-action]')!.classList).toContain('[@media(hover:none)]:opacity-100')
-  expect(group.classList).toContain('[@media(hover:none)]:opacity-100')
-  expect(group.classList).toContain('focus-visible:opacity-100')
-  // With no hover at all, a click on New group opens its name field rather than falling to the label.
-  act(() => group.click())
-  expect(container.querySelector('input[aria-label="New group name"]')).not.toBeNull()
 })
 
-// The fold chevron's › is CSS content, which counts toward its button's name: a group read as "› Work".
-test('fold chevrons are hidden from screen readers, so a group is named by its name alone', () => {
+// The fold chevron's › is CSS content, which counts toward its button's name: Older read as "Older ›".
+test('fold chevrons are hidden from screen readers, so Older is named by its name alone', () => {
   render()
-  const group = container.querySelector('button[data-group-id="g1"]')!
+  const group = container.querySelector('[data-older]')!
   const chevrons = [...container.querySelectorAll('[data-fold-chevron]')]
   expect(chevrons.length).toBeGreaterThanOrEqual(2)
   for (const c of chevrons) expect(c.getAttribute('aria-hidden')).toBe('true')

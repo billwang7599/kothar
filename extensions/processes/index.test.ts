@@ -340,14 +340,6 @@ describe('stopping', () => {
     await until(() => !existsSync(t.logDir(t.spaceId)))
   })
 
-  it('happens when the space is archived', async () => {
-    const t = await start()
-    const pid = await running(t)
-    t.handle({ type: 'chat.archive', chatId: t.spaceId, archived: true })
-    await until(() => !alive(pid))
-    expect(t.made.processes(t.spaceId)).toMatchObject([{ status: 'stopped' }])
-  })
-
   it("doesn't happen from a switch: Processes has none", async () => {
     const t = await start()
     const pid = await running(t)

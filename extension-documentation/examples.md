@@ -91,7 +91,7 @@ Processes lets agents run dev servers and watchers that outlive a turn. It uses 
   the tab lists those processes with **Run again** and one note per space says so. Nothing starts again on its own.
 - **`host.refresh`**, throttled, redraws the panel as output arrives.
 - **`host.storage.dir`** holds each process's log file.
-- **`onChatArchived`** and **`onChatRemoved`** stop a space's processes when it's archived or deleted.
+- **`onChatRemoved`** stops a space's processes when it's deleted.
 
 **The pattern:** keep state in the extension (a map by space id), let tools and the panel read the same state, and call
 `refresh` when it changes.

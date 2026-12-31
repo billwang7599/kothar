@@ -45,13 +45,16 @@ own space.
 - Each space's dot in the sidebar shows its status: green and blinking while it runs, a hollow amber ring while it
   waits for you, grey and blinking while it stops. A space with a reply you haven't read is in bold. With reduced
   motion on in your system settings, the dots hold still.
-- You can sort spaces into groups in the sidebar: drag a space into one, or use its **⋯** and
-  choose **Move to…**, then pick a group, **No group**, or **New group…**. Type to narrow the list. Spaces and groups
-  are put in order by dragging, or with **⌥↑** / **⌥↓**. A folded group's dot shows whether anything in it is running or
-  waiting for you, with a count when it's more than one.
-- **Archive** in a space's **⋯** menu moves it to the **Archived** fold at the bottom of the sidebar. Opening an
-  archived space, from search for example, opens the fold. There's always one space to work in, so the last one can't be
-  archived or deleted; its **⋯** menu says so.
+- The sidebar sorts your spaces by when you last wrote to them: **Today**, **Last 7 days**, **Last 30 days** and
+  **Older**. Writing to a space, from its chat, Home or a paired device, moves it to the top. An agent working,
+  finishing or messaging another space never moves one, and nothing moves while your pointer is over the list.
+- **Older** is folded. Click it to open it. Folded, it shows how many spaces it holds, and a dot when one of them is
+  running, waiting for you or has a reply you haven't read.
+- **Pin** in a space's **⋯** menu keeps it at the top, under **Pinned**. Put pinned spaces in your own order by dragging,
+  or with **⌥↑** / **⌥↓**.
+- Kothar 0.6.3 and before had groups and an archive. Those spaces are now in their date section. If you go back to
+  0.6.3, your groups are as you left them, and so are archived spaces you haven't written to or pinned since.
+- There's always one space to work in, so the last one can't be deleted; its **⋯** menu says so.
 - Everything a space keeps (its chats, uploads, pictures, artifacts, research and process logs) is stored together,
   in its own folder in Kothar's main folder. Renaming a space moves nothing, two spaces can share a name, and
   deleting a space deletes all of it. Only what you share across spaces, such as notes and skills, is kept apart.
@@ -78,7 +81,7 @@ something without you copying it across.
   messages it finds are grouped by chat, each group under the chat's name: a chat whose name matches comes first, then
   the chats with the most matches. **↑** and **↓** go through every match in order, and **Enter** opens the chat at it.
 - **⌘K** (**Ctrl+K**) opens the actions for the chat you're in, under its name at the top: **Rename** (the name turns
-  into a field where it is), **Find in this chat**, **Show folders and files**, **Pin**, **Move to…**, **Archive**,
+  into a field where it is), **Find in this chat**, **Show folders and files**, **Pin**,
   what its extensions add, **Stop** while it works, and **Delete…**. They're the same as in its sidebar row's **⋯**.
   Type to filter, then **Enter** runs one. In a popup or a panel with an **Actions** button, ⌘K opens that one instead.
 - **⌘F** (**Ctrl+F**) finds words in the chat you're reading, its whole history included, even the parts that haven't
@@ -178,7 +181,7 @@ chat you were in.
 - Until General has its first message, a few questions to start with wait under the box, sent to General when you click
   one. When you're new, a line also names a few **community extensions** to try (Git, Notes, Research); click one to see
   it in the Marketplace. Nothing is downloaded until you install one.
-- What you haven't sent is kept, apart from what you were typing in that space's chat. If the space is archived or deleted
+- What you haven't sent is kept, apart from what you were typing in that space's chat. If the space is deleted
   before you send, Kothar asks you to choose another.
 - It's for text. To send pictures or files, or use a command such as `/model`, open the space's chat.
 
@@ -316,15 +319,15 @@ before it's attached. Pictures over 20 MB reach the agent as a file path rather 
 ## General
 
 **General** is the space every install starts with, for questions and everyday tasks. It's a space like any other: add
-folders to it, rename it, move it, archive it or delete it (once you have another space). If you delete it, Kothar
+folders to it, rename it, pin it or delete it (once you have another space). If you delete it, Kothar
 doesn't make it again.
 
 - Ask it, or any space, how Kothar works. The agent answers from a guide that ships with each version of Kothar, so it
   matches the app you have.
 - Home's message box writes to it unless you pick another space.
 - Other spaces can read it, as they can any space, while **Spaces can see each other** is on.
-- **⌘1** opens Home, and **⌘2** to **⌘9** (**Ctrl** on Windows and Linux) go to your other spaces in the sidebar's order,
-  so General has none of its own.
+- **⌘1** opens Home, and **⌘2** to **⌘9** (**Ctrl** on Windows and Linux) go to your spaces from the top of the sidebar
+  down, as they're listed right now. Pin a space to keep its number.
 
 <a id="home"></a>
 
@@ -338,8 +341,7 @@ called General.
 - It has folders and files of its own, a **⋯** menu and processes, as any space does.
 - It sees your other spaces while **Spaces can see each other** is on, and can no longer stop them. Other spaces can now
   read it too.
-- If you go back to 0.6.3, it's the Home chat again, with everything said since. If you archived General, bring it back
-  first: 0.6.3 can't.
+- If you go back to 0.6.3, it's the Home chat again, with everything said since.
 
 ## In the chat
 

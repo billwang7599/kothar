@@ -48,8 +48,6 @@ const GRANDFATHERED = {
   'packages/ui/src/setup-screen.test.tsx': 1,
   'packages/ui/src/shortcuts.test.tsx': 1,
   'packages/ui/src/sidebar-fold.test.tsx': 1,
-  'packages/ui/src/sidebar-groups.test.tsx': 2,
-  'packages/ui/src/sidebar-order.test.tsx': 2,
   'packages/ui/src/summary-model.test.tsx': 1,
   'packages/ui/src/tooltip-switch.test.tsx': 1,
   'packages/ui/src/transcript-keys.test.tsx': 1,

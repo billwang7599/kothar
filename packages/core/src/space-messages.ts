@@ -7,12 +7,10 @@
 // a chain can't start over by going through a subagent or a background process.
 // A chat that sees every chat (ExtensionChat.seesAll) messages a space the same way. It reaches spaces with the
 // switch on or off, so the switch never holds back its messages or their replies.
-// A sender never waits on a reply that won't come: if the other space is deleted or archived with the message still
+// A sender never waits on a reply that won't come: if the other space is deleted with the message still
 // queued, the user takes it out of the queue, the switch goes off, or Kothar quits mid-answer, it hears why (UNANSWERED).
-// A sender archived meanwhile gets the reply in its queue all the same, where it waits until the sender is unarchived.
 // Which senders a turn's reply was handed to is kept in the answering space's folder (REPLIED_FILE), so a restart hands
 // over only what never went: a reply the user took out of the sender's queue, or deleted from its log, stays gone.
-import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { MAX_SPACE_HOPS, type ChatEntry, type SpaceMessage } from './shared.ts'
 import { answersElsewhere, latestInputs, typed } from './turn-inputs.ts'
@@ -63,7 +61,6 @@ const hopCapText = (name: string) =>
 /** Why a message between spaces got no answer: it's the reply's error, so the sender isn't left waiting for one. */
 export const UNANSWERED = {
   deleted: 'That space was deleted before it answered.',
-  archived: 'That space was archived before it answered.',
   removed: "The user took the message out of that space's queue before it ran, so it won't be answered.",
   off: 'Space messaging was turned off (Settings → Permissions → Spaces can see each other) before it answered.',
   allowAll:
@@ -92,7 +89,7 @@ export const saveReplied = (dir: string, replied: Replied) => saveJson(join(dir,
 
 type QueuedReport = { chatId: string; name: string; error?: string; space?: SpaceMessage }
 type Chat = {
-  info: { id: string; name: string; worker?: boolean; extension?: string; archived?: boolean }
+  info: { id: string; name: string; worker?: boolean; extension?: string }
   entries: ChatEntry[]
   status: string
   // Set while an ended turn's changes are summed up, before its reply goes back (chat.ts).
@@ -128,10 +125,8 @@ export type SpaceMessagesDeps<C extends Chat> = {
 const isQuestion = (q: { report?: QueuedReport }) => q.report?.space !== undefined && !q.report.space.reply
 
 export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, deliver, setQueue, replied, setReplied, needsYes }: SpaceMessagesDeps<C>) {
-  // Only queued, not run: for a sender that's archived, until it's unarchived (core.ts runs its queue then).
-  const hold = (sender: C, message: Queued) => setQueue(sender, [...sender.queue, { id: randomUUID().slice(0, 8), ...message } as C['queue'][number]])
-  // Each sender gets the space's reply (or, with no answer coming, why not) once. A sender that's archived gets it in
-  // its queue, to run once it's unarchived, and one that can't start a turn now keeps it there until it can (deliver).
+  // Each sender gets the space's reply (or, with no answer coming, why not) once. One that can't start
+  // a turn now keeps it in its queue until it can (deliver).
   // One that can't take it at all (Kothar quitting) is skipped, so one sender never keeps the rest from hearing.
   // Returns the senders it went to.
   const replyTo = (space: C, to: { chatId: string; hops: number }[], text: string, error?: string, put = deliver) => {
@@ -143,7 +138,7 @@ export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, 
       if (!sender || sender === space) continue
       const message = { text, report: { chatId: space.info.id, name: space.info.name, ...(error && { error }), space: { hops, reply: true as const } } }
       try {
-        ;(sender.info.archived ? hold : put)(sender, message)
+        put(sender, message)
         sent.push(chatId)
       } catch (problem) {
         console.error(`Kothar couldn't tell "${sender.info.name}" about its message to "${space.info.name}":`, problem)
@@ -199,7 +194,7 @@ export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, 
   const questionsIn = (queue: readonly { report?: QueuedReport }[]) =>
     queue.filter(isQuestion).map((q) => ({ chatId: q.report!.chatId, hops: q.report!.space!.hops }))
   /**
-   * The messages from other spaces still queued in space will never run (it's deleted or archived, or the user took
+   * The messages from other spaces still queued in space will never run (it's deleted, or the user took
    * them out): each sender hears why. take: also take them out of its queue. A space deleted while its last turn's
    * changes are still summed up has answered already: that reply goes first, as nothing is left to send it afterwards.
    */
@@ -245,7 +240,7 @@ export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, 
     answersElsewhere: (space: C) =>
       answersElsewhere(space.entries, (id) => {
         const sender = chat(id)
-        return !!sender && sender !== space && !sender.info.archived && open(id)
+        return !!sender && sender !== space && open(id)
       }),
     unanswered,
     /**

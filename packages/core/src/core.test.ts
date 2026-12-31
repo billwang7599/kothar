@@ -51,7 +51,6 @@ import {
   type EngineEvent,
   type Machine,
   type SessionOptions,
-  type SpaceGroup,
   type ThinkingLevel,
   type Upload,
 } from './shared.ts'
@@ -240,7 +239,6 @@ describe('chats', () => {
     const log = readFileSync(join(t.garage, 'chats', 'main', 'log.jsonl'), 'utf8')
     expect(log.trim().split('\n')).toHaveLength(4)
 
-    expect(() => t.handle({ type: 'chat.archive', chatId: 'main', archived: true })).toThrow(MAIN.name)
     expect(() => t.handle({ type: 'chat.delete', chatId: 'main' })).toThrow(MAIN.name)
     expect(() => t.handle({ type: 'chat.rename', chatId: 'main', name: 'Mine' })).toThrow(MAIN.name)
     t.core.close()
@@ -566,19 +564,6 @@ describe('chats', () => {
       expect(existsSync(file)).toBe(false)
     })
 
-    it('leaves an archived chat\'s queue for when it comes back', async () => {
-      const t = setup(textScript)
-      const chat = createChat(t, { name: 'Later' })
-      const dir = join(t.garage, 'chats', chat.id)
-      writeFileSync(join(dir, QUEUE_FILE), JSON.stringify([{ id: 'q1', text: 'hold on' }]))
-      t.handle({ type: 'chat.create', name: 'Another' })
-      t.handle({ type: 'chat.archive', chatId: chat.id, archived: true })
-      await t.core.close()
-      const reopened = setup(textScript, t.garage)
-      reopened.core.resume()
-      expect(reopened.calls).toHaveLength(0)
-      expect(chatOf(reopened.core, chat.id)?.queue).toMatchObject([{ id: 'q1', text: 'hold on' }])
-    })
   })
 
   it('renames a chat and saves it', () => {
@@ -624,107 +609,6 @@ describe('chats', () => {
     expect(places(reopened.core)).toEqual(['A*', 'D', 'B', 'C'])
   })
 
-  it('groups spaces in the sidebar, keeping groups and places across a restart', () => {
-    const t = setup(textScript)
-    const [a, b, c, d] = ['A', 'B', 'C', 'D'].map((name) => createChat(t, { name })) as ChatState[] as [
-      ChatState,
-      ChatState,
-      ChatState,
-      ChatState,
-    ]
-    const info = (core: Core, id: string) => core.chats().find((x) => x.id === id)!
-    const groupIds = (core: Core) => core.groups().map((g) => g.name)
-    // Spaces in each group (or '' for none), by their place.
-    const places = (core: Core) => {
-      const out: Record<string, string[]> = {}
-      for (const x of core.chats().filter((x) => !x.extension && !x.parentId && !x.archived).sort(bySpaceOrder)) {
-        const group = x.pinned ? '*' : (core.groups().find((g) => g.id === x.group)?.name ?? '')
-        ;(out[group] ??= []).push(x.name)
-      }
-      return out
-    }
-    for (const [i, x] of [a, b, c, d].entries()) t.handle({ type: 'chat.move', chatId: x.id, pinned: false, index: i })
-
-    t.handle({ type: 'group.create', name: ' Work ', chatId: b.id })
-    expect(groupIds(t.core)).toEqual(['Work'])
-    const work = t.core.groups()[0]!
-    expect(t.messages).toContainEqual({ type: 'groups.updated', groups: [work] })
-    expect(JSON.parse(readFileSync(join(t.garage, 'groups.json'), 'utf8'))).toEqual({ groups: [work] })
-    expect(info(t.core, b.id).group).toBe(work.id)
-    t.handle({ type: 'chat.move', chatId: d.id, pinned: false, index: 0, group: work.id })
-    expect(places(t.core)).toEqual({ Work: ['D', 'B'], '': ['A', 'C'] })
-    // Moves within a group keep to it.
-    t.handle({ type: 'chat.move', chatId: b.id, pinned: false, index: 0 })
-    expect(places(t.core)).toEqual({ Work: ['B', 'D'], '': ['A', 'C'] })
-
-    t.handle({ type: 'group.create', name: 'Play' })
-    const play = t.core.groups()[1]!
-    t.handle({ type: 'group.move', groupId: play.id, index: 0 })
-    expect(groupIds(t.core)).toEqual(['Play', 'Work'])
-    t.handle({ type: 'group.rename', groupId: play.id, name: 'Fun' })
-    expect(groupIds(t.core)).toEqual(['Fun', 'Work'])
-    expect(() => t.handle({ type: 'group.rename', groupId: play.id, name: '  ' })).toThrow(/name/)
-    expect(() => t.handle({ type: 'group.rename', groupId: 'nope', name: 'X' })).toThrow(/group/)
-    expect(() => t.handle({ type: 'chat.move', chatId: a.id, pinned: false, index: 0, group: 'nope' })).toThrow(/group/)
-    expect(() => t.handle({ type: 'group.create', name: 'X', chatId: 'main' })).toThrow(/spaces/)
-    expect(groupIds(t.core)).toEqual(['Fun', 'Work'])
-
-    // Pinned spaces sit in Pinned and keep their group, going back into it when unpinned.
-    t.handle({ type: 'chat.move', chatId: d.id, pinned: true, index: 0 })
-    expect(places(t.core)).toEqual({ '*': ['D'], Work: ['B'], '': ['A', 'C'] })
-    expect(info(t.core, d.id).group).toBe(work.id)
-    t.handle({ type: 'chat.move', chatId: d.id, pinned: false, index: 0 })
-    expect(places(t.core)).toEqual({ Work: ['D', 'B'], '': ['A', 'C'] })
-    // Out of a group.
-    t.handle({ type: 'chat.move', chatId: d.id, pinned: false, index: 1, group: null })
-    expect(places(t.core)).toEqual({ Work: ['B'], '': ['A', 'D', 'C'] })
-    expect(JSON.parse(readFileSync(chatFile(t, d.id), 'utf8'))).not.toHaveProperty('group')
-    t.handle({ type: 'chat.move', chatId: c.id, pinned: false, index: 5, group: work.id })
-    t.core.close()
-
-    const reopened = setup(textScript, t.garage)
-    expect(groupIds(reopened.core)).toEqual(['Fun', 'Work'])
-    expect(places(reopened.core)).toEqual({ Work: ['B', 'C'], '': ['A', 'D'] })
-    // Deleting a group keeps its spaces, below the ungrouped ones in their order.
-    reopened.handle({ type: 'group.delete', groupId: work.id })
-    expect(groupIds(reopened.core)).toEqual(['Fun'])
-    expect(places(reopened.core)).toEqual({ '': ['A', 'D', 'B', 'C'] })
-    expect(reopened.core.chats().filter((x) => x.group)).toEqual([])
-    expect(reopened.core.chats().filter((x) => !x.extension)).toHaveLength(4)
-  })
-
-  it('brings groups back after groups.json is damaged, keeping the damaged file aside', () => {
-    const t = setup(textScript)
-    // Alone in its group, each space's order is 0 and the newer one comes first, so no two may share a millisecond
-    // (they did on a fast run, and the restored groups then came back in the order of their random ids).
-    const made = (name: string) => {
-      const chat = createChat(t, { name })
-      for (const at = Date.now(); Date.now() === at; );
-      return chat
-    }
-    const [a, b, c] = ['A', 'B', 'C'].map(made) as ChatState[] as [ChatState, ChatState, ChatState]
-    for (const [i, x] of [a, b, c].entries()) t.handle({ type: 'chat.move', chatId: x.id, pinned: false, index: i })
-    t.handle({ type: 'group.create', name: 'Work', chatId: b.id })
-    t.handle({ type: 'group.create', name: 'Play', chatId: a.id })
-    const [work, play] = t.core.groups() as [SpaceGroup, SpaceGroup]
-    t.core.close()
-    const file = join(t.garage, 'groups.json')
-    const damaged = readFileSync(file, 'utf8').slice(0, 30)
-    writeFileSync(file, damaged)
-
-    const reopened = setup(textScript, t.garage)
-    // Each group comes back under its own id, in sidebar order, for the user to rename; its spaces stay in it.
-    expect(reopened.core.groups()).toEqual([
-      { id: work.id, name: 'Restored group' },
-      { id: play.id, name: 'Restored group 2' },
-    ])
-    expect(reopened.core.chats().find((x) => x.id === b.id)?.group).toBe(work.id)
-    expect(readdirSync(t.garage).filter((f) => f.startsWith('groups.json.damaged-')).map((f) => readFileSync(join(t.garage, f), 'utf8'))).toEqual([damaged])
-    // A new group goes beside them rather than over them.
-    reopened.handle({ type: 'group.create', name: 'New' })
-    expect(reopened.core.groups().map((g) => g.name)).toEqual(['Restored group', 'Restored group 2', 'New'])
-  })
-
   describe('Unpin puts a space back where it was before it was pinned', () => {
     // Five spaces A-E in that order, ungrouped.
     const five = () => {
@@ -734,13 +618,10 @@ describe('chats', () => {
       const id = (name: string) => spaces.find((x) => x.name === name)!.id
       return { t, id }
     }
-    // Spaces in each place ('*' for Pinned, a group's name, or '' for none), in order.
+    // Spaces pinned ('*') and not (''), in order.
     const places = (core: Core) => {
       const out: Record<string, string[]> = {}
-      for (const x of core.chats().filter((x) => !x.extension && !x.parentId && !x.archived).sort(bySpaceOrder)) {
-        const group = x.pinned ? '*' : (core.groups().find((g) => g.id === x.group)?.name ?? '')
-        ;(out[group] ??= []).push(x.name)
-      }
+      for (const x of core.chats().filter((x) => !x.extension && !x.parentId).sort(bySpaceOrder)) (out[x.pinned ? '*' : ''] ??= []).push(x.name)
       return out
     }
     const pin = (t: ReturnType<typeof setup>, chatId: string) => t.handle({ type: 'chat.move', chatId, pinned: true, index: 0 })
@@ -757,18 +638,6 @@ describe('chats', () => {
       expect(t.core.chats().find((x) => x.id === id('C'))).not.toHaveProperty('unpinTo')
     })
 
-    it('restores it into its old group', () => {
-      const { t, id } = five()
-      t.handle({ type: 'group.create', name: 'Work', chatId: id('B') })
-      const work = t.core.groups()[0]!.id
-      t.handle({ type: 'chat.move', chatId: id('C'), pinned: false, index: 1, group: work })
-      t.handle({ type: 'chat.move', chatId: id('D'), pinned: false, index: 2, group: work })
-      expect(places(t.core)).toEqual({ Work: ['B', 'C', 'D'], '': ['A', 'E'] })
-      pin(t, id('C'))
-      unpin(t, id('C'))
-      expect(places(t.core)).toEqual({ Work: ['B', 'C', 'D'], '': ['A', 'E'] })
-    })
-
     it('goes next to the nearest neighbour left when its own was deleted', () => {
       const { t, id } = five()
       pin(t, id('C'))
@@ -782,19 +651,6 @@ describe('chats', () => {
       t.handle({ type: 'chat.move', chatId: f.id, pinned: false, index: 0 })
       unpin(t, id('C'))
       expect(places(t.core)).toEqual({ '': ['F', 'C'] })
-    })
-
-    it('goes out of any group when its group was deleted while it was pinned', () => {
-      const { t, id } = five()
-      t.handle({ type: 'group.create', name: 'Work', chatId: id('B') })
-      const work = t.core.groups()[0]!.id
-      t.handle({ type: 'chat.move', chatId: id('C'), pinned: false, index: 1, group: work })
-      pin(t, id('C'))
-      t.handle({ type: 'group.delete', groupId: work })
-      expect(places(t.core)).toEqual({ '*': ['C'], '': ['A', 'D', 'E', 'B'] })
-      unpin(t, id('C'))
-      expect(places(t.core)).toEqual({ '': ['A', 'D', 'E', 'B', 'C'] })
-      expect(t.core.chats().find((x) => x.id === id('C'))).not.toHaveProperty('group')
     })
 
     it('keeps the spot across a restart, in chat.json', () => {
@@ -836,37 +692,13 @@ describe('chats', () => {
     })
   })
 
-  it('archives a chat, keeping its log, and refuses to run it until unarchived', async () => {
-    const t = setup(textScript)
-    const chat = createChat(t)
-    t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
-    await until(() => statusOf(t.core, chat.id) === 'idle')
-    t.handle({ type: 'chat.create', name: 'Another' })
-    t.handle({ type: 'chat.archive', chatId: chat.id, archived: true })
-    expect(t.messages.at(-1)).toEqual({ type: 'chat.updated', chat: { ...infoOf(t.core, chat.id), archived: true } })
-    expect(() => t.handle({ type: 'chat.send', chatId: chat.id, text: 'again' })).toThrow(/archived/)
-    t.core.close()
-
-    const reopened = setup(textScript, t.garage)
-    expect(chatOf(reopened.core, chat.id)).toMatchObject({ archived: true })
-    expect(entriesOf(reopened.core, chat.id)).toHaveLength(4)
-    reopened.handle({ type: 'chat.archive', chatId: chat.id, archived: false })
-    reopened.handle({ type: 'chat.send', chatId: chat.id, text: 'again' })
-    expect(reopened.calls).toHaveLength(1)
-  })
-
-  it('never archives or deletes the last active space, which a subagent or an archived space doesn’t stand in for', async () => {
+  it('never deletes the only space', () => {
     const t = setup(textScript)
     const old = createChat(t, { name: 'Old' })
     const only = createChat(t, { name: 'Only' })
-    t.handle({ type: 'chat.archive', chatId: old.id, archived: true })
-    expect(() => t.handle({ type: 'chat.archive', chatId: only.id, archived: true })).toThrow(/only active space/)
-    expect(() => t.handle({ type: 'chat.delete', chatId: only.id })).toThrow(/only active space/)
-    expect(existsSync(join(t.garage, 'chats', only.id, 'chat.json'))).toBe(true)
-    // Unarchived, the other one is enough.
-    t.handle({ type: 'chat.archive', chatId: old.id, archived: false })
     t.handle({ type: 'chat.delete', chatId: only.id })
-    expect(() => t.handle({ type: 'chat.delete', chatId: old.id })).toThrow(/only active space/)
+    expect(() => t.handle({ type: 'chat.delete', chatId: old.id })).toThrow('This is your only space. Make another one first.')
+    expect(existsSync(join(t.garage, 'chats', old.id, 'chat.json'))).toBe(true)
     expect(t.core.chats().filter((c) => !c.extension).map((c) => c.id)).toEqual([old.id])
   })
 
@@ -879,7 +711,6 @@ describe('chats', () => {
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'go' })
     await until(() => statusOf(t.core, chat.id) === 'waiting')
     expect(() => t.handle({ type: 'chat.delete', chatId: chat.id })).toThrow(/Stop/)
-    expect(() => t.handle({ type: 'chat.archive', chatId: chat.id, archived: true })).toThrow(/Stop/)
     t.handle({ type: 'chat.interrupt', chatId: chat.id })
     await until(() => statusOf(t.core, chat.id) === 'idle')
 
@@ -1247,7 +1078,6 @@ describe('worktrees', () => {
     expect(git(repo, 'worktree', 'list', '--porcelain')).not.toContain(dir)
     expect(branchesOf(repo)).toEqual(['kothar/app', 'main'])
   })
-
 })
 
 describe('edits', () => {
@@ -2619,7 +2449,6 @@ describe('engines', () => {
     reopened.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
     expect(reopened.alpha).toHaveLength(1)
   })
-
 })
 
 describe('settings', () => {
@@ -2785,7 +2614,7 @@ describe('queue', () => {
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'three' })
     expect(userTexts(t.core, chat.id)).toEqual(['one'])
     expect(queueOf(t.core, chat.id)).toEqual(['two', 'three'])
-    const last = t.messages.at(-1)
+    const last = t.messages.findLast((m) => m.type === 'chat.queue')
     expect(last).toMatchObject({ type: 'chat.queue', chatId: chat.id, queue: [{ text: 'two' }, { text: 'three' }] })
 
     await until(() => statusOf(t.core, chat.id) === 'waiting')
@@ -3285,9 +3114,9 @@ describe('attachments', () => {
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi', attachments: [upload('a.txt', 'text/plain', 'a')] })
     await until(() => statusOf(t.core, chat.id) === 'idle')
     t.handle({ type: 'chat.create', name: 'Another' })
-    t.handle({ type: 'chat.archive', chatId: chat.id, archived: true })
+    t.handle({ type: 'engine.setEnabled', engine: 'fake', enabled: false })
     const attachments = [upload('b.txt', 'text/plain', 'b')]
-    expect(() => t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi', attachments })).toThrow('archived')
+    expect(() => t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi', attachments })).toThrow()
     expect(existsSync(join(dir, 'b.txt'))).toBe(false)
     t.handle({ type: 'chat.delete', chatId: chat.id })
     expect(existsSync(dir)).toBe(false)
@@ -3364,7 +3193,6 @@ describe('interrupt', () => {
     await new Promise((r) => setTimeout(r, TEST_STOP_GRACE_MS * 3))
     expect(entriesOf(t.core, chat.id).filter((e) => e.type === 'turn.completed')).toHaveLength(1)
   })
-
 })
 
 describe('history', () => {
@@ -4605,20 +4433,12 @@ describe('context', () => {
     expect(() => t.handle({ type: 'instructions.write' } as never)).toThrow(/text/)
   })
 
-  it("never writes into a chat's folders, and keeps archived chats read-only", () => {
+  it("never writes into a chat's folders", () => {
     const t = setup(textScript)
     const repo = folderWith('REPO RULES')
     const chat = createChat(t, { name: 'App', folders: [repo] })
     t.handle({ type: 'instructions.write', text: 'GLOBAL RULES' })
     expect(readFileSync(join(repo, 'AGENTS.md'), 'utf8')).toBe('REPO RULES')
-
-    t.handle({ type: 'chat.create', name: 'Another' })
-    t.handle({ type: 'chat.archive', chatId: chat.id, archived: true })
-    expect(() => t.handle({ type: 'context.folderMode', chatId: chat.id, path: repo, mode: 'readOnly' })).toThrow(/archived/)
-    expect(() => add(t, chat.id, 'files', fileWith('x'))).toThrow(/archived/)
-    expect(() => t.handle({ type: 'context.remove', chatId: chat.id, section: 'folders', path: repo })).toThrow(
-      /archived/,
-    )
     expect(itemsOf(t, chat.id)).toHaveLength(2)
   })
 })

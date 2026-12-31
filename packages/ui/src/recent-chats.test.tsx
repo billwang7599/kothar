@@ -27,7 +27,6 @@ const HOME = chat({ id: 'main', name: 'Home', extension: 'home' })
 const A = chat({ id: 'a' })
 const B = chat({ id: 'b' })
 const SUB = chat({ id: 's', parentId: 'a', worker: true })
-const OLD = chat({ id: 'old', archived: true })
 
 beforeEach(() => {
   localStorage.clear()
@@ -57,10 +56,8 @@ describe('the recent chats', () => {
     expect(lastChat([], chats, '')).toBeUndefined()
   })
 
-  test('skips chats deleted or archived since, and subagents of an archived space', () => {
-    const archivedA = { ...A, archived: true }
-    expect(lastChat(['b', 'gone', 'old', 'main'], [HOME, B, OLD], 'b')).toBe('main')
-    expect(lastChat(['b', 's', 'main'], [HOME, archivedA, B, SUB], 'b')).toBe('main')
+  test('skips chats deleted since, and subagents of a deleted space', () => {
+    expect(lastChat(['b', 'gone', 'main'], [HOME, B], 'b')).toBe('main')
     expect(lastChat(['b', 's', 'main'], [HOME, B, SUB], 'b')).toBe('main')
   })
 })

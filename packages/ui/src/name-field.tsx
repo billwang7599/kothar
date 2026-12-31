@@ -1,5 +1,5 @@
 // Kothar's one way to rename something in place (PATTERNS.md → Renaming), as Finder does: the row's name turns into
-// this field where it stood. Spaces and groups in the sidebar, every extension list row with `rename` and every
+// this field where it stood. Spaces in the sidebar, every extension list row with `rename` and every
 // extension heading with `rename` (a popup's open note or artifact) use it.
 //
 // - It starts from the ⋯'s or right-click's Rename, F2 on the row, or a double-click on a space (renameKeys).
@@ -86,7 +86,7 @@ export function NameField({ label, initial, placeholder, done, cancel, emptySave
 
 /**
  * What starts a rename from the row itself: F2 while the row has focus, and a double-click where a row's click only
- * selects it (a space). Rows whose click acts (a group's folds it, a bookmark's jumps) leave doubleClick off, so a
+ * selects it (a space). Rows whose click acts (a bookmark's jumps) leave doubleClick off, so a
  * double-click never renames after the first click did something. onKeyDown passes any other key on to the row's own
  * handler (its ⌥↑ / ⌥↓ moves). The row should say F2 in its aria-keyshortcuts.
  */

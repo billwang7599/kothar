@@ -366,9 +366,8 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await axe(page, scheme, 'New space')
     await page.keyboard.press('Escape')
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
-    await openActions(page)
-    await page.keyboard.type('Archive')
-    await page.keyboard.press('Enter')
+    await composer(page).focus()
+    await page.keyboard.press('Alt+Shift+P') // Switch permissions
     await page.getByRole('button', { name: 'Undo' }).waitFor()
     await axe(page, scheme, 'Toast')
     await page.getByRole('button', { name: 'Undo' }).click()

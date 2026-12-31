@@ -110,7 +110,6 @@ export type TurnDeps = {
   chainOf: (chat: Chat) => Chat[]
   familyOf: (chat: Chat) => Chat[]
   switchesOf: (chat: Chat) => Parameters<typeof editsAnywhere>
-  checkActive: (chat: Chat) => void
   updateChat: (chat: Chat, change: Partial<ChatInfo>, options?: { later?: boolean }) => void
   removeChats: (family: Chat[]) => void
 
@@ -228,7 +227,7 @@ export type SentInput =
 
 // typed: the user's messages as each was sent, logged one entry each; text and attachments carry them all to the engine.
 type TurnInput = { text: string; attachments: Attachment[]; reports: Report[]; continuation?: string; typed?: Typed[] }
-export type Typed = { text: string; attachments?: Attachment[]; from?: string; modes?: string[]; sent?: string; again?: true }
+export type Typed = { text: string; attachments?: Attachment[]; from?: string; modes?: string[]; sent?: string; typedAt?: string; again?: true }
 
 /** A turn ready to start: what it runs on, its prompt, what its session is told, and where it may reach. */
 export type TurnPlan = {
@@ -337,7 +336,6 @@ export function openTurns(deps: TurnDeps) {
     chainOf,
     familyOf,
     switchesOf,
-    checkActive,
     updateChat,
     removeChats,
     extensions,
@@ -981,7 +979,6 @@ export function openTurns(deps: TurnDeps) {
   // The same whatever the chat does now: whether its engine, model and permissions let a turn run.
   const runChecks = (chat: Chat, role?: ModelRole) => {
     if (isQuitting()) throw new Error('Kothar is quitting')
-    checkActive(chat)
     const roleRun = role && models.lists()[role]?.length ? models.runOf({ engine: chat.info.engine, role }) : undefined
     const run = roleRun ?? models.runOf(chat.info)
     const cant = run ? undefined : models.whyNot(chat.info)
@@ -1057,9 +1054,9 @@ export function openTurns(deps: TurnDeps) {
       }
       const messages: Typed[] = typed?.length ? typed : text || attachments.length || !reports.length ? [{ text, attachments }] : []
       for (const m of messages) {
-        const { text, attachments, from, modes, sent, again } = m
+        const { text, attachments, from, modes, sent, typedAt, again } = m
         const copy = again && copies('user.message', text)
-        append(chat, { at, type: 'user.message', text, ...(attachments?.length && { attachments }), ...(from !== undefined && { from }), ...(modes && { modes }), ...(sent !== undefined && { sent }), ...(copy && { again }) })
+        append(chat, { at, type: 'user.message', text, ...(attachments?.length && { attachments }), ...(from !== undefined && { from }), ...(modes && { modes }), ...(sent !== undefined && { sent }), ...(typedAt !== undefined && { typedAt }), ...(copy && { again }) })
       }
     }
     chat.turn = { text: '', tools: [] }
@@ -1296,7 +1293,7 @@ export function openTurns(deps: TurnDeps) {
     updateChat,
     adapterFor,
     isQuitting,
-    checkActive,
+    now,
     turnSent: deps.turnSent,
     activity: deps.activity,
     workerLimit: deps.workerLimit,
@@ -1396,7 +1393,6 @@ export function openTurns(deps: TurnDeps) {
       // A message sent while extensions wait on the user answers them too; it still goes to the agent.
       for (const extensionId of chat.waits.keys()) answerWait(chat, extensionId, { message: text })
       if (steering && takesIn(chat, message)) {
-        checkActive(chat)
         steer(chat, message)
         return true
       }

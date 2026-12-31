@@ -51,7 +51,6 @@ const GRANDFATHERED: Record<string, number> = {
   'settings/tool-cost.tsx': 1,
   'sheet.ts': 2,
   'shortcuts.ts': 2,
-  'sidebar.tsx': 3,
   'unread.ts': 1,
 }
 

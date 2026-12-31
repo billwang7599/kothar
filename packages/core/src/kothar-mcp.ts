@@ -163,7 +163,7 @@ const TOOLS: Record<string, Tool> = {
       return hub
         .chats()
         .filter((chat) => reachesFrom(hub, caller, chat))
-        .map(({ id, name, folders, status, engine, archived }) => ({ id, name, folders, status, engine, archived }))
+        .map(({ id, name, folders, status, engine }) => ({ id, name, folders, status, engine }))
     },
   },
   read_chat: {

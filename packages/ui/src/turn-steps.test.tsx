@@ -262,7 +262,7 @@ describe('an edit blocked for being outside the folders', () => {
   })
 
   test('offers no button where a folder can’t be added', () => {
-    for (const more of [{ worker: true as const }, { extension: 'home' }, { archived: true }]) {
+    for (const more of [{ worker: true as const }, { extension: 'home' }]) {
       render([USER, blocked, REPLY], 'idle', { entries, ...more } as Partial<ChatView>)
       expect(line()!.textContent, JSON.stringify(more)).toBe("This file is outside the space's folders")
     }

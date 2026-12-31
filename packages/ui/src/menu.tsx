@@ -4,9 +4,8 @@
 // - **Menu:** a dropdown from a trigger (a picker such as the mode or permission menu, or a button's choices).
 // - **ContextMenu:** the same rows on right-click.
 // - **MoreMenu:** a row's ⋯, which opens the shared searchable Actions list (actions-list.tsx) fed by the same entries,
-//   so a mouse user and a keyboard user see one list. Every row's ⋯ is one: messages, accounts, the sidebar's spaces and
-//   groups, the panel's hidden tabs, extension menus and the Marketplace's.
-// - **PickerList:** the choices one entry stands for ("Move to…"), as that same searchable list, under the row.
+//   so a mouse user and a keyboard user see one list. Every row’s ⋯ is one: messages, accounts, the sidebar’s spaces,
+//   the panel’s hidden tabs, extension menus and the Marketplace's.
 // - **MoreButton:** the ⋯ itself, drawn one way everywhere.
 //
 // One look: rows 26 tall with 8 at the sides, names that wrap between words (never mid-word, never cut), keys and the
@@ -417,64 +416,5 @@ export function MoreList({ label, items, keys, close, pick, placeholder }: MoreL
         item.run()
       }}
     />
-  )
-}
-
-// ─── PickerList (a second list one entry opens: "Move to…") ─────────────────────────────────────────────────────
-
-type PickerListProps = {
-  /** Whether it's open; its owner opens it from an entry (focuses: true) and closes it on onClose. */
-  open: boolean
-  onClose: () => void
-  /** What screen readers call the list: "Move Alpha to". */
-  label: string
-  items: readonly MenuEntry[]
-  /** The search field's placeholder once the list is long enough for one: "Search groups". */
-  placeholder?: string
-}
-
-/**
- * The choices one menu entry stands for ("Move to…" → each group, then New group…), as the same searchable Actions
- * list a ⋯ opens, under the row the entry came from. So a long list of look-alike entries ("Move to Work", "Move to
- * Play"…) is one entry in the menu, and one keyboard-first list after it: typing filters, ↑↓ move, ↵ picks, Esc closes.
- * It opens and closes at once, as menus do. Put it inside the row (positioned): it anchors to the row's whole box with
- * an invisible layer of its own, so it wraps nothing. Closed without a pick (or by a pick that doesn't move focus
- * itself), focus goes back to the row's own button.
- */
-export function PickerList({ open, onClose, label, items, placeholder }: PickerListProps) {
-  const keys = useBindings()
-  const focus = useKeptFocus()
-  const anchor = useRef<HTMLSpanElement>(null)
-  return (
-    <Popover.Root open={open} onOpenChange={(next) => !next && onClose()}>
-      <Popover.Anchor asChild>
-        <span ref={anchor} aria-hidden className="pointer-events-none absolute inset-0" data-picker-anchor />
-      </Popover.Anchor>
-      <Popover.Portal>
-          <Popover.Content
-            align="start"
-            side="bottom"
-            sideOffset={4}
-            collisionPadding={8}
-            className={LIST_PANEL}
-            onOpenAutoFocus={(e) => {
-              e.preventDefault()
-              focusList(e.currentTarget)
-            }}
-            onCloseAutoFocus={(e) => {
-              focus.onCloseAutoFocus(e)
-              if (e.defaultPrevented) return
-              // It has no trigger to go back to: the row's own button takes focus instead.
-              e.preventDefault()
-              anchor.current?.parentElement?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
-            }}
-            aria-label={label}
-            data-menu
-            data-picker
-          >
-            <MoreList label={label} items={items} keys={keys} close={onClose} pick={focus.pick} placeholder={placeholder} />
-          </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
   )
 }

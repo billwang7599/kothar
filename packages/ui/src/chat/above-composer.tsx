@@ -1,9 +1,9 @@
-// What shows between the transcript and the message box: the archived and engine notes, the queue, workers'
+// What shows between the transcript and the message box: the engine note, the queue, workers'
 // permission requests, extensions waiting on the user, and a worker's view-only bar.
 import { memo, useCallback, useContext, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import type { ClientMessage, Connectivity, ExtensionInfo, ModelLists } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, confirm, Hint, MOTION } from '../controls.tsx'
+import { Button, confirm, Hint, MOTION } from '../controls.tsx'
 import { LineIcon } from '../line-icon.tsx'
 import { CONNECT_AI, NeedsAiContext, SET_UP } from '../engine-state.tsx'
 import { useSteady } from '../quiet.ts'
@@ -20,19 +20,6 @@ const BAR_LINE = 'mx-auto mb-8 flex max-w-column items-center gap-8 text-sm text
 
 type Send = (m: ClientMessage) => void
 type Engine = State['engines'][number]
-
-export function ArchivedNote({ connected, unarchive }: { connected: boolean; unarchive: () => void }) {
-  return (
-    <div className={BAR_LINE}>
-      <span className="flex-1">
-        This {CHAT_NOUN.one} is archived. Its history stays; unarchive it to continue.
-      </span>
-      <Button size="small" disabled={!connected} onClick={unarchive}>
-        Unarchive
-      </Button>
-    </div>
-  )
-}
 
 type EngineNoteProps = {
   chat: ChatView

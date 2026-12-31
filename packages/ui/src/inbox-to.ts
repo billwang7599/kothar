@@ -49,8 +49,8 @@ export function setInboxTo(next?: InboxTo) {
 }
 
 /**
- * The space a message goes to unless the user says otherwise: the main chat, by its id whatever it's called, else (gone or
- * archived) the first space in the sidebar's order, which `spaces` is in.
+ * The space a message goes to unless the user says otherwise: the main chat, by its id whatever it's called, else (gone) the
+ * first space in the sidebar's order, which `spaces` is in.
  */
 export const defaultSpace = <Space extends { id: string }>(spaces: readonly Space[]) => spaces.find((s) => s.id === FIRST_SPACE_ID) ?? spaces[0]
 

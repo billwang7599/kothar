@@ -553,33 +553,25 @@ describe('a space never waits for a reply that will not come', () => {
   const queuedFrom = (t: Awaited<ReturnType<typeof start>>, sender: string, from: string) =>
     t.chat(sender).queue.filter((q) => q.report?.chatId === from).map(({ text, report }) => ({ text, report }))
 
-  it('a space deleted or archived with the message still in its queue: the sender hears so, at once', async () => {
+  it('a space deleted with the message still in its queue: the sender hears so, at once', async () => {
     const t = await start()
     const a = t.space('Storefront')
     const b = t.space('Payments')
-    const c = t.space('Shipping')
-    await t.userSends(a, 'Ask Payments and Shipping')
+    await t.userSends(a, 'Ask Payments')
     // Offline, an idle space's message waits in its queue, as one to a busy space does.
     t.online(false)
     await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
-    await t.tool(a, 'send_message', { chatId: c, text: 'Courier?' })
     expect(t.chat(b).queue).toHaveLength(1)
-    expect(t.chat(c).queue).toHaveLength(1)
 
     t.handle({ type: 'chat.delete', chatId: b })
     expect(queuedFrom(t, a, b)).toEqual([{ text: '', report: { chatId: b, name: 'Payments', error: UNANSWERED.deleted, space: { hops: 1, reply: true } } }])
-    t.handle({ type: 'chat.archive', chatId: c, archived: true })
-    expect(queuedFrom(t, a, c)).toEqual([{ text: '', report: { chatId: c, name: 'Shipping', error: UNANSWERED.archived, space: { hops: 1, reply: true } } }])
-    // Archived, it no longer holds the message: unarchived, it doesn't answer a question its sender gave up on.
-    expect(t.chat(c).queue).toEqual([])
 
-    // Back online, Storefront's turn ends and the two notes wake it, saying why no answer comes.
+    // Back online, Storefront's turn ends and the note wakes it, saying why no answer comes.
     t.online(true)
     const turns = t.turns(a)
-    await t.replies(a, 'Asked both.')
+    await t.replies(a, 'Asked.')
     await t.woken(a, turns)
     expect(t.sessionOf(a).prompt).toContain(`No reply from the space "Payments" (${b}) to your message: ${UNANSWERED.deleted}`)
-    expect(t.sessionOf(a).prompt).toContain(`No reply from the space "Shipping" (${c}) to your message: ${UNANSWERED.archived}`)
   })
 
   it("the user takes the message out of the space's queue: the sender hears no answer comes", async () => {
@@ -615,7 +607,7 @@ describe('a space never waits for a reply that will not come', () => {
     await t.replies(b, 'Port 4318, and the signing secret is in STRIPE_SECRET.')
     expect(queuedFrom(t, a, b)).toEqual([{ text: '', report: { chatId: b, name: 'Payments', error: UNANSWERED.off, space: { hops: 1, reply: true } } }])
     const turns = t.turns(a)
-    await t.replies(a, 'Asked both.')
+    await t.replies(a, 'Asked.')
     await t.woken(a, turns)
     expect(t.sessionOf(a).prompt).not.toContain('STRIPE_SECRET')
     expect(t.sessionOf(a).prompt).toContain(UNANSWERED.off)
@@ -701,34 +693,6 @@ describe('a space never waits for a reply that will not come', () => {
     const again = await start({}, [], t.garage)
     expect(queuedFrom(again, a, b)).toEqual([])
     expect(again.reports(a).filter((e) => e.chatId === b)).toEqual([])
-  })
-
-  it('a sender archived before the space answers keeps the reply queued, never run while archived, and runs it once unarchived', async () => {
-    const t = await start()
-    const a = t.space('Storefront')
-    const b = t.space('Payments')
-    await t.userSends(a, 'Ask Payments')
-    const paymentsTurns = t.turns(b)
-    await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
-    await t.woken(b, paymentsTurns)
-    await t.replies(a, 'Asked.')
-    t.handle({ type: 'chat.archive', chatId: a, archived: true })
-    const turns = t.turns(a)
-    await t.replies(b, 'Port 4242')
-    expect(queuedFrom(t, a, b)).toEqual([{ text: 'Port 4242', report: { chatId: b, name: 'Payments', space: { hops: 1, reply: true } } }])
-    expect(t.chat(a).status).toBe('idle')
-    expect(t.turns(a)).toBe(turns)
-    await t.core.close()
-
-    // Still archived after a restart: still queued once, still not run.
-    const again = await start({}, [], t.garage)
-    expect(queuedFrom(again, a, b)).toHaveLength(1)
-    again.core.resume()
-    expect(again.turns(a)).toBe(0)
-    again.handle({ type: 'chat.archive', chatId: a, archived: false })
-    await again.woken(a, 0)
-    expect(again.sessionOf(a).prompt).toContain('Port 4242')
-    expect(queuedFrom(again, a, b)).toEqual([])
   })
 
   it("a sender that can't start a turn keeps the reply queued, counted as sent, and runs it once it can, after a restart too", async () => {
@@ -1024,17 +988,15 @@ describe("Home's messages to spaces", () => {
     expect(queuedFrom(t, 'main', c)).toMatchObject([{ text: 'DHL-1' }])
   })
 
-  it('say why no answer comes when the space is archived or deleted, or the user takes the message out', async () => {
+  it('say why no answer comes when the space is deleted, or the user takes the message out', async () => {
     const t = await start(OFF, [HOME])
-    const [b, c, d] = [t.space('Payments'), t.space('Shipping'), t.space('Tax')]
-    await t.userSends('main', 'Ask all three')
+    const [b, d] = [t.space('Payments'), t.space('Tax')]
+    await t.userSends('main', 'Ask both')
     t.online(false)
-    for (const id of [b, c, d]) expect((await asks(t, id, 'Status?')).delivered).toBe('queued')
+    for (const id of [b, d]) expect((await asks(t, id, 'Status?')).delivered).toBe('queued')
     t.handle({ type: 'chat.delete', chatId: b })
-    t.handle({ type: 'chat.archive', chatId: c, archived: true })
     t.handle({ type: 'chat.unqueue', chatId: d, id: t.chat(d).queue[0]!.id })
-    expect(t.chat('main').queue.map((q) => q.report!.error)).toEqual([UNANSWERED.deleted, UNANSWERED.archived, UNANSWERED.removed])
-    expect(t.chat(c).queue).toEqual([])
+    expect(t.chat('main').queue.map((q) => q.report!.error)).toEqual([UNANSWERED.deleted, UNANSWERED.removed])
   })
 
   it.each([['on', ON], ['off', OFF]])('are answered after a restart mid-answer, once, with the switch %s', async (_, settings) => {
@@ -1272,15 +1234,6 @@ describe('Home asks the user before it messages a space on Allow all', () => {
     expect(cards(t)).toHaveLength(1)
   })
 
-  it("doesn't ask about what can't be sent: an archived space", async () => {
-    const { t, b } = await ready()
-    allowAll(t, b)
-    t.handle({ type: 'chat.create', name: 'Another' })
-    t.handle({ type: 'chat.archive', chatId: b, archived: true })
-    expect((await send(t, b)).isError).toBe(true)
-    expect(cards(t)).toEqual([])
-  })
-
   it('asks for a space as for Home, but not about its own subagents', async () => {
     const { t, b } = await ready()
     const a = t.space('Storefront')
@@ -1509,15 +1462,14 @@ describe('a turn that only answers another space leaves the space as read as it 
     expect(t.chat(b).lastTurn).toEqual({ asked: 'And the host?', answer: 'pay.local' })
   })
 
-  it.each(['archived', 'off'] as const)('but not when the one that asked can’t pass it on: %s', async (lost) => {
+  it('but not when the one that asked can’t pass it on', async () => {
     const t = await start(ON)
     const [a, b] = [t.space('Storefront'), t.space('Payments')]
     await t.userSends(a, 'Ask Payments')
     await t.tool(a, 'send_message', { chatId: b, text: 'Webhook port?' })
     await t.woken(b, 0)
     await t.replies(a, 'Asked.')
-    if (lost === 'archived') t.handle({ type: 'chat.archive', chatId: a, archived: true })
-    else t.handle({ type: 'spacesSeeEachOther.set', on: false })
+    t.handle({ type: 'spacesSeeEachOther.set', on: false })
     await t.replies(b, 'Port 4242')
     expect(t.chat(b).lastTurn).toEqual({ asked: 'Webhook port?', askedBy: 'Storefront', answer: 'Port 4242' })
   })

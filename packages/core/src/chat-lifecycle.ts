@@ -1,5 +1,5 @@
-// A chat's life: loaded from the garage at start, made (a space, or a worker below a chat), renamed, archived, moved in
-// the sidebar, and deleted with every chat below it. The core holds the chats map and passes in what these need; the
+// A chat's life: loaded from the garage at start, made (a space, or a worker below a chat), renamed, pinned, and
+// deleted with every chat below it. The core holds the chats map and passes in what these need; the
 // files themselves are read and written by chat-store.ts.
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -84,7 +84,6 @@ export type ChatLifecycleDeps = {
   parentOf: (chat: Chat) => Chat | undefined
   childrenOf: (chat: Chat) => Chat[]
   familyOf: (chat: Chat) => Chat[]
-  checkActive: (chat: Chat) => void
   saveChat: (chat: Chat) => void
   handBacks: Pick<HandBacks, 'loaded'>
   updateChat: (chat: Chat, change: Partial<ChatInfo>) => void
@@ -106,11 +105,9 @@ export type ChatLifecycleDeps = {
   removeWorkDir: (chat: Chat) => Promise<void>
   // Adds a message to a chat's queue without sending it (it runs once the core resumes, turn.ts resumeQueues).
   queueMessage: (chat: Chat, message: Omit<QueuedMessage, 'id'>) => void
-  // A space is deleted or archived with messages from other spaces still in its queue: their senders hear that no
-  // answer comes (space-messages.ts). One deleted before its last turn's reply went back hands that over first.
-  spaceGoes?: (chat: Chat, why: 'deleted' | 'archived') => void
-  // Whether a sidebar group with this id exists (groups.ts).
-  hasGroup: (id: string | undefined) => boolean
+  // A space is deleted with messages from other spaces still in its queue: their senders hear that no answer comes
+  // (space-messages.ts). One deleted before its last turn's reply went back hands that over first.
+  spaceGoes?: (chat: Chat) => void
   // Settings → Agents › Subagents: whether a new worker gets worktrees of its own by default.
   ownCheckouts: () => boolean
 }
@@ -129,7 +126,7 @@ const checkName = (name: unknown) => {
 // chat is one of target's family (target itself, or a subagent below it). A running subagent is named, since the
 // chat the user is removing can look idle while it works.
 const checkRemovable = (target: Chat) => (chat: Chat) => {
-  if (chat.info.extension) throw new Error(`${chat.info.name} cannot be archived or deleted`)
+  if (chat.info.extension) throw new Error(`${chat.info.name} cannot be deleted`)
   if (chat.status === 'idle') return
   if (chat === target) throw new Error('Stop the running chat first')
   throw new Error(`Stop the subagent "${chat.info.name}" first: it's still working`)
@@ -183,8 +180,8 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   const othersThan = (id: string): OtherChat[] =>
     storedChatIds(chatsDir).filter((other) => other !== id).flatMap((other) => {
       try {
-        const { name, title, extension, parentId, archived } = readJson(join(chatsDir, other, 'chat.json')) as OtherChat & { title?: string }
-        return [{ name: String(name ?? title ?? ''), extension, parentId, archived }]
+        const { name, title, extension, parentId } = readJson(join(chatsDir, other, 'chat.json')) as OtherChat & { title?: string }
+        return [{ name: String(name ?? title ?? ''), extension, parentId }]
       } catch {
         return []
       }
@@ -277,17 +274,13 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     return chat
   }
 
-  const upgraded = (chat: Chat, done: keyof NonNullable<ChatInfo['upgrade']>) => {
-    const { upgrade, ...info } = chat.info
-    const { [done]: _, ...left } = upgrade ?? {}
-    chat.info = { ...info, ...(Object.keys(left).length > 0 && { upgrade: left }) }
-  }
   // False: chat.json stays as it was for now, and the next start tries again.
   const finishRole = (chat: Chat) => {
     try {
       const role = editedRole(deps.settings)
       if (role) carryRole(chat.dir, role)
-      upgraded(chat, 'role')
+      const { upgrade: _, ...info } = chat.info
+      chat.info = info
       return true
     } catch (error) {
       problems.push(roleNotCarried(chat.info.name, error))
@@ -450,18 +443,10 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   }
 
   /**
-   * Once everything is open: a garage with no chats gets its first space, General (`start`), and one that was the Home
-   * chat goes to the top of the spaces, where Home was. A first space the user deleted never comes back.
+   * Once everything is open: a garage with no chats gets its first space, General. One the user deleted never comes back.
    */
-  const settleFirstSpace = (start: boolean) => {
-    const first = chats.get(FIRST_SPACE_ID)
-    if (first?.info.upgrade?.top) {
-      if (!first.info.archived && !first.info.pinned) moveChat(first, false, 0)
-      upgraded(first, 'top')
-      deps.saveChat(first)
-      return
-    }
-    if (start && !deps.extensionChats.some((chat) => chat.id === FIRST_SPACE_ID) && noChatsYet(chatsDir)) createChat({ name: FIRST_SPACE_NAME }, FIRST_SPACE_ID)
+  const makeFirstSpace = () => {
+    if (!deps.extensionChats.some((chat) => chat.id === FIRST_SPACE_ID) && noChatsYet(chatsDir)) createChat({ name: FIRST_SPACE_NAME }, FIRST_SPACE_ID)
   }
 
   const createChat = (spec: ChatSpec, fixedId?: string) => {
@@ -480,7 +465,6 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     if (spec.model !== undefined && spec.engine === undefined) throw new Error('A model is picked on an engine')
     const pin = named === undefined ? undefined : spec.model !== undefined ? { model: spec.model } : models.pinOn(named, role)
     const engine = named ?? models.engineFor(role)
-    if (parent) deps.checkActive(parent)
     // An agent's worker can't start workers itself (spawn_subagent isn't offered to it), but an extension it uses can,
     // one level down, so research it runs doesn't wait for the slot its own worker holds. No deeper.
     if (parent?.info.worker && deps.parentOf(parent)?.info.worker) throw new Error("A subagent's subagent cannot start chats")
@@ -560,56 +544,32 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     deps.updateChat(chat, { name: checkName(name) })
   }
 
-  const checkNotLast = (chat: Chat) => {
-    if (isLastSpace(chat.info, [...chats.values()].map((c) => c.info))) throw new Error(LAST_SPACE)
+  // The user uses a space again that was archived before Kothar stopped archiving: it's no longer put away (put-away.ts).
+  const takeOut = (chat: Chat) => {
+    for (const c of deps.familyOf(chat)) if (c.info.putAway) deps.updateChat(c, { putAway: undefined })
   }
 
-  const archiveChat = (chat: Chat, archived: boolean) => {
-    const parent = deps.parentOf(chat)
-    if (!archived && parent?.info.archived) throw new Error(`Unarchive "${parent.info.name}" first`)
-    const family = deps.familyOf(chat)
-    family.forEach(checkRemovable(chat))
-    if (archived) checkNotLast(chat)
-    if (archived && !chat.info.parentId) deps.spaceGoes?.(chat, 'archived')
-    family.forEach((c) => deps.updateChat(c, { archived }))
-    for (const c of family) {
-      deps.callExtensions('onChatArchived', (extension, context) => extension.onChatArchived!(deps.detailOf(c), archived, context))
-    }
-  }
-
-  // Moves a space to index among the pinned spaces or the others, renumbering that place's order. Unpinned spaces are
-  // placed among the spaces in their own group (or the ungrouped ones); `group` moves the space into a group first
-  // (null: out of any group). A pinned space keeps its group for when it's unpinned, and remembers its spot
-  // (ChatInfo.unpinTo): unpinning with no index puts it back there.
-  const moveChat = (chat: Chat, pinned: boolean, index: unknown, group?: unknown) => {
-    if (chat.info.extension || chat.info.parentId) throw new Error('Only spaces can be moved or pinned')
-    if (chat.info.archived) throw new Error('This chat is archived. Unarchive it first.')
+  // Pins a space at index among the pinned ones, or unpins it. The sidebar sorts the unpinned ones by date, but 0.6.3
+  // sorts them by order within their group: a space remembers its spot there as it's pinned (ChatInfo.unpinTo), and
+  // unpinned with no index it's put back, so going back shows them as they were.
+  const moveChat = (chat: Chat, pinned: boolean, index: unknown) => {
+    if (chat.info.extension || chat.info.parentId) throw new Error('Only spaces can be pinned')
     const restore = index === undefined && !pinned && !!chat.info.pinned
     if (!restore && (typeof index !== 'number' || !Number.isInteger(index))) {
       throw new Error('The place to move to must be a number')
     }
-    if (group !== undefined && group !== null && (typeof group !== 'string' || !deps.hasGroup(group))) {
-      throw new Error('No such group')
-    }
-    const groupOf = (info: ChatInfo) => (deps.hasGroup(info.group) ? info.group : undefined)
-    const own = group === undefined ? groupOf(chat.info) : (group ?? undefined)
-    // The active spaces in a place (Pinned, or a group's unpinned ones), in sidebar order.
-    const spacesIn = (inPinned: boolean, inGroup: string | undefined) =>
+    takeOut(chat)
+    const { group } = chat.info
+    // The spaces in a place (Pinned, or a group's unpinned ones), by their order.
+    const spacesIn = (inPinned: boolean) =>
       [...chats.values()]
         .map((c) => c.info)
-        .filter(
-          (c) =>
-            !c.extension &&
-            !c.parentId &&
-            !c.archived &&
-            !!c.pinned === inPinned &&
-            (inPinned || groupOf(c) === inGroup),
-        )
+        .filter((c) => !c.extension && !c.parentId && !c.putAway && !!c.pinned === inPinned && (inPinned || c.group === group))
         .sort(bySpaceOrder)
     // Pinning: where it sits now, for Unpin.
     let spot: UnpinSpot | undefined
     if (pinned && !chat.info.pinned) {
-      const before = spacesIn(false, groupOf(chat.info)).map((c) => c.id)
+      const before = spacesIn(false).map((c) => c.id)
       const at = before.indexOf(chat.info.id)
       spot = {
         above: before.slice(Math.max(0, at - UNPIN_NEIGHBOURS), at).reverse(),
@@ -617,7 +577,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
         index: at,
       }
     }
-    const place = spacesIn(pinned, own).filter((c) => c.id !== chat.info.id)
+    const place = spacesIn(pinned).filter((c) => c.id !== chat.info.id)
     const at = restore ? unpinIndex(chat.info.unpinTo, place) : (index as number)
     place.splice(Math.max(0, Math.min(at, place.length)), 0, chat.info)
     place.forEach((info, order) => {
@@ -625,7 +585,6 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       const change: Partial<ChatInfo> = {}
       if (c.info.order !== order) change.order = order
       if (!!c.info.pinned !== pinned) change.pinned = pinned || undefined
-      if (c === chat && group !== undefined && c.info.group !== own) change.group = own
       if (c === chat && spot) change.unpinTo = spot
       // Unpinned, by Unpin or a drop at a place of the user's, the old spot is spent.
       if (c === chat && !pinned && c.info.unpinTo) change.unpinTo = undefined
@@ -643,7 +602,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       const detail = deps.detailOf(c)
       if (!c.info.parentId && !c.info.extension) {
         spaces.push(deps.spaceOf(c))
-        deps.spaceGoes?.(c, 'deleted')
+        deps.spaceGoes?.(c)
       }
       chats.delete(c.info.id)
       deps.forgetChat(c.info.id)
@@ -660,7 +619,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   const deleteChat = (chat: Chat) => {
     const family = deps.familyOf(chat)
     family.forEach(checkRemovable(chat))
-    checkNotLast(chat)
+    if (isLastSpace(chat.info, [...chats.values()].map((c) => c.info))) throw new Error(LAST_SPACE)
     removeChats(family)
   }
 
@@ -677,5 +636,5 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   /** A chat that's still on disk but not open here: damaged, or left for an extension that isn't here. */
   const leftOut = (id: string) => (damagedIds.has(id) || awayIds.has(id) ? { name: damaged.get(id)?.name } : undefined)
 
-  return { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, settleFirstSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat }
+  return { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, makeFirstSpace, createChat, createChild, renameChat, takeOut, moveChat, removeChats, deleteChat }
 }

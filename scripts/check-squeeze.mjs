@@ -19,6 +19,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { SEEDED_AT } from '../bench/seeded-at.ts'
 import { browserLock } from './ci-lock.mjs'
 import { COUNTED_TEXT, EXTENSION, findOutside, longSettings } from './squeeze-settings.mjs'
 
@@ -53,7 +54,7 @@ const PARA =
 const CMD = 'kubectl --context=staging-us-east-1-payments-platform-cluster apply -f deploy/payments/overlays/staging/kustomization.yaml'
 const garage = `/tmp/squeeze-${port}`
 rmSync(garage, { recursive: true, force: true })
-const at = (i) => new Date(Date.UTC(2026, 10, 1) + i * 60_000).toISOString()
+const at = (i) => new Date(Date.parse(SEEDED_AT) + i * 60_000).toISOString()
 const space = 'a0000001'
 const subagent = 'c0000002'
 function chat(id, meta, log) {

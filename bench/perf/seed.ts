@@ -3,6 +3,7 @@
 // so every run draws the same transcript.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { SEEDED_AT } from '../seeded-at.ts'
 
 export const LONG = { id: 'perflong', name: 'Long chat', turns: 1000 }
 export const SPACES = [
@@ -63,7 +64,7 @@ function diff(next: () => number, turn: number) {
 
 export function turns(count: number, seed: number) {
   const next = random(seed)
-  const start = Date.parse('2026-12-01T00:00:00.000Z')
+  const start = Date.parse(SEEDED_AT)
   const entries: object[] = []
   let ms = start
   const at = () => new Date((ms += 1000)).toISOString()
@@ -94,7 +95,7 @@ export function seed(garage: string, spaces: typeof SPACES = SPACES) {
   spaces.forEach((space, i) => {
     const dir = join(garage, 'chats', space.id)
     mkdirSync(dir, { recursive: true })
-    const info = { id: space.id, name: space.name, folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-12-01T00:00:00.000Z', order: i }
+    const info = { id: space.id, name: space.name, folders: [], files: [], engine: 'fake', archived: false, createdAt: SEEDED_AT, order: i }
     writeFileSync(join(dir, 'chat.json'), JSON.stringify(info, null, 2) + '\n')
     writeFileSync(join(dir, 'log.jsonl'), turns(space.turns, i + 1).map((e) => JSON.stringify(e) + '\n').join(''))
   })

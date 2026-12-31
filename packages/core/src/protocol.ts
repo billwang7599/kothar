@@ -57,7 +57,6 @@ import { checkChoice, type SetupChoice } from './import-setup.ts'
 import { plainFsError } from './fs-errors.ts'
 import type { Workers } from './workers.ts'
 import type { ToolFrames } from './tool-frames.ts'
-import type { GroupActions, Groups } from './groups.ts'
 import type { EngineTools } from './engine-tools.ts'
 import type { CorePrompts } from './core-prompts.ts'
 
@@ -89,7 +88,7 @@ type SharedDeps = {
   setCommunityExtensions: (enabled: boolean) => void
 }
 
-// Chats and the groups they sit in.
+// Chats.
 type ChatDeps = Pick<SharedDeps, 'broadcast' | 'chatFor'> & {
   /** A turn's file diff from its kept copies (turn-files.ts), for the changes line; undefined once they're gone. */
   changesPatch?: (chat: Chat, key: string, diff: number, name: string) => string | undefined
@@ -100,17 +99,13 @@ type ChatDeps = Pick<SharedDeps, 'broadcast' | 'chatFor'> & {
   renameChat: (chat: Chat, name: unknown) => void
   /** Opens a space whose files couldn't be read at start, once they read; throws saying why while they don't. */
   reopenSpace: (chatId: string) => void
-  archiveChat: (chat: Chat, archived: boolean) => void
-  moveChat: (chat: Chat, pinned: boolean, index: unknown, group?: unknown) => void
-  groups: Pick<Groups, 'rename' | 'move'>
-  groupActions: Pick<GroupActions, 'create' | 'remove'>
+  moveChat: (chat: Chat, pinned: boolean, index: unknown) => void
   deleteChat: (chat: Chat) => void
   updateChat: (chat: Chat, change: Partial<ChatInfo>, options?: { later?: boolean }) => void
   /** Takes back that chat may message the space with this id without asking (send-consent.ts). */
   askBeforeMessaging: (chat: Chat, to: unknown) => void
   /** The words of an extension's live card in the chat, for Search. */
   cardText: (chat: Chat, entry: ChatEntry) => string | undefined
-  checkActive: (chat: Chat) => void
   setModel: (chat: Chat, engine?: string, model?: string, thinking?: string) => void
   profiles: {
     setChatProfile: (chat: Chat, profile: unknown) => void
@@ -134,18 +129,7 @@ function chatHandlers(deps: ChatDeps) {
     'chat.rename': (message) => deps.renameChat(chatFor(message.chatId), message.name),
     'chat.reopen': (message) => deps.reopenSpace(String(message.chatId)),
     'chat.show': (message) => broadcast({ type: 'chat.show', chatId: chatFor(message.chatId).info.id }),
-    'chat.archive': (message) => deps.archiveChat(chatFor(message.chatId), message.archived === true),
-    'chat.move': (message) =>
-      deps.moveChat(chatFor(message.chatId), message.pinned === true, message.index, message.group),
-    'group.create': (message) =>
-      void deps.groupActions.create(message.name, message.chatId, message.restore && {
-        id: message.restore.id,
-        index: message.restore.index,
-        chatIds: Array.isArray(message.restore.chatIds) ? message.restore.chatIds : [],
-      }),
-    'group.rename': (message) => deps.groups.rename(message.groupId, message.name),
-    'group.move': (message) => deps.groups.move(message.groupId, message.index),
-    'group.delete': (message) => deps.groupActions.remove(message.groupId),
+    'chat.move': (message) => deps.moveChat(chatFor(message.chatId), message.pinned === true, message.index),
     'chat.delete': (message) => deps.deleteChat(chatFor(message.chatId)),
     'chat.read': (message) => {
       const chat = chatFor(message.chatId)
@@ -172,7 +156,6 @@ function chatHandlers(deps: ChatDeps) {
     'chat.setPermission': (message) => {
       const chat = chatFor(message.chatId)
       const name = checkSwitch(message.name)
-      deps.checkActive(chat)
       // A switch changed by hand: the chat is no longer on its profile.
       return deps.updateChat(chat, {
         [name]: typeof message.enabled === 'boolean' ? message.enabled : undefined,
@@ -182,14 +165,12 @@ function chatHandlers(deps: ChatDeps) {
     },
     'chat.setProfile': (message) => {
       const chat = chatFor(message.chatId)
-      deps.checkActive(chat)
       return deps.profiles.setChatProfile(chat, message.profile)
     },
     'chat.dismissProfileNotice': (message) => deps.profiles.dismissNotice(chatFor(message.chatId)),
     'chat.setSshHosts': (message) => {
       const chat = chatFor(message.chatId)
       const hosts = message.hosts === undefined ? undefined : checkSshHosts(message.hosts)
-      deps.checkActive(chat)
       return deps.updateChat(chat, { sshHosts: hosts, profile: undefined, profileNotice: undefined })
     },
     'chat.askBeforeMessaging': (message) => deps.askBeforeMessaging(chatFor(message.chatId), message.to),
@@ -197,7 +178,6 @@ function chatHandlers(deps: ChatDeps) {
       const chat = chatFor(message.chatId)
       if (typeof message.workerId !== 'string') throw new Error('Which subagent?')
       if (!isReviewAction(message.action)) throw new Error('Merge, squash, discard, keep or done')
-      deps.checkActive(chat)
       return void deps.reviewWorker(chat, message.workerId, message.action).catch((error) =>
         reply({ type: 'error', message: messageOf(error) }),
       )
@@ -207,7 +187,6 @@ function chatHandlers(deps: ChatDeps) {
       if (chat.info.parentId !== undefined || chat.info.extension) throw new Error('Only a space has a setup script')
       if (message.script !== undefined && typeof message.script !== 'string') throw new Error('A setup script is text')
       if ((message.script?.length ?? 0) > MAX_SETUP_SCRIPT) throw new Error(`A setup script is at most ${MAX_SETUP_SCRIPT} characters`)
-      deps.checkActive(chat)
       return deps.updateChat(chat, { setupScript: message.script?.trim() ? message.script : undefined })
     },
     search: (message, reply) => {

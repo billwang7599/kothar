@@ -27,7 +27,7 @@ const chat = (change: Partial<ChatView>): ChatView => ({
 
 const HOME = chat({ id: 'main', name: 'Home', extension: 'home', doneAt: '2026-03-01T00:00:00Z' })
 const WEB = chat({ id: 'web', name: 'Website', doneAt: '2026-03-03T00:00:00Z' })
-const API = chat({ id: 'api', name: 'API server', readAt: '2026-03-02T00:00:00Z' })
+const API = chat({ id: 'api', name: 'API server', wroteAt: '2026-03-02T00:00:00Z' })
 const SUB = chat({ id: 'sub', name: 'Website worker', parentId: 'web', worker: true, doneAt: '2026-03-04T00:00:00Z' })
 const CHATS = [HOME, WEB, API, SUB]
 const hit = (chatId: string, nth = 0): SearchHit => ({
@@ -138,6 +138,16 @@ const type = (value: string) => {
     input().dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
+
+test('a space is dated by when the user last wrote to it, as the sidebar sorts it, not when it last answered or was read', () => {
+  const day = 86_400_000
+  const at = (days: number) => new Date(Date.now() - days * day).toISOString()
+  const written = chat({ id: 'new', name: 'Shop', wroteAt: at(0), doneAt: at(5), readAt: at(5) })
+  const answered = chat({ id: 'old', name: 'Blog', wroteAt: at(9), doneAt: at(1), readAt: at(1) })
+  expect(paletteResults([answered, written], '', '', undefined).map((r) => r.chat.id)).toEqual(['new', 'old'])
+  render({ chats: [answered, written], selectedId: '' }, [], [], [])
+  expect(options().map((r) => r.textContent)).toEqual([expect.stringMatching(/Shop.*just now/), `Blog${ago(answered.wroteAt!)}`])
+})
 
 test('arrows move through results, wrapping, and Enter opens one', () => {
   const sent: ClientMessage[] = []

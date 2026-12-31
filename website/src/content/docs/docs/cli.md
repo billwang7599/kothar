@@ -34,7 +34,7 @@ If Kothar isn't open, every command says so and stops. Open Kothar first.
 `kothar space [folder]` works like `code .`: run it in a project's folder and that folder's space opens in the Kothar
 window, which comes to the front. Leave out the folder to use the one you're in.
 
-- If a space already has the folder (and isn't archived), that space opens. You never get a second one.
+- If a space already has the folder, that space opens. You never get a second one.
 - Otherwise Kothar makes one, named after the folder. `--name` and `--engine` set its name and engine; they only apply
   when a new space is made.
 - It prints the space's name and id, or JSON with `--json` (`created` says whether it's new).

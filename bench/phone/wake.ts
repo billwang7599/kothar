@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, webkit, type BrowserContext, type BrowserType, type Page, type Route } from 'playwright'
 import WebSocket from 'ws'
+import { SEEDED_AT } from '../seeded-at.ts'
 import { browserLock } from '../../scripts/ci-lock.mjs'
 
 const REPO = new URL('../../', import.meta.url)
@@ -54,7 +55,7 @@ function seed() {
   mkdirSync(join(garage, 'work'), { recursive: true })
   const dir = join(garage, 'chats', SPACE.id)
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'chat.json'), JSON.stringify({ id: SPACE.id, name: SPACE.name, folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-12-01T00:00:00.000Z', order: 0 }))
+  writeFileSync(join(dir, 'chat.json'), JSON.stringify({ id: SPACE.id, name: SPACE.name, folders: [], files: [], engine: 'fake', archived: false, createdAt: SEEDED_AT, order: 0 }))
   writeFileSync(join(dir, 'log.jsonl'), '')
   seedNewInstall(garage, 'always-ask')
   const settings = JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))

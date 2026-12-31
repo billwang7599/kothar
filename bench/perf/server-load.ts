@@ -3,6 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
+import { SEEDED_AT } from '../seeded-at.ts'
 import { turns } from './seed.ts'
 
 /** One turn's work: words streamed, tool calls made, subagents started (each doing `task`); park waits half way. */
@@ -89,7 +90,7 @@ export function seedServer(root: string, chats: SeedChat[]) {
   chats.forEach((chat, order) => {
     const dir = join(garage, 'chats', chat.id)
     mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'chat.json'), JSON.stringify({ id: chat.id, name: chat.id, folders: [repo], files: [], engine: 'fake', archived: false, createdAt: '2026-12-01T00:00:00.000Z', order }) + '\n')
+    writeFileSync(join(dir, 'chat.json'), JSON.stringify({ id: chat.id, name: chat.id, folders: [repo], files: [], engine: 'fake', archived: false, createdAt: SEEDED_AT, order }) + '\n')
     writeFileSync(join(dir, 'log.jsonl'), turns(chat.turns, 1).map((entry) => JSON.stringify(entry) + '\n').join(''))
   })
   return garage

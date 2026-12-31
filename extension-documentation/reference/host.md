@@ -154,7 +154,7 @@ Kothar, so this needs no other extension:
   (`worker.report` with `quiet: true`): it isn't queued for the parent's agent, doesn't wake it and starts no turn,
   though the parent's memory includes it. Research uses it for its "Show research subagents’ reports in the chat" setting.
 - Stop it with `interrupt(id)`, as `stop_chat` does: it reports what it has and is removed.
-- Its parent must not be archived. An extension may start a subagent below a subagent (one level, no deeper), so a subagent
+- An extension may start a subagent below a subagent (one level, no deeper), so a subagent
   that runs your tool can hand parts of it out; the agent's own `spawn_subagent` is never offered to subagents.
 
 Every running child counts toward **Settings → Agents → Subagents → How many at once**, the same limit `spawn_subagent` keeps,

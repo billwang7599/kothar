@@ -6,10 +6,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { reloadCollapsed } from './collapsed-groups.ts'
 import { reloadFolded } from './folded.ts'
 import { ChatNav } from './sidebar.tsx'
-import { dotStatus, type ChatView } from './state.ts'
+import type { ChatView } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -34,7 +33,6 @@ let host: HTMLDivElement
 beforeEach(() => {
   localStorage.clear()
   reloadFolded()
-  reloadCollapsed()
   Element.prototype.scrollIntoView = vi.fn()
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -105,10 +103,4 @@ test('an idle chat whose queue waits on a message left open to edit is marked as
   // Saved or cancelled: the mark goes.
   nav([chat('held', { queue: [{ id: 'q1', text: 'one', byUser: true }] }), ...others], 'plain')
   expect(drawn(dot('held'))).toEqual([])
-})
-
-test('an archived chat with a message left open to edit isn’t marked: nothing goes until it is unarchived', () => {
-  const held = chat('held', { queue: [{ id: 'q1', text: 'one', byUser: true, editing: true }] })
-  expect(dotStatus(held)).toBe('waiting')
-  expect(dotStatus({ ...held, archived: true })).toBe('idle')
 })

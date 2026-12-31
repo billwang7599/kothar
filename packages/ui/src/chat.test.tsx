@@ -17,7 +17,6 @@ import { inboxEntries } from './inbox.ts'
 import { PERMISSIONS } from './context-panel.tsx'
 import { NO_TABS } from './right-sidebar.tsx'
 import { DRAFT_SAVE_MS, resetDraftsForTests } from './drafts.ts'
-import { reloadCollapsed } from './collapsed-groups.ts'
 import { resetClockForTests } from './elapsed.ts'
 import { resetPopupsForTests } from './extension-popups.tsx'
 import { reloadFolded } from './folded.ts'
@@ -123,7 +122,6 @@ afterEach(async () => {
   localStorage.clear()
   act(() => {
     reloadSteps()
-    reloadCollapsed()
     reloadFolded()
     reloadColumnPx()
     reloadPanelWidths()

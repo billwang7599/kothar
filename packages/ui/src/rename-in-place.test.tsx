@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
-// Renaming in place (name-field.tsx, PATTERNS.md → Renaming): a space's or group's name turns into a field in its row,
+// Renaming in place (name-field.tsx, PATTERNS.md → Renaming): a space's name turns into a field in its row,
 // opened from the ⋯, F2 or (spaces) a double-click, with no dialog. Enter or clicking away saves, Esc cancels.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ClientMessage, SpaceGroup } from '@kothar/core/shared'
-import { reloadCollapsed } from './collapsed-groups.ts'
+import type { ClientMessage } from '@kothar/core/shared'
 import { NAME_MAX, NameField } from './name-field.tsx'
 import { ChatNav } from './sidebar.tsx'
 import type { ChatView } from './state.ts'
@@ -21,7 +20,6 @@ let asked: number
 
 beforeEach(() => {
   localStorage.clear()
-  reloadCollapsed()
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
   sent = []
@@ -47,8 +45,7 @@ const chat = (change: Partial<ChatView>): ChatView => ({
   queue: [],
   ...change,
 })
-const WORK: SpaceGroup = { id: 'g1', name: 'Work' }
-const SITE = chat({ id: 's', name: 'website', order: 0, group: 'g1' })
+const SITE = chat({ id: 's', name: 'website', order: 0 })
 const TAXES = chat({ id: 't', name: 'taxes', order: 0 })
 
 function render(connected = true) {
@@ -59,7 +56,6 @@ function render(connected = true) {
           <Tooltip.Provider delayDuration={0}>
             <ChatNav
               chats={[SITE, TAXES]}
-              groups={[WORK]}
               selectedId=""
               connected={connected}
               send={(m) => sent.push(m)}
@@ -135,19 +131,6 @@ test('F2 or a double-click on a space starts it; Enter while composing (Japanese
   key(field()!, 'Enter', { isComposing: true })
   expect(field()).not.toBeNull()
   expect(sent).toEqual([])
-})
-
-test('a group renames in place from F2 or its ⋯; a double-click folds it rather than renaming', () => {
-  render()
-  const group = container.querySelector<HTMLButtonElement>('[data-group-id="g1"]')!
-  act(() => void group.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })))
-  expect(field()).toBeNull()
-  key(group, 'F2')
-  expect(field()!.getAttribute('aria-label')).toBe('Group name')
-  expect(field()!.maxLength).toBe(NAME_MAX)
-  type(field()!, 'Jobs')
-  key(field()!, 'Enter')
-  expect(sent.at(-1)).toEqual({ type: 'group.rename', groupId: 'g1', name: 'Jobs' })
 })
 
 test('offline, a space’s name can’t be opened for renaming', () => {

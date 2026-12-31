@@ -47,7 +47,7 @@ import {
 import { FLASH_MS, localNth, messageRow, onReveal, revealIn, takeReveal, type Reveal } from './reveal.ts'
 import { useCardsInView } from './chat/cards-in-view.ts'
 import { MissingFolders } from './chat/missing-folders.tsx'
-import { ArchivedNote, EngineNote, holdsMessages, OFFLINE_WORDS, OfflineIcon, SENDS_ONCE_BACK, OfflineNote, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
+import { EngineNote, holdsMessages, OFFLINE_WORDS, OfflineIcon, SENDS_ONCE_BACK, OfflineNote, Waits, WorkerBar, WorkerRequests } from './chat/above-composer.tsx'
 import { LostConnection } from './banners.tsx'
 import { isOnline, useOffline } from './online.ts'
 import { ScrollbarRoom } from './scrollbar-room.tsx'
@@ -1564,8 +1564,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     else pageAsked.current = {}
   }, [chat.id, connected, send])
 
-  const archived = chat.archived
-  const canChange = connected && chat.status === 'idle' && !archived
+  const canChange = connected && chat.status === 'idle'
   const offers = engines.find((e) => e.id === chat.engine)
   const menu = useMemo(() => modelMenu(quiet, engines), [quiet, engines])
   const engineOff = !menu.runnable
@@ -1576,8 +1575,8 @@ export const Chat = memo(function Chat(props: ChatProps) {
   const questionWaits =
     asking && (chat.items.some((i) => i.kind === 'question' && i.outcome === 'pending') || requests.some((r) => r.kind === 'question'))
   const steers = chat.steers === true
-  const canQueue = connected && busy && !archived
-  const showEngineNote = engineOff && !archived && chat.status === 'idle' && !viewOnly
+  const canQueue = connected && busy
+  const showEngineNote = engineOff && chat.status === 'idle' && !viewOnly
   // What a waiting chat waits on when it isn't an approval or a question: the connection or the engine's service
   // (Reconnect holds the turn until it's back), or another wait the user can answer above the box.
   const waitsOn = waitsOnOf(chat)
@@ -1659,7 +1658,6 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const pinned = chat.thinking && takes.includes(chat.thinking) ? chat.thinking : undefined
     send({ type: 'chat.setModel', chatId: chat.id, engine, model, thinking: key === menu.value ? thinking : pinned })
   }
-  const unarchive = () => send({ type: 'chat.archive', chatId: chat.id, archived: false })
   // The composer is memoized: its handlers keep their identity across draws (quiet.ts), and run the latest version.
   const steady = useSteady({ submit, interrupt, stop, setModel, attach, unattach, retry })
   const permissions = useMemo(
@@ -1845,7 +1843,6 @@ export const Chat = memo(function Chat(props: ChatProps) {
           folder={folder}
           chats={props.chats}
           items={props.contextStale ? undefined : props.contextItems}
-          readOnly={archived}
           terminalErrors={props.terminalErrors}
           pickers={macPickers()}
           workFolder={workFolder}
@@ -2021,7 +2018,6 @@ export const Chat = memo(function Chat(props: ChatProps) {
           </div>
           <ScrollbarRoom />
           <div className="min-w-0 flex-1">
-            {archived && <ArchivedNote connected={connected} unarchive={unarchive} />}
             {showEngineNote && (
               <EngineNote
                 chat={chat}
@@ -2037,12 +2033,12 @@ export const Chat = memo(function Chat(props: ChatProps) {
             {/* Not while the window has lost Kothar (what it knew of the network is stale, and the top says so), nor
                 while Reconnect's own bar above the box says what the turn waits for: one line, not two. */}
             {connected && !reconnects && <OfflineNote chat={chat} offline={offline} held={heldSends.some(goes)} />}
-            {!archived && !viewOnly && <MissingFolders chatId={chat.id} items={contextItems} connected={connected} send={send} />}
+            {!viewOnly && <MissingFolders chatId={chat.id} items={contextItems} connected={connected} send={send} />}
             <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={takeBackHeld} />
             {heldSends.length > 0 && <HeldLine offline={offline} />}
             {requests.length > 0 && <WorkerRequests requests={requests} connected={connected} send={send} />}
             {waits.length > 0 && <Waits chat={chat} waits={waits} connected={connected} send={send} />}
-            {viewOnly && !archived && (
+            {viewOnly && (
               <WorkerBar
                 chat={chat}
                 parentName={props.chats.find((c) => c.id === chat.parentId)?.name ?? 'another chat'}
@@ -2111,7 +2107,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
               itemsStale={props.contextStale}
               chats={props.chats}
               workFolder={workFolder}
-              readOnly={archived}
+              readOnly={false}
               connected={connected}
               send={send}
               hide={props.contextOverlay ? props.toggleContext : undefined}

@@ -182,7 +182,7 @@ export const InboxList = memo(function InboxList({ extensions, suggest = false, 
   // The answer that's open, from the space the message box writes to, has no box of its own under it: that one is it. Its
   // own holds the chat's draft, so with one it stays, and once there it isn't taken away while the row is open, unless the
   // user turns the message box to that space, with nothing here and the cursor elsewhere.
-  const to = useWritesTo(chats, compose.groups).space?.id
+  const to = useWritesTo(chats).space?.id
   const openReply = replies.find((r) => replyKey(r.id) === openKey)
   const offers = useDraftOffers(openReply?.id ?? '')
   const [boxed, setBoxed] = useState<{ id?: string; to?: string; offers?: number; own: boolean }>({ own: false })

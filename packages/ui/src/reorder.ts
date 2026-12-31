@@ -1,4 +1,4 @@
-// The one way to put a list's rows in a new order, used by every reorderable list in the app: spaces and their groups
+// The one way to put a list's rows in a new order, used by every reorderable list in the app: the pinned spaces
 // (sidebar.tsx), the sidebars' labelled rows (sidebar-nav.tsx) and extension lists such as Bookmarks (extension-view.tsx,
 // through useReorder below). INTERACTIONS.md [19] is the spec. Lists hand it their items and a move; it owns the drag,
 // the keyboard (⌥↑ / ⌥↓), a step asked for in code, what a screen reader hears and all the motion, so every list looks and
@@ -10,17 +10,9 @@
 // - A list whose order comes back later (spaces: the core sends the new order) keeps the rows where the drop left them
 //   until it does, or a second at most, so nothing pops back first.
 // - Keyboard: ⌥↑ / ⌥↓ (Alt elsewhere) move the focused row one place, keep focus on it and say where it went.
-// - Groups: each item moves among the items of its own group (a sidebar's tabs, its launchers; Pinned, a group of
-//   spaces). `lanes` lets an item land in other groups too; then the headers between them (`data-reorder-fixed`) slide
-//   with the rows, and where it lands is read from what's just above it.
-// - Into another group: the list draws the item anew there and drops the old row. Its old row leaves at once, unseen,
-//   since the rows that slid already closed the room it left (`dragging` stays on that leaving copy, so a list hides
-//   it); the new one appears whole (`landed`) and settles in from where it was let go, so nothing's drawn twice.
-// - Into a folded group (`folded`): it has no row there to settle into, so it glides up into that group's header and
-//   fades as it arrives (`--base`), while every row below where it was closes its room on the same beat; the header
-//   stays lit until then. Only then is the move sent, so the list's new order lands on rows already where it puts them.
+// - Groups: each item moves among the items of its own group (a sidebar's tabs, its launchers), never into another.
 // - Reduced motion: no lift, no slide, no settle; the dragged row still follows the pointer.
-// - Any other new order (⌥↑ / ⌥↓ once the core's order lands, a group moved, another window's move): `ReorderSlide`
+// - Any other new order (⌥↑ / ⌥↓ once the core's order lands, a space written to, another window's move): `ReorderSlide`
 //   around the list slides each row from where it was to its new place on SPRING.layout, at most REORDER_TRAVEL px
 //   (further, it slides in that far and fades in). A drop's own settle is left to the drag above.
 //
@@ -80,31 +72,6 @@ export function shift(room: readonly number[], from: number, to: number): number
   return by
 }
 
-/** One stop along a lane: an item's row (or rows), or a fixed header that starts a group. */
-export type Stop = { id: string; group: string } | { fixed: string }
-
-/**
- * Where landing at place `to` (with the dragged stop at `from` taken out) puts it: the group of what's just above it,
- * and its place among that group's items. Right under a header, it's first in that header's group.
- */
-export function target(stops: readonly Stop[], from: number, to: number): { group: string; index: number } | null {
-  const others = stops.filter((_, i) => i !== from)
-  const above = others[to - 1]
-  if (!above) {
-    const first = others[0]
-    if (!first) return null
-    return { group: 'fixed' in first ? first.fixed : first.group, index: 0 }
-  }
-  if ('fixed' in above) return { group: above.fixed, index: 0 }
-  let index = 0
-  for (let i = to - 1; i >= 0; i--) {
-    const s = others[i]!
-    if ('fixed' in s) break
-    if (s.group === above.group) index++
-  }
-  return { group: above.group, index }
-}
-
 /**
  * Where moving `id` to `to` (its place among its group, from 0) puts it among all the rows less itself, which is how
  * the sidebars' store takes a place (panel-sides.ts movePanel). Null when it wouldn't move.
@@ -154,10 +121,6 @@ const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)'
 const SLIDE = `translate 180ms ${EASE}`
 const LIFT_IN = `scale 180ms ${EASE}, box-shadow 180ms ${EASE}`
 const SETTLE = `200ms ${EASE}`
-// Into a folded group: the row glides into its header (`--base`) and fades out over its last part (`--fast`). The fade
-// is a filter, since a list's rows may have their opacity driven by Motion (a space's row opening and closing).
-export const TUCK_MS = 220
-const TUCK = `translate ${TUCK_MS}ms ${EASE}, scale ${TUCK_MS}ms ${EASE}, filter 150ms ${EASE} 40ms, box-shadow 150ms ${EASE}`
 // The lifted row: a step up in shadow, on the panel's colour so it reads as picked up off the list.
 const LIFTED: CSSProperties = { scale: '1.02', boxShadow: 'var(--shadow-floating)', background: 'var(--panel)', borderRadius: 6 }
 // How near the scrolling list's edge the pointer must be for it to scroll while dragging, and by how much per move.
@@ -173,17 +136,13 @@ export type ReorderItem = { id: string; label?: string; group?: string }
 export type ReorderTo = { group: string; index: number }
 /** How a move was made: dragged, ⌥ and an arrow, or a step asked for in code (`step`). */
 type ReorderHow = 'drag' | 'key' | 'menu'
-/** A row on screen and the item (or header) it shows; an item may have several (a space and its subagents). */
-type ReorderEl = { el: HTMLElement } & ({ id: string } | { fixed: string })
+/** A row on screen and the item it shows; an item may have several (a space and its subagents). */
+type ReorderEl = { el: HTMLElement; id: string }
 
 type Options = {
-  // The groups an item from `group` may land in, its own among them. Left out, it stays in its own.
-  lanes?: (group: string) => readonly string[]
-  // Finds the rows, for a list that doesn't mark them; by default the rows marked `data-reorder-row="<id>"` (and
-  // headers `data-reorder-fixed="<group>"`) inside the pressed row's `data-reorder` list.
+  // Finds the rows, for a list that doesn't mark them; by default the rows marked `data-reorder-row="<id>"` inside the
+  // pressed row's `data-reorder` list.
   scan?: (from: HTMLElement) => ReorderEl[] | null
-  // Whether a group is folded, so its items aren't drawn: an item dropped into one glides into its header instead.
-  folded?: (group: string) => boolean
 }
 
 type Drag = {
@@ -195,15 +154,15 @@ type Drag = {
   dy: number
   from: number
   to: number
-  stops: Stop[]
+  // The items it moves among, in the order shown, itself included.
+  ids: string[]
   tops: number[]
   heights: number[]
   room: number[]
 }
 // A drop waiting for its list's new order: the rows stay where it left them. `key` is the order it was dropped on;
-// `back` once it waited too long, so the row goes back where it was. Into a folded group, `tuck` is how far the row
-// glides to reach that group's header, and `sent` says the glide is over and the move went out.
-type Held = { drag: Drag; key: string; token: number; back?: boolean; tuck?: number; sent?: boolean }
+// `back` once it waited too long, so the row goes back where it was.
+type Held = { drag: Drag; key: string; token: number; back?: boolean }
 // A dropped (or sent back) row sliding home from `from` px off its place. `n` restarts the animation for a new drop.
 type Settle = { id: string; from: number; n: number }
 
@@ -214,10 +173,8 @@ const keyOf = (items: readonly ReorderItem[]) => items.map((i) => `${i.id}\t${gr
 function scanMarked(from: HTMLElement): ReorderEl[] {
   const root = from.closest<HTMLElement>('[data-reorder]')
   if (!root) return []
-  const els = [...root.querySelectorAll<HTMLElement>('[data-reorder-row],[data-reorder-fixed]')]
-  return els
-    .filter((el) => el.parentElement?.closest('[data-reorder]') === root)
-    .map((el) => (el.dataset.reorderRow !== undefined ? { el, id: el.dataset.reorderRow } : { el, fixed: el.dataset.reorderFixed ?? '' }))
+  const els = [...root.querySelectorAll<HTMLElement>('[data-reorder-row]')]
+  return els.filter((el) => el.parentElement?.closest('[data-reorder]') === root).map((el) => ({ el, id: el.dataset.reorderRow! }))
 }
 
 /** The scrolling box a list is in, so a drag near its edge scrolls it. */
@@ -238,10 +195,9 @@ function focusable(root: ParentNode, id: string): HTMLElement | null {
 
 /**
  * The reorder for one list. `items` are its movable items in the order shown; `move` puts one at a place in a group
- * (always its own unless `lanes` says otherwise). Returns what each row needs: `row(id)` (its style and data
+ * (always its own). Returns what each row needs: `row(id)` (its style and data
  * attributes, spread on every element marked for it), `handlers(id)` (on what's pressed to drag it: the row, or a
- * grip), `onKeyDown(id)`, `fixed(group)` for a header that slides with the rows, and `canStep` / `step` for a move
- * one place from code (no menu offers Move up / Move down: dragging and ⌥↑ / ⌥↓ do). Render `said` in a polite live region (role "status", sr-only).
+ * grip), `onKeyDown(id)`, and `canStep` / `step` for a move one place from code (no menu offers Move up / Move down: dragging and ⌥↑ / ⌥↓ do). Render `said` in a polite live region (role "status", sr-only).
  */
 export function useReorderRows(items: readonly ReorderItem[], move: (id: string, to: ReorderTo, how: ReorderHow) => void, options: Options = {}) {
   const reduce = !!useReducedMotionConfig()
@@ -251,14 +207,11 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   const [drag, setDragState] = useState<Drag | null>(null)
   const [held, setHeld] = useState<Held | null>(null)
   const [settle, setSettle] = useState<Settle | null>(null)
-  // The item whose held drop just came back in its new order: a list that draws it anew there (a space dropped into
-  // another group) shows it at once, at full size, rather than opening it from nothing.
-  const [landed, setLanded] = useState<string | null>(null)
   const [said, setSaid] = useState('')
   // The drag as last set, for the Escape listener (a window listener sees no render's state), and a count that tells
   // one drop's settle from the next.
   const live = useRef<{ drag: Drag | null; n: number }>({ drag: null, n: 0 })
-  // The drop's timers (gliding into a folded group, and giving up on an order that never came back) and the Escape
+  // The drop's timer (giving up on an order that never came back) and the Escape
   // listener live as long as the list: they're cleared when it goes, so none fires into a list that's gone (or a test
   // that has finished).
   const [lifetime] = useState(() => new ListLifetime())
@@ -275,17 +228,10 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   const startSettle = (id: string, from: number) => settleFrom(id, from, ++live.current.n)
   // The new order is here: the held drop settles into its place from where it was let go. Or nothing came back in
   // time (offline, or the move was refused): it goes back where it was.
-  if (held && (held.back || (held.key !== key && (held.tuck === undefined || held.sent)))) {
+  if (held && (held.back || held.key !== key)) {
     const { drag: d } = held
     setHeld(null)
-    if (held.tuck === undefined) {
-      if (landed !== d.id) setLanded(d.id)
-      settleFrom(d.id, held.back && held.key === key ? d.dy : d.dy - shift(d.room, d.from, d.to), held.token)
-    } else if (held.key === key) {
-      // Tucked into a folded group but the move never came back: it comes back out of the header.
-      settleFrom(d.id, held.tuck, held.token)
-    }
-    // Tucked and moved: it's in the folded group now, drawn nowhere; the rows are already where the new order puts them.
+    settleFrom(d.id, held.back && held.key === key ? d.dy : d.dy - shift(d.room, d.from, d.to), held.token)
   }
   const announce = (text: string) => setSaid((was) => (was === text ? `${text} ` : text))
 
@@ -334,35 +280,25 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   const start = (e: PointerEvent<HTMLElement>, id: string) => {
     const item = items.find((i) => i.id === id)
     if (!item) return
-    const lanes = new Set(options.lanes?.(groupOf(item)) ?? [groupOf(item)])
-    lanes.add(groupOf(item))
-    const groups = new Map(items.map((i) => [i.id, groupOf(i)]))
+    const group = new Set(sameGroup(id).map((i) => i.id))
     const found = (options.scan ?? scanMarked)(e.currentTarget)
     if (!found) return
-    // One stop per item (its rows joined: a space and the subagents under it) and per header, in the order shown.
-    const stops: Stop[] = []
+    // One box per item, its rows joined (a space and the subagents under it), in the order shown.
+    const ids: string[] = []
     const boxes: { top: number; bottom: number }[] = []
-    const index = new Map<string, number>()
     for (const f of found) {
-      const r = f.el.getBoundingClientRect()
-      if ('id' in f) {
-        const group = groups.get(f.id)
-        if (group === undefined || !lanes.has(group)) continue
-        const at = index.get(f.id)
-        if (at !== undefined) {
-          boxes[at] = { top: Math.min(boxes[at]!.top, r.top), bottom: Math.max(boxes[at]!.bottom, r.top + r.height) }
-          continue
-        }
-        index.set(f.id, stops.length)
-        stops.push({ id: f.id, group })
-      } else {
-        if (lanes.size < 2 || !lanes.has(f.fixed)) continue
-        stops.push({ fixed: f.fixed })
+      if (!group.has(f.id)) continue
+      const { top, height } = f.el.getBoundingClientRect()
+      const bottom = top + height
+      const at = ids.indexOf(f.id)
+      if (at >= 0) boxes[at] = { top: Math.min(boxes[at]!.top, top), bottom: Math.max(boxes[at]!.bottom, bottom) }
+      else {
+        ids.push(f.id)
+        boxes.push({ top, bottom })
       }
-      boxes.push({ top: r.top, bottom: r.top + r.height })
     }
-    const from = index.get(id)
-    if (from === undefined || stops.length < 2) return
+    const from = ids.indexOf(id)
+    if (from < 0 || ids.length < 2) return
     const tops = boxes.map((b) => b.top)
     const heights = boxes.map((b) => b.bottom - b.top)
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -383,8 +319,7 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
     const startY = press.current!.startY
     const dy = e.clientY - startY
     setSettle(null)
-    setLanded(null)
-    setDrag({ id, pointer: e.pointerId, startY, startScroll: scroller?.scrollTop ?? 0, scroller, dy, from, to: landing(tops, heights, from, dy), stops, tops, heights, room: rooms(tops, heights) })
+    setDrag({ id, pointer: e.pointerId, startY, startScroll: scroller?.scrollTop ?? 0, scroller, dy, from, to: landing(tops, heights, from, dy), ids, tops, heights, room: rooms(tops, heights) })
   }
 
   /** The pointer handlers for what's pressed to drag the item: its row, or its grip. */
@@ -415,39 +350,22 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
       press.current = null
       if (!drag || drag.id !== id || e.pointerId !== drag.pointer) return
       swallow.current = true
-      const to = target(drag.stops, drag.from, drag.to)
       const item = items.find((i) => i.id === id)
-      const was = item ? sameGroup(id).indexOf(item) : -1
-      const moves = !!to && !!item && (to.group !== groupOf(item) || to.index !== was)
-      if (!moves || !to) {
+      const { from, to } = drag
+      if (!item || to === from) {
         setDrag(null)
         return startSettle(id, drag.dy)
       }
       // The rows stay where the drop left them until the list's new order is drawn, then the row settles in.
       const token = ++live.current.n
-      const send = () => {
-        move(id, to, 'drag')
-        const of = items.filter((i) => groupOf(i) === to.group).length + (to.group === groupOf(item!) ? 0 : 1)
-        announce(movedWords(item!.label, to.index + 1, of))
+      flushSync(() => {
+        setDrag(null)
+        setHeld({ drag, key, token })
+        move(id, { group: groupOf(item), index: to }, 'drag')
+        announce(movedWords(item.label, to + 1, drag.ids.length))
         // Nothing came back (offline, or the move was refused): the row goes back where it was.
         later(() => setHeld((h) => (h?.token === token ? { ...h, back: true } : h)), HOLD_MS)
-      }
-      const tuck = to.group !== groupOf(item!) && !reduce && options.folded?.(to.group) ? tuckBy(drag, to.group) : undefined
-      if (tuck === undefined) {
-        flushSync(() => {
-          setDrag(null)
-          setHeld({ drag, key, token })
-          send()
-        })
-        return
-      }
-      // Into a folded group: it glides into the header first, and the move goes out once it's there.
-      setDrag(null)
-      setHeld({ drag, key, token, tuck })
-      later(() => {
-        setHeld((h) => (h?.token === token ? { ...h, sent: true } : h))
-        send()
-      }, TUCK_MS)
+      })
     },
     onPointerCancel() {
       press.current = null
@@ -462,23 +380,15 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
   })
 
   const shown = drag ?? held?.drag ?? null
-  const tucking = !drag && held?.tuck !== undefined ? held.tuck : undefined
-  // Gliding into a folded group, the row leaves the list: everything below where it was closes its room.
-  const offset = (at: number) =>
-    !shown ? 0 : tucking !== undefined ? (at > shown.from ? -shown.room[shown.from]! : 0) : slide(at, shown.from, shown.to, shown.room[shown.from]!)
-
   /** The style for an item's row: lifted and following the pointer, making room, settling home, or nothing. */
   const style = (id: string): CSSProperties | undefined => {
     if (shown) {
-      const at = shown.stops.findIndex((s) => 'id' in s && s.id === id)
+      const at = shown.ids.indexOf(id)
       if (at < 0) return undefined
-      if (at === shown.from && tucking !== undefined) {
-        return { translate: `0px ${tucking}px`, position: 'relative', zIndex: 1, ...LIFTED, scale: '0.96', boxShadow: 'none', filter: 'opacity(0)', transition: TUCK }
-      }
       if (at === shown.from) {
         return { translate: `0px ${shown.dy}px`, position: 'relative', zIndex: 1, ...(!reduce && { ...LIFTED, transition: LIFT_IN }) }
       }
-      return { translate: `0px ${offset(at)}px`, transition: reduce ? undefined : SLIDE }
+      return { translate: `0px ${slide(at, shown.from, shown.to, shown.room[shown.from]!)}px`, transition: reduce ? undefined : SLIDE }
     }
     if (settle?.id !== id) return undefined
     return {
@@ -494,30 +404,10 @@ export function useReorderRows(items: readonly ReorderItem[], move: (id: string,
     style: style(id),
     'data-dragging': shown?.id === id ? '' : undefined,
     'data-settling': settle?.id === id ? '' : undefined,
-    onAnimationEnd:
-      settle?.id === id
-        ? () => {
-            setSettle((s) => (s?.id === id ? null : s))
-            // Settled: should its row be drawn anew later (its group folded and opened), it opens like the others.
-            setLanded((l) => (l === id ? null : l))
-          }
-        : undefined,
+    onAnimationEnd: settle?.id === id ? () => setSettle((s) => (s?.id === id ? null : s)) : undefined,
   })
 
-  /** A header between groups (`data-reorder-fixed`): it slides with the rows while an item crosses it. */
-  const fixed = (group: string): CSSProperties | undefined => {
-    if (!shown) return undefined
-    const at = shown.stops.findIndex((s) => 'fixed' in s && s.fixed === group)
-    if (at < 0) return undefined
-    return { translate: `0px ${offset(at)}px`, transition: reduce ? undefined : SLIDE }
-  }
-
-  /** Where the dragged item would land right now, for a list that marks the group it's going into. */
-  // Gliding into a folded group, it still is (so the header stays lit until it's there).
-  const aiming = drag ?? (tucking !== undefined ? held!.drag : null)
-  const over = aiming ? target(aiming.stops, aiming.from, aiming.to) : null
-
-  return { dragging: shown?.id, settling: settle?.id, landed, over, said, row, style, fixed, handlers, onKeyDown, canStep, step }
+  return { dragging: shown?.id, settling: settle?.id, said, row, style, handlers, onKeyDown, canStep, step }
 }
 
 /**
@@ -552,13 +442,6 @@ class ListLifetime {
   snapshot = () => 0
 }
 
-/** How far a dragged row glides to reach a folded group's header, once the rows below it have closed its room. */
-function tuckBy(drag: Drag, group: string): number | undefined {
-  const at = drag.stops.findIndex((s) => 'fixed' in s && s.fixed === group)
-  if (at < 0) return undefined
-  return drag.tops[at]! - (at > drag.from ? drag.room[drag.from]! : 0) - drag.tops[drag.from]!
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Sliding into a new order that came from anywhere but a drag.
 
@@ -569,7 +452,7 @@ const FADE_IN_MS = 220
 type SlideProps = {
   // Every row's id in the order shown. A change in the order of the ids it keeps is what slides the rows.
   order: readonly string[]
-  // The list: its rows are the elements marked `data-reorder-row` or `data-reorder-fixed` (as useReorderRows reads).
+  // The list: its rows are the elements marked `data-reorder-row`, and the headings between them `data-reorder-fixed`.
   list: RefObject<HTMLElement | null>
   reduce: boolean
   children: ReactNode
@@ -577,9 +460,9 @@ type SlideProps = {
 type Tops = Map<HTMLElement, number> | null
 
 /**
- * Wrap a list whose order can change under the user (the core sends spaces' new order after ⌥↑ / ⌥↓, another window
- * moves one): when it does, each row slides from where it was to its new place on SPRING.layout instead of jumping.
- * A row nested in another marked row (a group's spaces) slides only by what it moved within it. Rows mid-drag or
+ * Wrap a list whose order can change under the user (a space written to goes to the top; the core sends the pinned ones'
+ * new order after ⌥↑ / ⌥↓): when it does, each row slides from where it was to its new place on SPRING.layout instead
+ * of jumping, and the headings between them too. Rows mid-drag or
  * settling from a drop are left to useReorderRows; under reduced motion nothing slides.
  *
  * A class, for getSnapshotBeforeUpdate: the rows' old places can only be read in the commit, just before React moves
@@ -614,12 +497,8 @@ export class ReorderSlide extends Component<SlideProps> {
     layoutCurve ??= springCss(SPRING.layout)
     const { ms, easing } = layoutCurve
     for (const [el, dy] of moved) {
-      // Inside a marked row that moved too (a space in a group): it goes with that one, so only the rest is its own.
-      let outer = el.parentElement
-      while (outer && outer !== this.props.list.current && !moved.has(outer)) outer = outer.parentElement
-      const own = dy - (outer && moved.has(outer) ? moved.get(outer)! : 0)
-      if (Math.abs(own) < 0.5 || el.hasAttribute('data-dragging') || el.hasAttribute('data-settling')) continue
-      const { from, fade } = slideStart(own, REORDER_TRAVEL)
+      if (Math.abs(dy) < 0.5 || el.hasAttribute('data-dragging') || el.hasAttribute('data-settling')) continue
+      const { from, fade } = slideStart(dy, REORDER_TRAVEL)
       const slides = [el.animate([{ translate: `0px ${from}px` }, { translate: '0px 0px' }], { duration: ms, easing, composite: 'add' })]
       if (fade) slides.push(el.animate([{ filter: 'opacity(0)' }, { filter: 'opacity(1)' }], { duration: FADE_IN_MS, easing }))
       this.running.set(el, slides)

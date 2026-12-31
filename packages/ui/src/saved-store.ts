@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { computerKey } from './computer-key.ts'
 
 /**
- * A choice about this window's view (popup sizes, sidebar groups collapsed), kept in localStorage: read once, saved on
+ * A choice about this window's view (popup sizes, chats folded in the sidebar), kept in localStorage: read once, saved on
  * each change, drawn again wherever it's used. `parse` makes what's saved (null when nothing is, or it's unreadable)
  * into a value; `toJson` turns a value back into what's saved.
  */
@@ -42,7 +42,7 @@ export function savedStore<T>(key: string, parse: (saved: unknown) => T, toJson:
   }
 }
 
-/** A set of ids kept per computer (computer-key.ts), such as the sidebar's collapsed groups. Empty by default. */
+/** A set of ids kept per computer (computer-key.ts), such as the chats folded in the sidebar. Empty by default. */
 export function savedSet(name: string) {
   const store = savedStore(
     computerKey(name),

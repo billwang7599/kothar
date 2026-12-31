@@ -71,7 +71,7 @@ const GRANDFATHERED: Record<string, number> = {
   'settings/usage.tsx': 1,
   'shared-classes.ts': 4,
   'sidebar-nav.tsx': 2,
-  'sidebar.tsx': 6,
+  'sidebar.tsx': 2,
   'slider.tsx': 1,
   'ssh-hosts.tsx': 1,
   'word-clamp.tsx': 1,

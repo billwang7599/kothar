@@ -70,7 +70,7 @@ export function openRunner({ spaces, counters, listOf, logDir }: Lists, changed:
         host.send(proc.notify, exitMessage(proc, code, tail(proc, NOTIFY_LINES)))
       }
     })
-    // Stopped while it was starting (its space deleted or archived, Stop pressed): it goes now.
+    // Stopped while it was starting (its space deleted, Stop pressed): it goes now.
     if (proc.stopping) handle.stop()
   }
 

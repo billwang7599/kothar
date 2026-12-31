@@ -19,7 +19,7 @@ export const OLD_HOME_FOLDER = 'home'
 
 type Raw = Record<string, unknown>
 /** What another chat on disk says of itself, as far as it matters here. */
-export type OtherChat = { name?: string; extension?: string; parentId?: string; archived?: boolean }
+export type OtherChat = { name?: string; extension?: string; parentId?: string }
 
 // Beside General's info in chat.json: what 0.6.3 writes over with Home's own.
 const AS_SPACE = 'asSpace'
@@ -37,7 +37,7 @@ export const withoutKept = ({ [AS_SPACE]: _, ...raw }: Raw): Raw => raw
 const strings = (list: unknown) => (Array.isArray(list) ? list.filter((item) => typeof item === 'string') : [])
 
 /**
- * Home's chat.json as General's. upgrade says what's still to do once it's open (carryRole, and its place at the top):
+ * Home's chat.json as General's. upgrade says the edited role is still to be carried over once it's open (carryRole):
  * saved with it, so a quit in between leaves it to the next start.
  */
 export function homeAsSpace(raw: Raw, { others, workFolder, roleEdited }: { others: readonly OtherChat[]; workFolder?: string; roleEdited: boolean }): Raw {
@@ -47,18 +47,17 @@ export function homeAsSpace(raw: Raw, { others, workFolder, roleEdited }: { othe
   const spaces = others.filter((o) => !o.extension && o.parentId === undefined)
   const kept = typeof before.name === 'string' && before.name.trim() ? before.name : FIRST_SPACE_NAME
   const taken = kept === FIRST_SPACE_NAME && spaces.some((o) => o.name?.trim().toLowerCase() === FIRST_SPACE_NAME.toLowerCase())
-  const upgrade = { ...(roleEdited && { role: true }), ...(raw.order === undefined && { top: true }) }
   return {
     ...rest,
     name: taken ? FIRST_SPACE_OTHER_NAME : kept,
     folders: strings(before.folders),
     files: strings(before.files),
-    // 0.6.3 can't unarchive Home, and could archive every space beside it.
-    archived: raw.archived === true && spaces.some((o) => !o.archived),
+    // Never archived, which 0.6.3 couldn't undo for Home.
+    archived: false,
     // Where it has worked so far. Other extensions' chats worked there too.
     ...(raw.workDir === undefined && workFolder !== undefined && { workDir: join(workFolder, OLD_HOME_FOLDER) }),
     ...(others.some((o) => o.extension) && { workDirShared: true }),
-    ...(Object.keys(upgrade).length > 0 && { upgrade }),
+    ...(roleEdited && { upgrade: { role: true } }),
   }
 }
 

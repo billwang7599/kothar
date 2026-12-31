@@ -362,7 +362,7 @@ follow the user's locale.
 - **A subagent report's heading is its task, not a name.** It shows the whole task the subagent was given (the core
   keeps it with the report), one line wide as the card, cut only at the card's edge with `Hint whenCut`, since a task
   runs to a paragraph and wrapped would make the heading a block. Why it ended early sits whole on its own line under it, never in the cut.
-- **One exception: sidebar rows.** A space, group or launcher row in a sidebar is one line (`h-control`), since the
+- **One exception: sidebar rows.** A space or launcher row in a sidebar is one line (`h-control`), since the
   reorder slide, the fold and the drag all move rows of one height. Its name truncates and its `Hint whenCut` shows the
   whole name; the name keeps at least 2.5em, so it never squeezes to a sliver. Where the full name matters (the chat
   header's tooltip, the space's own views) it's never cut.
@@ -491,7 +491,7 @@ are a document's structure, so they sit **one or two steps above the body, never
 
 | Element | Style | Where |
 |---|---|---|
-| Label (kicker) | `label-k`: 11 px mono capitals, 600, +0.06em | sidebar group labels (`NAV_LABEL`), Settings' list headings, panel tabs, Settings section headings. Never for words someone else wrote: a Markdown table's heads and a space's name (Home's groups) are content, in sans 600 and their own case |
+| Label (kicker) | `label-k`: 11 px mono capitals, 600, +0.06em | sidebar section labels (`NAV_LABEL`), Settings' list headings, panel tabs, Settings section headings. Never for words someone else wrote: a Markdown table's heads and a space's name (Home's groups) are content, in sans 600 and their own case |
 | Dialog and page titles | `display`: Archivo 800, 112% wide, capitals; 16 px in dialogs, 18 px on Settings pages | Marketplace, New space, the work folder, extension setup, Settings pages |
 | Confirm questions | Sentence case, never `display`: `text-title` 700, 104% wide, over a body; `text-body` alone. A question in capitals shouts. The dialog is padded 16 px all round | `confirm()` (`ConfirmDialog`, controls.tsx) |
 | Main buttons | `BUTTON_FACE`: body text in sentence case, 500, with the key-like `press` | `Button` with `size="normal"`, any variant but ghost |
@@ -658,7 +658,7 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
   centre to centre: `gap-20` between 24 px icons (a reply's bar, a message's ⋯ and Copy, a panel or popup header), a
   code block's buttons at `FINGER_RIGHT`, the fold chevron 22 px before the row's ⋯ and 12 px after its name; or are 44 px
   wide themselves, edge to edge (the message box's row, find in chat, a queued message, Sort by, a sidebar's icon tabs).
-  A square never reaches into the row above: the Spaces label is 44 px tall around New group; an extension row's
+  A square never reaches into the row above: an extension row's
   buttons that wrap leave 20 px between lines; a reply's bar sits 10 px up in a 10 px taller end, and a chat row is 10 px
   wider each side, since a row clips what hangs outside it; an ⓘ's square sits higher than its icon, clear of the field
   under it. `phone:check`'s sizes part (`bench/phone/sizes.ts`) opens every screen and holds 44 × 44 and no overlap for
@@ -855,8 +855,7 @@ exception, with limits:
 | Pointed at | A brighter ring and its name in a small label, which never hides a small ball: beside the dot, or above the ball where there's no room (a phone); from its row, the ball also turns it to the front |
 
 A space has one dot, showing the first of these that holds: needs you (it or a subagent of it has a card on Home),
-reply (it has a row under Replies), running (it or a subagent works), idle. Archived spaces have none, as in Home's
-rows; the main chat has one.
+reply (it has a row under Replies), running (it or a subagent works), idle. An extension's own chat has one too.
 
 At a glance, what needs you comes first, then replies, then what runs, then idle, wherever each is on the ball: on the far
 side only an idle dot fades away, the others are a little weaker than in front. One that needs you is never under another
@@ -909,11 +908,6 @@ The arrows cap has a spoken label ("Up and down arrows") for screen readers.
 - **After a pick in the message box** (mode, model): focus goes to the box (`afterPick`), so typing goes on; Escape leaves
   it on the picker, and a touch screen's keyboard stays down. The model menu's last row, under a line, turns on an engine
   that's installed but off ("Turn on Codex…", Settings → Engines).
-- **Pickers from a menu** (`PickerList` in menu.tsx): an entry with several targets ("Move to…", its label ending in
-  "…") opens the shared searchable Actions list under the row it came from, the ⋯'s panel and rows exactly, holding
-  the targets and any "New …" last. It opens and goes at once like every menu; typing filters, ↑↓ move, ↵ picks, Esc
-  closes and hands focus back to the row. A menu never lists one entry per target, nor Move up / Move down (dragging
-  and ⌥↑ / ⌥↓ do that).
 - **Panel tabs** are mono capitals; the open one is underlined in the accent (like the website's nav).
 - **Find in this chat** (⌘F, `chat/find.tsx`) floats over the transcript's top right: a `rounded-xl` panel with a
   hairline and `shadow-floating`, 36 px tall, at most 340 px wide. It holds the search `Icon`, the field, the count
@@ -950,7 +944,7 @@ the fallback for anything not yet moved to it.
 | Things opened many times a day: ⌘O, the Actions list (⌘K), menus, selects, the model menu | No open or close animation: they appear and go at once. At most a 80 ms fade in, never a rise or scale. ⌘O and ⌘P float with no scrim, like Spotlight: their `shadow-overlay` sets them apart, so opening never flashes the window grey | ✓ `MOTION.menu` (80 ms fade, no exit): ⌘O, ⌘P, menus |
 | Popups (Research, Notes, Artifacts, Settings…) | A 120 ms fade in; closing is instant | ✓ `MOTION.popup` (no scale, no exit): `PopupFrame`, its scrim, the confirm dialog, New space and the other small dialogs. With an exit, an Esc pressed while one animated out was lost |
 | The composer's `/` tray | Grows up out of the box's top edge (a clip reveal from the bottom over `--base`, `--ease`) with the menus' 80 ms fade; it never rises or drops over the chat. Closing is instant. Reduce Motion: the fade only | ✓ styles.css `.slash-tray` |
-| Rows when a list's order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, a group moved, another window) | Each row slides from where it was to its new place (`SPRING.layout`), at most `REORDER_TRAVEL` (120 px); further, it slides in that far and fades in. Never a snap, never a row flying the length of the list | ✓ the sidebar's spaces and groups (`ReorderSlide`, reorder.ts) |
+| Rows when a list's order changes other than by a drag (⌥↑ / ⌥↓ once the core answers, a space written to, another window) | Each row slides from where it was to its new place (`SPRING.layout`), at most `REORDER_TRAVEL` (120 px); further, it slides in that far and fades in. Never a snap, never a row flying the length of the list | ✓ the sidebar's spaces and section headings (`ReorderSlide`, reorder.ts) |
 | The find bar (⌘F) | Like ⌘O: `MOTION.menu`'s 80 ms fade in, no rise or scale; closing is instant | ✓ `chat/find.tsx` |
 | Selection moving between rows (keyboard ↑↓ in ⌘O, Actions, popup lists) | The highlight glides to the new row with a spring without bounce | ✓ ⌘O, ⌘P, Actions, selects |
 | Hover | One wash per list, glides between items (`SPRING.glide`); appears in place when the pointer enters; fades out over 150 ms when it leaves | ✓ sidebar, launchers, Settings nav, the Marketplace's list and compact rows, selects, ⌘O, every menu and ⋯ list; extension lists still per row |
@@ -986,7 +980,7 @@ Reduced motion turns every row above into an instant change. Everything not list
   press it drops back and shrinks to 98%. Ghost, small and icon buttons don't lift or scale: a ghost one darkens one
   step while held (`active:bg-hover`, at once) and fades back over `--fast`.
 - **Cards** clicked whole lift 1 px to the floating shadow on hover (`CARD_LIFT`, [Surfaces](#surfaces)).
-- **Revealed on hover:** a control shown only when its row is hovered (a row's ⋯, the Spaces label's New group, a
+- **Revealed on hover:** a control shown only when its row is hovered (a row's ⋯, a
   file's Open and Pin, a reply's Copy) fades with `opacity` alone and **always takes clicks**, never
   `pointer-events-none` until hovered. The browser doesn't always have `:hover` when a click lands (the first click
   into the window, after a menu closes under a still pointer, a tap, some tap-to-click timings), and a click-through

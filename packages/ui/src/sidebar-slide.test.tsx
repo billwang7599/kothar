@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Sidebar rows slide into a new order that didn't come from a drag (⌥↑ / ⌥↓ once the core answers, another window):
+// Sidebar rows slide into a new order that didn't come from a drag (a space written to, ⌥↑ / ⌥↓ once the core answers):
 // ReorderSlide in reorder.ts. jsdom lays nothing out and has no Web Animations, so the rows are stacked 30 px apart by
 // stackRows and `animate` is a stand-in that records what each row was asked to do.
 import { act } from 'react'
@@ -7,8 +7,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { SpaceGroup } from '@kothar/core/shared'
-import { reloadCollapsed } from './collapsed-groups.ts'
 import { reloadFolded } from './folded.ts'
 import { REORDER_TRAVEL } from './motion-tokens.ts'
 import { reordered, slideStart } from './reorder.ts'
@@ -32,8 +30,8 @@ const chat = (id: string, change: Partial<ChatView> = {}): ChatView => ({
   queue: [],
   ...change,
 })
-// Spaces in this order, top to bottom.
-const spaces = (...ids: string[]) => ids.map((id, order) => chat(id, { order }))
+// Spaces in this order, top to bottom: the first written to last.
+const spaces = (...ids: string[]) => ids.map((id, i) => chat(id, { wroteAt: `2026-01-01T00:00:${59 - i}.000Z` }))
 
 type Slide = { el: HTMLElement; keyframes: Keyframe[] }
 let slides: Slide[]
@@ -43,7 +41,6 @@ let host: HTMLDivElement
 beforeEach(() => {
   localStorage.clear()
   reloadFolded()
-  reloadCollapsed()
   Element.prototype.scrollIntoView = vi.fn()
   slides = []
   HTMLElement.prototype.animate = vi.fn(function (this: HTMLElement, keyframes: Keyframe[]) {
@@ -64,13 +61,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function nav(chats: ChatView[], groups: SpaceGroup[] = [], reducedMotion: 'never' | 'always' = 'never') {
+function nav(chats: ChatView[], reducedMotion: 'never' | 'always' = 'never') {
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }} reducedMotion={reducedMotion}>
           <Tooltip.Provider delayDuration={0}>
-            <ChatNav chats={chats} groups={groups} selectedId="" connected send={() => {}} select={() => {}} askName={() => {}} />
+            <ChatNav chats={chats} selectedId="" connected send={() => {}} select={() => {}} askName={() => {}} />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
@@ -88,7 +85,7 @@ const starts = () =>
   )
 const faded = () => slides.filter((s) => 'filter' in s.keyframes[0]!).map((s) => s.el.dataset.reorderRow)
 
-test('when the core sends a new order (⌥↓ on a), the two rows that swapped slide from where they were', () => {
+test('when a space is written to (b), the two rows that swapped slide from where they were', () => {
   nav(spaces('a', 'b', 'c'))
   expect(slides).toEqual([])
   nav(spaces('b', 'a', 'c'))
@@ -109,28 +106,24 @@ test("a long jump slides only the last stretch and fades in, so it doesn't fly a
   expect(faded()).toEqual(['h'])
 })
 
-test("a group moving takes its spaces along: they don't slide on their own as well", () => {
-  const groups: SpaceGroup[] = [
-    { id: 'g1', name: 'One' },
-    { id: 'g2', name: 'Two' },
-  ]
-  const chats = [chat('x', { order: 0, group: 'g1' }), chat('y', { order: 0, group: 'g2' }), chat('z', { order: 1, group: 'g2' })]
-  nav(chats, groups)
-  nav(chats, [groups[1]!, groups[0]!])
-  // Two moves up its own height (header and two spaces), One moves down by Two's; nothing inside them moves itself.
-  expect(starts()).toEqual({ g2: 60, g1: -90 })
+test('going to another section, a row slides across the heading between, and the headings slide too', () => {
+  const now = new Date().toISOString()
+  nav([chat('a', { wroteAt: now }), chat('p', { pinned: true }), chat('b', { wroteAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }), chat('c', { wroteAt: new Date(Date.now() - 4 * 86_400_000).toISOString() })])
+  // Pinned, p, Today, a, Last 7 days, b, c: c goes to the top of Today.
+  nav([chat('a', { wroteAt: now }), chat('p', { pinned: true }), chat('b', { wroteAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }), chat('c', { wroteAt: new Date(Date.now() + 1).toISOString() })])
+  expect(starts()).toEqual({ a: -30, 'fixed:week': -30, b: -30, c: 90 })
 })
 
 test('rows that only arrive or leave (a new space) make nothing slide; they open and close as before', () => {
   nav(spaces('a', 'b'))
-  nav([chat('new', { order: -1 }), ...spaces('a', 'b')])
+  nav([chat('new', { wroteAt: '2026-01-01T00:01:00.000Z' }), ...spaces('a', 'b')])
   nav(spaces('a', 'b'))
   expect(slides).toEqual([])
 })
 
 test('under Reduce motion the new order shows at once', () => {
-  nav(spaces('a', 'b', 'c'), [], 'always')
-  nav(spaces('c', 'b', 'a'), [], 'always')
+  nav(spaces('a', 'b', 'c'), 'always')
+  nav(spaces('c', 'b', 'a'), 'always')
   expect(slides).toEqual([])
 })
 

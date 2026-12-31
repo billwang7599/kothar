@@ -31,7 +31,7 @@ vi.mock('./menu.tsx', async (original) => {
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-const at = '2026-01-01T00:00:00.000Z'
+const at = new Date().toISOString()
 const info = (id: string, name: string) => ({ id, name, folders: [], files: [], engine: 'fake', archived: false, createdAt: at })
 const loaded = reduce(initialState, {
   type: 'snapshot',
@@ -60,7 +60,7 @@ function App({ state, shown }: { state: State; shown: boolean }) {
         <SidePanel key="sidebar" side="left" overlay={false}>
           <Sidebar
             panels={NO_PANELS}
-            nav={{ chats: chrome, selectedId: 's1', connected: true, send: noop, select: noop, askName: noop, groups: state.groups, engines: state.engines }}
+            nav={{ chats: chrome, selectedId: 's1', connected: true, send: noop, select: noop, askName: noop, engines: state.engines }}
             settingsKeys={undefined}
             openSettings={noop}
             body={undefined}

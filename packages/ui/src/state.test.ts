@@ -235,10 +235,10 @@ describe('reduce', () => {
 
   it('falls back to the newest space without a pinned chat, and selects nothing without spaces', () => {
     const later = '2026-11-07T00:00:00.000Z'
-    const spaces = [chat('a'), chat('b', [], { createdAt: later }), chat('c', [], { createdAt: later, archived: true })]
+    const spaces = [chat('a'), chat('b', [], { createdAt: later }), chat('c', [], { createdAt: '2026-11-05T00:00:00.000Z' })]
     expect(run({ type: 'select', chatId: MAIN_CHAT_ID }, snapshot(spaces)).selectedId).toBe('b')
     expect(run({ type: 'select', chatId: 'a' }, snapshot(spaces)).selectedId).toBe('a')
-    expect(run(snapshot([chat('c', [], { archived: true })])).selectedId).toBe('')
+    expect(run(snapshot([])).selectedId).toBe('')
     expect(run(snapshot([chat('a')]), { type: 'chat.removed', chatId: 'a' }).selectedId).toBe('')
   })
 
@@ -299,7 +299,7 @@ describe('reduce', () => {
     expect(reduce(on(MAIN_CHAT_ID), removed('s')).selectedId).toBe(MAIN_CHAT_ID)
   })
 
-  it('adds a chat once and selects it, then follows its name, folders and archive flag', () => {
+  it('adds a chat once and selects it, then follows its name and folders', () => {
     const added: Action = { type: 'chat.added', chat: chat('c', [], { name: 'Build' }) }
     const state = run(
       snapshot([chat(MAIN_CHAT_ID)]),
@@ -311,7 +311,7 @@ describe('reduce', () => {
     expect(state.chats.map((c) => c.id)).toEqual([MAIN_CHAT_ID, 'c'])
     expect(state.selectedId).toBe('c')
     const { status, entries, draft, queue, ...info } = chat('c')
-    const change = { name: 'Renamed', folders: ['/code/app'], archived: true }
+    const change = { name: 'Renamed', folders: ['/code/app'] }
     const updated = reduce(state, { type: 'chat.updated', chat: { ...info, ...change } })
     expect(updated.chats[1]).toMatchObject({ ...change, items: [{ kind: 'user', text: 'hi' }] })
   })
@@ -1124,19 +1124,13 @@ describe('chat tree', () => {
     view(MAIN_CHAT_ID),
     view('s1', { parentId: 'old', worker: true }),
     view('s0', { parentId: MAIN_CHAT_ID, worker: true }),
-    view('gone', { archived: true }),
-    view('gone-s', { parentId: 'gone', worker: true, archived: true }),
     view('orphan', { parentId: 'nope' }, '2026-11-06T12:00:00.000Z'),
   ]
 
   it("shows an extension's chat first, then the spaces newest first, each with its workers below it", () => {
-    expect(rows(chatTree(chats).active)).toEqual(['0 main', '1 s0', '0 new', '0 orphan', '0 old', '1 s1'])
+    expect(rows(chatTree(chats))).toEqual(['0 main', '1 s0', '0 new', '0 orphan', '0 old', '1 s1'])
     const spaces = chats.filter((c) => c.id !== MAIN_CHAT_ID && c.parentId !== MAIN_CHAT_ID)
-    expect(rows(chatTree(spaces).active)).toEqual(['0 new', '0 orphan', '0 old', '1 s1'])
-  })
-
-  it('lists archived chats apart, each with the archived chats below it', () => {
-    expect(rows(chatTree(chats).archived)).toEqual(['0 gone', '1 gone-s'])
+    expect(rows(chatTree(spaces))).toEqual(['0 new', '0 orphan', '0 old', '1 s1'])
   })
 
   it('finds a chat with every chat below it', () => {
@@ -1285,12 +1279,11 @@ describe('attachments', () => {
   const file = (from: string, filePath = path): ContextItem =>
     ({ section: 'files', path: filePath, from, text: '', binary: true })
 
-  it('offers a pin outside Home and archived chats, pinned while the chat itself lists the file', () => {
+  it('offers a pin outside an extension’s chat, pinned while the chat itself lists the file', () => {
     expect(pinState(view('a'), [file('a')], path)).toBe('pinned')
     expect(pinState(view('a'), [file('a', '/g/other.png'), file(MAIN_CHAT_ID)], path)).toBe('unpinned')
     expect(pinState(view('a'), undefined, path)).toBeUndefined()
     expect(pinState(view(MAIN_CHAT_ID), [], path)).toBeUndefined()
-    expect(pinState(view('a', { archived: true }), [file('a')], path)).toBeUndefined()
   })
 
   it('previews text up to the cap without a broken last character, and nothing for a file that is not text', () => {

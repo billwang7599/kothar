@@ -95,7 +95,7 @@ A `ExtensionChat` has:
 | `prompt` | `string`, optional | The id of one of the extension's [prompts](settings.md#prompts) (`where: 'instructions'`, its `text` the same as `instructions`) that holds the role, so the user can edit it in Settings. Kothar then sends the user's edit. |
 | `seesAll` | `boolean`, optional | The chat can list, read and message every chat through Kothar's own tools. A space sees its message as from this chat, not the user, and the reply comes back on its own. |
 
-An extension's chat is pinned. It can't be renamed, archived or deleted, and it keeps no folders, files or `AGENTS.md`
+An extension's chat is pinned. It can't be renamed or deleted, and it keeps no folders, files or `AGENTS.md`
 of its own. When the extension is off, its chats are hidden and their history stays.
 
 List `chats` in the manifest's `uses`.

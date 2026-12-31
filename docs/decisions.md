@@ -33,7 +33,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   and finds it done.
 - **A new install starts with General, only while no chat folder is on disk** (`noChatsYet`): "none loaded" would also be
   a main folder whose chats are damaged. So a General the user deleted never comes back, and the last space can't be
-  archived or deleted (`isLastSpace`): Home's message box always needs one to write to.
+  deleted (`isLastSpace`): Home's message box always needs one to write to.
 - **Browser came back into Kothar.** Agents browsing is a basic ability, like Plan and MCP support, and its safety
   rules (only Kothar's tab group, never the user's other tabs, the user signs in themselves) belong in Kothar, not a
   community extension. It's core again (`extensions/browser`), off on a new install until the user turns it on
@@ -164,8 +164,6 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **Where a space's reply went is kept in its folder** (`space-replies.json`, `space-messages.ts`): a restart hands a
   reply only to senders it never reached, so one the user removed from the queue or deleted from the log stays gone.
   Don't go back to guessing from the sender's log and queue; that guess is kept only for spaces from before the file.
-- **A reply to an archived space waits in its queue and runs once it's unarchived**, never dropped and never run while
-  archived (`space-messages.ts` `hold`, core.ts `archiveChat`), the same at once and after a restart.
 - **The chat's view has one owner** (`put` and `holder()` in chat.tsx, `chat/view-owner.ts` for code elsewhere):
   every move of the transcript's scroll goes through it, and `holder()` alone says who holds the view (a jump, a glide,
   a revealed row, the sent message, following the bottom, or the reader). Don't call `scrollTop`, `scrollTo` or
@@ -404,7 +402,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   so the confirm they agreed to must name it (an amber **Browser** tag). It costs the maker one word, and the refusal
   says which. Another core feature that acts as the user outside Kothar gets its own use and `TOOL_USES` entry the same way.
 - **A space that messages another always hears back** (`space-messages.ts` `UNANSWERED`): if the other space is
-  deleted or archived with the message still queued, the user removes it from the queue, Spaces can see each other goes
+  deleted with the message still queued, the user removes it from the queue, Spaces can see each other goes
   off, or Kothar quits mid-answer, the sender gets a reply saying why. Turned off mid-answer, the answer itself stays in
   its space and only the reason goes back, since off means spaces no longer see each other.
 - **Model role ids aren't namespaced** (`model-roles.ts`), so saved `models.<id>` lists need no migration.
@@ -510,7 +508,15 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   salted hash without its query, and takes them back only if exactly one Kothar group holds that same row of tabs within 5
   minutes of Chrome starting; Kothar then knows each by its old target id. Anything else stays the user's, as do all
   restored windows straight to Chrome: there's no group there, so nothing tells an agent's window from the user's own.
-- **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
+- **Spaces sort themselves, by when the user last wrote to them** (`space-order.ts`, `bySidebar` in core `shared.ts`):
+  Pinned, Today, Last 7 days, Last 30 days, Older. Groups and Archive went: most lists were never tidied by hand, and
+  search finds an old space anyway. Agents, subagents and other spaces never move a row, or the list would shift while
+  nobody touched it. The date is read from the log's end and the queue (`wrote-at.ts`), never saved, so it's right for
+  spaces from before it and after a turn on 0.6.3. The core sends the date; the window sorts, since midnight and "not
+  under the pointer" are the window's to know.
+- **0.6.3's groups and archived spaces stay on disk as it left them** (`put-away.ts`), so going back shows them again:
+  `groups.json` is never opened, and a space keeps its `group` and `archived` until the user writes to it or pins it.
+  In Kothar it's an ordinary space, except that a queue left from when it was archived waits for the user.
 - **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in Settings → Marketplace.
 - **Picking a permission profile sets it.** Settings → Permissions used to show a picked profile without using it, until **Make default** in a second card. Now the list is **New spaces start on**: a click sets it for new spaces and any space the user hasn't set, with Undo, and Allow all still asks first. A space with its own pick never changes. Looking is separate: **Customize** opens the switches and never picks.
 - **Engines shows one model list,** Chat's. The other lists (Subagents, Planning, Summaries, extensions') and Add ACP agent are under More, and any list with models of its own is named in view, since it costs usage. The Subagents list was on Agents too; that row now links to it.
@@ -625,10 +631,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   timeout) says nothing about it, so it's listed as changed, with no counts, not as new with every line added.
 - **What only Kothar writes is moved, not left, when it can't be read and its place is about to be reused or deleted**: a
   cut-off reply's text goes to `streaming.txt.unread-<time>`, and the chat says where (added later it would land after
-  other messages), and a removed subagent's usage goes to its lead's `usage-kept/`, counted once it reads. An unreadable
-  `groups.json` stays put: its spaces are grouped under "Restored group" in memory only until a start that can read it.
+  other messages), and a removed subagent's usage goes to its lead's `usage-kept/`, counted once it reads.
 - **Sidebar row names truncate, with the full name on hover** (`Hint whenCut`), instead of wrapping like other names:
-  the sidebar's reorder slide, fold and drag all assume one-line rows. Revisit only with those animations.
+  the sidebar's slide, fold and drag all assume one-line rows. Revisit only with those animations.
 - **An animation that unclips when done names `overflow: 'hidden'` in its open state too** (`MOTION.collapse`,
   `SidePanel`), though the start already has it: Motion paints a `transitionEnd` value only if it already tracks it, so
   without it every toast kept a cut-off shadow (a grey band) until something redrew it.
@@ -878,7 +883,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   rows for one answer were clutter, so Payments' `doneAt` stays as it was, and the sidebar, Home and notifications,
   which all go by that turn, agree. An answer it had that the user hasn't seen stays its unseen one. A failure goes to the
   one that asked too, which is told why and says so. It still counts as the user's when they wrote in that turn, when it
-  also took in a subagent's report, or when the one that asked is archived, deleted or cut off by the switch, since then
+  also took in a subagent's report, or when the one that asked is deleted or cut off by the switch, since then
   nobody passes it on. What waits on the user always shows: that goes by the wait, not the turn.
 - **An extension's extra download is a card on Home, with one question when it's turned on** (core
   `setup-notices.ts`). The question comes after the extension loads and is checked, since Kothar can't know sooner; it's a

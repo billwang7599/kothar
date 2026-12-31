@@ -6,12 +6,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { EngineInfo, SpaceGroup } from '@kothar/core/shared'
+import type { EngineInfo } from '@kothar/core/shared'
 import { Banner, EngineBanner, LostConnection, lostConnection } from './banners.tsx'
-import { collapseGroup, reloadCollapsed } from './collapsed-groups.ts'
 import { reloadFolded } from './folded.ts'
 import { SettingsDialog, type SettingsPage } from './settings.tsx'
-import { ROW_SELECTED } from './row-states.ts'
 import { ChatNav } from './sidebar.tsx'
 import type { ChatView } from './state.ts'
 
@@ -30,7 +28,6 @@ const chat = (change: Partial<ChatView> & { id: string }): ChatView => ({
   queue: [],
   ...change,
 })
-const WORK: SpaceGroup = { id: 'g1', name: 'Work' }
 
 let root: Root
 let host: HTMLDivElement
@@ -38,7 +35,6 @@ let host: HTMLDivElement
 beforeEach(() => {
   localStorage.clear()
   reloadFolded()
-  reloadCollapsed()
   Element.prototype.scrollIntoView = vi.fn()
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -58,10 +54,10 @@ const wrap = (node: React.ReactNode) => (
   </LazyMotion>
 )
 
-function nav(chats: ChatView[], selectedId = '', groups: SpaceGroup[] = []) {
+function nav(chats: ChatView[], selectedId = '') {
   act(() =>
     root.render(
-      wrap(<ChatNav chats={chats} groups={groups} selectedId={selectedId} connected send={() => {}} select={() => {}} askName={() => {}} />),
+      wrap(<ChatNav chats={chats} selectedId={selectedId} connected send={() => {}} select={() => {}} askName={() => {}} />),
     ),
   )
 }
@@ -111,43 +107,6 @@ test('the running and stopping blinks only play when motion is welcome', () => {
     expect(classes).toContain('motion-safe:animate-blink')
     expect(classes).not.toContain('animate-blink')
   }
-})
-
-test("a folded group's dot follows the same rules and keeps its count", () => {
-  const A = chat({ id: 'a', name: 'Alpha', group: 'g1', status: 'waiting', order: 0 })
-  const B = chat({ id: 'b', name: 'Beta', group: 'g1', order: 1 })
-  act(() => collapseGroup('g1', true))
-  nav([A, B], '', [WORK])
-  const groupDot = host.querySelector('[data-group-dot]')!
-  expect(groupDot.className).toContain('border-amber')
-  expect(groupDot.getAttribute('aria-label')).toBe('waiting on you')
-
-  // Two waiting: still one dot, with no second number beside the count; the number is in the dot's name.
-  nav([A, { ...B, status: 'waiting' }], '', [WORK])
-  expect(host.querySelector('[data-group-needing]')).toBeNull()
-  expect(host.querySelector('[data-group-dot]')!.getAttribute('aria-label')).toBe('2 waiting')
-
-  nav([{ ...A, status: 'running' }, B], '', [WORK])
-  expect(host.querySelector('[data-group-dot]')!.className).toContain('motion-safe:animate-blink')
-})
-
-test('opening an archived space opens the Archived fold, so its row shows selected', () => {
-  const chats = [chat({ id: 'live', name: 'Live' }), chat({ id: 'old', name: 'Old', archived: true })]
-  nav(chats, 'live')
-  const fold = host.querySelector('details')!
-  expect(fold.open).toBe(false)
-  nav(chats, 'old')
-  expect(fold.open).toBe(true)
-  for (const c of ROW_SELECTED.split(' ')) expect(row('old').parentElement!.classList).toContain(c)
-})
-
-test('the user can close the Archived fold again while the archived space stays open', () => {
-  const chats = [chat({ id: 'live', name: 'Live' }), chat({ id: 'old', name: 'Old', archived: true })]
-  nav(chats, 'old')
-  const fold = host.querySelector('details')!
-  fold.open = false
-  nav([...chats], 'old')
-  expect(fold.open).toBe(false)
 })
 
 test('Stopping…, the image placeholder and the streaming caret rest under reduced motion, and loop in steps', () => {

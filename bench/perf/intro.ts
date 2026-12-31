@@ -21,6 +21,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
+import { SEEDED_AT } from '../seeded-at.ts'
 import { takeLock } from '../../scripts/ci-lock.mjs'
 import { seedNewInstall } from '../../packages/core/src/settings-file.ts'
 import { seed, turns } from './seed.ts'
@@ -62,7 +63,7 @@ function seedCase(name: Case, dir: string) {
       const id = `cut${l}${i}`
       const chat = join(dir, 'chats', id)
       mkdirSync(chat, { recursive: true })
-      const info = { id, name: `Task ${l}${i}`, folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-12-01T00:00:00.000Z', parentId, worker: true, role: 'workers', parentMessages: 2, checkout: 'shared' }
+      const info = { id, name: `Task ${l}${i}`, folders: [], files: [], engine: 'fake', archived: false, createdAt: SEEDED_AT, parentId, worker: true, role: 'workers', parentMessages: 2, checkout: 'shared' }
       writeFileSync(join(chat, 'chat.json'), JSON.stringify(info))
       // Its last turn never ended: Kothar quit while it worked.
       writeFileSync(join(chat, 'log.jsonl'), jsonl(turns(80, l * 10 + i + 50).slice(0, -1)))

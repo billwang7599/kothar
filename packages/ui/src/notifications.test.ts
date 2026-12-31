@@ -108,13 +108,13 @@ describe('notifications', () => {
     const at = '2026-11-10T00:00:00Z'
     const asked = { at, type: 'worker.report', chatId: 'main', name: 'Home', text: 'Which port?', space: { hops: 1 } } as ChatEntry
     const wrote = { at, type: 'user.message', text: 'And the host', midTurn: true } as ChatEntry
-    const seen = (entries: ChatEntry[], homeArchived = false): Seen => ({
+    const seen = (entries: ChatEntry[], homeGone = false): Seen => ({
       ...away,
-      chats: chats.map((c) => (c.id === 'b' ? { ...c, entries } : c.id === 'main' ? { ...c, archived: homeArchived } : c)),
+      chats: chats.filter((c) => c.id !== 'main' || !homeGone).map((c) => (c.id === 'b' ? { ...c, entries } : c)),
     })
-    const told = (entries: ChatEntry[], error?: string, homeArchived?: boolean) => {
+    const told = (entries: ChatEntry[], error?: string, homeGone?: boolean) => {
       const t = harness()
-      t.notifier.observe(done('b', error), seen(entries, homeArchived))
+      t.notifier.observe(done('b', error), seen(entries, homeGone))
       t.flush()
       return t.shown.map((s) => s.title)
     }

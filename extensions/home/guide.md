@@ -29,7 +29,7 @@ A **space** is a named chat for one project or long-running task, with its own f
 work happens in a space.
 
 - **General** is the space Kothar starts you with, for questions and everyday tasks. It's a space like any other: add
-  folders, rename it, archive it or delete it. There's always at least one space, so the last one can't go. It
+  folders, rename it or delete it. There's always at least one space, so the last one can't go. It
   was the Home chat before, with the same history, memory and settings.
 - **New space** (⌘N) makes one. Its folder is optional. **File → New space from folder…** (⌘⇧O) picks a folder first,
   and `kothar space .` in a terminal opens the folder you're in.
@@ -46,7 +46,10 @@ work happens in a space.
 - **Where agents edit** (Settings → General) picks whether agents edit a git folder in place (the default) or on a
   separate branch in a worktree.
 - A space's dot shows its status: green while it runs, an amber ring while it waits for you.
-- Group spaces with **Move to…** in a space's **⋯** menu. **Archive** tucks a space away at the bottom of the sidebar.
+- The sidebar sorts spaces by when you last wrote to them: **Today**, **Last 7 days**, **Last 30 days** and **Older**,
+  which is folded. An agent working or finishing never moves a space. **Pin** in a space's **⋯** menu keeps it at the
+  top, where you drag pinned spaces into your own order. There are no groups or archive any more: spaces that were in
+  them are in their date section, and ⌘O finds any space.
 - Everything a space keeps is stored together in its own folder; deleting a space deletes all of it.
 
 ## Memory

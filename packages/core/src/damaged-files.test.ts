@@ -296,7 +296,6 @@ describe('removing a space while its subagent works', () => {
 
     const expected = 'Stop the subagent "Fix the tests" first: it\'s still working'
     expect(() => core.handle({ type: 'chat.delete', chatId: 'aaaa0001' }, () => {})).toThrow(expected)
-    expect(() => core.handle({ type: 'chat.archive', chatId: 'aaaa0001', archived: true }, () => {})).toThrow(expected)
     // The running chat itself still says it plainly.
     expect(() => core.handle({ type: 'chat.delete', chatId: 'aaaa0002' }, () => {})).toThrow('Stop the running chat first')
   })
