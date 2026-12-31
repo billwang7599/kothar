@@ -54,6 +54,7 @@ import { openExtensionSwitches } from './extension-switches.ts'
 import { migrateExtensionSettings, openExtensionSettings } from './extension-settings.ts'
 import { openUpgrades } from './extension-upgrades.ts'
 import { openPrompts } from './prompts.ts'
+import { heldQueue } from './put-away.ts'
 import { sentTurnOf } from './sent.ts'
 import type { SentInput } from './turn.ts'
 import { openPanels } from './panels.ts'
@@ -361,15 +362,12 @@ function assembleCore(options: {
     if (UNBLOCKS.has(message.type)) unblockSoon()
     if (message.type === 'chat.entry' || message.type === 'chat.queue' || message.type === 'chat.log') tellWroteAt(message.chatId)
   }
-  // The user wrote to a space (or deleted what they last wrote): windows sort it by its new time. One put away (put-away.ts)
-  // is in use again.
+  // The user wrote to a space (or deleted what they last wrote): windows sort it by its new time.
   const tellWroteAt = (chatId: string) => {
     const chat = chats.get(chatId)
     const before = chat?.shownWroteAt
     if (!chat || before === undefined) return
-    const at = wroteAtOf(chat)
-    if (at === before) return
-    if (at > before) takeOut(chat)
+    if (wroteAtOf(chat) === before) return
     broadcast({ type: 'chat.updated', chat: withRun(chat) })
   }
   // Messages that wait because their chat couldn't start a turn (turn-queue.ts resumeBlocked) are tried again after any
@@ -1012,6 +1010,7 @@ function assembleCore(options: {
     instructionPartsOf,
     refreshMissing: (chat) => refreshMissing(chat),
     turnSent: (chat, input) => turnSent(chat, input),
+    userWrote: (chat) => takeOut(chat),
     activity,
     workerLimit: () => workers.limit(),
     delivers: (chat, queue) => spaceMessages.delivers(chat, queue),
@@ -1125,7 +1124,7 @@ function assembleCore(options: {
   const panelHolds = openPanelHolds()
   const unsentText = openUnsentText()
 
-  const { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, makeFirstSpace, createChat, createChild, renameChat, takeOut, moveChat, removeChats, deleteChat } = openChatLifecycle({
+  const { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, makeFirstSpace, createChat, createChild, renameChat, takeOut, nothingWaits, moveChat, removeChats, deleteChat } = openChatLifecycle({
     keepUsage,
     spaceCreated: (chat) => upgrades.spaceCreated(chat.dir),
     chats,
@@ -1162,7 +1161,8 @@ function assembleCore(options: {
       panelHolds.chatGone(chatId)
     },
     removeWorkDir: (chat) => removeWorkDir(chat),
-    queueMessage: (chat, message) => setQueue(chat, [...chat.queue, { id: randomUUID().slice(0, 8), ...message }]),
+    queueMessage: (chat, message) => setQueue(chat, heldQueue(chat.info, [...chat.queue, { id: randomUUID().slice(0, 8), ...message }])),
+    setQueue: (chat, queue) => setQueue(chat, queue),
     spaceGoes: (chat) => spaceMessages.unanswered(chat, UNANSWERED.deleted, chat.queue),
     ownCheckouts: () => workers.ownCheckouts(),
     newSpacePermissions: () => profiles.forNewSpace(),
@@ -1171,7 +1171,7 @@ function assembleCore(options: {
   loadAll()
   // A space Kothar quit on before its reply to another space went back: the reply (or why none comes) is queued now.
   for (const chat of [...chats.values()]) {
-    spaceMessages.restarted(chat, (to, message) => setQueue(to, [...to.queue, { id: randomUUID().slice(0, 8), ...message }]))
+    spaceMessages.restarted(chat, (to, message) => setQueue(to, heldQueue(to.info, [...to.queue, { id: randomUUID().slice(0, 8), ...message }])))
   }
 
   const migrateSettingsOf = (some: readonly Extension[], failed = extensionError) =>
@@ -1758,6 +1758,7 @@ function assembleCore(options: {
     setQueue: (chat, queue) => {
       const removed = chat.queue.filter((q) => !queue.includes(q))
       setQueue(chat, queue)
+      nothingWaits(chat)
       spaceMessages.unanswered(chat, UNANSWERED.removed, removed)
       // Removing a message open to edit lets the rest of the queue go (turn-queue.ts editQueued).
       if (removed.some((q) => q.editing)) letGo(chat)

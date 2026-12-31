@@ -83,6 +83,19 @@ describe('offline', () => {
     expect(container.textContent).toContain('Sends when this reply is done')
   })
 
+  test('what waits for the user to write says so, offline too; beside a message that does go, on its own row', () => {
+    const left: QueuedMessage = { id: 'q0', text: 'Since November', untilWritten: true }
+    for (const offline of [{ offline: false }, OS]) {
+      render(viewOf({ queue: [left] }), offline)
+      expect(container.querySelector('li:last-child')!.textContent).toBe('Waits until you write here')
+    }
+    render(viewOf({ status: 'running', queue: [left, ...queued] }), { offline: false })
+    const rows = [...container.querySelectorAll('ul > li')].map((li) => li.textContent)
+    expect(rows[0]).toContain('Waits until you write here:Since November')
+    expect(rows[1]).not.toContain('Waits until')
+    expect(rows[2]).toBe('Sends when this reply is done')
+  })
+
   test('on network errors alone, a short line with the why in a hint; messages are not said to wait', () => {
     render(viewOf({ queue: queued }), { offline: true, reason: 'errors' })
     expect(container.textContent).toContain(OFFLINE_WORDS.errors)

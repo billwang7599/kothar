@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { Chat } from './chat.ts'
 import type { openChatSaves } from './chat-saves.ts'
 import { withAttachments, type Report } from './memory.ts'
+import { written } from './put-away.ts'
 import { saveQueue } from './queue-store.ts'
 import { plainFsError } from './fs-errors.ts'
 import { IMAGE_TYPES, LARGE_ATTACHMENT_BYTES, type Adapter, type Attachment, type QueuedMessage } from './shared.ts'
@@ -16,7 +17,7 @@ import { runningChildren } from './workers.ts'
 
 export type TurnQueueDeps = Pick<
   TurnDeps,
-  'chats' | 'broadcast' | 'append' | 'updateChat' | 'adapterFor' | 'isQuitting' | 'now' | 'turnSent' | 'activity' | 'workerLimit' | 'delivers'
+  'chats' | 'broadcast' | 'append' | 'updateChat' | 'adapterFor' | 'isQuitting' | 'now' | 'turnSent' | 'userWrote' | 'activity' | 'workerLimit' | 'delivers'
 > & {
   // Whether Kothar is offline now (TurnDeps.offline): messages then wait in the queue.
   offline: () => boolean
@@ -103,11 +104,20 @@ export function openTurnQueue(deps: TurnQueueDeps) {
     ...(message.byUser && { typedAt: now().toISOString() }),
   })
 
+  // What a new message waits behind. The user's own lets go of what waited for them to write (put-away.ts).
+  const behind = (chat: Chat, message: Omit<QueuedMessage, 'id'>) => (message.byUser ? written(chat.queue) : chat.queue)
+
+  // Said once their message is in: one that couldn't be sent is given back, and changes nothing.
+  const wrote = (chat: Chat, message?: Omit<QueuedMessage, 'id'>) => {
+    if (message?.byUser) deps.userWrote?.(chat)
+  }
+
   // Steered ones stand together at the front, in the order they were sent: that's where they go if the turn ends first.
   const steer = (chat: Chat, message: Omit<QueuedMessage, 'id'>) => {
     const steered = queued(message)
     const at = chat.queue.findLastIndex((q) => q.steering || q.resteer) + 1
-    handOver(chat, steered, chat.queue.toSpliced(at, 0, steered))
+    handOver(chat, steered, behind(chat, message).toSpliced(at, 0, steered))
+    wrote(chat, message)
   }
 
   // Hands the engine a message in its place in queue. It throws (a picture gone from the disk) before anything changes.
@@ -202,12 +212,16 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   const sendQueue = (chat: Chat, message?: Omit<QueuedMessage, 'id'>, keep = false): string | undefined => {
     // A message open to edit holds the queue, which goes as one turn: what comes now waits behind it (editQueued).
     if (chat.queue.some((q) => q.editing)) {
-      setQueue(chat, message ? [...chat.queue, queued(message)] : chat.queue)
+      setQueue(chat, message ? [...behind(chat, message), queued(message)] : chat.queue)
+      wrote(chat, message)
       return undefined
     }
     const queue = chat.queue
-    if (queue.length) setQueue(chat, [])
-    const waiting: Omit<QueuedMessage, 'id'>[] = message ? [...queue, message] : queue
+    // What waits for the user to write (put-away.ts) goes with their own message, and stays through any other turn.
+    const stays = message?.byUser ? [] : queue.filter((q) => q.untilWritten)
+    const goes = stays.length ? queue.filter((q) => !q.untilWritten) : queue
+    if (goes.length) setQueue(chat, stays)
+    const waiting: Omit<QueuedMessage, 'id'>[] = message ? [...goes, message] : goes
     const parts = deps.delivers?.(chat, waiting) ?? waiting
     if (!parts.length) return undefined
     const reports = parts.flatMap(({ text, report, again }) => (report ? [{ text, report, ...(again && { again }) }] : []))
@@ -228,6 +242,7 @@ export function openTurnQueue(deps: TurnQueueDeps) {
       const each = typed.map(({ text, attachments, from, modes, sent, typedAt, again }) => ({ text, ...(attachments && { attachments }), ...(from !== undefined && { from }), ...(modes?.length && { modes }), ...(sent !== undefined && { sent }), ...(typedAt !== undefined && { typedAt }), ...(again && { again }) }))
       send(chat, text, typed.flatMap((part) => part.attachments ?? []), reports, undefined, each)
       told.delete(chat.info.id)
+      wrote(chat, message)
       return undefined
     } catch (error) {
       chat.modes = undefined
@@ -236,12 +251,13 @@ export function openTurnQueue(deps: TurnQueueDeps) {
         markAside(chat, wasAside)
       }
       // Kept only if the turn never logged it: a chat that's running took it in already.
-      const left = queue.filter((q) => parts.includes(q))
+      const left = queue.filter((q) => stays.includes(q) || parts.includes(q))
       const kept = keep && message !== undefined && chat.status === 'idle'
-      if (kept) setQueue(chat, [...left, queued(message)])
-      else if (left.length) setQueue(chat, left)
+      if (kept) setQueue(chat, [...(message.byUser ? written(left) : left), queued(message)])
+      else if (left.length > stays.length) setQueue(chat, left)
       if (chat.queue.length) blocked.add(chat.info.id)
       if (!kept) throw error
+      wrote(chat, message)
       const why = messageOf(error)
       told.set(chat.info.id, why)
       return why
@@ -287,15 +303,14 @@ export function openTurnQueue(deps: TurnQueueDeps) {
   // Once the core has started (main.ts startCore, after its server): what was queued when Kothar last quit runs now, as
   // it would have once its turn ended, and workers waiting for a slot start as the limit allows. A lead woken by its
   // cut-off workers' reports (chat-lifecycle.ts restartedWorker) runs here too, through startWaitingWorkers when that
-  // lead is a worker itself (its turns start at 0 after a restart). A space still put away (put-away.ts) keeps its own
-  // until the user writes to it: updating Kothar mustn't start work the user had archived.
+  // lead is a worker itself (its turns start at 0 after a restart). What waits for the user to write (put-away.ts) stays.
   // Also once Kothar is back online (connectivity.ts): what waited while offline sends now.
   const resumeQueues = () => {
     for (const chat of chats.values()) {
       if (isQuitting() || offline()) return
       // A worker that hasn't started yet goes by its slot (startWaitingWorkers); one that has, such as a finished one
       // its subagent's report waited for while offline, runs its queue as a space does.
-      if ((chat.info.worker && chat.turns === 0) || chat.info.putAway || chat.status !== 'idle' || chat.finishing || !chat.queue.length) continue
+      if ((chat.info.worker && chat.turns === 0) || chat.status !== 'idle' || chat.finishing || chat.queue.every((q) => q.untilWritten)) continue
       tryQueue(chat)
     }
     if (!isQuitting()) startWaitingWorkers()
@@ -332,7 +347,8 @@ export function openTurnQueue(deps: TurnQueueDeps) {
       return sendQueue(chat, message, keep)
     }
     const waits = chat.status === 'idle' && waitsForSlot(chat)
-    setQueue(chat, [...chat.queue, ...ahead, queued(message)])
+    setQueue(chat, [...behind(chat, message), ...ahead, queued(message)])
+    wrote(chat, message)
     if (waits && chat.info.parentId !== undefined) {
       const parentId = chat.info.parentId
       activity?.emit(parentId, () => ({

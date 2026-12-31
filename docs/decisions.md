@@ -516,7 +516,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   under the pointer" are the window's to know.
 - **0.6.3's groups and archived spaces stay on disk as it left them** (`put-away.ts`), so going back shows them again:
   `groups.json` is never opened, and a space keeps its `group` and `archived` until the user writes to it or pins it.
-  In Kothar it's an ordinary space, except that a queue left from when it was archived waits for the user.
+  In Kothar it's an ordinary space, except that a queue left from when it was archived waits until the user writes there,
+  whatever they pin, move or rename, and whatever else runs there (`untilWritten`). While one waits, a pinned space stays
+  archived on disk, with the pin beside it (`herePinned`): 0.6.3 sends what waits in any space that isn't archived as it starts.
 - **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in Settings → Marketplace.
 - **Picking a permission profile sets it.** Settings → Permissions used to show a picked profile without using it, until **Make default** in a second card. Now the list is **New spaces start on**: a click sets it for new spaces and any space the user hasn't set, with Undo, and Allow all still asks first. A space with its own pick never changes. Looking is separate: **Customize** opens the switches and never picks.
 - **Engines shows one model list,** Chat's. The other lists (Subagents, Planning, Summaries, extensions') and Add ACP agent are under More, and any list with models of its own is named in view, since it costs usage. The Subagents list was on Agents too; that row now links to it.

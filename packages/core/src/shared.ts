@@ -658,7 +658,8 @@ export type ChatInfo = PermissionSwitches & {
   // Always false: Kothar no longer archives. Kept for chat.json and extensions; see putAway.
   archived: boolean
   // Archived in 0.6.3 or before, and pinned too if it was: what its chat.json still says (put-away.ts).
-  putAway?: { archived: true; pinned?: true }
+  // used: the user has pinned or moved it here since, and only a message waiting for them keeps it so.
+  putAway?: { archived: true; pinned?: true; used?: true }
   // Spaces only: pinned ones sit at the top of the sidebar, by `order`; the rest sort by when the user last wrote to them.
   pinned?: boolean
   // The unpinned ones' order, their group (an id in groups.json) and where a pinned one was among them are how 0.6.3
@@ -1532,6 +1533,8 @@ export type QueuedMessage = {
   // A window has it open to edit: the whole queue waits until it's saved or cancelled, even once the turn ends. Saved,
   // so a restart mid-edit doesn't send the old wording either.
   editing?: true
+  // Left from when its space was archived (put-away.ts): it waits until the user writes there.
+  untilWritten?: true
 }
 
 // A chat's latest turn that ended with an error, with nothing run since: end and input are where it ended and the

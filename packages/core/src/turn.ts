@@ -166,6 +166,8 @@ export type TurnDeps = {
   refreshMissing?: (chat: Chat) => void
   // What a turn's session was sent, or a message steered into it, for extensions that watch (onTurnSent).
   turnSent?: (chat: Chat, sent: SentInput) => void
+  /** The user's own message is in the chat: sent, steered in or queued. What waited for them to write no longer does (put-away.ts). */
+  userWrote?: (chat: Chat) => void
   // What Kothar and extensions do on their own (activity.ts): permission answers, how extensions changed a turn.
   activity?: Activity
   /** How many of one chat's children may run at once (Settings → Agents › Subagents; -1 or absent: no limit). */
@@ -1295,6 +1297,7 @@ export function openTurns(deps: TurnDeps) {
     isQuitting,
     now,
     turnSent: deps.turnSent,
+    userWrote: deps.userWrote,
     activity: deps.activity,
     workerLimit: deps.workerLimit,
     delivers: deps.delivers,

@@ -20,6 +20,7 @@ import type { Settings } from './settings-type.ts'
 import { isUnread } from './damaged-file.ts'
 import { carryRole, editedRole, FIRST_SPACE_NAME, homeAsSpace, isOldHome, noChatsYet, roleNotCarried, type OtherChat } from './home-to-space.ts'
 import { HELD_FILE, readHeld, saveHeld } from './held-store.ts'
+import { heldQueue, putAwayAgain, waitsForUser, written } from './put-away.ts'
 import { readQueue } from './queue-store.ts'
 import { readHandedBack, type HandBacks } from './hand-backs.ts'
 import {
@@ -105,6 +106,7 @@ export type ChatLifecycleDeps = {
   removeWorkDir: (chat: Chat) => Promise<void>
   // Adds a message to a chat's queue without sending it (it runs once the core resumes, turn.ts resumeQueues).
   queueMessage: (chat: Chat, message: Omit<QueuedMessage, 'id'>) => void
+  setQueue: (chat: Chat, queue: QueuedMessage[]) => void
   // A space is deleted with messages from other spaces still in its queue: their senders hear that no answer comes
   // (space-messages.ts). One deleted before its last turn's reply went back hands that over first.
   spaceGoes?: (chat: Chat) => void
@@ -209,7 +211,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   }
   const loadChat = (dir: string, fallback: ChatInfo) => {
     const declared = deps.extensionChats.find((chat) => chat.id === fallback.id)
-    const { info, entries, resave, away } = readChat(
+    const { info: saved, entries, resave, away } = readChat(
       dir,
       fallback,
       declared && { name: declared.name, extension: declared.extension.id },
@@ -219,11 +221,13 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     // An extension's own chat whose extension isn't here (uninstalled): left in the garage as it is, unshown and
     // unwritten, until the extension is back and declares it again.
     if (away) {
-      awayIds.add(info.id)
+      awayIds.add(saved.id)
       return undefined
     }
     // What couldn't be read of the chat's smaller files and the user would miss, said in the chat once it's loaded.
     const lost: string[] = []
+    const queue = readQueue(dir, (text) => lost.push(text))
+    const info = putAwayAgain(saved, queue)
     const chat: Chat = {
       info,
       dir,
@@ -232,7 +236,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       unsavedText: '',
       pendingRequests: new Map(),
       waits: new Map(),
-      queue: readQueue(dir, (text) => lost.push(text)),
+      queue: heldQueue(info, queue),
       handedBack: readHandedBack(dir),
       turns: 0,
     }
@@ -544,9 +548,29 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     deps.updateChat(chat, { name: checkName(name) })
   }
 
-  // The user uses a space again that was archived before Kothar stopped archiving: it's no longer put away (put-away.ts).
+  // The user wrote to a space that was archived before Kothar stopped archiving: it's no longer put away (put-away.ts).
   const takeOut = (chat: Chat) => {
-    for (const c of deps.familyOf(chat)) if (c.info.putAway) deps.updateChat(c, { putAway: undefined })
+    for (const c of deps.familyOf(chat)) {
+      if (!c.info.putAway) continue
+      deps.updateChat(c, { putAway: undefined })
+      if (waitsForUser(c.queue)) deps.setQueue(c, written(c.queue))
+    }
+  }
+
+  // The user pinned or moved it: in use again too, but what waits in it (or in a subagent of it) still waits for them.
+  // The marks are saved before chat.json says to go by them.
+  const useAgain = (chat: Chat) => {
+    for (const c of deps.familyOf(chat)) {
+      if (!c.info.putAway || c.info.putAway.used) continue
+      const waits = waitsForUser(c.queue)
+      if (waits) deps.setQueue(c, c.queue)
+      deps.updateChat(c, { putAway: waits ? { ...c.info.putAway, used: true } : undefined })
+    }
+  }
+
+  // The last message that waited for the user was taken back or removed: a space only that kept put away no longer is.
+  const nothingWaits = (chat: Chat) => {
+    if (chat.info.putAway?.used && !waitsForUser(chat.queue)) deps.updateChat(chat, { putAway: undefined })
   }
 
   // Pins a space at index among the pinned ones, or unpins it. The sidebar sorts the unpinned ones by date, but 0.6.3
@@ -558,13 +582,13 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     if (!restore && (typeof index !== 'number' || !Number.isInteger(index))) {
       throw new Error('The place to move to must be a number')
     }
-    takeOut(chat)
+    useAgain(chat)
     const { group } = chat.info
     // The spaces in a place (Pinned, or a group's unpinned ones), by their order.
     const spacesIn = (inPinned: boolean) =>
       [...chats.values()]
         .map((c) => c.info)
-        .filter((c) => !c.extension && !c.parentId && !c.putAway && !!c.pinned === inPinned && (inPinned || c.group === group))
+        .filter((c) => !c.extension && !c.parentId && (!c.putAway || c.putAway.used) && !!c.pinned === inPinned && (inPinned || c.group === group))
         .sort(bySpaceOrder)
     // Pinning: where it sits now, for Unpin.
     let spot: UnpinSpot | undefined
@@ -636,5 +660,5 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   /** A chat that's still on disk but not open here: damaged, or left for an extension that isn't here. */
   const leftOut = (id: string) => (damagedIds.has(id) || awayIds.has(id) ? { name: damaged.get(id)?.name } : undefined)
 
-  return { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, makeFirstSpace, createChat, createChild, renameChat, takeOut, moveChat, removeChats, deleteChat }
+  return { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, makeFirstSpace, createChat, createChild, renameChat, takeOut, nothingWaits, moveChat, removeChats, deleteChat }
 }

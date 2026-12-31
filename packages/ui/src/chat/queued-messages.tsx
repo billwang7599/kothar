@@ -78,6 +78,9 @@ export const QUEUE_EDIT_WORDS = {
   waits: 'Waits until the edit is saved or cancelled',
 } as const
 
+/** Left from when its space was archived in Kothar 0.6.3 or before (core put-away.ts). */
+export const UNTIL_WRITTEN = 'Waits until you write here'
+
 // The pencil shows while its row is hovered or holds keyboard focus, always on a touch screen, and on a row open to edit
 // elsewhere, which waits on the user. Its room is kept, so the text never moves; hidden, it still takes clicks.
 const PENCIL =
@@ -171,7 +174,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
       // back, could edit.
       canRemove: !!unhold && !h.flying && (connected || !(h.message.modes ?? h.picked)?.length),
     })),
-  ] as (Pick<QueuedMessage, 'id' | 'text' | 'byUser' | 'report' | 'steering' | 'takeBack' | 'resteer' | 'editing'> & {
+  ] as (Pick<QueuedMessage, 'id' | 'text' | 'byUser' | 'report' | 'steering' | 'takeBack' | 'resteer' | 'editing' | 'untilWritten'> & {
     attachments?: { name: string }[]
     held?: true
     /** Why it won't go by itself. */
@@ -183,6 +186,8 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
   })[]
   const going = held.some(goes)
   const unsure = held.some((h) => h.maybe && !h.flying)
+  const waiting = chat.queue.filter((q) => !q.steering && !q.resteer)
+  const waitsForUser = !going && !unsure && waiting.length > 0 && waiting.every((q) => q.untilWritten)
   const waitsForEdit = chat.queue.some((q) => q.editing)
   return (
     <AnimatePresence initial={false}>
@@ -235,6 +240,8 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                           {q.report && <span className={`${LABEL} text-faint`}>Subagent {q.report.name} reported:</span>}
                           {/* Open in another window (or left open there before a restart): Edit here picks it up. */}
                           {q.editing && <span className={`${LABEL} text-faint`}>{QUEUE_EDIT_WORDS.others}</span>}
+                          {/* Beside others that do go, it says so itself; else the last line does. */}
+                          {q.untilWritten && !waitsForUser && <span className={`${LABEL} text-faint`}>{UNTIL_WRITTEN}:</span>}
                           {q.stuck && <span className={`${LABEL} text-amber`}>{q.stuck}</span>}
                           {q.text && (
                             <span className="truncate" dir="auto">
@@ -286,9 +293,11 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                 </m.li>
               ))}
             </AnimatePresence>
-            {(going || unsure || chat.queue.some((q) => !q.steering && !q.resteer)) && (
+            {(going || unsure || waiting.length > 0) && (
               <li className="flex items-center gap-6 text-sm text-faint">
-                {holdsMessages(offline) && (going || (!unsure && chat.status === 'idle')) ? (
+                {waitsForUser && !waitsForEdit ? (
+                  UNTIL_WRITTEN
+                ) : holdsMessages(offline) && (going || (!unsure && chat.status === 'idle')) ? (
                   <>
                     <OfflineIcon />
                     {OFFLINE_WORDS.queued}
