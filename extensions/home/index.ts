@@ -41,11 +41,15 @@ const home: Extension = {
       // Nothing is made or sent before the user's yes: what the agent reads (a web page, say) may be what asked for the space.
       async run(input, { caller, host, signal }) {
         const planned = plannedSpace(input as NewSpace)
-        const { allow } = await host.requestPermission(caller.id, spaceAsk(planned), { userOnly: true })
+        const permissions = host.newSpacePermissions!()
+        const { allow } = await host.requestPermission(caller.id, spaceAsk(planned, permissions), { userOnly: true })
         // Stopped while it waited: a yes that comes as the turn winds down makes nothing.
         signal?.throwIfAborted()
         if (!allow) return `The user said no: the space "${planned.name}" was not made. Don't try again unless they ask for it.`
         planned.checkUnchanged()
+        const now = host.newSpacePermissions!()
+        if (now.name !== permissions.name || now.about !== permissions.about)
+          throw new Error(`What new spaces may do changed (now ${now.name}) while the user was asked, so no space was made. Ask again if it's still wanted.`)
         const { name, folders, files, engine, prompt } = planned
         const chat = host.createChat({ name, folders, files, engine })
         if (prompt) host.send(chat.id, prompt)

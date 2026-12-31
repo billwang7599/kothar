@@ -1033,6 +1033,7 @@ function assembleCore(options: {
     spaceOf,
     reachable,
     createChat: (spec) => createChat(spec),
+    newSpacePermissions: () => profiles.newSpaceWords(),
     createChild: (parentId, spec) => createChild(parentId, spec),
     startChild: (parentId, spec, task) => startChild(parentId, spec, (chatId) => void enqueue(chatFor(chatId), { text: task })),
     enqueue: (chat, message) => enqueue(chat, message),

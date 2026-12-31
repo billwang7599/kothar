@@ -20,7 +20,8 @@ import {
 import { ALLOW_ALL_ON, FOLDED_SWITCHES, PERMISSIONS, setAllowAll } from '../context-panel.tsx'
 import { Button, CHAT_NOUN, confirm, Hint, Switch } from '../controls.tsx'
 import { SshHostsEditor } from '../ssh-hosts.tsx'
-import { ShieldIcon, switchesSummary } from '../chat/permission-chip.tsx'
+import { switchesSummary } from '@kothar/core/permission-words'
+import { ShieldIcon } from '../chat/permission-chip.tsx'
 import { Section, SettingRow } from './rows.tsx'
 import { ANCHORS, REVEAL_EVENT, settingAnchor } from './search.ts'
 

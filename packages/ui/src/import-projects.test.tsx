@@ -414,7 +414,7 @@ test('what Import leaves in each app is counted on one line, beside the pasted p
   act(() => receiveSuggestions({ type: 'projects.suggested', folders: [], setup: { ...SETUP, left } }))
   const line = dialog()!.querySelector('[data-left]')!
   expect(line.textContent).toBe('Left in Claude Code: 7 permission rules, 1 hook, 3 subagent definitions')
-  expect(LEFT_HINT).toContain('Always ask')
+  expect(LEFT_HINT).toContain('its own permissions')
   act(() => receiveCarryover({ type: 'carryover.parsed', carryover: PARSED }))
   expect(dialog()!.textContent).toContain(CARRYOVER_PERMISSIONS_NOTE)
   expect(dialog()!.querySelector('[data-left]')).not.toBeNull()

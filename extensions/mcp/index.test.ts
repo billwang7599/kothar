@@ -453,7 +453,7 @@ async function kotharWith(servers: ServerConfig[], secrets: Record<string, Recor
     onTurnSent: (turn) => void sent.push(turn),
   }
   const env = { KOTHAR_ENGINE: 'held', KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_PORT: '0' }
-  const kothar = await startCore({ env, adapters: [held], extensions: [mcp, watcher], machine: sandboxingMachine })
+  const kothar = await startCore({ env, adapters: [held], extensions: [mcp, watcher], machine: sandboxingMachine, startProfile: 'always-ask' })
   // A server's tools are listed in the background and saved to the main folder when they arrive, which can be after
   // Kothar closed: cleaning up waits for that, or the save makes the folder again.
   const listing: Promise<unknown>[] = []

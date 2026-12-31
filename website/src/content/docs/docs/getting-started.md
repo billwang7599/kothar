@@ -89,12 +89,12 @@ doesn't show:
   nothing leaves the machine. What it found comes back ticked: **About you** and **Rules** lines are added to the end
   of your global `AGENTS.md` under "Imported from …" (the line under them says they go in every message, and how
   many ≈tokens that adds when **Show token counts** is on), and the folders it named that exist join **Projects**. Its **Permissions** are only listed: pasted text
-  never grants anything, and Kothar starts on **Always ask**. Lines that look like an API key, token or password are
+  never grants anything: Kothar uses its own permissions. Lines that look like an API key, token or password are
   dropped, and the dialog says how many. If the answer has none of the headings, you can add it to `AGENTS.md` whole
   and edit it there.
 
 Some things stay behind, and one line under the groups counts them, such as **Left in Claude Code: 7 permission
-rules, 2 hooks, 3 subagent definitions**. Kothar starts on **Always ask** (you choose what agents may do in Settings →
+rules, 2 hooks, 3 subagent definitions**. Kothar uses its own permissions (you choose what agents may do in Settings →
 Permissions), never runs another app's hooks, and gives subagents their task from the chat. Click **Import selected**.
 The dialog then lists what it did and anything it left out (such as a server you already have), and **Done** opens the
 newest project's space. Kothar only reads the other apps' files; it never writes to them. A server's command line or

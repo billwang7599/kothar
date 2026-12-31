@@ -9,7 +9,8 @@ import { ConfirmDialog } from '../controls.tsx'
 import type { ChatView } from '../state.ts'
 import { PermissionViewContext } from './waiting-card.ts'
 import { formatBinding } from '../shortcuts.ts'
-import { chipHint, cycleProfile, looserThanDefault, PermissionChip, permissionProfile, PROFILE_LINES, profileLine, ProfileNotice, shortSwitchesLine, switchesSummary } from './permission-chip.tsx'
+import { switchesSummary } from '@kothar/core/permission-words'
+import { chipHint, cycleProfile, looserThanDefault, PermissionChip, permissionProfile, PROFILE_LINES, profileLine, ProfileNotice, shortSwitchesLine } from './permission-chip.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 

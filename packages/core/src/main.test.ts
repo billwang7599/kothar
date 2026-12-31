@@ -213,15 +213,16 @@ it('turns no engine on without KOTHAR_ENGINE', async () => {
   expect(kothar.core.engines().map((e) => e.enabled)).toEqual([false, false])
 })
 
-it('starts a new install on the Always ask profile, and leaves an existing garage as it was', async () => {
+it('starts a new install on Allow within space, and leaves an existing garage as it was', async () => {
   const garage = tempDir()
   const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters })
   cleanups.push(() => kothar.close())
   const saved = JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))
-  expect(saved.defaultProfile).toBe('always-ask')
-  expect(kothar.core.workFolder().defaultProfile).toBe('always-ask')
-  expect(saved.autoRunCommands).toBe(false)
-  expect(saved.autoRead).toBe(false)
+  expect(saved.defaultProfile).toBe('allow-within-space')
+  expect(kothar.core.workFolder().defaultProfile).toBe('allow-within-space')
+  expect(saved).toMatchObject({ autoReadInSpace: true, autoRunCommands: true, autoRead: false, autoNetworkCommands: false, allowAll: false })
+  // General starts on it too.
+  expect(kothar.core.chats()).toMatchObject([{ id: 'main', profile: 'allow-within-space', autoRunCommands: true }])
   await kothar.close()
 
   const old = tempDir()

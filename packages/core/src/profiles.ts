@@ -6,6 +6,7 @@
 // as plain JSON. The default profile is also what every chat without switches of its own follows: picking it (or
 // editing it) writes its values onto Settings' own switches and SSH hosts, the layer below every chat.
 import type { Settings } from './settings-type.ts'
+import { CUSTOM, profileMatching, profileSummary, switchesSummary } from './permission-words.ts'
 import { checkSshHosts } from './ssh-hosts.ts'
 import {
   BUILT_IN_PROFILES,
@@ -134,5 +135,12 @@ export function openProfiles({ settings, saveSettings, settingsChanged, chats, u
     return Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined))
   }
 
-  return { setChatProfile, dismissNotice, setProfiles, setDefault, forNewSpace }
+  /** The same in words, for the card a space is asked for on. With no default picked it follows Settings' switches. */
+  const newSpaceWords = () => {
+    const start = forNewSpace()
+    const id = start.profile ?? profileMatching([settings], custom())
+    return id === 'custom' ? { name: CUSTOM.name, about: switchesSummary(settings, settings.sshHosts?.length) } : profileSummary(id, custom())
+  }
+
+  return { setChatProfile, dismissNotice, setProfiles, setDefault, forNewSpace, newSpaceWords }
 }

@@ -152,7 +152,7 @@ const LEFT_WORDS: Record<SetupLeft['kind'], [string, string]> = {
   hooks: ['hook', 'hooks'],
   agents: ['subagent definition', 'subagent definitions'],
 }
-export const LEFT_HINT = 'Kothar starts on Always ask, never runs another app’s hooks, and gives subagents their task from the chat.'
+export const LEFT_HINT = 'Kothar uses its own permissions, never runs another app’s hooks, and gives subagents their task from the chat.'
 
 /** "Left in Claude Code: 7 permission rules, 2 hooks", one line per app. */
 export function leftLines(left: DetectedSetup['left'], label: (ids: string[]) => string): string[] {

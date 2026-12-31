@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { startCore } from '@kothar/core/main'
-import type { Adapter, SessionOptions } from '@kothar/core/shared'
+import { BUILT_IN_PROFILES, type Adapter, type SessionOptions } from '@kothar/core/shared'
 import { sandboxingMachine } from '@kothar/core/test-machine'
 import { until } from '@kothar/core/test-wait'
 import home, { GUIDE_TOOL, GUIDE_URL } from './index.ts'
@@ -135,6 +135,8 @@ it('makes top-level spaces with create_chat, from any space but not from a subag
   expect(await names(sessions.at(-1)!.options.kotharMcp!.token)).toEqual(['ask_user', 'forget'])
 })
 
+const WITHIN = BUILT_IN_PROFILES.find((p) => p.id === 'allow-within-space')!.about
+
 describe('create_chat asks the user first', () => {
   const setup = async (saved?: object) => {
     const t = await start(saved)
@@ -158,7 +160,7 @@ describe('create_chat asks the user first', () => {
       input: { name: 'My app', folders: [folder, other], files: [join(folder, 'notes.md')], engine: 'held', prompt: 'Look around' },
     })
     expect(asked.summary).toBe(
-      `Folders it can work in:\n${folder}\n${other}\n\nFiles it can read:\n${join(folder, 'notes.md')}\n\nEngine: held\n\nFirst message:\nLook around`,
+      `Folders it can work in:\n${folder}\n${other}\n\nFiles it can read:\n${join(folder, 'notes.md')}\n\nPermissions: Allow within space\n${WITHIN}\n\nEngine: held\n\nFirst message:\nLook around`,
     )
     expect(spaces()).toEqual([])
     expect(sessions).toHaveLength(1)
@@ -260,10 +262,39 @@ describe('create_chat asks the user first', () => {
     const { make, card, answer, spaces } = await setup()
     const made = make({ folders: undefined, prompt: undefined })
     const asked = await card()
-    expect(asked.summary).toBe('No folders or files.\n\nNo first message: it waits for yours.')
+    expect(asked.summary).toBe(`No folders or files.\n\nPermissions: Allow within space\n${WITHIN}\n\nNo first message: it waits for yours.`)
     answer(asked.requestId, true)
     await made
     expect(spaces()).toMatchObject([{ name: 'App', folders: [], status: 'idle' }])
+  })
+
+  it('says what the space may do without asking, and makes none if that changes before the yes', async () => {
+    const { make, card, answer, spaces, handle } = await setup()
+    handle({ type: 'profiles.setDefault', profile: 'allow-all' })
+    const free = make()
+    const asked = await card()
+    expect(asked.summary).toContain('\n\nPermissions: Allow all\nNo sandbox, and every request is approved without asking, logins and keys included.\n\n')
+    answer(asked.requestId, true)
+    await free
+    expect(spaces()).toMatchObject([{ profile: 'allow-all', allowAll: true }])
+
+    handle({ type: 'profiles.setDefault', profile: 'always-ask' })
+    const asking = make()
+    const { requestId, summary } = await card()
+    expect(summary).toContain('Permissions: Always ask\n')
+    handle({ type: 'profiles.setDefault', profile: 'allow-all' })
+    answer(requestId, true)
+    expect(await asking).toEqual({ isError: true, text: "What new spaces may do changed (now Allow all) while the user was asked, so no space was made. Ask again if it's still wanted." })
+    expect(spaces()).toHaveLength(1)
+  })
+
+  it('names the switches of Settings where no profile was picked', async () => {
+    const { make, card, answer } = await setup({ engines: {}, autoRunCommands: true, autoNetworkCommands: true })
+    const made = make()
+    const { requestId, summary } = await card()
+    expect(summary).toContain('Permissions: Custom\nWithout asking: commands, network too')
+    answer(requestId, false)
+    await made
   })
 
   it('goes ahead with Allow all on in the space that asks, and with no other switch', async () => {

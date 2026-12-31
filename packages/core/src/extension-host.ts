@@ -224,6 +224,8 @@ export type HostDeps<C extends HostChat> = {
   reachable: (callerId: string, chat: C) => boolean
   // name is checked by the core (a chat needs one).
   createChat: (spec: Pick<CreateSpec, 'folders' | 'files' | 'engine'> & { name: string }) => ChatInfo
+  /** What a space made now may do without asking (host.newSpacePermissions). */
+  newSpacePermissions: () => { name: string; about: string }
   createChild: (parentId: string, spec: ChildSpec) => ChatInfo
   /** A child with its task as its first message; when that can't be sent, no child is left and it throws why (start-child.ts). */
   startChild: (parentId: string, spec: ChildSpec, task: string) => ChatInfo
@@ -805,6 +807,7 @@ export function openExtensionHosts<C extends HostChat>(deps: HostDeps<C>) {
       // chatId is no longer used: a space keeps no instructions of its own, so every line goes to the global ones.
       addInstruction: (text) => deps.addInstruction(String(text)),
       globalInstructions: () => deps.globalInstructions(),
+      newSpacePermissions: () => deps.newSpacePermissions(),
     }
     const uses = usesOf(extension)
     const given = uses ? hostOfCopy(extension, guardHost(host, extension, uses)) : host
