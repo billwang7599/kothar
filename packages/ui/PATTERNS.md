@@ -423,7 +423,8 @@ the way in stays visible and shows its keys.
   read. Refused, the row is as it was, its words back in it; offline, it stays as **Waiting to send** until it goes. The box holds the space's own
   draft, so text left in it is in the chat's composer too. An answer that was cut says **Read the rest in chat** in **Open chat**'s place.
 - **What's asked from Home's box has its row at once** (`asking`, inbox-asked.ts): the space's name, what was asked
-  and "Working…" where the time goes ("Waiting its turn" behind a running turn, "Waiting to send" offline). It opens to
+  and "Working…" where the time goes ("Waiting its turn" behind a running turn, "Waiting to
+  send" offline, "Waits for your AI" with the space idle and its AI off, signed out or gone). It opens to
   the question and **Open chat**. A message a closed window left unsent has such a row too. That same row becomes the answer, in the place it was asked in, and opens by itself
   only when no row is open, the box holds no words and the user isn't at other rows. It never takes focus or scrolls
   (`still`). While the space needs the user it's under Needs you instead; stopped, it folds to "Stopped"; refused, it goes, as the words are back in the

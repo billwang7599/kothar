@@ -9,6 +9,7 @@ import type { ChatEntry, ClientMessage, LastTurn } from '@kothar/core/shared'
 import { outbox } from './chat/outbox.ts'
 import { resetDraftsForTests, saveDraft } from './drafts.ts'
 import { askedHears, askedNotSent, askingOf, forgetAsked } from './inbox-asked.ts'
+import { EngineBlockContext } from './engine-state.tsx'
 import { InboxList } from './inbox-list.tsx'
 import { setInboxTo } from './inbox-to.ts'
 import { inboxEntries } from './inbox.ts'
@@ -25,6 +26,7 @@ let host: HTMLDivElement
 let sent: ClientMessage[]
 let opened: string[]
 let state: State
+let blocked = false
 
 // The window in small: its state, and what main.tsx does with each message.
 const paint = () =>
@@ -32,7 +34,9 @@ const paint = () =>
     <LazyMotion features={domAnimation} strict>
       <MotionConfig transition={{ duration: 0 }} reducedMotion="always">
         <Tooltip.Provider delayDuration={0}>
-          <InboxList loaded newSpace={() => {}} chats={state.chats} extensions={[]} connected send={(m) => sent.push(m)} select={(id) => opened.push(id)} />
+          <EngineBlockContext value={() => (blocked ? { name: 'Fake', state: 'off' } : undefined)}>
+            <InboxList loaded newSpace={() => {}} chats={state.chats} extensions={[]} connected send={(m) => sent.push(m)} select={(id) => opened.push(id)} />
+          </EngineBlockContext>
         </Tooltip.Provider>
       </MotionConfig>
     </LazyMotion>,
@@ -51,6 +55,7 @@ const show = (chats: ChatView[]) => {
 }
 beforeEach(() => {
   sent = []
+  blocked = false
   opened = []
   setInboxTo()
   host = document.body.appendChild(document.createElement('div'))
@@ -238,6 +243,20 @@ test('refused, its row goes; so does one taken back from the queue, or before Ko
   const held = ask('Offline')
   act(() => askedNotSent(held))
   expect(rows()).toEqual([])
+})
+
+test('queued with the space idle and its AI off, it waits for that; behind a running turn, for its turn', () => {
+  show([space('main', { status: 'running' })])
+  const id = ask('Next')
+  hear({ type: 'chat.queue', chatId: 'main', queue: [{ id: 'q1', text: 'Next', byUser: true, sent: id }] })
+  blocked = true
+  act(paint)
+  expect(end()).toBe('Waiting its turn')
+  hear(status('main', 'idle'))
+  expect(end()).toBe('Waits for your AI')
+  blocked = false
+  act(paint)
+  expect(end()).toBe('Waiting its turn')
 })
 
 test('offline it waits to be sent, and goes on as it’s back', () => {

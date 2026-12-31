@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type KeyboardEvent } from 'react'
+import { useCallback, useContext, useMemo, useState, type KeyboardEvent } from 'react'
 import type { ClientMessage } from '@kothar/core/shared'
 import { ChatImages } from './chat-image.tsx'
 import { BOX, BOX_READY, BOX_TEXT, knownCommands, SEND_HINT, SendOrStop } from './chat/composer.tsx'
@@ -8,12 +8,14 @@ import { Button } from './controls.tsx'
 import { draftOf, saveDraft, saveDraftSoon, useDraftOffers } from './drafts.ts'
 import type { Asking } from './inbox-asked.ts'
 import { replyWords, rowAgo } from './inbox-cards.ts'
+import { EngineBlockContext } from './engine-state.tsx'
 import { InboxRowFrame, type Folded } from './inbox-row.tsx'
 import { useCannotSend } from './inbox-send.ts'
 import './inbox.css'
 import { typesByTouch } from './layout.ts'
 import { LiveTime } from './live-time.tsx'
 import { Markdown } from './markdown.tsx'
+import { useOnline } from './online.ts'
 import { MUTED_WRAP } from './shared-classes.ts'
 import type { ChatView } from './state.ts'
 
@@ -30,6 +32,8 @@ function lineOfReply({ lastTurn = {} }: ChatView) {
 
 // What a row says while its answer isn't in.
 const STATES: Record<Asking['state'], string> = { working: 'Working…', queued: 'Waiting its turn', unsent: 'Waiting to send', paused: 'Paused', sending: 'Sending…' }
+// Queued behind nothing: the space is idle, and its AI is off, signed out or gone. It goes once that's back.
+const FOR_AI = 'Waits for your AI'
 
 /**
  * Whether the row has only the start of the answer: core cut it (last-turn.ts ANSWER_CHARS), so it ends with "…", and then
@@ -71,8 +75,11 @@ export function ReplyRow({ space: now, asking, boxed, open, toggle, still, folde
   // Refused, its words are back in the draft: the box starts afresh with them.
   const offers = useDraftOffers(space.id)
   const images = useMemo(() => ({ chatId: space.id, connected, send }), [space.id, connected, send])
+  const online = useOnline()
+  const blockOf = useContext(EngineBlockContext)
   if (asking) {
     const { text, state } = asking
+    const forAi = state === 'queued' && online && space.status === 'idle' && !!blockOf(space.run?.engine ?? space.engine)
     return (
       <InboxRowFrame
         id={replyKey(space.id)}
@@ -87,7 +94,7 @@ export function ReplyRow({ space: now, asking, boxed, open, toggle, still, folde
           <>
             <span className="sr-only">, </span>
             <span className={`shrink-0 text-xs text-faint ${state === 'working' ? 'shimmer' : ''}`} data-asking={state}>
-              {STATES[state]}
+              {forAi ? FOR_AI : STATES[state]}
             </span>
           </>
         }
