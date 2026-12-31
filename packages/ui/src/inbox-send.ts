@@ -26,7 +26,7 @@ export function useCannotSend(connected: boolean) {
     const [, command] = /^\s*\/([a-z-]+)(?=\s|$)/.exec(text) ?? []
     if (!command || skills.some((s) => s.name === command)) return undefined
     const known = knownCommands.get()?.KNOWN_COMMANDS.find((c) => c.name === command)
-    if (known ? known.action !== 'plan' && /\/\S+\s+\S/.test(text) : command !== 'plan') return undefined
+    if (known ? /\/\S+\s+\S/.test(text) : command !== 'plan') return undefined
     return `/${command} works in the chat’s own message box.`
   }
 }

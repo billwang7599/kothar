@@ -101,3 +101,10 @@ describe('loading', () => {
     expect(brokenExtensions).toEqual([{ id: 'bad', loadError: `its icon "rocket" isn't SVG markup: it starts with <svg and ends with </svg>` }])
   })
 })
+
+it('a composer toggle names its / command in lowercase letters, digits and dashes, or fails to load', () => {
+  const toggle = (command?: string) => ({ id: 't', label: 'T', ...(command !== undefined && { command }) })
+  expect(toggleInfo('x', toggle('plan'), false).command).toBe('plan')
+  expect(toggleInfo('x', toggle(), false)).not.toHaveProperty('command')
+  expect(() => toggleInfo('x', toggle('Plan it'), false)).toThrow('command "Plan it" must be lowercase')
+})

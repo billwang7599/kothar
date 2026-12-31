@@ -445,6 +445,9 @@ export type ExtensionComposerToggle = {
   hint?: string
   activeHint?: string
   default?: boolean
+  // What `/` in the message box also picks the mode by, such as 'plan' for /plan: listed there while the mode is, and
+  // `/plan fix it` sends the rest in the mode. Lowercase letters, digits and dashes. A skill of the same name wins.
+  command?: string
   // Put before the message it's sent with, a blank line between, ahead of any extension's transformMessage. The
   // log keeps what the user typed.
   prefix?: string

@@ -866,6 +866,7 @@ export function createPlanExtension(): Extension {
         id: TOGGLE,
         label: 'Plan first',
         icon: 'checklist',
+        command: 'plan',
         hint: 'The agent reads, then proposes a plan',
         activeHint: 'Your next message: read only until you approve a plan',
         shown: (chat, { values }) => values.showToggle !== false && isUsersChat(chat),

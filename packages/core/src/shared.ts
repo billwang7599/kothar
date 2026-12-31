@@ -1604,6 +1604,8 @@ export type ComposerToggleInfo = {
   icon?: IconRef
   hint?: string
   activeHint?: string
+  /** What `/` in the message box picks it by (ExtensionComposerToggle.command). */
+  command?: string
 }
 
 /**

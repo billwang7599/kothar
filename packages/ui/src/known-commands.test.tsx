@@ -34,7 +34,7 @@ afterEach(() => {
 
 const MENU = { value: undefined, choices: [], levels: [], thinking: undefined, runnable: true } as unknown as ReturnType<typeof modelMenu>
 const CHAT = { id: 'c1', name: 'demo', folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-01-01T00:00:00.000Z', status: 'idle', items: [], draft: '', queue: [] } as unknown as ChatView
-const PLAN: ComposerToggleInfo = { extension: 'plan', id: 'plan-first', label: 'Plan first', on: false } as ComposerToggleInfo
+const PLAN: ComposerToggleInfo = { extension: 'plan', id: 'plan-first', label: 'Plan first', on: false, command: 'plan' } as ComposerToggleInfo
 const USAGE: SlashSkill[] = [{ name: 'usage', description: "Your plan's usage limits" }]
 
 function Provide({ value }: { value: SlashSkills }) {
@@ -106,6 +106,22 @@ function type(text: string) {
 const press = (key: string, more: KeyboardEventInit = {}) => act(() => void box().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })))
 const IN_PLAN = ['plan\nplan-first']
 const PLAN_ON = { type: 'extension.toggle', chatId: 'c1', extension: 'plan', toggle: 'plan-first', on: true }
+
+test('a bare / lists the chat’s modes by their own command, in name order with the rest; none while the mode isn’t offered', () => {
+  const skills = [{ name: 'pdf', description: 'PDFs' }, { name: 'release', description: 'Ship it' }]
+  const { draw, sent } = renderComposer(skills)
+  type('/')
+  expect(rows()).toEqual(['/pdfPDFs', '/planPlan first, for your next message', '/releaseShip it', "/usageYour plan's usage limits"])
+  type('/p')
+  expect(rows()).toEqual(['/pdfPDFs', '/planPlan first, for your next message'])
+  // Any extension's mode, by the command it names; one without a command isn't listed.
+  draw({ toggles: [{ ...PLAN, extension: 'other', id: 'deep', label: 'Deep research', command: 'research' }, { ...PLAN, command: undefined }] })
+  type('/')
+  expect(rows()).toEqual(['/pdfPDFs', '/releaseShip it', '/researchDeep research, for your next message', "/usageYour plan's usage limits"])
+  type('/research')
+  press('Enter')
+  expect(sent).toEqual([{ type: 'extension.toggle', chatId: 'c1', extension: 'other', toggle: 'deep', on: true }])
+})
 
 test('one letter lists no other agent’s commands; two list those that start with them, after the skills', () => {
   renderComposer([{ name: 'compare', description: 'Compare two files' }])

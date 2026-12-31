@@ -841,6 +841,8 @@ function useSlashPicker(text: string, put: (next: { value: string; caret: number
   const [active, setActive] = useState(0)
   const query = slashQuery(text, caretAt)
   const shown: (SlashSkill | KnownRow)[] = query === undefined ? [] : [...matchingSkills(skills, query), ...(known?.knownRows(query, skills, at) ?? [])]
+  // A bare / is a list to look through, by name; with letters typed, the user's skills come first.
+  if (!query) shown.sort((a, b) => a.name.localeCompare(b.name))
   const open = shown.length > 0 && closedFor !== text
   const [shownFor, setShownFor] = useState(query)
   if (query !== shownFor) {
@@ -874,7 +876,7 @@ function useSlashPicker(text: string, put: (next: { value: string; caret: number
       // Closed with Esc, a command goes as typed.
       if (closedFor === value) return { text: value }
       // A /plan never goes without Plan: it waits here until the commands and the chat's modes are in.
-      const ready = at.toggles && (known || !at.toggles.some((mode) => mode.extension === 'plan'))
+      const ready = at.toggles && (known || !at.toggles.some((mode) => mode.command === 'plan'))
       if (!ready && /^\/plan(\s|$)/.test(value) && !skills.some((s) => s.name === 'plan')) {
         // A load that failed is tried again.
         knownCommands.start().catch(() => {})

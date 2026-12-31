@@ -29,7 +29,7 @@ const plan: Extension = {
   name: 'Plan',
   description: '',
   enabledByDefault: true,
-  composerToggles: [{ id: 'plan', label: 'Plan first' }],
+  composerToggles: [{ id: 'plan', label: 'Plan first', command: 'plan' }],
   turnOptions: (chat, { host }) => (host.toggled(chat.id, 'plan') ? { readOnly: true } : undefined),
 }
 

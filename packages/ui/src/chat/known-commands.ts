@@ -2,8 +2,10 @@
 // each does in Kothar, so muscle memory lands somewhere instead of reaching the model as text. Typing two or more
 // letters of one in the message box lists it in the `/` menu, under the skills, with Kothar's way as its line; picking
 // it, or sending it by itself, does that thing and never sends the command. Commands Kothar has no need of (/clear,
-// /compact) say why and empty the box. A skill of the same name always wins. `/plan` with a message turns Plan on and
-// sends the message; any other command with words after it is a message like any other, and goes as typed.
+// /compact) say why and empty the box. A skill of the same name always wins.
+// The chat's modes with a command of their own (Plan first's /plan, ExtensionComposerToggle.command) are listed as soon
+// as / is typed: `/plan` turns the mode on, and with a message after it sends the message in the mode. Any other command with
+// words after it is a message like any other, and goes as typed.
 import type { RefObject } from 'react'
 import type { ComposerToggleInfo } from '@kothar/core/shared'
 import { pickedOf } from '../drafts.ts'
@@ -14,11 +16,11 @@ import type { ChatView, modelMenu } from '../state.ts'
 import type { SlashSkill } from './slash-skills.tsx'
 import { openFoldersPanel } from './space-folders.tsx'
 
-// model, permissions, plan: the message box's own chips and mode. usage: sends /usage. folders: the space's folders.
+// model, permissions: the message box's own chips. mode: one of the chat's modes. usage: sends /usage. folders: the space's folders.
 // settings: a page of Settings (page). keys: one of the app's shortcuts (page is its id). fill: puts a prompt in the box
 // to read and send. none: nothing to do.
-export type KnownAction = 'model' | 'permissions' | 'plan' | 'usage' | 'folders' | 'settings' | 'keys' | 'fill' | 'none'
-export type KnownCommand = { name: string; description: string; action: KnownAction; page?: string; prompt?: string }
+export type KnownAction = 'model' | 'permissions' | 'mode' | 'usage' | 'folders' | 'settings' | 'keys' | 'fill' | 'none'
+export type KnownCommand = { name: string; description: string; action: KnownAction; page?: string; prompt?: string; mode?: ComposerToggleInfo }
 
 const PERMISSIONS = { description: 'Choose what agents may do without asking', action: 'permissions' } as const
 const USAGE = { description: 'What you’ve used', action: 'usage' } as const
@@ -34,7 +36,6 @@ export const KNOWN_COMMANDS: readonly KnownCommand[] = [
   { name: 'model', description: 'Pick the model', action: 'model' },
   { name: 'permissions', ...PERMISSIONS },
   { name: 'approvals', ...PERMISSIONS },
-  { name: 'plan', description: 'Plan first, for your next message', action: 'plan' },
   { name: 'cost', ...USAGE },
   { name: 'stats', ...USAGE },
   { name: 'resume', description: 'Find an earlier chat', action: 'keys', page: 'search' },
@@ -94,7 +95,8 @@ export type KnownRow = SlashSkill & { known: KnownCommand }
 /** What the box sends: its text, and the modes it goes in when they aren't the ones picked (as QueuedMessage.modes). */
 export type Sending = { text: string; modes?: string[] }
 
-const planOf = (at: Pick<KnownBox, 'toggles'>) => at.toggles?.find((mode) => mode.extension === 'plan')
+const modesOf = (at: Pick<KnownBox, 'toggles'>): KnownCommand[] =>
+  (at.toggles ?? []).flatMap((mode) => (mode.command ? [{ name: mode.command, description: `${mode.label}, for your next message`, action: 'mode', mode }] : []))
 
 /** What a command does in this box, or undefined when it has nothing to do here: then it isn't listed, and is only text. */
 export function knownHere(command: KnownCommand, at: KnownBox): KnownCommand | undefined {
@@ -105,32 +107,30 @@ export function knownHere(command: KnownCommand, at: KnownBox): KnownCommand | u
   }
   if (action === 'permissions' && !at.permissions) return at.settings && { ...command, action: 'settings', page: 'permissions' }
   if (action === 'usage' && !at.usage) return at.settings && { ...command, action: 'settings', page: 'usage' }
-  if (action === 'plan' && !planOf(at)) return undefined
   if (action === 'folders' && (at.chat.parentId || at.chat.extension)) return undefined
   if (action === 'settings' && !at.settings) return undefined
   return command
 }
 
-/** The commands to list for what's typed after `/`, after the skills: none until two letters, then those starting with it. */
+/** The commands to list for what's typed after `/`: the chat's modes, and from two letters the rest, those starting with it. */
 export function knownRows(query: string, skills: readonly SlashSkill[], at: KnownBox): KnownRow[] {
-  if (query.length < 2) return []
-  return KNOWN_COMMANDS.filter((c) => c.name.startsWith(query) && !skills.some((s) => s.name === c.name)).flatMap((c) => {
+  const commands = [...modesOf(at), ...(query.length < 2 ? [] : KNOWN_COMMANDS)]
+  return commands.filter((c) => c.name.startsWith(query) && !skills.some((s) => s.name === c.name)).flatMap((c) => {
     const known = knownHere(c, at)
     return known ? [{ name: known.name, description: known.description, known }] : []
   })
 }
 
 /** Does Kothar's thing for a command, which is never sent as text. */
-export function runKnown({ action, page, prompt = '' }: KnownCommand, at: KnownBox) {
+export function runKnown({ action, page, mode, prompt = '' }: KnownCommand, at: KnownBox) {
   at.put({ value: prompt, caret: prompt.length })
-  const plan = planOf(at)
   if (action === 'model') {
     const chip = at.box.current?.closest('[data-composer]')?.querySelector<HTMLElement>('[data-composer-right] button[aria-label="Model"]')
     // Opens as its own keys do, with focus on it.
     chip?.focus()
     chip?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
   } else if (action === 'permissions') openPermissionMenu()
-  else if (action === 'plan' && plan) at.setMode(plan, true)
+  else if (mode) at.setMode(mode, true)
   else if (action === 'usage') at.usage?.()
   else if (action === 'folders') openFoldersPanel()
   else if (action === 'settings') at.settings?.(page!)
@@ -143,8 +143,8 @@ export function runKnown({ action, page, prompt = '' }: KnownCommand, at: KnownB
  * chat's modes are in (composer.tsx).
  */
 export function toSend(text: string, skills: readonly SlashSkill[], at: KnownBox): Sending | undefined {
-  const [, name, rest] = /^\/([a-z-]+)(?:\s+(\S[\s\S]*))?\s*$/.exec(text) ?? []
-  const command = KNOWN_COMMANDS.find((c) => c.name === name)
+  const [, name, rest] = /^\/([a-z0-9-]+)(?:\s+(\S[\s\S]*))?\s*$/.exec(text) ?? []
+  const command = [...modesOf(at), ...KNOWN_COMMANDS].find((c) => c.name === name)
   if (!command || skills.some((s) => s.name === name)) return { text }
   const known = knownHere(command, at)
   if (!known) return { text }
@@ -152,5 +152,5 @@ export function toSend(text: string, skills: readonly SlashSkill[], at: KnownBox
     runKnown(known, at)
     return undefined
   }
-  return known.action === 'plan' ? { text: rest.trimEnd(), modes: pickedOf([{ ...planOf(at)!, on: true }]) } : { text }
+  return known.mode ? { text: rest.trimEnd(), modes: pickedOf([{ ...known.mode, on: true }]) } : { text }
 }

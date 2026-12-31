@@ -345,7 +345,7 @@ describe('a message sent as the connection drops', () => {
     expect([socketSends(second), queueList()]).toEqual([[], null])
   })
 
-  const PLAN = { extension: 'plan', id: 'plan', label: 'Plan first' }
+  const PLAN = { extension: 'plan', id: 'plan', label: 'Plan first', command: 'plan' }
   const ui = (on: boolean) => ({ chatId: 'space', panels: [], commands: [], toggles: [{ ...PLAN, on }] }) as State['extensionUi']
   const off = { type: 'extension.toggle', chatId: 'space', extension: 'plan', toggle: 'plan', on: false }
 

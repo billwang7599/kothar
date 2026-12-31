@@ -86,10 +86,11 @@ export function withToggle(info: Pick<ChatInfo, 'toggles'>, extension: Extension
  */
 export function toggleInfo(extension: string | Pick<Extension, 'id' | 'icons'>, toggle: ExtensionComposerToggle, on: boolean): ComposerToggleInfo {
   const owner = typeof extension === 'string' ? { id: extension } : extension
-  const { id, label, hint, activeHint } = toggle
+  const { id, label, hint, activeHint, command } = toggle
   if (typeof id !== 'string' || !id || typeof label !== 'string' || !label) throw new Error('A composer toggle needs an id and a label')
   const icon = iconRef(owner, toggle.icon)
   if (toggle.icon !== undefined && !icon) throw new Error(`A composer toggle's icon "${toggle.icon}" is neither Kothar's nor one of the extension's own`)
+  if (command !== undefined && !/^[a-z0-9][a-z0-9-]*$/.test(command)) throw new Error(`A composer toggle's command "${command}" must be lowercase letters, digits and dashes`)
   const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
   return {
     extension: owner.id,
@@ -99,5 +100,6 @@ export function toggleInfo(extension: string | Pick<Extension, 'id' | 'icons'>, 
     ...(icon && { icon }),
     ...(text(hint) && { hint: text(hint) }),
     ...(text(activeHint) && { activeHint: text(activeHint) }),
+    ...(command && { command }),
   }
 }

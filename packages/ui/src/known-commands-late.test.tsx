@@ -40,7 +40,7 @@ afterEach(() => {
 
 const MENU = { value: undefined, choices: [], levels: [], thinking: undefined, runnable: true } as unknown as ReturnType<typeof modelMenu>
 const CHAT = { id: 'c1', name: 'demo', folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-01-01T00:00:00.000Z', status: 'idle', items: [], draft: '', queue: [] } as unknown as ChatView
-const PLAN: ComposerToggleInfo = { extension: 'plan', id: 'plan', label: 'Plan first', on: false }
+const PLAN: ComposerToggleInfo = { extension: 'plan', id: 'plan', label: 'Plan first', on: false, command: 'plan' }
 
 async function open({ skills = [], toggles = [PLAN] }: { skills?: SlashSkill[]; toggles?: ComposerToggleInfo[] } = {}) {
   const { Composer, knownCommands } = await import('./chat/composer.tsx')
