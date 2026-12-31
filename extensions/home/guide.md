@@ -33,7 +33,7 @@ work happens in a space.
   was the Home chat before, with the same history, memory and settings.
 - **New space** (⌘N) makes one. Its folder is optional. **File → New space from folder…** (⌘⇧O) picks a folder first,
   and `kothar space .` in a terminal opens the folder you're in.
-- **Import from your setup…** (in New space, or ⌘P) makes a space for each folder your other agent apps worked in
+- **Import from your setup…** (in ⌘P) makes a space for each folder your other agent apps worked in
   lately, and brings over their MCP servers, skills and instruction files.
 - Or ask the agent in any space to make one: it shows you the name, folders, permissions and first message, and makes it
   once you say yes.
@@ -101,7 +101,7 @@ Extensions add panels, commands, tools and rules to Kothar, and each one works w
 
 ## Plans
 
-Pick **Plan first** in the message box's **+** menu and send your request. The agent can only read while it works out a
+Pick **Plan first** in the message box's **+** menu, or type `/plan`, and send your request. The agent can only read while it works out a
 plan, which shows in the chat (its files and tests are folded; click one to open it) with **Approve**, **Edit**,
 **Choose steps** and **Cancel** under it. The **Plan** tab, in the right sidebar once
 there's a plan, ticks off its steps.
@@ -144,13 +144,13 @@ On Windows and Linux, use Ctrl for ⌘. **⌘/** lists them all, and each can be
 | Keys | What it does |
 |---|---|
 | ⌘N | New space |
-| ⌘O | Search every space |
+| ⌘O | Search every space (or **Search**, under Home in the sidebar) |
 | ⌘P | Command palette: every action in one list |
 | ⌘K | Actions for what's in front of you |
 | ⌘F | Find in this chat |
 | ⌘↑ / ⌘↓ | Previous or next space |
 | ⌘1 | Home |
-| ⌘2…⌘9 | Go to a space, from the top of the sidebar down (General not counted) |
+| ⌘2…⌘9 | Go to a space, from the top of the sidebar down |
 | ⌘[ / ⌘] | Show or hide the left or right sidebar |
 | ⌘⇧I | Switch between Home and the open chat |
 | ⌘⇧↩ | Go to the card waiting for you |

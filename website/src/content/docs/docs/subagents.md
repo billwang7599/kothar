@@ -58,7 +58,7 @@ Subagents running side by side never edit the same files.
   Either way its branch waits.
 - On a folder set to **On a separate branch**, its worktree is made from the space's checkout and merges back into it.
 
-- A space's **Install command** (at the end of its folders panel, from the folder button at the top of the chat) runs in each new worktree first, such as `npm ci`. If it
+- A space's **Install command** (at the end of its folders panel, from the folder button at the top of the chat, once the space has a folder) runs in each new worktree first, such as `npm ci`. If it
   fails, the subagent stops and its lead is told.
 - An agent can start a subagent with a shared checkout for a task that only reads.
 - **Own worktree per subagent** in Settings → Agents → Subagents turns this off for every new subagent.

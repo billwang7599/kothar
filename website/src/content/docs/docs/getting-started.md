@@ -58,7 +58,7 @@ does; to have them work on a branch of their own instead, change **Settings → 
 
 Coming from Claude Code, Codex, Antigravity or Cursor? If Kothar finds their setup on this Mac, the step says what it
 found, such as **Found 3 projects, 2 MCP servers and your CLAUDE.md from your other agent apps**, and offers **Import
-from your setup…** first; **Import from your setup…** in the New space dialog and the command palette opens it too. The dialog has a ticked line for each kind of
+from your setup…** first; **Import from your setup…** in the command palette (**⌘P**) opens it too. The dialog has a ticked line for each kind of
 thing it found, such as **2 MCP servers**; a kind with nothing in it doesn't show. Untick a line to leave the whole kind
 out, or click it to see and pick what's in it:
 
@@ -106,8 +106,8 @@ The new space opens with **What should we work on in storefront?** (your space's
 folder is named at the top of the chat: click it to see the space's folders and files, and the instruction files
 agents read from them.
 
-![The New space dialog over Home. Name reads storefront and Work in a folder of yours reads ~/code/storefront, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-light.webp)
-![The New space dialog over Home. Name reads storefront and Work in a folder of yours reads ~/code/storefront, with Import from your setup…, Cancel and Create.](../../../assets/docs/getting-started/3-new-space-dark.webp)
+![The New space dialog over Home. Name reads storefront and Work in a folder of yours reads ~/code/storefront, with Cancel and Create.](../../../assets/docs/getting-started/3-new-space-light.webp)
+![The New space dialog over Home. Name reads storefront and Work in a folder of yours reads ~/code/storefront, with Cancel and Create.](../../../assets/docs/getting-started/3-new-space-dark.webp)
 
 ## 4. Pick the engine and model
 
@@ -126,7 +126,7 @@ menu. Settings → Engines → Models' Add model menu works the same way.
 Type a message, such as "What does this project do?", and press **Enter**. Your message shows on the right, and the
 reply streams in under it: a folded **Thought**, the reply's text, and a row for each tool the agent calls.
 
-Type **/** for your skills, which come first in the list, and for the commands you may know from Claude Code, Codex,
+Type **/** for your skills and `/plan`, and keep typing for the commands you may know from Claude Code, Codex,
 Cursor or Gemini CLI. Those do Kothar's version and are never sent to the agent:
 
 | Type | What it does |
@@ -185,13 +185,13 @@ stays. Click that row to see each step. Type your next message whenever you like
 - [Engines](/docs/engines/): accounts, API keys and adding an ACP agent.
 - [Extensions](/docs/extensions/): what ships with Kothar and what to turn on.
 
-A space's empty chat shows **⌘P**, the command palette, which reaches everything else. These are the keys worth
+The empty chat of a space with a folder shows **⌘P**, the command palette, which reaches everything else. These are the keys worth
 knowing; on Windows and Linux, read Ctrl for ⌘:
 
 | Keys | What they do |
 |---|---|
 | **⌘P** | The command palette: any panel, setting or action, including panels whose icon is hidden, such as Activity |
-| **⌘O** | Search your spaces and chats |
+| **⌘O** | Search your spaces and chats, as the **Search** row under Home does |
 | **⌘N** | New space (**⌥⇧N** in a browser tab, where ⌘N opens a browser window) |
 | **⌘/** | Every shortcut, each one remappable |
 

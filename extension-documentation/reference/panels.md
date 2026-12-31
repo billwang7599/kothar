@@ -1265,6 +1265,7 @@ const terse: Extension = {
 | `icon?` | Any [icon](#icons). Without one, the label shows alone. |
 | `hint?` | One line under the label in the menu, saying what the mode does. |
 | `activeHint?` | Shown on hover over the chip while the mode is picked. Defaults to `hint`, then `label`. |
+| `command?` | What picks the mode by typing: `plan` for `/plan`. It's listed as soon as `/` is typed, and with words after it, sends them in the mode. Lowercase letters, digits and dashes. A skill of the same name wins. |
 | `prefix?` | Text put before the message the mode is sent with. The log keeps what the user typed. |
 | `default?` | Picked in a chat that has never set it, until its first message takes it. |
 | `shown(chat, context)` | Optional. Whether this chat lists the mode. `chat.extension` is set in an extension's own chat: to leave out subagents, check `chat.worker`, not `chat.extension`. |

@@ -18,8 +18,7 @@ own space.
   agent knows about you from a prompt you paste into it (see
   [Getting started](/docs/getting-started/#3-make-a-space-for-your-project)). It lists the folders Claude Code and Codex
   worked in lately (from their own history: only each session's folder and time), newest first, with git repos
-  ticked. **Add folder…** adds others. Find it in the **New space** dialog, on the screen with no space open, and in
-  the command palette (⌘P). A folder in Documents, Desktop or Downloads isn't looked inside until you import it, so
+  ticked. **Add folder…** adds others. Find it on the screen with no space open and in the command palette (⌘P). A folder in Documents, Desktop or Downloads isn't looked inside until you import it, so
   macOS doesn't ask for access just to show the list.
 - Every install starts with one space, [**General**](#general).
 - The agent in any space can make a new one for you. A card first shows its name, folders, files, permissions and first
@@ -77,7 +76,7 @@ something without you copying it across.
 
 ## Search and commands
 
-- **⌘O** (**Ctrl+O** on Windows and Linux) searches every space by name and by what was said in them. The
+- **⌘O** (**Ctrl+O** on Windows and Linux), or the **Search** row under Home in the left sidebar, searches every space by name and by what was said in them. The
   messages it finds are grouped by chat, each group under the chat's name: a chat whose name matches comes first, then
   the chats with the most matches. **↑** and **↓** go through every match in order, and **Enter** opens the chat at it.
 - **⌘K** (**Ctrl+K**) opens the actions for the chat you're in, under its name at the top: **Rename** (the name turns
@@ -98,7 +97,7 @@ something without you copying it across.
 
 ## Sidebar navigation
 
-The left sidebar starts with the **Home** screen, then anything your extensions add, such as
+The left sidebar starts with the **Home** screen and [**Search**](#search-and-commands), then anything your extensions add, such as
 **Artifacts**, **Research** and **Notes**, each opening its popup. Your spaces come under them. The right sidebar's tabs are the panels extensions add, such as **Git**
 and **Memory**.
 
@@ -109,11 +108,11 @@ and **Memory**.
   usually Spaces, so it has none; drag a tab from the right onto the left sidebar and its bar shows, with **Spaces**
   first.
 - Put the rows in any order: drag one (it lifts and the others slide aside), or press **⌥↑** / **⌥↓** on a focused
-  row. This works for the left sidebar's **Home**, **Artifacts**, **Research** and **Notes** and for the right sidebar's tabs, as a list or as icons (**⌥←** / **⌥→** there). Each
+  row. This works for the left sidebar's **Home**, **Search**, **Artifacts**, **Research** and **Notes** and for the right sidebar's tabs, as a list or as icons (**⌥←** / **⌥→** there). Each
   item's shortcut goes with it. Once you've changed the order, **Reset order** in **Settings → Appearance → More → Icons**
   puts it back.
-- Drag an icon onto the other sidebar to move it there. A launcher moved to the right sidebar sits among its tabs. The
-  Home screen stays on the left.
+- Drag an icon onto the other sidebar to move it there. A launcher moved to the right sidebar sits among its tabs. **Home**
+  and **Search** stay on the left.
 - Each space remembers which tab each sidebar had open, so a coding space comes back to **Git** and a research space
   to **Memory**. A new space opens on the tab you used last. A subagent's chat shows its space's tabs. If a
   space's tab belongs to an extension you've turned off, the sidebar shows its first tab until you turn it back on.
@@ -146,7 +145,7 @@ extension shows while it waits for you (such as a plan to approve). Under them, 
 finished something you haven't seen. It shows in the main area, where a chat does. Reloading the window keeps you in the
 chat you were in.
 
-- Open it with the **Home** row, the first row at the top of the left sidebar (above Artifacts, Research and Notes), or
+- Open it with the **Home** row, the first row at the top of the left sidebar (above Search, Artifacts, Research and Notes), or
   **⌘1** (**Ctrl+1**). **⌘⇧I** (**Ctrl+Shift+E** on Windows and Linux, where Ctrl+Shift+I opens the developer tools)
   goes there and back. The row shows how many cards wait. With none waiting, a small dot means there are new replies, or
   an extension needs a download. It's there with or without a chat open, and it can't be hidden.
@@ -324,8 +323,8 @@ doesn't make it again.
   matches the app you have.
 - Home's message box writes to it unless you pick another space.
 - Other spaces can read it, as they can any space, while **Spaces can see each other** is on.
-- **⌘1** opens Home, and **⌘2** to **⌘9** (**Ctrl** on Windows and Linux) go to your other spaces from the top of the
-  sidebar down, as they're listed right now. General has no number, since Home's box writes to it. Pin a space to keep its number.
+- **⌘1** opens Home, and **⌘2** to **⌘9** (**Ctrl** on Windows and Linux) go to your spaces from the top of the
+  sidebar down, as they're listed right now, General included. Pin a space to keep its number.
 
 <a id="home"></a>
 

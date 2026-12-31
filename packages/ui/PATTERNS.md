@@ -298,6 +298,8 @@ The side panel's tabs and Settings pages are made of sections.
 - **Default state:** a section holding something the user edits (instructions, About you) starts open; a list that
   can grow (Learned, tools, folders) starts folded once it has more than 8 items. Each fold remembers the
   user's own open or closed state.
+- **Folds glide:** `Advanced` and `Fold` do it, and any other `<details>` in Settings takes `useFoldGlide` (rows.tsx).
+  Only for a click: search, links and the browser's find open one at once.
 - **Max height:** an open list stops at about 8 rows (240 px) and scrolls inside, with `useEdgeFade`'s fade at the
   edge.
 - **Long lists sort:** a list that can grow past one screen gets `SortControl`, with the same keys used elsewhere
@@ -367,6 +369,7 @@ the way in stays visible and shows its keys.
   `rename` (Bookmarks, Notes, Artifacts) use it; extensions get it by giving a list `rename` and its rows
   `rename: { value }`. The name of what a popup shows (an open note or artifact) is a `heading` with `rename`: F2 or
   a double-click on it, or a ⋯ / Actions entry `{ label: 'Rename', rename }`, turns it into the same field.
+  A name that can't be saved (offline) stays in its field and a toast says why; the field takes the cursor only as it opens.
 - **Never four text buttons in a row.** Research's Beside chat, Copy, Download and Evidence become Beside chat
   (primary) and Actions.
 - **One look per kind:** every button is `Button` (sentence case). Icon buttons are `Button size="icon"` with a `Hint`
@@ -520,11 +523,11 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
 ```
 
 - **The message box is the action.** An empty chat has no glyph tile and says only what the box can't: an
-  invitation, one quieter line on where agents work and the palette's key.
+  invitation, one quieter line on where agents work and, in a space with a folder, the palette's key.
 - **Questions to start with are on Home** (`InboxWelcome`), under the message box, sent to General as they're
   clicked whatever the box is set to. They go for good with the first message in any space, and never show in a space.
-- **Never repeat what's a step away.** New space is in the sidebar; Add a folder is the header's folder button, which a
-  folderless space's line points at. Don't add a second button for either.
+- **Never repeat what's a step away.** New space is in the sidebar; Add a folder is the header's folder button.
+  Don't add a second button for either.
 - **Suggestions stay quieter than the box:** hairline pills (`CHIP`) or faint text links, never lifted cards or
   switches on a first screen.
 
