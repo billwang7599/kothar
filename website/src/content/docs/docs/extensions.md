@@ -48,7 +48,7 @@ These come with Kothar. Each one's page or section in Settings has a **Learn mor
 | Feature | Starts | What it does |
 |---|---|---|
 | [**Browser**](/docs/extensions/browser/) | Off until you connect Chrome | Agents browse in your own Chrome, with your logins, in a window of their own. Connect once in **Settings → Browser**; no extension needed. |
-| [**Home**](/docs/spaces/#home) | Always on | Your assistant beside your spaces, and Kothar's help: it answers how Kothar works from a guide that ships with the app. It can list, read and message every space, and make new ones. |
+| [**Spaces and guide**](/docs/spaces/#general) | Always on | The agent in any space can make a new space, once you say yes, and answer how Kothar works from a guide that ships with the app. |
 | [**MCP servers**](#your-own-mcp-servers) | Always on | Connects GitHub, Linear, Notion and other MCP servers to every engine. Kothar is their only client, so keys stay in Kothar and each call is asked for and recorded. A server's tool that comes with a page (an MCP App: a chart, form or map) shows it under its call, sandboxed; its button clicks that run tools ask you first, unless the server's **Ask before calls** allows them. **Show MCP Apps in chats**, and each server's **MCP Apps** switch, turn them off. Each space turns servers on or off in its sidebar's **MCP** tab (see [Which spaces get a server](#which-spaces-get-a-server)). |
 | [**Memory**](/docs/memory/) | On | Every chat remembers its whole conversation, and keeps what the agent learned in front of every session. |
 | [**Plan**](/docs/extensions/plan/) | Always on | Pick **Plan first** in the message box's mode menu. The agent can only read while it works out a plan. The plan shows in full in the chat, with **Approve**, **Edit**, **Choose steps** and **Cancel** under it; **Choose steps** approves only some steps and sends the rest back with a note. While it waits, the bar above the message box says **Plan ready**, and its **Show plan** button scrolls back up to the plan and highlights it. On the Home screen, the plan's card also has **Approve**, so you can start the work from there. The **Plan** tab ticks off its steps; its row opens the plan in a popup whose list, like Notes', goes from this space's plan to **All**, every space's. |
@@ -90,8 +90,7 @@ The reviewer's instructions are under **Prompts** on its Settings page.
 
 The Artifacts library and Research open on the space you're in, with its name at the top: **All › Kothar**.
 Click **All**, the ← before it, or press Esc, Backspace or ⌘↑ (when you aren't typing in a box) to go up a level; at **All**, Esc closes the window. There,
-each space is a folder with how many items it holds and when one last changed, your space first. In Home they open at
-**All**.
+each space is a folder with how many items it holds and when one last changed, your space first.
 
 - **Search** looks in the folder you're in. At **All** it looks in every folder and shows where each result is.
 - **Opening a popup again** starts on your space, whatever folder you left it in.

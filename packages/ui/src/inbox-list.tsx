@@ -23,6 +23,7 @@ import type { ChatView } from './state.ts'
 import { MUTED_WRAP } from './shared-classes.ts'
 import { goneWords, SetupRow, setupKey } from './inbox-extensions.tsx'
 import { InboxRowFrame } from './inbox-row.tsx'
+import { InboxWelcome, unusedFirstSpace } from './inbox-welcome.tsx'
 import { setupCards, type SetupCard } from './setup-notice.tsx'
 
 // How long an answered card stays as one folded line before it leaves.
@@ -34,6 +35,8 @@ const FRAME_MS = 16
 type InboxListProps = InboxComposeProps & {
   // Kothar's extensions, for those with something to download.
   extensions: ExtensionInfo[]
+  /** Say which community extensions there are, while General is unused (inbox-welcome.tsx). */
+  suggest?: boolean
   /** Leaves the Inbox for this chat. */
   select: (chatId: string) => void
 }
@@ -98,7 +101,7 @@ export function focusCard(entry: InboxEntry, wait = FIND_MS) {
  * box to start something new in any space (inbox-compose.tsx).
  * Memoized: the window draws every frame while a reply streams, and its chats (main.tsx's, quiet.ts) stay the same then.
  */
-export const InboxList = memo(function InboxList({ extensions, ...compose }: InboxListProps) {
+export const InboxList = memo(function InboxList({ extensions, suggest = false, ...compose }: InboxListProps) {
   const { chats, connected, send, select } = compose
   const entries = inboxEntries(chats)
   const cards = setupCards(extensions)
@@ -159,6 +162,7 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
   const spaces = sphereSpaces(chats, entries, replies)
   const sphere = useSphereOut()
   const empty = groups.length + replyRows.length + setups.length === 0
+  const unused = groups.length + replyRows.length === 0 ? unusedFirstSpace(chats) : undefined
   // The box holds unsent words. Read as it is now: what comes in is what draws the list, never a keystroke.
   const writing = !!draftOf(INBOX_TARGET).trim()
   // A lone card shows open until the user closes it; otherwise rows start closed. A reply never takes that from the one
@@ -251,7 +255,7 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
   const both = groups.length > 0 && replyRows.length > 0
   return (
     <InboxCompose {...compose}>
-      {(box) => (
+      {(box, ask) => (
         <div
           ref={shown}
           tabIndex={-1}
@@ -269,7 +273,8 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
           </p>
           {box}
           <HeldPlace rows={shownRows} />
-          {empty ? (
+          {unused && <InboxWelcome space={unused} connected={connected} ask={(text) => ask(unused, text)} extensions={extensions} suggest={suggest} />}
+          {empty ? !unused && (
             <p className="pb-16 text-center text-sm text-pretty text-muted" data-inbox-empty>
               {NOTHING_WAITS} {INBOX_FILLS}
             </p>

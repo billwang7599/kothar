@@ -29,18 +29,11 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 export function processTools({ listOf, logDir, load }: Lists, { start, stop }: Runner, options: { now: () => number; settleMs: number; stopWaitMs: number }): Extension['tools'] {
   const { now, settleMs, stopWaitMs } = options
 
-  // Home's chat id: the one space with no work folder of its own.
-  const HOME = 'main'
-
   const spaceOf = (host: ExtensionHost, caller: ChatSummary): SpaceDetail & { workDir: string } => {
     const space = host.space(caller.id)
     // The first line is what the chat's row shows for the failed call, and what the agent passes on: say it plainly.
     if (!space?.workDir)
-      throw new Error(
-        space?.id === HOME
-          ? 'Home has no work folder, so processes can’t run here. Open a space with a folder, or make one, and start it there.'
-          : 'This space has no work folder, so processes can’t run in it.',
-      )
+      throw new Error('This space has no work folder, so processes can’t run in it.')
     if (!load(host, space.id)) {
       const file = join(logDir(host, space.id), LIST_FILE)
       throw new Error(`Kothar can’t read this space’s list of processes just now (${file}), so nothing was changed. Try again in a moment.`)
@@ -94,8 +87,7 @@ export function processTools({ listOf, logDir, load }: Lists, { start, stop }: R
         'starts; it must be inside the space’s work folder or a checkout). Refuses a duplicate of one already ' +
         'running. Returns its id, status, the first lines it printed, and its address once it opens a port. ' +
         "With notify: 'exit', a message with its exit code and last lines wakes you once it exits on its own, so " +
-        'you can start a command that finishes (a CI watch, a long build or test run), carry on, and not poll. ' +
-        'Home has no work folder, so it can’t start processes: there, tell the user to open or make a space instead.',
+        'you can start a command that finishes (a CI watch, a long build or test run), carry on, and not poll.',
       inputSchema: {
         type: 'object',
         properties: {

@@ -317,6 +317,7 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, pl
                 role="option"
                 aria-selected={i === at}
                 aria-disabled={entry.disabled || undefined}
+                aria-description={entry.disabled ? entry.hint : undefined}
                 {...GLIDE_ROW}
                 data-danger={entry.danger || undefined}
                 className={`relative flex min-h-26 cursor-default items-center gap-12 rounded-sm px-8 py-4 text-sm ${
@@ -339,6 +340,8 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, pl
                 <span className="min-w-[8ch] flex-1 [overflow-wrap:normal] [word-break:normal]">
                   {entry.checked && <span className="sr-only">(selected) </span>}
                   {entry.label}
+                  {/* A finger has no hover to bring up why it's off. */}
+                  {BY_FINGER && entry.disabled && entry.hint && <span className="block text-sm" aria-hidden="true">{entry.hint}</span>}
                 </span>
                 {keysOf && <Keys binding={keysOf} className="min-w-0 shrink truncate text-faint" />}
               </li>

@@ -21,7 +21,7 @@ import { useCarryoverRead } from './setup-store.ts'
 export { receiveCarryover, resetCarryover } from './setup-store.ts'
 
 export const CARRYOVER_HINT = 'Read on this Mac with no model call: nothing leaves it.'
-export const CARRYOVER_PERMISSIONS_NOTE = 'Not applied: Kothar starts on Always ask.'
+export const CARRYOVER_PERMISSIONS_NOTE = 'Not applied: Kothar uses its own permissions.'
 
 /** What the user ticked from the answer, and the folders it named that exist. */
 export function useCarryOver(open: boolean) {

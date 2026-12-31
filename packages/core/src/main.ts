@@ -31,8 +31,8 @@ import { startServer } from './server.ts'
 import { publishedPorts, retireOldEntries, savePublishedPorts } from './tailscale.ts'
 import type { Adapter, Machine } from './shared.ts'
 
-/** What a brand-new install's permissions start as: the built-in Always ask profile. */
-export const NEW_INSTALL_PROFILE = 'always-ask'
+/** What a brand-new install's permissions start as: agents work freely in their space, sandboxed, and ask beyond it. */
+export const NEW_INSTALL_PROFILE = 'allow-within-space'
 
 export { ALREADY_RUNNING } from './garage-lock.ts'
 
@@ -161,6 +161,7 @@ export async function startCore(
       defaultEngine,
       machine,
       extensions,
+      firstSpace: true,
       brokenExtensions,
       community,
       ...(home && { home }),

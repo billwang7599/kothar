@@ -6,6 +6,7 @@ import { act, createElement } from 'react'
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest'
 import type { CoreMessage } from '@kothar/core/shared'
 import { BUTTON_REST_MS, EDGE_REST_MS, GRACE_MS, PAST_EDGE_MS } from './edge-peek.tsx'
+import { showInbox } from './inbox-shown.ts'
 import type { Action } from './state.ts'
 
 // Before anything is imported, as Motion keeps the requestAnimationFrame it finds then: the slides run on this clock too.
@@ -93,7 +94,6 @@ beforeAll(async () => {
   vi.stubGlobal('innerWidth', 1200)
   Element.prototype.scrollIntoView = vi.fn()
   localStorage.setItem('kothar.selectedChat', 's1')
-  sessionStorage.setItem('kothar.inChat', 'true')
   localStorage.setItem(SIDEBAR_OPEN_KEY, 'false')
   document.body.appendChild(document.createElement('div')).id = 'root'
   await act(async () => void (await import('./main.tsx')))
@@ -118,6 +118,8 @@ beforeAll(async () => {
       restart: { changes: [], canRestart: true },
     } as unknown as CoreMessage as Action),
   )
+  // The window opens on Home; these are about a chat's.
+  act(() => showInbox(false))
 }, 120_000)
 
 afterEach(async () => {

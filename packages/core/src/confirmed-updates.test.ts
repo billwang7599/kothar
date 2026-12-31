@@ -3,6 +3,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { ExtensionManifest } from '@kothar/extension-api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeAdapter } from './adapters/fake.ts'
@@ -188,12 +189,14 @@ describe('an extension that is on, updated', () => {
 
 describe('updated while the list of approved extensions can’t be read', () => {
   const WAITS = /^Extension counter 1\.1\.0 is installed, but Kothar can't read its list of the extensions you turned on just now, so the new version won't run yet\. Restart Kothar, then turn it on again in Settings → Extension counter\.$/
-  // Says its version in globalThis when its code is run, so a test sees any run of the new files.
-  const noting = (id: string, version: string) => `globalThis.kotharRan = [...(globalThis.kotharRan ?? []), '${version}']\n${code(id, version)}`
-  const ran = () => (globalThis as { kotharRan?: string[] }).kotharRan ?? []
+  // Says its version and file in globalThis when its code is run, so a test sees any run of the new files. Only its own:
+  // an update from the test before can still be starting after that one's clean-up.
+  const noting = (id: string, version: string) => `globalThis.kotharRan = [...(globalThis.kotharRan ?? []), ['${version}', import.meta.url]]\n${code(id, version)}`
+  const ran = (garage: string) =>
+    ((globalThis as { kotharRan?: [version: string, file: string][] }).kotharRan ?? []).flatMap(([version, file]) => (file.startsWith(pathToFileURL(garage).href) ? [version] : []))
   const update = release('counter', '1.1.0', { uses: ['commands', 'run'] }, noting('counter', '1.1.0'))
   const confirmed = shownAs('counter', '1.1.0', { main: hash(noting('counter', '1.1.0')), added: ['run'] })
-  afterEach(() => delete (globalThis as { kotharRan?: string[] }).kotharRan)
+  afterEach(() => delete (globalThis as { kotharRan?: unknown }).kotharRan)
 
   it.each([
     ['since before Kothar started', true, confirmed],
@@ -209,7 +212,7 @@ describe('updated while the list of approved extensions can’t be read', () => 
     // Nor when something else would start it: the switch for all of them.
     t.handle({ type: 'communityExtensions.setEnabled', enabled: false })
     t.handle({ type: 'communityExtensions.setEnabled', enabled: true })
-    expect(ran()).not.toContain('1.1.0')
+    expect(ran(t.garage)).not.toContain('1.1.0')
     expect(t.info('counter').community?.running).not.toBe('1.1.0')
 
     // The next start, still unread: on, and not run. Then readable: held until it's turned on.
@@ -221,7 +224,7 @@ describe('updated while the list of approved extensions can’t be read', () => 
     const [held] = await again()
     expect(held).toMatchObject({ held: 'it changed from 1.0.0, which you turned on, to 1.1.0' })
     expect(held!.extension).toBeUndefined()
-    expect(ran()).not.toContain('1.1.0')
+    expect(ran(t.garage)).not.toContain('1.1.0')
   })
 
   it('runs once it’s turned on, after the list is back', async () => {
@@ -232,10 +235,10 @@ describe('updated while the list of approved extensions can’t be read', () => 
     t.handle({ type: 'extension.setEnabled', extensionId: 'counter', enabled: true })
     expect(t.info('counter')).toMatchObject({ enabled: true, community: { version: '1.1.0', approved: { version: '1.1.0' } } })
     // From the next start, as any extension just turned on.
-    expect(ran()).not.toContain('1.1.0')
+    expect(ran(t.garage)).not.toContain('1.1.0')
     const [next] = await loadCommunityExtensions(t.garage, (id) => savedOn(t.garage, id), (id) => savedSwitch(t.garage, id))
     expect(next).toMatchObject({ extension: { description: '1.1.0' } })
-    expect(ran()).toContain('1.1.0')
+    expect(ran(t.garage)).toContain('1.1.0')
   })
 
   it('stays on as any confirmed update once the list is back, though Kothar started without it', async () => {

@@ -59,7 +59,7 @@ describe('a one-shot call', () => {
       return 'Short'
     })
     expect(await t.complete({ ...request, chatId: 'c1' }, memory)).toBe('Short')
-    expect(t.asked).toEqual([expect.objectContaining({ ...request, model: 'small', cwd: join(t.work, 'home') })])
+    expect(t.asked).toEqual([expect.objectContaining({ ...request, model: 'small', cwd: join(t.work, 'scratch') })])
     // Which chat it's for is Kothar's to know, not the engine's.
     expect(t.asked[0]).not.toHaveProperty('chatId')
     expect(t.connectivity.success).toHaveBeenCalledTimes(1)

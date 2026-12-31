@@ -88,7 +88,7 @@ import { errorReason } from './chat/error-words.ts'
 import { needsSignIn } from './sign-in-again.tsx'
 import type { QueuedMessages as Queue } from './chat/queued-messages.tsx'
 import { lateView } from './late.ts'
-import { announcement, focusCard, focusMessageBox, WAITING_CARD, waitingCard } from './chat/waiting-card.ts'
+import { announcement, focusCard, WAITING_CARD, waitingCard } from './chat/waiting-card.ts'
 import { turnEnded } from './chat/turn-announcement.ts'
 
 /**
@@ -360,8 +360,6 @@ type ChatProps = {
   detailViews?: State['detailViews']
   terminalErrors?: State['terminalErrors']
   modelLists?: ModelLists
-  // For Home's first welcome, which suggests a few community extensions: undefined while the Marketplace is off.
-  market?: Pick<State, 'communityExtensions' | 'marketFailures'>
   columnPx: number
   notify: (message: string) => void
   workFolder: WorkFolder
@@ -1922,28 +1920,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
             <StepsOpen.Provider value={stepsShown}>
               <ReportsOpen.Provider value={reportsShown}>
                 {chat.items.length === 0 && !chat.draft && (
-                  <EmptyChat
-                    chatId={chat.id}
-                    name={chat.name}
-                    home={chat.extension === 'home'}
-                    folder={folder}
-                    connected={connected}
-                    ask={(text) => {
-                      send({ type: 'chat.send', chatId: chat.id, text })
-                      focusMessageBox()
-                    }}
-                    cantRun={engineOff}
-                    suggestions={
-                      props.market && {
-                        extensions: props.extensions ?? [],
-                        communityExtensions: props.market.communityExtensions,
-                        marketFailures: props.market.marketFailures,
-                        offline: offline.offline,
-                        connected,
-                        send,
-                      }
-                    }
-                  />
+                  <EmptyChat name={chat.name} folder={folder} />
                 )}
                 {abovePx > 0 && <div className="shrink-0" style={{ height: abovePx }} aria-hidden="true" data-gone="above" />}
                 {loadingOlder && (

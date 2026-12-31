@@ -1,6 +1,7 @@
 // Where the Inbox's message box (inbox-compose.tsx) writes to. Apart from it, as launch code hands the box a space made for
 // it, and gives back a message the core refused; the box itself loads with the Inbox.
 import { useSyncExternalStore } from 'react'
+import { FIRST_SPACE_ID } from '@kothar/core/shared'
 import { fresh } from './chat/outbox.ts'
 import { computerKey } from './computer-key.ts'
 import { draftOf } from './drafts.ts'
@@ -51,7 +52,7 @@ export function setInboxTo(next?: InboxTo) {
  * The space a message goes to unless the user says otherwise: the main chat, by its id whatever it's called, else (gone or
  * archived) the first space in the sidebar's order, which `spaces` is in.
  */
-export const defaultSpace = <Space extends { id: string }>(spaces: readonly Space[]) => spaces.find((s) => s.id === 'main') ?? spaces[0]
+export const defaultSpace = <Space extends { id: string }>(spaces: readonly Space[]) => spaces.find((s) => s.id === FIRST_SPACE_ID) ?? spaces[0]
 
 // A message's id says it came from the box, so one refused finds its way back, after a reload too.
 const FROM_INBOX = 'inbox-'

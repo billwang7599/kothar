@@ -102,8 +102,8 @@ How Kothar talks, in buttons, hints, errors and agent reports.
 | Thing | What it is, as the user sees it | Design rule |
 |---|---|---|
 | **Spaces** | A named chat with its own folders and instructions; the sidebar's main list | Rows show the name only; status by exception (a dot only when it isn't ordinary) |
-| **Home** | The personal assistant, pinned at the top of the sidebar, which sees every space and makes new ones | Always first; never shows files or folders |
-| **Launchers** | Home, Artifacts, Research and Notes: labelled rows at the top of the left sidebar, each opening its popup, but for Home, which opens in the main area ([PATTERNS.md → Home is a view](PATTERNS.md#home-is-a-view)); one hairline (12 above and below) then sets Home apart, the overall space, and only while both show | Same row as spaces; a count only above zero, or Home's quiet dot ([PATTERNS.md → Sort, filter and search](PATTERNS.md#sort-filter-and-search)); the popup layout in [PATTERNS.md → Popups](PATTERNS.md#popups) |
+| **General** | The space every install starts with | A row like any space's: no icon, no fixed place |
+| **Launchers** | Home, Artifacts, Research and Notes: labelled rows at the top of the left sidebar, each opening its popup, but for Home, which opens in the main area ([PATTERNS.md → Home is a view](PATTERNS.md#home-is-a-view)) | Same row as spaces; a count only above zero, or Home's quiet dot ([PATTERNS.md → Sort, filter and search](PATTERNS.md#sort-filter-and-search)); the popup layout in [PATTERNS.md → Popups](PATTERNS.md#popups) |
 | **Composer** | The message box: one calm row under it with Attach, the model's short name, an icon shield for permissions, Research, and one round button that is Send, or Stop while a turn runs and the box is empty. Extras fold into one ⋯ when narrow | Typing adds or removes no button; the round one crossfades between Stop and Send, Esc stops, and Enter's meaning is in Send's hint ([INTERACTIONS.md → Send and Stop](INTERACTIONS.md#17-send-and-stop)). While a turn runs the placeholder says it in plain words ("Working… Type to add to this turn"), never "steers". While an extension waits on the user (a plan to approve, Chrome handed over) nothing is working, so the box reads as the user's turn: no shimmer, Send in place of Stop (Esc still stops), and "Write back, or answer above", with no "when" a narrow box would cut. The shield is the one place that says the chat's permissions: the header shows Allow all only when there's no box. Its menu gives each profile one short line, the full rules in the row's tooltip. Shift+Tab always moves focus; ⌘⇧P (remappable) switches Always ask ⇄ Read only. `/` opens a **tray** out of the box's top edge: the box's width and radius, on the box's own solid `bg-elevated` (never `material`, so the chat can't show through), its bottom tucked 12 px behind the box |
 | **Files in the box** | Each file waiting to go is a chip above the text (a 48 px square for a picture), with × at its corner. Past about two rows the chips scroll in place, fading at the edge where there's more (`edge-fade-y`), and the list is a Tab stop then | Many files never push the chat away. A file that didn't upload stays, its edge and size line red, and one red line under the chips (outside their scroll, so never out of sight) says why, with **Try again** while the same file can still go, or Remove. `PendingFiles`, chat/composer.tsx |
 | **Memory** | Every chat remembers its whole conversation: recent messages in full, older ones as short summaries, each covering more the older it is. The Memory view draws this as nested cells | Show summaries in plain words; ids and token counts quiet, on the right |
@@ -816,14 +816,14 @@ space open) it sits in the middle instead. Home has none: its message box is wha
 under it. Layout rules are in [PATTERNS.md → Empty states](PATTERNS.md#empty-states).
 
 **Empty chats are calmer still.** A chat with no messages already has its
-message box, the thing to do, so its empty state has no glyph tile and only what the box can't say. **Home:** one
-greeting line ("Ask Home anything.", `text-body` semibold), a few quiet starter questions, and for a new user one faint
-line of community extensions to try; nothing repeated from elsewhere (New space lives in the sidebar). **A space:** an invitation ("What should we
+message box, the thing to do, so its empty state has no glyph tile and only what the box can't say. It's an invitation ("What should we
 work on in Garden planner?", `text-body` semibold), one quieter `text-sm` line on where agents work (the folder in the
 code face), and one key, the palette's (`PaletteHint`; none on a touch screen), since ⌘P reaches every other. No
-starters, no "Drop files" line (dragging shows its own overlay) and no Add a folder button: the header's folder button
-is the one way, and the line points at it. Starters use `CHIP` (starters.tsx), a
-quiet pill: hairline border, `--muted` text, no lift or shadow, so a suggestion never reads louder than the box; hover
+"Drop files" line (dragging shows its own overlay) and no Add a folder button: the header's folder button
+is the one way, and the line points at it. Starters are on Home
+instead, under its message box until General has a message (`InboxWelcome`, inbox-welcome.tsx): one muted `text-sm` line
+("Ask General anything."), a few questions, and for a new user one faint line of community extensions to try. They use
+`CHIP` (starters.tsx), a quiet pill: hairline border, `--muted` text, no lift or shadow, so a suggestion never reads louder than the box; hover
 brings the text to `--text` with the accent edge, pressed settles a shade darker.
 
 ## Home's sphere
@@ -1215,7 +1215,7 @@ install it sent is still followed), so the notice is never shown twice; it's bac
 
 ## Suggesting community extensions
 
-Home's first welcome (an empty Home) names the idea once for a new user, quietly (`SuggestedLine` in
+Home's first welcome (while General is unused) names the idea once for a new user, quietly (`SuggestedLine` in
 `chat/suggested-extensions.tsx`): one faint `text-sm` line under the starters, "Community extensions to try: Git ·
 Notes · Research", from a list that ships with Kothar (`SUGGESTED_EXTENSIONS`). Each name is a `--muted` text button
 (its one-line description in a tooltip) that opens the Marketplace on its entry, where Install asks once and turns it

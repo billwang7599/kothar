@@ -200,7 +200,7 @@ describe('the sidebar', () => {
     act(() => [...document.querySelectorAll<HTMLElement>('[role="option"]')].findLast((i) => i.textContent === label)!.click())
 
   test('Delete asks with a danger confirm that names what goes and what stays', async () => {
-    nav([C, W])
+    nav([A, C, W])
     menuOf('Gamma')
     await act(async () => pick('Delete…'))
     const text = dialog()!.textContent!
@@ -222,7 +222,7 @@ describe('the sidebar', () => {
   })
 
   test('Archive shows an Undo that unarchives', () => {
-    nav([C])
+    nav([A, C])
     menuOf('Gamma')
     pick('Archive')
     expect(sent.at(-1)).toEqual({ type: 'chat.archive', chatId: 'c', archived: true })

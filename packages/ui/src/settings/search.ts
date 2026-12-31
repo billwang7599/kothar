@@ -112,11 +112,11 @@ export const hasRowsOf = (extension: ExtensionInfo) =>
   !!(extension.setup || extension.settings.length || extension.settingsView || extension.needs || extension.loadError || extension.market)
 
 /**
- * A part of Kothar with a chat of its own (alwaysOn, ownsChat: Home) and only prompts to change: they show in Agents ›
+ * A part of Kothar with nothing to set but prompts (the home extension's tools): they show in Agents ›
  * Prompts, with no page. Any other always-on one (Processes) is listed with a page, like the rest of the core pieces.
  */
 export const promptsOnly = (extension: ExtensionInfo) =>
-  !!extension.alwaysOn && !!extension.ownsChat && !extension.setup && !extension.settings.length && !extension.settingsView && !!extension.prompts?.length
+  !!extension.alwaysOn && (!!extension.ownsChat || extension.id === 'home') && !extension.setup && !extension.settings.length && !extension.settingsView && !!extension.prompts?.length
 
 const FOUND = ['bg-accent/12', 'ring-4', 'ring-accent/12']
 

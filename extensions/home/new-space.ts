@@ -6,6 +6,9 @@ import type { ExtensionPermissionRequest } from '@kothar/extension-api'
 
 export type NewSpace = { name: string; prompt?: string; folders?: string[]; files?: string[]; engine?: string }
 
+/** What the space may do without asking, by name and in a line (host.newSpacePermissions). */
+type Permissions = { name: string; about: string }
+
 type Kind = 'folder' | 'file'
 // is: which folder it was when the user was asked. A file is known by its path: editors save one by replacing it.
 type Place = { path: string; kind: Kind; is: string }
@@ -56,11 +59,12 @@ export function plannedSpace(asked: NewSpace) {
 }
 
 /** The card: the message last, whole, so nothing written in it can pass for the folders above it. */
-export function spaceAsk({ name, folders, files, engine, prompt }: ReturnType<typeof plannedSpace>): ExtensionPermissionRequest {
+export function spaceAsk({ name, folders, files, engine, prompt }: ReturnType<typeof plannedSpace>, permissions: Permissions): ExtensionPermissionRequest {
   const parts = [
     ...(folders.length ? [`Folders it can work in:\n${folders.join('\n')}`] : []),
     ...(files.length ? [`Files it can read:\n${files.join('\n')}`] : []),
     ...(folders.length || files.length ? [] : ['No folders or files.']),
+    `Permissions: ${permissions.name}\n${permissions.about}`,
     ...(engine === undefined ? [] : [`Engine: ${engine}`]),
     prompt === undefined ? 'No first message: it waits for yours.' : `First message:\n${prompt}`,
   ]

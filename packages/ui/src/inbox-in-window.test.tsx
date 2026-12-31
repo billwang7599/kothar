@@ -179,9 +179,11 @@ test('⌘1 opens it from a chat and stays when it already shows; ⌘2 on are the
   await press('1', 'Digit1')
   await press('1', 'Digit1')
   expect(inbox()).not.toBeNull()
-  await press('2', 'Digit2')
+  await press('3', 'Digit3')
   expect(inbox()).toBeNull()
   expect(chosen()).toEqual(['blog'])
+  await press('2', 'Digit2')
+  expect(chosen()).toEqual(['shop'])
 })
 
 test('the hidden chat’s own keys do nothing, and work again once it’s back', async () => {

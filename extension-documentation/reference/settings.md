@@ -27,7 +27,7 @@ const reminders: Extension = {
       default: 'short',
     },
     { key: 'maxWords', label: 'Max words per reply', type: 'number', default: 300, min: 50, integer: true },
-    { key: 'onlySpaces', label: 'Only in spaces', description: 'Skip Home and subagents.', type: 'boolean', default: true },
+    { key: 'onlySpaces', label: 'Only in spaces', description: 'Skip subagents.', type: 'boolean', default: true },
   ],
   instructions({ chat }, { values }) {
     if (values.onlySpaces && (chat.extension !== undefined || chat.worker)) return undefined
@@ -189,7 +189,7 @@ const extension: Extension = {
 - An extension with prompts gets a page in Settings, even with no settings. An `instructions` hook with no
   `instructions` prompt still works; the Inspector shows its text as not editable.
 - Every core extension's hidden text is a prompt: Browser, Processes, Skills, Memory (and its summarizers), Plan,
-  Reconnect and Home's role. Their defaults are exactly the text they sent before they were prompts.
+  Reconnect. Their defaults are exactly the text they sent before they were prompts.
 - Kothar's own instructions (where agents may write, folder modes, checkouts) are shown in the Inspector but can't be
   edited, since they carry its safety rules.
 
@@ -331,7 +331,7 @@ export default {
 - **Not now** hides the tab's notice for that version only; a later version is offered again. Settings keeps **Update**
   until it has run, so the choice is never lost.
 - **Update** runs every waiting version, in version order, once per place: once for all of Kothar, or with
-  `per: 'space'` once in each space (and Home), with `spaceId` set. Each place is recorded as done as it finishes, in
+  `per: 'space'` once in each space, with `spaceId` set. Each place is recorded as done as it finishes, in
   plain files: `extensions/<id>/upgrades.json` in the main folder, and `chats/<space id>/<id>/upgrades.json` per space.
 - `pending` says whether a place has anything to do. Leave it out and every place counts. Keep it quick and synchronous,
   with no model calls: it's asked whenever Settings draws. A place with nothing to do is still marked done on Update.

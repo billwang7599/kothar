@@ -211,6 +211,7 @@ describe('deleting a message from a long chat', () => {
     disk.held = true
     const removed = t.remove(0)
     await flushing()
+    t.handle({ type: 'chat.create', name: 'Another' })
     void t.handle({ type: 'chat.delete', chatId: ID })
     letGo()
     await removed

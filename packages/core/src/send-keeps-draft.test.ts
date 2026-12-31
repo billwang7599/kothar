@@ -90,6 +90,7 @@ describe('a refused draft comes back', () => {
     const t = open()
     t.handle({ type: 'chat.create', name: 'Space' })
     const id = t.core.chats().find((c) => c.name === 'Space')!.id
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.archive', chatId: id, archived: true })
     t.handle({ type: 'chat.send', chatId: id, text: 'still here', draft: true })
     expect(t.refused()).toEqual([

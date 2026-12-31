@@ -20,7 +20,7 @@ const counter: Extension = {
     {
       id: 'counter',
       title: 'Counter',
-      shown: (chat) => chat.extension === undefined, // not in Home
+      shown: (chat) => chat.extension === undefined, // not in an extension's own chat
       render(chat) {
         const count = counts.get(chat.id) ?? 0
         return {
@@ -985,7 +985,7 @@ const summarize: Extension = {
       id: 'summarize',
       label: 'Summarize this chat',
       hint: 'Sends a message asking the agent to summarize the chat so far.',
-      shown: (chat) => !chat.worker, // leads and Home, not subagents
+      shown: (chat) => !chat.worker, // leads, not subagents
       run(chat, { host }) {
         host.send(chat.id, 'Summarize this chat so far in five bullet points.')
       },
@@ -1265,7 +1265,7 @@ const terse: Extension = {
 | `activeHint?` | Shown on hover over the picker while the mode is picked. Defaults to `hint`, then `label`. |
 | `prefix?` | Text put before the message the mode is sent with. The log keeps what the user typed. |
 | `default?` | Picked in a chat that has never set it, until its first message takes it. |
-| `shown(chat, context)` | Optional. Whether this chat lists the mode. Home is the Home extension's own chat, so `chat.extension` is set there: to leave out subagents, check `chat.worker`, not `chat.extension`. |
+| `shown(chat, context)` | Optional. Whether this chat lists the mode. `chat.extension` is set in an extension's own chat: to leave out subagents, check `chat.worker`, not `chat.extension`. |
 | `onChange(on, chat, context)` | Optional. Runs after the user picks or clears it, and when picking another mode turns it off. It doesn't run when a message takes it. A throw shows as an error; the new state stays. |
 
 `host.setToggle(chatId, id, on)` picks or clears it from the extension, also turning any other mode off, without

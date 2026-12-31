@@ -1,4 +1,4 @@
-import type { SpaceGroup } from '@kothar/core/shared'
+import { FIRST_SPACE_ID, type SpaceGroup } from '@kothar/core/shared'
 import { chatTree, groupOf, type ChatView } from './state.ts'
 
 /** The sidebar's groups and which of them are collapsed: spaces in a collapsed group aren't stepped through. */
@@ -6,7 +6,7 @@ type NavGroups = { groups: readonly SpaceGroup[]; collapsed: ReadonlySet<string>
 const NO_GROUPS: NavGroups = { groups: [], collapsed: new Set() }
 
 /**
- * Home (when its extension is on) and the spaces, top to bottom as the sidebar lists them; no workers or archived
+ * The spaces (and extensions' own chats), top to bottom as the sidebar lists them; no workers or archived
  * ones, and none hidden in a collapsed group except `keep` (the open one, which the sidebar still shows).
  */
 export const spaceOrder = (chats: ChatView[], nav: NavGroups = NO_GROUPS, keep?: string): ChatView[] =>
@@ -42,6 +42,6 @@ export function stepSpace(
   return order[at + by]?.id
 }
 
-/** The nth entry (from 1), as Cmd+1…9 jump to it. */
+/** The nth space (from 1) with General left out, as ⌘2…9 jump to them. General has no number: Home (⌘1) writes to it. */
 export const nthSpace = (chats: ChatView[], n: number, nav: NavGroups = NO_GROUPS): string | undefined =>
-  spaceOrder(chats, nav)[n - 1]?.id
+  spaceOrder(chats, nav).filter((c) => c.id !== FIRST_SPACE_ID)[n - 1]?.id

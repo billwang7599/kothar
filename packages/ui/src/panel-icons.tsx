@@ -14,7 +14,7 @@ const CORE_PATHS: Record<string, string> = {
   // Settings' nav: Permissions (a shield) and Shortcuts (a keyboard).
   shield: 'M8 2.5l4.5 1.6v3.6c0 2.7-1.9 4.8-4.5 5.8-2.6-1-4.5-3.1-4.5-5.8V4.1z',
   keyboard: 'M2 4.5h12v7H2zM4.5 7h0M6.8 7h0M9.2 7h0M11.5 7h0M5.5 9.5h5',
-  // Home, the main chat: a house (the sidebar's Home row draws the same one).
+  // Home, the screen: a house (the sidebar's first row).
   home: 'M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3v-3.5h2V13h3V6.5',
   // The Marketplace's category glyphs, on a card whose entry has no icon of its own: an extension, a theme.
   puzzle: 'M3 5.5h2.5a1.5 1.5 0 1 1 3 0H11v2.5a1.5 1.5 0 1 1 0 3v3H3z',

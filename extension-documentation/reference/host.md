@@ -46,9 +46,9 @@ it. `reaches` uses the same rule as Kothar's own `list_chats`, `read_chat`, `sea
 `stop_chat` tools:
 
 - A chat reaches its own subagents.
-- A chat that sees every chat, such as Home, also reaches every other chat, except other chats' subagents.
+- A chat that sees every chat (`seesAll`) also reaches every other chat, except other chats' subagents.
 - While **Settings → Permissions → Spaces can see each other** is on (the default), a space also reaches every other
-  space, but not their subagents, and not a chat an extension owns, such as Home. Kothar's own `stop_chat` never
+  space, but not their subagents, and not a chat an extension owns. Kothar's own `stop_chat` never
   stops one space from another; if your tool stops or changes a chat, refuse the same.
 - No chat reaches itself.
 
@@ -94,12 +94,13 @@ export { lastQuestion, workFolder }
 |---|---|
 | `send(chatId, text)` | Sends a message as if you typed it. If a turn is running, it waits in the queue behind it. It's logged with `from` set to your extension's id. |
 | `report(chatId, { name, text, error? })` | Hands the chat's agent the result of background work it started, as a subagent's final reply reaches its lead: shown in the transcript as a folded report under `name`, queued behind a running turn (or sent at once when the chat is idle), and waking the agent to tell the user. `text` is what the agent reads; `error` says why the work failed or ended early. Research uses it for runs the agent didn't wait for. Throws when the chat is gone or archived. |
+| `newSpacePermissions()` | What a space made now with `createChat` (no `parentId`) may do without asking: `{ name, about }`, the permission profile's name and a line on what it lets run. For telling the user before making one. Optional: older Kothar versions don't have it. |
 | `createChat({ name?, folders?, files?, engine?, parentId?, role?, quiet?, task? })` | Makes a new chat and returns `{ id }`. Without `parentId` it's a space and needs a `name`; `folders` and `files` are absolute paths that go into its context. With `parentId` it's a subagent: see [Start a subagent](#start-a-subagent). |
 | `retry(chatId)` | Sends the chat's last message again, ahead of anything queued. The chat still shows it once: its log gets a copy marked `again`. |
 | `continue(chatId, text)` | Carries on the chat's last turn with a prompt from Kothar, as a turn of its own. The agent sees the turn so far in its memory. The prompt isn't shown or logged as a message, and queued messages run after it. The chat must be idle. |
 | `interrupt(chatId)` | Asks a running turn to stop, as the Stop button does. For a subagent, that ends it, as `stop_chat` does: it reports what it has and is removed. One a restart cut off has reported already, so it's just removed. |
-| `addInstruction(text, chatId?)` | Adds `- text` on a line of its own at the end of an `AGENTS.md` the user edits: the chat's own with `chatId` (a subagent's goes to its space's), else the global one. Those files are the user's, so call it only in answer to the user's own click in your panel, such as "Move to instructions". Throws a short message for the user when the chat keeps no `AGENTS.md` (an extension's own chat, such as Home). |
-| `addContextFile(chatId, path)` | Adds a file to the chat's context (**Context → Files**), as the user adding it there does. It's pasted into the instructions of the chat's next sessions and its subagents'. A subagent's goes to its space. Throws a short message for the user when there's no such file, it's already there, or the chat keeps no files (an extension's own chat, such as Home). |
+| `addInstruction(text, chatId?)` | Adds `- text` on a line of its own at the end of an `AGENTS.md` the user edits: the chat's own with `chatId` (a subagent's goes to its space's), else the global one. Those files are the user's, so call it only in answer to the user's own click in your panel, such as "Move to instructions". Throws a short message for the user when the chat keeps no `AGENTS.md` (an extension's own chat). |
+| `addContextFile(chatId, path)` | Adds a file to the chat's context (**Context → Files**), as the user adding it there does. It's pasted into the instructions of the chat's next sessions and its subagents'. A subagent's goes to its space. Throws a short message for the user when there's no such file, it's already there, or the chat keeps no files (an extension's own chat). |
 
 ```ts
 import type { Extension } from '@kothar/extension-api'

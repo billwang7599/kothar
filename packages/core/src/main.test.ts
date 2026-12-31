@@ -118,8 +118,8 @@ it('starts the core from the environment and stops it', async () => {
   expect(await firstMessage('http://ui.test', 'wrong')).toBe(BAD_TOKEN_CLOSE_CODE)
 
   kothar.core.handle({ type: 'chat.create', name: 'App', folders: [tempDir()] }, () => {})
-  // Home (id main) ships with Kothar beside the space.
-  expect(kothar.core.chats().map((chat) => chat.id === 'main' ? 'Home' : chat.name).sort()).toEqual(['App', 'Home'])
+  // General (id main) is there beside the space.
+  expect(kothar.core.chats().map((chat) => chat.name).sort()).toEqual(['App', 'General'])
 
   await kothar.close()
   const again = await startCore({ env, adapters })
@@ -213,15 +213,16 @@ it('turns no engine on without KOTHAR_ENGINE', async () => {
   expect(kothar.core.engines().map((e) => e.enabled)).toEqual([false, false])
 })
 
-it('starts a new install on the Always ask profile, and leaves an existing garage as it was', async () => {
+it('starts a new install on Allow within space, and leaves an existing garage as it was', async () => {
   const garage = tempDir()
   const kothar = await startCore({ env: { KOTHAR_GARAGE: garage, KOTHAR_PORT: String(port) }, adapters })
   cleanups.push(() => kothar.close())
   const saved = JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))
-  expect(saved.defaultProfile).toBe('always-ask')
-  expect(kothar.core.workFolder().defaultProfile).toBe('always-ask')
-  expect(saved.autoRunCommands).toBe(false)
-  expect(saved.autoRead).toBe(false)
+  expect(saved.defaultProfile).toBe('allow-within-space')
+  expect(kothar.core.workFolder().defaultProfile).toBe('allow-within-space')
+  expect(saved).toMatchObject({ autoReadInSpace: true, autoRunCommands: true, autoRead: false, autoNetworkCommands: false, allowAll: false })
+  // General starts on it too.
+  expect(kothar.core.chats()).toMatchObject([{ id: 'main', profile: 'allow-within-space', autoRunCommands: true }])
   await kothar.close()
 
   const old = tempDir()
@@ -298,7 +299,7 @@ async function runCore(engine: string, signalOptions = '{}') {
       KOTHAR_WORK: ${JSON.stringify(join(garage, 'work'))},
       KOTHAR_PORT: '0',
     }
-    // A chat an extension owns, as Home is: it runs in the scratch folder, work/home.
+    // A chat an extension owns: it runs in the scratch folder, work/scratch.
     const owner = { id: 'owner', name: 'Owner', description: '', enabledByDefault: true, chats: [{ id: 'main', name: 'Main', instructions: '' }] }
     const kothar = await startCore({ env, adapters: [engine], extensions: [owner] })
     closeOnSignals(kothar.close, ${signalOptions})
@@ -380,7 +381,7 @@ it('asks engines to stop, then waits for them to shut down before exiting on a s
   expect(lines.indexOf('engine got interrupt')).toBeLessThan(lines.indexOf('engine got SIGTERM'))
   expect(core.exitCode).toBeNull()
   expect(await exited).toBe(0)
-  expect(existsSync(join(realpathSync(garage), 'work', 'home', marker))).toBe(true)
+  expect(existsSync(join(realpathSync(garage), 'work', 'scratch', marker))).toBe(true)
   expect(alive(enginePid)).toBe(false)
 })
 

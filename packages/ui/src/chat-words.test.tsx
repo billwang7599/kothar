@@ -6,7 +6,7 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, ContextItem } from '@kothar/core/shared'
 import { Chat } from './chat.tsx'
-import { EMPTY_WORDS, EmptyChat } from './chat/empty-chat.tsx'
+import { EMPTY_WORDS } from './chat/empty-chat.tsx'
 import { AGENTS_EMPTY, blockedText } from './context-panel.tsx'
 import { FoldersBody } from './chat/folders-body.tsx'
 import { ALLOW_ALL_HINT, EDITS_ANYWHERE_ALL_HINT, EDITS_ANYWHERE_HINT, NOT_SANDBOXED_HINT } from './chat/header.tsx'
@@ -120,35 +120,9 @@ test('an empty space with no folder asks what to work on, says agents work in a 
   expect(named).toEqual(['Add a folder'])
 })
 
-test('an empty Home is one greeting line and a few quiet questions: no New space…, no explainer line', () => {
-  show(<EmptyChat chatId="c1" name="Home" home connected />)
-  expect(said()).toBe('Ask Home anything.How do I use Kothar?What are spaces?Plan my week')
-  const buttons = [...empty().querySelectorAll('button')]
-  expect(buttons.every((b) => b.hasAttribute('data-starter'))).toBe(true)
-  expect(empty().textContent).not.toContain('New space')
-  expect(empty().textContent).not.toMatch(/\bmods?\b/i)
-})
-
-test('an empty chat has no glyph tile, and Home’s questions are quiet hairline pills, not lifted ones', () => {
-  show(<EmptyChat chatId="c1" name="Home" home connected />)
-  expect(empty().querySelector('[data-empty-state] > span[aria-hidden]')).toBeNull()
-  const chip = empty().querySelector<HTMLElement>('[data-starter]')!
-  expect(chip.className).toContain('rounded-full')
-  expect(chip.className).toContain('text-muted')
-  expect(chip.className).not.toContain('shadow-raised')
-  expect(chip.className).not.toContain('bg-elevated')
-  show(<EmptyChat chatId="c2" name="Alpha" home={false} folder="/code/alpha" connected />)
-  expect(empty().querySelector('[data-empty-state] > span[aria-hidden]')).toBeNull()
-})
-
-test("Home's empty chat is the one a Home chat shows", () => {
-  showChat(view({ id: 'main', name: 'Home', extension: 'home' }))
-  expect(empty().textContent).toContain('Ask Home anything.')
-})
-
-test("Home's questions wait while Kothar isn't connected", () => {
-  show(<EmptyChat chatId="c1" name="Home" home connected={false} />)
-  expect([...empty().querySelectorAll('button')].every((b) => b.disabled)).toBe(true)
+test('General’s empty chat is the one any space has', () => {
+  showChat(view({ id: 'main', name: 'General' }))
+  expect(said()).toBe(EMPTY_WORDS.space('General') + EMPTY_WORDS.scratch)
 })
 
 const space: ChatView = view({ folders: ['/docs'] })

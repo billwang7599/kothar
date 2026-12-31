@@ -20,7 +20,7 @@ export function onLooking(changed: () => void) {
 export const useLooking = () => useSyncExternalStore(onLooking, isLooking)
 
 /**
- * Bold in the sidebar: a space (or Home) finished a turn the user hasn't seen. Workers never are; running and
+ * Bold in the sidebar: a space finished a turn the user hasn't seen. Workers never are; running and
  * waiting chats have their dot instead, and the chat open in a window the user is looking at is being seen right now.
  */
 export const showsUnread = (chat: ChatView, open: boolean) =>

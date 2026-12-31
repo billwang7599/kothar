@@ -19,8 +19,9 @@ by step, with pictures of what you'll see.
 |---|---|
 | **Engine** | A coding agent Kothar drives: Claude Code, Codex, OpenCode, Antigravity or an ACP agent. |
 | **Space** | A named chat with its own folders, files and `AGENTS.md`. Most work happens in a space. |
-| **Chat** | A conversation. Each space is a chat, and so are Home and subagents. Chats never run out and survive restarts. |
-| **Home** | Your personal assistant and Kothar's help: one chat that sees every space, makes new ones and answers how Kothar works. Part of Kothar, always on. |
+| **Chat** | A conversation. Each space is a chat, and so are subagents. Chats never run out and survive restarts. |
+| **Home** | The screen Kothar opens on: ask any space something, answer what waits for you, and read what came back. |
+| **General** | The space Kothar starts you with, for questions and everyday tasks. A space like any other. |
 | **Lead** | The agent behind a space. It does small tasks itself and hands bigger ones to subagents. |
 | **Subagent** | A chat an agent starts to handle one task beside it. Its report comes back to the agent that started it. |
 | **Worktree** | A git checkout of its own, on its own branch, in your work folder. Each subagent gets one. A space's own agent edits your folder itself, unless you pick **On a separate branch** in **Settings → General → Where agents edit**. |

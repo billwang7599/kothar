@@ -75,6 +75,8 @@ describe('lifecycle hooks', () => {
       onChatArchived: (chat, archived) => void heard.push(`${archived ? 'archived' : 'unarchived'} ${chat.name}`),
       onChatRemoved: (chat) => void heard.push(`removed ${chat.name}`),
     })
+    t.create('Another')
+    heard.length = 0
     const id = t.create('Alpha')
     t.handle({ type: 'chat.archive', chatId: id, archived: true })
     t.handle({ type: 'chat.archive', chatId: id, archived: false })
@@ -94,6 +96,7 @@ describe('lifecycle hooks', () => {
     })
     const id = t.create('Alpha')
     await t.send(id)
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: id })
     expect(heard).toEqual(['removed Alpha', 'space removed Alpha'])
     expect(removed).toEqual({ id, name: 'Alpha', workDir: join(t.garage, 'work', id), folders: [], checkouts: [] })

@@ -235,13 +235,13 @@ it("keeps a chat whose extension isn't here, and its subagents, in the garage an
   const at = '2026-12-01T10:00:00.000Z'
   const chatJson = (info: object) => JSON.stringify({ folders: [], files: [], engine: 'fake', archived: false, createdAt: at, ...info })
   const log = (text: string) => JSON.stringify({ at, type: 'user.message', text }) + '\n'
-  write(garage, 'chats/main/chat.json', chatJson({ id: 'main', name: 'Home', extension: 'home' }))
-  write(garage, 'chats/main/log.jsonl', log('Remember the milk'))
-  // A subagent Home started, cut off mid-task: with its lead here it would get a report; with its lead away it waits.
-  write(garage, 'chats/helper/chat.json', chatJson({ id: 'helper', name: 'Helper', worker: true, parentId: 'main' }))
+  write(garage, 'chats/desk/chat.json', chatJson({ id: 'desk', name: 'Desk', extension: 'desk' }))
+  write(garage, 'chats/desk/log.jsonl', log('Remember the milk'))
+  // A subagent it started, cut off mid-task: with its lead here it would get a report; with its lead away it waits.
+  write(garage, 'chats/helper/chat.json', chatJson({ id: 'helper', name: 'Helper', worker: true, parentId: 'desk' }))
   write(garage, 'chats/helper/log.jsonl', log('Find the receipt'))
   writeFileSync(join(garage, 'settings.json'), JSON.stringify({ engines: {}, movedOutVersion: 3 }))
-  const files = () => ['chats/main/chat.json', 'chats/main/log.jsonl', 'chats/helper/chat.json', 'chats/helper/log.jsonl'].map((f) => readFileSync(join(garage, f), 'utf8'))
+  const files = () => ['chats/desk/chat.json', 'chats/desk/log.jsonl', 'chats/helper/chat.json', 'chats/helper/log.jsonl'].map((f) => readFileSync(join(garage, f), 'utf8'))
   const before = files()
 
   const away = start(garage)
@@ -250,14 +250,14 @@ it("keeps a chat whose extension isn't here, and its subagents, in the garage an
   await away.core.close(true)
   expect(files()).toEqual(before)
 
-  // Back (Home installed again): its chat and the subagent below it, as they were.
-  const home: Extension = { id: 'home', name: 'Home', description: 'Home.', enabledByDefault: true, chats: [{ id: 'main', name: 'Home', instructions: 'You are Home.' }] }
+  // Back (installed again): its chat and the subagent below it, as they were.
+  const desk: Extension = { id: 'desk', name: 'Desk', description: 'Desk.', enabledByDefault: true, chats: [{ id: 'desk', name: 'Desk', instructions: 'You are Desk.' }] }
   const adapter = createFakeAdapter([], 0)
-  const back = openCore({ garage, adapters: [adapter], defaultEngine: adapter.id, machine: sandboxingMachine, extensions: [home] })
+  const back = openCore({ garage, adapters: [adapter], defaultEngine: adapter.id, machine: sandboxingMachine, extensions: [desk] })
   cores.push(back)
-  expect(back.chats().map((c) => c.id).sort()).toEqual(['helper', 'main'])
-  expect(back.chats().find((c) => c.id === 'main')).toMatchObject({ name: 'Home', extension: 'home' })
-  expect(readFileSync(join(garage, 'chats/main/log.jsonl'), 'utf8')).toContain('Remember the milk')
+  expect(back.chats().map((c) => c.id).sort()).toEqual(['desk', 'helper'])
+  expect(back.chats().find((c) => c.id === 'desk')).toMatchObject({ name: 'Desk', extension: 'desk' })
+  expect(readFileSync(join(garage, 'chats/desk/log.jsonl'), 'utf8')).toContain('Remember the milk')
   expect(existsSync(join(garage, 'chats/helper/log.jsonl'))).toBe(true)
 })
 

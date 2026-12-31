@@ -580,6 +580,9 @@ export type ExtensionHost = {
   // started over it waits with its first message queued and starts when a slot frees. With quiet, its reply comes to
   // the extension instead (NewChatSpec.quiet).
   createChat(spec: NewChatSpec): { id: string }
+  // The permissions a space made now with createChat (no parentId) starts on: the profile's name, and what it lets run
+  // without asking in a line, for telling the user before making one. Optional: hosts before it don't have it.
+  newSpacePermissions?(): { name: string; about: string }
   // Sends a message as if the user typed it, queued behind a running turn. It's logged with from, the extension's id.
   send(chatId: string, text: string): void
   // Hands the chat's agent the result of background work it started, as a subagent's final reply reaches its lead: shown in

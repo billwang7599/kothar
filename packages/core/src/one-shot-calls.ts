@@ -1,4 +1,4 @@
-// One-shot model calls for extensions (host.complete): on the model picked for summaries, run in Home's scratch folder.
+// One-shot model calls for extensions (host.complete): on the model picked for summaries, run in the work folder's scratch folder.
 // Each call is listed in the Activity (activity.ts) under request.chatId, with what was sent and the reply, and what it
 // used is recorded (usage.ts).
 import { mkdirSync } from 'node:fs'
@@ -8,6 +8,7 @@ import type { openAccounts } from './accounts.ts'
 import type { Activity } from './activity.ts'
 import { errorKindOf } from './adapters/error-kind.ts'
 import type { Chat } from './chat.ts'
+import { SCRATCH_FOLDER } from './checkouts.ts'
 import type { openConnectivity } from './connectivity.ts'
 import type { openKeepAwake } from './keep-awake.ts'
 import { watchedCall } from './machine.ts'
@@ -62,7 +63,7 @@ export function openOneShotCalls(deps: OneShotCallDeps) {
       const adapter = engine === undefined ? undefined : adapterFor(engine)
       if (!adapter?.complete || model === undefined) throw new Error('No engine that is on can write summaries')
       checkEnabled(adapter.id)
-      const cwd = join(chosenWorkFolder(), 'home')
+      const cwd = join(chosenWorkFolder(), SCRATCH_FOLDER)
       mkdirSync(cwd, { recursive: true })
       const sandbox = sandboxIn(cwd)
       const onUsage = (usage: Usage) => {

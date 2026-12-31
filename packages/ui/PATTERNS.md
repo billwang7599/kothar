@@ -82,9 +82,9 @@ It has what a chat has and nothing of a popup:
 leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `SendOrStop`) and the chip `Select`.
 
 - **It always names its space:** "To", then the picker, and "Message Storefront" as placeholder and label. It never shrinks
-  to one line as a chat's does by touch. The picker has the main chat, then the spaces in the sidebar's order, then **New space…**; two
+  to one line as a chat's does by touch. The picker has the spaces in the sidebar's order, then **New space…**; two
   of one name add their folder, or the day they were made. No subagents, nothing archived.
-- **The space doesn't change by itself.** The box starts on the main chat (`defaultSpace`: by its id, else the first space
+- **The space doesn't change by itself.** The box starts on General (`defaultSpace`: by its id, else the first space
   in the sidebar), and is back there after each send. From the first letter or a pick it holds that one until the message
   goes. If it's archived or deleted meanwhile, the picker reads "Choose
   a space", a line says why, and nothing can be sent until the user picks (Enter goes to the picker).
@@ -154,7 +154,7 @@ One short line about it
 
 ### Parts of Kothar in Settings (core pieces)
 
-The parts of Kothar that ship as extensions (Memory, Skills, Plan, MCP servers, Processes, Reconnect, Browser, Home)
+The parts of Kothar that ship as extensions (Memory, Skills, Plan, MCP servers, Processes, Reconnect, Browser, Spaces and guide)
 are never rows under Installed in Settings' list, which lists only what the user installed from the Marketplace. Each sits where
 a user would look for it (`placeOf` in `settings/search.ts`):
 
@@ -170,7 +170,7 @@ a user would look for it (`placeOf` in `settings/search.ts`):
 - **A section of Agents** for every other one, only if it has something to set (Plan, Reconnect): a `Section` titled
   with its name, its short line as the hint and "Learn more ↗" as the section's action, then its settings rows. No
   tools list (Tools and context has them) and no first row unless there's a switch or a warning. Its prompts, and
-  those of one with nothing to set (Processes, Home), are under Agents › Advanced › Prompts, under its name.
+  those of one with nothing to set (Processes), are under Agents › Advanced › Prompts, under its name.
 - Old `kothar:settings/extension:<id>` links, and links to its old row (`extensions#setting-extension-<id>`), land on
   its page or section (`pageOf`, `withoutPage`).
 - What can still be switched inside one stays switchable there (each MCP server, each skill). No badge, lock icon or
@@ -292,7 +292,8 @@ the way in stays visible and shows its keys.
   items }`, whose entries are menu entries with an optional `keys`). It opens on a click or ⌘K (while focus is in its
   popup or dock), takes typing at once to filter by name (fuzzy, one flat list), shows each action's keys, runs the
   chosen one on ↵, and closes on Escape. With its search field showing, it ends with the keys line ([DESIGN.md → Key caps](DESIGN.md#key-caps)). It opens and closes with no animation; only the highlight glides. Danger
-  actions sit last, under a divider, in red. Names wrap between words; the keys column gives way first. An entry's
+  actions sit last, under a divider, in red. Names wrap between words; the keys column gives way first. One that's
+  off says why on hover and to screen readers, and by touch under its name. An entry's
   keys run it from anywhere in the popup or dock, unless an app shortcut or text editing has them.
 - **Menus:** every dropdown and right-click menu is `Menu` or `ContextMenu` from `menu.tsx`, fed a list of entries
   (`label`, `run`, `danger`, `disabled` with its reason, `checked`, `icon`, `detail`, `keys`, headings and dividers).
@@ -451,18 +452,26 @@ the ones that come with Kothar, the user's own (Add your own server), and commun
 ### Empty chats
 
 ```
-                     Ask Home anything.
-     ( How do I use Kothar? ) ( What are spaces? ) ( Plan my week )
-
-        Community extensions to try: Git · Notes · Research
+        What should we work on in Garden planner?
+              Agents work in ~/code/garden
  ┌──────────────────────────────────────────────────────────┐
  │ Message                                                  │
  └──────────────────────────────────────────────────────────┘
+
+ Home, until General has a message:
+ ┌──────────────────────────────────────────────────────────┐
+ │ To General ▾   Message General                           │
+ └──────────────────────────────────────────────────────────┘
+                    Ask General anything.
+     ( How do I use Kothar? ) ( What are spaces? ) ( Plan my week )
+
+        Community extensions to try: Git · Notes · Research
 ```
 
-- **The message box is the action.** An empty chat has no glyph tile and says only what the box can't: Home one
-  greeting line and a few quiet questions; a space an invitation, one quieter line on where agents work and the
-  palette's key.
+- **The message box is the action.** An empty chat has no glyph tile and says only what the box can't: an
+  invitation, one quieter line on where agents work and the palette's key.
+- **Questions to start with are on Home** (`InboxWelcome`), in the place of "Nothing needs you", sent to General as they're
+  clicked whatever the box is set to. They go for good with General's first message, and never show in a space.
 - **Never repeat what's a step away.** New space is in the sidebar; Add a folder is the header's folder button, which a
   folderless space's line points at. Don't add a second button for either.
 - **Suggestions stay quieter than the box:** hairline pills (`CHIP`) or faint text links, never lifted cards or

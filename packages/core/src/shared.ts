@@ -327,7 +327,7 @@ export type ToolCostSection = {
   items: ToolCostItem[]
   pending?: string[]
 }
-// chat: whose sessions these are (the newest space, else Home); none when there's no chat yet. declared: every
+// chat: whose sessions these are (the newest space); none when there's no chat yet. declared: every
 // extension's own tools, on or off (its fixed ones, and for one that's on, those it makes for this chat).
 export type ToolCost = {
   chat?: { id: string; name: string; engine: string; engineName: string }
@@ -659,7 +659,11 @@ export type ChatInfo = PermissionSwitches & {
   model?: string
   thinking?: ThinkingLevel
   workDir?: string
+  // Other chats have worked in workDir too (extensions' chats, in 0.6.3 and before), so it isn't removed with this one.
+  workDirShared?: true
   worktrees?: Record<string, Worktree>
+  // General, just made from the Home chat (home-to-space.ts): what's still to do.
+  upgrade?: { role?: true; top?: true }
   // Spaces only: each worker's own branches, by worker id, while they run and until their changes are reviewed.
   workerBranches?: Record<string, WorkerBranch>
   // Spaces only: a shell script run in each worktree made for a worker, before its first turn (npm ci, copying .env).
@@ -845,6 +849,19 @@ export type WorkerBranch = {
 export type UnpinSpot = { above: string[]; below: string[]; index: number }
 export const UNPIN_NEIGHBOURS = 5
 
+/** The space every install starts with, General: Home's message box writes to it unless told otherwise. */
+export const FIRST_SPACE_ID = 'main'
+
+/** What the menu and the core say when the last space would go. */
+export const LAST_SPACE = 'This is your only active space. Make or unarchive another one first.'
+
+/** Whether archiving or deleting this space would leave none to work in: Home's message box always needs one to write to. */
+export function isLastSpace(space: Pick<ChatInfo, 'id' | 'parentId' | 'extension'>, chats: Iterable<Pick<ChatInfo, 'id' | 'parentId' | 'extension' | 'archived'>>): boolean {
+  if (space.parentId !== undefined || space.extension) return false
+  for (const other of chats) if (other.id !== space.id && other.parentId === undefined && !other.extension && !other.archived) return false
+  return true
+}
+
 /** How spaces sort in the sidebar: pinned first, then unordered (newest first), then by `order`. */
 export function bySpaceOrder(a: Pick<ChatInfo, 'pinned' | 'order' | 'createdAt'>, b: typeof a): number {
   if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1
@@ -1007,9 +1024,9 @@ export type ExtensionInfo = {
   // couldn't be listed; uninstall: the Marketplace's Uninstall works on its rows; add: its Add button, while it runs.
   market?: { kind: ExtensionMarketKind; items?: ExtensionMarketItem[]; error?: string; empty?: string; uninstall?: true; add?: { label: string; item: string; hint?: string }; offer?: { text: string; action?: string } }
   loadError?: string
-  // It has a chat of its own (Home). A setup can't leave it out of that chat, so setup forms don't list it.
+  // It has a chat of its own. A setup can't leave it out of that chat, so setup forms don't list it.
   ownsChat?: boolean
-  // Part of Kothar (Extension.alwaysOn, such as Skills or Home): always on, with no switch. Settings lists it first,
+  // Part of Kothar (Extension.alwaysOn, such as Skills): always on, with no switch. Settings lists it first,
   // under Part of Kothar, with no switch.
   alwaysOn?: true
   // Its prompts the user can edit (Extension.prompts, and each tool's description), as sent now.
@@ -1290,7 +1307,7 @@ export type SetupSkills = { path: string; count: number }
 export type SetupInstructions = { path: string; bytes: number }
 
 // What an app has set up that Import doesn't bring over, counted so it can say so: permission rules that let things
-// run without asking (Kothar starts on Always ask), hooks (commands it runs on events; never run by Kothar), and
+// run without asking (Kothar uses its own permissions), hooks (commands it runs on events; never run by Kothar), and
 // subagent definitions (Kothar's subagents have none). Counts only; nothing of them is read into Kothar.
 export type SetupLeft = { kind: 'permissions' | 'hooks' | 'agents'; count: number }
 
@@ -1845,7 +1862,7 @@ export type ClientMessage =
   // Copies a folder on this computer (an extension or themes) as a local install; replies market.localInstalled or
   // market.localFailed.
   | { type: 'market.installLocal'; path: string }
-  // Searches the message text of Home (while its extension is on) and every space, not workers. Replies search.results
+  // Searches the message text of every space (and chat an extension owns), not workers. Replies search.results
   // with the same id, so a reply to an older query can be told apart.
   | { type: 'search'; id: number; query: string }
   // Find in this chat (⌘F): every message of one chat (a subagent's too) whose text holds the query, its whole log,

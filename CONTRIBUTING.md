@@ -92,8 +92,8 @@ changes to these need a restart (community extensions update without one); on/of
 | Chat | An endless conversation owned by Kothar, backed by a series of sessions. |
 | Space | A top-level chat with its own folders, files and `AGENTS.md`. Its agent is the **lead**. |
 | Subagent | A child chat for one task (`spawn_subagent`, or `host.createChat({ parentId })`). Its final reply wakes the lead. |
-| Home | The main chat (id `main`): the user's assistant and Kothar's help (`extensions/home`, with its `guide.md`). |
-| Extension | Adds features through the public API. **Core** ones live in `extensions/`; **community** ones come from the Marketplace. Core ones marked `alwaysOn` (Home, Skills, Plan, MCP servers, Processes, Reconnect) have no switch. |
+| General | The space a new install starts with (id `main`; the Home chat until 0.6.3, `home-to-space.ts`). An ordinary space. **Home** is the screen the window opens on (the Inbox in the code). |
+| Extension | Adds features through the public API. **Core** ones live in `extensions/`; **community** ones come from the Marketplace. Core ones marked `alwaysOn` (Spaces and guide, Skills, Plan, MCP servers, Processes, Reconnect) have no switch. |
 | Setup | A saved engine, model, thinking level, extensions to leave out and instructions. |
 | Main folder | Kothar's folder of plain files: settings, accounts, every chat. The code and `KOTHAR_GARAGE` still call it the garage. |
 | Machine | Where processes run. Only the local machine exists today. |

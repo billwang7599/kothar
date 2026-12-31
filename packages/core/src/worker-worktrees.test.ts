@@ -283,6 +283,7 @@ describe("subagents' own worktrees", () => {
     // The report comes before its changes are counted and it waits for review; deleting in between is another case.
     await until(() => t.chat(spaceId)!.workerBranches?.[id]?.state === 'review')
     const { branch, path } = t.chat(spaceId)!.workerBranches![id]!.repos[0]!
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: spaceId })
     await until(() => !existsSync(path))
     await until(() => git(repo, 'show', `${branch}:fix.txt`) === 'fixed')
@@ -308,6 +309,7 @@ describe('deleting a space whose work can’t all be saved', () => {
   it('leaves the subagent’s worktree where it is, says where, and saves the rest', async () => {
     const t = await edited()
     t.lock(t.own.path)
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: t.spaceId })
     await until(() => !existsSync(t.space.path))
     await until(() => t.errors().some((m) => m.includes(t.own.path)))
@@ -318,6 +320,7 @@ describe('deleting a space whose work can’t all be saved', () => {
   it('leaves the space’s own worktree where it is, says where, and saves the rest', async () => {
     const t = await edited()
     t.lock(t.space.path)
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: t.spaceId })
     await until(() => t.errors().some((m) => m.includes(t.space.path)))
     expect(readFileSync(join(t.space.path, 'lead.txt'), 'utf8')).toBe('lead\n')
@@ -327,6 +330,7 @@ describe('deleting a space whose work can’t all be saved', () => {
 
   it('commits the space’s own edits to its branch, then the work folder goes', async () => {
     const t = await edited()
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: t.spaceId })
     await until(() => !existsSync(t.workDir))
     expect(git(t.repo, 'show', `${t.space.branch}:lead.txt`)).toBe('lead')
@@ -434,6 +438,7 @@ describe("an extension deciding on a subagent's changes", () => {
     const spaceId = t.space([gitRepo()])
     const { id } = await t.work(spaceId)
     await until(() => t.chat(spaceId)!.workerBranches?.[id]?.state === 'review')
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.archive', chatId: spaceId, archived: true })
     await until(() => t.chat(spaceId)?.archived === true)
     expect(await t.host().reviewSubagent!(spaceId, id, 'keep')).toEqual({ ok: false, reason: 'This chat is archived. Unarchive it first.' })

@@ -17,7 +17,7 @@ after it cover each group in detail.
 | Field | What it adds | Page |
 |---|---|---|
 | `docs` | A page that explains the extension, such as its wiki page or README, as an `https://` address. Its Settings page shows **Learn more ↗**, opened in the browser. Anything but an http(s) address is ignored | — |
-| `alwaysOn` | Core extensions only: part of Kothar, with no switch. Its page or section in Settings (Plan, Memory, Skills, MCP servers and Browser have pages of their own, the rest are sections of Agents; one with nothing to set, Home, has only its prompts there) has no switch; a saved "off" is ignored and dropped once its settings have migrated. Home, Skills, Plan, MCP servers, Processes and Reconnect set it. A community extension's is ignored, as only community extensions can be switched | — |
+| `alwaysOn` | Core extensions only: part of Kothar, with no switch. Its page or section in Settings (Plan, Memory, Skills, MCP servers and Browser have pages of their own, the rest are sections of Agents; one with nothing to set has only its prompts there) has no switch; a saved "off" is ignored and dropped once its settings have migrated. Spaces and guide, Skills, Plan, MCP servers, Processes and Reconnect set it. A community extension's is ignored, as only community extensions can be switched | — |
 | `settings` | Settings on the extension's own page in Settings | [Settings and setup](settings.md) |
 | `icons` | Icons of its own, as SVG, for any of its icon fields | [Panels and commands](panels.md#icons) |
 | `spaceSettings` | Settings kept per space, shown in the extension's panels | [Settings and setup](settings.md#settings-per-space) |
@@ -62,8 +62,8 @@ after it cover each group in detail.
 
 ## Chats
 
-`chats` gives an extension chats of its own. Home is one: Kothar's Home (always on, see `alwaysOn`)
-declares a single chat, and its tools let that chat make spaces.
+`chats` gives an extension chats of its own, above the user's spaces, such as an assistant that sees them all
+([example](../examples.md#an-assistant-a-chat-of-its-own-with-a-tool)).
 
 ```ts
 import type { Extension } from '@kothar/extension-api'
@@ -92,8 +92,8 @@ A `ExtensionChat` has:
 | `id` | `string` | The chat's id. No other extension's chat may have it. |
 | `name` | `string` | Shown in the sidebar. |
 | `instructions` | `string` | The chat's role, given first in every session's instructions. |
-| `prompt` | `string`, optional | The id of one of the extension's [prompts](settings.md#prompts) (`where: 'instructions'`, its `text` the same as `instructions`) that holds the role, so the user can edit it in Settings. Kothar then sends the user's edit. Home's is `role`. |
-| `seesAll` | `boolean`, optional | The chat can list, read and message every chat through Kothar's own tools, as Home does. A space sees its message as from this chat, not the user, and the reply comes back on its own. |
+| `prompt` | `string`, optional | The id of one of the extension's [prompts](settings.md#prompts) (`where: 'instructions'`, its `text` the same as `instructions`) that holds the role, so the user can edit it in Settings. Kothar then sends the user's edit. |
+| `seesAll` | `boolean`, optional | The chat can list, read and message every chat through Kothar's own tools. A space sees its message as from this chat, not the user, and the reply comes back on its own. |
 
 An extension's chat is pinned. It can't be renamed, archived or deleted, and it keeps no folders, files or `AGENTS.md`
 of its own. When the extension is off, its chats are hidden and their history stays.

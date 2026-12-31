@@ -16,7 +16,7 @@ export const PARENT_VIEW_FILE = 'parent-view.md'
 
 export type InstructionPartsDeps = {
   contextItems: (chat: Chat) => ContextItem[]
-  // The role instructions of the extension that owns this chat (Home's), if one does.
+  // The role instructions of the extension that owns this chat, if one does.
   roleOf: (chat: Chat) => string | undefined
   // The id of the extension that owns this chat, if one does.
   roleOwnerOf?: (chat: Chat) => string | undefined

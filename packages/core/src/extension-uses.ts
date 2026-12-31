@@ -85,6 +85,7 @@ export const HOST_USES: Partial<Record<keyof ExtensionHost, ExtensionUse>> = {
   send: 'sendMessages',
   report: 'sendMessages',
   createChat: 'sendMessages',
+  newSpacePermissions: 'permissions',
   retry: 'sendMessages',
   continue: 'sendMessages',
   interrupt: 'sendMessages',

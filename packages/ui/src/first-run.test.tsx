@@ -104,14 +104,14 @@ test('main.tsx sends every New space entry to the one dialog', () => {
   expect(main.match(/setNameRequest\(\{ kind: 'new' \}\)/g)).toHaveLength(1)
 })
 
-test("the sidebar's New space opens the New space dialog, and Home's empty chat doesn't repeat it", () => {
+test("the sidebar's New space opens the New space dialog, and an empty chat doesn't repeat it", () => {
   const Harness = () => {
     const [request, setRequest] = useState<NameRequest | null>(null)
     useShortcuts({ newSpace: () => setRequest({ kind: 'new' }) })
     return (
       <>
         <ChatNav chats={[]} selectedId="" connected send={() => {}} select={() => {}} askName={setRequest} />
-        <EmptyChat chatId="c1" name="Home" home connected />
+        <EmptyChat name="General" />
         <NameDialog request={request} connected send={() => {}} close={() => setRequest(null)} />
       </>
     )
@@ -222,10 +222,10 @@ test('a taken name shows a note under the field, and the space is still made', (
 })
 
 test('an empty space has no Add a folder… of its own: the header\'s folder button is the one way', () => {
-  render(<EmptyChat chatId="c1" name="storefront" home={false} connected />)
+  render(<EmptyChat name="storefront" />)
   expect(buttons().some((b) => b.textContent?.includes('Add a folder'))).toBe(false)
   expect(document.body.textContent).toContain('folder button above')
-  render(<EmptyChat chatId="c1" name="storefront" home={false} folder="/code/storefront" connected />)
+  render(<EmptyChat name="storefront" folder="/code/storefront" />)
   expect(buttons().some((b) => b.textContent?.includes('Add a folder'))).toBe(false)
   // chat.tsx no longer wires one in.
   expect(chatSource).not.toContain('addFolder')
@@ -233,38 +233,6 @@ test('an empty space has no Add a folder… of its own: the header\'s folder but
 })
 
 test('a space\'s empty chat offers no starters: just its line and the message box', () => {
-  render(<EmptyChat chatId="c9" name="storefront" home={false} folder="/code/storefront" connected />)
+  render(<EmptyChat name="storefront" folder="/code/storefront" />)
   expect(buttons().filter((b) => b.hasAttribute('data-starter'))).toHaveLength(0)
-})
-
-test("Home's first open offers How do I use Kothar? as a quiet starter: asked on a click, never on its own", async () => {
-  const { draftOf } = await import('./drafts.ts')
-  const ask = vi.fn()
-  render(<EmptyChat chatId="main" name="Home" home connected ask={ask} />)
-  const chips = buttons().filter((b) => b.hasAttribute('data-starter'))
-  expect(chips.map((b) => b.textContent)).toEqual(['How do I use Kothar?', 'What are spaces?', 'Plan my week'])
-  // Nothing is sent just by showing them.
-  expect(ask).not.toHaveBeenCalled()
-  act(() => chips[0]!.click())
-  expect(ask).toHaveBeenCalledWith('How do I use Kothar?')
-  expect(draftOf('main') ?? '').toBe('')
-  // Offline, they can't be clicked.
-  render(<EmptyChat chatId="main" name="Home" home connected={false} ask={ask} />)
-  expect(buttons().filter((b) => b.hasAttribute('data-starter')).every((b) => b.disabled)).toBe(true)
-})
-
-test("chat.tsx sends Home's starter as the chat's message", () => {
-  expect(chatSource).toMatch(/ask=\{\(text\) => \{\s+send\(\{ type: 'chat\.send', chatId: chat\.id, text \}\)/)
-})
-
-test("with no engine that can run (setup skipped), Home's starters wait: a click would only fail with an error", () => {
-  const ask = vi.fn()
-  render(<EmptyChat chatId="main" name="Home" home connected ask={ask} cantRun />)
-  const chips = buttons().filter((b) => b.hasAttribute('data-starter'))
-  expect(chips).toHaveLength(3)
-  expect(chips.every((b) => b.disabled)).toBe(true)
-  act(() => chips[0]!.click())
-  expect(ask).not.toHaveBeenCalled()
-  // chat.tsx says so whenever its own message box gives way to the engine note.
-  expect(chatSource).toContain('cantRun={engineOff}')
 })

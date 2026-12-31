@@ -254,11 +254,11 @@ test('⌘/ runs the Keyboard shortcuts action', () => {
   expect(run).toHaveBeenCalled()
 })
 
-test('the shortcut labels say which sidebar and which item', () => {
+test('the shortcut labels say which sidebar and which space', () => {
   const label = (id: string) => shortcutActions().find((a) => a.id === id)?.label
   expect(label('toggleSidebar')).toBe('Show or hide the left sidebar')
   expect(label('toggleContextPanel')).toBe('Show or hide the right sidebar')
-  expect(label('jump3')).toBe('Go to the 3rd item in the sidebar')
+  expect(label('jump3')).toBe('Go to the 2nd space besides General')
 })
 
 test.each([

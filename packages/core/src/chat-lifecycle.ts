@@ -16,12 +16,17 @@ import type { ExtensionHook } from './extensions.ts'
 import { PARENT_VIEW_FILE } from './instruction-parts.ts'
 import { messagesOf, viewText, type MemoryView } from './memory.ts'
 import type { openModels } from './models.ts'
+import type { Settings } from './settings-type.ts'
 import { isUnread } from './damaged-file.ts'
+import { carryRole, editedRole, FIRST_SPACE_NAME, homeAsSpace, isOldHome, noChatsYet, roleNotCarried, type OtherChat } from './home-to-space.ts'
 import { HELD_FILE, readHeld, saveHeld } from './held-store.ts'
 import { readQueue } from './queue-store.ts'
 import { readHandedBack, type HandBacks } from './hand-backs.ts'
 import {
   bySpaceOrder,
+  FIRST_SPACE_ID,
+  isLastSpace,
+  LAST_SPACE,
   CUT_OFF_BY_RESTART_START,
   QUIT_MID_TURN,
   withoutBidiControls,
@@ -61,12 +66,14 @@ export type ChatLifecycleDeps = {
   newSpacePermissions?: () => Partial<ChatInfo>
   chats: Map<string, Chat>
   chatsDir: string
+  /** For the Home chat's upgrade (home-to-space.ts): the work folder, and the user's edit of its role. */
+  settings: Pick<Settings, 'workFolder' | 'prompts'>
   /** The logs read before the core opened (logs-ahead.ts). */
   logs?: LogsAhead
   home: string
   now: () => Date
   broadcast: (message: CoreMessage) => void
-  // The chats extensions declare (Home), loaded first and named as declared.
+  // The chats extensions declare, loaded first and named as declared.
   extensionChats: readonly DeclaredChat[]
   models: Pick<ReturnType<typeof openModels>, 'engineFor' | 'pinOn' | 'engineOtherThan'>
   // Whether a child can be started on this role: Kothar's own, or one an extension that's on declares.
@@ -164,16 +171,27 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     try {
       const raw = readJson(join(chatsDir, id, 'chat.json')) as { extension?: unknown; parentId?: unknown; worker?: unknown }
       return {
-        ...(typeof raw.extension === 'string' && raw.extension ? { extension: raw.extension } : {}),
+        // The Home chat is a space now, whatever its chat.json still says (home-to-space.ts).
+        ...(!isOldHome(join(chatsDir, id), id, raw) && typeof raw.extension === 'string' && raw.extension ? { extension: raw.extension } : {}),
         ...(raw.worker && typeof raw.parentId === 'string' ? { parentId: raw.parentId } : {}),
       }
     } catch {
       return {}
     }
   }
+  // The other chats as their files have them, for the Home chat's upgrade: they may not be loaded yet.
+  const othersThan = (id: string): OtherChat[] =>
+    storedChatIds(chatsDir).filter((other) => other !== id).flatMap((other) => {
+      try {
+        const { name, title, extension, parentId, archived } = readJson(join(chatsDir, other, 'chat.json')) as OtherChat & { title?: string }
+        return [{ name: String(name ?? title ?? ''), extension, parentId, archived }]
+      } catch {
+        return []
+      }
+    })
   // What a chat.json that won't parse still shows: its name, and whether it's a subagent's. Read leniently from the
   // text, since a cut-off file is the usual damage and its first fields are whole. A damaged log leaves chat.json whole.
-  const leftOf = (dir: string): { name?: string; subagent: boolean } => {
+  const leftOf = (dir: string, id: string): { name?: string; subagent: boolean } => {
     let text = ''
     try {
       text = readFileSync(join(dir, 'chat.json'), 'utf8')
@@ -188,7 +206,8 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
         return undefined
       }
     }
-    const name = withoutBidiControls(field('name') ?? field('title') ?? '').trim()
+    const oldHome = id === FIRST_SPACE_ID && field('extension') === 'home'
+    const name = oldHome ? FIRST_SPACE_NAME : withoutBidiControls(field('name') ?? field('title') ?? '').trim()
     return { ...(name && { name }), subagent: /"worker"\s*:\s*true/.test(text) || field('parentId') !== undefined }
   }
   const loadChat = (dir: string, fallback: ChatInfo) => {
@@ -198,8 +217,9 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       fallback,
       declared && { name: declared.name, extension: declared.extension.id },
       deps.logs,
+      (raw) => homeAsSpace(raw, { others: othersThan(fallback.id), workFolder: deps.settings.workFolder, roleEdited: !!editedRole(deps.settings) }),
     )
-    // An extension's own chat whose extension isn't here (Home, uninstalled): left in the garage as it is, unshown and
+    // An extension's own chat whose extension isn't here (uninstalled): left in the garage as it is, unshown and
     // unwritten, until the extension is back and declares it again.
     if (away) {
       awayIds.add(info.id)
@@ -219,7 +239,9 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       handedBack: readHandedBack(dir),
       turns: 0,
     }
-    if (resave) deps.saveChat(chat)
+    // Before chat.json says it's a space, so a quit between the two does this again and finds it done.
+    const role = info.upgrade?.role ? (finishRole(chat) ? 'done' : 'failed') : undefined
+    if (role ? role === 'done' : resave) deps.saveChat(chat)
     chats.set(info.id, chat)
     deps.handBacks.loaded(chat)
     // What the cut-off reply had streamed is kept as its partial reply, before the note (streamed-text.ts). A file left
@@ -255,6 +277,24 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     return chat
   }
 
+  const upgraded = (chat: Chat, done: keyof NonNullable<ChatInfo['upgrade']>) => {
+    const { upgrade, ...info } = chat.info
+    const { [done]: _, ...left } = upgrade ?? {}
+    chat.info = { ...info, ...(Object.keys(left).length > 0 && { upgrade: left }) }
+  }
+  // False: chat.json stays as it was for now, and the next start tries again.
+  const finishRole = (chat: Chat) => {
+    try {
+      const role = editedRole(deps.settings)
+      if (role) carryRole(chat.dir, role)
+      upgraded(chat, 'role')
+      return true
+    } catch (error) {
+      problems.push(roleNotCarried(chat.info.name, error))
+      return false
+    }
+  }
+
   const freshInfo = (id: string, name: string): ChatInfo => ({
     id,
     name,
@@ -277,7 +317,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       damagedIds.add(fallback.id)
       const problem = `Kothar couldn't open a chat: ${messageOf(error)}. Its folder was left as it is, so it can still be recovered.`
       console.error(problem)
-      const left = leftOf(dir)
+      const left = leftOf(dir, fallback.id)
       if (left.subagent) return void problems.push(problem)
       const declared = deps.extensionChats.find((chat) => chat.id === fallback.id)
       damaged.set(fallback.id, { id: fallback.id, name: declared?.name ?? left.name ?? 'Unnamed space', dir, reason: messageOf(error) })
@@ -324,6 +364,9 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   const loadAll = () => {
     for (const { id, name } of deps.extensionChats) loadOne(join(chatsDir, id), freshInfo(id, name))
     const stored = storedChatIds(chatsDir).filter((id) => !chats.has(id))
+    const first = join(chatsDir, FIRST_SPACE_ID)
+    // Its log without its chat.json: still the user's history.
+    if (!chats.has(FIRST_SPACE_ID) && !stored.includes(FIRST_SPACE_ID) && isOldHome(first, FIRST_SPACE_ID, {})) stored.push(FIRST_SPACE_ID)
     // Which are away before any loads, so none is touched (a cut-off turn isn't marked): an extension's own chat whose
     // extension isn't here, then every subagent below one, all the way down.
     const saved = new Map(stored.map((id) => [id, savedLinks(id)]))
@@ -406,7 +449,22 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     if (finished) gone()
   }
 
-  const createChat = (spec: ChatSpec) => {
+  /**
+   * Once everything is open: a garage with no chats gets its first space, General (`start`), and one that was the Home
+   * chat goes to the top of the spaces, where Home was. A first space the user deleted never comes back.
+   */
+  const settleFirstSpace = (start: boolean) => {
+    const first = chats.get(FIRST_SPACE_ID)
+    if (first?.info.upgrade?.top) {
+      if (!first.info.archived && !first.info.pinned) moveChat(first, false, 0)
+      upgraded(first, 'top')
+      deps.saveChat(first)
+      return
+    }
+    if (start && !deps.extensionChats.some((chat) => chat.id === FIRST_SPACE_ID) && noChatsYet(chatsDir)) createChat({ name: FIRST_SPACE_NAME }, FIRST_SPACE_ID)
+  }
+
+  const createChat = (spec: ChatSpec, fixedId?: string) => {
     const name = checkName(spec.name)
     const parent = spec.worker ? deps.chatFor(spec.parentId ?? '') : undefined
     if (spec.engine !== undefined) {
@@ -428,7 +486,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     if (parent?.info.worker && deps.parentOf(parent)?.info.worker) throw new Error("A subagent's subagent cannot start chats")
     const folders = [...new Set((spec.folders ?? []).map((path) => checkPath(path, 'folders', deps.home)))]
     const files = [...new Set((spec.files ?? []).map((path) => checkPath(path, 'files', deps.home)))]
-    let id = randomBytes(4).toString('hex')
+    let id = fixedId ?? randomBytes(4).toString('hex')
     // Never the id of a chat left as it is on disk (away or damaged), whose folder would be written over.
     while (chats.has(id) || awayIds.has(id) || damagedIds.has(id)) id = randomBytes(4).toString('hex')
     const parentMessages = parent && messagesOf(parent.entries)
@@ -502,11 +560,16 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     deps.updateChat(chat, { name: checkName(name) })
   }
 
+  const checkNotLast = (chat: Chat) => {
+    if (isLastSpace(chat.info, [...chats.values()].map((c) => c.info))) throw new Error(LAST_SPACE)
+  }
+
   const archiveChat = (chat: Chat, archived: boolean) => {
     const parent = deps.parentOf(chat)
     if (!archived && parent?.info.archived) throw new Error(`Unarchive "${parent.info.name}" first`)
     const family = deps.familyOf(chat)
     family.forEach(checkRemovable(chat))
+    if (archived) checkNotLast(chat)
     if (archived && !chat.info.parentId) deps.spaceGoes?.(chat, 'archived')
     family.forEach((c) => deps.updateChat(c, { archived }))
     for (const c of family) {
@@ -597,6 +660,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   const deleteChat = (chat: Chat) => {
     const family = deps.familyOf(chat)
     family.forEach(checkRemovable(chat))
+    checkNotLast(chat)
     removeChats(family)
   }
 
@@ -613,5 +677,5 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   /** A chat that's still on disk but not open here: damaged, or left for an extension that isn't here. */
   const leftOut = (id: string) => (damagedIds.has(id) || awayIds.has(id) ? { name: damaged.get(id)?.name } : undefined)
 
-  return { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat }
+  return { loadAll, awayChats, leftOut, startupProblems, damagedSpaces, reopenSpace, settleFirstSpace, createChat, createChild, renameChat, archiveChat, moveChat, removeChats, deleteChat }
 }

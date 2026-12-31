@@ -19,7 +19,7 @@ const SPACES = CHAT_NOUN.many[0]!.toUpperCase() + CHAT_NOUN.many.slice(1)
 type LeftSidebarProps = {
   // The open chat's extension panels, for their launchers and any tab moved to this side.
   panels: PanelTab[]
-  // The Spaces list (ChatNav), given the launchers to show first, above Home.
+  // The Spaces list (ChatNav), given the launchers to show first.
   nav: (launchers: ReactNode) => ReactNode
   // Settings: always under whichever tab is open.
   footer: ReactNode
@@ -31,7 +31,7 @@ type LeftSidebarProps = {
 
 /**
  * The left sidebar: the launchers (Inbox first, then Artifacts, Research, Notes, …) as a list or a row of icons (Settings →
- * Appearance → Sidebar navigation), then Home, then the spaces and groups, then Settings. Spaces is its first tab, which can't move;
+ * Appearance → Sidebar navigation), then the spaces and groups, then Settings. Spaces is its first tab, which can't move;
  * a tab dragged here from the right sidebar (panel-sides.ts) joins it. The launchers, the Inbox among them, can be put in
  * any order (dragged, or ⌥↑ / ⌥↓), the same in every space. Its tab bar shows only while there are two tabs
  * or more to pick from (or a tab is being dragged from the right, so there's somewhere to drop it): with Spaces alone,

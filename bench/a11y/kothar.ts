@@ -78,6 +78,9 @@ function seed(garage: string) {
     ]
     writeFileSync(join(dir, 'log.jsonl'), log.map((e) => JSON.stringify(e) + '\n').join(''))
   })
+  // General, as an update leaves it for someone who never used the Home chat: Home then shows its welcome.
+  mkdirSync(join(garage, 'chats', 'main'), { recursive: true })
+  writeFileSync(join(garage, 'chats', 'main', 'chat.json'), JSON.stringify({ id: 'main', name: 'General', folders: [], files: [], engine: 'fake', archived: false, createdAt: '2026-12-01T00:00:00.000Z', order: 2 }) + '\n')
   return garage
 }
 

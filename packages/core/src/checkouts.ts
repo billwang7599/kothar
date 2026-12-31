@@ -5,7 +5,8 @@
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { openGit } from './git.ts'
-import type { ChatInfo, Machine, Worktree } from './shared.ts'
+import { OLD_HOME_FOLDER } from './home-to-space.ts'
+import { FIRST_SPACE_ID, type ChatInfo, type Machine, type Worktree } from './shared.ts'
 import { within, messageOf } from './util.ts'
 import { openWorktreeRemoval, type LeftBehind } from './worktree-removal.ts'
 
@@ -134,9 +135,15 @@ export const hasNoCommits = (folder: string) => {
   }
 }
 
-/** Only a folder Kothar made for this space, whatever chat.json says. */
-export const ownWorkDirOf = ({ info }: Space) =>
-  info.workDir && basename(info.workDir) === info.id ? info.workDir : undefined
+/** The work folder's own scratch, for one-shot calls and extensions' own chats: no space's, so none takes it with it. */
+export const SCRATCH_FOLDER = 'scratch'
+
+/** Only a folder Kothar made for this space and no other chat worked in, whatever chat.json says. */
+export const ownWorkDirOf = ({ info }: Space) => {
+  if (!info.workDir || info.workDirShared) return undefined
+  const name = basename(info.workDir)
+  return name === info.id || (info.id === FIRST_SPACE_ID && name === OLD_HOME_FOLDER) ? info.workDir : undefined
+}
 
 /** `base`, or `base-2`, `base-3`… if it's taken. */
 export const freeName = (base: string, taken: (name: string) => boolean) => {

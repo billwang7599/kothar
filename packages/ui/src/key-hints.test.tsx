@@ -31,14 +31,14 @@ function Keys({ handlers }: { handlers: ShortcutHandlers }) {
   return null
 }
 
-function render(handlers: ShortcutHandlers = {}, home = false) {
+function render(handlers: ShortcutHandlers = {}) {
   act(() =>
     root.render(
       <LazyMotion features={domAnimation} strict>
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider>
             <Keys handlers={handlers} />
-            <EmptyChat chatId="c1" name="Site" home={home} connected />
+            <EmptyChat name="Site" />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
@@ -50,13 +50,11 @@ const hints = () =>
   [...host.querySelectorAll('[data-key-hint]')].map((li) => `${li.querySelector('kbd')!.textContent} ${li.querySelector('span')!.textContent}`)
 const hint = (id: string) => host.querySelector<HTMLButtonElement>(`[data-key-hint="${id}"] button`)!
 
-test("a space's empty chat shows the palette's key and nothing more; Home shows none", () => {
+test("a space's empty chat shows the palette's key and nothing more", () => {
   render()
   expect(hints()).toEqual([`${formatBinding('Mod+P')} Commands`])
   // What it reaches is in a tooltip, not inline.
   expect(hint('commandPalette').hasAttribute('data-hint')).toBe(true)
-  render({}, true)
-  expect(hints()).toEqual([])
 })
 
 test('a remapped key shows as remapped, and without a key there is no hint', () => {

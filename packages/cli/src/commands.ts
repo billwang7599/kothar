@@ -1,7 +1,7 @@
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { parseArgs, type ParseArgsConfig } from 'node:util'
-import type { ChatEntry, ChatState, CoreMessage } from '@kothar/core/shared'
+import { FIRST_SPACE_ID, type ChatEntry, type ChatState, type CoreMessage } from '@kothar/core/shared'
 import { CliError, connect, garageOf, type Connection } from './client.ts'
 import { runServer, type ServerIo } from './server-commands.ts'
 
@@ -48,7 +48,7 @@ Usage:
   kothar server <command>                   run Kothar as a server for your other
                                             computers (kothar server --help)
 
-<chat> is a chat's id, the start of one, or a space's name. Home is "home".
+<chat> is a chat's id, the start of one, or a space's name. General is also "home".
 Kothar must be running; the CLI finds it through Kothar's main folder
 (KOTHAR_GARAGE, else ~/Library/Application Support/Kothar on a Mac and
 ~/.local/share/kothar on Linux).
@@ -146,21 +146,18 @@ type Args = {
   io: Io
 }
 
-const HOME_ID = 'main'
-
 /** The chat a user names: its id, a unique start of one (4+ characters), or a space's name, ignoring case. */
 export function findChat(chats: Iterable<ChatState>, query: string): ChatState {
   const all = [...chats]
   const q = query.trim()
-  if (q.toLowerCase() === 'home') {
-    const home = all.find((chat) => chat.id === HOME_ID)
-    if (home) return home
-  }
   const byId = all.find((chat) => chat.id === q)
   if (byId) return byId
   const named = all.filter((chat) => !chat.parentId && chat.name.toLowerCase() === q.toLowerCase())
   const live = named.filter((chat) => !chat.archived)
   if (live.length === 1 || (live.length === 0 && named.length === 1)) return (live[0] ?? named[0])!
+  // Its name while it was the Home chat, for scripts from then.
+  const first = q.toLowerCase() === 'home' && !named.length && all.find((chat) => chat.id === FIRST_SPACE_ID)
+  if (first) return first
   if (named.length > 1) throw new CliError(`More than one space is called "${q}": ${named.map((c) => c.id).join(', ')}. Use an id.`)
   const prefixed = q.length >= 4 ? all.filter((chat) => chat.id.startsWith(q)) : []
   if (prefixed.length === 1) return prefixed[0]!
@@ -209,9 +206,9 @@ function list({ connection, values, io }: Args) {
     for (const child of children.get(chat.id) ?? []) add(child, depth + 1)
   }
   const tops = chats.filter((chat) => !chat.parentId || !connection.chats.has(chat.parentId))
-  // Home first, then spaces as the sidebar has them: pinned, then by order, newest first.
+  // As the sidebar has them: pinned, then by order, newest first.
   tops.sort((a, b) =>
-    a.id === HOME_ID ? -1 : b.id === HOME_ID ? 1 : Number(!!b.pinned) - Number(!!a.pinned) || (a.order ?? -1) - (b.order ?? -1) || b.createdAt.localeCompare(a.createdAt),
+    Number(!!b.pinned) - Number(!!a.pinned) || (a.order ?? -1) - (b.order ?? -1) || b.createdAt.localeCompare(a.createdAt),
   )
   for (const chat of tops) add(chat, 0)
   if (!rows.length) return io.stdout('No spaces yet. Make one with kothar new <folder>.\n'), EXIT.ok

@@ -153,6 +153,7 @@ describe('a turn whose extensions look at the files first', () => {
     const id = t.create()
     t.send(id, 'Go')
     t.handle({ type: 'chat.interrupt', chatId: id })
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: id })
     expect(t.chat(id)).toBeUndefined()
     look.letGo()

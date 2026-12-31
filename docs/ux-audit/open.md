@@ -19,6 +19,6 @@ every Blocker and Major is fixed, and their reports were removed from the repo o
 - **Below 375 px** the chat header's Right sidebar button is cut off. Browser only: the desktop window can't be that
   narrow (`MIN_WINDOW_PX`).
 
-Testing notes worth keeping: Plan first isn't offered in Home (`keepsContext`), so plan runs need a space; the fake
+Testing notes worth keeping: the fake
 engine reads one scenario for every turn; a usage limit shows only once the turn ends with an error, as real engines
 end it.

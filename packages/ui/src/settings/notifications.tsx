@@ -13,7 +13,7 @@ import { ANCHORS, settingAnchor } from './search.ts'
 
 const NOTIFY_KINDS: { kind: NotifyKind; name: string; hint: string }[] = [
   { kind: 'needsYou', name: 'Needs you', hint: 'A permission request, a question, or an extension waiting on you' },
-  { kind: 'finished', name: 'Finished', hint: `A ${CHAT_NOUN.one} or Home finished a turn. Subagents report to their ${CHAT_NOUN.one} instead.` },
+  { kind: 'finished', name: 'Finished', hint: `A ${CHAT_NOUN.one} finished a turn. Subagents report to their ${CHAT_NOUN.one} instead.` },
   { kind: 'errors', name: 'Errors', hint: 'A turn ended with an error, a subagent\'s too' },
 ]
 

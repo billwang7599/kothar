@@ -185,10 +185,12 @@ test("an entry's own keys run it from anywhere in the scope; taken keys run noth
   expect(sent).toEqual([{ name: 'browser' }])
 })
 
-test('an entry that picks a path is disabled in a browser tab, with why on hover, and runs nothing', () => {
+test('an entry that picks a path is disabled in a browser tab, with why on hover and for screen readers, and runs nothing', () => {
   show(view([{ label: 'Import…', action: { name: 'import' }, pick: { kind: 'folder' } }, { label: 'Show folder', action: { name: 'folder' } }]))
   open()
   expect(rows()[0]!.getAttribute('aria-disabled')).toBe('true')
+  expect(rows().map((row) => row.getAttribute('aria-description'))).toEqual(['Needs the desktop app', null])
+  expect(rows()[0]!.textContent).toBe('Import…')
   act(() => rows()[0]!.click())
   expect(sent).toEqual([])
 })

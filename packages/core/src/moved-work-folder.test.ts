@@ -36,7 +36,7 @@ function open(home: string) {
     name: 'Main extension',
     description: '',
     enabledByDefault: true,
-    chats: [{ id: 'main', name: 'Home', instructions: 'HOME', seesAll: true }],
+    chats: [{ id: 'main', name: 'Desk', instructions: 'DESK', seesAll: true }],
     onStart: (context) => void (host = context.host),
   }
   const adapter = createFakeAdapter([{ type: 'text.completed', text: 'Done' }], 0, { usage: () => ({ limits: [], text: 'Fine' }) })
@@ -121,10 +121,10 @@ describe('a main folder from another username', () => {
     await t.answered(id)
   })
 
-  it('asks only for a work folder in Home, which then works', async () => {
+  it('asks only for a work folder in an extension’s own chat, which then works', async () => {
     const { old, home } = await moved()
     const t = open(home)
-    expect(t.refused('main')).toMatchObject([{ error: why('Home', join(old, 'Kothar', 'work', 'home'), old, CHOOSE) }])
+    expect(t.refused('main')).toMatchObject([{ error: why('Desk', join(old, 'Kothar', 'work', 'scratch'), old, CHOOSE) }])
     t.handle({ type: 'workFolder.set', path: join(home, 'Kothar', 'work') })
     await t.answered('main')
   })

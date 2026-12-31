@@ -72,6 +72,8 @@ afterEach(() => {
   act(() => outbox.all().forEach((h) => outbox.drop(h.id)))
   setWaiting(0)
   resetDraftsForTests()
+  // A frame Motion asked for on the fake clock would never come, and it asks for no other until it does.
+  if (vi.isFakeTimers()) vi.runOnlyPendingTimers()
   vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()

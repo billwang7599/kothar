@@ -130,6 +130,7 @@ it('opens the folder it runs in as a space, made the first time and reused after
 it('makes a new space for a folder whose only space is archived, and kothar new still always makes one', async () => {
   const { garage, project, core } = await start()
   const old = (await kothar(garage, 'new', project, '--name', 'Old')).out.trim()
+  core.handle({ type: 'chat.create', name: 'Another' }, () => {})
   core.handle({ type: 'chat.archive', chatId: old, archived: true }, () => {})
   const made = JSON.parse((await kotharIn(project, garage, 'space', '--name', 'Fresh', '--json')).out)
   expect(made).toMatchObject({ name: 'Fresh', folders: [project], created: true })

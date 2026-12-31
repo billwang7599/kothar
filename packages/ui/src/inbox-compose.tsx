@@ -54,8 +54,8 @@ export function focusIn(what: string) {
 }
 
 type Props = InboxComposeProps & {
-  /** The Inbox with the box in its place. All of it takes a dropped file, to say where files go. */
-  children: (box: ReactNode) => ReactNode
+  /** The Inbox with the box in its place, and `ask` to send a text to a space as the box would. All of it takes a dropped file, to say where files go. */
+  children: (box: ReactNode, ask: (space: ChatView, text: string) => void) => ReactNode
 }
 
 /**
@@ -74,13 +74,14 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
   const [note, setNote] = useState<{ words: string; chatId?: string; heard?: boolean; offers: number }>()
   const say = (words: string, chatId?: string) => setNote({ words, chatId, offers })
   const quiet = () => note && setNote(undefined)
-  const block = useContext(EngineBlockContext)(space?.run?.engine ?? space?.engine)
+  const blockOf = useContext(EngineBlockContext)
   const { skills } = useSlashSkills()
   const online = useOnline()
 
   /** Why the text can't go to the space from here, said under the box. */
   const cannot = (target: ChatView, text: string) => {
     if (!connected) return say(CANT_SEND_YET), true
+    const block = blockOf(target.run?.engine ?? target.engine)
     if (block && target.status === 'idle') return say(`${block.name} isn’t ${block.state === 'missing' ? 'installed' : 'signed in'}. Your message stays here.`, target.id), true
     // Kothar's own commands (/model) work the chat's message box. One sent as text would reach the agent: /plan would
     // even let it edit.
@@ -94,13 +95,19 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
   const submit = (text: string) => {
     if (none) newSpace()
     else if (!space) focusIn('[role="combobox"]')
-    if (!space || cannot(space, text)) return false
-    const id = inboxSendId()
-    const words = online ? `${replyOutcome(space) === 'Queued' && !goesNow(space) ? 'Queued in' : 'Sent to'} ${name}` : `Goes to ${name} when you’re back online`
-    // Before it goes: an answer can't come first.
-    asked(space, id, text)
-    send({ ...answerTo(space, text), id })
+    if (!space || !deliver(space, text)) return false
     setInboxTo()
+    return true
+  }
+  /** Sends the text to the space, or says why it can't go. */
+  const deliver = (target: ChatView, text: string) => {
+    if (cannot(target, text)) return false
+    const id = inboxSendId()
+    const label = spaceLabel(target, spaces)
+    const words = online ? `${replyOutcome(target) === 'Queued' && !goesNow(target) ? 'Queued in' : 'Sent to'} ${label}` : `Goes to ${label} when you’re back online`
+    // Before it goes: an answer can't come first.
+    asked(target, id, text)
+    send({ ...answerTo(target, text), id })
     // Its row under the box shows it from here on, so what's sent is only said aloud.
     setNote({ words, heard: online, offers })
     return true
@@ -159,7 +166,10 @@ export function InboxCompose({ chats, loaded, groups, connected, send, select, n
   )
   return (
     <div className="flex min-h-0 flex-1 flex-col" {...handlers}>
-      {children(box)}
+      {children(box, (target, text) => {
+        // What was pressed goes as it's sent, so the cursor goes in the box; by touch that would bring up the keyboard.
+        if (deliver(target, text) && !typesByTouch()) focusIn('textarea')
+      })}
     </div>
   )
 }

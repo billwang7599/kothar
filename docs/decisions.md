@@ -12,17 +12,28 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   Bookmarks, Research). Browser stays core under this test: most people want their agent to browse, and only Kothar's
   own reviewed code should drive a signed-in Chrome. A core feature still costs nothing until it's used and stays
   lean, so size alone is no longer a reason to move something out.
-- **What's in `extensions/` is Kothar's own.** Home, Memory, Plan, Skills, MCP servers, Processes, Reconnect and
+- **What's in `extensions/` is Kothar's own.** Spaces and guide (`extensions/home`), Memory, Plan, Skills, MCP servers, Processes, Reconnect and
   Browser live there; usage limits (meter, `/usage`, warnings) are in the core and app. Git, Notes, Artifacts,
   Bookmarks, Research, Inspector, Podcast, Second opinion and Account switching moved to their own MIT repos and the
   Marketplace; `moved-out.ts` offers each once to an older install that had it on. Their install-time settings
   migrations were dropped in their repos (Research's Quick default, Account switching's old switch), since on a
   Marketplace install they'd run as if for an old main folder.
-- **Home came back into Kothar.** Home is the user's assistant and Kothar's help, the place a new user lands, so it
-  can't be optional: it's core again (`extensions/home`, `alwaysOn`), with a guide (`extensions/home/guide.md`)
-  that ships with each version and that Home reads through its `kothar_guide` tool when asked how Kothar works.
-  `MOVED_BACK` in `moved-out.ts` stops it being offered from the Marketplace and uninstalls a Marketplace copy at
-  startup, before it loads, so Kothar's own takes over `chats/main` and its settings by the same id; no notice.
+- **The Home chat is an ordinary space now, General** (`home-to-space.ts`): with Home the screen, a second place called
+  Home that worked unlike every space had to be explained. What only it could do every space can: make a space and read
+  the guide (`create_chat`, `kothar_guide`, `extensions/home`). The extension keeps its id: `MOVED_BACK` in
+  `moved-out.ts` uninstalls an old Marketplace copy by it before that could claim `chats/main`, and what the user set for
+  its tools is saved under it.
+- **The Home chat's upgrade has no "done" mark** (`home-to-space.ts`): 0.6.3 takes the chat back when it runs again, so a
+  mark would leave it hidden from then on. What makes it Home (`extension: 'home'`) is what's looked for, as the chat is
+  read, so a disk that can't be written still opens it. 0.6.3 also writes over its name, folders and files, so General
+  keeps a copy of them beside its info (`asSpace` in chat.json, which 0.6.3 carries along unread): a chat the user renamed
+  gets that name back, not General. The edited role goes to the space's `AGENTS.md`, which Memory makes into learned
+  rules, less every sentence already there, in the role Kothar shipped, or in an `AGENTS.migrated*.md`, so a rule the
+  user deleted stays deleted. It's written before chat.json says the chat is a space: a quit in between does it again,
+  and finds it done.
+- **A new install starts with General, only while no chat folder is on disk** (`noChatsYet`): "none loaded" would also be
+  a main folder whose chats are damaged. So a General the user deleted never comes back, and the last space can't be
+  archived or deleted (`isLastSpace`): Home's message box always needs one to write to.
 - **Browser came back into Kothar.** Agents browsing is a basic ability, like Plan and MCP support, and its safety
   rules (only Kothar's tab group, never the user's other tabs, the user signs in themselves) belong in Kothar, not a
   community extension. It's core again (`extensions/browser`), off on a new install until the user turns it on
@@ -44,7 +55,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   id stays an ordinary extension. No side panel: Settings → Browser is its only place.
 - **Every part of Kothar left the Extensions tab.** Plan, Memory, Skills, MCP servers and Browser have pages of their
   own under Features (`OWN_PAGES`, `SETTINGS_GROUPS` in `settings/page-list.ts`); Reconnect and any later one are
-  sections of Agents, and their prompts (with Processes' and Home's) sit in Agents › Prompts (`placeOf`). There is no
+  sections of Agents, and their prompts (with Processes') sit in Agents › Prompts (`placeOf`). There is no
   Extensions tab now: each extension installed from the Marketplace or a folder is its own row under Installed (see
   below). The old Built-in and Community tabs, and their setup dialog, are gone. Install dates
   come from `installed.json`: its `installedAt` is the latest write, and `firstInstalledAt` is kept across updates.
@@ -57,7 +68,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   there's something to import. Extensions aren't a step of their own: under the engines, Pick your AI has the Community
   extensions switch (off by default), and turned on it shows a few suggestions, each installed only on its own switch.
 - **A chat whose extension isn't here waits for it.** A chat.json naming an extension that no loaded extension
-  declares (Home, uninstalled or off as a community extension) isn't loaded: it stays in the garage untouched and
+  declares (uninstalled, or off as a community extension) isn't loaded: it stays in the garage untouched and
   unshown, with every subagent below it, until the extension declares it again. Before, it loaded as an ordinary space
   and its cut-off subagents were reported to it or removed. Its folder still counts in `everyChatStorage`, so Memory's
   storage totals don't change. The notice for extensions that left Kothar asks once for all of them (**Install all**)
@@ -216,9 +227,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   other; Kothar never downloads one on its own. An older install that had them on keeps their settings
   (`settings.extensions.<id>`) and files (`<garage>/extensions/<id>/`, `chats/<space>/…`), which the installed one reads
   by the same id, and is offered them once (`moved-out.ts`). A chat one owns waits, hidden, until it's back.
-- **A few UI defaults know extensions by id** (a gap in the extension API): Home's chat gets the house icon in the
-  sidebar and Home's starter questions when it's empty (`chat.extension === 'home'`), and Inspector's Activity icon
-  starts hidden (`icon-visibility.ts`). No extension field can say them yet.
+- **A UI default knows an extension by id** (a gap in the extension API): Inspector's Activity icon starts hidden
+  (`icon-visibility.ts`). No extension field can say it yet.
 - **What every turn saves doesn't wait for the disk** (core `safe-save.ts` `writeFileLater`): when a space's
   last turn ended and was read (`doneAt`, `readAt` in chat.json), and Memory's rebuilt view. The text is written beside the file at once; the flush runs on
   another thread and the rename follows it, so 32 agents ending together don't freeze the core for 32 flushes. Only
@@ -301,8 +311,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **`forget` is asked of the user alone** (`userOnly` in `turn-asks.ts`), since an agent that could erase its own
   history could hide mistakes. Only Allow all answers it, as it already allows deleting files.
 - **A space an agent makes is asked of the user alone** (`create_chat`, `extensions/home/new-space.ts`), since engines run
-  Kothar's own tools without asking: a web page Home read could otherwise have had an agent working in any folder. The
-  card has real paths, checked again after the yes, so what was shown is what's made. Allow all answers it, as it does
+  Kothar's own tools without asking: a web page one read could otherwise have had an agent working in any folder. The
+  card has real paths and the permissions the space will start on (`host.newSpacePermissions`), checked again after the
+  yes, so what was shown is what's made. Allow all answers it, as it does
   `review_subagent`'s merges; the card offers no "always".
 - **A skill an agent saves is asked of the user alone** (`create_skill`, `extensions/skills/new-skill.ts`), since every
   space's instructions list it from the next message: a web page one agent read could otherwise steer them all, those on
@@ -663,12 +674,12 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   `errorKind: 'interrupted'` (bare "Interrupted" for logs from before it), the same test the transcript uses.
 - **Spaces see each other, on by default** (`reach.ts`, `space-messages.ts`, Settings → Permissions, saved only when off
   as `spacesSeeEachOther: false`): a space's lead lists, reads, searches (`search_chats`) and messages the other
-  spaces, never their subagents, never Home, and never stops one. A space is a top-level chat no extension owns
-  (`isSpace`), the one place reach looks at `extension`, since Home's own rule (`seesAll`) already covers it. Off, the
+  spaces, General included, never their subagents, and never stops one. A space is a top-level chat no extension owns
+  (`isSpace`), the one place reach looks at `extension`, since such a chat's own rule (`seesAll`) already covers it. Off, the
   rule and every tool list and description are exactly as before.
-- **Home's messages to spaces are marked as Home's, never sent as the user's** (`send_message` in `kothar-mcp.ts`): what
-  Home reads (a web page) could otherwise speak to any space in the user's name, and start its hop count again. They
-  wait, count hops and are answered like a message between spaces. Home reaches spaces with the switch off too, so
+- **A chat's messages to spaces are marked as its own, never sent as the user's** (`send_message` in `kothar-mcp.ts`): what
+  it reads (a web page) could otherwise speak to any space in the user's name, and start its hop count again. They
+  wait, count hops and are answered like a message between spaces. An extension's chat with `seesAll` reaches spaces with the switch off too, so
   turning it off never drops its messages or their replies (`open` in `space-messages.ts`).
 - **A chat's message to a space on Allow all is asked of the user alone, and checked again as it's delivered**
   (`send-consent.ts`): what the sender reads (a web page) may be what wrote it, and nothing else would stop that space. On
@@ -676,8 +687,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   it while an unasked message waits never gets that message (`delivers` in `space-messages.ts`, run by `sendQueue`):
   the sender hears so and can send again, which asks. No card opens then, as it may have no turn to ask in. Its own
   Allow all answers it, as it does `create_chat`. A message that reached the space before is not asked about when its
-  turn is tried again or continued. Every space asks, not only Home (`asksFirst`): else Home could go through a space
-  nobody is asked about. A space's own subagents aren't asked about.
+  turn is tried again or continued. Every space asks (`asksFirst`): else one could go through another that nobody is asked about. A space's own subagents aren't asked about.
 - **Always allow on that card covers one sender and one space, by id** (`mayMessage` in the sender's `chat.json`), never
   a name, another sender or the way back. Only `permission.respond` on the card adds one, so no agent can. A message
   sent under it isn't marked as approved, so taking it back (the sender's shield menu) also stops what still waits in a
@@ -766,9 +776,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **Late code is read as ordinary state, not through `useSyncExternalStore`** (`late.ts` `useRead`): that hook makes
   React throw away a draw made in slices when its value changes meanwhile, and make it again in one go. Code the draw
   itself asks for (syntax highlighting, math) arrives just then, so the hidden workspace was drawn whole under the dots.
-- **Empty chats are the message box and little else** (`chat/empty-chat.tsx`, PATTERNS.md → Empty chats): Home is a
-  greeting, a few quiet starters and, for a new user, one faint line of extensions to try; a space is one line and the
-  palette's key. Don't add an Add a folder or New space button back: the header's folder button and the sidebar have
+- **Empty chats are the message box and little else** (`chat/empty-chat.tsx`, PATTERNS.md → Empty chats): one line and the
+  palette's key. The greeting, a few quiet starters and, for a new user, one faint line of extensions to try are on Home
+  until General has a message (`inbox-welcome.tsx`), since that's where the window opens. Don't add an Add a folder or New space button back: the header's folder button and the sidebar have
   them, and the second copy is what made the screens crowded.
 - **A running turn shows one Working… row at its foot from start to end** (`WorkingRow`, chat/working-row.tsx), not
   dots only while nothing streams: the dots went as text began and came back between steps, and the reply's foot
@@ -820,7 +830,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **Home has a message box, and it always writes to a named space** (`inbox-compose.tsx`, `inbox-to.ts`): it had
   none at first, so nobody would take the sphere for an assistant, but then it could only answer what was already there.
   So it carries words to a space's chat as if typed there, and says whose by name in its picker and label. It starts on
-  the main chat every time (`defaultSpace`), not the space last written to: a stray question must not land in "taxes"
+  General every time (`defaultSpace`), not the space last written to: a stray question must not land in "taxes"
   because that's where the user was last. It stands over the rows and never folds or steps aside: what's under it would
   shift. Which space it is holds from the first letter, saved with the text (localStorage), so neither a message sent
   elsewhere nor a space that goes away can send it to another. Its draft is its own (`INBOX_TARGET`), never the chat's:
@@ -833,7 +843,7 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   those stay in the space. A reply sent from a row has none, as before: the user is going through them, and the next one
   opens.
 - **One answer, one row: a turn that only answered another space doesn't make its space unread** (`answersElsewhere`,
-  core `turn-inputs.ts`): when Home (or any space) asks Payments something, the user asked Home, and hears it there. Two
+  core `turn-inputs.ts`): when General (or any space) asks Payments something, the user asked General, and hears it there. Two
   rows for one answer were clutter, so Payments' `doneAt` stays as it was, and the sidebar, Home and notifications,
   which all go by that turn, agree. An answer it had that the user hasn't seen stays its unseen one. A failure goes to the
   one that asked too, which is told why and says so. It still counts as the user's when they wrote in that turn, when it

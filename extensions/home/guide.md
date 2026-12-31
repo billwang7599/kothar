@@ -1,7 +1,7 @@
 # How to use Kothar
 
-This guide ships with Kothar, so it matches the version you're running. Home reads it when you ask how Kothar works.
-The full docs are at https://kothar.sh/docs/.
+This guide ships with Kothar, so it matches the version you're running. Ask how Kothar works in
+any space and its agent reads this first. The full docs are at https://kothar.sh/docs/.
 
 ## What Kothar is
 
@@ -12,27 +12,36 @@ Everything Kothar keeps is plain files in its main folder, `~/Library/Applicatio
 
 ## Home
 
-Home is your personal assistant, the chat at the top of the sidebar, above your spaces. It's part of Kothar and always
-on.
+Kothar opens on **Home** (⌘1, or ⌘⇧I to go there and back), the first row in the sidebar: one place to ask, catch up and
+answer.
 
-- Ask it general questions, personal tasks, or how to use Kothar.
-- It sees every space: ask "what's happening everywhere?", have it read a space, or send a message to one. The message
-  shows there as **From Home**, and the space's reply comes back to Home on its own. If that space is on **Allow all**,
-  you see the whole message first and nothing is sent until you click **Send message**. **Always allow** sends it and
-  stops asking for that space; undo it from the shield in Home's message box. Every space asks the same way.
-- It can make a new space for a folder: it shows you the name, folders and first message, and makes it once you say
-  yes. It keeps no folders of its own; each message starts in a scratch folder.
-- Its role is editable in **Settings → Agents → Advanced → Prompts**, under **Home**.
+- The message box at the top starts something in any space: **To** picks the space (or **New space…**), and your message
+  goes to that space's own chat. It starts on **General** each time. It's for text; for files or commands, open the chat.
+- Under it is every card waiting for you, from every space and subagent, then **Replies**: the spaces working on what you
+  asked there, and those that finished something you haven't seen. Open one to read the start of the answer and reply
+  from there.
+- The ball at the top has a dot for each space (glowing: working; ringed: a new reply; amber: needs you); click one to go
+  to it.
 
 ## Spaces
 
 A **space** is a named chat for one project or long-running task, with its own folders, files and `AGENTS.md`. Most
 work happens in a space.
 
+- **General** is the space Kothar starts you with, for questions and everyday tasks. It's a space like any other: add
+  folders, rename it, archive it or delete it. There's always at least one space, so the last one can't go. It
+  was the Home chat before, with the same history, memory and settings.
 - **New space** (⌘N) makes one. Its folder is optional. **File → New space from folder…** (⌘⇧O) picks a folder first,
   and `kothar space .` in a terminal opens the folder you're in.
 - **Import from your setup…** (in New space, or ⌘P) makes a space for each folder your other agent apps worked in
   lately, and brings over their MCP servers, skills and instruction files.
+- Or ask the agent in any space to make one: it shows you the name, folders, permissions and first message, and makes it
+  once you say yes.
+- Spaces can see each other: ask "what's happening in my other spaces?", have one read another, or send it a message. The
+  message shows there as **From** and the space's name, and the reply comes back on its own. If that space is on **Allow
+  all**, you see the whole message first and nothing is sent until you click **Send message**. **Always allow** sends it
+  and stops asking for that space; undo it from the shield in the sending space's message box. **Settings → Permissions →
+  Spaces can see each other** turns all of it off.
 - The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to subagents.
 - **Where agents edit** (Settings → General) picks whether agents edit a git folder in place (the default) or on a
   separate branch in a worktree.
@@ -70,15 +79,15 @@ An **engine** is a coding-agent CLI that Kothar drives in the background. You ne
 
 Extensions add panels, commands, tools and rules to Kothar, and each one works with every engine.
 
-- Part of Kothar, always on: Home, Skills, Plan, MCP servers, Processes and Reconnect. Memory is on by default, and
+- Part of Kothar, always on: Spaces and guide, Skills, Plan, MCP servers, Processes and Reconnect. Memory is on by default, and
   Browser is off until you turn it on. They aren't under Installed in Settings: Memory, Skills, MCP servers and Browser
   have Settings pages of their own, and Plan and Reconnect are in Settings → Agents.
 - Settings lists each extension you installed from the Marketplace under Installed, by name, each with a page of its
   own (its switch, settings, updates and Uninstall). The switches for community extensions and the Marketplace are in
   Settings → Marketplace.
 - Everything else comes from the **Marketplace** (⌘⇧X): Git, Notes, Artifacts, Research, Bookmarks,
-  Inspector, Podcast, Second opinion, account switching, and community extensions and themes. Install one, then
-  **Turn on…**; some start after Kothar restarts.
+  Inspector, Podcast, Second opinion, account switching, and community extensions and themes. Installing one
+  turns it on, and it starts at once. Updates don't need a restart either, unless the extension's row says so.
 - **MCP servers** connect GitHub, Linear, Notion and others to every engine. Add your own in Settings, and turn each
   on or off per space in the right sidebar's **MCP** tab.
 - **Skills** are saved instructions for a kind of task. Agents read one when a task fits; type `/` at the start of a
@@ -97,21 +106,15 @@ approved, the **Plan** tab ticks off its steps.
 A **subagent** is a chat an agent starts to handle one task beside it, so the lead can keep talking with you.
 
 - Subagents show nested under their space in the sidebar; open one to watch.
-- Their questions and approvals wait in their space and on the Home screen.
+- Their questions and approvals wait in their space and on Home.
 - When one finishes, its report goes back to the agent that started it.
 - Each may get a worktree of its own; you review its changes before they go into your folder.
 - **Settings → Agents → Subagents** sets whether agents may start them and how many run at once.
 
-## Permissions and the Home screen
+## Permissions
 
 - The shield in the message box picks what agents may do without asking. **Settings → Permissions** keeps profiles.
 - Agents run in a sandbox (on Linux it needs bubblewrap 0.5.0 or newer): they write only in their work folder and the folders you gave the space.
-- Kothar opens on the **Home screen** (⌘1, or ⌘⇧I to go there and back), the first row in the sidebar. The message box
-  at the top starts something in any space: **To** picks the space (or **New space…**), and your message goes to that
-  space's own chat. It's for text; for files or commands, open the chat. Under it is every card waiting for you, from
-  every space and subagent, then **Replies**: the spaces working on what you asked there, and those that finished
-  something you haven't seen. Open one to read the start of the answer and reply from there. The ball at the top has a
-  dot for each space (glowing: working; ringed: a new reply; amber: needs you); click one to go to it.
 
 ## Your phone or tablet
 
@@ -134,15 +137,15 @@ On Windows and Linux, use Ctrl for ⌘. **⌘/** lists them all, and each can be
 | Keys | What it does |
 |---|---|
 | ⌘N | New space |
-| ⌘O | Search Home and every space |
+| ⌘O | Search every space |
 | ⌘P | Command palette: every action in one list |
 | ⌘K | Actions for what's in front of you |
 | ⌘F | Find in this chat |
 | ⌘↑ / ⌘↓ | Previous or next space |
-| ⌘1 | Home screen |
-| ⌘2…⌘9 | Go to an item in the sidebar |
+| ⌘1 | Home |
+| ⌘2…⌘9 | Go to a space in the sidebar, General not counted |
 | ⌘[ / ⌘] | Show or hide the left or right sidebar |
-| ⌘⇧I | Switch between the Home screen and the open chat |
+| ⌘⇧I | Switch between Home and the open chat |
 | ⌘⇧↩ | Go to the card waiting for you |
 | ⌘⇧X | Marketplace |
 | ⌘, | Settings |

@@ -58,7 +58,7 @@ export type FileLinkDeps = {
   chainOf: (chat: Chat) => Chat[]
   // A chat's folders, its space's work folder and the checkouts (folder-access.ts).
   terminalRoots: (chat: Chat) => string[]
-  // The scratch folder an extension's own chat (Home) works in, <work>/home, where its relative links are looked for.
+  // The scratch folder an extension's own chat works in, <work>/scratch, where its relative links are looked for.
   extensionWorkDir?: () => string
   openTerminalAt: (dir: string) => Promise<void>
   // Shows a real path in Finder, unchecked (folder-access.ts show).
@@ -74,7 +74,7 @@ export function openFileLinks(deps: FileLinkDeps) {
   const { home, platform = process.platform, exists = existsSync } = deps
   const cache = new Map<string, { path: string | null; outside?: true; at: number }>()
 
-  // An extension's own chat (Home) works in <work>/home, which no chat's info names.
+  // An extension's own chat works in <work>/scratch, which no chat's info names.
   const scratch = (chat: Chat) => (deps.chainOf(chat)[0]?.info.extension && deps.extensionWorkDir ? [deps.extensionWorkDir()] : [])
   // Where a relative path may be, in the order it's looked for: checkouts first, where agents edit, then the work
   // folder, the folders themselves and the chat's own folder in the garage.

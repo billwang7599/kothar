@@ -1,7 +1,7 @@
 // What first run knows and shows, shared by the setup screen (setup-screen.tsx), the one first-run surface, and
 // Settings: whether setup is done, and an engine as a card on Pick your AI. Engine status comes from the adapters' own
 // detection (EngineInfo), never from engine names.
-import type { ChatInfo, ClientMessage, DetectedSetup, EngineAccounts, EngineInfo, FirstRunState } from '@kothar/core/shared'
+import { FIRST_SPACE_ID, type ChatInfo, type ClientMessage, type DetectedSetup, type EngineAccounts, type EngineInfo, type FirstRunState } from '@kothar/core/shared'
 import { Button, CARD } from './controls.tsx'
 import { EngineStatus, InstallCommand, readiness } from './engine-state.tsx'
 import { engineName } from './state.ts'
@@ -30,9 +30,9 @@ export const setupFinished = (setup: FirstRunState | undefined) => setup?.done =
 /** Community extensions were dealt with in setup (turned on, or one installed): Home's first welcome leaves its suggestions out. */
 export const extensionsSetUp = (setup: FirstRunState | undefined) => !!setup?.extensions
 
-/** A top-level chat the user made: not Home or another extension's chat, and not a subagent. */
-const hasSpace = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[]) =>
-  chats.some((c) => !c.parentId && !c.extension)
+/** A top-level chat the user made: not the one every install starts with, an extension's chat or a subagent. */
+const hasSpace = (chats: Pick<ChatInfo, 'id' | 'parentId' | 'extension'>[]) =>
+  chats.some((c) => c.id !== FIRST_SPACE_ID && !c.parentId && !c.extension)
 
 /** Some engine is installed, signed in and on. */
 export const engineReady = (engines: EngineInfo[], accounts: EngineAccounts[]) =>
@@ -43,7 +43,7 @@ export const setUpDone = (engines: EngineInfo[], accounts: EngineAccounts[], cha
   engineReady(engines, accounts) && returning(chats, setup)
 
 /** Been here before: there's a space of the user's own, or setup was gone through to the end. */
-export const returning = (chats: Pick<ChatInfo, 'parentId' | 'extension'>[], setup: FirstRunState | undefined) =>
+export const returning = (chats: Pick<ChatInfo, 'id' | 'parentId' | 'extension'>[], setup: FirstRunState | undefined) =>
   hasSpace(chats) || setupFinished(setup)
 
 /**

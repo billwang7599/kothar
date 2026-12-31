@@ -18,8 +18,8 @@ itself (a key gets you there sooner). The first time, it waits for **Press any k
 setup, which asks for one thing:
 **Pick your AI** (turn on an engine, or sign in to it). If Kothar finds projects or setup from your other agent apps,
 one more step asks **Where do you want to start?**: **Import from your setup** brings them over, and **Start new** goes
-into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, on Home, where **New space…** makes
-your first space whenever you want one. Memory is on from the start; there's nothing to pick. **Skip for now** (or
+into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, on Home, where you can ask
+**General**, the space every install starts with, or make one for a project with **New space…**. Memory is on from the start; there's nothing to pick. **Skip for now** (or
 **Esc**) goes into Kothar as it is, and setup comes back the next time Kothar opens until you've made a space or
 finished setup once. After that Kothar always opens straight into your spaces: if your engine is signed out or not
 installed, a banner over the chat signs you in or shows the install command.
@@ -89,12 +89,12 @@ doesn't show:
   nothing leaves the machine. What it found comes back ticked: **About you** and **Rules** lines are added to the end
   of your global `AGENTS.md` under "Imported from …" (the line under them says they go in every message, and how
   many ≈tokens that adds when **Show token counts** is on), and the folders it named that exist join **Projects**. Its **Permissions** are only listed: pasted text
-  never grants anything, and Kothar starts on **Always ask**. Lines that look like an API key, token or password are
+  never grants anything: Kothar uses its own permissions. Lines that look like an API key, token or password are
   dropped, and the dialog says how many. If the answer has none of the headings, you can add it to `AGENTS.md` whole
   and edit it there.
 
 Some things stay behind, and one line under the groups counts them, such as **Left in Claude Code: 7 permission
-rules, 2 hooks, 3 subagent definitions**. Kothar starts on **Always ask** (you choose what agents may do in Settings →
+rules, 2 hooks, 3 subagent definitions**. Kothar uses its own permissions (you choose what agents may do in Settings →
 Permissions), never runs another app's hooks, and gives subagents their task from the chat. Click **Import selected**.
 The dialog then lists what it did and anything it left out (such as a server you already have), and **Done** opens the
 newest project's space. Kothar only reads the other apps' files; it never writes to them. A server's command line or
@@ -175,7 +175,7 @@ stays. Click that row to see each step. Type your next message whenever you like
 
 ## 8. Where to go next
 
-- [Spaces, chats and Home](/docs/spaces/): the sidebar, context, the Home screen, and steering a running turn.
+- [Spaces and Home](/docs/spaces/): the sidebar, context, the Home screen, and steering a running turn.
 - [Permissions](/docs/permissions/): what agents may do without asking.
 - [Engines](/docs/engines/): accounts, API keys and adding an ACP agent.
 - [Extensions](/docs/extensions/): what ships with Kothar and what to turn on.
