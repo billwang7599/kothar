@@ -126,9 +126,9 @@ function seedReplies(garage) {
     { at: at(4), type: 'turn.completed', ...end },
   ]
   // Not first: Home's message box is on the first one, whose answer has no box of its own.
-  writeChat(garage, LONG, { name: 'Long answer', order: 3, doneAt: at(4) }, turn())
-  writeChat(garage, STOPPED, { name: 'Stopped', order: 1 }, turn({ error: 'Interrupted' }))
-  writeChat(garage, WAITING, { name: 'Waiting', order: 2 }, [])
+  writeChat(garage, LONG, { name: 'Long answer', doneAt: at(4) }, turn())
+  writeChat(garage, STOPPED, { name: 'Stopped', pinned: true }, turn({ error: 'Interrupted' }))
+  writeChat(garage, WAITING, { name: 'Waiting' }, [])
 }
 // The first turn starts two subagents and ends; theirs go on for minutes, longer than the check.
 function subagentScript() {

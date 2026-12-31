@@ -357,7 +357,8 @@ test('pasted or dropped pictures are declined, with the text kept', () => {
 })
 
 test('it’s over the rows, and a reply’s box open under it leaves it as it is', () => {
-  render([asks('Payments'), replied('Website')])
+  // The message box is on Payments, so Website's answer has a box of its own.
+  render([{ ...asks('Payments'), pinned: true }, replied('Website')])
   expect(bar().compareDocumentPosition(document.querySelector('[data-inbox-rows]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   type('Unsent')
   act(() => [...document.querySelectorAll<HTMLElement>('[data-inbox-row]')].at(-1)!.click())

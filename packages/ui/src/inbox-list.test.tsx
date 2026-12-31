@@ -390,7 +390,7 @@ test('Esc steps out of a field to its row, keeping what’s typed, and never lea
   await import('./inbox-list.tsx')
   const done = chat('esc', { doneAt: '2026-01-02T00:00:00.000Z', lastTurn: { asked: 'Do it', answer: 'Done.' } })
   // The message box is on another space, so its answer has a box of its own.
-  act(() => root.render(wrap(view([chat('other'), done]))))
+  act(() => root.render(wrap(view([chat('other', { pinned: true }), done]))))
   await vi.waitFor(() => expect(host.querySelector('[data-inbox-row]')).not.toBeNull())
   act(() => host.querySelector<HTMLElement>('[data-inbox-row]')!.click())
   const field = host.querySelector<HTMLTextAreaElement>('[data-reply-box]')!
