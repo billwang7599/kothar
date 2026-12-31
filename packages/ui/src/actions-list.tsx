@@ -227,9 +227,14 @@ type ListProps = {
  */
 export const SEARCH_FROM = 4
 
+// Letters typed in a short list count together until a pause this long, as in a Mac menu.
+const TYPED_MS = 800
+const folded = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
 /**
  * The search field and the entries under it, as one listbox; what's typed filters by name (commandScore). A short
- * list (under SEARCH_FROM entries) has no field: the listbox takes focus and the same keys. A list with the field ends
+ * list (under SEARCH_FROM entries) has no field: the listbox takes focus and the same keys, and typing moves the
+ * highlight to the entry that starts with what's typed. A list with the field ends
  * with the line naming its keys (ListKeyHints), as the palettes do.
  */
 export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, placeholder = 'Search actions' }: ListProps) {
@@ -257,6 +262,18 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, pl
     return -1
   }
   const at = shown.length ? usable(Math.min(active, shown.length - 1), 1) : -1
+  const typed = useRef({ text: '', at: 0 })
+  const typeAhead = (e: KeyboardEvent<HTMLElement>) => {
+    const now = Date.now()
+    const before = now - typed.current.at < TYPED_MS ? typed.current.text : ''
+    // A space only goes on with a name, never starts one.
+    if (e.key === ' ' && !before) return
+    e.preventDefault()
+    const text = before + folded(e.key)
+    typed.current = { text, at: now }
+    const found = shown.findIndex((entry) => !entry.disabled && folded(entry.label).startsWith(text))
+    if (found >= 0) setActive(found)
+  }
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
@@ -272,6 +289,8 @@ export function ActionsList({ label, entries, firstDanger, keys, run, iconOf, pl
       e.preventDefault()
       const entry = shown[at]
       if (entry && !entry.disabled) run(entry)
+    } else if (!searchable && [...e.key].length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing) {
+      typeAhead(e)
     }
   }
   // The active row stays in view as keys move it; the list's HoverGlide draws its highlight.

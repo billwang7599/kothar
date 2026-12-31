@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ExtensionAction, ExtensionMenuItem, ExtensionView } from '@kothar/extension-api'
 import { ActionsScope, arrange, SEARCH_FROM, usableKeys } from './actions-list.tsx'
 import { ExtensionViewer } from './extension-view.tsx'
@@ -339,6 +339,56 @@ test('arrows move through a short list without a field, wrapping at the ends', (
   key('ArrowDown')
   key('Enter')
   expect(sent).toEqual([{ name: 'copy' }])
+})
+
+test('typing in a short list moves the highlight to the entry that starts with it, as in a Mac menu', () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(10_000)
+  show(view([
+    { label: 'Rename', action: { name: 'rename' } },
+    { label: 'Pin', action: { name: 'pin' } },
+    { label: 'Réglages du projet', action: { name: 'settings' } },
+  ]))
+  open()
+  const key = (k: string, more = {}) => {
+    const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more })
+    act(() => void list()!.dispatchEvent(e))
+    return e.defaultPrevented
+  }
+  const at = () => rows().find((r) => r.getAttribute('aria-selected') === 'true')!.textContent
+  const type = (text: string) => [...text].forEach((k) => key(k))
+  type('Pi')
+  expect(at()).toBe('Pin')
+  expect(list()!.getAttribute('aria-activedescendant')).toBe(rows()[1]!.id)
+  // Nothing starts with it: it stays, and what follows quickly still counts with it.
+  type('r')
+  expect(at()).toBe('Pin')
+  // After a pause it starts over; accents and capitals don't matter, and a space goes on with a name.
+  now.mockReturnValue(20_000)
+  type('REGLAGES DU')
+  expect(at()).toBe('Réglages du projet')
+  now.mockReturnValue(30_000)
+  // Not a letter typed: a space first, or a key with ⌘, Ctrl or Alt.
+  expect([key(' '), key('p', { metaKey: true }), key('p', { ctrlKey: true }), key('p', { altKey: true })]).toEqual([false, false, false, false])
+  expect(at()).toBe('Réglages du projet')
+  type('p')
+  key('ArrowUp')
+  expect(at()).toBe('Rename')
+  now.mockReturnValue(40_000)
+  type('pin')
+  key('Enter')
+  expect(sent).toEqual([{ name: 'pin' }])
+  now.mockRestore()
+})
+
+test('typing in a short list passes over an entry that’s off', () => {
+  show(view([
+    { label: 'Copy', action: { name: 'copy' } },
+    { label: 'Open chat', action: { name: 'open' }, disabled: true, hint: 'It’s gone' },
+    { label: 'Open file', action: { name: 'file' } },
+  ]))
+  open()
+  act(() => void list()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', bubbles: true })))
+  expect(rows().find((r) => r.getAttribute('aria-selected') === 'true')!.textContent).toContain('Open file')
 })
 
 test('the Actions popover is a dialog named for its list', () => {
