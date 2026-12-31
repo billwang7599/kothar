@@ -894,6 +894,36 @@ test('hand-off: Start new breaks the step into dots that draw the app\'s lines, 
   expect(importProjects).not.toHaveBeenCalled()
 })
 
+test('leaving without dots: the step’s words go before the screen’s ground does; with Reduce Motion it’s one short fade', async () => {
+  // Fades that take their time, so the screen is still there to look at while it goes.
+  const leave = (open: boolean) =>
+    act(() =>
+      root.render(
+        <LazyMotion features={domAnimation} strict>
+          <Tooltip.Provider>
+            <SetupScreen open={open} start="ai" instant engines={[readyEngine]} accounts={[]} chats={[home]} connected send={() => {}} close={() => {}} openSettings={() => {}} />
+          </Tooltip.Provider>
+        </LazyMotion>,
+      ),
+    )
+  const words = () => screen().querySelector<HTMLElement>('[data-setup-words]')!
+  leave(true)
+  expect(words().style.opacity).toBe('')
+  leave(false)
+  expect(words().style.opacity).toBe('0')
+  expect(words().style.transition).toBe('opacity 120ms ease-out')
+  // The ground hasn't begun to go.
+  expect(screen().style.opacity).toBe('1')
+
+  act(() => root.unmount())
+  root = createRoot(container)
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }))
+  leave(true)
+  leave(false)
+  expect(words().style.opacity).toBe('')
+  await vi.waitFor(() => expect(screen()).toBeNull())
+})
+
 test('hand-off: Import from your setup plays it too, and the import opens over the app once it has', async () => {
   const particles = withParticles()
   withLayout()

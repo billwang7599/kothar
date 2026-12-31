@@ -719,7 +719,9 @@ works at the computer Kothar runs on.
   shows the install command (`opensWorkspace`). Only with every engine off does setup open again.
 - **Leaving for the app** plays the intro's hand-off: the step's heading, words and card outlines turn into dots that
   draw the app's lines, then the app fades in ([the startup intro](DESIGN.md)). Mark new step text `data-handoff-text`
-  and new cards `data-hairline="outline"` so they take part.
+  and new cards `data-hairline="outline"` so they take part. Without dots (Esc, Skip for now, a click that cuts them
+  short), the step's words go first (120 ms) over the screen's own ground, then the ground (240 ms), so setup's words and
+  Home's never show together; with Reduce Motion it's one 150 ms fade.
 
 ## Checklist for UI PRs
 

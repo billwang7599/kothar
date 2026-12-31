@@ -41,8 +41,13 @@ import { engineName } from './state.ts'
 export type SetupStep = 'intro' | 'ai' | 'start'
 /** The steps shown: Where to start only when there's something to import (or it's already showing). */
 const stepsShown = (start: boolean): SetupStep[] => (start ? ['ai', 'start'] : ['ai'])
-// A crossfade between two whole screens starts from rest, so it eases in and out (--ease-in-out), not out only.
-const LEAVE_FADE = { duration: 0.7, ease: 'easeInOut' } as const
+// Leaving a step for the app without dots to carry the eye over: the step's words go first, over the screen's own solid
+// ground, then the ground, so the two screens' words never show on top of each other. Reduced motion: one short fade.
+const WORDS_GO_MS = 120
+const GROUND_FADE = { delay: WORDS_GO_MS / 1000, duration: 0.24, ease: 'easeInOut' } as const
+const REDUCED_FADE = { duration: 0.15, ease: 'easeInOut' } as const
+// How the screen goes. drawn: dots have drawn the app's lines, and it fades while they hold.
+const LEAVE = { gone: (drawn: boolean) => ({ opacity: 0, transition: reducedMotion() ? REDUCED_FADE : drawn ? REVEAL_FADE : GROUND_FADE }) }
 
 /**
  * How the intro goes: its K and words break into dots that stream to the next screen's hairlines and draw them
@@ -121,13 +126,16 @@ export function SetupScreen({ open, close: closeScreen, instant, start = 'intro'
   const shown: SetupStep | 'leave' = going && exit !== 'none' ? (going === 'app' ? 'leave' : 'ai') : step
   // The particles live only in the intro and its exit: once it's over, the canvas is gone and nothing draws or idles.
   const particles = shown === 'intro' || exit === 'gathering' || exit === 'revealed' || handingOff(handoff)
+  // Going, whether the dots have drawn the app's lines, which the screen then fades out under (LEAVE).
+  const drawn = handoff === 'revealed' || (shown === 'leave' && (exit === 'revealed' || exit === 'over'))
   // Back from Settings it shows at once, under Settings' own fade, so the app never shows between the two.
   const [opened, setOpened] = useState<'not yet' | 'open' | 'back'>('not yet')
   if (open && opened === 'not yet') setOpened('open')
   if (!open && opened === 'open') setOpened('back')
   return (
     <Dialog.Root open={open} onOpenChange={(open) => open || close(false)}>
-      <AnimatePresence>
+      {/* custom reaches the leaving screen as it is now; its own props are those of its last draw while open. */}
+      <AnimatePresence custom={drawn}>
         {open && (
           <Dialog.Portal forceMount>
             <Dialog.Content
@@ -157,11 +165,10 @@ export function SetupScreen({ open, close: closeScreen, instant, start = 'intro'
                 }}
                 data-setup-screen
                 className="surface-over fixed inset-0 z-50 flex flex-col overflow-hidden bg-bg text-text outline-none"
-                // Going, it fades out slowly over the app, the dots still loosening: the hand-off into the workspace.
                 initial={{ opacity: instant || opened === 'back' ? 1 : 0 }}
                 animate={{ opacity: 1 }}
-                // After the particles have drawn the app's lines, the screen fades out over the app as the lines hold.
-                exit={{ opacity: 0, transition: exit === 'revealed' || exit === 'over' || handoff !== 'none' ? REVEAL_FADE : LEAVE_FADE }}
+                variants={LEAVE}
+                exit="gone"
               >
                 <Screen
                   close={close}
@@ -308,8 +315,13 @@ function Steps(props: StepsProps) {
     // oxlint-disable-next-line react/exhaustive-deps -- started once per hand-off; setHandoff is a state setter
     [field, close],
   )
+  const present = useIsPresent()
   return (
-    <div className={FILL_COLUMN}>
+    <div
+      className={FILL_COLUMN}
+      style={present || reducedMotion() ? undefined : { opacity: 0, transition: `opacity ${WORDS_GO_MS}ms ease-out` }}
+      data-setup-words
+    >
       {/* One way past setup, not two: Pick your AI's own Skip for now (Continue once an AI is ready), beside Check
           again, and Esc. A Skip setup in the corner as well read as a second, different exit. */}
       <div className="flex min-h-0 flex-1 overflow-y-auto">
