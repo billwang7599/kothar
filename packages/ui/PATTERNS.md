@@ -377,7 +377,7 @@ the way in stays visible and shows its keys.
   only when no row is open, the box holds no words and the user isn't at other rows. It never takes focus or scrolls
   (`still`). While the space needs the user it's under Needs you instead; stopped, it folds to "Stopped"; refused, it goes, as the words are back in the
   box. A space has one row whatever it was asked: the latest. These rows are never counted.
-- **A reply's box stays in reach** (`.reply-bar`, inbox.css): under an answer taller than Home, the box and its
+- **A reply's box stays in reach** (`.inbox-reply-bar`, inbox.css): under an answer taller than Home, the box and its
   buttons are pinned to Home's bottom on the page's own colour, the answer scrolling under them, and never leave
   their row. One scroller, no nested one. The box grows to a quarter of what shows of the window, so the answer stays
   readable over a long draft and a phone's keyboard; in a window under 280 px tall it isn't pinned. As that keyboard comes

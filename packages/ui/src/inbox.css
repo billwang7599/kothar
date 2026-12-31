@@ -4,7 +4,7 @@
 /* A reply's box and buttons (inbox-reply.tsx) stay in reach: while a long answer runs past the Inbox's bottom they're pinned there, and the answer scrolls under
    them, fading out just above. They never leave their own row, so no other row or card is covered. The margin lets them
    down over the row's own bottom padding, so no text shows under them. */
-.reply-bar {
+.inbox-reply-bar {
   position: sticky;
   bottom: 0;
   z-index: 1;
@@ -13,12 +13,12 @@
 }
 
 /* The main area's own colour, solid: Glass's is see-through, and the answer would show through it. */
-.reply-bar-face {
+.inbox-reply-bar-face {
   --face: var(--bg);
   background: linear-gradient(var(--face), var(--face)) var(--glass-base, var(--bg));
 }
 
-.reply-bar-face::before {
+.inbox-reply-bar-face::before {
   content: '';
   position: absolute;
   inset: auto 0 100%;
@@ -28,7 +28,7 @@
 }
 
 /* The box grows to 8 lines, or a quarter of what shows of the window, so the answer stays readable over a long draft. */
-.reply-bar textarea {
+.inbox-reply-bar textarea {
   max-height: min(8lh + 16px, var(--shown-height, 100vh) * 0.25);
 }
 
@@ -40,18 +40,18 @@
 /* Not pinned, they have no surface of their own, which would show in a see-through window. A browser that can't tell
    keeps it: the main area's own colour. */
 @container not scroll-state(stuck: bottom) {
-  .reply-bar-face {
+  .inbox-reply-bar-face {
     background: none;
   }
 
-  .reply-bar-face::before {
+  .inbox-reply-bar-face::before {
     display: none;
   }
 }
 
 /* A window too short for the answer and the box both: the box waits under the answer. */
 @media (max-height: 279px) {
-  .reply-bar {
+  .inbox-reply-bar {
     position: static;
   }
 }

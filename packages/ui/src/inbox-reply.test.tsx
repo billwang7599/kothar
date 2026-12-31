@@ -225,8 +225,10 @@ test('on a touch keyboard Return only adds a line, and Send sends', () => {
 
 test('the box and its three buttons stay in reach: pinned as one to the Inbox’s own scroller, with nothing showing under them', () => {
   openWith([finished('A', 1)])
-  const bar = box()!.closest('.reply-bar')!
+  const bar = box()!.closest('.inbox-reply-bar')!
   expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Open chat', 'Done', 'Send'])
+  // The names of a chat's Copy row (transcript-items.tsx, styles.css, touch.css) aren't its: each one's rules would reach the other.
+  expect(bar.matches('.reply-bar, [data-reply-bar]')).toBe(false)
   // Its answer isn't in it, and scrolls under it.
   expect(bar.querySelector('[data-reply-answer]')).toBeNull()
   const scrollers = []
@@ -235,7 +237,7 @@ test('the box and its three buttons stay in reach: pinned as one to the Inbox’
   expect(list().className).toContain('overflow-y-auto')
   // Bottom padding on the scroller would leave a strip under the pinned box where the answer shows.
   expect(list().className).not.toMatch(/(^| )(p|py|pb)-/)
-  expect(readFileSync(join(import.meta.dirname, 'inbox.css'), 'utf8')).toMatch(/\.reply-bar \{\s*position: sticky;\s*bottom: 0;/)
+  expect(readFileSync(join(import.meta.dirname, 'inbox.css'), 'utf8')).toMatch(/\.inbox-reply-bar \{\s*position: sticky;\s*bottom: 0;/)
 })
 
 // jsdom lays nothing out, so this reads the class that does it. Without it, bringing a long reply into view scrolled the

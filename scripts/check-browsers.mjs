@@ -111,6 +111,30 @@ const streamed = () => {
   return [...text.split(/(?<= )/).map((word) => ({ type: 'text.delta', text: word })), { type: 'text.completed', text }]
 }
 
+// For replyRowsFit: replies longer than the window, one unseen (so Home lists it), one stopped, and a space that will
+// wait for its subagents.
+const LONG = 'xb000020'
+const STOPPED = 'xb000021'
+const WAITING = 'xb000022'
+const LINES = Array.from({ length: 60 }, (_, i) => `- Line ${i + 1}`).join('\n')
+function seedReplies(garage) {
+  const turn = (end) => [
+    { at: at(1), type: 'user.message', text: 'List every line.' },
+    { at: at(2), type: 'turn.started' },
+    { at: at(3), type: 'text.completed', text: LINES },
+    { at: at(4), type: 'turn.completed', ...end },
+  ]
+  writeChat(garage, LONG, { name: 'Long answer', order: 0, doneAt: at(4) }, turn())
+  writeChat(garage, STOPPED, { name: 'Stopped', order: 1 }, turn({ error: 'Interrupted' }))
+  writeChat(garage, WAITING, { name: 'Waiting', order: 2 }, [])
+}
+// The first turn starts two subagents and ends; theirs go on for minutes, longer than the check.
+function subagentScript() {
+  let turns = 0
+  const spawn = (n) => ({ type: 'kothar', toolId: `sub${n}`, tool: 'spawn_subagent', input: { name: `Part ${n}`, task: `Do part ${n}.` } })
+  return () => (turns++ ? Array.from({ length: 30_000 }, () => ({ type: 'text.delta', text: 'on ' })) : [spawn(1), spawn(2), { type: 'text.completed', text: LINES }])
+}
+
 // GitHub's release lookups (60 an hour without a token, shared by everything on the machine) are answered here, so the
 // Marketplace's cards draw the same on every run instead of a rate-limit notice; the catalog itself still comes from
 // GitHub. The answer has no files, so nothing can be installed (the install confirm isn't walked).
@@ -136,11 +160,11 @@ const freePort = () =>
     })
   })
 
-async function start(name, { setUp, memory = false }) {
+async function start(name, { setUp, memory = false, seed = seedWorkspace, script = streamed }) {
   const garage = join(scratch, name)
   mkdirSync(join(garage, 'work'), { recursive: true })
   if (setUp) {
-    seedWorkspace(garage)
+    seed(garage)
     seedNewInstall(garage, 'allow-all')
     const settings = JSON.parse(readFileSync(join(garage, 'settings.json'), 'utf8'))
     // Memory off but for the walk's Memory shots: with no summaries model it toasts over the transcript.
@@ -148,7 +172,7 @@ async function start(name, { setUp, memory = false }) {
   }
   const token = 'xb'
   const env = { PATH: process.env.PATH, HOME: garage, KOTHAR_GARAGE: garage, KOTHAR_WORK: join(garage, 'work'), KOTHAR_ENGINE: 'fake', KOTHAR_TOKEN: token, KOTHAR_PORT: String(await freePort()) }
-  const core = await startCore({ env, home: garage, uiDir: dist, adapters: [createFakeAdapter(streamed, 12)], startProfile: 'allow-all' })
+  const core = await startCore({ env, home: garage, uiDir: dist, adapters: [createFakeAdapter(script, 12, { kotharMcp: script !== streamed })], startProfile: 'allow-all' })
   return { url: `${core.uiUrl}/#token=${token}`, close: () => core.close(true) }
 }
 
@@ -156,8 +180,8 @@ async function start(name, { setUp, memory = false }) {
 // Pages
 
 const MOD = 'Control' // Linux: Mod is Ctrl (shortcuts.ts).
-async function openPage(browser, url, { width = 1000, height = 800, scheme = 'dark', intro = false, before } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' })
+async function openPage(browser, url, { width = 1000, height = 800, scheme = 'dark', intro = false, home = false, touch = false, before } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce', hasTouch: touch })
   const page = await context.newPage()
   const errors = []
   // Leaving a page cancels whatever it's still fetching (a font, a part of the window loaded when idle), and Firefox
@@ -166,7 +190,9 @@ async function openPage(browser, url, { width = 1000, height = 800, scheme = 'da
   page.on('pageerror', (e) => !closing && errors.push(String(e.message ?? e).split('\n')[0]))
   page.on('console', (m) => !closing && m.type() === 'error' && !/WebSocket|Failed to load resource|ERR_/.test(m.text()) && errors.push(`console: ${m.text().slice(0, 200)}`))
   // Runs in every frame; a sandboxed extension frame has no storage, and throws for asking.
-  if (!intro) await page.addInitScript(() => { try { sessionStorage.setItem('kothar.intro.played', 'true'); sessionStorage.setItem('kothar.inChat', 'true') } catch {} })
+  if (!intro) await page.addInitScript(() => { try { sessionStorage.setItem('kothar.intro.played', 'true') } catch {} })
+  // A launch opens Home; the other checks start in a chat, as a reload in one does.
+  if (!intro && !home) await page.addInitScript(() => { try { sessionStorage.setItem('kothar.inChat', 'true') } catch {} })
   if (before) await page.addInitScript(...before)
   await page.goto(url)
   return { page, errors, close: () => ((closing = true), context.close()) }
@@ -381,6 +407,100 @@ async function computersFitAt(browser, url, width, size) {
   return [...problems, ...errors]
 }
 
+// Home first, then chats: Home's styles load with it and stay, so they must not reach a chat's rows. In each chat the
+// reply's Copy and ⋯ are under its last line and off "Waiting for 2 subagents", at the end and scrolled up from it. On
+// Home, the reply box stays in view under an answer taller than the window.
+async function replyRowsFit(browserName, browser) {
+  const core = await start(`replies-${browserName}`, { setUp: true, seed: seedReplies, script: subagentScript() })
+  const problems = []
+  try {
+    for (const size of [{ width: 1000, height: 800 }, { width: 390, height: 844, touch: true }])
+      problems.push(...(await replyRowsFitAt(browser, core.url, size)).map((problem) => `${problem} (${size.width} px)`))
+  } finally {
+    await core.close()
+  }
+  return problems
+}
+
+async function replyRowsFitAt(browser, url, size) {
+  const problems = []
+  const { page, errors, close } = await openPage(browser, url, { ...size, home: true })
+  try {
+    const box = page.locator('[data-reply-box]')
+    const long = page.locator('[data-inbox-entry]').filter({ hasText: 'Long answer' })
+    await long.waitFor({ timeout: 20000 })
+    if (!(await box.count())) await long.locator('[data-inbox-row]').first().click({ timeout: 5000 })
+    await box.waitFor({ timeout: 5000 })
+    await fontsIn(page)
+    const under = await box.evaluate((el) => {
+      const list = el.closest('[data-inbox]')
+      list.scrollTop = 0
+      const bar = el.parentElement.parentElement.getBoundingClientRect()
+      const answer = document.querySelector('[data-reply-answer]').getBoundingClientRect()
+      const { bottom } = list.getBoundingClientRect()
+      if (answer.bottom <= bottom) return 'the answer fits on Home, so this checks nothing'
+      return Math.abs(bar.bottom - bottom) > 1 ? `Home's reply box ends ${Math.round(bar.bottom - bottom)} px from Home's bottom` : undefined
+    })
+    if (under) problems.push(under)
+
+    for (const [id, name] of [[STOPPED, 'a stopped reply'], [WAITING, 'a reply waiting for subagents']]) {
+      const row = page.locator(`button[data-chat-id="${id}"]`)
+      if (!(await row.isVisible())) await page.locator('[data-back], button[aria-label="Left sidebar"]').filter({ visible: true }).first().click({ timeout: 5000 })
+      await row.click({ timeout: 5000 })
+      await page.locator('[data-inbox-view]').waitFor({ state: 'detached', timeout: 5000 })
+      const message = page.locator('[data-composer] textarea')
+      await message.waitFor({ timeout: 5000 })
+      const waits = page.getByText('Waiting for 2 subagents')
+      if (id === WAITING) {
+        // Still waiting from the size before, or asked now.
+        if (!(await waits.waitFor({ timeout: 1500 }).then(() => true, () => false))) {
+          await message.fill('Split this in two')
+          await page.locator('[data-send-or-stop]').click({ timeout: 5000 })
+        }
+        await waits.waitFor({ timeout: 20000 })
+      }
+      await page.locator('[data-reply-end] [data-reply-bar]').last().waitFor({ state: 'attached', timeout: 10000 })
+      await fontsIn(page)
+      if (id === STOPPED) await page.locator('[data-reply-end]').last().getByText(/^Interrupted/).waitFor({ timeout: 5000 })
+      for (const up of [0, 150]) {
+        const wrong = await page.evaluate(async (up) => {
+          const list = document.querySelector('[data-transcript-scroller]')
+          list.scrollTop = list.scrollHeight - list.clientHeight - up
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+          const bar = [...document.querySelectorAll('[data-reply-end] [data-reply-bar]')].at(-1)
+          const buttons = [...bar.querySelectorAll('button')].map((b) => b.getBoundingClientRect())
+          // Each line of words, as drawn.
+          const lines = (root) => {
+            const out = []
+            const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+            while (walk.nextNode()) {
+              if (!walk.currentNode.data.trim() || bar.contains(walk.currentNode)) continue
+              const range = document.createRange()
+              range.selectNodeContents(walk.currentNode)
+              out.push(...range.getClientRects())
+            }
+            return out
+          }
+          const waiting = document.querySelector('[data-waiting-on]')
+          const said = lines(bar.closest('[data-item-kind]'))
+          if (!said.length || !buttons.length) return 'has no words or no Copy to check'
+          const over = Math.max(...said.map((line) => line.bottom)) - Math.min(...buttons.map((b) => b.top))
+          if (over > 1) return `has Copy ${Math.round(over)} px over the end of its words`
+          const covers = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+          if (waiting && lines(waiting).some((line) => buttons.some((b) => covers(line, b)))) return 'has Copy or ⋯ over "Waiting for 2 subagents"'
+        }, up)
+        if (wrong) problems.push(`${name} ${wrong}${up ? `, scrolled up ${up} px` : ''}`)
+      }
+    }
+  } catch (e) {
+    problems.push(String(e.message ?? e).split('\n')[0])
+  } finally {
+    await close()
+  }
+  // WebKit reports a ResizeObserver that settles over two frames as an error; it's harmless (bench/phone/check.ts too).
+  return [...problems, ...errors.filter((e) => !/ResizeObserver loop/.test(e))]
+}
+
 async function smoke(browserName, browser, workspace, setup) {
   const failures = []
   const { page, errors, close } = await openPage(browser, workspace.url)
@@ -396,6 +516,9 @@ async function smoke(browserName, browser, workspace, setup) {
   const unfit = await computersFit(browser, workspace.url)
   console.log(`${unfit.length ? 'FAIL' : 'ok  '} ${browserName}: Computers fits the sidebar${unfit.length ? `: ${unfit.join('; ')}` : ''}`)
   failures.push(...unfit.map((problem) => `${browserName}: Computers fits the sidebar: ${problem}`))
+  const covered = await replyRowsFit(browserName, browser)
+  console.log(`${covered.length ? 'FAIL' : 'ok  '} ${browserName}: after Home, a reply's Copy row covers no words${covered.length ? `: ${covered.join('; ')}` : ''}`)
+  failures.push(...covered.map((problem) => `${browserName}: after Home, a reply's Copy row covers no words: ${problem}`))
   // First run: the intro asks for a key, then setup asks for an engine.
   const first = await openPage(browser, setup.url, { intro: true })
   try {

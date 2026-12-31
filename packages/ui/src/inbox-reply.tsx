@@ -166,8 +166,8 @@ function ReplyBox({ space, typing, goTo, done, reply }: Pick<ReplyRowProps, 'spa
     reply(text)
   }
   return (
-    <div className="reply-bar" data-reply-bar>
-      <div className="reply-bar-face relative flex min-w-0 flex-col gap-8 pt-4 pb-12">
+    <div className="inbox-reply-bar">
+      <div className="inbox-reply-bar-face relative flex min-w-0 flex-col gap-8 pt-4 pb-12">
         <textarea
           aria-label={words}
           placeholder={words}
