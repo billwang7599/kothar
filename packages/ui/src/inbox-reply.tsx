@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type KeyboardEvent } from 'react'
 import type { ClientMessage } from '@kothar/core/shared'
 import { ChatImages } from './chat-image.tsx'
-import { knownCommands } from './chat/composer.tsx'
+import { BOX, BOX_READY, BOX_TEXT, knownCommands, SEND_HINT, SendOrStop } from './chat/composer.tsx'
 import { ASSISTANT } from './chat/parts.tsx'
 import { replyMessage } from './chat/reply-actions.tsx'
 import { Button } from './controls.tsx'
@@ -167,6 +167,8 @@ function OpenChat({ goTo }: { goTo: () => void }) {
   )
 }
 
+const stop = () => {}
+
 /** The two ways to be done with an answer without a word. */
 const LeaveButtons = ({ space, goTo, done }: Pick<ReplyRowProps, 'space' | 'goTo' | 'done'>) => (
   <>
@@ -203,37 +205,40 @@ function ReplyBox({ space, connected, typing, goTo, done, reply }: Pick<ReplyRow
   return (
     <div className="inbox-reply-bar">
       <div className="inbox-reply-bar-face relative flex min-w-0 flex-col gap-8 pt-4 pb-12">
-        <textarea
-          aria-label={words}
-          placeholder={words}
-          dir="auto"
-          rows={1}
-          className="block min-h-[calc(1lh+16px)] w-full resize-none px-12 py-8 text-body leading-[1.5] field-sizing-content focus:border-accent"
-          value={text}
-          onFocus={(e) => {
-            typing()
-            if (typesByTouch()) overKeyboard(e.currentTarget)
-          }}
-          onChange={(e) => {
-            setText(e.target.value)
-            setNote(undefined)
-            saveDraftSoon(space.id, e.target.value)
-          }}
-          onKeyDown={(e) => {
-            if (!entersSend(e)) return
-            e.preventDefault()
-            submit()
-          }}
-          data-reply-box
-        />
+        {/* The message box over the rows, on one line: this one has nothing to pick. */}
+        <div className={`${BOX} ${BOX_READY} flex items-end`} data-reply-frame>
+          <textarea
+            aria-label={words}
+            placeholder={words}
+            dir="auto"
+            rows={1}
+            className={BOX_TEXT}
+            value={text}
+            onFocus={(e) => {
+              typing()
+              if (typesByTouch()) overKeyboard(e.currentTarget)
+            }}
+            onChange={(e) => {
+              setText(e.target.value)
+              setNote(undefined)
+              saveDraftSoon(space.id, e.target.value)
+            }}
+            onKeyDown={(e) => {
+              if (!entersSend(e)) return
+              e.preventDefault()
+              submit()
+            }}
+            data-reply-box
+          />
+          <span className="flex shrink-0 p-6">
+            <SendOrStop stopping={false} keepStop={false} status="idle" hint={SEND_HINT} canSend={!!text.trim()} canStop={false} send={submit} stop={stop} />
+          </span>
+        </div>
         <p role="status" className={note ? `px-12 ${MUTED_WRAP}` : 'sr-only'} data-reply-note>
           {note}
         </p>
         <div className="flex flex-wrap items-center gap-8">
           <LeaveButtons space={space} goTo={goTo} done={done} />
-          <Button variant="primary" disabled={!text.trim()} onClick={submit}>
-            Send
-          </Button>
         </div>
       </div>
     </div>

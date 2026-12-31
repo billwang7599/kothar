@@ -231,10 +231,12 @@ test('on a touch keyboard Return only adds a line, and Send sends', () => {
   expect(sent[0]).toMatchObject({ type: 'chat.send', text: 'two lines' })
 })
 
-test('the box and its three buttons stay in reach: pinned as one to the Inbox’s own scroller, with nothing showing under them', () => {
+test('the box and its buttons stay in reach: pinned as one to the Inbox’s own scroller, with nothing showing under them', () => {
   openWith([finished('A', 1)])
   const bar = box()!.closest('.inbox-reply-bar')!
-  expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Open chat', 'Done', 'Send'])
+  expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Send', 'Open chat', 'Done'])
+  // The same box as the one over the rows, with its round Send.
+  expect(bar.querySelector('[data-reply-frame] [data-send]')).toBeTruthy()
   // The names of a chat's Copy row (transcript-items.tsx, styles.css, touch.css) aren't its: each one's rules would reach the other.
   expect(bar.matches('.reply-bar, [data-reply-bar]')).toBe(false)
   // Its answer isn't in it, and scrolls under it.

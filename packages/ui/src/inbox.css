@@ -27,8 +27,9 @@
   pointer-events: none;
 }
 
-/* The box grows to 8 lines, or a quarter of what shows of the window, so the answer stays readable over a long draft. */
+/* One line stands level with Send, taller by touch. The box grows to 8 lines, or a quarter of what shows of the window, so the answer stays readable over a long draft. */
 .inbox-reply-bar textarea {
+  margin-block: auto;
   max-height: min(8lh + 16px, var(--shown-height, 100vh) * 0.25);
 }
 

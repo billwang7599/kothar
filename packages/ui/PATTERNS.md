@@ -416,8 +416,8 @@ the way in stays visible and shows its keys.
   a row per space with an answer the user hasn't seen, holding only its latest. None for a space still at work or
   waiting, or one the user stopped; a turn that failed says "Didn't finish" and why. The row is the space's name, the
   start of the answer in plain words and when it finished. It opens to what was asked, the start of the answer as
-  Markdown and a box named for the space ("Reply to Storefront"), with ghost **Open chat** and **Done** and primary
-  **Send**; from the space Home's own [message box](#homes-message-box) is on, that's the box. Sending, Done and Open chat
+  Markdown and a box named for the space ("Reply to Storefront"), the message box's own look and round
+  Send on one line, with ghost **Open chat** and **Done** under it; from the space Home's own [message box](#homes-message-box) is on, that's the box. Sending, Done and Open chat
   clear the row; opening it doesn't. Read in another window, it goes too, unless the user is answering it here. After Send the next reply opens with its box focused; after Done focus goes to the
   next row. The sent row folds to one line, "Sent", once Kothar has the message, and only then is the answer it replied to
   read. Refused, the row is as it was, its words back in it; offline, it stays as **Waiting to send** until it goes. The box holds the space's own
