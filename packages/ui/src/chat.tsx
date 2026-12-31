@@ -205,13 +205,13 @@ function exactTopIn(list: HTMLElement, el: HTMLElement) {
   const exact = box.top - list.getBoundingClientRect().top - list.clientTop + list.scrollTop
   return Math.abs(exact - y) < 1 ? exact : y
 }
-/** The first of rows reaching below the view's top: they're in order down the page, so found by halving, in a few reads. */
 // A message taken back before Kothar had it: the Inbox no longer waits for its answer either.
 const takeBackHeld = (id: string) => {
   askedNotSent(id)
   return outbox.drop(id)
 }
 
+/** The first of rows reaching below the view's top: they're in order down the page, so found by halving, in a few reads. */
 const firstInView = (list: HTMLElement, rows: ArrayLike<Element>) => {
   let node: HTMLElement | null = null
   for (let lo = 0, hi = rows.length - 1; lo <= hi; ) {
