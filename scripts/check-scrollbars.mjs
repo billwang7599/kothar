@@ -95,9 +95,10 @@ async function check(name) {
       // Every box that got the mark, with when it came and went and when it last scrolled.
       window.marks = []
       window.scrolledAt = 0
+      window.kindOf = (e) => (e.matches('[data-transcript-scroller]') ? 'chat' : e.matches('nav[data-reorder]') ? 'sidebar' : e.tagName === 'PRE' ? 'code' : e.closest('[role=dialog]') ? 'dialog' : e.className)
       addEventListener('scroll', () => (window.scrolledAt = performance.now()), { capture: true, passive: true })
       new MutationObserver((all) => {
-        for (const { target } of all) window.marks.push({ box: target.className, on: target.hasAttribute('data-scrolling'), at: performance.now(), sinceScroll: performance.now() - window.scrolledAt })
+        for (const { target } of all) window.marks.push({ box: window.kindOf(target), on: target.hasAttribute('data-scrolling'), at: performance.now(), sinceScroll: performance.now() - window.scrolledAt })
       }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-scrolling'] })
     })
     const page = await context.newPage()
@@ -109,11 +110,17 @@ async function check(name) {
     await page.waitForTimeout(500)
 
     const shot = async (label) => shots && (await page.screenshot({ path: join(shots, `${label}-${scheme}-${name}.png`) }))
-    const marked = () => page.evaluate(() => [...document.querySelectorAll('[data-scrolling]')].map((e) => e.matches('[data-transcript-scroller]') ? 'chat' : e.matches('nav[data-reorder]') ? 'sidebar' : e.tagName === 'PRE' ? 'code' : e.closest('[role=dialog]') ? 'dialog' : e.className))
+    const marked = () => page.evaluate(() => [...document.querySelectorAll('[data-scrolling]')].map(window.kindOf))
     const isMarked = async (what) => {
       const now = JSON.stringify(await marked())
       if (now !== JSON.stringify([what])) console.log(`    ${name}: marked ${now}; lately ${JSON.stringify((await marks()).slice(-4))}`)
       return now === JSON.stringify([what])
+    }
+    /** The bars that came since `clear`, not those there now: on a busy computer one can be gone again before it's asked. */
+    const showed = async (what) => {
+      const came = [...new Set((await marks()).filter((m) => m.on).map((m) => m.box))]
+      if (came.join() !== what) console.log(`    ${name}: bars that came: ${JSON.stringify(came)}`)
+      return came.join() === what
     }
     const gone = () => page.waitForFunction(() => !document.querySelector('[data-scrolling]'), null, { timeout: 4000 }).then(() => true, () => false)
     const clear = () => page.evaluate(() => void (window.marks = []))
@@ -150,6 +157,19 @@ async function check(name) {
       for (let i = 0; i < 3; i++) await page.mouse.wheel(dx, dy / 3)
       await page.waitForTimeout(250)
     }
+    /**
+     * Scrolls, then reads which bars came and the pixels. A bar goes a second after the scroll, and a busy computer can
+     * take that long over the picture: gone by its end, the picture says nothing, so again, a little further.
+     */
+    const seen = async (what, sel, dy) => {
+      for (let tries = 1; ; tries++) {
+        await gone()
+        await clear()
+        await wheel(sel, tries === 1 ? dy : Math.sign(dy) * 60)
+        const drawn = await strip(sel)
+        if (tries === 4 || (await marked()).length) return { alone: await showed(what), drawn }
+      }
+    }
     const bar = (s) => (s.room ? `, ${s.room}px of room` : ', floating here: pixels not read')
 
     await shot('chat-rest')
@@ -165,10 +185,9 @@ async function check(name) {
       expect(!rest.room || rest.colours === 1, `chat: nothing drawn at rest${bar(rest)}`)
       expect(await page.locator(CHAT).evaluate((e) => /rgba\(0, 0, 0, 0\) rgba\(0, 0, 0, 0\)|transparent transparent/.test(getComputedStyle(e).scrollbarColor)), 'chat: its bar is clear at rest')
 
-      await wheel(CHAT, -900)
-      const on = await strip(CHAT)
+      const { alone, drawn: on } = await seen('chat', CHAT, -900)
       await shot('chat-scrolling')
-      expect(await isMarked('chat'), 'chat: a wheel shows its bar alone')
+      expect(alone, 'chat: a wheel shows its bar alone')
       expect(!on.room || on.colours > 1, `chat: the bar is drawn${bar(on)}`)
       expect(before === (await place()), 'chat: nothing moved as it came')
       expect(await gone(), 'chat: the bar goes')
@@ -181,9 +200,10 @@ async function check(name) {
       // In the margin beside the messages: nothing there takes the click or focus.
       const beside = await page.locator(CHAT).boundingBox()
       await page.mouse.click(beside.x + 24, beside.y + 200)
+      await clear()
       await page.keyboard.press('PageUp')
       await page.waitForTimeout(200)
-      expect(await isMarked('chat'), 'chat: PageUp after a click in it shows its bar')
+      expect(await showed('chat'), 'chat: PageUp after a click in it shows its bar')
       await gone()
 
       if (rest.room) {
@@ -237,10 +257,9 @@ async function check(name) {
 
       const side = await strip(SIDEBAR)
       expect(!side.room || side.colours === 1, `sidebar: nothing drawn at rest${bar(side)}`)
-      await wheel(SIDEBAR, 300)
-      const sideOn = await strip(SIDEBAR)
+      const { alone: sideAlone, drawn: sideOn } = await seen('sidebar', SIDEBAR, 300)
       await shot('sidebar-scrolling')
-      expect(await isMarked('sidebar'), 'sidebar: a wheel shows its bar alone')
+      expect(sideAlone, 'sidebar: a wheel shows its bar alone')
       expect(!sideOn.room || sideOn.colours > 1, 'sidebar: the bar is drawn')
       expect(before === (await place()), 'sidebar: nothing moved')
       await gone()
@@ -255,9 +274,11 @@ async function check(name) {
     const b = await pre.boundingBox()
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
     await page.waitForTimeout(300)
+    await gone()
+    await clear()
     for (let i = 0; i < 3; i++) await page.mouse.wheel(60, 0)
     await page.waitForTimeout(300)
-    if (!shotsOnly) expect(await isMarked('code'), 'code: a sideways wheel shows its bar alone')
+    if (!shotsOnly) expect(await showed('code'), 'code: a sideways wheel shows its bar alone')
     await shot('code-scrolling')
 
     for (const [label, keys, sel] of [['settings', 'Control+,', '[role=dialog] .scroll-inset'], ['marketplace', 'Alt+Shift+X', '[role=dialog] .scroll-inset']]) {
@@ -275,10 +296,10 @@ async function check(name) {
       else {
         const target = `${sel} >> nth=${box}`
         if (!shotsOnly) expect((await strip(target)).colours === 1 || !(await strip(target)).room, `${label}: nothing drawn at rest`)
-        await wheel(target, 300)
-        if (!shotsOnly) {
-          const s = await strip(target)
-          expect(await isMarked('dialog'), `${label}: a wheel shows its bar alone`)
+        if (shotsOnly) await wheel(target, 300)
+        else {
+          const { alone, drawn: s } = await seen('dialog', target, 300)
+          expect(alone, `${label}: a wheel shows its bar alone`)
           expect(!s.room || s.colours > 1, `${label}: the bar is drawn${bar(s)}`)
         }
         await shot(`${label}-scrolling`)
