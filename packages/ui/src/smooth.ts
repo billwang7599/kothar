@@ -67,7 +67,9 @@ function tick(now: number) {
   frame = 0
   for (const reveal of reveals.values()) {
     if (!reveal.listeners.size || reveal.shown >= reveal.text.length) continue
-    reveal.shown = advance(reveal.shown, reveal.text.length, now - reveal.last)
+    // A frame is stamped with when it began, which can be before the text arrived in it: no time has passed then. Taken
+    // as it is, less than nothing showed, and the cut counted from the end: nearly the whole reply, for one frame.
+    reveal.shown = advance(reveal.shown, reveal.text.length, Math.max(0, now - reveal.last))
     reveal.last = now
     redraw(reveal)
     wake(reveal, STEP_MS)

@@ -1100,7 +1100,8 @@ function ItemBody(props: ItemProps) {
               }}
             >
               <Revealed item={item} revealOf={revealOf}>
-                {(text) => <Markdown className={ASSISTANT} text={text} />}
+                {/* Still being typed out, it's drawn as a reply still arriving is, so half a code block or a lone ** never shows. */}
+                {(text) => <Markdown className={ASSISTANT} text={text} draft={text !== item.text} />}
               </Revealed>
             </ReplyActionsScope>
           </div>

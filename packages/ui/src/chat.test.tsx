@@ -270,6 +270,41 @@ test('a reply that arrives whole while the chat is open types out too, but histo
   vi.restoreAllMocks()
 })
 
+test('a finished reply still being typed out keeps its shape: no code block that grows, no raw marks, then the whole of it', () => {
+  const frame = driveFrames()
+  const text = 'Run **these two** commands:\n\n```sh\nnpm ci\nnpm test\n```'
+  render({ status: 'running', items: [USER] })
+  // The engine has finished, so this is the reply's own row from its first letter on.
+  render({ status: 'idle', items: [USER, { kind: 'text', text }] })
+  const shapes = new Set<string>()
+  let raw = 0
+  for (let i = 0; i < 200; i++) {
+    frame()
+    const reply = [...container.querySelectorAll('.markdown')].at(-1)!
+    if (reply.textContent!.includes('*') || reply.textContent!.includes('`')) raw++
+    const code = reply.querySelector('pre')
+    if (code) shapes.add(code.closest('[data-one-line]') ? 'one line' : 'block')
+  }
+  expect(raw).toBe(0)
+  expect([...shapes]).toEqual(['block'])
+  expect(replyText()).toContain('Run these two commands:')
+  expect(replyText()).toContain('npm test')
+  vi.restoreAllMocks()
+})
+
+test('a reply that arrives partway through a frame starts from nothing, never with nearly all of it for a frame', () => {
+  const frame = driveFrames()
+  render({ status: 'running', items: [USER] })
+  frame()
+  const began = performance.now()
+  // The reply is drawn 10 ms into the frame; the next step is stamped with the frame's start.
+  vi.mocked(performance.now).mockImplementation(() => began + 26)
+  render({ status: 'idle', items: [USER, { kind: 'text', text: LONG_REPLY }] })
+  frame()
+  expect(replyText()).toBe('')
+  vi.restoreAllMocks()
+})
+
 test('a reply already streaming when the chat opens shows what has arrived at once', () => {
   driveFrames()
   render({ status: 'running', items: [USER], draft: LONG_REPLY })

@@ -451,7 +451,8 @@ are a document's structure, so they sit **one or two steps above the body, never
   `>`, a fence's ticks) waits for its first word: drawn, it was a paragraph that turned into a heading or a list, and a
   lone `-` under a paragraph made that paragraph a heading for a moment. A code fence waits until it's known to hold one
   line or more (it closes, or its second line begins), so it takes its one-row or labelled shape once, and its closing
-  ticks never draw as a line of code (`withoutUndecided`). The caret is drawn out of the line's flow, so the word being
+  ticks never draw as a line of code (`withoutUndecided`). Both hold until the reply is typed out, also when the engine
+  has finished it before that (`Revealed`, chat/transcript-items.tsx). The caret is drawn out of the line's flow, so the word being
   typed never wraps with it and comes back.
 - **Syntax highlighting in code blocks.** A fenced block in a known language takes the same `tok-*` colours as code
   views and diffs, from the `--syntax-*` tokens ([Syntax colours](#syntax-colours)), so every theme, light and dark,
