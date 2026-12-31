@@ -9,7 +9,7 @@
 // back in that same draw, under the button, and the card is as it was.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useReducedMotionConfig } from 'motion/react'
-import type { ExtensionAction } from '@kothar/extension-api'
+import type { ExtensionAction, ExtensionView } from '@kothar/extension-api'
 import type { ClientMessage, NoteViewInfo } from '@kothar/core/shared'
 import { ExtensionViewer } from '../extension-viewer.tsx'
 import { SPRING, springCss } from '../motion-tokens.ts'
@@ -38,6 +38,11 @@ const PLAIN = `${BOX} border bg-elevated pl-12`
 // While it waits for the user (ExtensionNoteView.waiting) it looks as an approval does. Its edge is 2 px wider, which
 // its padding gives back, so nothing in it moves when it's answered.
 const ASKING = `${BOX} ${WAITING_LOOK} pl-10`
+// The room the corner icon needs beside the card's words. A stack that opens with a line of its own (a status row, a
+// title) keeps it on that line only, and everything under it runs to the card's edge; any other view keeps it all down.
+const LINES: ExtensionView['type'][] = ['row', 'text', 'heading', 'markdown', 'badge']
+const iconRoom = (view?: ExtensionView) =>
+  view?.type === 'stack' && !view.maxHeight && !view.group && view.children[0] && LINES.includes(view.children[0].type) ? '[&>*>:first-child]:pr-28' : 'pr-28'
 // How long a click waits for its answer before the card takes clicks again anyway (the core never answered).
 export const PENDING_MS = 8000
 // A size change this soon after a click is that click's answer, and folds; later ones (a step ticked) don't.
@@ -152,7 +157,7 @@ export function NoteView({ chatId, extension, view, text, offered, views, connec
           <PanelIcon icon={icon} title={extension} />
         </span>
       )}
-      <div ref={watchSize} className={`note-view-body flex min-w-0 flex-col ${icon && !bare ? 'pr-28' : ''}`}>
+      <div ref={watchSize} className={`note-view-body flex min-w-0 flex-col ${icon && !bare ? iconRoom(shown?.view) : ''}`}>
         <ExtensionViewer
           view={shown?.view}
           error={shown?.error}

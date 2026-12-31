@@ -5,7 +5,9 @@ import { Tooltip } from 'radix-ui'
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { ExtensionViewer as LateExtensionViewer } from './extension-viewer.tsx'
 import type { ClientMessage, NoteViewInfo } from '@kothar/core/shared'
+import type { ExtensionView } from '@kothar/extension-api'
 import { NoteView } from './chat/note-view.tsx'
+import { forgetExtensionIcons, rememberExtensionIcons } from './panel-icons.tsx'
 import { WAITING_LOOK } from './shared-classes.ts'
 import { foldSteps, noteViewKey, type Item, type PanelView } from './state.ts'
 
@@ -90,4 +92,18 @@ test('a card that waits for the user looks as an approval does, whichever extens
   // A card whose extension can't draw it now asks nothing.
   show([], [], { [key]: { ...drawn, waiting: true } })
   expect(card().className).not.toMatch(/amber|permission/)
+})
+
+test('only a card’s first line keeps room for the corner icon; a view that starts with something else keeps it all the way down', () => {
+  act(() => rememberExtensionIcons([{ extension: 'deep-research', icon: 'search' }]))
+  const offered = [{ extension: 'deep-research', id: 'run' }]
+  const body = (view: ExtensionView) => {
+    show([], offered, { [noteViewKey('c', 'deep-research', 'run', 'r1')]: { view } })
+    return container.querySelector('.note-view-body')!.className.split(' ').filter((c) => c.includes('pr-28'))
+  }
+  const text = { type: 'text' as const, text: 'Words' }
+  expect(body({ type: 'stack', children: [{ type: 'row', children: [text] }, text] })).toEqual(['[&>*>:first-child]:pr-28'])
+  expect(body({ type: 'stack', children: [{ type: 'card', title: 'Part', children: [text] }, text] })).toEqual(['pr-28'])
+  expect(body(text)).toEqual(['pr-28'])
+  act(() => forgetExtensionIcons())
 })

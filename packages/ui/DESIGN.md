@@ -785,7 +785,8 @@ keeps four:
 - **Pages** get the same lifted surface as `--k-elevated` on `k-card` (kit-css.ts).
 - **An extension's card in the chat** (`NoteView`, the plan card among them) takes the column's full width and left edge,
   as the tool rows above it do, and its body starts at the card's left padding. Its extension's icon sits small and
-  `--faint` in the top right corner (the body keeps 28 px clear there), not as a 24 px tile the body is indented past.
+  `--faint` in the top right corner, not as a 24 px tile the body is indented past. The card's first line keeps 28 px
+  clear for it; everything under that line runs to the card's edge (`iconRoom`, note-view.tsx).
   The buttons that answer it (a row with a primary button, a form's Save) are full size, as an approval card's are; the
   rest stay small. Prose with something at its row's end (a plan's step and its status) wraps beside it, never pushes it
   to a line of its own.
