@@ -214,6 +214,7 @@ export class CdpClient {
   // The next event of this method (on this session, if given) that passes the test, or undefined after timeoutMs.
   waitFor<T = any>(method: string, test: (params: T, sessionId?: string) => boolean = () => true, timeoutMs = this.callMs, sessionId?: string): Promise<T | undefined> {
     return new Promise((resolve) => {
+      let offClose = () => {}
       const done = (value: T | undefined) => {
         clearTimeout(timer)
         off()
@@ -225,7 +226,8 @@ export class CdpClient {
         if (sessionId !== undefined && from !== sessionId) return
         if (test(params, from)) done(params)
       })
-      const offClose = this.onClose(() => done(undefined))
+      // Told at once when it has closed already.
+      offClose = this.onClose(() => done(undefined))
     })
   }
 

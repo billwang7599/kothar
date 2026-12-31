@@ -70,6 +70,13 @@ describe('CdpClient', () => {
     expect(replyText(7, undefined, undefined)).toBe('{"id":7,"result":{}}')
   })
 
+  it('waiting for an event on a connection that closed already ends at once, without failing', async () => {
+    const { endpoint } = await fakeBrowser(() => ({}), { anyCall: true })
+    const client = await CdpClient.connect(endpoint)
+    client.close()
+    expect(await client.waitFor('Page.loadEventFired')).toBeUndefined()
+  })
+
   it('hands events to listeners, by method and all of them, and waits for one', async () => {
     const { endpoint, peer } = await fakeBrowser(() => ({}), { anyCall: true })
     const client = await CdpClient.connect(endpoint)
