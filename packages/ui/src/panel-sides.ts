@@ -22,12 +22,15 @@ export type Side = 'left' | 'right'
 export const FIXED = { left: 'spaces' } as const
 // Icons no saved order holds and no drag moves.
 const UNMOVABLE = new Set<string>([FIXED.left])
-// The side an icon never leaves, if any: the Inbox's, the left (it isn't a panel). Read when called, since inbox.ts and
+// The side an icon never leaves, if any: the Inbox's and Search's, the left (they aren't panels). Read when called, since inbox.ts and
 // this module import each other.
-const staysOn = (id: string): Side | undefined => (id === INBOX_ID ? 'left' : undefined)
+const staysOn = (id: string): Side | undefined => (id === INBOX_ID || id === SEARCH_ID ? 'left' : undefined)
 
 /** The Inbox as the left sidebar's first launcher, out of the box. Only the left sidebar adds it to its items. */
 export const inboxItem = (): SideItem => ({ id: INBOX_ID, label: 'Home', icon: 'home', kind: 'launcher', home: 'left' })
+export const SEARCH_ID = 'search'
+/** Search (⌘O), under Home out of the box: the one way in without a key, by touch above all. */
+export const searchItem = (): SideItem => ({ id: SEARCH_ID, label: 'Search', icon: 'search', kind: 'launcher', home: 'left' })
 const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 
 /**

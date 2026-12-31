@@ -4,17 +4,19 @@ import { CHAT_NOUN, PanelToggle } from './controls.tsx'
 import { PanelBody, type SidebarProps } from './right-sidebar.tsx'
 import { sideEntries } from './extension-popups.tsx'
 import { rowEntries, useIconChoices, useRowItems } from './icon-visibility.ts'
-import { arrange, FIXED, inboxItem, movePanel, sideItems, useSides, type Side } from './panel-sides.ts'
+import { arrange, FIXED, inboxItem, movePanel, SEARCH_ID, searchItem, sideItems, useSides, type Side } from './panel-sides.ts'
 import { useInboxEntry } from './inbox-badge.tsx'
 import { INBOX_ID } from './inbox.ts'
 import { chooseSideTab, spaceOf, useSideTab } from './panel-tab.ts'
 import type { TabEntry } from './panel-tabs.tsx'
 import { SidebarNav, SidebarTabBar, useTabBarShown } from './sidebar-nav.tsx'
-import { useBindings } from './shortcuts.ts'
+import { runShortcut, useBindings } from './shortcuts.ts'
 import { usePhone } from './layout.ts'
 
 // The first tab's name, capitalised as a tab's name is.
 const SPACES = CHAT_NOUN.many[0]!.toUpperCase() + CHAT_NOUN.many.slice(1)
+
+const openSearch = () => runShortcut('search')
 
 type LeftSidebarProps = {
   // The open chat's extension panels, for their launchers and any tab moved to this side.
@@ -30,7 +32,7 @@ type LeftSidebarProps = {
 }
 
 /**
- * The left sidebar: the launchers (Inbox first, then Artifacts, Research, Notes, …) as a list or a row of icons (Settings →
+ * The left sidebar: the launchers (Inbox first, then Search, Artifacts, Research, Notes, …) as a list or a row of icons (Settings →
  * Appearance → Sidebar navigation), then the spaces, then Settings. Spaces is its first tab, which can't move;
  * a tab dragged here from the right sidebar (panel-sides.ts) joins it. The launchers, the Inbox among them, can be put in
  * any order (dragged, or ⌥↑ / ⌥↓), the same in every space. Its tab bar shows only while there are two tabs
@@ -41,8 +43,8 @@ export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProp
   // Each space keeps its own tab (panel-tab.ts); a subagent's chat, its space's.
   const space = body && spaceOf(body.chats, body.chatId)
   const tab = useSideTab('left', space)
-  // The Inbox moves among the launchers too (never to the right); it isn't a panel, so it's added here.
-  const items = [inboxItem(), ...sideItems(panels, !!body)]
+  // The Inbox and Search move among the launchers too (never to the right); they aren't panels, so they're added here.
+  const items = [inboxItem(), searchItem(), ...sideItems(panels, !!body)]
   const saved = useSides()
   const arranged = arrange(items, saved)
   const keys = useBindings()
@@ -52,7 +54,9 @@ export function LeftSidebar({ panels, nav, footer, body, hide }: LeftSidebarProp
   // Icons hidden in Settings → Appearance leave the row (icon-visibility.ts); the open tab stays.
   const choices = useIconChoices()
   const inbox = useInboxEntry()
-  const entries = sideEntries(arranged.left, panels, keys).map((e) => (e.id === INBOX_ID ? { ...inbox, movable: true } : e))
+  const entries = sideEntries(arranged.left, panels, keys).map((e) => 
+    e.id === INBOX_ID ? { ...inbox, movable: true } : e.id === SEARCH_ID ? { ...e, open: openSearch, keys: keys.search } : e,
+  )
   const tabs: TabEntry[] = rowEntries([{ id: FIXED.left, label: SPACES, icon: 'chat' }, ...entries.filter((e) => !e.open)], shown, choices)
   const launchers = rowEntries(entries.filter((e) => e.open), '', choices)
   const movable = useRowItems(items, space)

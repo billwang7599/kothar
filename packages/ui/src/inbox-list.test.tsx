@@ -360,7 +360,7 @@ test('the Inbox is no launcher row, even with a saved order from before; a saved
   // The old Context tab's id is ignored: Spaces alone needs no tab bar.
   expect(host.querySelector('header [role="toolbar"]')).toBeNull()
   const rows = [...host.querySelectorAll<HTMLButtonElement>('[data-launcher-rows] button')]
-  expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual(['Home', 'Notes'])
+  expect(rows.map((b) => b.getAttribute('aria-label'))).toEqual(['Home', 'Search', 'Notes'])
 })
 
 test("the left sidebar's Inbox row, first above the launchers, shows the count, keeps its keys in its hint and opens the Inbox", () => {

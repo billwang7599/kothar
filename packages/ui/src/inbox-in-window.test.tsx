@@ -188,6 +188,21 @@ test('⌘1 opens it from a chat and stays when it already shows; ⌘2 on are the
   expect(chosen()).toEqual(['shop'])
 })
 
+test('Search, under Home in the sidebar, opens the search its key does, with a chat open or not', async () => {
+  const row = () => document.querySelector<HTMLElement>('[data-nav-row="search"]')!
+  const field = () => document.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+  expect(inboxRow().compareDocumentPosition(row()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(row().textContent).toBe('Search')
+  for (const go of [async () => {}, open]) {
+    await go()
+    await act(async () => row().click())
+    await act(() => vi.dynamicImportSettled())
+    expect(field()).not.toBeNull()
+    act(() => void field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    expect(field()).toBeNull()
+  }
+})
+
 test('the hidden chat’s own keys do nothing, and work again once it’s back', async () => {
   await press('f', 'KeyF')
   expect(core.chatKeys).toEqual(['shop'])

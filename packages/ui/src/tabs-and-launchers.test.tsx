@@ -125,7 +125,7 @@ describe('the row', () => {
     render()
     // With Spaces its only tab, the left sidebar has no tab bar; its launchers are labelled rows, the Inbox first.
     expect(side('left').querySelector('[role="toolbar"]')).toBeNull()
-    expect(launcherRows()).toEqual(['Home', 'Notes', 'Artifacts'])
+    expect(launcherRows()).toEqual(['Home', 'Search', 'Notes', 'Artifacts'])
     expect(row('right')).toEqual(['Memory', 'Changes', 'Plan'])
     expect(hairline('right')).toBeNull()
     act(() => root.unmount())
@@ -133,8 +133,8 @@ describe('the row', () => {
     launchersRight()
     render()
     expect(halves('right')).toEqual([['Memory', 'Changes', 'Plan'], ['Notes', 'Artifacts']])
-    // The Inbox doesn't move: it stays on the left.
-    expect(launcherRows()).toEqual(['Home'])
+    // Home and Search don't move: they stay on the left.
+    expect(launcherRows()).toEqual(['Home', 'Search'])
   })
 
   test('a saved layout that mixes kinds loads grouped, each kind in its order', () => {
@@ -142,7 +142,7 @@ describe('the row', () => {
     reloadSides()
     render()
     expect(row('left')).toEqual(['Spaces', 'Changes', 'Plan'])
-    expect(launcherRows()).toEqual(['Home', 'Artifacts', 'Notes'])
+    expect(launcherRows()).toEqual(['Home', 'Search', 'Artifacts', 'Notes'])
   })
 
   test('tabs sit in a tablist of their own; launchers are buttons beside it in the toolbar', () => {

@@ -212,7 +212,7 @@ test('launchers are labelled rows at the top, a hairline, then an extension’s 
   // No tab bar (Spaces is the only tab); the launchers are rows with their names, first in the list (the Inbox first of
   // them), then one hairline, then the extension's own chat, then the Spaces heading.
   expect(container.querySelector('header [role="toolbar"]')).toBeNull()
-  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Home', 'Notes', 'Artifacts'])
+  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Home', 'Search', 'Notes', 'Artifacts'])
   const rules = container.querySelectorAll('[data-home-rule]')
   expect(rules).toHaveLength(1)
   expect(rules[0]!.getAttribute('role')).toBe('separator')
@@ -242,13 +242,13 @@ test('with no extension’s own chat, the launchers lead straight into the space
   expect(container.querySelector('[role="separator"]')).toBeNull()
 })
 
-test('with every other launcher hidden, Home stays first, then the hairline, then an extension’s own chat', () => {
+test('with every other launcher hidden, Home and Search stay first, then the hairline, then an extension’s own chat', () => {
   localStorage.clear()
   reloadSides()
   renderLaunchers({ panels: [] })
-  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Home'])
+  expect([...container.querySelectorAll('[data-launcher-rows] [data-launcher-name]')].map((n) => n.textContent)).toEqual(['Home', 'Search'])
   const nav = container.querySelector('nav')!
-  const [first, rule, home] = [...nav.querySelectorAll('button, [role="separator"], h2')]
+  const [first, , rule, home] = [...nav.querySelectorAll('button, [role="separator"], h2')]
   expect(first!.getAttribute('aria-label')).toBe('Home')
   expect(rule!.hasAttribute('data-home-rule')).toBe(true)
   expect(home).toBe(rowOf('Desk'))

@@ -187,27 +187,27 @@ describe('the order store', () => {
 describe('moving rows', () => {
   test('⌥↓ moves the focused launcher one place, keeps focus and its keys, and says where it went', () => {
     render()
-    expect(order('left')).toEqual(['Home', 'Artifacts', 'Research', 'Notes'])
+    expect(order('left')).toEqual(['Home', 'Search', 'Artifacts', 'Research', 'Notes'])
     const inbox = row('left', 'Home')
     act(() => inbox.focus())
     key(inbox, 'ArrowDown', { altKey: true })
-    expect(order('left')).toEqual(['Artifacts', 'Home', 'Research', 'Notes'])
+    expect(order('left')).toEqual(['Search', 'Home', 'Artifacts', 'Research', 'Notes'])
     expect(document.activeElement).toBe(row('left', 'Home'))
-    expect(said('left')).toBe('Home moved, 2 of 4')
+    expect(said('left')).toBe('Home moved, 2 of 5')
     // Its shortcut moved with it, in its hint.
     expect(row('left', 'Home').hasAttribute('data-hint')).toBe(true)
     // Saved app-wide, with the other window preferences.
-    expect(saved().left.slice(0, 2)).toEqual([id(ARTIFACTS), 'inbox'])
+    expect(saved().left.slice(0, 2)).toEqual(['search', 'inbox'])
     // ⌥↑ at the top says so and moves nothing.
-    const artifacts = row('left', 'Artifacts')
-    act(() => artifacts.focus())
-    key(artifacts, 'ArrowUp', { altKey: true })
-    expect(order('left')).toEqual(['Artifacts', 'Home', 'Research', 'Notes'])
-    expect(said('left')).toBe('Artifacts is already first')
+    const search = row('left', 'Search')
+    act(() => search.focus())
+    key(search, 'ArrowUp', { altKey: true })
+    expect(order('left')).toEqual(['Search', 'Home', 'Artifacts', 'Research', 'Notes'])
+    expect(said('left')).toBe('Search is already first')
     // A plain arrow still only moves focus.
-    key(artifacts, 'ArrowDown')
+    key(search, 'ArrowDown')
     expect(document.activeElement).toBe(row('left', 'Home'))
-    expect(order('left')).toEqual(['Artifacts', 'Home', 'Research', 'Notes'])
+    expect(order('left')).toEqual(['Search', 'Home', 'Artifacts', 'Research', 'Notes'])
   })
 
   test('the right sidebar’s tabs as a list move the same way, and the order is the same in every space', () => {
@@ -234,12 +234,12 @@ describe('moving rows', () => {
     closeMenu()
     expect(sidesMoved()).toBe(false)
     key(row('left', 'Home'), 'ArrowDown', { altKey: true })
-    expect(order('left')).toEqual(['Artifacts', 'Home', 'Research', 'Notes'])
+    expect(order('left')).toEqual(['Search', 'Home', 'Artifacts', 'Research', 'Notes'])
     expect(menu(row('left', 'Notes'))).toEqual([])
     closeMenu()
     expect(sidesMoved()).toBe(true)
     act(() => resetAllSides())
-    expect(order('left')).toEqual(['Home', 'Artifacts', 'Research', 'Notes'])
+    expect(order('left')).toEqual(['Home', 'Search', 'Artifacts', 'Research', 'Notes'])
     expect(sidesMoved()).toBe(false)
   })
 
@@ -258,35 +258,36 @@ describe('moving rows', () => {
     // Under the slop, nothing lifts.
     pointer(inbox, 'pointermove', 16)
     expect(inbox.hasAttribute('data-dragging')).toBe(false)
-    // Down past Artifacts and Research.
+    // Down past Search and Artifacts.
     pointer(inbox, 'pointermove', 14 + 62)
     expect(inbox.hasAttribute('data-dragging')).toBe(true)
     // How far a row is drawn from its place (its translate's y; a lone '0px' is no offset).
     const dy = (el: HTMLElement) => parseFloat(el.style.translate.split(' ')[1] ?? '0')
     expect(dy(inbox)).toBe(62)
+    expect(dy(row('left', 'Search'))).toBe(-30)
     expect(dy(row('left', 'Artifacts'))).toBe(-30)
-    expect(dy(row('left', 'Research'))).toBe(-30)
+    expect(dy(row('left', 'Research'))).toBe(0)
     expect(dy(row('left', 'Notes'))).toBe(0)
     pointer(inbox, 'pointerup', 14 + 62)
     // The click the release sends is swallowed: the Inbox doesn't open.
     act(() => inbox.click())
     expect(inboxShown()).toBe(false)
-    expect(order('left')).toEqual(['Artifacts', 'Research', 'Home', 'Notes'])
-    expect(said('left')).toBe('Home moved, 3 of 4')
+    expect(order('left')).toEqual(['Search', 'Artifacts', 'Home', 'Research', 'Notes'])
+    expect(said('left')).toBe('Home moved, 3 of 5')
     // A plain click still opens it.
     act(() => row('left', 'Home').click())
     expect(inboxShown()).toBe(true)
     act(() => showInbox(false))
     // Escape mid-drag sends the row back, and the release that follows neither moves nor opens it.
     const notes = row('left', 'Notes')
-    pointer(notes, 'pointerdown', 104)
-    pointer(notes, 'pointermove', 40)
+    pointer(notes, 'pointerdown', 134)
+    pointer(notes, 'pointermove', 70)
     expect(notes.hasAttribute('data-dragging')).toBe(true)
     act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     expect(notes.hasAttribute('data-dragging')).toBe(false)
-    pointer(notes, 'pointerup', 40)
+    pointer(notes, 'pointerup', 70)
     act(() => notes.click())
-    expect(order('left')).toEqual(['Artifacts', 'Research', 'Home', 'Notes'])
+    expect(order('left')).toEqual(['Search', 'Artifacts', 'Home', 'Research', 'Notes'])
     expect(currentPopup()).toBeNull()
   })
 })
