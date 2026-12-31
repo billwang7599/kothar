@@ -156,9 +156,10 @@ it('Claude Code asks for a schema too long to pass in the prompt', async () => {
   const fake = fakeMachine({ claude: { code: 0, stdout: '{"result":"{}"}', stderr: '' } })
   const call = { cwd: '/work', system: 'Sum up.', prompt: 'p', schema: { description: LONG }, model: 'm', timeoutMs: 1000 }
   expect(await createClaudeCode(user()).complete!(fake.machine, call)).toBe('{}')
-  expect(longest(fake.ran[0]!)).toBeLessThan(LINUX_LIMIT)
-  expect(fake.ran[0]!.args).toContain('--system-prompt-file')
-  expect(fake.ran[0]!.args).not.toContain('--json-schema')
+  const run = fake.ran.find((r) => r.command === 'claude')!
+  expect(longest(run)).toBeLessThan(LINUX_LIMIT)
+  expect(run.args).toContain('--system-prompt-file')
+  expect(run.args).not.toContain('--json-schema')
 })
 
 describe('launch files', () => {

@@ -11,6 +11,7 @@ import { type EngineErrors, withKind } from './error-kind.ts'
 import { withImages } from './tool-images.ts'
 import { changed, diffOfHunks, diffOfTexts, joinDiffs } from './edit-diff.ts'
 import { claudeUsageResult } from './claude-usage.ts'
+import { openClaudeOptOuts } from './claude-opt-outs.ts'
 import { engineStopped } from './exit-words.ts'
 import { askOnce } from './ask-once.ts'
 import { watchLogin } from './browser-login.ts'
@@ -181,8 +182,8 @@ const MODELS_REQUEST_ID = 'kothar-models'
 const MODELS_TIMEOUT_MS = 15_000
 
 /** Starts claude headless, asks for its initialize reply and closes it: the reply, or undefined if none came. */
-async function initializeReply(machine: Machine): Promise<any> {
-  const proc = machine.spawn('claude', MODELS_ARGS, { cwd: '/', env: MODELS_ENV })
+async function initializeReply(machine: Machine, optOuts: Record<string, string>): Promise<any> {
+  const proc = machine.spawn('claude', MODELS_ARGS, { cwd: '/', env: { ...optOuts, ...MODELS_ENV } })
   return askOnce<any>(proc, {
     timeoutMs: MODELS_TIMEOUT_MS,
     ask: { type: 'control_request', request_id: MODELS_REQUEST_ID, request: { subtype: 'initialize' } },
@@ -309,8 +310,11 @@ export const MESSAGES_CACHE_TTL = '5m'
 const CACHE_ENV = { CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL: MESSAGES_CACHE_TTL }
 
 // Each account is its own config folder; Claude Code keys its keychain login by that folder's path.
-const accountEnv = (accountDir?: string, apiKey?: string): { env?: Record<string, string> } =>
-  accountDir ? { env: { CLAUDE_CONFIG_DIR: accountDir, ...(apiKey && { ANTHROPIC_API_KEY: apiKey }) } } : {}
+const accountEnv = (accountDir?: string, apiKey?: string): Record<string, string> =>
+  accountDir ? { CLAUDE_CONFIG_DIR: accountDir, ...(apiKey && { ANTHROPIC_API_KEY: apiKey }) } : {}
+
+// A start's env option, left out when there's nothing in it.
+const envOption = (env: Record<string, string>) => (Object.keys(env).length ? { env } : {})
 
 // Claude Code's tools that write files, taken away in a read-only turn.
 const READ_ONLY_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
@@ -344,8 +348,8 @@ export const planOf = (status: { authMethod?: unknown; subscriptionType?: unknow
   return `Claude ${kind[0]!.toUpperCase()}${kind.slice(1).toLowerCase()}`
 }
 
-async function authStatus(machine: Machine, accountDir?: string): Promise<AccountStatus> {
-  const options = { cwd: '/', ...accountEnv(accountDir) }
+async function authStatus(machine: Machine, env: Record<string, string>): Promise<AccountStatus> {
+  const options = { cwd: '/', ...envOption(env) }
   const auth = await machine.run('claude', ['auth', 'status'], options).catch(() => null)
   try {
     const status = JSON.parse(auth?.stdout ?? '')
@@ -433,6 +437,8 @@ const contentOf = (text: string, images: { mimeType: string; base64: string }[] 
 const PROJECT_SERVERS = '.mcp.json'
 
 export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
+  // The user's own settings, whichever account a session runs on: an account's folder has none of theirs.
+  const optOuts = openClaudeOptOuts(join(user.env.CLAUDE_CONFIG_DIR ?? join(user.home, '.claude'), 'settings.json'))
   return {
     id: 'claude-code',
     name: 'Claude Code',
@@ -492,20 +498,21 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
     },
 
     async detect(machine) {
-      const options = { cwd: '/' }
+      const env = await optOuts.read(machine)
+      const options = { cwd: '/', ...envOption(env) }
       const version = await machine.run('claude', ['--version'], options).catch(() => null)
       if (version?.code !== 0) return { installed: false, signedIn: false }
-      const [{ signedIn }, reply] = await Promise.all([authStatus(machine), initializeReply(machine)])
+      const [{ signedIn }, reply] = await Promise.all([authStatus(machine, env), initializeReply(machine, env)])
       const detail = version.stdout.trim()
       const offers = modelsOf(reply) ?? { models: MODELS, thinking: EFFORTS, modelThinking: MODEL_EFFORTS, ...DEFAULTS }
       return { installed: true, signedIn, detail, ...offers }
     },
 
     accounts: {
-      status: authStatus,
+      status: async (machine, accountDir) => authStatus(machine, { ...(await optOuts.get(machine)), ...accountEnv(accountDir) }),
 
       login(machine, accountDir, emit) {
-        const options = { cwd: accountDir ?? '/', ...accountEnv(accountDir) }
+        const options = { cwd: accountDir ?? '/', ...envOption({ ...optOuts.known(machine), ...accountEnv(accountDir) }) }
         const proc = machine.spawn('claude', ['auth', 'login', '--claudeai'], options)
         watchLogin(proc, emit, {
           name: 'Claude Code',
@@ -522,13 +529,15 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       },
 
       async logout(machine, accountDir) {
-        await machine.run('claude', ['auth', 'logout'], { cwd: '/', ...accountEnv(accountDir) })
+        const env = { ...(await optOuts.get(machine)), ...accountEnv(accountDir) }
+        await machine.run('claude', ['auth', 'logout'], { cwd: '/', ...envOption(env) })
       },
 
       apiKeys: true,
     },
 
     async complete(machine, { cwd, system, prompt, schema, model, timeoutMs, accountDir, apiKey, sandbox, onUsage }) {
+      const optedOut = await optOuts.get(machine)
       const args = ['-p', ...CLEAN_ARGS, '--tools', '', '--output-format', 'json', '--model', model]
       const files = openLaunchFiles()
       // --json-schema takes no file, so one too long to pass is asked for in the prompt.
@@ -538,12 +547,12 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       if (schemaText && !inPrompt) args.push('--json-schema', schemaText)
       const jail = sandbox && jailed(user, sandbox, accountDir)
       // A one-shot call's prompt is never sent again.
-      const env = { ...CACHE_ENV, ...accountEnv(accountDir, apiKey).env, ...jail?.env }
+      const env = { ...optedOut, ...CACHE_ENV, ...accountEnv(accountDir, apiKey), ...jail?.env }
       const options = {
         cwd,
         input: prompt,
         timeoutMs,
-        ...(Object.keys(env).length && { env }),
+        env,
         ...(jail && { sandbox: jail.sandbox }),
       }
       const { code, stdout, stderr } = await files.run(machine, 'claude', args, options)
@@ -559,8 +568,8 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
     },
 
     async usage(machine, { cwd, accountDir, apiKey }) {
-      const env = accountEnv(accountDir, apiKey).env
-      const { code, stdout, stderr } = await machine.run('claude', USAGE_ARGS, { cwd, timeoutMs: USAGE_TIMEOUT_MS, ...(env && { env }) })
+      const env = { ...(await optOuts.get(machine)), ...accountEnv(accountDir, apiKey) }
+      const { code, stdout, stderr } = await machine.run('claude', USAGE_ARGS, { cwd, timeoutMs: USAGE_TIMEOUT_MS, ...envOption(env) })
       return claudeUsageResult(stdout, stderr, code ?? 1, new Date())
     },
 
@@ -591,7 +600,7 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       if (thinking) args.push('--effort', thinking)
       for (const dir of extraDirs) args.push('--add-dir', dir)
       const jail = sandbox && jailed(user, sandbox, accountDir)
-      const env: Record<string, string> = { ...CACHE_ENV, ...accountEnv(accountDir, apiKey).env, ...jail?.env }
+      const env: Record<string, string> = { ...optOuts.known(machine), ...CACHE_ENV, ...accountEnv(accountDir, apiKey), ...jail?.env }
       const files = openLaunchFiles(kotharMcp?.dir)
       const servers: Record<string, object> = {}
       if (kotharMcp) {
@@ -623,7 +632,7 @@ export function createClaudeCode(user: UserEnv = processUserEnv()): Adapter {
       if (instructions) args.push(...files.option('--append-system-prompt', '--append-system-prompt-file', PROMPT_FILE, instructions))
       const proc = files.spawn(machine, 'claude', args, {
         cwd,
-        ...(Object.keys(env).length && { env }),
+        env,
         ...(jail && { sandbox: jail.sandbox }),
       })
       const send = (message: unknown) => proc.write(JSON.stringify(message) + '\n')

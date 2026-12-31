@@ -118,8 +118,7 @@ describe('running /usage', () => {
     const fake = fakeMachine({ claude: { code: 0, stdout, stderr: '' } })
     const report = await claudeCode.usage!(fake.machine, { cwd: '/tmp/work', accountDir: '/garage/accounts/claude-code/a1' })
     expect(report!.limits.map((l) => l.usedFraction)).toEqual([0.3, 0.09, 0])
-    const [run] = fake.ran
-    expect(run!.command).toBe('claude')
+    const run = fake.ran.find((r) => r.command === 'claude')
     expect(run!.args.slice(0, 2)).toEqual(['-p', '/usage'])
     expect(run!.args).toEqual(expect.arrayContaining(['--strict-mcp-config', '--no-session-persistence', '--max-turns', '1']))
     // Slash commands stay on: /usage is one.

@@ -10,8 +10,9 @@ agent reads go to Anthropic, just as they do from a terminal. Pick Codex and the
 shield: it doesn't hide you from a provider or change its rules.
 
 - **Kothar has no server in between** and no account. The engine on your Mac talks to its maker directly.
-- **An engine may send its maker usage data of its own.** Claude Code does by default. Kothar starts it without your
-  `~/.claude/settings.json`, so turning that off in that file doesn't count here.
+- **An engine may send its maker usage data of its own.** Claude Code does by default, and Kothar doesn't change that. If
+  you've [opted out](https://code.claude.com/docs/en/data-usage), under `env` in `~/.claude/settings.json` or in your
+  shell, that counts in Kothar too. Restart Kothar after changing it.
 - **What you gain is the choice.** Your chats, memory and tools are in Kothar, so you can switch to another engine, in the
   middle of a chat if you like, and keep them. The new engine's maker then gets the parts of the chat it's sent.
 - **Memory's summaries go to the model that writes them:** by default the cheapest your engines offer, such as Haiku.

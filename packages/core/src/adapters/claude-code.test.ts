@@ -25,6 +25,9 @@ function startSession(instructions = '', extra: Partial<SessionOptions> = {}, ad
   return { fake, events, session, listed }
 }
 
+/** What ran claude itself; the user's settings.json is read too (claude-opt-outs.ts). */
+const claudeRuns = (fake: ReturnType<typeof fakeMachine>) => fake.ran.filter((run) => run.command === 'claude')
+
 const detected = {
   'claude --version': { code: 0, stdout: '2.1.319 (Claude Code)\n', stderr: '' },
   'claude auth status': { code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai"}', stderr: '' },
@@ -911,7 +914,7 @@ describe('claudeCode.complete', () => {
   it('runs one clean prompt with no tools, the system prompt and the schema, prompt on stdin', async () => {
     const fake = fakeMachine(reply({ structured_output: { summaries: [] } }))
     expect(await claudeCode.complete!(fake.machine, request)).toBe('{"summaries":[]}')
-    expect(fake.ran).toEqual([
+    expect(claudeRuns(fake)).toEqual([
       {
         command: 'claude',
         args: [
@@ -938,8 +941,8 @@ describe('claudeCode.complete', () => {
     const fake = fakeMachine(reply({ result: 'plain text' }))
     const { schema, ...plain } = request
     expect(await claudeCode.complete!(fake.machine, { ...plain, accountDir: '/acct', apiKey: 'k' })).toBe('plain text')
-    expect(fake.ran[0]?.args).not.toContain('--json-schema')
-    expect(fake.ran[0]?.env).toEqual({ ...CACHE_TTL, CLAUDE_CONFIG_DIR: '/acct', ANTHROPIC_API_KEY: 'k' })
+    expect(claudeRuns(fake)[0]?.args).not.toContain('--json-schema')
+    expect(claudeRuns(fake)[0]?.env).toEqual({ ...CACHE_TTL, CLAUDE_CONFIG_DIR: '/acct', ANTHROPIC_API_KEY: 'k' })
   })
 
   it('fails with what Claude Code said, such as a usage limit', async () => {
@@ -1114,7 +1117,7 @@ describe('claudeCode accounts', () => {
       'claude auth status': { code: 0, stdout: '{"loggedIn":true,"email":"me@work.test"}', stderr: '' },
     })
     expect(await claudeCode.accounts!.status(fake.machine, dir)).toEqual({ signedIn: true, label: 'me@work.test' })
-    expect(fake.ran).toEqual([{ command: 'claude', args: ['auth', 'status'], env: { CLAUDE_CONFIG_DIR: dir } }])
+    expect(claudeRuns(fake)).toEqual([{ command: 'claude', args: ['auth', 'status'], env: { CLAUDE_CONFIG_DIR: dir } }])
   })
 
   it('logs in with the account config folder, passes on the sign-in link and a pasted code', () => {
@@ -1155,7 +1158,7 @@ describe('claudeCode accounts', () => {
   it('logs out of the account config folder only', async () => {
     const fake = fakeMachine({ 'claude auth logout': { code: 0, stdout: '', stderr: '' } })
     await claudeCode.accounts!.logout(fake.machine, dir)
-    expect(fake.ran).toEqual([{ command: 'claude', args: ['auth', 'logout'], env: { CLAUDE_CONFIG_DIR: dir } }])
+    expect(claudeRuns(fake)).toEqual([{ command: 'claude', args: ['auth', 'logout'], env: { CLAUDE_CONFIG_DIR: dir } }])
   })
 })
 
@@ -1207,8 +1210,8 @@ describe('claudeCode in a sandbox', () => {
     const fake = fakeMachine({ claude: { code: 0, stdout, stderr: '' } })
     const request = { cwd: '/work/home', system: 's', prompt: 'p', model: 'm', timeoutMs: 1, sandbox }
     await adapter.complete!(fake.machine, request)
-    expect(fake.ran[0]?.sandbox?.writable).toEqual(defaultWritable)
-    expect(fake.ran[0]?.env).toEqual({ ...CACHE_TTL, CLAUDE_CODE_TMPDIR: sandbox.tmpDir })
+    expect(claudeRuns(fake)[0]?.sandbox?.writable).toEqual(defaultWritable)
+    expect(claudeRuns(fake)[0]?.env).toEqual({ ...CACHE_TTL, CLAUDE_CODE_TMPDIR: sandbox.tmpDir })
   })
 })
 
