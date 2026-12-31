@@ -92,8 +92,8 @@ leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `S
 - **One line under it, in room that's always there**, so nothing moves: why a message can't go (with **Open chat** when
   it's the chat that can), or, offline, that it goes later, until the next letter; otherwise, while the space
   isn't idle, what it's doing and what sending does then (`whileBusy`, inbox-busy.ts): "Storefront is busy. This waits its
-  turn.", or "Storefront is working. This joins what it's doing." for one that takes a message mid-turn. Stopped at an
-  approval or a question it isn't working: "Storefront is waiting on you below. This joins in once you answer." What a
+  turn.", or "Storefront is working. It will read this next." for one that takes a message mid-turn. Stopped at an
+  approval or a question it isn't working: "Answer Storefront below first. It reads this after." What a
   message ends, it says so: a plan takes it as the answer, and a pause for a usage limit ends. It's cut
   before it would need more room (two lines in a narrow column).
 - **With no AI that can run**, that line says "Connect an AI to start." with **Set up**, which opens Pick your AI, before

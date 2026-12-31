@@ -174,7 +174,7 @@ chat you were in.
   makes one and keeps what you typed.
 - Your message goes to that space's own chat, as if you had typed it there, with that space's AI, model and permissions.
   If the space is busy or waiting, a line under the box says so before you send, and what your message will do: wait its
-  turn, join what the space is doing, or go in once you've answered the space's approval or question.
+  turn, be read next while the space works, or be read once you've answered the space's approval or question.
 - Once sent, it shows under **Replies** as **Working…**, and that row becomes the answer. If you ask one space twice, its
   row shows the latest.
 - Until General has its first message, a few questions to start with wait under the box, sent to General when you click

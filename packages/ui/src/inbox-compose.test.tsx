@@ -376,13 +376,13 @@ test('a busy space says what sending does, before it’s sent; an idle one says 
   // Read with the box, but not called out each time a space starts or ends.
   expect(note()).toBe('')
   render([{ ...home, status: 'running', steers: true }])
-  expect(line()).toBe('Home is working. This joins what it’s doing.')
+  expect(line()).toBe('Home is working. It will read this next.')
   // Why it can't go comes first, until the next letter.
   type('/plan it')
   key(box()!, 'Enter')
   expect(line()).toBe('/plan works in the chat’s own message box.Open chat')
   type('More')
-  expect(line()).toBe('Home is working. This joins what it’s doing.')
+  expect(line()).toBe('Home is working. It will read this next.')
 })
 
 test('a space that waits says on what, and what a message does then', () => {
@@ -395,8 +395,8 @@ test('a space that waits says on what, and what a message does then', () => {
   const question = [{ kind: 'question' as const, requestId: 'q', questions: [{ question: 'Which?', header: 'Which', options: [{ label: 'One' }, { label: 'Two' }], multiSelect: false }], outcome: 'pending' as const }] as unknown as ChatView['items']
   const wait = (extension: string, goesOn = false) => ({ waits: [{ extension, text: 'Waiting', buttons: [], ...(goesOn && { goesOn: true as const }) }] })
   // With the turn, once the card is answered; the engine that takes nothing mid-turn has it after.
-  expect(says({ items, steers: true })).toBe('Home is waiting on you below. This joins in once you answer.')
-  expect(says({ items: question, steers: true })).toBe('Home is waiting on you below. This joins in once you answer.')
+  expect(says({ items, steers: true })).toBe('Answer Home below first. It reads this after.')
+  expect(says({ items: question, steers: true })).toBe('Answer Home below first. It reads this after.')
   expect(says({ items })).toBe('Home is waiting on you below. This goes after that.')
   // These a message ends.
   expect(says(wait('plan'))).toBe('Home is waiting on you below. This goes as your answer.')

@@ -17,7 +17,7 @@ export function whileBusy(space: ChatView, name: string, online: boolean): strin
   if (space.status === 'stopping') return `${name} is stopping. This goes once it’s stopped.`
   const joins = replyOutcome(space) === 'Steered'
   // The turn takes nothing in until the card is answered; sending doesn't answer it.
-  if (pendingIn(space).length || questionsIn(space).length) return `${name} is waiting on you below. ${joins ? 'This joins in once you answer.' : 'This goes after that.'}`
+  if (pendingIn(space).length || questionsIn(space).length) return joins ? `Answer ${name} below first. It reads this after.` : `${name} is waiting on you below. This goes after that.`
   switch (waitsOnOf(space)) {
     case 'you':
       return `${name} is waiting on you below. This goes as your answer.`
@@ -28,5 +28,5 @@ export function whileBusy(space: ChatView, name: string, online: boolean): strin
     case 'service':
       return `${name}’s AI is having trouble. This goes now instead.`
   }
-  return joins ? `${name} is working. This joins what it’s doing.` : `${name} is busy. This waits its turn.`
+  return joins ? `${name} is working. It will read this next.` : `${name} is busy. This waits its turn.`
 }
