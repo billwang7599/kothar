@@ -93,7 +93,8 @@ const specs: SpecItem[] = [
         <a class="btn solid" href={release.href} data-download>Download for Mac</a>
         <a class="btn line" href={REPO} {...NEW_TAB}><Fragment set:html={starIcon.replace('<svg', '<svg class="star"')} />Star on GitHub<span class="count" data-stars></span></a>
       </div>
-      <p class="fine" style="--i: 4"><span>macOS 13+ · Apple silicon</span> · <a href={RELEASES} {...NEW_TAB}>all releases</a></p>
+      <p class="fine" style="--i: 4"><span>Free</span> · <span>macOS 13+</span> · <span>Apple silicon (M1 or later)</span> · <a href={RELEASES} {...NEW_TAB}>all releases</a></p>
+      <p class="fine wrong-device" style="--i: 4" data-wrong-device hidden></p>
     </div>
 
     <div class="w bench">
@@ -221,6 +222,13 @@ const specs: SpecItem[] = [
   }
   .intro .fine {
     margin-top: calc(16 * var(--t));
+  }
+  /* For a visitor whose device can't run the app (site.ts). Under the facts on a phone, as the line above it is. */
+  .intro .wrong-device {
+    max-width: 40em;
+    margin-top: calc(8 * var(--t));
+    font-weight: 600;
+    text-wrap: balance;
   }
   .intro .fine :is(span, a) {
     white-space: nowrap;

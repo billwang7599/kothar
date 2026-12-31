@@ -27,6 +27,25 @@ if (root.classList.contains('motion')) {
 }
 ;(window as unknown as { kotharSite: boolean }).kotharSite = true
 
+// A visitor whose device can't run the app is told so by the Download button, before they fetch 130 MB. It's worked out
+// here and sent nowhere. An iPad says it's a Mac, but has a touch screen. Only Chromium says which chip a Mac has;
+// Safari and Firefox don't, so an Intel Mac there has just the line above.
+const wrongDevice = document.querySelector<HTMLElement>('[data-wrong-device]')
+type AgentData = { platform?: string; getHighEntropyValues?: (hints: string[]) => Promise<{ architecture?: string }> }
+const agent = (navigator as Navigator & { userAgentData?: AgentData }).userAgentData
+const isMac = /mac/i.test(agent?.platform || navigator.platform) && navigator.maxTouchPoints < 2
+const tellWrongDevice = (text: string) => {
+  if (!wrongDevice) return
+  wrongDevice.textContent = text
+  wrongDevice.hidden = false
+}
+if (!isMac) tellWrongDevice('Kothar is a Mac app for now. Open kothar.sh on your Mac to get it.')
+else
+  void agent?.getHighEntropyValues?.(['architecture']).then(
+    ({ architecture }) => architecture === 'x86' && tellWrongDevice('This looks like an Intel Mac. Kothar needs Apple silicon (M1 or later).'),
+    () => {},
+  )
+
 /** Sections that were folded into another when the features went from six to three. */
 const OLD_ANCHORS: Record<string, string> = {
   spaces: 'memory',
