@@ -350,7 +350,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       case 'tabAdded': {
         if (!endpoint.isWatched(params.space)) return
         // Opened from a tab that's let go of: known without attaching, until an agent uses it.
-        if (params.targetInfo && !spaceOf(params.space).tabs.has(params.tabId)) add(params.space, params.tabId, params.targetInfo, params.opener, true)
+        if (params.targetInfo && !spaceOf(params.space).tabs.has(params.tabId)) add(params.space, params.tabId, { ...params.targetInfo, ...(params.was && { kotharWas: params.was }) }, params.opener, true)
         else void attach(params.space, params.tabId, params.opener).catch(() => {})
         return
       }
@@ -398,12 +398,14 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
           return { targetInfo: { targetId: 'kothar-browser', type: 'browser', title: '', url: '', attached: true } }
         case 'Target.setAutoAttach': {
           client.autoAttach = true
-          const tabs = await call<{ tabId: number }[]>('tabs', { space: spaceId })
+          const tabs = await call<{ tabId: number; targetInfo?: Record<string, unknown>; was?: string[] }[]>('tabs', { space: spaceId })
           // Every tab at once, not one attach after another.
           await Promise.all(
-            tabs.map(({ tabId }) => {
+            tabs.map(({ tabId, targetInfo, was }) => {
               const known = space.tabs.get(tabId)
               if (known) return void endpoint.send(client, attachedFor(known))
+              // One Chrome brought back when it restarted, and the ids Kothar knew it by: not attached until it's used.
+              if (targetInfo) return void add(spaceId, tabId, { ...targetInfo, ...(was && { kotharWas: was }) }, undefined, true)
               return attach(spaceId, tabId).catch(() => {})
             }),
           )
@@ -417,11 +419,11 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         }
         case UNSEEN: {
           const tab = tabNamed(space, params?.targetId)
-          const shown = tab && (await call<(RelayTab & { tabId: number; front?: boolean })[]>('tabs', { space: spaceId })).find((t) => t.tabId === tab.tabId)
+          const shown = tab && (await call<(RelayTab & { tabId: number; front?: boolean; unloaded?: boolean })[]>('tabs', { space: spaceId })).find((t) => t.tabId === tab.tabId)
           if (!shown) return { gone: true }
           // The one in front in its window, whichever window the user is in: it may be on another screen. A pop-up
           // window has only the one, so it's theirs while they're in it (an older extension doesn't say: it stays).
-          return { unseen: shown.popup ? shown.front === false : !shown.active }
+          return { unseen: shown.popup ? shown.front === false : !shown.active, ...(shown.unloaded && { unloaded: true }) }
         }
         case 'Target.closeTarget': {
           const tab = tabNamed(space, params?.targetId)

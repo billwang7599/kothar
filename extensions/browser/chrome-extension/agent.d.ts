@@ -17,8 +17,9 @@ export type Agent = {
   unpair(): Promise<void>
   events: {
     onTabCreated(tab: any): void
-    onTabUpdated(tabId: number, change: any): void
-    onTabRemoved(tabId: number): void
+    onTabUpdated(tabId: number, change: any, tab?: any): void
+    onTabMoved(): void
+    onTabRemoved(tabId: number, closing?: { isWindowClosing: boolean }): void
     onGroupRemoved(group: any): void
     onDebuggerEvent(source: { tabId?: number; sessionId?: string }, method: string, params?: unknown): void
     onDebuggerDetach(source: { tabId?: number }, reason: string): void

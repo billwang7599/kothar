@@ -32,7 +32,7 @@ const RETRY_MAX_MS = 60 * 60_000
 // How long a tab the user was shown stays theirs when they never clicked Done (the chat was stopped, say).
 export const LENT_MS = 60 * 60_000
 const LEAVE_MS = 2000
-// How many closed tabs' addresses are kept, for a chat that asks for one by its id.
+// How many tabs gone are remembered: closed ones' addresses, for a chat that asks for one by its id, and lost ones.
 const CLOSED_MAX = 200
 
 // Asked of either way to Chrome before closing a tab: { unseen } when the user isn't on it, { gone } when it's no longer
@@ -83,6 +83,8 @@ export function createTidy(options: TidyOptions) {
   const current = new Map<string, string>()
   const idle = new Map<string, number>()
   const closed = new Map<string, { tell: string; keep: string }>()
+  // Tabs a new connection didn't have, which Chrome may still be bringing back after a restart (renamed).
+  const lost = new Map<string, { held: Held; on: boolean; idleSince?: number }>()
   // Tabs being closed now: no chat may pick one up.
   const closing = new Set<string>()
   // Chats whose tabs the user has been shown. all: any tab of the space, for a chat with none of its own.
@@ -318,6 +320,22 @@ export function createTidy(options: TidyOptions) {
       save()
       plan()
     },
+    // Chrome restarted and brought a tab back under a new id (agent.js takeBack): it's the one it was. was: its ids before.
+    renamed(was: string[], targetId: string) {
+      const old = was.find((id) => tabs.has(id) || lost.has(id))
+      if (old === undefined || tabs.has(targetId)) return
+      const { held, on, idleSince } = lost.get(old) ?? { held: tabs.get(old)!, on: current.get(tabs.get(old)!.chat) === old }
+      lost.delete(old)
+      tabs.delete(old)
+      tabs.set(targetId, held)
+      // A chat that found its tab gone may be on another by now.
+      if (on && (current.get(held.chat) ?? old) === old) {
+        current.set(held.chat, targetId)
+        if (idleSince !== undefined) idle.set(held.chat, idleSince)
+      } else held.left ??= now()
+      save()
+      plan()
+    },
     // Its chat closed the tab itself.
     forget(targetId: string) {
       for (const [chatId, id] of current) if (id === targetId) current.delete(chatId)
@@ -330,7 +348,13 @@ export function createTidy(options: TidyOptions) {
     // The space's tabs as Chrome has them now, on a new connection: the rest are gone.
     keepOnly(spaceId: string, open: (targetId: string) => boolean) {
       const before = tabs.size
-      for (const [targetId, held] of [...tabs]) if (held.space === spaceId && !open(targetId)) drop(targetId)
+      for (const [targetId, held] of [...tabs]) {
+        if (held.space !== spaceId || open(targetId)) continue
+        const idleSince = idle.get(held.chat)
+        lost.set(targetId, { held, on: current.get(held.chat) === targetId, ...(idleSince !== undefined && { idleSince }) })
+        if (lost.size > CLOSED_MAX) lost.delete(lost.keys().next().value!)
+        drop(targetId)
+      }
       if (tabs.size !== before) save()
     },
     // The chat works again: the tab it's on stays.
@@ -378,7 +402,7 @@ export function createTidy(options: TidyOptions) {
       timer = retryAt = undefined
       retryMs = RETRY_MS
       swept = 0
-      for (const kept of [tabs, current, idle, closed, closing, lent]) kept.clear()
+      for (const kept of [tabs, current, idle, closed, closing, lent, lost]) kept.clear()
     },
   }
 }

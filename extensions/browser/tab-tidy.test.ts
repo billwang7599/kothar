@@ -778,6 +778,28 @@ describe('the record of tabs', () => {
     expect(last.tidy.wasClosed('space')).toBe('https://b.example/p without its query')
   })
 
+  it("a tab Chrome brought back under a new id is the one it was, found at once or after its space's tabs were", async () => {
+    for (const late of [false, true]) {
+      const t = setup()
+      t.claim('space', 'A')
+      t.claim('space', 'B')
+      t.tidy.ended('space', 'turn')
+      await t.settle()
+      t.claim('space', 'B')
+      t.tidy.ended('space', 'turn')
+      t.open.clear()
+      t.open.add('B2')
+      if (late) t.tidy.keepOnly('space', (id) => t.open.has(id))
+      t.tidy.renamed(['B0', 'B'], 'B2')
+      t.tidy.renamed(['unknown'], 'X')
+      t.tidy.keepOnly('space', (id) => t.open.has(id))
+      expect(t.tidy.current.get('space')).toBe('B2')
+      expect(t.tidy.ownerOf('X')).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(IDLE_MS)
+      expect(t.open.size).toBe(0)
+    }
+  })
+
   it('an address goes to disk without its login, query or fragment', () => {
     expect(addressToKeep('https://me:pw@a.example/x?token=1#k')).toBe('https://a.example/x without its query')
     expect(addressToKeep('https://a.example/x')).toBe('https://a.example/x')

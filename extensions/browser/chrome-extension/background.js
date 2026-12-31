@@ -5,6 +5,7 @@ const agent = createAgent({ chrome, WebSocket })
 
 chrome.tabs.onCreated.addListener(agent.events.onTabCreated)
 chrome.tabs.onUpdated.addListener(agent.events.onTabUpdated)
+chrome.tabs.onMoved.addListener(agent.events.onTabMoved)
 chrome.tabs.onRemoved.addListener(agent.events.onTabRemoved)
 chrome.tabGroups.onRemoved.addListener(agent.events.onGroupRemoved)
 chrome.debugger.onEvent.addListener(agent.events.onDebuggerEvent)

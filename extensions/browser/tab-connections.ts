@@ -178,6 +178,8 @@ export function createTabConnections(options: ConnectionOptions) {
       // A tab one of the space's pages opened. kotharOpener: the relay's, for one Chrome names no opener of (a link's).
       client.on('Target.attachedToTarget', (params, sessionId) => {
         const opener = params.targetInfo?.kotharOpener ?? params.targetInfo?.openerId
+        const was = params.targetInfo?.kotharWas
+        if (sessionId === undefined && Array.isArray(was)) tidy.renamed(was, params.targetInfo.targetId)
         if (sessionId === undefined && typeof opener === 'string') tidy.adopt(params.targetInfo.targetId, opener)
       })
       // A tab's console and requests, once an agent has asked for them there; only the tab's own page, not its

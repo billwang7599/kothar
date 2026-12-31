@@ -375,6 +375,105 @@ describe('a Kothar group already in Chrome that is not known to be its own (Chro
     expect(fake.focused).toEqual([])
   })
 
+  describe("whose tabs are exactly those written down before the restart", () => {
+    // Its timers run when the test says.
+    const timedAgent = (fake: ReturnType<typeof fakeChrome>, clock = { at: 0 }) => {
+      const timers: (() => void)[] = []
+      const agent = createAgent({ chrome: fake.chrome, WebSocket: socketWith(ORIGIN), setTimer: (run: () => void) => timers.push(run), now: () => clock.at })
+      const layout = () => JSON.stringify(fake.store.local!.layout)
+      const written = async () => {
+        const before = layout()
+        for (const run of timers.splice(0)) run()
+        await waitUntil(() => layout() !== before, { tries: 100, everyMs: 5 })
+      }
+      return { agent, written, timers, clock }
+    }
+    // Two spaces' tabs with one of the user's between them, then Chrome restarted.
+    const before = async () => {
+      const fake = fakeChrome()
+      const { agent, written } = timedAgent(fake)
+      const { tabId: a } = await agent.call('create', { space: 'sales', url: 'https://a.example/p?token=secret' })
+      const users = fake.addTab({ url: 'https://mine.example', groupId: groupOf(fake, a) }).id
+      const { tabId: b } = await agent.call('create', { space: 'web', url: 'https://a.example/p?token=other' })
+      for (const [space, tabId] of [['sales', a], ['web', b]] as const) await agent.call('attach', { space, tabId })
+      await written()
+      return { fake, a, b, users, agent }
+    }
+
+    it("has its agents' tabs back, told by their old ids and without attaching; the user's in it stays theirs", async () => {
+      const { fake, a, b, users } = await before()
+      expect(JSON.stringify(fake.store.local)).not.toMatch(/secret|a\.example|mine\.example/)
+      fake.reloaded({ restarted: true })
+      fake.tabs.get(b)!.status = 'unloaded'
+      const { agent } = timedAgent(fake)
+      expect(await agent.call('tabs', { space: 'sales' })).toMatchObject([{ tabId: a, was: [`T${a}`], targetInfo: { targetId: `Tagain-${a}` } }])
+      expect(await agent.call('tabs', { space: 'web' })).toMatchObject([{ tabId: b, was: [`T${b}`], unloaded: true }])
+      expect(fake.attached.size).toBe(0)
+      await expect(agent.call('close', { space: 'sales', tabId: users })).rejects.toThrow("isn't one of this space's tabs")
+      await agent.call('close', { space: 'sales', tabId: a })
+      expect([...fake.tabs.keys()]).toEqual([users, b])
+      expect([fake.focused, fake.created]).toEqual([[], []])
+    })
+
+    it('has them back after Chrome quit window by window, and after it restarts twice', async () => {
+      const { fake, a, b, users, agent } = await before()
+      for (const id of [a, users, b]) agent.events.onTabRemoved(id, { isWindowClosing: true })
+      agent.events.onGroupRemoved({ id: groupOf(fake, a) })
+      await waitUntil(() => (fake.store.local!.kept as { group?: number }).group === undefined, { tries: 100, everyMs: 5 })
+      fake.reloaded({ restarted: true })
+      const next = timedAgent(fake)
+      expect(await next.agent.call('tabs', { space: 'sales' })).toMatchObject([{ tabId: a, was: [`T${a}`] }])
+      await next.written()
+      fake.reloaded({ restarted: true })
+      const { agent: last } = timedAgent(fake)
+      expect(await last.call('tabs', { space: 'sales' })).toMatchObject([{ tabId: a, was: [`T${a}`, `Tagain-${a}`] }])
+    })
+
+    it('has none back when anything in it differs, or too long after', async () => {
+      type Fake = Awaited<ReturnType<typeof before>>
+      const changes: Record<string, (at: Fake) => void> = {
+        'one went elsewhere': ({ fake, b }) => void (fake.tabs.get(b)!.url = 'https://a.example/other'),
+        'one is gone': ({ fake, users }) => void fake.tabs.delete(users),
+        'one was added': ({ fake, a }) => void fake.addTab({ url: 'https://a.example/p', groupId: groupOf(fake, a) }),
+        'one was moved': ({ fake, a, users, b }) => [a, users, b].forEach((id, i) => (fake.tabs.get(id)!.index = 2 - ((i + 1) % 3))),
+        'one was dragged out': ({ fake, a }) => void (fake.tabs.get(a)!.groupId = -1),
+        'there is another just like it': ({ fake }) => {
+          const ids = ['https://a.example/p', 'https://mine.example', 'https://a.example/p'].map((url) => fake.addTab({ url }).id)
+          fake.addGroup({ title: 'Kothar' }, ids)
+        },
+      }
+      for (const [what, change] of Object.entries(changes)) {
+        const at = await before()
+        at.fake.reloaded({ restarted: true })
+        change(at)
+        const { agent } = timedAgent(at.fake)
+        for (const space of ['sales', 'web']) expect(await agent.call('tabs', { space }), what).toEqual([])
+      }
+      const { fake } = await before()
+      fake.reloaded({ restarted: true })
+      const tabs = [...fake.tabs.values()].map((t) => ({ ...t }))
+      fake.tabs.clear()
+      const { agent, clock } = timedAgent(fake)
+      expect(await agent.call('tabs', { space: 'sales' })).toEqual([])
+      for (const tab of tabs) fake.tabs.set(tab.id, tab)
+      clock.at += 5 * 60_000 + 1
+      expect(await agent.call('tabs', { space: 'sales' })).toEqual([])
+    })
+
+    it('waits for Chrome to bring the tabs back, and then tells Kothar', async () => {
+      const { fake, a } = await before()
+      fake.reloaded({ restarted: true })
+      const tabs = [...fake.tabs.values()].map((t) => ({ ...t }))
+      fake.tabs.clear()
+      const { agent } = timedAgent(fake)
+      expect(await agent.call('tabs', { space: 'sales' })).toEqual([])
+      const { tabId } = await agent.call('create', { space: 'sales', url: 'https://new.example' })
+      for (const tab of tabs) fake.tabs.set(tab.id, tab)
+      expect((await agent.call('tabs', { space: 'sales' })).map((t: { tabId: number }) => t.tabId).sort()).toEqual([a, tabId].sort())
+      expect(fake.groups.size).toBe(1)
+    })
+  })
+
   it('is never one in an incognito window, nor one with another title or colour', async () => {
     const fake = fakeChrome()
     fake.windows.unshift({ id: 8, type: 'normal', incognito: true })
