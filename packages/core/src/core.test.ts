@@ -3515,7 +3515,7 @@ describe('history', () => {
     expect(() => host!.chatStorage('nope')).toThrow()
 
     expect(await host!.complete({ system: 'S', prompt: 'P', timeoutMs: 1000 })).toBe('DONE')
-    expect(completions[0]).toMatchObject({ system: 'S', prompt: 'P', model: SUMMARY_MODELS[0], cwd: join(t.garage, 'work', 'home') })
+    expect(completions[0]).toMatchObject({ system: 'S', prompt: 'P', model: SUMMARY_MODELS[0], cwd: join(t.garage, 'work', 'scratch') })
     host!.error('it broke')
     expect(t.messages).toContainEqual({ type: 'error', message: 'Reader: it broke' })
   })

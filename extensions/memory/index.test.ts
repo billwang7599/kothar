@@ -186,7 +186,7 @@ describe('Summary tree mode, saved by the user', () => {
     writeFileSync(join(garage, 'chats', 'aaaa0001', 'chat.json'), JSON.stringify({ id: 'aaaa0001', name: 'Old', folders: [], files: [], engine: 'held', archived: false, createdAt: at }))
     const t = await start({ garage, mode: 'tree' })
     await until(() => summarized(garage, 'aaaa0001', 40))
-    expect(t.completions[0]).toMatchObject({ cwd: join(garage, 'work', 'home'), model: SUMMARY_MODEL, timeoutMs: COMPLETE_TIMEOUT_MS })
+    expect(t.completions[0]).toMatchObject({ cwd: join(garage, 'work', 'scratch'), model: SUMMARY_MODEL, timeoutMs: COMPLETE_TIMEOUT_MS })
     expect(t.completions[0]?.prompt).toContain('<item key="39+1" kind="talk"')
     const next = t.send('aaaa0001', 'next')
     const prompt = next.prompt ?? ''
@@ -213,8 +213,8 @@ describe('Summary tree mode, saved by the user', () => {
     expect(t.completions).toHaveLength(0)
     t.handle({ type: 'workFolder.set', path: join(garage, 'work') })
     await until(() => summarized(garage, 'aaaa0001', 40))
-    const home = join(garage, 'work', 'home')
-    expect(t.completions[0]).toMatchObject({ cwd: home, sandbox: { writable: [home], tmpDir: join(home, '.tmp') } })
+    const scratch = join(garage, 'work', 'scratch')
+    expect(t.completions[0]).toMatchObject({ cwd: scratch, sandbox: { writable: [scratch], tmpDir: join(scratch, '.tmp') } })
   })
 
   it('summarizes after a turn ends, once the chat passes COMPACT_MIN_CHARS', async () => {

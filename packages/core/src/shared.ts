@@ -659,6 +659,8 @@ export type ChatInfo = PermissionSwitches & {
   model?: string
   thinking?: ThinkingLevel
   workDir?: string
+  // Other chats have worked in workDir too (extensions' chats, before 0.6.4), so it isn't removed with this one.
+  workDirShared?: true
   worktrees?: Record<string, Worktree>
   // Spaces only: each worker's own branches, by worker id, while they run and until their changes are reviewed.
   workerBranches?: Record<string, WorkerBranch>

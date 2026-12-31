@@ -228,6 +228,16 @@ describe('helpers', () => {
   it('ownWorkDirOf is only a folder named after the space', () => {
     expect(ownWorkDirOf(spaceAt('/work/abc123'))).toBe('/work/abc123')
     expect(ownWorkDirOf(spaceAt('/Users/me/project'))).toBeUndefined()
+    expect(ownWorkDirOf(spaceAt('/work/home'))).toBeUndefined()
+    expect(ownWorkDirOf(spaceAt('/work/scratch'))).toBeUndefined()
+  })
+
+  it('General’s is home too, where the Home chat worked, unless other chats worked there', () => {
+    const general = (workDir: string, more = {}) => ({ info: { ...spaceAt(workDir).info, id: 'main', ...more } })
+    expect(ownWorkDirOf(general('/work/home'))).toBe('/work/home')
+    expect(ownWorkDirOf(general('/work/main'))).toBe('/work/main')
+    expect(ownWorkDirOf(general('/work/scratch'))).toBeUndefined()
+    expect(ownWorkDirOf(general('/work/home', { workDirShared: true }))).toBeUndefined()
   })
 
   it('freeName counts up from 2', () => {
