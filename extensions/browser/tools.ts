@@ -201,20 +201,22 @@ export function createBrowserTools(options: ToolsOptions) {
   const tools: ExtensionTool[] = [
     tool(
       'browser_open',
-      'Opens a URL in your tab (or a new tab), waits for it to load and returns its snapshot. url may also be back, forward or reload.',
+      'Opens a URL in your tab (newTab: only if you still need the page you are on), waits for it to load and returns its snapshot. url may also be back, forward or reload.',
       { url: { type: 'string' }, newTab: { type: 'boolean' } },
       ['url'],
       (input) => String(input.url ?? ''),
       async (input, { caller, asks }) => {
         const url = String(input.url ?? '').trim()
         if (!url) throw new Error('Give a URL')
+        const before = current.get(caller.id)
         const { connection, page: mine, spaceId } = await open(asks, caller.id, { create: true, leaving: true })
         if (mine.dialog && !input.newTab) return dialogText(mine)
         const address = goingTo(url)
         const verdict = address === undefined ? undefined : checkAddress(address, opening(input.newTab)(connection, mine))
         if (address !== undefined && verdict) await mayOpen(asks, connection, address, verdict)
         let page = mine
-        if (input.newTab) {
+        // One just made for a chat that had none is new enough.
+        if (input.newTab && !(mine.targetId !== before && mine.url === 'about:blank')) {
           page = await connection.pages.create('about:blank')
           tidy.claim(caller.id, spaceId, page.targetId)
           await use(caller.id, connection, page)

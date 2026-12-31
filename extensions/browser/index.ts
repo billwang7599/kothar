@@ -43,8 +43,8 @@ export const BROWSER_INSTRUCTIONS =
   "and wait for what's slow with its wait action rather than taking snapshots until it shows. On a long page, read " +
   'less of it (browser_snapshot) or find text with browser_find; take a screenshot only when how it looks matters. ' +
   "browser_eval and browser_cdp are for what the other tools can't do. " +
-  "You get a tab of your own, kept between messages; leave tabs browser_tabs marks as another chat's alone. Kothar " +
-  'closes the tabs you are done with: close one yourself only to tidy up mid-task. ' +
+  "You get a tab of your own, kept between messages: use it, and newTab only while you still need the page you're on. " +
+  "Kothar closes tabs you've left. Leave tabs browser_tabs marks as another chat's alone. " +
   "Downloads go to the space's downloads folder. Sites' asks for " +
   'notifications, location, camera, microphone or the clipboard are turned down, never shown to the user. When a ' +
   'page needs the user (a sign-in, CAPTCHA, 2FA, ' +

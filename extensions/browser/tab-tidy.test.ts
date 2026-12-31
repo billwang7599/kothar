@@ -241,6 +241,12 @@ for (const [way, make] of [['through the extension', throughExtension], ['straig
       expect(chrome.forward()).toBe(0)
     })
 
+    it("a chat's first tab opened with newTab is one tab, not two", async () => {
+      const { kothar, opened } = await setup()
+      expect(await opened(() => kothar.open('sales', 'https://a.example', true))).toHaveLength(1)
+      expect(await opened(() => kothar.open('sales', 'https://b.example', true))).toHaveLength(1)
+    })
+
     it("leaves the tab the user is looking at, and closes it once they aren't", async () => {
       const { chrome, kothar, opened } = await setup()
       const [seen] = await opened(() => kothar.open('sub', 'https://a.example'))

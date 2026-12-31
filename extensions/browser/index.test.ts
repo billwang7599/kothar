@@ -147,7 +147,7 @@ it('tells agents to use the tools, close tabs, and hand sign-ins to the user in 
   await pair()
   const text = extension.instructions!({ chat, tools: true }, { ...context, host: {} as never })!
   expect(text).toBe(`${BROWSER_INSTRUCTIONS} ${YOUR_CHROME_INSTRUCTIONS}`)
-  for (const word of ['browser_open', 'snapshot', 'screenshot', 'browser_cdp', 'closes the tabs', HAND_OFF_TOOL, SHOW_TOOL]) {
+  for (const word of ['browser_open', 'snapshot', 'screenshot', 'browser_cdp', "closes tabs you've left", HAND_OFF_TOOL, SHOW_TOOL]) {
     expect(text).toContain(word)
   }
   // How a long page comes in parts is browser_snapshot's own description's to say.
