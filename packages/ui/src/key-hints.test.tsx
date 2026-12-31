@@ -38,7 +38,7 @@ function render(handlers: ShortcutHandlers = {}) {
         <MotionConfig transition={{ duration: 0 }}>
           <Tooltip.Provider>
             <Keys handlers={handlers} />
-            <EmptyChat name="Site" />
+            <EmptyChat name="Site" folder="/code/site" />
           </Tooltip.Provider>
         </MotionConfig>
       </LazyMotion>,
@@ -50,7 +50,7 @@ const hints = () =>
   [...host.querySelectorAll('[data-key-hint]')].map((li) => `${li.querySelector('kbd')!.textContent} ${li.querySelector('span')!.textContent}`)
 const hint = (id: string) => host.querySelector<HTMLButtonElement>(`[data-key-hint="${id}"] button`)!
 
-test("a space's empty chat shows the palette's key and nothing more", () => {
+test("an empty chat in a space with a folder shows the palette's key and nothing more", () => {
   render()
   expect(hints()).toEqual([`${formatBinding('Mod+P')} Commands`])
   // What it reaches is in a tooltip, not inline.

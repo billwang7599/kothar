@@ -224,7 +224,7 @@ test('a taken name shows a note under the field, and the space is still made', (
 test('an empty space has no Add a folder… of its own: the header\'s folder button is the one way', () => {
   render(<EmptyChat name="storefront" />)
   expect(buttons().some((b) => b.textContent?.includes('Add a folder'))).toBe(false)
-  expect(document.body.textContent).toContain('folder button above')
+  expect(document.body.textContent).toContain('Files are kept in this space’s own folder.')
   render(<EmptyChat name="storefront" folder="/code/storefront" />)
   expect(buttons().some((b) => b.textContent?.includes('Add a folder'))).toBe(false)
   // chat.tsx no longer wires one in.

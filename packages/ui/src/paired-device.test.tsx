@@ -322,7 +322,7 @@ describe('a space’s folders', () => {
     expect(words()).not.toContain(NO_FOLDER_LABEL)
     await as(false, both)
     expect(container.querySelector('[data-space-folders-button]')!.textContent).toBe(NO_FOLDER_LABEL)
-    expect(EMPTY_WORDS.scratchOnly).not.toMatch(/folder to|add/i)
+    expect(EMPTY_WORDS.own).not.toMatch(/folder to|add/i)
   })
 })
 

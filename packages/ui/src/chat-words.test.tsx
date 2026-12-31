@@ -110,11 +110,11 @@ test('an empty space asks what to work on, over a line on where agents work with
   expect(empty().textContent).not.toContain('/Users/someone')
 })
 
-test('an empty space with no folder asks what to work on, says agents work in a scratch folder and points at the folder button, with no second Add a folder', () => {
+test('an empty space with no folder asks what to work on and says files stay in its own folder, with no second Add a folder and no key to learn', () => {
   showChat(view())
-  expect(said()).toBe(EMPTY_WORDS.space(view().name) + EMPTY_WORDS.scratch)
+  expect(said()).toBe(EMPTY_WORDS.space(view().name) + EMPTY_WORDS.own)
   expect(empty().textContent).not.toContain('Add a folder')
-  expect([...empty().querySelectorAll('button')].filter((b) => !b.closest('[data-key-hint]'))).toEqual([])
+  expect(empty().querySelector('button')).toBeNull()
   // The header's folder button is the one way in.
   const named = [...host.querySelectorAll('[data-space-folders-button]')].map((b) => b.textContent)
   expect(named).toEqual(['Add a folder'])
@@ -122,7 +122,7 @@ test('an empty space with no folder asks what to work on, says agents work in a 
 
 test('General’s empty chat is the one any space has', () => {
   showChat(view({ id: 'main', name: 'General' }))
-  expect(said()).toBe(EMPTY_WORDS.space('General') + EMPTY_WORDS.scratch)
+  expect(said()).toBe(EMPTY_WORDS.space('General') + EMPTY_WORDS.own)
 })
 
 const space: ChatView = view({ folders: ['/docs'] })
