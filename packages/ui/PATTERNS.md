@@ -405,7 +405,8 @@ the way in stays visible and shows its keys.
   (`rowLine`): "Approve: run npm run deploy", "Asks: Which style should the list use?", "Plan ready: Tidy the shed"; from
   a subagent, its name first ("Check soil · Approve: …"). A command or path in it is in the code font. It never repeats the space, and is cut with `Text`'s preview, at
   the row's end. Open, it goes (a subagent's name stays): the card under it says it in full, over **Approve**. A space with several cards has a row for each, together. Enter or a click opens the row to the card itself (the
-  agent's last line, the card, a ghost **Open chat**), one row at a time, folding open with `MOTION.collapse`; a lone
+  agent's last line, the card, a ghost **Open chat**; a wait with one plain button, such as **Show plan**, has it as the primary
+  at the end of Open chat's line instead of a card, which would be an empty bar), one row at a time, folding open with `MOTION.collapse`; a lone
   card shows open, and stays so when others join it. ↑↓ (Home, End) move focus between rows across groups, and the first
   row has focus when the user opens Home (`focusInbox`; at launch its message box has it). Inside an open card the keys
   are the card's. An extension's wait card under its row holds only its buttons, at the card's end: the row already says

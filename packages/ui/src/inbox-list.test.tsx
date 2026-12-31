@@ -175,6 +175,29 @@ test('a button marked for the Inbox leads on Home’s card, with the bar’s own
   expect(list()!.querySelector('[data-inbox-rows]')).toBeNull()
 })
 
+test('a wait with one button has no card around it: the button leads on Open chat’s line; two buttons, or one that asks first or ends it, keep the card', () => {
+  const wait = (id: string, buttons: object[]) => ({ ...planWaiting(id), waits: [{ extension: 'plan', text: WAIT_TEXT, buttons }] }) as ChatView
+  const panel = () => list()!.querySelector<HTMLElement>('[data-inbox-panel]')!
+  const card = () => panel().querySelector('[aria-label="Waiting for you"]')
+  render([wait('a', [SHOW_PLAN])])
+  act(() => showInbox(true))
+  expect(card()).toBeNull()
+  const show = buttonIn(panel(), 'Show plan')!
+  expect(show.className).toContain('bg-accent')
+  expect(show.parentElement).toBe(buttonIn(panel(), 'Open chat')!.parentElement)
+  act(() => show.click())
+  expect(sent).toEqual([{ type: 'extension.wait.answer', chatId: 'a', extension: 'plan', button: 'show' }])
+  for (const buttons of [[SHOW_PLAN, { id: 'no', label: 'Drop it' }], [{ ...SHOW_PLAN, closes: true }], [{ ...SHOW_PLAN, confirm: { title: 'Sure?' } }]]) {
+    render([wait('a', buttons)])
+    expect(card()).not.toBeNull()
+  }
+  // An approval keeps its card too.
+  render([waiting('a', 'r1')])
+  const row = list()!.querySelector<HTMLElement>('[data-inbox-of="a"]')!
+  if (!row.querySelector('[data-inbox-panel]')) act(() => row.querySelector<HTMLElement>('[data-inbox-row]')!.click())
+  expect(buttonIn(row, 'Approve')!.closest('[data-request]')).not.toBeNull()
+})
+
 test('stopped while its approval waits, a space’s card never reads Approved', () => {
   const a = waiting('a', 'r1')
   render([a])

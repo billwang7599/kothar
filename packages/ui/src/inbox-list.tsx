@@ -2,7 +2,7 @@ import { memo, useCallback, useRef, useState, type KeyboardEvent, type ReactNode
 import { flushSync } from 'react-dom'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
 import { type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
-import { Button } from './controls.tsx'
+import { Button, Hint } from './controls.tsx'
 import { askWords } from './chat/waiting-card.ts'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { QuestionCard } from './chat/question.tsx'
@@ -440,6 +440,7 @@ function InboxRow({ entry, open, folded, toggle, goTo, connected, send }: RowPro
   const line = rowLine(entry, open)
   // The agent's last words above the card.
   const context = lastLine(entry.chat)
+  const only = onlyButton(entry)
   return (
     <InboxRowFrame
       id={entry.key}
@@ -458,13 +459,29 @@ function InboxRow({ entry, open, folded, toggle, goTo, connected, send }: RowPro
       }
     >
       {context && <p className={MUTED_WRAP}>{context}</p>}
-      <InboxCard entry={entry} connected={connected} send={send} />
-      <div>
-        {/* Its words, not its unseen edge, line up with the card's. */}
-        <Button size="small" variant="ghost" className="-ml-8" onClick={goTo}>
-          Open chat
-        </Button>
-      </div>
+      {only ? (
+        // As under a reply: Open chat, and what the user came to do at the end.
+        <div className="flex flex-wrap items-center gap-8">
+          <Button variant="ghost" className="mr-auto -ml-12" onClick={goTo}>
+            Open chat
+          </Button>
+          <Hint text={only.button.hint}>
+            <Button variant="primary" disabled={!connected} onClick={() => send({ type: 'extension.wait.answer', chatId: entry.chat.id, extension: only.extension, button: only.button.id })}>
+              {only.button.label}
+            </Button>
+          </Hint>
+        </div>
+      ) : (
+        <>
+          <InboxCard entry={entry} connected={connected} send={send} />
+          <div>
+            {/* Its words, not its unseen edge, line up with the card's. */}
+            <Button size="small" variant="ghost" className="-ml-8" onClick={goTo}>
+              Open chat
+            </Button>
+          </div>
+        </>
+      )}
     </InboxRowFrame>
   )
 }
@@ -491,6 +508,16 @@ function moveBetweenRows(e: KeyboardEvent<HTMLElement>) {
   e.preventDefault()
   if (to < 0) return void focusIn('textarea')
   rows[Math.min(rows.length - 1, to)]?.focus()
+}
+
+/**
+ * A wait's one button, when it has just that (Plan's Show plan): the row says what waits, so a card would be an empty bar
+ * around it. One that asks first or ends the wait on the click keeps its card, which does both.
+ */
+function onlyButton(entry: InboxEntry) {
+  if (entry.kind !== 'wait') return
+  const [button, ...more] = entry.wait.buttons
+  if (button && !more.length && !button.confirm && !button.closes) return { extension: entry.wait.extension, button }
 }
 
 function InboxCard({ entry, connected, send }: { entry: InboxEntry; connected: boolean; send: (m: ClientMessage) => void }) {
