@@ -316,13 +316,18 @@ test('a new size is grown into, and another screen makes it sharp again', () => 
   const { box } = open(spaces('idle'))
   run()
   const widest = () => Math.max(...drawn.discs.map((d) => d.x)) - SPHERE_SIDE / 2
+  const lowest = () => Math.max(...drawn.discs.map((d) => d.y + d.r))
   const large = widest()
+  // As its box glides there and back (inbox.css), drawn with each step and not a frame later.
+  for (const height of [264, 230, 180, 120, 88, 120, 180, 264]) {
+    resize(400, height)
+    expect(lowest()).toBeLessThan(height)
+    expect(widest() / large).toBeCloseTo(height / SPHERE_SIDE, 1)
+    run(1)
+    expect(lowest()).toBeLessThan(height)
+  }
   resize(400, 88)
-  run(2)
-  expect(widest()).toBeLessThan(large)
-  expect(widest()).toBeGreaterThan(large / 2)
   run()
-  expect(widest()).toBeLessThan(large / 2)
   expect(waiting()).toBe(0)
 
   const canvas = box.querySelector('canvas')!

@@ -56,8 +56,8 @@
   }
 }
 
-/* The sphere's room (inbox-face.tsx), there before its code is, so its arrival moves nothing. The ball in it may still be
-   larger for a moment, and adds nothing to scroll. With nothing listed it's large, and the space over it puts it and the
+/* The sphere's room (inbox-face.tsx), there before its code is, so its arrival moves nothing. The ball in it is
+   always as large as fits, and adds nothing to scroll. With nothing listed it's large, and the space over it puts it and the
    message box about the middle of the view. The box glides as that changes. */
 [data-inbox-face] {
   transition:

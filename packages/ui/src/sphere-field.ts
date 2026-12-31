@@ -158,12 +158,10 @@ export function createSphere(onBroken?: () => void, places = kept): Sphere | und
   let theme: unknown
   let accent = ''
   let amber = ''
-  // The box, and the ball in it: its radius and how far down its middle is, on their way to `toRadius` and `toMiddle`.
+  // The box, and the ball in it: its radius and how far down its middle is.
   let width = 0
   let radius = 0
   let middle = 0
-  let toRadius = 0
-  let toMiddle = 0
   let yaw = 0
   let speed = 0
   let inside = false
@@ -258,11 +256,6 @@ export function createSphere(onBroken?: () => void, places = kept): Sphere | und
       warming = true
     }
     if (warming) warmUp()
-    const r = nudge(radius / LARGE, toRadius / LARGE, by) * LARGE
-    const m = nudge(middle / LARGE, toMiddle / LARGE, by) * LARGE
-    if (r !== radius || m !== middle) moving = true
-    radius = r
-    middle = m
     if (still) return false
 
     // Turning on its own, held under the pointer, or a spring without bounce to what it turns to.
@@ -454,7 +447,7 @@ export function createSphere(onBroken?: () => void, places = kept): Sphere | und
     // One that's turning to the front ends up on the right (ASIDE), so its name is there from the start.
     const right = (!inside && !still) || dot.x >= SPHERE_SIDE / 2
     const room = (right ? width - across : across) - 14
-    const beside = toRadius < LARGE / 2 && room >= 170
+    const beside = radius < LARGE / 2 && room >= 170
     labelled.style.maxWidth = beside ? `${Math.min(room, LABEL_WIDEST)}px` : `min(100%, ${LABEL_WIDEST}px)`
     if (beside) {
       labelled.style.left = `${across + (right ? 14 : -14)}px`
@@ -491,7 +484,7 @@ export function createSphere(onBroken?: () => void, places = kept): Sphere | und
   }
   /** Something changed: draws until it has settled, or once where nothing may move. */
   const wake = () => {
-    if (!mounted || broken || !accent || !toRadius || !onScreen || document.hidden) return halt()
+    if (!mounted || broken || !accent || !radius || !onScreen || document.hidden) return halt()
     if (still) {
       halt()
       step(0)
@@ -559,17 +552,14 @@ export function createSphere(onBroken?: () => void, places = kept): Sphere | und
 
     const sizes = new ResizeObserver(([entry]) => {
       const { width: across, height } = entry!.contentRect
-      const started = toRadius
+      // It opens facing what matters.
+      if (!radius) yaw += toFront()
       width = across
-      toRadius = (Math.min(across, height, SPHERE_SIDE) / 2) * FILL
-      toMiddle = Math.min(height, SPHERE_SIDE) / 2
-      // Its first size is simply there, facing what matters; a later one it grows or shrinks to.
-      if (!started) {
-        radius = toRadius
-        middle = toMiddle
-        yaw += toFront()
-        if (accent) safely(draw)
-      }
+      radius = (Math.min(across, height, SPHERE_SIDE) / 2) * FILL
+      middle = Math.min(height, SPHERE_SIDE) / 2
+      // The box glides to a new size (inbox.css), and the ball is always the size of its box: drawn here, before the
+      // box's new size is painted, so it never reaches past it, over the words and the message box below.
+      if (accent && !broken) safely(draw)
       wake()
     })
     sizes.observe(box)
@@ -591,7 +581,7 @@ export function createSphere(onBroken?: () => void, places = kept): Sphere | und
       seen?.disconnect()
       halt()
       canvas.remove()
-      radius = toRadius = 0
+      radius = 0
     }
   }
 

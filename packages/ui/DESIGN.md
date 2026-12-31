@@ -843,7 +843,8 @@ exception, with limits:
   change is drawn once.
 - **Never in the list's way.** Large (264 px, at most 40% of the window's height) while nothing waits, 88 px otherwise.
   Its code loads after Home's, into room already kept for it; if it never comes, the room goes. Its room glides as
-  it changes size (`--base`; at once under Reduce Motion), and never while the user is writing in the box under it.
+  it changes size (`--base`; at once under Reduce Motion) with the ball as large as fits in every frame, never over the
+  words or the box under it, and never while the user is writing in the box under it.
 
 | State | Its dot, told apart by shape as well as colour |
 |---|---|

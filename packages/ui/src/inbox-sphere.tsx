@@ -25,8 +25,8 @@ const STATE_WORDS: Record<SphereState, string> = { idle: '', running: 'running',
  * Inbox's sphere). Only a picture: the rows and `sphereLine` say the same in words, so it's hidden from screen readers
  * and has no Tab stop. Where a canvas can't be drawn on there's nothing, and the Inbox takes its room away.
  *
- * It fills the room the Inbox gives it (inbox-face.tsx, inbox.css), which takes a new size at once, so the list under it
- * is where it will stay; only the ball grows or shrinks there.
+ * It fills the room the Inbox gives it (inbox-face.tsx, inbox.css). As that glides to a new size, the ball is always as
+ * large as fits in it.
  */
 export function InboxSphere({ spaces, size, highlighted, onHighlight, onPick, giveUp }: InboxSphereProps) {
   const [sphere] = useState(() => createSphere(giveUp))
