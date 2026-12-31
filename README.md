@@ -26,7 +26,7 @@ issue](https://github.com/billwang7599/kothar/issues/new/choose) for a bug or an
 
 ## Philosophy
 
-- **Any provider.** Use the agents you already pay for: Claude Code, Codex, OpenCode, Antigravity or any ACP agent.
+- **Any provider.** Run the agents you already use: Claude Code, Codex, OpenCode, Antigravity or any ACP agent.
   Switch halfway through a chat and it keeps its history, because Kothar holds the conversation, not the agent.
 - **Everything in one place.** Every coding agent has its own app, settings and plugins, and none of them work in the
   others. In Kothar, your projects, chats, memory and tools share one window, and an extension you add once works with
