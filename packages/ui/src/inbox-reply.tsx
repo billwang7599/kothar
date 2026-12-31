@@ -64,8 +64,12 @@ type ReplyRowProps = {
  * Opening it doesn't mark it read: sending, Open chat and Done do. What was asked from here has the same row from the
  * moment it's sent.
  */
-export function ReplyRow({ space, asking, boxed, open, toggle, still, typing, goTo, done, reply, connected, send }: ReplyRowProps) {
-  const { asked, askedBy, answer, stopped, error } = space.lastTurn ?? {}
+export function ReplyRow({ space: now, asking, boxed, open, toggle, still, typing, goTo, done, reply, connected, send }: ReplyRowProps) {
+  // Read in another window, it comes without its last turn; the user still answers that one here.
+  const [lastTurn, setLastTurn] = useState(now.lastTurn)
+  if (now.lastTurn && now.lastTurn !== lastTurn) setLastTurn(now.lastTurn)
+  const space = now.lastTurn ? now : { ...now, lastTurn }
+  const { asked, askedBy, answer, stopped, error } = lastTurn ?? {}
   // Refused, its words are back in the draft: the box starts afresh with them.
   const offers = useDraftOffers(space.id)
   const images = useMemo(() => ({ chatId: space.id, connected, send }), [space.id, connected, send])

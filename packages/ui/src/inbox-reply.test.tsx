@@ -325,6 +325,36 @@ test('a space that starts again while the user types keeps its row, and the repl
   expect(sent[0]).toEqual({ type: 'chat.send', chatId: id('A'), text: 'one more thing', steer: true, draft: true, id: expect.any(String) })
 })
 
+test('read in another window, the reply being answered here stays until it’s done with here; with no words and no cursor in it, it goes', () => {
+  const a = finished('A', 1)
+  // The core sends a read one without its last turn.
+  const readA = { ...a, readAt: '2026-01-03T00:00:00.000Z', lastTurn: undefined }
+  const b = finished('B', 2)
+  openWith([a, b])
+  act(() => head('A').click())
+  type('Dear cook, ')
+  render([readA, b])
+  expect(document.activeElement).toBe(box('A'))
+  expect(box('A')!.value).toBe('Dear cook, ')
+  expect(row('A')!.querySelector('[data-reply-answer]')!.textContent).toContain('A is done.')
+  // Emptied with the cursor still in it, they may be about to start over.
+  type('')
+  render([{ ...readA }, b])
+  expect(document.activeElement).toBe(box('A'))
+  act(() => box('A')!.blur())
+  render([{ ...readA }, b])
+  expect(names()).toEqual(['B'])
+  // Words without the cursor hold it too; Done here is being done with it.
+  render([a, b])
+  act(() => head('A').click())
+  type('Dear cook, ')
+  act(() => box('A')!.blur())
+  render([readA, b])
+  expect(names()).toEqual(['B', 'A'])
+  press('Done', row('A')!)
+  expect(names()).toEqual(['B'])
+})
+
 test('a lone reply shows open, and another arriving doesn’t close it under the user', () => {
   const a = finished('A', 1)
   openWith([a])

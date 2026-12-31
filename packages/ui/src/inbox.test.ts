@@ -174,7 +174,7 @@ test('a merged notification of cards that need the user opens the Inbox; one not
 })
 
 const finished = (id: string, minutesAgo: number, over: Partial<ChatView> = {}) => chat(id, { doneAt: at(minutesAgo), lastTurn: { answer: 'Done.' }, ...over })
-const replied = (chats: ChatView[], watched?: string, kept?: string) => inboxReplies(chats, watched, kept).map((c) => c.id)
+const replied = (chats: ChatView[], watched?: string, kept?: string, writes?: boolean) => inboxReplies(chats, watched, kept, writes).map((c) => c.id)
 
 test('replies are the spaces that finished unseen, Home too, once each and newest first', () => {
   const seen = finished('seen', 1, { readAt: at(0) })
@@ -212,6 +212,13 @@ test('the reply whose row is open stays when its space starts again, until it’
   const again = finished('a', 1, { status: 'running' })
   expect(replied([again], undefined, 'a')).toEqual(['a'])
   expect(replied([{ ...again, readAt: at(0) }], undefined, 'a')).toEqual([])
+})
+
+test('the reply being answered stays though it was read elsewhere, and no other does', () => {
+  const read = ['a', 'b'].map((id) => finished(id, 1, { readAt: at(0) }))
+  expect(replied(read, undefined, 'a', true)).toEqual(['a'])
+  expect(replied(read, undefined, undefined, true)).toEqual([])
+  expect(replied([chat('a')], undefined, 'a', true)).toEqual([])
 })
 
 test('a reply’s one line is its words, without Markdown’s marks, code fences or table rules', () => {

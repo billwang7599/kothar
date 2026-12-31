@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { isUnread, type ChatWait, type ClientMessage } from '@kothar/core/shared'
+import { draftOf } from './drafts.ts'
 import { openInbox } from './inbox-shown.ts'
 import { goesOnByItself, lineOf, pendingIn, type ChatView, type Item, type Permission } from './state.ts'
 
@@ -100,10 +101,12 @@ export function clearReply({ id, doneAt = '' }: ChatView, send: (m: ClientMessag
  * The spaces that finished something the user hasn't seen, newest first. doneAt marks every turn's end, so of the
  * sidebar's unread ones this leaves out any still going (its subagents at work, a message queued, a wait) and any the
  * user stopped, which has no answer to read. One that failed stays, and says so. watched: the chat they're looking at now. kept: the one whose row is open,
- * which stays even if the space starts working again, so a reply being typed isn't pulled away.
+ * which stays even if the space starts working again, so a reply being typed isn't pulled away. writes: that one's being
+ * answered, so it stays though it was read in another window too; only being done with it here clears it.
  */
-export function inboxReplies(chats: ChatView[], watched?: string, kept?: string): ChatView[] {
-  const unseen = chats.filter((c) => c.id !== watched && !c.worker && !c.parentId && !c.archived && isUnread(c) && cleared.get(c.id) !== c.doneAt)
+export function inboxReplies(chats: ChatView[], watched?: string, kept?: string, writes = false): ChatView[] {
+  const unread = (c: ChatView) => isUnread(c) || (writes && c.id === kept && !!c.doneAt)
+  const unseen = chats.filter((c) => c.id !== watched && !c.worker && !c.parentId && !c.archived && unread(c) && cleared.get(c.id) !== c.doneAt)
   if (!unseen.length) return unseen
   const busy = busyBelow(chats)
   return unseen
@@ -111,11 +114,15 @@ export function inboxReplies(chats: ChatView[], watched?: string, kept?: string)
     .sort((a, b) => b.doneAt!.localeCompare(a.doneAt!))
 }
 
+/** The user is answering this space from its row: its box holds words, or the cursor. */
+const answers = (id: string) => !!draftOf(id) || !!document.activeElement?.matches(`[data-inbox-of="${CSS.escape(id)}"] [data-reply-box]`)
+
 /** inboxReplies, kept current as the user clears them. */
 export function useReplies(chats: ChatView[], watched?: string, kept?: string) {
   const count = useSyncExternalStore(onClears, () => clears)
+  const writes = !!kept && answers(kept)
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- count: what's cleared is kept outside React
-  return useMemo(() => inboxReplies(chats, watched, kept), [chats, watched, kept, count])
+  return useMemo(() => inboxReplies(chats, watched, kept, writes), [chats, watched, kept, writes, count])
 }
 
 const newReplies = (n: number) => `${n} new ${n === 1 ? 'reply' : 'replies'}`
