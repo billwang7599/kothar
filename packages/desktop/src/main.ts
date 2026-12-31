@@ -7,7 +7,8 @@ import { ALREADY_RUNNING, envVar, startCore } from '@kothar/core/main'
 import { openExtensionErrors } from '@kothar/core/extension-errors'
 import { stopOnUnexpectedErrors } from '@kothar/core/unexpected-errors'
 import { freezeLogFile, type FreezeWatch, watchFreezes } from '@kothar/core/freeze-log'
-import { fixPath, loginShellPath } from './shell-path.ts'
+import { CLAUDE_OPT_OUTS } from '@kothar/core/claude-opt-outs'
+import { fixEnv, loginShellEnv } from './shell-path.ts'
 import { powerSaveHold } from './keep-awake.ts'
 import { fromAppWindow, leavesSrcdoc } from './frame-guard.ts'
 import { type Appearance, appearanceSaver, isDark, openingAppearance } from './appearance.ts'
@@ -144,8 +145,9 @@ async function start() {
   }
   // Quit before there's a window: the shell asked for its PATH goes too.
   app.on('will-quit', () => starting.abort())
-  // Opened from Finder, the app has launchd's bare PATH and would find no engine. The window doesn't wait for it.
-  const path = packaged ? fixPath(process.env, () => loginShellPath(process.env.SHELL, undefined, starting.signal)) : undefined
+  // Opened from Finder, the app has launchd's bare environment: its PATH finds no engine, and Claude Code would miss an
+  // opt-out from the user's shell. The window doesn't wait for it.
+  const path = packaged ? fixEnv(process.env, () => loginShellEnv(CLAUDE_OPT_OUTS, process.env.SHELL, undefined, starting.signal)) : undefined
   await app.whenReady()
   if (process.platform === 'darwin') app.dock?.setIcon(icon)
 

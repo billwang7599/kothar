@@ -1,6 +1,7 @@
 // What each engine answered when it was last asked (installed, signed in, its models), kept for the next start: asking
 // takes as long as the slowest engine, 1 to 2 seconds, and the window needn't wait for answers that are nearly always the
-// same. Every engine is still asked at every start, and its answer takes this one's place (core.ts askEngines).
+// same. Each engine that's on is still asked at every start, and its answer takes this one's place (core.ts askEngines).
+// One that's off isn't, so this is what it reads as until it's turned on.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileLater } from './safe-save.ts'

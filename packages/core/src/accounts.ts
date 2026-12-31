@@ -146,7 +146,9 @@ export function openAccounts(options: {
     const accounts = listed.map((account) => {
       const limits = readLimits(join(dirOf(adapter.id, account.id), LIMITS_FILE))
       const signedOut = expired.has(account.id) && { expired: true as const, signedIn: false }
-      return { ...account, ...(limits && { limits }), ...signedOut }
+      // An account added in Kothar was signed in then, and an engine that's off isn't asked: it reads so until it is.
+      const added = account.id !== DEFAULT_ID && { signedIn: true }
+      return { ...account, ...added, ...(limits && { limits }), ...signedOut }
     })
     const active = accounts.some((a) => a.id === saved.active) ? saved.active : DEFAULT_ID
     const keysOnly = !adapter.accounts.login && { keysOnly: true as const }
@@ -439,8 +441,8 @@ export function openAccounts(options: {
   }
 
   const localModelsOf = (engine: string) => engines.get(engine)?.local?.session()
-  // How many times accounts were read again (refresh).
-  let refreshes = 0
+  // How many times each engine's accounts were read again (refresh).
+  const refreshes = new Map<string, number>()
 
   return {
     list: () => [...engines.values()].map((engine) => engine.state),
@@ -456,10 +458,13 @@ export function openAccounts(options: {
     localModelsOf,
     saveLocalModels: (engine: string, url: string, apiKey?: string) => localServerOf(engine).save(url, apiKey),
     removeLocalModels: (engine: string) => localServerOf(engine).remove(),
-    async refresh() {
-      const round = ++refreshes
+    /** Reads the accounts again: every engine's, or only those `which` picks. */
+    async refresh(which: (engine: string) => boolean = () => true) {
       await Promise.all(
-        [...engines.values()].map(async (engine) => {
+        [...engines.values()].filter(({ state }) => which(state.engine)).map(async (engine) => {
+          const id = engine.state.engine
+          const round = (refreshes.get(id) ?? 0) + 1
+          refreshes.set(id, round)
           const before = new Map(engine.state.accounts.map((a) => [a.id, a.signedIn]))
           const statuses = new Map(
             await Promise.all(
@@ -482,7 +487,7 @@ export function openAccounts(options: {
             return { ...rest, ...status, ...(a.expired && { signedIn: false, ...(status?.label && { label: status.label }) }) }
           }
           // Asked again since: that answer is newer, whichever comes first.
-          const accounts = round === refreshes && { accounts: engine.state.accounts.map(fresh) }
+          const accounts = round === refreshes.get(id) && { accounts: engine.state.accounts.map(fresh) }
           update(engine, { ...accounts, ...(providers && { providers }) })
         }),
       )

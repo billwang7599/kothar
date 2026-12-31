@@ -26,7 +26,8 @@
     "./safe-save": "./src/safe-save.ts",
     "./extension-errors": "./src/extension-errors.ts",
     "./unexpected-errors": "./src/unexpected-errors.ts",
-    "./turn-inputs": "./src/turn-inputs.ts"
+    "./turn-inputs": "./src/turn-inputs.ts",
+    "./claude-opt-outs": "./src/adapters/claude-opt-outs.ts"
   },
   "scripts": {
     "dev": "node --watch src/core-process.ts"

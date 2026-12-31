@@ -3814,8 +3814,8 @@ describe('accounts', () => {
     expect(accountsOf(t.core).active).toBe('work')
     expect(accountsOf(t.core).accounts).toEqual([
       { id: 'default', kind: 'login' },
-      { id: 'work', kind: 'login', label: 'me@work.test', plan: 'Claude Max' },
-      { id: 'billing', kind: 'apiKey', label: 'API key ••••abcd' },
+      { id: 'work', kind: 'login', label: 'me@work.test', plan: 'Claude Max', signedIn: true },
+      { id: 'billing', kind: 'apiKey', label: 'API key ••••abcd', signedIn: true },
     ])
     // The next save writes them without the name; their folders, keys and the one in use stay.
     t.handle({ type: 'account.use', engine: 'fake', accountId: 'billing' })

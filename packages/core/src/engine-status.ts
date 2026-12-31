@@ -79,6 +79,13 @@ export function openEngineStatus({ adapters, adapterFor, machine, settings, acpA
       return !detected.has(id) || (isEnabled(id) && !(installed && signedIn))
     })
   }
+  // The engines a start asks: those that are on. One that's off isn't started, as it may contact its maker to answer; its
+  // last answer stands until it's turned on. It's asked while that answer can't stand for it: never met, or not installed
+  // then, when a look finds nothing to run, or that it's here now. With none on, setup comes next and shows them all.
+  const toAsk = () => {
+    if (!adapters.some(({ id }) => isEnabled(id))) return [...adapters]
+    return adapters.filter(({ id }) => isEnabled(id) || !detected.get(id)?.installed)
+  }
   const offersModel = (engine: string, model?: string) => statusOf(engine).models?.some((m) => m.id === model) === true
 
   return {
@@ -89,6 +96,7 @@ export function openEngineStatus({ adapters, adapterFor, machine, settings, acpA
     detectEngine,
     /** The engines whose last answer isn't enough to open a window on. */
     unsure,
+    toAsk,
     /** Keeps what engines answered for the next start. */
     keepSeen: () => seen.keep(new Map(adapters.flatMap(({ id }) => (detected.has(id) ? [[id, detected.get(id)!] as const] : [])))),
     /** Drops what was detected of an engine the user removed. */
