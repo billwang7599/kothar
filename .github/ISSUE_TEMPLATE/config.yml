@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/billwang7599/kothar/security/policy
+    about: Please don't open a public issue for it.
   - name: Docs and FAQ
     url: https://kothar.sh/docs/faq/
     about: Answers to common questions, and fixes for common problems.

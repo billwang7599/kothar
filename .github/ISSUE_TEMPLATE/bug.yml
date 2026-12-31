@@ -30,7 +30,7 @@ body:
     attributes:
       label: Kothar version
       description: Settings → General → Updates shows it.
-      placeholder: "0.2.0"
+      placeholder: "0.6.3"
   - type: input
     id: macos
     attributes:
@@ -41,7 +41,7 @@ body:
     attributes:
       label: Engine
       description: The engine the chat used, if it matters.
-      placeholder: Claude Code, Codex, OpenCode, pi, another ACP agent, or not engine-related
+      placeholder: Claude Code, Codex, OpenCode, Antigravity, another ACP agent, or not engine-related
   - type: textarea
     id: logs
     attributes:

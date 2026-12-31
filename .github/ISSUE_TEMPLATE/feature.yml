@@ -26,7 +26,7 @@ body:
     id: version
     attributes:
       label: Kothar version
-      placeholder: "0.2.0"
+      placeholder: "0.6.3"
   - type: input
     id: macos
     attributes:
@@ -36,4 +36,4 @@ body:
     id: engine
     attributes:
       label: Engine
-      placeholder: Claude Code, Codex, OpenCode, pi, another ACP agent, or not engine-related
+      placeholder: Claude Code, Codex, OpenCode, Antigravity, another ACP agent, or not engine-related
