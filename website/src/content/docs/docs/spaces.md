@@ -27,7 +27,7 @@ own space.
 - The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to
   [subagents](/docs/subagents/).
 - Each space has its own folder inside your work folder, for the agents' scratch files. Where they edit a git
-  folder is your choice, in **Settings → General → Where agents edit**:
+  folder is your choice, in **Settings → General → More → Where agents edit**:
   - **In the folder** (the default): agents edit and commit in the folder itself, on whatever branch
     it has checked out, as Claude Code does. Each subagent gets a worktree of its own, made from the last commit (so
     edits you haven't committed aren't in it), and you review its changes before they go into the folder
@@ -107,7 +107,7 @@ and **Memory**.
   first.
 - Put the rows in any order: drag one (it lifts and the others slide aside), or press **⌥↑** / **⌥↓** on a focused
   row. This works for the left sidebar's **Home**, **Artifacts**, **Research** and **Notes** and for the right sidebar's tabs, as a list or as icons (**⌥←** / **⌥→** there). Each
-  item's shortcut goes with it. Once you've changed the order, **Reset order** in **Settings → Appearance → Icons**
+  item's shortcut goes with it. Once you've changed the order, **Reset order** in **Settings → Appearance → More → Icons**
   puts it back.
 - Drag an icon onto the other sidebar to move it there. A launcher moved to the right sidebar sits among its tabs. The
   Home screen stays on the left.
@@ -117,17 +117,17 @@ and **Memory**.
   Where you've moved icons, and their order, is the same in every space. A new extension's tab shows where it would
   out of the box, and an extension you turn off and on again comes back to its place.
 
-- To hide icons you don't use, go to **Settings → Appearance → Icons**, which lists every icon with a switch.
+- To hide icons you don't use, go to **Settings → Appearance → More → Icons**, which lists every icon with a switch.
   **Show all** brings them all back.
 - A hidden icon's panel still opens from **⌘P** and from its shortcut. While it's open, its icon stays in the row.
 - Spaces can't be hidden.
 - **Activity**, from the Inspector extension, starts hidden, since most people never need it. Open it from **⌘P**,
-  or turn its icon on in **Settings → Appearance → Icons**.
-- **Settings → Appearance → Font**, **Font size** and **Font weight** set the text for the whole app.
+  or turn its icon on in **Settings → Appearance → More → Icons**.
+- **Settings → Appearance → Text size** and **Font**, and **Font weight** under **More**, set the text for the whole app.
   - **Font:** a bundled one (**Default** is Archivo, then **System**, **Inter** and **Atkinson Hyperlegible**), any font
     installed on your computer (listed under **Installed fonts**, each shown in itself), or **Custom…** to type a name.
     Nothing gets installed into Kothar. Code keeps its monospace font.
-  - **Font size:** 12 to 20 px (13 px is the default), or **Custom…** for 9 to 32 px.
+  - **Text size:** 12 to 20 px (13 px is the default), or **Custom…** for 9 to 32 px.
   - **Font weight:** **Light 300** to **Bold 700**, only the weights the font has. Bold text and headings stay as much
     heavier as before. If a new font lacks the weight you picked, the nearest one is used.
   - All three are kept in this window, like the theme.
@@ -304,11 +304,11 @@ chat's permission profile is picked.
 
 **Settings → Tools and context** shows what every message of a space starts with: Kothar's rules, the tools, About you,
 the instruction files read from each folder, attached files and Learned. Token counts are hidden unless you turn on
-**Show token counts** in **Settings → Appearance → Display**; then each line shows roughly how many tokens it adds
+**Show token counts** in **Settings → Appearance → More**; then each line shows roughly how many tokens it adds
 (≈, about 4 characters a token), and a folder in the folders panel shows what its instruction files add.
 
 You can also attach files to a message with the paperclip, by pasting, or by dropping them on the chat. Each file can
-be up to 200 MB; change that in **Settings → General → Advanced → Largest attachment**, up to no limit at all. Each file shows
+be up to 200 MB; change that in **Settings → General → More → Largest attachment**, up to no limit at all. Each file shows
 its size, and the composer warns when a file is over 20 MB or the files are over 75 MB together, since big files are
 slow to send and use a lot of context if an agent reads them. With the limit above 500 MB, a file over 500 MB asks
 before it's attached. Pictures over 20 MB reach the agent as a file path rather than as a picture.

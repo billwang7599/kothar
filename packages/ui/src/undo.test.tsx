@@ -351,7 +351,7 @@ describe('resets', () => {
   test('Settings search finds the resets by “reset”', () => {
     const index = settingsIndex({ engines: [], extensions: [], corePrompts: [prompt] } as never)
     const found = searchSettings(index, 'reset', () => '').map((e) => e.label)
-    expect(found).toEqual(expect.arrayContaining(['Reset all shortcuts', 'Engine tools', 'Plan prompt']))
+    expect(found).toEqual(expect.arrayContaining(['Reset all shortcuts', 'Engine tools', 'Prompts']))
   })
 })
 

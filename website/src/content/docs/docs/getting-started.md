@@ -53,7 +53,7 @@ A **space** is a project with its own agent, context and history. Click **New sp
 **⌘N**; in a browser tab it's **⌥⇧N**, since the browser keeps ⌘N for a new window). In the **New space** dialog, click **Choose…** and pick your project's folder, or type its path under **Work in a
 folder of yours**. The name fills in
 from the folder; change it if you like. Click **Create**. Agents edit a git folder in place, as Claude Code
-does; to have them work on a branch of their own instead, change **Settings → General → Where agents edit**
+does; to have them work on a branch of their own instead, change **Settings → General → More → Where agents edit**
 ([spaces](/docs/spaces/)).
 
 Coming from Claude Code, Codex, Antigravity or Cursor? If Kothar finds their setup on this Mac, the step says what it
@@ -192,7 +192,7 @@ knowing; on Windows and Linux, read Ctrl for ⌘:
 | **⌘N** | New space (**⌥⇧N** in a browser tab, where ⌘N opens a browser window) |
 | **⌘/** | Every shortcut, each one remappable |
 
-The row reads your own keys, so a shortcut you change in **Settings → Shortcuts** shows as changed. Click a
+The row reads your own keys, so a shortcut you change in **Settings → Shortcuts** (**⌘/**) shows as changed. Click a
 hint to do the same as its keys. One more worth knowing: **⌘K** opens the open chat's actions (rename, pin, move,
 archive and more). See [Search and commands](/docs/spaces/#search-and-commands).
 

@@ -46,7 +46,7 @@ import { onPairedDevice } from './paired-device.ts'
 export const NO_PATHS = 'No folders or files yet. Agents read what you add here.'
 /** What an empty About you (the global AGENTS.md) says. */
 export const AGENTS_EMPTY = {
-  global: 'Empty. Instructions here go to every agent, in every space.',
+  global: 'Such as: I’m a teacher. Keep answers short.',
 }
 const GLOBAL_SOURCE = 'Global'
 /** The global AGENTS.md: what you tell every agent. Edited only in Settings → Agents → About you. */

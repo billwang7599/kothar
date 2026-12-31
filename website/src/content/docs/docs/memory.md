@@ -18,10 +18,10 @@ starting over would, Kothar folds them into a fresh older part.
 
 Summaries are written in the background by a cheap model, through your own engine login, so no extra API key is
 needed. By default it's the cheapest model an engine you have on offers (such as Haiku); pick another in **Settings →
-Engines → Models → Summaries**. If your pick can't run (its engine is off or the model is gone), the cheapest runs
+Engines → More → Summaries**. If your pick can't run (its engine is off or the model is gone), the cheapest runs
 instead and Settings says so.
 
-**Settings → Memory → Older messages** picks how older messages are kept:
+**Settings → Memory → More → Older messages** picks how older messages are kept:
 
 | Mode | What it does |
 |---|---|
@@ -30,7 +30,7 @@ instead and Settings says so.
 
 If you picked a mode yourself before, Kothar keeps it.
 
-**Messages in full** (same page, default 4) is how many of the latest messages each new session gets word for word,
+**Messages in full** (same place, default 4) is how many of the latest messages each new session gets word for word,
 at least; everything older goes as summaries. You set it on a slider. Fewer makes the agent more forgetful, more costs
 more on every message, and an amber line under the slider says so at either end: at 2 (the agent may lose track of what
 was just said) and from 15 (about 30% more memory on every message than with 4 in a typical chat, up to about 50%).
@@ -38,7 +38,7 @@ It's the default for every chat: change one chat in its **Memory** tab (see belo
 number of the chat that started them. It applies to the **Summary tree**; changing it never summarizes anything again,
 since summaries are kept per message.
 
-**Summaries at once** (same page, default 3) is how many summary calls run at the same time: one per chat first, then
+**Summaries at once** (same place, default 3) is how many summary calls run at the same time: one per chat first, then
 more for a long chat's backlog, so catching up after a long session is quicker. More uses your usage limit faster; 1
 runs one call at a time. A rolling summary always takes one call per chat, since each fold builds on the last.
 
@@ -284,8 +284,8 @@ by line, and kept the old file beside it as `AGENTS.migrated.md`, so nothing you
 
 In **Settings → Memory**:
 
-- **Learned** sets whether new chats have Learned on.
-- **Notice rules in new messages** turns the background pass on or off. It's off for new installs; installs from
+- **Remember my rules and preferences** sets whether new chats have Learned on.
+- **Notice rules in new messages**, under **More**, turns the background pass on or off. It's off for new installs; installs from
   before it changed keep it as they had it. Off, only the agent's `learn` adds to Learned. While it's on, the
   same row shows:
   - Checkboxes for what it looks for: **Rules and preferences**, **Corrections**, and **Facts about you and the

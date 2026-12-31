@@ -110,13 +110,15 @@ describe('permissionProfile', () => {
 })
 
 test('switchesSummary sums up what runs without asking', () => {
-  expect(switchesSummary(every(false))).toBe('Everything asks. Sandboxed.')
-  expect(switchesSummary({ ...every(false), autoRunCommands: true, autoRead: true }, 2)).toBe('Without asking: commands, reads, 2 SSH hosts. Sandboxed.')
-  expect(switchesSummary({ allowAll: true })).toContain('No sandbox')
-  expect(switchesSummary({ ...every(false), autoFetch: true, autoMcp: true })).toBe('Without asking: web pages, MCP tools. Sandboxed.')
-  expect(switchesSummary({ ...every(false), autoRunCommands: true, autoReadInSpace: true })).toBe('Without asking: commands, reads in the space. Sandboxed.')
+  expect(switchesSummary(every(false))).toBe('Without asking: edits in the space. Edits elsewhere are refused.')
+  expect(switchesSummary({ ...every(false), autoRunCommands: true, autoRead: true }, 2)).toBe('Without asking: edits in the space, commands, reads, 2 SSH hosts. Edits elsewhere are refused.')
+  expect(switchesSummary({ allowAll: true })).toContain('Nothing asks first')
+  // Outside the sandbox every command asks (permissions.ts decide), so none is said to run.
+  expect(switchesSummary({ ...every(false), editAnywhere: true, autoRunCommands: true, autoEnvCommands: true }, 2)).toBe('Without asking: edits in the space. Edits elsewhere ask.')
+  expect(switchesSummary({ ...every(false), autoFetch: true, autoMcp: true })).toBe('Without asking: edits in the space, web pages, MCP tools. Edits elsewhere are refused.')
+  expect(switchesSummary({ ...every(false), autoRunCommands: true, autoReadInSpace: true })).toBe('Without asking: edits in the space, commands, reads in the space. Edits elsewhere are refused.')
   // Read anywhere covers the space too.
-  expect(switchesSummary({ ...every(false), autoRead: true, autoReadInSpace: true })).toBe('Without asking: reads. Sandboxed.')
+  expect(switchesSummary({ ...every(false), autoRead: true, autoReadInSpace: true })).toBe('Without asking: edits in the space, reads. Edits elsewhere are refused.')
 })
 
 describe('the permission chip', () => {
@@ -163,7 +165,7 @@ describe('the permission chip', () => {
     // With no keys bound, it names none.
     expect(chipHint('read-only', [], undefined, null)).not.toContain('switches between')
     expect(hint).toContain('Some engines never ask')
-    expect(chipHint('careful', [careful])).toContain('Careful. Without asking: commands. Sandboxed.')
+    expect(chipHint('careful', [careful])).toContain('Careful. Without asking: edits in the space, commands. Edits elsewhere are refused.')
   })
 
   test('lists the built-in profiles, then the user’s, and picking one puts this chat on it', () => {
@@ -185,7 +187,7 @@ describe('the permission chip', () => {
     show(ALWAYS_ASK, sent)
     open()
     // One short line under its name; the full rules are in the row's tooltip.
-    expect(item('allow-within-space')!.textContent).toBe('Allow within spaceWorks freely inside this space')
+    expect(item('allow-within-space')!.textContent).toBe('Allow within spaceRarely asks, edits only in this space')
     act(() => item('allow-within-space')!.click())
     expect(confirmDialog()).toBeNull()
     expect(sent).toEqual([setProfile('allow-within-space')])
@@ -322,8 +324,8 @@ describe('the shield menu is four short choices, not a wall of text', () => {
       expect(p.about).not.toBe(line)
     }
     expect(profileLine('careful', [careful])).toBe('Free: commands')
-    expect(shortSwitchesLine({ allowAll: true })).toBe('No sandbox, never asks')
-    expect(shortSwitchesLine({})).toBe('Asks before anything')
+    expect(shortSwitchesLine({ allowAll: true })).toBe('Never asks, can change anything')
+    expect(shortSwitchesLine({})).toBe('Edits this space’s files, asks for more')
   })
 
   test('the open menu shows each short line once, with no "Sandboxed." and no Shift+Tab', () => {
@@ -333,7 +335,7 @@ describe('the shield menu is four short choices, not a wall of text', () => {
     expect(menu.textContent).not.toContain('Sandboxed')
     expect(menu.textContent).not.toContain('⇧⇥')
     expect(menu.textContent).not.toContain('Shift+Tab')
-    expect(item('read-only')!.textContent).toBe('Read onlyReads freely, asks to change things')
+    expect(item('read-only')!.textContent).toBe('Read onlyReads your files, edits this space’s')
     expect(item('careful')!.textContent).toBe('CarefulFree: commands')
   })
 })

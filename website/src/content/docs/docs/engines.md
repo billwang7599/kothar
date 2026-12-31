@@ -103,7 +103,7 @@ only; change the address and you type it again.
   llama.cpp. Kothar can't change it for you. The row warns when the server says a model gets less than it should; Ollama
   and LM Studio say so only for a model that's loaded when Kothar checks.
 - **Memory may use another model.** Chats with a local model go to your server, but Memory writes its summaries with the
-  model in **Settings → Engines → Models → Summaries**. Pick a local one there to keep those on your computer too.
+  model in **Settings → Engines → More → Summaries**. Pick a local one there to keep those on your computer too.
 - **If something's wrong, the row says what:** the server isn't running, it has no models, it turned down the key, or
   none of its models can use tools.
 
@@ -141,8 +141,8 @@ engines is your model list; there's nothing else to set.
 
 ## Models
 
-**Settings → Engines → Models** lists your preferred models per engine, in order, for each role: chatting, subagents, and roles
-extensions add, such as Planning (Plan), Searching (Research) and Review (Second opinion, which picks the first model
+**Settings → Engines → Models** lists the models chats run, in order. **More → Models for other work** has a list for each other
+role: subagents, summaries, and roles extensions add, such as Planning (Plan), Searching (Research) and Review (Second opinion, which picks the first model
 on another engine than the chat's). A chat runs its own pick, or else the first
 listed model the engine offers. A list can mix engines: with [Usage limits](#usage-limits) on, a chat moves down the
 list to another engine when its own is used up.
@@ -161,7 +161,7 @@ tools. Your per-tool choices come back when you turn it on again.
 
 Any agent that speaks the Agent Client Protocol can run in Kothar, such as Gemini CLI (`gemini --acp`).
 
-1. Open **Settings → Engines → Add ACP agent**.
+1. Open **Settings → Engines → More → Add ACP agent**.
 2. Fill in:
    - **Name**, such as `Gemini CLI`.
    - **Command**, such as `gemini`.

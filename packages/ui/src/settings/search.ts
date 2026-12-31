@@ -1,5 +1,5 @@
 // Settings search's anchors: the id each setting's row carries, where each part of Kothar sits in Settings, and
-// revealSetting, which shows one (opening its page's Advanced if it's in there) and flashes it. The index of every
+// revealSetting, which shows one (opening its page's More if it's in there) and flashes it. The index of every
 // setting and the matching against what's typed are in search-index.ts, out of launch code.
 import type { ExtensionInfo, ToolGroup } from '@kothar/core/shared'
 
@@ -15,7 +15,10 @@ export type SettingEntry = {
   text?: string
   /** Other names people give it, such as "Dark mode" for Theme, matched and ranked like the label. */
   aliases?: string[]
+  /** Under its page's More. */
   advanced?: boolean
+  /** What agents are told (a prompt, a tool's description): listed after every setting that matches. */
+  prompt?: true
 }
 
 export const ANCHORS = {
@@ -47,6 +50,7 @@ export const ANCHORS = {
   permissions: 'section-permissions',
   profiles: 'section-profiles',
   defaultProfile: 'setting-default-profile',
+  newProfile: 'setting-new-profile',
   spaces: 'section-spaces',
   spacesSeeEachOther: 'setting-spaces-see-each-other',
   sshHosts: 'setting-ssh-hosts',
@@ -56,6 +60,7 @@ export const ANCHORS = {
   sidebarNav: 'section-sidebar-navigation',
   shortcuts: 'section-shortcuts',
   workerModels: 'section-worker-models',
+  otherModels: 'section-other-models',
   paths: 'section-file-paths',
   usage: 'section-usage',
   browser: 'section-browser',
@@ -64,6 +69,7 @@ export const ANCHORS = {
   skills: 'section-skills',
   mcpServers: 'section-mcp-servers',
   phone: 'section-phone',
+  contactMarketplace: 'setting-contact-marketplace',
 } as const
 
 
@@ -111,6 +117,9 @@ export function placeOf(extension: Pick<ExtensionInfo, 'id' | 'community'>): Pla
 export const hasRowsOf = (extension: ExtensionInfo) =>
   !!(extension.setup || extension.settings.length || extension.settingsView || extension.needs || extension.loadError || extension.market)
 
+/** A part that needs the user, or couldn't start: its section of Agents stays in view, not under More. */
+export const isTroubled = (extension: ExtensionInfo) => !!(extension.needs || extension.blocked) || extension.loadError !== undefined
+
 /**
  * A part of Kothar with nothing to set but prompts (the home extension's tools): they show in Agents ›
  * Prompts, with no page. Any other always-on one (Processes) is listed with a page, like the rest of the core pieces.
@@ -130,7 +139,7 @@ let seeking: string | undefined
 export const REVEAL_EVENT = 'kothar-settings-reveal'
 
 /**
- * Shows the element with id anchor once it's drawn: opens each folded part around it (the page's Advanced) without
+ * Shows the element with id anchor once it's drawn: opens each folded part around it (the page's More) without
  * that part remembering it, shows the tab it's on, scrolls to it and flashes it.
  */
 export function revealSetting(anchor: string) {

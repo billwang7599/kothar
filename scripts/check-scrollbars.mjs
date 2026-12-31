@@ -262,6 +262,8 @@ async function check(name) {
       await page.locator('[data-composer] textarea').click()
       await page.keyboard.press(keys)
       await page.locator('[role=dialog]').first().waitFor({ timeout: 8000 })
+      // Settings' first page fits the window until its More is open.
+      await page.locator('[data-popup="settings"] [role="tabpanel"] details').evaluateAll((folds) => folds.forEach((fold) => (fold.open = true)))
       await page.waitForTimeout(1200)
       await page.mouse.move(5, 5)
       await shot(`${label}-rest`)

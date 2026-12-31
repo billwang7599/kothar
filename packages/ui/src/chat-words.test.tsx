@@ -165,8 +165,8 @@ test('any fold keeps its chevron; Context has no permissions or Advanced folds a
   }
 })
 
-test('an empty About you says who gets what is written there', () => {
-  expect(AGENTS_EMPTY.global).toBe('Empty. Instructions here go to every agent, in every space.')
+test('an empty About you shows what someone might write there', () => {
+  expect(AGENTS_EMPTY.global).toBe('Such as: I’m a teacher. Keep answers short.')
 })
 
 test('hints that send you to permissions name the message box’s shield or Settings → Permissions, never the General tab', () => {

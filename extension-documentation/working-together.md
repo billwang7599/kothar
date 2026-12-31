@@ -21,7 +21,7 @@ what the user asked, and do simple work yourself. […]
 
 It's made from your extension's `name`, the first sentence of its `description` and the names of the tools it offers
 the chat. Kothar's own extensions list only their tools, since their names and instructions say the rest. Only
-extensions with a tool for the chat are listed. The user can change the intro in **Settings → Agents → Advanced → Prompts**, and the Inspector shows the whole section under
+extensions with a tool for the chat are listed. The user can change the intro in **Settings → Agents → More → Prompts**, and the Inspector shows the whole section under
 "What was sent".
 
 ## Subagents get your tools too

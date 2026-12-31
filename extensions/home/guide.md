@@ -81,7 +81,8 @@ Extensions add panels, commands, tools and rules to Kothar, and each one works w
 
 - Part of Kothar, always on: Spaces and guide, Skills, Plan, MCP servers, Processes and Reconnect. Memory is on by default, and
   Browser is off until you turn it on. They aren't under Installed in Settings: Memory, Skills, MCP servers and Browser
-  have Settings pages of their own, and Plan and Reconnect are in Settings → Agents.
+  have Settings pages of their own, Plan's is under More at the end of Settings' list, and Reconnect is in Settings →
+  Agents, under More.
 - Settings lists each extension you installed from the Marketplace under Installed, by name, each with a page of its
   own (its switch, settings, updates and Uninstall). The switches for community extensions and the Marketplace are in
   Settings → Marketplace.
@@ -114,7 +115,9 @@ A **subagent** is a chat an agent starts to handle one task beside it, so the le
 ## Permissions
 
 - The shield in the message box picks what agents may do without asking. **Settings → Permissions** keeps profiles.
-- Agents run in a sandbox (on Linux it needs bubblewrap 0.5.0 or newer): they write only in their work folder and the folders you gave the space.
+- Agents run in a sandbox (on Linux it needs bubblewrap 0.5.0 or newer): they write only in their work folder, the folders you gave the space and temporary folders.
+- They edit files in the space's folders without asking on every choice, **Always ask** and **Read only** too. The folders panel can set a folder to **Read only**, or a git folder to a separate branch.
+- On **Allow within space**, commands run without asking. `git push`, `curl` and similar ask first, but a script can still go online, or read files anywhere, logins and keys included. **Always ask** asks before a script runs.
 
 ## Your phone or tablet
 

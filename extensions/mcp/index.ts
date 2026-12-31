@@ -309,7 +309,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
     name: 'MCP servers',
     summary: 'Connect outside tools like GitHub or Linear',
     docs: 'https://kothar.sh/docs/extensions/#your-own-mcp-servers',
-    description: 'Connect MCP servers (GitHub, Linear, a filesystem, …) to your chats, on every engine, through Kothar.',
+    description: 'Connect services such as GitHub, Linear or Notion, so agents can use them.',
     enabledByDefault: true,
     // Part of Kothar: always on, with no switch.
     alwaysOn: true,
@@ -325,6 +325,8 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         max: 240,
         integer: true,
         slider: { steps: IDLE_STEPS },
+        // Hardly anyone changes it or the next one.
+        advanced: true,
       },
       {
         key: 'apps',
@@ -333,6 +335,7 @@ export function createMcpExtension(options: McpOptions = {}): McpExtension {
         hint: 'Sandboxed. Each server can switch its own off in its options.',
         type: 'boolean',
         default: true,
+        advanced: true,
       },
       {
         key: 'catalogUrl',

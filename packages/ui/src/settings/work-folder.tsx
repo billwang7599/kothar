@@ -1,5 +1,5 @@
-// Settings → General (the work folder and terminal, what opens files (open-with.tsx), notifications, updates, Full Disk Access, the
-// largest attachment), Settings → Permissions (the permission profiles, profiles.tsx, and whether spaces see each
+// Settings → General (notifications, updates, Full Disk Access and the work folder; under More, what opens files
+// (open-with.tsx), the terminal, where agents edit, the largest attachment and Debug mode), Settings → Permissions (the permission profiles, profiles.tsx, and whether spaces see each
 // other), and the dialog that
 // picks the work folder (also shown before the first space).
 import { useState, type FormEvent } from 'react'
@@ -16,7 +16,7 @@ import {
   type GitMode,
   type WorkFolder,
 } from '@kothar/core/shared'
-import { Button, CHAT_NOUN, ErrorText, GROUP, MOTION, Select, Switch, useReturnFocus, type ToastItem } from '../controls.tsx'
+import { Button, CHAT_NOUN, ErrorText, MOTION, Select, Switch, useReturnFocus, type ToastItem } from '../controls.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { NotificationsSection } from './notifications.tsx'
 import { UpdatesSection } from './updates.tsx'
@@ -54,49 +54,50 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
   const away = onPairedDevice()
   return (
     <>
-      {/* No heading: it would only repeat its first row's name. */}
-      <Section>
-        {!away && <SettingRow
-          id={ANCHORS.workFolder}
-          name="Work folder"
-          hint={WORK_FOLDER_HINT}
-          more={WORK_FOLDER_MORE}
-          description={<span className="font-mono">{workFolder.path ?? 'Not chosen'}</span>}
-        >
-          <Button disabled={!connected} onClick={chooseWorkFolder}>
-            Change…
-          </Button>
-        </SettingRow>}
-        <SettingRow id={ANCHORS.gitMode} name="Where agents edit" hint={GIT_MODE_SETTING_HINT}>
-          <Select
-            label="Where agents edit"
-            value={workFolder.gitMode ?? 'worktree'}
-            disabled={!connected}
-            options={GIT_MODES.map((value) => ({ value, label: GIT_MODE_UI[value].label }))}
-            onChange={(mode) => send({ type: 'gitMode.set', mode: mode as GitMode })}
-          />
-        </SettingRow>
-        {!away && workFolder.terminals && (
-          <SettingRow id={ANCHORS.terminal} name="Terminal" hint={TERMINAL_ABOUT} more={TERMINAL_MORE}>
-            <Select
-              label="Terminal"
-              value={workFolder.terminal ?? 'auto'}
-              disabled={!connected}
-              options={[
-                { value: 'auto', label: 'Automatic' },
-                ...workFolder.terminals.map((t) => ({ value: t.id, label: t.name })),
-              ]}
-              onChange={(terminal) => send({ type: 'terminal.set', terminal })}
-            />
-          </SettingRow>
-        )}
-      </Section>
-      {!away && <OpenWithSection workFolder={workFolder} connected={connected} send={send} />}
       <NotificationsSection />
       <UpdatesSection />
       <FullDiskAccessSection />
+      {!away && (
+        <Section title="Files">
+          <SettingRow
+            id={ANCHORS.workFolder}
+            name="Work folder"
+            hint={WORK_FOLDER_HINT}
+            more={WORK_FOLDER_MORE}
+            description={<span className="font-mono">{workFolder.path ?? 'Not chosen'}</span>}
+          >
+            <Button disabled={!connected} onClick={chooseWorkFolder}>
+              Change…
+            </Button>
+          </SettingRow>
+        </Section>
+      )}
       <Advanced page="general">
-        <div className={GROUP}>
+        {!away && <OpenWithSection workFolder={workFolder} connected={connected} send={send} />}
+        <Section title={away ? undefined : 'Other'}>
+          {!away && workFolder.terminals && (
+            <SettingRow id={ANCHORS.terminal} name="Terminal" hint={TERMINAL_ABOUT} more={TERMINAL_MORE}>
+              <Select
+                label="Terminal"
+                value={workFolder.terminal ?? 'auto'}
+                disabled={!connected}
+                options={[
+                  { value: 'auto', label: 'Automatic' },
+                  ...workFolder.terminals.map((t) => ({ value: t.id, label: t.name })),
+                ]}
+                onChange={(terminal) => send({ type: 'terminal.set', terminal })}
+              />
+            </SettingRow>
+          )}
+          <SettingRow id={ANCHORS.gitMode} name="Where agents edit" hint={GIT_MODE_SETTING_HINT}>
+            <Select
+              label="Where agents edit"
+              value={workFolder.gitMode ?? 'worktree'}
+              disabled={!connected}
+              options={GIT_MODES.map((value) => ({ value, label: GIT_MODE_UI[value].label }))}
+              onChange={(mode) => send({ type: 'gitMode.set', mode: mode as GitMode })}
+            />
+          </SettingRow>
           <AttachmentLimitRow workFolder={workFolder} connected={connected} send={send} />
           <SettingRow id={ANCHORS.debugMode} name="Debug mode" hint={DEBUG_MODE_HINT} more={DEBUG_MODE_MORE}>
             <Switch
@@ -106,13 +107,13 @@ export function GeneralPage({ workFolder, chooseWorkFolder, connected, send }: P
               onChange={(on) => send({ type: 'debugMode.set', on })}
             />
           </SettingRow>
-        </div>
+        </Section>
       </Advanced>
     </>
   )
 }
 
-// Settings → Permissions: the profiles, and what the picked one allows (profiles.tsx).
+// Settings → Permissions: the profile new spaces start on, and what each one allows (profiles.tsx).
 /** What the switch lets agents do; what Off means and the limits go under ⓘ, so the line never reads as its state. */
 export const SPACES_SEE_HINT = 'A space’s agent can read and search your other spaces, and ask them things.'
 const SPACES_SEE_MORE =
@@ -123,17 +124,18 @@ const SPACES_SEE_MORE =
 export function PermissionsPage({ workFolder, connected, send }: PageProps) {
   return (
     <>
-      <ProfilesSection workFolder={workFolder} connected={connected} send={send} />
-      <Section id={ANCHORS.spaces} title="Spaces">
-        <SettingRow id={ANCHORS.spacesSeeEachOther} name="Spaces can see each other" hint={SPACES_SEE_HINT} more={SPACES_SEE_MORE}>
-          <Switch
-            label="Spaces can see each other"
-            checked={workFolder.spacesApart !== true}
-            disabled={!connected}
-            onChange={(on) => send({ type: 'spacesSeeEachOther.set', on })}
-          />
-        </SettingRow>
-      </Section>
+      <ProfilesSection workFolder={workFolder} connected={connected} send={send}>
+        <Section id={ANCHORS.spaces} title="Spaces">
+          <SettingRow id={ANCHORS.spacesSeeEachOther} name="Spaces can see each other" hint={SPACES_SEE_HINT} more={SPACES_SEE_MORE}>
+            <Switch
+              label="Spaces can see each other"
+              checked={workFolder.spacesApart !== true}
+              disabled={!connected}
+              onChange={(on) => send({ type: 'spacesSeeEachOther.set', on })}
+            />
+          </SettingRow>
+        </Section>
+      </ProfilesSection>
     </>
   )
 }

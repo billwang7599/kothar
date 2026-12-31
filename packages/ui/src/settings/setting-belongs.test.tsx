@@ -85,7 +85,7 @@ const ruleBox = () => container.querySelector<HTMLTextAreaElement>('textarea[ari
 const advancedRule = () => [...container.querySelectorAll('section[aria-label="Prompts"] textarea')].find((t) => t.getAttribute('aria-label') === 'What counts as a rule')
 
 describe('a switch with checkboxes and a prompt of its own', () => {
-  test('off: only the switch, its cost inline; the kinds and the rule are hidden, and not under Advanced either', () => {
+  test('off: only the switch, its cost inline; the kinds and the rule are hidden, and not under More either', () => {
     page(memory({ learnedNotice: false }))
     expect(container.textContent).toContain('one small model call on your own login')
     expect(container.querySelector('[role="switch"][aria-label="Notice rules in new messages"]')?.getAttribute('aria-checked')).toBe('false')

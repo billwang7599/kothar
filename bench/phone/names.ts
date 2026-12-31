@@ -240,7 +240,12 @@ export async function settingsNames(page: Page, expect: Expect, shot: Shot) {
     if (await pick.isVisible()) {
       await pick.tap()
       await page.getByRole('option').filter({ hasText: new RegExp(`^✓?${name}✓?$`) }).tap()
-    } else await popup.getByRole('tab', { name, exact: true }).tap()
+      return
+    }
+    // The pages under More, shut at first.
+    const more = popup.locator('[data-settings-nav] button[aria-expanded="false"]')
+    if (await more.count()) await more.tap()
+    await popup.getByRole('tab', { name, exact: true }).tap()
   }
   await open('Memory')
   const fold = popup.locator('details').filter({ hasText: 'Edit what counts as a rule' }).last()

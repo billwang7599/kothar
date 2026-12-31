@@ -467,17 +467,20 @@ test("the Marketplace's switch: on by default; off, Browse… is disabled until 
   expect(reduce(initialState, { type: 'marketplace.updated', enabled: false }).marketplace).toBe(false)
   const openMarketplace = vi.fn()
   const sent = settings([], [], { marketplace: false, openMarketplace })
-  expect(extensionSwitch('Marketplace').getAttribute('aria-checked')).toBe('false')
+  // Off, its switch is first on the page, right above the Browse… it greys; on, it waits under More.
+  expect(extensionSwitch('Let Kothar contact the Marketplace').getAttribute('aria-checked')).toBe('false')
+  expect(extensionSwitch('Let Kothar contact the Marketplace').closest('#section-marketplace')).not.toBeNull()
   // UI-24: the page's intro says what the Marketplace is; the Browse row doesn't say it again.
   const browseRow = buttons('Browse…')[0]!.closest('[data-row-controls]')!.parentElement!
   expect(browseRow.querySelector('[data-row-hint]')).toBeNull()
   expect(browseRow.textContent).toBe('Browse the MarketplaceBrowse…')
   expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain('Where you find themes, extensions, skills and MCP servers to install.')
   expect(buttons('Browse…')[0]!.disabled).toBe(true)
-  act(() => extensionSwitch('Marketplace').click())
+  act(() => extensionSwitch('Let Kothar contact the Marketplace').click())
   expect(sent).toContainEqual({ type: 'marketplace.setEnabled', enabled: true })
 
   settings([], [], { marketplace: true, openMarketplace })
+  expect(extensionSwitch('Let Kothar contact the Marketplace').closest('details[data-advanced="marketplace"]')).not.toBeNull()
   expect(buttons('Browse…')[0]!.disabled).toBe(false)
   act(() => buttons('Browse…')[0]!.click())
   expect(openMarketplace).toHaveBeenCalled()
@@ -519,7 +522,7 @@ test('the Marketplace page has no amber warning; the risk is under ⓘ', () => {
 test('the Marketplace’s switch row holds only its switch; Browse… has a row of its own', () => {
   settings([], [], { communityExtensions: true, openMarketplace: () => {} }, 'extensions')
   const browse = buttons('Browse…')[0]!
-  const switchRow = extensionSwitch('Marketplace').closest('[data-row-controls]')!
+  const switchRow = extensionSwitch('Let Kothar contact the Marketplace').closest('[data-row-controls]')!
   expect(switchRow.contains(browse)).toBe(false)
   expect(browse.closest('#section-marketplace')).not.toBeNull()
 })

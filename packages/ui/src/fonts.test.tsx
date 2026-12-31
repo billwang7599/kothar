@@ -163,16 +163,16 @@ test("weights: a bundled font has them all, an installed one only its own, an un
   expect(nearestWeight(500, [300, 400, 700])).toBe(400)
 })
 
-test('Font, Font size and Font weight sit in Display before Chat width and follow the saved choice', () => {
+test('Font and Text size sit in Display before Chat width, Font weight under More, and follow the saved choice', () => {
   page()
   expect(select('Font').textContent).toContain('Default')
-  expect(select('Font size').textContent).toBe('13 px (default)')
+  expect(select('Text size').textContent).toBe('13 px (default)')
   expect(select('Font weight').textContent).toBe('Regular 400')
   act(() => setFonts({ font: 'system', size: 14, weight: 600 }))
   expect(select('Font').textContent).toContain('System')
-  expect(select('Font size').textContent).toBe('14 px')
+  expect(select('Text size').textContent).toBe('14 px')
   expect(select('Font weight').textContent).toBe('Semibold 600')
-  expect(appearanceSource.indexOf('<FontRows />')).toBeLessThan(appearanceSource.indexOf('<ChatWidthRow />'))
+  expect(appearanceSource.indexOf('<FontRow />')).toBeLessThan(appearanceSource.indexOf('<ChatWidthRow />'))
 })
 
 test('the installed fonts are asked for only when a menu opens, once, and listed after the bundled ones', async () => {
@@ -221,9 +221,9 @@ test('a saved font that is no longer installed says so, and still applies with t
 
 test('Custom… takes a typed font name or px size; a bad size says why and saves nothing', async () => {
   page()
-  await open('Font size')
+  await open('Text size')
   pick('Custom…')
-  const box = host.querySelector<HTMLInputElement>('input[aria-label="Font size in px"]')!
+  const box = host.querySelector<HTMLInputElement>('input[aria-label="Text size in px"]')!
   const type = (input: HTMLInputElement, text: string) =>
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
@@ -234,7 +234,7 @@ test('Custom… takes a typed font name or px size; a bad size says why and save
   type(box, '17')
   act(() => void box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   expect(localStorage.getItem('kothar.fontSize')).toBe('17')
-  expect(select('Font size').textContent).toBe('17 px')
+  expect(select('Text size').textContent).toBe('17 px')
   await open('Font')
   pick('Custom…')
   const name = host.querySelector<HTMLInputElement>('input[aria-label="Font name"]')!
@@ -245,7 +245,7 @@ test('Custom… takes a typed font name or px size; a bad size says why and save
 
 test('settings search finds them', () => {
   const index = settingsIndex({ engines: [], extensions: [] } as unknown as Parameters<typeof settingsIndex>[0])
-  expect(searchSettings(index, 'font size').map((r) => r.label)).toContain('Font size')
+  expect(searchSettings(index, 'font size').map((r) => r.label)).toContain('Text size')
   expect(searchSettings(index, 'typeface').map((r) => r.label)).toContain('Font')
   expect(searchSettings(index, 'font weight').map((r) => r.label)).toContain('Font weight')
 })
@@ -272,11 +272,11 @@ describe('a touch screen starts with larger text (DESIGN.md → Touch)', () => {
     expect(html.style.getPropertyValue('--text-scale')).toBe('')
   })
 
-  test('Font size shows the device’s real default, a saved size still wins, and Default goes back to the touch default', async () => {
+  test('Text size shows the device’s real default, a saved size still wins, and Default goes back to the touch default', async () => {
     startFonts('phone')
     page()
-    expect(select('Font size').textContent).toBe('16 px (default)')
-    await open('Font size')
+    expect(select('Text size').textContent).toBe('16 px (default)')
+    await open('Text size')
     expect(options()).toContain('16 px (default)')
     expect(options()).toContain('13 px')
     pick('14 px')
@@ -284,8 +284,8 @@ describe('a touch screen starts with larger text (DESIGN.md → Touch)', () => {
     expect(Number(html.style.getPropertyValue('--text-scale'))).toBeCloseTo(14 / 13)
     // A size the user saved wins over the touch default on the next load.
     act(() => startFonts('phone'))
-    expect(select('Font size').textContent).toBe('14 px')
-    await open('Font size')
+    expect(select('Text size').textContent).toBe('14 px')
+    await open('Text size')
     pick('16 px (default)')
     // Default isn't saved as a number, so it follows the device's default.
     expect(localStorage.getItem('kothar.fontSize')).toBeNull()

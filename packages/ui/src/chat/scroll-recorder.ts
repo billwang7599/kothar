@@ -1,5 +1,5 @@
 // Debug mode's scroll recorder: what moved the transcript's view, for a scroll bug seen on a real trackpad that tests
-// can't make (a Mac's momentum, say). While Debug mode is on (Settings → General → Advanced), the transcript notes its
+// can't make (a Mac's momentum, say). While Debug mode is on (Settings → General → More), the transcript notes its
 // scroll and wheel events, every move Kothar makes and why (chat.tsx put), the row being read kept in place (keepEye),
 // rows and the list resizing, rows' kept heights being marked (row-heights.ts), and the browser's layout shifts (an
 // element that moved on screen, by how much, from Chrome's Layout Instability API), each with the time; a batch goes

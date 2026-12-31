@@ -57,7 +57,7 @@ Any setting can also take `requires: '<extension id>'`: while that extension is 
 Any setting can take a `hint`: the reason behind it, shown on hover over its description, such as what it costs. Keep
 the description to what the setting does and put the why in the hint.
 
-Any setting can take `advanced: true` to sit in the page's folded **Advanced** section instead of with the rest: for
+Any setting can take `advanced: true` to sit in the page's folded **More** section instead of with the rest: for
 one few people change, such as how many background calls run at once.
 
 A `boolean` can take `under: '<key of another boolean>'`. It's then drawn as a checkbox inside that setting's row, and
@@ -137,7 +137,7 @@ export default {
 - `render(context)` returns the view. It's synchronous, so keep it quick. Kothar draws it again when the page opens,
   when a setting changes, after an action, and when you call `host.refresh()` without a chat.
 - `onAction(action, context)` gets the actions of its buttons and list rows. Throw to show an error.
-- `advanced: true` puts the view in the page's folded **Advanced** section, for a readout few people need.
+- `advanced: true` puts the view in the page's folded **More** section, for a readout few people need.
 - A core extension's view shows while the extension is off too, with its page showing only the view, so the user
   can clean up after it. A community extension's shows only while it runs.
 
@@ -146,8 +146,8 @@ export default {
 ## Prompts
 
 Text an extension sends agents is theirs to read and change. Declare it in `prompts`, read it with `host.prompt(id)`,
-and send what that returns. Kothar lists each prompt on the extension's page in Settings, under **Prompts**, with a text
-box and **Reset to default**. The [Inspector](../using-extensions.md#inspector) shows it, labelled, in what each turn
+and send what that returns. Kothar lists each prompt on the extension's page in Settings, under **More → Prompts**, as a closed
+row that opens its text box and **Reset to default**; tool descriptions share one row, **Tool descriptions**. The [Inspector](../using-extensions.md#inspector) shows it, labelled, in what each turn
 was sent, with an **Edit** link to it.
 
 ```ts

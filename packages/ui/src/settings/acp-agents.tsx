@@ -189,7 +189,7 @@ export function AcpAgentActions({ agent, connected, send, edit }: { agent: AcpAg
 export function AddAcpAgent({ connected, send }: Omit<FormProps, 'agent' | 'done'>) {
   const [open, setOpen] = useState(false)
   return (
-    <div id="add-acp-agent" className="flex scroll-mt-12 border-t py-6" data-acp-add>
+    <div id="add-acp-agent" className="flex scroll-mt-12 py-6" data-acp-add>
       {open ? (
         <div className="min-w-0 flex-1 py-6">
           <AcpAgentForm connected={connected} send={send} done={() => setOpen(false)} />

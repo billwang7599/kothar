@@ -90,11 +90,11 @@ test('edits an added agent under its id; built-in engines have no Edit or Remove
   expect(sent).toEqual([{ type: 'acpAgent.save', agent: { ...GEMINI, args: ['--experimental-acp', '--yolo'] } }])
 })
 
-test('Add ACP agent is the engine card’s last row, a + row like Add a file type, not a button outside the card', () => {
+test('Add ACP agent waits under More, a + row like Add a file type in a card of its own', () => {
   render()
   const add = button('Add ACP agent')
-  const card = container.querySelector('#setting-engine-claude-code')!.parentElement!
-  expect(card.lastElementChild!.contains(add)).toBe(true)
+  const card = document.getElementById('add-acp-agent')!.parentElement!
+  expect(card.closest('details[data-advanced="engines"]')).not.toBeNull()
   expect(add.querySelector('svg')).not.toBeNull()
   // Its form opens in the same row, inside the card.
   act(() => add.click())

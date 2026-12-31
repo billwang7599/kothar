@@ -585,32 +585,41 @@ export type BuiltInProfileId = 'always-ask' | 'read-only' | 'allow-within-space'
 
 const EVERY_SWITCH_OFF = Object.fromEntries(Object.keys(PERMISSION_DEFAULTS).map((name) => [name, false])) as Record<PermissionSwitch, boolean>
 
-/** The built-in profiles, in the order menus list them. Allow all sets only its own switch: the others are kept. */
+/**
+ * The built-in profiles, in the order menus list them. Allow all sets only its own switch: the others are kept.
+ * about is a promise about safety, so it says what runs unasked, never that something asks when a way round it doesn't:
+ * the sandbox limits only writes, and engines may read without asking Kothar (permissions.test.ts holds it to decide).
+ */
 export const BUILT_IN_PROFILES: readonly { id: BuiltInProfileId; name: string; about: string; switches: Partial<Record<PermissionSwitch, boolean>> }[] = [
   {
     id: 'always-ask',
     name: 'Always ask',
-    about: 'Every request asks you first: commands, reads outside the work folder, web pages. Sandboxed.',
+    about:
+      'Agents edit files in this space’s folders without asking. They ask before running commands, opening web pages or ' +
+      'using connected services such as GitHub. Some engines also read files, or run commands that only read, without asking.',
     switches: EVERY_SWITCH_OFF,
   },
   {
     id: 'read-only',
     name: 'Read only',
-    about: 'Reads, searches and web pages run without asking. Edits outside, commands and MCP tools ask. Sandboxed.',
+    about:
+      'Agents read files on this computer, open web pages and edit files in this space’s folders without asking. They ' +
+      'ask before using connected services such as GitHub, or running commands that do more than read.',
     switches: { ...EVERY_SWITCH_OFF, autoRead: true, autoFetch: true },
   },
   {
     id: 'allow-within-space',
     name: 'Allow within space',
     about:
-      'Reads, searches and edits in the space, commands, web pages and MCP tools run without asking. Anything outside ' +
-      'the space and network commands ask. Sandboxed.',
+      'Agents edit files in this space’s folders, run commands, open web pages and use connected services such as GitHub ' +
+      'without asking. Commands can change files only in this space and temporary folders. git push, curl and similar ask ' +
+      'first, but a script can still go online, or read files anywhere, logins and keys included, without asking.',
     switches: { ...EVERY_SWITCH_OFF, autoReadInSpace: true, autoRunCommands: true, autoFetch: true, autoMcp: true },
   },
   {
     id: 'allow-all',
     name: 'Allow all',
-    about: 'No sandbox, and every request is approved without asking, logins and keys included.',
+    about: 'Nothing asks first. Agents can change any file, run commands and use your logins and keys.',
     switches: { allowAll: true },
   },
 ]
@@ -894,7 +903,7 @@ export type WorkFolder = PermissionSwitches & {
   // The user's own permission profiles (Settings → Permissions → Profiles), and the one a new space starts on.
   profiles?: PermissionProfile[]
   defaultProfile?: string
-  // Settings → General → Where agents edit: the default for every git folder (GitMode). Absent from an older core,
+  // Settings → General → More → Where agents edit: the default for every git folder (GitMode). Absent from an older core,
   // which always checks git folders out.
   gitMode?: GitMode
   // The one-time notice that an older install moved to In the folder, until dismissed (gitMode.dismissNotice): kept is
@@ -905,7 +914,7 @@ export type WorkFolder = PermissionSwitches & {
   movedOut?: { id: string; name: string; repo: string }[]
   // Settings → Appearance → Show token counts: true while ≈token counts show; absent while hidden (the default).
   showTokens?: true
-  // Settings → General → Advanced → Debug mode: true while background errors that retry on their own show; absent
+  // Settings → General → More → Debug mode: true while background errors that retry on their own show; absent
   // while off (the default).
   debugMode?: true
   // Settings → Permissions → Spaces can see each other: true while off (spaces reach only their own subagents); absent
@@ -1020,7 +1029,7 @@ export type ExtensionInfo = {
   // extension".
   needs?: string
   // The extension's own part of its Settings page (Extension.settingsView), as drawn now, or why it couldn't be;
-  // advanced: it goes in the page's Advanced fold.
+  // advanced: it goes in the page's More fold.
   settingsView?: { view?: ExtensionView; error?: string; advanced?: true }
   // The Marketplace tab it fills (Extension.marketplace): its kind always, and its rows while it runs, or why they
   // couldn't be listed; uninstall: the Marketplace's Uninstall works on its rows; add: its Add button, while it runs.
@@ -1165,7 +1174,7 @@ export function settingProblem(setting: ExtensionSetting, value: unknown) {
 export type MemorySettings = { engine?: string; model?: string }
 
 // Each engine's cheap model, newest first: Claude's Haikus, then Codex's Lunas. Summaries run on the first one an
-// engine that's on offers, unless the user picks another (Settings → Engines → Models → Summaries).
+// engine that's on offers, unless the user picks another (Settings → Engines → More → Summaries).
 export const SUMMARY_MODELS = ['claude-haiku-5-5', 'claude-haiku-4-5', 'gpt-6-luna', 'gpt-5.6-luna']
 
 export type SummaryPick = {

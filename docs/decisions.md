@@ -53,8 +53,8 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   anchors and data unchanged. `OWN_PAGES` in `settings/search.ts` names it; `pageOf` sends old
   `kothar:settings/extension:browser` links, and links to its old row, to the new page. A community copy with the same
   id stays an ordinary extension. No side panel: Settings → Browser is its only place.
-- **Every part of Kothar left the Extensions tab.** Plan, Memory, Skills, MCP servers and Browser have pages of their
-  own under Features (`OWN_PAGES`, `SETTINGS_GROUPS` in `settings/page-list.ts`); Reconnect and any later one are
+- **Every part of Kothar left the Extensions tab.** Plan (under More), Memory, Skills, MCP servers and Browser have
+  pages of their own under Features (`OWN_PAGES`, `SETTINGS_GROUPS` in `settings/page-list.ts`); Reconnect and any later one are
   sections of Agents, and their prompts (with Processes') sit in Agents › Prompts (`placeOf`). There is no
   Extensions tab now: each extension installed from the Marketplace or a folder is its own row under Installed (see
   below). The old Built-in and Community tabs, and their setup dialog, are gone. Install dates
@@ -512,7 +512,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   restored windows straight to Chrome: there's no group there, so nothing tells an agent's window from the user's own.
 - **Space groups are core sidebar code** because spaces' order is core and the API can't reorder the list.
 - **Fresh installs start with Memory on and Browser off** (Browser waits for the user to connect Chrome). The Marketplace has its own switch, on by default. Community extensions start off, with their switch in Settings → Marketplace.
-- **Each installed extension is its own row under Installed in Settings' list,** as Obsidian lists community plugins, sorted by name, with no Extensions list page, Category or Sort by. Off ones stay, muted; an update waiting adds a dot. Marketplace comes first under Installed (with nothing installed, the Installed heading doesn't show and Marketplace stands alone below Features): a page with the Marketplace's switch and Browse… at the very top, then the Community extensions switch.
+- **Picking a permission profile sets it.** Settings → Permissions used to show a picked profile without using it, until **Make default** in a second card. Now the list is **New spaces start on**: a click sets it for new spaces and any space the user hasn't set, with Undo, and Allow all still asks first. A space with its own pick never changes. Looking is separate: **Customize** opens the switches and never picks.
+- **Engines shows one model list,** Chat's. The other lists (Subagents, Planning, Summaries, extensions') and Add ACP agent are under More, and any list with models of its own is named in view, since it costs usage. The Subagents list was on Agents too; that row now links to it.
+- **Settings' list ends in More, shut:** Shortcuts, Plan, and Tools and context, which few people open, so a new person meets 12 pages, not 15. Page ids, links, search, ⌘P and ⌘/ reach them as before and open it for that visit only.
+- **Each installed extension is its own row under Installed in Settings' list,** as Obsidian lists community plugins, sorted by name, with no Extensions list page, Category or Sort by. Off ones stay, muted; an update waiting adds a dot. Marketplace comes first under Installed (with nothing installed, the Installed heading doesn't show and Marketplace stands alone below Features): a page with Browse… at the very top, then Updates and the Community extensions switch, and whether Kothar contacts the Marketplace at all under More (at the top while off, since Browse… is greyed then).
 - **A release tag must match `packages/desktop/package.json`'s version.** The workflow never writes it, so what ships
   is a reviewed commit.
 - **Surfaces come in four heights** (packages/ui/DESIGN.md → Surfaces): desk (`--panel`), page (`--bg`), lifted
@@ -533,6 +536,9 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   new uses. The core (`coversUpdate`, approvals.ts) then approves the files on disk only if they're that release, tag and
   `main.mjs` sha256, from the repo approved before, asking for nothing beyond the old approval plus what was shown as new.
   Anything else turns it off until it's turned on again, as every update did before; one that was off stays off.
+- **Settings keeps what most people set in view and the rest under More** (`rows.tsx` `Advanced`, still that name in the
+  code, in localStorage and in the extension API's `advanced: true`). A row that moves keeps its key and value. Two switches
+  leave the fold when they matter: Let Kothar contact the Marketplace while off, and a part of Agents that needs the user.
 - **Settings → Marketplace never checks by itself.** Opening it reads the last check from disk (`marketplace.list` with
   `saved`); only Check now or opening the Marketplace asks the network.
 - **An extension's new version is told in its sidebar tab too** (`tab-update.tsx`), from the last check on disk, never a

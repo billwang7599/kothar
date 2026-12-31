@@ -705,6 +705,9 @@ const SURFACES = [
     go: async (page) => {
       await page.keyboard.press(`${MOD}+,`)
       const dialog = page.getByRole('dialog')
+      // The pages under More, shut at first.
+      const more = dialog.locator('[data-settings-nav] button[aria-expanded="false"]')
+      if (await more.isVisible().catch(() => false)) await more.click({ timeout: 3000 })
       const t = dialog.getByRole('tab', { name: tab, exact: true })
       if (await t.isVisible().catch(() => false)) await t.click({ timeout: 3000 })
       else {

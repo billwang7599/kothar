@@ -159,7 +159,7 @@ test('Settings → Subagents: agents’ switch, the limit for every child, and t
   expect(limitRow.querySelector('[data-row-hint]')?.textContent).toBe(LIMIT_HINT)
   expect(limitRow.querySelector('[data-row-description]')).toBeNull()
   expect(limitRow.querySelector('input')).toBeNull()
-  const limit = limitRow.querySelector<HTMLElement>('[role="slider"][aria-label="Max running per chat"]')!
+  const limit = limitRow.querySelector<HTMLElement>('[role="slider"][aria-label="How many at once"]')!
   expect([limit.getAttribute('aria-valuemin'), limit.getAttribute('aria-valuemax'), limit.getAttribute('aria-valuenow')]).toEqual(['1', '10', '4'])
   expect(limitRow.querySelector('[data-slider-mark]')).not.toBeNull()
   expect(limitRow.querySelector('[data-slider-value]')!.textContent).toBe('4')
@@ -702,7 +702,7 @@ test('Settings → Models lists each role once across engines, each model with i
 
 test("Settings' scrolling nav and page keep their scrollbars inset, the page's below the close button", () => {
   renderSettings(workFolder)
-  const nav = dialog().querySelector('[role="tablist"]')!
+  const nav = dialog().querySelector('[data-settings-nav]')!
   const page = dialog().querySelector('[role="tabpanel"]')!
   expect(nav.classList).toContain('scroll-inset')
   expect(page.classList).toContain('scroll-inset')

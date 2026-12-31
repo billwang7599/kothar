@@ -6,7 +6,7 @@
 // (https://…) in it can be clicked. hint: the why behind it, shown on hover over the description, such as what it costs.
 // under: the key of a boolean setting this one belongs to. A boolean with under is drawn as a checkbox inside that
 // setting's row, shown only while it's on, such as which kinds of thing a switched-on feature looks for.
-// advanced: drawn in the page's folded Advanced section instead of with the rest, for a setting few people change, such
+// advanced: drawn in the page's folded More section instead of with the rest, for a setting few people change, such
 // as how many background calls run at once.
 export type ExtensionSetting = { key: string; label: string; description?: string; hint?: string; requires?: string; under?: string; advanced?: boolean } & (
   | { type: 'select'; options: { value: string | number; label: string }[]; default: string | number }
@@ -653,7 +653,7 @@ export type ExtensionHost = {
   // panel. Optional: hosts before it don't have it.
   changed?(chatId: string, change: ExtensionChange): void
   // An error for the user, shown as one from a hook that throws is: after the extension's name. For background work.
-  // retrying: the work retries on its own, so the error shows only in Debug mode (Settings → General → Advanced) and is
+  // retrying: the work retries on its own, so the error shows only in Debug mode (Settings → General → More) and is
   // otherwise only logged; one that reads as needing the user (a sign-in, a usage limit, an engine that's off) still
   // shows. Leave it out for an error that stops the work or that only the user can fix, such as a retry giving up.
   error(text: string, options?: { retrying?: boolean }): void
@@ -718,7 +718,7 @@ export type ExtensionHost = {
   messages(chatId: string): MemoryMessage[]
   // The message at entry in the chat's log, if a message is there (see ExtensionMessage).
   message(chatId: string, entry: number): ExtensionMessage | undefined
-  // One call to the model picked for summaries (Settings → Engines → Models → Summaries; the cheapest by default), on
+  // One call to the model picked for summaries (Settings → Engines → More → Summaries; the cheapest by default), on
   // the user's own login, in Kothar's scratch folder. Rejects when no engine that is on can make one.
   complete(request: CompletionRequest): Promise<string>
   // Resolves once Kothar can reach the internet: at once when it can. Offline, it waits for the computer to say it's
@@ -2000,7 +2000,7 @@ export type ExtensionFileOpener = {
 // pickers: those are for space settings). Unlike settings, it's shown while the extension is off too, for a built-in
 // extension. render is called whenever the page opens, a setting changes, after an action, and on host.refresh()
 // without a chat; keep it quick and synchronous.
-// advanced: drawn in the page's folded Advanced section, for a readout few people need, such as where files are kept.
+// advanced: drawn in the page's folded More section, for a readout few people need, such as where files are kept.
 export type ExtensionSettingsView = {
   advanced?: boolean
   render(context: ExtensionContext): ExtensionView
@@ -2103,7 +2103,7 @@ export type ExtensionStatusLine = { text: string; tone?: ExtensionTone; hint?: s
 // Each agent tool's description is a prompt too, without declaring it: id tool:<name>. Agents are sent the user's edit.
 // setting: the key of one of the extension's settings this prompt belongs to, such as the switch that turns its
 // background call on. Settings draws the prompt right under that setting (under a boolean, only while it's on) instead of
-// with the others under Advanced → Prompts.
+// with the others under More → Prompts.
 export type ExtensionPrompt = {
   id: string
   label: string

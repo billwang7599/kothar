@@ -65,14 +65,16 @@ test('every page sits in exactly one group, in the order the palette lists them,
   expect(SETTINGS_PAGES).toEqual(SETTINGS_PAGE_LIST)
   for (const page of SETTINGS_PAGE_LIST) expect(drawsIcon(PAGE_ICONS[page.id]), page.id).toBe(true)
   expect(SETTINGS_GROUPS.length).toBeGreaterThanOrEqual(3)
-  expect(SETTINGS_GROUPS.length).toBeLessThanOrEqual(4)
+  expect(SETTINGS_GROUPS.filter((g) => !g.folded).length).toBeLessThanOrEqual(4)
+  expect(SETTINGS_GROUPS.filter((g) => g.folded).map((g) => g.title)).toEqual(['More'])
 })
 
-test('a page no group names goes in the last group, and a group with no pages goes', () => {
-  const groups = groupPages([{ id: 'general' }, { id: 'extension:counter' }])
+test('a page no group names goes under Installed, and a group with no pages goes', () => {
+  const groups = groupPages([{ id: 'general' }, { id: 'extension:counter' }, { id: 'plan' }])
   expect(groups.map((g) => [g.title, g.pages.map((p) => p.id)])).toEqual([
     ['App', ['general']],
     ['Installed', ['extension:counter']],
+    ['More', ['plan']],
   ])
 })
 
@@ -108,11 +110,11 @@ test('the list shows each group under a small heading, each page with a quiet ic
   const list = dialog().querySelector('[role="tablist"]')!
   const groups = [...list.querySelectorAll('[data-settings-group]')]
   // Installed has no heading here: nothing is installed, so its only row is the Marketplace.
-  expect(groups.map((g) => document.getElementById(g.getAttribute('data-settings-group')!)?.textContent)).toEqual([...SETTINGS_GROUPS.slice(0, -1).map((g) => g.title), undefined])
+  expect(groups.map((g) => document.getElementById(g.getAttribute('data-settings-group')!)?.textContent)).toEqual(['App', 'Agents', 'Features', undefined])
   expect(groups.map((g) => [...g.querySelectorAll('[role="tab"]')].map((t) => t.textContent))).toEqual([
-    ['General', 'Appearance', 'Shortcuts', 'Paired devices'],
-    ['Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context'],
-    ['Plan', 'Memory', 'Skills', 'MCP servers', 'Browser'],
+    ['General', 'Appearance', 'Paired devices'],
+    ['Engines', 'Usage', 'Agents', 'Permissions'],
+    ['Memory', 'Skills', 'MCP servers', 'Browser'],
     ['Marketplace'],
   ])
   // The heading is a label-k kicker, never a tab arrows land on.

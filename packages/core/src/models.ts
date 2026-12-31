@@ -168,7 +168,7 @@ export function openModels({
         return `${name} no longer offers "${chat.model}". Pick another model for this chat.`
       }
       const list = chat.role && roles.live(chat.role) && lists()[chat.role]?.length ? roles.label(chat.role) : 'Chat'
-      return `Nothing in the ${list} model list can run. Add a model or turn its engine on in Settings → Engines → Models.`
+      return `Nothing in the ${list} model list can run. Add a model or turn its engine on in Settings → Engines.`
     },
 
     setList(role: unknown, models: unknown) {

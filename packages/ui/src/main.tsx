@@ -437,7 +437,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     setSettingsOpen(true)
   }, [])
   // A kothar:settings/<page>#<anchor> link in an extension's view: the page, then its anchor shown once it's drawn
-  // (opening the page's Advanced if it's in there).
+  // (opening the page's More if it's in there).
   const openSettingsLink = useCallback(
     (page: string, anchor?: string) => {
       openSettings((anchor ? `${page}#${anchor}` : page) as SettingsPage)
@@ -782,7 +782,7 @@ const QuietApp = memo(function App({ state, dispatch, latest }: AppProps) {
     if (!settingsSearchCode) return []
     const { searchSettings, settingPath, settingsIndex } = settingsSearchCode
     const { engines, extensions, corePrompts, workFolder, engineTools, accounts, chats } = state
-    const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp: setUpDone(engines, accounts, chats, workFolder.setup) })
+    const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp: setUpDone(engines, accounts, chats, workFolder.setup), marketplace: marketplaceOn })
     const titleOf = (page: string) =>
       SETTINGS_PAGES.find((p) => p.id === page)?.title ??
       (page.startsWith('extension:') ? (extensions.find((e) => `extension:${e.id}` === page)?.name ?? page) : page)

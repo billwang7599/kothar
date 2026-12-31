@@ -174,16 +174,16 @@ a user would look for it (`placeOf` in `settings/search.ts`):
 - **A page of its own** in the nav, beside General and Agents, for the big ones (`OWN_PAGES`: Memory, Skills, MCP
   servers, Browser). The page is the extension's page: a first row with its description's first sentence (the rest
   behind ⓘ), "Learn more ↗" when it has docs (never "Part of Kothar", which says nothing the user acts on) and its
-  switch if it has one (Memory, Browser), then its settings, its view and, under Advanced, its prompts and anything
+  switch if it has one (Memory, Browser), then its settings, its view and, under More, its prompts and anything
   marked `advanced`. No way back to Extensions. The page shows only while the core has the part.
 - **Only what there is to set.** A part ships and updates with Kothar, so its page has none of a community
   extension's vetting: no "Uses" / "What it does", no "Tools it adds" (Settings → Tools and context lists every tool)
   and no Updates row while it's up to date. A one-off upgrade waiting on the user (Memory's Sort Learned rules into
   topics) still shows its Updates row, so Update stays reachable after Not now.
-- **A section of Agents** for every other one, only if it has something to set (Plan, Reconnect): a `Section` titled
+- **A section of Agents** for every other one, only if it has something to set (Reconnect), under More unless it needs the user: a `Section` titled
   with its name, its short line as the hint and "Learn more ↗" as the section's action, then its settings rows. No
   tools list (Tools and context has them) and no first row unless there's a switch or a warning. Its prompts, and
-  those of one with nothing to set (Processes), are under Agents › Advanced › Prompts, under its name.
+  those of one with nothing to set (Processes), are under Agents › More › Prompts, under its name.
 - Old `kothar:settings/extension:<id>` links, and links to its old row (`extensions#setting-extension-<id>`), land on
   its page or section (`pageOf`, `withoutPage`).
 - What can still be switched inside one stays switchable there (each MCP server, each skill). No badge, lock icon or
@@ -218,8 +218,14 @@ From Settings
 
 - **Groups under small headings:** App, Agents, Features, Installed (`SETTINGS_GROUPS` in settings/page-list.ts). Each
   heading is the sidebar's group label (`SECTION_LABEL`, as `NAV_LABEL` spaces it), a label and never a tab, so arrow
-  keys skip it. A page no group names (an installed extension's) goes in the last group. Four groups at most; a new
+  keys skip it. A page no group names (an installed extension's) goes under Installed. Four groups at most; a new
   page joins one rather than starting a fifth.
+- **More, shut, at the end:** pages few people open (Shortcuts, Plan, Tools and context). Its heading is a button with
+  `aria-expanded`, outside the tablist, since a tablist may hold only tabs; its pages are a second tablist, "More
+  settings". It stays as the user left it, and opens for that visit when a link, search or ⌘/ goes to one of its pages.
+  Shut while one of them is open, it still lists that page, so the current page always has a row.
+- **On a phone** the Page menu lists every page under the same headings, More's too. A paired phone's leaves out
+  Shortcuts, as it has no keyboard; a link still opens it.
 - **Installed: one row per extension,** as Obsidian lists each community plugin's settings. Each community extension
   the user installed is a tab of its own, sorted by name: its own icon, else a letter tile (`ExtensionMark` in
   extension-mark.tsx: the name's first letter in a 16 px hairline square, drawn in the row's text colour, so the row's
@@ -228,7 +234,7 @@ From Settings
   on hover and when open), never hidden. An update waiting for the user (offered or failed, and not Not now) adds a
   6 px accent dot at the row's end, with a "Update available" tooltip and the same words as its label. Its page is
   the extension's page: switch, settings, Updates, tools and **Uninstall…**; there's no list page and no ‹ back.
-  **Marketplace** is always the first row of the last group (so the group is never empty). The **Installed** heading
+  **Marketplace** is always the first row of the group (so it is never empty). The **Installed** heading
   shows only once an extension is installed: with nothing installed the Marketplace row, which isn't an installed
   extension, sits in the same place, 12 below Features, with no heading. Its page puts the
   Marketplace's switch and Browse… at the very top, then Community extensions, then any moved-out or restart notice.
@@ -246,7 +252,17 @@ From Settings
 - A section's description says what the section is for, once. Don't repeat the page's description in the first
   section ("A space picks its profile from the shield…" appears twice on Permissions).
 - A section heading and its only row don't share a name (ENGINE TOOLS → "Engine tools").
-- A section's text buttons (**New profile**, **Show all**) are `small` ghosts pulled out by their own padding (`-mx-8`), so
+- **A prompt is one closed row** (`PromptFold`, `PromptRows` in extensions.tsx): its name, **Edited**, and **Updated
+  default** when there's a newer one; opened, its box and Reset. Tool descriptions share one closed row that counts them.
+- **What costs usage is never only under More:** Engines keeps the Chat list in view and the other lists under More, but
+  names each that has models of its own in one line (**Subagents: Haiku 5.5**), with **Change**.
+- **A fold's › belongs to its own line** (`Fold` in rows.tsx): put `group` and `data-open` on the line, never on the
+  `<details>`, or every fold inside it draws its › turned.
+- **Picking is setting:** a list of choices with a radio (Permissions' **New spaces start on**) applies the one clicked, with
+  an **Undo** in a toast, and never asks for a second button such as Make default. What a choice holds opens in place from a
+  quiet **Customize ›** beside it, which never picks it; links and search open that too. A switch that only matters while
+  another is on shows under that one, and only then; its value is kept.
+- A section's text buttons (**Show all**) are `small` ghosts pulled out by their own padding (`-mx-8`), so
   their words end where the card under them ends.
 - Rarely changed settings on a page go under its one "More options ›" fold, last on the page.
 - Not installed, not signed in, empty: group them under one quiet fold ("5 more engines you can add ›") instead of a
@@ -276,8 +292,11 @@ The side panel's tabs and Settings pages are made of sections.
   contents. Never a fold inside a fold inside a card.
 - **One labelled disclosure per view** for hidden options
   ([Apple](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls)): "More options ›" or
-  "Advanced ›", saying what it reveals. Section folds that group content (Learned, Folders) aren't this; a second
-  "Advanced" on the same page is.
+  Settings' "More ›", saying what it reveals. Section folds that group content (Learned, Folders) aren't this; a second
+  "More" on the same page is.
+- **What waits under More on a Settings page:** a row few people change, or change once. What most people set, what
+  keeps them safe and what needs them now stays in view, first what they'd open the page for. A row under More never loses
+  its value, and search and links open the fold (`revealSetting`). Moving one: mark it `advanced` in `search-index.ts` too.
 - The way to hidden things stays visible: a labelled row, › or button. Never only a hover, gesture or key.
 
 ## Actions

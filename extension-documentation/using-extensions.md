@@ -4,9 +4,9 @@ Kothar has two kinds of extensions:
 
 - **Core features** ship with Kothar as parts of it. They aren't listed under **Installed** in Settings: Plan,
   Memory, Skills, MCP servers and Browser each have a page of their own under **Features**, and Reconnect is a section
-  of **Settings → Agents**. Their prompts are under **Settings → Agents → Advanced → Prompts**, or on their own page.
+  of **Settings → Agents**. Their prompts are under **Settings → Agents → More → Prompts**, or on their own page.
 - **Community extensions** are written by other people. You install them from the Marketplace or from a folder, and
-  manage each on its own page in Settings: they're listed by name under **Installed**, at the bottom of Settings'
+  manage each on its own page in Settings: they're listed by name under **Installed**, near the end of Settings'
   list, as Obsidian lists community plugins. A row is muted while its extension is off, and has a dot while an update
   waits. **Marketplace** comes first under Installed: its page has the Marketplace's switch and **Browse…** at the
   top, then the **Community extensions** switch that guards them all.
@@ -41,7 +41,7 @@ some are still described below):
 
 Memory writes its summaries into each chat's own folder, beside the chat's log, in Kothar's main folder:
 
-| Mode (Settings → Memory → Older messages) | File |
+| Mode (Settings → Memory → More → Older messages) | File |
 |---|---|
 | Summary tree (the default) | `<main folder>/chats/<chat id>/summaries.jsonl` |
 | Rolling summary | `<main folder>/chats/<chat id>/rolling.json` |
@@ -172,7 +172,7 @@ The Inspector shows what Kothar actually sends the engine, so nothing it adds is
   Kothar**, says so. So does a section for each MCP server an extension starts (such as Browser's), whose tools the
   engine asks the server for itself.
 - **Editing:** a section from an extension's prompt has an **Edit** link to that prompt on the extension's Settings
-  page, under **Prompts**. Change it there; **Reset to default** brings back the extension's own. A prompt you edited
+  page, under **More → Prompts**. Change it there; **Reset to default** brings back the extension's own. A prompt you edited
   shows **Edited**, and **Updated default** if the extension changed its default since. Tool descriptions are editable
   the same way. Kothar core's own text is shown but can't be edited, since it carries the safety rules (such as where
   agents may write). An extension's text it doesn't name as a prompt shows **(not editable)**. Every core
@@ -219,7 +219,7 @@ Research answers a question from many web sources and writes a report with numbe
   (change the sub-questions in its card in the chat) or **Cancel**. Nothing is searched until you start. Turn off **Ask
   before starting research** on Research's page in Settings (under **Installed**) to skip this.
 - **The research:** each sub-question goes to a subagent, listed under the space while it runs, on your **Searching**
-  models (Settings → Engines → Models, a list Research adds) unless you pick another list. Planning models are used only
+  models (Settings → Engines → More, a list Research adds) unless you pick another list. Planning models are used only
   while Plan is on, since that list is Plan's. Subagents use web search and fetch first, and a browser only
   when a page needs one. Each returns findings: a claim, the exact quote that supports it, and the page. Kothar then
   fetches each page itself and keeps a finding only if the quote is on it. A review step then looks for gaps and
@@ -311,7 +311,7 @@ with their status, and opens each one's card.
   server, input, result and time, and each sign-in started, finished, failed, refreshed or signed out (never a token).
 - **Many tools cost tokens.** Every tool's description is sent with every message. Past 60 tools across your servers,
   the page warns you; switch off what a space doesn't need.
-- **A remote catalog.** **Catalog address**, under the page's **Advanced**, adds a list in the same JSON format as
+- **A remote catalog.** **Catalog address**, under the page's **More**, adds a list in the same JSON format as
   Kothar's own, read from an https address.
 
 ### Browser: your own Chrome

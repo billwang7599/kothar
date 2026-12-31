@@ -36,7 +36,7 @@ It never runs programs, reaches the network or sends messages, so it doesn't lis
 To see a finished extension before you build one, install Hello itself. The Marketplace lists example extensions
 only in Debug mode, so turn that on first:
 
-1. Turn on **Debug mode** in **Settings → General**, under **Advanced** (or type "debug" in Settings' search).
+1. Turn on **Debug mode** in **Settings → General**, under **More** (or type "debug" in Settings' search).
 2. Open the Marketplace with **⌘⇧X** (**Alt+Shift+X** on Windows and Linux), find **Hello** and click **Install**.
 3. Click **Turn on…** and confirm. If **Community extensions** is off, the same confirm turns it on too.
 4. Open any space, then open the right sidebar with the panel button at the top right of the window. Hello's tab is

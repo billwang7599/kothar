@@ -157,7 +157,7 @@ Kothar, so this needs no other extension:
 - Its parent must not be archived. An extension may start a subagent below a subagent (one level, no deeper), so a subagent
   that runs your tool can hand parts of it out; the agent's own `spawn_subagent` is never offered to subagents.
 
-Every running child counts toward **Settings → Agents → Subagents → Max running per chat**, the same limit `spawn_subagent` keeps,
+Every running child counts toward **Settings → Agents → Subagents → How many at once**, the same limit `spawn_subagent` keeps,
 whether it's quiet or not and whichever extension started it. A child started while its parent is at the limit isn't
 refused: its task (or the message you `send` it) waits in its queue, and it starts as soon as one of the parent's subagents is done (the
 parent's Activity says so). So start as many as your work needs; don't keep your own count. The user's **Let agents
@@ -421,7 +421,7 @@ Don't notify for every step: a note in the chat is for the record, a notificatio
 ## Model calls
 
 `complete({ system, prompt, schema?, timeoutMs })` makes one call to the model picked for summaries in **Settings →
-Engines → Models → Summaries** (the cheapest available unless the user picks one), on your own login, with no tools and no session. It resolves with the model's text. `schema` asks for JSON of
+Engines → More → Summaries** (the cheapest available unless the user picks one), on your own login, with no tools and no session. It resolves with the model's text. `schema` asks for JSON of
 that shape where the engine supports it. It rejects when no engine that's on can make the call.
 
 When Kothar can tell why a call failed, the error carries a `kind` (`CompletionErrorKind`):

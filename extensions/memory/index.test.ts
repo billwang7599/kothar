@@ -496,9 +496,9 @@ describe('Storage: where summaries live, and cleaning them up', () => {
     await memory.whenIdle()
     const { view, error, advanced } = memoryInfo(t).settingsView!
     expect(error).toBeUndefined()
-    // Where summaries are kept is a readout few need: it waits in the page's Advanced fold, as does Summaries at once.
+    // Where summaries are kept is a readout few need: it waits in the page's More fold, as does all but Learned.
     expect(advanced).toBe(true)
-    expect(memoryInfo(t).settings.filter((s) => s.advanced).map((s) => s.key)).toEqual(['summariesAtOnce'])
+    expect(memoryInfo(t).settings.filter((s) => s.advanced).map((s) => s.key)).toEqual(['mode', 'summariesAtOnce', FULL_SETTING, 'learnedOpen', 'learnedNotice'])
     const shown = texts(view)
     expect(shown).toContain(join(garage, 'chats'))
     expect(shown).toContain(join('<id>', 'summaries.jsonl'))

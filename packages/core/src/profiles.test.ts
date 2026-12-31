@@ -6,7 +6,7 @@ import { createFakeAdapter } from './adapters/fake.ts'
 import { sandboxingMachine } from './adapters/test-machine.ts'
 import { openCore, type Core } from './core.ts'
 import { checkProfiles } from './profiles.ts'
-import { BUILT_IN_PROFILES, PERMISSION_SWITCHES, type ChatInfo, type CoreMessage, type PermissionProfile, type PermissionSwitch } from './shared.ts'
+import { BUILT_IN_PROFILES, PERMISSION_SWITCHES, switchedOn, type ChatInfo, type CoreMessage, type PermissionProfile, type PermissionSwitch } from './shared.ts'
 
 const dirs: string[] = []
 const cores: Core[] = []
@@ -54,6 +54,21 @@ describe('checkProfiles', () => {
 })
 
 describe('permission profiles', () => {
+  it('picking what new spaces start on never changes a space with its own pick, whichever way it goes', () => {
+    const t = start()
+    t.handle({ type: 'profiles.setDefault', profile: 'always-ask' })
+    const own = t.space('Own')
+    t.handle({ type: 'chat.setProfile', chatId: own, profile: 'read-only' })
+    const before = t.chat(own)
+    for (const profile of ['allow-all', 'allow-within-space', 'always-ask']) {
+      t.handle({ type: 'profiles.setDefault', profile })
+      expect(t.chat(own)).toEqual(before)
+      // What it's allowed is its own switches: every one is set on it, so none falls through to Settings'.
+      const allowed = Object.fromEntries(PERMISSION_SWITCHES.map((s) => [s, switchedOn(s, t.chat(own), t.settings())]))
+      expect(allowed).toEqual(BUILT_IN_PROFILES.find((p) => p.id === 'read-only')!.switches)
+    }
+  })
+
   it('are saved in settings.json as plain JSON and sent with Settings', () => {
     const t = start()
     t.handle({ type: 'profiles.set', profiles: [careful] })

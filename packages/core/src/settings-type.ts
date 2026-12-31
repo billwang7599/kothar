@@ -43,7 +43,7 @@ export type Settings = PermissionSwitches &
     // Settings → Permissions → Profiles (profiles.ts): the user's own, and the one new spaces start on.
     permissionProfiles?: PermissionProfile[]
     defaultProfile?: string
-    // Settings → General → Where agents edit git folders. Absent only before the first open (openSettings).
+    // Settings → General → More → Where agents edit git folders. Absent only before the first open (openSettings).
     gitMode?: GitMode
     // Where agents edit's migrations done (git-mode-migration.ts): 1 once older installs moved to In the folder.
     gitModeVersion?: number
@@ -52,7 +52,7 @@ export type Settings = PermissionSwitches &
     // Settings → Appearance → Show token counts: true to show ≈token counts, absent for hidden (the default). While
     // hidden, an extension's host.estimateTokens returns undefined, so its counts hide too.
     showTokens?: boolean
-    // Settings → General → Advanced → Debug mode: true to show background errors that retry on their own
+    // Settings → General → More → Debug mode: true to show background errors that retry on their own
     // (debug-notice.ts); absent for off (the default), when they're only logged.
     debugMode?: boolean
     // Settings → Permissions → Spaces can see each other: false while off; absent for on (the default). On, a space's

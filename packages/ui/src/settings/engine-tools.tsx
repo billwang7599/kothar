@@ -1,4 +1,4 @@
-// Settings → Engines → Advanced → Engine tools: every built-in tool of each engine that's on, each with a switch, under
+// Settings → Tools and context → Engine tools: every built-in tool of each engine that's on, each with a switch, under
 // two master switches: Let engines use their own tools (every engine, at the top) and one per engine, in its header. A master off turns
 // every tool off, core ones too; the per-tool choices stay saved, shown greyed out, and come back as they were. All on
 // and All off are different: they change those per-tool choices, for an engine, one of its groups, or what a filter

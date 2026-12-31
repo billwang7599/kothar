@@ -91,7 +91,7 @@ says which folder to delete.
 Yes, the folders you add to a space. By default its agent edits them directly, git folders included, on whatever branch
 is checked out. So commit work you care about first.
 
-- **Git folders:** to keep your own checkout untouched, set **Settings → General → Where agents edit** to **On a separate
+- **Git folders:** to keep your own checkout untouched, set **Settings → General → More → Where agents edit** to **On a separate
   branch** before you send a message. Agents then work in a worktree, on a branch you merge. One folder can differ from
   the rest: use its **Agents edit** choice in the space's folders panel. Subagents get worktrees of their own either way,
   unless you turn that off.
@@ -170,7 +170,7 @@ of its own, one whose update needs a restart, or one that didn't stop cleanly. C
 
 ### "The Marketplace is off"
 
-Turn on the **Marketplace** switch in **Settings → Marketplace**.
+Turn on **Let Kothar contact the Marketplace** in **Settings → Marketplace**.
 Until then, **Browse…** stays greyed out. Your skills and MCP servers don't need it: **⌘⇧X** opens them as **Skills
 and tools**, and **Open Skills** and **Open Tools** in **⌘P** work either way.
 
@@ -184,7 +184,7 @@ check that `npm run dev` is still running.
 
 Some background work, such as Memory writing summaries, retries on its own when a call fails: a reply it couldn't
 read, or a call that ran out of time. Those errors don't show, since they fix themselves. Turn on **Settings → General
-→ Advanced → Debug mode** to see each one, with its whole text. Errors you need to act on, such as a sign-in or a usage
+→ More → Debug mode** to see each one, with its whole text. Errors you need to act on, such as a sign-in or a usage
 limit, show either way.
 
 ### A community extension won't load or does nothing

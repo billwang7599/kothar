@@ -273,7 +273,7 @@ describe('create_chat asks the user first', () => {
     handle({ type: 'profiles.setDefault', profile: 'allow-all' })
     const free = make()
     const asked = await card()
-    expect(asked.summary).toContain('\n\nPermissions: Allow all\nNo sandbox, and every request is approved without asking, logins and keys included.\n\n')
+    expect(asked.summary).toContain('\n\nPermissions: Allow all\nNothing asks first. Agents can change any file, run commands and use your logins and keys.\n\n')
     answer(asked.requestId, true)
     await free
     expect(spaces()).toMatchObject([{ profile: 'allow-all', allowAll: true }])
@@ -292,7 +292,7 @@ describe('create_chat asks the user first', () => {
     const { make, card, answer } = await setup({ engines: {}, autoRunCommands: true, autoNetworkCommands: true })
     const made = make()
     const { requestId, summary } = await card()
-    expect(summary).toContain('Permissions: Custom\nWithout asking: commands, network too')
+    expect(summary).toContain('Permissions: Custom\nWithout asking: edits in the space, commands, network too')
     answer(requestId, false)
     await made
   })

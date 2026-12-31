@@ -18,7 +18,8 @@ card.
 ## The sandbox
 
 Agents work in a sandboxed work folder. A space's agent writes only in its own folder in the work folder, in the space's
-git folders (or its worktrees of them) and in folders set to **Edit in place**. It can read elsewhere.
+git folders (or its worktrees of them), in folders set to **Edit in place** and in temporary folders. It can read
+elsewhere, and go online.
 
 On macOS the sandbox is part of the system. On Linux Kothar uses [bubblewrap](https://github.com/containers/bubblewrap)
 0.5.0 or newer: install it (`sudo apt install bubblewrap` on Debian and Ubuntu), then restart Kothar. Where Kothar can't
@@ -49,7 +50,7 @@ top of the chat):
 | **Work on a copy** | Work on a copy in the work folder. **Copy changes back** shows what changed and copies your pick back. |
 | **Read only** | Read the folder, never write in it. |
 
-Git folders have no mode. Where agents edit them is set in **Settings → General → Where agents edit**, or for one folder
+Git folders have no mode. Where agents edit them is set in **Settings → General → More → Where agents edit**, or for one folder
 by its **Agents edit** choice in the folders panel:
 
 - **In the folder** (the default): agents edit and commit in the folder itself, on the branch it has checked out.
@@ -71,10 +72,16 @@ profile), and on an amber fill for Allow all. Click it to pick a profile for thi
 
 | Profile | What it sets |
 |---|---|
-| **Always ask** | Every switch off: commands, reads outside the work folder and web pages all ask you first. Sandboxed. |
-| **Read only** | Reads, searches and web pages run without asking. Commands, MCP tools and edits outside the work folder ask. Sandboxed. |
-| **Allow within space** | Reads, searches and edits in the space, commands, web pages and MCP tools run without asking. Anything outside the space and network commands ask. Sandboxed. |
-| **Allow all** | No sandbox, and every request is approved without asking. It asks you first, and the chip turns amber. |
+| **Always ask** | Agents edit files in the space's folders without asking. Commands, web pages and MCP tools ask you first. Every switch is off. |
+| **Read only** | Agents read files on the computer, open web pages and edit files in the space's folders without asking. MCP tools, and commands that do more than read, ask. |
+| **Allow within space** | Agents edit files in the space's folders, run commands, open web pages and use MCP tools without asking. Commands can change files only in the space and temporary folders, but a script can go online or read files anywhere. |
+| **Allow all** | No sandbox, and nothing asks first: agents can change any file, run commands and use your logins and keys. Picking it asks you first, and the chip turns amber. |
+
+**What every profile has in common.** Edits in the space's folders never ask, on **Always ask** and **Read only** too:
+a folder that isn't a git repo can be set to **Read only** in the folders panel, and a git folder to **On a separate
+branch**, to keep agents from changing it. Except on **Allow all** and with
+**Allow edits outside the work folder, asking first** on, edits anywhere else are refused, not asked about. Some engines
+read files, or run commands that only read (such as `ls` or `cat`), without asking Kothar first, on every profile.
 
 **Allow within space** in full. The space is its work folder (with its checkouts) and the folders in its folders panel, by
 their real paths, so a path that leads out through `..` or a symlink counts as outside. Its subagents use the same
@@ -88,8 +95,12 @@ folders.
   Browser's own asks (each action, uploads, DevTools); and anything Allow all alone approves, such as merging or
   discarding a subagent's changes.
 - **Refused:** edits outside the space, since the sandbox would fail them anyway, and edits in a Read only folder.
-- The sandbox limits where commands write, not what they read, so a command can still read a file outside the space.
-  On engines that never ask, only the sandbox applies.
+- **What asking doesn't cover:** the sandbox limits where commands write, not what they read or whether they go online.
+  Kothar asks when a command itself names a login, a key or a network command such as `curl`. A script the agent runs can
+  open the same files, or go online, without asking. Only what Kothar keeps for itself, such as its own access token, is
+  hidden from commands. If that's more than you want for a space, pick **Always ask**.
+- MCP servers run outside the sandbox, so their tools can change things elsewhere, such as on GitHub.
+- On engines that never ask, only the sandbox applies.
 
 Your own profiles from **Settings → Permissions** follow, under **Your profiles**, and **Manage profiles…** opens that
 page with the chat's profile picked. A profile is only a set of the switches below: picking one writes its values onto the chat, and
@@ -103,17 +114,21 @@ sandbox and Allow all make a difference.
 
 ### Profiles in Settings
 
-**Settings → Permissions** starts with the list of profiles: the four that come with Kothar, then yours. Pick one to see what
-it allows below the list: every switch, then its allowed SSH hosts.
+**Settings → Permissions** starts with **New spaces start on**: the four profiles that come with Kothar, then yours. Click
+one to pick it. It's used from then on by new spaces, and by every space and subagent you haven't set yourself. A space
+you've put on a profile from its shield keeps that one. A note with **Undo** puts back the one before. Picking Allow all
+asks you first.
+
+**Customize** beside a profile opens what it allows, without picking it: its switches, then its allowed SSH hosts. The
+switches for network commands and `.env` files show under **Run commands without asking**, and only while that is on.
 
 - **Kothar's four profiles never change.** Changing a switch or an SSH host on one saves a copy named **Custom** (or
-  **Custom 2**…) with your change, and picks it. If the one you changed was the default, the copy becomes the default.
+  **Custom 2**…) with your change. If the one you changed was the one new spaces start on, the copy takes its place.
 - **Your own profiles** change as you click, with no Save. Each has a **Name** box, **Duplicate** and **Delete**.
-  **New profile** starts from Always ask. Turning Allow all on in a profile asks you first.
-- **Default** marks the profile new spaces start on. A new install starts with **Allow within space** as the default; an update leaves yours as it is. Every space and subagent without switches of its own follows it too.
-  **Make default** picks another one; picking Allow all asks you first.
+  **New profile**, under **More**, starts from Always ask. Turning Allow all on in a profile asks you first.
+- A new install starts on **Allow within space**; an update leaves yours as it is.
 - **Custom (your current switches)** shows when Settings' switches match no profile, as they do in a main folder from
-  before profiles existed. It's the default, and its switches change
+  before profiles existed. New spaces start on it, and its switches change
   in place, so nothing is lost; **Save as profile** turns it into a named profile.
 - Editing a profile updates every chat on it, from its next message.
 - Deleting one moves its chats to Always ask, and each says so above its message box until you click **OK** or pick
@@ -136,8 +151,8 @@ Each profile sets these. Hover a switch's name in Settings for what it does in f
 | Switch | On means |
 |---|---|
 | **Allow edits outside the work folder, asking first** | No sandbox. Edits outside the work folder ask you first, instead of being denied. |
-| **Run commands without asking** | Shell commands run without asking, while the chat is sandboxed. |
-| **Run network commands without asking** | Commands that publish or reach the network (such as `git push`, `curl`, `ssh`) run without asking too. |
+| **Run commands without asking** | Shell commands run without asking, while the chat is sandboxed. They can change files only in the space and temporary folders; a script can still read files anywhere and go online. |
+| **Run network commands without asking** | Commands that publish or reach the network (such as `git push`, `curl`, `ssh`) run without asking too. Off, those ask, but a script that goes online by itself doesn't. |
 | **Read in the space without asking** | Reads and searches in the space's work folder, checkouts and attached folders run without asking; reads elsewhere ask. Logins and keys still ask. Only matters while Read anywhere is off. |
 | **Read anywhere without asking** | Reads outside the work folder, and commands that only read, run without asking. Logins and keys still ask. |
 | **Let commands use .env files without asking** | Sandboxed commands may read and edit a project's `.env` files. |
@@ -218,7 +233,7 @@ even Kothar's own window.
 
 **Allowed SSH hosts** let `ssh`, `scp` and `rsync` to servers you trust (with the key you name) run without asking.
 
-- Set them on a profile in **Settings → Permissions**, for the spaces on it; the default profile's list is the one for
-  all spaces. A space trusts both lists together.
+- Set them on a profile in **Settings → Permissions**, for the spaces on it; the list of the one new spaces start on is
+  for all spaces. A space trusts both lists together.
 - A card for a command that reaches an SSH server offers **Always allow &lt;host&gt;**, for this space or for all
   spaces. It approves the command and adds the server to that list.

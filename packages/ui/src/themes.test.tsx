@@ -634,7 +634,7 @@ describe('appearance', () => {
         <Appearance />
       </Tooltip.Provider>,
     )
-    expect(html).toContain('Base color scheme')
+    expect(html).toContain('Light or dark')
     expect(html).not.toContain('System follows your OS')
   })
 })

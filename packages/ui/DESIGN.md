@@ -35,7 +35,7 @@ others have decided what's there.
    **Actions** list (⌘K): searchable by name, each with its key. The button that opens it stays visible, labelled
    with ⌘K, so nobody has to know it's there ([PATTERNS.md](PATTERNS.md#actions)).
 2. **Most-used first, the rest one step away.** Show the controls people use most; defer rare ones. At most **two
-   levels** of disclosure, and at most **one labelled disclosure per view** ("More options", "Advanced"). The way
+   levels** of disclosure, and at most **one labelled disclosure per view** ("More options", "More"). The way
    to anything hidden stays visible: a labelled row, button or ›, never a gesture or a secret key.
 3. **Hide what's empty.** No zero counts, no empty groups, no "0 runs", no pager reading "1 of 1".
 4. **Say it once.** A name, path or explanation appears in one place in a view, never as a heading and a pill and a
@@ -616,7 +616,7 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
 - **Text is larger on touch.** A phone or tablet is read nearer than a computer but in CSS px that are no bigger, so
   the default text size is 16 px on a phone (a step under iOS's 17 pt Body) and 15 on a tablet, and every token scales
   with it: the smallest label is 12 px on a phone, 11.5 on a tablet (`TOUCH_SIZE`, fonts.ts). It's the device's
-  default, not a choice: Settings → Appearance → Font size shows it as "(default)", a size the user saved still wins,
+  default, not a choice: Settings → Appearance → Text size shows it as "(default)", a size the user saved still wins,
   and picking the default again saves nothing, so it follows the device. Which device is read once from the screen's
   short side (`TOUCH`, layout.ts: under 600 px a phone), so an iPad in Split View keeps a tablet's size and nothing
   changes as a window resizes or the keyboard comes up. It applies before the first render, like any saved size.
@@ -635,7 +635,7 @@ touch screen needs goes in those files, or in code loaded only on a phone (`phon
 
   | Token | Size | For |
   |---|---|---|
-  | `--control` | 44 px tall | Rows, buttons, fields, tabs, a tablet's menu rows, a tool call's row, Advanced and other folds |
+  | `--control` | 44 px tall | Rows, buttons, fields, tabs, a tablet's menu rows, a tool call's row, More and other folds |
   | `--touch-menu-row` | 52 px tall | A row in a phone's menu |
   | `--touch-menu-text` | 17 px, growing with the text | That row's words |
   | `--touch-primary` | 40 px round | Send and Stop, the ↓ to the newest output |

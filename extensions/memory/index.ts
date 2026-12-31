@@ -67,6 +67,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       if (from >= 1 || where.spaceId !== undefined || 'learnedNotice' in saved) return saved
       return { ...saved, learnedNotice: true }
     },
+    // In view: whether Memory is on, and whether it keeps rules. Everything else is for the few who tune it.
     settings: [
       {
         key: 'mode',
@@ -76,6 +77,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           'block, finer toward the present, which agents can zoom into; more detail, many more summary calls. Rolling ' +
           'summary: one summary of everything older than the latest messages, rewritten as they leave; few summary ' +
           'calls.',
+        advanced: true,
         type: 'select',
         options: [
           { value: 'tree', label: 'Summary tree' },
@@ -88,7 +90,6 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         label: 'Summaries at once',
         description: 'How many summary calls run at the same time, each for a different chat or part of a long chat.',
         hint: 'More catches up sooner but uses your limits faster.',
-        // Few people change it, so it waits under Advanced.
         advanced: true,
         type: 'number',
         default: SUMMARIES_AT_ONCE,
@@ -104,6 +105,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
           'into. This is the default for each chat; change one chat in its Memory tab. Subagents take the number of ' +
           'the chat that started them. With the summary tree.',
         hint: FULL_HINT,
+        advanced: true,
         type: 'number',
         default: FULL_MESSAGES,
         min: FULL_MESSAGES_MIN,
@@ -114,7 +116,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
       },
       {
         key: 'learned',
-        label: 'Learned',
+        label: 'Remember my rules and preferences',
         description:
           'Rules and facts the agent notes itself, sent to every session. Such as "always run the tests": they go ' +
           'right after AGENTS.md, so they last after old messages are summarized. This is the default for each chat; ' +
@@ -126,6 +128,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         key: LEARNED_OPEN_KEY,
         label: 'Show Learned open',
         description: 'Learned starts unfolded in a chat’s Memory tab. Folding or unfolding it in a chat is remembered for that chat.',
+        advanced: true,
         type: 'boolean',
         default: false,
       },
@@ -134,6 +137,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
         label: 'Notice rules in new messages',
         description: 'After each turn, a small model reads your new messages for rules to keep. It runs one call on your own login and notes what it finds in Learned.',
         hint: 'Off by default: it spends usage after every turn. Off, the agent still notes rules itself.',
+        advanced: true,
         type: 'boolean',
         default: false,
       },
@@ -252,7 +256,7 @@ export function createMemoryExtension(options: MemoryExtensionOptions = {}): Ext
     panels: view.panels,
     upgrades: [learned.upgrade],
     noteViews: [learned.cardView],
-    // Where the summaries are kept, and deleting the unused mode's: few people need it, so it waits under Advanced.
+    // Where the summaries are kept, and deleting the unused mode's: few people need it, so it waits under More.
     settingsView: {
       advanced: true,
       render(context) {

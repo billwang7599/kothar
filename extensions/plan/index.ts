@@ -860,6 +860,7 @@ export function createPlanExtension(): Extension {
         description: 'Turn away plans that don’t say how the change will be tested.',
         type: 'boolean',
         default: true,
+        advanced: true,
       },
     ],
     composerToggles: [

@@ -1,4 +1,4 @@
-// What every Settings page is built from: a row (label left, control right), a titled section, the collapsed Advanced
+// What every Settings page is built from: a row (label left, control right), a titled section, the collapsed More
 // part each page keeps its rarely needed settings in, and plain text with its links made clickable.
 import { Children, Fragment, isValidElement, useState, type ReactNode } from 'react'
 import { InfoIcon } from '../line-icons.tsx'
@@ -185,14 +185,15 @@ export const FOLD_FOCUS = 'focus-visible:-outline-offset-2 group-first:rounded-t
 const advancedKey = (page: string) => `kothar.settings.advanced.${page}`
 
 /**
- * The page's rarely needed settings, folded away. Closed by default; it remembers being opened or closed per page.
+ * More: the page's rarely needed settings, folded away. Called Advanced until 0.6.3, a name kept in the code, in what it
+ * remembers and in the extension API (`advanced: true`). Closed by default; it remembers being opened or closed per page.
  * Search and kothar:settings links open it (revealSetting) without changing what it remembers.
  */
 export function Advanced({ page, note, children }: { page: string; note?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(() => localStorage.getItem(advancedKey(page)) === 'true')
   return (
     <details
-      className="group mt-20 border-t pt-12"
+      className="mt-20 border-t pt-12"
       data-advanced={page}
       open={open}
       onToggle={(e) => {
@@ -203,12 +204,27 @@ export function Advanced({ page, note, children }: { page: string; note?: ReactN
         else localStorage.setItem(advancedKey(page), String(details.open))
       }}
     >
-      <summary className="flex w-fit cursor-pointer list-none items-center gap-6 text-sm text-muted hover:text-text">
+      {/* The group is the line, not the fold: its › turns alone, not those of the folds inside. */}
+      <summary className="group flex w-fit cursor-pointer list-none items-center gap-6 text-sm text-muted hover:text-text" data-open={open || undefined}>
         <Chevron />
-        Advanced
+        More
         {note && <span className="text-faint">{note}</span>}
       </summary>
       <div className="flex flex-col pt-12">{children}</div>
+    </details>
+  )
+}
+
+/** One quiet line (a ›, then summary) that opens what's under it; its › turns alone, not those of folds inside it. */
+export function Fold({ summary, className = '', children, ...data }: { summary: ReactNode; className?: string; children: ReactNode; [key: `data-${string}`]: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details className={className} open={open} onToggle={(e) => setOpen(e.currentTarget.open)} {...data}>
+      <summary className="group flex w-fit max-w-full cursor-pointer list-none items-center gap-6 py-2 text-sm text-muted hover:text-text" data-open={open || undefined}>
+        <Chevron />
+        {summary}
+      </summary>
+      {children}
     </details>
   )
 }

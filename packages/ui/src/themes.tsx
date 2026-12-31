@@ -313,9 +313,9 @@ export function Appearance({ browse }: { browse?: () => void } = {}) {
     <>
       <div className={GROUP}>
         <div className="flex flex-wrap items-center gap-x-16 gap-y-8 py-12">
-          <span className="min-w-200 flex-1">Base color scheme</span>
+          <span className="min-w-200 flex-1">Light or dark</span>
           <Select
-            label="Base color scheme"
+            label="Light or dark"
             value={scheme}
             options={Object.entries(SCHEMES).map(([value, label]) => ({ value, label }))}
             onChange={(value) => chooseAppearance({ scheme: value as Scheme })}

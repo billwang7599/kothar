@@ -297,6 +297,8 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     await page.keyboard.press(`${M}+,`)
     const tabs = page.getByRole('dialog', { name: 'Settings' }).getByRole('tab')
     await tabs.first().waitFor()
+    // The pages under More, shut at first.
+    await page.locator('[data-settings-nav] button[aria-expanded="false"]').click()
     const names = await tabs.allInnerTexts()
     for (const name of names) {
       await page.getByRole('dialog', { name: 'Settings' }).getByRole('tab', { name: name.trim(), exact: true }).click()

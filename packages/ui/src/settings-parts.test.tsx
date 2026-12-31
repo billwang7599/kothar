@@ -108,19 +108,16 @@ const tabs = () => [...dialog().querySelectorAll('[role="tab"]')].map((t) => t.t
 const activeTab = () => dialog().querySelector('[role="tab"][data-state="active"]')?.textContent
 const frames = () => act(async () => await new Promise((done) => setTimeout(done, 60))) // real-time: revealSetting waits on frames
 
-test('Plan, Memory, Skills, MCP servers and Browser each have a page in the nav; the rest of Kothar has none', () => {
+test('Memory, Skills, MCP servers and Browser each have a page in the nav, and Plan one under More; the rest of Kothar has none', () => {
   render('general')
   expect(tabs()).toEqual([
     'General',
     'Appearance',
-    'Shortcuts',
     'Paired devices',
     'Engines',
     'Usage',
     'Agents',
     'Permissions',
-    'Tools and context',
-    'Plan',
     'Memory',
     'Skills',
     'MCP servers',
@@ -128,6 +125,9 @@ test('Plan, Memory, Skills, MCP servers and Browser each have a page in the nav;
     'Marketplace',
     'Counter',
   ])
+  act(() => root.render(<></>))
+  render('plan')
+  expect(activeTab()).toBe('Plan')
   for (const name of ['Processes', 'Extensions']) expect(tabs()).not.toContain(name)
 })
 
@@ -149,7 +149,7 @@ test('a part’s page of its own has its settings, no Part of Kothar line and no
   expect(sent).toEqual([{ type: 'extension.setEnabled', extensionId: 'memory', enabled: false }])
 })
 
-test('Plan has a page of its own: what it does, docs and settings, no tools, its prompts under Advanced; Agents has no Plan section', () => {
+test('Plan has a page of its own: what it does, docs and settings, no tools, its prompts under More; Agents has no Plan section', () => {
   render('plan')
   expect(activeTab()).toBe('Plan')
   const page = document.getElementById('section-plan')!
@@ -281,7 +281,7 @@ test('a part’s own page shows only what there is to set: no What it does, no t
   expect(raw.some((m) => m.type === 'toolCost.get')).toBe(true)
 })
 
-test('a setting or view marked advanced waits in the page’s Advanced fold; the rest stay in the main card', () => {
+test('a setting or view marked advanced waits in the page’s More fold; the rest stay in the main card', () => {
   const folded = part('memory', 'Memory', {
     settings: [
       { key: 'full', label: 'Messages in full', type: 'number', default: 4 },
@@ -331,7 +331,7 @@ test('a page’s intro is as wide as the page body, not cut at 60 characters', (
   expect(intro.className).not.toContain('60ch')
 })
 
-test('search says a setting marked advanced is under its page’s Advanced', () => {
+test('search says a setting marked advanced is under its page’s More', () => {
   const folded = part('memory', 'Memory', {
     settings: [
       { key: 'full', label: 'Messages in full', type: 'number', default: 4 },
@@ -342,7 +342,7 @@ test('search says a setting marked advanced is under its page’s Advanced', () 
   const index = settingsIndex({ engines: [], extensions: [folded], workFolder })
   const title = (id: string) => (id === 'memory' ? 'Memory' : id)
   const [atOnce] = searchSettings(index, 'Summaries at once', title)
-  expect(settingPath(atOnce!, title)).toBe('Memory › Advanced')
+  expect(settingPath(atOnce!, title)).toBe('Memory › More')
   const [full] = searchSettings(index, 'Messages in full', title)
   expect(settingPath(full!, title)).toBe('Memory')
 })

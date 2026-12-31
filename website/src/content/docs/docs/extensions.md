@@ -6,11 +6,11 @@ description: Kothar's core features, their settings, and community extensions fr
 An **extension** adds panels, commands, tools, prompts or permission rules to Kothar. It's written once and works with
 every engine.
 
-Kothar's core features aren't under **Installed** in Settings. **Plan**, **Memory**, **Skills**, **MCP servers** and
-**Browser** each have a page of their own, under **Features**. **Reconnect** is a section of **Settings → Agents**;
-Processes has nothing to set. Their prompts are under Agents → Advanced → Prompts.
+Kothar's core features aren't under **Installed** in Settings. **Memory**, **Skills**, **MCP servers** and **Browser** each have a
+page of their own, under **Features**, and **Plan** has one under **More**. **Reconnect** is a section of **Settings → Agents**;
+Processes has nothing to set. Their prompts are under Agents → More → Prompts.
 
-Settings lists each extension you installed from the Marketplace or a folder under **Installed**, at the bottom of its
+Settings lists each extension you installed from the Marketplace or a folder under **Installed**, near the end of its
 list, by name, as Obsidian lists community plugins. Each row shows the extension's icon (or the first letter of its
 name), and it's muted while the extension is off. A dot on a row means an update is waiting. Click a row to open the
 extension's page: its switch, its settings, its prompts and tool descriptions (also editable), **Updates**, and
@@ -81,7 +81,7 @@ agent's work. Ask for it in your own words ("get a second opinion on this fix"),
 palette (⌘P) to review the chat's last reply. A subagent named **Second opinion** starts below the chat. It can only
 read, never edit, and its report comes back like any subagent's; your agent then tells you what it found.
 
-It runs on the **Review** list in **Settings → Engines → Models**, using the first model there whose engine differs
+It runs on the **Review** list in **Settings → Engines → More**, using the first model there whose engine differs
 from the chat's: a chat on Claude Code gets a review from Codex or Antigravity, if you've added one. With an empty
 Review list it uses the Chat list. If no model in it runs on another engine, it reviews on the same engine and says so.
 The reviewer's instructions are under **Prompts** on its Settings page.
@@ -99,7 +99,7 @@ Notes has no folders: its list is every note, each row saying which spaces see i
 
 Each session is told what it can use: Kothar's tools and every extension's, one line each. Agents use them when they
 help with what you asked, such as handing a long research run to a subagent, and do simple work themselves. You can
-change this text in **Settings → Agents → Advanced → Prompts**.
+change this text in **Settings → Agents → More → Prompts**.
 
 ## Community extensions and themes
 
@@ -164,7 +164,7 @@ the Home screen. A chat on **Allow all** saves it without asking.
 To install an extension or themes you're working on, click **⋯** in the Marketplace's header, then **Install from
 folder…**.
 
-The Marketplace has a switch of its own, in **Settings → Marketplace**. It's on
+The Marketplace has a switch of its own, **Let Kothar contact the Marketplace**, in **Settings → Marketplace → More**. It's on
 unless you turn it off. While it's off, **Browse…** is greyed out and nothing installs from it; what's installed
 stays. The same window then opens as **Skills and MCP servers**, with Kothar's and your own: **⌘⇧X**, the app
 menu, **⌘P**, "skills" in **⌘O**, and **Add skills…** in **Settings → Skills** all open it. You can

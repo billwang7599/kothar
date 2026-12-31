@@ -46,12 +46,12 @@ export function NotificationsSection() {
       >
         <Switch label="Show notifications" checked={prefs.enabled} onChange={(on) => setNotificationPref('enabled', on)} />
       </SettingRow>
-      {NOTIFY_KINDS.map(({ kind, name, hint }) => (
+      {/* Which kinds counts only while they're on, so they show only then; what was picked is kept. */}
+      {prefs.enabled && NOTIFY_KINDS.map(({ kind, name, hint }) => (
         <SettingRow key={kind} id={settingAnchor('notify', kind)} name={name} hint={hint}>
           <Switch
             label={`Notify: ${name}`}
             checked={prefs[kind]}
-            disabled={!prefs.enabled}
             onChange={(on) => setNotificationPref(kind, on)}
           />
         </SettingRow>

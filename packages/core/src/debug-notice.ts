@@ -1,4 +1,4 @@
-// Debug mode (Settings → General → Advanced, settings.json debugMode): background errors that retry on their own, such
+// Debug mode (Settings → General → More, settings.json debugMode): background errors that retry on their own, such
 // as Memory's summaries pausing over a reply that wasn't JSON, show only while it's on. With it off they're written
 // to the core's log and the work retries quietly. An error that needs the user (a sign-in, a usage limit, an engine
 // that's off, no work folder) always shows, retrying or not, since waiting won't fix it.

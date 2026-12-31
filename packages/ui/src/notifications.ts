@@ -64,7 +64,7 @@ function readPrefs(): NotificationPrefs {
 const listeners = new Set<() => void>()
 let prefs = typeof localStorage === 'undefined' ? DEFAULT_NOTIFICATIONS : readPrefs()
 
-const notificationPrefs = () => prefs
+export const notificationPrefs = () => prefs
 
 export function setNotificationPref(key: keyof NotificationPrefs, on: boolean) {
   prefs = { ...prefs, [key]: on }

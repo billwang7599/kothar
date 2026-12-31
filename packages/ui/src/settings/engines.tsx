@@ -1,25 +1,26 @@
 // Settings → Engines: Setup (reopens the setup screen on Pick your AI) until first run is done, each engine's switch and status with the ACP agents the user added (Edit, Remove,
-// Add ACP agent), the accounts of the engines that are on, and the model lists. Each engine's
+// the accounts of the engines that are on, and the Chat model list. Under More: the other model lists, and Add ACP agent. Each engine's
 // built-in tools are on Tools and context (tools-page.tsx).
 import { useState } from 'react'
 import type { EngineAccounts, EngineInfo, ModelRow } from '@kothar/core/shared'
 import { Button, CHAT_NOUN, confirm, GROUP, Switch } from '../controls.tsx'
 import { CheckAgainButton, EngineStatus, InstallCommand, readiness, useCheckAgain } from '../engine-state.tsx'
 import { setUpDone } from '../setup-parts.tsx'
-import { engineName, type ChatView } from '../state.ts'
+import { engineName, modelRolesOf, type ChatView } from '../state.ts'
 import { EngineAccountsSection } from './accounts.tsx'
 import { AcpAgentActions, AcpAgentForm, AddAcpAgent } from './acp-agents.tsx'
 import { ENGINE_TOOLS_OFF } from './engine-tools.tsx'
-import { ModelListsSection, SummaryModelRow } from './models.tsx'
-import { Section, SettingRow } from './rows.tsx'
-import { ANCHORS, settingAnchor } from './search.ts'
+import { ModelListsSection, otherModels, SummaryModelRow, SummaryProblem } from './models.tsx'
+import { Advanced, Section, SettingRow } from './rows.tsx'
+import { ANCHORS, revealSetting, settingAnchor } from './search.ts'
 import type { PageProps } from './types.ts'
 
 const ACCOUNTS_HINT = 'Each engine runs as its active account. Accounts show while their engine is on.'
 const ACCOUNTS_MORE = 'The active account is one saved here, or whoever the engine itself is signed in as.'
-const MODELS_HINT = 'Each list runs its first model that can run, on any engine.'
+const MODELS_HINT = 'Kothar uses the first one that works.'
 const MODELS_MORE =
   `If that engine is off or stops offering it, the next one runs. A ${CHAT_NOUN.one}'s own pick in its message box comes first.`
+const OTHER_MODELS_HINT = 'A list with no models uses the Chat list.'
 
 // Only engines, connected and send are needed; the rest show once given.
 type Props = Pick<PageProps, 'engines' | 'connected' | 'send'> & Partial<PageProps>
@@ -29,6 +30,7 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
   const [editing, setEditing] = useState<string>()
   const check = useCheckAgain(engines, send)
   const anyOn = engines.some((e) => e.enabled)
+  const others = anyOn ? otherModels({ engines, lists: modelLists, extensions, memory }) : []
   const shownAccounts = engines.flatMap((e) => (e.enabled ? accounts.filter((a) => a.engine === e.id) : []))
   return (
     <>
@@ -56,7 +58,6 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
               turnOff={() => turnOff(engine, { engines, chats, chatList: modelLists.chat })}
             />
           ))}
-          <AddAcpAgent connected={connected} send={send} />
         </div>
       </Section>
       <Section id={ANCHORS.accounts} title="Accounts" hint={ACCOUNTS_HINT} more={ACCOUNTS_MORE} plain>
@@ -82,12 +83,44 @@ export function EnginesPage({ engines, accounts = [], engineTools, modelLists = 
             extensions={extensions}
             connected={connected}
             send={send}
-            after={<SummaryModelRow engines={engines} memory={memory} connected={connected} send={send} />}
+            roles={['chat']}
           />
         ) : (
           <p className="text-sm text-muted">Turn on an engine to pick models.</p>
         )}
+        {/* A model that costs usage of its own is never hidden: what else runs, by name, and a pick that can't. */}
+        {others.length > 0 && (
+          <p className="flex flex-wrap items-center gap-x-8 pt-8 text-sm text-muted" data-other-models>
+            <span>{others.map(({ name, model }) => `${name}: ${model}`).join(' · ')}</span>
+            <Button variant="ghost" size="small" className="-mx-8" onClick={() => revealSetting(ANCHORS.otherModels)}>
+              Change
+            </Button>
+          </p>
+        )}
+        {anyOn && (
+          <div className="pt-8 empty:hidden">
+            <SummaryProblem engines={engines} memory={memory} />
+          </div>
+        )}
       </Section>
+      <Advanced page="engines">
+        {anyOn && (
+          <Section id={ANCHORS.otherModels} title="Models for other work" hint={OTHER_MODELS_HINT} plain>
+            <ModelListsSection
+              engines={engines}
+              lists={modelLists}
+              extensions={extensions}
+              connected={connected}
+              send={send}
+              roles={modelRolesOf(extensions).map((role) => role.id).filter((id) => id !== 'chat')}
+              after={<SummaryModelRow engines={engines} memory={memory} connected={connected} send={send} />}
+            />
+          </Section>
+        )}
+        <Section title="Other agents">
+          <AddAcpAgent connected={connected} send={send} />
+        </Section>
+      </Advanced>
     </>
   )
 }

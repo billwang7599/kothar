@@ -73,6 +73,33 @@ test("a toast's button works over an open popup and doesn't close it", () => {
   expect(container.contains(region)).toBe(false)
 })
 
+// With Reduce Motion a toast goes at once, before the popup decides whether the press was outside it.
+test("a toast's button doesn't close the popup when the toast is gone right after the press", () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let closed = 0
+  const toasts: ToastItem[] = [{ id: 1, message: 'Nord is in use', kind: 'info', action: { label: 'Undo', run: () => {} } }]
+  act(() =>
+    root.render(
+      <LazyMotion features={domAnimation}>
+        <Tooltip.Provider>
+          <PopupFrame id="marketplace" title="Marketplace" onClose={() => closed++}>
+            <p>Themes</p>
+          </PopupFrame>
+          <Toasts toasts={toasts} dismiss={() => {}} />
+        </Tooltip.Provider>
+      </LazyMotion>,
+    ),
+  )
+  act(() => vi.runOnlyPendingTimers())
+  const stack = document.querySelector('[aria-label="Notifications"]')!
+  const undo = [...stack.querySelectorAll('button')].find((b) => b.textContent === 'Undo')!
+  // Off the page between the click and the popup's answer to it, as its row leaves the stack.
+  undo.addEventListener('click', () => stack.firstElementChild!.remove())
+  press(undo)
+  expect(undo.isConnected).toBe(false)
+  expect(closed).toBe(0)
+})
+
 // Over a popup a toast is still heard and reached by keyboard: Tab past the popup's last control goes on to it, its
 // focus stays put (the popup's trap doesn't pull it back), Tab off it comes back in, and Esc goes back without closing.
 test('a toast over a popup is announced and reached by Tab, and Esc in it goes back without closing the popup', () => {

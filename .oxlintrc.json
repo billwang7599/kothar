@@ -58,7 +58,6 @@
         "packages/ui/src/settings.tsx",
         "packages/ui/src/settings/extensions.tsx",
         "packages/ui/src/settings/full-disk-access.tsx",
-        "packages/ui/src/settings/profiles.tsx",
         "packages/ui/src/settings/tool-cost.tsx",
         "packages/ui/src/sheet.ts",
         "packages/ui/src/shortcuts.ts",

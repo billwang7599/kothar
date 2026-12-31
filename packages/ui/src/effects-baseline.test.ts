@@ -48,7 +48,6 @@ const GRANDFATHERED: Record<string, number> = {
   'settings.tsx': 1,
   'settings/extensions.tsx': 1,
   'settings/full-disk-access.tsx': 1,
-  'settings/profiles.tsx': 1,
   'settings/tool-cost.tsx': 1,
   'sheet.ts': 2,
   'shortcuts.ts': 2,

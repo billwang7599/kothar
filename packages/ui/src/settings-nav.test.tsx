@@ -87,6 +87,7 @@ const props = {
   workFolder,
   chooseWorkFolder: () => {},
   openSetup: () => {},
+  openMarketplace: () => {},
   connected: true,
   send: () => {},
 }
@@ -115,7 +116,7 @@ const heading = () => dialog().querySelector('h2:not(.sr-only)')?.textContent
 // A tab opens on the press, as Radix's do.
 const press = (el: Element | null) => act(() => void (el as HTMLElement).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })))
 
-test('the nav has the nine pages, then each installed extension by name under Installed; a part’s page shows only while Kothar has it', () => {
+test('the nav has the seven pages most people use, then each installed extension by name under Installed; a part’s page shows only while Kothar has it', () => {
   render('general')
   expect(tabs()).toEqual(tabsWide)
   for (const name of ['Extensions', 'Usage limits', 'Built-in extensions', 'Community extensions']) expect(tabs()).not.toContain(name)
@@ -132,7 +133,7 @@ test('the current page takes the open-row look, and the hover wash stays the fla
   const current = dialog().querySelector('[role="tab"][data-state="active"]')!
   for (const c of ACTIVE_PAGE.split(' ')) expect(current.classList).toContain(c)
   expect(current.className).not.toContain('data-[state=active]:bg-raised')
-  const wash = dialog().querySelector('[role="tablist"] > span')!
+  const wash = dialog().querySelector('[data-settings-nav] > span')!
   expect(wash.classList).toContain('bg-raised/50')
   expect(wash.classList).not.toContain('bg-raised')
 })
@@ -152,7 +153,7 @@ test('clicking an installed row opens that extension’s page, off ones and ones
 })
 
 test('arrow keys move from the pages onto the installed rows and between them', async () => {
-  render('tools')
+  render('permissions')
   const from = dialog().querySelector('[role="tab"][data-state="active"]') as HTMLElement
   from.focus()
   act(() => void from.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
@@ -196,6 +197,48 @@ test('links to an extension’s setting, and every moved page, land on their pag
   expect(pageOf('community-extensions#section-marketplace')).toEqual({ page: 'marketplace', anchor: 'section-marketplace' })
 })
 
+const moreButton = () => [...dialog().querySelectorAll('[data-settings-nav] button')].find((b) => b.textContent === 'More') as HTMLButtonElement
+const isOpen = () => moreButton().getAttribute('aria-expanded') === 'true'
+
+test('More holds the pages few people need: shut at first, and as the user left it from then on', () => {
+  localStorage.clear()
+  render('general')
+  expect(isOpen()).toBe(false)
+  expect(tabs()).toEqual(tabsWide)
+  act(() => moreButton().click())
+  expect(isOpen()).toBe(true)
+  expect(tabs()).toEqual([...tabsWide, 'Shortcuts', 'Tools and context'])
+  // A tablist may hold only tabs, so the button is in neither.
+  expect(moreButton().closest('[role="tablist"]')).toBeNull()
+  act(() => root.render(<></>))
+  render('general')
+  expect(isOpen()).toBe(true)
+  act(() => moreButton().click())
+  act(() => root.render(<></>))
+  render('general')
+  expect(isOpen()).toBe(false)
+})
+
+test('a link, ⌘/ or search to a page under More opens it for that visit only; shut there, the page keeps its row', async () => {
+  localStorage.clear()
+  render('shortcuts')
+  await frames()
+  expect(isOpen()).toBe(true)
+  expect(activeTab()).toBe('Shortcuts')
+  act(() => moreButton().click())
+  expect(isOpen()).toBe(false)
+  expect(tabs()).toEqual([...tabsWide, 'Shortcuts'])
+  expect(activeTab()).toBe('Shortcuts')
+  act(() => root.render(<></>))
+  localStorage.clear()
+  render('tools')
+  expect(isOpen()).toBe(true)
+  press([...dialog().querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'General')!)
+  await frames()
+  expect(heading()).toBe('General')
+  expect(isOpen()).toBe(false)
+})
+
 test('below 600 px a Page select replaces the nav list and switches pages', async () => {
   narrow = true
   render('general')
@@ -205,7 +248,10 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   act(() => select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   act(() => select.click())
   const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Agents') as HTMLElement
-  expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace('✓', ''))).toEqual(tabsWide)
+  expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.replace('✓', ''))).toEqual([...tabsWide, 'Shortcuts', 'Tools and context'])
+  // The same groups as the wide list, as headings.
+  const headings = [...document.querySelectorAll('[role="listbox"] [role="group"]')].map((g) => document.getElementById(g.getAttribute('aria-labelledby') ?? '')?.textContent)
+  expect(headings).toEqual(['App', 'Agents', 'Installed', 'More'])
   act(() => {
     option.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
     option.click()
@@ -213,7 +259,7 @@ test('below 600 px a Page select replaces the nav list and switches pages', asyn
   await frames()
   expect(heading()).toBe('Agents')
 })
-const tabsWide = ['General', 'Appearance', 'Shortcuts', 'Paired devices', 'Engines', 'Usage', 'Agents', 'Permissions', 'Tools and context', 'Marketplace', 'Git', 'Pins', 'Viewer']
+const tabsWide = ['General', 'Appearance', 'Paired devices', 'Engines', 'Usage', 'Agents', 'Permissions', 'Marketplace', 'Git', 'Pins', 'Viewer']
 
 test('above 600 px the nav list shows and there is no Page select', () => {
   render('general')
@@ -221,7 +267,7 @@ test('above 600 px the nav list shows and there is no Page select', () => {
   expect(dialog().querySelector('[aria-label="Page"]')).toBeNull()
 })
 
-test('Shortcuts is a page of its own, not folded, and ⌘/ is its key; old General links land there', () => {
+test('Shortcuts is a page of its own, its rows not folded, and ⌘/ is its key; old General links land there', () => {
   render('general')
   expect(document.getElementById('section-shortcuts')).toBeNull()
   act(() => root.unmount())
@@ -263,7 +309,7 @@ test('the shortcut labels say which sidebar and which space', () => {
 
 test.each([
   ['dark mode', 'section-theme'],
-  ['default subagent model', 'section-worker-models'],
+  ['default subagent model', 'setting-models-workers'],
   ['allow commands', 'setting-permission-autoRunCommands'],
   ['work folder', 'setting-work-folder'],
   ['show thinking', 'setting-steps'],
@@ -277,12 +323,21 @@ test.each([
   expect(searchSettings(index, query)[0]?.anchor).toBe(anchor)
 })
 
-test('subagent models show in Agents', () => {
+test('Engines shows the Chat list; the other lists wait under More, and Agents links to the subagents’ one', async () => {
+  render('engines')
+  const more = () => dialog().querySelector('details[data-advanced="engines"]')!
+  expect(document.getElementById('setting-models-chat')!.closest('details')).toBeNull()
+  expect(more().contains(document.getElementById('setting-models-workers'))).toBe(true)
+  // A list with models of its own is named in view, as it's a choice that costs usage.
+  expect(dialog().querySelector('[data-other-models]')!.textContent).toContain('Subagents: Opus')
+  expect(more().contains(dialog().querySelector('[data-other-models]'))).toBe(false)
+  act(() => root.render(<></>))
   render('agents')
-  const section = document.getElementById('section-worker-models')!
-  expect(section).not.toBeNull()
-  expect(section.querySelector('ol[aria-label="Subagents models"]')?.textContent).toContain('Opus')
-  expect(section.querySelector('ol[aria-label="Chat models"]')).toBeNull()
+  act(() => [...document.getElementById('section-worker-models')!.querySelectorAll('button')].find((b) => b.textContent === 'Open…')!.click())
+  await frames()
+  expect(heading()).toBe('Engines')
+  expect(scrolled).toContain('setting-models-workers')
+  expect((more() as HTMLDetailsElement).open).toBe(true)
 })
 
 test('Engines › Accounts has no row for switching accounts: that’s a Marketplace extension, with its own page', () => {
@@ -303,7 +358,7 @@ test('the Setup row shows only until first run is done, and search finds it by G
 
 test('the list of pages is as much wider as the text is larger, so their names fit at every text size', () => {
   render('general')
-  const pane = dialog().querySelector('[role="tablist"]')!.parentElement!
+  const pane = dialog().querySelector('[data-settings-nav]')!.parentElement!
   expect(pane.className).toContain('w-[min(200px*var(--text-scale),40%)]')
   expect(pane.className).toContain('max-[720px]:w-[min(170px*var(--text-scale),40%)]')
 })

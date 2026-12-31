@@ -4,10 +4,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { settingProblem, type ClientMessage, type ExtensionInfo, type PromptInfo } from '@kothar/core/shared'
 import type { ExtensionSetting } from '@kothar/extension-api'
-import { Button, Chevron, ErrorText, GROUP, Hint, Select, showToast, Switch } from '../controls.tsx'
+import { Button, ErrorText, GROUP, Hint, Select, showToast, Switch } from '../controls.tsx'
 import { UsesList } from '../market-shared.tsx'
 import { ExtensionViewer } from '../extension-view.tsx'
-import { Advanced, linked, SettingRow, WithMore } from './rows.tsx'
+import { Text } from '../text-row.tsx'
+import { Advanced, Fold, linked, SettingRow, WithMore } from './rows.tsx'
 import { placeOf, promptsOnly, settingAnchor } from './search.ts'
 import type { Page, PageProps } from './types.ts'
 import { UpdateRow } from './item-updates.tsx'
@@ -211,7 +212,7 @@ export function ExtensionPage({ extension, connected, send, openMarketplace, as 
   const moreText = [rest, more].filter(Boolean).join(' ')
   const upgradeShown = !!community || (!!extension.upgrade && extension.upgrade.status !== 'current')
   const status = extensionStatus(extension, communityExtensions)
-  // A setting or view few people need (advanced) waits in the page's Advanced fold with the prompts; a section of
+  // A setting or view few people need (advanced) waits in the page's More fold with the prompts; a section of
   // Agents has no fold of its own, so there it stays with the rest.
   const settings = extension.settings.filter((setting) => !belongsUnder(extension, setting))
   const folded = (setting: ExtensionSetting) => !section && setting.advanced === true
@@ -420,20 +421,14 @@ function BelongingTo({ extension, setting, disabled, save, savePrompt }: Belongi
       )}
       {/* The prompt is plumbing few people change: one quiet "Edit …" line opens it (search opens it too, as a fold). */}
       {prompts.map((prompt) => (
-        <details key={prompt.id} className="group" data-prompt-fold={prompt.id}>
-          <summary className="flex w-fit cursor-pointer list-none items-center gap-6 py-2 text-sm text-muted hover:text-text">
-            <Chevron />
-            Edit {prompt.label.charAt(0).toLowerCase() + prompt.label.slice(1)}…
-            {prompt.edited && EDITED}
-          </summary>
-          <PromptRow
-            prompt={prompt}
-            anchor={promptAnchor(extension.id, prompt.id)}
-            disabled={disabled}
-            save={(text) => savePrompt(prompt.id, text)}
-            titled={false}
-          />
-        </details>
+        <PromptFold
+          key={prompt.id}
+          prompt={prompt}
+          name={`Edit ${prompt.label.charAt(0).toLowerCase()}${prompt.label.slice(1)}…`}
+          anchor={promptAnchor(extension.id, prompt.id)}
+          disabled={disabled}
+          save={(text) => savePrompt(prompt.id, text)}
+        />
       ))}
     </div>
   )
@@ -459,28 +454,80 @@ function PromptsSection({ extension, connected, send }: SetupProps) {
       {extension.fixedInstructions && (
         <p className="pb-4 text-sm text-faint">It also adds instructions it doesn’t name as prompts, so they can’t be edited.</p>
       )}
-      {extension.prompts!.filter((prompt) => !promptUnder(extension, prompt)).map((prompt) => (
-        <PromptRow
-          key={prompt.id}
-          prompt={prompt}
-          anchor={promptAnchor(extension.id, prompt.id)}
+      <div className={GROUP}>
+        <PromptRows
+          prompts={extension.prompts!.filter((prompt) => !promptUnder(extension, prompt))}
+          anchorOf={(id) => promptAnchor(extension.id, id)}
           disabled={!connected}
-          save={(text) => savePromptOf(extension, send)(prompt.id, text)}
+          save={savePromptOf(extension, send)}
         />
-      ))}
+      </div>
     </section>
   )
 }
 
 export const promptAnchor = (extension: string, prompt: string) => `prompt-${extension}-${prompt.replace(/[^a-z0-9-]/gi, '-')}`
 
-// titled false: drawn inside a fold whose line already names it and shows Edited (a prompt under its setting), so
-// only Updated default and Reset stay on top. Where the prompt goes is a one-line hint under the title: its
-// description when it has one, as that already says where it's sent; else the place (WHERE).
-// A prompt changed from its default: on its fold's line, or beside its name where it has one.
-const EDITED = <span className="rounded-full bg-accent/14 px-6 py-1 text-xs text-accent">Edited</span>
+// A prompt changed from its default: on its fold's line.
+const EDITED = <span className="shrink-0 rounded-full bg-accent/14 px-6 py-1 text-xs text-accent">Edited</span>
+const UPDATED_DEFAULT = <span className="shrink-0 rounded-full bg-amber/14 px-6 py-1 text-xs text-amber">Updated default</span>
+const PROMPT_ROW = 'py-8 not-first:border-t'
 
-type PromptRowProps = { prompt: PromptInfo; anchor: string; disabled: boolean; save: (text?: string) => void; titled?: boolean }
+type PromptFoldProps = Omit<PromptRowProps, 'prompt'> & { prompt: PromptInfo; /** What its line says, when not its label. */ name?: string; className?: string }
+
+/**
+ * A prompt as one closed line, few people change one: its name, Edited, and Updated default if there's a newer one, which
+ * open its box. Search and the Inspector's Edit links open it too (revealSetting opens each fold around what it finds).
+ */
+export function PromptFold({ prompt, name = prompt.label, className = '', ...row }: PromptFoldProps) {
+  return (
+    <Fold
+      className={className}
+      data-prompt-fold={prompt.id}
+      summary={
+        <>
+          <Text kind="name">{name}</Text>
+          {prompt.edited && EDITED}
+          {prompt.updatedDefault && UPDATED_DEFAULT}
+        </>
+      }
+    >
+      <PromptRow prompt={prompt} {...row} />
+    </Fold>
+  )
+}
+
+type PromptRowsProps = { prompts: PromptInfo[]; anchorOf: (id: string) => string; disabled: boolean; save: (id: string, text?: string) => void }
+
+/** Prompts as closed rows of a card (GROUP), then what its tools say about themselves, all behind one row. */
+export function PromptRows({ prompts, anchorOf, disabled, save }: PromptRowsProps) {
+  const fold = (prompt: PromptInfo, className: string, name?: string) => (
+    <PromptFold key={prompt.id} prompt={prompt} name={name} className={className} anchor={anchorOf(prompt.id)} disabled={disabled} save={(text) => save(prompt.id, text)} />
+  )
+  const tools = prompts.filter((prompt) => prompt.where === 'tool')
+  return (
+    <>
+      {prompts.filter((prompt) => prompt.where !== 'tool').map((prompt) => fold(prompt, PROMPT_ROW))}
+      {tools.length > 0 && (
+        <Fold
+          className={PROMPT_ROW}
+          data-tool-descriptions=""
+          summary={
+            <>
+              Tool descriptions ({tools.length})
+              {tools.some((prompt) => prompt.edited) && EDITED}
+              {tools.some((prompt) => prompt.updatedDefault) && UPDATED_DEFAULT}
+            </>
+          }
+        >
+          <div className="flex flex-col pt-4 pl-16">{tools.map((prompt) => fold(prompt, 'py-2', prompt.tool))}</div>
+        </Fold>
+      )}
+    </>
+  )
+}
+
+type PromptRowProps = { prompt: PromptInfo; anchor: string; disabled: boolean; save: (text?: string) => void }
 /** Puts a prompt's or a text setting's default back in its box, saved by `save`, with Undo for what the user had. */
 function backToDefault({ label, default: standard }: { label: string; default: string }, yours: string, setDraft: (text: string) => void, save: () => void, undo: (text: string) => void) {
   setDraft(standard)
@@ -499,7 +546,8 @@ const ResetButton = ({ shown, disabled, reset, className }: { shown: boolean; di
   </Steady>
 )
 
-export function PromptRow({ prompt, anchor, disabled, save, titled = true }: PromptRowProps) {
+/** A prompt's box: where it goes (its description when it has one, as that says so; else the place), Reset, and its text. */
+export function PromptRow({ prompt, anchor, disabled, save }: PromptRowProps) {
   const [draft, setDraft] = useState(prompt.text)
   const [was, setWas] = useState(prompt.text)
   if (prompt.text !== was) {
@@ -517,23 +565,11 @@ export function PromptRow({ prompt, anchor, disabled, save, titled = true }: Pro
     <ResetButton shown={prompt.edited || draft !== prompt.default} disabled={disabled} reset={() => reset(draft.trim() ? draft : prompt.text)} className="order-1 ml-auto shrink-0" />
   )
   return (
-    <div id={anchor} className={`flex scroll-mt-12 flex-col gap-6 ${titled ? 'py-12' : 'pt-6 pb-4'}`}>
-      {(titled || prompt.updatedDefault) && (
-        <div className="flex items-center gap-8">
-          {titled && <span className="text-sm font-medium">{prompt.label}</span>}
-          {titled && prompt.edited && EDITED}
-          {prompt.updatedDefault && (
-            <span className="rounded-full bg-amber/14 px-6 py-1 text-xs text-amber">
-              Updated default
-            </span>
-          )}
-          {titled && resetButton}
-        </div>
-      )}
+    <div id={anchor} className="flex scroll-mt-12 flex-col gap-6 pt-6 pb-4">
       {/* On a narrow page the text has the whole line, and the button (its room) goes under the field. */}
       <div className="flex items-start gap-8 @max-[400px]/settings:contents">
         <span className="min-w-0 flex-1 text-sm text-muted">{prompt.description ? linked(prompt.description) : WHERE[prompt.where]}</span>
-        {!titled && resetButton}
+        {resetButton}
       </div>
       <textarea
         className={TEXT_BOX}

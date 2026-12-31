@@ -715,7 +715,7 @@ type MarketDeps = Pick<SharedDeps, 'extensionFor' | 'setExtensionEnabled' | 'set
   // The catalog's tools and skills were read again: the extensions filling those tabs list them.
   marketListedChanged?: () => void
   marketplaceOn: () => boolean
-  // Settings → General → Advanced → Debug mode: the Marketplace lists its developer examples too.
+  // Settings → General → More → Debug mode: the Marketplace lists its developer examples too.
   debugMode: () => boolean
   marketplace: Pick<Marketplace, 'listing' | 'savedListing' | 'checkedAt' | 'installed' | 'install' | 'installLocal' | 'checkLocal' | 'uninstall'>
   builtInIds: ReadonlySet<string>

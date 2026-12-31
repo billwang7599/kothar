@@ -257,10 +257,16 @@ async function openSettings(page) {
   await leftSidebar(page)
   await page.getByRole('button', { name: 'Settings' }).last().click({ timeout: 10_000 })
 }
+// The side list's More, shut at first: it holds pages too.
+async function openMorePages(page) {
+  const more = page.locator('[data-settings-nav] button[aria-expanded="false"]')
+  if (await more.count()) await more.click({ timeout: 10_000 })
+}
 // A page by its name: from the side list, or from the select that takes its place in a narrow window.
 async function settingsPage(page, name) {
   const dialog = page.getByRole('dialog')
   const tab = dialog.getByRole('tab', { name, exact: true })
+  await openMorePages(page)
   if (await tab.isVisible()) return tab.click({ timeout: 10_000 })
   await dialog.getByRole('combobox', { name: 'Page' }).click({ timeout: 10_000 })
   await pageOption(page, name).click({ timeout: 10_000 })
@@ -322,6 +328,7 @@ const settled = (page) =>
 const FOLDS = '[data-popup="settings"] [role="tabpanel"] details'
 async function checkSettings(width, tokens) {
   const page = await settingsWindow({ width, height: 900, tokens })
+  await openMorePages(page)
   const names = await page.locator('[data-popup="settings"]').evaluate((popup) => [...popup.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim()))
   if (!names.length) {
     // A narrow window has a select in the list's place.
@@ -342,6 +349,13 @@ async function checkSettings(width, tokens) {
       const where = `settings ${name}${open ? ', unfolded' : ''} @${width}px, counts ${tokens ? 'on' : 'off'}`
       report(where, [...(await page.evaluate(findOutside)), ...(await page.evaluate(findSqueezed)), ...(await page.evaluate(findOverlaps))])
       if (shots) await page.screenshot({ path: join(shots, `settings-${name.toLowerCase().replace(/[^a-z]+/g, '-').slice(0, 24)}-${open ? 'open' : 'shut'}-${tokens ? 'counts' : 'plain'}-${width}.png`) })
+    }
+    if (name !== 'Permissions') continue
+    // A profile's switches, which open in place under it: a preset's and Allow all's.
+    for (const profile of ['Allow within space', 'Allow all']) {
+      await page.getByRole('button', { name: `Customize ${profile}`, exact: true }).click()
+      await settled(page)
+      report(`settings ${name}, ${profile} open @${width}px`, [...(await page.evaluate(findOutside)), ...(await page.evaluate(findSqueezed)), ...(await page.evaluate(findOverlaps))])
     }
   }
   await page.close()

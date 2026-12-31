@@ -345,6 +345,34 @@ describe('Allow within space', () => {
   ]
   const spaceContext = (sandboxed = true, cwd = checkoutOf): PermissionContext => ({ ...contextOf(within, sandboxed), cwd, folders: places })
 
+  // What the profiles' lines in the shield and Settings say (BUILT_IN_PROFILES about), request by request. Change a rule
+  // and this fails: change the words with it.
+  it('each built-in profile answers as its own description says', () => {
+    const asked = {
+      edit: request('edit', { path: join(workDir, 'a.ts') }),
+      editElsewhere: request('edit', { path: join(outside, 'a.ts') }),
+      readElsewhere: request('read', { path: join(outside, 'a.ts') }),
+      readCommand: shell('cat ' + join(outside, 'a.ts')),
+      script: shell('node upload.js'),
+      push: shell('git push'),
+      page: request('fetch'),
+      service: request('mcp'),
+    }
+    const answers = (id: string) => {
+      const { switches } = BUILT_IN_PROFILES.find((p) => p.id === id)!
+      const context = { ...contextOf(switches, !switches.allowAll), folders: places }
+      return Object.fromEntries(Object.entries(asked).map(([name, r]) => [name, { true: 'runs', false: 'refused', undefined: 'asks' }[String(verdictOf(r, context)?.allow)]]))
+    }
+    const always = { edit: 'runs', editElsewhere: 'refused', readElsewhere: 'asks', readCommand: 'asks', script: 'asks', push: 'asks', page: 'asks', service: 'asks' }
+    expect(answers('always-ask')).toEqual(always)
+    expect(answers('read-only')).toEqual({ ...always, readElsewhere: 'runs', readCommand: 'runs', page: 'runs' })
+    expect(answers('allow-within-space')).toEqual({ ...always, readCommand: 'runs', script: 'runs', page: 'runs', service: 'runs' })
+    expect(new Set(Object.values(answers('allow-all')))).toEqual(new Set(['runs']))
+    const about = (id: string) => BUILT_IN_PROFILES.find((p) => p.id === id)!.about
+    for (const id of ['always-ask', 'read-only', 'allow-within-space']) expect(about(id), id).toMatch(/edit files in this space’s folders.* without asking/)
+    expect(about('allow-within-space')).toContain('a script can still go online, or read files anywhere, logins and keys included')
+  })
+
   it('is built in, between Read only and Allow all, and sets only switches that exist', () => {
     expect(BUILT_IN_PROFILES.map((p) => p.name)).toEqual(['Always ask', 'Read only', 'Allow within space', 'Allow all'])
     expect(Object.keys(within).sort()).toEqual([...PERMISSION_SWITCHES].sort())

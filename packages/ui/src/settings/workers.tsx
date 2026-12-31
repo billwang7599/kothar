@@ -1,13 +1,12 @@
-// Settings → Agents: how agents work. About you (the global AGENTS.md, as in every chat's Context), Workers (part of Kothar, not an extension: whether agents may start them, how many
-// one chat runs at once, extensions' workers too), and the models they use; then, under Advanced, what a chat takes from the chats
-// above it by default, and Kothar's own prompts with what chats that may start workers are told.
-import { type ClientMessage, type ContextItem, type ExtensionInfo, type PromptInfo, type WorkersSettings } from '@kothar/core/shared'
+// Settings → Agents: About you (the global AGENTS.md, as in every chat's Context), then whether agents may start
+// subagents and how many one chat runs at once (extensions' too). Under More: subagents' worktrees and models, the parts of
+// Kothar with a section here (Reconnect), and Kothar's own prompts.
+import { type ClientMessage, type ContextItem, type ExtensionInfo, type WorkersSettings } from '@kothar/core/shared'
 import { AboutYouEditor, UnreadNote } from '../context-panel.tsx'
-import { Button, Switch } from '../controls.tsx'
+import { Button, GROUP, Switch } from '../controls.tsx'
 import { Slider, useSliderValue } from '../slider.tsx'
-import { promptAnchor, PromptRow } from './extensions.tsx'
+import { promptAnchor, PromptFold, PromptRows } from './extensions.tsx'
 import { PathText, TextRow } from '../text-row.tsx'
-import { ModelListsSection } from './models.tsx'
 import { Advanced, Section, SettingRow } from './rows.tsx'
 import { PartSections } from './parts.tsx'
 import { ANCHORS, PARTS_PAGE, placeOf, settingAnchor } from './search.ts'
@@ -16,10 +15,10 @@ import type { PageProps } from './types.ts'
 export const WORKERS_INTRO = 'A subagent is a chat started below another for one task, which reports back when it ends.'
 const WORKERS_MORE = 'Agents start them, and extensions start them for their own work, such as Research’s searches.'
 
-// Max running per chat is a slider of 1 to 10 (DESIGN.md → Sliders), its tick at what new installs start with. An
+// How many at once is a slider of 1 to 10 (DESIGN.md → Sliders), its tick at what new installs start with. An
 // older install may have saved no limit (-1) or more than 10: the slider says so in words until it's moved.
 export const LIMIT_STOPS = { min: 1, max: 10, default: 2 } as const
-const LIMIT_LABEL = 'Max running per chat'
+const LIMIT_LABEL = 'How many at once'
 const limitWords = (limit: number) =>
   limit < 0 ? 'No limit' : limit > LIMIT_STOPS.max ? String(limit) : undefined
 
@@ -28,7 +27,7 @@ export const START_HINT = 'Agents can hand a task to a subagent and keep going w
 const START_MORE = 'Off: agents can’t start subagents and aren’t told about them. Extensions can still start subagents for their own work.'
 
 /** One line on the row; the rest, what more at once costs and why, behind its ⓘ. */
-export const LIMIT_HINT = 'How many subagents one chat runs at once. More wait for a slot.'
+export const LIMIT_HINT = 'How many subagents one chat runs together. More wait for a slot.'
 export const LIMIT_MORE = 'Its agent’s and its extensions’ together. Each may get its own worktree and runs on your login, so more at once uses more disk and usage.'
 
 /** The section's kicker already names it, so the line says only what it is. */
@@ -57,6 +56,16 @@ function WorkersSection({ workers, connected, send }: Props) {
           onChange={(start) => send({ type: 'workers.set', start })}
         />
       </SettingRow>
+      <LimitRow limit={workers.limit} disabled={!connected} send={send} />
+    </Section>
+  )
+}
+
+// Under More: where subagents work, and who picks their models.
+function MoreWorkers({ workers, connected, send, openPage }: Props & Pick<PageProps, 'openPage'>) {
+  if (!workers) return null
+  return (
+    <div className={GROUP}>
       <SettingRow
         id={settingAnchor('workers', 'worktree')}
         name="Own worktree per subagent"
@@ -83,8 +92,10 @@ function WorkersSection({ workers, connected, send }: Props) {
           onChange={(pickModels) => send({ type: 'workers.set', pickModels })}
         />
       </SettingRow>
-      <LimitRow limit={workers.limit} disabled={!connected} send={send} />
-    </Section>
+      <SettingRow id={ANCHORS.workerModels} name="Subagent models" hint="Which models subagents run. It’s with the other model lists, on Engines.">
+        {openPage && <Button onClick={() => openPage(`engines#${settingAnchor('models', 'workers')}`)}>Open…</Button>}
+      </SettingRow>
+    </div>
   )
 }
 
@@ -114,42 +125,6 @@ function LimitRow({ limit, disabled, send }: { limit: number; disabled: boolean;
 
 export const CORE_PROMPTS_INTRO = 'Kothar’s own prompts, sent with every message of the chats they apply to.'
 const CORE_PROMPTS_MORE = 'Your edit is sent instead of the default; the Inspector shows where each is sent.'
-
-const WORKER_MODELS_HINT = 'The models subagents run, first that can run first. Empty, they use the Chat list.'
-const WORKER_MODELS_MORE = 'Every list is in Engines › Models.'
-
-function WorkerModels({ engines, modelLists, extensions, connected, send, openPage }: PageProps) {
-  return (
-    <Section
-      id={ANCHORS.workerModels}
-      title="Subagent models"
-      hint={WORKER_MODELS_HINT}
-      more={WORKER_MODELS_MORE}
-      plain
-      action={
-        openPage && (
-          <Button size="small" variant="ghost" onClick={() => openPage(`engines#${ANCHORS.models}`)}>
-            All model lists…
-          </Button>
-        )
-      }
-    >
-      {engines.some((e) => e.enabled) ? (
-        <ModelListsSection
-          engines={engines}
-          lists={modelLists}
-          extensions={extensions}
-          connected={connected}
-          send={send}
-          roles={['workers']}
-          anchorOf={(role) => settingAnchor('agents-models', role)}
-        />
-      ) : (
-        <p className="text-sm text-muted">Turn on an engine to pick models.</p>
-      )}
-    </Section>
-  )
-}
 
 export const LINKED_TITLE = 'Also from your other apps'
 
@@ -200,51 +175,47 @@ export function AgentsPage(props: PageProps) {
         <LinkedFiles files={props.linked ?? []} disabled={!connected} send={send} />
       </Section>
       <WorkersSection workers={workers} connected={connected} send={send} />
-      <WorkerModels {...props} />
-      <PartSections {...props} />
+      {/* A part that isn't working says so in view; one with only its settings waits under More. */}
+      <PartSections {...props} troubled />
       <Advanced page="agents">
+        <MoreWorkers workers={workers} connected={connected} send={send} openPage={props.openPage} />
+        <PartSections {...props} />
         <Section id={ANCHORS.prompts} title="Prompts" hint={CORE_PROMPTS_INTRO} more={CORE_PROMPTS_MORE} plain>
-          {workers && (
-            <PromptRow
-              prompt={workers.instructions}
-              anchor={`prompt-workers-${workers.instructions.id}`}
-              disabled={!connected || !workers.start}
-              save={(text) => send({ type: 'workers.prompt.set', ...(text !== undefined && { text }) })}
+          <div className={`${GROUP} empty:hidden`}>
+            {workers && (
+              <PromptFold
+                prompt={workers.instructions}
+                className="py-8"
+                anchor={`prompt-workers-${workers.instructions.id}`}
+                disabled={!connected || !workers.start}
+                save={(text) => send({ type: 'workers.prompt.set', ...(text !== undefined && { text }) })}
+              />
+            )}
+            {/* Kothar's own, such as the intro to "What you can use": the Inspector's Edit links go to these ids. */}
+            <PromptRows
+              prompts={corePrompts}
+              anchorOf={(id) => `prompt-kothar-${id}`}
+              disabled={!connected}
+              save={(id, text) => send({ type: 'corePrompt.set', id, ...(text !== undefined && { text }) })}
             />
-          )}
-          <CorePrompts prompts={corePrompts} connected={connected} send={send} />
+          </div>
           {/* Each part of Kothar shown on Agents (Home, Plan, Processes…): its prompts, under its name. */}
           {/* A prompt drawn under its setting (ExtensionPrompt.setting) is in the part's section instead. */}
           {extensions.map((extension) => ({ extension, prompts: placeOf(extension)?.page === PARTS_PAGE ? ownPrompts(extension) : [] })).filter(({ prompts }) => prompts.length).map(({ extension, prompts }) => (
             <section key={extension.id} aria-label={`${extension.name} prompts`} className="flex flex-col">
-              <h3 className="pt-12 text-ui font-semibold">{extension.name}</h3>
-              {prompts.map((prompt) => (
-                <PromptRow
-                  key={prompt.id}
-                  prompt={prompt}
-                  anchor={promptAnchor(extension.id, prompt.id)}
+              <h3 className="pt-12 pb-8 text-ui font-semibold">{extension.name}</h3>
+              <div className={GROUP}>
+                <PromptRows
+                  prompts={prompts}
+                  anchorOf={(id) => promptAnchor(extension.id, id)}
                   disabled={!connected}
-                  save={(text) => send({ type: 'extension.prompt.set', extensionId: extension.id, promptId: prompt.id, ...(text !== undefined && { text }) })}
+                  save={(promptId, text) => send({ type: 'extension.prompt.set', extensionId: extension.id, promptId, ...(text !== undefined && { text }) })}
                 />
-              ))}
+              </div>
             </section>
           ))}
         </Section>
       </Advanced>
     </>
   )
-}
-
-// Kothar's own prompts, such as the intro to "What you can use". Each has an id (prompt-kothar-<prompt>) that the
-// Inspector's Edit links scroll to.
-function CorePrompts({ prompts, connected, send }: { prompts: PromptInfo[]; connected: boolean; send: (m: ClientMessage) => void }) {
-  return prompts.map((prompt) => (
-    <PromptRow
-      key={prompt.id}
-      prompt={prompt}
-      anchor={`prompt-kothar-${prompt.id}`}
-      disabled={!connected}
-      save={(text) => send({ type: 'corePrompt.set', id: prompt.id, ...(text !== undefined && { text }) })}
-    />
-  ))
 }

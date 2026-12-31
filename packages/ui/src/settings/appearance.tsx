@@ -1,8 +1,8 @@
-// Settings → Appearance: the theme and how things show. It has no Advanced part: everything here is one short list.
+// Settings → Appearance: light or dark, themes, text and the chat's width; how much shows, and the sidebars, under More.
 // These live in this window, not the garage.
 import type { ExtensionInfo } from '@kothar/core/shared'
 import { useState } from 'react'
-import { Button, CHAT_NOUN, Select, Switch, type SelectOption } from '../controls.tsx'
+import { Button, CHAT_NOUN, GROUP, Select, Switch, type SelectOption } from '../controls.tsx'
 import { fetchInstalledFonts } from '../connection.ts'
 import {
   defaultFontSize,
@@ -31,7 +31,7 @@ import { showPaths, usePathsShown } from '../paths.ts'
 import { showTokenCounts, useTokenCountsShown } from '../token-counts.ts'
 import { showReportsByDefault, showStepsByDefault, useReportsDefault, useStepsDefault } from '../steps.ts'
 import { Appearance } from '../themes.tsx'
-import { Section, SettingRow } from './rows.tsx'
+import { Advanced, Section, SettingRow } from './rows.tsx'
 import { ANCHORS, settingAnchor } from './search.ts'
 import { onPairedDevice } from '../paired-device.ts'
 
@@ -39,43 +39,53 @@ import { onPairedDevice } from '../paired-device.ts'
 export const STEPS_HINT = `Each turn’s steps show open instead of folded into one line that sums them up, in every ${CHAT_NOUN.one}.`
 
 function Display() {
-  const steps = useStepsDefault()
-  const reports = useReportsDefault()
   return (
     <Section id={ANCHORS.display} title="Display">
-      <SettingRow
-        id={settingAnchor('steps')}
-        name="Thinking and tool calls unfolded"
-        hint={STEPS_HINT}
-        more="Thinking shows only while a turn runs. Kothar doesn’t save it, so it’s gone once the turn ends."
-      >
-        <Switch label="Show thinking and tool calls unfolded" checked={steps} onChange={showStepsByDefault} />
-      </SettingRow>
-      <SettingRow
-        id={settingAnchor('reports')}
-        name="Subagent reports unfolded"
-        hint={`Folded, a report shows one line until opened. Each report card keeps your own open or close.`}
-      >
-        <Switch label="Show subagent reports unfolded" checked={reports} onChange={showReportsByDefault} />
-      </SettingRow>
-      <FontRows />
+      <TextSizeRow />
+      <FontRow />
       <ChatWidthRow />
-      <TokenCountsRow />
     </Section>
   )
 }
 
+// What shows in a chat and how, for the few who tune it.
+function MoreDisplay() {
+  const steps = useStepsDefault()
+  const reports = useReportsDefault()
+  return (
+    <div className={GROUP}>
+      <SettingRow
+        id={settingAnchor('steps')}
+        name="Show every step"
+        hint={STEPS_HINT}
+        more="Thinking shows only while a turn runs. Kothar doesn’t save it, so it’s gone once the turn ends."
+      >
+        <Switch label="Show every step" checked={steps} onChange={showStepsByDefault} />
+      </SettingRow>
+      <SettingRow
+        id={settingAnchor('reports')}
+        name="Open subagent reports"
+        hint="Off, a report shows one line until opened. Each report card keeps your own open or close."
+      >
+        <Switch label="Open subagent reports" checked={reports} onChange={showReportsByDefault} />
+      </SettingRow>
+      <TokenCountsRow />
+      <FontWeightRow />
+      <FullPathsRow />
+    </div>
+  )
+}
+
 // The interface font, text size and weight (fonts.ts), for every chat and panel. Code keeps its monospace font.
-function FontRows() {
-  const { font, size, weight } = useFonts()
+// Installed ones are listed only once a menu that needs them opens (no effect): the core's first listing takes seconds on macOS.
+const listFonts = () => void loadInstalledFonts(fetchInstalledFonts)
+
+function FontRow() {
+  const { font, weight } = useFonts()
   const away = onPairedDevice()
   const installed = useInstalledFonts()
-  // Which one has its Custom… box open.
-  const [typing, setTyping] = useState<'font' | 'size' | null>(null)
-  // Listed only once a menu that needs them opens (no effect): the core's first listing takes seconds on macOS.
-  const listFonts = () => void loadInstalledFonts(fetchInstalledFonts)
+  const [typing, setTyping] = useState(false)
   const pickFont = (next: string) => setFonts({ font: next, weight: nearestWeight(weight, weightsFor(next, installed)) })
-  const weights = weightsFor(font, installed)
   const family = familyOf(font)
   const listed = family !== undefined && installed?.some((f) => f.family.toLowerCase() === family.toLowerCase())
   const fontOptions: SelectOption[] = [
@@ -89,82 +99,94 @@ function FontRows() {
       ? installed.map((f) => ({ value: familyValue(f.family), label: f.family, group: INSTALLED, style: { fontFamily: fontStack(familyValue(f.family)) } }))
       : [{ value: 'listing', label: 'Listing…', group: INSTALLED, disabled: true }]),
   ]
+  return (
+    <SettingRow
+      id={settingAnchor('font')}
+      name="Font"
+      hint={away ? 'For the whole app' : 'For the whole app: a bundled font, or any font on this computer'}
+      more="Code keeps its monospace font."
+    >
+      {typing && (
+        <CustomBox
+          label="Font name"
+          placeholder="Font name"
+          initial={family ?? ''}
+          check={(text) => (text.trim() ? undefined : 'Type a font name')}
+          done={(text) => {
+            setTyping(false)
+            if (text !== undefined) pickFont(familyValue(text.trim()))
+          }}
+        />
+      )}
+      <Select
+        label="Font"
+        value={font}
+        options={fontOptions}
+        search={{ label: 'Search fonts', empty: 'No fonts match' }}
+        onOpen={away ? undefined : listFonts}
+        onChange={(value) => (value === CUSTOM ? setTyping(true) : pickFont(value))}
+      />
+    </SettingRow>
+  )
+}
+
+function TextSizeRow() {
+  const { size } = useFonts()
+  const [typing, setTyping] = useState(false)
   const sizes: number[] = SIZE_CHOICES.includes(size as (typeof SIZE_CHOICES)[number]) ? [...SIZE_CHOICES] : [...SIZE_CHOICES, size].sort((a, b) => a - b)
   return (
-    <>
-      <SettingRow
-        id={settingAnchor('font')}
-        name="Font"
-        hint={away ? 'For the whole app' : 'For the whole app: a bundled font, or any font on this computer'}
-        more="Code keeps its monospace font."
-      >
-        {typing === 'font' && (
-          <CustomBox
-            label="Font name"
-            placeholder="Font name"
-            initial={family ?? ''}
-            check={(text) => (text.trim() ? undefined : 'Type a font name')}
-            done={(text) => {
-              setTyping(null)
-              if (text !== undefined) pickFont(familyValue(text.trim()))
-            }}
-          />
-        )}
-        <Select
-          label="Font"
-          value={font}
-          options={fontOptions}
-          search={{ label: 'Search fonts', empty: 'No fonts match' }}
-          onOpen={away ? undefined : listFonts}
-          onChange={(value) => (value === CUSTOM ? setTyping('font') : pickFont(value))}
+    <SettingRow id={settingAnchor('font-size')} name="Text size" hint="The size of all text, in chats too">
+      {typing && (
+        <CustomBox
+          label="Text size in px"
+          placeholder="px"
+          initial={String(size)}
+          numeric
+          check={(text) => {
+            const px = Number(text)
+            return Number.isInteger(px) && px >= SIZE_RANGE.min && px <= SIZE_RANGE.max ? undefined : `${SIZE_RANGE.min} to ${SIZE_RANGE.max} px`
+          }}
+          done={(text) => {
+            setTyping(false)
+            if (text !== undefined) setFonts({ size: Number(text) })
+          }}
         />
-      </SettingRow>
-      <SettingRow id={settingAnchor('font-size')} name="Font size" hint="The size of all text, in chats too">
-        {typing === 'size' && (
-          <CustomBox
-            label="Font size in px"
-            placeholder="px"
-            initial={String(size)}
-            numeric
-            check={(text) => {
-              const px = Number(text)
-              return Number.isInteger(px) && px >= SIZE_RANGE.min && px <= SIZE_RANGE.max ? undefined : `${SIZE_RANGE.min} to ${SIZE_RANGE.max} px`
-            }}
-            done={(text) => {
-              setTyping(null)
-              if (text !== undefined) setFonts({ size: Number(text) })
-            }}
-          />
-        )}
-        <Select
-          label="Font size"
-          value={String(size)}
-          options={[
-            ...sizes.map((px) => ({ value: String(px), label: px === defaultFontSize() ? `${px} px (default)` : `${px} px` })),
-            { value: CUSTOM, label: 'Custom…' },
-          ]}
-          onChange={(value) => (value === CUSTOM ? setTyping('size') : setFonts({ size: Number(value) }))}
-        />
-      </SettingRow>
-      <SettingRow
-        id={settingAnchor('font-weight')}
-        name="Font weight"
-        hint="How heavy body text is, out of the weights the font has"
-        more="Bold text and headings stay that much heavier."
-      >
-        <Select
-          label="Font weight"
-          onOpen={listFonts}
-          value={String(nearestWeight(weight, weights))}
-          options={WEIGHT_CHOICES.filter((c) => weights.includes(c.value)).map((c) => ({
-            value: String(c.value),
-            label: `${c.label} ${c.value}`,
-            style: { fontWeight: c.value },
-          }))}
-          onChange={(value) => setFonts({ weight: Number(value) })}
-        />
-      </SettingRow>
-    </>
+      )}
+      <Select
+        label="Text size"
+        value={String(size)}
+        options={[
+          ...sizes.map((px) => ({ value: String(px), label: px === defaultFontSize() ? `${px} px (default)` : `${px} px` })),
+          { value: CUSTOM, label: 'Custom…' },
+        ]}
+        onChange={(value) => (value === CUSTOM ? setTyping(true) : setFonts({ size: Number(value) }))}
+      />
+    </SettingRow>
+  )
+}
+
+function FontWeightRow() {
+  const { font, weight } = useFonts()
+  const weights = weightsFor(font, useInstalledFonts())
+  return (
+    <SettingRow
+      id={settingAnchor('font-weight')}
+      name="Font weight"
+      hint="How heavy body text is, out of the weights the font has"
+      more="Bold text and headings stay that much heavier."
+    >
+      <Select
+        label="Font weight"
+        onOpen={listFonts}
+        value={String(nearestWeight(weight, weights))}
+        options={WEIGHT_CHOICES.filter((c) => weights.includes(c.value)).map((c) => ({
+          value: String(c.value),
+          label: `${c.label} ${c.value}`,
+          style: { fontWeight: c.value },
+        }))}
+        onChange={(value) => setFonts({ weight: Number(value) })}
+      />
+    </SettingRow>
   )
 }
 
@@ -283,17 +305,24 @@ function SidebarNavigation() {
   )
 }
 
-function ShownPaths() {
-  const paths = usePathsShown()
+// One switch over the two places paths can show (paths.ts). They were two switches until 0.6.3: where only one was on,
+// both stay as they were until this is clicked.
+function FullPathsRow() {
+  const { header, context } = usePathsShown()
+  const one = header !== context
+  const show = (on: boolean) => {
+    showPaths('header', on)
+    showPaths('context', on)
+  }
   return (
-    <Section id={ANCHORS.paths} title="File paths">
-      <SettingRow id={settingAnchor('paths', 'header')} name="At the top of a space">
-        <Switch label="Show paths at the top of a space" checked={paths.header} onChange={(on) => showPaths('header', on)} />
-      </SettingRow>
-      <SettingRow id={settingAnchor('paths', 'context')} name="In a space’s folders panel">
-        <Switch label="Show paths in a space’s folders panel" checked={paths.context} onChange={(on) => showPaths('context', on)} />
-      </SettingRow>
-    </Section>
+    <SettingRow
+      id={ANCHORS.paths}
+      name="Show full file paths"
+      hint="At the top of a space and in its folders panel"
+      description={one && `Now only ${header ? 'at the top of a space' : 'in the folders panel'}.`}
+    >
+      <Switch label="Show full file paths" checked={header && context} onChange={show} />
+    </SettingRow>
   )
 }
 
@@ -381,9 +410,11 @@ export function AppearancePage({ openMarketplace, extensions = [] }: { openMarke
         <Appearance browse={openMarketplace} />
       </div>
       <Display />
-      <SidebarNavigation />
-      <Icons extensions={extensions} />
-      <ShownPaths />
+      <Advanced page="appearance">
+        <MoreDisplay />
+        <SidebarNavigation />
+        <Icons extensions={extensions} />
+      </Advanced>
     </>
   )
 }

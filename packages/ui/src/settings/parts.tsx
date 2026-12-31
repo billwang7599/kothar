@@ -5,7 +5,7 @@ import type { ExtensionInfo } from '@kothar/core/shared'
 import { DocsLink, ExtensionPage, summaryOf } from './extensions.tsx'
 import { onPairedDevice } from '../paired-device.ts'
 import { Section } from './rows.tsx'
-import { hasRowsOf, OWN_PAGE_ANCHORS, PARTS_PAGE, placeOf, type OwnPage } from './search.ts'
+import { hasRowsOf, isTroubled, OWN_PAGE_ANCHORS, PARTS_PAGE, placeOf, type OwnPage } from './search.ts'
 import type { PageProps } from './types.ts'
 
 /** The part of Kothar a page of its own is for, if this Kothar has it. */
@@ -45,9 +45,9 @@ export function PartPage({ page, extensions, connected, send, openMarketplace }:
   )
 }
 
-/** The parts with no page of their own and something to set, as sections of Agents: Reconnect, Processes… */
-export function PartSections({ extensions, connected, send, openMarketplace }: PageProps) {
-  const parts = extensions.filter((extension) => placeOf(extension)?.page === PARTS_PAGE && hasRowsOf(extension))
+/** The parts with no page of their own and something to set, as sections of Agents: Reconnect, Processes… troubled: only those that need the user, or else only the rest. */
+export function PartSections({ extensions, connected, send, openMarketplace, troubled = false }: PageProps & { troubled?: boolean }) {
+  const parts = extensions.filter((extension) => placeOf(extension)?.page === PARTS_PAGE && hasRowsOf(extension) && isTroubled(extension) === troubled)
   return parts.map((part) => (
     <Section
       key={part.id}

@@ -201,7 +201,7 @@ export type State = {
   selectedId: string
   extensions: ExtensionInfo[]
   modelLists: ModelLists
-  // Which model writes memory summaries (Settings → Engines → Models → Summaries); empty for the cheapest.
+  // Which model writes memory summaries (Settings → Engines → More → Summaries); empty for the cheapest.
   memory: MemorySettings
   // The sidebar's groups of spaces, top to bottom.
   groups: SpaceGroup[]

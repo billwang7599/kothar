@@ -39,14 +39,16 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
   autoRunCommands: {
     label: 'Run commands without asking',
     about:
-      'Agents run shell commands without asking you first, but only while the chat is sandboxed: with Allow edits ' +
-      'outside the work folder, asking first, on, or on a system Kothar can’t sandbox, every command asks but plain reads.',
+      'Commands run at once, and can change files only in the space and temporary folders. A script can still go online, ' +
+      'or read files anywhere, logins and keys included. With Allow edits outside the work folder, asking first, on, or ' +
+      'on a system Kothar can’t sandbox, every command asks but plain reads.',
   },
   autoNetworkCommands: {
     label: 'Run network commands without asking',
     about:
       `Agents also run commands that publish or reach the network (${ASK_FIRST_COMMANDS.join(', ')}) without ` +
-      'asking you first. Only matters while Run commands without asking is on; off, those commands ask.',
+      'asking you first. Off, those ask, but a script that goes online by itself doesn’t. Only matters while Run ' +
+      'commands without asking is on.',
   },
   autoEnvCommands: {
     label: 'Let commands use .env files without asking',
@@ -69,8 +71,8 @@ export const PERMISSIONS: Record<PermissionSwitch, { label: string; about: strin
     label: 'Read in the space without asking',
     about:
       'Agents read and search files in the space without asking you first: its work folder, its checkouts and the ' +
-      'folders added to it. Reads outside it ask, as do paths that lead out through .. or a symlink. Logins, keys ' +
-      'and .env files still ask. Only matters while Read anywhere without asking is off.',
+      'folders added to it. Reads outside it ask, as do paths that lead out through .. or a symlink, but commands that ' +
+      'run without asking can read there too. Logins, keys and .env files still ask. Only matters while Read anywhere without asking is off.',
   },
   autoRead: {
     label: 'Read anywhere without asking',

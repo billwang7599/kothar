@@ -1,14 +1,17 @@
-// Settings → Permissions, profile first: pick a profile, then see and change what it allows. A profile is a set of
-// every permission switch plus allowed SSH hosts; the core keeps the user's in settings.json and puts chats on them
-// (core profiles.ts). The four built-in ones never change: changing a switch on one saves a copy named Custom and
-// picks it instead. The default profile is what new spaces start on and what every chat without switches of its own
-// follows (the core writes its values onto Settings' switches). Settings whose switches match no profile, from before
-// profiles or edited elsewhere, show as Custom (your current switches) and are edited in place, so nothing is lost.
-import { useEffect, useRef, useState } from 'react'
+// Settings → Permissions, profile first: the one new spaces start on, which every chat without switches of its own
+// follows too (the core writes its values onto Settings' switches). Picking one sets it, with an Undo; each row's
+// Customize opens its switches in place. A profile is a set of every permission switch plus allowed SSH hosts; the core
+// keeps the user's in settings.json and puts chats on them (core profiles.ts). The four built-in ones never change:
+// changing a switch on one saves a copy named Custom, which takes its place if it was the one picked. Settings whose
+// switches match no profile, from before profiles or edited elsewhere, show as Custom (your current switches) and are
+// edited in place, so nothing is lost.
+import { useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import {
   BUILT_IN_PROFILES,
   PERMISSION_DEFAULTS,
   PERMISSION_SWITCHES,
+  profileOf,
   sshHostsOf,
   switchedOn,
   type ClientMessage,
@@ -18,24 +21,25 @@ import {
   type WorkFolder,
 } from '@kothar/core/shared'
 import { ALLOW_ALL_ON, FOLDED_SWITCHES, PERMISSIONS, setAllowAll } from '../context-panel.tsx'
-import { Button, CHAT_NOUN, confirm, Hint, Switch } from '../controls.tsx'
+import { Button, CHAT_NOUN, Chevron, confirm, Hint, showToast, Switch } from '../controls.tsx'
 import { SshHostsEditor } from '../ssh-hosts.tsx'
 import { switchesSummary } from '@kothar/core/permission-words'
 import { ShieldIcon } from '../chat/permission-chip.tsx'
-import { Section, SettingRow } from './rows.tsx'
-import { ANCHORS, REVEAL_EVENT, settingAnchor } from './search.ts'
-
-const PILL = 'rounded-full border px-6 text-xs text-muted'
+import { Advanced, Section, SettingRow } from './rows.tsx'
+import { ANCHORS, REVEAL_EVENT, revealSetting, settingAnchor } from './search.ts'
+import { FOR_COMMANDS, shownSwitches } from './search-index.ts'
 
 /** The pseudo profile for Settings' own switches when they match no profile. */
 export const CURRENT = 'current'
 const CURRENT_ABOUT = 'Your current switches, which match no profile. Changes apply as you make them.'
 
-export const PROFILES_HINT = 'Pick a profile to see what it allows.'
+export const PROFILES_TITLE = `New ${CHAT_NOUN.many} start on`
+export const PROFILES_HINT = `Also used by any ${CHAT_NOUN.one} you haven’t set yourself.`
 const PROFILES_MORE =
-  `A ${CHAT_NOUN.one} picks its own from the shield in its message box; editing a profile updates every ${CHAT_NOUN.one} on it.`
-export const BUILT_IN_HINT = 'A preset, so it never changes: changing a switch saves a copy named Custom and picks that.'
-const DEFAULT_HINT = `New ${CHAT_NOUN.many} start on it, and every ${CHAT_NOUN.one} and subagent without switches of its own follows it.`
+  `Set a ${CHAT_NOUN.one} yourself from the shield in its message box: it then keeps its own, whatever you pick here. Editing a profile updates every ${CHAT_NOUN.one} on it.`
+export const BUILT_IN_HINT = 'This one never changes: changing a switch saves a copy named Custom.'
+const OWN_HINT = `Changes apply to every ${CHAT_NOUN.one} on it.`
+const NEW_PROFILE_HINT = 'A set of permissions of your own. It starts as a copy of Always ask.'
 
 type Props = { workFolder: WorkFolder; connected: boolean; send: (m: ClientMessage) => void }
 
@@ -89,31 +93,53 @@ export function profileEntries(workFolder: WorkFolder): { entries: Entry[]; defa
   }
 }
 
-export function ProfilesSection({ workFolder, connected, send }: Props) {
+/**
+ * What puts Settings back as they are now after a pick: the default as it was (maybe none), then every switch and the SSH
+ * hosts that alone wouldn't restore, as when they matched no profile, or were kept under Allow all.
+ */
+export function undoPick(workFolder: WorkFolder, picked: Entry): ClientMessage[] {
+  const custom = workFolder.profiles ?? []
+  const was = profileOf(workFolder.defaultProfile ?? '', custom)
+  const hosts = sshHostsOf(workFolder)
+  // Allow all sets only its own switch, and keeps the rest and the SSH hosts (core profiles.ts applyDefaults).
+  const set = (id: string, switches: Partial<Record<PermissionSwitch, boolean>>) => (id === 'allow-all' ? { allowAll: true } : switches)
+  const wasHosts = was && 'sshHosts' in was ? was.sshHosts : undefined
+  const left = {
+    ...set(picked.id, picked.switches),
+    ...(was && set(was.id, was.switches)),
+  } as Partial<Record<PermissionSwitch, boolean>>
+  const hostsLeft = was && was.id !== 'allow-all' ? wasHosts : picked.id === 'allow-all' ? hosts : picked.sshHosts
+  return [
+    { type: 'profiles.setDefault', ...(was && { profile: was.id }) },
+    ...PERMISSION_SWITCHES.flatMap((name): ClientMessage[] => {
+      const before = switchedOn(name, workFolder)
+      return left[name] === undefined || left[name] === before ? [] : [{ type: 'permission.setDefault', name, enabled: before }]
+    }),
+    ...(sameHosts(hostsLeft, hosts) ? [] : [{ type: 'permission.setSshHosts', hosts } as const]),
+  ]
+}
+
+/** Settings → Permissions: the profiles, what the page shows after them (children), then New profile under More. */
+export function ProfilesSection({ workFolder, connected, send, children }: Props & { children?: ReactNode }) {
   const custom = workFolder.profiles ?? []
   const { entries, defaultId } = profileEntries(workFolder)
-  const [selectedId, setSelectedId] = useState(defaultId)
-  // When the default changes (picked here, or Settings' switches now match another profile), it's the one shown.
-  const [shownDefault, setShownDefault] = useState(defaultId)
-  if (shownDefault !== defaultId) {
-    setShownDefault(defaultId)
-    setSelectedId(defaultId)
-  }
-  // A profile just made here isn't in the list until the core sends it back: keep it picked meanwhile.
-  const selected = entries.find((e) => e.id === selectedId) ?? entries.find((e) => e.id === defaultId)!
+  // The one whose switches show, if any.
+  const [customizing, setCustomizing] = useState<string>()
   const save = (profiles: PermissionProfile[]) => send({ type: 'profiles.set', profiles })
   const makeDefault = (id: string) => send({ type: 'profiles.setDefault', profile: id })
 
-  /** Saves a new profile made from another, picks it, and makes it the default when the one it came from was. */
+  /** Saves a new profile made from another, opens it, and makes it the default when the one it came from was. */
   const saveCopy = (from: Entry, name: string, change: Partial<Pick<Entry, 'switches' | 'sshHosts'>> = {}) => {
     const sshHosts = 'sshHosts' in change ? change.sshHosts : from.sshHosts
     const copy: PermissionProfile = { id: newId(custom), name: freeName(name, custom), switches: change.switches ?? from.switches, ...(sshHosts?.length && { sshHosts }) }
     save([...custom, copy])
     if (from.id === defaultId) makeDefault(copy.id)
-    setSelectedId(copy.id)
+    // Its row comes with the core's answer: shown then, with its switches open.
+    setCustomizing(copy.id)
+    revealSetting(settingAnchor('profile', copy.id))
   }
 
-  /** Changes the picked profile: a built-in one becomes a Custom copy, Settings' own switches change in place. */
+  /** Changes a profile: a built-in one becomes a Custom copy, Settings' own switches change in place. */
   const change = (entry: Entry, next: Partial<Pick<Entry, 'switches' | 'sshHosts'>>) => {
     if (entry.builtIn) return saveCopy(entry, 'Custom', next)
     if (entry.id === CURRENT) {
@@ -140,9 +166,16 @@ export function ProfilesSection({ workFolder, connected, send }: Props) {
     void setAllowAll(true, scope, apply)
   }
 
-  const setDefault = (entry: Entry) => {
-    if (entry.switches.allowAll) return void setAllowAll(true, `for every new ${CHAT_NOUN.one}`, () => makeDefault(entry.id))
-    makeDefault(entry.id)
+  const pick = (entry: Entry) => {
+    if (entry.id === defaultId) return
+    const apply = () => {
+      const back = undoPick(workFolder, entry)
+      makeDefault(entry.id)
+      // Back isn't asked about, even to Allow all: it was already on.
+      showToast({ message: `${PROFILES_TITLE} ${entry.name}`, action: { label: 'Undo', run: () => back.forEach(send) } })
+    }
+    if (!entry.switches.allowAll) return apply()
+    void setAllowAll(true, `in new ${CHAT_NOUN.many}, and any you haven’t set yourself`, apply)
   }
 
   const rename = (entry: Entry, name: string) => save(custom.map((p) => (p.id === entry.id ? { ...p, name } : p)))
@@ -151,184 +184,182 @@ export function ProfilesSection({ workFolder, connected, send }: Props) {
     const body = `${CHAT_NOUN.many[0]!.toUpperCase()}${CHAT_NOUN.many.slice(1)} on it move to Always ask, and say so above their message box.`
     if (!(await confirm({ text: `Delete ${entry.name}?`, body, ok: 'Delete', danger: true }))) return
     save(custom.filter((p) => p.id !== entry.id))
-    setSelectedId(defaultId === entry.id ? 'always-ask' : defaultId)
+    setCustomizing(undefined)
   }
 
   return (
     <>
-      <Section
-        id={ANCHORS.profiles}
-        title="Profiles"
-        hint={PROFILES_HINT}
-        more={PROFILES_MORE}
-        action={
-          <Button variant="ghost" size="small" className="-mx-8" disabled={!connected} onClick={() => saveCopy({ ...entries[0]!, id: '' }, 'New profile')}>
-            New profile
-          </Button>
-        }
-      >
-        <div role="radiogroup" aria-label="Profiles" className="flex flex-col py-4">
-          {entries.map((entry) => (
-            <ProfileRow key={entry.id} entry={entry} picked={entry.id === selected.id} isDefault={entry.id === defaultId} pick={() => setSelectedId(entry.id)} />
-          ))}
+      <Section id={ANCHORS.profiles} title={PROFILES_TITLE} hint={PROFILES_HINT} more={PROFILES_MORE}>
+        <div id={ANCHORS.defaultProfile} role="radiogroup" aria-label={PROFILES_TITLE} className="flex scroll-mt-12 flex-col py-4">
+          {entries.map((entry) => {
+            const isDefault = entry.id === defaultId
+            const open = entry.id === customizing
+            return (
+              <ProfileRow
+                key={entry.id}
+                entry={entry}
+                isDefault={isDefault}
+                open={open}
+                connected={connected}
+                pick={() => pick(entry)}
+                show={(on) => setCustomizing(on ? entry.id : undefined)}
+              >
+                {/* The default's is always there, hidden while shut: search and links to a switch lead to it. */}
+                {(open || isDefault) && (
+                  <ProfileDetail
+                    entry={entry}
+                    custom={custom}
+                    linked={isDefault}
+                    connected={connected}
+                    setSwitch={(name, on) => setSwitch(entry, name, on)}
+                    setHosts={(hosts) => change(entry, { sshHosts: hosts.length ? hosts : undefined })}
+                    duplicate={() => saveCopy(entry, entry.id === CURRENT ? 'Custom' : `${entry.name} copy`)}
+                    rename={(name) => rename(entry, name)}
+                    remove={() => void remove(entry)}
+                  />
+                )}
+              </ProfileRow>
+            )
+          })}
         </div>
       </Section>
-      <ProfileDetail
-        key={selected.id}
-        entry={selected}
-        custom={custom}
-        isDefault={selected.id === defaultId}
-        connected={connected}
-        setSwitch={(name, on) => setSwitch(selected, name, on)}
-        setHosts={(hosts) => change(selected, { sshHosts: hosts.length ? hosts : undefined })}
-        setDefault={() => setDefault(selected)}
-        duplicate={() => saveCopy(selected, selected.id === CURRENT ? 'Custom' : `${selected.name} copy`)}
-        rename={(name) => rename(selected, name)}
-        remove={() => void remove(selected)}
-      />
+      {children}
+      <Advanced page="permissions">
+        <Section>
+          <SettingRow id={ANCHORS.newProfile} name="Your own profile" hint={NEW_PROFILE_HINT}>
+            <Button disabled={!connected} onClick={() => saveCopy({ ...entries[0]!, id: '' }, 'New profile')}>
+              New profile
+            </Button>
+          </SettingRow>
+        </Section>
+      </Advanced>
     </>
   )
 }
 
-type RowProps = { entry: Entry; picked: boolean; isDefault: boolean; pick: () => void }
+type RowProps = { entry: Entry; isDefault: boolean; open: boolean; connected: boolean; pick: () => void; show: (open: boolean) => void; children: ReactNode }
 
-/** One profile in the list: its name, whether it's the default, and what it allows in a line. Search and links reveal it picked. */
-function ProfileRow({ entry, picked, isDefault, pick }: RowProps) {
-  const ref = useRef<HTMLButtonElement>(null)
-  const latest = useRef(pick)
-  // oxlint-disable-next-line react/refs -- the latest value, for callbacks after this render
-  latest.current = pick
-  useEffect(() => {
-    const el = ref.current
-    const reveal = () => latest.current()
+/**
+ * One profile: its name and what it allows in a line, which picks it, and Customize, which opens its switches under it.
+ * A link or search to it, or to one of its switches, opens those and never picks it.
+ */
+function ProfileRow({ entry, isDefault, open, connected, pick, show, children }: RowProps) {
+  const panel = `${settingAnchor('profile', entry.id)}-switches`
+  const reveals = (el: HTMLDivElement | null) => {
+    // At once: revealSetting scrolls to what it found right after.
+    const reveal = () => flushSync(() => show(true))
     el?.addEventListener(REVEAL_EVENT, reveal)
     return () => el?.removeEventListener(REVEAL_EVENT, reveal)
-  }, [])
+  }
   return (
-    <button
-      ref={ref}
-      type="button"
-      role="radio"
-      aria-checked={picked}
-      id={settingAnchor('profile', entry.id)}
-      data-profile={entry.id}
-      onClick={pick}
-      className={`flex scroll-mt-12 items-start gap-8 rounded-sm px-8 py-8 text-left transition-[background-color,box-shadow] not-first:mt-2 hover:bg-hover ${picked ? 'bg-raised shadow-raised' : ''}`}
-    >
-      <span className={`mt-4 flex size-12 shrink-0 items-center justify-center rounded-full border ${picked ? 'border-accent' : 'border-muted'}`} aria-hidden="true">
-        {picked && <span className="size-6 rounded-full bg-accent" />}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-2">
-        <span className="flex flex-wrap items-center gap-8">
-          <span className="flex items-center gap-6">
-            {entry.name}
-            {/* The amber shield the message box shows for it, not an amber name: on a picked or hovered row that was too faint. */}
-            {entry.switches.allowAll && (
-              <span className="shrink-0 text-amber" data-loose-profile>
-                <ShieldIcon />
+    <div ref={reveals} className="flex flex-col not-first:mt-2">
+      <div className="flex flex-wrap items-center justify-end gap-x-8">
+        {/* The room is the box's, not the button's: on a phone every button has a width of its own (styles.css). */}
+        <span className="flex min-w-[min(240px,100%)] flex-1">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={isDefault}
+            id={settingAnchor('profile', entry.id)}
+            data-profile={entry.id}
+            disabled={!connected}
+            onClick={pick}
+            className={`flex min-w-0 flex-1 scroll-mt-12 items-start gap-8 rounded-sm px-8 py-8 text-left transition-[background-color,box-shadow] enabled:hover:bg-hover ${isDefault ? 'bg-raised shadow-raised' : ''}`}
+          >
+            <span className={`mt-4 flex size-12 shrink-0 items-center justify-center rounded-full border ${isDefault ? 'border-accent' : 'border-muted'}`} aria-hidden="true">
+              {isDefault && <span className="size-6 rounded-full bg-accent" />}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-2">
+              <span className="flex items-center gap-6">
+                {entry.name}
+                {/* The amber shield the message box shows for it, not an amber name: on a picked or hovered row that was too faint. */}
+                {entry.switches.allowAll && (
+                  <span className="shrink-0 text-amber" data-loose-profile>
+                    <ShieldIcon />
+                  </span>
+                )}
               </span>
-            )}
-          </span>
-          {isDefault && <span className={`${PILL} border-accent text-accent`}>Default</span>}
+              <span className="text-sm text-muted">{entry.about}</span>
+            </span>
+          </button>
         </span>
-        <span className="text-sm text-muted">{entry.about}</span>
-      </span>
-    </button>
+        {/* py-6 is a finger's room (44 px) once the button is on a line between two profiles. */}
+        <span className="group py-6" data-customize={entry.id} data-open={open || undefined}>
+          <Button variant="ghost" size="small" aria-label={`Customize ${entry.name}`} aria-expanded={open} aria-controls={open ? panel : undefined} onClick={() => show(!open)}>
+            <span className="flex items-center gap-6">
+              Customize
+              <Chevron />
+            </span>
+          </Button>
+        </span>
+      </div>
+      <div id={panel} hidden={!open} className="pl-28" data-profile-switches={entry.id}>
+        {children}
+      </div>
+    </div>
   )
 }
 
 type DetailProps = {
   entry: Entry
   custom: readonly PermissionProfile[]
-  isDefault: boolean
+  /** Whether its rows carry the anchors links and search use: only the default's do, as an id is on the page once. */
+  linked: boolean
   connected: boolean
   setSwitch: (name: PermissionSwitch, on: boolean) => void
   setHosts: (hosts: SshHost[]) => void
-  setDefault: () => void
   duplicate: () => void
   rename: (name: string) => void
   remove: () => void
 }
 
-// Allow all last, under the switches it overrides.
-const SWITCH_ORDER = [...PERMISSION_SWITCHES.filter((s) => s !== 'allowAll'), 'allowAll' as const]
-
-/** What the picked profile allows: its name, whether it's the default, every switch and its SSH hosts. */
-function ProfileDetail({ entry, custom, isDefault, connected, setSwitch, setHosts, setDefault, duplicate, rename, remove }: DetailProps) {
-  const allowAll = entry.switches.allowAll
-  const editableName = !entry.builtIn && entry.id !== CURRENT
-  const title = (
-    <span className="flex flex-wrap items-center gap-8">
-      {entry.name}
-      {entry.builtIn && (
-        <Hint text={BUILT_IN_HINT}>
-          <span className={`${PILL} font-sans tracking-normal normal-case`} tabIndex={0}>
-            Preset
-          </span>
-        </Hint>
-      )}
-    </span>
-  )
+/** What a profile allows: its name if it's the user's, every switch that matters and its SSH hosts. */
+function ProfileDetail({ entry, custom, linked, connected, setSwitch, setHosts, duplicate, rename, remove }: DetailProps) {
+  const own = !entry.builtIn && entry.id !== CURRENT
   const row = (name: PermissionSwitch) => {
     const { label, about, amberWhileOn } = PERMISSIONS[name]
     const on = entry.switches[name]
     return (
-      <SettingRow
-        key={name}
-        id={settingAnchor('permission', name)}
-        name={
-          <Hint text={about}>
-            <span className={`w-fit ${amberWhileOn && on ? 'text-amber' : ''}`} tabIndex={0}>
-              {label}
-            </span>
-          </Hint>
-        }
-        description={name === 'allowAll' && on && <span className="text-amber">{ALLOW_ALL_ON}</span>}
-      >
-        <Switch label={label} checked={on} disabled={!connected} onChange={(next) => setSwitch(name, next)} />
-      </SettingRow>
+      <div key={name} className={FOR_COMMANDS.includes(name) ? 'border-t pl-16' : 'border-t'}>
+        <SettingRow
+          id={linked ? settingAnchor('permission', name) : undefined}
+          name={
+            <Hint text={about}>
+              <span className={`w-fit ${amberWhileOn && on ? 'text-amber' : ''}`} tabIndex={0}>
+                {label}
+              </span>
+            </Hint>
+          }
+          description={name === 'allowAll' && on && <span className="text-amber">{ALLOW_ALL_ON}</span>}
+        >
+          <Switch label={label} checked={on} disabled={!connected} onChange={(next) => setSwitch(name, next)} />
+        </SettingRow>
+      </div>
     )
   }
   return (
-    <Section
-      id={settingAnchor('profile-detail')}
-      title={title}
-      action={
-        <span className="-mx-8 flex flex-wrap gap-6">
-          <Button variant="ghost" size="small" disabled={!connected} onClick={duplicate} aria-label={entry.id === CURRENT ? 'Save as profile' : `Duplicate ${entry.name}`}>
-            {entry.id === CURRENT ? 'Save as profile' : 'Duplicate'}
+    <>
+      <div className="flex flex-wrap items-center gap-x-8 py-4 text-sm text-muted">
+        <span className="min-w-[min(180px,100%)] flex-1">{entry.builtIn ? BUILT_IN_HINT : own ? OWN_HINT : null}</span>
+        <Button variant="ghost" size="small" disabled={!connected} onClick={duplicate} aria-label={entry.id === CURRENT ? 'Save as profile' : `Duplicate ${entry.name}`}>
+          {entry.id === CURRENT ? 'Save as profile' : 'Duplicate'}
+        </Button>
+        {own && (
+          <Button variant="ghost" size="small" disabled={!connected} onClick={remove} aria-label={`Delete ${entry.name}`}>
+            Delete
           </Button>
-          {editableName && (
-            <Button variant="ghost" size="small" disabled={!connected} onClick={remove} aria-label={`Delete ${entry.name}`}>
-              Delete
-            </Button>
-          )}
-        </span>
-      }
-    >
-      {editableName && <NameRow entry={entry} custom={custom} connected={connected} rename={rename} />}
-      <SettingRow
-        id={ANCHORS.defaultProfile}
-        name="Default"
-        description={isDefault ? <Hint text={DEFAULT_HINT}><span tabIndex={0}>New {CHAT_NOUN.many} and subagents use this</span></Hint> : undefined}
-      >
-        {!isDefault && (
-          <Hint text={DEFAULT_HINT}>
-            <Button size="small" disabled={!connected} onClick={setDefault}>
-              Make default
-            </Button>
-          </Hint>
         )}
-      </SettingRow>
-      {(allowAll ? (['allowAll'] as const) : SWITCH_ORDER).map(row)}
-      {allowAll ? (
+      </div>
+      {own && <NameRow entry={entry} custom={custom} connected={connected} rename={rename} />}
+      {shownSwitches(entry.switches).map(row)}
+      {entry.switches.allowAll ? (
         <p className="border-t py-12 text-sm text-muted">{FOLDED_SWITCHES}</p>
       ) : (
-        <div id={ANCHORS.sshHosts} className="scroll-mt-12 rounded-sm border-t py-12 transition-[background-color,box-shadow]">
+        <div id={linked ? ANCHORS.sshHosts : undefined} className="scroll-mt-12 rounded-sm border-t py-12 transition-[background-color,box-shadow]">
           <SshHostsEditor hosts={entry.sshHosts ?? []} explained disabled={!connected} onChange={setHosts} />
         </div>
       )}
-    </Section>
+    </>
   )
 }
 

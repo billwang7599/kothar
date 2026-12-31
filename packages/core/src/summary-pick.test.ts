@@ -1,5 +1,5 @@
 // Which model writes memory summaries (summaryPick): the cheapest an engine that's on offers, unless the user picked
-// one in Settings → Engines → Models → Summaries, and the cheapest again whenever that pick can't run.
+// one in Settings → Engines → More → Summaries, and the cheapest again whenever that pick can't run.
 import { describe, expect, it } from 'vitest'
 import { openModels } from './models.ts'
 import { summaryPick, type EngineInfo } from './shared.ts'

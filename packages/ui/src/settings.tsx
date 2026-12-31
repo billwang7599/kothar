@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { m } from 'motion/react'
 import { Tabs } from 'radix-ui'
-import { confirm, Hint, MOTION, SECTION_LABEL, Select, unsavedChanges, useEscCancels } from './controls.tsx'
+import { Chevron, confirm, Hint, MOTION, SECTION_LABEL, Select, unsavedChanges, useEscCancels } from './controls.tsx'
 import { PopupFrame } from './extension-popups.tsx'
 import { Icon } from './panel-icons.tsx'
 import { GLIDE_ROW, HoverGlide } from './hover-glide.tsx'
@@ -31,6 +31,7 @@ import { PHONE_PAGE_INTRO, PhonePage } from './settings/phone.tsx'
 import { PAGE_ICONS, SETTINGS_GROUPS } from './settings/page-list.ts'
 import { SETTINGS_BODY } from './settings/rows.tsx'
 import { BY_FINGER } from './layout.ts'
+import { onPairedDevice } from './paired-device.ts'
 import { mediaMatches } from './reduced-motion.ts'
 
 /** Community extensions' switch on the Marketplace page, where links to the old Extensions page land. */
@@ -46,17 +47,6 @@ const PAGES = [
     id: 'appearance',
     title: 'Appearance',
     body: ({ openMarketplace, extensions }: PageProps) => <AppearancePage openMarketplace={openMarketplace} extensions={extensions} />,
-  },
-  {
-    // A page of its own, as ⌘/ and search treat it, rather than the end of General.
-    id: 'shortcuts',
-    title: 'Shortcuts',
-    intro: 'Click an action’s keys, then press new ones. Esc cancels, Delete clears.',
-    body: () => (
-      <section id={ANCHORS.shortcuts}>
-        <ShortcutsPage />
-      </section>
-    ),
   },
   {
     id: 'phone',
@@ -79,7 +69,7 @@ const PAGES = [
   {
     id: 'agents',
     title: 'Agents',
-    intro: 'Subagents and the models they use, and what agents are told.',
+    intro: 'What every agent knows about you, and how they share work.',
     body: (props: PageProps) => <AgentsPage {...props} />,
   },
   {
@@ -88,19 +78,7 @@ const PAGES = [
     intro: PERMISSIONS_INTRO,
     body: (props: PageProps) => <PermissionsPage {...props} />,
   },
-  {
-    id: 'tools',
-    title: 'Tools and context',
-    intro: TOOLS_PAGE_INTRO,
-    body: (props: PageProps) => <ToolsPage {...props} />,
-  },
   // Parts of Kothar with a page of their own (OWN_PAGES), not rows on Extensions; each shows while this Kothar has it.
-  {
-    id: 'plan',
-    title: 'Plan',
-    part: true,
-    body: (props: PageProps) => <PartPage page="plan" {...props} />,
-  },
   {
     id: 'memory',
     title: 'Memory',
@@ -126,11 +104,35 @@ const PAGES = [
     body: (props: PageProps) => <PartPage page="browser" {...props} />,
   },
   {
-    // First under Installed: the Marketplace's switch and Browse… at the very top, then Community extensions.
+    // First under Installed: Browse… at the very top, then Community extensions.
     id: 'marketplace',
     title: 'Marketplace',
     intro: 'Where you find extensions, themes, skills and MCP servers. Each extension you install gets a row of its own below.',
     body: (props: PageProps) => <CommunitySection {...props} />,
+  },
+  // Under More, the list's last group.
+  {
+    // A page of its own, as ⌘/ and search treat it, rather than the end of General.
+    id: 'shortcuts',
+    title: 'Shortcuts',
+    intro: 'Click an action’s keys, then press new ones. Esc cancels, Delete clears.',
+    body: () => (
+      <section id={ANCHORS.shortcuts}>
+        <ShortcutsPage />
+      </section>
+    ),
+  },
+  {
+    id: 'plan',
+    title: 'Plan',
+    part: true,
+    body: (props: PageProps) => <PartPage page="plan" {...props} />,
+  },
+  {
+    id: 'tools',
+    title: 'Tools and context',
+    intro: TOOLS_PAGE_INTRO,
+    body: (props: PageProps) => <ToolsPage {...props} />,
   },
 ] as const satisfies readonly Page[]
 
@@ -164,7 +166,7 @@ export type SettingsPage = PageId | `${PageId}#${string}`
 export const pageOf = (link: string): { page: string; anchor?: string } => {
   const [page = '', anchor] = link.split(/#(.*)/s)
   // Shortcuts was the end of General; old general#…shortcut… links land on its own page.
-  // Engine tools moved from Engines' Advanced to Tools and context.
+  // Engine tools moved from Engines' Advanced (now More) to Tools and context.
   if (page === 'engines' && anchor && /^(section-engine-tools|setting-engine-tool-)/.test(anchor)) return { page: 'tools', anchor }
   if (page === 'general' && anchor && /^(section-shortcuts|setting-shortcuts?-)/.test(anchor)) return { page: 'shortcuts', anchor }
   // A part of Kothar with a page of its own (Memory, Browser…) was an extension's page and a row on Extensions: its old
@@ -201,17 +203,18 @@ const withoutPage = (moved: { page: string; anchor?: string }, extensions: Exten
   return { page: place.page, anchor }
 }
 
+type PageGroup<T> = { title: string; heading: boolean; folded: boolean; pages: T[] }
+
 /**
- * The nav's pages under their group headings (SETTINGS_GROUPS); a page no group names goes in the last. Empty groups go.
- * The last group (Installed) shows its heading only once it holds an installed extension: with nothing installed it's just
- * the Marketplace row, which isn't an installed extension, so it sits there in the same place with no heading.
+ * The nav's pages under their group headings (SETTINGS_GROUPS); a page no group names goes under Installed. Empty groups
+ * go. Installed shows its heading only once it holds an installed extension: with nothing installed it's just the
+ * Marketplace row, which isn't an installed extension, so it sits there in the same place with no heading.
  */
-export function groupPages<T extends { id: string }>(pages: readonly T[]): { title: string; heading: boolean; pages: T[] }[] {
+export function groupPages<T extends { id: string }>(pages: readonly T[]): PageGroup<T>[] {
   const named = new Set(SETTINGS_GROUPS.flatMap((g) => g.pages))
-  const last = SETTINGS_GROUPS.length - 1
-  return SETTINGS_GROUPS.map((group, i) => {
-    const own = pages.filter((p) => group.pages.includes(p.id) || (i === last && !named.has(p.id)))
-    return { title: group.title, heading: i !== last || own.some((p) => !named.has(p.id)), pages: own }
+  return SETTINGS_GROUPS.map(({ title, pages: ids, rest, folded = false }) => {
+    const own = pages.filter((p) => ids.includes(p.id) || (rest && !named.has(p.id)))
+    return { title, heading: !rest || own.some((p) => !named.has(p.id)), folded, pages: own }
   }).filter((group) => group.pages.length > 0)
 }
 
@@ -220,6 +223,29 @@ const groupId = (title: string) => `settings-group-${title.toLowerCase().replace
 /** Whether a key press is typing into something, where / is a character and not the search key. */
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+
+const MORE_PAGES_KEY = 'kothar.settings.morePages'
+
+/**
+ * Whether More, the list's folded group, is open: as the user last left it, and always on going to one of its pages (a
+ * link, search, ⌘/), which isn't remembered. Shut on such a page, it still lists that page.
+ */
+function useMorePages(there: boolean, visit: string) {
+  const [kept, setKept] = useState(() => localStorage.getItem(MORE_PAGES_KEY) === 'true')
+  const [came, setCame] = useState(there)
+  const [was, setWas] = useState(visit)
+  if (was !== visit) {
+    setWas(visit)
+    setCame(there)
+  }
+  const shown = kept || came
+  const toggle = () => {
+    setKept(!shown)
+    setCame(false)
+    localStorage.setItem(MORE_PAGES_KEY, String(!shown))
+  }
+  return [shown, toggle] as const
+}
 
 const NARROW = '(max-width: 600px)'
 const watchNarrow = (change: () => void) => {
@@ -274,8 +300,11 @@ export function SettingsDialog({ open, page, openPage, close, back = false, land
   const moved = withoutPage(pageOf(page), props.extensions)
   const current = pages.find((p) => p.id === moved.page) ?? fixed[0]!
   const navId = current.id
-  const groups = groupPages(nav)
   const narrow = useSyncExternalStore(watchNarrow, isNarrow)
+  // A paired phone has no keyboard to change keys for: Shortcuts is listed there only while a link has it open.
+  const hidden = narrow && BY_FINGER && onPairedDevice() && navId !== 'shortcuts' ? 'shortcuts' : undefined
+  const groups = groupPages(nav.filter((p) => p.id !== hidden))
+  const [moreShown, toggleMore] = useMorePages(groups.some((g) => g.folded && g.pages.includes(current)), `${open} ${page}`)
   // A link to a place on a page, or to a page that's now a section of another: show it.
   useEffect(() => {
     if (open && moved.anchor) revealSetting(moved.anchor)
@@ -283,9 +312,9 @@ export function SettingsDialog({ open, page, openPage, close, back = false, land
   const [query, setQuery] = useState('')
   const { engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, accounts, chats = [] } = props
   const setUp = setUpDone(engines, accounts, chats, workFolder.setup)
-  const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp })
+  const index = settingsIndex({ engines, extensions, corePrompts, communityExtensions, workFolder, engineTools, setUp, marketplace: props.marketplace })
   const titleOf = (id: string) => pages.find((p) => p.id === id)?.title ?? id
-  const results = searchSettings(index, query, titleOf).filter((r) => pages.some((p) => p.id === r.page))
+  const results = searchSettings(index, query, titleOf).filter((r) => r.page !== hidden && pages.some((p) => p.id === r.page))
   const go = (entry: SettingEntry) => {
     openPage(entry.page as SettingsPage)
     revealSetting(entry.anchor)
@@ -341,39 +370,61 @@ export function SettingsDialog({ open, page, openPage, close, back = false, land
                           label="Page"
                           className="w-full"
                           value={navId}
-                          options={nav.map((p) => ({ value: p.id, label: p.title }))}
+                          options={groups.flatMap((g) => g.pages.map((p) => ({ value: p.id, label: p.title, group: g.title })))}
                           onChange={(id) => openPage(id as SettingsPage)}
                         />
                       </div>
                     ) : (
-                      <Tabs.List
-                        aria-label="Settings"
-                        className="relative isolate flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pr-0 pb-12 pl-8"
-                      >
+                      <div className="relative isolate flex min-h-0 flex-1 scroll-inset flex-col overflow-y-auto pr-0 pb-12 pl-8" data-settings-nav>
                         <HoverGlide />
-                        {groups.map((group, i) => (
-                          // A group is a heading and its pages; the heading is a label, not a tab, so arrows skip it.
-                          // The sidebar's group label (SECTION_LABEL), 12 above a group (DESIGN.md → Spacing scale: between
-                          // groups), none above the first: the search box's own 12 below already sets it apart.
-                          // Not role="group": a tablist may hold only tabs, or screen readers lose the tabs inside it.
-                          // Each tab names its group as its description instead.
-                          // A group with no heading (Installed with nothing installed) keeps the same 12 above it.
-                          <div
-                            key={group.title}
-                            data-settings-group={groupId(group.title)}
-                            className={`flex flex-col gap-1 ${i && !group.heading ? 'mt-12' : ''}`}
-                          >
-                            {group.heading && (
-                              <p id={groupId(group.title)} className={`mx-8 mb-4 ${i ? 'mt-12' : ''} ${SECTION_LABEL}`}>
+                        <Tabs.List aria-label="Settings" className="flex flex-col gap-1">
+                          {groups.filter((group) => !group.folded).map((group, i) => (
+                            // A group is a heading and its pages; the heading is a label, not a tab, so arrows skip it.
+                            // The sidebar's group label (SECTION_LABEL), 12 above a group (DESIGN.md → Spacing scale: between
+                            // groups), none above the first: the search box's own 12 below already sets it apart.
+                            // Not role="group": a tablist may hold only tabs, or screen readers lose the tabs inside it.
+                            // Each tab names its group as its description instead.
+                            // A group with no heading (Installed with nothing installed) keeps the same 12 above it.
+                            <div
+                              key={group.title}
+                              data-settings-group={groupId(group.title)}
+                              className={`flex flex-col gap-1 ${i && !group.heading ? 'mt-12' : ''}`}
+                            >
+                              {group.heading && (
+                                <p id={groupId(group.title)} className={`mx-8 mb-4 ${i ? 'mt-12' : ''} ${SECTION_LABEL}`}>
+                                  {group.title}
+                                </p>
+                              )}
+                              {group.pages.map((p) => (
+                                <NavTab key={p.id} page={p} communityOn={communityOn} waiting={!!p.extension && waiting(p.extension)} group={group.heading ? groupId(group.title) : undefined} />
+                              ))}
+                            </div>
+                          ))}
+                        </Tabs.List>
+                        {/* A tablist may hold only tabs, so More's button sits between two of them. */}
+                        {groups.filter((group) => group.folded).map((group) => {
+                          const listed = group.pages.filter((p) => moreShown || p === current)
+                          return (
+                            <div key={group.title} data-settings-group={groupId(group.title)} data-open={moreShown || undefined} className="group mt-12 flex flex-col gap-1">
+                              <button
+                                type="button"
+                                {...GLIDE_ROW}
+                                aria-expanded={moreShown}
+                                className={`flex h-control shrink-0 items-center gap-6 rounded px-8 text-left ${SECTION_LABEL} hover:text-text`}
+                                onClick={toggleMore}
+                              >
                                 {group.title}
-                              </p>
-                            )}
-                            {group.pages.map((p) => (
-                              <NavTab key={p.id} page={p} communityOn={communityOn} waiting={!!p.extension && waiting(p.extension)} group={group.heading ? groupId(group.title) : undefined} />
-                            ))}
-                          </div>
-                        ))}
-                      </Tabs.List>
+                                <Chevron />
+                              </button>
+                              {listed.length > 0 && (
+                                <Tabs.List aria-label="More settings" className="flex flex-col gap-1">
+                                  {listed.map((p) => <NavTab key={p.id} page={p} communityOn={communityOn} waiting={false} />)}
+                                </Tabs.List>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
                     )}
                   </div>
                   {nav.map((tab) => {
@@ -490,7 +541,7 @@ function SearchBox({ query, setQuery, first, go }: SearchProps) {
 }
 
 function Results({ results, titleOf, go }: { results: SettingEntry[]; titleOf: (page: string) => string; go: (entry: SettingEntry) => void }) {
-  if (!results.length) return <p className="px-16 text-sm text-muted">No settings match.</p>
+  if (!results.length) return <p className="px-16 text-sm text-muted">Nothing found. Try another word.</p>
   return (
     <ul aria-label="Matching settings" className="flex min-h-0 flex-1 scroll-inset flex-col gap-1 overflow-y-auto pr-0 pb-12 pl-8 max-[600px]:max-h-200">
       {results.map((entry) => (

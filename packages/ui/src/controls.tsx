@@ -1220,7 +1220,7 @@ export function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: numb
     }
   }, [hovered, focused, id, dismiss, count, fullMs, asks])
   return (
-    <m.div {...MOTION.collapse}>
+    <m.div {...MOTION.collapse} data-toast>
       <div
         className={`mb-8 flex items-start gap-8 ${decline ? 'flex-wrap' : ''} rounded-lg border bg-elevated py-8 pr-6 shadow-floating ${kind === 'error' ? 'border-l-3 border-l-red pl-12' : 'pl-14'}`}
         data-kind={kind}
@@ -1306,9 +1306,10 @@ function useAboveComposer(active: boolean) {
 
 /**
  * Whether a popup's outside press or focus landed on a toast: a popup ignores it (onInteractOutside), so a toast's
- * button, such as a theme's Undo over the Marketplace, works without closing the popup it was pressed over.
+ * button, such as a theme's Undo over the Marketplace, works without closing the popup it was pressed over. The popup asks
+ * a moment after the press, when the toast may be off the page (Reduce Motion), so the toast itself counts too.
  */
-export const onToast = (e: Event) => e.target instanceof Element && !!e.target.closest('[data-toasts]')
+export const onToast = (e: Event) => e.target instanceof Element && !!e.target.closest('[data-toast], [data-toasts]')
 
 const inToasts = (node: EventTarget | null) => node instanceof Element && !!node.closest('[data-toasts]')
 const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'

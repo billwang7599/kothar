@@ -32,15 +32,17 @@ export function profileSummary(id: string, custom: readonly PermissionProfile[] 
 
 /** What a set of switches lets run without asking, in a line. */
 export function switchesSummary(switches: Partial<Record<PermissionSwitch, boolean>>, hosts = 0) {
-  if (switches.allowAll) return 'No sandbox, and every request is approved without asking.'
+  if (switches.allowAll) return BUILT_IN_PROFILES.find((p) => p.id === 'allow-all')!.about
+  // Commands run unasked only in the sandbox, which edits anywhere turns off (permissions.ts decide).
+  const commands = switches.autoRunCommands && !switches.editAnywhere
   const free = [
-    switches.autoRunCommands && (switches.autoNetworkCommands ? 'commands, network too' : 'commands'),
-    switches.autoEnvCommands && switches.autoRunCommands && '.env files',
+    'edits in the space',
+    commands && (switches.autoNetworkCommands ? 'commands, network too' : 'commands'),
+    commands && switches.autoEnvCommands && '.env files',
     switches.autoRead ? 'reads' : switches.autoReadInSpace && 'reads in the space',
     switches.autoFetch && 'web pages',
     switches.autoMcp && 'MCP tools',
-    hosts > 0 && `${hosts} SSH host${hosts === 1 ? '' : 's'}`,
+    commands && hosts > 0 && `${hosts} SSH host${hosts === 1 ? '' : 's'}`,
   ].filter(Boolean)
-  const runs = free.length ? `Without asking: ${free.join(', ')}.` : 'Everything asks.'
-  return `${runs} ${switches.editAnywhere ? 'Not sandboxed: edits outside ask.' : 'Sandboxed.'}`
+  return `Without asking: ${free.join(', ')}. Edits elsewhere ${switches.editAnywhere ? 'ask' : 'are refused'}.`
 }

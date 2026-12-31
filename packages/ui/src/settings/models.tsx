@@ -1,5 +1,5 @@
-// Settings → Engines → Models: one ordered list of models per role, Kothar's own (Chat, Workers) and each one an extension that's on
-// declares (Extension.modelRoles).
+// Settings → Engines → Models: the ordered list of models chats run. Under More, one per other role: subagents', each one an
+// extension that's on declares (Extension.modelRoles), and the model that writes summaries.
 import {
   levelsOf,
   summaryPick,
@@ -31,18 +31,17 @@ type ModelListsProps = {
   send: (m: ClientMessage) => void
   /** Only these roles' lists, for a page that shows one role's beside what it's for. */
   roles?: string[]
-  /** Each list's anchor, when another page also shows it. */
-  anchorOf?: (role: string) => string
   /** Rows after the lists, in the same card, such as the Summaries model. */
   after?: ReactNode
 }
 
-export function ModelListsSection({ engines, lists, extensions, connected, send, roles, anchorOf = (role) => settingAnchor('models', role), after }: ModelListsProps) {
+export function ModelListsSection({ engines, lists, extensions, connected, send, roles, after }: ModelListsProps) {
   const choices = modelChoices(engines)
-  const quiet = engines.filter((e) => e.enabled && !e.models?.length)
+  // Said once, beside the Chat list.
+  const quiet = roles && !roles.includes('chat') ? [] : engines.filter((e) => e.enabled && !e.models?.length)
   const engineOf = (id: string) => engines.find((e) => e.id === id)
   return (
-    <section className="flex flex-col" aria-label="Models">
+    <section className="flex flex-col" aria-label={roles && !roles.includes('chat') ? 'Models for other work' : 'Models'}>
       {quiet.map((e) => (
         <p key={e.id} className="pb-8 text-muted">
           {engineName(e)} lists no models{engineProblem(e) && ` (${engineProblem(e)})`}.
@@ -132,7 +131,7 @@ export function ModelListsSection({ engines, lists, extensions, connected, send,
           return (
             <SettingRow
               key={role}
-              id={anchorOf(role)}
+              id={settingAnchor('models', role)}
               name={name}
               hint={description || undefined}
               description={extension && `From ${extension}`}
@@ -162,6 +161,40 @@ export function ModelListsSection({ engines, lists, extensions, connected, send,
   )
 }
 
+type OtherModelsProps = Pick<ModelListsProps, 'engines' | 'lists' | 'extensions'> & { memory?: MemorySettings }
+
+/** What runs on a model of its own instead of the Chat list's: each other list with models, by the first that can run, and a picked summary model. */
+export function otherModels({ engines, lists, extensions, memory }: OtherModelsProps): { name: string; model: string }[] {
+  const choices = modelChoices(engines)
+  const others = modelRolesOf(extensions).flatMap(({ id, label }) => {
+    const list = id === 'chat' ? [] : (lists[id] ?? [])
+    const runs = list.map((row) => choices.find((c) => c.engine === row.engine && c.model === row.model)).find(Boolean)
+    return list[0] ? [{ name: label, model: runs?.name ?? `${list[0].model} (can’t run now)` }] : []
+  })
+  const pick = summaryPick(engines, memory)
+  if (memory?.model === undefined || pick.unavailable) return others
+  return [...others, { name: 'Summaries', model: summaryModelName(engines, pick.engine, pick.model) ?? memory.model }]
+}
+
+// Named from any engine, on or off, so a pick that can't run still reads by its model's name.
+const summaryModelName = (engines: EngineInfo[], engine?: string, model?: string) =>
+  engines.find((e) => e.id === engine)?.models?.find((m) => m.id === model)?.label ?? model
+/** What a summary model that was picked is called, with its engine. */
+const savedSummaryName = (engines: EngineInfo[], { engine, model }: MemorySettings) =>
+  engine === undefined ? undefined : `${summaryModelName(engines, engine, model) ?? 'Its usual model'} · ${engineName(engines.find((e) => e.id === engine)) || engine}`
+
+/** Says a picked summary model can't run, and what does instead; nothing while it can. */
+export function SummaryProblem({ engines, memory = {} }: { engines: EngineInfo[]; memory?: MemorySettings }) {
+  const pick = summaryPick(engines, memory)
+  if (!pick.unavailable) return null
+  const cheapest = summaryModelName(engines, pick.cheapest.engine, pick.cheapest.model)
+  return (
+    <p role="status" className="text-sm text-amber">
+      {savedSummaryName(engines, memory)} can&apos;t run now, so {cheapest ? `summaries use ${cheapest}` : 'no summaries are written until an engine that can is on'}.
+    </p>
+  )
+}
+
 const CHEAPEST = 'cheapest'
 const SUMMARIES_HINT =
   'Writes the short summaries that let agents remember long chats, in the background on your own login. A few calls ' +
@@ -174,17 +207,14 @@ type SummaryModelProps = {
   send: (m: ClientMessage) => void
 }
 
-/** Settings → Engines → Models → Summaries: the one model that writes memory summaries, the cheapest unless picked. */
+/** Settings → Engines → More → Summaries: the one model that writes memory summaries, the cheapest unless picked. */
 export function SummaryModelRow({ engines, memory = {}, connected, send }: SummaryModelProps) {
   const pick = summaryPick(engines, memory)
   // Only engines that can make one-shot calls can write summaries.
   const choices = modelChoices(engines).filter((c) => engines.some((e) => e.id === c.engine && e.completes))
-  // Named from any engine, on or off, so a pick that can't run still reads by its model's name.
-  const nameOf = (engine?: string, model?: string) =>
-    engines.find((e) => e.id === engine)?.models?.find((m) => m.id === model)?.label ?? model
-  const cheapest = nameOf(pick.cheapest.engine, pick.cheapest.model)
+  const cheapest = summaryModelName(engines, pick.cheapest.engine, pick.cheapest.model)
   const saved = memory.engine !== undefined && memory.model !== undefined ? modelKey({ engine: memory.engine, model: memory.model }) : undefined
-  const savedName = memory.engine !== undefined ? `${nameOf(memory.engine, memory.model) ?? 'Its usual model'} · ${engineName(engines.find((e) => e.id === memory.engine)) || memory.engine}` : undefined
+  const savedName = savedSummaryName(engines, memory)
   const options = [
     { value: CHEAPEST, label: cheapest ? `Cheapest available (${cheapest})` : 'Cheapest available' },
     ...choices.map((c) => ({ value: modelKey(c), label: c.label, rowLabel: c.name, group: c.group })),
@@ -197,13 +227,7 @@ export function SummaryModelRow({ engines, memory = {}, connected, send }: Summa
       id={settingAnchor('models', 'summaries')}
       name="Summaries"
       description="Writes memory summaries"
-      below={
-        pick.unavailable && (
-          <p role="status" className="text-sm text-amber">
-            {savedName} can&apos;t run now, so {cheapest ? `summaries use ${cheapest}` : 'no summaries are written until an engine that can is on'}.
-          </p>
-        )
-      }
+      below={pick.unavailable && <SummaryProblem engines={engines} memory={memory} />}
     >
       <Select
         label="Model for summaries"

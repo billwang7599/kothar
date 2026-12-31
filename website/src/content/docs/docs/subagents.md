@@ -24,22 +24,26 @@ work, or when you ask for one. To change that, edit what agents are told (see be
 **Settings → Agents → Subagents** sets:
 
 - **Let agents start subagents**.
-- **Max running per chat**: a slider from 1 to 10; every subagent counts, an extension's too. More wait for a slot.
+- **How many at once**: a slider for each chat, from 1 to 10; every subagent counts, an extension's too. More wait for a slot.
   New installs start at 2; installs from before keep 4 (one saved with no limit shows No limit until you move it).
   Each subagent may get its own worktree of the repo and runs its own session on your login, so a higher limit uses
   more disk space and more of your usage limits at once.
+
+Under **More** on the same page:
+
 - **Own worktree per subagent** (see below).
 - **Agents pick models**: off by default. On, an agent can name the model each subagent runs on, from the models your
   engines offer (engines that are on and signed in). A model it names wins over the subagent models and over any
   model list a task's role would use. A model that isn't available is refused, with the ones that are, and nothing
   starts; it never quietly falls back. Off, agents aren't offered a model at all.
 
-**Subagent models**, just below, is the list of models subagents run, the same list as in **Settings → Engines → Models**.
+**Subagent models**, there too, opens the list of models subagents run, in **Settings → Engines → More → Models for other
+work**. Empty, they use the Chat list.
 
 A subagent's own view, which has no message box, names the model it runs on in its bar: "Subagent of Plans · Sonnet ·
 view only".
 
-What agents are told about subagents is under **Settings → Agents → Advanced → Prompts**. **Reset** puts back the
+What agents are told about subagents is under **Settings → Agents → More → Prompts**. **Reset** puts back the
 default.
 
 ## A worktree for each subagent
@@ -47,7 +51,7 @@ default.
 In a space with git folders, each subagent gets its own git worktree, on a branch of its own (`kothar-subagent/…`).
 Subagents running side by side never edit the same files.
 
-- In a folder edited **In the folder** (Settings → General → Where agents edit, the default), the lead works in your
+- In a folder edited **In the folder** (Settings → General → More → Where agents edit, the default), the lead works in your
   folder and each subagent's worktree is made from its last commit, so edits you haven't committed aren't in it. Merge
   and Squash put its work onto whatever branch your folder has checked out then. If you have uncommitted edits to a
   file it changed, or staged changes, nothing is merged until you commit or stash them; a conflict undoes the merge.

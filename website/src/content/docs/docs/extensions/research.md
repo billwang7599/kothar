@@ -25,6 +25,6 @@ Research's page in **Settings**, under **Installed**, once it's installed:
   login.
 - **Ask before starting research:** shows the plan and waits for **Start** before any subagent runs. On by default.
 - **Subagents per research** and **Sources per research:** lower the depth's limits. Empty uses each depth's own.
-- **Subagents use:** which model list in **Settings → Engines → Models** research subagents run on. **Searching
+- **Subagents use:** which model list in **Settings → Engines → More** research subagents run on. **Searching
   models** by default.
 - **Show research subagents' reports in the chat:** off by default, so only the final report shows.

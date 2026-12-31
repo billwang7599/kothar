@@ -41,7 +41,7 @@ test('a shortcut conflict asks a plain question', () => {
   expect(takenBy('Mod+Shift+O', ['New space from folder'])).toMatch(/ is used by New space from folder\. Use it here instead\?$/)
 })
 
-test('a fold’s › is hidden from screen readers, so a heading reads “Advanced”, not “greater than Advanced”', () => {
+test('a fold’s › is hidden from screen readers, so a heading reads “More”, not “greater than More”', () => {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   act(() => root.render(<Chevron />))

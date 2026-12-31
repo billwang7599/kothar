@@ -28,13 +28,13 @@ import { PermissionViewContext } from './waiting-card.ts'
 
 /**
  * The one short line under each built-in profile in the shield's menu. The full rules (profileSummary's about) go in
- * the row's tooltip, so the menu reads as four choices, not a wall of text, and "Sandboxed." isn't said three times.
+ * the row's tooltip, so the menu reads as four choices, not a wall of text.
  */
 export const PROFILE_LINES: Record<string, string> = {
-  'always-ask': 'Asks before anything',
-  'read-only': 'Reads freely, asks to change things',
-  'allow-within-space': 'Works freely inside this space',
-  'allow-all': 'No sandbox, never asks',
+  'always-ask': 'Edits this space’s files, asks for more',
+  'read-only': 'Reads your files, edits this space’s',
+  'allow-within-space': 'Rarely asks, edits only in this space',
+  'allow-all': 'Never asks, can change anything',
   custom: 'Matches no profile',
 }
 
@@ -42,7 +42,7 @@ export const PROFILE_LINES: Record<string, string> = {
 export function shortSwitchesLine(switches: Partial<Record<PermissionSwitch, boolean>>) {
   if (switches.allowAll) return PROFILE_LINES['allow-all']!
   const free = [
-    switches.autoRunCommands && 'commands',
+    switches.autoRunCommands && !switches.editAnywhere && 'commands',
     (switches.autoRead || switches.autoReadInSpace) && 'reads',
     switches.autoFetch && 'web pages',
     switches.autoMcp && 'MCP tools',

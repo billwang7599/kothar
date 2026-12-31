@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ClientMessage, EngineInfo, ModelRow } from '@kothar/core/shared'
-import { ModelListsSection } from './models.tsx'
+import { ModelListsSection, otherModels } from './models.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
@@ -63,4 +63,13 @@ test('two models move and come out by icon buttons with names, drawn from the ic
   expect(sent.at(-1)).toEqual({ type: 'models.setList', role: 'chat', models: [row('Haiku'), row('Opus')] })
   act(() => buttonsIn('Chat')[5]!.click())
   expect(sent.at(-1)).toEqual({ type: 'models.setList', role: 'chat', models: [row('Opus')] })
+})
+
+test('other work with models of its own is named by the first that can run; empty lists, which use Chat’s, are not', () => {
+  const engines: EngineInfo[] = [{ ...ENGINES[0]!, completes: true }]
+  const lists = { chat: [row('Opus')], workers: [row('Gone'), row('Haiku')] }
+  expect(otherModels({ engines, lists: { chat: [row('Opus')], workers: [] } })).toEqual([])
+  expect(otherModels({ engines, lists })).toEqual([{ name: 'Subagents', model: 'Haiku' }])
+  expect(otherModels({ engines, lists: { ...lists, workers: [row('Gone')] } })).toEqual([{ name: 'Subagents', model: 'Gone (can’t run now)' }])
+  expect(otherModels({ engines, lists, memory: { engine: 'cc', model: 'Opus' } }).at(-1)).toEqual({ name: 'Summaries', model: 'Opus' })
 })

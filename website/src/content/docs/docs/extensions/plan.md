@@ -16,11 +16,11 @@ description: Plan first, then build, on every engine.
 Once approved, the **Plan** tab ticks off the steps as the work goes on. Its row opens the plan in a popup, where
 **All** lists every space's.
 
-Planning turns run on the **Planning** list in **Settings → Engines → Models**.
+Planning turns run on the **Planning** list in **Settings → Engines → More**.
 
 ## Settings
 
-**Settings → Plan**, under **Features**:
+**Settings → Plan**, under **More** at the end of the list:
 
 - **Show Plan first mode:** in the message box's mode menu. Agents can still read and update a plan without it.
 - **Require tests step:** turns away plans that don't say how the change will be tested. On by default.

@@ -106,6 +106,7 @@ function draw() {
               modelLists={{ chat: [], workers: [] }}
               workFolder={{ defaultPath: '/garage/work', canSandbox: true }}
               chooseWorkFolder={() => {}}
+              openMarketplace={() => {}}
               communityExtensions={communityExtensions}
               marketplace={marketplace}
               market={{ catalog, themes, installed, marketFailures, extensions, communityExtensions }}

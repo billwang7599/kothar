@@ -141,7 +141,7 @@ it('counts one tool as "1 tool", in the row under its name and on its tools card
   expect(shown).not.toMatch(/\b1 tools\b/)
 })
 
-it("keeps the page's hints to one line: the how behind its ⓘ, idle minutes on a slider, the catalog under Advanced", async () => {
+it("keeps the page's hints to one line: the how behind its ⓘ, idle minutes on a slider, the catalog under More", async () => {
   const { view } = page()
   const line = flat(view()).map(({ view }) => view).find((one) => one.type === 'text' && one.small)
   expect(line).toMatchObject({ text: 'Agents on every engine get their tools. Your keys never reach an engine.', hint: expect.stringContaining('Kothar connects to these servers itself') })

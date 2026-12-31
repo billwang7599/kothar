@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Settings → Engines → Models → Summaries: the model that writes memory summaries, the cheapest unless picked.
+// Settings → Engines → More → Summaries: the model that writes memory summaries, the cheapest unless picked.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Tooltip } from 'radix-ui'

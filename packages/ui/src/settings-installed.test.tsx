@@ -171,15 +171,15 @@ test('Marketplace is the first row of the last group; the Installed heading show
   expect(rows()[0]!.hasAttribute('data-installed-row')).toBe(false)
 })
 
-test('the Marketplace page has its switch and Browse… at the very top, then Community extensions', () => {
+test('the Marketplace page has Browse… at the very top, then Community extensions, its own switch last under More', () => {
   const openMarketplace = vi.fn()
   render([notes], { page: 'marketplace', openMarketplace })
   const body = dialog().querySelector('[role="tabpanel"] h2')!.parentElement!
   const switches = [...body.querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-label'))
-  expect(switches).toEqual(['Marketplace', 'Community extensions'])
+  expect(switches).toEqual(['Community extensions', 'Let Kothar contact the Marketplace'])
   const first = body.querySelector('h2 ~ div > *')!
   expect(first.id).toBe('section-marketplace')
-  expect(first.querySelector('[role="switch"][aria-label="Marketplace"]')).not.toBeNull()
+  expect(first.querySelector('[role="switch"]')).toBeNull()
   const browse = [...first.querySelectorAll('button')].find((b) => b.textContent === 'Browse…')!
   act(() => browse.click())
   expect(openMarketplace).toHaveBeenCalled()
