@@ -288,7 +288,7 @@ type PickerProps = {
 /** Which space it goes to, always by name. After a pick the cursor is back in the box; by touch it stays, with no keyboard. */
 function Picker({ value, options, placeholder, pick, newSpace }: PickerProps) {
   return (
-    <span className="flex min-w-0 items-center">
+    <span className="flex min-w-0 items-center gap-4">
       <span className="pl-6 text-sm text-faint" aria-hidden="true">
         To
       </span>
