@@ -18,6 +18,8 @@ export type Agent = {
   events: {
     onTabCreated(tab: any): void
     onTabUpdated(tabId: number, change: any, tab?: any): void
+    onTabActivated(active: { tabId: number; windowId: number }): void
+    onGroupUpdated(group: { id: number; title?: string; collapsed: boolean; windowId: number }): void
     onTabMoved(): void
     onTabRemoved(tabId: number, closing?: { isWindowClosing: boolean }): void
     onGroupRemoved(group: any): void

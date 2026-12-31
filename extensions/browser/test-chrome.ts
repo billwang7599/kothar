@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
+import type { Agent } from './chrome-extension/agent.js'
 import { EXTENSION_DIR } from './relay.ts'
 
 // What a loaded page with nothing typed on it answers Kothar's own questions with; its address to anything else.
@@ -24,6 +25,20 @@ export function fakeChrome({ version }: { version?: string } = {}) {
   // The user's windows, the last one used first. Window 1 is a normal one, as when Chrome is open.
   const windows: { id: number; type: string; incognito: boolean; focused?: boolean }[] = [{ id: 1, type: 'normal', incognito: false }]
   const created: { focused?: boolean }[] = []
+  // The agent whose events Chrome tells of what happens to tabs and groups (tell), once a test asks.
+  let told: Partial<Agent['events']> = {}
+  const tell = (events: Partial<Agent['events']>) => void (told = events)
+  const groupChanged = (id: number) => told.onGroupUpdated?.({ collapsed: false, ...groups.get(id)! })
+  // As Chrome (measured on Chromium 159): a tab coming to the front unfolds its group. Adding a tab to a folded group,
+  // or one of its tabs loading or closing behind, doesn't.
+  const toFront = (tab: Tab) => {
+    for (const other of tabs.values()) if (other.windowId === tab.windowId) other.active = other === tab
+    const group = groups.get(tab.groupId)
+    const unfolds = group?.collapsed
+    if (unfolds) group.collapsed = false
+    told.onTabActivated?.({ tabId: tab.id, windowId: tab.windowId })
+    if (unfolds) groupChanged(group.id)
+  }
   const store: Record<string, Record<string, unknown>> = { session: {}, local: {} }
   let next = 100
   let window = 1
@@ -55,14 +70,15 @@ export function fakeChrome({ version }: { version?: string } = {}) {
         if (!tab) throw new Error('No tab with id')
         return { ...tab }
       },
-      query: async (q: { groupId?: number; windowId?: number }) =>
-        [...tabs.values()].filter((t) => (q.groupId === undefined || t.groupId === q.groupId) && (q.windowId === undefined || t.windowId === q.windowId)),
+      query: async (q: { groupId?: number; windowId?: number; active?: boolean }) =>
+        [...tabs.values()].filter((t) => (q.active === undefined || t.active === q.active) && (q.groupId === undefined || t.groupId === q.groupId) && (q.windowId === undefined || t.windowId === q.windowId)),
       create: async (p: { windowId: number; url: string; active: boolean }) => addTab({ windowId: p.windowId, url: p.url, active: p.active }),
       group: async (p: { groupId?: number; tabIds: number[]; createProperties?: { windowId: number } }) => {
         let id = p.groupId
         if (id === undefined) {
           id = next++
-          groups.set(id, { id, windowId: p.createProperties!.windowId })
+          groups.set(id, { id, windowId: p.createProperties!.windowId, collapsed: false })
+          queueMicrotask(() => groupChanged(id!))
         }
         const group = groups.get(id)
         if (!group) throw new Error('No group with id')
@@ -78,7 +94,11 @@ export function fakeChrome({ version }: { version?: string } = {}) {
         for (const id of ids) tabs.get(id)!.groupId = -1
       },
       remove: async (id: number) => void tabs.delete(id),
-      update: async (id: number, p: { active?: boolean }) => Object.assign(tabs.get(id)!, p),
+      update: async (id: number, p: { active?: boolean }) => {
+        const tab = Object.assign(tabs.get(id)!, p)
+        if (p.active) toFront(tab)
+        return tab
+      },
     },
     tabGroups: {
       get: async (id: number) => {
@@ -89,7 +109,11 @@ export function fakeChrome({ version }: { version?: string } = {}) {
       // As Chrome: the groups open in any window, one in an incognito window too when the user allows the extension there.
       query: async (q: { title?: string; color?: string }) =>
         [...groups.values()].filter((g) => (q.title === undefined || g.title === q.title) && (q.color === undefined || g.color === q.color)).map((g) => ({ ...g })),
-      update: async (id: number, p: object) => Object.assign(groups.get(id)!, p),
+      update: async (id: number, p: object) => {
+        const group = Object.assign(groups.get(id)!, p)
+        groupChanged(id)
+        return group
+      },
     },
     windows: {
       create: async (p: { url: string; focused?: boolean }) => {
@@ -132,6 +156,23 @@ export function fakeChrome({ version }: { version?: string } = {}) {
     for (const tabId of tabIds) tabs.get(tabId)!.groupId = id
     return id
   }
+  // The user clicks a group's label: it folds or unfolds, and unfolding leaves the tab in front as it was.
+  const clickLabel = (id: number) => {
+    const group = groups.get(id)!
+    group.collapsed = !group.collapsed
+    groupChanged(id)
+  }
+  // A new tab in a group, in front: the user's own ("New tab in group"), or one a page in it opened (by), which Chrome
+  // tells the debugger of first. Its opener is the tab that was in front, not the page's.
+  const newTabInGroup = (groupId: number, { by }: { by?: number } = {}) => {
+    const { windowId } = groups.get(groupId)!
+    const front = [...tabs.values()].find((t) => t.windowId === windowId && t.active)
+    if (by !== undefined) told.onDebuggerEvent?.({ tabId: by }, 'Page.windowOpen', { url: 'https://opened.example' })
+    const tab = addTab({ windowId, groupId, active: true, ...(by !== undefined && front && { openerTabId: front.id }) })
+    told.onTabCreated?.({ ...tab })
+    toFront(tab)
+    return tab
+  }
   // The Kothar extension reloaded: Chrome forgets its session storage, and lets go of its tabs. restarted: Chrome itself
   // did, with the same tabs open again under ids it had given before, and their groups under new ids with the same title
   // and colour (measured on Chromium 159, whose tabs get new ids too).
@@ -147,7 +188,7 @@ export function fakeChrome({ version }: { version?: string } = {}) {
       for (const tab of tabs.values()) if (tab.groupId === old) tab.groupId = id
     }
   }
-  return { reloaded, chrome, tabs, groups, attached, sent, answers, given, focused, addTab, addGroup, windows, created, store, runtime }
+  return { tell, clickLabel, newTabInGroup, reloaded, chrome, tabs, groups, attached, sent, answers, given, focused, addTab, addGroup, windows, created, store, runtime }
 }
 
 // The extension's own WebSocket, which Chrome opens with the extension's Origin.

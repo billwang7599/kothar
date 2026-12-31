@@ -17,6 +17,8 @@ description: Agents browse in your own Chrome, with your logins, in the backgrou
   your work), each tab its space's: a space's agents use only their own, and never see or touch your other tabs. Drag
   a tab out to take it back. When Chrome restarts and brings that group back just as it was, its tabs are still the
   agents'. If anything in it changed, or without the Kothar extension, they're yours to close.
+- **The group starts folded and stays as you leave it**, folded or open, also when it's made again or Chrome restarts.
+  Showing you a tab opens it.
 - **Agents' tabs close by themselves.** While an agent works, a tab it has moved on from closes after about 5 minutes.
   When it ends its turn, its extra tabs close and the one it's using stays for your next message, for about 30 minutes.
   When a subagent finishes, or you archive or delete a space, all its tabs close. An agent that comes back to a closed

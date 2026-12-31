@@ -477,6 +477,10 @@ such a choice: a bold line saying what was decided, then why, naming the code it
   a lot, and nobody asked.
 - **A pop-up window an agent's tab opens (a sign-in) stays its space's outside the tab group** (`popups` in agent.js):
   Chrome can't group a pop-up window's tab, and leaving it lost the agent the sign-in.
+- **The Kothar group stays folded, or open, as the user last left it** (`onGroupUpdated`, `stayBehind` in agent.js).
+  Measured on Chromium 159: adding, loading or closing tabs behind never unfolds a group; a new group, and a tab a page
+  opens in front, do. Chrome unfolding it always has one of its tabs in front, a click on its label never does, so that
+  tells the user's choice apart. A page's new tab is known by `Page.windowOpen`, not its opener, which names the user's tab.
 - **After Chrome restarts, agents' new tabs join the Kothar group it restored** (`leftGroup` in agent.js). Chrome gives
   restored groups and tabs new ids (measured on Chromium 159), so each restart used to add another Kothar group. The
   group is found by its title and colour, never in an incognito window. Several groups are never merged.

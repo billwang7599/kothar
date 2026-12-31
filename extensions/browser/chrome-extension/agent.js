@@ -42,6 +42,8 @@ const ASK_AGAIN_MS = 30_000
 // starts its restored tabs may still turn up (takeBack).
 const NOTE_MS = 1000
 const TAKE_BACK_MS = 5 * 60_000
+// How soon after an agent's page asks for a new tab (Page.windowOpen) Chrome makes it; milliseconds, unless it's busy.
+const PAGE_OPENS_MS = 1000
 
 // The DevTools events Kothar's browser tools use. Each event of an attached tab is passed on as JSON twice (here, then
 // by Kothar to its client), so the rest (a busy page's dataReceived and responseReceived for every request, with full
@@ -198,6 +200,14 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
   // Since when Kothar hasn't been reachable, while it isn't.
   let failingSince
   let loaded
+  // The tab in front in each window (windowId → tabId), so one a page opens in front of the user can go behind again
+  // (stayBehind); and the tabs a page just opened so, until Chrome says they came to the front.
+  const fronts = new Map()
+  const pushy = new Set()
+  // When agents' pages asked for new tabs that haven't come yet. Chrome's own opener can't tell: for a tab opened from
+  // behind it names the tab in front, the user's (measured on Chromium 159).
+  let pageOpens = []
+  const freshOpens = () => pageOpens.filter((at) => now() - at < PAGE_OPENS_MS)
   // A create in progress: Chrome tells of its tab joining the group before the create knows the group's id.
   let creating = Promise.resolve()
   // A connect in progress: a waking service worker connects from its first line and from the event that woke it (the
@@ -340,6 +350,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
 
   const load = () =>
     (loaded ??= chrome.storage.session.get(['group', 'owners', 'groups', 'popups', 'targets', 'was', 'before']).then(async (saved) => {
+      for (const tab of await chrome.tabs.query({ active: true }).catch(() => [])) if (!fronts.has(tab.windowId)) fronts.set(tab.windowId, tab.id)
       group = saved.group
       for (const [tabId, space] of Object.entries(saved.owners ?? {})) members.set(Number(tabId), space)
       for (const tabId of saved.popups ?? []) if (members.has(tabId)) popups.add(tabId)
@@ -465,6 +476,20 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     return open.find((g) => g.windowId === windowId) ?? open[0]
   }
 
+  // Whether the user keeps the group folded: as they last left it (onGroupUpdated), folded until they've said.
+  const keptFolded = async () => (await chrome.storage.local.get('folded')).folded !== false
+
+  // A page's link or window.open puts its new tab in front of the user, and Chrome unfolds the group for it. While they
+  // keep the group folded, the tab they were on (from) comes back and the group folds again. Not when that was one of
+  // the group's own, where they may have clicked the link themselves, nor once they've gone to another tab.
+  async function stayBehind(opened, from) {
+    const [tab, back] = await Promise.all([opened.id, from].map((id) => chrome.tabs.get(id).catch(() => undefined)))
+    if (!tab?.active) return
+    if (!back || back.windowId !== tab.windowId || back.groupId === group || !(await keptFolded())) return void fronts.set(tab.windowId, tab.id)
+    await chrome.tabs.update(from, { active: true })
+    await chrome.tabGroups.update(group, { collapsed: true })
+  }
+
   // A new tab for the space in the group Chrome restored, which becomes the one Kothar group. Without one, or when it goes
   // (with its window, even) before the tab is in it, group stays undefined; the tab is returned if it was opened.
   async function openInLeftGroup(space, url) {
@@ -499,8 +524,10 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       if (group === undefined) {
         tab ??= await openInUsersWindow(target)
         members.set(tab.id, space)
+        // Never folded around the tab in front: the only one of a window opened for it.
+        const collapsed = !tab.active && (await keptFolded())
         group = await chrome.tabs.group({ tabIds: [tab.id], createProperties: { windowId: tab.windowId } })
-        await chrome.tabGroups.update(group, { title: GROUP_TITLE, color: 'blue' })
+        await chrome.tabGroups.update(group, { title: GROUP_TITLE, color: 'blue', collapsed })
       }
     } else {
       tab = await chrome.tabs.create({ windowId: found.windowId, url: target, active: false })
@@ -592,8 +619,9 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       const tabs = await tabsOf(space)
       const pick = tabs.find((t) => t.id === tabId) ?? tabs.find((t) => t.active) ?? tabs[0]
       if (!pick) return { focused: false }
-      if (!popups.has(pick.id)) await chrome.tabGroups.update(pick.groupId, { collapsed: false })
+      // The tab first: a group that unfolds with its tab in front isn't the user's own unfolding (onGroupUpdated).
       await chrome.tabs.update(pick.id, { active: true })
+      if (!popups.has(pick.id)) await chrome.tabGroups.update(pick.groupId, { collapsed: false })
       await chrome.windows.update(pick.windowId, { focused: true })
       return { focused: true }
     },
@@ -744,7 +772,16 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     // A popup or link opened from a space's tab is that space's too, in the Kothar group. A pop-up window (a sign-in)
     // can't join a group: it stays the space's beside it, so the agent still sees where the sign-in went.
     onTabCreated(tab) {
+      // Opened in front, in the group, by an agent's page (not by the user: "New tab in group", a closed tab reopened).
+      // Which tab they were on is read now, before Chrome says the new one is in front.
+      let from
+      if (tab.active && group !== undefined && tab.groupId === group && (pageOpens = freshOpens()).length) {
+        pageOpens.shift()
+        from = fronts.get(tab.windowId)
+      }
+      if (from !== undefined) pushy.add(tab.id)
       void load().then(async () => {
+        if (from !== undefined) await stayBehind(tab, from).catch(() => {})
         const space = tab.openerTabId === undefined ? undefined : members.get(tab.openerTabId)
         if (space === undefined || group === undefined || members.has(tab.id)) return
         members.set(tab.id, space)
@@ -778,6 +815,23 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
           if (!tab || !inPlace(tab, group)) leave(tabId)
         })
     },
+    onTabActivated({ tabId, windowId }) {
+      if (!pushy.delete(tabId)) fronts.set(windowId, tabId)
+    },
+    // Remembers whether the user keeps the group folded, for when it's made again. Chrome unfolds it by itself only to put
+    // one of its tabs in front (a page's new tab, show_browser, the user going to one), while a click on its label leaves
+    // the tab in front as it was (measured on Chromium 159): so unfolded with none of its tabs in front, the user did it.
+    onGroupUpdated({ id, title, collapsed, windowId }) {
+      // Just made, and not named or folded yet.
+      if (!title) return
+      const front = chrome.tabs.query({ active: true, windowId }).catch(() => [])
+      void load()
+        .then(() => creating)
+        .then(async () => {
+          const [tab] = await front
+          if (id === group && (collapsed || tab?.groupId !== id)) await chrome.storage.local.set({ folded: collapsed })
+        })
+    },
     onTabMoved() {
       if (group !== undefined) noteLayout()
     },
@@ -787,6 +841,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
       attached.delete(tabId)
       allEvents.delete(tabId)
       watched.delete(tabId)
+      pushy.delete(tabId)
       // A tab closed while the service worker slept wakes it with this, before its saved tabs are read: once they are,
       // the tab goes from them too, so they don't keep growing with tabs long gone.
       if (members.has(tabId)) leave(tabId)
@@ -802,6 +857,7 @@ export function createAgent({ chrome, WebSocket, setTimer = setTimeout, now = Da
     },
     onDebuggerEvent(source, method, params) {
       if (source.tabId === undefined || !members.has(source.tabId)) return
+      if (method === 'Page.windowOpen') pageOpens = [...freshOpens(), now()]
       if (!FORWARDED.has(method) && !allEvents.has(source.tabId) && !watched.get(source.tabId)?.has(method)) return
       emit('event', { tabId: source.tabId, sessionId: source.sessionId, method, params })
     },
