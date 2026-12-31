@@ -312,7 +312,29 @@ test("a highlighted space on the far side turns to the front, and pointing at th
   expect(run(200)).toBe(200)
 })
 
-test('a new size is grown into, and another screen makes it sharp again', () => {
+test("a small ball's label is beside its dot, or over the whole ball where there's no room, and never past what shows", () => {
+  const all = spaces('needs', 'reply', 'running', 'idle')
+  const { sphere } = open(all, 88)
+  resize(700, 88)
+  const label = document.createElement('div')
+  sphere.label(label)
+  const placed = (id: string) => {
+    sphere.show(all, id)
+    run()
+    return label.style
+  }
+  const bottomOfLabel = () => Number.parseFloat(label.style.top)
+  for (const { id } of all) expect(placed(id).transform).toBe('translate(0%, -50%)')
+  resize(320, 88)
+  for (const { id } of all) {
+    expect(placed(id).transform).toMatch(/^translate\(-[\d.]+%, max\(-100%, -[\d.]+px\)\)$/)
+    expect(bottomOfLabel()).toBeLessThanOrEqual(Math.min(...drawn.discs.filter((d) => !d.round).map((d) => d.y - d.r)))
+    // At most the padding over the box, whatever its height.
+    expect(Number(/, (-[\d.]+)px\)/.exec(label.style.transform)![1])).toBeCloseTo(-bottomOfLabel() - 16, 1)
+  }
+})
+
+test('the ball is as large as its box in every frame, and another screen makes it sharp again', () => {
   const { box } = open(spaces('idle'))
   run()
   const widest = () => Math.max(...drawn.discs.map((d) => d.x)) - SPHERE_SIDE / 2

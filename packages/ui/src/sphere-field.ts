@@ -102,6 +102,8 @@ const STEPS = 14
 const NEAR = 16
 const NEAR_FINGER = 26
 const LABEL_WIDEST = 260
+// How far over its box a small ball's label may go: the Inbox's padding there (inbox-list.tsx, pt-16).
+const OVER_BOX = 16
 
 /** What each state pulls the ball's rest towards, so that what matters faces the user. */
 const PULL: Record<SphereState, number> = { idle: 0.01, running: 0.1, reply: 1, needs: 20 }
@@ -443,11 +445,13 @@ export function createSphere(onBroken?: () => void, places = kept): Sphere | und
     // Over it, it's shifted back by as much of its own width as the dot is across the box: at either edge it ends there, so it never
     // leaves the box, and nothing has to measure it. Under the dot when that's near the top.
     const across = dot.x + (width - SPHERE_SIDE) / 2
-    // A small ball would be hidden behind it, so there it goes beside the dot, on the outer side, if there's the room.
-    // One that's turning to the front ends up on the right (ASIDE), so its name is there from the start.
+    // A small ball would be hidden behind it, so there it goes beside the dot, on the outer side, or over the whole ball
+    // where there isn't the room (a phone). One that's turning to the front ends up on the right (ASIDE), so its name is
+    // there from the start.
     const right = (!inside && !still) || dot.x >= SPHERE_SIDE / 2
     const room = (right ? width - across : across) - 14
-    const beside = radius < LARGE / 2 && room >= 170
+    const small = radius < LARGE / 2
+    const beside = small && room >= 170
     labelled.style.maxWidth = beside ? `${Math.min(room, LABEL_WIDEST)}px` : `min(100%, ${LABEL_WIDEST}px)`
     if (beside) {
       labelled.style.left = `${across + (right ? 14 : -14)}px`
@@ -456,8 +460,15 @@ export function createSphere(onBroken?: () => void, places = kept): Sphere | und
       return
     }
     const x = clamp(across / width) * 100
-    const over = dot.y > 42
     labelled.style.left = `${x}%`
+    if (small) {
+      // Its bottom at the ball's top, but never up past what shows.
+      const bottom = middle - radius * 1.07
+      labelled.style.top = `${bottom}px`
+      labelled.style.transform = `translate(${-x}%, max(-100%, ${-bottom - OVER_BOX}px))`
+      return
+    }
+    const over = dot.y > 42
     labelled.style.top = `${over ? dot.y - 12 : dot.y + 12}px`
     labelled.style.transform = `translate(${-x}%, ${over ? -100 : 0}%)`
   }
