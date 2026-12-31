@@ -658,6 +658,7 @@ describe('relayed through Kothar’s MCP server', () => {
     const t = await kotharWith([fakeServer({ spaces: ['keep'] })])
     t.store.put(fakeServer({ spaces: ['keep', t.chatId] }))
     t.mcp.setChatOff(t.chatId, ['other'])
+    t.kothar.core.handle({ type: 'chat.create', name: 'Another' }, () => {})
     t.kothar.core.handle({ type: 'chat.delete', chatId: t.chatId }, () => {})
     await until(() => t.store.server('fake')?.spaces.length === 1)
     expect(t.store.server('fake')!.spaces).toEqual(['keep'])

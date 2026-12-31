@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { ClientMessage, SpaceGroup } from '@kothar/core/shared'
+import { LAST_SPACE, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { ChatActions, chatActions } from './chat/chat-actions.tsx'
 import { ChatHeader } from './chat/header.tsx'
 import { reloadShortcuts, shortcutActions } from './shortcuts.ts'
@@ -100,6 +100,17 @@ test('the space entries are the sidebar row’s own, in its order', () => {
   const row = spaceMenu(space, ctx).map((i) => i.label)
   const k = chatActions(space, { chat: space, chats: [space], groups: GROUPS, connected: true, send: () => {}, commands: [], rename: () => {}, moveTo: () => {} }).map((i) => i.label)
   expect(k.filter((label) => row.includes(label))).toEqual(row)
+})
+
+test('the last active space can’t be archived or deleted, and says why; an archived one can still come back', () => {
+  const [only, sub, old, home] = [chat('a'), chat('s', { worker: true, parentId: 'a' }), chat('o', { archived: true }), chat('x', { extension: 'other' })]
+  const disabled = (space: ChatView, chats: ChatView[]) =>
+    Object.fromEntries(spaceMenu(space, { chats, send: () => {}, pinAt: 0, rename: () => {}, moveTo: () => {} }).map((i) => [i.label, i.disabled]))
+  const last = disabled(only, [only, sub, old, home])
+  expect([last.Archive, last['Delete…'], last.Rename]).toEqual([LAST_SPACE, LAST_SPACE, undefined])
+  expect(disabled(old, [only, old])).toMatchObject({ Unarchive: undefined, 'Delete…': undefined })
+  expect(disabled(old, [old])).toMatchObject({ Unarchive: undefined, 'Delete…': LAST_SPACE })
+  expect(disabled(only, [only, chat('b')])).toMatchObject({ Archive: undefined, 'Delete…': undefined })
 })
 
 test('a working chat offers Stop; Home and subagents get no space entries', () => {

@@ -467,6 +467,7 @@ describe('Plan', () => {
     await t.settled(id)
     const file = join(t.host().chatStorage(id).dir, PLAN_FILE)
     expect(existsSync(file)).toBe(true)
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: id })
     await until(() => !existsSync(file))
   })

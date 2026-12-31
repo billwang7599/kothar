@@ -22,6 +22,8 @@ import { readQueue } from './queue-store.ts'
 import { readHandedBack, type HandBacks } from './hand-backs.ts'
 import {
   bySpaceOrder,
+  isLastSpace,
+  LAST_SPACE,
   CUT_OFF_BY_RESTART_START,
   QUIT_MID_TURN,
   withoutBidiControls,
@@ -502,11 +504,16 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
     deps.updateChat(chat, { name: checkName(name) })
   }
 
+  const checkNotLast = (chat: Chat) => {
+    if (isLastSpace(chat.info, [...chats.values()].map((c) => c.info))) throw new Error(LAST_SPACE)
+  }
+
   const archiveChat = (chat: Chat, archived: boolean) => {
     const parent = deps.parentOf(chat)
     if (!archived && parent?.info.archived) throw new Error(`Unarchive "${parent.info.name}" first`)
     const family = deps.familyOf(chat)
     family.forEach(checkRemovable(chat))
+    if (archived) checkNotLast(chat)
     if (archived && !chat.info.parentId) deps.spaceGoes?.(chat, 'archived')
     family.forEach((c) => deps.updateChat(c, { archived }))
     for (const c of family) {
@@ -597,6 +604,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
   const deleteChat = (chat: Chat) => {
     const family = deps.familyOf(chat)
     family.forEach(checkRemovable(chat))
+    checkNotLast(chat)
     removeChats(family)
   }
 

@@ -2,7 +2,7 @@
 // the open chat (chat/chat-actions.tsx). Each place says how it renames and where Move to…'s list opens; what the
 // entries are, their order and their words live here, so the two never drift apart.
 import { createElement } from 'react'
-import { type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
+import { isLastSpace, LAST_SPACE, type ClientMessage, type SpaceGroup } from '@kothar/core/shared'
 import { CHAT_NOUN, confirm, showToast } from './controls.tsx'
 import { DeleteSpaceBody } from './delete-space-body.tsx'
 import type { MenuItem } from './menu.tsx'
@@ -38,12 +38,13 @@ export const moveSpace = (send: Send, chat: ChatView, pinned: boolean, index?: n
 /**
  * A space's entries: Rename, Pin or Unpin, Move to…, Archive or Unarchive, then Delete… (red, last). Pinned spaces sit
  * in Pinned whatever their group, so they're grouped once unpinned. Where a space can go is one entry, Move to…, which
- * opens its own list; the order within a place is dragged or ⌥↑ / ⌥↓.
+ * opens its own list; the order within a place is dragged or ⌥↑ / ⌥↓. The last active space can't be archived or deleted.
  */
 export function spaceMenu(chat: ChatView, c: SpaceMenuContext): MenuItem[] {
   const { chats, send, offline } = c
   const family = familyOf(chats, chat.id)
   const busy = offline ?? (family.some((f) => f.status !== 'idle') ? CHAT_BUSY : undefined)
+  const kept = busy ?? (isLastSpace(chat, chats) ? LAST_SPACE : undefined)
   const remove = async () => {
     const body = createElement(DeleteSpaceBody, { workers: family.length - 1, workDir: chat.workDir })
     const ok = await confirm({ text: `Delete “${chat.name}”?`, body, ok: 'Delete', danger: true })
@@ -68,8 +69,8 @@ export function spaceMenu(chat: ChatView, c: SpaceMenuContext): MenuItem[] {
   return [
     { label: 'Rename', disabled: offline, run: c.rename, focuses: true },
     ...placing,
-    { label: chat.archived ? 'Unarchive' : 'Archive', disabled: busy, run: archive },
-    { label: 'Delete…', danger: true, disabled: busy, run: () => void remove() },
+    { label: chat.archived ? 'Unarchive' : 'Archive', disabled: chat.archived ? busy : kept, run: archive },
+    { label: 'Delete…', danger: true, disabled: kept, run: () => void remove() },
   ]
 }
 

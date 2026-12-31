@@ -845,6 +845,19 @@ export type WorkerBranch = {
 export type UnpinSpot = { above: string[]; below: string[]; index: number }
 export const UNPIN_NEIGHBOURS = 5
 
+/** The space every install starts with, General: Home's message box writes to it unless told otherwise. */
+export const FIRST_SPACE_ID = 'main'
+
+/** What the menu and the core say when the last space would go. */
+export const LAST_SPACE = 'This is your only active space. Make or unarchive another one first.'
+
+/** Whether archiving or deleting this space would leave none to work in: Home's message box always needs one to write to. */
+export function isLastSpace(space: Pick<ChatInfo, 'id' | 'parentId' | 'extension'>, chats: Iterable<Pick<ChatInfo, 'id' | 'parentId' | 'extension' | 'archived'>>): boolean {
+  if (space.parentId !== undefined || space.extension) return false
+  for (const other of chats) if (other.id !== space.id && other.parentId === undefined && !other.extension && !other.archived) return false
+  return true
+}
+
 /** How spaces sort in the sidebar: pinned first, then unordered (newest first), then by `order`. */
 export function bySpaceOrder(a: Pick<ChatInfo, 'pinned' | 'order' | 'createdAt'>, b: typeof a): number {
   if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1

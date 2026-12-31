@@ -658,6 +658,7 @@ describe('A chat removed while its summaries are queued', () => {
     try {
       const t = await start({ garage, mode, memory })
       expect(vi.getTimerCount()).toBeGreaterThan(0)
+      t.handle({ type: 'chat.create', name: 'Another' })
       t.handle({ type: 'chat.delete', chatId: 'aaaa0001' })
       await vi.advanceTimersByTimeAsync(150)
       await memory.whenIdle()
@@ -691,6 +692,7 @@ describe('A chat removed while its summaries are queued', () => {
     // real-time: lets the split calls all start; how many is not known
     await new Promise((resolve) => setTimeout(resolve, 20))
     const calls = t.completions.length
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: 'aaaa0001' })
     replies.splice(0).forEach((reply) => reply())
     // real-time: absence check: no new call after the chat is deleted

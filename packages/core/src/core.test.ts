@@ -571,6 +571,7 @@ describe('chats', () => {
       const chat = createChat(t, { name: 'Later' })
       const dir = join(t.garage, 'chats', chat.id)
       writeFileSync(join(dir, QUEUE_FILE), JSON.stringify([{ id: 'q1', text: 'hold on' }]))
+      t.handle({ type: 'chat.create', name: 'Another' })
       t.handle({ type: 'chat.archive', chatId: chat.id, archived: true })
       await t.core.close()
       const reopened = setup(textScript, t.garage)
@@ -840,6 +841,7 @@ describe('chats', () => {
     const chat = createChat(t)
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi' })
     await until(() => statusOf(t.core, chat.id) === 'idle')
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.archive', chatId: chat.id, archived: true })
     expect(t.messages.at(-1)).toEqual({ type: 'chat.updated', chat: { ...infoOf(t.core, chat.id), archived: true } })
     expect(() => t.handle({ type: 'chat.send', chatId: chat.id, text: 'again' })).toThrow(/archived/)
@@ -851,6 +853,21 @@ describe('chats', () => {
     reopened.handle({ type: 'chat.archive', chatId: chat.id, archived: false })
     reopened.handle({ type: 'chat.send', chatId: chat.id, text: 'again' })
     expect(reopened.calls).toHaveLength(1)
+  })
+
+  it('never archives or deletes the last active space, which a subagent or an archived space doesn’t stand in for', async () => {
+    const t = setup(textScript)
+    const old = createChat(t, { name: 'Old' })
+    const only = createChat(t, { name: 'Only' })
+    t.handle({ type: 'chat.archive', chatId: old.id, archived: true })
+    expect(() => t.handle({ type: 'chat.archive', chatId: only.id, archived: true })).toThrow(/only active space/)
+    expect(() => t.handle({ type: 'chat.delete', chatId: only.id })).toThrow(/only active space/)
+    expect(existsSync(join(t.garage, 'chats', only.id, 'chat.json'))).toBe(true)
+    // Unarchived, the other one is enough.
+    t.handle({ type: 'chat.archive', chatId: old.id, archived: false })
+    t.handle({ type: 'chat.delete', chatId: only.id })
+    expect(() => t.handle({ type: 'chat.delete', chatId: old.id })).toThrow(/only active space/)
+    expect(t.core.chats().filter((c) => !c.extension).map((c) => c.id)).toEqual([old.id])
   })
 
   it("deletes a chat's Kothar data but never its folders, and not while it runs", async () => {
@@ -866,6 +883,7 @@ describe('chats', () => {
     t.handle({ type: 'chat.interrupt', chatId: chat.id })
     await until(() => statusOf(t.core, chat.id) === 'idle')
 
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: chat.id })
     expect(t.messages.at(-1)).toEqual({ type: 'chat.removed', chatId: chat.id })
     expect(existsSync(join(t.garage, 'chats', chat.id))).toBe(false)
@@ -1223,6 +1241,7 @@ describe('worktrees', () => {
     const chat = createChat(t, { name: 'App', folders: [repo] })
     await sessionOf(t, chat.id)
     const dir = join(t.garage, 'work', chat.id)
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: chat.id })
     await until(() => !existsSync(dir))
     expect(git(repo, 'worktree', 'list', '--porcelain')).not.toContain(dir)
@@ -3265,6 +3284,7 @@ describe('attachments', () => {
     const dir = attachmentsDir(t, chat.id)
     t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi', attachments: [upload('a.txt', 'text/plain', 'a')] })
     await until(() => statusOf(t.core, chat.id) === 'idle')
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.archive', chatId: chat.id, archived: true })
     const attachments = [upload('b.txt', 'text/plain', 'b')]
     expect(() => t.handle({ type: 'chat.send', chatId: chat.id, text: 'hi', attachments })).toThrow('archived')
@@ -3708,6 +3728,7 @@ describe('one core per garage', () => {
     await until(() => statusOf(t.core, chat.id) === 'idle')
     expect(t.messages).toContainEqual({ type: 'error', message: expect.stringContaining('is gone') })
     expect(t.messages).not.toContainEqual({ type: 'chat.removed', chatId: chat.id })
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: chat.id })
     expect(chatOf(t.core, chat.id)).toBeUndefined()
   })
@@ -4571,6 +4592,7 @@ describe('context', () => {
     t.handle({ type: 'instructions.write', text: 'GLOBAL RULES' })
     expect(readFileSync(join(repo, 'AGENTS.md'), 'utf8')).toBe('REPO RULES')
 
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.archive', chatId: chat.id, archived: true })
     expect(() => t.handle({ type: 'context.folderMode', chatId: chat.id, path: repo, mode: 'readOnly' })).toThrow(/archived/)
     expect(() => add(t, chat.id, 'files', fileWith('x'))).toThrow(/archived/)

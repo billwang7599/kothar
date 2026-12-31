@@ -22,6 +22,7 @@ const { followKeyboard } = await import('./viewport.ts')
 const { Composer } = await import('./chat/composer.tsx')
 const { ExtensionViewer } = await import('./extension-view.tsx')
 const { WELCOME } = await import('./setup-screen.tsx')
+const { MoreMenu } = await import('./menu.tsx')
 
 let root: Root
 let container: HTMLElement
@@ -169,4 +170,10 @@ test('by touch Stop stays beside Send while a reply runs and a draft is typed, a
   expect(names()).toEqual(['Send'])
   draw({ status: 'running' }, { connected: false })
   expect(names()).toEqual(['Send'])
+})
+
+test('a ⋯ entry that’s off says why under its name, as no hover brings it up', () => {
+  render(<MoreMenu label="More for General" items={[{ label: 'Rename', run: () => {} }, { label: 'Archive', disabled: 'This is your only active space.', run: () => {} }]} />)
+  act(() => container.querySelector<HTMLButtonElement>('button[aria-label="More for General"]')!.click())
+  expect([...document.querySelectorAll('[role=option]')].map((o) => o.textContent)).toEqual(['Rename', 'ArchiveThis is your only active space.'])
 })

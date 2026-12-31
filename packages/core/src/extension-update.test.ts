@@ -195,7 +195,7 @@ describe('an update waits', () => {
   const heldUp = `new Promise((resolve) => { ${inShared('end')} = resolve })`
 
   it.each<[string, LiveVersion, (t: App, chat: string) => void, string]>([
-    ['a hook of its own that still runs', { body: `, onChatArchived: () => ${heldUp}` }, (t, chatId) => t.handle({ type: 'chat.archive', chatId, archived: true }), 'it finishes what it’s doing'],
+    ['a hook of its own that still runs', { body: `, onChatArchived: () => ${heldUp}` }, (t, chatId) => (space(t), t.handle({ type: 'chat.archive', chatId, archived: true })), 'it finishes what it’s doing'],
     [
       'the command the user just ran',
       { uses: ['commands'], body: `, commands: [{ id: 'go', label: 'Go', run: () => ${heldUp} }]` },

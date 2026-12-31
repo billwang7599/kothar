@@ -32,6 +32,14 @@ test('readiness follows the active account, and setup is done with a ready engin
   expect(setUpDone([off], [], [space], undefined)).toBe(false)
 })
 
+test('General, there from the start, doesn’t count as having been here before', () => {
+  const general = { ...space, id: 'main', name: 'General' } as ChatInfo
+  expect(setUpDone([ready], [], [general], undefined)).toBe(false)
+  expect(opensWorkspace([ready], [general], undefined)).toBe(false)
+  expect(opensWorkspace([ready], [general, space], undefined)).toBe(true)
+  expect(opensWorkspace([ready], [general], { done: true })).toBe(true)
+})
+
 test('gone through to the end in this main folder, setup is done with a ready engine and no space', () => {
   expect(setupFinished(undefined)).toBe(false)
   expect(setupFinished({ extensions: 'on' })).toBe(false)

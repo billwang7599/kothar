@@ -1275,6 +1275,7 @@ describe('Home asks the user before it messages a space on Allow all', () => {
   it("doesn't ask about what can't be sent: an archived space", async () => {
     const { t, b } = await ready()
     allowAll(t, b)
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.archive', chatId: b, archived: true })
     expect((await send(t, b)).isError).toBe(true)
     expect(cards(t)).toEqual([])

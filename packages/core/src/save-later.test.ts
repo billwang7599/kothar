@@ -395,6 +395,7 @@ describe("a chat's end-of-turn save", () => {
   it('never brings back the folder of a space deleted meanwhile, nor reports it', async () => {
     const { core, dir, errors, turn } = await start()
     await turn()
+    core.handle({ type: 'chat.create', name: 'Another' }, () => {})
     core.handle({ type: 'chat.delete', chatId: 'aaaa0001' }, () => {})
     disk.held = false
     letGo()

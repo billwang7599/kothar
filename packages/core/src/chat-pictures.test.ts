@@ -165,6 +165,7 @@ describe("a reply's pictures in a space", () => {
 
     // Deleting the space deletes its pictures with its folder.
     await until(() => t.chat(t.spaceId)!.status === 'idle' && t.replies(t.spaceId).length > 1)
+    t.handle({ type: 'chat.create', name: 'Another' })
     t.handle({ type: 'chat.delete', chatId: t.spaceId })
     expect(existsSync(pictures)).toBe(false)
   })
