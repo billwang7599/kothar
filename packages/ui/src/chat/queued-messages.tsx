@@ -12,7 +12,7 @@ import type { ChatView } from '../state.ts'
 import { holdsMessages, OFFLINE_WORDS, OfflineIcon, SENDS_ONCE_BACK } from './above-composer.tsx'
 import { PaperclipIcon } from './attachments.tsx'
 import { EditBox } from './message-menu.tsx'
-import type { Held } from './outbox.ts'
+import { goes, type Held } from './outbox.ts'
 import { stored } from './handed-back.ts'
 import { putBack, takeBack, typedKey } from './take-back.ts'
 
@@ -53,8 +53,10 @@ const keepEdit = (chatId: string, next?: QueueEdit) => {
   stored(() => (next?.typed === undefined ? id && localStorage.removeItem(typedKey(id)) : localStorage.setItem(typedKey(next.id), next.typed)))
 }
 
-/** On a held message's row whose files were lost in a reload. */
-export const LOST_IN_RELOAD = "Lost in a reload, so it won't send. Take it back and attach again:"
+/** On a held message's row whose files were gone when the window opened again. */
+export const LOST_FILES = "Its files are gone, so it won't send. Take it back and attach again:"
+/** On the row of one a closed window left, too old or too unsure to send by itself (outbox.ts, back: 'waits'). */
+export const WAITS_FOR_YOU = "Left from before, so it won't send by itself. Take it back to send it:"
 
 // What a message Kothar hasn't said it has yet says (outbox.ts), in the queue's last line; maybe: on its ×. unsure: an
 // older Kothar can't tell a repeat, so it isn't sent again.
@@ -155,7 +157,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
       text: h.message.text,
       ...(h.names?.length && { attachments: h.names.map((name) => ({ name })) }),
       held: true as const,
-      ...(h.lost && { lost: true as const }),
+      ...(h.lost ? { stuck: LOST_FILES } : !goes(h) && { stuck: WAITS_FOR_YOU }),
       ...(h.maybe && { maybe: true as const }),
       byUser: true as const,
       remove: () => {
@@ -172,12 +174,15 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
   ] as (Pick<QueuedMessage, 'id' | 'text' | 'byUser' | 'report' | 'steering' | 'takeBack' | 'resteer' | 'editing'> & {
     attachments?: { name: string }[]
     held?: true
-    lost?: true
+    /** Why it won't go by itself. */
+    stuck?: string
     maybe?: true
     remove: () => void
     canRemove: boolean
     edit?: () => void
   })[]
+  const going = held.some(goes)
+  const unsure = held.some((h) => h.maybe && !h.flying)
   const waitsForEdit = chat.queue.some((q) => q.editing)
   return (
     <AnimatePresence initial={false}>
@@ -230,8 +235,7 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                           {q.report && <span className={`${LABEL} text-faint`}>Subagent {q.report.name} reported:</span>}
                           {/* Open in another window (or left open there before a restart): Edit here picks it up. */}
                           {q.editing && <span className={`${LABEL} text-faint`}>{QUEUE_EDIT_WORDS.others}</span>}
-                          {/* Its pasted files were gone after a reload: it won't send, and the row says why (outbox.ts). */}
-                          {q.lost && <span className={`${LABEL} text-amber`}>{LOST_IN_RELOAD}</span>}
+                          {q.stuck && <span className={`${LABEL} text-amber`}>{q.stuck}</span>}
                           {q.text && (
                             <span className="truncate" dir="auto">
                               {q.text}
@@ -282,15 +286,15 @@ export const QueuedMessages = memo(function QueuedMessages({ chat, connected, se
                 </m.li>
               ))}
             </AnimatePresence>
-            {(held.length > 0 || chat.queue.some((q) => !q.steering && !q.resteer)) && (
+            {(going || unsure || chat.queue.some((q) => !q.steering && !q.resteer)) && (
               <li className="flex items-center gap-6 text-sm text-faint">
-                {holdsMessages(offline) && (held.length > 0 || chat.status === 'idle') ? (
+                {holdsMessages(offline) && (going || (!unsure && chat.status === 'idle')) ? (
                   <>
                     <OfflineIcon />
                     {OFFLINE_WORDS.queued}
                   </>
-                ) : held.length > 0 ? (
-                  SEND_WORDS[!connected ? 'back' : held.some((h) => h.maybe && !h.flying) ? 'unsure' : 'sending']
+                ) : going || unsure ? (
+                  SEND_WORDS[!connected && going ? 'back' : unsure ? 'unsure' : 'sending']
                 ) : waitsForEdit ? (
                   QUEUE_EDIT_WORDS.waits
                 ) : (

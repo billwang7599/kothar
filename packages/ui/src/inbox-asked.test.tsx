@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ChatEntry, ClientMessage, LastTurn } from '@kothar/core/shared'
 import { outbox } from './chat/outbox.ts'
 import { resetDraftsForTests } from './drafts.ts'
-import { askedHears, askedNotSent, forgetAsked } from './inbox-asked.ts'
+import { askedHears, askedNotSent, askingOf, forgetAsked } from './inbox-asked.ts'
 import { InboxList } from './inbox-list.tsx'
 import { setInboxTo } from './inbox-to.ts'
 import { inboxEntries } from './inbox.ts'
@@ -232,6 +232,17 @@ test('offline it waits to be sent, and goes on as it’s back', () => {
   expect(end()).toBe('Waiting to send')
   act(() => void outbox.drop(id))
   expect(end()).toBe('Working…')
+})
+
+test('one a closed window left unsent shows as waiting, unless an answer there is still unread', () => {
+  const left = { id: 'h1', message: { type: 'chat.send' as const, chatId: 'shop', text: 'Closed too soon' }, at: 1, back: 'sends' as const }
+  const state = (shop: object, held: object) => askingOf([space('main'), space('shop', shop)], {}, [{ ...left, ...held }]).get('shop')?.state
+  expect(state({}, {})).toBe('unsent')
+  expect(state({}, { back: 'waits' })).toBe('unsent')
+  // Sent from this window's chat: the chat shows it.
+  expect(state({}, { back: undefined })).toBeUndefined()
+  expect(state({}, { flying: true })).toBeUndefined()
+  expect(state({ doneAt: '2026-01-02T00:00:00.000Z' }, {})).toBeUndefined()
 })
 
 test('an approval midway is under Needs you, and the row is back once it’s answered', () => {

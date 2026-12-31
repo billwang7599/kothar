@@ -16,7 +16,7 @@
 //   node scripts/check-browsers.mjs [ui dist, default packages/ui/dist] [--browsers webkit,firefox]
 //     [--walk <shots dir>] [--surfaces plan,actions]  (the walk's surfaces to shoot; all by default)
 // CI runs the smoke set in WebKit and Firefox (ci.yml, browsers); Chromium is covered by the perf suite.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -501,6 +501,54 @@ async function replyRowsFitAt(browser, url, size) {
   return [...problems, ...errors.filter((e) => !/ResizeObserver loop/.test(e))]
 }
 
+// A message sent offline outlives its window: closed before the computer is back online, it goes from the next window, once.
+// From a chat's box and from Home's; with a second window that opens at the same moment, and without Web Locks, which a
+// paired device on plain http hasn't got.
+async function offlineSendKept(browserName, browser) {
+  const core = await start(`offline-${browserName}`, { setUp: true })
+  const chats = join(scratch, `offline-${browserName}`, 'chats')
+  const times = (text) => readdirSync(chats).map((id) => join(chats, id, 'log.jsonl')).filter(existsSync).flatMap((log) => readFileSync(log, 'utf8').split('\n')).filter((l) => l.includes('"user.message"') && l.includes(text)).length
+  const problems = []
+  try {
+    for (const [name, home, locks] of [["a chat's box", false, true], ["Home's box", true, true], ["a chat's box, without locks", false, false]]) {
+      const text = `Written on a plane, in ${name}`
+      const before = [(locks) => { if (!locks) Object.defineProperty(Navigator.prototype, 'locks', { value: undefined }) }, locks]
+      const { page, close } = await openPage(browser, core.url, { home, before })
+      const context = page.context()
+      try {
+        const box = page.locator(home ? '[data-inbox-compose] textarea' : '[data-composer]:not([data-composer="inbox"]) textarea').first()
+        await box.waitFor({ timeout: 20000 })
+        const next = [await context.newPage(), await context.newPage()]
+        await context.setOffline(true)
+        await page.waitForFunction(() => !navigator.onLine, null, { timeout: 5000 })
+        await box.fill(text)
+        await box.press('Enter')
+        await page.waitForFunction((el) => el.value === '', await box.elementHandle(), { timeout: 5000 })
+        // A closing page can go on for a moment, and would send it itself as the network is back: nothing more leaves this one.
+        await page.evaluate(() => { WebSocket.prototype.send = () => {} })
+        // As a user closes it, so the page hears that it's going.
+        await Promise.all([page.waitForEvent('close'), page.close({ runBeforeUnload: true })])
+        await context.setOffline(false)
+        await Promise.all(next.map(async (p) => {
+          await p.addInitScript(...before)
+          await p.goto(core.url)
+        }))
+        for (let i = 0; i < 100 && !times(text); i++) await next[0].waitForTimeout(100)
+        await next[0].waitForTimeout(500) // real-time: long enough for a second one to go
+        const n = times(text)
+        if (n !== 1) problems.push(`from ${name}, sent ${n} times`)
+      } finally {
+        await close()
+      }
+    }
+  } catch (e) {
+    problems.push(String(e.message ?? e).split('\n')[0])
+  } finally {
+    await core.close()
+  }
+  return problems
+}
+
 async function smoke(browserName, browser, workspace, setup) {
   const failures = []
   const { page, errors, close } = await openPage(browser, workspace.url)
@@ -516,6 +564,9 @@ async function smoke(browserName, browser, workspace, setup) {
   const unfit = await computersFit(browser, workspace.url)
   console.log(`${unfit.length ? 'FAIL' : 'ok  '} ${browserName}: Computers fits the sidebar${unfit.length ? `: ${unfit.join('; ')}` : ''}`)
   failures.push(...unfit.map((problem) => `${browserName}: Computers fits the sidebar: ${problem}`))
+  const lost = await offlineSendKept(browserName, browser)
+  console.log(`${lost.length ? 'FAIL' : 'ok  '} ${browserName}: a message sent offline goes once, after its window closed${lost.length ? `: ${lost.join('; ')}` : ''}`)
+  failures.push(...lost.map((problem) => `${browserName}: a message sent offline: ${problem}`))
   const covered = await replyRowsFit(browserName, browser)
   console.log(`${covered.length ? 'FAIL' : 'ok  '} ${browserName}: after Home, a reply's Copy row covers no words${covered.length ? `: ${covered.join('; ')}` : ''}`)
   failures.push(...covered.map((problem) => `${browserName}: after Home, a reply's Copy row covers no words: ${problem}`))

@@ -5,13 +5,15 @@ import { createRoot, type Root } from 'react-dom/client'
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react'
 import { Tooltip } from 'radix-ui'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ClientMessage, Upload } from '@kothar/core/shared'
+import type { ClientMessage } from '@kothar/core/shared'
 import { Chat, QueuedMessages as LateQueue } from './chat.tsx'
 import { knownCommands } from './chat/composer.tsx'
 import { useCore } from './connection.ts'
 import { OFFLINE_WORDS, OfflineNote } from './chat/above-composer.tsx'
-import { LOST_IN_RELOAD, QueuedMessages, SEND_WORDS } from './chat/queued-messages.tsx'
-import { createOutbox, NOT_KEPT, outbox, OUTBOX_KEY, SLOW_MS } from './chat/outbox.ts'
+import { LOST_FILES, QueuedMessages, SEND_WORDS, WAITS_FOR_YOU } from './chat/queued-messages.tsx'
+import { BOX_KEY } from './chat/held-box.ts'
+import { createOutbox, NOT_KEPT, outbox, SLOW_MS } from './chat/outbox.ts'
+import { fakeWindows } from './chat/test-windows.ts'
 import type { Action, ChatView, State } from './state.ts'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -261,7 +263,7 @@ describe('a message sent as the connection drops', () => {
     return FakeSocket.made.at(-1)!
   }
   const ids = (socket: FakeSocket) => socketSends(socket).map((m) => [m.text, m.id])
-  const saved = () => JSON.parse(sessionStorage.getItem(OUTBOX_KEY) ?? '[]')
+  const saved = () => Object.keys(localStorage).filter((k) => k.startsWith(BOX_KEY)).flatMap((k) => JSON.parse(localStorage.getItem(k)!).held)
 
   test('goes again under the same id once reconnected, its row in view meanwhile', async () => {
     const first = showLive()
@@ -515,41 +517,16 @@ describe('a message sent as the connection drops', () => {
 })
 
 describe('outbox: unanswered', () => {
-  const storage = () => {
-    const map = new Map<string, string>()
-    return { getItem: (k: string) => map.get(k) ?? null, setItem: vi.fn((k: string, v: string) => void map.set(k, v)), removeItem: (k: string) => void map.delete(k), map }
-  }
-
   test('an ordinary send writes nothing to storage', () => {
-    const kept = storage()
-    const box = createOutbox(() => kept)
+    const windows = fakeWindows()
+    const box = createOutbox(windows.open().load())
     box.track({ type: 'chat.send', chatId: 'a', text: 'hi', id: 's1' })
     expect([box.drop('s1'), box.drop('s1')]).toEqual([true, false])
-    expect(kept.setItem).not.toHaveBeenCalled()
-  })
-
-  test('the page reloading mid-send with a large picture: it goes again whole, under its id', async () => {
-    const kept = storage()
-    const small = { ...kept, setItem: (k: string, v: string) => { if (v.length > 1000) throw new DOMException('full', 'QuotaExceededError'); kept.setItem(k, v) } }
-    const files = new Map<string, Upload[]>()
-    const parked = { put: async (id: string, a: Upload[]) => void files.set(id, a), get: async (id: string) => files.get(id), drop: (id: string) => void files.delete(id) }
-    const picture: Upload = { name: 'shot.png', mimeType: 'image/png', base64: 'A'.repeat(5000) }
-    const box = createOutbox(() => small, parked)
-    box.track({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture], id: 'pic' })
-    box.land()
-    // The page may be gone before the picture is parked: the words are saved at once.
-    expect(kept.map.get(OUTBOX_KEY)).toContain('look')
-    await vi.waitFor(() => expect(files.size).toBe(1))
-    const reloaded = createOutbox(() => small, parked)
-    const sent: ClientMessage[] = []
-    reloaded.flush((m) => void sent.push(m), true)
-    await vi.waitFor(() => expect(sent).toMatchObject([{ id: 'pic', attachments: [picture] }]))
-    reloaded.drop('pic')
-    expect(files.size).toBe(0)
+    expect(windows.writes()).toBe(0)
   })
 
   test('one the core may have isn’t sent again to a core that can’t tell a repeat, and its row says so', () => {
-    const box = createOutbox(() => storage())
+    const box = createOutbox(fakeWindows().open().load())
     box.track({ type: 'chat.send', chatId: 'space', text: 'maybe', id: 'm1' })
     box.land()
     const send = vi.fn()
@@ -557,128 +534,6 @@ describe('outbox: unanswered', () => {
     expect(send).not.toHaveBeenCalled()
     show(<QueuedMessages chat={view()} connected send={() => {}} held={box.all()} unhold={() => true} />)
     expect(host.textContent).toBe(`maybe×${SEND_WORDS.unsure}`)
-  })
-})
-
-describe('outbox', () => {
-  const memory = () => {
-    const map = new Map<string, string>()
-    return {
-      getItem: (k: string) => map.get(k) ?? null,
-      setItem: (k: string, v: string) => void map.set(k, v),
-      removeItem: (k: string) => void map.delete(k),
-      map,
-    }
-  }
-
-  test('keeps held messages across a reload of the window, and sends every chat’s in order', () => {
-    const storage = memory()
-    const first = createOutbox(() => storage)
-    first.hold({ type: 'chat.send', chatId: 'a', text: 'one' })
-    first.hold({ type: 'chat.send', chatId: 'b', text: 'two', attachments: [{ name: 'notes.md', mimeType: 'text/plain', base64: 'eA==' }] })
-    expect(JSON.parse(storage.map.get(OUTBOX_KEY)!)).toHaveLength(2)
-    const reloaded = createOutbox(() => storage)
-    expect(reloaded.all().map((h) => [h.message.text, h.names])).toEqual([['one', undefined], ['two', ['notes.md']]])
-    const sent: ClientMessage[] = []
-    reloaded.flush((m) => sent.push(m))
-    expect(sent.map((m) => m.type === 'chat.send' && m.text)).toEqual(['one', 'two'])
-    expect(storage.map.has(OUTBOX_KEY)).toBe(false)
-    expect(reloaded.all()).toEqual([])
-  })
-
-  // sessionStorage holds about 5 MB: a message with a pasted picture inline (up to 10 MB) doesn't fit.
-  const small = (limit = 1000) => {
-    const storage = memory()
-    return {
-      ...storage,
-      setItem: (k: string, v: string) => {
-        if (v.length > limit) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
-        storage.setItem(k, v)
-      },
-    }
-  }
-  const parkedInMemory = () => {
-    const map = new Map<string, Upload[]>()
-    return {
-      put: async (id: string, attachments: Upload[]) => void map.set(id, attachments),
-      get: async (id: string) => map.get(id),
-      drop: (id: string) => void map.delete(id),
-      map,
-    }
-  }
-  const picture: Upload = { name: 'shot.png', mimeType: 'image/png', base64: 'A'.repeat(5000) }
-
-  test('a held message too big for the window’s storage (a pasted picture) is still there after a reload, and sends whole', async () => {
-    const storage = small()
-    const parked = parkedInMemory()
-    const first = createOutbox(() => storage, parked)
-    await first.hold({ type: 'chat.send', chatId: 'a', text: 'first' })
-    const kept = await first.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] })
-    // The window reloads.
-    const reloaded = createOutbox(() => storage, parked)
-    expect(reloaded.all().map((h) => [h.message.text, h.names])).toEqual([['first', undefined], ['look', ['shot.png']]])
-    expect(kept).toBe(true)
-    const sent: ClientMessage[] = []
-    reloaded.flush((m) => void sent.push(m))
-    await vi.waitFor(() => expect(sent).toHaveLength(2))
-    expect(sent).toEqual([
-      { type: 'chat.send', chatId: 'a', text: 'first', id: expect.any(String) },
-      { type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture], id: expect.any(String) },
-    ])
-    expect(reloaded.all()).toEqual([])
-    expect(storage.map.has(OUTBOX_KEY)).toBe(false)
-    expect(parked.map.size).toBe(0)
-  })
-
-  test('taking back a held picture message lets go of its parked picture too', async () => {
-    const parked = parkedInMemory()
-    const box = createOutbox(() => small(), parked)
-    await box.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] })
-    expect(parked.map.size).toBe(1)
-    box.drop(box.all()[0]!.id)
-    expect(parked.map.size).toBe(0)
-  })
-
-  test('a message that can’t be kept through a reload says so, and still sends while the window stays open', async () => {
-    const storage = small()
-    const nowhere = { put: async () => Promise.reject(new Error('no room')), get: async () => undefined, drop: () => {} }
-    const box = createOutbox(() => storage, nowhere)
-    expect(await box.hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] })).toBe(false)
-    // The words are kept all the same: after a reload the row says its picture is lost.
-    expect(createOutbox(() => storage, nowhere).all()).toMatchObject([{ message: { text: 'look' }, names: ['shot.png'], parked: true }])
-    expect(await box.hold({ type: 'chat.send', chatId: 'a', text: 'ok' })).toBe(true)
-    const sent: ClientMessage[] = []
-    box.flush((m) => void sent.push(m))
-    await vi.waitFor(() => expect(sent).toHaveLength(2))
-  })
-
-  test('a picture lost between a reload and sending (its parked copy gone) isn’t sent without it: the row says so', async () => {
-    const storage = small()
-    const parked = parkedInMemory()
-    await createOutbox(() => storage, parked).hold({ type: 'chat.send', chatId: 'a', text: 'look', attachments: [picture] })
-    await createOutbox(() => storage, parked).hold({ type: 'chat.send', chatId: 'a', text: 'after' })
-    parked.map.clear()
-    const reloaded = createOutbox(() => storage, parked)
-    const sent: ClientMessage[] = []
-    reloaded.flush((m) => void sent.push(m))
-    await vi.waitFor(() => expect(sent).toHaveLength(1))
-    expect(sent).toEqual([{ type: 'chat.send', chatId: 'a', text: 'after', id: expect.any(String) }])
-    expect(reloaded.all()).toMatchObject([{ message: { text: 'look' }, lost: true }])
-    // It stays lost after another reload, until the user takes it back.
-    expect(createOutbox(() => storage, parked).all()).toMatchObject([{ lost: true }])
-  })
-
-  test('a held message isn’t forgotten when the socket closed before it could go', async () => {
-    const box = createOutbox(() => memory())
-    await box.hold({ type: 'chat.send', chatId: 'a', text: 'one' })
-    box.flush(() => false)
-    expect(box.all().map((h) => h.message.text)).toEqual(['one'])
-  })
-
-  test('a damaged saved outbox reads as empty', () => {
-    const storage = memory()
-    storage.setItem(OUTBOX_KEY, '{not json')
-    expect(createOutbox(() => storage).all()).toEqual([])
   })
 })
 
@@ -699,16 +554,25 @@ test('a held message’s row reads like a queued one, with its attachments named
 test('a held message whose picture was lost in a reload says so plainly on its row', () => {
   const held = [{ id: 'h1', message: { type: 'chat.send' as const, chatId: 'space', text: 'Look at this' }, names: ['shot.png'], lost: true as const }]
   show(<QueuedMessages chat={view()} connected={false} send={() => {}} offline={{ offline: true, reason: 'os' }} held={held} unhold={() => true} />)
-  expect(host.textContent).toContain(LOST_IN_RELOAD)
+  expect(host.textContent).toContain(LOST_FILES)
   expect(host.textContent).toContain('shot.png')
 })
 
-test('a message sent offline that the window can’t keep through a reload tells the user', async () => {
+test('one left from before that only the user may send says so, and nothing says it sends by itself', () => {
+  const held = [{ id: 'h1', message: { type: 'chat.send' as const, chatId: 'space', text: 'Old news' }, back: 'waits' as const }]
+  const draw = (more: object) => show(<QueuedMessages chat={view()} connected send={() => {}} held={[{ ...held[0]!, ...more }]} unhold={() => true} offline={{ offline: true, reason: 'os' }} />)
+  draw({})
+  expect(host.textContent).toBe(`${WAITS_FOR_YOU}Old news×`)
+  draw({ maybe: true })
+  expect(host.textContent).toBe(`${WAITS_FOR_YOU}Old news×${SEND_WORDS.unsure}`)
+})
+
+test('a message sent offline that the window can’t keep tells the user', async () => {
   onLine = false
   // Full: the held message doesn't fit (and jsdom has no IndexedDB to park it in).
   const setItem = Storage.prototype.setItem
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
-    if (key === OUTBOX_KEY) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+    if (key.startsWith(BOX_KEY)) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
     setItem.call(this, key, value)
   })
   const notify = vi.fn()

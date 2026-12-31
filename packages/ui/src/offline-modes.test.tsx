@@ -206,7 +206,10 @@ test('the mode is still with it after a reload', async () => {
   const t = await offline()
   await t.pick()
   await t.type('planned')
-  expect((await t.ran(1, createOutbox(() => sessionStorage, undefined))).readOnly).toEqual([true])
+  outbox.leave()
+  const reloaded = createOutbox({ local: localStorage, session: sessionStorage })
+  await until(() => reloaded.all()[0]?.back === 'sends')
+  expect((await t.ran(1, reloaded)).readOnly).toEqual([true])
 })
 
 test.each([
@@ -254,7 +257,7 @@ describe.each(['0.6.1', '0.6.0'] as const)('a core on Kothar %s, which doesn’t
   test.each([[true], [false]])('waiting without being offline, Plan first picked for it: %s. It goes as it was sent, and the pick is used up', async (planned) => {
     const t = await offline()
     if (planned) await t.pick()
-    const box = createOutbox(() => undefined, undefined)
+    const box = createOutbox(null)
     void box.hold({ type: 'chat.send', chatId: t.chatId, text: 'held', draft: true }, planned ? [PLAN] : [])
     // Picked for the next one, not for it.
     if (!planned) await t.pick()
@@ -290,7 +293,7 @@ describe.each(['0.6.1', '0.6.0'] as const)('a core on Kothar %s, which doesn’t
   })
 
   test('sent to steer the running turn, in Plan first: it waits for a turn of its own', () => {
-    const box = createOutbox(() => undefined, undefined)
+    const box = createOutbox(null)
     void box.hold({ type: 'chat.send', chatId: 'space', text: 'planned', steer: true, modes: [PLAN] })
     const sent: ClientMessage[] = []
     box.flush((m) => sent.push(m), false, { chatId: 'space', toggles: [{ extension: 'plan', id: 'plan', label: 'Plan first', on: false }] })
@@ -341,7 +344,7 @@ describe('the connection dropping before the core answers', () => {
   test.each([[false], [true]])('Plan first, the core having taken it already: %s. It runs once, read only, and Plan first is off after', async (arrived) => {
     const t = await offline()
     await t.pick()
-    const box = createOutbox(() => undefined, undefined)
+    const box = createOutbox(null)
     const message = { ...planned, chatId: t.chatId }
     box.track(message, [PLAN])
     if (arrived) t.send(message)
@@ -354,7 +357,7 @@ describe('the connection dropping before the core answers', () => {
   test('its mode’s extension turned off meanwhile: it comes back rather than run and edit', async () => {
     const t = await offline()
     await t.pick()
-    const box = createOutbox(() => undefined, undefined)
+    const box = createOutbox(null)
     box.track({ ...planned, chatId: t.chatId }, [PLAN])
     box.land()
     t.send({ type: 'extension.setEnabled', extensionId: 'plan', enabled: false })

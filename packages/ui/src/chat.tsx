@@ -51,7 +51,7 @@ import { ArchivedNote, EngineNote, holdsMessages, OFFLINE_WORDS, OfflineIcon, SE
 import { LostConnection } from './banners.tsx'
 import { isOnline, useOffline } from './online.ts'
 import { ScrollbarRoom } from './scrollbar-room.tsx'
-import { NOT_KEPT, outbox, useHeld } from './chat/outbox.ts'
+import { goes, NOT_KEPT, outbox, useHeld } from './chat/outbox.ts'
 import { askedNotSent } from './inbox-asked.ts'
 import { ChatHeader } from './chat/header.tsx'
 import { isHeaderPanel } from './chat/header-panels.tsx'
@@ -1599,7 +1599,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
     const message = { type: 'chat.send', chatId: chat.id, text, ...(attachments.length && { attachments }), ...(steering && { steer: true }), draft: true } as const
     // The computer says it's offline: the window holds the message and shows it queued, rather than handing it to a
     // socket that may not deliver it until the network's back (chat/outbox.ts). It goes once this window is back. One
-    // too big to keep through a reload says so, never lost without a word.
+    // too big to keep once the window closes says so, never lost without a word.
     const holding = !isOnline()
     // It keeps the mode picked now (Plan first), which sending uses up. Unknown while the picker still shows another
     // chat's (stale); /usage takes none.
@@ -2059,7 +2059,7 @@ export const Chat = memo(function Chat(props: ChatProps) {
             )}
             {/* Not while the window has lost Kothar (what it knew of the network is stale, and the top says so), nor
                 while Reconnect's own bar above the box says what the turn waits for: one line, not two. */}
-            {connected && !reconnects && <OfflineNote chat={chat} offline={offline} held={heldSends.length > 0} />}
+            {connected && !reconnects && <OfflineNote chat={chat} offline={offline} held={heldSends.some(goes)} />}
             {!archived && !viewOnly && <MissingFolders chatId={chat.id} items={contextItems} connected={connected} send={send} />}
             <QueuedMessages chat={chat} connected={connected} send={send} offline={offline} held={heldSends} unhold={takeBackHeld} />
             {heldSends.length > 0 && <HeldLine offline={offline} />}

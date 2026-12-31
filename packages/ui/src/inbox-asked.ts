@@ -127,15 +127,18 @@ function stateOf(one: Asked, chat: ChatView, busy: boolean, held: readonly Held[
 
 const NONE: ReadonlyMap<string, Asking> = new Map()
 
-/** What each space was asked from the Inbox and hasn't answered yet, by the space's id. */
+/** What each space was asked from the Inbox and hasn't answered yet, or a closed window left unsent, by the space's id. */
 export function askingOf(chats: ChatView[], every: All, held: readonly Held[]): ReadonlyMap<string, Asking> {
-  if (!Object.keys(every).length) return NONE
+  if (!Object.keys(every).length && !held.length) return NONE
   const asking = new Map<string, Asking>()
   const busy = busyBelow(chats)
   for (const chat of chats) {
     const one = every[chat.id]
     const state = one && !chat.archived && stateOf(one, chat, busy.has(chat.id), held)
     if (state) asking.set(chat.id, { text: one.text, at: one.at, state })
+    // A closed window left one unsent (chat/outbox.ts): nothing else here would say so. Not over an answer still unread.
+    const left = state || chat.archived || isUnread(chat) ? undefined : held.find((h) => h.message.chatId === chat.id && h.back && !h.flying)
+    if (left) asking.set(chat.id, { text: left.message.text.trim().slice(0, TEXT_CHARS), at: new Date(left.at ?? 0).toISOString(), state: 'unsent' })
   }
   return asking
 }

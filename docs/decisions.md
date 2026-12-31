@@ -614,9 +614,17 @@ such a choice: a bold line saying what was decided, then why, naming the code it
 - **A message sent while the computer is offline waits in the window, not the socket** (`chat/outbox.ts`). An open
   socket doesn't mean it delivers: the message could sit unseen in it until the network was back. Held, it shows as a
   queued row with ×, and the socket sends it (connection.ts) once open and online. Don't send it straight to the socket.
-  It's kept across a reload: in sessionStorage, and when a pasted picture makes it too big for that (about 5 MB), its
-  inline files in IndexedDB. If neither can keep it, the user is told at once (`NOT_KEPT`), and a file gone after a
-  reload leaves its message held and marked lost, never sent without it. Nothing held is ever dropped without a word.
+  It's kept in localStorage, and a big picture's bytes in IndexedDB. If neither can keep it, the user is told at once
+  (`NOT_KEPT`), and a file gone by the time it's read back leaves its message held and marked lost, never sent without
+  it. Nothing held is ever dropped without a word.
+- **What a window holds outlives it, and only one window ever sends it** (`chat/held-box.ts`, `chat/outbox-adopt.ts`). It
+  was in sessionStorage, which ends with the window: a message sent on a plane was gone if the user closed Kothar
+  before landing. Now each page has its own box in localStorage, and a window takes over a box only once its page is gone. A Web
+  Lock says that for certain, crashed or frozen alike. Plain http has no locks (a paired device without https), so
+  there windows ask each other and a closing one marks its box; silence without a mark isn't proof, so that message shows
+  and waits for the user rather than risk going twice. So does one more than a day old: work asked for on Friday
+  shouldn't start by surprise on Monday. No setting for how long. Kothar 0.6.3 leaves the boxes alone, and what it kept in
+  sessionStorage is still picked up. The Mac app's page has the same address on every launch, so its boxes are there.
 - **A message counts as sent only once the core says it has it** (`chat.send` `id`, `chat.accepted`). A socket that took
   it proves nothing: it can die with the message half sent. The window keeps each one until the answer (`chat/outbox.ts`),
   in memory only, so an ordinary send writes nothing; a picture unanswered for 0.1 s is parked early, since a page that's

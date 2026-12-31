@@ -308,11 +308,12 @@ export function useCore(dispatch: (action: Action) => void) {
     const flush = () => outbox.flush((m) => (m.type === 'context.get' && !there.has(m.chatId) ? 'gone' : deliver(m)), answers)
     const reportOnline = () => {
       post({ type: 'connectivity.report', online: isOnline() })
+      outbox.look()
       flush()
     }
     const stopOnline = subscribeOnline(reportOnline)
-    // The page may be going for good: what's unanswered goes again after a reload.
-    window.addEventListener('pagehide', outbox.land)
+    // The page may be going for good: what's unanswered goes again from the next one.
+    window.addEventListener('pagehide', outbox.leave)
     sendRef.current = (sending) => {
       if (sending.type !== 'chat.send') {
         if (sending.type === 'extension.toggle') switched.push(sending)
@@ -462,7 +463,7 @@ export function useCore(dispatch: (action: Action) => void) {
       stopped = true
       watch?.stop()
       stopOnline()
-      window.removeEventListener('pagehide', outbox.land)
+      window.removeEventListener('pagehide', outbox.leave)
       clearTimeout(timer)
       current?.close()
     }

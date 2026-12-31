@@ -373,7 +373,7 @@ the way in stays visible and shows its keys.
   something new. An answer that was cut says **Read the rest in chat** in **Open chat**'s place.
 - **What's asked from Home's box has its row at once** (`asking`, inbox-asked.ts): the space's name, what was asked
   and "Working…" where the time goes ("Waiting its turn" behind a running turn, "Waiting to send" offline). It opens to
-  the question and **Open chat**. That same row becomes the answer, in the place it was asked in, and opens by itself
+  the question and **Open chat**. A message a closed window left unsent has such a row too. That same row becomes the answer, in the place it was asked in, and opens by itself
   only when no row is open, the box holds no words and the user isn't at other rows. It never takes focus or scrolls
   (`still`). While the space needs the user it's under Needs you instead; stopped, it folds to "Stopped"; refused, it goes, as the words are back in the
   box. A space has one row whatever it was asked: the latest. These rows are never counted.

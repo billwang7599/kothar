@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { ClientMessage, Upload } from '@kothar/core/shared'
+import { fakeWindows } from '../chat/test-windows.ts'
 import { computerKey, shownComputer } from '../computer-key.ts'
 import { forgetComputer } from './forget.ts'
 
@@ -77,58 +78,31 @@ const send = (text: string, attachments?: Upload[]) => ({ type: 'chat.send', cha
 const texts = (sent: ClientMessage[]) => sent.map((m) => m.type === 'chat.send' && m.text)
 
 test('a message held on This Mac is only ever sent to This Mac, and one held on a server only to it', async () => {
-  let m = await load()
-  await m.outbox.createOutbox(() => sessionStorage, undefined).hold(send('for my Mac only'))
-  show('srv1')
-  m = await load()
-  const toServer: ClientMessage[] = []
-  m.outbox.createOutbox(() => sessionStorage, undefined).flush((msg) => (toServer.push(msg), true))
-  expect(toServer).toEqual([])
-  await m.outbox.createOutbox(() => sessionStorage, undefined).hold(send('for the server only'))
-  show()
-  m = await load()
-  const toMac: ClientMessage[] = []
-  m.outbox.createOutbox(() => sessionStorage, undefined).flush((msg) => (toMac.push(msg), true))
-  expect(texts(toMac)).toEqual(['for my Mac only'])
-  show('srv1')
-  m = await load()
-  m.outbox.createOutbox(() => sessionStorage, undefined).flush((msg) => (toServer.push(msg), true))
-  expect(texts(toServer)).toEqual(['for the server only'])
-})
-
-test('a held message with a parked file goes only to its own computer, both ways', async () => {
-  // Too small for an inline file: it's parked, by the held message's id.
-  const tight = () => ({
-    getItem: (k: string) => sessionStorage.getItem(k),
-    setItem: (k: string, v: string) => {
-      if (v.length > 2000) throw new Error('QuotaExceededError')
-      sessionStorage.setItem(k, v)
-    },
-    removeItem: (k: string) => sessionStorage.removeItem(k),
-  })
-  const files = new Map<string, Upload[]>()
-  const parked = { put: async (id: string, a: Upload[]) => void files.set(id, a), get: async (id: string) => files.get(id), drop: (id: string) => void files.delete(id) }
-  const big = (name: string): Upload[] => [{ name, mimeType: 'image/png', base64: 'A'.repeat(5000) }]
-  const flushed = async () => {
-    const m = await load()
-    const sent: ClientMessage[] = []
-    const box = m.outbox.createOutbox(tight, parked)
-    box.flush((msg) => (sent.push(msg), true))
-    await vi.waitFor(() => expect(box.all().some((h) => h.parked && !h.lost)).toBe(false))
-    return sent
+  // One window switching between the two, each a page of its own.
+  const windows = fakeWindows()
+  const page = async (computer?: string) => {
+    show(computer)
+    return (await load()).outbox.createOutbox(window.load())
   }
-  let m = await load()
-  expect(await m.outbox.createOutbox(tight, parked).hold(send('mac picture', big('mac.png')))).toBe(true)
+  const window = windows.open()
+  const flushed = async (box: Awaited<ReturnType<typeof page>>) => {
+    const sent: ClientMessage[] = []
+    box.flush((msg) => (sent.push(msg), true))
+    await vi.waitFor(() => expect(box.waiting()).toBe(false))
+    return texts(sent)
+  }
+  await (await page()).hold(send('for my Mac only'))
+  let box = await page('srv1')
+  expect(await flushed(box)).toEqual([])
+  await box.hold(send('for the server only', [{ name: 'shot.png', mimeType: 'image/png', base64: 'A'.repeat(2_000_000) }]))
+  expect([...windows.files.keys()]).toHaveLength(1)
+  box = await page()
+  expect(await flushed(box)).toEqual(['for my Mac only'])
+  // A window of its own on the server, once this one is closed.
+  window.close()
   show('srv1')
-  m = await load()
-  expect(await m.outbox.createOutbox(tight, parked).hold(send('server picture', big('srv.png')))).toBe(true)
-  const toServer = await flushed()
-  expect(texts(toServer)).toEqual(['server picture'])
-  expect((toServer[0] as { attachments?: Upload[] }).attachments?.[0]?.name).toBe('srv.png')
-  show()
-  const toMac = await flushed()
-  expect(texts(toMac)).toEqual(['mac picture'])
-  expect((toMac[0] as { attachments?: Upload[] }).attachments?.[0]?.name).toBe('mac.png')
+  const { outbox } = await load()
+  expect(await flushed(outbox.createOutbox(windows.open().load()))).toEqual(['for the server only'])
 })
 
 test("removing a server forgets only that server's keys and databases", async () => {
@@ -139,7 +113,7 @@ test("removing a server forgets only that server's keys and databases", async ()
     show(id)
     m = await load()
     m.drafts.saveDraft('main', `${id} home`)
-    await m.outbox.createOutbox(() => sessionStorage, undefined).hold(send(`for ${id}`))
+    await m.outbox.createOutbox({ local: localStorage, session: sessionStorage }).hold(send(`for ${id}`))
   }
   localStorage.setItem('kothar.theme', 'dark')
   const dropped: string[] = []
