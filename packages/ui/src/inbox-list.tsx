@@ -1,9 +1,9 @@
 import { memo, useCallback, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
-import { spanWords, type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
+import { type ClientMessage, type ExtensionInfo } from '@kothar/core/shared'
 import { Button } from './controls.tsx'
-import { askText, askWords } from './chat/waiting-card.ts'
+import { askWords } from './chat/waiting-card.ts'
 import { PermissionPrompt } from './chat/permission.tsx'
 import { QuestionCard } from './chat/question.tsx'
 import { Waits } from './chat/above-composer.tsx'
@@ -11,7 +11,7 @@ import { fresh, outbox } from './chat/outbox.ts'
 import { coveredByDialog, wantComposerFocus } from './composer-focus.ts'
 import { draftOf, useDraftOffers } from './drafts.ts'
 import { clearReply, INBOX_TARGET, inboxEntries, useReplies, type InboxEntry } from './inbox.ts'
-import { answeredWords, fromInSpace, inboxGroups, lastLine, openTarget, sphereLine, sphereSpaces, whereFrom } from './inbox-cards.ts'
+import { answeredWords, fromInSpace, inboxGroups, lastLine, openTarget, rowAgo, sphereLine, sphereSpaces, whereFrom } from './inbox-cards.ts'
 import { InboxFace, LIGHTS_DOTS, light, useSphereOut } from './inbox-face.tsx'
 import { focusIn, InboxCompose, startsInReply, useWritesTo, type InboxComposeProps } from './inbox-compose.tsx'
 import { asked as noteAsked, askedTaken, forgetAsked, useAsked, type Asking } from './inbox-asked.ts'
@@ -49,18 +49,28 @@ type Leaving = Listed & { words: string; n: number }
 
 /**
  * What a card asks, as its Inbox row's one line after the space's name: "Approve: run npm run deploy", "Asks: Which
- * style?", "Plan ready: Tidy the shed". From a subagent, its name comes first. The line never repeats the space.
+ * style?", "Plan ready: Tidy the shed". From a subagent, its name comes first. The line never repeats the space, nor,
+ * open, what the card under it says in full; a wait's card is only its buttons.
  */
-function rowLine(entry: InboxEntry): string {
+function rowLine(entry: InboxEntry, open: boolean): ReactNode {
   const who = fromInSpace(entry)
-  return who ? `${who} · ${asksFor(entry)}` : asksFor(entry)
+  if (open && entry.kind !== 'wait') return who
+  const asks = asksFor(entry)
+  if (!who) return asks
+  return typeof asks === 'string' ? `${who} · ${asks}` : <>{who} · {asks}</>
 }
-function asksFor(entry: InboxEntry): string {
+function asksFor(entry: InboxEntry): ReactNode {
   if (entry.kind === 'permission') {
     const { what, code, where } = askWords(entry.permission, entry.chat)
     // Asked in Kothar's own words ("Make a space?"), it's the question itself.
     if (entry.permission.buttons) return what
-    return `Approve: ${askText({ what: what[0]!.toLowerCase() + what.slice(1), code, where: where === `in ${entry.chat.name}` ? undefined : where })}`
+    return (
+      <>
+        Approve: {what[0]!.toLowerCase() + what.slice(1)}
+        {code && <> <code className="font-mono">{code}</code></>}
+        {where && where !== `in ${entry.chat.name}` && ` ${where}`}
+      </>
+    )
   }
   if (entry.kind === 'question') {
     const [first, ...more] = entry.question.questions
@@ -72,9 +82,6 @@ function asksFor(entry: InboxEntry): string {
   const about = card?.kind === 'note' && card.text.replace(`${text.split(' ')[0]}: `, '')
   return about ? `${text}: ${about}` : text
 }
-
-/** How long a row's card has waited, short for its time column: "now", "5m", "1h 20m", "3h", "2d". */
-export const waitedShort = (ms: number) => (ms < 60_000 ? 'now' : spanWords(ms))
 
 const cardSelector = (entry: InboxEntry) =>
   entry.kind === 'wait'
@@ -430,7 +437,7 @@ type RowProps = {
  * ↑↓ move between the rows (moveBetweenRows). The first row takes focus as the Inbox shows (takeFocus).
  */
 function InboxRow({ entry, open, folded, toggle, goTo, connected, send }: RowProps) {
-  const line = rowLine(entry)
+  const line = rowLine(entry, open)
   // The agent's last words above the card.
   const context = lastLine(entry.chat)
   return (
@@ -444,9 +451,9 @@ function InboxRow({ entry, open, folded, toggle, goTo, connected, send }: RowPro
       toggle={toggle}
       end={
         <>
-          {/* Read aloud as "Plan ready, Plan handed in. Waiting now": one pause, never ". ," after a full stop. */}
-          <span className="sr-only">{/[.!?…]$/.test(line) ? ' Waiting ' : ', waiting '}</span>
-          <LiveTime className="shrink-0 text-xs text-faint" since={entry.since} words={waitedShort} data-waited />
+          {/* Read aloud as "Plan ready, Plan handed in. Waiting, just now": one pause, never ". ," after a full stop. */}
+          <span className="sr-only">{typeof line === 'string' && /[.!?…]$/.test(line) ? ' Waiting, ' : ', waiting, '}</span>
+          <LiveTime className="shrink-0 text-xs text-faint" since={entry.since} words={rowAgo} data-waited />
         </>
       }
     >

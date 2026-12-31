@@ -130,7 +130,7 @@ test('what needs the user comes first, then replies newest first, then extension
 
 test('a row says the space, what came back and when; opened, what was asked, by whom, and a box that names the space', () => {
   openWith([finished('Website', 1), finished('Shop', 2, { lastTurn: { asked: 'Which port?', askedBy: 'Website', answer: '4318' } })])
-  expect(head('Website').textContent).toMatch(/^Website, ?Website is done\., finished Jan \d$/)
+  expect(head('Website').textContent).toMatch(/^Website, ?Website is done\., finished, Jan \d$/)
   expect(head('Website').getAttribute('aria-expanded')).toBe('false')
   act(() => head('Website').click())
   expect(head('Website').getAttribute('aria-expanded')).toBe('true')

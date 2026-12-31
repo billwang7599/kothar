@@ -252,11 +252,12 @@ test('each card is one short row: its space, one line that fills the row, and it
   // The space, then the line without its name, then the time.
   expect(rows.map((r) => r.querySelector('[data-inbox-head]')!.textContent)).toEqual(['Website', 'Billing'])
   expect(rows[0]!.querySelector('[data-inbox-line]')!.textContent).toBe('Approve: run ls -la')
-  expect(rows[0]!.querySelector('[data-waited]')!.textContent).toBe('now')
+  expect(rows[0]!.querySelector('[data-waited]')!.textContent).toBe('just now')
   // One line that fills the row before its "…": cut between words, "Run cd /a/long/path" read just "Run cd…".
   const line = rows[1]!.querySelector('[data-inbox-line]')!
   expect(line.innerHTML).not.toContain('line-clamp')
   expect(line.querySelector('[data-text="preview"]')!.textContent).toBe('Approve: run npm run test -- --watch=false --reporter=verbose')
+  expect(line.querySelector('code.font-mono')!.textContent).toBe('npm run test -- --watch=false --reporter=verbose')
   // Closed: no card and no Approve until a row opens.
   expect(rows.every((r) => r.getAttribute('aria-expanded') === 'false')).toBe(true)
   expect(buttonIn(list()!, 'Approve')).toBeUndefined()
@@ -264,6 +265,9 @@ test('each card is one short row: its space, one line that fills the row, and it
   expect(rows[1]!.getAttribute('aria-expanded')).toBe('true')
   const panel = list()!.querySelector(`#${CSS.escape(rows[1]!.getAttribute('aria-controls')!)}`)!
   expect(buttonIn(panel, 'Approve')).toBeDefined()
+  // Said once: in full by the card, right over Approve.
+  expect(rows[1]!.textContent).not.toContain('npm run test')
+  expect(panel.textContent).toContain('npm run test -- --watch=false --reporter=verbose')
   expect(buttonIn(panel, 'Open chat')).toBeDefined()
   // One open at a time.
   act(() => rows[0]!.click())
@@ -446,11 +450,13 @@ test('a row is read aloud with one pause between its parts, never ". ," after a 
   render([chat('a', { name: 'Garden planner', status: 'waiting', items: [{ kind: 'question', requestId: 'q1', outcome: 'pending', questions: [{ question: 'Which style?', header: 'Style', multiSelect: false, options: [] }] }] })])
   act(() => showInbox(true))
   const row = list()!.querySelector('[data-inbox-row]')!
+  // The only one, it's open, and its question is in the card.
+  act(() => (row as HTMLElement).click())
   const spoken = row.textContent!.replace(/\s+/g, ' ')
   expect(spoken).not.toMatch(/\.\s*,/)
-  expect(spoken).toMatch(/Waiting /)
+  expect(spoken).toMatch(/\? Waiting, /)
   render([waiting('a', 'r1')])
   const ask = list()!.querySelector('[data-inbox-row]')!.textContent!.replace(/\s+/g, ' ')
-  expect(ask).toMatch(/, waiting /)
+  expect(ask).toMatch(/, waiting, /)
   expect(ask).not.toMatch(/\.\s*,/)
 })

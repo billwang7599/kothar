@@ -1,6 +1,6 @@
 // What the open Inbox says of what it lists. Apart from inbox.ts, which launch code needs for the count: this loads with
 // the list (inbox-view.tsx).
-import { spanWords } from '@kothar/core/shared'
+import { agoWords, spanWords } from '@kothar/core/shared'
 import type { InboxEntry, QuestionItem } from './inbox.ts'
 import type { SphereSpace, SphereState } from './sphere-field.ts'
 import { lineOf, type ChatView, type Item } from './state.ts'
@@ -52,6 +52,9 @@ export const fromInSpace = (entry: InboxEntry) => (entry.chat.id === entry.space
 /** "space › subagent" for a card from a chat below its space, else the space's name. */
 export const whereFrom = (entry: InboxEntry) =>
   entry.chat.id === entry.space.id ? entry.space.name : `${entry.space.name} › ${entry.chat.name}`
+
+/** How long ago, at the end of every row: "just now", "5m", "3h", "2d", then the day ("Dec 3"). */
+export const rowAgo = (ms: number) => agoWords(new Date(Date.now() - ms))
 
 /** How long a card has waited, in words: "waiting under a minute", "waiting 5m", "waiting 3h", "waiting 2d". */
 export const waitedFor = (since: number, now: number): string => `waiting ${spanWords(now - since).replace(/^(\d+h) \d+m$/, '$1')}`

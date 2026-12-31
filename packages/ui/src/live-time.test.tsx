@@ -100,7 +100,7 @@ test('the Inbox’s “waiting” time ages without the list rendering again', (
     ),
   )
   const waited = () => document.querySelector('[data-inbox-entry] [data-waited]')?.textContent
-  // The row's short time column (inbox-list.tsx waitedShort).
+  // The row's short time column (inbox-cards.ts rowAgo).
   expect(waited()).toBe('3m')
   const before = counted.inbox
   advance(2 * 60_000)

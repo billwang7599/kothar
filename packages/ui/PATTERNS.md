@@ -401,10 +401,10 @@ the way in stays visible and shows its keys.
   what's under it glides up. Out of reach from its first frame (`inert`, no `data-inbox-entry`), and the row that has focus
   next, or is being read, keeps its place on screen meanwhile (`holdPlace`, inbox-place.ts).
 - **Home's rows** (`InboxRow`, inbox-list.tsx): one row per card, a disclosure button: `Chevron`, the space's name in 600,
-  one muted line of what it asks, and the wait in `text-faint` at the end ("now", "4m"). The line says it in plain words
+  one muted line of what it asks, and how long ago in `text-faint` at the end ("just now", "4m": `rowAgo`, the same in every group). The line says it in plain words
   (`rowLine`): "Approve: run npm run deploy", "Asks: Which style should the list use?", "Plan ready: Tidy the shed"; from
-  a subagent, its name first ("Check soil · Approve: …"). It never repeats the space, and is cut with `Text`'s preview, at
-  the row's end. A space with several cards has a row for each, together. Enter or a click opens the row to the card itself (the
+  a subagent, its name first ("Check soil · Approve: …"). A command or path in it is in the code font. It never repeats the space, and is cut with `Text`'s preview, at
+  the row's end. Open, it goes (a subagent's name stays): the card under it says it in full, over **Approve**. A space with several cards has a row for each, together. Enter or a click opens the row to the card itself (the
   agent's last line, the card, a ghost **Open chat**), one row at a time, folding open with `MOTION.collapse`; a lone
   card shows open, and stays so when others join it. ↑↓ (Home, End) move focus between rows across groups, and the first
   row has focus when the user opens Home (`focusInbox`; at launch its message box has it). Inside an open card the keys

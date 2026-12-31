@@ -12,7 +12,7 @@ type InboxRowFrameProps = {
   space?: string
   /** Who or what, and one line of what it's about. */
   head: string
-  line?: string
+  line?: ReactNode
   /** At the row's end: how long it has waited, or how far a download is. */
   end?: ReactNode
   open: boolean
@@ -106,7 +106,7 @@ export function InboxRowFrame({ id, space, head, line, end, open, toggle, still,
       )}
       <AnimatePresence initial={false}>
         {open && !folded && (
-          <m.div id={panel} role="region" aria-label={line ? `${head}: ${line}` : head} {...PANEL} onUpdate={drawn} onAnimationComplete={drawn} data-inbox-panel={id}>
+          <m.div id={panel} role="region" aria-label={typeof line === 'string' ? `${head}: ${line}` : head} {...PANEL} onUpdate={drawn} onAnimationComplete={drawn} data-inbox-panel={id}>
             <PanelBody>{children}</PanelBody>
           </m.div>
         )}

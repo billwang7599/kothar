@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type KeyboardEvent } from 'react'
-import { agoSentence, type ClientMessage } from '@kothar/core/shared'
+import type { ClientMessage } from '@kothar/core/shared'
 import { ChatImages } from './chat-image.tsx'
 import { knownCommands } from './chat/composer.tsx'
 import { ASSISTANT } from './chat/parts.tsx'
@@ -7,7 +7,7 @@ import { replyMessage } from './chat/reply-actions.tsx'
 import { Button } from './controls.tsx'
 import { draftOf, saveDraft, saveDraftSoon, useDraftOffers } from './drafts.ts'
 import type { Asking } from './inbox-asked.ts'
-import { replyWords } from './inbox-cards.ts'
+import { replyWords, rowAgo } from './inbox-cards.ts'
 import { InboxRowFrame, type Folded } from './inbox-row.tsx'
 import { useCannotSend } from './inbox-send.ts'
 import './inbox.css'
@@ -27,9 +27,6 @@ function lineOfReply({ lastTurn = {} }: ChatView) {
   if (lastTurn.stopped) return said ? `Stopped: ${said}` : 'Stopped before it answered'
   return said || 'Finished without a message'
 }
-
-// "just now", "5m ago", then the day ("Dec 3").
-const ago = (ms: number) => agoSentence(new Date(Date.now() - ms)).replace(/^on /, '')
 
 // What a row says while its answer isn't in.
 const STATES: Record<Asking['state'], string> = { working: 'Working…', queued: 'Waiting its turn', unsent: 'Waiting to send', paused: 'Paused', sending: 'Sending…' }
@@ -116,8 +113,8 @@ export function ReplyRow({ space: now, asking, boxed, open, toggle, still, folde
         // Started again while it's open, by a subagent or another space: said where the time was, so nothing moves.
         space.status === 'idle' ? (
           <>
-            <span className="sr-only">, finished </span>
-            <LiveTime className="shrink-0 text-xs text-faint" since={Date.parse(space.doneAt ?? '')} words={ago} />
+            <span className="sr-only">, finished, </span>
+            <LiveTime className="shrink-0 text-xs text-faint" since={Date.parse(space.doneAt ?? '')} words={rowAgo} />
           </>
         ) : (
           <span className="shrink-0 text-xs text-faint">Working again</span>
