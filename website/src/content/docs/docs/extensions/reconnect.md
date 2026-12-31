@@ -5,8 +5,8 @@ description: When a turn ends because the connection dropped or a usage limit wa
 
 **Reconnect** is part of Kothar: always on, with no switch. When a turn ends because the connection dropped or the engine's
 service was down, it waits for it to come back and continues the turn where it stopped. When a turn stops at your
-account's usage limit, it pauses the chat until the limit resets and continues then. It works for spaces, subagents
-and Home.
+account's usage limit, it pauses the chat until the limit resets and continues then. It works for spaces and
+subagents.
 
 ## How it waits
 

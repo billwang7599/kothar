@@ -37,7 +37,7 @@ that hands the user a plan to approve in their own chat. Extensions that do this
 | Tool | Extension | Why not in a subagent |
 |---|---|---|
 | `submit_plan` | Plan | It hands the plan in to the user's own chat for approval. |
-| `create_chat` | Home | Only Home makes spaces. |
+| `create_chat` | Spaces and guide | The user is asked first. Not offered to subagents. |
 | `deep_research` | Research (community) | Not to its own research subagents: research doesn't nest. Any other subagent can run it. |
 
 ## Writing tools an agent can combine
@@ -74,9 +74,9 @@ seen your extension, with a dozen others beside it.
 2. **Let the agent combine extensions.** Give your extension clear tools (see above) rather than code that calls other
    extensions.
 3. **Use code dependencies only when your extension changes how another one looks or behaves.** See below.
-4. **Never check `chat.extension` to decide what a chat can do.** It names the extension that owns the chat (Home's is
-   `home`); it doesn't say whether the user types in it, or whether it has folders. Check what you need:
-   `chat.keepsContext` (folders, files and a work folder of its own: false for Home), `chat.worker`, `chat.parentId`,
+4. **Never check `chat.extension` to decide what a chat can do.** It names the extension that owns the chat, if one
+   does; it doesn't say whether the user types in it, or whether it has folders. Check what you need:
+   `chat.keepsContext` (folders, files and a work folder of its own: false for an extension's own chat), `chat.worker`, `chat.parentId`,
    or `host.space(chat.id)`'s folders.
 5. **Depend on capabilities, not ids.** Share an API under a name for what it does (`search`), not your extension's
    id, so another extension can provide it instead. See

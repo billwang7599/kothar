@@ -190,6 +190,10 @@ async function setupSurfaces(browser: Browser, scheme: 'light' | 'dark') {
     }
     await pick.waitFor()
     await axe(page, scheme, 'Setup · Pick your AI')
+    // A new install's Home: General unused, with questions to start with.
+    await page.keyboard.press('Escape')
+    await page.locator('[data-inbox-welcome] [data-starter]').first().waitFor()
+    await axe(page, scheme, 'Home · first time')
   } finally {
     await close()
     await kothar.close()
@@ -208,7 +212,7 @@ async function appSurfaces(browser: Browser, scheme: 'light' | 'dark') {
 
     await page.locator('button[data-chat-id="main"]').click()
     await composer(page).waitFor()
-    await axe(page, scheme, 'Home chat')
+    await axe(page, scheme, 'Empty space')
     await page.getByRole('button', { name: SPACE.name, exact: true }).click()
     await page.locator('[data-feed-article]').first().waitFor()
 

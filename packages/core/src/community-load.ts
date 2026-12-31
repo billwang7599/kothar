@@ -11,7 +11,7 @@ export type DeclaredChat = ExtensionChat & { extension: Extension }
 export type ExtensionSet = {
   // Every extension: built-in first, then community ones (a stub for one that didn't load).
   extensions: Extension[]
-  // The chats extensions declare, such as Home.
+  // The chats extensions declare.
   extensionChats: DeclaredChat[]
   // The ids of the built-in extensions, which a community extension can't take.
   builtInIds: Set<string>

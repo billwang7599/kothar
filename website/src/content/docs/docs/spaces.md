@@ -1,6 +1,6 @@
 ---
-title: Spaces, chats and Home
-description: How spaces, chats and Home work, and how to give a space its context.
+title: Spaces and Home
+description: How spaces and Home work, and how to give a space its context.
 ---
 
 ## Spaces
@@ -21,6 +21,9 @@ own space.
   ticked. **Add folder…** adds others. Find it in the **New space** dialog, on the screen with no space open, and in
   the command palette (⌘P). A folder in Documents, Desktop or Downloads isn't looked inside until you import it, so
   macOS doesn't ask for access just to show the list.
+- Every install starts with one space, [**General**](#general).
+- The agent in any space can make a new one for you. A card first shows its name, folders, files, permissions and first
+  message, and nothing is made until you click **Make space** ([more](/docs/permissions/#spaces-an-agent-makes)).
 - The agent behind a space is its **lead**. It does small tasks itself and hands bigger ones to
   [subagents](/docs/subagents/).
 - Each space has its own folder inside your work folder, for the agents' scratch files. Where they edit a git
@@ -47,7 +50,8 @@ own space.
   are put in order by dragging, or with **⌥↑** / **⌥↓**. A folded group's dot shows whether anything in it is running or
   waiting for you, with a count when it's more than one.
 - **Archive** in a space's **⋯** menu moves it to the **Archived** fold at the bottom of the sidebar. Opening an
-  archived space, from search for example, opens the fold.
+  archived space, from search for example, opens the fold. There's always one space to work in, so the last one can't be
+  archived or deleted; its **⋯** menu says so.
 - Everything a space keeps (its chats, uploads, pictures, artifacts, research and process logs) is stored together,
   in its own folder in Kothar's main folder. Renaming a space moves nothing, two spaces can share a name, and
   deleting a space deletes all of it. Only what you share across spaces, such as notes and skills, is kept apart.
@@ -57,7 +61,7 @@ own space.
 A space's agent can look at your other spaces and ask them things, so one project can check how another did
 something without you copying it across.
 
-- It can list your other spaces, read what was said in them and search them. It never sees their subagents.
+- It can list your other spaces, read what was said in them and search them, [General](#general) included. It never sees their subagents.
 - It can send another space a message. That message shows in the other space as its own block, **From** and the
   sending space's name, never as something you wrote. If that space is idle, it starts working on it; if it's busy,
   the message waits for its current reply to end.
@@ -66,12 +70,11 @@ something without you copying it across.
 - A space can never stop another space. Messages back and forth stop after 3 in a row, so two spaces can't keep
   waking each other; the agent is told, and tells you instead.
 - **Settings → Permissions → Spaces can see each other** turns this off. Off, each space reaches only its own
-  subagents. Home always sees every space, and its messages to them work the same way: **From Home**, with the reply
-  going back to it.
+  subagents.
 
 ## Search and commands
 
-- **⌘O** (**Ctrl+O** on Windows and Linux) searches Home and every space by name and by what was said in them. The
+- **⌘O** (**Ctrl+O** on Windows and Linux) searches every space by name and by what was said in them. The
   messages it finds are grouped by chat, each group under the chat's name: a chat whose name matches comes first, then
   the chats with the most matches. **↑** and **↓** go through every match in order, and **Enter** opens the chat at it.
 - **⌘K** (**Ctrl+K**) opens the actions for the chat you're in, under its name at the top: **Rename** (the name turns
@@ -93,8 +96,7 @@ something without you copying it across.
 ## Sidebar navigation
 
 The left sidebar starts with the launchers: the **Home** screen first, then any that community extensions add, such as
-**Artifacts**, **Research** and **Notes**, each opening its popup. A line separates them from the **Home** chat (the
-space over all your spaces), then your spaces. The right sidebar's tabs are the panels extensions add, such as **Git**
+**Artifacts**, **Research** and **Notes**, each opening its popup. Your spaces come under them. The right sidebar's tabs are the panels extensions add, such as **Git**
 and **Memory**.
 
 - **Settings → Appearance → Sidebar navigation** picks how each sidebar shows them: **List** (a row per item, named,
@@ -165,13 +167,16 @@ chat you were in.
 ### Start something new
 
 - The message box at the top starts something in any space without leaving the Home screen. **To** shows which space it
-  goes to: the Home chat, until you pick another, and again once you've sent. **New space…**, at the end of that list,
+  goes to: [**General**](#general), until you pick another, and again once you've sent. **New space…**, at the end of that list,
   makes one and keeps what you typed.
 - Your message goes to that space's own chat, as if you had typed it there, with that space's AI, model and permissions.
   If the space is busy or waiting, a line under the box says so before you send, and what your message will do: wait its
   turn, join what the space is doing, or go in once you've answered the space's approval or question.
 - Once sent, it shows under **Replies** as **Working…**, and that row becomes the answer. If you ask one space twice, its
   row shows the latest.
+- Until General has its first message, a few questions to start with wait under the box, sent to General when you click
+  one. When you're new, a line also names a few **community extensions** to try (Git, Notes, Research); click one to see
+  it in the Marketplace. Nothing is downloaded until you install one.
 - What you haven't sent is kept, apart from what you were typing in that space's chat. If the space is archived or deleted
   before you send, Kothar asks you to choose another.
 - It's for text. To send pictures or files, or use a command such as `/model`, open the space's chat.
@@ -184,7 +189,7 @@ chat you were in.
   **Done** clears a row without replying, and **Open chat** (**Read the rest in chat** when there's more) goes to the
   full answer. Only opening a row doesn't clear it.
 - A reply you started and didn't send is kept, and is in that space's message box too. To attach files, use **Open chat**.
-- When the Home chat, or another space, asks a space something, only the one you asked gets a row: the answer goes back
+- When a space asks another something, only the one you asked gets a row: the answer goes back
   to it. The other is listed if it needs you, or if you wrote to it in the same turn.
 - A space isn't listed while it's still working or waiting, if you stopped it, or if you were watching when it finished.
   One that failed is listed, and says what went wrong.
@@ -304,32 +309,33 @@ its size, and the composer warns when a file is over 20 MB or the files are over
 slow to send and use a lot of context if an agent reads them. With the limit above 500 MB, a file over 500 MB asks
 before it's attached. Pictures over 20 MB reach the agent as a file path rather than as a picture.
 
-## Home
+## General
 
-**Home** is your personal assistant, pinned at the top of the sidebar. It's part of Kothar and always on, with no
-switch.
+**General** is the space every install starts with, for questions and everyday tasks. It's a space like any other: add
+folders to it, rename it, move it, archive it or delete it (once you have another space). If you delete it, Kothar
+doesn't make it again.
 
-- Ask it how Kothar works: **How do I use Kothar?** and **What are spaces?** wait in an empty Home as starter
-  questions, sent when you click one. Home answers from a guide that ships with each version of Kothar, so it matches
-  the app you have.
-- When you're new, an empty Home also names a few **community extensions** to try (Git, Notes, Research). Click one
-  to see it in the Marketplace, where **Install** asks once, then installs and turns it on; it starts when Kothar
-  restarts. The rest are in the Marketplace (⌘⇧X). Nothing is downloaded until you install one.
-- Ask it general questions and personal tasks.
-- It sees every space: ask "what's happening everywhere?", or have it send a message to a space.
-- Before it messages a space on **Allow all**, a card shows you which space and the whole message, and nothing is sent
-  until you click **Send message**. **Always allow** stops asking for that space. Every space asks the same way
-  ([more](/docs/permissions/#messages-to-a-space-on-allow-all)). If a space is switched to Allow all while a message
-  from Home waits there, the message isn't delivered, and Home is told. With **Allow all** on in Home, it sends without
-  asking.
-- It can make new spaces for you. A card first shows the space's name, folders, files and first message, and nothing is
-  made until you click **Make space**. With **Allow all** on in Home, it goes ahead without asking.
-- It keeps no folders of its own. For ongoing work in a folder, it offers to make a space.
+- Ask it, or any space, how Kothar works. The agent answers from a guide that ships with each version of Kothar, so it
+  matches the app you have.
+- Home's message box writes to it unless you pick another space.
+- Other spaces can read it, as they can any space, while **Spaces can see each other** is on.
+- **⌘1** opens Home, and **⌘2** to **⌘9** (**Ctrl** on Windows and Linux) go to your other spaces in the sidebar's order,
+  so General has none of its own.
 
-Its role prompt is editable in **Settings → Agents → Advanced → Prompts**, under **Home**.
+<a id="home"></a>
 
-Home was a Marketplace extension for a while. If you installed it from there, Kothar's own Home takes over with its
-chat and history as they were, and the Marketplace copy is removed; there's nothing to do.
+### If you had the Home chat
+
+Kothar 0.6.3 and before had a special chat called Home. It's General now, or **Home chat** if you already had a space
+called General.
+
+- Its history, memory, files, permissions and subagents are as they were.
+- If you had edited its role in Settings, what you wrote is in what it has [learned](/docs/memory/).
+- It has folders and files of its own, a **⋯** menu and processes, as any space does.
+- It sees your other spaces while **Spaces can see each other** is on, and can no longer stop them. Other spaces can now
+  read it too.
+- If you go back to 0.6.3, it's the Home chat again, with everything said since. If you archived General, bring it back
+  first: 0.6.3 can't.
 
 ## In the chat
 

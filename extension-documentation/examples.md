@@ -1,30 +1,30 @@
 # Examples
 
-Kothar's core extensions (Home among them), and the ones that used to ship with Kothar and now live in their own repos
+Kothar's core extensions, and the ones that used to ship with Kothar and now live in their own repos
 (Account switching and others), use only the public extension API, the same one every community extension uses. So
 they're good patterns to copy. The core extensions' source is in the Kothar repo's [`extensions/`
 folder](https://github.com/billwang7599/kothar/tree/main/extensions); the others link to their own repos below.
 
-## Home: a chat of its own, with a tool
+## An assistant: a chat of its own, with a tool
 
-[Source](https://github.com/billwang7599/kothar/blob/main/extensions/home/index.ts)
+A pinned chat above your spaces that sees all of them. The whole extension is two fields:
 
-Home is your personal assistant, pinned beside your spaces. The whole extension is two fields:
+- **`chats`** declares one chat, with role instructions and `seesAll: true`, so it can list, read and message every
+  space.
+- **`tools`** gives that chat a tool that makes a new space once the user says yes. Kothar's own `create_chat`
+  ([source](https://github.com/billwang7599/kothar/blob/main/extensions/home/index.ts)) does the same for the agent in
+  any space, and checks more.
 
-- **`chats`** declares one chat, with id `main`, role instructions, and `seesAll: true`, so it can list, read and
-  message every space.
-- **`tools`** gives that chat its tool `create_chat`, which makes a new space once the user says yes.
-
-The tool's `offered` limits it to Home's own chat. Its `run` checks the input, asks the user, then calls the host:
+The tool's `offered` limits it to the extension's own chat. Its `run` checks the input, asks the user, then calls the host:
 
 ```ts
 import type { Extension } from '@kothar/extension-api'
 
 type NewSpace = { name: string; prompt?: string; folders?: string[] }
 
-const home: Extension = {
-  id: 'home-like',
-  name: 'Home-like',
+const assistant: Extension = {
+  id: 'assistant',
+  name: 'Assistant',
   description: 'A pinned assistant chat that can make spaces.',
   enabledByDefault: false,
   chats: [{ id: 'assistant', name: 'Assistant', instructions: 'You are the user’s assistant.', seesAll: true }],
@@ -64,7 +64,7 @@ const home: Extension = {
   ],
 }
 
-export default home
+export default assistant
 ```
 
 **The pattern:** an extension chat is a role (its instructions) plus tools only that chat is offered. What an agent

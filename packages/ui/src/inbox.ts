@@ -14,7 +14,7 @@ export type QuestionItem = Extract<Item, { kind: 'question' }>
 export type InboxEntry = {
   key: string
   chat: ChatView
-  // The top-level chat it belongs to: the space, or Home.
+  // The top-level chat it belongs to: the space.
   space: ChatView
   // When it started waiting (epoch ms).
   since: number

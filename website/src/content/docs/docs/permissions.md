@@ -143,7 +143,7 @@ Each profile sets these. Hover a switch's name in Settings for what it does in f
 | **Let commands use .env files without asking** | Sandboxed commands may read and edit a project's `.env` files. |
 | **Fetch web pages without asking** | Agents read web pages and search without asking. |
 | **Use MCP tools without asking** | Tools of the MCP servers turned on in the space run without asking. They run on their own servers, outside the sandbox. Kothar's own tools never ask. |
-| **Allow all** | Last, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a subagent's changes and its `forget`. Other spaces and Home [ask you before they message a space that's on it](#messages-to-a-space-on-allow-all). Only Read only folders stay read only. |
+| **Allow all** | Last, below the others. No sandbox, and every request is approved without asking, logins and keys included. So are an agent's merges and discards of a subagent's changes and its `forget`. Other spaces [ask you before they message a space that's on it](#messages-to-a-space-on-allow-all). Only Read only folders stay read only. |
 
 Turning **Allow all** on asks you first; turning it off doesn't. While it's on, the other switches and the SSH hosts are
 hidden and kept for when you turn it off, the line under it says what it does, and an amber chip shows in the chat header. Switch changes apply from the chat's next message.
@@ -161,7 +161,7 @@ Kept in `settings.json` as `spacesSeeEachOther: false` while off.
 
 ### Messages to a space on Allow all
 
-A space on **Allow all** acts on whatever it's sent, so before another space's agent, or Home's, messages it, a card
+A space on **Allow all** acts on whatever it's sent, so before another space's agent messages it, a card
 shows you which space and the whole message. The card waits in the space that's sending and on the Home screen.
 
 - **Send message** sends this one. The next one asks again.
@@ -177,6 +177,13 @@ you type, or a space's own subagents. If a space is put on Allow all while a mes
 there, that message isn't delivered.
 
 A space's `chat.json` keeps the spaces it may message as `mayMessage`, by id. If that can't be read, Kothar asks.
+
+### Spaces an agent makes
+
+The agent in any space can make a new one, and asks you first: a card shows the space's name, its folders and files,
+what it may do without asking (the **Default** profile), and the first message. Nothing is made until you click **Make
+space**, and nothing is if any of that changed before you did. Only **Allow all** in the space that asks makes it without
+asking.
 
 ### Skills an agent saves
 
@@ -203,7 +210,7 @@ even Kothar's own window.
   `bash -c "…"`. The agent is told to stop processes by the number it noted when it started them, or with
   `stop_process`. A command that only mentions one, such as `grep pkill` or a file named `pkill-notes.md`, runs as
   usual.
-- **Every agent is told the same,** leads, subagents and Home alike, in the instructions every session gets.
+- **Every agent is told the same,** leads and subagents alike, in the instructions every session gets.
 - **Where the block applies:** engines that ask Kothar before running a command: Claude Code, Codex, OpenCode,
   Antigravity CLI and other ACP agents. An engine that never asks, such as pi, is held only by the instructions.
 

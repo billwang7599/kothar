@@ -321,7 +321,7 @@ export function createReconnect(options: ReconnectOptions = {}): Extension {
     description:
       'When a turn ends because the connection dropped or the engine’s service was unavailable, wait for it to come ' +
       'back and continue the turn where it stopped. When it ends at a usage limit that nothing else takes over, ' +
-      'pause until the limit resets and continue then, even after a restart. Works for spaces, subagents and Home.',
+      'pause until the limit resets and continue then, even after a restart. Works for spaces and subagents.',
     enabledByDefault: true,
     // Part of Kothar: always on, with no switch.
     alwaysOn: true,

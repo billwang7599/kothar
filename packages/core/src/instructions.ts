@@ -89,7 +89,7 @@ export type ContextBlock = {
 }
 
 export type InstructionParts = {
-  // An extension's own chat (Home) gets its extension's role instructions first.
+  // An extension's own chat gets its extension's role instructions first.
   role?: string
   // Set while sandboxed: the chat may write only here.
   workDir?: string

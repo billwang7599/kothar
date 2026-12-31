@@ -5,7 +5,7 @@
 // MAX_SPACE_HOPS, so two spaces can't keep waking each other. Only the user's own words start a chain afresh: a turn
 // a subagent's or extension's report, or an extension's message, starts carries on the chain of the turn before it, so
 // a chain can't start over by going through a subagent or a background process.
-// Home messages a space the same way (a chat that sees every chat, ExtensionChat.seesAll). It reaches spaces with the
+// A chat that sees every chat (ExtensionChat.seesAll) messages a space the same way. It reaches spaces with the
 // switch on or off, so the switch never holds back its messages or their replies.
 // A sender never waits on a reply that won't come: if the other space is deleted or archived with the message still
 // queued, the user takes it out of the queue, the switch goes off, or Kothar quits mid-answer, it hears why (UNANSWERED).
@@ -103,7 +103,7 @@ type Queued = { text: string; report: { chatId: string; name: string; error?: st
 
 export type SpaceMessagesDeps<C extends Chat> = {
   // Whether a sender's messages are answered: Settings → Permissions → Spaces can see each other, and always for a chat
-  // that sees every chat (Home).
+  // that sees every chat.
   open: (senderId: string) => boolean
   // A chat the user can see, by id.
   chat: (chatId: string) => C | undefined
@@ -261,7 +261,7 @@ export function openSpaceMessages<C extends Chat>({ open, chat, chats, enqueue, 
       replyTo(space, questionsIn(refused), '', UNANSWERED.allowAll)
       return queue.filter((q) => !refused.includes(q))
     },
-    /** The switch went off: other spaces' messages that haven't run yet won't, and their senders hear so. Home's stay. */
+    /** The switch went off: other spaces' messages that haven't run yet won't, and their senders hear so. Those of a chat that sees every chat stay. */
     turnedOff() {
       for (const space of [...chats()]) {
         unanswered(space, UNANSWERED.off, space.queue.filter((q) => q.report && !open(q.report.chatId)), true)

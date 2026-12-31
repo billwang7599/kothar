@@ -53,18 +53,18 @@ scripted chats; the [full results](bench/RESULTS.md) cover the method, the limit
 
 1. [Download Kothar](https://github.com/billwang7599/kothar/releases/latest) for a Mac with Apple silicon, on macOS 13 or later.
 2. Have at least one agent installed and signed in: Claude Code, Codex, OpenCode or Antigravity.
-3. Open Kothar and pick your AI. Then make a space for a project folder, or just ask Home.
+3. Open Kothar and pick your AI. Then make a space for a project folder, or just ask General.
 
 Or [run it from source](CONTRIBUTING.md#running-from-source).
 
 ## What you get
 
-- **Spaces:** a chat with its own folders and files, for each project. **Home** is your assistant across all of them.
+- **Spaces:** a chat with its own folders and files, for each project. **General**, for everything else, is there from the start.
 - **Subagents:** an agent hands off tasks that run side by side, each in its own git worktree, and you review the
   changes.
 - **Browser:** agents browse in your own Chrome, with your logins, once you connect it in Settings → Browser.
 - **Plan, Skills and MCP servers:** the same ones for every agent.
-- **Home screen:** ask any space something, and answer every question, permission request and new reply, in one place.
+- **Home:** ask any space something, and answer every question, permission request and new reply, in one place.
 - **Permissions:** you decide what agents may do without asking. They work in a sandbox unless you turn it off.
 - **Usage meter:** tokens, cost and how close you are to your plan's limits. A chat that hits a limit carries on by
   itself once it resets.

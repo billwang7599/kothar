@@ -327,7 +327,7 @@ export type ToolCostSection = {
   items: ToolCostItem[]
   pending?: string[]
 }
-// chat: whose sessions these are (the newest space, else Home); none when there's no chat yet. declared: every
+// chat: whose sessions these are (the newest space); none when there's no chat yet. declared: every
 // extension's own tools, on or off (its fixed ones, and for one that's on, those it makes for this chat).
 export type ToolCost = {
   chat?: { id: string; name: string; engine: string; engineName: string }
@@ -1024,9 +1024,9 @@ export type ExtensionInfo = {
   // couldn't be listed; uninstall: the Marketplace's Uninstall works on its rows; add: its Add button, while it runs.
   market?: { kind: ExtensionMarketKind; items?: ExtensionMarketItem[]; error?: string; empty?: string; uninstall?: true; add?: { label: string; item: string; hint?: string }; offer?: { text: string; action?: string } }
   loadError?: string
-  // It has a chat of its own (Home). A setup can't leave it out of that chat, so setup forms don't list it.
+  // It has a chat of its own. A setup can't leave it out of that chat, so setup forms don't list it.
   ownsChat?: boolean
-  // Part of Kothar (Extension.alwaysOn, such as Skills or Home): always on, with no switch. Settings lists it first,
+  // Part of Kothar (Extension.alwaysOn, such as Skills): always on, with no switch. Settings lists it first,
   // under Part of Kothar, with no switch.
   alwaysOn?: true
   // Its prompts the user can edit (Extension.prompts, and each tool's description), as sent now.
@@ -1307,7 +1307,7 @@ export type SetupSkills = { path: string; count: number }
 export type SetupInstructions = { path: string; bytes: number }
 
 // What an app has set up that Import doesn't bring over, counted so it can say so: permission rules that let things
-// run without asking (Kothar starts on Always ask), hooks (commands it runs on events; never run by Kothar), and
+// run without asking (Kothar uses its own permissions), hooks (commands it runs on events; never run by Kothar), and
 // subagent definitions (Kothar's subagents have none). Counts only; nothing of them is read into Kothar.
 export type SetupLeft = { kind: 'permissions' | 'hooks' | 'agents'; count: number }
 
@@ -1862,7 +1862,7 @@ export type ClientMessage =
   // Copies a folder on this computer (an extension or themes) as a local install; replies market.localInstalled or
   // market.localFailed.
   | { type: 'market.installLocal'; path: string }
-  // Searches the message text of Home (while its extension is on) and every space, not workers. Replies search.results
+  // Searches the message text of every space (and chat an extension owns), not workers. Replies search.results
   // with the same id, so a reply to an older query can be told apart.
   | { type: 'search'; id: number; query: string }
   // Find in this chat (⌘F): every message of one chat (a subagent's too) whose text holds the query, its whole log,

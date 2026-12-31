@@ -186,7 +186,7 @@ export const pageOf = (link: string): { page: string; anchor?: string } => {
 
 /**
  * A link to the page of any other part of Kothar, or to its old row on Extensions, goes to where it is now (placeOf): its
- * section of Agents, or Agents › Prompts for one with only prompts there (Home). A link to an installed extension's old
+ * section of Agents, or Agents › Prompts for one with only prompts there. A link to an installed extension's old
  * row opens its page; to a row that's gone, the Marketplace page.
  */
 const withoutPage = (moved: { page: string; anchor?: string }, extensions: ExtensionInfo[]) => {

@@ -831,7 +831,7 @@ function assembleCore(options: {
   }
   // The user's yes to what a chat sends one on Allow all (send-consent.ts).
   const sendConsent = openSendConsent<Chat>({
-    // Home is asked about its own subagents too; a space's own are its to message.
+    // A chat an extension owns is asked about its own subagents too; a space's own are its to message.
     asksFirst: (from, to) => !to.info.worker || seesAll(from.info.id),
     allowsAll: (chat) => allowsAll(...switchesOf(chat)),
     ask: (chat, request, alwaysMessage) => requestPermission(chat, request, true, { userOnly: true, ...(alwaysMessage && { alwaysMessage }) }),
@@ -977,7 +977,7 @@ function assembleCore(options: {
     settleIdle: (chat) => settleIdle(chat),
     spaceTurnEnded: (chat, error) => spaceMessages.turnEnded(chat, error),
     answersElsewhere: (chat) => spaceMessages.answersElsewhere(chat),
-    // Every chat in a space keeps the pictures its replies link in the space's own folder; Home in chats/main.
+    // Every chat in a space keeps the pictures its replies link in the space's own folder.
     keepPictures: (chat, text) =>
       keepPictures(text, { locate: (path) => fileLinks.locate(chat, path), into: join(spaceChatOf(chat).dir, PICTURES_DIR), home }),
     copyOf: (space, folder, workDir) =>
@@ -1624,7 +1624,7 @@ function assembleCore(options: {
   })
 
   // Settings → Tools and context (tool-cost.ts): what a chat's sessions get before its first message, with ≈tokens.
-  // Without a chat: the space with the newest activity, else Home. Lists tools without starting anything for them.
+  // Without a chat: the space with the newest activity. Lists tools without starting anything for them.
   const toolCost = (chatId?: string): ToolCost => {
     const spaces = shownChats().filter((c) => !c.info.parentId && !c.info.worker && !c.info.archived && !extensionChatOf(c))
     const newest = spaces.sort((a, b) => (b.info.doneAt ?? b.info.createdAt).localeCompare(a.info.doneAt ?? a.info.createdAt))[0]

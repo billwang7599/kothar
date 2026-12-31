@@ -18,8 +18,8 @@ itself (a key gets you there sooner). The first time, it waits for **Press any k
 setup, which asks for one thing:
 **Pick your AI** (turn on an engine, or sign in to it). If Kothar finds projects or setup from your other agent apps,
 one more step asks **Where do you want to start?**: **Import from your setup** brings them over, and **Start new** goes
-into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, on Home, where **New space…** makes
-your first space whenever you want one. Memory is on from the start; there's nothing to pick. **Skip for now** (or
+into Kothar with a clean slate. Otherwise **Continue** lands you straight in Kothar, on Home, where you can ask
+**General**, the space every install starts with, or make one for a project with **New space…**. Memory is on from the start; there's nothing to pick. **Skip for now** (or
 **Esc**) goes into Kothar as it is, and setup comes back the next time Kothar opens until you've made a space or
 finished setup once. After that Kothar always opens straight into your spaces: if your engine is signed out or not
 installed, a banner over the chat signs you in or shows the install command.
@@ -175,7 +175,7 @@ stays. Click that row to see each step. Type your next message whenever you like
 
 ## 8. Where to go next
 
-- [Spaces, chats and Home](/docs/spaces/): the sidebar, context, the Home screen, and steering a running turn.
+- [Spaces and Home](/docs/spaces/): the sidebar, context, the Home screen, and steering a running turn.
 - [Permissions](/docs/permissions/): what agents may do without asking.
 - [Engines](/docs/engines/): accounts, API keys and adding an ACP agent.
 - [Extensions](/docs/extensions/): what ships with Kothar and what to turn on.

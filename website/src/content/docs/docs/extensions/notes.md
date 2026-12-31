@@ -25,8 +25,7 @@ description: Your Markdown notes, shared with every space, some or none, with se
   it shows: **All spaces**, **This space**, a space's name, **Shared with 3 spaces** or **Not shared**. Click it for a
   list of switches, one for **All spaces** (new spaces too) and one per space. Switch them, then click **Done**. It's
   still one note, so an edit shows in every space it's shared with.
-- A new note made in a space starts in that space alone. One made in Home shows in all spaces.
-- **Home sees every note**, shared or not.
+- A new note made in a space starts in that space alone.
 - Deleting a space keeps its notes. A note that was shared only with that space ends up in **Not shared**.
 - Pin, tag and link notes with `[[links]]`. A link points to a note that the spaces seeing it can see. The editor
   previews as you type.
@@ -41,7 +40,7 @@ description: Your Markdown notes, shared with every space, some or none, with se
 
 Nothing from your notes goes into an agent's prompt. Agents read and write them with tools when you ask:
 `list_notes`, `search_notes`, `read_note`, `write_note`, `edit_note` and `delete_note`. An agent reaches the notes
-shared with its space; Home's agent reaches every note.
+shared with its space.
 
 ## Where they're kept
 

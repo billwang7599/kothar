@@ -15,7 +15,7 @@ const home: Extension = {
   id: 'home',
   name: 'Spaces and guide',
   summary: 'Agents can make spaces and look up how Kothar works',
-  docs: 'https://kothar.sh/docs/spaces/#home',
+  docs: 'https://kothar.sh/docs/spaces/#general',
   description: 'Lets the agent in any space make a new space, once you say yes, and read Kothar’s guide to answer how it works.',
   enabledByDefault: true,
   // Part of Kothar, not an add-on, but still written on the public API.

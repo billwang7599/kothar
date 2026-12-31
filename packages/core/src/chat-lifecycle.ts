@@ -73,7 +73,7 @@ export type ChatLifecycleDeps = {
   home: string
   now: () => Date
   broadcast: (message: CoreMessage) => void
-  // The chats extensions declare (Home), loaded first and named as declared.
+  // The chats extensions declare, loaded first and named as declared.
   extensionChats: readonly DeclaredChat[]
   models: Pick<ReturnType<typeof openModels>, 'engineFor' | 'pinOn' | 'engineOtherThan'>
   // Whether a child can be started on this role: Kothar's own, or one an extension that's on declares.
@@ -219,7 +219,7 @@ export function openChatLifecycle(deps: ChatLifecycleDeps) {
       deps.logs,
       (raw) => homeAsSpace(raw, { others: othersThan(fallback.id), workFolder: deps.settings.workFolder, roleEdited: !!editedRole(deps.settings) }),
     )
-    // An extension's own chat whose extension isn't here (Home, uninstalled): left in the garage as it is, unshown and
+    // An extension's own chat whose extension isn't here (uninstalled): left in the garage as it is, unshown and
     // unwritten, until the extension is back and declares it again.
     if (away) {
       awayIds.add(info.id)

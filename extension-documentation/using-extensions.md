@@ -27,7 +27,7 @@ some are still described below):
 
 | Extension | On by default | What it does |
 |---|---|---|
-| Home | Always on | The main chat beside your spaces: your assistant, who sees every space and makes new ones, and Kothar's help. Asked how Kothar works, it reads a guide that ships with each version. An empty Home offers **How do I use Kothar?** and **What are spaces?** as starter questions, sent when clicked. |
+| Spaces and guide | Always on | The agent in any space can make a new space, once you say yes, and answer how Kothar works from a guide that ships with each version. |
 | Memory | Yes | Every chat remembers its whole conversation, with older messages as summaries. Its **Learned** list (Memory tab) holds rules the agent notes, and every session gets it. Off, a fresh session sees only the latest messages that fit. |
 | Browser | No | Agents browse in your own Chrome, with your logins, with no Chrome extension needed. Connect Chrome once in Settings → Browser, then it works in every space. See [Browser: your own Chrome](#browser-your-own-chrome). |
 | Subagents | Yes | Leads can hand a task to a subagent chat, which reports back when it ends. |
@@ -54,7 +54,7 @@ a copy button and **Show in Finder**, and how much disk each mode's summaries ta
 - **Turning Memory off deletes nothing.** Chats then see only their latest messages. Turned on again, Memory carries on
   where it stopped.
 - **Deleting a chat deletes its summaries** with it.
-- **Delete summaries**, on Memory's page, deletes one mode's files from every chat, subagents' and Home's included. It
+- **Delete summaries**, on Memory's page, deletes one mode's files from every chat, subagents' included. It
   works only for a mode that isn't in use, or for either while Memory is off, and asks first. Chat logs stay. If you
   switch back to that mode later, Kothar writes the summaries again with model calls on your own logins.
 
@@ -86,10 +86,10 @@ closes it.
   cancels). **Add description…** (or **Edit description…**) in the **⋯** changes its one-line description. **Delete** deletes it at once and offers **Undo**, naming
   any notes that still link to it, until you do something else or close the popup.
 - **Add to context** adds the open note to this space's files (its folders panel, from the folder button at the top of the chat), so the space's agents get it in full
-  from their next message, as any context file. Remove it there as usual. Home has no context, so no such button.
+  from their next message, as any context file. Remove it there as usual.
 - **Every note** is in `<main folder>/extensions/notes/<name>.md`, with a `spaces:` line in its front matter: none (or
   `spaces: all`) for every space, `spaces: [<space id>, …]` for some, `spaces: []` for none. Deleting a space keeps
-  its notes; ones shared only with it are left **Not shared**. Home sees every note. Space notes from before sharing
+  its notes; ones shared only with it are left **Not shared**. Space notes from before sharing
   (in `<main folder>/chats/<space id>/notes/`) move into the one folder by themselves, shared with their space; the
   old folder stays as `notes (before sharing)`.
 - **Agents** get nothing from your notes in their prompts unless you add one to context. When you ask ("put that in my notes", "what did I write
@@ -118,8 +118,7 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   the chat opens it again. It shows only this space's artifacts (a subagent's are its space's); **← This space** goes to
   their list, searchable.
 - **The library:** **Artifacts** in the left sidebar, or **⌘⇧A** (Ctrl+Shift+A elsewhere; change it in **Settings →
-  Shortcuts**), opens a popup over the chat on this space's artifacts, newest first; in Home,
-  which keeps none, it opens on all spaces. The heading says which. **⋯** beside it picks **All spaces** or any one
+  Shortcuts**), opens a popup over the chat on this space's artifacts, newest first. The heading says which. **⋯** beside it picks **All spaces** or any one
   space; search finds one by title, description or type. Opened from its icon or keys, it always starts on this space's list.
   Click one to see it there, and **Open beside chat** moves it into the panel beside the chat you're in. **Sort by**
   beside the search box orders the list by **Last changed**, **Name** or **Created**, and at **All** the spaces by
@@ -143,7 +142,7 @@ up the settings page") and the agent makes it with a tool instead of pasting it 
   local page can.
 - **Files:** a space's artifacts are in `<main folder>/chats/<space id>/artifacts/<name>/`: `v1.html`, `v2.html`…
   (each type with its own extension) and `artifact.json` (title, type, description, versions). They go when the space
-  is deleted. Home keeps none.
+  is deleted.
 - **Agents** make one only when you ask for it ("make an artifact", "make me a page I can open"), and change one only
   when you ask them to. Otherwise they answer in the chat, and code for a coding task goes in files. **Make artifacts** on
   Artifacts' page in Settings (under Installed) switches this to **When useful**, where agents make one whenever you'd want something
@@ -231,8 +230,7 @@ Research answers a question from many web sources and writes a report with numbe
   artifact if Artifacts is on, else as a note if Notes is on, else as a file in the space's folder, and a card in the chat
   opens it.
 - **Research** in the left sidebar, or **⌘⇧D** (Ctrl+Shift+D elsewhere), opens a popup over the chat on this space's
-  research, newest first, with each one's status and date; **All spaces** lists every space's and Home's, and Home
-  always shows them all. Click a finished one to read its report beside the list, and **Beside chat** keeps it open
+  research, newest first, with each one's status and date; **All spaces** lists every space's. Click a finished one to read its report beside the list, and **Beside chat** keeps it open
   next to the chat while you go on. A running, failed or stopped one opens its chat at its card. Opened from its icon
   or keys, it always starts on this space's list; a report you open again comes back where you were reading. Hover a row for its whole question. In a narrow window the popup shows the list, then the report with
   **‹** and the list's name (**‹ All research**) above it to go back. **Sort by** beside the search box orders a
@@ -406,7 +404,7 @@ The row at the top holds the categories, a search box and **Sort by**. It's spli
 While something has an update, a link beside the search (such as "2 updates") lists just those.
 Search always looks through every category: the results are grouped under each category's name, and each tab shows how
 many it matched. Picking a tab clears the search. The Marketplace lists only community extensions: what comes with
-Kothar (Home, Skills, Plan, Memory, MCP server support, Processes, Sign in again, Usage limits) is never listed. Pick an entry in the list to see its details on the right: its versions, its release
+Kothar (Spaces and guide, Skills, Plan, Memory, MCP server support, Processes, Sign in again, Usage limits) is never listed. Pick an entry in the list to see its details on the right: its versions, its release
 notes, and for an extension, the list of what it uses.
 
 - **MCP servers** come from the MCP servers extension's catalog and the Marketplace's own listings. This is where you add them, with their card:
