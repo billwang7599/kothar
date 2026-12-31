@@ -54,7 +54,10 @@ export function InboxSphere({ spaces, size, highlighted, onHighlight, onPick, gi
     const finger = (e.nativeEvent as globalThis.PointerEvent).pointerType === 'touch'
     // A mouse picks the dot that's named: WebKit rounds where a click is, which at the edge of a dot's reach misses it.
     const id = under(e, finger) ?? (finger ? undefined : highlighted)
-    if (id) onPick(id)
+    if (!id) return
+    // A finger points at nothing before it taps.
+    if (finger) onHighlight(id)
+    onPick(id)
   }
   const named = spaces.find((s) => s.id === highlighted)
   return (

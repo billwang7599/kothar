@@ -854,7 +854,7 @@ exception, with limits:
 | Running | A soft glow, and the ball's own dots near it light up. The one glow in the app (against [paper, not glows](#look)) |
 | Reply not seen | A larger dot in a thin ring |
 | Needs you | `--amber`, in a ring, standing off the ball on a line |
-| Pointed at | A brighter ring and its name in a small label, which never hides a small ball: beside the dot, or above the ball where there's no room (a phone); from its row, the ball also turns it to the front |
+| Pointed at | A brighter ring and its name in a small label, which never hides a small ball: beside the dot, or above the ball where there's no room (a phone); from its row, the ball also turns it to the front. By touch only a tap on the dot itself shows the name |
 
 A space has one dot, showing the first of these that holds: needs you (it or a subagent of it has a card on Home),
 reply (it has a row under Replies), running (it or a subagent works), idle. An extension's own chat has one too.

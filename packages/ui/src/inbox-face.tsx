@@ -1,5 +1,6 @@
 import { useCallback, useState, useSyncExternalStore, type FocusEvent, type PointerEvent } from 'react'
 import { late } from './late.ts'
+import { typesByTouch } from './layout.ts'
 import type { SphereSpace } from './sphere-field.ts'
 import './inbox.css'
 
@@ -29,9 +30,14 @@ export const useRowLit = (space?: string) => useSyncExternalStore(onLit, () => !
 
 const spaceAt = (el: EventTarget | null) => (el instanceof Element ? el.closest<HTMLElement>('[data-inbox-of]')?.dataset.inboxOf : undefined)
 
+// The last thing in the list was a tap, not a key. What's tapped takes focus, which is no pointing at it.
+let tapped = false
+
 /**
  * For what holds the list: a row under the pointer, or that focus moved to, lights its space's dot. Focus the Inbox gives
- * its first row as it opens doesn't, or the ball would never turn for someone who opened it with the keys.
+ * its first row as it opens doesn't, or the ball would never turn for someone who opened it with the keys. By touch no row
+ * does: a small ball's label would stand over it with nothing to send it away. There only a dot tapped is named, until the
+ * next tap.
  */
 export const LIGHTS_DOTS = {
   onPointerOver: (e: PointerEvent) => {
@@ -39,8 +45,18 @@ export const LIGHTS_DOTS = {
     if (e.pointerType === 'touch' || (e.target as Element).closest('[data-inbox-sphere]')) return
     light(spaceAt(e.target))
   },
-  onPointerLeave: () => light(),
+  onPointerLeave: (e: PointerEvent) => {
+    if (e.pointerType !== 'touch') light()
+  },
+  onPointerDownCapture: (e: PointerEvent) => {
+    tapped = e.pointerType === 'touch'
+    if (tapped) light()
+  },
+  onKeyDownCapture: () => {
+    tapped = false
+  },
   onFocus: (e: FocusEvent) => {
+    if (tapped || typesByTouch()) return
     if (e.relatedTarget?.closest('[data-inbox-view]')) light(spaceAt(e.target))
   },
   onBlur: (e: FocusEvent) => {

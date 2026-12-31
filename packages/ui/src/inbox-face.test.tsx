@@ -198,6 +198,31 @@ test('moving to a row with the keys lights its dot; the row focused as the Inbox
   expect(shown()[1]).toBeUndefined()
 })
 
+test('by touch only a dot tapped is named, until the next tap: not the row, card or box tapped', async () => {
+  await openWith([asks('a'), finished('b')])
+  const approve = [...view().querySelectorAll('button')].find((b) => b.textContent === 'Approve')!
+  const tap = (at: HTMLElement) => {
+    point(at, 'pointerdown', 'touch')
+    act(() => at.focus())
+    point(at, 'click', 'touch')
+  }
+  act(() => rows('b')[0]!.focus())
+  tap(approve)
+  expect(shown()[1]).toBeUndefined()
+  tap(rows('b')[0]!)
+  expect(shown()[1]).toBeUndefined()
+  sphere.at.mockReturnValue('a')
+  point(ball()!, 'pointerdown', 'touch')
+  point(ball()!, 'click', 'touch')
+  expect(shown()[1]).toBe('a')
+  expect(rows('a')[0]!.getAttribute('aria-expanded')).toBe('true')
+  tap(rows('b')[0]!)
+  expect(shown()[1]).toBeUndefined()
+  // The keys again: it's lit as they move.
+  act(() => void rows('b')[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })))
+  expect(shown()[1]).toBe('a')
+})
+
 test('a click on a dot opens its row and puts focus there: its oldest card, else its reply', async () => {
   await openWith([asks('a'), asks('w', under('a')), finished('b')])
   sphere.at.mockReturnValue('b')
