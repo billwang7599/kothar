@@ -100,7 +100,10 @@ leaving. It's made of the composer's own parts (`BOX`, `BOX_TEXT`, `BOX_ROW`, `S
 - **It stays as it is while a reply's box is open** under it: each names its space, and folding this one would shift the
   rows.
 - **Nothing opens or moves under someone writing.** While the box holds words, a reply that comes in stays a closed row,
-  and the sphere keeps its size.
+  and the sphere keeps its size. Nor over what someone reads: a reply opens by itself only while no row is open, neither the
+  keys nor the pointer are on another row, and the rows aren't scrolled (`readsElsewhere`, inbox-place.ts). A row that
+  comes in over the open one moves the scroll by its height, so the open one stays where it is (`HeldPlace`); with unsent
+  words in the box, the box is what stays.
 - **Focus:** at launch, and once setup is done, the box: they can just type. Opened later, Home's first row, so what
   needs the user comes first; with no rows, the box. Never the box by touch: no keyboard comes up unasked. ↑ from the
   first row goes to the box, ↓ from the end of its text goes back, and so does Esc.
@@ -371,8 +374,8 @@ the way in stays visible and shows its keys.
 - **What's asked from Home's box has its row at once** (`asking`, inbox-asked.ts): the space's name, what was asked
   and "Working…" where the time goes ("Waiting its turn" behind a running turn, "Waiting to send" offline). It opens to
   the question and **Open chat**. That same row becomes the answer, in the place it was asked in, and opens by itself
-  only when no row is open and the box holds no words. It never takes focus or scrolls (`still`). While the space needs
-  the user it's under Needs you instead; stopped, it folds to "Stopped"; refused, it goes, as the words are back in the
+  only when no row is open, the box holds no words and the user isn't at other rows. It never takes focus or scrolls
+  (`still`). While the space needs the user it's under Needs you instead; stopped, it folds to "Stopped"; refused, it goes, as the words are back in the
   box. A space has one row whatever it was asked: the latest. These rows are never counted.
 - **A reply's box stays in reach** (`.reply-bar`, inbox.css): under an answer taller than Home, the box and its
   buttons are pinned to Home's bottom on the page's own colour, the answer scrolling under them, and never leave

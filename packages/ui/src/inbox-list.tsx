@@ -16,6 +16,7 @@ import { focusIn, InboxCompose, type InboxComposeProps } from './inbox-compose.t
 import { forgetAsked, useAsked, type Asking } from './inbox-asked.ts'
 import { answerTo, replyKey, ReplyRow } from './inbox-reply.tsx'
 import { isOnline } from './online.ts'
+import { HeldPlace, readsElsewhere } from './inbox-place.ts'
 import { focusInbox, landedOnInbox } from './inbox-shown.ts'
 import { LiveTime } from './live-time.tsx'
 import type { ChatView } from './state.ts'
@@ -154,6 +155,7 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
   const groups = inboxGroups(waiting)
   const setups = [...cards, ...left.flatMap((f) => f.card ?? [])]
   const replyRows = [...answers, ...left.flatMap((f) => f.reply ?? [])].sort((a, b) => b.at.localeCompare(a.at))
+  const shownRows = [...groups.flatMap((g) => g.entries.map((e) => e.key)), ...replyRows.map((r) => replyKey(r.space.id)), ...setups.map(setupKey)].join('\n')
   const spaces = sphereSpaces(chats, entries, replies)
   const sphere = useSphereOut()
   const empty = groups.length + replyRows.length + setups.length === 0
@@ -162,7 +164,7 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
   // A lone card shows open until the user closes it; otherwise rows start closed. A reply never takes that from the one
   // card an agent waits on, nor an extension's from either.
   const first = entries.length ? entries : replies.length ? replies.map((r) => ({ key: replyKey(r.id) })) : cards.map((c) => ({ key: setupKey(c) }))
-  const lone = useLone(first.length === 1 ? first[0]!.key : undefined, listed, writing && !entries.length)
+  const lone = useLone(first.length === 1 ? first[0]!.key : undefined, listed, (key) => !entries.length && (writing || readsElsewhere(key)))
   const openKey = opened === undefined ? lone : opened
   // What was asked from here is answered: it opens, if that takes nothing from the user.
   const [asked, setAsked] = useState(asking)
@@ -171,7 +173,7 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
   if (asked !== asking) {
     setAsked(asking)
     const answered = replies.find((r) => asked.has(r.id) && !asking.has(r.id))
-    if (answered && !openKey && !writing) {
+    if (answered && !openKey && !writing && !readsElsewhere(replyKey(answered.id))) {
       setOpened(replyKey(answered.id))
       setItself(replyKey(answered.id))
     }
@@ -266,6 +268,7 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
             {sphereLine(spaces)}
           </p>
           {box}
+          <HeldPlace rows={shownRows} />
           {empty ? (
             <p className="pb-16 text-center text-sm text-pretty text-muted" data-inbox-empty>
               {NOTHING_WAITS} {INBOX_FILLS}
@@ -328,12 +331,12 @@ export const InboxList = memo(function InboxList({ extensions, ...compose }: Inb
 
 /**
  * The key of the lone card that shows open by itself, among all that's listed. Decided as it becomes the only one: it
- * stays closed if the user was writing then (busy), and one that opened isn't closed by another joining it.
+ * stays closed if the user was busy with something else then, and one that opened isn't closed by another joining it.
  */
-function useLone(lone: string | undefined, listed: Listed[], busy: boolean) {
+function useLone(lone: string | undefined, listed: Listed[], busy: (lone: string) => boolean) {
   const [auto, setAuto] = useState({ key: lone, open: true })
   const open = auto.open && listed.some((l) => l.key === auto.key)
-  if (lone && lone !== auto.key && !open) setAuto({ key: lone, open: !busy })
+  if (lone && lone !== auto.key && !open) setAuto({ key: lone, open: !busy(lone) })
   return open ? auto.key : null
 }
 

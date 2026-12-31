@@ -149,6 +149,52 @@ test('the answer doesn’t open under someone writing, nor over a row that’s o
   expect(main().getAttribute('aria-expanded')).toBe('false')
 })
 
+test('nor over what they read: with the keys on another row, or scrolled down among them, it stays closed', () => {
+  const old = (id: string, minute: number) => space(id, { doneAt: `2026-01-02T00:0${minute}:00.000Z`, lastTurn: { asked: 'x', answer: 'Sold out.' } })
+  const spaces = () => [space('main'), old('shop', 1), old('blog', 2)]
+  const main = () => host.querySelector<HTMLElement>('[data-inbox-of="main"] [data-inbox-row]')!
+  const shop = () => host.querySelector<HTMLElement>('[data-inbox-of="shop"] [data-inbox-row]')!
+  const list = () => host.querySelector<HTMLElement>('[data-inbox]')!
+  /** Whether an answer opened, asked for from the box and come once the user is where `go` takes them. */
+  const opensAfter = (go: () => void) => {
+    act(() => root.unmount())
+    root = createRoot(host)
+    show(spaces())
+    const id = ask('Which port?')
+    act(go)
+    const at = document.activeElement
+    hear(...starts(id, 'Which port?'), ...ends({ asked: 'Which port?', answer: '4318' }))
+    expect(document.activeElement).toBe(at)
+    return main().getAttribute('aria-expanded') === 'true'
+  }
+  expect(opensAfter(() => {})).toBe(true)
+  expect(opensAfter(() => main().focus())).toBe(true)
+  expect(opensAfter(() => shop().focus())).toBe(false)
+  expect(opensAfter(() => void (list().scrollTop = 40))).toBe(false)
+})
+
+test('a row that comes in over the open one leaves it where it is, unless there are words in the box', () => {
+  const old = space('shop', { doneAt: '2026-01-02T00:01:00.000Z', lastTurn: { asked: 'x', answer: 'Sold out.' } })
+  // No layout in jsdom: each row is 40 px, one under the other, less what's scrolled.
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const list = this.closest('[data-inbox]')
+    const i = [...host.querySelectorAll('[data-inbox-entry]')].indexOf(this)
+    const top = this === list ? 0 : 200 + 40 * i - (list?.scrollTop ?? 0)
+    return { top, bottom: this === list ? 600 : top + 40 } as DOMRect
+  })
+  const list = () => host.querySelector<HTMLElement>('[data-inbox]')!
+  const top = () => host.querySelector('[data-inbox-of="shop"]')!.getBoundingClientRect().top
+  show([space('main'), old, space('blog'), space('docs')])
+  expect(host.querySelector('[data-inbox-of="shop"] [data-open]')).not.toBeNull()
+  hear(...ends({ asked: 'y', answer: 'Posted.' }, 'blog'))
+  expect(rows()).toHaveLength(2)
+  expect([top(), list().scrollTop]).toEqual([200, 40])
+  type('Half a thought')
+  hear(...ends({ asked: 'z', answer: 'Written.' }, 'docs'))
+  expect(rows()).toHaveLength(3)
+  expect(list().scrollTop).toBe(40)
+})
+
 test('one that fails says why in its row; one the user stops folds and goes', () => {
   show([space('main')])
   hear(...starts(ask('Go'), 'Go'), ...ends({ asked: 'Go', error: 'Out of credit' }))
